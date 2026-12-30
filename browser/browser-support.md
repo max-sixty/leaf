@@ -12,8 +12,7 @@ covers the gaps found so far, so a feature that isn't here may still differ.
 ## Differences you may notice
 
 - **Chrome and Edge.** In version 132 itself, pointing at a
-  code block in a message shows no Copy button; Enter on the block copies it. The ring and
-  bar round a question also run through a picture in it wider than the text. Before
+  code block in a message shows no Copy button; Enter on the block copies it. Before
   version 137, a comment on words that run into or out of a formula or a file tree quotes
   only the side the selection began on. Before version 161, a row that a widget moves can
   stay drawn in its old place, or the tab can close, when the row holds a widget drawn in
@@ -37,8 +36,7 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
   keyboard opens.
 - **Safari 26, on a Mac or an iPhone.** A picture pasted into the comment box at a
-  page's foot stands over its words. The ring and bar round a question run through a
-  picture in it wider than the text, as in Chrome 132.
+  page's foot stands over its words.
 - **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
   where you were reading, and Back doesn't close an open dialog. Tapping words someone
   commented on doesn't open their thread, which opens from its marker beside the words.
@@ -538,7 +536,7 @@ rule reads.
 ### Shared constructed stylesheets in shadow roots in Chromium
 
 Blink merges a constructed stylesheet again for each shadow root that adopts it, but
-merges identical `<style>` elements once in total. `shadow-stage.ts` therefore gives
+merges identical `<style>` elements once in total. `shadow-root.ts` therefore gives
 each shadow stage the theme as a `<style>`, which cut the CPU a 256-section page took to
 load from 4.2 s to 2.4 s. Recheck by adopting one constructed sheet there and running
 `dev/leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`; the gap
@@ -565,12 +563,10 @@ padding from buttons.
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
 - **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a
   message and a draft are spelled out by count instead (`rendered.css`, `draft.css`), and a
-  block's anchor name is written into its style (`records/block-controls.ts`). A flow's
-  box (`data-lf-reach`, `layouts.css`) stays as wide as the prose, so the marks on it
-  cross a wide block it holds.
+  block's anchor name is written into its style (`records/block-controls.ts`).
 - **`:has()` over `:empty` isn't rechecked** when text arrives in the empty element, though
   one over an attribute is. So the boxes an option's digit stands in are always
-  positioned (`options-drawn.css`).
+  positioned (`packages/default/styles/options.css`).
 - **`@container style()` is lost for the children of an element** that restyles inside a
   `display: contents` parent. The contents map's rows are boxes instead (`toc.css`).
 
@@ -841,8 +837,8 @@ the row to the top in the same task.
 ### Clearing a shadow host unloads its frames in WebKit
 
 `replaceChildren()` on an element with a shadow root unloads every frame in that shadow
-tree, as `textContent = ""` does where the element has children, so `shadowStage`
-(`browser/runtime/shadow-stage.ts`) removes a host's children one by one. Recheck with
+tree, as `textContent = ""` does where the element has children, so `mountShadowRoot`
+(`browser/runtime/shadow-root.ts`) removes a host's children one by one. Recheck with
 `test_a_diff_revision_leaves_a_line_thread_where_it_stands`.
 
 ### A non-inheriting property taken with `inherit` in WebKit

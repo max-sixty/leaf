@@ -91,7 +91,8 @@ import {
   KeySequence,
 } from "../../dom/keyboard/key-sequence.js";
 import type { KeySequenceStep } from "../../dom/keyboard/key-sequence.js";
-import { focused } from "../../dom/focus.js";
+import { focusDestination, focused, shownFocus } from "../../dom/focus.js";
+import { placeable } from "../../dom/focus-targets.js";
 import { presented } from "../../dom/geometry.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
@@ -99,7 +100,7 @@ import type { Caret } from "../../base/held-place.js";
 import { chosenMatch, steppedMatch, wireCombobox } from "../panel-helpers.js";
 import {
   offerAttributes,
-  pressAttributes,
+  buttonAttributes,
   searchFieldMarks,
   searchFieldView,
 } from "../../lib/controls.js";
@@ -430,6 +431,7 @@ const ReferenceOpeningSchema = Schema.Struct({
   captured: Schema.NullOr(
     Schema.Struct({
       origin: Schema.NullOr(ElementRefSchema),
+      ringed: Schema.Boolean,
       place: EntryPlaceSchema,
       close: Schema.Boolean,
     }),
@@ -607,6 +609,7 @@ export const commandReferenceLayer = Layer.mergeAll(
           const at = focused(get);
           const captured = {
             origin: at && at !== document.body ? at : null,
+            ringed: shownFocus(get) !== null,
             place: placeHere(),
             close: Boolean(pageSelection()),
           };
@@ -630,7 +633,17 @@ export const commandReferenceLayer = Layer.mergeAll(
           yield* handOn(
             (atom) => registry.get(atom),
             DialogRef,
-            () => handBack(land),
+            () => {
+              if (
+                picked &&
+                land &&
+                current.captured?.ringed &&
+                placeable(land) &&
+                focusDestination(land, "return", { visible: true })
+              )
+                return;
+              handBack(land);
+            },
           );
           return picked;
         });
@@ -878,7 +891,7 @@ const EntryView = (
         h.button
           .ref(RowRef.at(entry.id))
           .attrs(
-            pressAttributes(
+            buttonAttributes(
               "row",
               "lf-command-reference-row lf-command-reference-command",
             ),

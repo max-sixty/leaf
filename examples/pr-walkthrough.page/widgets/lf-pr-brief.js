@@ -19,7 +19,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
-import { dressCode, pageLinks } from "/runtime/widget-api.js";
+import { highlightCode, pageLinks } from "/runtime/widget-api.js";
 
 const PullRequest = Schema.Struct({
   repository: Schema.String,
@@ -64,7 +64,7 @@ const Dress = Mount.makeStream(
     let release = () => {};
     return changes.pipe(
       Stream.mapEffect(({ value }) =>
-        Effect.promise(() => dressCode(node)).pipe(
+        Effect.promise(() => highlightCode(node)).pipe(
           Effect.map((next) => {
             release = next;
             return Message.Dressed({ value });

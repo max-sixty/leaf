@@ -481,9 +481,9 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 }
 /* Every press in an item besides its picture is a corner mark (controls.css,
    `data-lf-corner`) on a top
-   corner: removal on the right, and a drawing's Undo last stroke on the left. A mark
-   stands over the box's carry band (`.lf-surface-grip`), which its reach can cross, so
-   the press is the mark's. */
+   corner: removal on the right, and a drawing's Undo last stroke on the left. Where a
+   mark's reach crosses the box's carry band (`.lf-surface-grip`), the band stands over
+   it and takes the press (annotation-chrome.css). */
 .lf-compose-media-item > [data-lf-corner] {
   inset-block-start: calc(-1 * var(--lf-mark-overhang));
   inset-inline-end: calc(-1 * var(--lf-mark-overhang));
@@ -860,9 +860,6 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 .lf-response-action-glyph {
   line-height: 1;
 }
-.lf-anchored-comment-box:not([data-lf-rest]) > .lf-anchored-comment-box-rest {
-  display: none;
-}
 /* Other responses, the kit's popover over the field's end, where the ⋯ that opens them
    stands, or the words that took its place. A floating box draws them itself, and a box
    in flow draws them in the top layer, clear of its seat's layout and clipping
@@ -903,7 +900,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 .lf-anchored-comment-box-draft {
   display: contents;
 }
-/* The box shows while it holds a draft or rests, and only on screen: paper has no press to
+/* The box shows while it holds a draft, and only on screen: paper has no press to
    answer with, so a box open in a widget's seat prints as nothing, as the chrome holding a
    floating one does. */
 .lf-anchored-comment-box {
@@ -911,7 +908,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   font: var(--lf-font-ui);
 }
 @media screen {
-  .lf-anchored-comment-box:is([data-lf-rest], :has(> .lf-anchored-comment-box-draft)) {
+  .lf-anchored-comment-box:has(> .lf-anchored-comment-box-draft) {
     display: inline-flex;
   }
 }

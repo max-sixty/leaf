@@ -232,6 +232,8 @@ test("thread aggregation preserves canonical user attention and question precede
     userAttention: { word: { text: "On you", voice: "agent" }, reason: "question" },
   });
   assert.equal(awaitingUser([recovery]), true);
+  // A question of the page's waits on the user as a thread's does.
+  assert.equal(awaitingUser([{ kind: "question" }]), true);
   assert.equal(readingContext({ items: [recovery] }).text, "Send it again");
   assert.equal(readingContext({ items: [recovery, item] }).text, "On you");
 });
@@ -244,7 +246,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "w",
     state: "running",
     reason: null,
-    taken_in: true,
+    delivered: true,
   });
   const thread = (leading, { workflows = [], unread = 0 } = {}) => ({
     resolved: null,
@@ -253,7 +255,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     unread: Array.from({ length: unread }, (_, index) => ({ message: `m${index}` })),
   });
   // A record of `kind` on `next_actor`, standing as `standing` says
-  // (`server/records/standing.ts`).
+  // (`server/records/work-status.ts`).
   const record = (kind, next_actor, standing = {}) => ({
     id: `${kind}:r`,
     source: { kind, id: "r" },
@@ -296,7 +298,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "s",
     state: "stalled",
     reason: "stopped",
-    taken_in: true,
+    delivered: true,
   });
   assert.deepEqual(
     said(
@@ -324,13 +326,13 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "f",
     subject: { kind: "thread", id: "th" },
     state: "waiting",
-    reason: "handed_back",
-    taken_in: true,
+    reason: "pickup_failed",
+    delivered: true,
   });
   const handedBack = thread(
     record("update", "user", {
       state: "waiting",
-      reason: "handed_back",
+      reason: "pickup_failed",
       workflow: "f",
     }),
     { workflows: [failed] },

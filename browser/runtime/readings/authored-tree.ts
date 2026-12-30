@@ -57,6 +57,7 @@ import {
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { builtIn, isShadowRoot, treesUnder } from "../lib/shadow-tree.js";
+import { isExecutableScript } from "../lib/script-kind.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";
@@ -74,7 +75,7 @@ import {
 } from "../state/page-source.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
-import { dressEach } from "./code-dressing.js";
+import { dressEach } from "./code-highlighting.js";
 import { hearLayers } from "../dom/layer-stack.js";
 import { isFormula } from "../lib/formulas.js";
 import { IconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
@@ -92,36 +93,6 @@ export const SourceNodes = strictRef<readonly SourceNode[]>(
 
 const NO_CHILDREN: readonly SourceNode[] = Object.freeze([]);
 const EMPTY_MARKS: Readonly<Record<string, string>> = Object.freeze({});
-
-// HTML standard JavaScript MIME types (as `JAVASCRIPT_TYPES` in server/source/html.ts).
-const JAVASCRIPT_TYPES = new Set([
-  "",
-  "application/ecmascript",
-  "application/javascript",
-  "application/x-ecmascript",
-  "application/x-javascript",
-  "text/ecmascript",
-  "text/javascript",
-  "text/javascript1.0",
-  "text/javascript1.1",
-  "text/javascript1.2",
-  "text/javascript1.3",
-  "text/javascript1.4",
-  "text/javascript1.5",
-  "text/jscript",
-  "text/livescript",
-  "text/x-ecmascript",
-  "text/x-javascript",
-]);
-
-/** Whether `<script>` with `attrs` is an executable authored script (module or classic,
- *  excluding `nomodule`, `data-lf-runtime`, and data/importmap/speculationrules blocks). */
-const isExecutableScriptAttrs = (attrs: Readonly<Record<string, string>>): boolean => {
-  if (Object.hasOwn(attrs, "data-lf-runtime") || Object.hasOwn(attrs, "nomodule"))
-    return false;
-  const kind = (attrs.type ?? "").trim().toLowerCase();
-  return kind === "module" || JAVASCRIPT_TYPES.has(kind);
-};
 
 const elementAttrs = (element: Element): Record<string, string> => {
   // `loading` comes first: WebKit fetches a lazy picture at once where a script writes
@@ -149,7 +120,7 @@ export function extractExecutableScripts(root: ParentNode): readonly ExtractedSc
       if (el.localName === "template") continue;
       if (el.localName === "script") {
         const attrs = elementAttrs(el);
-        if (isExecutableScriptAttrs(attrs))
+        if (isExecutableScript(attrs))
           scripts.push(
             Object.freeze({
               attrs: Object.freeze(attrs),
@@ -287,7 +258,7 @@ export function walkSource(
 
   const walkElement = (element: Element): MutableSource | null => {
     const attrs = Object.freeze(elementAttrs(element));
-    if (element.localName === "script" && isExecutableScriptAttrs(attrs)) return null;
+    if (element.localName === "script" && isExecutableScript(attrs)) return null;
     const ns =
       element.namespaceURI && element.namespaceURI !== HTML_NS
         ? element.namespaceURI

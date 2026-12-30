@@ -3,7 +3,7 @@
 ## Layouts
 
 A Layout is a class that arranges the box it is on. Put one on `main`, on a child of a
-Layout-less `main`, or on a child inside each view of a page-level view holder ("Page views"):
+Layout-less `main`, or on a child inside each view of a page-level view switcher ("Top-level views"):
 
 | Class              | The page                                                  |
 | ------------------ | --------------------------------------------------------- |
@@ -34,10 +34,10 @@ bottom-right corner. Under a page tab strip, `--lf-top` is the
 height of the headers stuck at the window's top: add it to a sticky box's `top` and take
 it off the box's height.
 
-## Page views
+## Top-level views
 
 When a page's views need different Layouts — such as a workspace beside a reading
-column — omit the Layout class on `main`, put one view holder (such as `lf-tabs`) directly
+column — omit the Layout class on `main`, put one view switcher (such as `lf-tabs`) directly
 under `main`, and put each view's Layout class on a child inside its view:
 
 ```html
@@ -60,7 +60,7 @@ under `main`, and put each view's Layout class on a child inside its view:
 Put the page's title in `<header>` (one row, pinned on desktop) directly before the view
 set, and the lede in the first view. Give each view its own heading.
 
-When every view is a reading column under a top bar, put a `flow` view holder (such as
+When every view is a reading column under a top bar, put a `flow` view switcher (such as
 `lf-tabs flow="page"`) inside `<main class="layout-column">` so the title, tabs, and
 prose share one left edge. Where views hold `wide` or `available` blocks, use a
 Layout-less `<main>` as above so the title row and view bar span the window above them.
@@ -134,7 +134,7 @@ frame with `1px` hairline seams instead of separate pane borders:
 ```
 
 To add secondary material (such as a report or open-items list) beside the regions without
-splitting window height, make the body an unframed view holder (such as `lf-tabs flow="page"`)
+splitting window height, make the body an unframed view switcher (such as `lf-tabs flow="page"`)
 with the regions in its first view and the secondary material in another. When the body
 is an asking widget such as a playground, make its question's `reading-role: group`
 element (such as `lf-group`; `authoring-questions.md`, "On the page") the body.
@@ -147,7 +147,7 @@ as a whole (`overflow: auto`), stacked pane rows share the remaining height
 too short for its footer and a line of its body scrolls as a whole too. When the
 workspace flows, panes grow with content.
 
-For a queue of items decided one at a time, make the body a side-list view holder (such as
+For a queue of items decided one at a time, make the body a side-list view switcher (such as
 `lf-tabs list="side"` with an `lf-tab` per item; see their registry entries for summaries
 and grouping) and place a tally widget (such as `lf-tally`) in the header so Leaf tracks
 open questions and remaining counts automatically. Where the user prefers taking one

@@ -33,7 +33,7 @@ Leaf needs macOS, Linux, or WSL 2 on Windows, with
 ```
 
 <details>
-<summary>Codex, Antigravity, Pi or Pi Roam</summary>
+<summary>Codex, Antigravity, T3 Code, Pi or Pi Roam</summary>
 
 In Codex:
 
@@ -55,6 +55,9 @@ In Antigravity, for its desktop app and `agy`:
 ```
 agy plugin install https://github.com/max-sixty/leaf
 ```
+
+In T3 Code, install Leaf in the underlying agent (or put `bin/leaf` on `PATH` with
+`skills/leaf/` loaded). Leaf detects open threads automatically and wakes idle ones.
 
 In Pi, as an experiment:
 

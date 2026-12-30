@@ -158,9 +158,9 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
   await setImmediate();
   assert.equal(gates.length, 2);
   gates[1].resolve(undefined);
-  const [firstAnswer, secondAnswer] = await Promise.all([first.answer, second.answer]);
+  const [initialState, secondAnswer] = await Promise.all([first.answer, second.answer]);
   assert.equal(maxInFlight, 1);
-  assert.equal(firstAnswer.attempt, first.event.attempt);
+  assert.equal(initialState.attempt, first.event.attempt);
   assert.equal(secondAnswer.attempt, second.event.attempt);
 });
 
@@ -405,7 +405,7 @@ test("retry errors name a reaction, lost access and an undo", async (t) => {
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost access — open the agent's link in a new tab",
+        "Lost access — open the agent’s link in a new tab",
       );
 
       // Reaction succeeds on call 3; undo fails offline on call 4.

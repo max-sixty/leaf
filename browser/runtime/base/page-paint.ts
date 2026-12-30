@@ -83,7 +83,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // draws it, so no transition answers the restore (records/native-content.js,
   // `keepFold`; base.css).
   restoring: "data-lf-restoring",
-  // A standalone `/media/…` image that opens the media viewer (records/media.js).
+  // An image `isZoomableImage` accepts (records/media.js).
   mediaZoom: "data-lf-media-zoom",
   // The keyboard stop a document code block's view draws (readings/block-anchors.js), or a
   // zoomable image or an arrival claims (`claimReachStop`, dom/focus-targets.js), so the
@@ -117,7 +117,7 @@ export const sidewaysBlock = (
 
 // The platform's attributes the runtime projects onto an element the page owns where its
 // author wrote none, each writer spelling its attribute here: the notes a details shelf
-// names (features/details-shelf.js), and the keyboard stop focus lends an arrival
+// names (features/aria-details-host.js), and the keyboard stop focus lends an arrival
 // (dom/focus.js) or a code block or zoomable image claims (`lentReachStop`), and the new tab a link that leaves the
 // page opens in (readings/authored-tree.js). An author may write each of these too, so
 // unlike the paint above no reading removes them from authored markup.
@@ -130,8 +130,8 @@ export const RUNTIME_PROJECTED_ATTRIBUTE = Object.freeze({
 export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   class: "class",
   viewMembers: "data-lf-view-members",
-  // The width of a flow's widest block, measured as it lays out
-  // (`readings/flow-reach.ts`; layouts.css).
+  // On a flow holding a block that can be wider than the prose, whose style holds that
+  // width (`readings/flow-reach.ts`; layouts.css).
   reach: "data-lf-reach",
   // Which of a box's children are panes, painted from them
   // (`readings/declared-marks.ts`; layouts.css).

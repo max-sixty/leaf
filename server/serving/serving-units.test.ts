@@ -49,29 +49,29 @@ import { parseByteRange } from "./http-policy";
 import { watchServiceLifetime } from "./lifetime";
 import {
   pageListingPath,
-  pagesReading,
+  pagesFingerprint,
   startListingPublisher,
   unreadThreadHeaders,
 } from "./listing-publisher";
 import { type NewsFrame, makeLivePageSource } from "./page-source";
-import { ServingRuntime } from "./runtime";
 import { noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
 import { WakeNotifier } from "./services";
 import {
   NoopWakeLayer,
+  SharedServingRuntimeLayer,
   type TestEnv,
   agentsLayer,
   inDirectory,
   noopWakeLayer,
 } from "./serving-test-helpers";
-import { REMEMBERED, type TailPatchOp, makeTailStore } from "./tail";
+import { REMEMBERED, type DeltaPatchOp, makeDeltaStore } from "./delta";
 
 const BaseDeps = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
 
-describe("server/serving/tail", () => {
+describe("server/serving/delta", () => {
   it("produces incremental structural list patches, elides unchanged data, and evicts past REMEMBERED", () => {
-    const store = makeTailStore();
+    const store = makeDeltaStore();
     const state1 = {
       now: "2026-06-01T12:00:00Z",
       data: {
@@ -117,11 +117,11 @@ describe("server/serving/tail", () => {
     };
 
     const second = store.formatDelivery(state2, {
-      heldBasis: key1,
+      stateKey: key1,
     });
     expect(second["since"]).toEqual({ key: key1 });
     expect(second["events"]).toEqual([{ id: "e2", seq: 2 }]);
-    const patch = second["patch"] as ReadonlyArray<TailPatchOp>;
+    const patch = second["patch"] as ReadonlyArray<DeltaPatchOp>;
     expect(
       patch.some(
         (op) => op.at.join(".") === "browser.flag" && "value" in op && op.value === 0,
@@ -143,7 +143,7 @@ describe("server/serving/tail", () => {
       });
     }
     const evicted = store.formatDelivery(state1, {
-      heldBasis: key1,
+      stateKey: key1,
       heldDataVersion: "dv-1",
     });
     expect("since" in evicted).toBe(false);
@@ -501,7 +501,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
           expect(neighbors.every((n) => !("page" in n) && !("server_id" in n))).toBe(
             true,
           );
-          expect(pagesReading(neighbors)).toMatch(/^[0-9a-f]{16}$/);
+          expect(pagesFingerprint(neighbors)).toMatch(/^[0-9a-f]{16}$/);
 
           // Lifetime supervision exits cleanly when service.json changes serverId
           const pageServices = yield* PageServices;
@@ -547,6 +547,25 @@ describe("server/serving/listing-publisher & lifetime", () => {
     );
   });
 
+  const startSteppedListingPublisher = (
+    options: Parameters<typeof startListingPublisher>[0],
+  ) =>
+    Effect.gen(function* () {
+      const parked = yield* Queue.unbounded<Duration.Duration>();
+      yield* startListingPublisher(options).pipe(
+        Effect.updateService(Clock.Clock, (baseClock) =>
+          Object.assign(Object.create(baseClock) as Clock.Clock, {
+            sleep: (duration: Duration.Duration) =>
+              Effect.suspend(() => {
+                Queue.offerUnsafe(parked, duration);
+                return baseClock.sleep(duration);
+              }),
+          }),
+        ),
+      );
+      return parked;
+    });
+
   it("ages a page listing at its canonical deadline without quiet refolds and regenerates after cache loss", async () => {
     const startEpoch = DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds;
     const layer = TestClock.layer().pipe(
@@ -569,9 +588,8 @@ describe("server/serving/listing-publisher & lifetime", () => {
           const deadlineMs = startMs + 5000;
           const deadlineIso = DateTime.formatIso(DateTime.makeUnsafe(deadlineMs));
           let folds = 0;
-          const parked = yield* Queue.unbounded<Duration.Duration>();
 
-          yield* startListingPublisher({
+          const parked = yield* startSteppedListingPublisher({
             pageDir: canon,
             serverId: "clock-server",
             url: "http://127.0.0.1:12345/abcd/?t=tok",
@@ -616,17 +634,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
                 },
               };
             }),
-          }).pipe(
-            Effect.updateService(Clock.Clock, (baseClock) =>
-              Object.assign(Object.create(baseClock) as Clock.Clock, {
-                sleep: (duration: Duration.Duration) =>
-                  Effect.suspend(() => {
-                    Queue.offerUnsafe(parked, duration);
-                    return baseClock.sleep(duration);
-                  }),
-              }),
-            ),
-          );
+          });
 
           const listingPath = yield* pageListingPath(canon);
           yield* Queue.take(parked);
@@ -692,7 +700,8 @@ describe("server/serving/listing-publisher & lifetime", () => {
             : Deferred.succeed(named, undefined).pipe(Effect.as(true));
         }),
     });
-    const pages = Layer.mergeAll(ServingRuntime.layer, wakeLayer).pipe(
+    const pages = TestClock.layer().pipe(
+      Layer.provideMerge(Layer.mergeAll(SharedServingRuntimeLayer, wakeLayer)),
       Layer.provideMerge(BaseDeps),
     );
     await Effect.runPromise(
@@ -715,13 +724,17 @@ describe("server/serving/listing-publisher & lifetime", () => {
             cwd: temp,
           });
           const source = yield* makeLivePageSource(pageDir);
-          yield* startListingPublisher({
+          const parked = yield* startSteppedListingPublisher({
             pageDir,
             serverId: "srv",
             url: "http://127.0.0.1:12345/abcd/",
             readListing: source.pageListing,
             onFileChange: Effect.succeed(Stream.never),
           });
+          yield* Queue.take(parked);
+          yield* TestClock.adjust(Duration.seconds(2));
+          yield* Queue.take(parked);
+          yield* TestClock.adjust(Duration.seconds(2));
           yield* Deferred.await(named);
         }),
       ).pipe(Effect.provide(pages)),
@@ -744,25 +757,31 @@ describe("server/serving/listing-publisher & lifetime", () => {
       wakeRetryAt: () => Effect.sync(() => (asked++ === 0 ? null : 0)),
       titleUntitledThreads: () => Effect.succeed(true),
     });
-    const pages = Layer.mergeAll(ServingRuntime.layer, wakeLayer).pipe(
+    const pages = TestClock.layer().pipe(
+      Layer.provideMerge(Layer.mergeAll(SharedServingRuntimeLayer, wakeLayer)),
       Layer.provideMerge(BaseDeps),
     );
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
+          yield* TestClock.setTime(
+            DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds,
+          );
           const fs = yield* FileSystem.FileSystem;
           const pathService = yield* Path.Path;
           const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-retry-" });
           yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
           const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
           const source = yield* makeLivePageSource(pageDir);
-          yield* startListingPublisher({
+          const parked = yield* startSteppedListingPublisher({
             pageDir,
             serverId: "srv",
             url: "http://127.0.0.1:12345/abcd/",
             readListing: source.pageListing,
             onFileChange: Effect.succeed(Stream.never),
           });
+          yield* Queue.take(parked);
+          yield* TestClock.adjust(Duration.seconds(2));
           yield* Deferred.await(sentAgain);
         }),
       ).pipe(Effect.provide(pages)),
@@ -781,7 +800,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
     // On the state home that the test files share, any page's server that starts retires
     // this session, since the process that owned it is dead.
     const pages = (env: TestEnv) =>
-      Layer.mergeAll(ServingRuntime.layer, wakeLayer).pipe(
+      Layer.mergeAll(SharedServingRuntimeLayer, wakeLayer).pipe(
         Layer.provideMerge(agentsLayer(env)),
       );
     await Effect.runPromise(
@@ -867,27 +886,34 @@ describe("server/serving/listing-publisher & lifetime", () => {
   });
 
   it("lists a comment as undelivered once two minutes pass, though only the clock moved", async () => {
-    const pages = Layer.mergeAll(ServingRuntime.layer, quietWake).pipe(
+    const pages = TestClock.layer().pipe(
+      Layer.provideMerge(Layer.mergeAll(SharedServingRuntimeLayer, quietWake)),
       Layer.provideMerge(BaseDeps),
     );
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
+          yield* TestClock.setTime(
+            DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds,
+          );
           const pageDir = yield* commentedPage(115_000);
           const source = yield* makeLivePageSource(pageDir);
           yield* source.stateFor(undefined);
-          yield* startListingPublisher({
+          const parked = yield* startSteppedListingPublisher({
             pageDir,
             serverId: "srv",
             url: "http://127.0.0.1:12345/abcd/",
             readListing: source.pageListing,
             onFileChange: Effect.succeed(Stream.never),
           });
+          yield* Queue.take(parked);
           const seen: Array<string | null> = [];
-          while (seen.at(-1) !== "stalled undelivered") {
+          for (let step = 0; step < 5; step++) {
             const listed = yield* listedActivity(pageDir);
             if (listed !== (seen.at(-1) ?? null)) seen.push(listed);
-            yield* Effect.sleep("20 millis");
+            if (seen.at(-1) === "stalled undelivered") break;
+            yield* TestClock.adjust(Duration.seconds(2));
+            yield* Queue.take(parked);
           }
           expect(seen).toEqual(["waiting null", "stalled undelivered"]);
         }),
@@ -896,7 +922,8 @@ describe("server/serving/listing-publisher & lifetime", () => {
   });
 
   it("goes on listing a page after a defect in reading it", async () => {
-    const pages = Layer.mergeAll(ServingRuntime.layer, quietWake).pipe(
+    const pages = TestClock.layer().pipe(
+      Layer.provideMerge(Layer.mergeAll(SharedServingRuntimeLayer, quietWake)),
       Layer.provideMerge(BaseDeps),
     );
     await Effect.runPromise(
@@ -905,7 +932,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
           const pageDir = yield* commentedPage(0);
           const source = yield* makeLivePageSource(pageDir);
           let reads = 0;
-          yield* startListingPublisher({
+          const parked = yield* startSteppedListingPublisher({
             pageDir,
             serverId: "srv",
             url: "http://127.0.0.1:12345/abcd/",
@@ -915,9 +942,10 @@ describe("server/serving/listing-publisher & lifetime", () => {
                 : source.pageListing,
             ),
           });
-          while ((yield* listedActivity(pageDir)) === null) {
-            yield* Effect.sleep("20 millis");
-          }
+          yield* Queue.take(parked);
+          yield* TestClock.adjust(Duration.seconds(2));
+          yield* Queue.take(parked);
+          expect(yield* listedActivity(pageDir)).not.toBeNull();
         }),
       ).pipe(Effect.provide(pages)),
     );
@@ -979,7 +1007,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
   });
 
   it("tears down the news broadcaster on last unsubscribe and re-acquires cleanly", async () => {
-    const pages = ServingRuntime.layer.pipe(Layer.provideMerge(BaseDeps));
+    const pages = SharedServingRuntimeLayer.pipe(Layer.provideMerge(BaseDeps));
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1204,7 +1232,7 @@ describe("server/serving/delivery unavailable assets", () => {
       document: parseSourceDocument(html),
       revision: 1,
       version: null,
-      executable: "exec-1",
+      reloadDigest: "exec-1",
       resources: new Map(),
       registry: {},
       delivery: {
@@ -1245,7 +1273,7 @@ describe("server/serving/delivery unavailable assets", () => {
       ),
       revision: 1,
       version: null,
-      executable: "exec-1",
+      reloadDigest: "exec-1",
       resources: new Map(),
       registry: {},
       delivery: {

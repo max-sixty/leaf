@@ -1,5 +1,5 @@
 /* The rules that dress both sides of a shadow boundary. A widget declaring `shadow`
- * renders into a tree no document selector reaches (runtime/shadow-stage.js), and the
+ * renders into a tree no document selector reaches (runtime/shadow-root.js), and the
  * controls, threads and anchored comment box a widget seats there are the layer's own. So what they
  * need is stated here, once: the stage copies the composed shadow.css into each declared
  * root, and the document reads the same rules at the head of Leaf's faces (parts.css),
@@ -334,7 +334,7 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
  * The ring is the layer's floor (below), which every box holding visible focus wears,
  * an offer or not.
  *
- * Every rule here is written to be outranked. The value guard sits in :where() so it
+ * Every rule here is written to be superseded. The value guard sits in :where() so it
  * costs nothing, which leaves each rule at the weight of the thing it is answering, a
  * plain attribute and a state, so a widget's own face still wins. A floor is only a
  * floor if what is built on it comes out on top.
@@ -803,8 +803,6 @@ summary {
 .lf-page-thread {
   --lf-msg-user-ground: var(--lf-card);
   --lf-msg-agent-ground: var(--lf-paper);
-  --lf-msg-user-ink: var(--lf-ok-ink);
-  --lf-msg-agent-ink: var(--lf-accent);
 }
 /* An open resolved thread recesses onto the settled surface while preserving
    user-vs-agent formatting as an orthogonal axis: both message bands step below paper
@@ -883,7 +881,7 @@ summary {
    part in proportion to its shrink weight times its width. Each weight here is a
    million times the next one's, so a part gives up all its room before the next gives
    up any visible width. The metadata shrinks as one part at its time's weight, which
-   keeps its annotations and time together in the order. A primary reader's notice of
+   keeps its annotations and time together in the order. A primary thread view's notice of
    news (below) gives way with the metadata, each in proportion to its width. A long
    name is cut at its cap (below) however much room is left. Shown, the controls stand
    over the words' end (controls.css), so they cover the parts in this order too, and
@@ -936,7 +934,7 @@ summary {
 .lf-msg-head > .lf-msg-meta {
   margin-inline-end: auto;
 }
-/* A primary reader's first message part holds its thread's news notice at the head's
+/* A primary thread view's first message part holds its thread's news notice at the head's
    end, before the message's own controls (controls.css; records/thread/primary-reader.js). It
    stays positioned, at no offset, so its reach (`::after`) covers the notice rather
    than the whole message. */
@@ -986,18 +984,14 @@ summary {
   text-overflow: ellipsis;
   white-space: nowrap;
   font: var(--lf-font-name);
-  color: var(--lf-ink);
+  color: var(--lf-accent);
 }
-/* In a thread's views each name wears its party's colour, as its message wears its
-   ground (above): the user's the green of their marks and the agent's the blue of its
-   own, so the name says whose words follow before it is read. The user chose this in
-   the playground, knowing the agent's blue is also the links'. */
-.lf-thread-transcript > .lf-msg > .lf-msg-head > b,
-.lf-thread-transcript > .lf-thread-working > .lf-thread-working-head > b {
-  color: var(--lf-msg-agent-ink);
-}
-.lf-thread-transcript > .lf-msg[data-lf-author="user"] > .lf-msg-head > b {
-  color: var(--lf-msg-user-ink);
+/* Each name wears its party's colour, as its message wears its ground (above): the user's
+   the green of their marks and the agent's the blue of its own, so the name says whose
+   words follow before it is read. The user chose this for a thread's views, knowing the
+   agent's blue is also the links'; a question's card follows them. */
+.lf-msg[data-lf-author="user"] > .lf-msg-head b {
+  color: var(--lf-ok-ink);
 }
 /* A checkpoint is agent-written reading context, followed in the transcript by the
    messages it covers, which stand where they were said and are hidden while it is

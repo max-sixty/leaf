@@ -72,7 +72,7 @@ lf-sample {
   width: 100%;
   align-self: start;
   box-sizing: border-box;
-  margin: 18px 0;
+  margin: var(--lf-block-gap) 0;
   padding: var(--lf-sp-3);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);

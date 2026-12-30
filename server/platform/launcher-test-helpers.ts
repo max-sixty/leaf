@@ -4,7 +4,7 @@ import { Effect, FileSystem, Path } from "effect";
 import antigravityHooks from "../../hooks.json";
 import claudeCodeHooks from "../../hooks/hooks.json";
 import codexHooks from "../../hooks/codex.json";
-import type { EnvironmentHarnessName } from "../agents/harnesses/types";
+import type { HookHarnessName } from "../agents/harnesses/types";
 import { runProcess } from "../commands/cli-test-helpers";
 import { launcher } from "../storage/files";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "./env";
@@ -77,7 +77,7 @@ type Registrations = Readonly<Record<string, ReadonlyArray<HookGroup>>>;
 
 /** Every harness that registers Leaf's hooks in a file; Pi and Pi Roam call them directly. */
 export const REGISTRATIONS: Readonly<
-  Record<Exclude<EnvironmentHarnessName, "pi" | "pi-roam">, Registrations>
+  Record<Exclude<HookHarnessName, "pi" | "pi-roam">, Registrations>
 > = {
   "claude-code": claudeCodeHooks.hooks,
   codex: codexHooks.hooks,

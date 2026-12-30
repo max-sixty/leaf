@@ -67,8 +67,8 @@ import {
 
 test.use({ watchShifts: false });
 
-const WAITING = "Leaf couldn't start. This page reloads when it can.";
-const STOPPED = "Leaf couldn't start. Reload to try again.";
+const WAITING = "Leaf couldn’t start. This page reloads when it can.";
+const STOPPED = "Leaf couldn’t start. Reload to try again.";
 const FAILED_ENTRY_ERRORS = [
   "dynamically imported module",
   "ERR_INTERNET_DISCONNECTED",
@@ -198,7 +198,7 @@ async function withDeferredRuntimeReload(
 }
 
 async function expectSuggestionFallback(page: Page) {
-  await expect(page.getByRole("status")).toContainText("Leaf couldn't start");
+  await expect(page.getByRole("status")).toContainText("Leaf couldn’t start");
   await expect(page.locator("body")).not.toHaveAttribute("data-lf-presented", "1");
   await expect(page.locator("#sug lf-old")).toBeVisible();
 }
@@ -914,7 +914,7 @@ test("startup faults leave authored content readable and report the first fault"
       ) {
         const response = await route.fetch();
         const body = (await response.text()).replace(
-          /(<script[^>]*data-lf-first-answer[^>]*>)[\s\S]*?(<\/script>)/,
+          /(<script[^>]*data-lf-initial-state[^>]*>)[\s\S]*?(<\/script>)/,
           "$1not-json$2",
         );
         await route.fulfill({ response, body });

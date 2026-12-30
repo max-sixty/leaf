@@ -41,7 +41,7 @@ export function contributeTones(): void {
                 subject: { kind: "widget", id: `${tone}-target` },
                 state: toneStage === "working" ? "running" : "waiting",
                 reason: null,
-                taken_in: true,
+                delivered: true,
               })
             : null,
         },
@@ -128,7 +128,7 @@ const showReceiptProbe = () => {
  *  Approve once `offerApproval` adds it. */
 export function contributeReceiptProbe(): void {
   ownReceipt = servedWorkflow(
-    (workflow) => workflow.state === "waiting" && workflow.taken_in,
+    (workflow) => workflow.state === "waiting" && workflow.delivered,
   );
   showReceiptProbe();
 }

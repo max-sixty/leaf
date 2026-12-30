@@ -2,7 +2,7 @@
  * Canonical findings for event admission, static source checks, markup checks,
  * sample history validation, and command notes.
  *
- * Layer and capture findings (`foreign-layer`, `newer-layer`, `dependency-*`,
+ * Layer and capture findings (`older-protocol`, `newer-protocol`, `dependency-*`,
  * `registry-*`) live in `server/source/registry.ts` and share the same
  * `StructuredFinding` contract (`server/platform/refusals.ts`).
  */
@@ -387,7 +387,7 @@ const ADMISSION_TEMPLATES = {
     say: (_at, v) =>
       `${formatQuoted(String(v["parent"]))} is not a task you opened on this page; --parent takes the \`id\` that \`leaf task create\` or \`leaf thread reply --task\` printed`,
   },
-  "unowed-start": {
+  "not-pending-start": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
       `${formatQuoted(String(v["item"]))} is not an open task of yours; pass the id a delivered update or \`leaf task create\` gave you. To show work that goes on after you have answered, open a task: \`leaf task create <page> <thread> --title "<the task>" --status running --text "<what you are doing>"\``,
@@ -399,7 +399,7 @@ const ADMISSION_TEMPLATES = {
         ? `${formatQuoted(String(v["item"]))} is a press on a page widget, whose task only \`done\` ends; settle it with \`leaf task status <page> ${String(v["item"])} done\` or mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``
         : `${formatQuoted(String(v["item"]))} is an update from the user, whose task only a reply ends: \`leaf thread reply\` with the \`answer.ref\` its delivery gives. Until then, mark it running with \`leaf task status <page> ${String(v["item"])} running --text "<what you are doing>"\``,
   },
-  "unowed-update": {
+  "not-pending-update": {
     keeps: GUARANTEES.names,
     say: (_at, v) =>
       `${formatQuoted(String(v["item"]))} is not a press on a page widget you owe an answer (it was already settled, superseded, withdrawn, or needs no answer); check \`leaf page state <page>\` for what is owed now`,

@@ -7,7 +7,7 @@ import {
   drawRoot,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 
 const VALUES = ["1", "2", "3", "4", "5"];
 const Message = UiSchema.TaggedEnum({ Rate: { value: Schema.String } });
@@ -35,7 +35,7 @@ const Rating = Html.component({
       root.class("ratings").children(
         VALUES.map((value) =>
           h.button
-            .attrs(pressAttributes("answer"))
+            .attrs(buttonAttributes("answer"))
             .attr("data-lf-part", `rate:${value}`)
             .attr("aria-pressed", rate?.value === value ? "true" : "false")
             .attr("aria-disabled", rate?.available ? "false" : "true")

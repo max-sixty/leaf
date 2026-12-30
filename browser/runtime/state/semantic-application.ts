@@ -17,8 +17,8 @@ import {
 } from "./work/source.js";
 import { foldedRecordValue } from "../lib/question.js";
 import { turnMessage } from "../lib/thread-readings.js";
-import { collection, ended, on, rowList } from "../lib/work-standing.js";
-import { isUnheld } from "./unheld.js";
+import { collection, ended, on, rowList } from "../lib/work-status.js";
+import { isAway, isUnclaimed } from "./unclaimed.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
 import {
@@ -152,7 +152,16 @@ function advance(
   const state = LIFECYCLE[entry.state][signal];
   if (state === undefined) return entry;
   if (state === null) return null;
-  return { ...entry, state, admitted: entry.admitted ?? admitted };
+  const event = entry.admitted ?? admitted;
+  // The message or rewrite goes by the log's id from here, so the user can edit, link to
+  // and undo it before a reading holds it.
+  const thread =
+    entry.thread && event
+      ? entry.thread.kind === "edit"
+        ? { ...entry.thread, id: event.id, pending: false }
+        : { ...entry.thread, id: event.id, content_version: event.id, pending: false }
+      : entry.thread;
+  return { ...entry, state, admitted: event, thread };
 }
 
 export type Reach =
@@ -427,7 +436,7 @@ function localUpdates(workflows: readonly Workflow[]) {
     const owner = newest.get(workflow.thread)!;
     const id = owner.id;
     // The task stands where its workflow does (server/records/activity.ts,
-    // `standRecords`).
+    // `resolveRecordStatuses`).
     if (owner === workflow)
       records.push({
         ...updateTask(
@@ -498,7 +507,7 @@ const deliveredAnswers = ({ effective }: SemanticRoot): ReadonlySet<string> => {
     const event = item.answered && hasSource(item, "widget") && item.answer?.event;
     if (!event) continue;
     const workflow = byInput.get(event.id);
-    const taken = workflow?.taken_in && workflow.reason !== "handed_back";
+    const taken = workflow?.delivered && workflow.reason !== "pickup_failed";
     if (!workflow || taken) delivered.add(item.source.id);
   }
   return delivered;
@@ -759,7 +768,8 @@ export function createSemanticApplication({
       const thread = threadOfEntry(entry);
       return thread ? [thread] : [];
     };
-    const unheld = isUnheld(state);
+    const unclaimed = isUnclaimed(state);
+    const away = isAway(state);
     // A send this tab has not delivered, in the served workflow's shape. It serves a task
     // of its own until `localUpdates` names the thread's newest.
     const localWorkflow = (entry: LedgerEntry): Workflow | null => {
@@ -778,7 +788,7 @@ export function createSemanticApplication({
         task: id,
         state: "waiting",
         reason: null,
-        taken_in: false,
+        delivered: false,
         ts: turn.ts ?? null,
         detail: null,
         detail_seq: null,
@@ -791,7 +801,8 @@ export function createSemanticApplication({
         failure: null,
         started_by: [],
         launching: entry.launching,
-        unheld,
+        unclaimed,
+        away,
         unsent:
           SENDING.has(entry.state) &&
           (reach.reach !== "reached" || (missed && !entry.launching)),
@@ -803,8 +814,8 @@ export function createSemanticApplication({
       stands(input),
     );
     const sends = localUpdates([
-      ...(unheld
-        ? servedWorkflows.map((workflow) => ({ ...workflow, unheld: true }))
+      ...(unclaimed || away
+        ? servedWorkflows.map((workflow) => ({ ...workflow, unclaimed, away }))
         : servedWorkflows),
       ...local.flatMap((entry) => localWorkflow(entry) ?? []),
     ]);
@@ -993,7 +1004,15 @@ export function createSemanticApplication({
   // publishes it.
   const transition = (signal: Signal, admitted: Map<string, Event | null>) => {
     const left: LedgerEntry[] = [];
-    const unresolved = publisher.peek().unresolved.flatMap((item) => {
+    // A gesture drawn on one the log has just named, as a rewrite queued behind its
+    // message is, names it by that id from here.
+    const logged = (pending: string) => admitted.get(pending)?.id ?? null;
+    const unresolved = publisher.peek().unresolved.flatMap((entry) => {
+      const item = {
+        ...entry,
+        event: nameAdmitted(entry.event, logged, EVENT_FIELDS),
+        thread: entry.thread && nameAdmitted(entry.thread, logged, EVENT_FIELDS),
+      };
       if (!admitted.has(item.event.attempt)) return [item];
       const event = admitted.get(item.event.attempt) ?? null;
       const next = advance(item, signal, event);
@@ -1144,7 +1163,10 @@ export function createSemanticApplication({
           : null;
       const undoTarget =
         event.kind === "undo"
-          ? before.unresolved.find((item) => item.localId === event.undoes)
+          ? before.unresolved.find(
+              (item) =>
+                item.localId === event.undoes || item.admitted?.id === event.undoes,
+            )
           : null;
       const undone =
         undoTarget?.event ??

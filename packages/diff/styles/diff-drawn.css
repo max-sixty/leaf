@@ -125,7 +125,7 @@
   }
   .lf-diff-head .lf-diff-base {
     flex: 0 1 auto;
-    font-weight: 600;
+    font: var(--lf-font-file-title);
     min-width: 0;
     max-width: 100%;
     overflow: hidden;

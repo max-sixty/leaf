@@ -115,6 +115,24 @@
 body [data-lf-over-item] {
   cursor: pointer !important;
 }
+/* A finger held on a picture offers it to comment on (composing/long-press.ts). Safari would open
+   its menu for the picture, or select the words nearest it, which would be offered
+   instead. A drawing's own words stay the phone's to select. To save a picture, the
+   user takes the picture viewer's Open original link. */
+@media (pointer: coarse) {
+  :where(img:not(.lf-chrome *)),
+  :where(video:not(.lf-chrome *)),
+  :where(canvas:not(.lf-chrome *)),
+  :where(svg:not(:is(.lf-chrome, a[href], button) *)) {
+    -webkit-touch-callout: none;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  :where(svg:not(:is(.lf-chrome, a[href], button) *)) :where(text, foreignObject) {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+}
 /* One finger's drag is the capture's, or the stroke's. Draw mode lasts while the user
    moves about the page, so two fingers still pan and zoom it there; a second finger
    landing takes back the stroke the first began (pointer-claim.js). Each mode
@@ -214,8 +232,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* The details shelf stands after the whole page, so a proxy on it focused while it
      stood in flow would scroll the page to the chrome's end; fixed, focus moves nothing
-     but the scroll that brings what the proxy stands for into view (features/details-shelf.js). */
-  .lf-details-shelf {
+     but the scroll that brings what the proxy stands for into view (features/aria-details-host.js). */
+  .lf-aria-details-host {
     position: fixed;
     top: 0;
     left: 0;

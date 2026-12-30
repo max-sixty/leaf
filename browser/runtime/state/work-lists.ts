@@ -24,7 +24,7 @@ export type WorkListOwner = keyof typeof WORK_LIST_NAMES;
 export const emptyWorkList = (phase: string, owner: WorkListOwner) =>
   phase === "ready"
     ? `No ${WORK_LIST_NAMES[owner].toLowerCase()}`
-    : `${WORK_LIST_NAMES[owner]} couldn't be loaded`;
+    : `${WORK_LIST_NAMES[owner]} couldn’t be loaded`;
 export const NO_QUESTIONS = emptyWorkList("ready", "user");
 
 // Whether a list item asks something of the user, whose row draws its question's

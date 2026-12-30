@@ -26,8 +26,8 @@ const Message = UiSchema.TaggedEnum({
     attempt: Schema.optional(Schema.String),
   },
 });
-const SaveWords = Command.make(
-  "test/SaveWords",
+const SaveDraft = Command.make(
+  "test/SaveDraft",
   {
     args: {
       id: Schema.String,
@@ -53,7 +53,7 @@ const RowNotes = Html.component({
   update: {
     Edited: ($, { row, value }) =>
       $.run(
-        SaveWords.make({
+        SaveDraft.make({
           id: $.props.id ?? "",
           verb: $.props.attrs?.["by"] ?? "",
           row,

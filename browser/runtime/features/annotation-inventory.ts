@@ -64,6 +64,8 @@ import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { projectionOriginsAtom } from "../records/projection/authored.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
+import { answers } from "../state/projection/model.js";
+import { declarationFor } from "../state/registry.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
@@ -486,7 +488,7 @@ export function createAnnotationInventory({
           ? "waiting"
           : receipt.state === "running"
             ? "activity"
-            : receipt.taken_in
+            : receipt.delivered
               ? "pickup"
               : "sent",
       word,
@@ -782,10 +784,13 @@ export function createAnnotationInventory({
       });
     }
 
-    const contributedTargets = new Set<Element>();
+    const contributedTarget = new Map<Element, Element>();
     for (const offered of contributionEntries()) {
       const node = offered.target();
-      if (node?.isConnected && !inChrome(node)) contributedTargets.add(node);
+      if (!node?.isConnected || inChrome(node)) continue;
+      const source = offered.source();
+      if (source) contributedTarget.set(source, node);
+      if (!contributedTarget.has(node)) contributedTarget.set(node, node);
     }
     const { projection } = reading;
     const activityAlreadyShown = new Set();
@@ -797,9 +802,9 @@ export function createAnnotationInventory({
         ? reading.work.byId.get(`widget:${entry.unit}`)
         : null;
       const target =
-        (question && (!widgetTarget || !contributedTargets.has(widgetTarget))
-          ? questionPlace(question, reading.work, null, get).node
-          : null) ?? widgetTarget;
+        (widgetTarget ? contributedTarget.get(widgetTarget) : null) ??
+        (question ? questionPlace(question, reading.work, null, get).node : null) ??
+        widgetTarget;
       if (!target) continue;
       const receipt = receiptByCoordinate.get(coordinate);
       if (!receipt) continue;
@@ -817,14 +822,13 @@ export function createAnnotationInventory({
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
-      // An answer that picks some of the widget's members shows on them that the agent has
-      // it (`delivered`), so the margin adds no second mark.
+      // The margin leaves an answer's Queued and Delivered to the widget that asked
+      // (`delivered`).
       const drawn =
         ["sent", "pickup"].includes(face.kind) &&
-        !receipt.unheld &&
-        entry.spec.record?.kind === "attribute" &&
-        Array.isArray(entry.value) &&
-        entry.value.length > 0;
+        !receipt.unclaimed &&
+        declarationFor(byId(entry.e.widget))?.question === entry.e.verb &&
+        answers(entry);
       add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,
@@ -936,7 +940,9 @@ export function createAnnotationInventory({
       )
         continue;
       if (activityAlreadyShown.has(`widget:${subject.id}`)) continue;
-      const target = byId(subject.id);
+      const subjectTarget = byId(subject.id);
+      const target =
+        (subjectTarget ? contributedTarget.get(subjectTarget) : null) ?? subjectTarget;
       // The start on it, standing or stopped.
       const lineText = task.start?.text ?? null;
       const title = task.prompt.text ?? "";

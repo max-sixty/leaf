@@ -1,17 +1,6 @@
 /* What tests/e2e/browser/controls/previews.spec.ts reads inside the page. */
-import {
-  chosenGrouping,
-  documentRuntime,
-  partOver,
-  readAtom,
-  readPlace,
-} from "/runtime/check-api.js";
+import { partOver, readAtom, readPlace } from "/runtime/check-api.js";
 import { inlineText } from "/runtime/lib/inline.js";
-
-/** Group questions by `grouping`, the user's choice the page keeps for every page. */
-export function groupQuestionsBy(grouping: "place" | "kind" | "plan"): void {
-  documentRuntime.registry.set(chosenGrouping, grouping);
-}
 
 /** The paragraph of the messages `within` shows whose words hold `words`. */
 const said = (within: string, words: string) => {

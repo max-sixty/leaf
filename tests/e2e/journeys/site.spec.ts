@@ -65,7 +65,7 @@ const PAPER = {
 const PHONE = { width: 390, height: 844 } as const;
 
 const FIRST_ANSWER_RE =
-  /(<script[^>]*data-lf-first-answer[^>]*>)([\s\S]*?)(<\/script>)/;
+  /(<script[^>]*data-lf-initial-state[^>]*>)([\s\S]*?)(<\/script>)/;
 
 const COUNT_PROBES = `
 window.__lfProbes = {asked: 0, handled: 0};
@@ -1043,7 +1043,7 @@ test("a document on a dead release asks for one replacement", async ({
   await page.route(`${url}?*`, answer);
   await page.goto(url, { waitUntil: "load" });
 
-  const banner = page.getByText("Leaf couldn't start. Reload to try again.");
+  const banner = page.getByText("Leaf couldn’t start. Reload to try again.");
   await expect(banner).toBeVisible();
   for (let i = 0; i < 3; i += 1) {
     await page.clock.runFor(1000);
@@ -1075,7 +1075,7 @@ test("a page that starts after a fault takes its notice back and stops probing",
   await page.addInitScript(COUNT_PROBES);
 
   await page.goto(url, { waitUntil: "load" });
-  const notice = page.getByText("Leaf couldn't start. This page reloads when it can.");
+  const notice = page.getByText("Leaf couldn’t start. This page reloads when it can.");
   await expect(page.locator("body")).toHaveAttribute("data-lf-presented", "1");
   await expect(page.locator("html")).toHaveAttribute(
     "data-lf-startup-error",
@@ -1140,7 +1140,7 @@ test("a probe in flight leaves a page that started alone", async ({
   );
   expect(documents).toHaveLength(1);
   await expect(
-    page.getByText("Leaf couldn't start. This page reloads when it can."),
+    page.getByText("Leaf couldn’t start. This page reloads when it can."),
   ).toHaveCount(0);
   takeBrowserErrors(page);
 });

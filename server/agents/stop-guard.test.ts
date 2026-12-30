@@ -522,7 +522,10 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
     env,
   });
   assert.strictEqual(draftRefused.exitCode, 1);
-  assert.strictEqual(JSON.parse(draftRefused.stdout).findings[0].code, "unowed-update");
+  assert.strictEqual(
+    JSON.parse(draftRefused.stdout).findings[0].code,
+    "not-pending-update",
+  );
   yield* taskDone(p3, accepted.id, "Applied suggestion in prose");
 
   // 4. Handed-back page action & undo after two settled picks restore earlier pick as owed.
@@ -537,7 +540,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   });
   assert.isTrue(
     (yield* stateOf(p4)).workflows.some(
-      (w) => w["input"] === first.id && w["reason"] === "handed_back",
+      (w) => w["input"] === first.id && w["reason"] === "pickup_failed",
     ),
   );
   yield* taskDone(p4, first.id);
@@ -751,7 +754,7 @@ describe("agents/stop-guard", () => {
             input: { source: "triage-board", authored: "leaf" },
           });
           assert.strictEqual(yield* hook("codex", "Stop", "s-prev"), "");
-          yield* fs.writeFileString(PREVIEW.file(previewBase, path), "{not json");
+          yield* fs.writeFileString(previewBase, "{not json");
           assert.strictEqual(yield* hook("codex", "Stop", "s-prev"), "");
 
           yield* claimSession(p, { id: "s-prev", harness: "pi" });

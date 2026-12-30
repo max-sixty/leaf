@@ -21,8 +21,8 @@
    New agent content is the server's `unread` reading, the same one the floating panel
    paints: a version is news the first time this tab sees it unread in a thread that
    announces its words (lib/thread-readings.js, `announces`), and never once the user has
-   taken it in, here or in another tab, nor once this tab has seen it read. Words that
-   reach a resolved thread wait unannounced, and are news if the thread reopens while
+   taken it in, here or in another tab, nor once this tab has seen it read. Words in a
+   resolved thread wait unannounced, and are news if the thread reopens while
    they are still unread. An undo of the resolve or reply that marked a message read
    makes it unread again (`unreadContent` in server/records/read-state.ts), but
    nothing arrived. What the user has not read is news on the first reading too, since
@@ -39,6 +39,7 @@ import { openingLine } from "../records/thread/messages.js";
 import { inlineText } from "../lib/inline.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { NO_QUESTIONS } from "../state/work-lists.js";
+import { messageKey } from "../state/thread/model.js";
 
 import type { SemanticNews } from "../../types/domain.js";
 import type { readApplication } from "../state/semantic-state.js";
@@ -50,9 +51,6 @@ export type ObservedNews = {
   questions: Set<string>;
   waiting: number;
 };
-
-const identity = (record: { attempt?: string | null; id?: string | null }) =>
-  record.attempt ?? record.id;
 
 // News reads the shown revision's view: the one the page just presented, whose Questions
 // the floating panel counts. While an activation waits (a gesture defers it, or
@@ -100,7 +98,7 @@ const responseFailures = (workflows: NewsReading["workflows"]) =>
   new Set(
     workflows.flatMap(
       ({ reason, failure }) =>
-        (reason === "handed_back" && failure && identity(failure)) || [],
+        (reason === "pickup_failed" && failure && messageKey(failure)) || [],
     ),
   );
 

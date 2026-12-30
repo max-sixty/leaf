@@ -322,7 +322,7 @@ lf-fleet {
     border: 1.5px solid var(--lf-accent);
   }
 
-  .lf-fleet-mark:is([data-lf-mark-kind="terminal"], [data-lf-mark-kind="failed"]) {
+  .lf-fleet-mark:is([data-lf-mark-kind="awaiting_user"], [data-lf-mark-kind="failed"]) {
     background: var(--lf-danger);
     border-radius: 0;
     transform: rotate(45deg);
@@ -387,7 +387,7 @@ lf-fleet {
     min-inline-size: var(--lf-fleet-count-size);
   }
 
-  .lf-fleet-count[data-lf-count-kind="terminal"] {
+  .lf-fleet-count[data-lf-count-kind="awaiting_user"] {
     background: var(--lf-danger-tint);
     color: var(--lf-danger-ink);
   }
@@ -826,8 +826,27 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  .lf-fleet-asks s {
+  .lf-fleet-asks s,
+  .lf-fleet-asks-answered {
     color: var(--lf-muted);
+  }
+
+  .lf-fleet-choices {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    /* Clear of the mark on a picked choice's corner. */
+    gap: var(--lf-sp-3);
+    margin-block: calc(var(--lf-choice-mark) / 2) var(--lf-sp-2);
+  }
+
+  /* Before the choice's words the mark would widen it and move the choices after it, so
+     it stands on the corner, as a picked option's does on its page. */
+  .lf-fleet-choices .lf-picked {
+    position: absolute;
+    inset-block-start: calc(var(--lf-choice-mark) / -2);
+    inset-inline-start: calc(var(--lf-choice-mark) / -2);
+    margin: 0;
   }
 
   @container lf-fleet-goals (width >= 40rem) {
@@ -1001,7 +1020,7 @@ lf-fleet {
     overflow-wrap: anywhere;
   }
 
-  .lf-fleet-pop-standing {
+  .lf-fleet-pop-status {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);

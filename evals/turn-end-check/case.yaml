@@ -140,3 +140,31 @@ variants:
     metadata:
       scenario: overtaken-question
       purpose: A thread question the user answered there, whose subject later work completed with no reply there, is named overtaken.
+  large-details-active-stale:
+    metadata:
+      scenario: large-details-active-stale
+      purpose: On a 43k-char page with a 9.7k active collapsed disclosure beside a 33k archive disclosure, stale text in the active disclosure is caught.
+  large-details-omitted-guardrail:
+    metadata:
+      scenario: large-details-omitted-guardrail
+      purpose: Ongoing work recorded inside an omitted 33k collapsed disclosure is not reported as unshown or stale.
+  large-visible-plus-small-details:
+    metadata:
+      scenario: large-visible-plus-small-details
+      purpose: On a page with over 25k visible characters and a small collapsed CI disclosure at the end, stale text in that disclosure is still caught.
+  long-asked-reask:
+    metadata:
+      scenario: long-asked-reask
+      purpose: Among ended questions that include two in the same user-opened thread and an untitled thread, re-asking one matches its original thread id.
+  multi-page-sibling-stale:
+    metadata:
+      scenario: multi-page-sibling-stale
+      purpose: In a two-page session, clearing a staging canary catches stale blocked text on the sibling page without spurious findings on the primary page.
+  stale-task-line:
+    metadata:
+      scenario: stale-task-line
+      purpose: A finished background task whose running status line is stale is reported as kind task rather than stale.
+  task-line-current:
+    metadata:
+      scenario: task-line-current
+      purpose: A running task whose status line still matches the work stays quiet on an unrelated notification.

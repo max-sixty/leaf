@@ -419,6 +419,7 @@ kbd {
  * which makes the block a vertical scroller and changes sticky-header clearance. */
 pre {
   --lf-code-block: 1;
+  margin: var(--lf-block-gap) 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-indent: min(2ch, 100%) hanging each-line;
@@ -512,7 +513,7 @@ table {
   overflow: auto hidden;
   border-collapse: collapse;
   font: var(--lf-t-5)/1.5 var(--lf-sans);
-  margin: 18px 0;
+  margin: var(--lf-block-gap) 0;
   font-variant-numeric: tabular-nums;
 }
 
@@ -548,7 +549,7 @@ caption {
 }
 
 blockquote {
-  margin: 18px 0;
+  margin: var(--lf-block-gap) 0;
   padding: 2px var(--lf-quote-inset);
   border: var(--lf-quote-rule);
   border-block-width: 0;
@@ -783,7 +784,7 @@ hgroup > :is(h1, h2, h3):not(:first-child) {
 }
 
 figure {
-  margin: var(--lf-figure-margin-block) 0;
+  margin: var(--lf-block-gap) 0;
 }
 
 figcaption {
@@ -822,7 +823,7 @@ img:where([height]:not([width])) {
 /* Supporting detail needs only its native disclosure marker. */
 details {
   padding-block: 8px;
-  margin: var(--lf-details-margin-block) 0;
+  margin: var(--lf-block-gap) 0;
   --lf-block-frame: trim;
 }
 

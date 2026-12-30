@@ -538,7 +538,7 @@ export const withActivatedPage = <A, E, R>(
             writeFailed = true;
             return Effect.succeed<Activation>({
               revision: latestRevision(tx.events),
-              error: `Leaf couldn't save this version (${systemErrorMessage(err)}). It goes live once Leaf can write it`,
+              error: `Leaf couldn’t save this version (${systemErrorMessage(err)}). It goes live once Leaf can write it`,
               created: false,
             });
           }),

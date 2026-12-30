@@ -6,7 +6,6 @@ import { Effect, FileSystem, Path } from "effect";
 import { describe, expect, it } from "vitest";
 import { Claims } from "../agents/claims";
 import { TEST_PAGE, appendRawRecord, leafPage } from "../records/test-helpers";
-import { runProcess } from "../commands/cli-test-helpers";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { markupFindings } from "../records/markup-checks";
@@ -108,10 +107,9 @@ describe("Plugin payload, layer, and package journeys", () => {
       Effect.gen(function* () {
         const inst = `${c.dir}/host/.claude/plugins/cache/leaf/leaf/4cb17dc60870`;
         yield* c.fs.makeDirectory(inst, { recursive: true });
-        const tar = `${c.dir}/payload.tar`;
-        const arArgs = ["-C", J.REPO_ROOT, "archive", `--output=${tar}`, "HEAD"];
-        expect((yield* runProcess("git", arArgs)).exitCode).toBe(0);
-        expect((yield* runProcess("tar", ["-xf", tar, "-C", inst])).exitCode).toBe(0);
+        const archive = Bun.spawnSync(["git", "-C", J.REPO_ROOT, "archive", "HEAD"]);
+        expect(archive.exitCode, archive.stderr.toString()).toBe(0);
+        yield* Effect.promise(() => new Bun.Archive(archive.stdout).extract(inst));
         const conflicts: string[] = [];
         for (const f of yield* walkFiles(inst, true)) {
           if (f.relPath.split("/").includes("vendor")) continue;

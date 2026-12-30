@@ -24,6 +24,7 @@
  * which makes the block a vertical scroller and changes sticky-header clearance. */
 pre {
   --lf-code-block: 1;
+  margin: var(--lf-block-gap) 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-indent: min(2ch, 100%) hanging each-line;

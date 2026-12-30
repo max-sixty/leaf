@@ -9,6 +9,7 @@ import { EventRecord } from "../../../../server/records/events.ts";
 import {
   browserProbes,
   goToThreads,
+  openLine,
   openMenu,
   PANEL,
   panelTab,
@@ -110,7 +111,7 @@ export async function shareLink(
   await openMenu(page);
   await page.locator('.lf-fp-item[data-lf-row="share"]').click();
   const about = page.getByRole("dialog", { name: "About this page", exact: true });
-  const link = about.getByRole("button", { name: "Copy Link", exact: true });
+  const link = about.getByRole("button", { name: "Copy link", exact: true });
   await about.locator(".lf-dialog-title").hover();
   await page.keyboard.press("Shift");
   await link.focus();
@@ -181,7 +182,7 @@ export async function panelErrors(
   await raisedErrorsInPage.call(
     "raisePassed",
     page,
-    "Draft kept; can't be edited here",
+    "Draft kept; can’t be edited here",
   );
   await ctx.expect(page.locator(".lf-fp-error-dot[data-lf-shown]")).toBeAttached();
   await page.locator(".lf-fp-icon").click();
@@ -209,7 +210,7 @@ export async function panelStatusTerminal(
     Object.assign(activity, {
       presence: "here",
       state: "running",
-      step: { kind: "terminal", since: null },
+      step: { kind: "awaiting_user", since: null },
     });
   };
   const state = (await client.state()) as Record<string, unknown>;
@@ -414,11 +415,8 @@ export async function tasksPlan(
   ]);
   await waitUntilReady(page, await served.client.state());
   await tasks(page, ctx);
-  const outline = page.locator('[data-lf-walk-key="group:plan"]');
-  if ((await outline.count()) > 0) {
-    await outline.click();
-  }
-  await ctx.expect(page.locator(".lf-fp-plan")).toBeVisible();
+  await openLine(page.locator(".lf-fp-work-item", { hasText: "Ship the resend" }));
+  await ctx.expect(page.locator(".lf-fp-work-steps").first()).toBeVisible();
 }
 
 export async function reactionPalette(
@@ -742,9 +740,7 @@ export async function questionsQuestion(
   await page.reload();
   await waitUntilReady(page, await ctx.requireServed().client.state());
   await questions(page, ctx);
-  await page
-    .locator(".lf-fp-work-item", { hasText: question })
-    .scrollIntoViewIfNeeded();
+  await openLine(page.locator(".lf-fp-work-item", { hasText: question }));
 }
 
 export async function questionsThreadChoice(
@@ -767,8 +763,8 @@ export async function questionsThreadChoice(
   await waitUntilReady(page, await ctx.requireServed().client.state());
   await questions(page, ctx);
   const card = page.locator('.lf-fp-work-item[data-lf-question-id="widget:pr-timing"]');
-  await card.scrollIntoViewIfNeeded();
-  await card.focus();
+  await openLine(card);
+  await card.locator(".lf-fp-work-line").focus();
 }
 
 // Picks the first option of the question `id` on the page, with Questions still open.
@@ -795,9 +791,10 @@ export async function questionsChoiceAnswered(
     '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]',
   );
   await answerBehind(page, "decision-dedupe");
-  await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
   // Who the answer goes to, and Undo, follow from the server.
-  await ctx.expect(card.locator(".lf-fp-handoff")).toBeVisible();
+  await ctx
+    .expect(card.locator(".lf-fp-work-said"))
+    .toContainText(/^Answered:.*Queued/);
 }
 
 export async function questionsLongAnswer(
@@ -810,7 +807,7 @@ export async function questionsLongAnswer(
   );
   await card.scrollIntoViewIfNeeded();
   await answerBehind(page, "cu-nextest-choice"); // Ask Tomasz
-  await ctx.expect(card.locator(".lf-fp-said")).toContainText("Answered:");
+  await ctx.expect(card.locator(".lf-fp-work-said")).toContainText("Answered:");
 }
 
 export async function tasksRunning(

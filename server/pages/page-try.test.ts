@@ -9,7 +9,7 @@ import { Effect, FileSystem, Path } from "effect";
 import { runMainProcess } from "../commands/cli-test-helpers";
 import { writeFiles } from "../platform/fs-test-helpers";
 import { makePageRunner } from "../records/contract-test-helpers";
-import { DRAFTS_RECORD } from "../serving/drafts";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import { DRAFTS_FILE } from "../storage/files";
 
 const PAGE = `<!doctype html><html lang="en"><head><title>Try</title></head><body><main class="layout-column"><h1 id="title">Try</h1>

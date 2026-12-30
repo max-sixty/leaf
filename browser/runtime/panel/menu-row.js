@@ -2,7 +2,7 @@
    panel's width with its name, and the end its lists keep beside it. */
 
 
-import { pressAttributes } from "../lib/controls.js";
+import { buttonAttributes } from "../lib/controls.js";
 
 export const menuRow =      (
   h             ,
@@ -10,7 +10,7 @@ export const menuRow =      (
   end                  ,
 ) =>
   h.button
-    .attrs(pressAttributes("row", "lf-fp-item"))
+    .attrs(buttonAttributes("row", "lf-fp-item"))
     .children(
       h.span.class("lf-fp-label lf-row-main").children(label),
       end !== undefined

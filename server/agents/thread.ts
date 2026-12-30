@@ -19,11 +19,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import {
-  RefusedError,
-  type StructuredFinding,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import {
   activateCheckedEvent,
   withActivatedPage,
@@ -126,7 +122,6 @@ type ThreadError =
   | RefusedError
   | DeliveryRefusedError
   | OwedAnswerError
-  | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
@@ -148,7 +143,7 @@ export interface ThreadService {
     },
   ) => Effect.Effect<
     readonly [EventRecord, ReadonlyArray<StructuredFinding>],
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
+    RefusedError | PlatformError.PlatformError
   >;
   readonly cmdComment: (
     pageDir: string,
@@ -388,20 +383,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         if (
           thread !== undefined &&
           !event["ephemeral"] &&
-          event["failure"] === undefined
+          event["failure"] === undefined &&
+          thread.title === null
         ) {
-          if (
-            thread.closed_by_user &&
-            !hasAskingWidget &&
-            event["question"] === undefined &&
-            !event["no_reply"]
-          ) {
-            event["unannounced"] = true;
-          }
-          if (thread.title === null) {
-            const fallback = fallbackTitle(thread);
-            if (fallback !== null) event["title"] = fallback;
-          }
+          const fallback = fallbackTitle(thread);
+          if (fallback !== null) event["title"] = fallback;
         }
 
         if (options?.checked !== undefined && options?.checked !== null) {
@@ -822,14 +808,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
           if (!outcome.repeated) {
             const notes: Array<StructuredFinding> = [...outcome.findings];
-            if (outcome.record["unannounced"] && !options?.resolve) {
-              notes.push(
-                agentFindings.staysClosed(
-                  outcome.threadId,
-                  `leaf thread reopen ${outcome.canonicalDir} ${outcome.record.id}`,
-                ),
-              );
-            }
             if (outcome.checked !== null) {
               let last = 0;
               for (const ev of outcome.beforeEvents) {

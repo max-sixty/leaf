@@ -30,7 +30,7 @@ import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { letGo } from "../../readings/let-go.js";
 import { takesLetters } from "../../dom/focus-targets.js";
-import { documentHoldsKeysAtom, focused, onCurrentLocation } from "../../dom/focus.js";
+import { documentHoldsKeysAtom, focused, onLocationChange } from "../../dom/focus.js";
 import { spell } from "../../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
@@ -431,7 +431,7 @@ const makeGoToSequence = ({ heldByMode, commentBox }: GoToOptions) =>
       if (read(goToAtom) && when()) rest();
     };
     yield* registered(() =>
-      onCurrentLocation(restIf(() => takesLetters(focused(read)))),
+      onLocationChange(restIf(() => takesLetters(focused(read)))),
     );
     yield* registered(() =>
       registry.subscribe(

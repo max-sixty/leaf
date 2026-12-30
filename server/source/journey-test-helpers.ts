@@ -7,6 +7,7 @@ import { checkPageStatic } from "../pages/page-check";
 import { writeFiles } from "../platform/fs-test-helpers";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import type { SourceFinding, StructuredFinding } from "../platform/refusals";
+import { stripTypeScript } from "../platform/render-host";
 import { activateSource } from "../records/activation";
 import {
   type InitializedPageContext,
@@ -227,8 +228,8 @@ export const addTestWidget = (pkgDir: string, tag: string, upgrade = false) =>
       "defaults.css": `${prev}\n${rule}\n`,
     };
     if (upgrade)
-      files[`widgets/${tag}.js`] = yield* fs.readFileString(
-        `${WIDGET_FIXTURES}/authored-wrapper.js`,
+      files[`widgets/${tag}.js`] = stripTypeScript(
+        yield* fs.readFileString(`${WIDGET_FIXTURES}/authored-wrapper.ts`),
       );
     yield* writeFiles(pkgDir, files);
     return decl;

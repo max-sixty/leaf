@@ -198,11 +198,6 @@ const VIEWS: ReadonlyArray<View> = [
         target: "Next question",
       },
       {
-        id: "arrange-items",
-        ask: "Change how the items in this list are grouped or sorted",
-        target: "Group questions",
-      },
-      {
         id: "view-threads",
         ask: "Switch to the list of all comment threads",
         target: "Threads",

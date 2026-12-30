@@ -24,7 +24,7 @@ import { handBack } from "../readings/let-go.js";
 import { layoutWindow } from "../dom/geometry.js";
 
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { actionPress, offerAttributes, pressAttributes } from "../lib/controls.js";
+import { actionPress, offerAttributes, buttonAttributes } from "../lib/controls.js";
 import { actionClass } from "../lib/control-faces.js";
 import { elementRef, noop } from "../lib/effect-helpers.js";
 import { actionSvg } from "../lib/symbols.js";
@@ -172,7 +172,7 @@ const aboutRows = (get          ) => {
     rows.push({
       label: "Link",
       value: shareUrl(SHARE_ROOT),
-      copies: true,
+      copies: "copy-link",
       note: LINK_GRANTS,
     });
   if (state?.claim_session)
@@ -193,7 +193,7 @@ const aboutRows = (get          ) => {
     rows.push({
       label: "Session reference",
       value: sessionReference,
-      copies: true,
+      copies: "copy",
     });
   return rows;
 };
@@ -201,7 +201,8 @@ const LINK_GRANTS = "Grants access to all Leaf pages on this machine.";
 const AboutRow = Schema.Struct({
   label: Schema.String,
   value: Schema.String,
-  copies: Schema.optional(Schema.Boolean),
+  /** The action its button shows, where it can be copied. */
+  copies: Schema.optional(Schema.Literals(["copy", "copy-link"])),
   note: Schema.optional(Schema.String),
 });
 
@@ -283,13 +284,6 @@ const DismissAbout = Command.make(
     ),
 );
 
-const copying = (value        , name        ) =>
-  PresentCopy({
-    value,
-    success: `${name} copied`,
-    error: `${name} not copied · select the text to copy`,
-  });
-
 const rowView = (h   , { label, value, copies, note }                      ) =>
   h.div
     .key(label)
@@ -302,9 +296,10 @@ const rowView = (h   , { label, value, copies, note }                      ) =>
               h,
               "symbol",
               "",
-              `Copy ${label}`,
-              { key: `copy:${label}`, action: "copy" },
-              (press) => press.onMount(copying(value, label)),
+              `Copy ${label.toLowerCase()}`,
+              { key: `copy:${label}`, action: copies },
+              (press) =>
+                press.onMount(PresentCopy({ value, noun: label, action: copies })),
             )
           : null,
         note ? h.small.children(note) : null,
@@ -351,8 +346,8 @@ export const AboutPage = Html.component({
         h.pre.class("lf-about-report").children(h.props.opening.report),
         h.div.class("lf-about-acts").children(
           h.button
-            .attrs(pressAttributes("commit"))
-            .onMount(copying(h.props.opening.report, "Report"))
+            .attrs(buttonAttributes("commit"))
+            .onMount(PresentCopy({ value: h.props.opening.report, noun: "report" }))
             .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy report"),
           h.a
             .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))

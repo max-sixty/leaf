@@ -32,7 +32,7 @@ is an export of its module.
 | whether the open thread stays open, closes or steps on once the margin lets it go                              | `records/thread/destination.js` (`leaveMargin`)                                                                                                                                                                                                                                   |
 | what a scroller shows, what a surface covers, what sticky headers cover, how much of the window the page shows | `dom/geometry.js` (`visibleBand`, `declareCover`, `declareRestClip`, `shownWindow`, `seenRect`, `growthIsSeen`)                                                                                                                                                                   |
 | live page search state                                                                                         | `annotations/composing/page-search.js` (`PageFinder` writes it; widgets read `PageSearch`, in the shape `state/page-search.js` gives)                                                                                                                                             |
-| which page modes stand, how each gives way, and where a way out hands the user back                            | `dom/page-modes.js` `PageModes`, `pageModeStands`, `pageModeHandBack`                                                                                                                                                                                                             |
+| which page modes stand, how each gives way, and where a way out hands the user back                            | `dom/page-modes.js` `PageModes`, `isPageModeActive`, `pageModeHandBack`                                                                                                                                                                                                           |
 
 ## One answer for each question
 
@@ -53,13 +53,14 @@ where a package answers with the browser's own call instead.
 | Whether a visible `<lf-icon>` seats the floating panel                                                     | `panel/icon.js` `PanelSeat`, `panelAnchoredAtom`                                       |
 | The button the panel's icon stands as, in its row or a page's seat                                         | `panel/panel-nodes.js` `drawnPanelIcon`                                                |
 | Which end of a phone's window a thread in the panel stands at, and how far it reaches                      | `panel/thread-place.js` `threadPlaceAtom`                                              |
-| Whether the user is inside a scope, across shadow trees and slots                                          | `dom/focus.js` `currentLocationIn` (_lint_)                                            |
+| Whether the user is inside a scope, across shadow trees and slots                                          | `dom/focus.js` `isLocationWithin` (_lint_)                                             |
 | The user's working place, read before something borrows it and handed back after                           | `records/history.js` `readPlace`, `returnPlace`                                        |
 | How the document arrived and which continuity, fragment or thread route owns arrival                       | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`           |
 | Which thread view an entry of session history shows, the `?thread=` or `#thread=` its URL names            | `records/thread/address.js` `createThreadAddress`, `urlThreadId`                       |
 | The link that opens a message's thread on that message                                                     | `records/thread/address.js` `messageLink`                                              |
 | Which member a widget shows of several, its name in the address, and the user's place in each              | `records/views.js` `activeViewId`, `viewsLayer`                                        |
-| Which of a view holder's drawn children are its members (in `Source`, each child's `view`)                 | `records/views.js` `viewMembers`                                                       |
+| Which of a view switcher's drawn children are its members (in `Source`, each child's `view`)               | `records/views.js` `viewMembers`                                                       |
+| Which `Source` children are elements or view members (`node.view`)                                         | `lib/source-nodes.js` `elementChildren`, `isViewElement`, `viewChildren`               |
 | Where the user's caret stands, and its element, through open shadow trees                                  | `dom/native-selection.js` `userCaret`                                                  |
 | The user's selection where the page draws it, anchor first, to hold across a change or hand back           | `dom/native-selection.js` `drawnEnds`                                                  |
 | Where a page walk starts, whether the user is on a stop or at it, and how each walk steps                  | `records/walks.js` `walkOrigin`, `stepFrom`, `Walks`                                   |
@@ -93,6 +94,7 @@ where a package answers with the browser's own call instead.
 | Whether a press is a plain primary-button press with no modifier                                           | `lib/keys.js` `plainPress`, `plainClick`                                               |
 | Which arrow means back along a row, given its text direction                                               | Effect UI's `ListNavigation.arrowKeys`                                                 |
 | Which arrow means back along a row, in the text direction of the node it lays out in                       | `lib/keys.js` `rowArrows`                                                              |
+| Vertical list walk rows (`ArrowUp`, `ArrowDown`, `Home`, `End`) and widget walk rows                       | `lib/keys.js` `walkStepRows`, `rowWalkKeys`                                            |
 | Whether any of a node is in front of the user                                                              | `dom/geometry.js` `seenRect`; past the chrome's covers, `shownRect`                    |
 | Whether a box, one with no height included, stands wholly above or below the window                        | `dom/geometry.js` `outOfWindow`                                                        |
 | Whether a size change there would move what is seen                                                        | `dom/geometry.js` `growthIsSeen`, `growthAfterIsSeen`                                  |
@@ -157,7 +159,7 @@ where a package answers with the browser's own call instead.
 | The address a heading's link names                                                                         | `records/block-controls.js` `headingAddress`                                           |
 | The language a file path means                                                                             | `state/registry.js` `langForPath`, from the registry's `$languages`                    |
 | The data a widget's input reads: its source or widget, contract and selected place, or none                | `state/registry.js` `inputBinding`                                                     |
-| Whether an element's body is one `<pre>` holding text, by its declared `content`                           | `state/registry.js` `bodyIsData`, `DATA_CONTENT`                                       |
+| Whether an element's body is one `<pre>` holding text, by its declared `content`                           | `lib/declared-fact.js` `bodyIsData`, `DATA_CONTENT`                                    |
 | Paint on the next frame, or watch a size                                                                   | `lib/frame-pass.js` `nextRender`, `nextFrame`, `sizeObserver` (_lint_)                 |
 | Write a DOM value only when it changed; a style property needs no guard (`lib/keeps.js` header)            | `lib/keeps.js` `keeps`                                                                 |
 | A number that names an object in a key built of strings, the same at every ask                             | `base/ids.js` `objectIds`                                                              |
@@ -167,12 +169,13 @@ where a package answers with the browser's own call instead.
 | Words as a label reads them, a count with its noun, and a label opening a sentence                         | `lib/words.js` `labelWords`, `counted`, `capitalized`                                  |
 | Safe echoed inline markup: extract, truncate, draw in `.lf-phrasing`, read plain text                      | `lib/inline.js` `inlineFromHtml`, `drawInline`, `inlineText`                           |
 | Stateless LaTeX formula typesetting via lazy Temml (`code.language-math`)                                  | `lib/formulas.js` `loadFormulas`, `formulaElement`, `typesetFormula`                   |
-| The word for an element's kind, a widget's own word for it included                                        | `lib/element-word.js` `addressableWord`, `widgetWord`                                  |
+| The word for an element's kind, a widget's own word for it included                                        | `lib/element-word.js` `addressableWord`                                                |
 | The order a position container lists its units in, and the rank that puts a unit at an index               | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
 | Whether a thread is news, how many threads are open or news, and the message a turn shows on               | `lib/thread-readings.js` `announces`, `isNews`, `threadCounts`, `turnMessage`          |
 | Which widget outlet holds a thread or comment, and whether a turn is a user reaction chip                  | `lib/thread-readings.js` `outletOf`, `isReactionChip`                                  |
-| Work standing: task vs question, open/ended state, collections, goals, and work lists                      | `lib/work-standing.js` `isTask`, `on`, `ended`, `collection`, `waitsOnStep`, `rowList` |
-| Whether a declared fact holds for an element with given attributes                                         | `lib/declared-fact.js` `holdsFor`                                                      |
+| Work standing: task vs question, open/ended state, collections, goals, and work lists                      | `lib/work-status.js` `isTask`, `on`, `ended`, `collection`, `waitsOnStep`, `rowList`   |
+| Whether a declared fact holds for an element, and why an authored allocation override is inert             | `lib/declared-fact.js` `holdsFor`, `authoredInert`                                     |
+| What kind a `<script>` element's attributes declare, and whether it is executable                          | `lib/script-kind.js` `scriptKind`, `isExecutableScript`                                |
 | The caption that titles an element, over any form of markup                                                | `lib/element-title.js` `openingTitle`, `titleWords`                                    |
 | Whether the page can copy here, with or without the Clipboard API                                          | `transport/copy-control.js` `canCopy`                                                  |
 | How the runtime asks the page's server for anything                                                        | `transport/http.js` `pageFetch`, which `executeHttp` and `streamHttp` go through       |

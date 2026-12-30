@@ -23,8 +23,9 @@ With `controls`, as the reader points at an option, they see a picture of the pr
 each option of its setting, over the options' words. A preview that shows a Leaf widget or
 a frame has no pictures, only the words. Where the reader would judge one option better
 large than all of them small, as among many options or fine differences, write
-`data-pictures="one"` on the setting's `<fieldset>`: they see the one they point at,
-beside the one that stands.
+`data-pictures="one"` on the setting's `<fieldset>`: they see the one they hover,
+beside the currently selected option. A second `<form>` (the scene) shows only each option's
+`<small>` words, with no pictures, since it sits directly above the live preview.
 
 ## What reaches you
 
@@ -111,7 +112,7 @@ preset included. Call the one that follows the choices “Proposed”. Offer who
 Picking one enlarges that same preview in place, which keeps what was typed in it. A
 “Show all” preset with an empty value, such as `value="design="`, clears the pick.
 
-`controls="rail"` stands the choices beside the preview, for one that is narrow or tall,
+`controls="rail"` places the choices beside the preview, for one that is narrow or tall,
 such as a phone's screen or a card, and `controls="top"` above it, for one that wants the
 full width, such as a table or a whole page.
 

@@ -21,7 +21,6 @@ import {
   type StructuredFinding,
   formatFindingText,
   formatQuoted,
-  type RecordCorruptError,
 } from "../platform/refusals";
 import {
   type PresenceReading,
@@ -136,6 +135,12 @@ const KEEPS_HELD = "a thread sent from a widget stays shown in that widget";
 const KEEPS_OWED = "what an answer leaves owed stays on the user's or agent's list";
 const KEEPS_PLACED =
   "a thread the agent answers in words after a revision moved it to its element stands where the agent placed it";
+
+/** The questions a task holds out of Questions, and those it leaves there. */
+export const HOLDS =
+  "the task redraws, settles or carries out what it asks, the user asked for the result before deciding, or you would act on a pick only once the task ends, as when a merge waits for it";
+export const STANDS =
+  "a question the task touches only in part or only gathers more evidence on, or one whose pick you would act on now";
 
 const makeStructuredFinding = (
   code: string,
@@ -286,6 +291,18 @@ export const agentFindings = {
       `your task ${formatQuoted(title)} is still open, since a reply ends no task; \`leaf task status ${page} ${task} done --text "<where the result is>"\` ends it`,
       { page, task, title },
     ),
+  // Which to hold is the rule that a delivery's `questions` carry
+  // (`$events.answering.reply`), for a task that no delivery started.
+  openQuestions: (
+    status: string,
+    questions: ReadonlyArray<{ readonly id: string; readonly text: string }>,
+  ): StructuredFinding =>
+    makeStructuredFinding(
+      "open-questions",
+      "advice",
+      `the page still asks the user ${questions.map(({ id, text }) => `\`${id}\` “${text}”`).join(", ")}. Each belongs in Questions while you would act on an answer given now. Where the answer has to wait for this task, hold the question with \`${status} --gates <id>\`, with a \`--gates\` for each one you hold, and it returns when the task ends: ${HOLDS}. Leave the others there, since the user may be about to answer one: ${STANDS}`,
+      { questions },
+    ),
   owedResponse: (thread: string, answer: string): StructuredFinding =>
     makeStructuredFinding(
       "owed-response",
@@ -340,13 +357,6 @@ export const agentFindings = {
       `a revision dropped what thread ${formatQuoted(thread)} pointed at and left it on element ${formatQuoted(element)}; say where it stands now on this reply: ${PLACEMENTS}`,
       { thread, element },
       { refuses: true, keeps: KEEPS_PLACED },
-    ),
-  staysClosed: (thread: string, command: string): StructuredFinding =>
-    makeStructuredFinding(
-      "stays-closed",
-      "advice",
-      `the user resolved thread ${formatQuoted(thread)}, so this message went into it without bringing it back to their list, which suits the answer or result they asked for; \`${command}\` brings it back where the message holds news they would want to stop and read`,
-      { thread, command },
     ),
   editAnsweredWidget: (at: string, message: string, kept: boolean): StructuredFinding =>
     makeStructuredFinding(
@@ -730,12 +740,10 @@ export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
   const canonical = yield* canonicalPath(pageDir);
   const active = yield* loadActiveRevision(canonical, events, options?.preloaded).pipe(
     Effect.catchTag("RefusedError", (refused) =>
-      Effect.fail(
-        // Findings name what a package broke; a refusal of the page's own has its repair.
-        refused.findings === undefined
-          ? refused
-          : pageUnreadable(refused.reason, canonical, { damaged: true }),
-      ),
+      // Findings name what a package broke; a refusal of the page's own has its repair.
+      refused.findings === undefined
+        ? Effect.fail(refused)
+        : pageUnreadable(refused.reason, canonical, { damaged: true }),
     ),
   );
   const nowIso = options?.nowIso ?? DateTime.formatIso(yield* DateTime.now);
@@ -938,7 +946,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     readonly anchor: Readonly<Record<string, unknown>>;
     readonly findings: ReadonlyArray<StructuredFinding>;
   },
-  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache | Harnesses | Claims
 > {
   const canonical = yield* canonicalPath(pageDir);
@@ -1132,7 +1140,7 @@ export const changesSince = (
     if (event.kind === "undo") undos.set(event.undoes, event);
   }
 
-  const standingThrough = (through: number) =>
+  const activeThrough = (through: number) =>
     actionsInForce(
       events.filter((e) => e.seq <= through),
       durable.within,
@@ -1154,8 +1162,8 @@ export const changesSince = (
     }
   }
 
-  const then = standingThrough(toldSeq);
-  const now = standingThrough(events[events.length - 1]!.seq);
+  const then = activeThrough(toldSeq);
+  const now = activeThrough(events[events.length - 1]!.seq);
   const answeredAt = new Map<string, number>();
   for (const { widget, meaning, seq } of now.values()) {
     if (meaning.answer !== undefined) answeredAt.set(widget, seq);

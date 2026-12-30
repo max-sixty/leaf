@@ -32,7 +32,7 @@ import { drawnNow, record } from "/runtime/records/thread/destination.js";
 
 // No thread is drawn.
 const NO_READING = { drawn: null, handedOn: null, primary: true };
-// The reading of the thread `key` drawn at `at`, and the panel as the primary reader.
+// The reading of the thread `key` drawn at `at`, and the panel as the primary thread view.
 const drawnAt = (key, at = "primary") => ({ key, id: key, at, placed: false });
 const primaryReading = (key) => ({
   drawn: drawnAt(key),
@@ -301,7 +301,7 @@ test("queryEdit advances on each change to the query, including a change back to
   assert.equal(after(menuQuery, (acts) => acts.openThreadsSearch()).queryEdit, 2);
 });
 
-test("opening-scoped unreadSeat and openItem stay guarded and reset on opening or Work-list tab transitions", () => {
+test("opening-scoped unreadSeat and openItems stay guarded and reset on opening or Work-list tab transitions", () => {
   // Next unread holds once offered, and resets as the view's
   // opening changes, a thread the reading puts there included.
   const t1 = composed(INITIAL_PANEL_STATE, primaryReading("t-1"));
@@ -316,28 +316,20 @@ test("opening-scoped unreadSeat and openItem stay guarded and reset on opening o
   const tNext = composed(t2, primaryReading("t-2"));
   assert.equal(tNext.unreadSeat, false);
 
-  // openItem only writes while the Work-list view is on top, toggles/sets idempotently,
-  // clears on Work-list tab switch, and resets when openingId advances.
+  // openItems is null until the user opens or folds a line, is written only while the
+  // Work-list view is on top, and resets as the user turns tabs or openingId advances.
   assert.equal(
-    after(t1, (acts) => acts.toggleOpenItem("item-1")),
-    t1,
-  );
-  assert.equal(
-    after(t1, (acts) => acts.setOpenItem("item-1")),
+    after(t1, (acts) => acts.setOpenItems(["item-1"])),
     t1,
   );
   const q1 = after(INITIAL_PANEL_STATE, (acts) =>
     acts.pushRoute({ view: "work-list" }),
   );
-  const q2 = after(q1, (acts) => acts.toggleOpenItem("item-1"));
-  assert.equal(q2.openItem, "item-1");
-  assert.equal(
-    after(q2, (acts) => acts.setOpenItem("item-1")),
-    q2,
-  );
-  assert.equal(after(q2, (acts) => acts.toggleOpenItem("item-1")).openItem, null);
-  assert.equal(after(q2, (acts) => acts.selectWorkListTab("agent")).openItem, null);
-  assert.equal(after(q2, (acts) => acts.closeRoutes()).openItem, null);
+  assert.equal(q1.openItems, null);
+  const q2 = after(q1, (acts) => acts.setOpenItems(["item-1", "item-2"]));
+  assert.deepEqual(q2.openItems, ["item-1", "item-2"]);
+  assert.equal(after(q2, (acts) => acts.selectWorkListTab("agent")).openItems, null);
+  assert.equal(after(q2, (acts) => acts.closeRoutes()).openItems, null);
 });
 
 test("createPanelStore backs state in documentRuntime.registry and keeps its trail through what leaves the views standing", () => {

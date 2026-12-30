@@ -68,7 +68,7 @@ import {
   readAtom,
   type AtomRead,
 } from "../base/state-atom.js";
-import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
 import { drawn, typesText } from "../dom/focus-targets.js";
 import { dragHeld, onPressAway, pressHeld } from "../dom/press.js";
 import { entryInputCount } from "../dom/user-inputs.js";
@@ -76,7 +76,7 @@ import { describeFailure } from "../lib/exception.js";
 import { registered } from "../lib/effect-helpers.js";
 import { nextRender } from "../lib/frame-pass.js";
 import { closestAcross, nativeLayerHolding } from "../lib/shadow-tree.js";
-import { applicationState } from "../state/semantic-state.js";
+import { runtimeAtoms } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
@@ -481,7 +481,7 @@ export class EditorSessions extends Context.Service<
       // Focus arriving in a box begins the user's writing there, unless it was only put
       // back in an empty one, as in a box just sent from. In a thread's empty reply it
       // begins only where a Tab brought them in from outside it.
-      const stopFocus = onCurrentLocation((node, cause, left) => {
+      const stopFocus = onLocationChange((node, cause, left) => {
         const key = sessionAt(node);
         const session = key === null ? null : live.get(key);
         if (key === null || !session) return;
@@ -760,12 +760,10 @@ export class EditorSessions extends Context.Service<
           return dictation.recognizer.stop();
         focusDestination(field, "return");
         engage(key);
-        const revision = applicationState.peek().document.revision;
-        dictation.stopRevision ??= applicationState
-          .select((root) => root.document.revision)
-          .subscribe((next) => {
-            if (next !== revision) cancelDictation(session);
-          });
+        const revision = registry.get(runtimeAtoms.revision);
+        dictation.stopRevision ??= registry.subscribe(runtimeAtoms.revision, (next) => {
+          if (next !== revision) cancelDictation(session);
+        });
         dictation.recognizer ??= createDictation({
           Recognition,
           language: document.documentElement.lang || navigator.language,

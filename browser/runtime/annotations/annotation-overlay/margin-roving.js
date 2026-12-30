@@ -29,7 +29,7 @@ import {
 import {
   focusDestination,
   focused,
-  onCurrentLocation,
+  onLocationChange,
   pressLed,
 } from "../../dom/focus.js";
 import { onLanding } from "../../dom/focus-layers.js";
@@ -50,6 +50,7 @@ import {
   Schema,
 } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
+import { walkStepRows } from "../../lib/keys.js";
 import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import {
@@ -60,7 +61,6 @@ import {
   watchRoom,
 } from "../../dom/geometry.js";
 import { alreadyShown, scrollIntoView } from "../../readings/landing-scroll.js";
-import { capitalized } from "../../lib/words.js";
 
 
 
@@ -297,7 +297,7 @@ export function createMarginRoving({
       )
         revealHost(null);
     };
-    const stops = [onCurrentLocation(at), onLanding(at)];
+    const stops = [onLocationChange(at), onLanding(at)];
     return () => stops.forEach((stop) => stop());
   };
 
@@ -345,7 +345,7 @@ export function createMarginRoving({
     });
   }
   const enterCluster = () =>
-    onCurrentLocation((node, cause, left) => {
+    onLocationChange((node, cause, left) => {
       if (!node) return;
       const row = rowOf(node);
       if (row) arriveAtCluster(row, node, cause, left);
@@ -355,7 +355,7 @@ export function createMarginRoving({
   // edge since, where a Shift+Tab straight back would land on it. Focus coming to
   // another marker than the one the stop holds moves the stop to it.
   const followStop = () =>
-    onCurrentLocation((node, _cause, left) => {
+    onLocationChange((node, _cause, left) => {
       const layout = marginLayoutNow();
       const rail = layout?.nav ?? null;
       if (left && under(left, rail) && !(node && under(node, rail))) {
@@ -368,7 +368,7 @@ export function createMarginRoving({
   // render that removed it hands them on to its replacement, often a frame later, so it
   // folds nothing. A window losing focus moves no one.
   const leaveCluster = () =>
-    onCurrentLocation((node, _cause, left) => {
+    onLocationChange((node, _cause, left) => {
       if (!left) return;
       const row = rowOf(left);
       if (!row || (node && under(node, row.element))) return;
@@ -394,12 +394,6 @@ export function createMarginRoving({
     landed: (row) => holdTabStop(row, marginLayoutNow()),
     scroll: false,
   });
-  const WALK = [
-    ["ArrowUp", "previous"],
-    ["ArrowDown", "next"],
-    ["Home", "first"],
-    ["End", "last"],
-  ]         ;
   const scopes = Atom.make((get)                      => {
     // The margin's keys have the map's existence as their capability; each row already
     // asks the narrower question of whether its press works from the current focus.
@@ -429,11 +423,9 @@ export function createMarginRoving({
         scope: MARKER_SCOPE,
         stands: "around",
         title: "In the margin",
-        rows: WALK.map(([key, step]) => ({
-          command: `margin.${step}`,
-          keys: [key],
-          title: `${capitalized(step)} marker`,
-          ...(key.startsWith("Arrow") && { repeat: true }),
+        rows: walkStepRows("margin", "marker").map(({ id: command, ...row }) => ({
+          command,
+          ...row,
           does: "runs",
         })),
       },

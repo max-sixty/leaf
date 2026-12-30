@@ -3,7 +3,7 @@
  * rule and `library` a rule of a library it layers there. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const sheet = new CSSStyleSheet();
 sheet.replaceSync(`@layer lf-base {
@@ -20,7 +20,7 @@ const StageControls = Mount.make(
       if (!host) return Component.noop;
       const root = host.shadowRoot ?? host.attachShadow({ mode: "open" });
       root.adoptedStyleSheets = [sheet];
-      shadowStage(
+      mountShadowRoot(
         host,
         ["bare", "own", "library"].map((name) => {
           const button = document.createElement("button");

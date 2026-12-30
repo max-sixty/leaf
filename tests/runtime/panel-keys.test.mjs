@@ -51,7 +51,7 @@ const menu = (keys, query = "", searching = true) =>
         { id: "menu", label: "Menu", current: true, count: null, command: null },
         { id: "user", label: "Questions", current: false, count: 0, command: null },
       ],
-      aux: null,
+      finding: null,
       closeUnoffered: false,
     },
     stage: {

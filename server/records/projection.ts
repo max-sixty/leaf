@@ -154,7 +154,7 @@ export interface CanonicalReport {
   readonly seq: number;
   readonly agent: string | null;
   readonly session: string | null;
-  readonly disposition: "effective" | "outranked" | "settled";
+  readonly disposition: "effective" | "superseded" | "settled";
 }
 
 export const canonicalReports = (
@@ -187,7 +187,7 @@ export const canonicalReports = (
       disposition: effective.has(event.id)
         ? "effective"
         : unsettled.has(event.id)
-          ? "outranked"
+          ? "superseded"
           : "settled",
     });
   }

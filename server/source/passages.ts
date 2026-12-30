@@ -12,6 +12,7 @@ import MarkdownIt from "markdown-it";
 import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
 import { openingTitle, titleWords } from "../../browser/runtime/lib/element-title";
 import { createMarkdownDialect } from "../../browser/runtime/lib/markdown-dialect.ts";
 import { retiredSlot } from "../../browser/runtime/lib/suggestion";
@@ -32,7 +33,6 @@ import {
   type ElementDeclaration,
   NAME_ATTRIBUTE,
   type RegistryObject,
-  bodyIsData,
   elementDeclaration,
   upgraded,
 } from "./registry";
@@ -210,6 +210,8 @@ export interface Passages {
   readonly enclosing: ReadonlyMap<string, ReadonlyArray<string>>;
   readonly breaks: ReadonlySet<number>;
   readonly spans: ReadonlyMap<string, readonly [number, number]>;
+  /** Top-level closed `<details>` body spans (excluding `<summary>`), in document order. */
+  readonly closedDetails: ReadonlyArray<readonly [number, number]>;
   readonly said: (identity: string) => string;
 }
 
@@ -269,6 +271,8 @@ export const pagePassages = (
   const gone = new Map<string, string>();
   const enclosing = new Map<string, ReadonlyArray<string>>();
   const bearing = new Set<string>();
+  const closedDetails: Array<readonly [number, number]> = [];
+  let inClosedDetails = false;
 
   let last: PassageContext | undefined;
   let space = false;
@@ -417,7 +421,21 @@ export const pagePassages = (
     const body = markdown ? preBody(node) : undefined;
     const children: ReadonlyArray<HtmlNode> =
       body !== undefined ? mdNodes(body) : node.childNodes;
-    for (const child of children) visit(child, context);
+    if (tag === "details" && !hasAttr(node, "open") && !inClosedDetails) {
+      const summary = children.find(
+        (child) => isHtmlElement(child) && child.tagName === "summary",
+      );
+      let bodyStart = owner.length;
+      inClosedDetails = true;
+      for (const child of children) {
+        visit(child, context);
+        if (child === summary) bodyStart = owner.length;
+      }
+      inClosedDetails = false;
+      if (owner.length > bodyStart) closedDetails.push([bodyStart, owner.length]);
+    } else {
+      for (const child of children) visit(child, context);
+    }
 
     if (fenced) fences.add(owner.length);
     if (walled) walls.add(owner.length);
@@ -447,6 +465,7 @@ export const pagePassages = (
     enclosing,
     breaks,
     spans: finalSpans,
+    closedDetails,
     said: (identity: string): string => {
       const span = finalSpans.get(identity);
       return span === undefined ? "" : text.slice(span[0], span[1]).trim();
@@ -644,7 +663,7 @@ export const countPageWords = (document: SourceDocument, registry: PageRegistryM
     coverage: [
       `shown and collapsed count words in blocks of ${SENTENCE_WORDS} or more, such as paragraphs and table cells or list items that hold sentences; scanned counts the words shown on arrival in shorter blocks, such as headings, labels and short cells.`,
       "Code in a <pre> isn't counted, nor are a widget's drawn labels and data notation.",
-      "A widget that hides content, such as a view holder's other tabs, counts it as shown.",
+      "A widget that hides content, such as a view switcher's other tabs, counts it as shown.",
     ],
   };
 };

@@ -42,7 +42,7 @@
    - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
      presentation (host/presentation-claims.js), whether it stands drawn at what it reads
-     (`StandDrawn`), which that presentation waits on, and Leaf's Command services. None
+     (`MarkRendered`), which that presentation waits on, and Leaf's Command services. None
      of it depends on the widget's element, so a page script that takes the element out
      changes nothing.
    - Shows a failure beside the widget's drawing, marks the widget failed and tells the
@@ -86,6 +86,7 @@ import { actionPress } from "../lib/controls.js";
 import { contents, objectRef } from "../lib/effect-helpers.js";
 import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
+import { isViewElement } from "../lib/source-nodes.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";
@@ -95,7 +96,7 @@ import {
   sourceDataBody,
   SourceNodes,
 } from "../readings/authored-tree.js";
-import { FinishDrawing } from "../readings/code-dressing.js";
+import { FinishDrawing } from "../readings/code-highlighting.js";
 import { SeatFeature } from "../readings/seat.js";
 import {
   InlineContributions,
@@ -237,7 +238,7 @@ const originPresentation = (
       marks[PAGE_PAINT_ATTRIBUTE.userOverride] = "1";
     }
     if (origins.has("reported")) {
-      words.push("agent's change");
+      words.push("agent’s change");
       marks[PAGE_PAINT_ATTRIBUTE.reported] = "1";
     }
   }
@@ -448,7 +449,7 @@ const SeatKeptFamily = UiAtom.family(
 
 // ---------- Per-seat service, host mount, and components ----------
 
-// What a seat says of its drawing (`StandDrawn`): its reading of what its widget draws
+// What a seat says of its drawing (`MarkRendered`): its reading of what its widget draws
 // from, what that reading held as the widget's place last drew, and whether the place
 // has more to draw for it (`settle`).
 
@@ -473,7 +474,7 @@ class PublishOutputs extends Command.Service                ()(
 
 // Says what the seat's place drew, once the flush that drew it has committed, since
 // Effect UI starts a flush's Commands after its commit.
-class StandDrawn extends Command.Service            ()("leaf/SeatStandDrawn", {
+class MarkRendered extends Command.Service              ()("leaf/SeatMarkRendered", {
   args: { external: Schema.Any, drew: Schema.Any, owes: Schema.Boolean },
 }) {}
 
@@ -550,7 +551,7 @@ const makeSeatLayer = ({ region: named, ...identity }         ) => {
       FinishDrawing,
       Effect.map(SeatHost, ({ claims }) => claims.during),
     ),
-    StandDrawn.toLayer(
+    MarkRendered.toLayer(
       Effect.map(
         SeatHost,
         ({ say }) =>
@@ -568,7 +569,7 @@ const SeatMsg = UiSchema.TaggedEnum({
   // What the widget's subtree reports, what it says of itself as a whole, or why no
   // comment can name one row of its data (`refuseData`), changed.
   PresentationChanged: {},
-  // The draw in which the seat's place reported `drew` has committed (`StandDrawn`).
+  // The draw in which the seat's place reported `drew` has committed (`MarkRendered`).
   Committed: { drew: Schema.Any },
   // The widget drew a thread outlet with no id for a thread to name it by
   // (records/thread/outlets.js, `SeatOutlets`).
@@ -585,7 +586,7 @@ const SeatInnerMsg = UiSchema.TaggedEnum({
 
 const SeatModel = Schema.Struct({
   rendered: Schema.Boolean,
-  // What the seat's place drew in the last draw known to have committed (`StandDrawn`).
+  // What the seat's place drew in the last draw known to have committed (`MarkRendered`).
   committed: Schema.NullOr(ExtRef),
   // The failed try the page last heard of, while one stands: a failure view that
   // stands for an equal one tells the page nothing more (`SeatFailure`).
@@ -794,8 +795,7 @@ const SeatDrafts = Html.component({
                   press.onMount(
                     PresentCopy({
                       value: words,
-                      success: "Draft copied",
-                      error: "Draft not copied",
+                      noun: "draft",
                     }),
                   ),
               ),
@@ -823,7 +823,7 @@ const TellTried = Mount.make(
 // (`data-lf-view`): a widget that failed shows them all, and draws nothing that would name
 // one or put one in another's place.
 const unviewed = (node            )             =>
-  typeof node === "string" || !node.view ? node : sealed({ ...node, view: undefined });
+  !isViewElement(node) ? node : sealed({ ...node, view: undefined });
 
 // The view that stands in a widget's place while its module failed to load or its code
 // threw: its own `<tag>`, holding Leaf's `.lf-error` box beside the widget's authored
@@ -925,7 +925,7 @@ const drawLoadingAuthored =      (
 ) => {
   let first = true;
   const children = standInSource(authoredChildren, unloaded).map((child) => {
-    if (typeof child === "string" || !child.view) return drawSource(h, child);
+    if (!isViewElement(child)) return drawSource(h, child);
     const isOpen = activeView ? sourceViewMemberId(child) === activeView : first;
     first = false;
     return drawSource(h, child, {
@@ -1124,7 +1124,7 @@ const SeatRootProps = Schema.Struct({
 // `<tag>` unless an equal one was told (`SeatFailure`); two that read alike are one
 // (`Equal`), as where a browser rejects a failed module anew for another seat. A failure
 // beside the drawing is told from the box that shows it (`drawRoot`). It says what its
-// place drew and whether the place has more to draw for it (`StandDrawn`).
+// place drew and whether the place has more to draw for it (`MarkRendered`).
 const settle = ($            ) => {
   const { external, presentation: reports, host, refused } = $.reads;
   const tried = failureIn(reports);
@@ -1144,7 +1144,7 @@ const settle = ($            ) => {
   const drew = drewWith(reports);
   const said = drew
     ? next.run(
-        StandDrawn.make({
+        MarkRendered.make({
           external: seatExternalAtom({ node: $.props.node, drawing: $.props.drawing }),
           drew,
           owes: phase.owes || !Equal.equals(committedWith(reports), drew),

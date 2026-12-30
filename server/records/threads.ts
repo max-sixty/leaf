@@ -56,7 +56,6 @@ export interface FoldedThread {
   closings: Array<EventRecord>;
   resolved: EventRecord | null;
   answered_by: EventRecord | null;
-  closed_by_user: boolean;
 }
 
 const placeThread = (
@@ -128,7 +127,7 @@ export const undoError = (
 
 // --- Standing withdrawn messages & thread structure ---
 
-const standingWithdrawn = (
+const retainedWithdrawn = (
   events: ReadonlyArray<EventRecord>,
   withdrawn: ReadonlySet<string>,
 ): Set<string> => {
@@ -156,7 +155,7 @@ export const unshown = (
   events: ReadonlyArray<EventRecord>,
   withdrawn: ReadonlySet<string>,
 ): Set<string> => {
-  const kept = standingWithdrawn(events, withdrawn);
+  const kept = retainedWithdrawn(events, withdrawn);
   const out = new Set<string>();
   for (const id of withdrawn) {
     if (!kept.has(id)) out.add(id);
@@ -679,7 +678,6 @@ const resumes = (reply: EventMap["reply"]): boolean =>
   !(
     reply.failure !== undefined ||
     Boolean(reply.ephemeral) ||
-    Boolean(reply.unannounced) ||
     Boolean(reply.no_reply) ||
     isReactionChip(reply)
   );
@@ -820,7 +818,7 @@ export const buildThreads = (
   const struct = structure ?? threadStructure(events);
   const withdrawn = struct.withdrawn;
   const messageKinds = kindsDeclaring("message");
-  const standing = standingWithdrawn(events, withdrawn);
+  const standing = retainedWithdrawn(events, withdrawn);
   const undos = new Map<string, EventMap["undo"]>();
   for (const e of events) {
     if (e.kind === "undo" && standing.has(e.undoes)) {
@@ -929,7 +927,6 @@ export const buildThreads = (
         closings: [],
         resolved: null,
         answered_by: null,
-        closed_by_user: false,
       };
       threads.set(e.id, thread);
       threadFor.set(e.id, thread);
@@ -987,7 +984,6 @@ export const buildThreads = (
   for (const thread of threads.values()) {
     thread.resolved = closures.standing(thread);
     thread.answered_by = closures.answering(thread);
-    thread.closed_by_user = closures.sinceOpen(thread).some(usersResolve);
     thread.closings = closures.closings(thread);
   }
   return threads;

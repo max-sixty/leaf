@@ -35,6 +35,7 @@ import { threadCommand } from "../commands/thread";
 import { cmdClaim, cmdClose } from "../pages/hosting";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { FileLock } from "../platform/file-lock";
+import { Leases } from "../platform/leases";
 import { localNowIso } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { acceptEvent } from "../serving/event-endpoint";
@@ -46,6 +47,7 @@ import type { ComposedRegistry, RegistryObject } from "../source/registry";
 import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { listRevisions, loadRevision } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { withActivatedPage } from "./activation";
 import {
   type PresenceReading,
@@ -60,7 +62,7 @@ import { admitEvents, createMemoryPageView } from "./admission";
 import { type EventRecord, readEvents, readPageLog } from "./events";
 import { checkSource } from "./source-checks";
 import { cmdStamp } from "./stamping";
-import { answered, isOpen } from "./standing";
+import { answered, isOpen } from "./work-status";
 import { TaskReading, answerRef } from "./tasks";
 import { leafPage } from "./test-helpers";
 import { withPageTransaction } from "./transaction";
@@ -261,6 +263,12 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
     };
     return cmdClaim(pageDir).pipe(Effect.provide(layerFor()));
   };
+  const watch = (sid = sessionId) =>
+    Effect.gen(function* () {
+      const leases = yield* Leases;
+      const home = yield* StateHome;
+      return yield* leases.takeLease(home.sessionLeasePath(sid, "wait"));
+    }).pipe(Effect.provide(layerFor()));
   const append = (
     event: Readonly<Record<string, unknown>>,
     opts?: { readonly now?: string },
@@ -475,6 +483,7 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
     stamp,
     asking,
     claim,
+    watch,
     append,
     comment,
     reply,
@@ -1211,11 +1220,12 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
 
 describe("task state machine, starts, handovers, and lock-ordered claims", () => {
   it.live(
-    "enforces full task status state machine, CLI flags, update-status/unowed-update rules, and coalesced page batches",
+    "enforces full task status state machine, CLI flags, update-status/not-pending-update rules, and coalesced page batches",
     () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const tid = (yield* p.taskCreate("page", "Cut over wake gate")).id;
         const reading = () =>
@@ -1363,7 +1373,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           "task_status",
         );
 
-        // Page widget presses: superseded -> `unowed-update`, non-done -> `update-status` naming `done`, done settles once.
+        // Page widget presses: superseded -> `not-pending-update`, non-done -> `update-status` naming `done`, done settles once.
         yield* p.writeHtml(PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">'));
         yield* p.stamp("Ask for a pick");
         const firstPick = yield* p.choose("plan-choice", ["flag-first"], 2);
@@ -1371,7 +1381,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         yield* p.refuses(
           "task",
           ["status", p.pageDir, firstPick.id, "done"],
-          "unowed-update",
+          "not-pending-update",
         );
         for (const bad of [
           ["later"],
@@ -1394,7 +1404,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         yield* p.refuses(
           "task",
           ["status", p.pageDir, secondPick.id, "done"],
-          "unowed-update",
+          "not-pending-update",
         );
 
         // `reply --task --later` -> `on_hold` -> delivery `on_hold` -> `running` clears `on_hold` -> `done`.
@@ -1516,12 +1526,13 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const c1 = yield* p.comment("why?", { id: "c1" });
         yield* p.refuses(
           "task",
           ["status", p.pageDir, "nope", "running", "--text", "reading traces"],
-          "unowed-start",
+          "not-pending-start",
         );
 
         const ownId = (yield* p.taskCreate("page", "Add a glossary")).id;
@@ -1553,7 +1564,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         const afterHo = yield* p.state();
         assert.notInclude(["running", "stalled"], String(afterHo.activity["state"]));
         assert.deepStrictEqual(
-          afterHo.workflows.map((w) => [w.state, w.taken_in]),
+          afterHo.workflows.map((w) => [w.state, w.delivered]),
           [["waiting", false]],
         );
         assert.deepStrictEqual(
@@ -1569,7 +1580,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         const c2 = yield* p.reply("c1", "and this?", { id: "c2" });
         const beforePickup = yield* p.served();
         assert.deepStrictEqual(
-          beforePickup.workflows.map((w) => [w.input, w.state, w.taken_in]),
+          beforePickup.workflows.map((w) => [w.input, w.state, w.delivered]),
           [
             ["c1", "running", true],
             ["c2", "waiting", false],
@@ -1587,7 +1598,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           ),
         ).pipe(Effect.provide(p.layerFor()));
         assert.deepStrictEqual(
-          (yield* p.served()).workflows.map((w) => [w.input, w.state, w.taken_in]),
+          (yield* p.served()).workflows.map((w) => [w.input, w.state, w.delivered]),
           [
             ["c1", "running", true],
             ["c2", "waiting", true],
@@ -1670,6 +1681,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           ),
         });
         yield* wPage.claim();
+        yield* wPage.watch();
         yield* wPage.stamp();
         const pick1 = yield* wPage.choose("choice", ["flag-first"]);
         yield* wPage.taskStatus(pick1.id, "running", ["--text", "Building flag"]);
@@ -1677,7 +1689,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
 
         const pick2 = yield* wPage.choose("choice", ["backfill-first"]);
         assert.deepStrictEqual(
-          (yield* wPage.served()).workflows.map((w) => [w.input, w.state, w.taken_in]),
+          (yield* wPage.served()).workflows.map((w) => [w.input, w.state, w.delivered]),
           [[pick2.id, "waiting", false]],
         );
 
@@ -1956,7 +1968,10 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
             if (Result.isFailure(outcome)) {
               assert.strictEqual(outcome.failure._tag, "RefusedError");
               if (outcome.failure._tag === "RefusedError") {
-                assert.strictEqual(outcome.failure.findings![0]!.code, "unowed-start");
+                assert.strictEqual(
+                  outcome.failure.findings![0]!.code,
+                  "not-pending-start",
+                );
               }
             }
             assert.strictEqual(last.kind, "resolve");
@@ -1981,6 +1996,7 @@ describe("goals (--parent and widget goal attribute)", () => {
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const task = (title: string, ...flags: ReadonlyArray<string>) =>
           p.taskCreate("page", title, ...flags).pipe(Effect.map((r) => r.id));
@@ -2259,6 +2275,41 @@ describe("task gates and atomic compound writes", () => {
           ["widget:decide-a", "widget:decide-b"],
         );
         yield* p.taskStatus(ungated.id, "done");
+
+        // A task that no message started says which questions it leaves standing, and how
+        // to hold one without losing the task's line or the questions it already holds.
+        const own = yield* p.taskCreate(
+          "page",
+          "Redraw both",
+          "--status",
+          "running",
+          "--text",
+          "it's half drawn",
+          "--gates",
+          "widget:decide-a",
+        );
+        const [note] = own["findings"] as ReadonlyArray<{
+          readonly code: string;
+          readonly text: string;
+          readonly values: unknown;
+        }>;
+        assert.strictEqual(note!.code, "open-questions");
+        assert.deepStrictEqual(note!.values, {
+          questions: [{ id: "widget:decide-b", text: "Pick B" }],
+        });
+        assert.include(
+          note!.text,
+          `\`leaf task status ${p.pageDir} ${own.id} running --text 'it'"'"'s half drawn' --gates widget:decide-a --gates <id>\``,
+        );
+        const quiet = yield* p.taskCreate(
+          "page",
+          "Redraw B",
+          "--gates",
+          "widget:decide-b",
+        );
+        assert.isUndefined(quiet["findings"]);
+        yield* p.taskStatus(quiet.id, "done");
+        yield* p.taskStatus(own.id, "done");
 
         const comment = yield* p.comment("Audit this first.", {
           anchor: { element: "grp-a" },

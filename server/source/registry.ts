@@ -13,6 +13,7 @@
  * derive states, retractions, and goals.
  */
 import { Equal, Predicate, Result, Schema, SchemaIssue } from "effect";
+import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
 import { givesAnswer, isQuiet } from "../../browser/runtime/lib/question";
 import browserRegistryJson from "../../browser/registry.json";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
@@ -631,7 +632,7 @@ const FINDING_TEMPLATES = {
       " declares each element that page/registry.json names from the package",
     GUARANTEES.selected,
   ),
-  "foreign-layer": plain(
+  "older-protocol": plain(
     (v: {
       readonly page: string;
       readonly leaf: string;
@@ -644,7 +645,7 @@ const FINDING_TEMPLATES = {
       ` with \`leaf page init ${v.page}\`.`,
     GUARANTEES.readAsWritten,
   ),
-  "newer-layer": plain(
+  "newer-protocol": plain(
     (v: { readonly page: string; readonly leaf: string; readonly protocol: number }) =>
       `${v.page} was initialized by a Leaf newer than this one (${v.leaf},` +
       ` at page protocol ${v.protocol}), so this Leaf can neither serve nor` +
@@ -1063,10 +1064,6 @@ export const completeDeclarations = (registry: RegistryObject): RegistryObject =
 };
 
 // --- State definitions & decisions ---
-
-export const bodyIsData = (
-  entry: Pick<ElementDeclaration, "content"> | undefined,
-): boolean => entry?.content === "data" || entry?.content === "markdown";
 
 export const verbWriter = (spec: Pick<VerbSpec, "writer">): "user" | "agent" =>
   spec.writer === "agent" ? "agent" : "user";

@@ -71,7 +71,7 @@ import { likeSelector, readCaret, typesText } from "../dom/focus-targets.js";
 import { getService } from "../base/document-context.js";
 import { TEXT_BOX } from "../dom/control-selectors.js";
 import { UserInputs } from "../dom/user-inputs.js";
-import { authorWrote } from "../base/ui-marks.js";
+import { isAuthoredNode } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
 import {
   builtIn,
@@ -92,6 +92,7 @@ import type { ControlName } from "../readings/control-name.js";
 import { readAtom } from "../base/state-atom.js";
 import { runtimeAtoms } from "../state/context.js";
 import { fieldValues, givesAnswer } from "../lib/question.js";
+import { tellSet } from "../lib/widget-events.js";
 import { answers } from "../state/projection/model.js";
 import { registry } from "../state/registry.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
@@ -466,7 +467,7 @@ const editorSaying = ({ words, label }: TypedWords): Element[] => {
   const found = [...editors].filter(
     (node) =>
       typesText(node) &&
-      authorWrote(node) &&
+      isAuthoredNode(node) &&
       said(node) === words &&
       labelOf(node) === label,
   );
@@ -503,7 +504,7 @@ export const fieldFor = (
 export const captureTyped = (): [Element, TypedWords][] =>
   [...userInputs().changed].flatMap((node) => {
     if (!typesText(node) || userInputs().secret(node)) return [];
-    if (!inPage(node) || !authorWrote(node)) return [];
+    if (!inPage(node) || !isAuthoredNode(node)) return [];
     const words = said(node);
     const label = labelOf(node);
     return words.trim()
@@ -556,8 +557,7 @@ const tellPage = (node: Element) => {
   if (node instanceof HTMLInputElement && node.type === "radio" && !node.checked)
     return;
   if (!typesText(node)) userInputs().changed.add(node);
-  for (const type of ["input", "change"])
-    node.dispatchEvent(new Event(type, { bubbles: true }));
+  tellSet(node);
 };
 
 // Restore authored values and disclosures in the replacement turn. Scroll joins the

@@ -110,15 +110,17 @@ export const Tally = Html.component({
               next && onUser > 0
                 ? actionPress(
                     h,
-                    "word",
+                    "inline",
                     "lf-tally-next",
                     undefined,
                     { key: "lf-tally-next" },
                     (press) =>
                       press
+                        .attr("data-lf-control", "")
+                        .attr("data-lf-tone", "user")
                         .on("mousedown", () => undefined, keepsFocus)
                         .on("click", TallyMessage.ClickedNext())
-                        .children("Next question"),
+                        .children(h.span.children("Next question")),
                   )
                 : null,
               h.span

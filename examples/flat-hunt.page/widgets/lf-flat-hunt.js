@@ -29,7 +29,7 @@ import {
   InputReading,
   Kept,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
   WidgetReveal,
   withKeys,
@@ -772,7 +772,7 @@ const Hunt = Html.component({
         HtmlCommand.focus(Head.at("head"), noop),
       ),
     // What was handed over before this still stands.
-    Unsent: ($) => $.run(TakeBack.make({ verb: "handover" }).pipe(Command.asNoop)),
+    Unsent: ($) => $.run(UndoAction.make({ verb: "handover" }).pipe(Command.asNoop)),
     Asked: ($, { id }) => $.run(ComposeThread.make({ datum: id })),
     Thread: ($, { id }) => $.run(OpenThread.make({ thread: id }).pipe(Command.asNoop)),
     Travelled: ($, { id, key }) => {

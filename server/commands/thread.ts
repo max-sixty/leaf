@@ -8,7 +8,7 @@ import { type OwedAnswerError, Thread } from "../agents/thread";
 import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import { collapse, drawnMarkup } from "../source/passages";
 import { readBodyInput } from "./body-input";
@@ -17,7 +17,6 @@ type ThreadResultError =
   | RefusedError
   | DeliveryRefusedError
   | OwedAnswerError
-  | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
@@ -26,11 +25,7 @@ const mapThreadErrors = <A, R>(
   eff: Effect.Effect<A, ThreadResultError, R>,
 ): Effect.Effect<
   A,
-  | RefusedError
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError,
+  RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   R
 > =>
   eff.pipe(
@@ -435,7 +430,7 @@ const threadReplyCommand = resultCommand(
       "leaf thread reply PAGE MESSAGE ...  adds to MESSAGE's thread, and answers nothing\n\n" +
       "An answer needs exactly one of --done, --no-reply, --task and --question, which say who acts next. PAGE MESSAGE needs none of them, takes --done only where the thread owes no answer, and refuses --no-reply.\n\n" +
       "The text is Markdown. HTML in it draws, and is checked before the reply posts. Any reply but --ephemeral activates the saved source, and is refused while that is invalid.\n\n" +
-      "A message reopens a thread you resolved, unless --resolve closes it again. One the user resolved stays resolved unless the reply asks something or you run `leaf thread reopen`. Only the reply's own record is printed.",
+      "A reply reopens a resolved thread unless --resolve closes it again; --no-reply and --ephemeral leave it closed. Only the reply's own record is printed.",
   ),
   Command.withShortDescription("Answer an update, or add a message to a thread."),
 );
@@ -588,7 +583,7 @@ const threadReopenCommand = resultCommand(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Reopen the thread MESSAGE is in, which puts one the user resolved back in their list. It brings back the questions your resolving ended, but not those the user's resolving ended. The Leaf skill's references/threads.md, \"Keeping a thread current\", says when to.",
+    "Reopen the thread MESSAGE is in without posting a message. It brings back the questions your resolving ended, but not those the user's resolving ended.",
   ),
   Command.withShortDescription("Reopen a resolved thread as the agent."),
 );

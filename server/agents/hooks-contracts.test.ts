@@ -65,11 +65,11 @@ import {
 } from "./delivery";
 import { CLAUDE_CODE_SPEC, claudeCodeConfigDir } from "./harnesses/claude-code";
 import { fitsHookContext, Harnesses, type HarnessInstance } from "./harnesses/index";
-import type { EnvironmentHarnessName, HookPayload } from "./harnesses/types";
+import type { HookHarnessName, HookPayload } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
 import { Presence } from "./presence";
-import { PAGE_CLAIM, type LiveTurn, type SessionLifecycle } from "./schemas";
+import type { LiveTurn, SessionLifecycle } from "./schemas";
 import { cmdSessionSet } from "./session-changes";
 import { isTurnClosed, Sessions } from "./sessions";
 import {
@@ -253,7 +253,7 @@ const txnAppend = (pageDir: string, event: Readonly<Record<string, unknown>>) =>
   );
 
 const watchOnce = (
-  harness: EnvironmentHarnessName,
+  harness: HookHarnessName,
   event: string,
   sessionId = "s1",
   extra: HookPayload = {},
@@ -294,7 +294,7 @@ const appendRawEvent = Effect.fnUntraced(function* (
 });
 
 const fireHook = Effect.fnUntraced(function* (
-  harness: EnvironmentHarnessName,
+  harness: HookHarnessName,
   payload: HookPayload,
   options?: { readonly dropped?: boolean },
 ) {
@@ -1373,8 +1373,8 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             .work;
           const wfBefore = beforeWork.workflows.find((w) => w.input === comment.id)!;
           assert.deepStrictEqual(
-            [wfBefore.state, wfBefore.taken_in],
-            ["waiting", false],
+            [wfBefore.state, wfBefore.delivered],
+            ["stalled", false],
           );
 
           // Live wait lease changes nothing for prompt handover.
@@ -1393,7 +1393,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
           const afterWork = (yield* presence.readWork(page, yield* readEvents(page)))
             .work;
           const wfAfter = afterWork.workflows.find((w) => w.input === comment.id)!;
-          assert.deepStrictEqual([wfAfter.state, wfAfter.taken_in], ["waiting", true]);
+          assert.deepStrictEqual([wfAfter.state, wfAfter.delivered], ["waiting", true]);
           assert.strictEqual(
             (yield* presence.presence(page, yield* readEvents(page)))
               .user_unacknowledged,
@@ -2250,7 +2250,7 @@ describe("hooks contracts: owed wakes, starts, reminders, compaction, worktrees,
             const [owedMove] = work.answers;
             assert.strictEqual(owedMove!.delivery_turn, turnId);
             assert.deepStrictEqual(
-              [owedMove!.state, owedMove!.reason, owedMove!.taken_in],
+              [owedMove!.state, owedMove!.reason, owedMove!.delivered],
               ["waiting", null, true],
             );
           }).pipe(inSession(stateHome, { session: "s-reopen" }));
@@ -3567,13 +3567,13 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
   it.live(
     "claim with unknown harness holds page only while session lives, and bare shell cannot modify or start a held older-protocol page",
     () =>
-      withTempEnv("leaf-hc-hold-", ({ fs, p, at, stateHome }) =>
+      withTempEnv("leaf-hc-hold-", ({ fs, at, stateHome }) =>
         Effect.gen(function* () {
           const endedPage = yield* Effect.gen(function* () {
             const home = yield* StateHome;
             const sessions = yield* Sessions;
             const page = yield* initPage(at("future-harness"));
-            const claimFile = PAGE_CLAIM.file(home.claimPath(page), p);
+            const claimFile = home.claimPath(page);
             const stored = JSON.parse(yield* fs.readFileString(claimFile)) as Record<
               string,
               unknown
@@ -3609,7 +3609,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             }
             const refusal = yield* writeRefusal(heldPage);
             assert.isNotNull(refusal);
-            assert.strictEqual(refusal!.code, "foreign-layer");
+            assert.strictEqual(refusal!.code, "older-protocol");
           }).pipe(inSession(stateHome, { mode: "bare" }));
           yield* Effect.gen(function* () {
             const res = yield* cmdInit(heldPage);

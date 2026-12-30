@@ -3,7 +3,7 @@
  * harness.
  *
  * A delivery records `(id, batches[{ page, events[{ id, seq }] }])` under
- * `deliveries/<id>@83.json` (`DELIVERY`). Reading or acknowledging loads the
+ * `deliveries/<id>.json` (`DELIVERY`). Reading or acknowledging loads the
  * live page log under `withPageTransaction`, records pickup transport evidence
  * (`recordPickup`) before advancing the ack cursor (`recordAck`), and supports
  * transcript-confirmed acks (`confirmEntered`, `awaitingAck`).
@@ -25,11 +25,7 @@ import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { getOrInsert, randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
-import {
-  RefusedError,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import {
@@ -53,9 +49,10 @@ import {
   type QuestionRecord,
   answeredInWords,
   discussedBy,
+  namedQuestion,
   threadTopics,
 } from "../records/questions";
-import { answered, isOpen } from "../records/standing";
+import { answered, isOpen } from "../records/work-status";
 import { answerRef, startedItem } from "../records/tasks";
 import { agentInputs } from "../records/workflows";
 import {
@@ -78,7 +75,7 @@ import {
 import { asksAgent } from "../source/registry";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
-import { type LockedRecordError, pageStands } from "../storage/records";
+import { type LockedRecordError, pageExists } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import type { DeliveryBatch } from "./delivery-types";
@@ -452,7 +449,7 @@ export const wakeInputs = (
  * Read what stands in place of `named` events in `events` right now, keyed by
  * `eventCoordinate` / `InForce` for actions and `turnMessage` for thread messages.
  */
-const asTheyStand = (
+const currentState = (
   events: ReadonlyArray<EventRecord>,
   work: WorkState,
   named: ReadonlyArray<EventRecord>,
@@ -933,37 +930,22 @@ export interface DeliveryService {
       readonly besideLine?: boolean | undefined;
       readonly ownerSession?: string | null | undefined;
     },
-  ) => Effect.Effect<
-    DeliveryBatch,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryBatch, RefusedError | PlatformError.PlatformError>;
   readonly recordDelivery: (
     batches: ReadonlyArray<DeliveryBatch>,
-  ) => Effect.Effect<DeliveryPayload, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<DeliveryPayload, PlatformError.PlatformError>;
   readonly recordedDelivery: (
     deliveryId: string,
-  ) => Effect.Effect<
-    DeliveryRecord,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryRecord, RefusedError | PlatformError.PlatformError>;
   readonly pointedDelivery: (
     text: string,
-  ) => Effect.Effect<
-    DeliveryRecord | null,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
-  readonly retireGoneDeliveries: Effect.Effect<
-    number,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryRecord | null, PlatformError.PlatformError>;
+  readonly retireGoneDeliveries: Effect.Effect<number, PlatformError.PlatformError>;
   readonly readBatch: (
     txn: PageTransactionHandle,
     named: ReadonlyArray<EventRecord>,
     options?: { readonly ownerSession?: string | null | undefined },
-  ) => Effect.Effect<
-    DeliveryBatch,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryBatch, RefusedError | PlatformError.PlatformError>;
   readonly readDelivery: (
     deliveryId: string,
   ) => Effect.Effect<DeliveryPayload, RefusedError | LockedRecordError>;
@@ -990,10 +972,7 @@ export interface DeliveryService {
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
     cursor: number,
-  ) => Effect.Effect<
-    ReadonlySet<string>,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<ReadonlySet<string>, PlatformError.PlatformError>;
   readonly deliverable: (
     log: PageLog,
     options?: {
@@ -1004,7 +983,7 @@ export interface DeliveryService {
     },
   ) => Effect.Effect<
     ReadonlyArray<EventRecord>,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
+    RefusedError | PlatformError.PlatformError
   >;
   readonly enteredBatches: (
     harness: HarnessInstance,
@@ -1151,9 +1130,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           );
           const asking = !owesReply
             ? []
-            : questions
-                .filter((q) => q.next_actor !== null)
-                .map((q) => ({ id: q.id, text: q.prompt.text }));
+            : questions.filter((q) => q.next_actor !== null).map(namedQuestion);
 
           const captured: Array<Readonly<Record<string, unknown>>> = [];
           const commandIds = new Set<string>();
@@ -1313,18 +1290,18 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
               Effect.orElseSucceed(() => undefined),
             );
             if (record === undefined) continue;
-            let anyStands = false;
+            let anyExists = false;
             for (const batch of record.batches) {
               if (
-                yield* pageStands(batch.page).pipe(
+                yield* pageExists(batch.page).pipe(
                   Effect.provideService(FileSystem.FileSystem, fs),
                 )
               ) {
-                anyStands = true;
+                anyExists = true;
                 break;
               }
             }
-            if (!anyStands) {
+            if (!anyExists) {
               yield* withFsPathLock(DELIVERY.remove(file));
               retired += 1;
             }
@@ -1340,7 +1317,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           for (const ev of goesAlong(txn.events, reading.work, txn.cursor)) {
             merged.set(ev.id, ev);
           }
-          for (const ev of asTheyStand(txn.events, reading.work, named)) {
+          for (const ev of currentState(txn.events, reading.work, named)) {
             merged.set(ev.id, ev);
           }
           const replaced = named.filter((e) => !merged.has(e.id)).map((e) => e.id);
@@ -1825,7 +1802,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         if (turns.size === 0) return [turns, []] as const;
         const { work } = yield* presence.readWork(txn.pageDir, txn.events);
         const standingIds = new Set(
-          asTheyStand(txn.events, work, named).map((e) => e.id),
+          currentState(txn.events, work, named).map((e) => e.id),
         );
         const commands = work.answers
           .filter((a) => standingIds.has(a.input))

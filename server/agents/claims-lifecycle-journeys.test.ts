@@ -37,7 +37,6 @@ import {
   PageServices,
   PREVIEW,
   PREVIEW_FILE,
-  SERVICE,
   SERVICE_FILE,
   pageUrl,
 } from "../serving/service-record";
@@ -74,7 +73,7 @@ import {
   withLockInterceptProbe,
 } from "./journeys-test-helpers";
 import { writeRollout } from "./claims-wait-test-helpers";
-import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
+import { LIFECYCLE_SUFFIX } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
 import {
   claimSession,
@@ -255,7 +254,6 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
               server_id: sid,
               url,
               title,
-              activity: { presence: "here", state: "idle" },
               questions: [],
               threads: { open: 0, unread: 0 },
             });
@@ -323,11 +321,8 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             }),
           ]);
 
-          const lp = SESSION_LIFECYCLE.file(
-            home.sessionFile("s1", LIFECYCLE_SUFFIX),
-            p,
-          );
-          yield* fs.rename(lp, p.join(p.dirname(lp), "s1@999.lifecycle"));
+          const lp = home.sessionFile("s1", LIFECYCLE_SUFFIX);
+          yield* fs.remove(lp);
           const foreign = yield* leafOk(["page", "list"], env);
           assert.strictEqual(
             JSON.parse(foreign.stdout)["pages"][0]["session_alive"],
@@ -743,7 +738,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             "transferred",
             "foreign-harness",
             "obsolete-claim",
-            "obsolete-service",
+            "unreadable-service",
             "missing-service",
             "uninitialized-page",
             "new-session",
@@ -751,16 +746,9 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             let sid = `reconnect-${tc}`;
             yield* claimSession(page, { id: sid });
             yield* writeServiceRecord(page, port, { serverId: "retired-server" });
-            const claimPath = PAGE_CLAIM.file(home.claimPath(page), p);
-            const svcPath = SERVICE.file(p.join(page, SERVICE_FILE), p);
-            const cp = p.parse(claimPath);
-            const olderClaim = p.join(
-              cp.dir,
-              `${cp.name.replace(/@\d+$/, "")}@0${cp.ext}`,
-            );
-            const olderSvc = p.join(page, "service@0.json");
+            const claimPath = home.claimPath(page);
+            const svcPath = p.join(page, SERVICE_FILE);
             const savedEvents = yield* fs.readFile(p.join(page, EVENTS_FILE));
-            let watched = claimPath;
 
             if (tc === "stop") assert.isFalse(yield* cmdStop(page));
             else if (tc === "preview") {
@@ -775,36 +763,21 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
               yield* claimSession(page, { id: "successor" });
             else if (tc === "foreign-harness")
               yield* claimSession(page, { id: sid, harness: "codex" });
-            else if (tc === "obsolete-claim") {
-              const raw = JSON.parse(yield* fs.readFileString(claimPath));
-              yield* fs.writeFileString(
-                olderClaim,
-                JSON.stringify({ ...raw, format: "leaf-claim/0" }),
-              );
-              yield* fs.remove(claimPath);
-              watched = olderClaim;
-            } else if (tc === "obsolete-service") {
-              const raw = JSON.parse(yield* fs.readFileString(svcPath));
-              yield* fs.writeFileString(
-                olderSvc,
-                JSON.stringify({ ...raw, format: "leaf-service/0" }),
-              );
-              yield* fs.remove(svcPath);
+            else if (tc === "unreadable-service") {
+              yield* fs.writeFileString(svcPath, "{}");
             } else if (tc === "missing-service") yield* fs.remove(svcPath);
             else if (tc === "uninitialized-page")
               yield* fs.remove(p.join(page, EVENTS_FILE));
             else sid = "never-claimed-a-leaf";
 
-            const beforeBytes = yield* fs.readFile(watched);
+            const beforeBytes = yield* fs.readFile(claimPath);
             for (const out of [yield* startHook(sid), yield* promptHook(sid)]) {
               assert.notInclude(out, "did not start again", tc);
               assert.isUndefined(yield* svcs.runningServer(page), tc);
-              assert.deepStrictEqual(yield* fs.readFile(watched), beforeBytes, tc);
+              assert.deepStrictEqual(yield* fs.readFile(claimPath), beforeBytes, tc);
             }
             yield* fs.writeFile(p.join(page, EVENTS_FILE), savedEvents);
             yield* PREVIEW.remove(p.join(page, PREVIEW_FILE)).pipe(Effect.ignore);
-            yield* fs.remove(olderClaim, { force: true }).pipe(Effect.ignore);
-            yield* fs.remove(olderSvc, { force: true }).pipe(Effect.ignore);
           }
 
           yield* claimSession(page, { id: "reconnect-control" });
@@ -876,10 +849,7 @@ yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
             yield* inSub(`pre-${mode}`, ({ page, claims, svcs }) =>
               Effect.gen(function* () {
                 const { port, left } = yield* seedDown(page, mode === "after-crash");
-                const claimFile = PAGE_CLAIM.file(
-                  (yield* StateHome).claimPath(page),
-                  p,
-                );
+                const claimFile = (yield* StateHome).claimPath(page);
                 const before = yield* fs.readFile(claimFile);
 
                 assert.strictEqual(yield* startHook(), "", mode);

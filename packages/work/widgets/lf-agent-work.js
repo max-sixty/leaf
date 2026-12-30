@@ -9,7 +9,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import { drawInline, inlineText } from "/runtime/lib/inline.js";
 import { taskSummary,              } from "./plan.js";
 
@@ -84,7 +84,7 @@ const AgentWork = Html.component({
         const { id, title, answer, status, detail, time, thread, message } = row;
         const holder = row.linked
           ? h.button
-              .attrs(pressAttributes("row", "lf-agent-line"))
+              .attrs(buttonAttributes("row", "lf-agent-line"))
               .attr("data-lf-echo", "")
               .attr("disabled", h.props.exhibit ? "" : undefined)
               .on(
@@ -123,8 +123,8 @@ const AgentWork = Html.component({
       };
       const empty =
         phase === "offline"
-          ? "Tasks couldn't be loaded"
-          : `Nothing waiting on ${agent}`;
+          ? "Tasks couldn’t be loaded."
+          : `Nothing waiting on ${agent}.`;
       return root
         .attr("role", "region")
         .attr("aria-label", "Tasks")

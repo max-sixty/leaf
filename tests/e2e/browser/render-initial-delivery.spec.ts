@@ -48,7 +48,7 @@ test("reading precedes modules and widgets restore their view", async ({
   // A phone's width keeps the contents an in-flow disclosure; a wide column fixes
   // it as the reading map, which has no toggle (toc.css).
   await resized(page, 390, 844);
-  await page.locator("#feed .lf-activity-news").click();
+  await page.locator("#feed .lf-activity-toggle").click();
   await expect(page.locator("#feed .lf-activity-row")).toHaveCount(1);
 
   await holdRoutes(page, "**/widgets/lf-*.js", async (held) => {
@@ -64,18 +64,18 @@ test("reading precedes modules and widgets restore their view", async ({
   await expect(page.locator("#left .lf-tally-count")).toHaveText("1 left to answer");
   await expect(page.locator("#left .lf-tally-next")).toBeEnabled();
   await expect(page.locator("#feed .lf-activity-row")).toBeVisible();
-  await expect(page.locator("#feed .lf-activity-news")).toHaveAttribute(
+  await expect(page.locator("#feed .lf-activity-toggle")).toHaveAttribute(
     "aria-expanded",
     "true",
   );
   // The reload returns focus to the control the user last pressed.
-  await expect(page.locator("#feed .lf-activity-news")).toBeFocused();
+  await expect(page.locator("#feed .lf-activity-toggle")).toBeFocused();
   const summary = page.locator("#contents summary");
   await summary.press("Enter");
   await expect(page.locator("#contents details")).not.toHaveAttribute("open", "");
   await summary.press("Enter");
   await expect(page.locator('#contents a[href="#evidence"]')).toBeVisible();
-  await page.locator("#feed .lf-activity-news").click();
+  await page.locator("#feed .lf-activity-toggle").click();
   await expect(page.locator("#feed .lf-activity-row")).toBeHidden();
 });
 
@@ -97,7 +97,7 @@ test("a registry that never arrives releases every authored tab", async ({
   await page.goto(recoveryUrl, { waitUntil: "load" });
 
   await expect(
-    page.getByText("Leaf couldn't start. Reload to try again."),
+    page.getByText("Leaf couldn’t start. Reload to try again."),
   ).toBeVisible();
   await expect(page.locator("#prose")).toBeVisible();
   await expect(page.locator("#first-panel")).toBeVisible();

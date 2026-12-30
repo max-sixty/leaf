@@ -58,7 +58,7 @@ const FEATURE_GALLERY = path.join(
 );
 
 const FIRST_ANSWER_RE =
-  /(<script[^>]*data-lf-first-answer[^>]*>)([\s\S]*?)(<\/script>)/;
+  /(<script[^>]*data-lf-initial-state[^>]*>)([\s\S]*?)(<\/script>)/;
 const NOSCRIPT_TAIL_RE =
   /(?<=<\/template>)<noscript data-lf-runtime>[\s\S]*<\/noscript>$/;
 
@@ -78,7 +78,6 @@ const PublishedPageSchema = Schema.Struct({
 const PublishedManifestSchema = Schema.Struct({
   release: Schema.String,
   scope: Schema.String,
-  drafts_format: Schema.String,
   pages: Schema.Record(Schema.String, PublishedPageSchema),
 });
 
@@ -92,6 +91,12 @@ const PublishedStateSchema = Schema.Struct({
 const DataFileSchema = Schema.Struct({
   value: Schema.Unknown,
 });
+
+const OwedAnswersSchema = Schema.fromJsonString(
+  Schema.Struct({
+    activity: Schema.Struct({ answers: Schema.Array(Schema.Unknown) }),
+  }),
+);
 
 const TestLayer = Layer.mergeAll(
   SiteServingLayer,
@@ -318,7 +323,6 @@ describe("built site and edge shells", () => {
       ).toBe(true);
     }
     expect(manifest.scope.startsWith(`${KERNEL_PROTOCOL}.`)).toBe(true);
-    expect(manifest.drafts_format).toMatch(/^leaf-drafts\/\d+$/);
     expect(gallery.state).toBe(gallery.states[String(galleryLatest)]);
     for (const [revision, statePath] of Object.entries(gallery.states)) {
       const state = Schema.decodeUnknownSync(PublishedStateSchema)(
@@ -453,6 +457,15 @@ describe("built site and edge shells", () => {
             }
             expect(acks, stem).toHaveLength(1);
             expect(acks[0]!["through"], stem).toBe(Number(acks[0]!["seq"]) - 1);
+            // A visitor's first input hands the demo agent every answer the page owes, so
+            // one left open in the page's own history is worked on at each visit.
+            const { activity } = yield* Schema.decodeEffect(OwedAnswersSchema)(
+              yield* runLeaf(["page", "state", pageDir]),
+            );
+            expect(
+              activity.answers,
+              `${path.basename(seed)} owes these: add the task_status that ended each`,
+            ).toEqual([]);
           } else {
             expect(acks, stem).toEqual([]);
           }
@@ -467,7 +480,7 @@ describe("built site and edge shells", () => {
                     const parsed = Schema.decodeUnknownSync(DataFileSchema)(
                       JSON.parse(fs.readFileSync(path.join(dataDir, name), "utf8")),
                     );
-                    return [name.split("@", 1)[0]!, parsed.value] as const;
+                    return [name.slice(0, -".json".length), parsed.value] as const;
                   }),
               )
             : {};

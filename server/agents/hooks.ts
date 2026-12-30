@@ -50,8 +50,8 @@ import { Delivery, type DeliveryWriteError } from "./delivery";
 import { lineLook, lineStep } from "./forks";
 import { Harnesses } from "./harnesses/index";
 import {
-  type EnvironmentHarnessName,
   type HarnessInstance,
+  type HookHarnessName,
   type HookPayload,
 } from "./harnesses/types";
 import { HookTransport } from "./hook-transport";
@@ -91,7 +91,7 @@ export interface HooksService {
     sessionId: string,
   ) => Effect.Effect<string | null, LockedRecordError>;
   readonly cmdHook: (
-    harnessName: EnvironmentHarnessName,
+    harnessName: HookHarnessName,
     payload: HookPayload,
     options?: {
       readonly normalized?: boolean | undefined;
@@ -100,13 +100,13 @@ export interface HooksService {
     },
   ) => Effect.Effect<void, DeliveryWriteError>;
   readonly cmdWatch: (
-    harnessName: EnvironmentHarnessName,
+    harnessName: HookHarnessName,
     payload: HookPayload,
     options?: { readonly maxPasses?: number | undefined },
   ) => Effect.Effect<string | null, DeliveryWriteError>;
   readonly cmdPages: (
     payload: HookPayload,
-    harnessName?: EnvironmentHarnessName,
+    harnessName?: HookHarnessName,
     options?: {
       readonly emit?: ((line: string) => Effect.Effect<void>) | undefined;
       readonly maxPasses?: number | undefined;
@@ -116,7 +116,7 @@ export interface HooksService {
     payload: HookPayload,
   ) => Effect.Effect<Readonly<Record<string, unknown>> | null, DeliveryWriteError>;
   readonly dispatchHook: (
-    harnessName: EnvironmentHarnessName,
+    harnessName: HookHarnessName,
     payload: HookPayload,
     options?: DispatchHookOptions,
   ) => Effect.Effect<void, ExitStatusError | DeliveryWriteError>;

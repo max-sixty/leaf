@@ -32,7 +32,7 @@ export default {
     // A widget module, which its registry entry names by tag.
     "{browser,packages/*,docs/*,tests/fixtures/packages/*}/widgets/lf-*.js",
     // The render check's probes, and the script an export draws its page with.
-    "server/render/render-probes/*.js",
+    "server/render/render-probes/*.ts",
     "server/pages/static-export.js",
     // Scripts the suite injects into pages, and the pages' own.
     "tests/*.{js,mjs}",
@@ -58,6 +58,7 @@ export default {
     "dev/ts/**/*.test.ts",
     "dev/ts/bench-server.ts",
     "evals/{control-legibility,root-guidance}/*.ts",
+    "evals/parent-keeps-leaf-responsive/{check,suite_lab/suite_lab}.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
     "{build,.github/scripts}/**/*.mjs",

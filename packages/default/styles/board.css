@@ -60,7 +60,7 @@ lf-board {
   ); /* the card's two 1px borders */
   grid-auto-columns: 1fr;
   gap: var(--lf-sp-3);
-  margin: 14px 0;
+  margin: var(--lf-block-gap) 0;
   align-items: stretch;
   overflow-x: auto;
   anchor-name: --lf-board;

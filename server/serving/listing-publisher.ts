@@ -20,8 +20,14 @@ import {
   Scope,
   Stream,
 } from "effect";
-import type { ServedActivity, ServedCompactActivity } from "../records/served-readings";
+import type {
+  OfferSchema,
+  ServedActivity,
+  ServedCompactActivity,
+} from "../records/served-readings";
 import { isNews } from "../../browser/runtime/lib/thread-readings";
+import { askedAs, offerOf } from "../records/choices";
+import type { WorkReading } from "../records/workflows";
 import { Claims } from "../agents/claims";
 import { type LiveFacts, PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
@@ -31,7 +37,7 @@ import { collapse } from "../source/passages";
 import { atomicReplaceFiles, canonicalPath, statIfExists } from "../storage/files";
 import { StateHome, sha256Hex } from "../storage/state-home";
 import { noteServerFault } from "./lifetime";
-import { pageReading } from "./page-inputs";
+import { pageFingerprint } from "./page-inputs";
 import type { PageSourceError } from "./page-source";
 import type { ServedThread, ServedView } from "./served-state";
 import { WakeNotifier } from "./services";
@@ -47,6 +53,7 @@ export interface PageListingQuestionRow {
   readonly title: string | null;
   readonly target: string | null;
   readonly thread: string | null;
+  readonly offer: typeof OfferSchema.Type | null;
 }
 
 export interface PageListingUnreadThread {
@@ -76,6 +83,7 @@ export const compactActivity = (activity: ServedActivity): CompactActivity => {
 /** Questions rows in panel order. */
 export const questionRows = (
   view: ServedView,
+  work: WorkReading,
 ): ReadonlyArray<PageListingQuestionRow> => {
   const records = new Map<
     string,
@@ -92,18 +100,24 @@ export const questionRows = (
   const titles = new Map<string, string | null>();
   for (const thread of view.thread.threads) titles.set(thread.id, thread.title);
 
+  const asked = new Map(work.questions.all.map((item) => [item.id, item]));
+
   const out: Array<PageListingQuestionRow> = [];
   for (const row of view.work_lists.questions) {
     const rec = records.get(row.id);
     if (rec === undefined) continue;
+    const question = asked.get(row.id);
     const rawName =
-      rec.thread === null ? rec.prompt.text : (titles.get(rec.thread) ?? null);
+      rec.thread === null
+        ? rec.prompt.text
+        : ((question && askedAs(work, question)) ?? titles.get(rec.thread) ?? null);
     out.push({
       id: rec.id,
       kind: rec.source.kind,
       title: rawName !== null && rawName.length > 0 ? collapse(rawName) : null,
       target: rec.prompt.target,
       thread: rec.thread,
+      offer: question ? offerOf(work, question) : null,
     });
   }
   return out;
@@ -133,7 +147,7 @@ export const pageListingPath = Effect.fnUntraced(function* (
 });
 
 /** Content hash of the `otherPages` list. */
-export const pagesReading = (
+export const pagesFingerprint = (
   pages: ReadonlyArray<Readonly<Record<string, unknown>>>,
 ): string => sha256Hex(JSON.stringify(pages)).slice(0, 16);
 
@@ -208,7 +222,7 @@ export const startListingPublisher = Effect.fn(
       let reading: string;
       let claim: ResolvedClaim | null;
       if (scanFiles) {
-        reading = yield* pageReading(canonicalDir);
+        reading = yield* pageFingerprint(canonicalDir);
         claim = yield* claims.read(canonicalDir);
         lastClaim = claim;
       } else {

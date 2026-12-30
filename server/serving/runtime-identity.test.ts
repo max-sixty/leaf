@@ -85,19 +85,62 @@ describe("ServingRuntime.identity", () => {
 
   it.effect.each([
     "packages/ui/instructions/author.md",
-    "server/render/render-probes/layout.js",
+    "server/render/render-probes/layout.ts",
   ])("ignores %s, which no open page runs", (path) =>
     Effect.gen(function* () {
       expect(yield* identity(path)).toBe(yield* identity());
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it.effect("carries no TypeScript source in ServingRuntime.source", () =>
+  it.effect("carries no TypeScript source in ServingRuntime.source or probes", () =>
     ServingRuntime.use((runtime) =>
       Effect.sync(() => {
         expect([...runtime.source.keys()].filter((p) => p.endsWith(".ts"))).toEqual([]);
+        expect([...runtime.probes.keys()].filter((p) => p.endsWith(".ts"))).toEqual([]);
+        expect(runtime.probes.has("/probes/index.js")).toBe(true);
+        expect(runtime.probes.has("/probes/layout.js")).toBe(true);
+        expect(runtime.probes.has("/probes/driver.js")).toBe(false);
       }),
     ).pipe(Effect.provide(Layer.provideMerge(ServingRuntime.layer, BunServices.layer))),
+  );
+
+  it.live("follows edits to .ts runtime and package modules when .js is absent", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const temp = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-runtime-id-ts-" }),
+      );
+      const leafTs = pathService.join(temp, "browser", "leaf.ts");
+      const widgetTs = pathService.join(
+        temp,
+        "packages",
+        "sample",
+        "widgets",
+        "lf-sample.ts",
+      );
+      const probeTs = pathService.join(
+        temp,
+        "server",
+        "render",
+        "render-probes",
+        "layout.ts",
+      );
+      for (const [file, content] of [
+        [leafTs, "export const boot: number = 1;\n"],
+        [widgetTs, "export const widget: number = 1;\n"],
+        [probeTs, "export const probe: number = 1;\n"],
+      ] as const) {
+        yield* fs.makeDirectory(pathService.dirname(file), { recursive: true });
+        yield* fs.writeFileString(file, content);
+      }
+      const before = (yield* ServingRuntime.make(temp)).identity;
+      yield* fs.writeFileString(leafTs, "export const boot: number = 22;\n");
+      const afterLeaf = (yield* ServingRuntime.make(temp)).identity;
+      expect(afterLeaf).not.toBe(before);
+      yield* fs.writeFileString(widgetTs, "export const widget: number = 33;\n");
+      expect((yield* ServingRuntime.make(temp)).identity).not.toBe(afterLeaf);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.effect("concurrent cold vocabulary lookups compose the page's layer once", () =>

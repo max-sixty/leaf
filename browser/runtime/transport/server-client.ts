@@ -99,7 +99,7 @@ import type {
   ServedRefusal,
   ServedStaleFile,
   ServedState,
-  ServedTail,
+  ServedDelta,
 } from "../../types/contract.js";
 import type { SourceReading } from "../../types/domain.js";
 
@@ -107,7 +107,7 @@ type WholeResponse = ServedState & {
   active: NonNullable<ServedState["active"]>;
   browser: NonNullable<ServedState["browser"]>;
 };
-export type StateResponse = WholeResponse | ServedTail;
+export type StateResponse = WholeResponse | ServedDelta;
 export type CompletedState = Omit<WholeResponse, "data"> & {
   data: { version: string; sources: Record<string, SourceReading> };
 };
@@ -117,17 +117,17 @@ type Held = {
 };
 
 // A state request names what the tab holds, and the answer leaves that out for its
-// reader to restore from the same holding (`Leaf-Held-Basis`,
+// reader to restore from the same holding (`Leaf-State-Key`,
 // server/serving/page-source.ts). An answer to a request naming the reading the tab
 // adopted, by its `browser.basis.key`, may carry only the changes since that reading,
 // each data source that changed among them, and the events logged after it
-// (server/serving/tail.ts). A whole answer at the data version the tab names leaves out
+// (server/serving/delta.ts). A whole answer at the data version the tab names leaves out
 // its sources, since data moves only when an agent sets it. A newer reading can be
 // adopted while a request is out, so its reader captures the holding before asking and
 // completes the answer from that.
 export const heldHeaders = ({ data, state }: Held) => ({
   ...(data.version !== null && { "Leaf-Data-Version": data.version }),
-  ...(state?.browser.basis.key && { "Leaf-Held-Basis": state.browser.basis.key }),
+  ...(state?.browser.basis.key && { "Leaf-State-Key": state.browser.basis.key }),
 });
 
 type Change = ServedChange;
@@ -135,7 +135,7 @@ type Container = Record<string, unknown> | unknown[];
 
 // The list a change names, from the held one: the items it sent and those it changed in
 // their places, those it moved or added after the item it pairs each with, in the
-// list's order, and the rest where they were (server/serving/tail.ts). A changed item
+// list's order, and the rest where they were (server/serving/delta.ts). A changed item
 // is the held one with its own changes applied, so what they leave alone in it, such
 // as each message of a thread one reply joined, keeps its identity too.
 function changedList(

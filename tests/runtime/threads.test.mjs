@@ -1,5 +1,5 @@
 /* The Thread widget API (`/runtime/threads.js`): reactive readings, Command services (`OpenThread`, `ComposeThread`, `ThreadAction`), the
-   `ThreadCards` outlet, and declarative `PrimaryReader` + `ThreadPart` outlets. */
+   `ThreadCards` outlet, and declarative `PrimaryThreadView` + `ThreadPart` outlets. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator } from "effect/ui/testing";
@@ -27,7 +27,7 @@ import { leafServices } from "/runtime/host/leaf-services.js";
 import {
   ComposeThread,
   OpenThread,
-  PrimaryReader,
+  PrimaryThreadView,
   ThreadAction,
   ThreadCards,
   ThreadMark,
@@ -89,9 +89,9 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
   document.body.append(host);
 
   const application = {
-    startThread: (cmd) => {
-      calls.push(["start", cmd]);
-      return { key: "k1", delivery: Promise.resolve({ id: "t1" }) };
+    startThread: (caller, cmd) => {
+      calls.push(["start", [caller.id, cmd]]);
+      return Promise.resolve({ id: "t1" });
     },
     threadActions: {
       reply: (...args) => {
@@ -122,7 +122,12 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
 
   await withMounted(application, async () => {
     assert.equal(
-      await runAction({ kind: "start", text: "On datum", datum: "row:1" }),
+      await runAction({
+        kind: "start",
+        text: "On datum",
+        datum: "row:1",
+        attempt: "a0",
+      }),
       "admitted",
     );
     assert.equal(
@@ -159,7 +164,17 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
       "refused",
     );
     assert.deepEqual(calls, [
-      ["start", { text: "On datum", anchor: { element: "box", datum: "row:1" } }],
+      [
+        "start",
+        [
+          "box",
+          {
+            text: "On datum",
+            anchor: { element: "box", datum: "row:1" },
+            attempt: "a0",
+          },
+        ],
+      ],
       ["reply", ["t1", "Reply", { attempt: "a1" }]],
       ["edit", ["t1", "m1", "Fixed", { base: "v2" }]],
       ["resolve", ["t1", true]],
@@ -292,7 +307,7 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
   });
 });
 
-test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in Scene tests", () =>
+test("ThreadCards, PrimaryThreadView, and ThreadPart require no services and work in Scene tests", () =>
   Effect.gen(function* () {
     const Msg = UiSchema.TaggedEnum({
       Opened: { thread: Schema.String },
@@ -317,7 +332,7 @@ test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in
               h.section
                 .key("reader")
                 .onMount(
-                  PrimaryReader({ ready: 0 }).pipe(
+                  PrimaryThreadView({ ready: 0 }).pipe(
                     Mount.map((event) =>
                       event._tag === "Open"
                         ? Msg.Opened({ thread: event.thread })
@@ -337,7 +352,7 @@ test("ThreadCards, PrimaryReader, and ThreadPart require no services and work in
     });
     const scene = yield* HtmlScene.make(Comp, {});
     scene
-      .mounted(PrimaryReader({ ready: 0 }), {
+      .mounted(PrimaryThreadView({ ready: 0 }), {
         _tag: "Open",
         token: 1,
         thread: "t1",
@@ -413,7 +428,7 @@ test("ThreadMark draws a Comment button when commentable, routes mark presses th
   );
 });
 
-// A package's reader view: its `PrimaryReader`, which hands it the threads and the
+// A package's reader view: its `PrimaryThreadView`, which hands it the threads and the
 // opens Leaf asks for, and a whole thread's `ThreadPart` for the thread it shows. It
 // echoes each token at once, or once its Ack is pressed where it `holds` its acks.
 const ReaderMsg = UiSchema.TaggedEnum({
@@ -457,7 +472,7 @@ const readerView = (seen, { holds = false } = {}) =>
           h.section
             .key("reader")
             .onMount(
-              PrimaryReader({ ready: model.ready }).pipe(
+              PrimaryThreadView({ ready: model.ready }).pipe(
                 Mount.map((event) => ReaderMsg.GotEvent({ event })),
               ),
             )
@@ -495,7 +510,7 @@ const reveal = (open, thread) =>
     signal: new AbortController().signal,
   });
 
-test("PrimaryReader tells its view each thread, and an open lands once the view has drawn its part", async () => {
+test("PrimaryThreadView tells its view each thread, and an open lands once the view has drawn its part", async () => {
   serveThreads("reader-notes", [
     { messages: [said("rp1", "reader-notes", { text: "First thread" })] },
     { messages: [said("rp2", "reader-notes", { text: "Second thread" })] },
@@ -526,7 +541,7 @@ test("PrimaryReader tells its view each thread, and an open lands once the view 
   });
 });
 
-test("PrimaryReader holds an open until the view echoes its token, and tells it of edited words", async () => {
+test("PrimaryThreadView holds an open until the view echoes its token, and tells it of edited words", async () => {
   const [thread] = serveThreads("held-notes", [
     { messages: [said("rh1", "held-notes", { text: "first" })] },
   ]);

@@ -10,7 +10,7 @@ lf-worktree-diffs {
   column-gap: var(--lf-worktree-gap);
   min-width: 0;
   max-width: 100%;
-  margin-block: var(--lf-sp-4);
+  margin: var(--lf-block-gap) 0;
   font: var(--lf-font-widget);
   container-type: inline-size;
 }

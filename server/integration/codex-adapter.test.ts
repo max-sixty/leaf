@@ -24,13 +24,13 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { writeRollout } from "../agents/claims-wait-test-helpers";
 import { Delivery, type DeliveryBatch, inlineDelivery } from "../agents/delivery";
-import { runLeaf } from "../agents/journeys-test-helpers";
+import { killServerProcs, runLeaf } from "../agents/journeys-test-helpers";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { claimPage, eventually, hookContext } from "../agents/test-helpers";
 import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
-import { Leases } from "../platform/leases";
+import { KERNEL_PROTOCOL, Leases } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
 import { acknowledged, readEvents } from "../records/events";
 import { appendComment } from "../records/test-helpers";
@@ -674,11 +674,11 @@ describe.concurrent("integration/codex-adapter", () => {
         ) as {
           readonly workflows: ReadonlyArray<{
             readonly state: string;
-            readonly taken_in: boolean;
+            readonly delivered: boolean;
           }>;
         };
         assert.deepStrictEqual(
-          beforeRead.workflows.map((w) => [w.state, w.taken_in]),
+          beforeRead.workflows.map((w) => [w.state, w.delivered]),
           [["waiting", false]],
         );
 
@@ -697,11 +697,11 @@ describe.concurrent("integration/codex-adapter", () => {
         ) as {
           readonly workflows: ReadonlyArray<{
             readonly state: string;
-            readonly taken_in: boolean;
+            readonly delivered: boolean;
           }>;
         };
         assert.deepStrictEqual(
-          afterRead.workflows.map((w) => [w.state, w.taken_in]),
+          afterRead.workflows.map((w) => [w.state, w.delivered]),
           [["waiting", true]],
         );
 
@@ -787,12 +787,9 @@ describe.concurrent("integration/codex-adapter", () => {
       Effect.gen(function* () {
         const task = yield* codexTask();
         const original = yield* eventually(task.server);
-        const killServer = ChildProcessSpawner.ChildProcessSpawner.use((spawner) =>
-          spawner.exitCode(ChildProcess.make("pkill", ["-KILL", "-f", task.page])),
-        );
 
         // Between turns, the adapter starts a dead server again at its address.
-        yield* killServer;
+        yield* killServerProcs(task.page);
         const again = yield* eventually(
           task.server.pipe(
             Effect.map((server) =>
@@ -812,7 +809,6 @@ describe.concurrent("integration/codex-adapter", () => {
           claims.map(({ claim }) => claim.page),
           [task.page],
         );
-        yield* killServer;
         yield* eventually(
           task.server.pipe(Effect.map((s) => (s === undefined ? true : undefined))),
         );
@@ -934,6 +930,61 @@ describe.concurrent("integration/codex-adapter", () => {
         );
         yield* eventually(task.noAdapter);
         assert.strictEqual(acknowledged(yield* readEvents(task.page)), 0);
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.live(
+    "logs a deduplicated note to codex.log when a held page has a protocol mismatch, then delivers once renewed",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const task = yield* codexTask();
+        const layerPath = pathService.join(task.page, "layer.json");
+        const originalLayer = yield* fs.readFileString(layerPath);
+
+        yield* fs.writeFileString(
+          layerPath,
+          JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+            packages: ["default"],
+          }),
+        );
+        const logged = yield* eventually(
+          task.adapterLog.pipe(
+            Effect.map((text) =>
+              text.includes(`Codex delivery skipped ${task.page}:`) ? text : undefined,
+            ),
+          ),
+        );
+        // Trigger a second pass under the same protocol mismatch to verify deduplication.
+        yield* fs.writeFileString(
+          layerPath,
+          `${JSON.stringify({
+            format: `leaf-layer/${KERNEL_PROTOCOL - 1}`,
+            packages: ["default"],
+          })}\n`,
+        );
+        // Restore matching layer.json and confirm delivery resumes cleanly.
+        yield* fs.writeFileString(layerPath, originalLayer);
+        const commentId = yield* task.comment("Back in sync");
+        yield* eventually(
+          readEvents(task.page).pipe(
+            Effect.map((events) =>
+              events.some(
+                (ev) => ev.kind === "pickup" && ev.events?.includes(commentId),
+              )
+                ? true
+                : undefined,
+            ),
+          ),
+        );
+        const finalLog = yield* task.adapterLog;
+        const skipLines = finalLog
+          .trim()
+          .split("\n")
+          .filter((line) => line.startsWith(`Codex delivery skipped ${task.page}:`));
+        assert.strictEqual(skipLines.length, 1, logged);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

@@ -21,7 +21,7 @@ import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../platform/file-lock";
 import { ProcessInfo } from "../../platform/process-info";
-import type { RefusedError, RecordCorruptError } from "../../platform/refusals";
+import type { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { StateHome } from "../../storage/state-home";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
@@ -31,6 +31,7 @@ import { CLAUDE_CODE_SPEC, makeClaudeCodeRuntime } from "./claude-code";
 import { CODEX_SPEC, makeCodexRuntime } from "./codex";
 import { EMBEDDED_RUNTIME, EMBEDDED_SPEC } from "./embedded";
 import { makePiRuntime, PI_SPEC, ROAM_SPEC } from "./pi";
+import { makeT3CodeRuntime, T3_CODE_SPEC, type T3ProviderInfo } from "./t3-code";
 import {
   defaultHookContext,
   ENVIRONMENT_HARNESS_NAMES,
@@ -39,6 +40,7 @@ import {
   type HarnessName,
   type HarnessRuntime,
   type HarnessSpec,
+  type HookHarnessName,
   type HookPayload,
   type NudgeOptions,
   SCRUBBED_IDENTITY_OVERLAY,
@@ -53,6 +55,7 @@ const SPECS_BY_NAME: Readonly<Record<HarnessName, HarnessSpec>> = {
   pi: PI_SPEC,
   "pi-roam": ROAM_SPEC,
   antigravity: ANTIGRAVITY_SPEC,
+  "t3-code": T3_CODE_SPEC,
   embedded: EMBEDDED_SPEC,
 };
 
@@ -109,7 +112,7 @@ export interface HarnessesService {
   readonly specFor: (name: HarnessName) => HarnessSpec;
   readonly fromEnv: Effect.Effect<HarnessInstance | null>;
   readonly fromHook: (
-    name: EnvironmentHarnessName,
+    name: HookHarnessName,
     sessionId: string,
   ) => Effect.Effect<HarnessInstance>;
   readonly fromClaim: (
@@ -130,13 +133,18 @@ export interface HarnessesService {
   ) => Effect.Effect<string | null>;
   readonly liveTurn: (
     harness: HarnessInstance,
-  ) => Effect.Effect<LiveTurn | null, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<LiveTurn | null, PlatformError.PlatformError>;
   readonly nudge: (
     harness: HarnessInstance,
     line: () => string,
     options: NudgeOptions,
   ) => Effect.Effect<boolean>;
   readonly sidecarUrl: (harness: HarnessInstance) => Effect.Effect<string | null>;
+  readonly openPreview: (
+    harness: HarnessInstance,
+    url: string,
+  ) => Effect.Effect<boolean>;
+  readonly t3Provider: (sessionId: string) => Effect.Effect<T3ProviderInfo | null>;
   readonly watchesBetweenTurns: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly movedFrom: (
     harness: HarnessInstance,
@@ -146,9 +154,9 @@ export interface HarnessesService {
     { readonly agent: string; readonly session: string } | undefined
   >;
   readonly normalizeHookPayload: (
-    name: EnvironmentHarnessName,
+    name: HookHarnessName,
     payload: HookPayload,
-  ) => Effect.Effect<HookPayload, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<HookPayload, PlatformError.PlatformError>;
   readonly formatHookContext: (
     name: HarnessName,
     event: string,
@@ -166,10 +174,7 @@ export interface HarnessesService {
   ) => Effect.Effect<ReadonlyArray<string>>;
   readonly transcriptPath: (
     harness: HarnessInstance,
-  ) => Effect.Effect<
-    string | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
   readonly hooksCarry: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly hooksSilent: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly turnTakesInput: (harness: HarnessInstance) => Effect.Effect<boolean>;
@@ -194,6 +199,7 @@ export interface HarnessesService {
     sessionId: string,
     questions: number,
   ) => Effect.Effect<string | null>;
+  readonly retireDead: Effect.Effect<void>;
 }
 
 export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
@@ -246,6 +252,13 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         spawner,
         home,
       });
+      const t3Code = yield* makeT3CodeRuntime({
+        fs,
+        pathService,
+        proc,
+        sessions,
+        spawner,
+      });
 
       const runtimes: Readonly<Record<HarnessName, HarnessRuntime>> = {
         "claude-code": claude.runtime,
@@ -253,6 +266,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
         pi: makePiRuntime(proc, PI_SPEC),
         "pi-roam": makePiRuntime(proc, ROAM_SPEC),
         antigravity: antigravity.runtime,
+        "t3-code": t3Code.runtime,
         embedded: EMBEDDED_RUNTIME,
       };
 
@@ -290,6 +304,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           chain.forEach((entry, idx) => depth.set(entry.pid, idx));
           const fallback = chain.length;
           let bestRank = Infinity;
+          let chosenPid: number | undefined;
           for (const candidate of implied) {
             const pid = yield* (
               runtimes[candidate.name].processPid?.() ?? Effect.undefined
@@ -298,6 +313,18 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             if (rank < bestRank) {
               bestRank = rank;
               chosen = candidate;
+              chosenPid = pid;
+            }
+          }
+          for (const candidate of implied) {
+            if (candidate.name === chosen.name) continue;
+            const claimsChild = runtimes[candidate.name].ownsChild;
+            if (
+              claimsChild !== undefined &&
+              (yield* claimsChild(candidate.session, chosen.session, chosenPid))
+            ) {
+              chosen = candidate;
+              break;
             }
           }
         }
@@ -323,11 +350,13 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             } satisfies HarnessInstance;
           }
         }
-        return { ...instance, name: chosen.name };
+        const detected = { ...instance, name: chosen.name };
+        yield* runtimes[chosen.name].refreshFromEnv?.() ?? Effect.void;
+        return detected;
       }).pipe(Effect.withSpan("Harnesses.fromEnv"));
 
       const fromHook = Effect.fn("Harnesses.fromHook")(function* (
-        name: EnvironmentHarnessName,
+        name: HookHarnessName,
         sessionId: string,
       ): Effect.fn.Return<HarnessInstance> {
         const customAgent = yield* readEnv(AGENT_VARIABLE);
@@ -377,6 +406,8 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             return yield* codex.chatExists(session);
           case "antigravity":
             return yield* antigravity.ownerLives(sessionId, sessionOwner.pid);
+          case "t3-code":
+            return yield* t3Code.ownerLives(sessionId, sessionOwner.stateDir);
         }
       });
 
@@ -427,6 +458,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           Effect.succeed(false),
         sidecarUrl: (harness) =>
           runtimes[harness.name].sidecarUrl?.() ?? Effect.succeed(null),
+        openPreview: (harness, url) =>
+          runtimes[harness.name].openPreview?.(harness, url) ?? Effect.succeed(false),
+        t3Provider: (sessionId) => t3Code.providerFor(sessionId),
         watchesBetweenTurns: (harness) =>
           runtimes[harness.name].watchesBetweenTurns?.() ?? Effect.succeed(false),
         movedFrom: (harness) =>
@@ -466,6 +500,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           `no watcher listening on ${pageDir}.`,
         retitle: (sessionId, questions) =>
           claude.runtime.retitle?.(sessionId, questions) ?? Effect.succeed(null),
+        retireDead: antigravity.retireDead,
       });
     }),
   );

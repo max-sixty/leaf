@@ -1,7 +1,7 @@
 /**
  * Unsent user drafts per page.
  *
- * Stored in `<pageDir>/drafts@74.json` under `<pageDir>/drafts.lock`, with
+ * Stored in `<pageDir>/drafts.json` under `<pageDir>/drafts.lock`, with
  * optimistic concurrency (`expect`), cancellation tracking (`cancelled`), and
  * automatic eviction of whatever has already been admitted into `events.jsonl`: a draft
  * whose `attempt` it holds, and the words of each of a joined draft's `parts` that it
@@ -26,15 +26,14 @@ import { admittedAttempts } from "../records/events";
 import { randomHex } from "../platform/util";
 import { withoutParts } from "../../browser/runtime/lib/draft-parts";
 import { DRAFTS_FILE, DRAFTS_LOCK } from "../storage/files";
-import { defineRecord } from "../storage/records";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import {
   AttemptSchema,
   DraftPartsSchema,
   type DraftsHostReplaces,
   type DraftsStore,
-  DraftsStoreSchema,
   type StoredDraftRecord,
-} from "./drafts-store";
+} from "../records/drafts-store";
 
 export class DraftsHostError extends Schema.TaggedError<
   DraftsHostError,
@@ -63,12 +62,6 @@ export const DraftsHost = Context.Reference<DraftsHostService>(
     }),
   },
 );
-
-export const DRAFTS_RECORD = defineRecord({
-  kind: "drafts",
-  since: 74,
-  schema: DraftsStoreSchema,
-});
 
 export interface DraftsReading {
   readonly store: string;
@@ -226,7 +219,7 @@ const changeStore = <T>(
     return yield* fileLock.withLock(lockPath, () =>
       Effect.gen(function* () {
         for (let attempt = 0; attempt < 2; attempt++) {
-          const existing = yield* DRAFTS_RECORD.read(targetPath);
+          const existing = yield* DRAFTS_RECORD.readStrict(targetPath);
           const replaces: DraftsHostReplaces | null =
             existing !== undefined
               ? { store: existing.store, version: existing.version }
@@ -270,7 +263,7 @@ export const readDrafts = Effect.fn("drafts.readDrafts")(function* (
 > {
   const pathService = yield* Path.Path;
   const targetPath = pathService.join(pageDir, DRAFTS_FILE);
-  const existing = yield* DRAFTS_RECORD.read(targetPath);
+  const existing = yield* DRAFTS_RECORD.readStrict(targetPath);
   let stored: DraftsStore;
   if (existing === undefined || (yield* settleSent(pageDir, cloneStore(existing)))) {
     const [updated] = yield* changeStore(pageDir, (working) =>

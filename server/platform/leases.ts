@@ -24,6 +24,7 @@ import { errorMessage } from "./refusals";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { FileLock, FileLockError, type HeldLock, type StartLock } from "./file-lock";
 import { writeLeaseFd } from "./fs-ops";
+import { shellQuote } from "./util";
 
 export const SERVER_LOCK = "server.lock";
 export const SERVING_LOCK = "serving.lock";
@@ -86,10 +87,7 @@ export interface LeasesService {
       readonly supersede?: boolean | undefined;
     },
   ) => Effect.Effect<Option.Option<HeldLock>, FileLockError, Scope.Scope>;
-  readonly leaseSpeaksHere: (
-    leasePath: string | undefined,
-    minProtocol?: number,
-  ) => Effect.Effect<boolean>;
+  readonly leaseSpeaksHere: (leasePath: string | undefined) => Effect.Effect<boolean>;
   readonly readAdapterLeaf: (
     leasePath: string,
   ) => Effect.Effect<Readonly<Record<string, unknown>> | undefined>;
@@ -137,7 +135,7 @@ export class Leases extends Context.Service<Leases, LeasesService>()(
             () =>
               new ServerChangingError({
                 pageDir,
-                reason: `another change to ${pageDir}'s server is still under way`,
+                reason: `another change to ${pageDir}'s server is still under way (${lockPath} is held; inspect it with \`lsof ${shellQuote(lockPath)}\`)`,
               }),
           ),
         );
@@ -177,17 +175,13 @@ export class Leases extends Context.Service<Leases, LeasesService>()(
 
       const leaseSpeaksHere = Effect.fn("Leases.leaseSpeaksHere")(function* (
         leasePath: string | undefined,
-        minProtocol: number = KERNEL_PROTOCOL,
       ): Effect.fn.Return<boolean> {
         if (leasePath === undefined || leasePath.length === 0) return false;
         if (!(yield* locks.probeHeld(leasePath))) return false;
         const text = yield* fsService
           .readFileString(leasePath)
           .pipe(Effect.orElseSucceed(() => undefined));
-        if (text === undefined) return false;
-        const trimmed = text.trim();
-        if (!/^[0-9]+$/.test(trimmed)) return false;
-        return Number.parseInt(trimmed, 10) >= minProtocol;
+        return text?.trim() === String(KERNEL_PROTOCOL);
       });
 
       const readAdapterLeaf = Effect.fn("Leases.readAdapterLeaf")(function* (

@@ -70,8 +70,7 @@ const errorView =      (
               press.onMount(
                 PresentCopy({
                   beforeCopy: () => aboutReport(readAtom, [row]),
-                  success: "Error copied",
-                  error: "Error not copied",
+                  noun: "error",
                 }),
               ),
           )

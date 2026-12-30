@@ -48,7 +48,7 @@ interface Window {
     import("../runtime/base/sample-protocol.js").SampleConnection
   >;
   /** Hears each set of outputs a widget publishes, with what its registry entry declares
-   *  of them, where a checking browser defines it (render-probes/outputs.js). */
+   *  of them, where a checking browser defines it (render-probes/outputs.ts). */
   lfOutputPublished?: (
     published: import("../runtime/state/widget-output.js").PublishedOutput,
     declared: Readonly<Record<string, { contract: string }>>,
@@ -94,7 +94,7 @@ interface HTMLScriptElement {
   lfArrivalsOutstanding?: typeof import("../runtime/readings/presentation.js").arrivalsOutstanding;
   lfRenderingState?: typeof import("../runtime/base/rendering.js").renderingState;
   lfPaintsAsked?: typeof import("../runtime/dom/arrivals.js").paintsAsked;
-  lfPresentationStanding?: typeof import("../runtime/state/semantic-state.js").presentationStanding;
+  lfRenderReadiness?: typeof import("../runtime/state/semantic-state.js").renderReadiness;
   lfObserveQueuedWork?: typeof import("../runtime/lib/queued-work.js").observeQueuedWork;
   lfObserveWidgetPreparations?: typeof import("../runtime/base/rendering.js").observePreparations;
   lfNativeLayers?: typeof import("../runtime/dom/layer-stack.js").nativeLayers;

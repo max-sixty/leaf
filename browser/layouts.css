@@ -284,6 +284,11 @@
   [data-lf-reach] {
     max-inline-size: none;
   }
+  @property --lf-reach {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+  }
   @property --lf-breakout {
     syntax: "<integer>";
     inherits: false;
@@ -397,11 +402,12 @@
          * every mark drawn round it enclose them and a comment's card beside it stands
          * clear of them. Padding grows the box and an equal negative margin keeps the
          * content box at the prose, so the blocks in it resolve their room as before. The
-         * runtime writes the width of its widest block on it (`data-lf-reach`,
-         * `browser/runtime/readings/flow-reach.ts`), which goes into the room after the
-         * prose first and then the room before it, as the block itself does. */
+         * runtime marks such a flow (`data-lf-reach`) and writes the width of its widest
+         * block on it (`--lf-reach`, `browser/runtime/readings/flow-reach.ts`), which goes
+         * into the room after the prose first and then the room before it, as the block
+         * itself does. */
         > [data-lf-reach] {
-          --lf-past: max(0px, attr(data-lf-reach type(<length>), 0px) - 100%);
+          --lf-past: max(0px, var(--lf-reach) - 100%);
           --lf-reach-end: min(var(--lf-past), var(--lf-breakout-end));
           --lf-reach-start: min(
             var(--lf-past) - var(--lf-reach-end),
@@ -547,7 +553,7 @@
         padding-block-end: var(--lf-sp-2);
       }
     }
-    /* When a page-views header is already pinned above a narrower flowing workspace
+    /* When a top-level-views header is already pinned above a narrower flowing workspace
      * beside a side rail, keep the workspace's inner header in flow instead of
      * stacking a second sticky header or counting `--lf-layout-head-h` twice. */
     @container lf-shell (width >= 44rem) {

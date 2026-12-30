@@ -5,7 +5,7 @@ import { runAdapter } from "../agents/codex-adapter";
 import { Harnesses, parseHarnessArg, updatesInPlace } from "../agents/harnesses/index";
 import {
   decodeHookPayloadJson,
-  ENVIRONMENT_HARNESS_NAMES,
+  HOOK_HARNESS_NAMES,
 } from "../agents/harnesses/types";
 import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
@@ -37,7 +37,7 @@ const loadHosting = Effect.promise(() => import("../pages/hosting"));
 export const hookCommand = Command.make(
   "hook",
   {
-    harness: Flag.Literals("harness", ENVIRONMENT_HARNESS_NAMES).pipe(
+    harness: Flag.Literals("harness", HOOK_HARNESS_NAMES).pipe(
       Flag.withDescription("Harness name."),
     ),
     ifClaimed: Flag.Boolean("if-claimed").pipe(

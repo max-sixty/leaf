@@ -76,7 +76,7 @@ import { scrollAimLayer } from "./readings/scroll-containers.js";
 import { LinkPreview, WordsPreview } from "./annotations/previews.js";
 import { MarginChrome } from "./annotations/margin-chrome.js";
 import { CommentNotes } from "./annotations/comment-notes.js";
-import { ShelfRelations } from "./features/details-shelf.js";
+import { DetailsHostRelations } from "./features/aria-details-host.js";
 import { MarginBars } from "./features/margin-bars.js";
 import { AimKeys, pressesMarkPage } from "./annotations/composing/aim.js";
 import { DrawKeys } from "./annotations/composing/drawing.js";
@@ -121,7 +121,7 @@ import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, HostAvailable, runtimeAtoms } from "./state/context.js";
 import {
   AnchoredCommentBox,
-  BoxStands,
+  IsBoxOpen,
   LeaveBox,
 } from "./annotations/composing/box-view.js";
 import { CommentBox, CommentSeat } from "./annotations/composing/box.js";
@@ -189,7 +189,7 @@ const ChromeRoot = Html.component({
     // box away, and the user the box held is handed on once that close's draw has
     // committed (annotations/composing/box-view.js, `LeaveBox`).
     box: {
-      provider: BoxStands,
+      provider: IsBoxOpen,
       onChange: (stands) => (stands ? undefined : ChromeMessage.LeftBox()),
     },
     reactions: RaisedReactions,
@@ -415,7 +415,7 @@ const LeafDocument = Html.component({
     hearDocumentLayers,
     KeepTypedWords,
     SourceDrawn,
-    ShelfRelations,
+    DetailsHostRelations,
     ReadingPlace,
   ],
   // The tab's title is drawn from the first draw on, which writes nothing while it is

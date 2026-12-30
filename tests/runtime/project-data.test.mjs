@@ -52,7 +52,7 @@ const { datumAimTarget, projectedDatum, resolveAnchor } =
 // does (application.js).
 const hearTheWalk = (/** @type {Layer.Layer<never, never, PageWalk>} */ layer) =>
   void provideDocumentLayer(document, layer);
-const { shadowStage } = await import("/runtime/shadow-stage.js");
+const { mountShadowRoot } = await import("/runtime/shadow-root.js");
 const { deferredArrival, markPagePresented, whenArrived } =
   await import("/runtime/readings/presentation.js");
 
@@ -536,7 +536,7 @@ test("a widget drawing in a shadow stage has its data found as it changes", () =
     mark(p, datumMarks(key, null));
     return p;
   };
-  shadowStage(widget, [row("a")]);
+  mountShadowRoot(widget, [row("a")]);
   const root = widget.shadowRoot;
   assert.equal(projectedDatum(widget, "a"), root.querySelector("p"));
   root.querySelector("p").replaceWith(row("b"));
@@ -565,7 +565,7 @@ test("rows in a shadow stage a widget swaps in replace those in the stage it swa
     const row = document.createElement("p");
     row.textContent = `Row a showing ${value}`;
     mark(row, datumMarks("a", { source: "rows", value }));
-    shadowStage(host, [row]);
+    mountShadowRoot(host, [row]);
     return host;
   };
   // Both stages are filled before the widget reads its data.
@@ -812,7 +812,7 @@ test("rows drawn beside unrelated shadow stages look in none of them", () => {
       main.append(host);
       const words = document.createElement("p");
       words.textContent = `Staged ${at}`;
-      shadowStage(host, [words]);
+      mountShadowRoot(host, [words]);
     }
     projectedDatum(widget, "a");
     const { contains } = Node.prototype;
@@ -892,7 +892,7 @@ test("stages put one inside another in one task are looked in once", () => {
     hosts.forEach((host, at) => {
       const words = document.createElement("p");
       words.textContent = `Stage ${at}`;
-      shadowStage(host, at + 1 < n ? [words, hosts[at + 1]] : [words]);
+      mountShadowRoot(host, at + 1 < n ? [words, hosts[at + 1]] : [words]);
     });
     const protos = [...new Set([holder(widget), holder(hosts[0].shadowRoot)])];
     const natives = protos.map((proto) => proto.querySelectorAll);

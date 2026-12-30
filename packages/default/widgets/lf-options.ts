@@ -61,7 +61,7 @@ import {
   type SourceNode,
   sourceInline,
   sourceText,
-  TakeBack,
+  UndoAction,
   type WidgetKeys,
   WidgetOutput,
   widgetProps,
@@ -78,6 +78,7 @@ import {
   type Inline,
 } from "/runtime/lib/inline.js";
 import { renderInlineMarkdown } from "/runtime/lib/markdown.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 import { Choice } from "./choice-schema.js";
 import { FilterReport, FilterShare } from "./filter-share.js";
 import {
@@ -754,7 +755,7 @@ export const Options = Html.component({
         ? ["mark", ...($.model.reopened ? ["choose"] : [])]
         : ["choose"];
       return $.run(
-        ...verbs.map((verb) => TakeBack.make({ verb }).pipe(Command.asNoop)),
+        ...verbs.map((verb) => UndoAction.make({ verb }).pipe(Command.asNoop)),
       );
     },
     Walked: ($, { binding }) => $.run(WalkMarks.make({ binding }).pipe(Command.asNoop)),
@@ -818,9 +819,8 @@ export const Options = Html.component({
     const { state } = props;
     const { id: groupId, multiple, settled, choosable, offered } = config;
     const { asking, changes } = h.reads.facts;
-    const choice = state?.choose;
     const taken =
-      choice && "delivered" in choice && choice.delivered
+      state?.choose && "delivered" in state.choose && state.choose.delivered
         ? picksAt(state, "choose")
         : null;
     const filter = h.reads.filter;
@@ -967,13 +967,29 @@ export const Options = Html.component({
                       "lf-done",
                       undefined,
                       { key: "lf-done" },
-                      (press) =>
-                        keys
+                      (press) => {
+                        const emptyDone = done && picked.size === 0 && own.length === 0;
+                        const delivered = emptyDone && taken !== null;
+                        return keys
                           .control(press, "option.done")
                           .attr("aria-pressed", done ? "true" : "false")
                           .attr("aria-disabled", canChoose ? undefined : "true")
+                          .attr("title", delivered ? "Delivered" : undefined)
                           .on("click", OptionsMessage.PressedDone())
-                          .children("Done", keys.badge(KeyBadge(h), "option.done")),
+                          .children(
+                            !delivered
+                              ? keys.badge(KeyBadge(h).key("key"), "option.done")
+                              : null,
+                            emptyDone
+                              ? symbolSvg(
+                                  h,
+                                  delivered ? "pickup" : "check",
+                                  "lf-picked",
+                                )
+                              : null,
+                            "Done",
+                          );
+                      },
                     ),
                   )
               : null,

@@ -8,7 +8,7 @@ import {
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import {
   drawInline,
   inlineText,
@@ -94,7 +94,7 @@ const MyWork = Html.component({
       const empty = (text: string) => h.p.class("lf-rows-empty").children(text);
       const body = root.attr("role", "region").attr("aria-label", "Questions");
       if (phase !== "ready")
-        return body.children(empty("Questions couldn't be loaded"));
+        return body.children(empty("Questions couldn’t be loaded."));
       return body.children(
         h.div
           .class("lf-work-heading")
@@ -112,7 +112,7 @@ const MyWork = Html.component({
               requests.map(({ id, name, action, context, related }, index) =>
                 h.button
                   .key(id)
-                  .attrs(pressAttributes("row", "lf-my-work-request"))
+                  .attrs(buttonAttributes("row", "lf-my-work-request"))
                   .attr("data-lf-echo", "")
                   .attr("data-lf-related", related ? "" : undefined)
                   .attr("disabled", h.props.exhibit ? "" : undefined)
@@ -134,7 +134,7 @@ const MyWork = Html.component({
                   ),
               ),
             )
-          : empty("No questions"),
+          : empty("No questions."),
         waiting.length
           ? h.details
               .key("waiting")

@@ -63,7 +63,7 @@ they are in and the secondary controls named below.
   re-render, so a draw keeps the nodes it doesn't change. Where anchoring can't,
   `runtime/readings/user-place.js` does through a re-render and
   `runtime/readings/reading-place.js` through a revision or a change of layout. Add no
-  such scroll beyond `meetRow` (`packages/diff/widgets/lf-diff.ts`) and `standAgain`
+  such scroll beyond `meetRow` (`packages/diff/widgets/lf-diff.ts`) and `restoreScrollTop`
   (`runtime/records/thread/answers.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
@@ -166,6 +166,11 @@ page and never in a tooltip alone.
   others. One that stands clear does so by `--lf-clear` or more.
 - **A word about shown material stands outside it**, just above the frame of a capture
   or sample, where it can't read as part of what is shown.
+- **Copies of one part look the same.** Where they differ, all take the look the
+  maintainer picked for any of them. Where they picked none, draw each look where it
+  stands and give every copy the better one, without asking them; being commoner doesn't
+  make a look better. A place keeps a look of its own only for a reason that would hold
+  in a new place too, as a button in a framed bar has no frame.
 - A mark's colour says whose it is, the same on every surface: green is the user's, and
   finished work is muted (`styles/tokens.css`, "Leaf's own marks"). Where one mark
   stands for several things and one of them waits on the user (Questions), such as a
@@ -261,7 +266,7 @@ The author's CSS, anchors and printed page all rely on the structure they wrote.
   emphasis: read them as `Inline` and draw them with `drawInline`
   (`runtime/lib/inline.js`).
 - Widgets draw in the same document as the author's elements, so code that collects the
-  page's blocks, headings or words asks `authorWrote` (`runtime/base/ui-marks.js`) of
+  page's blocks, headings or words asks `isAuthoredNode` (`runtime/base/ui-marks.js`) of
   each.
 
 ## The widget vocabulary stays open

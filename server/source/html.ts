@@ -12,6 +12,7 @@ import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { holdsFor } from "../../browser/runtime/lib/declared-fact";
+import { scriptKind } from "../../browser/runtime/lib/script-kind";
 import { sortJsonValue } from "../platform/util";
 import { isAbsentError } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
@@ -25,6 +26,8 @@ import {
 import { MEDIA_DIR, decodeUtf8Strict, resourceReference } from "./urls";
 
 export type HtmlElement = DefaultTreeAdapterTypes.Element;
+type HtmlChildNode = DefaultTreeAdapterTypes.ChildNode;
+type HtmlCommentNode = DefaultTreeAdapterTypes.CommentNode;
 type HtmlDocument = DefaultTreeAdapterTypes.Document;
 type HtmlDocumentFragment = DefaultTreeAdapterTypes.DocumentFragment;
 type HtmlTemplate = DefaultTreeAdapterTypes.Template;
@@ -130,26 +133,6 @@ export const AUTHORED_CLASSES: ReadonlySet<string> = (() => {
   return classes;
 })();
 
-const JAVASCRIPT_TYPES: ReadonlySet<string> = new Set([
-  "",
-  "application/ecmascript",
-  "application/javascript",
-  "application/x-ecmascript",
-  "application/x-javascript",
-  "text/ecmascript",
-  "text/javascript",
-  "text/javascript1.0",
-  "text/javascript1.1",
-  "text/javascript1.2",
-  "text/javascript1.3",
-  "text/javascript1.4",
-  "text/javascript1.5",
-  "text/jscript",
-  "text/livescript",
-  "text/x-ecmascript",
-  "text/x-javascript",
-]);
-
 const PAGE_ALLOCATIONS: ReadonlySet<string> = new Set(
   Object.keys(kernelRegistry.$authored.allocations),
 );
@@ -181,6 +164,60 @@ const namedFiles = (element: HtmlElement): ReadonlyArray<string> => [
     .flatMap(namedFiles),
 ];
 
+const PRESERVE_WHITESPACE_TAGS: ReadonlySet<string> = new Set([
+  "pre",
+  "textarea",
+  "script",
+  "style",
+]);
+
+const collapseSpaces = (text: string): string => text.replace(/\s+/g, " ");
+
+const normalizeMarkupNode = (node: HtmlChildNode): HtmlChildNode | null => {
+  if (isHtmlText(node)) {
+    const collapsed = collapseSpaces(node.value.trim());
+    return collapsed.length === 0 ? null : { ...node, value: collapsed };
+  }
+  if (isHtmlComment(node)) {
+    return { ...node, data: collapseSpaces(node.data) };
+  }
+  return isHtmlElement(node) ? normalizeMarkupElement(node) : node;
+};
+
+const normalizeMarkupElement = (element: HtmlElement): HtmlElement => {
+  const attrs = element.attrs.map((attr) => ({
+    ...attr,
+    value: collapseSpaces(attr.value),
+  }));
+  if (PRESERVE_WHITESPACE_TAGS.has(element.tagName)) {
+    return { ...element, attrs };
+  }
+  const normalizeChildren = (
+    children: ReadonlyArray<HtmlChildNode>,
+  ): Array<HtmlChildNode> => {
+    const out: Array<HtmlChildNode> = [];
+    for (const child of children) {
+      const normalized = normalizeMarkupNode(child);
+      if (normalized !== null) out.push(normalized);
+    }
+    return out;
+  };
+  const childNodes = normalizeChildren(element.childNodes);
+  if (isHtmlTemplate(element)) {
+    const normalized: HtmlTemplate = {
+      ...element,
+      attrs,
+      childNodes,
+      content: {
+        ...element.content,
+        childNodes: normalizeChildren(element.content.childNodes),
+      },
+    };
+    return normalized;
+  }
+  return { ...element, attrs, childNodes };
+};
+
 /**
  * A digest of how the element under `identity` is written, wherever it stands, and of
  * the files it names, from the revision's `resources`; null where `document` writes
@@ -194,12 +231,7 @@ export const elementMarkup = (
 ): string | null => {
   const element = document.elements.get(identity ?? "");
   if (element === undefined) return null;
-  const written = parse5
-    .serializeOuter(element)
-    .replace(
-      /(<(pre|textarea|script)(?=[\s>])[^]*?<\/\2>)|(?<=>)\s+|\s+(?=<)|(\s+)/g,
-      (_, whole?: string, _tag?: string, inner?: string) => whole ?? (inner ? " " : ""),
-    );
+  const written = parse5.serializeOuter(normalizeMarkupElement(element));
   const files = namedFiles(element).map((path) => resources.get(path)?.digest);
   return sha256Hex([written, ...files].join("\n")).slice(0, 16);
 };
@@ -221,6 +253,9 @@ export const isHtmlElement = (node: HtmlNode): node is HtmlElement => "tagName" 
 
 export const isHtmlText = (node: HtmlNode): node is HtmlTextNode =>
   node.nodeName === "#text";
+
+const isHtmlComment = (node: HtmlNode): node is HtmlCommentNode =>
+  node.nodeName === "#comment";
 
 export const isHtmlTemplate = (node: HtmlElement): node is HtmlTemplate =>
   node.tagName === "template" && "content" in node;
@@ -270,16 +305,6 @@ export const elementText = (element: HtmlElement): string => {
   };
   walk(element);
   return parts.join("");
-};
-
-export const scriptKind = (
-  attrs: Readonly<Record<string, string>>,
-): "module" | "classic" | "importmap" | "speculationrules" | "data" => {
-  const kind = (attrs.type ?? "").trim().toLowerCase();
-  if (kind === "module" || kind === "importmap" || kind === "speculationrules") {
-    return kind;
-  }
-  return JAVASCRIPT_TYPES.has(kind) ? "classic" : "data";
 };
 
 export const isPlainTextScriptAttrs = (

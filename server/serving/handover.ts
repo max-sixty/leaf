@@ -28,8 +28,8 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import type { RefusedError, RecordCorruptError } from "../platform/refusals";
-import { elapsedMs, readEnv } from "../platform/util";
+import type { RefusedError } from "../platform/refusals";
+import { elapsedMs, readEnv, retryDelaySeconds } from "../platform/util";
 import {
   type Activation,
   activateSource,
@@ -50,7 +50,7 @@ import {
 } from "../records/render-reading";
 import { RevisionCache, loadRevision, revisionWritten } from "../source/revisions";
 import { pluginRoot } from "../storage/files";
-import { sourceReading } from "./page-inputs";
+import { sourceFingerprint } from "./page-inputs";
 import { WakeNotifier } from "./services";
 
 const HANDOVER_PASS_ENV = "LEAF_RENDER_PASS";
@@ -98,7 +98,6 @@ export const untold = (
 
 type HandoverError =
   | RefusedError
-  | RecordCorruptError
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError;
@@ -313,7 +312,7 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
     let settledSource: string | null = null;
 
     const look: Effect.Effect<number | null, HandoverError> = Effect.gen(function* () {
-      const sourceToken = yield* sourceReading(options.pageDir);
+      const sourceToken = yield* sourceFingerprint(options.pageDir);
       if (sourceToken === settledSource) return null;
       const events = yield* readEvents(options.pageDir);
       const [present, turn] = yield* presence.claimantReading(options.pageDir, events);
@@ -337,10 +336,15 @@ export const startHandoverPass = Effect.fn("handover.startHandoverPass")(
 
     if (!disabled) {
       const loop = Effect.gen(function* () {
+        let failures = 0;
         while (true) {
-          const waitMs = yield* look.pipe(
-            Effect.orElseSucceed((): number | null => null),
-          );
+          const looked = yield* Effect.result(look);
+          failures = looked._tag === "Failure" ? failures + 1 : 0;
+          // No move need follow a failed look, so look again after a backoff.
+          const waitMs =
+            looked._tag === "Success"
+              ? looked.success
+              : retryDelaySeconds(failures) * 1000;
           if (waitMs !== null && waitMs > 0) {
             yield* Queue.take(movedQueue).pipe(
               Effect.timeoutOption(Duration.millis(waitMs)),

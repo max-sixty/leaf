@@ -32,7 +32,6 @@ import {
   type StructuredFinding,
   toStructuredFinding,
   errorMessage,
-  type RecordCorruptError,
 } from "../platform/refusals";
 import { activateCheckedSource } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -67,8 +66,10 @@ import {
   pageUnreadable,
   revisionEvents,
 } from "../source/revisions";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import {
   PACKAGES_DIR,
+  DRAFTS_FILE,
   canonicalPath,
   expandHome,
   initialized,
@@ -117,8 +118,8 @@ const refusePackageTarget = Effect.fnUntraced(function* (
 });
 
 /**
- * Refuse a page whose event log holds unknown event kinds or names a revision
- * whose manifest file is missing.
+ * Refuse a page whose event log holds unknown event kinds, names a revision
+ * whose manifest file is missing, or carries an unreadable `drafts.json`.
  */
 export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function* (
   pageDir: string,
@@ -163,6 +164,17 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
       );
     }
   }
+
+  const draftsPath = pathService.join(pageDir, DRAFTS_FILE);
+  yield* DRAFTS_RECORD.readStrict(draftsPath).pipe(
+    Effect.catchTag("RecordCorruptError", () =>
+      pageUnreadable(
+        `this Leaf can't read its unsent drafts in ${draftsPath}`,
+        pageDir,
+        { unreadableDrafts: true },
+      ),
+    ),
+  );
 });
 
 /** Gives a page whose layer another Leaf wrote the refusal `page init` would, if it would
@@ -172,7 +184,7 @@ export const refuseAsInit =
   <A, R>(reading: Effect.Effect<A, RefusedError | PlatformError.PlatformError, R>) =>
     reading.pipe(
       Effect.tapError((error) =>
-        error._tag === "RefusedError" && error.findings?.[0]?.code === "foreign-layer"
+        error._tag === "RefusedError" && error.findings?.[0]?.code === "older-protocol"
           ? refuseUnreadable(pageDir)
           : Effect.void,
       ),
@@ -197,8 +209,8 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
       Effect.catchTag("RefusedError", (err) => {
         const codes = (err.findings ?? []).map((f) => f.code);
         // Naming the packages afresh replaces a record that can't be read.
-        const replaces = named || codes.includes("foreign-layer");
-        return codes.includes("newer-layer") || !replaces
+        const replaces = named || codes.includes("older-protocol");
+        return codes.includes("newer-protocol") || !replaces
           ? Effect.fail(err)
           : Effect.succeed(null);
       }),
@@ -339,11 +351,7 @@ const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
     readonly plan: PageInitPlan;
     readonly errors: ReadonlyArray<string>;
   },
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Claims
 > {
   const claims = yield* Claims;
@@ -438,7 +446,6 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   PageInitResult,
   | RefusedError
   | ServerChangingError
-  | RecordCorruptError
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError,

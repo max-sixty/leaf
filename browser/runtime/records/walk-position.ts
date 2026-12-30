@@ -31,7 +31,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { capitalized, counted } from "../lib/words.js";
+import { counted } from "../lib/words.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
 import type { KeyRow } from "../dom/keyboard/key-reading.js";
@@ -42,14 +42,15 @@ import {
 } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
-  currentLocationIn,
+  isLocationWithin,
   focusDestination,
   focused,
-  onCurrentLocation,
+  onLocationChange,
 } from "../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { motionPlays } from "../dom/motion.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
+import { walkStepRows } from "../lib/keys.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 import { CLICKABLE_PIPS_AT_MOST, type LeftStop, type StopMark } from "./walk-pips.js";
@@ -434,7 +435,7 @@ export const WalkStop = Mount.make(
         jump: null,
         mode: null,
       };
-      said = { walk, held: currentLocationIn(readAtom, node) };
+      said = { walk, held: isLocationWithin(readAtom, node) };
       stepTo(walk, endsOf(node, place.list));
     };
     // Focus leaving a stop that has held it is the user leaving the place said there.
@@ -449,7 +450,7 @@ export const WalkStop = Mount.make(
     };
     return Effect.acquireUseRelease(
       Effect.sync(() => {
-        const unfocus = onCurrentLocation(left);
+        const unfocus = onLocationChange(left);
         const unmoment = registry.subscribe(answeringStepAtom, (active) => {
           if (!active) end();
         });
@@ -472,12 +473,6 @@ export const WalkStop = Mount.make(
   },
 );
 
-const STEPS = [
-  ["ArrowUp", "previous"],
-  ["ArrowDown", "next"],
-  ["Home", "first"],
-  ["End", "last"],
-] as const;
 // The row a key of `walkKeys` lands on from `current`, staying put at the ends
 // (`ListNavigation.target`). Every list with these keys starts at its first row, so from
 // none of the rows ArrowUp enters there rather than at ListNavigation's last.
@@ -533,12 +528,10 @@ export function landOn(
  *  a press with `rowWalk`, and a view that draws them sends itself the step and lands
  *  with `walkTarget` and `landOn`. */
 export const walkKeys = ({ id, noun }: { id: string; noun: string }): KeyRow[] =>
-  STEPS.map(([binding, step]) => ({
-    command: `${id}.${step}`,
-    title: `${capitalized(step)} ${noun.toLowerCase()}`,
-    keys: [binding],
+  walkStepRows(id, noun).map(({ id: command, ...row }) => ({
+    command,
+    ...row,
     does: "runs" as const,
-    ...(binding.startsWith("Arrow") && { repeat: true }),
     travels: true,
   }));
 

@@ -18,6 +18,7 @@ import {
   textField,
   undo,
   writeField,
+  showTasks,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -872,9 +873,8 @@ test("a playground keeps one typed working state until the user chooses", async 
   // The choice made before reload is theirs to take back from Questions.
   await sending(page, "Questions undo", async () => {
     const view = await openQuestions(page);
-    await view.getByText(/^Done/).first().click();
+    await showTasks(page);
     const row = view.locator('.lf-fp-work-item[data-lf-key="widget:card-playground"]');
-    await row.locator(".lf-fp-work-line").click();
     await btn(row, "Undo").click();
   });
   expect((await served.readEvents()).at(-1)?.kind).toBe("undo");
@@ -1428,6 +1428,45 @@ test("a slider's number reads as the words around it do", async ({ page, serve }
     });
   expect(await look("#beside output")).toEqual(await look("#beside"));
   expect(await look("#rows output output")).toEqual(await look("output[name=summary]"));
+});
+
+test("a slider stays where it is as its number changes", async ({ page, serve }) => {
+  const scene = (id: string, controls = "") =>
+    `<lf-playground id="${id}" label="Which?" ${controls}><form><label><input type="radio"
+name="place" value="edge" checked> Edge</label><button>Use it</button></form>
+<form class="scene"><label>It needs <output for="pair">992</output> px of your window
+<input type="range" name="pair" min="480" max="1672" step="8" value="992"></label></form>
+<p>The preview</p></lf-playground>`;
+  await openDoc(
+    serve,
+    page,
+    "Pairs",
+    `<h1>Pairs</h1>${scene("own")}${scene("top", 'controls="top"')}
+${scene("rail", 'controls="rail"')}`,
+  );
+  for (const id of ["own", "top", "rail"])
+    await test.step(id, async () => {
+      const form = page.locator(`#${id} > .scene`);
+      const slider = form.getByRole("slider");
+      const stood = await boxOf(slider);
+      await slider.focus();
+      for (const [key, shows] of [
+        ["ArrowRight", "1000"],
+        ["End", "1672"],
+        ["Home", "480"],
+      ] as const) {
+        await page.keyboard.press(key);
+        await expect(form.locator("output")).toHaveText(shows);
+        expect(await boxOf(slider)).toEqual(stood);
+      }
+      // Leaf's layout stands it under its words, which run on one line.
+      if (id !== "own") {
+        const { height } = await boxOf(form.locator("output"));
+        const under = stood.y - (await boxOf(form.locator("label"))).y;
+        expect(under).toBeGreaterThanOrEqual(height);
+        expect(under).toBeLessThan(2 * height);
+      }
+    });
 });
 
 test("a number beside a slider follows it after a save changes it", async ({
@@ -2702,11 +2741,12 @@ test("a preset under the pointer or the keys washes what it would change", async
       const readWashed = () =>
         pg.evaluate((root) =>
           [...root.querySelectorAll("form label")]
-            .filter((l) =>
-              [l, l.querySelector("input")].some(
-                (n) => n && getComputedStyle(n).boxShadow !== "none",
-              ),
-            )
+            .filter((l) => {
+              const { borderTopStyle, boxShadow } = getComputedStyle(l);
+              return l.closest("fieldset")
+                ? borderTopStyle === "dashed"
+                : boxShadow !== "none";
+            })
             .map((l) => l.textContent?.trim() ?? ""),
         );
       await expect.poll(readWashed, { message: "on arrival" }).toEqual([]);
@@ -3432,7 +3472,7 @@ test("a number out of range is held back by the browser", async ({ page, serve }
       "Questions",
       3500,
       async () => {
-        await (await openQuestions(page)).locator(".lf-fp-work-go").press("Enter");
+        await (await openQuestions(page)).locator(".lf-fp-work-line").press("Enter");
         await page.keyboard.press("1");
       },
     ],
@@ -4249,7 +4289,11 @@ for (const when of ["input", "submit", "neither"] as const) {
         }
         await sending(page, "the answer", async () => {
           if (send === "Questions") {
-            await (await openQuestions(page)).locator(".lf-fp-work-go").press("Enter");
+            await (
+              await openQuestions(page)
+            )
+              .locator(".lf-fp-work-line")
+              .press("Enter");
             await page.keyboard.press("1");
           } else {
             await btn(page, "Book it").click();
@@ -4334,7 +4378,7 @@ test("a digit round a form answers it only where it would send nothing they have
         .join(""),
   );
   const goTo = async (name: string) => {
-    const rows = (await openQuestions(page)).locator(".lf-fp-work-go");
+    const rows = (await openQuestions(page)).locator(".lf-fp-work-line");
     await rows.filter({ hasText: `The ${name}?` }).press("Enter");
     await expect(page.locator(`#${name}-ask`)).toBeFocused();
   };
@@ -5517,7 +5561,8 @@ test("a rail keeps its settings even and its scene above them", async ({
     return [...byRow.values()].map((row) => Math.max(...row.map((b) => b.right)));
   });
   expect(edges.length).toBeGreaterThan(1);
-  for (const edge of edges) expectNear(edge, group.x + group.width, 1);
+  // Each row ends at the track's padding.
+  for (const edge of edges) expectNear(edge, group.x + group.width - 3, 1);
 
   const send = await boxOf(btn(page, "Pick this inbox design", true));
   const reset = await boxOf(btn(page, "Reset", true));
@@ -6160,6 +6205,49 @@ test("an option's picture shows what a press on it would leave", async ({
     ).toHaveText(words);
   await page.locator("#calm").click();
   await expect(said).toHaveText("calm at 10");
+});
+
+test("a scene form shows option words on hover, without pictures", async ({
+  page,
+  serve,
+}) => {
+  const sceneForm = `<form><fieldset><fieldset id="case"><legend>Case</legend>
+<label id="case-a"><input type="radio" name="case" value="a" checked> Case A</label>
+<label id="case-b"><input type="radio" name="case" value="b"> Case B <small>case b means this</small></label>
+</fieldset></fieldset></form>`;
+  const served = await serve(
+    lookPage(
+      '<p id="said">preview</p>',
+      "",
+      `${GOLD} #look[data-lf-playground-field-case="b"] #said { font-style: italic }`,
+    )
+      .replace('controls="top"', 'controls="rail"')
+      .replace("</form>", `</form>${sceneForm}`),
+  );
+  await page.clock.install();
+  await openPage(page, served.url);
+  const pictures = page.locator(PICTURES);
+  await page.locator("#case-b").hover();
+  await dwelt(page);
+  await expect(page.locator(".lf-preview")).toContainText("case b means this");
+  await expect(pictures).toHaveCount(0);
+
+  await page.locator("#case-a").hover();
+  await dwelt(page);
+  await expect(pictures).toHaveCount(0);
+
+  await page.locator("#loud").hover();
+  await dwelt(page);
+  await expect(pictures.first()).toBeVisible();
+
+  await page.locator("#case-b").hover();
+  await dwelt(page);
+  await expect(pictures).toHaveCount(0);
+  await page.locator("#case-b").click();
+  await expect(page.locator("#look")).toHaveAttribute(
+    "data-lf-playground-field-case",
+    "b",
+  );
 });
 
 // A script that draws its preview over as it hears a setting would lose all of this.

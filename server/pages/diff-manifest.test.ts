@@ -74,6 +74,10 @@ describe("packages/diff/scripts/patch_manifest.ts", () => {
         const { root, pageDir, stateHome } = yield* makeDiffPage("review-patch");
         const patch = [
           "diff --git a/app.py b/app.py\n--- a/app.py\n+++ b/app.py\n@@ -1,2 +1,2 @@\n def run():\n-    return 1\n+    return 2",
+          "diff --git a/short.txt b/much-longer-name.txt\n--- a/short.txt\n+++ b/much-longer-name.txt\n@@ -1 +1 @@\n-old\n+new",
+          'diff --git "a/short\\t.txt" b/quoted-src-unequal.txt\n--- "a/short\\t.txt"\n+++ b/quoted-src-unequal.txt\n@@ -1 +1 @@\n-old\n+new',
+          'diff --git a/short.txt "b/quoted\\tdst-unequal.txt"\n--- a/short.txt\n+++ "b/quoted\\tdst-unequal.txt"\n@@ -1 +1 @@\n-old\n+new',
+          "diff --git a/my b/a.txt b/other b/name.txt\n--- a/my b/a.txt\t\n+++ b/other b/name.txt\t\n@@ -1 +1 @@\n-old\n+new",
           "diff --git a/old.py b/new.py\nsimilarity index 78%\nrename from old.py\nrename to new.py\n--- a/old.py\n+++ b/new.py\n@@ -1 +1 @@\n-OLD = True\n+NEW = True",
           "diff --git a/docs/old.md b/docs/new.md\nsimilarity index 100%\nrename from docs/old.md\nrename to docs/new.md",
           'diff --git "a/caf\\303\\2512026 notes.py" "b/caf\\303\\2512026 notes.py"\n--- "a/caf\\303\\2512026 notes.py"\n+++ "b/caf\\303\\2512026 notes.py"\n@@ -1 +1 @@\n-OLD = True\n+NEW = True',
@@ -91,6 +95,10 @@ describe("packages/diff/scripts/patch_manifest.ts", () => {
             stored.files.map((f) => f.path),
             [
               "app.py",
+              "much-longer-name.txt",
+              "quoted-src-unequal.txt",
+              "quoted\tdst-unequal.txt",
+              "other b/name.txt",
               "new.py",
               "docs/new.md",
               "café2026 notes.py",
@@ -371,6 +379,7 @@ describe("packages/diff/scripts/patch_manifest.ts", () => {
             (yield* runViaPackage(["--no-index", "src/app.py", "new.py"])).stdout,
           ) as PatchManifest
         ).files;
+        assert.strictEqual(outside[0]!.path, "new.py");
         assert.include(outside[0]!.patch, "+new");
         assert.deepStrictEqual(
           JSON.parse((yield* runViaPackage(["HEAD", "HEAD"])).stdout),

@@ -1,5 +1,6 @@
 /** Leaf menu, submenus, combobox search, copy link, Versions travel, failed-save reporting, and tabbed Questions/Tasks views in the floating panel. */
 import type { Locator, Page } from "playwright/test";
+import { openLine } from "../../harness/panel.ts";
 import {
   appendAgentReply,
   appendComment,
@@ -129,7 +130,7 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
       /^http:\/\/.*[?&]t=/,
     );
     await expect(
-      about.getByRole("button", { name: "Copy Link", exact: true }),
+      about.getByRole("button", { name: "Copy link", exact: true }),
     ).toBeVisible();
     await pressKeys(refused, "Escape");
     await expect(
@@ -438,7 +439,7 @@ test("menu groups, chevrons, Navigate routes, sub-views, and layers close cleanl
     await (
       await panelMenu(page)
     )
-      .locator(".lf-fp-item", { hasText: "Fold to the icon" })
+      .locator(".lf-fp-item", { hasText: "Fold the panel" })
       .click();
     await expectRest(page, "mark");
     await expect(leafBtn(page)).toBeFocused();
@@ -689,7 +690,7 @@ test("a failed save surfaces as an error in field, Errors, and Versions until fi
   await expect(menu.locator('[data-lf-row="errors"]')).toContainText("1");
   await menu.locator('.lf-fp-item[data-lf-row="versions"]').click();
   const failed = viewOf(page, "versions").locator(".lf-fp-failed");
-  await expect(failed).toContainText("Latest edit couldn't be shown");
+  await expect(failed).toContainText("Latest edit couldn’t be shown");
   await expect(failed.locator(".lf-fp-failed-error")).not.toBeEmpty();
   await pressKeys(page, "Escape");
   await panelSettled(page, true, "menu");
@@ -740,7 +741,7 @@ test("the tabbed view is titled by its tab with Done folded under it", async ({
   const sent = await showDone(page);
   await expect(sent).toHaveCount(1);
   await expect(sent).toContainText("Forty-eight hours covers the first cohort.");
-  await expect(sent.locator(".lf-fp-work-says > .lf-fp-value")).toHaveText(/^Answered/);
+  await expect(sent.getByRole("img")).toHaveAccessibleName("Done");
 
   await (await panelTab(page, "Questions")).click();
   await expect(title).toHaveText("Questions");
@@ -770,7 +771,7 @@ test("Questions shows message questions, holds thread news, returns on Back, and
     await expect(card.locator("li")).toHaveCount(2);
     await expect(card).toContainText("#4812 manual");
 
-    await card.locator(".lf-fp-work-head .lf-fp-reply").click();
+    await card.locator(".lf-fp-reply").click();
     await expect(viewOf(page, "thread")).toBeVisible();
     await writeField(field(page), "Ship #4812.");
     await sending(page, "the answer", () => pressKeys(page, "ControlOrMeta+Enter"));
@@ -852,9 +853,9 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
   await expect(cards.first()).toContainText("How should the schema migrate?");
   await settled(page);
 
-  await test.step("answering keeps Show where it stood and Undo asks again", async () => {
-    const show = cards.first().locator(".lf-fp-show");
-    const shown = await boxOf(show);
+  await test.step("answering moves no line and Undo asks again", async () => {
+    const places = async () => [await boxOf(cards.first()), await boxOf(cards.nth(1))];
+    const stood = await places();
     await sending(page, "the answer", () =>
       page.locator("#schema .lf-pick").first().dispatchEvent("click"),
     );
@@ -864,7 +865,7 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
       /^Answered: Shim the old schema/,
     );
     await expect(owed).toHaveText("1");
-    expect(await boxOf(show)).toEqual(shown);
+    expect(await places()).toEqual(stood);
 
     await sending(page, "the undo", () =>
       cards.first().getByRole("button", { name: "Undo" }).click(),
@@ -872,23 +873,16 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
     expect((await served.readEvents()).at(-1)!.kind).toBe("undo");
     await expect(cards.first().locator(".lf-fp-said")).toHaveCount(0);
     await expect(owed).toHaveText("2");
-    expect(await boxOf(show)).toEqual(shown);
+    expect(await places()).toEqual(stood);
     await pressKeys(page, "Escape");
     await expect(view).toHaveCount(0);
   });
 
-  await test.step("Comment beside Show travels and opens anchored comment box", async () => {
+  await test.step("Comment on the line travels and opens anchored comment box", async () => {
     await openQuestions(page);
-    const [commentBtn, showBtn] = [
-      cards.first().locator(".lf-fp-comment"),
-      cards.first().locator(".lf-fp-show"),
-    ];
+    const commentBtn = cards.first().locator(".lf-fp-comment");
     await expect(commentBtn).toHaveCSS("color", await tokenColour(page, "--lf-faint"));
     await expect(commentBtn).toBeVisible();
-    await expect(showBtn).toBeVisible();
-    const [cb, sb] = [await boxOf(commentBtn), await boxOf(showBtn)];
-    expect(cb.x + cb.width).toBeLessThanOrEqual(sb.x + 1);
-    expectNear(cb.y, sb.y, 2);
 
     await commentBtn.click();
     const editor = page.locator(".lf-response-control");
@@ -900,7 +894,7 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
   });
 });
 
-test("Questions groups by goal and Tasks shows plan steps by state", async ({
+test("Questions names a question's goal, and the goal in Tasks opens to its steps and leads to the question", async ({
   page,
   serve,
 }) => {
@@ -950,13 +944,9 @@ test("Questions groups by goal and Tasks shows plan steps by state", async ({
   await floating(page, served.url);
   const view = await openQuestions(page);
   const title = page.locator(".lf-fp-title");
-  await expect(page.getByRole("combobox", { name: "Group questions" })).toHaveValue(
-    "plan",
-  );
-  await expect(view.locator(".lf-fp-work-list > .lf-rows-head")).toHaveText([
-    /^\s*Ship the migration\s*$/,
-    /^\s*Not in the plan\s*$/,
-  ]);
+  // The decision's line carries the question the goal asks about it.
+  const asks = view.locator('.lf-fp-work-item[data-lf-key="widget:schema"]');
+  await expect(asks.locator(".lf-fp-work-under")).toHaveText("Ship the migration");
   await expect(page.locator(".lf-fp-filters button")).toHaveText([
     "Menu",
     "Questions 2",
@@ -966,42 +956,48 @@ test("Questions groups by goal and Tasks shows plan steps by state", async ({
 
   await pressKeys(page, "g", "Shift+A");
   await expect(title).toHaveText("Tasks");
-  await expect(view.locator(".lf-fp-work-line .lf-fp-label")).toHaveText([
+  const line = view.locator(".lf-fp-work-list > .lf-fp-work-item");
+  await expect(line).toHaveCount(1);
+  await expect(line.locator(".lf-fp-work-name")).toHaveText("Ship the migration");
+  await expect(line.locator(".lf-row-end")).toHaveText("1 of 3");
+  await expect(line.locator(":scope > .lf-row")).toBeFocused();
+  await pressKeys(page, "Enter");
+
+  // Its steps are the ones it counts, the question it waits on among them.
+  const steps = line.locator(":scope > .lf-fp-work-steps > .lf-fp-work-item");
+  await expect(steps.locator(".lf-fp-work-name")).toHaveText([
+    "Read the old schema",
+    "Downtime",
     "Write the note",
   ]);
-  await expect(view.locator(".lf-fp-latest")).toContainText("In the changelog");
-
-  const outline = view.locator(".lf-fp-settled", { hasText: "Plan" });
-  await expect(outline).toHaveText(/^\s*Plan · Ship the migration\s*1 of 3$/);
-  await expect(outline).toHaveAttribute("aria-expanded", "false");
-  await expect(view.locator(".lf-fp-work-line")).toBeFocused();
-  await pressKeys(page, "ArrowUp");
-  await expect(outline).toBeFocused();
-  await pressKeys(page, "Enter");
-  await expect(outline).toHaveText(/^\s*Plan$/);
-  await expect(page.locator(".lf-fp-plan-goal")).toHaveText(
-    /Ship the migration\s*1 of 3/,
-  );
-
-  const steps = page
-    .locator(".lf-fp-plan")
-    .first()
-    .locator(":scope > .lf-fp-plan-steps > .lf-fp-plan-step");
-  await expect(steps).toHaveCount(4);
-  await expect(steps.nth(0).getByRole("img")).toHaveAccessibleName("Done");
-  const detail = steps.nth(0).locator(".lf-fp-plan-detail");
+  const read = steps.nth(0);
+  await expect(read.getByRole("img")).toHaveAccessibleName("Done");
+  await expect(steps.nth(1).getByRole("link")).toBeVisible();
+  // A step says what came of it on one line, and whole once opened.
+  await expect(read.locator(".lf-fp-work-said")).toHaveText(noted);
+  await openLine(read);
+  const detail = read.locator(".lf-fp-work-body .lf-fp-work-words");
   await expect(detail).toHaveText(noted);
   expect(await detail.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await steps.nth(2).locator(".lf-fp-plan-tag").click();
-  await expect(title).toHaveText("Questions");
-  await expect(await panelTab(page, "Questions")).toBeFocused();
-  await panelTabButton(page, "Tasks").click();
-  await expect(outline).toHaveAttribute("aria-expanded", "true");
-  await expect(detail).toBeVisible();
-  await expect(await showDone(page)).toHaveCount(4);
+  await line
+    .getByRole("button", { name: "Question: How long may writes stop?" })
+    .click();
+  const thread = page.getByRole("group", { name: "Thread, Downtime" });
+  await expect(thread.locator(":focus")).toHaveCount(1);
+  await openQuestions(page);
+
+  // What finished in an open goal stands in the goal, and the rest in Done, a step
+  // dropped, which the goal doesn't count, among them.
+  const done = await showDone(page);
+  await expect(done.locator(".lf-fp-work-name")).toHaveText([
+    "Tidy the changelog",
+    "Sort the entries",
+    "Ask the DBA",
+  ]);
+  await expect(done.first()).toContainText("In the changelog");
 });
 
-test("Tasks lists work in hand, stalled, queued, and done or summarizes it across reload", async ({
+test("Tasks lists what stopped, what runs, what is ahead, and done", async ({
   isolatedSession,
   page,
   serve,
@@ -1042,64 +1038,36 @@ test("Tasks lists work in hand, stalled, queued, and done or summarizes it acros
   const view = viewOf(page, "work-list");
   await showDone(page);
 
-  await expect(view.locator(".lf-fp-work-list > .lf-rows-head")).toHaveText([
-    /^\s*Running\s*$/,
-    /^\s*Stalled\s*$/,
-    /^\s*Up next\s*$/,
-    /^\s*Later\s*$/,
-    /^\s*On hold\s*$/,
-    /^\s*Done\s*1\s*$/,
-  ]);
   const lines = view.locator(".lf-fp-work-line");
-  await expect(lines.locator(".lf-fp-label")).toHaveText([
-    "Draft the release note",
+  await expect(lines.locator(".lf-fp-work-name")).toHaveText([
     "Replay the trace",
+    "Draft the release note",
     "Check the rollout",
-    "Polish the docs",
     "Merge the release",
+    "Polish the docs",
     "Tidy the wording",
   ]);
-  await expect(lines.locator(".lf-fp-work-says > .lf-fp-value")).toHaveText([
-    /^\s*\S+$/,
-    /^Stopped \S+$/,
+  for (const [at, says] of [
+    /^Stopped/,
+    /^On it$/,
+    /./,
+    /^Waiting on/,
+    /./,
+    /^Done$/,
+  ].entries())
+    await expect(lines.nth(at).getByRole("img")).toHaveAccessibleName(says);
+  await expect(lines.locator(".lf-fp-work-said")).toHaveText([
+    "Stopped · Replaying the trace",
+    "Drafting the note's first line",
     "Waiting on its review",
-    /^Done \S+$/,
   ]);
-  await expect(lines.locator(".lf-fp-running")).toHaveText([
+  await expect(view.locator(".lf-fp-work-list > .lf-rows-head")).toHaveText(
+    /^\s*Done\s*1\s*$/,
+  );
+  await lines.nth(1).click();
+  await expect(view.locator(".lf-fp-work-item[data-lf-open]")).toContainText(
     "Drafting the note's first line",
-    "Replaying the trace",
-  ]);
-  await lines.first().click();
-  await expect(
-    view.locator(".lf-fp-work-item[data-lf-open] .lf-fp-running"),
-  ).toHaveText("Drafting the note's first line");
-  await expect(view.locator(".lf-fp-answers .lf-fp-said")).toHaveCount(0);
-
-  const chooser = page.getByRole("combobox", { name: "Show tasks as" });
-  await expect(chooser).toHaveValue("list");
-  await chooser.selectOption("summary");
-  const summary = view.locator(".lf-fp-work-summary");
-  await expect(summary).toContainText(
-    "Working on 1; 1 stalled, 1 up next, 1 later, 1 on hold. Now: Drafting the note's first line.",
   );
-  await expect(summary.locator(".lf-fp-latest")).toContainText("Tidy the wording");
-  expect((await previewParts(summary.locator("time"))).join("")).toMatch(
-    /^\w{3},? .+ \d{4}, \d{1,2}:\d{2}.* .+$/,
-  );
-  await expect(summary.locator('[data-lf-voice="agent"]')).toHaveText([
-    "Drafting the note's first line",
-    "Done",
-  ]);
-  await expect(view.locator(".lf-fp-work-line")).toHaveCount(0);
-
-  await page.reload();
-  await waitUntilReady(page);
-  await openQuestions(page);
-  await panelTabButton(page, "Tasks").click();
-  await expect(page.getByRole("combobox", { name: "Show tasks as" })).toHaveValue(
-    "summary",
-  );
-  await expect(view.locator(".lf-fp-work-summary")).toBeVisible();
 });
 
 test("arriving answers and badge counts move nothing under mouse or finger", async ({
@@ -1174,7 +1142,7 @@ test("arriving answers and badge counts move nothing under mouse or finger", asy
   });
 });
 
-test("focusing the page field closes open tabbed views and Reply sits beside Show in card head", async ({
+test("focusing the page field closes open tabbed views and Reply sits beside Show under its question", async ({
   page,
   serve,
 }) => {
@@ -1196,9 +1164,10 @@ test("focusing the page field closes open tabbed views and Reply sits beside Sho
     hasText: "Which build should ship?",
   });
   const [replyBtn, showBtn] = [
-    card.locator(".lf-fp-work-head .lf-fp-reply"),
-    card.locator(".lf-fp-work-head .lf-fp-show"),
+    card.locator(".lf-fp-reply"),
+    card.locator(".lf-fp-show"),
   ];
+  await card.locator(":scope > .lf-row").click();
   await expect(replyBtn).toBeVisible();
   const [rb, sb] = [await boxOf(replyBtn), await boxOf(showBtn)];
   expect(rb.x + rb.width).toBeLessThanOrEqual(sb.x + 1);

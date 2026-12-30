@@ -31,6 +31,7 @@ import {
   resized,
   roundTrip,
   scrollSettled,
+  tabOnto,
   waitForPendingMark,
   waitForRevision,
 } from "../../harness/waits.ts";
@@ -449,7 +450,7 @@ test("a click on a pane's words makes it the subject of every scroll key", async
 });
 
 for (const commented of [false, true] as const) {
-  test(`the box waits for the press beside a pane the rail does not stand by (${commented ? "commented" : "empty"})`, async ({
+  test(`c comments on a pane target only when ringed, not after an unringed click (${commented ? "commented" : "empty"})`, async ({
     page,
     serve,
   }) => {
@@ -466,7 +467,11 @@ for (const commented of [false, true] as const) {
     }
     await page.locator("#left-start").click();
     await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
-    await expect(page.locator(".lf-anchored-comment-box-rest")).toBeHidden();
+    await page.keyboard.press("c");
+    await expect(page.locator('.lf-fp-field leaf-text[name="comment"]')).toBeFocused();
+    await page.keyboard.press("Escape");
+
+    await tabOnto(page.locator("#left-head"));
     await page.keyboard.press("c");
     await expect(page.locator(".lf-response-control")).toBeFocused();
   });

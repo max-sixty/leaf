@@ -106,9 +106,9 @@ export const scrollsFor = (event       ) => {
     event.key.startsWith("Arrow") ? PLAIN_PRESSES : `${PLAIN_PRESSES}, ${RADIOS}`,
   );
 };
-// The least a finger travels before a browser scrolls with it: 10px on iOS, and 15px in
-// Chromium, which sends the page no move short of that.
-const FINGER_SLOP = 10;
+/** The least a finger travels before a browser scrolls with it: 10px on iOS, and 15px in
+ *  Chromium, which sends the page no move short of that. */
+export const FINGER_SLOP = 10;
 let finger                                  = null;
 /** The wheel that scrolls as one finger's travel does, each time it has gone
  *  `FINGER_SLOP` from where it landed or last answered. Null for a tap that slides less,

@@ -6,6 +6,7 @@ import { Cause, Effect, type Layer, Path, Result, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { Inference } from "../agents/inference/index";
 import { RefusedError } from "../platform/refusals";
+import { OutsideAnswer } from "../records/choices";
 import { admitInteractionBatch } from "../records/interaction-batch";
 import {
   appendObservations,
@@ -22,9 +23,10 @@ import {
   statIfExists,
 } from "../storage/files";
 import { stateHomeRoot } from "../storage/state-home";
+import { acceptAnswer, handOn } from "./answers";
 import {
-  besideFileResponse,
-  firstAnswer,
+  relativeFileResponse,
+  initialState,
   resourceResponse,
   serveDocument,
   serveMediaOrDiskPath,
@@ -35,6 +37,7 @@ import {
   PageRequest,
   type PageRequestContext,
   browserFault,
+  browserWords,
   browserWordsValue,
   catchRefused,
   decodeJsonObject,
@@ -169,7 +172,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* PageRequest;
         const request = yield* HttpServerRequest.HttpServerRequest;
 
-        const { state, answer } = yield* firstAnswer(ctx, request, undefined);
+        const { state, answer } = yield* initialState(ctx, request, undefined);
         let revision: number | null;
         let version: number | null = null;
 
@@ -303,7 +306,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const revision = yield* decodeViewRevision;
         const state = yield* ctx.source.stateFor(revision);
         const delivered = yield* ctx.source.formatStateDelivery(state, {
-          heldBasis: request.headers["leaf-held-basis"],
+          stateKey: request.headers["leaf-state-key"],
           heldDataVersion: request.headers["leaf-data-version"],
         });
         return jsonOk(delivered, 200, { "Leaf-Layer": state.layer.identity });
@@ -373,7 +376,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
     // sandboxed, so an SVG a README names, opened on its own, runs no script as the page.
     yield* router.add(
       "GET",
-      "/api/files/:name/beside",
+      "/api/files/:name/relative",
       Effect.gen(function* () {
         const ctx = yield* PageRequest;
         if (ctx.isSample || !ctx.keyed || !ctx.source.writable) return yield* notFound;
@@ -402,7 +405,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         }
         const info = yield* statIfExists(canonicalCandidate);
         if (info?.type !== "File") return yield* notFound;
-        return yield* besideFileResponse(canonicalCandidate);
+        return yield* relativeFileResponse(canonicalCandidate);
       }),
     );
 
@@ -489,7 +492,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
             : browserWordsValue(answer, ctx.source.pageDir);
           const wholeState = yield* ctx.source.stateFor(parsedRev.success);
           const sentState = yield* ctx.source.formatStateDelivery(wholeState, {
-            heldBasis: request.headers["leaf-held-basis"],
+            stateKey: request.headers["leaf-state-key"],
             heldDataVersion: request.headers["leaf-data-version"],
           });
 
@@ -508,6 +511,48 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           }),
         );
       }),
+      { uninterruptible: true },
+    );
+
+    yield* router.add(
+      "POST",
+      "/api/answer",
+      Effect.gen(function* () {
+        const ctx = yield* requireWritable;
+        const answer = yield* decodeJsonSchema(
+          OutsideAnswer,
+          "an answer names its question, choice and reading",
+        );
+        const [status, body] = yield* acceptAnswer(ctx.source.pageDir, answer, {
+          onAppended: ctx.source.notifyChanged,
+        });
+        return body.ok
+          ? jsonOk({ ok: true })
+          : jsonOk({ error: browserWords(body.error, ctx.source.pageDir) }, status);
+      }).pipe(catchRefused(400)),
+      { uninterruptible: true },
+    );
+
+    yield* router.add(
+      "POST",
+      "/api/pages/:key/answer",
+      Effect.gen(function* () {
+        const ctx = yield* requireLivePage(
+          "Another page's question can be answered only from a live page.",
+        );
+        const answer = yield* decodeJsonObject;
+        const { key } = yield* HttpRouter.params;
+        const page = (yield* ctx.source.otherPages).find(
+          ({ page_key }) => page_key === key,
+        );
+        if (page === undefined) return yield* jsonError("That page has closed", 404);
+        const said = yield* handOn(page, answer);
+        return jsonOk(said.body, said.status);
+      }).pipe(
+        Effect.catchTag("HttpClientError", () =>
+          jsonError("That page's server didn't answer", 502),
+        ),
+      ),
       { uninterruptible: true },
     );
 

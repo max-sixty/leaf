@@ -1,6 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { Cause, ConfigProvider, Effect, Layer, Path, References, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { leafServerSpawnSpec } from "../platform/detached";
 import { STDERR_APART_ENV } from "../platform/refusals";
@@ -102,7 +103,12 @@ export const runMainCli = (
   options?: { readonly env?: Readonly<Record<string, string | undefined>> },
 ) =>
   Effect.gen(function* () {
-    const env = { [STDIN_PIPED_ENV]: "0", [STDERR_APART_ENV]: "0", ...options?.env };
+    const env = {
+      ...SCRUBBED_IDENTITY_OVERLAY,
+      [STDIN_PIPED_ENV]: "0",
+      [STDERR_APART_ENV]: "0",
+      ...options?.env,
+    };
     const out: Array<string> = [];
     const err: Array<string> = [];
     const leaf = yield* Effect.promise(() => leafCli(args[0]));
@@ -159,6 +165,34 @@ export const runMainCliWithStdin = (
 ) =>
   runMainProcess(args, {
     cwd: options?.cwd,
-    env: { [STDIN_PIPED_ENV]: "1", ...options?.env },
+    env: { ...SCRUBBED_IDENTITY_OVERLAY, [STDIN_PIPED_ENV]: "1", ...options?.env },
     stdin,
+  });
+
+/**
+ * Spawn `server/main.ts` directly, read stdout until `done(text)` holds, then
+ * cancel the stream so the child hits broken stdout (`EPIPE`, or `ENOTCONN` on
+ * macOS `socketpair`).
+ */
+export const runMainTruncatedStdout = (
+  args: ReadonlyArray<string>,
+  done: (text: string) => boolean,
+) =>
+  Effect.gen(function* () {
+    const mainTs = yield* getMainTs;
+    return yield* Effect.promise(async () => {
+      const proc = Bun.spawn([process.execPath, "--no-install", mainTs, ...args], {
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const stderrPromise = new Response(proc.stderr).text();
+      const decoder = new TextDecoder();
+      let stdout = "";
+      for await (const chunk of proc.stdout) {
+        stdout += decoder.decode(chunk, { stream: true });
+        if (done(stdout)) break;
+      }
+      return { exitCode: await proc.exited, stdout, stderr: await stderrPromise };
+    });
   });

@@ -6,6 +6,7 @@
  * and word-count inventories without loading the serving browser runtime.
  */
 import { Effect, Result } from "effect";
+import { isExecutableScript } from "../../browser/runtime/lib/script-kind";
 import { FileLock } from "../platform/file-lock";
 import { RefusedError } from "../platform/refusals";
 import { type CssCounts, type CssFinding, analyzeCss } from "./css";
@@ -14,7 +15,6 @@ import {
   linksWithRel,
   parseSourceDocument,
   readIndexHtml,
-  scriptKind,
 } from "./html";
 import { orLayerUnavailable, readLayerPackages, requirePageCandidate } from "./layer";
 import {
@@ -98,8 +98,7 @@ const inspectArtifact = (
       documents.push([`${name}#${sample.attrs.id ?? ""}`, sample.document]);
     }
     for (const script of authored.inlineScripts) {
-      const kind = scriptKind(script.attrs);
-      if (kind !== "module" && kind !== "classic") continue;
+      if (!isExecutableScript(script.attrs)) continue;
       scripts.push({
         path: "index.html",
         line: script.line,

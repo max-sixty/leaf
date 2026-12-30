@@ -63,13 +63,14 @@ import type { InputReading as Reading } from "./host/data.js";
 
 export {
   Announce,
+  AnswerQuestion,
   FetchFromConnection,
   Generate,
   Navigate,
   ReadFile,
   RecordAction,
   SaveFile,
-  TakeBack,
+  UndoAction,
   type LeafServices,
 } from "./host/leaf-services.js";
 export { drawRoot, quietWord, WidgetOutput } from "./readings/widget-primitives.js";

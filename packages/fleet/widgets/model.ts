@@ -12,8 +12,8 @@
  * Each fact shows on the row of what it is true of. A session works, or stops at a
  * dialog in its own window, and no harness says which page that is for
  * (`activity.step`), so only the session's entry says it, once, however many pages it
- * holds (`sessionStanding`). A page says what the agent has in hand there or what has
- * stalled there (`pageStanding`), beside its questions and threads, and nothing of its
+ * holds (`sessionWorkStatus`). A page says what the agent has in hand there or what has
+ * stalled there (`pageWorkStatus`), beside its questions and threads, and nothing of its
  * session: a finished page of a busy session shows no ring. Where a session holds one
  * page, their one row says both.
  *
@@ -55,7 +55,7 @@
  * The standing words are Fleet Hub's, which match the floating panel's status
  * (`runtime/state/activity-words.ts`) for a silence ("Claude went quiet", "Stopped"),
  * where the age that follows them is a live `<lf-age>` the view draws (`dated`). The
- * band of unheld pages says "no agent", as the panel does, and stays folded until
+ * band of unclaimed pages says "no agent", as the panel does, and stays folded until
  * opened (the maintainer's pick on the package's decision page, over opening it when
  * nothing needs attention). Fleet offers nothing that waits on those pages, their
  * questions and unread threads included, since nobody is there to act on an answer
@@ -115,9 +115,9 @@ export type RailGroup = "attention" | "goal" | "repo";
 
 export type RailBand = "needs_attention" | "working" | "stranded" | "quiet";
 
-export type StandingMark =
+export type StatusMark =
   | "detached"
-  | "terminal"
+  | "awaiting_user"
   | "stalled"
   | "running"
   | "waiting_me"
@@ -126,8 +126,8 @@ export type StandingMark =
 /** Where a page or session stands, in words, and whose words they are. `ts` is since
  *  when, or null where nothing dates it, and `dated` words read with that age after
  *  them, as "Claude went quiet 20m ago". */
-export type Standing = Readonly<{
-  mark: StandingMark;
+export type WorkStatus = Readonly<{
+  mark: StatusMark;
   text: string;
   voice: "agent" | "leaf";
   dated: boolean;
@@ -139,7 +139,7 @@ export type FleetPage = ServedLivePage &
     repo: string;
     worktree: string;
     // Null where the agent has nothing of the page in hand and nothing stalled there.
-    standing: Standing | null;
+    standing: WorkStatus | null;
     rank: number;
     waiting: Waiting;
     parkSignature: string;
@@ -155,7 +155,7 @@ export type RailEntry = Readonly<{
   session: string | null;
   title: string;
   pages: readonly [FleetPage, ...FleetPage[]];
-  standing: Standing;
+  standing: WorkStatus;
   band: RailBand;
   /** Whether it stands in Needs attention only for messages the user hasn't read. */
   onlyNews: boolean;
@@ -230,7 +230,7 @@ export type FleetRequest = Readonly<{
 }>;
 
 /** How each of the page's threads stands, by its id. */
-export type ThreadStandings = Readonly<
+export type ThreadStatuses = Readonly<
   Record<string, Readonly<{ resolved: boolean; onUser: boolean; unread: boolean }>>
 >;
 
@@ -239,7 +239,7 @@ export type ThreadStandings = Readonly<
 export type Unread = Readonly<{ count: number; onUser: boolean }>;
 
 export type PriorityCounter = Readonly<{
-  kind: "terminal" | "questions";
+  kind: "awaiting_user" | "questions";
   text: string;
   title: string;
 }>;
@@ -312,21 +312,23 @@ function pageParkSignature(page: ServedLivePage, waiting: Waiting): string {
 }
 
 const leafSaid = (
-  mark: StandingMark,
+  mark: StatusMark,
   text: string,
   ts: string | null,
   dated = false,
-): Standing => ({ mark, text, voice: "leaf", dated, ts });
+): WorkStatus => ({ mark, text, voice: "leaf", dated, ts });
 
 /** Where the agent's work on a page stands: in hand, or stalled, or else null. */
-export function pageStanding({ activity, agent }: ServedLivePage): Standing | null {
-  const { state, reason, detail, ts } = activity;
+export function pageWorkStatus({ activity, agent }: ServedLivePage): WorkStatus | null {
+  const { state, reason, intervention, detail, ts } = activity;
   if (state === "stalled") {
-    return reason === "stopped"
-      ? leafSaid("stalled", "Stopped", ts, Boolean(ts))
-      : ts
-        ? leafSaid("stalled", `${agent} went quiet`, ts, true)
-        : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
+    return intervention === "nudge"
+      ? leafSaid("stalled", `Won't wake ${agent} — ask in ${agent}`, ts)
+      : reason === "stopped"
+        ? leafSaid("stalled", "Stopped", ts, Boolean(ts))
+        : ts
+          ? leafSaid("stalled", `${agent} went quiet`, ts, true)
+          : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
   }
   if (state !== "running") return null;
   return detail
@@ -334,31 +336,31 @@ export function pageStanding({ activity, agent }: ServedLivePage): Standing | nu
     : leafSaid("running", "Working", ts);
 }
 
-const lastMoved = ({ ts }: Pick<Standing, "ts">) => (ts ? Date.parse(ts) : 0);
+const lastMoved = ({ ts }: Pick<WorkStatus, "ts">) => (ts ? Date.parse(ts) : 0);
 
 /** Where the session holding `pages` stands, `step` being what its harness shows it doing:
  *  at a question in its agent's window, else its newest stall on any page, else its
  *  newest work, where what the agent says of an item comes before Leaf's word that it
  *  works, and else whether it awaits the user. A page no session holds says so. */
-function sessionStanding(
+function sessionWorkStatus(
   pages: readonly [FleetPage, ...FleetPage[]],
   step: ReturnType<typeof sessionStep>,
-): Standing {
+): WorkStatus {
   const [{ agent }] = pages;
   const { ts } = pages
     .map((page) => page.activity)
     .reduce((a, b) => (lastMoved(b) > lastMoved(a) ? b : a));
   const present = pages.map((page) => page.activity.presence);
   if (present.includes("gone")) return leafSaid("detached", "No agent on the page", ts);
-  if (step?.kind === "terminal") {
+  if (step?.kind === "awaiting_user") {
     // The agent's window may be a terminal, an editor's panel or a desktop app, so its
     // name says where.
-    return leafSaid("terminal", `Question waiting in ${agent}`, step.since);
+    return leafSaid("awaiting_user", `Waiting for you in ${agent}`, step.since);
   }
   const own = pages
     .flatMap((page) => page.standing ?? [])
     .sort((a, b) => lastMoved(b) - lastMoved(a));
-  const at = (mark: StandingMark) => own.filter((standing) => standing.mark === mark);
+  const at = (mark: StatusMark) => own.filter((standing) => standing.mark === mark);
   const [stalled] = at("stalled");
   if (stalled) return stalled;
   const working = at("running");
@@ -474,7 +476,7 @@ export function normalizePages(
         url: rewriteSameHostUrl(raw.url, base),
         repo,
         worktree,
-        standing: pageStanding(raw),
+        standing: pageWorkStatus(raw),
         rank: urgencyRank(raw),
         waiting,
         parkSignature: pageParkSignature(raw, waiting),
@@ -491,14 +493,14 @@ export function normalizePages(
 export function railEntries(pages: readonly FleetPage[]): readonly RailEntry[] {
   const ranked = bySession(pages).map((group) => {
     const step = sessionStep(group);
-    const own = step === null ? Infinity : step.kind === "terminal" ? 0 : 6;
+    const own = step === null ? Infinity : step.kind === "awaiting_user" ? 0 : 6;
     return { group, step, rank: Math.min(group[0].rank, own) };
   });
   ranked.sort((a, b) => a.rank - b.rank || compareTitleThenKey(a.group[0], b.group[0]));
   return ranked.map(({ group, step, rank }): RailEntry => {
     const [first] = group;
     const session = holder(first);
-    const standing = sessionStanding(group, step);
+    const standing = sessionWorkStatus(group, step);
     return {
       key: session ?? first.page_key,
       session,
@@ -929,7 +931,7 @@ const REQUEST_KINDS: Readonly<
 export function fleetRequests(
   state: WidgetState | undefined,
   data: DataFleetAnswers | null | undefined,
-  threads: ThreadStandings,
+  threads: ThreadStatuses,
 ): readonly FleetRequest[] {
   const requests = Object.entries(REQUEST_KINDS).flatMap(
     ([verb, kind]): readonly FleetRequest[] => {
@@ -968,8 +970,8 @@ export function priorityCounters(
   entry: Pick<RailEntry, "standing"> | null,
 ): readonly PriorityCounter[] {
   const counters: PriorityCounter[] = [];
-  if (entry?.standing.mark === "terminal") {
-    counters.push({ kind: "terminal", text: ">_", title: entry.standing.text });
+  if (entry?.standing.mark === "awaiting_user") {
+    counters.push({ kind: "awaiting_user", text: ">_", title: entry.standing.text });
   }
   const count = pages.reduce((sum, page) => sum + page.questions.length, 0);
   if (count > 0) {
@@ -993,14 +995,15 @@ export function waitingTitle(pages: readonly FleetPage[]): string | null {
 }
 
 /** A question as the summary shows it (`summary.ts`): where a Sweep would stop for it,
- *  with its session's name. */
+ *  with its session's name, and the choices that answer it there. */
 export type SummaryQuestion = Pick<
   SweepStop,
-  "pageKey" | "label" | "target" | "thread"
+  "pageKey" | "item" | "label" | "target" | "thread"
 > &
   Readonly<{
     key: string;
     session: string;
+    offer: ServedLivePage["questions"][number]["offer"];
     /** Whether it has left the list since the reader came among the questions. */
     left: boolean;
   }>;
@@ -1027,22 +1030,26 @@ export const summaryGoals = (
     .map(({ entries, ...goal }) => ({
       ...goal,
       questions: entries.flatMap((entry) =>
-        sweepStops([entry], {}).map(({ pageKey, item, label, target, thread }) => ({
-          key: `${pageKey}:${item ?? "terminal"}`,
-          pageKey,
-          label,
-          target,
-          thread,
-          session: entry.title,
-          left: false,
-        })),
+        sweepStops([entry], {}).map(({ pageTitle: _, ...stop }) => {
+          const listed = entry.pages
+            .find(({ page_key }) => page_key === stop.pageKey)
+            ?.questions.find(({ id }) => id === stop.item);
+          return {
+            ...stop,
+            key: `${stop.pageKey}:${stop.item ?? "awaiting_user"}`,
+            session: entry.title,
+            offer: listed?.offer ?? null,
+            left: false,
+          };
+        }),
       ),
     }))
     .filter(({ id, questions }) => id !== NO_GOAL || questions.length > 0);
 
 /** The goals as the reader has seen them since coming among the questions (`seen`), so
  *  nothing moves under them: a question that has left the list stands marked in its
- *  place, and those asked since come below every goal, in the order they came. */
+ *  place, one reworded since keeps the words they saw, which its page then refuses an
+ *  answer to, and those asked since come below every goal, in the order they came. */
 export function heldGoals(
   seen: readonly SummaryGoal[],
   now: readonly SummaryGoal[],
@@ -1066,6 +1073,26 @@ export function heldGoals(
   }));
 }
 
+/** What the reader answered in the summary, by question: the choice they pressed, or null
+ *  where they took it back, and whether the listing has since dropped the question. */
+export type Given = Readonly<
+  Record<string, Readonly<{ choice: string | null; heard: boolean }>>
+>;
+
+/** What still stands of `given` once the list reads `goals`. The list catches up with a
+ *  press a moment later, so until then the press stands over it. A question that is back
+ *  on the list after leaving it is asked again, with nothing picked. */
+export const stillGiven = (given: Given, goals: readonly SummaryGoal[]): Given =>
+  Object.fromEntries(
+    goals.flatMap(({ questions }) =>
+      questions.flatMap(({ key, left }) => {
+        const one = given[key];
+        const over = !left && (one?.choice === null || one?.heard);
+        return !one || over ? [] : [[key, { ...one, heard: one.heard || left }]];
+      }),
+    ),
+  );
+
 /** An entry's second line. `reason` says why the row needs the user, where it does
  *  (`agentReason`, or else `waitingTitle`); it gives way only to a question in the
  *  agent's window and a stall, and stands in for a running agent's status line, since the
@@ -1076,7 +1103,7 @@ export function rowSubtitle(
   reason: string | null = null,
 ): RowSubtitle {
   const { mark, text, voice, dated } = standing;
-  if (mark === "terminal") return { text, voice, tone: "danger", dated };
+  if (mark === "awaiting_user") return { text, voice, tone: "danger", dated };
   if (mark === "stalled") return { text, voice, tone: "warn", dated };
   if (reason !== null) {
     return { text: reason, voice: "agent", tone: "default", dated: false };
@@ -1135,7 +1162,7 @@ export function sweepStops(
   const stops: SweepStop[] = [];
   for (const entry of entries) {
     if (isParked(entry, parked)) continue;
-    if (entry.standing.mark === "terminal") {
+    if (entry.standing.mark === "awaiting_user") {
       stops.push({
         pageKey: entry.pages[0].page_key,
         pageTitle: entry.title,
@@ -1167,7 +1194,7 @@ export function sweepStops(
 export function sweepStopLeft(stop: SweepStop, entry: RailEntry | undefined): boolean {
   const page = entry?.pages.find(({ page_key }) => page_key === stop.pageKey);
   if (!page) return false;
-  if (stop.item === null) return entry?.standing.mark !== "terminal";
+  if (stop.item === null) return entry?.standing.mark !== "awaiting_user";
   return !page.questions.some((item) => item.id === stop.item);
 }
 

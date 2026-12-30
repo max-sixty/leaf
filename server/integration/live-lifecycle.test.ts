@@ -32,6 +32,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { queuedAgentLines } from "../agents/agent-queue";
 import { Claims } from "../agents/claims";
 import { Delivery, inlineDelivery } from "../agents/delivery";
+import { serverProcsFor } from "../agents/journeys-test-helpers";
 import { Harnesses } from "../agents/harnesses/index";
 import { Hooks } from "../agents/hooks";
 import { Presence } from "../agents/presence";
@@ -57,6 +58,7 @@ import { appendComment, appendEvent } from "../records/test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { ProcessInfo } from "../platform/process-info";
 import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
@@ -761,7 +763,7 @@ describe("integration/live-lifecycle", () => {
           const reclaimedA = yield* cmdClaim(canonA);
           assert.strictEqual(reclaimedA.session, session1);
 
-          // Claiming an unheld 3rd page C without `--alongside` MUST still refuse.
+          // Claiming an unclaimed 3rd page C without `--alongside` MUST still refuse.
           const refusedC = yield* cmdClaim(canonC).pipe(Effect.flip);
           assert.strictEqual(refusedC._tag, "RefusedError");
           assert.include(refusedC.message, "already holds");
@@ -938,7 +940,7 @@ describe("integration/live-lifecycle", () => {
           yield* sessions.closeTurn("invisible");
           yield* awaitListing((r) => r.activity.presence === "away");
 
-          // External Claude Code terminal dialog file flips the step to "terminal" and back.
+          // External Claude Code terminal dialog file flips the step to "awaiting_user" and back.
           yield* fs.makeDirectory(claudeSessions, { recursive: true });
           const ccRecord = pathService.join(claudeSessions, `${agent.pid}.json`);
           const nowMs = yield* Clock.currentTimeMillis;
@@ -951,7 +953,7 @@ describe("integration/live-lifecycle", () => {
               statusUpdatedAt: nowMs + 1000,
             }),
           );
-          yield* awaitListing((r) => r.activity.step?.kind === "terminal");
+          yield* awaitListing((r) => r.activity.step?.kind === "awaiting_user");
           yield* fs.remove(ccRecord);
           yield* awaitListing((r) => r.activity.presence === "away");
 
@@ -979,7 +981,7 @@ describe("integration/live-lifecycle", () => {
   );
 
   it.live(
-    "lists live pages on /api/news?pages=1, skips dead/self/corrupt logs and developer previews, ignores deleted pages, retires unheld listings, and hides stale listings under a successor server.lock",
+    "lists live pages on /api/news?pages=1, skips dead/self/corrupt logs and developer previews, ignores deleted pages, retires unclaimed listings, and hides stale listings under a successor server.lock",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1237,9 +1239,7 @@ describe("integration/live-lifecycle", () => {
           assert.isTrue(yield* fs.exists(yield* pageListingPath(reserved)));
           assert.isFalse(yield* fs.exists(yield* pageListingPath(dead)));
           assert.isFalse(yield* fs.exists(yield* pageListingPath(deleted)));
-          assert.isTrue(
-            yield* fs.exists(PAGE_CLAIM.file(home.claimPath(deleted), pathService)),
-          );
+          assert.isTrue(yield* fs.exists(home.claimPath(deleted)));
 
           // Stop `scratch` while keeping `enabled: true` (as a crash/restart leaves it), hold
           // `server.lock` as `"starting-server"` -> not advertised; hook revival -> new serverId at same port!
@@ -1292,7 +1292,7 @@ describe("integration/live-lifecycle", () => {
   );
 
   it.live(
-    "recovers listing publication after claim corruption without restarting and never lets a transaction-blocked listing read block server stop",
+    "recovers listing publication after unreadable claim without restarting and never lets a transaction-blocked listing read block server stop",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1352,21 +1352,23 @@ describe("integration/live-lifecycle", () => {
           );
           const original = (yield* pageServices.runningServer(neighbor))!;
 
-          // Corrupt the page's claim file -> publisher logs `page_listing_publication_failed` while same serverId stays up.
-          const claimFile = PAGE_CLAIM.file(home.claimPath(neighbor), pathService);
+          // Make the page's claim file unreadable -> publisher logs `page_listing_publication_failed` while same serverId stays up.
+          const claimFile = home.claimPath(neighbor);
           yield* fs.makeDirectory(pathService.dirname(claimFile), { recursive: true });
-          yield* fs.writeFileString(claimFile, "{invalid");
-
-          const failed = yield* eventually(
-            readObservations(neighbor, {
-              types: ["page_listing_publication_failed"],
-            }).pipe(Effect.map((obs) => (obs.length > 0 ? obs : undefined))),
-          );
-          assert.strictEqual(failed[0]!["source"], "server");
-          assert.strictEqual(
-            (yield* pageServices.runningServer(neighbor))?.serverId,
-            original.serverId,
-          );
+          yield* fs.writeFileString(claimFile, "{}");
+          yield* fs.chmod(claimFile, 0o000);
+          yield* Effect.gen(function* () {
+            const failed = yield* eventually(
+              readObservations(neighbor, {
+                types: ["page_listing_publication_failed"],
+              }).pipe(Effect.map((obs) => (obs.length > 0 ? obs : undefined))),
+            );
+            assert.strictEqual(failed[0]!["source"], "server");
+            assert.strictEqual(
+              (yield* pageServices.runningServer(neighbor))?.serverId,
+              original.serverId,
+            );
+          }).pipe(Effect.ensuring(fs.chmod(claimFile, 0o600).pipe(Effect.ignore)));
 
           // Repair claim + declare running work -> SAME server incarnation recovers listing publication.
           yield* fs.remove(claimFile);
@@ -1428,7 +1430,6 @@ describe("integration/live-lifecycle", () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const rootDir = yield* pluginRoot();
         const leafBin = pathService.join(rootDir, "bin", "leaf");
         const basePath = yield* Config.String("PATH");
@@ -1450,42 +1451,17 @@ describe("integration/live-lifecycle", () => {
           runProcess(leafBin, args, { cwd, env: cliEnv, extendEnv: false });
 
         const serverCwdOf = Effect.fnUntraced(function* (pageDir: string) {
-          if (process.platform === "darwin") {
-            const lockOut = yield* spawner.string(
-              ChildProcess.make("lsof", [
-                "-F",
-                "p",
-                "--",
-                pathService.join(pageDir, SERVER_LOCK),
-              ]),
-            );
-            const pidMatch = /^p(\d+)/m.exec(lockOut);
-            assert.isNotNull(pidMatch, `no holder pid for ${pageDir}: ${lockOut}`);
-            const cwdOut = yield* spawner.string(
-              ChildProcess.make("lsof", [
-                "-a",
-                "-p",
-                pidMatch![1]!,
-                "-d",
-                "cwd",
-                "-Fn",
-              ]),
-            );
-            const cwdMatch = /^n(.+)$/m.exec(cwdOut);
-            assert.isNotNull(cwdMatch, `no cwd for pid ${pidMatch![1]}: ${cwdOut}`);
-            return yield* fs.realPath(cwdMatch![1]!);
-          }
-          const entries = yield* fs.readDirectory("/proc");
-          for (const entry of entries) {
-            if (!/^\d+$/.test(entry)) continue;
-            const raw = yield* fs
-              .readFileString(`/proc/${entry}/cmdline`)
-              .pipe(Effect.orElseSucceed(() => ""));
-            if (raw.includes("_serve") && raw.includes(pageDir)) {
-              return yield* fs.realPath(yield* fs.readLink(`/proc/${entry}/cwd`));
-            }
-          }
-          throw new Error(`no _serve process found for ${pageDir}`);
+          const procs = yield* serverProcsFor(pageDir);
+          assert.strictEqual(
+            procs.length,
+            1,
+            `expected 1 _serve process for ${pageDir}, got ${procs.length}`,
+          );
+          const cwd = yield* ProcessInfo.use((p) => p.processCwd(procs[0]!.pid)).pipe(
+            Effect.provide(ProcessInfo.layer),
+          );
+          assert.isDefined(cwd, `no cwd for pid ${procs[0]!.pid}`);
+          return yield* fs.realPath(cwd!);
         });
 
         const fastCtx = yield* Layer.build(makeRealFastLayer(cliEnv));
@@ -1635,7 +1611,7 @@ describe("integration/live-lifecycle", () => {
           replaced.serverId,
         );
 
-        // 3. Protocol refusal (`newer-layer` with future fields) and re-vendoring (`foreign-layer`).
+        // 3. Protocol refusal (`newer-protocol` with future fields) and re-vendoring (`older-protocol`).
         const pageProto = pathService.join(tmpRoot, "page-proto");
         assert.strictEqual((yield* runBin(["page", "init", pageProto])).exitCode, 0);
         const canonProto = yield* canonicalPath(pageProto);

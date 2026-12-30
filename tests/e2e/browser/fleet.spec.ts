@@ -15,7 +15,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { samplePng } from "../harness/rings.ts";
-import { leafPage, type ServedPage } from "../harness/serve.ts";
+import { leafPage, type ServedPage, startServer } from "../harness/serve.ts";
 import {
   holdFetches,
   openPage,
@@ -334,7 +334,7 @@ test("a row's menu says how its session or page stands, each only of itself", as
     });
     const menu = await openRowMenu(page, row, title);
     await expect(menu).toBeVisible();
-    const words = await menu.locator(".lf-fleet-pop-standing").allInnerTexts();
+    const words = await menu.locator(".lf-fleet-pop-status").allInnerTexts();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
     return words;
@@ -559,7 +559,7 @@ test("a launch the page can't take leaves the dialog open on its words", async (
     async (route) => {
       const response = await route.fetch();
       const body = (await response.text()).replace(
-        /(<script[^>]*data-lf-first-answer[^>]*>)[\s\S]*?(<\/script>)/,
+        /(<script[^>]*data-lf-initial-state[^>]*>)[\s\S]*?(<\/script>)/,
         `$1${JSON.stringify({ status: 500, headers: {}, body: { error: "No log." } })}$2`,
       );
       await route.fulfill({ response, body });
@@ -634,7 +634,7 @@ test("a launch request stands in the list until its answer is resolved", async (
   };
 
   await launch(PROMPT);
-  await page.getByRole("searchbox", { name: "Filter pages" }).fill("no such page");
+  await page.getByRole("searchbox", { name: "Find a page" }).fill("no such page");
   await launch("Reword the docs");
 
   await expect(page.locator(".lf-fleet-band .lf-fleet-row")).toHaveText([
@@ -679,7 +679,7 @@ test("a launch request stands in the list until its answer is resolved", async (
       .click(),
   );
   await expect(row).toHaveCount(0);
-  await expect(empty).toHaveText("No other live pages");
+  await expect(empty).toHaveText("No other live pages.");
 });
 
 test("new session takes back a send waiting for its pasted picture", async ({
@@ -955,6 +955,7 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   );
   await openPage(page, served.url);
   const shown = shownRow(page).last();
+  await expect(shown).toContainText("Cut the film");
   await page.keyboard.press("j");
   await expect(shown).toContainText("Fit the baffles");
   await expect(shown).toBeFocused();
@@ -974,7 +975,7 @@ test("Fleet's keys go on working once there is nothing left to let go of", async
   await expect(shown).toContainText("Fit the baffles");
 
   // Going back to a filter selects its words, so new ones replace them.
-  const filter = page.getByRole("searchbox", { name: "Filter pages" });
+  const filter = page.getByRole("searchbox", { name: "Find a page" });
   await page.keyboard.press("/");
   await page.keyboard.type("baffles");
   await page.keyboard.press("Enter");
@@ -1339,7 +1340,7 @@ test("the address names the shown page and a Sweep steps through what waits", as
   await listPages(page, [
     listed(importer, "Cut the importer over", { questions: ["q1", "q2"] }),
     listed(baffles, "Fit the baffles", {
-      step: { kind: "terminal", since: null },
+      step: { kind: "awaiting_user", since: null },
     }),
     listed(survey, "Survey notes", { state: "running", detail: "counting" }),
   ]);
@@ -1376,7 +1377,7 @@ test("the address names the shown page and a Sweep steps through what waits", as
   await page.keyboard.press("s");
   const sweep = page.locator("lf-fleet .lf-fleet-sweep");
   await expect(sweep.locator(".lf-fleet-sweep-count")).toHaveText("1 of 3");
-  await expect(sweep).toContainText("Fit the baffles · Question waiting in Claude");
+  await expect(sweep).toContainText("Fit the baffles · Waiting for you in Claude");
   await expect(shown).toContainText("Fit the baffles");
   await expect(frame).toBeFocused();
 
@@ -1774,7 +1775,7 @@ test("sessions without a page ask Fleet's agent to get one", async ({
   await expect(census).toContainText("Codex · aviary · census");
 
   // The filter matches a session by what its entry says.
-  const filter = page.getByRole("searchbox", { name: "Filter pages" });
+  const filter = page.getByRole("searchbox", { name: "Find a page" });
   await filter.fill("Claude Code");
   await expect(sessions).toHaveCount(1);
   await expect(sessions).toContainText("restart-nudge-sessions");
@@ -1812,7 +1813,7 @@ test("a request about a row leaves the list where the user pressed", async ({
   ]);
   await openPage(page, served.url);
 
-  const filter = page.getByRole("searchbox", { name: "Filter pages" });
+  const filter = page.getByRole("searchbox", { name: "Find a page" });
   await filter.fill("e");
   const rows = page.locator("lf-fleet .lf-fleet-row-shell");
 
@@ -1873,7 +1874,7 @@ test("a ring turns on a working session whose counts look like any other", async
   await listPages(page, [
     listed("a".repeat(32), "Fit the baffles", {
       questions: ["q1", "q2"],
-      step: { kind: "terminal", since: null },
+      step: { kind: "awaiting_user", since: null },
     }),
     listed("d".repeat(32), "Draft the minutes", {
       questions: ["q1"],
@@ -2005,7 +2006,7 @@ test.describe("the summary", () => {
     await expect(goal(SQUIRRELS.title)).toContainText(SQUIRRELS.says);
     await expect(goal(SQUIRRELS.title).getByLabel("1 question")).toBeVisible();
     await expect(goal(SQUIRRELS.title).getByRole("listitem")).toHaveText(
-      "Which bracket?Fit the baffles",
+      "Which bracket?Fit the bafflesOpen its page",
     );
     // In a short window, the page's row shows in the sidebar, and Back returns the user
     // to the question.
@@ -2022,6 +2023,85 @@ test.describe("the summary", () => {
 
     await page.getByRole("radio", { name: "Attention" }).click();
     await expect(heads).toHaveText(["Needs attention"]);
+  });
+
+  test("a choice answers its question on its own page, and a second press takes it back", async ({
+    isolatedSession,
+    page,
+    serve,
+  }) => {
+    const asking = await serve(
+      leafPage(
+        "Sunday’s boat",
+        '<lf-group id="boat"><h2>Which boat home on Sunday?</h2><lf-options id="sail">' +
+          '<lf-option id="two" label="The 2 pm"><strong>The 2 pm</strong></lf-option>' +
+          '<lf-option id="late" label="The 5:30"><strong class="lf-recommended">The 5:30</strong></lf-option>' +
+          "</lf-options></lf-group>" +
+          '<lf-group id="bags"><h2>Which bags are coming?</h2><lf-options id="bag" multiple>' +
+          '<lf-option id="blue">Blue</lf-option><lf-option id="red">Red</lf-option>' +
+          "</lf-options></lf-group>",
+      ),
+    );
+    // Only a live page's own server lists it, and Fleet reads that list as it stands.
+    const live = await startServer(asking.pageDir, isolatedSession.env, "persistent");
+    await asking.claimForCodex();
+    const served = await serve(ORDERED, ON_FLEET);
+    await openPage(page, withPage(served.baseUrl, "summary"));
+    const { view } = summaryOf(page);
+    const choices = view.getByRole("group", { name: "Which boat home on Sunday?" });
+    const choice = (name: string) => choices.getByRole("button", { name });
+    await expect(choices.getByRole("button")).toHaveText(["The 2 pm", "The 5:30"]);
+    await expect(view).toContainText("2 things to decide");
+    // One that takes several is answered on its page.
+    const several = view.getByRole("group", { name: "Which bags are coming?" });
+    await expect(several.getByRole("button")).toHaveText(["Open its page"]);
+    const answers = async () =>
+      (await asking.readEvents()).flatMap((event) =>
+        event.kind === "action" ? [[event.widget, event.detail, event.says]] : [],
+      );
+    const parts = view.locator(".lf-fleet-asks, .lf-answer");
+    const stood = await boxes(parts);
+    // The second click of a double one takes nothing back.
+    await choice("The 5:30").dblclick();
+    await expect(choice("The 5:30")).toHaveAttribute("aria-pressed", "true");
+    await expect(view).toContainText("1 thing to decide");
+    const given = ["sail", { value: ["late"] }, "The 5:30"];
+    await expect.poll(answers).toEqual([given]);
+    // Fleet's list has dropped the question too, and the reader is still among them.
+    const listed = page.locator(".lf-fleet-row", { hasText: "Sunday’s boat" });
+    await expect(listed.locator(".lf-badge-count")).toHaveText("1");
+    expect(await boxes(parts)).toEqual(stood);
+
+    await choice("The 5:30").click();
+    await expect(view).toContainText("2 things to decide");
+    const back = ["sail", { value: null }, "Took back the answer"];
+    await expect.poll(answers).toEqual([given, back]);
+
+    // Answered, it goes as the reader leaves.
+    await choice("The 2 pm").click();
+    await expect.poll(answers).toHaveLength(3);
+    await expect(listed.locator(".lf-badge-count")).toHaveText("1");
+    await page.mouse.move(5, 5);
+    await page.keyboard.press("Escape");
+    await expect(choices).toHaveCount(0);
+
+    // Undo on its own page asks it again.
+    await page.getByRole("button", { name: "Summary" }).click();
+    const last = (await asking.readEvents()).at(-1)!;
+    await asking.postEvent({ kind: "undo", undoes: last.id });
+    await expect(choices).toBeVisible();
+
+    // Where the page takes no answer, the question is back, and the notice says why.
+    await page.route("**/api/pages/*/answer", (route) =>
+      route.fulfill({ status: 400, json: { error: "The question has changed" } }),
+    );
+    await choice("The 2 pm").click();
+    await expect(
+      page.getByText("Not answered: The question has changed").last(),
+    ).toBeVisible();
+    await expect(choice("The 2 pm")).toHaveAttribute("aria-pressed", "false");
+    takeBrowserErrors(page);
+    await live.stop();
   });
 
   test("the chat holds what each side says, and a reply answers its thread", async ({
@@ -2046,6 +2126,7 @@ test.describe("the summary", () => {
     await writeField(box, "what does the bracket hold?");
     await sending(page, "the message", () => page.keyboard.press("Enter"));
     await expect(said("what does the bracket hold?")).toBeInViewport({ ratio: 1 });
+    await expect(box).toBeFocused();
 
     await said("Yes, at noon.").getByRole("button", { name: "Reply" }).click();
     const reply = textField(view, { name: "Reply", exact: true });
@@ -2054,7 +2135,57 @@ test.describe("the summary", () => {
     await sending(page, "the reply", () => page.keyboard.press("Enter"));
     const sent = (await served.readEvents()).find(({ text }) => text === "good");
     expect(sent?.["parent"]).toBe("asked-0");
+    await expect(reply).toBeFocused();
     await view.getByRole("button", { name: "New message" }).click();
+    await expect(box).toBeFocused();
+  });
+
+  for (const name of ["Message", "Reply"] as const)
+    test(`undo in the box a send emptied takes the words back to it (${name})`, async ({
+      page,
+      serve,
+    }) => {
+      const served = await serveGoals(serve);
+      const between = Array.from({ length: 20 }, (_, n) => `between ${n}`);
+      await askEarlier(served, ["did it merge?", ...between]);
+      await appendAgentReply(served, "asked-0", "Yes, at noon.");
+      await listPages(page, PAGES);
+      await openPage(page, withPage(served.url, "summary"));
+      const { view, said } = summaryOf(page);
+      if (name === "Reply")
+        await said("Yes, at noon.").getByRole("button", { name: "Reply" }).click();
+      const box = textField(view, { name, exact: true });
+      const words = "what does the bracket hold?";
+      await writeField(box, words);
+      await sending(page, "the message", () => page.keyboard.press("Enter"));
+      await expect(said(words)).toHaveCount(1);
+      await expect(box).toHaveJSProperty("value", "");
+      await sending(page, "its undo", () => page.keyboard.press("ControlOrMeta+z"));
+      await expect(said(words)).toHaveCount(0);
+      await expect(box).toBeFocused();
+      await expect(box).toHaveJSProperty("value", words);
+    });
+
+  test("a message the server refuses goes back ahead of what was typed since", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveGoals(serve);
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { box, said } = summaryOf(page);
+    await writeField(box, "did it merge?");
+    const held = await holdMatching(page, () => true);
+    await page.keyboard.press("Enter");
+    const route = await held.next();
+    await expect(said("did it merge?")).toHaveCount(1);
+    await page.keyboard.type("and when?");
+    await route.fulfill({
+      json: { ok: false, final: true, error: "Refused for the test" },
+    });
+    await held.release();
+    await expect(said("did it merge?")).toHaveCount(0);
+    await expect(box).toHaveJSProperty("value", "did it merge?\n\nand when?");
     await expect(box).toBeFocused();
   });
 

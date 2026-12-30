@@ -61,9 +61,11 @@ Decisions about one module are in that module's header.
 (`host/state-feed.ts`, `host/delivery.ts`); the algorithms that read the authored page;
 the search for a pin's spot (`pin-seating.ts`); CodeMirror's editing; the frame pass and
 the test harness; Copy as a button component, the live sample as a scoped fiber and
-tooltips' order, which are small; and Back and Forward on Effect UI's Router, which keeps
-an entry's address and the window's scroll offset and nothing else that Leaf's entry
-holds (`records/history.ts`).
+tooltips' order, which are small; and Back and Forward on Effect UI's Router
+(`records/history.ts`): Effect 4.2.2 adds `scroll: false`, `onHash`, and `onLeave`
+(`effect#11899`), but `Router.make` still owns `history.state`, writes synchronously on
+init, pop, and replace, and lacks a Navigation API intercept hook, while
+`BrowserRouter` uses `popstate` and saves only `{x, y}` scroll pixels.
 
 ## Judging a change
 

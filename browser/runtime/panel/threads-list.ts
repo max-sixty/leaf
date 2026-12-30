@@ -9,7 +9,7 @@
    pre-computed relative resolved ages, so the panel's reading follows the clock. */
 import type { Effect, Html } from "/vendor/effect-ui.js";
 import { leafSays, voicedNodes } from "../base/voice.js";
-import { pressAttributes } from "../lib/controls.js";
+import { buttonAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { drawInline, inlineText } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
@@ -46,7 +46,7 @@ const DraftRowView = <Msg>(
     h,
     h.button
       .ref(PanelRowRef.at(key))
-      .attrs(pressAttributes("row", "lf-fp-draft"))
+      .attrs(buttonAttributes("row", "lf-fp-draft"))
       .attrs(optionAttrs(combobox, selected))
       .on("mousedown", () => undefined, holdsSearch(combobox))
       .attrs(walkRow(key, isStop))
@@ -91,7 +91,7 @@ const ThreadRowView = <Msg>(
     h,
     h.button
       .ref(PanelRowRef.at(key))
-      .attrs(pressAttributes("row", "lf-fp-thread"))
+      .attrs(buttonAttributes("row", "lf-fp-thread"))
       .attrs(optionAttrs(combobox, selected))
       .on("mousedown", () => undefined, holdsSearch(combobox))
       .attrs(walkRow(key, isStop))

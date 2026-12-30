@@ -1,9 +1,9 @@
-/* Compiled from whole-reader.ts by build/typescript.mjs; edit that file. */ /* A page's own conversation reader (`PrimaryReader`) that draws each thread whole, in a
+/* Compiled from whole-reader.ts by build/typescript.mjs; edit that file. */ /* A page's own conversation reader (`PrimaryThreadView`) that draws each thread whole, in a
  * `ThreadPart` of `kind: "thread"`, and keeps each reveal Leaf asks of it in
  * `window.revealed`, in the order asked, for a test to read. */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { PrimaryReader,                    ThreadPart } from "/runtime/threads.js";
+import { PrimaryThreadView,                    ThreadPart } from "/runtime/threads.js";
 
 
 const ThreadsSchema = Schema.declare((value)                   => Array.isArray(value));
@@ -41,7 +41,7 @@ const WholeReader = Html.component({
       root.children(
         h.div
           .onMount(
-            PrimaryReader({ ready: model.token }).pipe(
+            PrimaryThreadView({ ready: model.token }).pipe(
               Mount.map((event) =>
                 event._tag === "Open"
                   ? Message.Open({

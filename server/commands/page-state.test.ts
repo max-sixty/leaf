@@ -463,7 +463,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("lists cached drawn-visuals@75 parts and items and calls the drawVisuals seam when uncached", async () => {
+  it("lists cached drawn-visuals parts and items and calls the drawVisuals seam when uncached", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -615,7 +615,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("reports a terminal failure workflow's exact reply source and handed_back state", async () => {
+  it("reports a terminal failure workflow's exact reply source and pickup_failed state", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -656,7 +656,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             const [workflow] = state.workflows;
             expect([workflow!.state, workflow!.reason]).toEqual([
               "waiting",
-              "handed_back",
+              "pickup_failed",
             ]);
             expect(workflow!.failure).toEqual({
               id: failure!.id,

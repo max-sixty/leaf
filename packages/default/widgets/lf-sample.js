@@ -48,7 +48,7 @@ import {
   focusDestination,
   growthIsSeen,
   mountSampleEffect,
-  onCurrentLocation,
+  onLocationChange,
   shownFocus,
   whenNear,
 } from "/runtime/widget-api.js";
@@ -234,7 +234,7 @@ const LivePage = Mount.makeStream(
         // Whether the user is on the frame, so their keys go to the sample's page, and
         // whether the frame shows their keyboard focus (`shownFocus`), so it rings as a
         // control the keyboard reached does.
-        const stopHolding = onCurrentLocation((node) =>
+        const stopHolding = onLocationChange((node) =>
           send(Message.ChangedHolder({ holds: node === frame })),
         );
         yield* Effect.addFinalizer(() => Effect.sync(stopHolding));

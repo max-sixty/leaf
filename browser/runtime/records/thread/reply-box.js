@@ -39,15 +39,16 @@ import { landInThread, landSent } from "./landing.js";
 // ---------------------------------------------------------------------------
 
 // The user's own last words in the thread `key` names, which ↑ from its empty reply box
-// rewrites: their latest message with words, none where the words found cannot be
-// rewritten, as a message still sending can't, rather than older words.
+// rewrites: their latest message with words, by its stable key (`messageKey`), none
+// where the words found cannot be rewritten (such as a message being withdrawn) rather
+// than older words.
 const lastEditable = Atom.family((key        ) =>
   Atom.make((get) => {
     const thread = threadNamed(key, get(threadStateAtom));
     const last = thread?.msgs.findLast(
       (message) => message.author === "user" && !message.emoji && Boolean(message.text),
     );
-    return last && editable(last) ? last.id : null;
+    return last && editable(last) ? last.key : null;
   }),
 );
 const LastEditable = UiAtom.family(lastEditable, { name: "ReplyBox.lastEditable" });
@@ -105,7 +106,7 @@ class SendReply extends Command.Service           ()("ReplyBox.send", {
 }) {}
 const sendLayer = SendReply.toLayer(
   Effect.gen(function* () {
-    const { commands } = yield* ThreadActions;
+    const { commands, keepsWriter } = yield* ThreadActions;
     const sessions = yield* EditorSessions;
     return ({ thread, raw, lands }) =>
       Effect.gen(function* () {
@@ -134,7 +135,7 @@ const sendLayer = SendReply.toLayer(
           return null;
         }
         if (!lands) return null;
-        landSent(input);
+        if (!keepsWriter(input)) landSent(input);
         return { foot };
       });
   }),

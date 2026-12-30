@@ -13,7 +13,7 @@ import {
 } from "../readings/target-paint-geometry.js";
 import { Aim } from "./composing/aim.js";
 import { choosingTarget } from "./composing/select-mode.js";
-import { enterDesignMode, designStands } from "./design-mode.js";
+import { enterDesignMode, isDesignModeActive } from "./design-mode.js";
 import { pageLaidOut, pageMoved, pageShifted } from "./page-geometry.js";
 import { ADDRESSABLE, isAddressable } from "../readings/anchor-resolution.js";
 import { movesOnlyLeaf } from "../readings/passages.js";
@@ -46,7 +46,7 @@ import { objectIds } from "../base/ids.js";
 import { PageModes } from "../dom/page-modes.js";
 
 
-const DesignMode = UiAtom.share(Atom.make(designStands), { name: "DesignMode" });
+const DesignMode = UiAtom.share(Atom.make(isDesignModeActive), { name: "DesignMode" });
 
 // A page mode the user is in for a batch of design remarks. The press the mode is made
 // of is not a key at all, so that row binds nothing and says nothing on the line, the
@@ -59,7 +59,7 @@ const DesignMode = UiAtom.share(Atom.make(designStands), { name: "DesignMode" })
 // letter back out, nearer than the page.
 const DESIGN_EXIT = { scope: "design-mode", command: "design.mode.exit" }         ;
 const designScopes = Atom.make((get)                      => {
-  const on = designStands(get);
+  const on = isDesignModeActive(get);
   const door           = {
     scope: "page",
     stands: "page",
@@ -174,7 +174,7 @@ const legendFace = Atom.family((target         ) =>
 // The addressables the legend names while the mode stands, in document order so a
 // part's box paints over its widget's, each with its face.
 const legendAtom = Atom.make((get) => {
-  if (!designStands(get)) return [];
+  if (!isDesignModeActive(get)) return [];
   get(pageLaidOut);
   return [...document.querySelectorAll(ADDRESSABLE)]
     .filter(isAddressable)

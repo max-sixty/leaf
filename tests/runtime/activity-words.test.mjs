@@ -21,7 +21,7 @@ import { servedActivity, servedReading } from "../served.mjs";
 // with the work it had in hand gone quiet, or stopped with its turn; away between turns,
 // or away with an update only the user's nudge moves; and no session holding the page.
 const WORKING = { state: "running" };
-const TERMINAL = { step: { kind: "terminal", since: null } };
+const TERMINAL = { step: { kind: "awaiting_user", since: null } };
 const READY = { presence: "here", state: "waiting" };
 const QUIET = {
   presence: "here",
@@ -69,6 +69,10 @@ test("working says the agent's own sentence, dated only in the disclosure", () =
   assert.deepEqual(said({ ...work, counts: { undelivered: 1 } }), [
     "revising the plan",
     "revising the plan (just now). Answers and comments are queued for Claude.",
+  ]);
+  assert.deepEqual(said({ ...work, presence: "away", counts: { undelivered: 1 } }), [
+    "revising the plan",
+    "revising the plan (just now). Answers and comments are saved and won't wake Claude — ask in Claude.",
   ]);
   assert.deepEqual(said({ ...work, ts: minutesAgo(5) }), [
     "revising the plan",
@@ -151,11 +155,11 @@ test("work waiting in the agent's own session says where it is answered, and is 
   const status = pageStatus(
     readAtom,
     state({
-      step: { kind: "terminal", since: minutesAgo(0) },
+      step: { kind: "awaiting_user", since: minutesAgo(0) },
     }),
   );
   assert.equal(status.explanation, "Waiting for you in Claude (just now)");
-  assert.equal(status.actionableWork, "terminal");
+  assert.equal(status.actionableWork, "awaiting_user");
   // The wait leads the sentence it interrupts.
   assert.equal(
     pageStatus(
@@ -220,18 +224,18 @@ test("nothing the user did is called saved while any of it is still being sent",
 test("away asks for a nudge only once an update is stranded", () => {
   assert.deepEqual(said({ ...AWAY, detail: "" }), [
     "Away",
-    "Away. Answers and comments are saved.",
+    "Away. Answers and comments are saved. They won't wake Claude — ask in Claude.",
   ]);
   assert.deepEqual(said({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }), [
-    "Not answering — comment again or ask in Claude",
-    "Stopped 5m ago. Answers and comments are saved. Comment again or ask in Claude.",
+    "Won't wake Claude — ask in Claude",
+    "Stopped 5m ago. Answers and comments are saved. They won't wake Claude — ask in Claude.",
   ]);
   // Explicit `nudge` survives even when a separate quiet own task sets `reason: "quiet"`.
   assert.deepEqual(
     said({ ...STRANDED, reason: "quiet", ts: minutesAgo(20), counts: { stalled: 1 } }),
     [
-      "Not answering — comment again or ask in Claude",
-      "Claude went quiet 20m ago. Answers and comments are saved. Comment again or ask in Claude.",
+      "Won't wake Claude — ask in Claude",
+      "Claude went quiet 20m ago. Answers and comments are saved. They won't wake Claude — ask in Claude.",
     ],
   );
 });
@@ -248,7 +252,7 @@ test("each reading the user acts on differently has a kind of its own", () => {
     "stalled",
     "away",
     "away",
-    "unheld",
+    "unclaimed",
   ]);
 });
 
@@ -271,10 +275,10 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(sending.summary, "No agent");
   assert.match(sending.adds, /^Answers and comments are still being sent\./);
 
-  // Unanswered updates on an unheld local page raise the icon to amber and ask; a
+  // Unanswered updates on an unclaimed local page raise the icon to amber and ask; a
   // hosted copy (`publication`) stays on call instead.
   const waiting = pageStatus(readAtom, state(RECLAIM));
-  assert.equal(waiting.kind, "unheld");
+  assert.equal(waiting.kind, "unclaimed");
   assert.equal(waiting.tone, "away");
   assert.equal(waiting.asks, true);
   assert.equal(
@@ -360,8 +364,8 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
     tone: "blocked",
-    summary: "Lost access — open the agent's link in a new tab",
-    explanation: "Lost access — open the agent's link in a new tab",
+    summary: "Lost access — open the agent’s link in a new tab",
+    explanation: "Lost access — open the agent’s link in a new tab",
     adds: "",
     asks: true,
   });
@@ -547,7 +551,10 @@ test("what the disclosure adds to the row says only what the row does not", () =
     adds({ ...READY, detail: "", counts: { undelivered: 1 } }),
     "Answers and comments are queued for Claude.",
   );
-  assert.equal(adds({ ...AWAY, detail: "" }), "Answers and comments are saved.");
+  assert.equal(
+    adds({ ...AWAY, detail: "" }),
+    "Answers and comments are saved. They won't wake Claude — ask in Claude.",
+  );
   const hosted = { ...state(GONE), publication: { agent: "Claude" } };
   assert.equal(pageStatus(readAtom, hosted, { reach: "unreachable" }).adds, "");
 });

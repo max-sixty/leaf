@@ -33,7 +33,7 @@ import {
 import { threadNames } from "../../../../server/records/threads.ts";
 import { SERVED_TIMEOUT_MS } from "../../../../server/render/readiness.ts";
 import { kindsDeclaring } from "../../../../server/source/registry.ts";
-import { DATA_DIR, recordName } from "../../../../server/storage/files.ts";
+import { DATA_DIR } from "../../../../server/storage/files.ts";
 import { armEnvironment, MODELS, runArmLeaf } from "../../lib/arms.ts";
 import { launchHeadlessShell, loadPage, openTab } from "../../lib/browser.ts";
 import { tryAsync, tryUser, userError } from "../../lib/cli.ts";
@@ -605,9 +605,7 @@ const LAYER_DIRS = new Set(["runtime", "vendor", "widgets", "instructions"]);
 
 /** Whether a page's file belongs in a sample's copy, unlike its layer's and its server's. */
 const isPageOwn = (name: string): boolean =>
-  !LAYER_DIRS.has(name) &&
-  recordName(name) !== "service.json" &&
-  !/\.(lock|js|css)$/.test(name);
+  !LAYER_DIRS.has(name) && name !== "service.json" && !/\.(lock|js|css)$/.test(name);
 
 /** Copy every page the run made into the sample, by its place in the list since two may
  *  share a name, and stop what serves it. */
@@ -1025,9 +1023,11 @@ export const executeDeliveryScenario = Effect.fn("session.executeDelivery")(func
     yield* copyPageLogs(at.page, work);
     if (workload === null) return;
     // The check runs code the agent wrote, which may never return.
-    const checker = path.join(path.dirname(fixture), "check.py");
-    const checked = yield* runProcess("python3", [
-      ...[checker, kept, String(cutoff / 1000)],
+    const checker = path.join(path.dirname(fixture), "check.ts");
+    const checked = yield* runProcess(process.execPath, [
+      checker,
+      kept,
+      String(cutoff / 1000),
     ]).pipe(
       Effect.timeoutOrElse({
         duration: "1 minute",

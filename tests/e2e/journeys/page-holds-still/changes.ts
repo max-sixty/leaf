@@ -2,7 +2,7 @@
  *  arrived. */
 import type { Page } from "playwright/test";
 import type * as DiffHolds from "../../../in_page/diff_holds.ts";
-import type * as PageHoldsStill from "../../../in_page/page_holds_still.ts";
+import { panelTabButton } from "../../harness/panel.ts";
 import { appendAgentReply, boxOf, centre } from "../../harness/actions.ts";
 import { expect } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -26,14 +26,12 @@ import {
   deckShows,
   mapRow,
   message,
+  pageHoldsStill,
   type Place,
   type Targets,
   threadOf,
 } from "./places.ts";
 
-const pageHoldsStill = inPage<typeof PageHoldsStill>(
-  "tests/in_page/page_holds_still.js",
-);
 const diffHolds = inPage<typeof DiffHolds>("tests/in_page/diff_holds.js");
 
 /** A user at a place on a served page, about to meet a change. */
@@ -359,15 +357,17 @@ async function contribution({ page }: Scene, element: string): Promise<void> {
   );
 }
 
-/** The agent asks on `element`, a part of the page above the card the user is on, whose
- *  card joins Questions above that card: the page's opening part, at Questions' head, or a
- *  paragraph between two cards in sight. */
+/** The agent asks on `element`, a part of the page above the question the user is on.
+ *  Questions counts it, and holds it back while it stands open. */
 const ask = (scene: Scene, element: string): Promise<void> =>
   arriving(
     scene,
     () =>
       startThread(scene, "An ask", element, "--question", "--text", "One more ask?"),
-    () => expect(scene.page.locator(".lf-fp-work-item")).toHaveCount(ASKS + 1),
+    () =>
+      expect(panelTabButton(scene.page, "Questions")).toHaveText(
+        `Questions ${ASKS + 1}`,
+      ),
   );
 
 const publish = ({ built }: Pick<Scene, "built">, html: string) =>

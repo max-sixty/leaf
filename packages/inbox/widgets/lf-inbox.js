@@ -33,7 +33,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
-  pressAttributes,
+  buttonAttributes,
   radioGroup,
   searchFieldMarks,
   searchFieldView,
@@ -393,7 +393,7 @@ const Inbox = Html.component({
       const selected = decision.key === highlighted?.key;
       return h.button
         .key(decision.key)
-        .attrs(pressAttributes("row", "lf-inbox-row"))
+        .attrs(buttonAttributes("row", "lf-inbox-row"))
         .attr("data-lf-echo", "")
         .attr("data-lf-pill", "")
         .attr("aria-current", selected ? "true" : undefined)
@@ -415,7 +415,7 @@ const Inbox = Html.component({
               h.span.children(provenanceLabel(decision)),
               decision.kind !== "widget"
                 ? h.span
-                    .class("lf-inbox-chip")
+                    .class("lf-tag")
                     .children(decision.kind === "message" ? "Reply" : "Send it again")
                 : null,
             ),
@@ -511,7 +511,7 @@ const Inbox = Html.component({
                                 ? "Loading…"
                                 : model.search
                                   ? "Nothing matches."
-                                  : "No questions",
+                                  : "No questions.",
                             )
                         : null,
 
@@ -524,7 +524,7 @@ const Inbox = Html.component({
                       parkedItems.length > 0
                         ? h.div.class("lf-inbox-group").children(
                             h.button
-                              .attrs(pressAttributes("fold", "lf-inbox-group-toggle"))
+                              .attrs(buttonAttributes("fold", "lf-inbox-group-toggle"))
                               .attr("data-lf-band", "")
                               .attr(
                                 "aria-expanded",
@@ -557,7 +557,7 @@ const Inbox = Html.component({
                       ? [
                           h.div.class("lf-inbox-provenance").children(
                             h.button
-                              .attrs(pressAttributes("word", "lf-inbox-back-btn"))
+                              .attrs(buttonAttributes("word", "lf-inbox-back-btn"))
                               .on("click", InboxMessage.BackToQueue())
                               .children(
                                 h.span.attr("aria-hidden", "true").children("← "),
@@ -570,13 +570,13 @@ const Inbox = Html.component({
                                   .class("lf-inbox-prov-title")
                                   .children(provenanceLabel(active)),
                                 activeOffQueue
-                                  ? h.span.class("lf-inbox-chip").children("Left queue")
+                                  ? h.span.class("lf-tag").children("Left queue")
                                   : null,
                               ),
                             h.div.class("lf-inbox-prov-actions").children(
                               activeOffQueue && openCount > 0
                                 ? h.button
-                                    .attrs(pressAttributes("commit"))
+                                    .attrs(buttonAttributes("commit"))
                                     .on("click", InboxMessage.OpenNext())
                                     .children(
                                       "Next",
@@ -584,7 +584,7 @@ const Inbox = Html.component({
                                     )
                                 : null,
                               h.button
-                                .attrs(pressAttributes("word"))
+                                .attrs(buttonAttributes("word"))
                                 .on("click", InboxMessage.ToggleExpanded())
                                 .children(
                                   model.expanded ? "Show question" : "Show full page",
@@ -599,7 +599,7 @@ const Inbox = Html.component({
                                 : null,
                               !activeOffQueue
                                 ? h.button
-                                    .attrs(pressAttributes("word"))
+                                    .attrs(buttonAttributes("word"))
                                     .on(
                                       "click",
                                       InboxMessage.ParkDecision({

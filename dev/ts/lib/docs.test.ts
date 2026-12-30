@@ -651,6 +651,16 @@ describe("corpus composition (corpus.ts)", () => {
         "<style>\n@scope (#corpus-demo) {\n\n  main { color: red; }\n\n}\n</style>",
     );
 
+    // Handles leading CSS comments, semicolons inside data: URLs, uppercase <STYLE>, and `>` in attrs.
+    const tricky = scopedStyle(
+      '<STYLE data-x="a>b">/* note */\n@import url("data:text/css;base64,abc");\nmain { color: red; }</STYLE>',
+      "tricky",
+    );
+    expect(tricky).toBe(
+      '<style data-x="a&gt;b">\n@import url("data:text/css;base64,abc");\n</style>\n' +
+        '<style data-x="a&gt;b">\n@scope (#corpus-tricky) {\n/* note */\n\nmain { color: red; }\n}\n</style>',
+    );
+
     const tmp = makeTempDir();
     const a = path.join(tmp, "a.html");
     const b = path.join(tmp, "b.html");

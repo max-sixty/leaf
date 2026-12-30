@@ -1,6 +1,6 @@
 /**
  * Shared types, errors, and prompt/validation helpers for structured widget &
- * title inference across all 4 harnesses.
+ * title inference across all harnesses.
  */
 import { Duration, Predicate, Schema } from "effect";
 import { errorMessage } from "../../platform/refusals";
@@ -54,7 +54,7 @@ export const CODEX_CONFIG: Readonly<Record<string, unknown>> = {
 
 export const ANTIGRAVITY_MODEL = "gemini-helium-low";
 export const ANTIGRAVITY_AGENT = "leaf-inference";
-export const ANTIGRAVITY_AGENT_SINCE = [1, 3, 4] as const;
+export const ANTIGRAVITY_AGENT_SINCE = "1.3.4";
 export const ANTIGRAVITY_AGENT_HEAD = `---
 name: ${ANTIGRAVITY_AGENT}
 description: Answers one request as JSON.
@@ -122,6 +122,35 @@ export const answering = (instructions: string, schema: JsonSchemaObject): strin
     .join("\n\n");
 
 /**
+ * Validate `value` against `schema` offline using Draft 2020-12. Returns the
+ * value or an error string keeping echoed user prose out of the error.
+ */
+export const validateAnswer = (
+  value: unknown,
+  schema: JsonSchemaObject,
+  host: string,
+):
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly reason: string } => {
+  try {
+    const deref = dereferenceSchema(schema);
+    const err = deref.validateSubschema(deref.root, value);
+    if (err !== null) {
+      return {
+        ok: false,
+        reason: `${host}'s answer failed schema validation: ${err.message}`,
+      };
+    }
+    return { ok: true, value };
+  } catch (error) {
+    return {
+      ok: false,
+      reason: `${host}'s answer failed schema validation: ${errorMessage(error)}`,
+    };
+  }
+};
+
+/**
  * Parse `text` as JSON and validate against `schema` offline using Draft
  * 2020-12. Returns the decoded value or an error
  * string keeping echoed user prose out of the error.
@@ -142,22 +171,7 @@ export const parseAndValidateAnswer = (
       reason: `${host}'s answer is not JSON (${errorMessage(error)})`,
     };
   }
-  try {
-    const deref = dereferenceSchema(schema);
-    const err = deref.validateSubschema(deref.root, value);
-    if (err !== null) {
-      return {
-        ok: false,
-        reason: `${host}'s answer failed schema validation: ${err.message}`,
-      };
-    }
-    return { ok: true, value };
-  } catch (error) {
-    return {
-      ok: false,
-      reason: `${host}'s answer failed schema validation: ${errorMessage(error)}`,
-    };
-  }
+  return validateAnswer(value, schema, host);
 };
 
 /** Whether a Codex turn error object indicates HTTP 429 rate limiting. */

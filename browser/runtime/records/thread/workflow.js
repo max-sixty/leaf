@@ -1,10 +1,10 @@
 /* Compiled from workflow.ts by build/typescript.mjs; edit that file. */ /* Canonical browser reading of where work stands, in words.
 
    The server says where every question, task and update's delivery (its
-   workflow) stands, in one vocabulary (server/records/standing.ts): whose turn it is
+   workflow) stands, in one vocabulary (server/records/work-status.ts): whose turn it is
    (`next_actor`), `state` (waiting, running, stalled, later, on_hold, ended), the
    `reason` a state leaves out, and on an update whether a turn has taken it in
-   (`taken_in`). It names the record that speaks for each thread (`leading`), the
+   (`delivered`). It names the record that speaks for each thread (`leading`), the
    workflow each update's record stands by (`workflow`), which thread each workflow
    stands in (`thread`) and the workflows strongest first (`workflows`). The
    application publisher adds the unresolved local send after the served ones (`local`);
@@ -70,46 +70,47 @@ const REASON_WORDS
   stopped: () => "Stopped",
   quiet: (agent) => `${capitalized(agent)} went quiet`,
   undelivered: (agent) => `Still queued for ${agent}`,
-  handed_back: () => NOT_ANSWERED.text,
+  pickup_failed: () => NOT_ANSWERED.text,
 });
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
 export const NOT_ANSWERED = leafSays("Not answered");
-const UNHELD = leafSays("No agent");
+const UNCLAIMED = leafSays("No agent");
 // A thread settled, wherever its state is said.
 export const RESOLVED = leafSays("Resolved");
 
 // A workflow's word, or null where it says none. An update still waiting past the
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
 // in the agent's own window says so, whether the agent has started it or not, one a
-// harness gave up on says it wasn't answered, and an unpicked update on an unheld local
-// page says the page has no agent. A send the server hasn't taken says so while it can't
-// get through.
+// harness gave up on says it wasn't answered, an unpicked update on an unclaimed local page
+// says the page has no agent, and one on an away local page says it is saved and to ask
+// in the agent. A send the server hasn't taken says so while it can't get through.
 export const workflowWord = (workflow                             , agent        ) => {
   if (!workflow) return null;
   if (workflow.unsent) return leafSays("Waiting to send");
   const { state, reason } = workflow;
-  if (reason === "terminal") return waitsInAgent(agent);
+  if (reason === "awaiting_user") return waitsInAgent(agent);
+  const waitingWord = workflow.unclaimed
+    ? UNCLAIMED
+    : workflow.away
+      ? leafSays(`Saved — ask in ${agent}`)
+      : null;
   if (state === "stalled")
     return reason === "undelivered"
-      ? workflow.unheld
-        ? UNHELD
-        : leafSays(REASON_WORDS.undelivered(agent))
+      ? (waitingWord ?? leafSays(REASON_WORDS.undelivered(agent)))
       : leafSays(REASON_WORDS[reason ?? "quiet"](agent));
   if (state === "running") return agentSays("On it");
-  if (reason === "handed_back") return NOT_ANSWERED;
-  return workflow.taken_in
+  if (reason === "pickup_failed") return NOT_ANSWERED;
+  return workflow.delivered
     ? leafSays("Delivered")
     : workflow.launching
       ? leafSays("Starting the agent")
-      : workflow.unheld
-        ? UNHELD
-        : leafSays(`Queued for ${agent}`);
+      : (waitingWord ?? leafSays(`Queued for ${agent}`));
 };
 
 // When the agent last said it is at work on what its word reads On it for: the start or
 // progress message a running workflow's served `ts` dates it by
-// (server/records/activity.ts, `standWorkflows`), and a running task's start. That word
+// (server/records/activity.ts, `resolveWorkflowStatuses`), and a running task's start. That word
 // stands until the agent says otherwise (server/records/activity.ts, `startHolds`), so
 // every seat that says On it gives this age beside it, and a forgotten item reads as
 // old as it is: where the word stands alone, after it (`datedWords`: a thread's margin
@@ -151,7 +152,7 @@ export const progressFace = (workflow                             ) =>
     ? null
     : workflow.state === "running"
       ? "working"
-      : workflow.state === "waiting" && workflow.taken_in
+      : workflow.state === "waiting" && workflow.delivered
         ? "delivered"
         : null;
 
@@ -196,7 +197,7 @@ export const ownTaskWord = (
    ,
   agent        ,
 ) =>
-  task.reason === "terminal"
+  task.reason === "awaiting_user"
     ? waitsInAgent(agent)
     : task.reason !== null
       ? leafSays(REASON_WORDS[task.reason](agent))

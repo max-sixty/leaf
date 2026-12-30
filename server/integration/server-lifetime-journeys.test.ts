@@ -18,7 +18,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
-import { runLeaf } from "../agents/journeys-test-helpers";
+import { runLeaf, serverProcsFor } from "../agents/journeys-test-helpers";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import {
@@ -106,26 +106,6 @@ const copyInstalledPlugin = Effect.fnUntraced(function* (
   return destination;
 });
 
-const findServerPids = (pageDir: string) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const out = yield* spawner.string(
-      ChildProcess.make("ps", ["-eo", "pid=,args="], { stdin: "ignore" }),
-    );
-    const hits: Array<{ readonly pid: number; readonly args: string }> = [];
-    for (const line of out.split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed.includes("_serve") || !trimmed.includes(pageDir)) continue;
-      const space = trimmed.indexOf(" ");
-      if (space === -1) continue;
-      const pid = Number.parseInt(trimmed.slice(0, space), 10);
-      if (Number.isInteger(pid) && pid > 0) {
-        hits.push({ pid, args: trimmed.slice(space + 1) });
-      }
-    }
-    return hits;
-  });
-
 const initPage = Effect.fnUntraced(function* (
   pageDir: string,
   env: Readonly<Record<string, string | undefined>>,
@@ -188,7 +168,7 @@ describe("integration/server-lifetime-journeys", () => {
                 assert.instanceOf(contended, ServerChangingError);
               }
               const runningProcs = yield* eventually(
-                findServerPids(p1).pipe(
+                serverProcsFor(p1).pipe(
                   Effect.map((list) => (list.length === 1 ? list : undefined)),
                 ),
               );
@@ -203,11 +183,11 @@ describe("integration/server-lifetime-journeys", () => {
             yield* Effect.scoped(leases.acquireServing(p1));
 
             // Server command line carries pageDir and never exposes the host key.
-            const procs = yield* findServerPids(p1);
+            const procs = yield* serverProcsFor(p1);
             assert.strictEqual(procs.length, 1);
             const hostKey = yield* pageServices.hostKey;
-            assert.include(procs[0]!.args, p1);
-            assert.notInclude(procs[0]!.args, hostKey);
+            assert.include(procs[0]!.argv, p1);
+            assert.notInclude(procs[0]!.argv.join(" "), hostKey);
           }).pipe(Effect.ensuring(cmdStop(p1).pipe(Effect.ignore)));
 
           // 2. Detached session start nobody waited for comes up and retires by itself with no session.
@@ -280,11 +260,11 @@ describe("integration/server-lifetime-journeys", () => {
           const stopEnteredServerLock = yield* Deferred.make<void>();
           const spyFileLock = FileLock.of({
             ...fileLock,
-            withLock: (target, use, opts) =>
+            acquire: (target, opts) =>
               (target === stopLockPath
                 ? Deferred.succeed(stopEnteredServerLock, undefined)
                 : Effect.void
-              ).pipe(Effect.andThen(fileLock.withLock(target, use, opts))),
+              ).pipe(Effect.andThen(fileLock.acquire(target, opts))),
           });
           let returnedWhilePaused = false;
           const stopFiber = yield* Effect.forkChild(
@@ -1069,7 +1049,7 @@ await watchExited;
               const firstRec = yield* pageServices.runningServer(pWatch);
               assert.isDefined(firstRec);
 
-              const [srvProc] = yield* findServerPids(pWatch);
+              const [srvProc] = yield* serverProcsFor(pWatch);
               assert.isDefined(srvProc);
               process.kill(srvProc!.pid, "SIGTERM");
 

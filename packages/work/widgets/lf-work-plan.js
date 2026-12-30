@@ -8,8 +8,8 @@ import {
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
-import { standingSvg, stepStanding } from "/runtime/lib/standing-mark.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
+import { statusSvg, stepStatus } from "/runtime/lib/status-mark.js";
 import {
   drawInline,
   inlineText,
@@ -85,7 +85,7 @@ const WorkPlanReading = UiAtom.share(
       return {
         id,
         act,
-        standing: stepStanding(step ?? { outcome, lead: item }),
+        standing: stepStatus(step ?? { outcome, lead: item }),
         title: name,
         owner: task || waits ? agent : "Me",
         // A goal is marked by the step that speaks for it, whose own row has the word.
@@ -162,7 +162,9 @@ const WorkPlan = Html.component({
           h.p
             .class("lf-rows-empty")
             .children(
-              phase === "offline" ? "Plan couldn't be loaded" : "No work on this page",
+              phase === "offline"
+                ? "Plan couldn’t be loaded."
+                : "No work on this page.",
             ),
         );
       const heading = (title        , step       , note                ) =>
@@ -214,7 +216,7 @@ const WorkPlan = Html.component({
             : null;
         const element = act
           ? h.button
-              .attrs(pressAttributes("row", "lf-plan-line"))
+              .attrs(buttonAttributes("row", "lf-plan-line"))
               .attr("data-lf-echo", "")
               .attr("disabled", h.props.exhibit ? "" : undefined)
               .on("click", Message.Open({ id }))
@@ -223,7 +225,7 @@ const WorkPlan = Html.component({
           h.span
             .class("lf-plan-mark")
             .attr("aria-hidden", "true")
-            .children(standingSvg(h, standing)),
+            .children(statusSvg(h, standing)),
           h.span.class("lf-plan-body").children(
             h.span.class("lf-plan-title").children(drawInline(h, title)),
             next

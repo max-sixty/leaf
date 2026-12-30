@@ -839,7 +839,7 @@ test("a margin card rings as one frame and keeps its reply ring over an error", 
     const reply = page.locator(".lf-margin-preview .lf-thread-reply leaf-text");
     await reply.focus();
     await expect(reply).toBeFocused();
-    await marginCardInPage.call("failDraft", reply, "Draft kept; can't be edited here");
+    await marginCardInPage.call("failDraft", reply, "Draft kept; can’t be edited here");
     await expect(page.locator(".lf-margin-preview .lf-compose-error")).toBeVisible();
     await rendered(page);
     const drawn = await ringsDrawn(page);
@@ -1026,6 +1026,47 @@ test("replies after Next question follow the card's end", async ({ page, serve }
   const [box, at] = [(await transcript.boundingBox())!, (await options.boundingBox())!];
   expect(box.y - 1).toBeLessThanOrEqual(at.y);
   expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height + 1);
+});
+
+test("a card over its words shows the reply to an answer the user picked", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(LOW_PASSAGE_PAGE, {
+    events: [LONG_THREAD_ROOT, ASKING_REPLY],
+  });
+  await openPage(page, served.url);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await resized(page, 1000, 900);
+  await page
+    .locator("#open")
+    .evaluate((el) =>
+      scrollTo(0, el.getBoundingClientRect().top + scrollY - innerHeight * 0.85),
+    );
+  await rendered(page);
+  await page.keyboard.press("q");
+  const card = page.locator(".lf-margin-preview");
+  await expect(card.locator("lf-options#first")).toBeFocused();
+  await expect(card).toHaveAttribute("data-lf-thread-placement", "above");
+  await cardAtRest(page);
+  const news = card.locator(".lf-thread-news");
+  const menu = card.locator("#first-menu");
+
+  // While the user chooses, the answers stay where they aim.
+  const stood = (await menu.boundingBox())!;
+  await agentSays(page, served, "Take your time.");
+  await expect(news).toHaveText("1 new");
+  expectNearObject((await menu.boundingBox())!, stood, 0.5);
+
+  await sending(page, "the pick", () => menu.click());
+  await agentSays(page, served, "The menu goes first, then.");
+  await expect(card.locator(".lf-msg", { hasText: "goes first, then" })).toBeVisible();
+  await expect(news).toHaveCount(0);
+
+  // A message the user clicks into stays where they read it.
+  await card.getByText("goes first, then").click();
+  await agentSays(page, served, "The dialog follows it.");
+  await expect(news).toHaveText("1 new");
 });
 
 test("Next question brings options in a card's answer into view", async ({

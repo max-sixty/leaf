@@ -7,7 +7,6 @@ import {
   DateTime,
   Effect,
   FileSystem,
-  Option,
   Path,
   type PlatformError,
   Predicate,
@@ -16,7 +15,6 @@ import {
 import { type CommandObservationSummary } from "../platform/cli-presenter";
 import { noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { parseRfc3339Utc } from "../platform/rfc3339";
 import { randomHex } from "../platform/util";
 import {
   RefusedError,
@@ -1258,11 +1256,9 @@ export const formatRunningList = (
   const one = items.length === 1;
   const named = items
     .map(({ item, text, ts }) => {
-      const startedMs = Option.match(parseRfc3339Utc(ts), {
-        onNone: () => Number.NaN,
-        onSome: (at) => at.epochMilliseconds,
-      });
-      const minutes = Math.floor((nowMs - startedMs) / 60_000);
+      const minutes = Math.floor(
+        (nowMs - DateTime.makeUnsafe(ts).epochMilliseconds) / 60_000,
+      );
       return text
         ? `${item} (“${text}”, for ${minutes} min)`
         : `${item} (for ${minutes} min)`;

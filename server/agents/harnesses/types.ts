@@ -315,8 +315,7 @@ export const makeObservedSpawner = (
   Effect.gen(function* () {
     const pending = yield* FiberSet.make<void, never>();
 
-    // Runs before `FiberSet.make`'s interrupt finalizer (LIFO) so pending
-    // watchers get up to 3 s to observe exit status before CLI/layer exit.
+    // Runs before `FiberSet.make`'s interrupt finalizer (LIFO).
     yield* Effect.addFinalizer(() =>
       FiberSet.awaitEmpty(pending).pipe(
         Effect.timeoutOption("3 seconds"),

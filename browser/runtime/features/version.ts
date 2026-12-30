@@ -246,31 +246,25 @@ export function captureInitialDocument() {
  *  elements run. `url` is the address state gives the revision or version, below the
  *  page's root. */
 const authoredDocument = (url: string): Effect.Effect<Document, VersionLoadError> =>
-  readServed(pageUrl(url.slice(1)), (response) => response.text()).pipe(
-    Effect.flatMap((html) =>
-      Effect.try({
-        try: () => {
-          const parsed = new DOMParser().parseFromString(html, "text/html");
-          if (!parsed.body) throw new Error(`${url} holds no authored document`);
-          // The browser's own parse of the whole document finds the template, in the live document.
-          const live = document.createElement("template");
-          live.innerHTML = html;
-          const tpl =
-            live.content.querySelector<HTMLTemplateElement>("template#lf-source");
-          if (tpl) {
-            const holder = parsed.createElement("body");
-            holder.append(parsed.importNode(tpl.content, true));
-            for (const { name, value } of parsed.body.attributes)
-              holder.setAttribute(name, value);
-            parsed.body.replaceWith(holder);
-          }
-          return parsed;
-        },
-        catch: (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
-      }),
-    ),
-    Effect.catchTag("HttpError", (cause) =>
-      Effect.fail(new VersionLoadError({ message: `${url} not loaded`, cause })),
+  readServed(pageUrl(url.slice(1)), async (response) => {
+    const html = await response.text();
+    const parsed = new DOMParser().parseFromString(html, "text/html");
+    if (!parsed.body) throw new Error(`${url} holds no authored document`);
+    // The browser's own parse of the whole document finds the template, in the live document.
+    const live = document.createElement("template");
+    live.innerHTML = html;
+    const tpl = live.content.querySelector<HTMLTemplateElement>("template#lf-source");
+    if (tpl) {
+      const holder = parsed.createElement("body");
+      holder.append(parsed.importNode(tpl.content, true));
+      for (const { name, value } of parsed.body.attributes)
+        holder.setAttribute(name, value);
+      parsed.body.replaceWith(holder);
+    }
+    return parsed;
+  }).pipe(
+    Effect.mapError(
+      (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
     ),
   );
 

@@ -307,7 +307,6 @@ const showFrame = (
   Effect.scoped(
     Effect.gen(function* () {
       const elements = yield* holdingFrames(frame);
-      if (elements.length === 0) return;
       for (const el of elements) {
         if (!(yield* tryPlaywright(() => el.evaluate(showsFn)))) return;
       }

@@ -4,7 +4,7 @@
  */
 import { Data, Effect, FileSystem, Path, type PlatformError, type Scope } from "effect";
 import type * as Playwright from "playwright-core";
-import { canonicalPath, isAbsentError } from "../storage/files";
+import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { collectPageErrors, standInOtherPages, unreadyFinding } from "./console";
 import { hasFinding, readProbeFinding, type RenderFinding } from "./findings";
@@ -181,36 +181,27 @@ export const withFreshScreens = <A, E, R>(
   finalDir: string,
   use: (into: string) => Effect.Effect<A, E, R>,
 ) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const parent = pathService.dirname(finalDir);
-    const name = pathService.basename(finalDir);
-    yield* fs.makeDirectory(parent, { recursive: true });
-    return yield* Effect.scoped(
-      Effect.gen(function* () {
-        let renamed = false;
-        const fresh = yield* Effect.acquireRelease(
-          fs.makeTempDirectory({ directory: parent, prefix: `.${name}-` }),
-          (dir) =>
-            renamed
-              ? Effect.void
-              : fs.remove(dir, { recursive: true, force: true }).pipe(Effect.ignore),
-        );
-        const result = yield* use(fresh);
-        yield* Effect.uninterruptible(
-          Effect.gen(function* () {
-            yield* fs
-              .remove(finalDir, { recursive: true, force: true })
-              .pipe(Effect.catchIf(isAbsentError, () => Effect.void));
-            yield* fs.rename(fresh, finalDir);
-            renamed = true;
-          }),
-        );
-        return result;
-      }),
-    );
-  });
+  Effect.scoped(
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const parent = pathService.dirname(finalDir);
+      const name = pathService.basename(finalDir);
+      yield* fs.makeDirectory(parent, { recursive: true });
+      const fresh = yield* fs.makeTempDirectoryScoped({
+        directory: parent,
+        prefix: `.${name}-`,
+      });
+      const result = yield* use(fresh);
+      yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          yield* fs.remove(finalDir, { recursive: true, force: true });
+          yield* fs.rename(fresh, finalDir);
+        }),
+      );
+      return result;
+    }),
+  );
 
 const withOverflowing = (page: Playwright.Page, label: string) =>
   Effect.gen(function* () {
@@ -609,17 +600,11 @@ export const saveExampleScreens = (
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
     const finalDir = yield* pageFilesDir("screens", packageRoot);
-    const byLayout = new Map<string, Array<string>>();
-    for (const { layout, url } of examples) {
-      const urls = byLayout.get(layout);
-      if (urls !== undefined) urls.push(url);
-      else byLayout.set(layout, [url]);
-    }
 
     const saved = yield* withFreshScreens(finalDir, (into) =>
       Effect.forEach(
-        [...byLayout.entries()],
-        ([layout, urls]) =>
+        Map.groupBy(examples, ({ layout }) => layout),
+        ([layout, group]) =>
           Effect.gen(function* () {
             const taken = new Set<string>();
             const entries: Array<{
@@ -628,7 +613,7 @@ export const saveExampleScreens = (
               readonly layout: string;
             }> = [];
             const which = `screens of the worked examples in the ${layout} layout`;
-            for (const url of urls) {
+            for (const { url } of group) {
               yield* Effect.scoped(
                 Effect.gen(function* () {
                   const page = yield* openScreenPage(

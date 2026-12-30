@@ -188,7 +188,7 @@ export const makeSampleRegistry = Effect.fn("samples.makeSampleRegistry")(functi
       }
 
       const childScope = yield* Scope.make();
-      const closeChild = Scope.close(childScope, Exit.void).pipe(Effect.ignore);
+      const closeChild = Scope.close(childScope, Exit.void).pipe(Effect.ignoreCause);
 
       return yield* Effect.gen(function* () {
         const tempDir = yield* fsSvc

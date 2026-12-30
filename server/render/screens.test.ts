@@ -132,7 +132,7 @@ describe("render/screens & browser-check gating", () => {
   );
 
   it.live(
-    "disposes Playwright ElementHandles on early return (!allShown) and errors in startNearWork",
+    "disposes Playwright ElementHandles on early return (!allShown) in startNearWork",
     () =>
       Effect.gen(function* () {
         let acquired = 0;
@@ -149,6 +149,7 @@ describe("render/screens & browser-check gating", () => {
             evaluateHandle: async () => {
               throw new Error("should not reach holdersFn when hidden");
             },
+            ownerFrame: async () => null,
             dispose: async () => {
               disposed += 1;
             },
@@ -185,18 +186,6 @@ describe("render/screens & browser-check gating", () => {
             dispose: async () => undefined,
           }),
         };
-
-        // `awaitUnshown` after `showFrame`'s early return sees `seenFn === false`,
-        // checks `waitUntilReady(hiddenChild)` (which succeeds immediately), and
-        // waits on `ownerFrame() === null`. Every acquired ElementHandle must dispose.
-        const childHandleWithOwner = {
-          ...hiddenChild,
-          frameElement: async () => ({
-            ...makeHandle(),
-            ownerFrame: async () => null,
-          }),
-        };
-        fakePage.frames = () => [mainFrame, childHandleWithOwner];
 
         yield* startNearWork(fakePage as never);
         assert.isAbove(acquired, 0);

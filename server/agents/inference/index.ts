@@ -434,12 +434,10 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
             );
 
             let answerText: string | undefined;
-            let lastUsage:
-              | {
-                  readonly inputTokens?: number | null | undefined;
-                  readonly outputTokens?: number | null | undefined;
-                }
-              | undefined;
+            let usage: InferenceResult["usage"] = {
+              inputTokens: null,
+              outputTokens: null,
+            };
             const hear = (msg: JsonRpcMessage) => {
               const notification = decodeAppServerNotification(msg);
               if (Option.isNone(notification)) return;
@@ -451,7 +449,12 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
                 }
               } else if (event.method === "thread/tokenUsage/updated") {
                 const last = event.params.tokenUsage?.last;
-                if (last != null) lastUsage = last;
+                if (last != null) {
+                  usage = {
+                    inputTokens: last.inputTokens ?? null,
+                    outputTokens: last.outputTokens ?? null,
+                  };
+                }
               }
             };
 
@@ -477,10 +480,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               value: checked.value,
               model: CODEX_MODEL,
               durationMs: yield* elapsedMs(started),
-              usage: {
-                inputTokens: lastUsage?.inputTokens ?? null,
-                outputTokens: lastUsage?.outputTokens ?? null,
-              },
+              usage,
             };
           }),
         ).pipe(Effect.mapError(asInferenceError));

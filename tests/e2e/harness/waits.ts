@@ -585,7 +585,7 @@ async function pressPanelTarget(
 /** Open the tabbed floating panel if closed and return the tab button `name`. */
 export async function panelTab(
   page: Page,
-  name: "Menu" | "Questions" | "Threads",
+  name: "Menu" | "Questions" | "Tasks" | "Threads",
   options?: PressOptions,
 ): Promise<Locator> {
   await openPanel(page, (control) => pressPanelTarget(page, control, options));

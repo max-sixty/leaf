@@ -303,6 +303,9 @@ export const pressedAt = Atom.make((get) => {
   const at = standsPressed(get.once(here.atom).pressed?.focuses);
   return at && renderedUnder(at, on) ? at : null;
 });
+/** Where the user's keys start from: the control they pressed, whether or not the browser
+ *  focused it, else the node that holds focus. */
+export const keysStartAt = Atom.make((get) => get(pressedAt) ?? focused(get));
 
 /** Hears each move (see the header) until the returned stop. */
 export const onLocationChange = (read: LocationReader) =>

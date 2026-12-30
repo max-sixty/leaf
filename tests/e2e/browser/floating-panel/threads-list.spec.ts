@@ -888,6 +888,11 @@ test(
     await pressKeys(page, "ArrowDown");
     await expect(search).toBeFocused();
     await expectSelected(viewOf(page, "threads").locator(".lf-fp-thread").first());
+
+    // Tasks holds nothing to enter, and the page still stays.
+    await (await panelTab(page, "Tasks")).click();
+    await pressKeys(page, "ArrowDown", "End");
+    await scrollSettled(page);
     expect(await page.evaluate(() => scrollY)).toBe(0);
   },
 );

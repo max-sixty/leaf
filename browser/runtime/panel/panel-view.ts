@@ -72,7 +72,7 @@ import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
-import { focusDestination, focused, lastPlace, pressedAt } from "../dom/focus.js";
+import { focusDestination, keysStartAt, lastPlace } from "../dom/focus.js";
 import { ariaKeys } from "../dom/keyboard/bindings.js";
 import {
   ScopeBindings,
@@ -283,11 +283,8 @@ export function panelWalkModel(stage: PanelStageProps | null, searchMode = "") {
   }
 }
 
-// The element the panel's keys start from: the control the user pressed where the browser
-// gave it no focus, as Safari gives a tab none, else the focused one, as the keyboard
-// reads it (dom/keyboard/key-location.ts).
-const keysStartAt = Atom.make((get) => get(pressedAt) ?? focused(get));
-// Tells `update` where the user is in the panel each time that moves (`Focused`).
+// Tells `update` where the user is in the panel each time that moves (`Focused`), a tab
+// they pressed among it where the browser gave it no focus, as Safari gives a button none.
 export const PanelFocus = Mount.makeStream(
   "FloatingPanel.focus",
   { args: {} },
@@ -511,11 +508,12 @@ const standsInList = (stops: readonly string[], focus: PanelFocusFacts) =>
   stops.length > 0 && (focus.row !== null || focus.view);
 
 // The panel's own keys, standing on `<leaf-floating-panel>` while the user is in it: the
-// views' own `/`, the walk through the open view's rows, which its keys enter from a tab,
-// the tabbed view's tabs from the open view, a row of it or a tab, and Versions' column
-// and keys. Versions is a list for choosing, so a digit shows that version pinned, `l`
-// opens the live latest revision and `v` compares with the version the user is on; the
-// page's other keys answer there as they do in Threads.
+// views' own `/`, the walk through the open view's rows, which its keys enter from a tab
+// (over an empty list they do nothing, so they never scroll the page behind), the tabbed
+// view's tabs from the open view, a row of it or a tab, and Versions' column and keys.
+// Versions is a list for choosing, so a digit shows that version pinned, `l` opens the
+// live latest revision and `v` compares with the version the user is on; the page's other
+// keys answer there as they do in Threads.
 const panelScope = (
   props: FloatingPanelProps,
   { focus }: FloatingPanelModel,
@@ -523,9 +521,6 @@ const panelScope = (
   const { stage, controls } = props;
   const { stops, rovingKeys } = panelWalkModel(stage, props.searchMode);
   const inList = standsInList(stops, focus);
-  const entersList =
-    focus.tab !== null &&
-    stops.length + searchOptionKeys(stage, props.searchMode).length > 0;
   const tabs = controls?.tabs ?? [];
   const column =
     focus.row !== null && rovingKeys.includes(compareKey(versionOf(focus.row)));
@@ -559,7 +554,10 @@ const panelScope = (
               },
             ]
           : []),
-      ...WALK_ROWS.map((row) => ({ ...row, does: runsIf(inList || entersList) })),
+      ...WALK_ROWS.map((row) => ({
+        ...row,
+        does: runsIf(inList || focus.tab !== null),
+      })),
       {
         command: "panel.floating.tabs",
         title: "move through the tabs",

@@ -184,7 +184,7 @@ test("a file request without an answer retains its original cause", async (t) =>
   });
   await assert.rejects(issue(ReadFile.make({ binding: "notes" })), (error) => {
     assert.equal(error.message, "The page’s server did not answer.");
-    assert.equal(error.cause.name, "HttpError");
+    assert.equal(error.cause._tag, "HttpClientError");
     assert.equal(error.cause.cause, fault);
     return true;
   });

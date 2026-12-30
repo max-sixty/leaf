@@ -181,7 +181,7 @@ where a package answers with the browser's own call instead.
 | The caption that titles an element, over any form of markup                                                | `lib/element-title.js` `openingTitle`, `SECTION_TAGS`                                     |
 | Internal heading-tag set, matching child lookup, and title words less popovers and tag chips               | `shared/element-title.js` `HEADING_TAGS`, `childOf`, `titleWords`                         |
 | Whether the page can copy here, with or without the Clipboard API                                          | `transport/copy-control.js` `canCopy`                                                     |
-| How the runtime asks the page's server for anything                                                        | `transport/http.js` `executeHttp`, `readServed`, `streamHttp`                             |
+| How the runtime asks the page's server for anything                                                        | `transport/server-client.js` `ServerClient`                                               |
 | A workflow's word, and its progress face on a control; an open task's word                                 | `records/thread/workflow.js` `workflowWord`, `progressFace`, `ownTaskWord`                |
 | Whose turn a thread is, where it stands and its leading record's word                                      | `records/thread/workflow.js` `threadLeading`                                              |
 | A thread's word, which Threads states as its status                                                        | `records/thread/workflow.js` `threadWord`                                                 |

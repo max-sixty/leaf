@@ -318,7 +318,10 @@ export function watchWords({ onBeforeEdit, draftWaits }) {
     let place = 0;
     if (kind === "write")
       try {
-        const written = JSON.parse(init.body);
+        const raw = ArrayBuffer.isView(init?.body)
+          ? new TextDecoder().decode(init.body)
+          : init.body;
+        const written = JSON.parse(raw);
         ({ context } = written);
         place = (writesOf.get(context) ?? 0) + 1;
         writesOf.set(context, place);

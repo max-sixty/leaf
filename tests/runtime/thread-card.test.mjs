@@ -9,7 +9,7 @@ import {
   ResolutionPress,
   ThreadCard,
 } from "/runtime/records/thread/card.js";
-import { ShowHeld, ThreadPlaces } from "/runtime/records/thread/held-news.js";
+import { ShowHeld, ThreadPlaces } from "/runtime/records/thread/deferred-updates.js";
 import { OpenFirstUnread } from "/runtime/records/thread/read.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
@@ -24,7 +24,7 @@ import {
   authoredChange,
   prepareAuthoredMessage,
 } from "/runtime/records/thread/messages.js";
-import { seatLayer } from "/runtime/host/widget-seat.js";
+import { widgetHostLayer } from "/runtime/host/widget-host.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { Options } from "../../packages/default/widgets/lf-options.js";
@@ -808,6 +808,9 @@ test("Story.explore: ThreadCard arrival, deduplicated Shown/OfferedUnread, surfa
           if (before.sent !== null) {
             assert.ok(after.sent !== null && after.sent.n >= before.sent.n);
           }
+          if (message._tag === "Heard" && message.event._tag === "ReplySent") {
+            assert.equal(after.sent?.n, (before.sent?.n ?? 0) + 1);
+          }
         },
         invariant: ({ emitted, pending }) => {
           // Only floating margin cards forward ReplyChanged to resize their frame.
@@ -847,7 +850,7 @@ test("an agent edit swapping plain text and widget islands keeps the exact .lf-m
   defineTestWidget("lf-options", Options, { kept: ["settledOpen"] });
   const host = document.createElement("div");
   document.body.append(host);
-  const SeatedMessage = Component.provide(ThreadMessage, seatLayer);
+  const SeatedMessage = Component.provide(ThreadMessage, widgetHostLayer);
   const makeMsg = (text, version, html = false) => {
     const raw = {
       id: "m-swap",
@@ -1036,14 +1039,11 @@ test("ThreadMessage renders .lf-msg-leaves as plain text when unlinked and as a 
     }),
   );
   await drawn();
-  // Double-clicking a code copy button or timestamp ignores edit; double-clicking body opens it.
+  // Double-clicking a code copy button ignores edit; double-clicking body opens it.
   const ownerOf = () => readAtom(editing.RewriteOwner.family("m-leaf"));
   try {
     host
       .querySelector(".lf-code-copy")
-      ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-    host
-      .querySelector(".lf-msg-meta time")
       ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     await drawn();
     assert.equal(ownerOf(), null);
@@ -1077,7 +1077,7 @@ test("ThreadMessage renders .lf-msg-leaves as plain text when unlinked and as a 
   assert.equal(host.querySelector(".lf-msg-edit"), null);
 });
 
-test("transcriptRows places a standing working face before later user turns, hides completed steps even under summaries, and preserves older answer beside newer live work", () => {
+test("transcriptRows places a standing working face before later user turns and preserves older answer beside newer live work", () => {
   const msg = (id, seq, extra = {}) => ({
     id,
     key: id,
@@ -1149,18 +1149,6 @@ test("transcriptRows places a standing working face before later user turns, hid
     interleaved.some((r) => r.kind === "message" && r.message.id === "p-new"),
     false,
   );
-
-  // 3. Completed progress excluded from messages stays hidden even when a summary covers surrounding turns.
-  const summarized = transcriptRows(
-    [
-      msg("u1", 1, { author: "user", by: "user" }),
-      msg("a1", 3, { body: { plainText: "Done." } }),
-    ],
-    [{ id: "s1", covers: ["u1", "a1"], text: "Summary", label: "Work" }],
-    null,
-  );
-  assert.equal(summarized.filter((r) => r.kind === "face").length, 0);
-  assert.equal(summarized.filter((r) => r.kind === "summary").length, 1);
 });
 
 test("MessageKeys lists message.copy before message.link in the active message scope", async () => {

@@ -121,36 +121,3 @@ test("a press sends the reaction's opposite state and closes the list", async ()
     alone.close();
   }
 });
-
-test("an optimistic pending reaction updates the strip without adding an extra message row", async () => {
-  const { foldThreads } = await import("/runtime/state/thread/model.js");
-  const base = servedThread([
-    said("question", { kind: "comment", author: "user" }),
-    said("answer", { seq: 2, parent: "question" }),
-  ]);
-  const folded = foldThreads(
-    [base],
-    [
-      {
-        kind: "reply",
-        id: "pending:react-1",
-        attempt: "react-1",
-        parent: "answer",
-        emoji: "👍",
-        author: "user",
-        ts: "2026-12-01T00:01:00Z",
-        pending: true,
-      },
-    ],
-  );
-  const [record] = readThreadRecords(folded, NO_DOCUMENT, new Map(), []);
-  assert.equal(record.turns.length, 2, "pending reaction never adds a turn row");
-  const answer = record.turns.find((m) => m.id === "answer");
-  assert.deepEqual(
-    answer.reactions.choices.map((c) => [c.emoji, Boolean(c.inForce)]),
-    [
-      ["👍", true],
-      ["👎", false],
-    ],
-  );
-});

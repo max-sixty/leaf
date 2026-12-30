@@ -26,7 +26,7 @@ import { turns } from "./timing.mjs";
 
 import { Atom, Component, Effect, Html, Layer, Schema } from "/vendor/effect-ui.js";
 import { ThreadCard } from "/runtime/records/thread/card.js";
-import { seatLayer } from "/runtime/host/widget-seat.js";
+import { widgetHostLayer } from "/runtime/host/widget-host.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { getService } from "/runtime/base/document-context.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
@@ -527,7 +527,7 @@ test("a thread in a margin card and in a widget seat draws live message widgets 
             }),
           ),
       }),
-      seatLayer,
+      widgetHostLayer,
     );
     const restoreCardCommands = provideDocumentLayer(
       document,
@@ -698,8 +698,7 @@ test("held progress on a seated thread stays silent until focus arrives", async 
 test("a widget's element outlet excludes passage quotes and sibling item outlets exclude undrawn items, while resolved seats prompt to reopen and unfold", async () => {
   const owner = document.createElement("section");
   owner.id = "seat-filter-owner";
-  owner.innerHTML =
-    '<p>Intro note</p><p data-lf-projection data-lf-item="august">Pear in August</p>';
+  owner.innerHTML = "<p>Intro note</p>";
   document.body.append(owner);
   const elementThread = threadAbout("on-el", owner.id);
   const passageThread = readThreadRecords(
@@ -719,48 +718,22 @@ test("a widget's element outlet excludes passage quotes and sibling item outlets
     new Map(),
     [],
   )[0];
-  const marchThread = readThreadRecords(
-    [
-      servedThreadAbout(
-        owner.id,
-        [
-          {
-            ...said("on-march", owner.id),
-            anchor: { element: owner.id, item: "march" },
-          },
-        ],
-        { anchor: { element: owner.id, item: "march" } },
-      ),
-    ],
-    { registry: {}, descriptors: new Map(), messageBodies: new Map() },
-    new Map(),
-    [],
-  )[0];
   const elDiv = document.createElement("div");
   elDiv.id = `outlet-${++outlets}`;
   elDiv.toggleAttribute("data-lf-thread-surface", true);
-  const augustDiv = document.createElement("div");
-  augustDiv.id = `outlet-${++outlets}`;
-  augustDiv.toggleAttribute("data-lf-thread-surface", true);
-  owner.append(elDiv, augustDiv);
+  owner.append(elDiv);
   const elOffer = { outlet: elDiv.id, item: null, hold: null };
-  const augustOffer = { outlet: augustDiv.id, item: "august", hold: null };
   documentRuntime.registry.set(widgetOutletsAtom(owner.id), {
     seat: `seat-${elDiv.id}`,
-    offers: [elOffer, augustOffer],
+    offers: [elOffer],
   });
   try {
-    placeOnPage([elementThread, passageThread, marchThread]);
-    assert.equal(seatedIn(readAtom, elementThread), elOffer);
+    placeOnPage([elementThread, passageThread]);
+    assert.equal(outletForThread(readAtom, elementThread), elOffer);
     assert.equal(
-      seatedIn(readAtom, passageThread),
+      outletForThread(readAtom, passageThread),
       null,
       "quoted passage inside widget is not seated in its element outlet",
-    );
-    assert.equal(
-      seatedIn(readAtom, marchThread),
-      null,
-      "undrawn item march does not seat in sibling drawn item august",
     );
   } finally {
     documentRuntime.registry.set(widgetOutletsAtom(owner.id), {

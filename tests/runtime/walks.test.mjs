@@ -480,63 +480,64 @@ test("a change a new version has replaced is not arrived at", async (t) => {
   assert.equal(await arrive({ at: gone, blocks: [gone], gap: null }), false);
 });
 
-test("a walk parks between answered stops, survives non-click keys, clears on outside click, and retires when empty", async (t) => {
+test("a question walk parks via seats and let-go without stands, survives ArrowDown/Escape, clears on page click, and retires when empty", async (t) => {
   const { walks, walk, arrivals, keep } = await walking(t, ["q1", "q2"], {
-    noun: "Question",
-    stands: () => true,
+    id: "question",
+    keys: ["q", "Shift+q"],
+    names: () => ({ noun: "Question", qualifier: "" }),
   });
-  // Step onto q1 (position 1 of 2), then answer it (q1 drops from stops): walk parks at 0.
-  const first = walks.step(walk, 1);
+  const q1 = document.getElementById("q1");
+  const q2 = document.getElementById("q2");
+  drawAt(q1, 100);
+  drawAt(q2, 200);
+  // Mirror QUESTION_WALK (panel/question-walk.ts): `seats` keeps answered questions
+  // while `stops` holds only unanswered ones, with no `stands` override.
+  const allSeats = readAtom(walk.stops);
+  const questionWalk = {
+    ...walk,
+    seats: Atom.make(allSeats).pipe(Atom.keepAlive),
+    on: (get, at) =>
+      (at?.kind === "current-location" &&
+        get(questionWalk.seats).find(({ place }) => place && place === at.place)
+          ?.key) ||
+      null,
+  };
+
+  // Step onto q1 (position 1 of 2), then answer it (q1 drops from stops, stays in seats).
+  const first = walks.step(questionWalk, 1);
   arrivals[0].ends(true);
   await first;
-  assert.equal(positionOf(walk, readAtom)?.position, 1);
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 1);
 
   keep(["q2"]);
-  const parked = positionOf(walk, readAtom);
-  assert.equal(parked?.position, 0);
-  assert.equal(parked?.total, 1);
+  const parkedOnSeat = positionOf(questionWalk, readAtom);
+  assert.equal(parkedOnSeat?.position, 0);
+  assert.equal(parkedOnSeat?.total, 1);
+  assert.equal(parkedOnSeat?.target, null);
 
-  // Non-click navigation keys leave the parked position intact until outside page click or next step.
+  // Non-click keys (ArrowDown) leave the parked walk intact.
   press("ArrowDown");
-  assert.equal(positionOf(walk, readAtom)?.total, 1);
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 0);
+  assert.equal(positionOf(questionWalk, readAtom)?.total, 1);
 
-  // Answering the final stop retires the walk completely.
-  const last = walks.step(walk, 1);
+  // Escape blurs to reading (`onLetGo` parks `q1` in `parked`), keeping "1 question" standing.
+  press("Escape");
+  blurToReading();
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 0);
+  assert.equal(positionOf(questionWalk, readAtom)?.total, 1);
+
+  // Clicking outside on the page clears `parked` and drops the walk pips.
+  pressPage();
+  assert.equal(positionOf(questionWalk, readAtom), null);
+
+  // Stepping onto the remaining question and answering it retires the walk completely.
+  const last = walks.step(questionWalk, 1);
   arrivals[1].ends(true);
   await last;
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 1);
+  assert.equal(positionOf(questionWalk, readAtom)?.total, 1);
   keep([]);
-  assert.equal(positionOf(walk, readAtom), null);
-});
-
-test("a thread walk survives stepping, resolving, and surface swaps until the final thread resolves", async (t) => {
-  const { walks, walk, arrivals, keep } = await walking(t, ["t1", "t2", "t3"], {
-    noun: "Thread",
-    keys: ["t"],
-  });
-  const s1 = walks.step(walk, 1);
-  arrivals[0].ends(true);
-  await s1;
-  assert.equal(positionOf(walk, readAtom)?.position, 1);
-  assert.equal(positionOf(walk, readAtom)?.total, 3);
-
-  // Step forward, then resolve t2 (remains 2 stops) and simulate switching surfaces without clearing walk.
-  const s2 = walks.step(walk, 1);
-  arrivals[1].ends(true);
-  await s2;
-  assert.equal(positionOf(walk, readAtom)?.position, 2);
-
-  const goes = onward(readAtom);
-  keep(["t1", "t3"]);
-  const next = goes();
-  assert.ok(next, "onward advances to surviving thread after resolve");
-  const moved = next.go();
-  arrivals.at(-1)?.ends(true);
-  await moved;
-  assert.equal(positionOf(walk, readAtom)?.total, 2);
-
-  // Resolving down to zero retires the thread walk.
-  keep([]);
-  assert.equal(positionOf(walk, readAtom), null);
+  assert.equal(positionOf(questionWalk, readAtom), null);
 });
 
 test("closing a thread question parks the walk on it and the next step returns to that question", async (t) => {

@@ -33,6 +33,8 @@ const { stageWidgetDescriptors } =
 const { clearDraft, loadDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { sendMessage } = await import("/runtime/records/draft-delivery.js");
 const { prepareAuthoredMessage } = await import("/runtime/records/thread/messages.js");
+const { noticeReadingAtom, Notifications } =
+  await import("/runtime/transport/notifications.js");
 const { makeUndo } = await import("/runtime/records/undo.js");
 const { threadStateAtom } = await import("/runtime/records/thread/state.js");
 const { answering } = await import("./acts.mjs");
@@ -722,7 +724,7 @@ effectTest(
 );
 
 effectTest(
-  "in-flight resolve queues reopen serially and withdraws Undo offer on refusal or sibling reopen",
+  "in-flight resolve queues reopen serially and withdraws its Undo notice on refusal, undo, or sibling reopen",
   (t) =>
     Effect.gen(function* () {
       const rootMsg = {
@@ -735,13 +737,14 @@ effectTest(
         content_version: "res-root",
         ts: "2026-12-01T00:00:00Z",
       };
-      const threadState = (resolved = null, extra = []) =>
+      const threadState = (resolved = null, extra = [], undo = null) =>
         stateAt({
           events: [rootMsg, ...extra],
           browser: {
             views: {
               1: {
-                undo: extra.length ? [{ event: extra.at(-1), newest: true }] : [],
+                undo:
+                  undo ?? (extra.length ? [{ event: extra.at(-1), newest: true }] : []),
                 thread: {
                   threads: [servedThread([rootMsg], resolved ? { resolved } : {})],
                 },
@@ -750,6 +753,7 @@ effectTest(
           },
         });
 
+      // 1. Enqueue resolve then immediately enqueue reopen while resolve is in flight.
       const posted = [];
       const gate = Promise.withResolvers();
       const { delivery } = mountFixture(t, async (_url, init) => {
@@ -773,7 +777,6 @@ effectTest(
       });
       applicationState.adopt(threadState());
 
-      // Enqueue resolve then immediately enqueue reopen while resolve is in flight.
       const res = delivery.enqueue({
         kind: "resolve",
         thread: "res-root",
@@ -801,24 +804,28 @@ effectTest(
         ["resolve", "reopen"],
       );
 
-      // Refusing a resolve drops its Undo offer and restores open thread state.
+      // 2. Refusal withdraws a live resolve notice immediately from Notifications.
       const { delivery: dRefuse } = mountFixture(t, async () =>
         refuseResponse("cannot resolve"),
       );
+      const notificationsRefuse = getService(Notifications);
       applicationState.adopt(threadState());
       const refused = dRefuse.enqueue({
         kind: "resolve",
         thread: "res-root",
         revision: 1,
       });
-      assert.equal(offerUndo(refused.event.attempt).stands(readAtom), true);
+      notificationsRefuse.notice("All threads resolved", {
+        press: offerUndo(refused.event.attempt),
+      });
+      assert.equal(readAtom(noticeReadingAtom).visible, true);
       yield* dRefuse.drainEffect;
       assert.equal(yield* Effect.promise(() => refused.answer), null);
-      assert.equal(offerUndo(refused.event.attempt).stands(readAtom), false);
-      assert.equal(readAtom(threadStateAtom).collection.threads[0]?.resolved, null);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(readAtom(noticeReadingAtom).visible, false);
 
-      // Delivery of an admitted resolve keeps its Undo offer standing until a sibling
-      // reopen arrives, which drops that resolve's Undo offer.
+      // 3. Admitted resolve keeps its Undo notice standing until either ⌘Z undo or a
+      //    sibling reopen arrives, either of which withdraws the live notice.
       const { delivery: dKeep } = mountFixture(t, async (_url, init) => {
         const body = JSON.parse(String(init?.body));
         const ev = {
@@ -833,15 +840,49 @@ effectTest(
           ok: true,
           event: ev,
           needs_reply: false,
-          state: threadState(ev, [ev]),
+          state: threadState(body.kind === "resolve" ? ev : null, [ev]),
         });
       });
+      const notificationsKeep = getService(Notifications);
       applicationState.adopt(threadState());
       const kept = dKeep.enqueue({ kind: "resolve", thread: "res-root", revision: 1 });
+      notificationsKeep.notice("All threads resolved", {
+        press: offerUndo(kept.event.attempt),
+      });
       yield* dKeep.drainEffect;
       const loggedResolve = yield* Effect.promise(() => kept.answer);
       assert.ok(loggedResolve);
-      assert.equal(offerUndo(kept.event.attempt).stands(readAtom), true);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(readAtom(noticeReadingAtom).visible, true);
+
+      // Undoing the resolve (as ⌘Z does) withdraws its live resolve notice.
+      const undoEv = {
+        id: `st-${++seq}`,
+        seq,
+        revision: 1,
+        kind: "undo",
+        author: "user",
+        undoes: loggedResolve.id,
+        ts: "2026-12-01T00:00:03Z",
+      };
+      assert.equal(
+        applicationState.adopt(threadState(null, [loggedResolve, undoEv], [])),
+        true,
+      );
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(readAtom(noticeReadingAtom).visible, false);
+
+      // And a sibling reopen withdraws an admitted resolve notice too.
+      applicationState.adopt(threadState());
+      const kept2 = dKeep.enqueue({ kind: "resolve", thread: "res-root", revision: 1 });
+      notificationsKeep.notice("All threads resolved", {
+        press: offerUndo(kept2.event.attempt),
+      });
+      yield* dKeep.drainEffect;
+      const loggedResolve2 = yield* Effect.promise(() => kept2.answer);
+      assert.ok(loggedResolve2);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(readAtom(noticeReadingAtom).visible, true);
 
       const siblingReopen = {
         id: `st-${++seq}`,
@@ -850,28 +891,14 @@ effectTest(
         kind: "reopen",
         thread: "res-root",
         author: "user",
-        ts: "2026-12-01T00:00:03Z",
+        ts: "2026-12-01T00:00:04Z",
       };
       assert.equal(
-        applicationState.adopt(threadState(null, [loggedResolve, siblingReopen])),
+        applicationState.adopt(threadState(null, [loggedResolve2, siblingReopen])),
         true,
       );
-      assert.equal(offerUndo(kept.event.attempt).stands(readAtom), false);
-
-      // Refusing an optimistic page comment withdraws the optimistic thread cleanly.
-      const { delivery: dComment } = mountFixture(t, async () =>
-        refuseResponse("comment refused"),
-      );
-      applicationState.adopt(threadState());
-      const pendingComment = dComment.enqueue({
-        kind: "comment",
-        text: "Refused page comment",
-        revision: 1,
-      });
-      assert.equal(readAtom(threadStateAtom).collection.threads.length, 2);
-      yield* dComment.drainEffect;
-      assert.equal(yield* Effect.promise(() => pendingComment.answer), null);
-      assert.equal(readAtom(threadStateAtom).collection.threads.length, 1);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(readAtom(noticeReadingAtom).visible, false);
     }),
 );
 

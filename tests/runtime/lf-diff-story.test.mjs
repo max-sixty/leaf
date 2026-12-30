@@ -1263,7 +1263,6 @@ test("hunk lines with embedded CR or Unicode line separators cannot corrupt diff
 });
 
 test("Story.explore: Diff range merging, pending step handoffs, folds, and single-file invariants", () => {
-  const keptCmd = { name: Kept.set({ id: "", name: "", scope: undefined }, {}).name };
   const exploreProps = {
     id: "patch",
     refusal: null,
@@ -1273,6 +1272,12 @@ test("Story.explore: Diff range merging, pending step handoffs, folds, and singl
     commentable: true,
     value: { value: patch("a.py", 3) + patch("b.py", 3), origin: null },
   };
+  const keptCmds = [
+    { name: DiffFilter.set(exploreProps, "").name },
+    { name: DiffFolds.set(exploreProps, {}).name },
+    { name: DiffExpanded.set(exploreProps, {}).name },
+    { name: DiffActive.set(exploreProps, null).name },
+  ].map((cmd) => [cmd, { success: () => [Component.noop] }]);
   const explored = Story.explore(Diff, exploreProps, {
     messages: (model) => [
       DiffMessage.Searched({ query: "a.py", hold: "120px" }),
@@ -1320,7 +1325,7 @@ test("Story.explore: Diff range merging, pending step handoffs, folds, and singl
           success: (args) => [DiffMessage.Landed(args)],
         },
       ],
-      [keptCmd, { success: () => [Component.noop] }],
+      ...keptCmds,
     ],
     transition: ({ before, message, after }) => {
       assert.ok(after.steps >= before.steps, "step counter is monotonic");
@@ -1403,7 +1408,7 @@ test("Story.explore: Diff range merging, pending step handoffs, folds, and singl
         DiffMessage.Asked({ id: 1, key: JSON.stringify(["b.py", "file"]) }),
         DiffMessage.Asked({ id: 2, key: JSON.stringify(["a.py", "file"]) }),
       ],
-      commands: [[keptCmd, { success: () => [Component.noop] }]],
+      commands: keptCmds,
       invariant: ({ subscriptions }) => {
         const renderingFiles = subscriptions().filter((s) => s.startsWith("render:"));
         assert.ok(

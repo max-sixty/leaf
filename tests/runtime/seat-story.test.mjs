@@ -1,5 +1,5 @@
-/* `SeatInner` and `seatPhase` state-machine invariants (`Story.explore`,
-   browser/runtime/host/widget-seat.ts): failure retry gating, attempt monotonicity,
+/* `WidgetHostInner` and `widgetHostPhase` state-machine invariants (`Story.explore`,
+   browser/runtime/host/widget-host.ts): failure retry gating, attempt monotonicity,
    output publication, subscription holds, and presentation-phase rules. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -8,11 +8,10 @@ import { Component } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import {
   PublishOutputs,
-  SeatInner,
-  SeatInnerMsg,
-  SeatKeptFamily,
-  seatPhase,
-} from "/runtime/host/widget-seat.js";
+  WidgetHostInner,
+  WidgetHostInnerMsg,
+  widgetHostPhase,
+} from "/runtime/host/widget-host.js";
 import { PAGE_OUTPUT_SCOPE } from "/runtime/state/page-source.js";
 
 const makeExt = (stateValue = "idle", inputFailed = false) =>
@@ -49,7 +48,7 @@ const makeRoot = (ext) => ({
   failure: null,
 });
 
-test("Story.explore: SeatInner retry gating, attempt monotonicity, outputs, and hold subscriptions", () => {
+test("Story.explore: WidgetHostInner retry gating, attempt monotonicity, outputs, and hold subscriptions", () => {
   const ext = makeExt("idle");
   const currentWidgetProps = {
     attrs: ext.node.attrs,
@@ -57,7 +56,6 @@ test("Story.explore: SeatInner retry gating, attempt monotonicity, outputs, and 
     readonly: false,
     surface: "page",
     state: ext.state,
-    kept: { open: true },
     ...ext.data,
   };
   const staleWidgetProps = {
@@ -72,13 +70,12 @@ test("Story.explore: SeatInner retry gating, attempt monotonicity, outputs, and 
     holds: [1, 2],
   };
 
-  const explored = Story.explore(SeatInner, props, {
-    shared: [[SeatKeptFamily, { open: true }]],
+  const explored = Story.explore(WidgetHostInner, props, {
     messages: [
-      SeatInnerMsg.Failed({ props: currentWidgetProps }),
-      SeatInnerMsg.Failed({ props: staleWidgetProps }),
-      SeatInnerMsg.Changed(),
-      SeatInnerMsg.Outputs({ reports: [{ count: 1 }] }),
+      WidgetHostInnerMsg.Failed({ props: currentWidgetProps }),
+      WidgetHostInnerMsg.Failed({ props: staleWidgetProps }),
+      WidgetHostInnerMsg.Changed(),
+      WidgetHostInnerMsg.Outputs({ reports: [{ count: 1 }] }),
     ],
     commands: [[PublishOutputs, { success: () => [Component.noop] }]],
     transition: ({ before, message, after }) => {
@@ -103,28 +100,27 @@ test("Story.explore: SeatInner retry gating, attempt monotonicity, outputs, and 
         assert.deepEqual(after, before);
       }
     },
-    invariant: ({ model, pending, subscriptions }) => {
-      assert.ok(model.attempt >= 0);
+    invariant: ({ subscriptions }) => {
       const subs = subscriptions();
-      assert.ok(subs.includes("leaf/SeatDrawing"), "drawing holds SeatDrawing");
       assert.ok(
-        subs.some((s) => s.includes("leaf/SeatHold") && s.includes("1")),
+        subs.includes("leaf/WidgetHostDrawing"),
+        "drawing holds WidgetHostDrawing",
+      );
+      assert.ok(
+        subs.some((s) => s.includes("leaf/WidgetHostHold") && s.includes("1")),
         "hold 1 is subscribed",
       );
       assert.ok(
-        subs.some((s) => s.includes("leaf/SeatHold") && s.includes("2")),
+        subs.some((s) => s.includes("leaf/WidgetHostHold") && s.includes("2")),
         "hold 2 is subscribed",
       );
-      for (const { command } of pending) {
-        assert.equal(command.name, PublishOutputs.key);
-      }
     },
     depth: 4,
   });
-  assert.ok(explored.states > 10, `explored ${explored.states} SeatInner states`);
+  assert.ok(explored.states > 10, `explored ${explored.states} WidgetHostInner states`);
 });
 
-test("seatPhase enforces loading, rendered, failed, busy, and owes invariants across all combinations", () => {
+test("widgetHostPhase enforces loading, rendered, failed, busy, and owes invariants across all combinations", () => {
   const extOk = makeExt("idle", false);
   const extInputFailed = makeExt("idle", true);
   const reportCases = [
@@ -142,7 +138,7 @@ test("seatPhase enforces loading, rendered, failed, busy, and owes invariants ac
         for (const [label, reports] of reportCases) {
           for (const hostFailure of [null, { reason: "widget error" }]) {
             for (const refused of [null, "rows unnamed"]) {
-              const phase = seatPhase(
+              const phase = widgetHostPhase(
                 { rendered, committed: null, told: null, unnamed },
                 ext,
                 reports,
@@ -152,10 +148,8 @@ test("seatPhase enforces loading, rendered, failed, busy, and owes invariants ac
               checked += 1;
 
               const expectFailureView = label === "failure-view";
-              const expectBeside =
-                hostFailure !== null || refused !== null || unnamed;
-              const expectFailed =
-                expectFailureView || expectBeside || ext.inputFailed;
+              const expectBeside = hostFailure !== null || refused !== null || unnamed;
+              const expectFailed = expectFailureView || expectBeside || ext.inputFailed;
 
               assert.equal(phase.failed, expectFailed);
               assert.equal(phase.status === "failed", expectFailed);

@@ -1045,6 +1045,13 @@ test("Story.explore: CommentField error-cover, busy, uploading, refused-media, a
           stoodAt: { "/media/a.png": "blob:1" },
           send: { alternate: false, lands: true },
         },
+        {
+          _tag: "PutMedia",
+          from: ["/media/a.png"],
+          to: ["/media/a.png", "/media/b.png"],
+          stoodAt: { "/media/b.png": "blob:2" },
+          send: null,
+        },
         { _tag: "RemovedMedia", index: 0 },
         { _tag: "Pasted", pictures: [new window.Blob(["img"], { type: "image/png" })] },
       ],

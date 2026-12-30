@@ -857,7 +857,6 @@ test("a labelled recording is a region unless its author gave it a role", () =>
   ));
 
 test("Story.explore: Trace playback, lag gating, zoom bounds, decode failures, and reveal trip invariants", () => {
-  const keptCmd = { name: Kept.set({ id: "", name: "", scope: undefined }, {}).name };
   const evidenceCmd = { name: "ShowTraceEvidence" };
   const exploreProps = {
     id: "walk",
@@ -868,6 +867,7 @@ test("Story.explore: Trace playback, lag gating, zoom bounds, decode failures, a
     ],
     readonly: false,
   };
+  const keptCmd = { name: TraceView.set(exploreProps, undefined).name };
   const lastTime = 1110; // goto after image timestamp 2110 - monotonic 1000
   const pausingTags = new Set([
     "Stepped",
@@ -899,6 +899,7 @@ test("Story.explore: Trace playback, lag gating, zoom bounds, decode failures, a
       { _tag: "PressedEnd", end: "last" },
       { _tag: "SeekedTimeline", time: 500 },
       { _tag: "ZoomedTimeline", factor: 2, anchor: null },
+      { _tag: "ZoomedTimeline", factor: 0.5, anchor: null },
       { _tag: "PressedWhole" },
       { _tag: "ChosePace", pace: "review" },
       { _tag: "ZoomedImage", factor: null },

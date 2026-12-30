@@ -5782,7 +5782,7 @@ test("captured widget controller handles refusal rollback, undeclared verbs, dri
     view: (h, model) => {
       localDraws += 1;
       const choose = /** @type {any} */ (h.props.state)?.choose;
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.output.children(String(choose?.value ?? h.props.attrs?.choice ?? "idle")),
@@ -6008,7 +6008,7 @@ test("a light widget owns its PendingTaskEvent region, gives up work on leave, a
     update: {},
     view: (h) => {
       draws += 1;
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.output.children(

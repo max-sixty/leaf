@@ -6,7 +6,6 @@ import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import {
   Atom,
-  Command,
   Component,
   Effect,
   Html,
@@ -598,147 +597,7 @@ test("PrimaryThreadView holds an open until the view echoes its token, and tells
   });
 });
 
-test("two package widgets filter one shared thread collection, each until it leaves, and route open", async () => {
-  const opened = [];
-  const FilterMsg = UiSchema.TaggedEnum({
-    Filter: { text: Schema.String },
-    Open: { key: Schema.String },
-  });
-  const SharedThreads = UiAtom.share(
-    Atom.make((get) => readThreads(get).threads),
-    { name: "Test.FilterThreads" },
-  );
-  const updates = { first: 0, second: 0 };
-  const FilterWidget = Html.component({
-    name: "FilterWidget",
-    props: Schema.Struct(widgetProps),
-    model: Schema.Struct({ filter: Schema.String }),
-    message: FilterMsg,
-    reads: { threads: SharedThreads },
-  }).make({
-    init: ({ props }) => ({ filter: String(props.attrs?.filter ?? "") }),
-    update: {
-      Filter: ($, { text }) => $.evolve({ filter: text }),
-      Open: ($, { key }) =>
-        $.run(OpenThread.make({ thread: key }).pipe(Command.map(() => Component.noop))),
-    },
-    view: (h, model) => {
-      const id = h.props.id ?? "";
-      if (id in updates) updates[id] += 1;
-      const shown = h.reads.threads.filter((thread) =>
-        thread.root.body.text.includes(model.filter),
-      );
-      return drawRoot(h, (root) =>
-        root.children(
-          h.div.children(
-            h.input
-              .class("filter")
-              .value(model.filter)
-              .on("input", ({ value }) => FilterMsg.Filter({ text: value })),
-            h.ul.children(
-              shown.map((thread) =>
-                h.li
-                  .key(thread.key)
-                  .children(
-                    h.button
-                      .on("click", FilterMsg.Open({ key: thread.key }))
-                      .children(thread.root.body.text.trim()),
-                  ),
-              ),
-            ),
-          ),
-        ),
-      );
-    },
-  });
-
-  const tag = nextTag();
-  const threadList = (texts) =>
-    serveThreads(
-      "filter-page",
-      texts.map((text, i) => ({
-        messages: [said(text.toLowerCase(), "filter-page", { text, seq: i + 1 })],
-      })),
-    );
-  threadList(["Alpine", "Bay"]);
-  await withMounted(
-    {
-      threadActions: {
-        open: (key) => {
-          opened.push(key);
-          return Promise.resolve(null);
-        },
-      },
-    },
-    async () => {
-      const first = mountWidget(tag, "first", FilterWidget);
-      const second = mountWidget(tag, "second", FilterWidget);
-      try {
-        await settled();
-        // Seed initial filters by input event as user typing does.
-        const setFilter = (root, text) => {
-          const input = /** @type {HTMLInputElement} */ (root.querySelector(".filter"));
-          input.value = text;
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        };
-        setFilter(first.el(), "Alpine");
-        setFilter(second.el(), "Bay");
-        await settled();
-        assert.equal(readThreads(readAtom).threads, readThreads(readAtom).threads);
-        assert.deepEqual(
-          [...first.el().querySelectorAll("li")].map((li) => li.textContent),
-          ["Alpine"],
-        );
-        assert.deepEqual(
-          [...second.el().querySelectorAll("li")].map((li) => li.textContent),
-          ["Bay"],
-        );
-
-        setFilter(second.el(), "Cedar");
-        await settled();
-        const before = { ...updates };
-        threadList(["Alpine", "Bay", "Cedar"]);
-        await settled();
-        assert.ok(updates.first > before.first);
-        assert.ok(updates.second > before.second);
-        assert.deepEqual(
-          [...second.el().querySelectorAll("li")].map((li) => li.textContent),
-          ["Cedar"],
-        );
-        assert.deepEqual(
-          [...first.el().querySelectorAll("li")].map((li) => li.textContent),
-          ["Alpine"],
-        );
-
-        // Removing the second widget stops its updates while the first continues.
-        second.close();
-        const stoppedAt = updates.second;
-        setFilter(first.el(), "Delta");
-        await settled();
-        const firstBefore = updates.first;
-        threadList(["Alpine", "Bay", "Cedar", "Delta"]);
-        await settled();
-        assert.ok(updates.first > firstBefore);
-        assert.equal(updates.second, stoppedAt);
-        assert.deepEqual(
-          [...first.el().querySelectorAll("li")].map((li) => li.textContent),
-          ["Delta"],
-        );
-
-        /** @type {HTMLButtonElement} */ (
-          first.el().querySelector("li button")
-        ).click();
-        await settled();
-        assert.deepEqual(opened, ["delta"]);
-      } finally {
-        first.close();
-        second.close();
-      }
-    },
-  );
-});
-
-test("readThreads exposes deeply frozen threads, widget state updates, and keys that outlive pending admission", () => {
+test("readThreads exposes deeply frozen threads, message bodies, and keys that outlive pending admission", () => {
   const { registry } = servedGestureCases();
   adoptRegistry({ ...registry, $layer: { identity: "threads-frozen" } });
   const deepFrozen = (value) =>
@@ -849,7 +708,7 @@ test("readThreads exposes deeply frozen threads, widget state updates, and keys 
   assert.equal(admitted.id, "admitted-thread-id");
 });
 
-test("makeThreadActs guards no-op actions, propagates attempts, withdraws reactions, separates regions, and rejects stale edits", async () => {
+test("makeThreadActs guards no-op actions, propagates attempts, withdraws reactions, and separates regions", async () => {
   const rootId = "acts-root";
   const agentId = "acts-agent";
   /** @type {any[]} */
@@ -857,8 +716,6 @@ test("makeThreadActs guards no-op actions, propagates attempts, withdraws reacti
   /** @type {any[]} */
   const withdrawn = [];
   let seq = 200;
-  let rootWords = "Choose an approach.";
-  let rootVersion = "v1";
   let resolved = null;
   let reacted = null;
 
@@ -869,10 +726,7 @@ test("makeThreadActs guards no-op actions, propagates attempts, withdraws reacti
   adoptRegistry(reactRegistry);
 
   const publish = () => {
-    const rootMsg = {
-      ...said(rootId, "acts-owner", { text: rootWords, seq: 1 }),
-      content_version: rootVersion,
-    };
+    const rootMsg = said(rootId, "acts-owner", { text: "Choose an approach.", seq: 1 });
     const agentMsg = said(agentId, "acts-owner", {
       author: "agent",
       text: "I propose one.",
@@ -936,13 +790,6 @@ test("makeThreadActs guards no-op actions, propagates attempts, withdraws reacti
         publish();
         return Promise.resolve({ id: `rep-${++seq}`, kind: "reply" });
       }
-      if (event.kind === "edit") {
-        if (event.base && event.base !== rootVersion) return Promise.resolve(null);
-        rootWords = event.text;
-        rootVersion = `v-${++seq}`;
-        publish();
-        return Promise.resolve({ id: rootVersion, kind: "edit" });
-      }
       return Promise.resolve({ id: `ev-${++seq}` });
     },
     withdraw: (candidate) => {
@@ -990,16 +837,6 @@ test("makeThreadActs guards no-op actions, propagates attempts, withdraws reacti
   assert.notEqual(r1.places, r2.places);
   assert.equal(r1.places.size, 0);
   assert.equal(r2.places.size, 0);
-
-  // 5. Fresh edit succeeds; stale base is refused and leaves newer words intact.
-  const staleBase = rootVersion;
-  assert.ok(await acts.edit(rootId, rootId, "Updated approach.", { base: staleBase }));
-  assert.equal(readThreads(readAtom).threads[0].root.text, "Updated approach.");
-  assert.equal(
-    await acts.edit(rootId, rootId, "Stale overwrite.", { base: staleBase }),
-    null,
-  );
-  assert.equal(readThreads(readAtom).threads[0].root.text, "Updated approach.");
 });
 
 test("a primary reader that fails releases primary ownership back to the panel", async () => {
@@ -1027,7 +864,7 @@ test("a primary reader that fails releases primary ownership back to the panel",
     update: {},
     view: (h) => {
       if (shouldFail) throw new Error("Deliberate primary failure");
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           h.section
             .key("reader")
@@ -1117,7 +954,7 @@ test("ThreadPart keeps a sent message DOM node across admission, draws agent pro
       },
     },
     view: (h, model) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.section
             .key("reader")

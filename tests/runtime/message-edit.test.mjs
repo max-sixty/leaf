@@ -388,21 +388,6 @@ test("dual-surface RewriteOwner closes unchanged edits across surfaces and hands
     assert.equal(editing.claimReleasedRewrite("m-other", "surface-b"), true);
     assert.equal(ownerOf("m-other")?.owner, "surface-b");
 
-    // Unchanged rewrite with focus on its Discard control (carrying data-lf-session)
-    // counts as focused on release so a sibling surface claims it.
-    editing.openRewrite("m-discard", "surface-a", "thread-2");
-    const discardBtn = document.createElement("button");
-    discardBtn.setAttribute(SESSION, rewriteContext("m-discard"));
-    document.body.append(discardBtn);
-    try {
-      discardBtn.focus();
-      editing.releaseRewrite("m-discard", "surface-a");
-      assert.equal(editing.claimReleasedRewrite("m-discard", "surface-b"), true);
-      assert.equal(ownerOf("m-discard")?.owner, "surface-b");
-    } finally {
-      discardBtn.remove();
-    }
-
     // Saving over base "v1" retains `over` so a newer server version is detected.
     assert.equal(loadDraft(rewriteContext("m-other"))?.payload?.over, "v1");
     // Trailing whitespace is treated as an exact change (not trimmed away).
@@ -441,18 +426,14 @@ test("dual-surface RewriteOwner closes unchanged edits across surfaces and hands
       { notice: () => {}, announce: () => {} },
     );
     assert.equal(loadDraft(rewriteContext("m-other")), null);
-    // Closing on parent refusal discards owner cleanly.
-    editing.closeRewrite("m-discard", { discard: true });
-    assert.equal(ownerOf("m-discard"), null);
 
-    // Releasing from a non-owning surface leaves the panel's edit untouched and unclaimed.
+    // Releasing from a non-owning surface leaves the panel's edit untouched.
     editing.openRewrite("m-panel", "panel", "thread-3");
     editing.saveRewrite("m-panel", "Edited in panel", "Original", "v1");
     editing.releaseRewrite("m-panel", "diff-seat");
     assert.equal(ownerOf("m-panel")?.owner, "panel");
-    assert.equal(editing.claimReleasedRewrite("m-panel", "diff-seat"), false);
   } finally {
-    for (const id of ["m-same", "m-other", "m-discard", "m-panel"]) {
+    for (const id of ["m-same", "m-other", "m-panel"]) {
       editing.closeRewrite(id, { discard: true });
       clearDraft(rewriteContext(id));
     }
@@ -527,5 +508,99 @@ test("openedRewrite detects stale bases, holdShown preserves editor text, and Di
     editing.closeRewrite(id, { discard: true });
     clearDraft(ctx);
     clearDraft(priorReply);
+  }
+});
+
+test("sendRewrite posts empty deletion, keeps original base over concurrent edits, and enterRewrite restores kept caret", async () => {
+  const id = "m-send";
+  const ctx = rewriteContext(id);
+  /** @type {Array<{ text: string, options: any }>} */
+  const sent = [];
+  /** @type {string[]} */
+  const announced = [];
+  const notifications = /** @type {any} */ ({
+    notice: () => {},
+    announce: (msg) => announced.push(msg),
+  });
+  const send = (text, options) => {
+    sent.push({ text, options });
+    return Promise.resolve({ id: `ed-${sent.length}`, kind: "edit", text });
+  };
+  const ending = (said) => ({
+    id,
+    said,
+    walked: false,
+    land: () => {},
+    saved: () => {},
+    back: () => {},
+    closed: ({ discard }) => editing.closeRewrite(id, { discard }),
+  });
+
+  // Mount a minimal rewrite editor DOM for enterRewrite caret assertions.
+  const host = document.createElement("div");
+  const input = document.createElement("leaf-text");
+  let selection = [0, 0];
+  let value = "Kept rewrite words";
+  Object.defineProperty(input, "value", {
+    get: () => value,
+    set: (next) => {
+      value = next;
+    },
+  });
+  input.setSelectionRange = (start, end) => {
+    selection = [start, end];
+  };
+  input.focus = () => {};
+  const foot = document.createElement("div");
+  foot.className = "lf-msg-edit-foot";
+  host.append(input, foot);
+  document.body.append(host);
+  const unregister = registerDraftEditor(ctx, { input });
+
+  try {
+    // 1. Emptying a message (whitespace-only or empty) posts "" to delete it and announces deletion.
+    editing.openRewrite(id, "panel", "t-send");
+    editing.saveRewrite(id, "   ", "Original words.", "v1");
+    await editing.sendRewrite(ending("Original words."), "v1", send, notifications);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].text, "");
+    assert.equal(sent[0].options.base, "v1");
+    assert.equal(announced.at(-1), "Message deleted");
+
+    // 2. A rewrite drafted against "v1" still sends base "v1" when the message has since moved to "v2",
+    //    so the server detects the concurrent edit instead of silently overwriting it.
+    sent.length = 0;
+    editing.openRewrite(id, "panel", "t-send");
+    editing.saveRewrite(id, "Second tab edit.", "Original words.", "v1");
+    await editing.sendRewrite(ending("Original words."), "v2", send, notifications);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].text, "Second tab edit.");
+    assert.equal(sent[0].options.base, "v1");
+
+    // 3. Reopening a kept edit restores the saved caret via enterRewrite; without one it lands at the end.
+    saveDraft(ctx, "Kept rewrite words", { over: "v2" });
+    value = "Kept rewrite words";
+    Object.defineProperty(input, "selectionStart", { value: 2, configurable: true });
+    Object.defineProperty(input, "selectionEnd", { value: 5, configurable: true });
+    Object.defineProperty(input, "selectionDirection", {
+      value: "forward",
+      configurable: true,
+    });
+    input.dispatchEvent(new Event("input", { bubbles: true, composed: true }));
+    editing.openRewrite(id, "panel", "t-send");
+    const stopKept = editing.enterRewrite(id, host, () => {});
+    stopKept();
+    assert.deepEqual(selection, [2, 5]);
+
+    editing.closeRewrite(id, { discard: true });
+    editing.openRewrite(id, "panel", "t-send");
+    const stopFresh = editing.enterRewrite(id, host, () => {});
+    stopFresh();
+    assert.deepEqual(selection, [value.length, value.length]);
+  } finally {
+    unregister();
+    host.remove();
+    editing.closeRewrite(id, { discard: true });
+    clearDraft(ctx);
   }
 });

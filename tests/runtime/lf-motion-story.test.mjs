@@ -336,7 +336,7 @@ test("shorter video metadata arriving before a longer video preserves restored t
 });
 
 test("Story.explore: Motion clock bounds, reduced motion, video precedence, failure stops, and Kept invariants", () => {
-  const keptCmd = { name: Kept.set({ id: "", name: "", scope: undefined }, {}).name };
+  const keptCmd = { name: MotionKept.set(props, { time: 0, rate: 1 }).name };
   const failCmd = { name: "MotionReportDrawFailure" };
   const explored = Story.explore(Motion, props, {
     messages: [
@@ -408,14 +408,13 @@ test("Story.explore: Motion clock bounds, reduced motion, video precedence, fail
       }
       for (const { command } of pending) {
         if (command.name !== keptCmd.name) continue;
-        assert.equal(command.args.arg.name, "clock");
         assert.ok(
           command.args.value.time >= 0 && command.args.value.time <= 1000,
-          "Kept.set clock time stays within [0, 1000]",
+          "MotionKept clock time stays within [0, 1000]",
         );
         assert.ok(
           [1, 0.5, 0.25].includes(command.args.value.rate),
-          "Kept.set clock rate is valid",
+          "MotionKept clock rate is valid",
         );
       }
     },
@@ -425,19 +424,23 @@ test("Story.explore: Motion clock bounds, reduced motion, video precedence, fail
   assert.ok(explored.states > 200, `explored ${explored.states} motion states`);
 
   // Omitted explicit duration: partial video metadata never prematurely clamps restored time.
-  const partial = Story.explore(
-    Motion,
-    {
-      id: "study",
-      attrs: { id: "study", label: "Deferred duration" },
-      kept: { clock: { time: 4000, rate: 1 } },
-    },
-    {
+  const partialProps = {
+    id: "study",
+    attrs: { id: "study", label: "Deferred duration" },
+  };
+  documentRuntime.registry.set(MotionKept.family(partialProps), {
+    time: 4000,
+    rate: 1,
+  });
+  let partial;
+  try {
+    partial = Story.explore(Motion, partialProps, {
       messages: [
         MotionMessage.FoundVideos({ any: true, duration: 2000, complete: false }),
         MotionMessage.FoundVideos({ any: true, duration: 3000, complete: true }),
         MotionMessage.FoundVideos({ any: true, duration: 5000, complete: true }),
       ],
+      commands: [[keptCmd, { success: () => [Component.noop] }]],
       transition: ({ before, message, after }) => {
         if (message._tag === "FoundVideos" && !message.complete) {
           assert.equal(
@@ -455,7 +458,9 @@ test("Story.explore: Motion clock bounds, reduced motion, video precedence, fail
         }
       },
       depth: 3,
-    },
-  );
+    });
+  } finally {
+    documentRuntime.registry.set(MotionKept.family(partialProps), undefined);
+  }
   assert.equal(partial.closed, true);
 });

@@ -2,6 +2,7 @@
 import type { Locator, Page } from "playwright/test";
 import { openLine } from "../../harness/panel.ts";
 import {
+  appendAgentReply,
   appendComment,
   boxOf,
   openQuestions,
@@ -27,6 +28,7 @@ import {
   previewParts,
   rendered,
   resized,
+  roundTrip,
   sending,
   told,
   waitUntilReady,
@@ -215,6 +217,33 @@ test("menu search runs a matched command once on Enter and returns from thread k
     "undo",
   );
   await pressKeys(page, "Escape");
+
+  await test.step("unmatched search words hand off to the page comment box and stash prior draft", async () => {
+    const fresh = await serve(LONG_PAGE);
+    await floating(page, fresh.url);
+    for (const typed of ["dark mode", "dark"]) {
+      const m = await panelMenu(page);
+      await search.click();
+      await page.keyboard.type(typed);
+      await expect(menuItems(m)).toHaveText([`Ask Claude “${typed}”`]);
+      await pressKeys(page, "Enter");
+      await expect(field(page)).toBeFocused();
+      await expectValue(page, typed);
+      expect(
+        await field(page).evaluate((el) => [
+          (el as HTMLTextAreaElement).selectionStart,
+          (el as HTMLTextAreaElement).selectionEnd,
+        ]),
+      ).toEqual([typed.length, typed.length]);
+      await pressKeys(page, "ControlOrMeta+Home", "Escape");
+      await expectValue(page, typed);
+    }
+    await panelMenu(page);
+    await page.getByRole("button", { name: "Threads 0", exact: true }).click();
+    await expect(page.locator(".lf-fp-draft")).toContainText("dark mode");
+    await roundTrip(page);
+    expect((await fresh.readEvents()).filter((e) => e.kind === "comment")).toEqual([]);
+  });
 });
 
 test("a list opened over Menu steps back to its row, and a press hands the user back to Leaf", async ({
@@ -553,6 +582,28 @@ test("Questions shows an answer in its row, with Undo, and Comment opens the anc
       "schema-decision",
     );
     await editor.press("Escape");
+  });
+
+  await test.step("holds news of a question thread behind its notice", async () => {
+    const fresh = await serve(LONG_PAGE);
+    const asked = await appendComment(fresh, "Which build should ship?", {
+      author: "agent",
+      question: true,
+    });
+    await floating(page, fresh.url);
+    await openQuestions(page);
+    const card = page.locator(".lf-fp-work-item", {
+      hasText: "Which build should ship?",
+    });
+    const notice = card.locator("[data-lf-news]");
+    await expect(card.locator(".lf-msg")).toHaveCount(1);
+    await expect(notice).toHaveCount(0);
+    await appendAgentReply(fresh, asked, "Either one ships on Friday.");
+    await told(page);
+    await expect(notice).toBeVisible();
+    await expect(card.locator(".lf-msg")).toHaveCount(1);
+    await notice.click();
+    await expect(notice).toHaveCount(0);
   });
 });
 

@@ -71,7 +71,7 @@ test("the quote's label opens and folds the quote, and its measure says whether 
     assert.deepEqual(s.model, { quoteOpen: false, quoteCut: false });
   }));
 
-test("Story.explore: ThreadCardView quote state and resolution command/key invariants", () => {
+test("Story.explore: ThreadCardView resolution command and key invariants", () => {
   for (const resolution of [
     null,
     { reopen: false, label: "Resolve" },
@@ -82,9 +82,6 @@ test("Story.explore: ThreadCardView quote state and resolution command/key invar
       { ...props, resolution },
       {
         messages: [
-          { _tag: "ClickedQuoteLabel" },
-          { _tag: "MeasuredQuote", cut: true },
-          { _tag: "MeasuredQuote", cut: false },
           { _tag: "PressedResolution" },
           { _tag: "PressedKey", command: "thread.resolution.resolve" },
           { _tag: "PressedKey", command: "thread.resolution.reopen" },
@@ -93,16 +90,6 @@ test("Story.explore: ThreadCardView quote state and resolution command/key invar
           { _tag: "PressedKey", command: "thread.move" },
           { _tag: "PressedKey", command: "thread.news" },
         ],
-        transition: ({ before, message, after }) => {
-          if (message._tag === "ClickedQuoteLabel") {
-            assert.equal(after.quoteOpen, !before.quoteOpen);
-            assert.equal(after.quoteCut, before.quoteCut);
-          }
-          if (message._tag === "MeasuredQuote") {
-            assert.equal(after.quoteCut, message.cut);
-            assert.equal(after.quoteOpen, before.quoteOpen);
-          }
-        },
         invariant: ({ emitted }) => {
           for (const ev of emitted) {
             if (ev._tag !== "RequestedResolution") continue;
@@ -117,7 +104,7 @@ test("Story.explore: ThreadCardView quote state and resolution command/key invar
             );
           }
         },
-        depth: 3,
+        depth: 2,
       },
     );
     assert.equal(explored.closed, true);

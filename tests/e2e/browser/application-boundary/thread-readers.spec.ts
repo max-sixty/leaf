@@ -248,73 +248,79 @@ test("a Tab during travel to a reader keeps its focus and adds no history", asyn
   ).toBe(true);
 });
 
-test("a reader holds remote changes until the user opens them (Conversation)", async ({
-  page,
-  serve,
-}) => {
-  const served = await packageWorkspace(serve);
-  await openPage(page, served.url);
-  const { workspace, press, openAnswered, reply, words } = workspaceOf(page);
-  const draft = "Keep this draft while updates wait.";
-  const later = workspace.locator('[data-lf-event="later-answer"]');
-  await openAnswered();
-  await press("Conversation");
-  await reply.click();
-  await writeField(reply, draft);
-  expect(await boundary.call("readsWithin", reply, ".reader")).toBe(true);
-  await reply.evaluate(selectBackward, [2, 8] as const);
-  const message = (await workspace
-    .locator('[data-lf-event="answer"]')
-    .elementHandle())!;
-  const reader = await workspace
-    .locator(".reader")
-    .evaluateHandle((node) => [...node.children]);
-  const before = await boxOf(reply);
-  await rendered(page);
-  await served.appendEvent(LONG_EDIT);
-  await served.appendEvent({
-    id: "later-answer",
-    kind: "reply",
-    author: "agent",
-    revision: 1,
-    parent: "opening",
-    text: "A later turn.",
+for (const mode of ["Conversation", "Feed"])
+  test(`a reader holds remote changes until the user opens them (${mode})`, async ({
+    page,
+    serve,
+  }) => {
+    const served = await packageWorkspace(serve);
+    await openPage(page, served.url);
+    const { workspace, press, openAnswered, reply, words } = workspaceOf(page);
+    const draft = "Keep this draft while updates wait.";
+    const later = workspace.locator('[data-lf-event="later-answer"]');
+    await openAnswered();
+    await press(mode);
+    await reply.click();
+    await writeField(reply, draft);
+    expect(await boundary.call("readsWithin", reply, ".reader")).toBe(true);
+    await reply.evaluate(selectBackward, [2, 8] as const);
+    const message = (await workspace
+      .locator('[data-lf-event="answer"]')
+      .elementHandle())!;
+    const reader = await workspace
+      .locator(".reader")
+      .evaluateHandle((node) => [...node.children]);
+    const before = await boxOf(reply);
+    await rendered(page);
+    await served.appendEvent(LONG_EDIT);
+    await served.appendEvent({
+      id: "later-answer",
+      kind: "reply",
+      author: "agent",
+      revision: 1,
+      parent: "opening",
+      text: "A later turn.",
+    });
+    await told(page);
+
+    await expect(words).toHaveText("One paragraph.");
+    await expect(later).toHaveCount(0);
+    expect(
+      await reader.evaluate((nodes) => {
+        const now = [...document.querySelector("#workspace .reader")!.children];
+        return now.length === nodes.length && now.every((node, i) => node === nodes[i]);
+      }),
+    ).toBe(true);
+    await expect(reply).toBeFocused();
+    await expect(reply).toHaveJSProperty("value", draft);
+    expect(await reply.evaluate(selectionIn)).toEqual([2, 8, "backward"]);
+    expect(await boxOf(reply)).toEqual(before);
+    // Leaf tells the package the reading it shows, which holds the reply back.
+    const toldOf = (id: string) =>
+      packageReader.call("toldOf", page, "workspace", "opening", id);
+    expect(await toldOf("answer")).toBe(true);
+    expect(await toldOf("later-answer")).toBe(false);
+
+    const notice = workspace.getByRole("button", { name: "2 new", exact: true });
+    await expectPreviewWords(notice, "1 new reply · 1 message edited");
+    await notice.click();
+    await expect(later).toContainText("A later turn.");
+    await expect(words).toContainText("A much longer edited answer.");
+    expect(
+      await message.evaluate(
+        (node) =>
+          node === document.querySelector('#workspace [data-lf-event="answer"]'),
+      ),
+    ).toBe(true);
+    await expect(notice).toHaveCount(0);
+    await packageReader.waitFor("toldOf", page, [
+      "workspace",
+      "opening",
+      "later-answer",
+    ]);
+    await expect(reply).toHaveJSProperty("value", draft);
+    await rendered(page);
   });
-  await told(page);
-
-  await expect(words).toHaveText("One paragraph.");
-  await expect(later).toHaveCount(0);
-  expect(
-    await reader.evaluate((nodes) => {
-      const now = [...document.querySelector("#workspace .reader")!.children];
-      return now.length === nodes.length && now.every((node, i) => node === nodes[i]);
-    }),
-  ).toBe(true);
-  await expect(reply).toBeFocused();
-  await expect(reply).toHaveJSProperty("value", draft);
-  expect(await reply.evaluate(selectionIn)).toEqual([2, 8, "backward"]);
-  expect(await boxOf(reply)).toEqual(before);
-  // Leaf tells the package the reading it shows, which holds the reply back.
-  const toldOf = (id: string) =>
-    packageReader.call("toldOf", page, "workspace", "opening", id);
-  expect(await toldOf("answer")).toBe(true);
-  expect(await toldOf("later-answer")).toBe(false);
-
-  const notice = workspace.getByRole("button", { name: "2 new", exact: true });
-  await expectPreviewWords(notice, "1 new reply · 1 message edited");
-  await notice.click();
-  await expect(later).toContainText("A later turn.");
-  await expect(words).toContainText("A much longer edited answer.");
-  expect(
-    await message.evaluate(
-      (node) => node === document.querySelector('#workspace [data-lf-event="answer"]'),
-    ),
-  ).toBe(true);
-  await expect(notice).toHaveCount(0);
-  await packageReader.waitFor("toldOf", page, ["workspace", "opening", "later-answer"]);
-  await expect(reply).toHaveJSProperty("value", draft);
-  await rendered(page);
-});
 
 test("a revision that replaces the reader carries its draft, caret and widgets", async ({
   page,

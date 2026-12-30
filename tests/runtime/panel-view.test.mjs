@@ -1661,8 +1661,8 @@ test("Story.explore: FloatingPanelView search selection, walk stop persistence, 
           },
         ],
         [ScopeBindings, {}],
-        [CommentSeat, null],
-        [PanelSeat, null],
+        [CommentOutlet, null],
+        [PanelAnchor, null],
       ],
       messages: [
         { _tag: "SteppedSearch", direction: 1 },
@@ -1747,9 +1747,8 @@ test("Story.explore: FloatingPanelView search selection, walk stop persistence, 
   );
 });
 
-test("tabbed views carry quiet tab titles with folded Done and emit PressedAskAgent on unmatched menu search", () => {
-  const pressed = [];
-  return playPanel(
+test("tabbed views carry quiet tab titles", () =>
+  playPanel(
     baseProps({
       head: { title: "Tasks", backLabel: null, quiet: true },
       stage: {
@@ -1757,65 +1756,15 @@ test("tabbed views carry quiet tab titles with folded Done and emit PressedAskAg
         route: "work-list",
         body: {
           kind: "work-list",
-          props: {
-            empty: "No tasks.",
-            lines: [],
-            done: {
-              key: "done",
-              title: "Done",
-              folds: true,
-              open: false,
-              count: 1,
-              items: [],
-            },
-          },
+          props: { empty: "No tasks.", lines: [], done: null },
         },
       },
     }),
-    (play, setProps) =>
+    (play) =>
       Effect.gen(function* () {
         yield* play.expect(Locator.className("lf-fp-title")).toHaveText("Tasks");
         yield* play
           .expect(Locator.className("lf-fp-title"))
           .toHaveAttribute("class", /\blf-quiet\b/);
-        yield* play.expect(Locator.text("No tasks.")).toExist();
-        yield* play.expect(Locator.attr("data-lf-band", "")).toHaveText(/Done/);
-        yield* play
-          .expect(Locator.attr("data-lf-band", ""))
-          .toHaveAttribute("aria-expanded", "false");
-
-        yield* setProps(
-          baseProps({
-            head: { title: "Leaf", backLabel: null, quiet: true },
-            searchMode: "menu",
-            stage: {
-              openingKey: "menu-ask",
-              route: "menu",
-              body: {
-                kind: "menu",
-                props: {
-                  status: null,
-                  empty: true,
-                  rows: [
-                    {
-                      key: "ask-agent",
-                      label: "Ask Claude “dark mode”",
-                      press: { _tag: "PressedAskAgent", words: "dark mode" },
-                    },
-                  ],
-                },
-              },
-            },
-          }),
-        );
-        yield* play.expect(Locator.className("lf-fp-title")).toHaveText("Leaf");
-        yield* play.click(Locator.attr("data-lf-row", "ask-agent"));
-        assert.deepEqual(pressed, [{ _tag: "PressedAskAgent", words: "dark mode" }]);
       }),
-    {
-      presses: DoPress.toLayer(
-        Effect.succeed(({ press }) => Effect.sync(() => pressed.push(press))),
-      ),
-    },
-  );
-});
+  ));

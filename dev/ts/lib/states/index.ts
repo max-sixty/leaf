@@ -712,6 +712,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     window: WINDOWS.phone,
   }),
   makeState("plan-more", "review-a-plan", panel.moreMenu),
+  makeState("plan-menu-working", "review-a-plan", panel.menuWorking, {
+    region: ".lf-floating-panel",
+  }),
   makeState("plan-menu-search", "review-a-plan", panel.menuSearch),
   makeState("plan-capture", "review-a-plan", panel.captureArea),
   makeState("plan-capture-drag", "review-a-plan", panel.captureSmallDrag, {

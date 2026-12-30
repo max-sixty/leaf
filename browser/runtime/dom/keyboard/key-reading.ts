@@ -41,7 +41,6 @@
 import { Schema } from "/vendor/effect-ui.js";
 import { COMMAND_ID, bindingEnabledFor, canonicalBinding, parsed } from "./bindings.js";
 import { CARET_KEYS } from "../control-selectors.js";
-import { PageControlGroup } from "../../base/page-controls.js";
 
 /** One command as its scope offers it now. */
 export const KeyRow = Schema.Struct({
@@ -78,12 +77,10 @@ export const KeyRow = Schema.Struct({
   // key keeps the browser's answer, as ⌘C copies; the press of neither names a binding.
   misses: Schema.optional(Schema.Boolean),
   // The words of its row among the page's controls, which the menu lists for a finger
-  // that no key reaches (panel/page-keys/touch-controls.ts), and the part of the menu it
-  // stands in (base/page-controls.ts, `PageControlGroup`).
+  // that no key reaches (panel/page-keys/touch-controls.ts).
   touch: Schema.optional(
     Schema.Struct({
       words: Schema.String,
-      group: PageControlGroup,
       // It acts from where the reader stands, so the menu hands them back to it before
       // the press.
       retains: Schema.optional(Schema.Boolean),
@@ -323,7 +320,6 @@ export const KeyReading = Schema.Struct({
     Schema.Struct({
       at: KeyAddress,
       words: Schema.String,
-      group: PageControlGroup,
       retains: Schema.Boolean,
       runs: Schema.Boolean,
     }),
@@ -457,7 +453,6 @@ const touchRows = (steps: readonly Step[]) => {
             {
               at: addressOf({ from, row }),
               words: row.touch.words,
-              group: row.touch.group,
               retains: row.touch.retains ?? false,
               runs: row.does === "runs",
             },

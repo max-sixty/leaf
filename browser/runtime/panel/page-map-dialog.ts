@@ -67,7 +67,7 @@ import {
   searchFieldView,
 } from "../lib/controls.js";
 import { tooltip } from "../lib/tooltip.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { registerPageControl } from "../base/page-controls.js";
 import { chosenMatch } from "./panel-helpers.js";
 import {
   AskedControlFocus,
@@ -945,19 +945,17 @@ export const PageMap = Html.component({
 export const PageMapDialog = dialogSlot("MapOpening", mapOpening, PageMap);
 
 /** The map's row of the page's controls, for as long as a live page's root stands:
- *  offered under Navigate while the map has entries, which a keyboard reaches by `g P`
+ *  offered while the map has entries, which a keyboard reaches by `g P`
  *  (page-keys/go-to-sequence.js) and a pointer reaches from the menu whether or not the
  *  margin rail stands beside the page. */
 export const pageMapRow = Layer.effectDiscard(
   registered(() =>
     registerPageControl({
       key: "map",
-      rank: PAGE_CONTROL_RANK.map,
       label: "Page Map",
       value: (get) => String(get(annotationInventory.atom).entries.length),
       command: "navigation.page-map",
       offered: (get) => get(annotationInventory.atom).entries.length > 0,
-      group: "navigate",
       // Go-to holds the map's door at the page, and opens it as any press of it would.
       press: () => askKey({ scope: "page", command: "navigation.page-map" }),
     }),

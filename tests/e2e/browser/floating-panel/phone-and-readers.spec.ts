@@ -18,7 +18,8 @@ import { REPO_ROOT } from "../../harness/session.ts";
 import {
   expectNear,
   openPage,
-  panelMenuAt,
+  panelMenu,
+  panelVersions,
   panelSettled,
   panelTab,
   panelTabButton,
@@ -61,8 +62,7 @@ const readerFiles = (tag: string, fixture: string): Record<string, string> =>
 
 const openPhone = (browser: Browser, url: string) =>
   openTouchPage(browser, url, { isMobile: true });
-const phoneMenu = (page: Page, at?: "navigate" | "annotate" | "versions") =>
-  panelMenuAt(page, at, { touch: true });
+const phoneMenu = (page: Page) => panelMenu(page, { touch: true });
 const FOLD_ROW = '[data-lf-row="command:panel.floating.fold"]';
 
 const selectOnTap = (loc: Locator) =>
@@ -448,7 +448,6 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
   await test.step("Hide/Show annotations without key badge", async () => {
     await leafBtn(page).tap();
     await (await panelTab(page, "Menu")).tap();
-    await page.locator(".lf-fp-item", { hasText: "Annotations" }).first().tap();
     await page.locator(".lf-fp-item", { hasText: "Hide annotations" }).tap();
     const hidden = page.locator(".lf-chrome[data-lf-annotations-hidden]");
     await expect(hidden).toHaveCount(1);
@@ -461,10 +460,8 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
     await expect(hidden).toHaveCount(0);
   });
 
-  await test.step("Navigate lists Search page and Align current item at top on phone and wide touch", async () => {
-    const listed = (await phoneMenu(page, "navigate")).locator(
-      ".lf-fp-item .lf-fp-label",
-    );
+  await test.step("the menu lists Search page and Align current item at top on phone and wide touch", async () => {
+    const listed = (await phoneMenu(page)).locator(".lf-fp-item .lf-fp-label");
     await expect(listed.filter({ hasText: "Search page" })).toHaveCount(1);
     await expect(listed.filter({ hasText: "Align current item at top" })).toHaveCount(
       1,
@@ -473,7 +470,7 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
     expect(await wide.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(
       true,
     );
-    const wideListed = (await panelMenuAt(wide, "navigate", { touch: true })).locator(
+    const wideListed = (await panelMenu(wide, { touch: true })).locator(
       ".lf-fp-item .lf-fp-label",
     );
     await expect(wideListed.filter({ hasText: "Search page" })).toHaveCount(1);
@@ -483,7 +480,7 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
   });
 
   await test.step("Versions wraps long version notes whole under touch", async () => {
-    const words = (await phoneMenu(page, "versions")).locator(".lf-fp-note", {
+    const words = (await panelVersions(page, { touch: true })).locator(".lf-fp-note", {
       hasText: "supervisor",
     });
     await expect(words).toHaveText(note);
@@ -503,7 +500,8 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
     const row = (await phoneMenu(page)).locator(
       '.lf-fp-item[data-lf-row="command:comment.page"]',
     );
-    await expect(row.locator(".lf-fp-label")).toHaveText("Comment on the page");
+    await expect(row).toHaveText("Comment");
+    await expect(row).toHaveAccessibleName("Comment on the page");
     await expect(row.locator("kbd.lf-key-badge")).toHaveCount(0);
     await row.tap();
     await panelSettled(page, false);

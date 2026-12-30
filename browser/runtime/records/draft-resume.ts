@@ -146,15 +146,18 @@ class ResumeWriting extends Command.Service<ResumeWriting>()("leaf/ResumeWriting
 }) {}
 export const ResumeWritingKeys = pageCommand(
   "ResumeWritingKeys",
-  (get) => ({
-    command: "writing.resume",
-    title: "Resume writing",
-    keys: [],
-    through: { command: GO_TO_OPEN, binding: "i" },
-    does: runsIf(get(hasWritingPlaceAtom)),
-    travels: true,
-    touch: { words: "Resume writing", group: "navigate" },
-  }),
+  (get) => {
+    const waits = get(hasWritingPlaceAtom);
+    return {
+      command: "writing.resume",
+      title: "Resume writing",
+      keys: [],
+      through: { command: GO_TO_OPEN, binding: "i" },
+      does: runsIf(waits),
+      travels: true,
+      ...(waits && { touch: { words: "Resume writing" } }),
+    };
+  },
   () => ResumeWriting.make({}),
 );
 

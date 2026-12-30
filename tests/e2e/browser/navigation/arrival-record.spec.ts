@@ -32,7 +32,7 @@ import {
   expectNear,
   holdRoutes,
   openPage,
-  panelMenuAt,
+  panelVersions,
   panelTab,
   panelView,
   rendered,
@@ -332,7 +332,7 @@ for (const where of ["Tasks", "Versions", "Threads read down"] as const) {
       await expect(title).toHaveText("Tasks");
       view = page.locator(panelView("work-list"));
     } else if (where === "Versions") {
-      view = await panelMenuAt(page, "versions");
+      view = await panelVersions(page);
       await expect(title).toHaveText("Versions");
     } else {
       await openThreads(page);
@@ -377,7 +377,7 @@ test("a reload keeps the user on the Versions row or Compare button they were on
     "three",
   );
   await openPage(page, served.baseUrl);
-  const view = await panelMenuAt(page, "versions");
+  const view = await panelVersions(page);
   await expect(page.locator(".lf-fp-title")).toHaveText("Versions");
   await expect(view.locator(".lf-fp-version")).toHaveCount(3);
   const other = view

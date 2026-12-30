@@ -32,6 +32,7 @@ import {
   applicationRegionsPresented,
   applicationState,
   whenApplicationPresented,
+  whenApplicationRegionsPresented,
 } from "/runtime/state/semantic-state.js";
 import "./first-answer.mjs";
 import { settled } from "./timing.mjs";
@@ -433,6 +434,92 @@ test("a widget an ordinary element's failed work stands in is told of it with no
       assert.deepEqual(told, ["p: script failed"]);
     } finally {
       close();
+    }
+  });
+});
+
+test("failed preparation is reported while the widget's sibling work still holds the page", async () => {
+  await hearing(async (told) => {
+    const { host, close } = mount(
+      `<lf-plain id="prep-sibling"><button>Go</button></lf-plain>`,
+    );
+    try {
+      await whenApplicationPresented();
+      const button = /** @type {Element} */ (host.querySelector("button"));
+      const failing = Promise.withResolvers();
+      const sibling = Promise.withResolvers();
+      button.dispatchEvent(new PendingTaskEvent(failing.promise));
+      button.dispatchEvent(new PendingTaskEvent(sibling.promise));
+      assert.equal(renderingState().preparationsSettled, false);
+
+      failing.reject(new Error("deliberate preparation failure"));
+      await settled();
+      assert.deepEqual(told, ["button: deliberate preparation failure"]);
+      assert.equal(renderingState().preparationsSettled, false);
+      assert.equal(applicationPresented(), false);
+
+      sibling.resolve();
+      await whenApplicationPresented();
+      assert.equal(renderingState().preparationsSettled, true);
+    } finally {
+      close();
+    }
+  });
+});
+
+test("a thread widget's region presents once its own work settles, while a page widget still prepares", async () => {
+  await hearing(async (told) => {
+    const { host: pageHost, close: closePage } = mount(
+      `<lf-plain id="page-still-busy"><button>Page</button></lf-plain>`,
+    );
+    const msgHost = document.createElement("section");
+    document.body.append(msgHost);
+    const msgTree = mountTree(
+      msgHost,
+      parse(
+        `<lf-plain id="prepares"><button>Msg</button></lf-plain>` +
+          `<lf-plain id="fails"><button>Fail</button></lf-plain>`,
+        { scope: { kind: "message", thread: "t1", message: "m1" } },
+      ),
+    );
+    try {
+      await whenApplicationPresented();
+      const pageWork = Promise.withResolvers();
+      const msgWork = Promise.withResolvers();
+      const failWork = Promise.withResolvers();
+      pageHost
+        .querySelector("#page-still-busy button")
+        ?.dispatchEvent(new PendingTaskEvent(pageWork.promise));
+      msgHost
+        .querySelector("#prepares button")
+        ?.dispatchEvent(new PendingTaskEvent(msgWork.promise));
+      msgHost
+        .querySelector("#fails button")
+        ?.dispatchEvent(new PendingTaskEvent(failWork.promise));
+
+      assert.equal(applicationRegionsPresented(["widget:prepares:render"]), false);
+      assert.equal(applicationRegionsPresented(["widget:fails:render"]), false);
+      assert.equal(applicationPresented(), false);
+
+      msgWork.resolve();
+      await whenApplicationRegionsPresented(["widget:prepares:render"]);
+      assert.equal(applicationPresented(), false);
+      assert.equal(
+        applicationRegionsPresented(["widget:page-still-busy:render"]),
+        false,
+      );
+
+      failWork.reject(new Error("thread descendant failure"));
+      await whenApplicationRegionsPresented(["widget:fails:render"]);
+      assert.deepEqual(told, ["button: thread descendant failure"]);
+      assert.equal(applicationPresented(), false);
+
+      pageWork.resolve();
+      await whenApplicationPresented();
+    } finally {
+      msgTree.close();
+      msgHost.remove();
+      closePage();
     }
   });
 });

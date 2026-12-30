@@ -11,6 +11,8 @@ interface ScalarTagOptions<Result> {
 
     resolve: (source: string, isExplicit: boolean, tagName: string) => Result | typeof NOT_RESOLVED;
 
+    checkPattern?: (source: string) => boolean;
+
     identify: (data: any) => boolean;
 
     represent?: (data: any) => string;
@@ -122,6 +124,8 @@ declare class Schema {
         value: unknown;
         tag: ScalarTagDefinition;
     };
+
+    checkImplicitScalarTag(source: string): ScalarTagDefinition;
 
     withTags(...tags: Array<TagDefinition | readonly TagDefinition[]>): Schema;
 }
@@ -486,6 +490,7 @@ declare const DEFAULT_SCALAR_STYLE_RULES: {
     readonly doubleQuoteWhitespaceOnly: typeof doubleQuoteWhitespaceOnly;
     readonly applyForceQuotesOption: typeof applyForceQuotesOption;
     readonly tryLongOrMultilineAsBlock: typeof tryLongOrMultilineAsBlock;
+    readonly forbidRootBlockScalarWithIndentIndicator: typeof forbidRootBlockScalarWithIndentIndicator;
     readonly quoteInvalidPlain: typeof quoteInvalidPlain;
     readonly fallbackToDoubleQuoted: typeof fallbackToDoubleQuoted;
 };
@@ -494,6 +499,7 @@ declare function doubleQuoteForInvisibles(layout: ScalarLayout): void;
 declare function doubleQuoteWhitespaceOnly(layout: ScalarLayout): void;
 declare function applyForceQuotesOption(layout: ScalarLayout): void;
 declare function tryLongOrMultilineAsBlock(layout: ScalarLayout): void;
+declare function forbidRootBlockScalarWithIndentIndicator(layout: ScalarLayout): void;
 declare function quoteInvalidPlain(layout: ScalarLayout): void;
 declare function fallbackToDoubleQuoted(layout: ScalarLayout): void;
 

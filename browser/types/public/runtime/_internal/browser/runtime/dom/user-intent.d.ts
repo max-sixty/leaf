@@ -7,7 +7,7 @@ export type UserIntent = {
 export declare function retainUserIntent({ source, available, fallback, count, since, }?: {
     source?: unknown;
     available?: () => boolean;
-    fallback?: Element | null;
+    fallback?: () => Element | null;
     count?: () => number;
     since?: number;
 }): UserIntent;

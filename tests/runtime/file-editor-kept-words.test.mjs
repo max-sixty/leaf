@@ -14,19 +14,25 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
 const { Story } = await import("effect/ui/testing");
-const { Component, Effect } = await import("/vendor/effect-ui.js");
-const { Announce, ReadFile, SaveFile } = await import("/runtime/effect-widget.js");
-const { draft } = await import("/runtime/widget-api.js");
-const { FileEditor, KeepWords } =
+const { AtomRegistry, Component, Effect } = await import("/vendor/effect-ui.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { Announce, Draft, ReadFile, SaveFile } =
+  await import("/runtime/effect-widget.js");
+const { FileEditor, KeepWords, KeepWordsLayer } =
   await import("../../packages/file-editor/widgets/lf-file-editor.js");
 
 const id = "editor";
 const binding = "notes";
-const props = {
-  id,
-  bindings: [binding],
-  labels: { [binding]: "a.md" },
-  writable: true,
+const keptAtom = Draft.family({ id, verb: "file", unit: binding });
+const props = () => {
+  const payload = documentRuntime.registry.get(keptAtom)?.payload;
+  return {
+    id,
+    bindings: [binding],
+    labels: { [binding]: "a.md" },
+    writable: true,
+    ...(payload && { drafts: { [binding]: payload } }),
+  };
 };
 /** @param {string} revision @param {string[]} lines */
 const file = (revision, ...lines) => ({
@@ -40,16 +46,25 @@ const words = (...lines) => ({ base, text: file("", ...lines).text, sent: null }
 /** @param {(story: any) => void} play */
 const opened = (play) =>
   Effect.gen(function* () {
-    play(yield* Story.make(FileEditor, props));
+    play(yield* Story.make(FileEditor, props()));
   }).pipe(Effect.scoped, Effect.runSync);
+const runKeep = (/** @type {any} */ command) =>
+  Effect.runSync(
+    command.effect.pipe(
+      Effect.provide(KeepWordsLayer),
+      Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
+    ),
+  );
 
 test("words two closed pages typed on one line are both there to choose from", () => {
   const bit = words("One", "Two and a bit", "Three");
-  const kept = draft(id, "file", binding);
-  kept.save("", {
-    more: words("One and more", "Two", "Three"),
-    bit,
-    half: words("One", "Two and a half", "Three"),
+  documentRuntime.registry.set(keptAtom, {
+    text: "",
+    payload: {
+      more: words("One and more", "Two", "Three"),
+      bit,
+      half: words("One", "Two and a half", "Three"),
+    },
   });
   const saved = file("saved", "One and more", "Two and a half", "Three");
   const own = { base, text: saved.text, sent: null };
@@ -60,24 +75,24 @@ test("words two closed pages typed on one line are both there to choose from", (
     assert.equal(story.model.open.text, saved.text);
     const take = KeepWords.make({ id, binding, words: own, from });
     story.expectHas(take);
-    Effect.runSync(take.effect);
+    runKeep(take);
     story
-      .resolve(KeepWords, Component.noop)
+      .resolve(KeepWords, undefined)
       .resolve(ReadFile, base)
-      .resolve(KeepWords, Component.noop)
+      .resolve(KeepWords, undefined)
       .resolve(SaveFile, saved);
     const clear = KeepWords.make({ id, binding, words: null, from: [] });
     story.expectHas(clear);
-    Effect.runSync(clear.effect);
-    story.resolve(KeepWords, Component.noop);
+    runKeep(clear);
+    story.resolve(KeepWords, undefined);
   });
-  assert.deepEqual(kept.read()?.payload, { bit });
+  assert.deepEqual(documentRuntime.registry.get(keptAtom)?.payload, { bit });
   // The next opening asks about those.
   opened((story) => {
     story
-      .resolve(KeepWords, Component.noop)
+      .resolve(KeepWords, undefined)
       .resolve(ReadFile, saved)
-      .resolve(KeepWords, Component.noop)
+      .resolve(KeepWords, undefined)
       .resolve(Announce, Component.noop);
     assert.deepEqual(story.model.open.latest, saved);
     assert.equal(

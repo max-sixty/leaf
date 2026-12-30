@@ -546,7 +546,7 @@ const captureResponses = Effect.fn("storage.captureResponses")(function* (
   const serverId = serverIdOf(manifest);
 
   const paths = new Set<string>(["", "api/state", "api/drafts", "registry.json"]);
-  if (captured.state.activity.answers.length === 0) paths.add("api/news");
+  if (captured.state.activity.answers.length === 0) paths.add("api/stream");
   for (const [rev, name] of yield* snapshotSource.revisionNames) {
     paths.add(`api/state?revision=${rev}`);
     paths.add(revisionPath(name));

@@ -38,12 +38,13 @@ import {
   InputReading,
   Kept,
   RecordAction,
+  Focus,
   UndoAction,
   widgetProps,
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { afterPresentation, focusDestination } from "/runtime/widget-api.js";
+import { afterPresentation } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
@@ -332,7 +333,7 @@ const Arrive = Mount.makeStream("lf-correspondence/Arrive", {}, (host) =>
           nextFrame(() => {
             const desk = host.querySelector(".desk");
             if (desk && document.activeElement === document.body)
-              focusDestination(desk, "press");
+              Focus.to(desk, "press");
           }),
         { signal },
       );

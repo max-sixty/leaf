@@ -64,7 +64,7 @@ const SHOWN_SOMEWHERE = [
 ];
 
 /** Axe rules a surface fails on `main`. `.lf-fp-showing` draws its word in `--lf-ok`, a
- *  mark's ink, over the shown version's `--lf-ok-wash`, at 4.03:1 in the light scheme.
+ *  mark's ink, over the shown version's `--lf-ok-tint`, below 4.5:1 in the light scheme.
  *  Delete the entry once it takes `--lf-ok-ink`, the ink for words. */
 const AXE_RULES_FAILING: Readonly<Record<string, readonly string[]>> = {
   Versions: ["color-contrast"],

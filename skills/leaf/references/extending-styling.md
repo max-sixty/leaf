@@ -24,7 +24,9 @@ components, state, data, and keyboard commands.
 
 - **A box that scrolls** is `h.div.pipe(asReadingRegion({ name }))`, so that Leaf keeps
   the user's place in it across revisions. `name` is unique within the nearest `id`. A
-  box that only scrolls sideways takes `name: ""`, which fades its cut edges. For an
+  box that only scrolls sideways takes `name: ""`, which fades its cut edges. To adjust
+  that fade, set `data-lf-scroll-fade="end"` (no fade over a sticky start column) or
+  `"soft"` (wider partial fade for drawings). For an
   authored child, pass `{ attrs: { "data-lf-scroll": name } }` to `drawSource`. Where
   the box has a mount already, use `ReadingRegions`. Leave `overscroll-behavior` alone,
   so that the page scrolls on from the box's edge.
@@ -86,12 +88,14 @@ the schemes that `leaf page check --render` draws:
 
 - **Words the user commented on** are violet, from the mark tokens in
   `browser/styles/tokens.css`, which a Leaf update may rename.
-- **A picked option** takes `--lf-ok` for its mark and `--lf-ok-wash` for its ground.
-  Raise the wash where the pick is hard to see.
+- **A picked option** takes `--lf-ok` for its mark and `--lf-ok-tint` for its ground.
+  Raise the tint where the pick is hard to see.
 - **Charts** take `--lf-series-1` to `--lf-series-5`. Each needs to stand out from the
   paper.
-- **Code** takes `--lf-pre-bg` and the public tokens that name `code` or `syn`.
-  `--lf-code-scheme: dark` keeps it dark on a light page.
+- **Code** stands on the page's surfaces (`--lf-card`, `--lf-paper`, `--lf-rule`,
+  `--lf-ink`, `--lf-muted`) and takes the `--lf-syn-*` syntax tokens.
+  `--lf-code-scheme: dark` keeps it dark on a light page when `--lf-paper` and
+  `--lf-ink` are set as `light-dark()` pairs.
 
 Otherwise use only tokens that `$public-styling` lists, since no check names the others.
 

@@ -33,7 +33,7 @@ import { fitsRun } from "../readings/landing-scroll.js";
 import { offFlow } from "../readings/off-flow.js";
 import { elementById, followDrawn, PageWalk } from "../readings/passages.js";
 import { landingBand, shownBox } from "../dom/geometry.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { registerPageControl } from "../base/page-controls.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
@@ -291,11 +291,9 @@ export const acceptAll = Layer.effectDiscard(
     yield* registered(() =>
       registerPageControl({
         key: "accept-all",
-        rank: PAGE_CONTROL_RANK.blanket,
         label: (get) => `Accept all (${waiting(get)})`,
         offered: (get) => waiting(get) > 0,
         disabled: (get) => get(accepting.atom),
-        group: "page",
         press: () => void accept(),
       }),
     );

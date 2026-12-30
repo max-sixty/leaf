@@ -120,6 +120,7 @@ import { openingPart, threadIn } from "../records/thread/focus.js";
 import { chooseThreadsInPanel } from "../records/thread/threads-in-panel.js";
 import { showHeld } from "../records/thread/held-news.js";
 import { openRewriteAt } from "../records/thread/message-edit.js";
+import { returnTurnIn } from "../records/thread/reply-landing.js";
 import { seatedThreadsAtom, type SeatOffer } from "../records/thread/outlets.js";
 import {
   replyControlDestination,
@@ -138,6 +139,7 @@ import {
   handOn,
   marginCardNow,
   openingMoves,
+  packageReads,
   primaryNow,
   primaryOwner,
   primaryTakes,
@@ -238,17 +240,21 @@ export function createThreadRoutes(
       return route(id, { ...options, intent, reader: asked });
     });
   // Lands the user on the part `find` gives, brought into view where it `shows`, with
-  // focus on the control in it that `focusIn` names, or on the part.
+  // focus on the control in it that `focusIn` names, or on the part. A thread the route
+  // opens shows the turn the user comes back for (`returns`), as the panel's view of one
+  // does, with its reply box in reach at the view's foot.
   const landOn = <T extends LandingTarget & FocusDestination>(
     find: () => T | null,
     {
       shows,
       part = null,
+      returns = () => null,
       focusIn = (landed) => landed,
       focusVisible = false,
       intent,
     }: {
       shows: boolean;
+      returns?: (landed: T) => Element | null;
       part?: ThreadPart;
       focusIn?: (landed: T) => FocusDestination;
       focusVisible?: boolean;
@@ -258,14 +264,18 @@ export function createThreadRoutes(
     arrive(
       () => {
         const at = find();
-        return (
-          at && {
-            where: at,
-            focus: focusIn(at),
-            focusVisible,
-            scroll: shows ? [partLanding(at, part)] : [],
-          }
-        );
+        if (!at) return null;
+        const turn = returns(at);
+        return {
+          where: at,
+          focus: focusIn(at),
+          focusVisible,
+          scroll: turn
+            ? [{ at: turn, block: "start" }]
+            : shows
+              ? [partLanding(at, part)]
+              : [],
+        };
       },
       { intent },
     );
@@ -368,6 +378,12 @@ export function createThreadRoutes(
             const request = { ...opening.addressedPart(thread, id, part), signal };
             const arriving = restrictUserIntent(intent, mayPresent);
             if (primaryNow() !== selected) return null;
+            // The floating panel lands its own view (panel/thread.ts, `showReturnTurn`).
+            const opens =
+              scroll &&
+              packageReads() &&
+              part !== "message" &&
+              drawnNow()?.key !== thread.key;
             record(id, reader);
             const result = selected.open(thread.key, request);
             // A route that travels brings the passage into view after the reader's view
@@ -420,6 +436,10 @@ export function createThreadRoutes(
               landOn(() => selected.reader.destination(thread, request), {
                 shows: navigationStep,
                 part,
+                returns: (landed) => {
+                  const held = opens && landed instanceof Element && threadIn(landed);
+                  return held ? returnTurnIn(held, thread) : null;
+                },
                 focusIn,
                 focusVisible: focus === "visible",
                 intent: arriving,

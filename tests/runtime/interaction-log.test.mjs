@@ -7,7 +7,7 @@ import { getService } from "/runtime/base/document-context.js";
 import { InteractionLog } from "/runtime/transport/interaction-log.js";
 import { UserInputs } from "/runtime/dom/user-inputs.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, FetchHttpClient, Layer } from "/vendor/effect-ui.js";
 import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 
 const canonical = document.createElement("link");
@@ -31,6 +31,7 @@ const startLog = (t) =>
       InteractionLog.layer.pipe(
         Layer.provideMerge(
           Layer.mergeAll(
+            FetchHttpClient.layer,
             Layer.succeed(DocumentConfig, readDocumentConfig(document)),
             UserInputs.layer,
           ),

@@ -16,7 +16,9 @@ type SvgShape =
   | readonly ["path", SvgAttrs]
   | readonly ["circle", SvgAttrs]
   | readonly ["rect", SvgAttrs]
-  | readonly ["g", SvgAttrs, readonly SvgShape[]];
+  | readonly ["g", SvgAttrs, readonly SvgShape[]]
+  | readonly ["defs", SvgAttrs, readonly SvgShape[]]
+  | readonly ["mask", SvgAttrs, readonly SvgShape[]];
 
 const path = (d: string, attrs?: SvgAttrs): SvgShape =>
   attrs ? ["path", { ...attrs, d }] : ["path", { d }];
@@ -27,7 +29,108 @@ const group = (attrs: SvgAttrs, children: readonly SvgShape[]): SvgShape => [
   attrs,
   children,
 ];
+const defs = (children: readonly SvgShape[]): SvgShape => ["defs", {}, children];
+const mask = (attrs: SvgAttrs, children: readonly SvgShape[]): SvgShape => [
+  "mask",
+  attrs,
+  children,
+];
 const SOLID: SvgAttrs = { fill: "currentColor", stroke: "none" };
+
+// Anatomical Leaf mark (32×32 geometry scaled into the shared 16×16 symbol viewBox,
+// matching `browser/icon.svg` at rest): stem, blade, left/right lobes, midrib glint,
+// and four masked paragraph lines. Each pivoting part sits inside a wrapper translated
+// to its pivot so CSS uses `(0, 0)` with no hardcoded coordinates.
+const LEAF_LINES = [
+  { id: "line-1", x: "20.54", y: "8.58", width: "5.02" },
+  { id: "line-2", x: "16.74", y: "12.73", width: "7.83" },
+  { id: "line-3", x: "13.55", y: "16.88", width: "9.10" },
+  { id: "line-4", x: "10.75", y: "21.03", width: "5.45" },
+] as const;
+const LEAF_SHAPES: readonly SvgShape[] = [
+  defs([
+    mask(
+      {
+        id: "lf-icon-lines",
+        maskUnits: "userSpaceOnUse",
+        x: "-10",
+        y: "-10",
+        width: "52",
+        height: "52",
+      },
+      [
+        rect({ x: "-10", y: "-10", width: "52", height: "52", fill: "#fff" }),
+        ...LEAF_LINES.map(({ id, x, y, width }) =>
+          rect({
+            "data-lf-part": id,
+            x,
+            y,
+            width,
+            height: "2.04",
+            rx: "1.02",
+            fill: "#000",
+          }),
+        ),
+      ],
+    ),
+  ]),
+  group({ transform: "scale(0.5)" }, [
+    group({ transform: "translate(4.55 29.05)" }, [
+      group({ "data-lf-part": "leaf" }, [
+        group({ transform: "translate(-4.55 -29.05)" }, [
+          path(
+            "M6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 L7.4 26.15 L6.2 25.75 Z",
+            { class: "lf-tone", "data-lf-part": "stem" },
+          ),
+          group({ transform: "translate(6.6 26.6)" }, [
+            group({ "data-lf-part": "blade" }, [
+              group({ transform: "rotate(41.7)" }, [
+                group({ "data-lf-part": "lobe-left" }, [
+                  group({ transform: "rotate(-41.7) translate(-6.6 -26.6)" }, [
+                    path(
+                      "M5.98 26.60 C9.38 21.00, 16.38 9.00, 26.78 3.40 C12.73 1.88, 3.64 11.71, 6.40 25.90 Z",
+                      { class: "lf-tone" },
+                    ),
+                  ]),
+                ]),
+                group({ "data-lf-part": "lobe-right" }, [
+                  group({ transform: "rotate(-41.7) translate(-6.6 -26.6)" }, [
+                    path(
+                      "M7.22 26.60 C10.56 21.10, 17.37 9.42, 27.47 3.70 C30.01 15.84, 18.31 30.17, 7.70 26.80 Z",
+                      { class: "lf-tone", mask: "url(#lf-icon-lines)" },
+                    ),
+                    ...LEAF_LINES.map(({ id, x, y, width }) =>
+                      rect({
+                        class: "lf-line-glint",
+                        "data-lf-part": `glint-${id}`,
+                        x,
+                        y,
+                        width,
+                        height: "2.04",
+                        rx: "1.02",
+                      }),
+                    ),
+                  ]),
+                ]),
+              ]),
+              group({ transform: "translate(-6.6 -26.6)" }, [
+                path("M7.15 25.70 C10.40 20.30, 17.05 9.15, 26.45 4.00", {
+                  class: "lf-midrib-glint",
+                  "data-lf-part": "midrib-glint",
+                  pathLength: "100",
+                  "stroke-width": "1.32",
+                  "stroke-linecap": "round",
+                  "stroke-dasharray": "38 120",
+                  "stroke-dashoffset": "42",
+                }),
+              ]),
+            ]),
+          ]),
+        ]),
+      ]),
+    ]),
+  ]),
+];
 
 // Built-in margin entry faces use one stroked, currentColor symbol vocabulary. Reactions
 // are authored content, each its emoji; structural Leaf faces keep their line
@@ -41,6 +144,10 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
     path(
       "M3 5.25h8.5M9.25 3l2.25 2.25L9.25 7.5M13 10.75H4.5M6.75 8.5 4.5 10.75 6.75 13",
     ),
+  ],
+  camera: [
+    path("M2.75 5h2.5l1-1.75h3.5l1 1.75h2.5v7.75H2.75z"),
+    circle({ cx: "8", cy: "8.75", r: "2" }),
   ],
   check: [path(CHECK)],
   comment: [path("M3 3.25h10v7H7.25L4 12.75v-2H3z")],
@@ -67,9 +174,9 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
     path("M13 3 9.25 6.75M9.25 3.25v3.5h3.5M3 13l3.75-3.75M3.25 9.25h3.5v3.5"),
   ],
   fit: [path("M6 3H3v3M10 3h3v3M3 10v3h3M13 10v3h-3")],
-  // Leaf's own mark (`/icon.svg`): the square is filled in the text's colour and the
-  // stylesheet masks it with the mark (chrome.css).
-  leaf: [rect({ width: "16", height: "16", ...SOLID })],
+  // Leaf's own anatomical mark (matching `/icon.svg` at rest), drawn directly
+  // so `panel/icon-gestures.ts` animates stem, lobes, midrib, and paragraph lines.
+  leaf: LEAF_SHAPES,
   // A drag handle's six dots, the grip a reader knows from lists they reorder.
   grip: [
     group(SOLID, [
@@ -87,6 +194,8 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
     circle({ cx: "8", cy: "8", r: "1", ...SOLID }),
     circle({ cx: "12.5", cy: "8", r: "1", ...SOLID }),
   ],
+  // A cursor, for choosing something on the page.
+  pointer: [path("m3.25 2.75 9.75 4-4.25 1.6L7 12.75z")],
   // What waits on the user, an inbox's tray, wherever Leaf marks it.
   inbox: [
     path("M2.75 9.25h2.9l1 1.6h2.7l1-1.6h2.9M2.75 9.25 4.4 4h7.2l1.65 5.25v2.75H2.75z"),
@@ -141,12 +250,19 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
       "M3 4.25A1.25 1.25 0 0 1 4.25 3h6.5L13 5.25v6.5A1.25 1.25 0 0 1 11.75 13h-7.5A1.25 1.25 0 0 1 3 11.75zM5.5 3v2.5h4V3",
     ),
   ],
+  // A freehand stroke, for drawing on the page; the pencil is Edit's.
+  scribble: [
+    path("M2.5 11.25C4 7 5.75 4 7 4.5s-1 6 .5 6.5S9.75 7 11 7.25s.25 3.25 2.5 2.5"),
+  ],
   search: [circle({ cx: "7", cy: "7", r: "3.75" }), path("m10 10 3 3")],
   send: [path("M8 13V3M4 7l4-4 4 4")],
   sent: [path(CHECK)],
   sidebar: [
     rect({ x: "2.25", y: "2.75", width: "11.5", height: "10.5", rx: "1.5" }),
     path("M6.25 2.75v10.5"),
+  ],
+  sliders: [
+    path("M2.75 5.25h5M11.25 5.25h2M9.5 3.5v3.5M2.75 10.75h2M8.25 10.75h5M6.5 9v3.5"),
   ],
   start: [path("M3.5 3v10M12.5 3.5 6 8l6.5 4.5z")],
   subtract: [path("M3 8h10")],
@@ -194,6 +310,14 @@ const drawShape = <Msg>(h: Html.H<Msg>, shape: SvgShape): View.Content<Msg> => {
       return h.rect.attrs(shape[1]);
     case "g":
       return h.g.attrs(shape[1]).children(shape[2].map((child) => drawShape(h, child)));
+    case "defs":
+      return h.defs
+        .attrs(shape[1])
+        .children(shape[2].map((child) => drawShape(h, child)));
+    case "mask":
+      return h.mask
+        .attrs(shape[1])
+        .children(shape[2].map((child) => drawShape(h, child)));
   }
 };
 
@@ -206,7 +330,8 @@ export const symbolSvg = <Msg>(h: Html.H<Msg>, symbol: string, className: string
 const buildShape = (shape: SvgShape): SVGElement => {
   const node = document.createElementNS(SVG, shape[0]);
   for (const [name, value] of Object.entries(shape[1])) node.setAttribute(name, value);
-  if (shape[0] === "g") for (const child of shape[2]) node.append(buildShape(child));
+  if (shape[0] === "g" || shape[0] === "defs" || shape[0] === "mask")
+    for (const child of shape[2]) node.append(buildShape(child));
   return node;
 };
 
@@ -231,14 +356,17 @@ const ACTIONS: Record<string, { name: string; symbol: string }> = {
   add: { name: "Add", symbol: "add" },
   back: { name: "Back", symbol: "previous" },
   cancel: { name: "Cancel", symbol: "cross" },
+  capture: { name: "Capture", symbol: "camera" },
   close: { name: "Close", symbol: "cross" },
   collapse: { name: "Collapse", symbol: "collapse" },
   comment: { name: "Comment", symbol: "comment" },
   copy: { name: "Copy", symbol: "copy" },
   "copy-link": { name: "Copy link", symbol: "link" },
   delete: { name: "Delete", symbol: "delete" },
+  design: { name: "Design", symbol: "sliders" },
   dictate: { name: "Dictate", symbol: "microphone" },
   discard: { name: "Discard", symbol: "undo" },
+  draw: { name: "Draw", symbol: "scribble" },
   edit: { name: "Edit", symbol: "edit" },
   expand: { name: "Expand", symbol: "expand" },
   find: { name: "Find", symbol: "search" },
@@ -288,6 +416,7 @@ const ACTIONS: Record<string, { name: string; symbol: string }> = {
   resolve: { name: "Resolve", symbol: "check" },
   retry: { name: "Retry", symbol: "retry" },
   save: { name: "Save", symbol: "save" },
+  select: { name: "Select", symbol: "pointer" },
   send: { name: "Send", symbol: "send" },
   show: { name: "Show", symbol: "locate" },
   sidebar: { name: "Toggle sidebar", symbol: "sidebar" },

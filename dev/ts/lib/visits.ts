@@ -245,7 +245,7 @@ export const prepareReviewPage = Effect.fn("visits.prepareReviewPage")(function*
       path.join(pageDir, "index.html"),
     ),
   );
-  yield* leaf("page", "stamp", pageDir, "--text", "Release triage for review.");
+  yield* leaf("page", "publish", pageDir, "--text", "Release triage for review.");
 });
 
 /** Build `source` into `scratch/page`, record run context, admit optional `logPath`, and serve it from `armDir`. */

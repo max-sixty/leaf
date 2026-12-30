@@ -104,6 +104,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-thread", "fleet", fleet.fleetThread, {
     region: "lf-fleet",
   }),
+  makeState("fleet-chat", "fleet", fleet.fleetChat, {
+    region: "lf-fleet",
+  }),
   makeState("fleet-summary-answered", "fleet", fleet.fleetSummaryAnswered, {
     region: "lf-fleet",
   }),
@@ -509,9 +512,6 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("playground-short-window", "release-query", widgets.pageEnd, {
     window: win(844, 390),
   }),
-  makeState("margin-gallery", "feature-gallery", widgets.marginGallery, {
-    window: WINDOWS.phone,
-  }),
   makeState("release-draft", "release-notes", widgets.draftEdit),
   makeState("gallery-draft-edit", "feature-gallery", widgets.galleryDraftEdit, {
     region: "#bg-draft",
@@ -712,6 +712,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     window: WINDOWS.phone,
   }),
   makeState("plan-more", "review-a-plan", panel.moreMenu),
+  makeState("plan-menu-working", "review-a-plan", panel.menuWorking, {
+    region: ".lf-floating-panel",
+  }),
   makeState("plan-menu-search", "review-a-plan", panel.menuSearch),
   makeState("plan-capture", "review-a-plan", panel.captureArea),
   makeState("plan-capture-drag", "review-a-plan", panel.captureSmallDrag, {

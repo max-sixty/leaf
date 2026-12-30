@@ -40,7 +40,7 @@ import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
 import { Views } from "../base/views.js";
 import { getService } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
-import { onPress, pressHolds, pressing, pressRecords } from "./press.js";
+import { onPress, pressDragged, pressHolds, pressRecords } from "./press.js";
 import { actionClass } from "../shared/control-faces.js";
 import { bodyIsData } from "../shared/declared-fact.js";
 import { nextFrame } from "../lib/frame-pass.js";
@@ -468,11 +468,6 @@ function selectionFocus() {
   return selectionBackward(sel, range) ? range.startContainer : range.endContainer;
 }
 
-// How far apart, in CSS pixels, a mouse's or pen's press and release are before the two
-// are a drag: GTK's drag threshold, the widest of the desktop platforms', so an unsteady
-// hand still presses. The browser itself judges how far a finger's tap may slide.
-const DRAG_THRESHOLD = 8;
-
 // A drag can end with no words selected, as one across a drawing does. A pointer moving
 // on after its release ends no drag, though the press stays `pressing()` until the task
 // its click owes has run, which input can overtake on a loaded machine.
@@ -483,13 +478,7 @@ function endedDrag(event: MouseEvent) {
     !pressHolds(event)
   )
     return false;
-  const start = pressing()?.start;
-  return (
-    start !== undefined &&
-    start.pointerType !== "touch" &&
-    Math.hypot(event.clientX - start.clientX, event.clientY - start.clientY) >
-      DRAG_THRESHOLD
-  );
+  return pressDragged(event);
 }
 
 function reachedForWords(el: Element) {

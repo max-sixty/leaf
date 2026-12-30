@@ -178,7 +178,7 @@ const startPiSession = Effect.fn("test.startPiSession")(function* () {
 
   yield* leafJson("page", "init", "--no-packages", pageDir);
   yield* fs.writeFileString(pathService.join(pageDir, "index.html"), PAGE_HTML);
-  yield* leafJson("page", "stamp", pageDir, "--text", "first");
+  yield* leafJson("page", "publish", pageDir, "--text", "first");
   yield* leafJson("page", "claim", pageDir);
   yield* leafJson("server", "start", pageDir);
   /** A comment made before the watch starts would wait out its grace for the last turn. */

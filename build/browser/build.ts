@@ -134,7 +134,7 @@ async function protocolOutputs(): Promise<{
   const refused = protocolBreaks(baseline, held);
   if (refused.length)
     throw new Error(
-      `Schemas changed at page protocol ${baseline.protocol}:\n${refused.join("\n")}\nUndo the change, or bump $events.protocol in browser/runtime/kernel-registry.json; then run pnpm run build:browser.`,
+      `Schemas changed at page protocol ${baseline.protocol}:\n${refused.join("\n")}\nBump $events.protocol in browser/runtime/kernel-registry.json (or undo an unintended schema change), then run pnpm run build:browser.`,
     );
   return {
     kernel: kernelTypes(schemas),

@@ -36,7 +36,7 @@ import {
   holdMatching,
   openPage,
   PANEL,
-  panelMenuAt,
+  panelMenu,
   panelSettled,
   pressDraftControl,
   refuse,
@@ -194,7 +194,7 @@ test.describe("single-space message content with shift watch", () => {
         await send.hover();
         const hovered = await glyphActionFace(send);
         expect(hovered.press).toBe("rgba(0, 0, 0, 0)");
-        expect(hovered.disc).toBe(await tokenColour(page, "--lf-ok-wash"));
+        expect(hovered.disc).toBe(await tokenColour(page, "--lf-ok-tint"));
         await sending(page, `the ${boxKind} message`, () => send.click());
       }
       const messages = (await served.readEvents()).filter(
@@ -838,7 +838,7 @@ test("resume writing keeps to the comment on its way while no other words wait",
   await roundTrip(page);
 });
 
-test("resume writing is available as a touch action under Navigate", async ({
+test("resume writing is available as a touch action in the menu", async ({
   browser,
   browserName,
   serve,
@@ -857,7 +857,7 @@ test("resume writing is available as a touch action under Navigate", async ({
   await writeField(general, "A touch draft");
   await touch.keyboard.press("Escape");
   await expect(general).not.toBeFocused();
-  const nav = await panelMenuAt(touch, "navigate");
+  const nav = await panelMenu(touch);
   await nav.locator('.lf-fp-item[data-lf-row="command:writing.resume"]').click();
   await expect(general).toBeFocused();
   await expect(general).toHaveJSProperty("value", "A touch draft");

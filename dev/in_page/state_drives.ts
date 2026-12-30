@@ -1,7 +1,8 @@
 /* The in-page halves of the inputs that bring a tab to one of `leaf-dev stills`' states
    (`dev/ts/lib/states/`, `State.drive`). */
+import { documentRuntime } from "/runtime/check-api.js";
+import { Draft } from "/runtime/effect-widget.js";
 import { failureBox, reportFailure } from "/runtime/lib/failure.js";
-import { draft } from "/runtime/widget-api.js";
 import { layoutChanged } from "./layout_passes.js";
 import { quoteRange } from "./quotes.js";
 
@@ -23,7 +24,8 @@ export function failExhibit(): void {
 
 /** The user's unsent edit of `#ed-opening`: a long paragraph and a short line. */
 export function saveOpeningEdit(): void {
-  draft("ed-opening", "edit").save(
+  documentRuntime.registry.set(
+    Draft.family({ id: "ed-opening", verb: "edit" }),
     "Last quarter our CI cache hit rate held steady at 94%, yet median build " +
       "time climbed from 2m 50s to 4m 36s, because hit rate only counts whether " +
       "a runner found an archive, not what moving that archive cost.\n\n" +

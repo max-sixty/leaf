@@ -1,5 +1,5 @@
 /**
- * Drawing-comment picture capture (`leaf page picture`): renders a comment's
+ * Drawing-comment picture capture (`leaf page render-drawing`): renders a comment's
  * immutable revision at its recorded viewport and color scheme, centers its
  * ink across enclosing scrollers, and crops to the ink plus `CONTEXT` pixels.
  */

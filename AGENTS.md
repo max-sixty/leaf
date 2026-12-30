@@ -30,14 +30,16 @@ something the user relies on, such as an admitted event or a stored decision.
 
 Leaf has no users, deployment, database or persisted state that constrains new code.
 Prefer the simpler interface even when it is incompatible, and spend no code or test
-complexity on compatibility with earlier runtimes. Claims, logs and pages that
-earlier runtimes wrote are disposable, and so are old records in the state home,
-which every worktree and session on the machine shares: regenerate or delete them.
-Add no migration, compatibility shim, validator for old records, fallback read or
-promise to remove any of these later, and leave old state and recovery instructions
-out of the handoff. Renewal's refusal of a page whose log holds an unknown event kind,
-lacks a named revision's files, or holds an unreadable `drafts.json` is the one check of
-old records (`server/source/layer-registry.md`, "Page protocol").
+complexity on compatibility with earlier runtimes. Moving `$events.protocol` or
+`worker/src/store-format.json`, or changing a stored record's shape, is routine, so it
+is no reason to leave work out, defer it, or batch it with other changes. Claims, logs
+and pages that earlier runtimes wrote are disposable, and so are old records in the
+state home, which every worktree and session on the machine shares: regenerate or delete
+them. Add no migration, compatibility shim, validator for old records, fallback read or
+promise to remove any of these later, and leave old state and recovery instructions out
+of the handoff. Renewal's refusal of a page whose log holds an unknown event kind, lacks
+a named revision's files, or holds an unreadable `drafts.json` is the one check of old
+records (`server/source/layer-registry.md`, "Page protocol").
 
 Tests should protect behavior a user depends on. Rewriting or deleting a test is
 ordinary: check which behavior its assertion protects, change the test where doing

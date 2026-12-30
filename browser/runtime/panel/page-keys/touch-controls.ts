@@ -1,7 +1,7 @@
 /* The page's commands a finger reaches, as rows of the page's controls
  * (base/page-controls.ts), read from the keyboard's reading: each row an owner reports
- * with `touch` (dom/keyboard/key-reading.ts) is a row of the menu, in the part of the
- * menu it names, and stands in the floating panel's menu. The innermost mode the
+ * with `touch` (dom/keyboard/key-reading.ts) is a control of the floating panel's menu,
+ * which places it (panel/menu.ts). The innermost mode the
  * reading names, such as page search or Draw mode, is the panel's way out of it, drawn as
  * Close's ✕, and the panel names it beside the ✕ by its words
  * (dom/keyboard/shown-keys.ts, `modeSays`).
@@ -14,7 +14,7 @@
  */
 import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
 import { capitalized } from "../../lib/words.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
+import { registerPageControl } from "../../base/page-controls.js";
 import { History, type HistoryService } from "../../records/history.js";
 import { quickShortcutsAtom, spell } from "../../dom/keyboard/bindings.js";
 import {
@@ -77,13 +77,11 @@ const touchRow = (get: AtomRead, command: string) =>
 function place(command: string, returnPlace: HistoryService["returnPlace"]) {
   return registerPageControl({
     key: `command:${command}`,
-    rank: PAGE_CONTROL_RANK.commands,
     command,
     // The row's tooltip says no description: its words say what pressing it does, and
     // the command reference explains the command. The user chose that over the rows for
     // Select mode and Design mode explaining the mode over the page on every hover.
     label: (get) => touchRow(get, command)?.words ?? "",
-    group: (get) => touchRow(get, command)?.group ?? "page",
     offered: (get) => Boolean(touchRow(get, command)),
     disabled: (get) => !touchRow(get, command)?.runs,
     // A command that acts on where the reader stood gets that place back before it runs,
@@ -106,11 +104,9 @@ const MODE_EXIT = "mode:exit";
 function placeModeExit() {
   return registerPageControl({
     key: MODE_EXIT,
-    rank: PAGE_CONTROL_RANK.exit,
     exit: true,
     label: (get) => capitalized(mode(get)?.title ?? ""),
     action: "close",
-    group: "page",
     offered: (get) => Boolean(mode(get)),
     disabled: (get) => !mode(get)?.runs,
     press: () => {

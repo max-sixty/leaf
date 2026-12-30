@@ -38,6 +38,8 @@ leaf-composition-field,
   initial-value: 0px;
 }
 .lf-compose-field {
+  /* `packages/default/styles/options.css` (`[part~="write"]`) subtracts these default
+     8px/10px insets so an unframed option field aligns with option rows. */
   --lf-compose-pad-block: 8px;
   --lf-compose-pad-inline-start: 10px;
   --lf-compose-pad-inline-end: var(--lf-compose-pad-inline-start);
@@ -536,7 +538,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   padding: 2px;
   font: var(--lf-font-fine);
   background: var(--lf-paper);
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 /* The draft's ink is unsent, so the canvas paints it in the user's ink, as the page
    does, from its own colour (records/comment-field.js, `PaintDrawing`). */
@@ -612,7 +614,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   padding: 1px;
 }
 .lf-msg-editor leaf-composition-field > .lf-compose-field:not(:has(> leaf-text:focus)) {
-  box-shadow: inset 0 0 0 1px var(--lf-border);
+  box-shadow: inset 0 0 0 1px var(--lf-rule);
 }
 /* A forced palette drops shadows, so there the frame is an outline on the field's edge. */
 @media (forced-colors: active) {

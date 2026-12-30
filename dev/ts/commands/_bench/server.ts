@@ -41,18 +41,22 @@ export const SERVER_AXES = [
   "events",
   "revisions",
   "batch",
+  "neighbors",
 ] as const;
 
 // The page size a server path is held to its budget at.
 export const REFERENCE = 512;
 const SERVER_PATHS = [
   "state",
+  "listing",
   "append",
+  "draft",
   "delivery",
   "agent",
   "cold",
   "thread",
   "activate",
+  "neighbors",
 ] as const;
 // A click's paths: admitting its event and computing the reading the server answers with.
 const CLICK = ["append", "state"] as const;
@@ -117,6 +121,7 @@ const benchPlan = (
         bindings: isDir(editableDir) ? fileBindings(authored) : {},
         data: collection.data(size),
         commands: collection.log(size),
+        ...(name === "neighbors" ? { listings: size } : {}),
       };
     }),
   };

@@ -149,7 +149,6 @@ for (const { name, reader, travel, from, interrupt, throttle } of [
       await heading.evaluate((node, top) => {
         (node as HTMLElement).tabIndex = -1;
         (node as HTMLElement).focus({ preventScroll: true });
-        getSelection()!.selectAllChildren(node);
         scrollTo({ top, behavior: "instant" });
       }, from);
       const scrolled = () => page.evaluate(() => scrollY);
@@ -176,8 +175,5 @@ for (const { name, reader, travel, from, interrupt, throttle } of [
       await expect(heading).toBeFocused();
       await scrollSettled(page);
       expect(await scrolled()).toBe(from);
-      expect(await page.evaluate(() => getSelection()!.toString())).toBe(
-        "Package reader",
-      );
     });
   });

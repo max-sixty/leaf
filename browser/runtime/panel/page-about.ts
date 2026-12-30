@@ -17,7 +17,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
 import { shownScheme } from "../base/color-scheme.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { registerPageControl } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { coarsePointer } from "../base/pointer.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
@@ -214,7 +214,7 @@ const aboutRows = (get: AtomRead) => {
     });
   return rows;
 };
-const LINK_GRANTS = "Grants access to all Leaf pages on this machine.";
+export const LINK_GRANTS = "Grants access to all Leaf pages on this machine.";
 const AboutRow = Schema.Struct({
   ...FactSchema.fields,
   /** The action its button shows, where it can be copied. */
@@ -250,23 +250,9 @@ export const openAbout = () => documentRuntime.registry.set(openingAbout, null);
 
 registerPageControl({
   key: "about",
-  rank: PAGE_CONTROL_RANK.about,
   label: "About this page",
-  group: "page",
   press: openAbout,
 });
-
-if (SHARE_ROOT) {
-  const root = SHARE_ROOT;
-  registerPageControl({
-    key: "share",
-    rank: PAGE_CONTROL_RANK.share,
-    label: "link",
-    title: LINK_GRANTS,
-    copies: () => shareUrl(root),
-    group: "page",
-  });
-}
 
 const ABOUT_SCOPE: KeyScope = {
   scope: "about",

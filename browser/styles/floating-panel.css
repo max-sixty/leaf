@@ -9,10 +9,9 @@
    `--lf-font-message`; none of it takes the page's prose face. Rejected: its own 13px and
    12px, which put its qualifiers half a pixel larger than the headings and statuses
    it shares with the other lists. Three inks: the ink, the muted (`--lf-muted`, tokens.css)
-   for what qualifies a line, as every list's does, and the
-   accent for what is on the user, with the empty field's words a step dimmer
-   (`--lf-quiet`, tokens.css), as every empty box's are. The user chose a dim status,
-   so a status that reports reads in `--lf-quiet`, the dimmest words in the panel. A
+   for what qualifies a line, as every list's does, and the accent for what is on the user.
+   Empty fields and reporting statuses also read in `--lf-muted`, the dimmest words in the
+   panel. A
    report of trouble that the page retries on its own reads red, dimmer than an error
    (`data-lf-tone="blocked"`, below). Every row is one line. */
 :where(.lf-chrome) {
@@ -70,19 +69,12 @@
   }
   /* The panel's motion: container transitions for collapse/expand, Widen panel, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
-     (`height: auto` at rest). The icon's gestures (`panel/icon-gestures.ts`,
-     `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
-     pose a tone holds settles in as long. */
+     (`height: auto` at rest). The icon's gestures live on `.lf-fp-icon` below so seated
+     `<lf-icon>` instances inherit them too (`panel/icon-gestures.ts`). */
   .lf-floating-panel {
     --lf-motion-panel-fold-ease: cubic-bezier(0.22, 1, 0.36, 1);
     --lf-motion-panel-fold: 260ms;
     --lf-motion-view-in: 90ms;
-    --lf-motion-icon-nod: 320ms;
-    --lf-motion-icon-shake: 360ms;
-    --lf-motion-icon-perk: 320ms;
-    --lf-motion-icon-sway: 420ms;
-    --lf-motion-icon-twirl: 420ms;
-    --lf-motion-icon-beckon: 400ms;
   }
 
   /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
@@ -237,7 +229,7 @@
   }
   .lf-fp-work-item[data-lf-walked] {
     border-radius: var(--lf-r);
-    background: var(--lf-ok-wash);
+    background: var(--lf-ok-tint);
   }
   @media (forced-colors: active) {
     .lf-fp-work-item[data-lf-walked] {
@@ -267,7 +259,7 @@
      for its ground (the dark scheme's panel is otherwise a step lighter) and dims its
      symbols, so a reader can tell it from the panel that receives keys. An open view
      keeps its usual look. The words keep their colour, because the status is already
-     at AA's 4.5:1 (`--lf-quiet`) and any dimming would take it below. A live sample's
+     at AA's 4.5:1 (`--lf-muted`) and any dimming would take it below. A live sample's
      panel shows this state whenever the page around it holds focus, so readers see it
      often. The symbols dim only to WCAG 1.4.11's 3:1 against the panel's ground, which
      the light scheme reaches at 0.7. Rejected: the whole row at 0.55, which put the
@@ -308,6 +300,18 @@
     --lf-symbol-action-face: var(--lf-control-height);
     --lf-ring-at: 0px;
     --lf-motion-icon-pose: 400ms;
+    --lf-motion-icon-notice: 260ms;
+    --lf-motion-icon-walk: 240ms;
+    --lf-motion-icon-send: 360ms;
+    --lf-motion-icon-resolve: 350ms;
+    --lf-motion-icon-miss: 230ms;
+    --lf-motion-icon-error: 440ms;
+    --lf-motion-icon-delivery: 520ms;
+    --lf-motion-icon-version: 640ms;
+    --lf-motion-icon-reply: 500ms;
+    --lf-motion-icon-new-question: 580ms;
+    --lf-motion-icon-questions-empty: 680ms;
+    --lf-motion-icon-sap: 2200ms;
     --lf-icon-size: 19px;
     --lf-icon-at: calc(var(--lf-icon-size) / 2 + 2px);
     flex: none;
@@ -316,17 +320,55 @@
   .lf-fp-icon > svg[data-lf-symbol="leaf"] {
     inline-size: var(--lf-icon-size);
     block-size: var(--lf-icon-size);
-    transition:
-      rotate var(--lf-motion-icon-pose) ease-in-out,
-      scale var(--lf-motion-icon-pose) ease-in-out;
+    :is(
+      [data-lf-part="leaf"],
+      [data-lf-part="blade"],
+      [data-lf-part="lobe-left"],
+      [data-lf-part="lobe-right"]
+    ) {
+      transform-box: view-box;
+      transform-origin: 0px 0px;
+    }
+    [data-lf-part="leaf"] {
+      transition:
+        rotate var(--lf-motion-icon-pose) var(--lf-motion-ease),
+        scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
+    :is([data-lf-part="lobe-left"], [data-lf-part="lobe-right"]) {
+      transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
+    :is([data-lf-part^="line-"], [data-lf-part^="glint-line-"]) {
+      transform-box: fill-box;
+      transform-origin: left center;
+      transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
   }
-  /* While the agent is away the icon droops, a pose it holds as long as the tone does.
-     It is set in the transform's own parts, which the gestures' transform plays over
-     (panel/icon-gestures.ts, `MOTIONS`), and under reduced motion it stands without
-     settling in (state.css). The user picked it. */
+  /* While the agent works, a stepped sap pulse rises up the midrib channel (~11 steps/s,
+     matching `lf-sheen`'s 24-step cadence so idle pages avoid 60 fps SVG repaints),
+     pausing when the document is hidden. Reduced motion collapses the duration via state.css. */
+  .lf-fp-icon[data-lf-tone="working"] > svg[data-lf-symbol="leaf"] .lf-midrib-glint {
+    stroke: currentColor;
+    animation: lf-runtime-4f3c2a8d-icon-sap var(--lf-motion-icon-sap) steps(24) infinite;
+  }
+  :root[data-lf-unshown]
+    .lf-fp-icon[data-lf-tone="working"]
+    > svg[data-lf-symbol="leaf"]
+    .lf-midrib-glint {
+    animation-play-state: paused;
+  }
+  /* While the agent is away the icon droops from its stem via individual rotate/scale
+     properties so gestures animating `transform` compose without snapping upright. */
   .lf-fp-icon[data-lf-tone="away"] > svg[data-lf-symbol="leaf"] {
-    rotate: 18deg;
-    scale: 0.92;
+    [data-lf-part="leaf"] {
+      rotate: 20deg;
+      scale: 0.96;
+    }
+    :is([data-lf-part="lobe-left"], [data-lf-part="lobe-right"]) {
+      scale: 0.89 1;
+    }
+    [data-lf-part^="line-"] {
+      scale: 0.82 1;
+    }
   }
   /* An error waiting unseen in the Leaf menu (panel/menu.ts, `errorsWaiting`):
      one dot, on the icon's corner, the Menu tab's and the menu's Errors, so it leads
@@ -747,7 +789,7 @@
     --lf-field-ground: var(--lf-fp-surface);
   }
   /* The empty field's words read dimmer than anything written in it, in every empty
-     box's face (`--lf-quiet`, text-field.js): the agent's status, whose turn a thread is,
+     box's face (`--lf-muted`, text-field.js): the agent's status, whose turn a thread is,
      and, once the caret is in, the field's word. A passing notice is news, so it reads
      a step brighter until it passes. While the agent works, its status carries the sheen
      that marks work under way (surfaces.css), from its own dim face to ink and back.
@@ -798,7 +840,7 @@
     }
   }
   .lf-fp-field leaf-text[data-lf-says="notice"] .lf-compose-placeholder-words {
-    color: var(--lf-muted);
+    color: var(--lf-ink);
   }
   /* An error the field says stands in its status's place, in the danger's ink, until
      the user's first edit (transport/errors.js). One about the field's editor covers it as at any
@@ -810,11 +852,14 @@
     background: var(--lf-field-ground);
   }
   .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
-    .lf-fp-field
-    leaf-text[data-lf-says="status"]
-    .lf-compose-placeholder-words {
-    /* The quiet face is ink at 62% (`--lf-quiet`, tokens.css). */
-    --lf-sheen-rest: 0.62;
+    :is(
+      .lf-fp-field leaf-text[data-lf-says="status"] .lf-compose-placeholder-words,
+      .lf-fp-summary > [data-lf-voice]
+    ) {
+    /* The status rests in the muted ink, which stands where ink at 64% does on the
+       light paper and where ink at 75% does on the dark, so the sheen rests between
+       the two. */
+    --lf-sheen-rest: 0.69;
     --lf-sheen-ink: var(--lf-ink);
     animation: lf-sheen var(--lf-motion-sheen) infinite alternate;
   }
@@ -839,7 +884,7 @@
     .lf-fp-field
     leaf-text[data-lf-says="status"]
     .lf-fp-status-prefix {
-    color: var(--lf-quiet);
+    color: var(--lf-muted);
   }
   /* A walk's stops as pips at the start of the panel's fields (records/walk-pips.ts,
      `StopPips`), in
@@ -1059,16 +1104,15 @@
     --lf-fp-asks: var(--lf-danger-ink);
   }
   /* A report in the blocked tone, a server the page can't reach or one answering with
-     its own error, reads in the danger's ink mixed with the quiet face. The words are
+     its own error, reads in the danger's ink mixed with `--lf-muted`. The words are
      red, so they agree with the icon, and greyer and dimmer than an error, since the
-     page retries on its own. Mixing with the quiet face rather than with transparency
-     keeps them above AA's 4.5:1 on the panel's ground. Rejected: the danger's ink at
-     the quiet face's 62% strength, which read 3.0:1. */
+     page retries on its own. Mixing with `--lf-muted` rather than with transparency
+     keeps them above AA's 4.5:1 on the panel's ground. */
   .lf-floating-panel[data-lf-tone="blocked"]:not([data-lf-asks])
     .lf-fp-field
     leaf-text[data-lf-says="status"]
     .lf-compose-placeholder-words {
-    color: color-mix(in srgb, var(--lf-danger-ink) 60%, var(--lf-quiet));
+    color: color-mix(in srgb, var(--lf-danger-ink) 60%, var(--lf-muted));
   }
   /* Leaf's words are set in italic, as a stage direction stands apart from the lines
      spoken: its account of the agent's state, an error, a notice, or an instruction
@@ -1145,7 +1189,7 @@
     /* When folded, the card itself is the icon's tile, so the brief cleared confirmation
        washes the tile rather than drawing a second frame inside it. */
     &[data-lf-cleared] .lf-fp-card {
-      background: var(--lf-ok-wash);
+      background: var(--lf-ok-tint);
       --lf-fp-ring: var(--lf-ok);
     }
     .lf-fp-row {
@@ -1295,8 +1339,8 @@
      one the user is nearer. */
   .lf-fp-controls {
     --lf-control-height: var(--lf-fp-press);
-    /* The room the line keeps for a press and Close after the tabs (below). */
-    --lf-fp-aux-room: calc(2 * var(--lf-fp-press) + 2px);
+    /* The room the line keeps for Find, Copy link and Close after the tabs (below). */
+    --lf-fp-aux-room: calc(3 * var(--lf-fp-press) + 4px);
     --lf-fp-controls-gap: 4px;
     display: flex;
     align-items: center;
@@ -1382,9 +1426,10 @@
      wrapping the presses onto a second row (matching `lf-tabs`; the maintainer chose
      scrolling over wrapping or dropping the `On` prefix, and chose fixed insets and gaps
      with no two-digit count reserve for symmetric pills, accepting a ~7px shift across
-     9↔10 and Menu scrolling off-screen below ~386px for `Tasks`). Each tab's view
-     keeps room for one press before Close, Menu's none included, so turning between tabs
-     keeps the strip width and Close fixed. */
+     9↔10 and Menu scrolling off-screen below ~390px for `Tasks`). Each tab's view
+     keeps room for the three presses that can stand at the end, Find, Copy link and
+     Close, a view that offers fewer included, so turning between tabs keeps the strip's
+     width and every press fixed. */
   .lf-fp-controls > .lf-fp-crumb {
     min-height: var(--lf-fp-press);
     align-items: center;
@@ -1433,6 +1478,17 @@
     flex: none;
     padding-inline: calc(var(--lf-thread-text-inset) - 1px);
     font: var(--lf-font-small);
+  }
+  /* Closer on a phone, so every tab fits beside the three presses at 390px. A finger's
+     floor is wider than Menu, whose word stands in the middle of it. */
+  @media (width <= 30rem) {
+    .lf-fp-filters {
+      column-gap: 0;
+    }
+    .lf-fp-filters > .lf-fp-tab {
+      text-align: center;
+      padding-inline: calc(var(--lf-thread-text-inset) - 3px);
+    }
   }
   /* Tabular digits sized to the count's actual width keep single-digit tabs symmetric;
      a count of nothing says 0 in the quieter ink. */
@@ -1554,11 +1610,11 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  /* Every row keeps the same final column for its copy symbol or submenu arrow,
-     so its shortcut ends at the same edge even when that column is empty. The column
-     stands centred on the name's first line, its value with its keys and symbols, so
-     the smaller value's baseline stands a little above the name's, a gap Leaf
-     leaves (browser/AGENTS.md, "Words share a baseline by layout alone"). */
+  /* Every row keeps the same final column for its submenu arrow, so its shortcut ends at
+     the same edge even when that column is empty. The column stands centred on the name's
+     first line, its value with its keys and symbols, so the smaller value's baseline
+     stands a little above the name's, a gap Leaf leaves (browser/AGENTS.md, "Words share
+     a baseline by layout alone"). */
   .lf-fp-end {
     display: grid;
     grid-template-columns: auto auto 16px;
@@ -1573,13 +1629,10 @@
   .lf-fp-end > .lf-binding-sequence {
     grid-area: 1 / 2;
   }
-  .lf-fp-end > :is(.lf-fp-chevron, .lf-fp-copy-symbol) {
+  .lf-fp-end > .lf-fp-chevron {
     grid-area: 1 / 3;
     justify-self: center;
     margin-inline-end: 0;
-  }
-  .lf-fp-copy-symbol {
-    color: var(--lf-muted);
   }
   .lf-fp-chevron {
     width: 12px;
@@ -1798,7 +1851,7 @@
     display: flex;
     align-items: baseline;
     column-gap: 10px;
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     @media (pointer: coarse) {
       display: grid;
     }
@@ -2028,27 +2081,92 @@
   }
 
   /* ---------- the menu: the tabbed view's first tab ---------- */
-  /* The state over the page's controls, each a row, as every view's list draws. */
+  /* The state over the page's controls, each a row, as every view's list draws. The
+     mark hangs before its words, which wrap under themselves, and the head's rule parts
+     it from the rows (panel/menu-view.ts, `MenuStatus`). */
   .lf-fp-state {
     display: grid;
-    gap: 1px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 1px 8px;
     padding: 6px 8px 8px;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--lf-fp-faint);
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+  .lf-fp-status-mark {
+    width: 15px;
+    height: 15px;
+    margin-top: 2px;
+  }
   .lf-fp-summary {
+    grid-column: 2;
     color: var(--lf-ink);
     font: var(--lf-font-name);
   }
+  .lf-fp-speaker {
+    margin-inline-end: 4px;
+  }
+  .lf-fp-state > .lf-fp-value {
+    grid-area: 1 / 3;
+    margin-top: 1px;
+  }
+  /* At work, the words wear the comment field's status face, and its sheen (above). */
+  .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
+    .lf-fp-summary
+    > [data-lf-voice] {
+    color: var(--lf-muted);
+  }
+  /* The tools that mark up the page (panel/menu.ts, `TOOLS`), joined in one bar as wide
+     as the rows, which the user chose over a box round each tool, no frame, symbols over
+     words, and symbols alone on the status's line. A tool's key keeps its room while no
+     key shows, so one that comes or goes as focus moves shifts nothing. A finger is
+     shown no keys. */
+  .lf-fp-tools {
+    display: flex;
+    flex-wrap: wrap;
+    margin-block: 6px 8px;
+    overflow: clip;
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+  }
+  .lf-fp-tool {
+    display: flex;
+    flex: auto;
+    align-items: center;
+    gap: 5px;
+    min-height: max(34px, var(--lf-aim-floor));
+    padding-inline: 7px;
+  }
+  .lf-fp-tool-symbol {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: var(--lf-muted);
+  }
+  .lf-fp-tool-key {
+    min-width: var(--lf-key-badge-size);
+    margin-inline-start: auto;
+  }
+  @media (pointer: coarse) {
+    .lf-fp-tool {
+      justify-content: center;
+      gap: 3px;
+      padding-inline: 2px;
+    }
+    .lf-fp-tool-key {
+      display: none;
+    }
+  }
   .lf-fp-explain {
+    grid-column: 2 / -1;
     margin-top: 3px;
     white-space: normal;
     text-wrap: pretty;
   }
   /* While the menu stands, each part keeps the lines its first status took
      (panel/menu-view.ts, `HoldMenuLines`). */
-  .lf-fp-state[data-lf-held-lines] > span {
+  .lf-fp-state[data-lf-held-lines] > :is(.lf-fp-summary, .lf-fp-explain) {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--lines);
@@ -2173,7 +2291,7 @@
     transition: background-color var(--lf-motion-disclosure);
   }
   &.lf-fp-seat[data-lf-cleared] {
-    background: var(--lf-ok-wash);
+    background: var(--lf-ok-tint);
   }
   .lf-fp-icon[data-lf-seated] {
     position: relative;
@@ -2187,7 +2305,7 @@
     transition: opacity var(--lf-motion-disclosure);
   }
   .lf-fp-icon[data-lf-seated][data-lf-cleared] > .lf-badges > .lf-fp-badge {
-    box-shadow: 0 0 0 2px var(--lf-ok-wash);
+    box-shadow: 0 0 0 2px var(--lf-ok-tint);
   }
   .lf-fp-icon[data-lf-seated][data-lf-unfocused] {
     opacity: 0.55;
@@ -2397,5 +2515,15 @@
   to {
     opacity: 0;
     translate: 0 14px;
+  }
+}
+@keyframes lf-runtime-4f3c2a8d-icon-sap {
+  from {
+    stroke-dashoffset: 42;
+    opacity: 0.92;
+  }
+  to {
+    stroke-dashoffset: -115;
+    opacity: 0.92;
   }
 }

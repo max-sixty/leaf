@@ -139,7 +139,7 @@ const VersionEntrySchema = Schema.Struct({
 const PageSourceSchema = Schema.Struct({
   file: Schema.String,
   digest: Schema.String.annotateKey({
-    description: "digest of index.html and page/ for `page stamp --replace`",
+    description: "digest of index.html and page/ for `page publish --replace`",
   }),
   live: Schema.Boolean.annotateKey({
     description: "whether the saved source is active",

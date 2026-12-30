@@ -8,7 +8,6 @@ import {
   capturePlace,
   fitsWhole,
   landingBand,
-  pageRange,
   readingBlock,
   readingRegionFor,
   reloadAt,
@@ -20,7 +19,8 @@ import {
   seenRect,
   shownBox,
 } from "/runtime/check-api.js";
-import { scrollIntoView, shownWindow } from "/runtime/widget-api.js";
+import { ScrollIntoView } from "/runtime/effect-widget.js";
+import { shownWindow } from "/runtime/widget-api.js";
 import { landOn, band as pageBand } from "./landing.js";
 
 type Region = NonNullable<ReturnType<typeof readingRegionFor>>;
@@ -427,7 +427,7 @@ export function landInMirroredPane() {
  *  its foot and height, and the landing band and scroll of each box `boxes` names,
  *  then the page's band. */
 export function landEnd(target: Element, boxes: readonly string[]) {
-  scrollIntoView(target, { block: "end" });
+  ScrollIntoView.to(target, { block: "end" });
   const { bottom, height } = target.getBoundingClientRect();
   const around = boxes.map((selector) => find(selector));
   return {
@@ -464,7 +464,7 @@ export function scrollAcrossAndFocus(target: HTMLElement) {
 
 /** Land `target` by `block`, as Leaf lands a destination. */
 export function landBy(target: Element, block: ScrollLogicalPosition): void {
-  scrollIntoView(target, { block });
+  ScrollIntoView.to(target, { block });
 }
 
 /** Where `target` stands and the page's band, each box around `target` but the page's
@@ -477,18 +477,6 @@ export function landingRead(target: Element) {
     offsets: ownScrollers(target).map((box) => [box.scrollLeft, box.scrollTop]),
     history: entry(),
   };
-}
-
-/** The words the page's own reading of the selection finds (`pageRange`), or null
- *  with nothing selected. */
-export function selectedWords(): string | null {
-  const selection = getSelection();
-  return selection?.rangeCount ? (pageRange(selection)?.toString() ?? null) : null;
-}
-
-/** Whether the page's reading of the selection finds `words`. */
-export function selects(words: string): boolean {
-  return selectedWords() === words;
 }
 
 /** Start a navigation to `#slow` that never ends, ask for a rename to `#renamed`

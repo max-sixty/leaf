@@ -32,6 +32,8 @@ import {
   InputReading,
   Kept,
   RecordAction,
+  Focus,
+  ScrollIntoView,
   UndoAction,
   widgetProps,
   WidgetReveal,
@@ -40,7 +42,6 @@ import {
 import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { focusDestination, scrollIntoView } from "/runtime/widget-api.js";
 import {
   count,
   day,
@@ -427,7 +428,7 @@ const Pile = Mount.makeStream("lf-still-broken/Pile", {}, (host) =>
         document.activeElement === document.body &&
         matchMedia("(pointer: fine)").matches
       )
-        focusDestination(host.closest("lf-still-broken"), "return");
+        Focus.to(host.closest("lf-still-broken"), "return");
     });
     on("pointerdown", (event) => {
       if (event.button !== 0 || event.target.closest(".year")) return;
@@ -470,8 +471,7 @@ const Pile = Mount.makeStream("lf-still-broken/Pile", {}, (host) =>
         type,
         () =>
           nextFrame(() => {
-            if (document.activeElement === document.body)
-              focusDestination(page, "return");
+            if (document.activeElement === document.body) Focus.to(page, "return");
           }),
         { signal },
       );
@@ -537,11 +537,11 @@ const ShowRow = Command.make(
         const row = document.querySelector(`lf-still-broken [data-row="${n}"]`);
         const list = row?.closest(".list");
         if (row && document.activeElement?.matches("body, .row, .site"))
-          focusDestination(row, "step");
+          Focus.to(row, "step");
         // The case is read down the page. A new one starts where the last one started.
         const bench = document.querySelector("lf-still-broken .bench");
         if (bench?.getBoundingClientRect().top < 0)
-          scrollIntoView(bench, { block: "start" });
+          ScrollIntoView.to(bench, { block: "start" });
         if (list) {
           const box = row.getBoundingClientRect();
           const frame = inWindow(list);
@@ -563,7 +563,7 @@ const ShowCase = Command.make(
   () =>
     Effect.sync(() => {
       nextFrame(() =>
-        scrollIntoView(document.querySelector("lf-still-broken .bench"), {
+        ScrollIntoView.to(document.querySelector("lf-still-broken .bench"), {
           block: "start",
         }),
       );

@@ -73,7 +73,7 @@ lf-toc a {
 lf-toc .lf-toc-start a {
   font: var(--lf-font-ui);
   font-weight: 600;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 @media screen {
   lf-toc :is(a[aria-current="location"], [data-lf-toc-match="active"] > a) {
@@ -143,9 +143,7 @@ lf-toc li[data-lf-toc-match="match"]::after {
 lf-toc li[data-lf-toc-match="active"]::after {
   background: var(--lf-ok);
 }
-body:has(> .lf-chrome[data-lf-annotations-hidden])
-  lf-toc
-  li[data-lf-toc-changed]::after {
+body:has(> [data-lf-annotations-hidden]) lf-toc li[data-lf-toc-changed]::after {
   background: transparent;
 }
 @media print {
@@ -225,7 +223,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         inset-block: 0;
         inset-inline-start: 0;
         width: 1px;
-        background: var(--lf-border);
+        background: var(--lf-rule);
       }
       /* One pixel tall, which its animation scales to the part in view. */
       lf-toc .lf-toc-window {
@@ -347,7 +345,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
   lf-toc .lf-toc-marker,
   lf-toc li::after {
     forced-color-adjust: none;
-    --lf-border: CanvasText;
+    --lf-rule: CanvasText;
     --lf-muted: CanvasText;
     --lf-toc-mark: CanvasText;
     --lf-ground: Canvas;

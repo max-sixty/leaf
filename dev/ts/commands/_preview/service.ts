@@ -629,7 +629,7 @@ export const refreshPreview = (
           copyMedia(path.join(candidate, "media"), pageDir);
           yield* leafRunner([
             "page",
-            "stamp",
+            "publish",
             pageDir,
             "--text",
             "Updated in the checkout",

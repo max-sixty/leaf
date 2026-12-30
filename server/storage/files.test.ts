@@ -128,6 +128,15 @@ describe("storage/files", () => {
         yield* fs.chmod(durableExisting, 0o644);
         yield* writeFileDurable(durableExisting, encoder.encode("after\n"));
         assert.strictEqual((yield* fs.stat(durableExisting)).mode & 0o777, 0o644);
+
+        const nonDurable = pathService.join(dir, "cache.json");
+        yield* atomicReplaceFiles(
+          [{ path: nonDurable, data: encoder.encode('{"ok":true}\n') }],
+          undefined,
+          { durable: false },
+        );
+        assert.strictEqual(yield* fs.readFileString(nonDurable), '{"ok":true}\n');
+        assert.strictEqual((yield* fs.stat(nonDurable)).mode & 0o777, 0o600);
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

@@ -131,9 +131,9 @@ export async function watched(ctx: DriveContext): Promise<AsyncPageClient> {
   return ctx.requireServed().client;
 }
 
-/** Reload without `/api/news*` so subsequent routes intercept everything the page asks. */
+/** Reload without `/api/stream*` so subsequent routes intercept everything the page asks. */
 export async function withoutNews(page: Playwright.Page): Promise<void> {
-  await page.route("**/api/news*", (route) => route.abort());
+  await page.route("**/api/stream*", (route) => route.abort());
   await page.reload();
 }
 
@@ -393,7 +393,6 @@ export async function captureMenu(
   ctx: DriveContext,
 ): Promise<void> {
   await moreMenu(page);
-  await page.locator('.lf-fp-item[data-lf-row="group:annotate"]').click();
   await page.locator('.lf-fp-item[data-lf-row="command:capture.area.open"]').click();
   await ctx
     .expect(page.getByRole("region", { name: "Capture area", exact: true }))
@@ -414,7 +413,7 @@ export async function versionsMenu(
   const source = path.join(served.directory, "index.html");
   const text = fs.readFileSync(source, "utf8");
   fs.writeFileSync(source, text.replace("One question is", "One choice is"), "utf8");
-  await asAgent(ctx, "page", "stamp", [
+  await asAgent(ctx, "page", "publish", [
     "--text",
     "Moved the question about shared notebooks into its own section and put " +
       "the backup list ahead of the other services in step three",

@@ -35,7 +35,7 @@
 }
 @media (hover: hover) {
   .lf-resolved-summary:hover {
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
   }
 }
 .lf-page-thread .lf-btn {
@@ -100,33 +100,33 @@
 }
 :where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed]):focus-visible,
 .lf-response-face[aria-pressed]:focus-visible {
-  color: var(--lf-ink-2);
-  border-color: var(--lf-border);
+  color: var(--lf-ink);
+  border-color: var(--lf-rule);
   background: var(--lf-chip);
 }
 @media (hover: hover) {
   :where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed]):hover,
   .lf-response-face[aria-pressed]:hover {
-    color: var(--lf-ink-2);
-    border-color: var(--lf-border);
+    color: var(--lf-ink);
+    border-color: var(--lf-rule);
     background: var(--lf-chip);
   }
 }
 /* A reaction the user added is an answer they gave, so it wears the user's green
-   wash and edge, as a chosen answer and a picked option do (tokens.css, `--lf-ok`),
+   tint and edge, as a chosen answer and a picked option do (tokens.css, `--lf-ok`),
    and its border reads as given even alone in the closed strip. Its ground deepens one
-   step to `--lf-ok-tint` under the pointer or focus. */
+   step toward `--lf-ok` under the pointer or focus. */
 :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"] {
   color: var(--lf-ink);
   border-color: var(--lf-ok);
-  background: var(--lf-ok-wash);
+  background: var(--lf-ok-tint);
 }
 :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"]:focus-visible {
-  background: var(--lf-ok-tint);
+  background: color-mix(in oklab, var(--lf-ok-tint) 82%, var(--lf-ok));
 }
 @media (hover: hover) {
   :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"]:hover {
-    background: var(--lf-ok-tint);
+    background: color-mix(in oklab, var(--lf-ok-tint) 82%, var(--lf-ok));
   }
 }
 /* A reaction surface offers one quiet trigger. A reaction in force remains visible
@@ -355,7 +355,7 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
     translate: -50% -50%;
     inline-size: 1px;
     block-size: 16px;
-    background: var(--lf-border);
+    background: var(--lf-rule);
     opacity: var(--lf-msg-offered, 0);
     transition: var(--lf-msg-control-fade, none);
     pointer-events: none;
@@ -385,7 +385,7 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
 :where(.lf-popover:popover-open),
 :where(:popover-open .lf-popover) {
   --lf-ground: var(--lf-card);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-ground);
   color: var(--lf-ink);
@@ -607,12 +607,11 @@ input[data-lf-voice="leaf"]::placeholder {
  * text, where a word fading at the edge reads as cut, and it is the only paint that
  * shows over any content: an inset shadow paints under its descendants, so a
  * playground's preview, whose cards fill it to the edge, shows none of it. A widget
- * whose content reads otherwise states how wide the fade is
- * (--lf-more-fade, 24px) and how much of the content is left at the edge
- * (--lf-more-fade-to, none); lf-diagram's theme does, for a drawing. A box whose start
- * stands still while the rest scrolls under it, as a table's row names do (prose-face.css),
- * fades nothing there (--lf-more-fade-start, 0px), since what stands at that edge is
- * whole, and marks where the scrolled content passes under it itself.
+ * states a non-default fade with `data-lf-scroll-fade`: `"soft"` widens the fade and
+ * leaves part of the drawing visible (as `lf-diagram` does), and `"end"` drops the
+ * start-edge fade where a sticky column stands whole at the start (as code, diff and
+ * timeline do). A table with sticky row names sets `--lf-more-fade-start: 0px`
+ * internally (prose-face.css).
  *
  * Each axis states its gradient's stops in a property no box inherits, so a nested
  * scroller fades only where it is cut itself, and one rule intersects the two gradients,
@@ -647,6 +646,13 @@ input[data-lf-voice="leaf"]::placeholder {
   inherits: false;
 }
 @media screen {
+  [data-lf-scroll-fade="end"] {
+    --lf-more-fade-start: 0px;
+  }
+  [data-lf-scroll-fade="soft"] {
+    --lf-more-fade: 32px;
+    --lf-more-fade-to: rgb(0 0 0 / 0.3);
+  }
   [data-lf-more-after]:where(
     [data-lf-scroll-direction="ltr"]:not([data-lf-more-before])
   ) {
@@ -810,10 +816,10 @@ input[data-lf-voice="leaf"]::placeholder {
  * across document and shadow trees, and is drawn only here: a press's ink, ground,
  * frame and lift, keyed by its role's class and the attributes it declares, its states
  * and the variants control-faces.js names. A package places a control and may set its
- * type and density, the line a word or an answer stands (`--lf-control-height`) and a symbol's
- * face (`--lf-symbol-action-face`), but restates none of its face, so a surface's own
- * presses, the floating panel's included, stand beside its neighbours' alike
- * (`test_a_press_wears_its_role_s_face_alone`). The response face wears the response
+ * type and density, the line a word or an answer stands (`--lf-control-height`), or a
+ * symbol's face (`--lf-symbol-action-face`), but restates none of its face, so a
+ * surface's own presses, the floating panel's included,
+ * stand beside its neighbours' alike (`test_a_press_wears_its_role_s_face_alone`). The response face wears the response
  * bar's shared frame (response.css), as the field there does.
  *
  * The word, symbol and commit faces are Web Awesome's native button design (3.16),
@@ -854,12 +860,8 @@ input[data-lf-voice="leaf"]::placeholder {
  * a word framed on the card ground, a second look for the same press, which the user
  * rejected for the quiet one. */
 /* #region Face: Word */
-/* A flex or grid display a seat gives a word centres what it holds, as a symbol's grid
-   does its glyph. */
 :where(.lf-btn),
 :where(.lf-symbol-action) {
-  justify-content: center;
-  align-items: center;
   border: 1px solid transparent;
   border-radius: var(--lf-r);
   color: var(--lf-muted);
@@ -908,11 +910,14 @@ input[data-lf-voice="leaf"]::placeholder {
   box-shadow: none;
 }
 /* #endregion */
-/* Words on Leaf's own presses stay out of a selection. A page's own button keeps the
-   browser's rule, so this stands outside the region: a finger held on it selects its
-   words, which a comment can then quote, and a mouse pressed on it only presses. */
+/* Leaf's own presses keep text out of selection and centre children when a seat gives a
+   word a flex or grid display, as a symbol's grid does its glyph. Both stay outside
+   Face: Word so a page's own button keeps selectable words and default flex/grid
+   alignment. */
 :where(.lf-btn),
 :where(.lf-symbol-action) {
+  justify-content: center;
+  align-items: center;
   user-select: none;
 }
 /* Leaf seats its words and symbols against edges: on a frame's edge or in its corner,
@@ -1201,7 +1206,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-btn.lf-commit[aria-pressed="true"] {
   color: var(--lf-ink);
   border-color: var(--lf-ok);
-  background: var(--lf-ok-wash);
+  background: var(--lf-ok-tint);
 }
 /* #endregion */
 /* The disc, a variant of the symbol (`data-lf-disc`): a glyph drawn in its action's
@@ -1291,7 +1296,7 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-accent);
 }
 .lf-symbol-action[data-lf-disc][data-lf-tone="user"] {
-  --lf-disc-tint: var(--lf-ok-wash);
+  --lf-disc-tint: var(--lf-ok-tint);
 }
 .lf-symbol-action[data-lf-disc][data-lf-tone="ink"] {
   --lf-disc-tint: var(--lf-chip);
@@ -1303,7 +1308,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-symbol-action[data-lf-disc][data-lf-tone="positive"]::before {
   background: var(--lf-chip);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lf-ink-2) 45%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lf-ink) 45%, transparent);
 }
 .lf-symbol-action[data-lf-disc][data-lf-tone="negative"] {
   --lf-disc-tint: var(--lf-danger-tint);
@@ -1326,7 +1331,7 @@ input[data-lf-voice="leaf"]::placeholder {
   box-sizing: border-box;
   min-width: var(--lf-aim-floor);
   padding: max(0px, (var(--lf-control-height) - 1lh) / 2 - 1px) 11px;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: transparent;
   color: var(--lf-ink);
@@ -1347,7 +1352,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-answer[aria-pressed="true"] {
   border-color: var(--lf-ok);
-  background: var(--lf-ok-wash);
+  background: var(--lf-ok-tint);
   color: var(--lf-ink);
 }
 .lf-answer > .lf-picked {
@@ -1374,19 +1379,17 @@ input[data-lf-voice="leaf"]::placeholder {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--lf-code-muted);
+  color: var(--lf-muted);
   cursor: pointer;
 }
 @media screen {
   [data-lf-more-before] .lf-gutter {
     background:
-      linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
-      var(--lf-ground);
+      linear-gradient(to left, var(--lf-rule) 1px, transparent 1px), var(--lf-ground);
   }
   [data-lf-scroll-direction="rtl"][data-lf-more-before] .lf-gutter {
     background:
-      linear-gradient(to right, var(--lf-code-border) 1px, transparent 1px),
-      var(--lf-ground);
+      linear-gradient(to right, var(--lf-rule) 1px, transparent 1px), var(--lf-ground);
   }
 }
 .lf-gutter::before {
@@ -1430,27 +1433,23 @@ input[data-lf-voice="leaf"]::placeholder {
    ground's colour, such as a screenshot of a white page, then shows where it ends: on
    the page, in a thread wherever it is drawn, and on a draft's shelf as once it is
    sent. A box that frames a picture wears the face for it by declaring
-   `.lf-media-frame`, as lf-shot's frame does around a capture it scrolls at 100%, and
    a picture press that crops or draws its picture is framed (`data-lf-frame`), as a
    draft's attachment and drawing are. Whatever gives a picture a face
    of its own, as lf-trace's canvas and the media viewer do, or a page whose figure
    should have no edge, such as a transparent logo, sets the face's radius, shadow
    and forced-colours outline in its own rule, which outranks this one. The user chose
    this over leaving each page to frame its own captures, which most pages never did.
-   A picture in markup wears it with the prose face (prose-face.css); a box that
-   declares `.lf-media-frame` wears it on any page. */
-.lf-media-frame,
+   A picture in markup wears it with the prose face (prose-face.css). */
 .lf-picture[data-lf-frame],
 .lf-message-media img {
   border-radius: var(--lf-r);
   box-shadow:
-    0 0 0 1px var(--lf-ring, var(--lf-border)),
+    0 0 0 1px var(--lf-ring, var(--lf-rule)),
     var(--lf-raise-1);
 }
 /* A forced palette drops the ring, so a picture takes a system edge; a focused
    frame's focus ring outranks it. */
 @media (forced-colors: active) {
-  .lf-media-frame,
   .lf-picture[data-lf-frame],
   .lf-message-media img {
     outline: 1px solid CanvasText;
@@ -1496,7 +1495,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 @media (hover: hover) {
   .lf-fold:hover {
-    border-color: var(--lf-border);
+    border-color: var(--lf-rule);
   }
 }
 /* The proxy face: a pixel out of flow, out of the selection and transparent, taking no
@@ -1529,7 +1528,7 @@ input[data-lf-voice="leaf"]::placeholder {
    modules find an entry by `.lf-margin-entry` and never by this face's class.
 
    Here with the other faces, page-side rather than in chrome.css, because a margin
-   entry stands in the page's own margin and a package contributes to it: adopted
+   entry stands in the page's own margin: adopted
    after the theme, its face in chrome.css would beat the rules beside it by nothing
    better than arriving last, so the `…` would never take the ink its own rule asks
    for on hover. The states below stay in document order, each reading the one above it.
@@ -1544,10 +1543,10 @@ input[data-lf-voice="leaf"]::placeholder {
   height: var(--lf-margin-entry);
   min-height: var(--lf-margin-entry);
   padding: 0;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-entry-tint, var(--lf-paper));
-  color: var(--lf-entry-ink, var(--lf-ink-2));
+  color: var(--lf-entry-ink, var(--lf-ink));
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -1563,22 +1562,20 @@ input[data-lf-voice="leaf"]::placeholder {
      apart (`--lf-margin-gap`), closer than a control's ring reaches. */
   --lf-ring-at: 0px;
   /* The raised face a pressable entry wears, beneath any pulse that rings it. */
-  --lf-entry-lift: 0 1px 0 var(--lf-border), var(--lf-raise-1);
+  --lf-entry-lift: 0 1px 0 var(--lf-rule), var(--lf-raise-1);
 }
 /* A margin entry carries one of three promises on the same paper surface.
    An action's heavier ring and lower shadow say this press acts now; a disclosure's
    firmer single ring says it opens context; read-only status keeps only the page's
-   ghost hairline. All three keep one silhouette and one place in the cluster,
+   rule hairline. All three keep one silhouette and one place in the cluster,
    while the static status alone has no raised or responsive material. The maintainer
    kept that outline on a status, so the margin's items match, over a bare symbol. */
 .lf-margin-face[data-lf-behavior="action"] {
   border-width: 2px;
-  color: var(--lf-entry-ink, var(--lf-ink));
   box-shadow: var(--lf-entry-lift);
 }
 .lf-margin-face[data-lf-behavior="disclosure"] {
   border-color: color-mix(in srgb, var(--lf-ink) 34%, var(--lf-paper));
-  color: var(--lf-entry-ink, var(--lf-ink-2));
   box-shadow: none;
 }
 /* A change's entry opens its card, a disclosure, but wears an action's raised face, so
@@ -1586,13 +1583,10 @@ input[data-lf-voice="leaf"]::placeholder {
    over the flatter disclosure face. */
 .lf-margin-face[data-lf-behavior="disclosure"][data-lf-kinds="change"] {
   border-width: 2px;
-  border-color: var(--lf-border);
-  color: var(--lf-entry-ink, var(--lf-ink));
+  border-color: var(--lf-rule);
   box-shadow: var(--lf-entry-lift);
 }
 .lf-margin-face[data-lf-behavior="status"] {
-  border-color: var(--lf-rule);
-  color: var(--lf-entry-ink, var(--lf-ink-2));
   box-shadow: none;
   cursor: default;
 }
@@ -1625,11 +1619,9 @@ input[data-lf-voice="leaf"]::placeholder {
    never reaches this rule, because inert status takes an interactive accent from
    neither pointer nor keyboard.
 
-   The ink stands here rather than in base.css, on `.lf-margin-marker` and
-   `.lf-margin-more`, where it would reach the first and not the second: the marker's
-   selector carries one class more than the resting rule here, and the `…` carries
-   exactly as many, so it loses on this sheet being adopted. One home for the state,
-   and both say the same thing. */
+   The ink stands here on `.lf-margin-face` rather than in base.css, on
+   `.lf-margin-marker` and `.lf-margin-more`, where it would reach the first and not the
+   second. One home for the state, and both say the same thing. */
 .lf-margin-face[data-lf-behavior="disclosure"]:is(button, [role="button"]):is(
     :focus,
     [aria-expanded="true"]
@@ -1715,7 +1707,7 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-ok-ink);
 }
 .lf-margin-face[data-lf-turn="user"] {
-  --lf-entry-tint: var(--lf-ok-wash);
+  --lf-entry-tint: var(--lf-ok-tint);
 }
 :is(.lf-margin-face, .lf-page-map-action)[data-lf-agent-arrival] {
   animation: lf-runtime-4f3c2a8d-agent-work-arrival var(--lf-motion-agent-arrival)
@@ -1757,12 +1749,10 @@ input[data-lf-voice="leaf"]::placeholder {
    (`data-lf-place`), rather than a look an entry chooses.
    Shape and face identify placement, not whether a press acts, opens context, or does
    nothing, so one edge and one ink serve every behavior. Glyphs and labels retain each
-   entry's meaning. Overflow and revealed actions use this same face. The pin supplies
-   its ink through --lf-entry-ink, so the shared entry states retain it. */
+   entry's meaning. Overflow and revealed actions use this same face. */
 [data-lf-place="pin"] .lf-margin-face {
   border-radius: var(--lf-r) var(--lf-r) var(--lf-r) 0;
-  border: 1px solid var(--lf-border);
-  --lf-entry-ink: var(--lf-ink-2);
+  border: 1px solid var(--lf-rule);
   box-shadow: var(--lf-raise-1);
 }
 [data-lf-place="pin"]
@@ -1776,7 +1766,7 @@ input[data-lf-voice="leaf"]::placeholder {
     button,
     [role="button"]
   ):is(:focus, [aria-expanded="true"]) {
-  border-color: var(--lf-border);
+  border-color: var(--lf-rule);
 }
 @media (hover: hover) {
   [data-lf-place="pin"]
@@ -1784,7 +1774,7 @@ input[data-lf-voice="leaf"]::placeholder {
       button,
       [role="button"]
     ):hover {
-    border-color: var(--lf-border);
+    border-color: var(--lf-rule);
   }
 }
 /* A press that starts a thread draws its bubble in the faint grey, taking stronger ink
@@ -1810,7 +1800,7 @@ input[data-lf-voice="leaf"]::placeholder {
    `--lf-entry-tint` carries the wash through hover without fighting its selector. */
 .lf-margin-face[aria-pressed="true"] {
   border-color: var(--lf-ok);
-  --lf-entry-tint: var(--lf-ok-wash);
+  --lf-entry-tint: var(--lf-ok-tint);
 }
 /* A field that draws its own frame (`data-lf-focus-face`, records/field-frame.js), on
    its edge or, where it meets a card's edge, over it, and the anchored comment box's
@@ -1822,7 +1812,7 @@ input[data-lf-voice="leaf"]::placeholder {
    `:focus-visible`, which a host never does. */
 .lf-compose-field[data-lf-focus-face],
 .lf-response-face {
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
@@ -1844,7 +1834,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-response-face {
   box-sizing: border-box;
   min-height: var(--lf-control-height);
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   font-weight: 400;
   line-height: inherit;
   padding-block-start: var(--lf-compose-pad-block);
@@ -1932,7 +1922,7 @@ input[data-lf-voice="leaf"]::placeholder {
    (`data-lf-bar`), as a code block's Copy and a thread's jumps over its messages do. */
 .lf-mark-bar,
 .lf-mark-action[data-lf-bar] {
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
@@ -1973,7 +1963,7 @@ input[data-lf-voice="leaf"]::placeholder {
   z-index: 1;
   background: var(--lf-ground);
   box-shadow:
-    0 0 0 1px var(--lf-ring, var(--lf-border)),
+    0 0 0 1px var(--lf-ring, var(--lf-rule)),
     var(--lf-raise-1);
 }
 /* A forced palette drops the ground's ring and lift, so it takes a system edge. A
@@ -1999,7 +1989,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-ui :is(textarea, leaf-text):where(:not(.lf-compose-field > leaf-text)),
 :is(textarea, leaf-text).lf-ui:where(:not(.lf-compose-field > leaf-text)) {
   padding: 8px 10px;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: inherit;
@@ -2040,7 +2030,7 @@ input[data-lf-voice="leaf"]::placeholder {
 :where(textarea.lf-ui) {
   height: var(--lf-control-height);
   padding: 0 var(--lf-control-pad);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   color: var(--lf-ink);
   background-color: var(--lf-card);
@@ -2130,7 +2120,7 @@ input[data-lf-voice="leaf"]::placeholder {
   }
   &::picker(select) {
     --lf-ground: var(--lf-card);
-    border: 1px solid var(--lf-border);
+    border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
     background: var(--lf-ground);
     color: var(--lf-ink);
@@ -2176,13 +2166,13 @@ input[data-lf-voice="leaf"]::placeholder {
   }
 }
 :is(input, textarea).lf-ui::placeholder {
-  color: var(--lf-quiet);
+  color: var(--lf-muted);
   opacity: 1;
 }
 /* #endregion */
 /* A field inside one of Leaf's boxes prompts as one that wears the class does. */
 .lf-ui :is(input, textarea)::placeholder {
-  color: var(--lf-quiet);
+  color: var(--lf-muted);
   opacity: 1;
 }
 .lf-ui :is(textarea, leaf-text):where(:not(.lf-compose-field > leaf-text)),
@@ -2207,7 +2197,7 @@ input[data-lf-voice="leaf"]::placeholder {
   padding-inline-start: var(--lf-control-pad);
   padding-inline-end: var(--lf-control-pad);
   gap: var(--lf-sp-1);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
@@ -2306,7 +2296,7 @@ input[data-lf-voice="leaf"]::placeholder {
     /* On the track's edge, outside the fieldset's padding. */
     margin: 0 -3px 3px;
     padding: 0;
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     font: var(--lf-font-small);
     font-weight: 500;
   }
@@ -2378,7 +2368,7 @@ input[data-lf-voice="leaf"]::placeholder {
   .lf-radio-group > [role="radio"],
   :where(fieldset > label:has(> input[type="radio"])) {
     font: var(--lf-font-choice);
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     border-radius: var(--lf-r-s);
     margin: 0;
     max-inline-size: 100%;
@@ -2403,14 +2393,13 @@ input[data-lf-voice="leaf"]::placeholder {
     opacity: 0.5;
     cursor: not-allowed;
   }
-  /* Unselected options lift to full ink on a faint slot wash under the pointer; the
-     raised thumb's border and accent ink keep selection distinct. The user chose this
-     over an underline under the pointer. */
+  /* Unselected options take a faint slot wash under the pointer; the raised thumb's
+     border and accent ink keep selection distinct. The user chose this over an underline
+     under the pointer. */
   @media (hover: hover) {
     .lf-radio-group > [aria-checked="false"]:enabled:hover,
     :where(fieldset > label:has(> input[type="radio"]:not(:checked):enabled):hover) {
       background-color: var(--lf-radio-hover);
-      color: var(--lf-ink);
     }
   }
 }
@@ -2549,7 +2538,7 @@ input[data-lf-voice="leaf"]::placeholder {
    so a list's own tint shows through it; the row a list's search has chosen is the keys'
    target, as in the command reference. The current item (`aria-current`) has a
    stripe and tint. A selected tab uses a stronger tint alone, so it stands out
-   beside a hovered tab, and its muted words take the second ink to stay legible on it. In forced colours the tint disappears, so the stripe
+   beside a hovered tab, and its muted words step up to `--lf-ink` to stay legible on it. In forced colours the tint disappears, so the stripe
    marks selection there. Every row reserves its width to keep the text still.
    A row stays square, so a washed row meets the current row beside it
    edge to edge; rounded washes left a notch where they met it. The user chose this
@@ -2598,13 +2587,25 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-row[data-lf-band] {
   color: inherit;
 }
+/* Rows joined side by side in one bar, as the Leaf menu's tools are, stand a hairline
+   apart, on every line the bar takes. The bar clips the hairlines at its own edges. */
+[data-lf-joined] > .lf-row {
+  margin-block-start: -1px;
+  margin-inline-start: -1px;
+  border-block-start-width: 1px;
+  border-block-start-style: solid;
+  border-block-start-color: var(--lf-rule);
+  border-inline-start-width: 1px;
+  border-inline-start-style: solid;
+  border-inline-start-color: var(--lf-rule);
+}
 .lf-row[role="tab"] {
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 3%, transparent);
   &[aria-selected="true"] {
     background-color: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
     /* The muted ink holds 4.5:1 on the tints and washes (tokens.css), not on this
        stronger fill, so what qualifies the open tab, such as its summary, steps up. */
-    --lf-muted: var(--lf-ink-2);
+    --lf-muted: var(--lf-ink);
     @media (forced-colors: active) {
       &::after {
         content: "";
@@ -2664,7 +2665,7 @@ input[data-lf-voice="leaf"]::placeholder {
   );
   /* The muted ink holds 4.5:1 on paper, not on this stronger neutral fill, so
      qualifiers such as subtitles and timestamps step up. */
-  --lf-muted: var(--lf-ink-2);
+  --lf-muted: var(--lf-ink);
   --lf-offer-hover: transparent;
   &[data-lf-soft] {
     background-color: light-dark(
@@ -2691,7 +2692,7 @@ input[data-lf-voice="leaf"]::placeholder {
    wash, so what qualifies the row, such as its time, steps up. */
 .lf-row.lf-mark-hover {
   background: var(--lf-mark-strong);
-  --lf-muted: var(--lf-ink-2);
+  --lf-muted: var(--lf-ink);
 }
 /* A row's layout, beside its face: what marks it (`.lf-row-lead`: a dot, a symbol, a
    number or a time), what it names (`.lf-row-main`) and what it says or offers at its
@@ -2957,7 +2958,7 @@ input[data-lf-voice="leaf"]::placeholder {
   position: relative;
   isolation: isolate;
   inline-size: fit-content;
-  color: var(--lf-code-ink);
+  color: var(--lf-ink);
   font: var(--lf-font-small);
   white-space: normal;
   overflow-wrap: break-word;
@@ -2979,9 +2980,9 @@ input[data-lf-voice="leaf"]::placeholder {
   position: absolute;
   z-index: -1;
   inset: 5px 14px 9px 0;
-  border: 1px solid var(--lf-code-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-code-chrome);
+  background: var(--lf-paper);
 }
 .lf-code-note::after {
   content: "";
@@ -2990,37 +2991,23 @@ input[data-lf-voice="leaf"]::placeholder {
   inset-inline-start: 0;
   inline-size: 8px;
   block-size: 8px;
-  border: 1px solid var(--lf-code-border);
+  border: 1px solid var(--lf-rule);
   border-block-end-width: 0;
   border-inline-end-width: 0;
-  background: var(--lf-code-chrome);
+  background: var(--lf-paper);
   transform: rotate(45deg);
 }
-/* Inline code in a note keeps the code canvas's ground and ink, which stand apart from
-   the card's tint in both schemes, at nearly the note's size (`--lf-code-inline-size`). */
+/* Inline code in a note takes the card surface (`--lf-card`) at nearly the note's size
+   (`--lf-code-inline-size`). */
 .lf-code-note code {
-  background: var(--lf-pre-bg);
-  color: var(--lf-code-ink);
+  background: var(--lf-card);
 }
-/* A time axis, drawn by every widget that has one (`axisMarks`, runtime/lib/time-axis.js).
-   Each thing placed on it, a ruler's tick (`.lf-axis-tick`) and a gridline
-   (`.lf-axis-gridline`), which the library draws, and a widget's own marks, labels and
-   playhead (`.lf-on-axis`), states its fraction of the axis, from 0 to 1, as
-   `--lf-axis-at`, and stands there inside the edge the drawing states as
-   `--lf-axis-edge` (`AXIS_EDGE` pixels; none where a drawing states none), so it holds
-   at any width, a printed page's included. The box it stands in, the nearest
-   positioned one, is the widget's and as wide as the axis. `--lf-axis-x` is where it
-   stands, measured from the box's start, for a widget that fits a label to the room
-   on either side of it. */
-.lf-on-axis,
+/* A time axis's ticks (`.lf-axis-tick`) and gridlines (`.lf-axis-gridline`), drawn by
+   `drawAxisMarks` (runtime/lib/time-axis.js) with their horizontal position inline so
+   they hold at any width, a printed page's included. */
 .lf-axis-tick,
 .lf-axis-gridline {
-  --lf-axis-x: calc(
-    var(--lf-axis-edge, 0px) + var(--lf-axis-at, 0) *
-      (100% - 2 * var(--lf-axis-edge, 0px))
-  );
   position: absolute;
-  left: var(--lf-axis-x);
 }
 /* The ruler: a tick at each time, where a major tick runs the ruler's height and
    carries its time, and the last one reads back from its tick (`data-lf-flip`) where
@@ -3030,7 +3017,7 @@ input[data-lf-voice="leaf"]::placeholder {
   block-size: 4px;
   border-inline-start-width: 1px;
   border-inline-start-style: solid;
-  border-inline-start-color: var(--lf-border);
+  border-inline-start-color: var(--lf-rule);
   color: var(--lf-muted);
   white-space: nowrap;
 }
@@ -3061,7 +3048,7 @@ input[data-lf-voice="leaf"]::placeholder {
   inset-block: 0;
   border-inline-start-width: 1px;
   border-inline-start-style: dotted;
-  border-inline-start-color: var(--lf-border);
+  border-inline-start-color: var(--lf-rule);
 }
 .lf-axis-gridline[data-lf-flip] {
   translate: -100% 0;

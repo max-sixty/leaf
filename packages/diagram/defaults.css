@@ -24,8 +24,6 @@ lf-diagram {
   justify-content: safe center;
   align-items: flex-start;
   overflow: auto hidden;
-  --lf-more-fade: 32px;
-  --lf-more-fade-to: rgb(0 0 0 / 0.3);
 }
 .lf-diagram-drawing > svg {
   flex: none;

@@ -95,13 +95,42 @@
     padding: var(--lf-sp-2) var(--lf-col-pad);
     margin: 0;
     background: var(--lf-paper);
-    border-block-end: 1px solid var(--lf-border);
+    border-block-end: 1px solid var(--lf-rule);
   }
   [data-lf-layout-shell="views"] > :not([data-lf-views], header) {
     padding-inline: var(--lf-col-pad);
   }
   [data-lf-layout-shell="views"] > [data-lf-views] {
     flex: 1 0 auto;
+  }
+  /* View members directly under a top-level views shell take the page's gutter padding
+   * unless the member is itself a Layout shell (`data-lf-layout-shell`), which supplies
+   * its own Layout padding. Interactive screen pages pad vertically to match a column
+   * Layout's start rhythm (`--lf-page-pad-start`). */
+  :where(main[data-lf-layout-shell="views"] > [data-lf-views])
+    > :not([data-lf-layout-shell], [data-lf-gen]) {
+    padding-inline: var(--lf-col-pad);
+  }
+  main[data-lf-layout-shell="views"]
+    > [data-lf-views]
+    > [data-lf-layout-shell]::before {
+    margin-inline: var(--lf-col-pad);
+  }
+  @media screen {
+    html[data-lf-interactive]
+      body
+      > main[data-lf-layout-shell="views"]
+      > [data-lf-views]
+      > :not([data-lf-layout-shell], [data-lf-gen]) {
+      padding: var(--lf-page-pad-start) var(--lf-col-pad) var(--lf-sp-5);
+    }
+    html[data-lf-interactive]
+      body
+      > main[data-lf-layout-shell="views"]
+      > [data-lf-views]
+      > [data-lf-layout-shell] {
+      padding: 0;
+    }
   }
   @media screen and (height >= 30rem) {
     @container lf-shell (width >= 44rem) {

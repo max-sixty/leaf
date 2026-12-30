@@ -358,6 +358,8 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         const rev1Res = yield* ask(`/examples/decision/revisions/${rev1Name}.html`);
         const rev1Html = yield* Effect.promise(() => rev1Res.text());
         expect(rev1Html).toContain(`data-lf-entry="${releasePrefix}/leaf.js"`);
+        // The release root holds the site build's bundle, not this container's chunks.
+        expect(rev1Html).not.toContain('rel="modulepreload"');
 
         const rev2Res = yield* ask(`/examples/decision/revisions/${rev2Name}.html`);
         const rev2Html = yield* Effect.promise(() => rev2Res.text());
@@ -373,6 +375,9 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
           Effect.flatMap((r) => Effect.promise(() => r.text())),
         );
         expect(rev4Html).toContain(`data-lf-entry="/examples/decision/revisions/`);
+        expect(rev4Html).toContain(
+          '<link rel="modulepreload" href="/examples/decision/revisions/',
+        );
 
         // Release-addressed assets serve immutable + CORS + SHA-256 + Leaf-Session/Release.
         for (const logical of ["/leaf.js", "/runtime/widget-api.js"]) {
@@ -448,6 +453,17 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         expect(
           eventsAfter.filter((e) => e.attempt === "earlier-release-01"),
         ).toHaveLength(1);
+
+        // Anyone can upload to the site, so it takes no picture past 10 MiB.
+        const largePicture = yield* ask("/examples/decision/api/media", {
+          method: "POST",
+          headers: { "Content-Type": "image/png" },
+          body: new Uint8Array(11 * 1024 * 1024),
+        });
+        expect(largePicture.status).toBe(400);
+        expect(yield* Effect.promise(() => largePicture.json())).toEqual({
+          error: "image exceeds the 10 MiB limit",
+        });
 
         // Agent start and fail routes.
         const started = yield* ask(`/examples/decision${AGENT_PATHS.start}`, {
@@ -674,7 +690,7 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
 
         // Fault #1: closing server scope while an SSE stream is open exits immediately with clean EOF.
         const sseRes = yield* Effect.promise(() =>
-          fetch(`${server.origin}/examples/decision/api/news`),
+          fetch(`${server.origin}/examples/decision/api/stream`),
         );
         expect(sseRes.status).toBe(200);
         const sseReader = sseRes.body!.getReader();

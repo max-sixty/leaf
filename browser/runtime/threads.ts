@@ -117,11 +117,12 @@ export type {
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
- *  `composing`, `commentable`, `places` and `items` are lazy getters that read
- *  through the same `get` as they are read, so a widget's `inputs` follows only what it
- *  reads of them there, and moving the comment box does not invalidate thread-only
- *  readers. `items` names the item each thread stands on, by the thread's id, but for a
- *  thread on earlier data. */
+ *  `drafted`, `open`, `composing`, `commentable`, `places` and `items` are lazy getters
+ *  that read through the same `get` as they are read, so a widget's `inputs` follows only
+ *  what it reads of them there, and moving the comment box does not invalidate thread-only
+ *  readers. A page's own reader goes by `open` to put away a thread that Back closed.
+ *  `items` names the item each thread stands on, by the thread's id, but for a thread on
+ *  earlier data. */
 export function readThreads(get: AtomRead): PageThreadsReading;
 export function readThreads(get: AtomRead, region: ThreadRegion): RegionThreadsReading;
 export function readThreads(
@@ -378,9 +379,11 @@ export const ThreadMark = Component.provide(
 
 /** A part of a thread in a primary thread view, which Leaf draws there:
  *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,
- *  message?, class? } })`, in an element of its own wearing `class`. `thread` names the
- *  thread by its key, and `message` the turn's `key` where `kind` is `"message"`. A whole
- *  thread draws as the thread's card (records/thread/card.js), and a message or the
+ *  message?, hint?, resolves?, class? } })`, in an element of its own wearing `class`.
+ *  `thread` names the thread by its key, and `message` the turn's `key` where `kind` is
+ *  `"message"`. `hint` is what an empty `"reply"` box says. A whole
+ *  thread draws as the thread's card (records/thread/card.js), without its Resolve where
+ *  `resolves` is false because the view offers it (`ThreadAction`), and a message or the
  *  thread's reply box as a part of its own (records/thread/primary-reader.js,
  *  `ReaderPart`). Drawing it offers the part (records/thread/outlets.js), so a reader
  *  draws one where it shows the part now; a part of a thread it also draws whole draws
@@ -391,6 +394,8 @@ const ThreadPartNoDeps = Html.component({
     kind: Schema.Literals(["thread", "message", "reply"]),
     thread: Schema.String,
     message: Schema.optional(Schema.String),
+    hint: Schema.optional(Schema.String),
+    resolves: Schema.optional(Schema.Boolean),
     class: Schema.optional(Schema.String),
   }),
   model: Schema.Null,
@@ -411,7 +416,7 @@ const ThreadPartNoDeps = Html.component({
   init: () => null,
   update: {},
   view: (h) => {
-    const { kind, thread, message } = h.props;
+    const { kind, thread, message, hint, resolves } = h.props;
     const widget = h.reads.widget;
     return h.div
       .key("outlet")
@@ -426,6 +431,8 @@ const ThreadPartNoDeps = Html.component({
                 kind,
                 thread,
                 message: message ?? null,
+                hint,
+                resolves: resolves ?? true,
               },
             })
           : null,

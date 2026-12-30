@@ -610,18 +610,12 @@ const leaveAnchoredCommentBox = async (tab: Tab): Promise<void> => {
   await escape(tab);
 };
 
-const openAnnotations = async (tab: Tab): Promise<void> => {
+const aimAtCapture = async (tab: Tab): Promise<void> => {
   await halfway(tab);
   if (!(await tab.page.locator(".lf-fp-field").first().isVisible())) {
     await tab.page.keyboard.press(".");
   }
-  for (const door of [
-    ".lf-fp-icon",
-    ".lf-fp-controls .lf-fp-filters > button:first-child",
-    '.lf-fp-item[data-lf-row="group:annotate"]',
-  ]) {
-    await tab.page.locator(door).first().click();
-  }
+  await openMenu(tab.page);
   const row = '.lf-fp-item[data-lf-row="command:capture.area.open"]';
   tab.target.centres = [await centreOf(tab.page.locator(row).first())];
   await tab.settled();
@@ -889,7 +883,7 @@ const agentRevision = async (tab: Tab): Promise<number> => {
 
 const agentStamp = async (tab: Tab): Promise<number> => {
   const saved = await agentRevision(tab);
-  await tab.leaf(["page", "stamp", tab.directory, "--text", tab.words]);
+  await tab.leaf(["page", "publish", tab.directory, "--text", tab.words]);
   return saved;
 };
 
@@ -1288,7 +1282,7 @@ export const INPUTS: Readonly<Record<string, Input>> = {
   }),
   capture: makeInput(captureToggle, {
     count: 2,
-    ready: openAnnotations,
+    ready: aimAtCapture,
     each: false,
     after: 400,
   }),

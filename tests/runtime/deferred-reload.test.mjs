@@ -235,11 +235,10 @@ test("a reload owed as the server goes leaves the page standing, and owes it aga
   const field = document.createElement("textarea");
   document.body.append(field);
   const answerFromAnotherLeaf = () =>
-    serverClient().admitResponse(
-      new Response("{}", {
-        headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
-      }),
-    );
+    serverClient().admitResponse({
+      status: 200,
+      headers: { "leaf-release": "release-2", "leaf-layer": "layer-2" },
+    });
   const owed = () => documentRuntime.registry.get(reloadOwedAtom);
   // Each ask for the document waits for the test, which answers it or loses it.
   const asks = [];
@@ -310,9 +309,10 @@ test("a reload onto an updated Leaf waits for the user's typing and for what the
 
   try {
     field.focus();
-    const answer = new Response("{}", {
-      headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
-    });
+    const answer = {
+      status: 200,
+      headers: { "leaf-release": "release-2", "leaf-layer": "layer-2" },
+    };
     assert.equal(serverClient().deliveryReloading(), false);
     assert.equal(documentRuntime.registry.get(reloadOwedAtom), false);
     assert.equal(serverClient().admitResponse(answer), false);

@@ -11,39 +11,23 @@
     "prefixes": ["/runtime/lib/"]
   },
   "$public-styling": {
-    "description": "The `--lf-*` custom properties that bundled packages and pages may rely on, and the non-idiom `lf-*` classes and `data-lf-focus-face` focus delegation attribute (`\"\"`, `\"over\"`, `\"control\"`) that a widget may draw. A page's markup may wear only the idiom classes `browser/registry.json` declares. `server/source/theme-tokens.test.ts` holds bundled packages, taught examples, and shipped references to this list.",
+    "description": "The `--lf-*` custom properties that bundled packages and pages may rely on, and the non-idiom `lf-*` classes, `data-lf-focus-face` focus delegation attribute (`\"\"`, `\"over\"`, `\"control\"`), and `data-lf-scroll-fade` scroll-fade mode (`\"end\"`, `\"soft\"`) that a widget may draw. A page's markup may wear only the idiom classes `browser/registry.json` declares. `server/source/theme-tokens.test.ts` holds bundled packages, taught examples, and shipped references to this list.",
     "properties": [
       "--lf-accent",
       "--lf-accent-tint",
       "--lf-aim-floor",
       "--lf-allocates-space",
-      "--lf-axis-at",
-      "--lf-axis-edge",
-      "--lf-axis-x",
       "--lf-block-gap",
       "--lf-block-frame",
       "--lf-box-paper",
-      "--lf-border",
       "--lf-bottom",
       "--lf-scroll-height",
       "--lf-card",
       "--lf-chip",
-      "--lf-code-border",
-      "--lf-code-chrome",
-      "--lf-code-hang",
-      "--lf-code-ink",
-      "--lf-code-inline-bg",
-      "--lf-code-inline-pad",
-      "--lf-code-inline-size",
       "--lf-code-line",
-      "--lf-code-muted",
       "--lf-code-scheme",
       "--lf-code-size",
       "--lf-col",
-      "--lf-col-pad",
-      "--lf-compose-pad-block",
-      "--lf-compose-pad-inline-end",
-      "--lf-compose-pad-inline-start",
       "--lf-control-height",
       "--lf-danger",
       "--lf-danger-ink",
@@ -63,19 +47,14 @@
       "--lf-full-height",
       "--lf-ground",
       "--lf-head-inset",
-      "--lf-hi-tint",
       "--lf-holds-edge",
       "--lf-holds-height",
       "--lf-symbol-action-face",
       "--lf-ink",
-      "--lf-ink-2",
       "--lf-keyboard",
       "--lf-landing-room",
       "--lf-measure",
       "--lf-mono",
-      "--lf-more-fade",
-      "--lf-more-fade-start",
-      "--lf-more-fade-to",
       "--lf-motion-disclosure",
       "--lf-motion-fold",
       "--lf-muted",
@@ -83,11 +62,8 @@
       "--lf-ok",
       "--lf-ok-ink",
       "--lf-ok-tint",
-      "--lf-ok-wash",
       "--lf-page-pad-start",
       "--lf-paper",
-      "--lf-pre-bg",
-      "--lf-quiet",
       "--lf-r",
       "--lf-r-l",
       "--lf-radio-group",
@@ -131,21 +107,14 @@
       "lf-action-symbol",
       "lf-badge-count",
       "lf-choice",
-      "lf-chrome",
       "lf-code-note",
-      "lf-compose-field",
       "lf-disclosure-marker",
       "lf-error",
-      "lf-inspect",
       "lf-key-badge",
       "lf-label",
       "lf-mark-bar",
-      "lf-media-frame",
-      "lf-on-axis",
       "lf-picked",
       "lf-popover",
-      "lf-resolved-summary",
-      "lf-resolved-threads",
       "lf-row-end",
       "lf-row-lead",
       "lf-row-main",
@@ -153,7 +122,6 @@
       "lf-rows-empty",
       "lf-rows-group",
       "lf-rows-head",
-      "lf-text-scroller",
       "lf-ui"
     ]
   },
@@ -356,7 +324,7 @@
           "when": {
             "required": ["drawing"]
           },
-          "text": "The user drew on the page. `drawing.excerpt`, when present, is the page's text inside the ink's bounding box, from its first word to its last; it is absent where the box covers no words, as over a picture. `drawing.strokes` are coordinates in one frame: the comment's target, or the visual inside it that the optional `drawing.frame` names (CSS pixels for HTML, user units for SVG, intrinsic pixels for an image, canvas or video), and `drawing.box` is that frame's size. To see what the mark covers, run `leaf page picture <page> <message>` with the comment's `id`; it prints the path of a PNG of the revision as the user saw it, with the ink drawn over it. Answer it like any comment; its `text`, if any, explains the mark."
+          "text": "The user drew on the page. `drawing.excerpt`, when present, is the page's text inside the ink's bounding box, from its first word to its last; it is absent where the box covers no words, as over a picture. `drawing.strokes` are coordinates in one frame: the comment's target, or the visual inside it that the optional `drawing.frame` names (CSS pixels for HTML, user units for SVG, intrinsic pixels for an image, canvas or video), and `drawing.box` is that frame's size. To see what the mark covers, run `leaf page render-drawing <page> <message>` with the comment's `id`; it prints the path of a PNG of the revision as the user saw it, with the ink drawn over it. Answer it like any comment; its `text`, if any, explains the mark."
         },
         {
           "when": {
@@ -620,7 +588,7 @@
       ],
       "report": [
         {
-          "text": "A worker reported provisional state for a page widget, which the page shows until a stamped version answers it. Before the page ends, answer it in a stamped version: write the reported state into the markup, or mark the element `superseded` and say why in the version note."
+          "text": "A worker reported provisional state for a page widget, which the page shows until a published version answers it. Before the page ends, answer it in a published version: write the reported state into the markup, or mark the element `superseded` and say why in the version note."
         }
       ],
       "error": [

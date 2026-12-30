@@ -32,7 +32,7 @@ import {
   expectNear,
   holdRoutes,
   openPage,
-  panelMenuAt,
+  panelVersions,
   panelTab,
   panelView,
   rendered,
@@ -332,7 +332,7 @@ for (const where of ["Tasks", "Versions", "Threads read down"] as const) {
       await expect(title).toHaveText("Tasks");
       view = page.locator(panelView("work-list"));
     } else if (where === "Versions") {
-      view = await panelMenuAt(page, "versions");
+      view = await panelVersions(page);
       await expect(title).toHaveText("Versions");
     } else {
       await openThreads(page);
@@ -377,7 +377,7 @@ test("a reload keeps the user on the Versions row or Compare button they were on
     "three",
   );
   await openPage(page, served.baseUrl);
-  const view = await panelMenuAt(page, "versions");
+  const view = await panelVersions(page);
   await expect(page.locator(".lf-fp-title")).toHaveText("Versions");
   await expect(view.locator(".lf-fp-version")).toHaveCount(3);
   const other = view
@@ -523,10 +523,10 @@ test(
   { tag: "@firefox" },
   async ({ page, serve }) => {
     await openPage(page, (await serve(LONG_PAGE)).url);
-    await page.evaluate(() => {
-      const text = document.getElementById("p20")!.firstChild!;
-      getSelection()!.setBaseAndExtent(text, 0, text, "Paragraph 20.".length);
-    });
+    await scrollToEl(page.locator("#p20"));
+    await scrollSettled(page);
+    const there = await page.evaluate(() => scrollY);
+    expect(there).toBeGreaterThan(0);
     await setVisibility(page, "hidden");
     await page.evaluate(() =>
       addEventListener("beforeunload", (e) => e.stopImmediatePropagation(), {
@@ -534,7 +534,8 @@ test(
       }),
     );
     await reloadSettled(page);
-    await page.waitForFunction(() => getSelection()?.toString() === "Paragraph 20.");
+    await scrollSettled(page);
+    expectNear(await page.evaluate(() => scrollY), there, 2);
   },
 );
 
@@ -750,45 +751,6 @@ test("a reload lands a user whose margin control is gone at the reading place", 
   }
 });
 
-test("a reload keeps words selected in a thread message", async ({ page, serve }) => {
-  const root = "a0000005";
-  const served = await serve(LONG_PAGE, {
-    events: [
-      userComment(
-        "Why here at all?",
-        { element: "p1", quote: "Paragraph 1." },
-        { id: root },
-      ),
-    ],
-  });
-  await openPage(page, served.url);
-  await page.keyboard.press("t");
-  const card = page.locator(
-    `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`,
-  );
-  await expect(card).toBeFocused();
-  await card
-    .locator(`.lf-msg[data-lf-message="${root}"] .lf-msg-text`)
-    .evaluate((box) => {
-      const words = document
-        .createTreeWalker(box, NodeFilter.SHOW_TEXT)
-        .nextNode() as Text;
-      const at = words.data.indexOf("here at");
-      getSelection()!.setBaseAndExtent(words, at, words, at + "here at".length);
-    });
-  await reloadSettled(page);
-  await expect(card).toBeVisible();
-  await page.waitForFunction((id: string) => {
-    const sel = getSelection();
-    return (
-      sel?.toString() === "here at" &&
-      sel.anchorNode?.parentElement
-        ?.closest("[data-lf-message]")
-        ?.getAttribute("data-lf-message") === id
-    );
-  }, root);
-});
-
 test(
   "a key pressed before a reload draws leaves the reader their place",
   { tag: ["@firefox", "@webkit"] },
@@ -801,11 +763,7 @@ test(
       });
     }
     await openPage(page, (await serve(LONG_PAGE)).url);
-    await page.evaluate(() => {
-      const words = document.getElementById("p30")!;
-      words.scrollIntoView({ block: "start" });
-      getSelection()!.setBaseAndExtent(words.firstChild!, 0, words.firstChild!, 13);
-    });
+    await scrollToEl(page.locator("#p30"));
     await page.waitForFunction(() => scrollY > 0);
     await scrollSettled(page);
     const there = await page.evaluate(() => scrollY);
@@ -823,7 +781,6 @@ test(
     });
     await waitUntilReady(page);
     await scrollSettled(page);
-    expect(await page.evaluate(() => getSelection()?.toString())).toBe("Paragraph 30.");
     expectNear(await page.evaluate(() => scrollY), there, 2);
     if (sawDepartureRefusal) {
       await consumeBrowserErrors(page, (problem) =>
@@ -1006,11 +963,9 @@ test("hiding the page while it arrives keeps what the arrival owes", async ({
   page,
   serve,
 }) => {
-  await openPage(page, (await serve(heldBack(LONG_PAGE))).url);
-  await page.evaluate(() => {
-    const text = document.getElementById("p20")!.firstChild!;
-    getSelection()!.setBaseAndExtent(text, 0, text, "Paragraph 20.".length);
-  });
+  await openPage(page, (await serve(heldBack(ARRIVAL_PAGE))).url);
+  await page.locator("#note").focus();
+  await expect(page.locator("#note")).toBeFocused();
   const born = await page.evaluate(() => performance.timeOrigin);
   await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
     await navSettled(page);
@@ -1023,7 +978,7 @@ test("hiding the page while it arrives keeps what the arrival owes", async ({
       born,
     );
     await setVisibility(page, "hidden");
-    expect(await checkpoint.call("selectedWords", page)).toBeTruthy();
+    expect(await checkpoint.call("focusedId", page)).toBe("note");
   });
 });
 
@@ -1366,26 +1321,69 @@ test(
   },
 );
 
-test(
-  "a step Back and Forward gives back the words selected with focus on the page",
-  { tag: ["@firefox", "@webkit"] },
-  async ({ page, serve }) => {
-    await openPage(page, (await serve(LONG_PAGE)).url);
-    const chosen = () => page.evaluate(() => String(getSelection()));
-    await selectWords(page, "#p2");
-    const left = await chosen();
-    expect(left).not.toBe("");
-    await page.evaluate(() => history.pushState(null, "", "#p3"));
-    await selectWords(page, "#p3");
-    const next = await chosen();
-    expect(next).not.toBe(left);
-    expect(await page.evaluate(() => document.activeElement?.localName)).toBe("body");
+test("Back restores reading place, focus, and editing selection while clearing prose highlight", async ({
+  page,
+  serve,
+}) => {
+  const source = leafPage(
+    "Place and selection",
+    `<h1>Place and selection</h1><section id="above">${FILLER}</section>` +
+      '<p id="prose">The amber passage keeps <strong>its own identity</strong>.</p>' +
+      '<p><label>Note <input id="note"></label> <button id="stop" type="button">Stop</button></p>' +
+      `<section id="below">${FILLER}<p id="end">End of page.</p></section>`,
+  );
+  const served = await serve(source);
+  await openPage(page, served.baseUrl);
+  const note = page.locator("#note");
+  const stop = page.locator("#stop");
+  const readInput = () =>
+    note.evaluate((el) => {
+      const i = el as HTMLInputElement;
+      return [i.value, i.selectionStart, i.selectionEnd] as const;
+    });
+
+  await test.step("Back restores reading place, focus, and editing selection", async () => {
+    await scrollToEl(note, "center");
+    await scrollSettled(page);
+    const there = await page.evaluate(() => scrollY);
+    await note.fill("kept words");
+    await note.evaluate((el) => (el as HTMLInputElement).setSelectionRange(2, 6));
+    await expect(note).toBeFocused();
+    await page.evaluate(() => history.pushState(null, "", "#end"));
+    await page.locator("#end").scrollIntoViewIfNeeded();
+    await page.evaluate(() => {
+      (document.activeElement as HTMLElement | null)?.blur();
+      const text = document.getElementById("end")!.firstChild!;
+      getSelection()!.setBaseAndExtent(text, 0, text, 3);
+    });
+    expect(await page.evaluate(() => String(getSelection()))).toBe("End");
     await page.goBack();
-    await expect.poll(chosen).toBe(left);
-    await page.goForward();
-    await expect.poll(chosen).toBe(next);
-  },
-);
+    await expect(note).toBeFocused();
+    expect(await readInput()).toEqual(["kept words", 2, 6]);
+    await scrollSettled(page);
+    expectNear(await page.evaluate(() => scrollY), there, 2);
+  });
+
+  await test.step("Back restores control focus and reading place while clearing prose highlight", async () => {
+    await scrollToEl(stop, "center");
+    await scrollSettled(page);
+    const there = await page.evaluate(() => scrollY);
+    await stop.focus();
+    await expect(stop).toBeFocused();
+    await page.evaluate(() => {
+      const text = document.getElementById("prose")!.firstChild!;
+      getSelection()!.setBaseAndExtent(text, 4, text, 9);
+    });
+    expect(await page.evaluate(() => String(getSelection()))).toBe("amber");
+
+    await page.evaluate(() => history.pushState(null, "", "#end"));
+    await page.goBack();
+    await expect(stop).toBeFocused();
+    await scrollSettled(page);
+    expectNear(await page.evaluate(() => scrollY), there, 2);
+    expect(await page.evaluate(() => String(getSelection()))).toBe("");
+  });
+});
 
 const threadAt = (n: number, id: string) =>
   userComment("Why here?", { element: `p${n}`, quote: `Paragraph ${n}.` }, { id });
@@ -1450,15 +1448,15 @@ test(
   },
 );
 
-test("a reload that startup's recovery asks for again returns the words selected", async ({
+test("a reload that startup's recovery asks for again returns the reader's place", async ({
   page,
   serve,
 }) => {
   await openPage(page, (await serve(LONG_PAGE)).url);
-  await page.evaluate(() => {
-    const text = document.getElementById("p20")!.firstChild!;
-    getSelection()!.setBaseAndExtent(text, 0, text, "Paragraph 20.".length);
-  });
+  await scrollToEl(page.locator("#p20"));
+  await scrollSettled(page);
+  const there = await page.evaluate(() => scrollY);
+  expect(there).toBeGreaterThan(0);
   const recovery = Promise.withResolvers<void>();
   let documents = 0;
   page.on("request", (req) => {
@@ -1473,7 +1471,8 @@ test("a reload that startup's recovery asks for again returns the words selected
   await page.reload({ waitUntil: "commit" });
   await recovery.promise;
   await waitUntilReady(page);
-  await page.waitForFunction(() => getSelection()?.toString() === "Paragraph 20.");
+  await scrollSettled(page);
+  expectNear(await page.evaluate(() => scrollY), there, 2);
   await consumeBrowserErrors(
     page,
     "net::ERR_INTERNET_DISCONNECTED",
@@ -1564,8 +1563,8 @@ test(
   },
 );
 
-for (const wordsBack of [false, true]) {
-  test(`a revision during a revision's arrival keeps the words selected (${wordsBack ? "already back" : "still owed"})`, async ({
+for (const focusBack of [false, true]) {
+  test(`a revision during a revision's arrival keeps the user's editing place (${focusBack ? "already back" : "still owed"})`, async ({
     page,
     serve,
   }) => {
@@ -1577,24 +1576,32 @@ for (const wordsBack of [false, true]) {
     await openPage(page, served.baseUrl);
     await served.publish(2, reworded, "Reword the lead");
     await waitForRevision(page, 2);
-    await page.locator("#below p").first().selectText();
-    const selected = await page.evaluate(() => String(getSelection()));
-    expect(selected).not.toBe("");
-    const selectionBack = () =>
-      page.waitForFunction((words) => String(getSelection()) === words, selected);
+    const note = page.locator("#note");
+    await note.fill("kept words");
+    await note.evaluate((el) => (el as HTMLInputElement).setSelectionRange(2, 6));
+    await expect(note).toBeFocused();
+    const editingBack = async () => {
+      await expect(note).toBeFocused();
+      expect(
+        await note.evaluate((el) => {
+          const i = el as HTMLInputElement;
+          return [i.value, i.selectionStart, i.selectionEnd] as const;
+        }),
+      ).toEqual(["kept words", 2, 6]);
+    };
     const publishFourth = () =>
       served.publish(4, executableRevision(reworded, "fourth"), "Fourth");
     await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
       await revise(page, served, 3, reworded, "third");
       await held;
-      if (wordsBack) return;
+      if (focusBack) return;
       await Promise.all([
         page.waitForNavigation({ waitUntil: "commit" }),
         publishFourth(),
       ]);
     });
-    if (wordsBack) {
-      await selectionBack();
+    if (focusBack) {
+      await editingBack();
       await publishFourth();
       await told(page);
       await expect(
@@ -1603,7 +1610,7 @@ for (const wordsBack of [false, true]) {
       await versionPicker.call("openLatest", page);
     }
     await waitForRevision(page, 4);
-    await selectionBack();
+    await editingBack();
   });
 }
 

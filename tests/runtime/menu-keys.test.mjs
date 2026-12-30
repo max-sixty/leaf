@@ -8,7 +8,7 @@ import "./boot.mjs";
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { registerPageControl } from "/runtime/base/page-controls.js";
-import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { createMenu } from "/runtime/panel/menu.js";
 import { hostKeyboard, offerKeys } from "./keyboard-host.mjs";
@@ -51,19 +51,15 @@ test("a menu row shows only a key that runs its command from where focus stands"
   );
   registerPageControl({
     key: "test:alpha",
-    rank: 1,
     label: "Alpha",
     command: "test.menu.alpha",
-    group: "page",
     offered: (get) => get(offered.atom),
   });
   registerPageControl({
     key: "test:borrows",
-    rank: 2,
     label: "Borrows",
     command: "test.menu.own",
     keysOf: "test.menu.lent",
-    group: "page",
   });
   await standingPanel();
   const panel = panelStore();
@@ -129,12 +125,4 @@ test("a menu row shows only a key that runs its command from where focus stands"
     ],
   );
   assert.equal(rows.at(-1)?.press?.query, "borr");
-
-  // A group's own rows end with neither.
-  const { rows: grouped } = menu.group("page", readAtom);
-  assert.ok(grouped.some(({ key }) => key === "test:borrows"));
-  assert.equal(
-    grouped.some(({ key }) => key === "rule" || key === "find-commands"),
-    false,
-  );
 });

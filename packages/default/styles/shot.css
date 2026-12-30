@@ -300,8 +300,16 @@ lf-shot {
   gap: var(--lf-shot-gap);
 }
 /* A frame holds its capture's window and, in a stacked Pair, the name above it. The
-   window wears the media frame's face, so a name stands on the page
+   window wears the capture frame's ring and shadow, so a name stands on the page
    rather than inside the capture's edge. */
+.lf-shotcomparison,
+.lf-shotviewport,
+.lf-shotpixels {
+  border-radius: var(--lf-r);
+  box-shadow:
+    0 0 0 1px var(--lf-rule),
+    var(--lf-raise-1);
+}
 .lf-shotframe {
   inline-size: calc(var(--lf-shot-frame-width) + 2px);
   border: 1px solid transparent;
@@ -312,8 +320,6 @@ lf-shot {
   }
 }
 .lf-shotviewport {
-  inline-size: var(--lf-shot-frame-width);
-  aspect-ratio: var(--lf-shot-ratio);
   background: var(--lf-card);
   overflow: clip;
 }
@@ -325,7 +331,6 @@ lf-shot {
     --lf-ring-at: var(--lf-focus-ring-gap);
     inline-size: var(--lf-shot-viewport-width);
     block-size: var(--lf-shot-viewport-height);
-    aspect-ratio: auto;
     overflow: hidden;
     overscroll-behavior: auto;
   }
@@ -459,23 +464,45 @@ lf-shot {
   .lf-shotpixels {
     margin: 1px;
   }
+  @media (forced-colors: active) {
+    .lf-shotcomparison,
+    .lf-shotviewport,
+    .lf-shotpixels {
+      border: 1px solid CanvasText;
+    }
+    .lf-shotcomparison,
+    .lf-shotpixels {
+      margin: 0;
+    }
+    .lf-shotviewport {
+      box-sizing: border-box;
+    }
+    .lf-shotcomparison .lf-shotviewport {
+      border: 0;
+    }
+  }
+  /* Each window is its share of the slider, so a comment's brackets on one picture close
+     on what shows of it. The picture inside keeps the slider's width, held at its own
+     edge. The windows meet at the divider, where the other picture would cover a bracket
+     that stood outside, so the brackets stand inside, over their own picture. */
+  .lf-shotcomparison {
+    grid-template-columns: var(--lf-shot-position, 50%) minmax(0, 1fr);
+  }
   .lf-shotcomparison .lf-shotframe {
-    grid-area: 1 / 1;
-    inline-size: var(--lf-shot-frame-width);
+    inline-size: auto;
     border: 0;
   }
-  .lf-shotcomparison .lf-shotframe[data-lf-state="before"] {
-    z-index: 1;
-    clip-path: inset(0 calc(100% - var(--lf-shot-position, 50%)) 0 0);
+  .lf-shotcomparison .lf-shotviewport {
+    display: flex;
+    isolation: isolate;
+    --lf-ring-at: var(--lf-focus-ring-inset);
   }
-  .lf-shotcomparison .lf-shotframe[data-lf-state="after"] {
-    clip-path: inset(0 0 0 var(--lf-shot-position, 50%));
+  .lf-shotcomparison .lf-shotframe[data-lf-state="after"] .lf-shotviewport {
+    justify-content: flex-end;
   }
-  .lf-shotcomparison:dir(rtl) .lf-shotframe[data-lf-state="before"] {
-    clip-path: inset(0 0 0 calc(100% - var(--lf-shot-position, 50%)));
-  }
-  .lf-shotcomparison:dir(rtl) .lf-shotframe[data-lf-state="after"] {
-    clip-path: inset(0 var(--lf-shot-position, 50%) 0 0);
+  .lf-shotcomparison .lf-shotimage {
+    flex: none;
+    z-index: -1;
   }
 }
 .lf-shot-slider-control {
@@ -496,7 +523,7 @@ lf-shot {
   transform: translateX(-50%);
   inline-size: 10px;
   padding-inline: 4px;
-  background: var(--lf-ink-2);
+  background: var(--lf-ink);
   background-clip: content-box;
   cursor: ew-resize;
   pointer-events: auto;
@@ -516,9 +543,9 @@ lf-shot {
   inline-size: 24px;
   block-size: 30px;
   border-radius: var(--lf-r);
-  border: 1px solid var(--lf-ink-2);
+  border: 1px solid var(--lf-ink);
   background: var(--lf-card);
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   box-shadow: var(--lf-raise-1);
   opacity: 0.52;
   cursor: ew-resize;

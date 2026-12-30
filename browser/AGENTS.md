@@ -95,7 +95,7 @@ they are in and the secondary controls named below.
   `runtime/records/typed-words.js` puts them back, so a view redraws without checking
   whether the user is typing there. A field that a widget or Leaf's chrome draws gets no
   such help. Its owner keeps the words and hands them, with the caret, to whatever
-  replaces the field: a widget through `draft(id, verb)` or `Kept`, Leaf's own boxes
+  replaces the field: a widget through `Draft` or `Kept`, Leaf's own boxes
   through the draft's editing session (`runtime/records/editor-sessions.js`).
 - **Editing something keeps it where it stood and as it read.** An editor shows the
   words where the display showed them, in the same type and with the same line breaks,
@@ -192,8 +192,9 @@ page and never in a tooltip alone.
   tweens the field, its box or a list it filters.
 - An arriving message has its full height in its first frame, since the code that keeps
   the user's place measures it then (`runtime/dom/motion.js`).
-- An animation ends by itself. Only a mark of work in progress runs on: the sheen, or
-  the turning ring in Fleet. Script plays
+- An animation ends by itself. Only a mark of work in progress runs on: the sheen, the
+  icon's midrib sap pulse (both pause when the document is hidden), or the turning ring
+  in Fleet. Script plays
   motion through `motion` (`runtime/dom/motion.js`), which answers the reduced-motion
   setting.
 

@@ -27,7 +27,7 @@ import {
   holdMatching,
   openPage,
   panelControl,
-  panelMenuAt,
+  panelVersions,
   panelView,
   refuse,
   rendered,
@@ -114,7 +114,7 @@ test("the live page adopts a revision and stamps it without replacing main", asy
   await expect(
     (await panelControl(page, "versions")).locator(".lf-fp-value"),
   ).toHaveText("Unpublished");
-  const versions = await panelMenuAt(page, "versions");
+  const versions = await panelVersions(page);
   await expect(versions.locator(".lf-fp-version[data-lf-current]")).toContainText(
     "Current · Unpublished after v1",
   );
@@ -152,7 +152,7 @@ test("the live page adopts a revision and stamps it without replacing main", asy
   await page.evaluate(() => {
     (window as LiveProbeWindow).__leafMain = document.querySelector("main");
   });
-  await served.run(["page", "stamp", served.pageDir, "--text", "new findings"]);
+  await served.run(["page", "publish", served.pageDir, "--text", "new findings"]);
   await told(page);
   await expect(
     (await panelControl(page, "versions")).locator(".lf-fp-value"),
@@ -179,7 +179,7 @@ test("stamped live draft and its unstamped view keep distinct menu rows", async 
   await openPage(page, served.baseUrl);
 
   await saveSource(served, page, LIVE_V2);
-  await served.run(["page", "stamp", served.pageDir, "--text", "second"]);
+  await served.run(["page", "publish", served.pageDir, "--text", "second"]);
   await told(page);
 
   await page.locator("#live-reading").click({ clickCount: 3 });
@@ -217,7 +217,7 @@ test("stamped live draft and its unstamped view keep distinct menu rows", async 
 
   await latest.press("Enter");
   await expect(page).toHaveTitle("Live third");
-  await panelMenuAt(page, "versions");
+  await panelVersions(page);
   await expect(rows).toHaveCount(3);
   await expect(stampedRow).toHaveCount(1);
   await expect(draftRow).toHaveCount(0);
@@ -272,7 +272,7 @@ test("a page beneath a reverse-proxy prefix opens its revisions and versions the
   expect(asked).toContain(`/triage${own}/versions/v1.html`);
 
   await (
-    await panelMenuAt(page, "versions")
+    await panelVersions(page)
   )
     .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
     .click();
@@ -295,7 +295,7 @@ test("an older version holds the panel open to say so, and leaves the fold as ch
     await expect(panel).toHaveAttribute("data-lf-rest", chosen);
 
     await (
-      await panelMenuAt(page, "versions")
+      await panelVersions(page)
     )
       .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
       .click();
@@ -849,7 +849,7 @@ test("stamped URL stays pinned while the live root follows a draft and surfaces 
     (await panelControl(live, "versions")).locator(".lf-fp-value"),
   ).toHaveText("Unpublished");
   await expect(
-    (await panelMenuAt(live, "versions")).locator(".lf-fp-version[data-lf-current]"),
+    (await panelVersions(live)).locator(".lf-fp-version[data-lf-current]"),
   ).toContainText("Current · Unpublished after v1");
   await expect(pinned).toHaveTitle("Live first");
   await expect(pinned).toHaveURL(/\/versions\/v1\.html/);

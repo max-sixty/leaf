@@ -153,16 +153,16 @@ documents each thread command.
 ## Page source and versions
 
 `server/storage/page-storage.md` owns a page's files and revisions, and `server/records/events.md`
-the events that activate and stamp them.
+the events that activate and publish them.
 
 | Name | What it is | In each layer |
 |---|---|---|
 | **Saved source** | The author's working `index.html` and `page/` tree | `source` |
 | **Activation** | Making saved source live as the page's next revision | `activation`, `active.activated_at` |
 | **Revision** | An activated source, numbered in order | `revision`, `--revision N`; “r8” |
-| **Version** | A revision the agent stamped with the next public number | `version`, `page stamp`, `--version N`; “v4”, “Versions”, “v3 (last seen)” |
-| **Version note** | The agent's words stamping a version | `version_notes`, `page stamp --text` |
-| **Unpublished** (source) | A revision the agent hasn't stamped as a version | `active.version: null`; “Unpublished”, “Unpublished after v1”, “Showing Unpublished” |
+| **Version** | A revision the agent published with the next public number | `version`, `page publish`, `--version N`; “v4”, “Versions”, “v3 (last seen)” |
+| **Version note** | The agent's words publishing a version | `version_notes`, `page publish --text` |
+| **Unpublished** (source) | A revision the agent hasn't published as a version | `active.version: null`; “Unpublished”, “Unpublished after v1”, “Showing Unpublished” |
 | **Last visit** | The newest unpublished revision the user saw before the live one | `last_visit`; “Your last visit”, “An earlier visit” |
 | **Ready** | A newer revision the live page holds while the user works, which Open latest takes | `latest.ready`; “v4 is ready”, or “A newer page is ready” for one with no number |
 | **Draft** (comment) | Words the user wrote in a comment box and hasn't sent, kept with what they are about | `drafts`; “Draft”, “Drafts” |
@@ -268,7 +268,7 @@ page's own boxes.
 | **Icon** | The square control in the window's corner, alone or at the end of the panel's row. It opens Threads, puts the panel's views away, and shows the agent's state, a count and dots | `<lf-icon>`, `icon` in identifiers |
 | **Leaf's mark** | The drawing in `browser/icon.svg`, which the icon and the **tab icon** (the favicon) wear | |
 | **Symbol** | The drawing on a control | `lib/symbols.ts` |
-| **Leaf menu** | The tabbed view's first tab: the full status above the page's controls | “Menu” |
+| **Leaf menu** | The tabbed view's first tab: the full status, the **tools** (the bar of presses that mark up the page), and the page's other controls | “Menu”; “Comment”, “Select”, “Draw”, “Design”, “Capture” (`TOOLS`, `panel/menu.ts`) |
 | **View** | What opens above the panel's row: a thread, the tabbed view (tabs Menu, Questions, Tasks and Threads) or Versions | “Threads”, “Versions” |
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |

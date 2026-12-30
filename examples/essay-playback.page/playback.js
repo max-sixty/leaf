@@ -1,6 +1,10 @@
 // Seven comments from one essay's Leaf page, each played as it happened. The frame holds
 // only what was written then: the passage, the comment, Claude's reply and the change.
 // What this page says about a step stands outside the frame.
+import { alignText } from "/runtime/lib/text-alignment.js";
+
+// The chart draws the β = 0 curve rising from zero where the address ends in #from-zero.
+const CHART = new URL("curve.svg", import.meta.url).href;
 
 // Comments and replies in each half hour, from Monday 7 December, 18:00.
 const COUNTS = [
@@ -20,7 +24,7 @@ const STEPS = [
     day: "Tue 8 Dec",
     time: "12:13",
     tells:
-      "One comment, about every aside like this one. Four minutes later the essay was about 320 words shorter.",
+      "One comment, asking for fewer asides everywhere. Four minutes later the essay was about 320 words shorter.",
     reply:
       "Done — ran a thinning pass across the whole essay, cutting ~25 parenthetical asides and secondary qualifiers (~320 words trimmed from the visible body) …",
     replyAt: "12:18",
@@ -116,7 +120,7 @@ const STEPS = [
     reply:
       "Rendered both versions … looking at the actual output, there’s no left y-axis spine at all, so the vertical stroke at x = 0 is much cleaner than I expected …",
     replyAt: "18:55",
-    chart: ["/page/curve-before.svg", "/page/curve-after.svg"],
+    chart: true,
     said: "should beta=0 show a vertical line up from zero first? would that make it more consistent with the other lines?",
   },
 ];
@@ -129,65 +133,18 @@ const el = (tag, cls, ...inside) => {
   return e;
 };
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-// On a phone the frame's height changes with each step, so it plays only when asked.
-const narrow = matchMedia("(width <= 51.25rem)");
+// Where the thread goes under the passage, the frame's height changes with each step, so it
+// plays only when asked.
+const narrow = matchMedia("(width <= 72rem)");
 
-/** Word runs: [kind, words], kind "=", "-" or "+", from the longest common subsequence. */
-function diff(a, b) {
-  const x = a.split(" "),
-    y = b.split(" "),
-    L = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
-  for (let i = x.length - 1; i >= 0; i--)
-    for (let j = y.length - 1; j >= 0; j--)
-      L[i][j] =
-        x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
-  const runs = [];
-  const put = (k, w) => {
-    const last = runs.at(-1);
-    if (last && last[0] === k) last[1].push(w);
-    else runs.push([k, [w]]);
-  };
-  let i = 0,
-    j = 0;
-  while (i < x.length || j < y.length) {
-    if (i < x.length && j < y.length && x[i] === y[j]) {
-      put("=", x[i]);
-      i++;
-      j++;
-    } else if (i < x.length && (j >= y.length || L[i + 1][j] >= L[i][j + 1]))
-      put("-", x[i++]);
-    else put("+", y[j++]);
-  }
-  // Fold a lone common word between two changes into them, so a rewrite reads as one.
-  const out = [];
-  for (let k = 0; k < runs.length; k++) {
-    const [kind, w] = runs[k];
-    if (kind === "=" && w.length <= 2 && k > 0 && k < runs.length - 1) {
-      out.push(["-", w], ["+", w]);
-    } else out.push([kind, w]);
-  }
-  const merged = [];
-  for (let k = 0; k < out.length;) {
-    if (out[k][0] === "=") {
-      merged.push(out[k++]);
-      continue;
-    }
-    const del = [],
-      ins = [];
-    while (k < out.length && out[k][0] !== "=") {
-      (out[k][0] === "-" ? del : ins).push(...out[k][1]);
-      k++;
-    }
-    if (del.length) merged.push(["-", del]);
-    if (ins.length) merged.push(["+", ins]);
-  }
-  return merged;
-}
-
+// Each step passes through five phases: the passage as it stood, the words pointed at, the
+// comment, the reply, and the change.
+const CHANGED = 4;
 let at = 0,
   playing = !still.matches && !narrow.matches,
-  run = 0;
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  phase = playing ? 0 : CHANGED,
+  timer,
+  parts;
 
 const NS = "http://www.w3.org/2000/svg";
 function drawTime() {
@@ -255,102 +212,106 @@ const message = (cls, by, time, words) =>
     el("p", "said", words),
   );
 
-async function show(step, finished) {
-  const mine = ++run,
-    s = STEPS[step];
+function chart(src, alt) {
+  const image = el("img", "at");
+  image.src = src;
+  image.alt = alt;
+  return image;
+}
+
+/** How long the drawn phase stays before the next. */
+function hold() {
+  const { said, reply, after = "" } = STEPS[at];
+  return [
+    700,
+    550,
+    1100 + said.length * 22,
+    500,
+    2600 + (after.length + reply.length) * 11,
+  ][phase];
+}
+
+function show(step, from) {
   at = step;
-  mark();
-  const passage = el(s.chart ? "figure" : "p");
+  const s = STEPS[at],
+    passage = el(s.chart ? "figure" : "p");
   passage.id = "playback-passage";
   let target;
   if (s.chart) {
-    target = el("span", "at chart");
-    for (const [k, src] of s.chart.entries()) {
-      const image = el("img", k ? "new" : "old");
-      image.src = src;
-      image.alt = k
-        ? "The curve for β = 0 rises from zero"
-        : "The curve for β = 0 is flat";
-      target.append(image);
-    }
+    target = chart(CHART, "The curve for β = 0 is flat");
     passage.append(target);
   } else {
-    const from = s.before.indexOf(s.at);
+    const start = s.before.indexOf(s.at);
     target = el("span", "at", s.at);
-    passage.append(s.before.slice(0, from), target, s.before.slice(from + s.at.length));
+    passage.append(
+      s.before.slice(0, start),
+      target,
+      s.before.slice(start + s.at.length),
+    );
   }
   const reply = message("reply", "Claude", s.replyAt, s.reply),
     thread = el("div", "", message("", "Max", s.time, s.said), reply);
   thread.id = "playback-thread";
+  parts = { passage, target, thread, reply };
   $("playback-tells").replaceChildren(
-    el("span", "count", `${step + 1} of ${STEPS.length}`),
+    el("span", "count", `${at + 1} of ${STEPS.length}`),
     ` ${s.tells}`,
   );
   $("playback-when").textContent = s.day;
   $("playback-stage").replaceChildren(el("div", "sheet", passage), thread);
-  const live = () => mine === run;
-  const change = () => {
-    if (s.chart) {
-      target.classList.add("changed");
-      target.classList.remove("on");
-      return;
-    }
-    const runs = diff(s.before, s.after);
-    passage.replaceChildren(
-      ...runs.flatMap(([kind, words], i) => [
-        kind === "="
-          ? words.join(" ")
-          : el(kind === "-" ? "del" : "ins", "", words.join(" ")),
-        i < runs.length - 1 ? " " : "",
-      ]),
-    );
-  };
-  if (finished) {
-    thread.classList.add("on");
-    reply.classList.add("on");
-    change();
-    return;
-  }
-  await wait(700);
-  if (!live()) return;
-  target.classList.add("on");
-  await wait(550);
-  if (!live()) return;
-  thread.classList.add("on");
-  await wait(1100 + s.said.length * 22);
-  if (!live()) return;
-  reply.classList.add("on");
-  await wait(500);
-  if (!live()) return;
-  change();
-  await wait(s.chart ? 5000 : 2600 + (s.after.length + s.reply.length) * 11);
-  if (!live()) return;
-  if (!playing) return;
-  if (at < STEPS.length - 1) show(at + 1);
-  else {
-    playing = false;
-    mark();
-  }
+  enter(from);
 }
+
+function enter(next) {
+  phase = next;
+  const { passage, target, thread, reply } = parts;
+  target.classList.toggle("on", phase > 0 && phase < CHANGED);
+  thread.classList.toggle("on", phase > 1);
+  reply.classList.toggle("on", phase > 2);
+  if (phase === CHANGED) {
+    const { before, after } = STEPS[at];
+    // A new image, since Safari keeps the old picture where only the address's # part changes.
+    if (STEPS[at].chart)
+      passage.replaceChildren(
+        chart(`${CHART}#from-zero`, "The curve for β = 0 rises from zero"),
+      );
+    else
+      passage.replaceChildren(
+        ...alignText(before, after).map(({ kind, text }) =>
+          kind === "same" ? text : el(kind === "delete" ? "del" : "ins", "", text),
+        ),
+      );
+    if (at === STEPS.length - 1) playing = false;
+  }
+  mark();
+  clearTimeout(timer);
+  if (playing) timer = setTimeout(advance, hold());
+}
+
+function advance() {
+  if (phase < CHANGED) enter(phase + 1);
+  else show((at + 1) % STEPS.length, 0);
+}
+
 function go(step) {
   playing = false;
-  show(Math.max(0, Math.min(STEPS.length - 1, step)), still.matches);
+  show(step, CHANGED);
 }
 
 function start() {
-  if (!$("playback-stage") || $("playback-dots")) return;
+  const stage = $("playback-stage");
+  if (!stage || stage.firstChild) return;
   drawTime();
-  show(at, !playing);
+  show(at, phase);
 }
 document.body.addEventListener("click", (event) => {
   if (event.target.closest("#playback-prev")) go(at - 1);
   else if (event.target.closest("#playback-next")) go(at + 1);
   else if (event.target.closest("#playback-play")) {
     playing = !playing;
-    if (playing) show(at === STEPS.length - 1 ? 0 : at);
-    else show(at, true);
+    if (playing && phase === CHANGED) advance();
+    else enter(phase);
   } else if (event.target.closest("#playback-dots .pick"))
     go(+event.target.dataset.step);
 });
 document.addEventListener("lf-page-interface", start);
-start();

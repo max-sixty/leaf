@@ -67,6 +67,9 @@ const scene = (component, props, steps) =>
 // ---------- MenuView ----------
 
 const rootStatus = {
+  tone: "working",
+  speaker: "Claude",
+  age: "2m ago",
   summary: [
     {
       text: "Running checks",
@@ -77,9 +80,11 @@ const rootStatus = {
   explain: [{ text: "1 queued", voice: "leaf" }],
 };
 
-test("The menu's head observes the agent's status words", () =>
+test("The menu's head signs, dates and observes the agent's status words", () =>
   scene(MenuStatus, rootStatus, (s) => {
     s.expect(Locator.text("Running checks")).toExist();
+    s.expect(Locator.text("Claude")).toExist();
+    s.expect(Locator.text("2m ago")).toExist();
     s.expectMount(
       Exposure({
         items: [],
@@ -175,6 +180,9 @@ test("The menu's head keeps the lines its first status took while it stands, and
     );
   const menu = (summary = "Ready") => ({
     status: {
+      tone: "ready",
+      speaker: null,
+      age: "",
       summary: [{ text: summary, voice: "leaf" }],
       explain: [{ text: "1 queued", voice: "leaf" }],
     },

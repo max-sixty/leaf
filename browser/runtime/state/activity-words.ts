@@ -40,6 +40,7 @@ type Status = {
   summaryParts?: Said[];
   explanationParts?: Said[];
   addsParts?: Said[];
+  age?: string;
 };
 
 // Whether the agent is at work, as the status tells it: with an item of this page in
@@ -262,7 +263,8 @@ function cutOff(get: AtomRead) {
 // what it declared it waits for, approve in its own session, or reload, which a seat
 // can draw louder than a status that only reports, and the `actionableWork` whose
 // change is announced. Each wording also comes as parts, each said by the agent or by
-// Leaf (`summaryParts`, `explanationParts`, `addsParts`). Each reading the user acts on differently
+// Leaf (`summaryParts`, `explanationParts`, `addsParts`), and `age` dates work under
+// way. Each reading the user acts on differently
 // has its own `kind`, since a change of kind is what the status announces
 // (panel/page-status.js): a server that went away and then starts refusing this tab's key
 // asks something new of the user. `sending` says that something the user did still waits
@@ -407,6 +409,7 @@ export function pageStatus(
     explanationParts,
     adds: wordsText(addsParts),
     addsParts,
+    age,
     asks: asked || waitsThere || unclaimedWaiting,
     actionableWork,
   };
@@ -502,7 +505,7 @@ const statusKind = (
 // task the agent opened itself, so it is joined only when a seat reads it: most reads of
 // a status ask only its tone or summary.
 export function statusModel(status: Status, lists: WorkLists, agent: string) {
-  const { kind, tone, summary, adds, asks = false } = status;
+  const { kind, tone, summary, adds, age = "", asks = false } = status;
   let explained: readonly Said[] | null = null;
   const explain = () => {
     if (explained) return explained;
@@ -521,5 +524,6 @@ export function statusModel(status: Status, lists: WorkLists, agent: string) {
     addsParts: [...(status.addsParts ?? textParts(adds))],
     asks,
     adds,
+    age,
   });
 }

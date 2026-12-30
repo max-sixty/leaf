@@ -12,6 +12,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { versionsAtom } from "../features/version-picker.js";
 import { inlineText } from "../lib/inline.js";
+import { capitalized } from "../lib/words.js";
 import { standsAtItsBox } from "../records/comment-field.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
@@ -198,12 +199,16 @@ export function createMenu() {
   function menu(get: AtomRead) {
     const words = get(panelAtom).query.trim();
     if (words) return found(words, get);
-    const { summaryParts, adds, addsParts } = panelStatus(get);
+    const { tone, summaryParts, adds, addsParts, age } = panelStatus(get);
+    const signed = summaryParts[0]?.voice === "agent";
     const now = new Map(get(offeredAtom).map((row) => [row.key, row]));
     const seats = get(seatsAtom) ?? [...now.values()];
     return {
       status: {
+        tone,
+        speaker: signed ? capitalized(get(agentAtom)) : null,
         summary: summaryParts,
+        age: signed ? age : "",
         explain: adds ? addsParts : [],
       },
       empty: false,

@@ -521,24 +521,25 @@ for (const reduceMotion of [false, true] as const) {
   });
 }
 
-test("the Leaf menu states agent status once in ink and holds rows still under arriving news", async ({
+test("the Leaf menu signs and dates the agent's status, and holds rows still under arriving news", async ({
   page,
   serve,
 }) => {
-  await test.step("states working status once in ink beside tab counts", async () => {
+  await test.step("states working status once, by name, beside tab counts", async () => {
     const served = await serve(QUESTION_PAGE);
     await claimPage(served);
     await startWork(served, "Drafting the rollout");
     await floating(page, served.url);
     const head = (await panelMenu(page)).locator(".lf-fp-state");
     const summary = head.locator("> .lf-fp-summary");
-    await expect(summary).toHaveText(/^Drafting the rollout/);
+    await expect(summary).toHaveText("ClaudeDrafting the rollout");
+    await expect(summary.locator(".lf-fp-speaker")).toHaveText("Claude");
+    await expect(head.locator(".lf-fp-value")).toHaveText("just now");
     await expect(
       (await panelTab(page, "Questions")).locator(".lf-fp-count"),
     ).toHaveText("2");
     await expect(panelTabButton(page, "Tasks").locator(".lf-fp-count")).toHaveText("1");
-    await expect(head.locator("> *")).toHaveCount(1);
-    await expect(summary).toHaveCSS("color", await tokenColour(page, "--lf-ink"));
+    await expect(head.locator(".lf-fp-explain")).toHaveCount(0);
   });
 
   await test.step("news under open menu moves neither head nor rows until reopened", async () => {
@@ -548,6 +549,7 @@ test("the Leaf menu states agent status once in ink and holds rows still under a
     const menu = await panelMenu(page);
     const head = menu.locator(".lf-fp-state");
     await expect(head.locator(".lf-fp-summary")).toHaveText("Away");
+    await expect(head.locator(".lf-fp-value")).toHaveCount(0);
     await settled(page);
 
     const readBoxes = () =>

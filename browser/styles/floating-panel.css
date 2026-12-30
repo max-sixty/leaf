@@ -1999,27 +1999,56 @@
   }
 
   /* ---------- the menu: the tabbed view's first tab ---------- */
-  /* The state over the page's controls, each a row, as every view's list draws. */
+  /* The state over the page's controls, each a row, as every view's list draws. The
+     mark hangs before its words, which wrap under themselves, and the head's rule parts
+     it from the rows (panel/menu-view.ts, `MenuStatus`). */
   .lf-fp-state {
     display: grid;
-    gap: 1px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 1px 8px;
     padding: 6px 8px 8px;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--lf-fp-faint);
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+  .lf-fp-status-mark {
+    width: 15px;
+    height: 15px;
+    margin-top: 2px;
+  }
   .lf-fp-summary {
+    grid-column: 2;
     color: var(--lf-ink);
-    font: var(--lf-font-name);
+    font: var(--lf-font-ui);
+  }
+  .lf-fp-speaker {
+    margin-inline-end: 8px;
+    font-weight: 600;
+  }
+  .lf-fp-state > .lf-fp-value {
+    grid-area: 1 / 3;
+    margin-top: 1px;
+  }
+  /* At work, the words wear the comment field's status face and its sheen. */
+  .lf-floating-panel:not([data-lf-asks])
+    .lf-fp-state[data-lf-tone="working"]
+    .lf-fp-summary
+    > [data-lf-voice] {
+    --lf-sheen-rest: 0.62;
+    --lf-sheen-ink: var(--lf-ink);
+    color: var(--lf-quiet);
+    animation: lf-sheen var(--lf-motion-sheen) infinite alternate;
   }
   .lf-fp-explain {
+    grid-column: 2 / -1;
     margin-top: 3px;
     white-space: normal;
     text-wrap: pretty;
   }
   /* While the menu stands, each part keeps the lines its first status took
      (panel/menu-view.ts, `HoldMenuLines`). */
-  .lf-fp-state[data-lf-held-lines] > span {
+  .lf-fp-state[data-lf-held-lines] > :is(.lf-fp-summary, .lf-fp-explain) {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--lines);

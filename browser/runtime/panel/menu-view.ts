@@ -87,16 +87,23 @@ const statePart = <Msg>(
   name: "summary" | "explain",
   words: readonly StatusWord[],
   held: { readonly summary: number; readonly explain: number } | null,
+  speaker: string | null = null,
 ) => {
   const show = held ? held[name] > 0 : words.length > 0;
   if (!show) return null;
   const base = h.span.key(name).class(`lf-fp-${name}`);
   return (held ? base.style({ "--lines": String(held[name]) }) : base).children(
+    speaker === null ? null : h.span.class("lf-fp-speaker").children(speaker),
     statusNodes(h, words),
   );
 };
 
-// The menu's head, which says the page's status. While the menu stands open, a status
+// The menu's head, which says the page's status: Leaf's mark in the status's tone, then
+// the agent's name before words of its own, as a message's head has it, and their age.
+// The words wear the face and sheen the comment field gives them, which the menu's
+// search stands in place of. Without these the line reads as the first of the menu's
+// rows, whose type it shares. Leaf's words need no name, since they say who they are
+// about. While the menu stands open, a status
 // that re-wraps to more lines, or fewer, would move the head's words or the rows under
 // it. So the head measures the lines each of its parts takes as it is first drawn, and
 // keeps those lines while it is drawn.
@@ -108,7 +115,10 @@ const statePart = <Msg>(
 export const MenuStatus = Html.component({
   name: "MenuStatus",
   props: Schema.Struct({
+    tone: Schema.String,
+    speaker: Schema.NullOr(Schema.String),
     summary: Schema.Array(StatusWord),
+    age: Schema.String,
     explain: Schema.Array(StatusWord),
   }),
   model: Schema.NullOr(MenuLines),
@@ -117,12 +127,15 @@ export const MenuStatus = Html.component({
   init: () => null,
   update: { HeldLines: ($, { summary, explain }) => $.model ?? { summary, explain } },
   view: (h, held) => {
-    const { summary, explain } = h.props;
+    const { tone, speaker, summary, age, explain } = h.props;
     const state = h.div
       .class("lf-fp-state")
       .attr("data-lf-held-lines", held !== null ? "" : undefined)
+      .attr("data-lf-tone", tone || undefined)
       .children(
-        statePart(h, "summary", summary, held),
+        symbolSvg(h, "leaf", "lf-fp-status-mark"),
+        statePart(h, "summary", summary, held, speaker),
+        age ? h.span.key("age").class("lf-fp-value").children(age) : null,
         statePart(h, "explain", explain, held),
       );
     return held === null ? state.onMount(HoldMenuLines()) : state;

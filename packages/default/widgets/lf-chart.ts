@@ -239,11 +239,21 @@ const ChartSurface = Mount.makeStream(
         const saidOf = (point: Point | null, mode: By) =>
           point && mode !== "placed" ? sayPoint(point) : null;
         const select = (nextAt: Point | null, nextBy: By) => {
+          const prev = at;
+          const prevBy = by;
           if (nextAt !== at) clearWalk();
           at = nextAt;
           by = nextBy;
           drawing?.present(at);
           send(Message.TipChanged({ said: saidOf(at, by) }));
+          // Tell readers of `lfParts.at` (`commentTarget`, `targetCommentHint`, `e`)
+          // when focus holds the chart and whether a point is chosen or hovered changes.
+          if (
+            host?.matches(":focus") &&
+            (Boolean(prev) !== Boolean(at) ||
+              (prevBy !== "pointer") !== (by !== "pointer"))
+          )
+            layoutChanged(node);
         };
         const settle = () => {
           if (settled) return;
@@ -398,9 +408,10 @@ const ChartSurface = Mount.makeStream(
                 return drawing.partUnder(target, pointer, near ?? at);
               }
               if (by !== "pointer") return at && drawing.partAt(at);
-              const under =
-                pointer && !away && document.elementFromPoint(pointer.x, pointer.y);
-              return under ? drawing.partUnder(under, pointer, at) : null;
+              if (!at || !pointer || away) return null;
+              const under = document.elementFromPoint(pointer.x, pointer.y);
+              const on = under && drawing.pointAt(under, pointer.x, pointer.y, at);
+              return on ? drawing.partAt(on) : null;
             },
             focus: (id) => {
               const point = drawing?.datum(id);
@@ -444,6 +455,7 @@ const ChartSurface = Mount.makeStream(
             at = null;
             by = "pointer";
             plot.present(null);
+            layoutChanged(node);
             return;
           }
           const landed = stepPoint(plot.reading, at ?? place, action.key);

@@ -33,7 +33,7 @@ import { nextTurn, StandingTooltips } from "../lib/tooltip.js";
 import { KEY_SCOPE } from "./keyboard/key-location.js";
 import { KeyScope } from "./keyboard/key-reading.js";
 import { KeyScopeRows } from "./keyboard/key-scopes.js";
-import { onPress } from "./press.js";
+import { onPress, standsForPlace } from "./press.js";
 
 const HINT: KeyScope = {
   scope: "hint",
@@ -123,7 +123,9 @@ export const TooltipDismissal = Component.define({
 
 const HintMessage = UiSchema.TaggedEnum({ Pressed: {} });
 // Whether a press starts on a tooltip's box (lib/tooltip.js, `tooltipBox`), which the
-// pointer can cross onto; a press anywhere else puts the standing ones away (the header).
+// pointer can cross onto, or on a stand-in acting for current focus (such as a panel
+// rest press, `StandsWhereTheUserIs`), which must run before a chart tooltip dismisses
+// its selected point. A press anywhere else puts the standing ones away (the header).
 const onTooltip = (path: readonly EventTarget[]) =>
   path.some(
     (node) => node instanceof Element && node.getAttribute(KEY_SCOPE) === HINT.scope,
@@ -132,7 +134,11 @@ const PressAway = Subscription.make("press-away", null, () =>
   Stream.callback<typeof HintMessage.Type>((queue) =>
     registered(() =>
       onPress((_start, path) => {
-        if (standing.peek().size && !onTooltip(path))
+        if (
+          standing.peek().size &&
+          !onTooltip(path) &&
+          !standsForPlace(path)?.matches(":focus-within")
+        )
           Queue.offerUnsafe(queue, HintMessage.Pressed());
       }),
     ),

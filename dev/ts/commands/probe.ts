@@ -119,11 +119,6 @@ type JourneyFn = (
 
 const loadJourney = Effect.fn("probe.loadJourney")(function* (filePath: string) {
   const resolved = path.resolve(filePath);
-  if (resolved.endsWith(".py")) {
-    return yield* userError(
-      `--journey expects a TypeScript or JavaScript module exporting run(page, expect), not Python file ${filePath}`,
-    );
-  }
   const mod = (yield* tryAsync(() => import(pathToFileURL(resolved).href))) as {
     readonly run?: unknown;
   };

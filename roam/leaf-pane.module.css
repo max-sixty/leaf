@@ -1,0 +1,85 @@
+.view {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  outline: none;
+}
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--semantic-dimension-space-gap-x-small);
+  padding: var(--semantic-dimension-space-gap-x-small)
+    var(--semantic-dimension-space-gap-small);
+  border-block-end: 1px solid var(--semantic-color-border-subtle);
+  overflow-x: auto;
+}
+
+.tabs {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--semantic-dimension-space-gap-x-small);
+  min-inline-size: 0;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--semantic-dimension-space-gap-x-small);
+  padding: 0.25rem 0.625rem;
+  border: 0;
+  border-radius: var(--semantic-dimension-radius-small);
+  background: transparent;
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tab[aria-selected="true"] {
+  background: var(--semantic-color-background-fill-ghost-neutral-active);
+  color: var(--semantic-color-text-primary);
+}
+
+.count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.openLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.25rem;
+  color: var(--semantic-color-text-secondary);
+  text-decoration: none;
+}
+
+.frame {
+  display: block;
+  flex: 1;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 0;
+  border: 0;
+}
+
+.note {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--semantic-dimension-space-gap-small);
+  padding: var(--semantic-dimension-space-gap-large);
+  color: var(--semantic-color-text-secondary);
+  font: var(--semantic-typography-ui-secondary);
+}
+
+.list {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+  color: var(--semantic-color-text-primary);
+}

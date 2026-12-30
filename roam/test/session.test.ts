@@ -6,32 +6,48 @@ import test from "node:test";
 import {
   BACKGROUND_CONTEXT as context,
   type FolderPath,
+  SIGN_IN_STORAGE,
   until,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { OneThing } from "@earendil-works/pi-roam/v1/server";
+import { ShownThings } from "@earendil-works/pi-roam/v1/harness";
+import type { ModelId } from "@earendil-works/pi-roam/v1/providers";
+import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
   builtInPlugin,
-  testHarness,
-  testServer,
+  callAnswer,
+  owner,
   TEST_MODEL_PROVIDER,
+  testHarness,
+  testModelProvider,
+  testServer,
 } from "@earendil-works/pi-roam/v1/testing";
 import {
   fauxAssistantMessage as answer,
-  fauxToolCall,
   type FauxResponseFactory,
+  fauxToolCall,
   InboxDoc,
   WorkerBusy,
 } from "@earendil-works/pi-roam/v1/worker";
 import { chromium } from "playwright";
+import { LEAF_PANE_PART, LeafPages } from "../plugin.ts";
 
 const bash = (command: string) =>
   answer(fauxToolCall("bash", { command }), { stopReason: "toolUse" });
 
-test("the main agent gets choices while idle and comments while working, even across Stop", async (t) => {
+async function setupFixture(t: test.TestContext) {
+  const prevHome = process.env.HOME;
+  const prevState = process.env.XDG_STATE_HOME;
+  t.after(() => {
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
+    if (prevState === undefined) delete process.env.XDG_STATE_HOME;
+    else process.env.XDG_STATE_HOME = prevState;
+  });
   const dir = await realpath(await mkdtemp(join(tmpdir(), "leaf-roam-")));
   t.after(() => rm(dir, { recursive: true, force: true }));
-
   // As installed: the running Roam's API lives outside the plugin's own tree.
   const plugin = join(dir, "roam");
   await cp(resolve("."), plugin, {
@@ -39,16 +55,22 @@ test("the main agent gets choices while idle and comments while working, even ac
     filter: (p) => !p.endsWith("node_modules"),
   });
   await cp(resolve("../examples/ideas-to-implement.html"), join(dir, "source.html"));
+  process.env.XDG_STATE_HOME = dir;
   const server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
+  t.after(() => server.close(context));
   const skills = join(server.home, ".config/pi/skills");
   await mkdir(skills, { recursive: true });
   await symlink(resolve("../skills/leaf"), join(skills, "leaf"));
   process.env.HOME = server.home;
-  process.env.XDG_STATE_HOME = dir;
-  const machine = await server.host.root(async (ctx) => {
+  const machine = (await server.host.root(async (ctx) => {
     const one = await ctx.get(OneThing, { kind: ThisDevice.name });
     return until(one.thing, (thing) => thing !== "", ctx);
-  }, context);
+  }, context)) as MachineId;
+  return { dir, plugin, server, machine };
+}
+
+test("the main agent gets choices while idle and comments while working, even across Stop", async (t) => {
+  const { dir, plugin, server, machine } = await setupFixture(t);
   const h = await testHarness(
     server,
     {
@@ -59,13 +81,25 @@ test("the main agent gets choices while idle and comments while working, even ac
         builtInPlugin("prompt"),
         builtInPlugin("mentions"),
       ],
-      location: { machine: machine as MachineId, folder: dir as FolderPath },
+      location: { machine, folder: dir as FolderPath },
       settings: "agent thing",
     },
     context,
   );
   const browser = await chromium.launch({ channel: "chrome" });
   try {
+    const shownParts: Array<{ part: string; value: string }> = [];
+    const shownReady = Promise.withResolvers<void>();
+    const stopShown = Promise.withResolvers<void>();
+    const shownSub = h.host.root(async (ctx) => {
+      const ref = await ctx.get(ShownThings, { session: h.session });
+      await ref.shownPart!.on(({ value }) => {
+        shownParts.push(value);
+        if (value.part === LEAF_PANE_PART) shownReady.resolve();
+      }, ctx);
+      await stopShown.promise;
+    }, context);
+
     h.respond([
       bash(
         "leaf page init ideas >/dev/null && cp source.html ideas/index.html && leaf server start ideas",
@@ -77,6 +111,23 @@ test("the main agent gets choices while idle and comments while working, even ac
     const started = h.results()[0]!;
     assert.equal(started.isError, false, started.text);
     const { url } = JSON.parse(started.text);
+
+    // The pages follower publishes the live page and opens the Leaf side pane.
+    const livePages = await h.host.root(async (ctx) => {
+      const ref = await ctx.get(LeafPages, { session: h.session });
+      return until(ref.pages!, (rows) => rows.length === 1, ctx);
+    }, context);
+    assert.equal(livePages[0]?.url, url);
+    assert.equal(livePages[0]?.title, "Choose what to build next");
+    await shownReady.promise;
+    stopShown.resolve();
+    await shownSub;
+    assert.ok(
+      shownParts.some(
+        (p) => p.part === LEAF_PANE_PART && p.value === livePages[0]?.pageKey,
+      ),
+    );
+
     const page = await browser.newPage();
     await page.goto(url);
 
@@ -86,6 +137,10 @@ test("the main agent gets choices while idle and comments while working, even ac
     const root = await open.durable.root(context);
     const busy = await h.host.registry(WorkerBusy, context);
     await until(busy, (count) => count > 0, context);
+    await h.host.root(async (ctx) => {
+      const ref = await ctx.get(LeafPages, { session: h.session });
+      return until(ref.pages!, (rows) => rows.length === 1, ctx);
+    }, context);
 
     let deliveries = 0;
     const read: FauxResponseFactory = ({ messages }) => {
@@ -114,7 +169,7 @@ test("the main agent gets choices while idle and comments while working, even ac
       read,
       () => {
         const event = update();
-        choice.resolve(event.picked);
+        choice.resolve(event.detail.value);
         return bash(
           `perl -pi -e 's/Four ideas/Selected ideas/' ideas/index.html && leaf task status ideas ${event.id} done`,
         );
@@ -184,11 +239,167 @@ test("the main agent gets choices while idle and comments while working, even ac
     h.respond([bash("leaf page close ideas"), answer("Closed")]);
     await h.ask("Close the page", context);
     assert.equal(h.results().at(-1)?.isError, false, h.results().at(-1)?.text);
+    await h.host.root(async (ctx) => {
+      const ref = await ctx.get(LeafPages, { session: h.session });
+      return until(ref.pages!, (rows) => rows.length === 0, ctx);
+    }, context);
     await until(busy, (count) => count === 0, context);
     assert.deepEqual(h.errors, []);
   } finally {
     await browser.close();
     await h.close(context);
-    await server.close(context);
+  }
+});
+
+test("the Leaf side pane embeds live pages beside Chat, bridges Escape, and wakes on clicks inside the frame", async (t) => {
+  const { dir, server, machine } = await setupFixture(t);
+  const by = await owner(server, context);
+  const pi = await server.host.root(
+    async (ctx) => (await ctx.get(Things, {})).pi({}, ctx),
+    context,
+  );
+  const provider = await testModelProvider(
+    server,
+    {
+      workspace: pi,
+      by,
+      script: [
+        callAnswer("bash", {
+          command:
+            "leaf page init ideas >/dev/null && cp source.html ideas/index.html && leaf server start ideas",
+        }),
+        "Page ready",
+        // Woken from idle when the user picks an option inside the embedded Leaf iframe.
+        callAnswer("bash", {
+          command:
+            'd=$(ls -t "${XDG_STATE_HOME:-$HOME/.local/state}"/leaf/deliveries/*.json | head -1) && eid=$(leaf delivery read "$(basename "$d" | sed "s/[@.].*//")" | jq -r ".batches[0].events[-1].id") && perl -pi -e \'s/Four ideas/Selected in pane/\' ideas/index.html && leaf task status ideas "$eid" done',
+        }),
+        "Revised in pane",
+        // Open a second page to exercise the multi-page switcher bar.
+        callAnswer("bash", {
+          command:
+            "leaf page init second >/dev/null && sed 's/Choose what to build next/Second page/' source.html > second/index.html && leaf server start --alongside second",
+        }),
+        "Second ready",
+        // Close both pages so the pane returns to its empty state.
+        callAnswer("bash", {
+          command: "leaf page close ideas && leaf page close second",
+        }),
+        "Closed both",
+      ],
+    },
+    context,
+  );
+  const { workspace } = await server.host.root(
+    async (ctx) =>
+      makeWorkspace(
+        await ctx.get(Things, {}),
+        SessionWorkspace,
+        {
+          workspace: pi,
+          name: "Leaf pane test",
+          input: {
+            model: { provider, model: "faux-1" as ModelId, thinking: "off" },
+            location: {
+              kind: "folder",
+              location: { machine, folder: dir as FolderPath },
+            },
+          },
+          by: { kind: "person", person: by.person },
+        },
+        ctx,
+      ),
+    context,
+  );
+  const issued = await server.host.root(
+    async (ctx) =>
+      (await ctx.get(SignIns, {})).issue(
+        {
+          person: by.person,
+          name: by.name,
+          provider: "test",
+          subject: by.person,
+          label: "leaf pane test",
+          kind: "browser",
+        },
+        ctx,
+      ),
+    context,
+  );
+
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+    const pageErrors: string[] = [];
+    page.on("pageerror", (err) => pageErrors.push(String(err)));
+
+    // Open Pi Roam on `localhost` so the embedded Leaf page on `127.0.0.1` is a
+    // distinct host (cookies never cross) while sharing loopback for embed-host.
+    const roamOrigin = `http://localhost:${server.port}`;
+    await page.goto(`${roamOrigin}/_pi-roam/signed-in`);
+    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [
+      SIGN_IN_STORAGE,
+      issued.token,
+    ] as const);
+    await page.goto(`${roamOrigin}/at/w/${workspace}`);
+
+    const composer = page.locator("[data-composer] textarea");
+    await composer.waitFor();
+    await composer.fill("Make a page");
+    await composer.press("Enter");
+
+    // Leaf opens its side pane automatically beside Chat and frames the live page.
+    const frameLocator = page.locator("iframe[data-leaf-frame]");
+    await frameLocator.waitFor();
+    assert.match(
+      (await frameLocator.getAttribute("src")) ?? "",
+      /^http:\/\/127\.0\.0\.1:\d+\//,
+    );
+    const leafFrame = page.frameLocator("iframe[data-leaf-frame]");
+    await leafFrame
+      .getByRole("heading", { name: "Four ideas for the reports page" })
+      .waitFor();
+    await page.getByText("Page ready").waitFor();
+
+    // Escape at the Leaf floor returns focus to the Pi Roam pane via `leaf-embed`.
+    await leafFrame.locator("#ideas-premise").click();
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(
+      () => document.activeElement?.hasAttribute("data-leaf-pane") === true,
+    );
+
+    // Clicking an option inside the embedded iframe wakes the idle Roam worker.
+    await leafFrame.locator("#idea-shared-filters strong").click();
+    await leafFrame.getByRole("button", { name: "Done", exact: true }).click();
+    await leafFrame
+      .getByRole("heading", { name: "Selected in pane for the reports page" })
+      .waitFor();
+    await page.getByText("Revised in pane").waitFor();
+
+    // A second page reveals the switcher bar and lets the user switch tabs.
+    await composer.fill("Add second page");
+    await composer.press("Enter");
+    await page.getByText("Second ready").waitFor();
+    await page
+      .locator("[data-leaf-pane] [role=tab]", { hasText: "Second page" })
+      .waitFor();
+    await page
+      .locator("[data-leaf-pane] [role=tab]", { hasText: "Choose what to build next" })
+      .click();
+    await leafFrame
+      .getByRole("heading", { name: "Selected in pane for the reports page" })
+      .waitFor();
+
+    // Closing both pages shows the empty state.
+    await composer.fill("Close pages");
+    await composer.press("Enter");
+    await page.getByText("Closed both").waitFor();
+    await page.locator("[data-leaf-empty]").waitFor();
+
+    assert.deepEqual(pageErrors, []);
+    assert.deepEqual(server.pageErrors, []);
+    assert.deepEqual(server.errors, []);
+  } finally {
+    await browser.close();
   }
 });

@@ -153,10 +153,11 @@ updates that the session holding the page before took and left unanswered.
 - **Pi**: the same watch, which Leaf's extension (`hooks/pi.ts`) starts as the session
   starts and, in place of the last, as each run settles.
 - **Pi Roam**: the session worker (`../../roam/worker.ts`) runs that watch on This
-  device. While it watches, the worker stays alive even with the session tab closed.
-  It sends a delivery pointer to the main conversation, starting a run or joining
-  the running one at its next step. Stop leaves plugin messages queued, so the worker
-  withdraws a pointer still in the queue before watching for unread input again.
+  device, and follows `--pages` to drive Pi Roam's embedded Leaf side pane. While it
+  watches, the worker stays alive even with the session tab closed. It sends a delivery
+  pointer to the main conversation, starting a run or joining the running one at its
+  next step. Stop leaves plugin messages queued, so the worker withdraws a pointer still
+  in the queue before watching for unread input again.
 - **Antigravity**: no watch. As the page's server admits the input, it sends an idle
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
   over the input before the turn's first model step. The address it sends to belongs to

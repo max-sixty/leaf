@@ -1,9 +1,10 @@
 # Leaf
 
 Ask the main agent in a Pi Roam session to “Use Leaf to suggest three improvements
-to this project, and do the one I pick.” Open the link in a browser on the same
-machine. Pick an option or comment on a passage. The agent gets your input between
-steps or wakes up if it has finished, and its revisions appear in the same tab.
+to this project, and do the one I pick.” The page opens in a Leaf pane beside the
+conversation when you view Pi Roam on the same machine, and you can also open the
+link in a browser tab. Pick an option or comment on a passage. The agent gets your
+input between steps or wakes up if it has finished, and its revisions appear live.
 
 ## Install
 
@@ -27,10 +28,13 @@ The terminal Pi extension is separate and isn't needed.
 ## Scope
 
 - The session's worker watches its pages even if you close the Roam tab. Closing a
-  Leaf page with `leaf page close` releases it. Closing the browser tab doesn't.
+  Leaf page with `leaf page close` releases it. Closing the pane or browser tab
+  doesn't; reopen the pane from the session's `+` menu (**Leaf**).
 - If the Pi server stops, open the session again to restart its worker and watch.
-- The page link is private to the local machine. Pi Roam's remote access doesn't
-  forward it. The plugin doesn't embed the page or run background model calls for Leaf.
+- Leaf serves each page on its own loopback port (a separate browser origin from Pi
+  Roam) and permits local framing for keyed links (`server/source/validation.md`).
+  The page link stays private to the local machine: Pi Roam's remote access doesn't
+  forward it, and the plugin doesn't run background model calls for Leaf.
 
 ## Test
 
@@ -43,5 +47,6 @@ npm run check
 npm test
 ```
 
-The test uses Pi Roam's test server, a scripted model, and a real Leaf page in
-Chrome. It doesn't install the plugin in your Pi.
+The test uses Pi Roam's test server, a scripted model, and real Leaf pages in
+Chrome (both standalone and embedded in Pi Roam's Leaf pane). It doesn't install
+the plugin in your Pi.

@@ -2,7 +2,7 @@
  * Page-bound external data publications, data contracts, JMESPath resource
  * extraction, bound-file sources, and `dataVersion`.
  *
- * Pure per-call readings with zero process-global caches.
+ * Pure per-call readings, apart from the verdict kept on each stored value.
  */
 import { type JSONValue, search as jmespathEval } from "@jmespath-community/jmespath";
 import {
@@ -20,6 +20,7 @@ import {
   formatQuoted,
   localNowIso,
 } from "../platform/refusals";
+import { getOrInsert } from "../platform/util";
 import { DATA_DIR } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
@@ -425,6 +426,9 @@ export const sourceFilePath = (
   pathService: Path.Path,
 ): string => pathService.join(pageDir, DATA_DIR, `${source}.json`);
 
+/** `payloadError` of each stored value, which stays one object until its file changes. */
+const verdicts = new WeakMap<ComposedRegistry, WeakMap<object, string | null>>();
+
 export const judgeDataReading = <
   T extends {
     readonly contract: string;
@@ -438,12 +442,18 @@ export const judgeDataReading = <
   registry: ComposedRegistry,
 ): T => {
   if (!Object.hasOwn(reading, "value")) return reading;
-  const err = payloadError(
-    `source ${formatQuoted(sourceName)}`,
-    reading.contract,
-    reading.value,
-    registry,
-  );
+  const { value } = reading;
+  const kept = getOrInsert(verdicts, registry, () => new WeakMap());
+  let err = Predicate.isObject(value) ? kept.get(value) : undefined;
+  if (err === undefined) {
+    err = payloadError(
+      `source ${formatQuoted(sourceName)}`,
+      reading.contract,
+      value,
+      registry,
+    );
+    if (Predicate.isObject(value)) kept.set(value, err);
+  }
   if (err === null) return reading;
   const { value: _v, ...rest } = reading;
   return { ...rest, error: err } as T;

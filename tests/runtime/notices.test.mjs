@@ -76,7 +76,7 @@ noticeTest(
   "newer news replaces news with no press, and waits behind news with one",
   ({ notice }) =>
     Effect.gen(function* () {
-      notice("Updated to Draft after v1", { background: true });
+      notice("Updated to Unpublished after v1", { background: true });
       notice("2 changes since v1", { background: true, press });
       assert.equal(readAtom(noticeReadingAtom).message, "2 changes since v1");
       notice("Updated to v2", { background: true });

@@ -4,7 +4,9 @@
  * reflow as a transform. */
 import { elementFrame } from "../../dom/element-frame.js";
 import { leafSurface } from "../../readings/passages.js";
-import { builtIn, shadowHost, under, upFrom } from "../../lib/shadow-tree.js";
+import { under, upFrom } from "../../lib/composed-tree.js";
+import { shadowHost } from "../../shared/shadow-host.js";
+import { builtIn } from "../../shared/shadow-tree.js";
 import { DRAWING } from "../../lib/shown-box.js";
 import { MAX_DRAWING_FRAME_DEPTH } from "./drawing-record.js";
 import type { Drawing, DrawingInk } from "./drawing-record.js";

@@ -63,16 +63,16 @@ import {
 import { coarsePointer } from "../base/pointer.js";
 import { TAB_STOP, TEXT_FIELD } from "./control-selectors.js";
 import { registered } from "../lib/effect-helpers.js";
+import { hostIn } from "../lib/composed-tree.js";
 import {
   eachRenderedElement,
   exitingTopLayer,
-  hostIn,
   isElement,
   isHTML,
   isNativeLayer,
   renderedParent,
   renderedUnder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { userScrolls } from "../lib/scroll-range.js";
 import type { Caret } from "../base/held-place.js";
 import { dragHeld, onPress, pressAtom, pressHeld } from "./press.js";

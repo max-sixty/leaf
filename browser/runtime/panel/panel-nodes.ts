@@ -7,7 +7,7 @@
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
 import { isLocationWithin, pressedAt } from "../dom/focus.js";
-import { renderedUnder } from "../lib/shadow-tree.js";
+import { renderedUnder } from "../shared/shadow-tree.js";
 
 export type PanelNodes = Readonly<{
   host: HTMLElement;

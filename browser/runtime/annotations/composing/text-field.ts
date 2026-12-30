@@ -30,6 +30,8 @@
  * always the source, which is what the log holds. A key does what it does in a textarea,
  * except Return and Shift+Enter in a list or quote: they keep the new line in it, and on
  * a line that holds only its marker they end it (field-editor-blocks.js, `newLine`).
+ * Cmd+] and Cmd+[ (Ctrl off a Mac) add and take two spaces at the start of each selected
+ * line, which nests a list item or takes it out.
  * A paste is recorded as Markdown for what was copied (field-editor-paste.js), in the
  * containers it lands in.
  *

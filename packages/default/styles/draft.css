@@ -228,22 +228,15 @@ lf-draft > pre {
     align-self: start;
     justify-self: end;
     position: sticky;
-    --lf-head-inset: max(var(--lf-clear), var(--lf-landing-room));
+    --lf-head-inset: max(4px, var(--lf-landing-room));
     top: calc(var(--lf-top) + var(--lf-head-inset));
     z-index: 2;
-    /* `--lf-block-control-inset` inside the outer edges, past the 1px border; negative
+    /* 5px inside the outer edges, past the 1px border (4px); negative
        block margins sum with `--lf-draft-bar` to zero so row 1 never grows, even on an
        empty draft. */
-    margin-block-start: calc(
-      var(--lf-block-control-inset) - 1px - var(--lf-draft-pad-block)
-    );
-    margin-block-end: calc(
-      var(--lf-draft-pad-block) + 1px - var(--lf-block-control-inset) -
-        var(--lf-draft-bar)
-    );
-    margin-inline-end: calc(
-      var(--lf-block-control-inset) - 1px - var(--lf-draft-inset)
-    );
+    margin-block-start: calc(4px - var(--lf-draft-pad-block));
+    margin-block-end: calc(var(--lf-draft-pad-block) - 4px - var(--lf-draft-bar));
+    margin-inline-end: calc(4px - var(--lf-draft-inset));
   }
   .lf-draft-tools {
     opacity: 0;
@@ -317,7 +310,7 @@ lf-draft > pre {
       position: absolute;
       --lf-head-inset: initial;
       inset-block: auto 0;
-      inset-inline-end: calc(var(--lf-block-control-inset) - 1px);
+      inset-inline-end: 4px;
       margin: 0;
       translate: 0 calc(50% + 0.5px);
       opacity: 1;

@@ -1304,7 +1304,7 @@ test(
           ).offsetHeight,
       );
     const tall = await contentHeight();
-    await page.getByRole("button", { name: "More room to write", exact: true }).click();
+    await page.getByRole("button", { name: "Widen panel", exact: true }).click();
     await panelSettled(page, false);
     await rendered(page);
     expect(await contentHeight()).toBeLessThan(tall);
@@ -1672,26 +1672,20 @@ for (const mode of ["overlay", "page"] as const) {
       expect(reading.delivered, name).toEqual(reading.file);
     }
 
-    const carrier = (await page.locator("script[data-lf-sheets]").textContent())!;
-    const selected = JSON.parse(carrier) as Record<string, string>;
-    expect("annotations" in selected).toBe(mode === "overlay");
+    const sheetEntries = await page
+      .locator("script[data-lf-runtime][data-lf-sheet-urls]")
+      .evaluate((el) => JSON.parse(el.textContent || "[]") as [string, string][]);
+    expect(sheetEntries.map(([sheet]) => sheet)).toEqual(
+      mode === "overlay" ? ["chrome", "marks", "annotations"] : ["chrome", "marks"],
+    );
     expect(await page.locator("style[data-lf-annotation-theme]").count()).toBe(
       mode === "overlay" ? 1 : 0,
     );
-    if (mode === "page") {
-      expect(carrier).not.toContain(".lf-margin-cluster");
-      expect(carrier).not.toContain(".lf-margin-preview { position: fixed");
-    }
-    expect(selected["marks"]).toContain("::highlight(lf-mark)");
-    expect(selected["chrome"]).toContain(".lf-inspect {");
-    expect(selected["chrome"]).toContain(".lf-drawing-mark path");
-    expect(selected["chrome"]).toContain(".lf-change-card {");
 
-    const mark = await page.request.get(new URL("icon.svg", layer).href);
+    const iconUrl = new URL("icon.svg", layer);
+    const mark = await page.request.get(iconUrl.href);
     expect(mark.ok(), String(mark.status())).toBe(true);
-    const inline = `data:image/svg+xml;base64,${(await mark.body()).toString("base64")}`;
-    expect(selected["chrome"]).toContain(inline);
-    expect(selected["chrome"]).not.toContain("icon.svg");
+    expect(files["chrome"]).toContain(iconUrl.pathname);
   });
 }
 

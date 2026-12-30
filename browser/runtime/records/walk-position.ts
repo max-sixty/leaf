@@ -52,7 +52,7 @@ import { motionPlays } from "../dom/motion.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { walkStepRows } from "../lib/keys.js";
 import { motionTime } from "../lib/motion-timing.js";
-import { renderedUnder } from "../lib/shadow-tree.js";
+import { renderedUnder } from "../shared/shadow-tree.js";
 import { CLICKABLE_PIPS_AT_MOST, type LeftStop, type StopMark } from "./walk-pips.js";
 
 export type WalkPosition = {

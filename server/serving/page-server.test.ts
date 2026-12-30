@@ -27,6 +27,7 @@ import defaultPackageRegistry from "../../packages/default/registry.json";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
+import { eventually } from "../agents/test-helpers";
 import { relPkg } from "../commands/cli-test-helpers";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
@@ -765,11 +766,23 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const { pageDir } = yield* setupLivePage;
           const server = yield* startPageServer({ pageDir });
           const cookieHeader = `${server.cookieName}=${server.token}`;
+          const news = `${server.origin}${server.pageRoot}/api/news?pages=1`;
 
-          const sse = yield* openSseReader(
-            `${server.origin}${server.pageRoot}/api/news?pages=1`,
-            { Cookie: cookieHeader },
+          // A tab counts as open for as long as it listens.
+          const openTabs = (count: number) =>
+            eventually(
+              server.openTabs.pipe(Effect.map((n) => (n === count ? n : undefined))),
+            );
+          expect(yield* server.openTabs).toBe(0);
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* (yield* openSseReader(news, { Cookie: cookieHeader })).nextEvent();
+              yield* openTabs(1);
+            }),
           );
+          yield* openTabs(0);
+
+          const sse = yield* openSseReader(news, { Cookie: cookieHeader });
 
           // Initial news + pages frames arrive immediately
           const first = yield* sse.nextEvent();

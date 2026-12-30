@@ -2,7 +2,7 @@
  * Antigravity harness contracts (complementing `harnesses.test.ts`,
  * `hooks.test.ts`, `inference.test.ts`, and `sandbox.test.ts`).
  */
-import { assert, describe, it } from "@effect/vitest";
+import { assert, describe, it, vi } from "@effect/vitest";
 import { Database } from "bun:sqlite";
 import { DateTime, Effect, Fiber, FileSystem, Layer, Path, Schema } from "effect";
 import { Headers, HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
@@ -11,6 +11,7 @@ import { startPage } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { resultCommand } from "../platform/command-result";
+import * as fsOps from "../platform/fs-ops";
 import { ProcessInfo } from "../platform/process-info";
 import { retryDelaySeconds } from "../platform/util";
 import { activateSource } from "../records/activation";
@@ -22,6 +23,7 @@ import { PageServices } from "../serving/service-record";
 import { isRunningLeaf, installProvenance, provenanceLabel } from "../source/layer";
 import { canonicalPath } from "../storage/files";
 import { pageKeyOfCanonical, StateHome } from "../storage/state-home";
+import { Claims } from "./claims";
 import { Delivery, pointedDeliveryId } from "./delivery";
 import { ANTIGRAVITY_SPEC } from "./harnesses/antigravity";
 import { Harnesses } from "./harnesses/index";
@@ -34,7 +36,7 @@ import {
 } from "./inference/index";
 import { Presence } from "./presence";
 import { ANTIGRAVITY_ENDPOINT, LIFECYCLE_SUFFIX, SESSION_LIFECYCLE } from "./schemas";
-import { isTurnClosed, Sessions } from "./sessions";
+import { isTurnClosed, Sessions, turnIdOf } from "./sessions";
 import {
   claimPage,
   DeadHttpLayer,
@@ -219,7 +221,267 @@ const writeScript = Effect.fnUntraced(function* (
   return shPath;
 });
 
+/**
+ * A stand-in for Antigravity Desktop, in a home folder under `dir`: the conversations it
+ * keeps, whether it runs, and the messages sent to each process that ran it.
+ */
+const makeDesktopApp = Effect.fnUntraced(function* (dir: string) {
+  const [fs, p] = [yield* FileSystem.FileSystem, yield* Path.Path];
+  const userHome = p.join(dir, "home");
+  const appData = p.join(userHome, ".gemini", "antigravity");
+  for (const name of ["conversations", "annotations", "daemon"]) {
+    yield* fs.makeDirectory(p.join(appData, name), { recursive: true });
+  }
+  const homeSpy = vi.spyOn(fsOps, "homeDir").mockReturnValue(userHome);
+  yield* Effect.addFinalizer(() => Effect.sync(() => homeSpy.mockRestore()));
+  const sentFile = p.join(dir, "sent.jsonl");
+  const exe = yield* writeScript(
+    dir,
+    "language_server",
+    `import fs from "node:fs";
+fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
+  argv: process.argv.slice(2),
+  address: process.env.ANTIGRAVITY_LS_ADDRESS,
+  token: process.env.ANTIGRAVITY_CSRF_TOKEN,
+}) + "\\n");`,
+  );
+  let running: number | undefined;
+  let runState = "RUN_STATE_IDLE";
+  const conversationFile = (sid: string) =>
+    p.join(appData, "conversations", `${sid}.db`);
+  const annotate = (sid: string, text: string) =>
+    fs.writeFileString(p.join(appData, "annotations", `${sid}.pbtxt`), text);
+  return {
+    keep: (sid: string, updated: string) =>
+      Effect.gen(function* () {
+        yield* fs.writeFileString(conversationFile(sid), "");
+        // Quitting mid-turn leaves the last summary saying that the turn runs.
+        putRow(
+          p.join(appData, "conversation_summaries.db"),
+          ...([sid, "Chat", "CASCADE_RUN_STATUS_RUNNING", "", 1, updated] as const),
+        );
+      }),
+    annotate,
+    remove: (sid: string) => fs.remove(conversationFile(sid)),
+    /** Opens the app as process `pid`, listening on `port`, with its conversations so. */
+    open: (pid: number, port: number, conversations: "IDLE" | "RUNNING") =>
+      Effect.gen(function* () {
+        running = pid;
+        runState = `RUN_STATE_${conversations}`;
+        yield* fs.writeFileString(
+          p.join(appData, "daemon", `hub_${port}.json`),
+          JSON.stringify({
+            pid,
+            httpsPort: 0,
+            httpPort: port,
+            csrfToken: `tok-${pid}`,
+          }),
+        );
+      }),
+    /** Quits it, which leaves its files behind. */
+    quit: Effect.sync(() => {
+      running = undefined;
+    }),
+    sent: fs.readFileString(sentFile).pipe(
+      Effect.map((text) =>
+        text
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line) as Obj),
+      ),
+      Effect.orElseSucceed((): ReadonlyArray<Obj> => []),
+    ),
+    proc: Layer.mock(ProcessInfo)({
+      pidAlive: (pid) => Effect.succeed(pid === running || pid === process.pid),
+      processInfo: (pid) =>
+        Effect.succeed(
+          pid === running ? { ppid: 1, name: "language_server" } : undefined,
+        ),
+      ancestry: () =>
+        Effect.succeed(
+          running === undefined ? [] : [{ pid: running, name: "language_server" }],
+        ),
+      processArgv: () => Effect.succeed([exe, "--standalone"]),
+    }),
+    /** Answers for its conversations as the real app does once it has started. */
+    http: (updated: string) =>
+      mockHttp(() =>
+        running === undefined
+          ? "err"
+          : {
+              status: 200,
+              body: JSON.stringify({
+                id: "c",
+                annotations: {},
+                state: { runState, updateTime: updated },
+              }),
+            },
+      ),
+  };
+});
+
 describe("agents/antigravity contracts", () => {
+  it.live(
+    "keeps a Desktop conversation's page through a restart of the app, and wakes the conversation once for what waited",
+    () =>
+      withDir("leaf-agy-reopen-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const [sid, first, second] = ["agy-kept", 900_010, 900_011];
+          const app = yield* makeDesktopApp(dir);
+          const quitAt = DateTime.formatIso(
+            DateTime.add(yield* DateTime.now, { seconds: 1 }),
+          );
+          yield* app.keep(sid, quitAt);
+          yield* app.open(first, 58_901, "RUNNING");
+
+          yield* Effect.gen(function* () {
+            const [claims, sessions, harnesses, wake] = [
+              yield* Claims,
+              yield* Sessions,
+              yield* Harnesses,
+              yield* Wake,
+            ];
+            const page = p.join(dir, "page");
+            yield* cmdInit(page, { selected: [] });
+            yield* fs.writeFileString(p.join(page, "index.html"), HTML);
+            yield* activateSource(page);
+            const canon = yield* claimPage(page, sid, "antigravity", "Antigravity", {
+              kind: "antigravity",
+              pid: first,
+            });
+            const held = (yield* claims.holder(canon))!;
+            const harness = harnesses.fromClaim(held.claim, held.session)!;
+            /** What the page's server reads once it has seen whether the app is open. */
+            const factsOnce = (open: boolean) =>
+              eventually(
+                Effect.gen(function* () {
+                  const resolved = yield* claims.read(canon);
+                  const facts = yield* (yield* Presence).liveFacts(canon, resolved);
+                  return facts.session_open === open &&
+                    facts.live_turn?.state === "idle"
+                    ? facts
+                    : undefined;
+                }),
+              );
+            yield* sessions.promptTurn(sid);
+            const opened = turnIdOf(yield* sessions.readLifecycle(sid));
+            assert.isTrue(yield* harnesses.sessionOpen(harness));
+
+            // The app quits in the middle of a turn. The conversation goes on holding the
+            // page, its turn is over, and a comment waits for the app.
+            yield* app.quit;
+            const closed = yield* factsOnce(false);
+            assert.isTrue(closed.session_alive);
+            assert.isTrue(closed.input_wakes);
+            assert.deepStrictEqual(closed.live_turn, { state: "idle", since: quitAt });
+            const comment = yield* appendComment(canon, "Is this right?");
+            assert.isFalse(yield* wake.wakePendingPage(canon));
+            assert.deepStrictEqual(yield* app.sent, []);
+            const { activity } = (yield* (yield* Presence).readWork(
+              canon,
+              yield* readEvents(canon),
+            )).work;
+            assert.deepStrictEqual(
+              [activity.presence, activity.state, activity.intervention],
+              ["here", "waiting", null],
+            );
+
+            // It opens again as another process, at another address.
+            yield* app.open(second, 58_902, "IDLE");
+            const reopened = yield* factsOnce(true);
+            assert.isTrue(yield* wake.wakeInterrupted(canon, reopened));
+            const sent = yield* eventually(
+              app.sent.pipe(Effect.map((all) => (all.length > 0 ? all : undefined))),
+            );
+            assert.isFalse(yield* wake.wakeInterrupted(canon, yield* factsOnce(true)));
+            assert.deepStrictEqual(
+              (yield* app.sent).map(({ address, token }) => [address, token]),
+              [["127.0.0.1:58902", `tok-${second}`]],
+            );
+            const argv = sent[0]!["argv"] as ReadonlyArray<string>;
+            assert.deepStrictEqual(
+              [argv[0], argv[1], argv.at(-2)],
+              ["agentapi", "send-message", sid],
+            );
+            assert.include(argv.at(-1), canon);
+
+            // The turn that opens there gets the comment, in the session that held the page.
+            const step = stepMsg(
+              yield* runHook({
+                hookEventName: "PreInvocation",
+                conversationId: sid,
+                invocationNum: 0,
+              }),
+            );
+            assert.include(step, comment.id);
+            assert.notInclude(step, "doesn't have Antigravity's current address");
+            const after = (yield* sessions.readLifecycle(sid))!;
+            assert.deepStrictEqual(after.owner, { kind: "antigravity", pid: second });
+            assert.strictEqual(after.generation, held.claim.generation);
+            assert.notStrictEqual(turnIdOf(after), opened);
+            assert.strictEqual((yield* claims.holder(canon))?.claim.id, sid);
+          }).pipe(
+            Effect.provide(
+              makeLayer({
+                env: {
+                  XDG_STATE_HOME: p.join(dir, "state"),
+                  ANTIGRAVITY_CONVERSATION_ID: sid,
+                  PATH: "",
+                },
+                proc: app.proc,
+                http: app.http(quitAt),
+              }),
+            ),
+          );
+        }),
+      ),
+  );
+
+  it.live(
+    "ends a conversation that was archived, deleted or never the Desktop App's once its process has gone",
+    () =>
+      withDir("leaf-agy-gone-", (dir, _fs, p) =>
+        Effect.gen(function* () {
+          const app = yield* makeDesktopApp(dir);
+          const updated = "2026-12-28 10:00:00+00:00";
+          yield* Effect.gen(function* () {
+            const [sessions, harnesses] = [yield* Sessions, yield* Harnesses];
+            const lives = (sid: string) =>
+              Effect.gen(function* () {
+                const owner = { kind: "antigravity", pid: 900_020 } as const;
+                const session = yield* sessions.ensure(sid, owner);
+                return yield* harnesses.ownerLives(owner, session, sid);
+              });
+            yield* app.keep("kept", updated);
+            yield* app.annotate(
+              "kept",
+              'title:"Why archived:true hides \\"chats\\""  last_user_view_time:{seconds:1}',
+            );
+            assert.isTrue(yield* lives("kept"));
+
+            yield* app.keep("archived", updated);
+            assert.isTrue(yield* lives("archived"));
+            yield* app.annotate("archived", 'title:"Chat"  archived:true');
+            assert.isFalse(yield* lives("archived"));
+
+            yield* app.keep("deleted", updated);
+            yield* app.remove("deleted");
+            assert.isFalse(yield* lives("deleted"));
+
+            // `agy` in a terminal keeps its conversations elsewhere, and opens none itself.
+            assert.isFalse(yield* lives("agy-terminal"));
+          }).pipe(
+            Effect.provide(
+              makeLayer({
+                env: { XDG_STATE_HOME: p.join(dir, "state") },
+                proc: app.proc,
+              }),
+            ),
+          );
+        }),
+      ),
+  );
+
   it.live(
     "PreInvocation/Stop lifecycle, 48 KiB pointer cap, Stop allow wake, and started task non-waking",
     () =>

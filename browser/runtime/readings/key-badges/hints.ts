@@ -28,7 +28,7 @@
    each member's chip is read from that scene, its code, the letters typed and where
    the walk stands (`hintState`, `chips`), and the layer the caller's view draws
    (`hintChips`) draws each in its seat and the afterimage a taken chip leaves, and
-   seats them (chip-seats.js).
+   seats them (badge-slots.js).
 
    A hint code is generated from a caller-owned alphabet. Replacing one leaf with all of
    its children keeps the result prefix-free while leaving most targets on one letter;
@@ -75,7 +75,7 @@ import {
   progressSteps,
 } from "../../dom/keyboard/key-sequence.js";
 import { clamp, contains, overlaps, overlapsAcross } from "../../lib/rect.js";
-import { chipBox, chipItem, chipSeats, homed } from "./chip-seats.js";
+import { chipBox, chipItem, badgeSlots, homed } from "./badge-slots.js";
 import { paintHomes } from "../target-paint-geometry.js";
 import { coverBoxes, layoutWindow, watchCovers } from "../../dom/geometry.js";
 import { watchLayerChanges } from "../../dom/layer-stack.js";
@@ -806,7 +806,7 @@ function restale<C extends { code: string }>({
 const HintsMessage = UiSchema.TaggedEnum({ ShortcutsChanged: {}, Faded: {} });
 /** A vocabulary's chips, a view the chrome draws (document-root.js) of `state`'s chips
  *  in a layer of `className`, drawing none while `hidden` holds: each chip in its seat
- *  (chip-seats.js), which the layer's Mount places (`placeHints`), asking the session
+ *  (badge-slots.js), which the layer's Mount places (`placeHints`), asking the session
  *  that `measure` names to measure the scene, and the afterimage of the chip taken as
  *  the map ended, where it stood, until it has faded or the next map arms. Paint chrome,
  *  so it says nothing to a screen reader: the live region and the walk say the same map.
@@ -837,7 +837,7 @@ export const hintChips = <C extends { code: string }, I>(
     }),
   );
   const PlaceHints = placeHints(name, state, measure);
-  const Seats = chipSeats(name, state.homes, HintChipFace, hintChip);
+  const Seats = badgeSlots(name, state.homes, HintChipFace, hintChip);
   return Html.component({
     name,
     model: Schema.Null,
@@ -960,7 +960,7 @@ export const hintWalkRows =
    more if the scene was still arriving then (`arriving`). A
    member's code stays its own until the map is disarmed, in view or not (`HeldCodes`), so
    neither a new version nor a scroll changes what a key the user has read takes.
-   Between readings a chip rides its target by its anchor (chip-seats.js), so a
+   Between readings a chip rides its target by its anchor (badge-slots.js), so a
    page that moves under the map, as a revision or an opening disclosure does, moves
    the chips with what they name and changes no letter the user has read. Rejected:
    measuring every member again on each paint to notice a move, a hit test per chip,
@@ -970,7 +970,7 @@ export const hintWalkRows =
    member stands on (`coverBoxes`), so the chip naming a tab of the floating panel
    stands on the panel; the map is read again when any cover moves.
    A map stands through a scroll once it has stood still long enough to be read: its
-   chips ride with the things they name (chip-seats.js), so the codes the user is
+   chips ride with the things they name (badge-slots.js), so the codes the user is
    reading stay where they were read and stay pressable, while membership and seats
    wait for the scene to settle. A map armed into a page already in flight has stood
    still for nobody, and shows nothing until it settles rather than putting codes on a

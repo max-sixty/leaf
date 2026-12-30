@@ -95,7 +95,7 @@ import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { threadsInPanel } from "./threads-in-panel.js";
 import { currentLocationThreadId, heldThread, threadIn } from "./focus.js";
 import { surfaceFocusTarget } from "./surfaces.js";
-import { seatedThreadsAtom, type SeatOffer } from "./outlets.js";
+import { outletThreadsAtom, type CardsOffer } from "./outlets.js";
 import { replyIsEditing } from "./replies.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
@@ -236,7 +236,7 @@ export type OpeningReading = {
   readonly chosen: boolean;
   readonly drawn: ThreadDrawn | null;
   readonly primary: PrimaryPresentation | null;
-  readonly seats: ReadonlyMap<string, SeatOffer>;
+  readonly seats: ReadonlyMap<string, CardsOffer>;
 };
 /** The registered primary thread view: its owner, how it opens a thread, its reader, which
  *  threads it takes by its own choice (`takes`), which a reader that omits it does with
@@ -350,7 +350,7 @@ const placedIn = (
     (asked.reader === "primary" || (asked.reader === null && primaryTakes(get, key)))
   )
     return { key, id, at: "primary", placed: false };
-  const at = get(seatedThreadsAtom).has(id)
+  const at = get(outletThreadsAtom).has(id)
     ? "seat"
     : get(marginCard.atom)?.stands(get, key)
       ? "card"
@@ -451,7 +451,7 @@ export const leaveMargin = (
   const thread = threadNamed(key, threads);
   const editing = replyIsEditing(get, key);
   const open = thread && (!thread.resolved || editing);
-  if (thread && get(seatedThreadsAtom).has(thread.id)) return "stays";
+  if (thread && get(outletThreadsAtom).has(thread.id)) return "stays";
   if (open && (editing || inCard)) return "stays";
   const to = open ? null : next;
   const asked = opening.peek();
@@ -482,7 +482,7 @@ export const openingMoves = Atom.make((get): OpeningReading => ({
   chosen: threadsInPanel(get),
   drawn: get(drawnAtom),
   primary: get(primary),
-  seats: get(seatedThreadsAtom),
+  seats: get(outletThreadsAtom),
 })).pipe(Atom.withEquality<OpeningReading>(sameFields));
 
 const addressedPart = (thread: ThreadRecord, id: string, part: ThreadPart) => ({

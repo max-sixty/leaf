@@ -13,7 +13,7 @@
  *   (`option-face.ts`) draws each `<lf-option>` with `selected`,
  *   `hidden="until-found"`, key badge, mark (`OptionMark`), and § reference, and
  *   `OwnAnswer` draws the user's words as a picked one.
- * - `choice` output is reported to `WidgetOutput` (which `Seat` publishes to `Output`),
+ * - `choice` output is reported to `WidgetOutput` (which `WidgetHost` publishes to `Output`),
  *   and `settledOpen` is kept in `OptionsKept`.
  * - `ShowChoice`, the Mount on `<lf-options>`, hears there what its view's handlers
  *   can't: a click on an option's body, which `aimedAt` tells from one on something
@@ -64,11 +64,11 @@ import {
   type WidgetKeys,
   WidgetOutput,
   widgetProps,
-  type WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   inlineFromHtml,
@@ -104,16 +104,17 @@ const ELSE = "Something else";
 const pickVerb = ({ multiple }: { multiple: boolean }) =>
   multiple ? "mark" : "choose";
 
+type OptionsState = WidgetStateFor<"lf-options">;
 type Picks = Readonly<{ value: readonly string[]; words: readonly string[] }>;
 /** What stands at `verb`, or null where the user hasn't acted there. A cleared answer
  *  (`null`) picks nothing. */
 function picksAt(
-  state: WidgetState | undefined,
+  state: OptionsState | undefined,
   verb: "choose" | "mark",
 ): Picks | null {
   const held = state?.[verb];
-  if (!held || !("action" in held) || !held.action) return null;
-  const { value, words } = held.detail as { [K in keyof Picks]?: Picks[K] | null };
+  if (!held?.action) return null;
+  const { value, words } = held.detail;
   return { value: value ?? [], words: words ?? [] };
 }
 /** What the user has picked, sent or not. A group that takes one has no marks to add to
@@ -126,15 +127,13 @@ const ownWords = (props: OptionsProps) => picksOf(props)?.words ?? [];
 const ownName = (words: string): Inline =>
   inlineFromHtml(renderInlineMarkdown(words, pageLinks));
 
-const available = (state: WidgetState | undefined): boolean =>
+const available = (state: OptionsState | undefined): boolean =>
   Boolean(state?.choose?.available);
 
 /** Whether the user has sent an answer, not taken back, to the question as it stands. */
 const answeredIn = ({ state }: OptionsProps, { asking }: GroupFacts): boolean => {
   const sent = state?.choose;
-  return (
-    !asking && Boolean(sent && "action" in sent && sent.action && sent.detail.value)
-  );
+  return !asking && Boolean(sent?.action && sent.detail.value);
 };
 /** Whether that answer says what the user's picks say. */
 const doneStands = (props: OptionsProps, facts: GroupFacts): boolean => {
@@ -242,6 +241,7 @@ export const GroupPageFacts = UiAtom.family(pageFactsOf, { name: "Options.pageFa
 
 const OptionsProps = Schema.Struct({
   ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-options">>()),
 });
 type OptionsProps = typeof OptionsProps.Type;
 
@@ -769,10 +769,7 @@ export const Options = Html.component({
     const { state } = props;
     const { id: groupId, multiple, settled, choosable, offered } = config;
     const { asking, changes } = h.reads.facts;
-    const taken =
-      state?.choose && "delivered" in state.choose && state.choose.delivered
-        ? picksAt(state, "choose")
-        : null;
+    const taken = state?.choose?.delivered ? picksAt(state, "choose") : null;
     const filter = h.reads.filter;
     const visibleKeys =
       filter !== null && filter !== undefined ? new Set(filter) : null;

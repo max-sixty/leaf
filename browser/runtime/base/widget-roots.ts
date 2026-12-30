@@ -2,7 +2,7 @@
 
    Each widget's `<tag>`, which the widget, its loading view or its failure view draws
    (readings/widget-primitives.js, `renderHost`), carries its Source as a widget's
-   (base/ui-marks.js, `isWidgetHost`), so the widget that drew a node is the nearest
+   (base/ui-marks.js, `isWidgetTag`), so the widget that drew a node is the nearest
    widget host over it without a wrapper element in the DOM.
    The climb follows the tree the node stands in, not the one it renders in, so a node an
    outer view places among a nested widget's authored children belongs to the outer widget,
@@ -10,18 +10,18 @@
    A widget's authored children stand inside the `[data-lf-authored]` container its own
    view drew, or directly in `<tag>` where the view places them without one. */
 import { composedParentNode } from "../shared/shadow-tree.js";
-import { AUTHORED, drawnFrom, isWidgetHost } from "./ui-marks.js";
+import { AUTHORED, drawnFrom, isWidgetTag } from "./ui-marks.js";
 
 /** The widget whose view drew `node`, or null where no widget's view did. */
 export function drawingWidget(node: Node): Element | null {
   for (let at = composedParentNode(node); at; at = composedParentNode(at))
-    if (at instanceof Element && isWidgetHost(at)) return at;
+    if (at instanceof Element && isWidgetTag(at)) return at;
   return null;
 }
 
 /** The widget whose view drew `node`, a widget's own `<tag>` included. */
 export const widgetAt = (node: Node): Element | null =>
-  node instanceof Element && isWidgetHost(node) ? node : drawingWidget(node);
+  node instanceof Element && isWidgetTag(node) ? node : drawingWidget(node);
 
 // A container stands in `root`'s own drawing where no `.lf-ui` chrome or nested widget
 // host stands between them, nor an authored child of `root` itself (e.g. `<lf-tab>`
@@ -29,7 +29,7 @@ export const widgetAt = (node: Node): Element | null =>
 const drawnBy = (container: Element, root: Element): boolean => {
   if (container.classList.contains("lf-ui")) return false;
   for (let at = container.parentElement; at && at !== root; at = at.parentElement) {
-    if (at.classList.contains("lf-ui") || isWidgetHost(at)) return false;
+    if (at.classList.contains("lf-ui") || isWidgetTag(at)) return false;
     if (at.parentElement === root && !at.hasAttribute("data-lf-gen") && drawnFrom(at))
       return false;
   }

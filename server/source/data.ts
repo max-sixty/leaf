@@ -251,7 +251,7 @@ export const payloadError = (
   return null;
 };
 
-interface DataBindingSeat {
+interface DataBindingSite {
   readonly ordinal: number;
   readonly record: Pick<LfElementRecord, "tag" | "line" | "attrs">;
   readonly input: string;
@@ -262,7 +262,7 @@ interface DataBindingSeat {
 export function* dataBindings(
   lfElements: ReadonlyArray<Pick<LfElementRecord, "tag" | "line" | "attrs">>,
   registry: ComposedRegistry,
-): Generator<DataBindingSeat> {
+): Generator<DataBindingSite> {
   for (let ordinal = 0; ordinal < lfElements.length; ordinal++) {
     const rec = lfElements[ordinal]!;
     const inputs = elementDeclaration(registry, rec.tag)?.inputs;
@@ -277,7 +277,7 @@ export function* dataBindings(
   }
 }
 
-export interface DataBindingConflictSeat {
+export interface DataBindingConflictSite {
   readonly contract: string;
   readonly document?: string;
   readonly tag: string;
@@ -288,8 +288,8 @@ export interface DataBindingConflictSeat {
 
 export interface DataBindingConflict {
   readonly source: string;
-  readonly first: DataBindingConflictSeat;
-  readonly then: DataBindingConflictSeat;
+  readonly first: DataBindingConflictSite;
+  readonly then: DataBindingConflictSite;
 }
 
 /**
@@ -305,7 +305,7 @@ export const declaredDataBindings = (
   readonly conflicts: ReadonlyArray<DataBindingConflict>;
 } => {
   const bindings = new Map<string, string>();
-  const seats = new Map<string, DataBindingConflictSeat>();
+  const seats = new Map<string, DataBindingConflictSite>();
   const conflicts: Array<DataBindingConflict> = [];
   const seenConflicts = new Set<string>();
 
@@ -314,7 +314,7 @@ export const declaredDataBindings = (
     registry,
   )) {
     const contract = spec.contract;
-    const seat: DataBindingConflictSeat = {
+    const seat: DataBindingConflictSite = {
       contract,
       ...(document !== undefined ? { document } : {}),
       tag: rec.tag,

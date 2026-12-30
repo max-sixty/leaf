@@ -1,7 +1,7 @@
 /** Writing and sending a comment or reply: the draft box as it grows and shrinks,
  *  the Send press, where a sent message lands, and its delivery receipt. */
 import type { Locator, Page, Request } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/in_page/panel_seat.ts";
+import type * as PanelStatus from "../../../../dev/in_page/panel_status.ts";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import {
   appendComment,
@@ -54,7 +54,7 @@ import {
 test.use({ watchShifts: false });
 
 const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
-const panelSeat = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
+const panelSeat = inPage<typeof PanelStatus>("dev/in_page/panel_status.js");
 
 const LEAD = Array.from(
   { length: 30 },

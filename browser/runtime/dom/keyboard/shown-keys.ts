@@ -213,7 +213,7 @@ export const ScopeKeys = Html.component({
       badge: p.part(["span", "kbd"], (element, command: string) => {
         const [binding] = p.reads.advertises ? keys(command) : [];
         return element
-          .class("lf-key-badge", "lf-binding-seat")
+          .class("lf-key-badge", "lf-binding-slot")
           .attr("aria-hidden", "true")
           .attr("data-lf-key-for", command)
           .attr("data-lf-key-face", binding === undefined ? undefined : spell(binding));

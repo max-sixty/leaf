@@ -5,13 +5,18 @@
  * `/api/files/<binding>`, `/api/answer`, `/api/pages/<key>/answer`,
  * `/api/connections/<name>`, `/api/llm`) and publishes for neighbor listings.
  *
- * Leaf alone writes these payloads, so nothing decodes them in flight: server
- * contract tests decode real readings with `{ onExcessProperty: "error" }`, the
- * browser build derives `browser/types/contract.ts` via `servedStateJsonSchema()`
- * (`server/` infers its types from these schemas and never imports that file),
- * and `dev/ts/lib/docs.ts` renders `docs/data-structures.html` from it. It is not
- * part of the page protocol: the serving Leaf supplies the runtime that reads
- * it, so changes need no protocol bump.
+ * A page's own endpoints are written and read by the serving Leaf without
+ * in-flight decoding; cross-page `/api/answer` forwarding (`handOn` in
+ * `server/serving/answers.ts`) crosses a server boundary and decodes the
+ * neighboring page's reply with `ServedAnswerOrRefusal` (mapping a mismatch to
+ * 502), so changing `ServedAnswerResponse` or `ServedRefusal` affects
+ * neighboring pages running another Leaf. Server contract tests decode real
+ * readings with `{ onExcessProperty: "error" }`, the browser build derives
+ * `browser/types/contract.ts` via `servedStateJsonSchema()` (`server/` infers
+ * its types from these schemas and never imports that file), and
+ * `dev/ts/lib/docs.ts` renders `docs/data-structures.html` from it. This schema
+ * is not part of the page protocol: the serving Leaf supplies the runtime that
+ * reads it, so changes need no protocol bump.
  *
  * The definitions that `records/` and `source/` produce, such as a question or a
  * workflow, are in `server/records/served-readings.ts`. Verbs reuse `VerbSpecSchema`

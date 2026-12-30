@@ -101,6 +101,7 @@ export const joinRuntime = async (to: string) => {
     root: ".",
     target: "browser",
     splitting: true,
+    minify: true,
     // Bun's preloading adds elements to the page's head.
     modulePreload: false,
     external: ["/vendor/*", "/widgets/*"],

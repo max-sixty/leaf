@@ -290,7 +290,8 @@ export type ThreadClaim = (
 // passage from being silently retargeted by a live Range. The selection's ends are read
 // where the page draws them, anchor first (`drawnEnds`), so the words come back as the
 // user selected them, inside an open shadow tree too, and with the same working end
-// wherever the platform reports which end that is.
+// wherever the platform reports which end that is. `shown` is whether focus shows now,
+// which panel/page-place.ts reads afresh for a place focus has since left.
 export function readPlace(focus: Element | null = deepFocus()): WorkingPlace {
   const place = placeOf(readAtom, focus);
   const selection = getSelection();
@@ -305,6 +306,7 @@ export function readPlace(focus: Element | null = deepFocus()): WorkingPlace {
     caret: readCaret(focus),
     ends,
     thread: threadPlaceOf(focus),
+    shown: visibleFocus() !== null,
   };
 }
 
@@ -326,13 +328,17 @@ function threadPlaceOf(focus: Element | null): ThreadPlace | null {
 // user goes into that drawing of it, at the offset they had read it to. Elsewhere the
 // user returns to the node's page target, the same working place seen from the page.
 // They are there once it returns, so a command acting on the returned place runs after
-// it, in the same gesture.
+// it, in the same gesture. Focus that showed there shows again, so a command that
+// follows visible focus acts on the place.
 export function returnPlace(checkpoint: WorkingPlace) {
   const focus = checkpoint.focus?.deref();
   const thread = checkpoint.thread;
   const drawing = thread && threadParts?.focusTarget(thread.id, "thread");
   if (focus !== document.body && focus?.isConnected && presented(focus)) {
-    focusDestination(focus, "return", { caret: checkpoint.caret });
+    focusDestination(focus, "return", {
+      caret: checkpoint.caret,
+      visible: checkpoint.shown,
+    });
     // A field's caret is its whole selection, and clearing the document's would
     // collapse it.
     if (checkpoint.caret) return;

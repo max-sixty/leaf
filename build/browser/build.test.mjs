@@ -241,10 +241,14 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
     pwNotices.includes("===== playwright-core: lib/utilsBundle.js.LICENSE ====="),
   );
   assert.ok(pwNotices.includes("===== playwright-core: lib/webp_codec.LICENSE ====="));
+  const amaroNotices = first.get("server/vendor/amaro.LICENSES.txt").toString();
+  assert.ok(amaroNotices.includes("===== amaro "));
+  assert.ok(amaroNotices.includes("===== amaro: dist/LICENSE ====="));
   const tsconfig = JSON.parse(first.get("server/vendor/tsconfig.json").toString());
   assert.deepEqual(tsconfig.compilerOptions.paths["playwright-core"], [
     "./playwright-core.js",
   ]);
+  assert.deepEqual(tsconfig.compilerOptions.paths["amaro"], ["./amaro.js"]);
   // A second bundle of Effect's own modules would be a second copy of them.
   assert.deepEqual(tsconfig.compilerOptions.paths["effect/Schema"], [
     "./effect-Schema.cjs",
@@ -283,6 +287,11 @@ test("server vendor gate allows literal relative and approved vendor dynamic imp
       "constant-folded string",
       'export const load = () => import("playwright-" + "core");\n',
       /forbids non-literal dynamic import/,
+    ],
+    [
+      "other package require",
+      'export const load = () => require("other-pkg");\n',
+      /only approved vendor specifiers are allowed/,
     ],
   ];
   for (const [label, source, pattern] of refusedCases) {
@@ -338,11 +347,10 @@ test("checking stale output refuses it without changing any bytes", async (conte
   const scratch = await mkdtemp(path.join(tmpdir(), "leaf-browser-build-"));
   context.after(() => rm(scratch, { recursive: true }));
   const paths = "browser/types/tsconfig.paths.json";
-  const edited = "browser/runtime/state/tab-store.js";
   const chunk = "packages/diagram/vendor/chunk-removed.js";
   await mkdir(path.dirname(path.join(scratch, chunk)), { recursive: true });
   const outputs = new Map();
-  for (const name of [paths, edited, `${vendor}/effect-ui.js`]) {
+  for (const name of [paths, `${vendor}/effect-ui.js`]) {
     const bytes = await readFile(path.join(root, name));
     outputs.set(name, bytes);
     const destination = path.join(scratch, name);
@@ -373,20 +381,6 @@ test("checking stale output refuses it without changing any bytes", async (conte
   await writeFile(path.join(scratch, chunk), "");
   await assert.rejects(checkOutputs(outputs, scratch), new RegExp(chunk));
   await rm(path.join(scratch, chunk));
-  // And a module compiled from TypeScript the build no longer compiles.
-  const compiled = "browser/runtime/removed.js";
-  await writeFile(
-    path.join(scratch, compiled),
-    "/* Compiled from removed.ts by build/typescript.mjs; edit that file. */\n",
-  );
-  await assert.rejects(checkOutputs(outputs, scratch), new RegExp(compiled));
-  await rm(path.join(scratch, compiled));
-  // A compiled module edited apart from its TypeScript asks for the edit in the .ts.
-  await writeFile(path.join(scratch, edited), `${outputs.get(edited)}// edited\n`);
-  await assert.rejects(
-    checkOutputs(outputs, scratch),
-    /Move any change made in the \.js.*\n.*state\/tab-store\.js/s,
-  );
 });
 
 test("an upstream adaptation fails the build once its text or its module moves", async () => {

@@ -122,6 +122,19 @@ describe("preview input discovery and watching", () => {
     expect(watched.paths.has(resolvePath(path.join(REPO_ROOT, ASSETS_LOCK)))).toBe(
       true,
     );
+    expect(
+      watched.paths.has(resolvePath(path.join(REPO_ROOT, "browser/leaf.ts"))),
+    ).toBe(true);
+    expect(
+      watched.paths.has(
+        resolvePath(path.join(REPO_ROOT, "browser/runtime/application.ts")),
+      ),
+    ).toBe(true);
+    expect(
+      watched.paths.has(
+        resolvePath(path.join(REPO_ROOT, "packages/default/widgets/lf-options.ts")),
+      ),
+    ).toBe(true);
     expect(watched.trees.has(resolvePath(REPO_ROOT))).toBe(false);
   });
 

@@ -121,9 +121,9 @@ Code outside the page waits on `pageReadiness`, through `waitUntilReady`
 
 ## Working on the runtime
 
-A runtime or bundled widget module is TypeScript (`../../build/AGENTS.md` says how one
-is compiled and served). Checks:
+A runtime or bundled widget module is TypeScript (`../../build/AGENTS.md` says how it
+is served). Checks:
 `pnpm run test:runtime` for what one module decides on its own (`tests/runtime/`),
 `wt lint` (which strictly type-checks every maintained module with no file pragma), and
-`pnpm run check:browser` for committed bundles and generated outputs. Declare a new global, event detail or runtime element tag in
-`../types/runtime-globals.ts`.
+`pnpm run check:browser` for committed bundles and generated outputs. Declare a new
+global, event detail or runtime element tag in `../types/runtime-globals.ts`.

@@ -1,6 +1,5 @@
 /** Which keyboard scope answers a key, and how Escape unwinds the layers in front of
  *  the user. */
-import fs from "node:fs";
 import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as CommandsRan from "../../../in_page/commands_ran.ts";
@@ -22,7 +21,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { inPage } from "../../harness/in-page.ts";
+import { inPage, readStrippedTs } from "../../harness/in-page.ts";
 import {
   BOARD_PAGE,
   mediaPath,
@@ -77,9 +76,8 @@ const widgetPreparation = inPage<typeof WidgetPreparation>(
   "tests/in_page/widget_preparation.js",
 );
 
-const BROWSER_BACK = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "in_page", "browser_back.js"),
-  "utf8",
+const BROWSER_BACK = readStrippedTs(
+  path.join(REPO_ROOT, "tests", "in_page", "browser_back.ts"),
 );
 
 const HOVER_CARD_PAGE = `<!doctype html>
@@ -2236,7 +2234,9 @@ test("a label press keeps the controls current keyboard location", async ({
   await page.mouse.move(middle[0], middle[1]);
   await page.mouse.down();
   expect(await currentLocationRing(page)).toBeNull();
-  expect(await availableCommands(page)).toEqual(currentLocation);
+  // Reactions follow focus that shows, which the press hides.
+  const { "reaction.open": _, ...unringed } = currentLocation;
+  expect(await availableCommands(page)).toEqual(unringed);
   await expect(
     page.locator("#first-question-decision[data-lf-in-question]"),
   ).toHaveCount(1);

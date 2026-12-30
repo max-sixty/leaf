@@ -18,5 +18,5 @@ To change an existing interface, take this checkout's rendered interface as the
 baseline, covering the controls and states the requested property affects. Build
 runtime candidates in the runtime and theme that own the surface. A separate sketch
 copies Leaf's mark from `browser/icon.svg` and each symbol's path from
-`browser/runtime/lib/symbols.js`. Drive the baseline and every candidate through
+`browser/runtime/lib/symbols.ts`. Drive the baseline and every candidate through
 the same journey before handoff.

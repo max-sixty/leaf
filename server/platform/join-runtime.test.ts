@@ -178,8 +178,8 @@ test("the kernel preserves native packages and shared state", async () => {
       .map(([, bytes]) => bytes)
       .join("\n");
     // The framework shares the runtime's one state instance and the page's one Effect UI.
-    assert.equal(javascript.split("clicks: 0").length - 1, 1);
-    assert.match(javascript, /from "\/vendor\/effect-ui\.js"/);
+    assert.equal(javascript.match(/clicks:\s*0/g)?.length ?? 0, 1);
+    assert.match(javascript, /from\s*"\/vendor\/effect-ui\.js"/);
     // A lazily imported vendor module stays native.
     assert.match(javascript, /import\("\/vendor\/example\.js"\)/);
   } finally {

@@ -770,12 +770,13 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-disclosure-marker::before {
   content: "";
   float: inline-start;
-  inline-size: 0.5em;
+  /* Square box so rotating 90deg keeps the same horizontal bounds. */
+  inline-size: 0.8em;
   block-size: 0.8em;
   margin-block: calc((1lh - 0.8em) / 2);
-  margin-inline-end: 0.4em;
+  margin-inline-end: 0.25em;
   background-color: currentColor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4.5 2 7.5 12' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3.5 4.5 4.5L6 12.5'/%3E%3C/svg%3E")
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 2 12 12' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3.5 4.5 4.5L6 12.5'/%3E%3C/svg%3E")
     center / contain no-repeat;
   forced-color-adjust: none;
 }
@@ -2560,8 +2561,8 @@ input[data-lf-voice="leaf"]::placeholder {
    edge to edge leave no room outside one for its ring, so the ring stands inside its
    edge (tokens.css, "Where it stands"). */
 .lf-row {
+  position: relative;
   border: 0;
-  border-inline-start: 2px solid transparent;
   border-radius: 0;
   background-color: transparent;
   color: var(--lf-ink);
@@ -2569,13 +2570,6 @@ input[data-lf-voice="leaf"]::placeholder {
   text-align: start;
   text-decoration: none;
   --lf-ring-at: var(--lf-focus-ring-inset);
-}
-/* Forced colours paint a transparent border in the text colour, which would
-   mark every row as current. Keep the unused stripe on the canvas. */
-@media (forced-colors: active) {
-  .lf-row {
-    border-inline-start-color: Canvas;
-  }
 }
 /* It declines the shadow every generated press takes under the pointer (surfaces.css),
    which, inset, would leave the stripe's room unwashed. */
@@ -2612,19 +2606,46 @@ input[data-lf-voice="leaf"]::placeholder {
        stronger fill, so what qualifies the open tab, such as its summary, steps up. */
     --lf-muted: var(--lf-ink-2);
     @media (forced-colors: active) {
-      border-inline-start-color: CanvasText;
+      &::after {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0;
+        inline-size: 2px;
+        background-color: CanvasText;
+        pointer-events: none;
+      }
     }
   }
 }
+/* Draw the current-row stripe out of flow so `.lf-row` and open `.lf-rows-head` share
+   one padding box without 2px border math. */
 .lf-row[aria-current]:not([aria-current="false"]) {
-  border-inline-start-color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
   color: var(--lf-ink);
   /* A row that is where the user is (`aria-current="location"`), as the revision the
      page shows is in Versions, wears the user's ink. */
   &[aria-current="location"] {
-    border-inline-start-color: var(--lf-ok);
     background-color: color-mix(in srgb, var(--lf-ok) 12%, transparent);
+  }
+}
+.lf-row:not([data-lf-pill])[aria-current]:not([aria-current="false"])::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background-color: var(--lf-accent);
+  pointer-events: none;
+}
+.lf-row:not([data-lf-pill])[aria-current="location"]:not(
+    [aria-current="false"]
+  )::after {
+  background-color: var(--lf-ok);
+}
+@media (forced-colors: active) {
+  .lf-row:not([data-lf-pill])[aria-current]:not([aria-current="false"])::after {
+    background-color: Highlight;
   }
 }
 /* An inset pill row (`data-lf-pill`), as in a navigation sidebar beside coloured status
@@ -2633,7 +2654,6 @@ input[data-lf-voice="leaf"]::placeholder {
    press, so status dots and badges carry all colour without competing against an accent
    stripe or wash. */
 .lf-row[data-lf-pill] {
-  border-inline-start: 0;
   border-radius: var(--lf-r);
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
 }
@@ -2693,11 +2713,8 @@ input[data-lf-voice="leaf"]::placeholder {
   box-sizing: border-box;
   width: 100%;
   min-height: max(30px, var(--lf-aim-floor));
-  padding: 5px 8px 5px 6px;
+  padding: 5px 8px;
   line-height: var(--lf-ui-lh);
-}
-.lf-row-plain {
-  border-inline-start: 2px solid transparent;
 }
 /* The list and each row's wrapper size their rows through min-content, as tall as their
    content, because a row sets a minimum height (`browser/browser-support.md`, "A grid
@@ -2869,7 +2886,7 @@ input[data-lf-voice="leaf"]::placeholder {
   position: sticky;
   top: var(--lf-rows-slot);
   z-index: 2;
-  align-self: start;
+  align-self: stretch;
   align-items: center;
   box-sizing: border-box;
   block-size: var(--lf-rows-band);
@@ -2895,14 +2912,11 @@ input[data-lf-voice="leaf"]::placeholder {
   padding: 0;
 }
 .lf-rows-group > .lf-rows-head > .lf-row {
-  position: relative;
   display: flex;
   align-items: center;
   min-height: 0;
   block-size: 100%;
-  /* The row face's stripe room (`.lf-row`, above) takes 2px of the start. */
-  padding: 0 calc(var(--lf-rows-bleed, 0px) + 8px) 0
-    calc(var(--lf-rows-bleed, 0px) + 6px);
+  padding: 0 calc(var(--lf-rows-bleed, 0px) + 8px);
 }
 .lf-rows-group > .lf-rows-head > .lf-row::before {
   position: absolute;

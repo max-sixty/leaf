@@ -126,7 +126,7 @@ export async function pageAbout(page: Playwright.Page): Promise<void> {
 
 export async function pageAboutDetails(page: Playwright.Page): Promise<void> {
   await pageAbout(page);
-  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.locator(".lf-about-dialog summary").click();
   await page.locator(".lf-about-dialog .lf-dialog-title").hover();
 }
 

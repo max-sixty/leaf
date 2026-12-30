@@ -108,7 +108,8 @@ function wireCopy(
 ) {
   let active = true;
   let resetTimer: ReturnType<typeof setTimeout> | null = null;
-  let restLabel: string | null = null;
+  // The name a listener hears at rest, null where the button's words are its name.
+  let restLabel: string | null | undefined;
   const clearReset = () => {
     if (resetTimer !== null) {
       clearTimeout(resetTimer);
@@ -118,9 +119,8 @@ function wireCopy(
   const showFeedback = (copied: boolean, action: string, words: string) => {
     clearReset();
     keeps(button, "data-lf-copy-status", copied ? "success" : "error");
-    if (restLabel === null && button.hasAttribute("aria-label"))
-      restLabel = button.getAttribute("aria-label");
-    if (restLabel !== null) keeps(button, "aria-label", words);
+    if (restLabel === undefined) restLabel = button.getAttribute("aria-label");
+    keeps(button, "aria-label", words);
     const symbol = button.querySelector(":scope > svg[data-lf-symbol]");
     const nextSymbol = copied ? "check" : "cross";
     if (symbol && symbol.getAttribute("data-lf-symbol") !== nextSymbol)
@@ -128,10 +128,8 @@ function wireCopy(
     resetTimer = setTimeout(() => {
       resetTimer = null;
       keeps(button, "data-lf-copy-status", null);
-      if (restLabel !== null) {
-        keeps(button, "aria-label", restLabel);
-        restLabel = null;
-      }
+      keeps(button, "aria-label", restLabel ?? null);
+      restLabel = undefined;
       const restSymbol = actionSymbol(action);
       if (symbol && symbol.getAttribute("data-lf-symbol") !== restSymbol)
         setSymbol(symbol, restSymbol);

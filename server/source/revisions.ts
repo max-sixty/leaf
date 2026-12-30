@@ -112,6 +112,7 @@ export interface VersionDescriptor {
   readonly version: number;
   readonly revision: number;
   readonly url: string;
+  readonly ts: string;
 }
 
 export interface LoadedRevision {
@@ -172,15 +173,28 @@ export const requireRevision = Effect.fn("revisions.requireRevision")(function* 
   });
 });
 
+const versionEvents = (
+  events: ReadonlyArray<EventRecord>,
+): ReadonlyMap<number, Extract<EventRecord, { readonly kind: "version" }>> => {
+  const byVersion = new Map<
+    number,
+    Extract<EventRecord, { readonly kind: "version" }>
+  >();
+  for (const event of events) {
+    if (event.kind === "version") {
+      byVersion.set(event.version, event);
+    }
+  }
+  return byVersion;
+};
+
 /** Stamped version number -> revision number for every `version` event. */
 export const versionRevisions = (
   events: ReadonlyArray<EventRecord>,
 ): ReadonlyMap<number, number> => {
   const map = new Map<number, number>();
-  for (const event of events) {
-    if (event.kind === "version") {
-      map.set(event.version, event.revision);
-    }
+  for (const [version, event] of versionEvents(events)) {
+    map.set(version, event.revision);
   }
   return map;
 };
@@ -198,16 +212,17 @@ export const stampedVersion = (
   return null;
 };
 
-/** Every stamped version, its revision, and its address, sorted by version. */
+/** Every stamped version, its revision, address, and stamp time, sorted by version. */
 export const versionDescriptors = (
   events: ReadonlyArray<EventRecord>,
 ): ReadonlyArray<VersionDescriptor> =>
-  [...versionRevisions(events).entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([version, revision]) => ({
-      version,
-      revision,
-      url: `/${versionDocument(version)}`,
+  [...versionEvents(events).values()]
+    .sort((a, b) => a.version - b.version)
+    .map((event) => ({
+      version: event.version,
+      revision: event.revision,
+      url: `/${versionDocument(event.version)}`,
+      ts: event.ts,
     }));
 
 /**

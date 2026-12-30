@@ -1533,5 +1533,5 @@ button.lf-thread-news {
 .lf-quote-label > .lf-quote-expand::before {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-start: calc(var(--lf-thread-text-inset) - 0.9em);
+  inset-inline-start: calc(var(--lf-thread-text-inset) - 1.05em);
 }

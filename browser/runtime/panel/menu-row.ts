@@ -4,10 +4,10 @@ import type { View } from "effect/ui";
 import type { Html } from "/vendor/effect-ui.js";
 import { buttonAttributes } from "../lib/controls.js";
 
-export const menuRow = <Msg>(
+export const menuRow = <Msg, R = never>(
   h: Html.H<Msg>,
-  label: View.Input<Msg>,
-  end?: View.Input<Msg>,
+  label: View.Input<Msg, R>,
+  end?: View.Input<Msg, R>,
 ) =>
   h.button
     .attrs(buttonAttributes("row", "lf-fp-item"))

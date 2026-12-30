@@ -6,7 +6,7 @@
  * (`runs` in `registry.json`), so a session starts while Fleet's agent is busy or gone.
  * The session starts in the user's home folder, in the harness of the live session holding
  * Fleet, or else in Claude Code. The user's words are its first message, and `note` tells
- * it, beside them, to find where the work belongs.
+ * it, beside them, to find where the work belongs, and `SHOWN` how the user follows it.
  *
  * The request's row goes on to say that the session started (`answerStarted`), or stands
  * under Needs attention with a question that says what to do. Whatever goes wrong here
@@ -23,7 +23,7 @@ import {
 import { canonical, commandLine, message, misused, runCommand } from "./lib/command.ts";
 import { HARNESS_NAMES } from "./lib/harnesses.ts";
 import { fleetServer } from "./lib/page.ts";
-import { launchSession } from "./launch.ts";
+import { launchSession, SHOWN } from "./launch.ts";
 
 const USAGE = `usage: leaf package run fleet new-session.ts PAGE ACTION
 
@@ -69,9 +69,11 @@ await runCommand(async () => {
   const holding = fleetServer(page).harness ?? "";
   const harness = holding in HARNESS_NAMES ? holding : "claude-code";
   const request = { prompt: asked.detail["prompt"], repo: homedir(), harness };
-  const result = await launchSession(request, page, note(harness, page, action)).catch(
-    (error) => ({ ok: false as const, error: message(error) }),
-  );
+  const notes = { place: note(harness, page, action), shown: SHOWN };
+  const result = await launchSession(request, page, notes).catch((error) => ({
+    ok: false as const,
+    error: message(error),
+  }));
   if (result.ok) {
     const { session_id, cwd } = result;
     await answerStarted(page, asked, { harness, session_id, cwd });

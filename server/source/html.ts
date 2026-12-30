@@ -11,8 +11,8 @@ import { Effect, FileSystem, Path, type PlatformError, Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { holdsFor } from "../../browser/runtime/lib/declared-fact";
-import { scriptKind } from "../../browser/runtime/lib/script-kind";
+import { holdsFor } from "../../browser/runtime/shared/declared-fact";
+import { scriptKind } from "../../browser/runtime/shared/script-kind";
 import { sortJsonValue } from "../platform/util";
 import { isAbsentError } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
@@ -429,7 +429,7 @@ export const attributeReferenceSpans = (
   return [];
 };
 
-const attributeReferences = (
+export const attributeReferences = (
   tag: string,
   name: string,
   value: string,

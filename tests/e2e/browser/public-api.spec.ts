@@ -8,7 +8,6 @@ import type * as WidgetPreparation from "../../in_page/widget_preparation.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
 import { addTestWidgetPackage, execLeaf, leafPage } from "../harness/serve.ts";
-import { REPO_ROOT } from "../harness/session.ts";
 import {
   openPage,
   rendered,
@@ -16,6 +15,7 @@ import {
   scrollSettled,
   waitUntilReady,
 } from "../harness/waits.ts";
+import { widgetFixture } from "../harness/widget-fixture.ts";
 
 const landing = inPage<typeof Landing>("tests/in_page/landing.js");
 const publicApi = inPage<typeof PublicApi>("tests/in_page/public_api.js");
@@ -23,10 +23,7 @@ const widgetPreparation = inPage<typeof WidgetPreparation>(
   "tests/in_page/widget_preparation.js",
 );
 
-const OUTPUT_PROOF_MODULE = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "widgets", "output-proof.js"),
-  "utf8",
-);
+const OUTPUT_PROOF_MODULE = widgetFixture("output-proof");
 
 interface DetachedHeaderWindow extends Window {
   detachedHeader?: Element | null;

@@ -7,7 +7,7 @@ import { undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import { openPage, sending } from "../../harness/waits.ts";
 
 const tabDrafts = inPage<typeof TabDrafts>("tests/in_page/tab_drafts.js");
@@ -47,9 +47,10 @@ for (const by of ["ask", "place"])
       path.join(pageFilesDir, "registry.json"),
       JSON.stringify(REGISTRY),
     );
-    fs.copyFileSync(
-      path.join(REPO_ROOT, "tests/fixtures/widgets/row-notes.js"),
+    fs.writeFileSync(
       path.join(pageFilesDir, "widgets/lf-rows.js"),
+      widgetFixture("row-notes"),
+      "utf8",
     );
     const served = await serve(
       leafPage(

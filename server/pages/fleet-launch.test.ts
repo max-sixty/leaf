@@ -86,7 +86,7 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       const [bg, option, note, ...rest] = started!.argv;
       assert.deepStrictEqual([bg, option], ["--bg", "--append-system-prompt"]);
       assert.deepStrictEqual(rest, ["--", PROMPT]);
-      assert.match(note!, /home folder/);
+      assert.match(note!, /home folder[^]*a Leaf page of your own/);
       const page = yield* ctx.fs
         .realPath(fleet.directory)
         .pipe(Effect.orElseSucceed(() => fleet.directory));
@@ -146,7 +146,12 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       assert.strictEqual(again.exitCode, 0, again.stderr);
       const runs = yield* readExeRuns(fleet.binDir, "claude");
       const starts = runs.filter(({ argv }) => argv[0] === "--bg");
-      assert.deepStrictEqual(starts.at(-1)!.argv, ["--bg", "--", PROMPT]);
+      const [option, note, ...words] = starts.at(-1)!.argv.slice(1);
+      assert.deepStrictEqual(
+        [option, ...words],
+        ["--append-system-prompt", "--", PROMPT],
+      );
+      assert.match(note!, /^The user follows[^]*a Leaf page of your own/);
       assert.include(yield* fleet.answer, {
         thread: "t2",
         line: "Started · Claude Code",

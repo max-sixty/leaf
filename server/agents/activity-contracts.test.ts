@@ -2,7 +2,7 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Clock, DateTime, Duration, Effect, Equal } from "effect";
 import { TestClock } from "effect/testing";
-import { waitsOnStep } from "../../browser/runtime/lib/work-status";
+import { waitsOnStep } from "../../browser/runtime/shared/work-status";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { type CanonicalActivity, workLists } from "../records/activity";

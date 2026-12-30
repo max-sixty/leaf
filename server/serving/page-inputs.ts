@@ -226,6 +226,13 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   const onDrafts = options.onDrafts;
 
   const queue = yield* Queue.sliding<void>(1);
+  const touched = yield* Queue.sliding<void>(1);
+  yield* Queue.take(touched).pipe(
+    Effect.andThen(Effect.sleep(WATCH_BURST_SETTLE)),
+    Effect.andThen(Queue.offer(queue, undefined)),
+    Effect.forever,
+    Effect.forkIn(parentScope),
+  );
   const entries = new Map<
     string,
     { readonly scope: Scope.Closeable; readonly folder: string | null }
@@ -329,13 +336,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
           ) {
             return onDrafts;
           }
-          return accepts(ev.path)
-            ? Queue.offer(queue, undefined).pipe(
-                Effect.delay(WATCH_BURST_SETTLE),
-                Effect.forkIn(parentScope),
-                Effect.asVoid,
-              )
-            : Effect.void;
+          return accepts(ev.path) ? Queue.offer(touched, undefined) : Effect.void;
         }),
         Effect.exit,
         Effect.andThen(Effect.sync(markReady)),

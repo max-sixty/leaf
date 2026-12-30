@@ -414,7 +414,7 @@ export async function versionsMenu(
   const source = path.join(served.directory, "index.html");
   const text = fs.readFileSync(source, "utf8");
   fs.writeFileSync(source, text.replace("One question is", "One choice is"), "utf8");
-  await asAgent(ctx, "page", "stamp", [
+  await asAgent(ctx, "page", "publish", [
     "--text",
     "Moved the question about shared notebooks into its own section and put " +
       "the backup list ahead of the other services in step three",

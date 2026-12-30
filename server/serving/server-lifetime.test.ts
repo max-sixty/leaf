@@ -5,7 +5,7 @@
  * contracts.
  */
 import * as net from "node:net";
-import { assert, describe, it, vi } from "@effect/vitest";
+import { assert, it, vi } from "@effect/vitest";
 import {
   Clock,
   ConfigProvider,
@@ -20,7 +20,6 @@ import {
   Path,
   PlatformError,
   Ref,
-  Schedule,
   Scope,
   Stream,
 } from "effect";
@@ -31,15 +30,20 @@ import { PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
 import { Reconnect } from "../agents/reconnect";
 import { ServerControl } from "../agents/server-control";
 import { Sessions } from "../agents/sessions";
-import { checkServerState, type ServerStatus } from "../agents/watch";
 import {
   claimPage,
+  DEAD_PID,
   eventually,
   freeLoopbackPort,
-  makeFastLayer,
-  withDir,
+  type TestEnv,
+  waitForTestClockSleep,
+  withEnv,
+  Workspace,
+  workspaceLayer,
 } from "../agents/test-helpers";
-import { runMainCli } from "../commands/cli-test-helpers";
+import { checkServerState, type ServerStatus } from "../agents/watch";
+import { runMainCli, servicesWithEnv } from "../commands/cli-test-helpers";
+import { LiveLayer } from "../live-layer";
 import {
   ServerSupersededError,
   cmdClaim,
@@ -49,7 +53,6 @@ import {
   startPage,
   withRestartingServer,
 } from "../pages/hosting";
-import { servicesWithEnv } from "../commands/cli-test-helpers";
 import { cmdInit } from "../pages/vendoring";
 import { collectFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
@@ -60,7 +63,6 @@ import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
 import { readObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
-import { LiveServingLayer } from "../serving-layer";
 import { LAYER_FILE, installProvenance } from "../source/layer";
 import { EVENTS_FILE, OBSERVATIONS_FILE, canonicalPath } from "../storage/files";
 import { noteServerFault, recordServerExit, watchServiceLifetime } from "./lifetime";
@@ -71,18 +73,32 @@ import {
   SERVICE_FILE,
   type ServiceRecord,
 } from "./service-record";
-import { NoopWakeLayer } from "./serving-test-helpers";
+import { NoopWakeLayer, SharedServingRuntimeLayer } from "./serving-test-helpers";
 
 const PAGE_HTML =
   '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lifetime</title></head>' +
   '<body><main class="layout-column"><h1 id="title">Lifetime</h1><p>Ship Tuesday.</p></main></body></html>\n';
 
-const makeLayer = (env: Readonly<Record<string, string | undefined>>) =>
-  NoopWakeLayer.pipe(
-    Layer.provideMerge(LiveServingLayer),
+const makeLifetimeLayer = (env: TestEnv) =>
+  Layer.mergeAll(SharedServingRuntimeLayer, NoopWakeLayer).pipe(
+    Layer.provideMerge(LiveLayer),
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
     Layer.provideMerge(servicesWithEnv(env)),
   );
+
+const LifetimeWorkspaceLayer = workspaceLayer((ws) => makeLifetimeLayer(ws.env), {
+  prefix: "leaf-lt-",
+  extraEnv: (dir, p) => ({
+    XDG_CONFIG_HOME: p.join(dir, "config"),
+    LEAF_RENDER_PASS: "off",
+  }),
+});
+
+const claudeEnv = (env: TestEnv, sid: string): TestEnv => ({
+  ...env,
+  CLAUDE_CODE_SESSION_ID: sid,
+  CLAUDE_PID: String(process.pid),
+});
 
 const initPage = Effect.fnUntraced(function* (pageDir: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -126,21 +142,6 @@ const setLayerProtocol = Effect.fnUntraced(function* (
   );
 });
 
-const waitForTestClockSleepAt = (targetMillis: number) =>
-  TestClock.testClockWith((clock) =>
-    TestClock.withLive(
-      Effect.sync(() =>
-        clock.stateUnsafe().sleeps.some(([wakeAt]) => wakeAt === targetMillis),
-      ).pipe(
-        Effect.filterOrFail(
-          (scheduled) => scheduled,
-          () => "not-scheduled" as const,
-        ),
-        Effect.retry(Schedule.spaced("5 millis")),
-      ),
-    ),
-  );
-
 /**
  * Stand in for a server with an unreadable/incompatible `service.json`: holds
  * `server.lock` until `service.json` disappears or is rewritten.
@@ -162,31 +163,26 @@ const startIncompatibleServiceServer = Effect.fnUntraced(function* (pageDir: str
     ),
   ).pipe(Effect.andThen(Scope.close(lease, Exit.void)), Effect.forkScoped);
   return recordPath;
-}, Effect.provide(FileLock.layer));
+});
 
-describe("serving/server-lifetime contracts", () => {
-  it.live(
+it.layer(LifetimeWorkspaceLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("serving/server-lifetime contracts", (it) => {
+  it.effect(
     "coordinates cmdStop, cmdClaim, interrupted replacement, deadline-0 down renewal, and failed changes around withRestartingServer",
     () =>
-      withDir("leaf-lt-restart-", (dir, _fs, p) => {
-        const env = {
-          XDG_STATE_HOME: p.join(dir, "state"),
-          XDG_CONFIG_HOME: p.join(dir, "config"),
-          CLAUDE_CODE_SESSION_ID: "s1",
-          CLAUDE_PID: String(process.pid),
-          LEAF_RENDER_PASS: "off",
-        };
-        const layer = makeLayer(env);
+      Effect.gen(function* () {
+        const { at, env, path: p } = yield* Workspace;
+        const fileLock = yield* FileLock;
+        const pageServices = yield* PageServices;
+        const claims = yield* Claims;
+        const reconnect = yield* Reconnect;
+        const harnesses = yield* Harnesses;
 
-        return Effect.gen(function* () {
-          const fileLock = yield* FileLock;
-          const pageServices = yield* PageServices;
-          const claims = yield* Claims;
-          const reconnect = yield* Reconnect;
-          const harnesses = yield* Harnesses;
-
+        yield* Effect.gen(function* () {
           // 1. cmdStop during withRestartingServer disables service.json so restart stays down.
-          const stopPage = yield* initPage(p.join(dir, "stop-during"));
+          const stopPage = yield* initPage(at("stop-during"));
           const port = freeLoopbackPort();
           yield* writeService(stopPage, {
             port,
@@ -215,7 +211,7 @@ describe("serving/server-lifetime contracts", () => {
           assert.isUndefined(yield* pageServices.runningServer(stopPage));
 
           // 2. Replacement cut short leaves enabled=true, serverId="" so Reconnect.toServe still finds it.
-          const cutPage = yield* initPage(p.join(dir, "cut-short"));
+          const cutPage = yield* initPage(at("cut-short"));
           yield* claimPage(cutPage, "s1");
           const h1 = (yield* harnesses.fromEnv)!;
           yield* writeService(cutPage, {
@@ -237,7 +233,7 @@ describe("serving/server-lifetime contracts", () => {
           assert.include(failed.message, "cut short");
 
           // 3. Hook past deadline (0ms) still renews a page whose server is already down.
-          const downPage = yield* initPage(p.join(dir, "down-deadline"));
+          const downPage = yield* initPage(at("down-deadline"));
           yield* claimPage(downPage, "s1");
           yield* writeService(downPage, {
             port: freeLoopbackPort(),
@@ -257,7 +253,7 @@ describe("serving/server-lifetime contracts", () => {
 
           // 4. cmdClaim from s2 during s1's transaction inside withRestartingServer waits on events.jsonl,
           //    then takes the page served for s2.
-          const racePage = yield* initPage(p.join(dir, "claim-race"));
+          const racePage = yield* initPage(at("claim-race"));
           yield* Effect.gen(function* () {
             yield* claimPage(racePage, "s1");
             yield* writeService(racePage, {
@@ -265,10 +261,6 @@ describe("serving/server-lifetime contracts", () => {
               enabled: true,
               lifetime: "session",
               serverId: "",
-            });
-            const s2Layer = makeLayer({
-              ...env,
-              CLAUDE_CODE_SESSION_ID: "s2",
             });
             const raceEvents = p.join(racePage, EVENTS_FILE);
             const claimGate = yield* Deferred.make<void>();
@@ -285,7 +277,7 @@ describe("serving/server-lifetime contracts", () => {
               Effect.andThen(
                 cmdClaim(racePage).pipe(
                   Effect.provideService(FileLock, s2SpyLock),
-                  Effect.provide(s2Layer),
+                  withEnv(claudeEnv(env, "s2")),
                 ),
               ),
               Effect.forkChild,
@@ -312,7 +304,7 @@ describe("serving/server-lifetime contracts", () => {
 
           // 5. Failed change inside withRestartingServer brings persistent server back at same URL,
           //    and preserves its own error even if revival fails on a newer-protocol page.
-          const failPage = yield* initPage(p.join(dir, "failed-change"));
+          const failPage = yield* initPage(at("failed-change"));
           const started = yield* startPage(failPage, { lifetime: "persistent" });
           yield* Effect.gen(function* () {
             const failChange = () =>
@@ -331,29 +323,21 @@ describe("serving/server-lifetime contracts", () => {
             assert.strictEqual(err2.message, "the change failed");
             assert.isUndefined(yield* pageServices.runningServer(failPage));
           }).pipe(Effect.ensuring(cmdStop(failPage).pipe(Effect.ignore)));
-        }).pipe(Effect.provide(layer));
+        }).pipe(withEnv(claudeEnv(env, "s1")));
       }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "guards Reconnect.serveAgain against mid-claim takeover, skips ended/already-moved servers in moveServers, and leaves the server of a page this Leaf can't serve running in movePageServer",
     () =>
-      withDir("leaf-lt-reconnect-", (dir, fs, p) => {
-        const env = {
-          XDG_STATE_HOME: p.join(dir, "state"),
-          XDG_CONFIG_HOME: p.join(dir, "config"),
-          CLAUDE_CODE_SESSION_ID: "s1",
-          CLAUDE_PID: String(process.pid),
-          LEAF_RENDER_PASS: "off",
-        };
-        const layer = makeLayer(env);
-
-        return Effect.gen(function* () {
-          const claims = yield* Claims;
-          const sessions = yield* Sessions;
-          const pageServices = yield* PageServices;
-          const harnesses = yield* Harnesses;
+      Effect.gen(function* () {
+        const { at, dir, env, fs, path: p } = yield* Workspace;
+        const claims = yield* Claims;
+        const sessions = yield* Sessions;
+        const pageServices = yield* PageServices;
+        const harnesses = yield* Harnesses;
+        yield* Effect.gen(function* () {
           const h1: HarnessInstance = (yield* harnesses.fromEnv)!;
           const hOther: HarnessInstance = {
             name: "claude-code",
@@ -362,7 +346,7 @@ describe("serving/server-lifetime contracts", () => {
           };
 
           // 1. Page taken by `other` after `prepare` and before publishing the claim stays taken.
-          const takenPage = yield* initPage(p.join(dir, "taken"));
+          const takenPage = yield* initPage(at("taken"));
           yield* claimPage(takenPage, "s1");
           yield* writeService(takenPage, {
             port: freeLoopbackPort(),
@@ -404,7 +388,7 @@ describe("serving/server-lifetime contracts", () => {
           assert.strictEqual((yield* claims.holder(takenPage))?.claim.id, "other");
 
           // 2. moveServers skips a page whose session ended after toMove became true.
-          const endedPage = yield* initPage(p.join(dir, "ended"));
+          const endedPage = yield* initPage(at("ended"));
           yield* claimPage(endedPage, "s1");
           const endedPort = freeLoopbackPort();
           yield* writeService(endedPage, {
@@ -445,7 +429,7 @@ describe("serving/server-lifetime contracts", () => {
           );
 
           // 3. moveServers skips a page another start already moved onto this Leaf.
-          const movedPage = yield* initPage(p.join(dir, "moved"));
+          const movedPage = yield* initPage(at("moved"));
           yield* claimPage(movedPage, "s1");
           const movedPort = freeLoopbackPort();
           yield* writeService(movedPage, {
@@ -498,7 +482,7 @@ describe("serving/server-lifetime contracts", () => {
 
           // 4. movePageServer refuses a page with a broken stylesheet, or a newer layer,
           // without stopping its running server.
-          const newerPage = yield* initPage(p.join(dir, "newer-move"));
+          const newerPage = yield* initPage(at("newer-move"));
           yield* startPage(newerPage, { lifetime: "persistent" });
           yield* Effect.gen(function* () {
             const before = yield* pageServices.runningServer(newerPage);
@@ -527,879 +511,622 @@ describe("serving/server-lifetime contracts", () => {
               before!.serverId,
             );
           }).pipe(Effect.ensuring(cmdStop(newerPage).pipe(Effect.ignore)));
-        }).pipe(Effect.provide(layer));
+        }).pipe(withEnv(claudeEnv(env, "s1")));
       }),
     { tags: ["integration"] },
   );
 
   it.effect(
-    "retries listing-publisher failures with exponential backoff, logs faults, and immediately re-folds deadlines passing mid-fold",
-    () =>
-      withDir("leaf-lt-pub-", (dir, fs, p) => {
-        const layer = makeLayer({ XDG_STATE_HOME: p.join(dir, "state") });
-        const emptyListing = (nextTransitionAt: string | null = null) => ({
-          listing: {
-            title: "Retry Page",
-            claim_session: null,
-            session_name: null,
-            session_cwd: null,
-            agent: "Agent",
-            activity: {
-              presence: "away" as const,
-              state: "idle" as const,
-              reason: null,
-              intervention: null,
-              detail: "",
-              step: null,
-              counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
-              ts: null,
-              next_transition_at: nextTransitionAt,
-            },
-            questions: [],
-            threads: { open: 0, unread: 0 },
-            unread_threads: [],
-          },
-        });
-
-        return Effect.gen(function* () {
-          // 1. Exponential backoff (1s, 2s -> recover -> reset to 1s, 2s) and fault observations.
-          const retryPage = yield* initPage(p.join(dir, "retry"));
-          const attemptTimes: Array<number> = [];
-          let step = 0;
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              yield* startListingPublisher({
-                pageDir: retryPage,
-                serverId: "retry-srv",
-                url: "http://127.0.0.1:1/",
-                onFileChange: Effect.succeed(Stream.never),
-                readListing: Effect.gen(function* () {
-                  step += 1;
-                  attemptTimes.push(yield* Clock.currentTimeMillis);
-                  if (step <= 2) {
-                    return yield* Effect.die(new Error(`transient rpc #${step}`));
-                  }
-                  if (step === 3) return emptyListing();
-                  return yield* Effect.die(new TypeError("later fault"));
-                }),
-              });
-              const cacheMs = Duration.toMillis(PRESENCE_CACHE_TTL);
-              // Step 1 fails at t=0 -> 1s backoff -> Step 2 fails at t=1000 -> 2s backoff -> Step 3 succeeds at t=3000.
-              yield* waitForTestClockSleepAt(1000);
-              yield* TestClock.adjust("1 seconds");
-              yield* waitForTestClockSleepAt(3000);
-              yield* TestClock.adjust("2 seconds");
-              yield* waitForTestClockSleepAt(3000 + cacheMs);
-              // Remove published listing so step 4 runs at PRESENCE_CACHE_TTL, fails -> 1s backoff -> step 5 fails.
-              yield* fs.remove(yield* pageListingPath(retryPage));
-              yield* TestClock.adjust(PRESENCE_CACHE_TTL);
-              yield* waitForTestClockSleepAt(3000 + cacheMs + 1000);
-              yield* TestClock.adjust("1 seconds");
-              yield* waitForTestClockSleepAt(3000 + cacheMs + 3000);
-            }),
-          );
-          const cacheMs = Duration.toMillis(PRESENCE_CACHE_TTL);
-          assert.strictEqual(step, 5);
-          const gaps = attemptTimes.slice(1).map((t, i) => t - attemptTimes[i]!);
-          assert.deepStrictEqual(gaps, [1000, 2000, cacheMs, 1000]);
-          const logged = yield* readObservations(retryPage, {
-            types: ["page_listing_publication_failed"],
-          });
-          assert.deepStrictEqual(
-            logged.map((r) => [r["source"], r["error"], r["failures"]]),
-            [
-              ["server", "Error", 1],
-              ["server", "Error", 2],
-              ["server", "TypeError", 1],
-            ],
-          );
-          assert.include(String(logged[0]!["detail"]), "transient rpc #1");
-          assert.include(String(logged[2]!["detail"]), "later fault");
-
-          // 2. A deadline that passes while readListing runs is due at once without waiting 3s.
-          const duePage = yield* initPage(p.join(dir, "due"));
-          const startMs = yield* Clock.currentTimeMillis;
-          let folds = 0;
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              yield* startListingPublisher({
-                pageDir: duePage,
-                serverId: "due-srv",
-                url: "http://127.0.0.1:1/",
-                onFileChange: Effect.succeed(Stream.never),
-                readListing: Effect.gen(function* () {
-                  folds += 1;
-                  if (folds === 1) {
-                    const before = yield* Clock.currentTimeMillis;
-                    yield* TestClock.adjust("10 millis");
-                    return emptyListing(
-                      DateTime.formatIso(DateTime.makeUnsafe(before + 5)),
-                    );
-                  }
-                  return emptyListing(null);
-                }),
-              });
-              // Fold 1 advances TestClock by 10ms, sees its +5ms deadline already passed,
-              // so delayMs === 0 wakes fold 2 immediately at startMs + 10 (before any PRESENCE_CACHE_TTL wait).
-              yield* waitForTestClockSleepAt(startMs + 10 + cacheMs);
-            }),
-          );
-          assert.strictEqual(folds, 2);
-        }).pipe(Effect.provide(layer));
-      }),
-  );
-
-  it.live(
     "notes server faults across trace-lock contention, records watchServiceLifetime reasons/corrupt-claim resilience, and skips emptied pages",
     () =>
-      withDir("leaf-lt-supervisor-", (dir, fs, p) => {
-        const env = { XDG_STATE_HOME: p.join(dir, "state") };
-        const layer = makeLayer(env);
+      Effect.gen(function* () {
+        const { at, fs, path: p } = yield* Workspace;
+        const fileLock = yield* FileLock;
+        const page = yield* initPage(at("sup"));
 
-        return Effect.gen(function* () {
-          const fileLock = yield* FileLock;
-          const page = yield* initPage(p.join(dir, "sup"));
+        // 1. noteServerFault skips while observations.jsonl lock is held, then records once and dedupes.
+        const tracePath = p.join(page, OBSERVATIONS_FILE);
+        const fault = new RangeError("persistent fault");
+        const whileLocked = yield* fileLock.withLock(tracePath, () =>
+          noteServerFault(page, "probe_failed", fault, null),
+        );
+        assert.isNull(whileLocked);
+        const noted = yield* noteServerFault(page, "probe_failed", fault, whileLocked);
+        assert.isNotNull(noted);
+        yield* noteServerFault(page, "probe_failed", fault, noted);
+        assert.strictEqual(
+          (yield* readObservations(page, { types: ["probe_failed"] })).length,
+          1,
+        );
 
-          // 1. noteServerFault skips while observations.jsonl lock is held, then records once and dedupes.
-          const tracePath = p.join(page, OBSERVATIONS_FILE);
-          const fault = new RangeError("persistent fault");
-          const whileLocked = yield* fileLock.withLock(tracePath, () =>
-            noteServerFault(page, "probe_failed", fault, null),
-          );
-          assert.isNull(whileLocked);
-          const noted = yield* noteServerFault(
-            page,
-            "probe_failed",
-            fault,
-            whileLocked,
-          );
-          assert.isNotNull(noted);
-          yield* noteServerFault(page, "probe_failed", fault, noted);
-          assert.strictEqual(
-            (yield* readObservations(page, { types: ["probe_failed"] })).length,
-            1,
-          );
-
-          // 2. watchServiceLifetime: disabled -> "stopped", unclaimed session -> "orphaned".
-          //    A stop is heard as it is written, however far off the next poll is.
-          yield* writeService(page, { enabled: true, lifetime: "persistent" });
-          const looked = yield* Deferred.make<void>();
-          const watching = yield* watchServiceLifetime(page, "fixture-server", {
-            pollMs: 3_600_000,
-          }).pipe(
-            Effect.updateService(PageServices, (real) =>
-              PageServices.of({
-                ...real,
-                readService: (pageDir) =>
-                  real
-                    .readService(pageDir)
-                    .pipe(Effect.ensuring(Deferred.succeed(looked, undefined))),
-              }),
-            ),
-            Effect.forkScoped,
-          );
-          yield* Deferred.await(looked);
-          yield* writeService(page, { enabled: false, lifetime: "persistent" });
-          const stoppedReason = yield* Fiber.join(watching);
-          assert.strictEqual(stoppedReason, "stopped");
-          yield* recordServerExit(page, 0, stoppedReason);
-
-          yield* writeService(page, { enabled: true, lifetime: "session" });
-          const orphanedReason = yield* Effect.scoped(
-            watchServiceLifetime(page, "fixture-server", {
-              pollMs: 10,
-              orphanGraceMs: 20,
+        // 2. watchServiceLifetime: disabled -> "stopped", unclaimed session -> "orphaned".
+        //    A stop is heard as it is written, however far off the next poll is.
+        yield* writeService(page, { enabled: true, lifetime: "persistent" });
+        const looked = yield* Deferred.make<void>();
+        const watching = yield* watchServiceLifetime(page, "fixture-server", {
+          pollMs: 3_600_000,
+        }).pipe(
+          Effect.updateService(PageServices, (real) =>
+            PageServices.of({
+              ...real,
+              readService: (pageDir) =>
+                real
+                  .readService(pageDir)
+                  .pipe(Effect.ensuring(Deferred.succeed(looked, undefined))),
             }),
-          );
-          assert.strictEqual(orphanedReason, "orphaned");
-          yield* recordServerExit(page, 0, orphanedReason);
+          ),
+          Effect.forkScoped,
+        );
+        yield* Deferred.await(looked);
+        yield* writeService(page, { enabled: false, lifetime: "persistent" });
+        const stoppedReason = yield* Fiber.join(watching);
+        assert.strictEqual(stoppedReason, "stopped");
+        yield* recordServerExit(page, 0, stoppedReason);
 
-          assert.deepStrictEqual(
-            (yield* readObservations(page, { types: ["server_exit"] })).map((r) => [
-              r["source"],
-              r["status"],
-              r["reason"],
-            ]),
-            [
-              ["server", 0, "stopped"],
-              ["server", 0, "orphaned"],
-            ],
-          );
+        yield* writeService(page, { enabled: true, lifetime: "session" });
+        const orphanedReason = yield* Effect.scoped(
+          watchServiceLifetime(page, "fixture-server", {
+            pollMs: 10,
+            orphanGraceMs: 20,
+          }),
+        );
+        assert.strictEqual(orphanedReason, "orphaned");
+        yield* recordServerExit(page, 0, orphanedReason);
 
-          // 3. Failing claim-holder check logs `lifetime_check_failed` once while ticks repeat,
-          //    and subsequent disable still lands cleanly with "stopped".
-          yield* writeService(page, { enabled: true, lifetime: "session" });
-          const thirdTick = yield* Deferred.make<void>();
-          let holderCalls = 0;
-          const supervisor = yield* Effect.forkChild(
-            Effect.scoped(
-              watchServiceLifetime(page, "fixture-server", {
-                pollMs: 15,
-                orphanGraceMs: 50,
-              }).pipe(
-                Effect.updateService(Claims, (real) =>
-                  Claims.of({
-                    ...real,
-                    holder: (target) =>
-                      Effect.gen(function* () {
-                        holderCalls += 1;
-                        if (holderCalls >= 3) {
-                          yield* Deferred.succeed(thirdTick, undefined);
-                        }
-                        return yield* PlatformError.systemError({
-                          _tag: "Unknown",
-                          module: "FileSystem",
-                          method: "readFileString",
-                          pathOrDescriptor: target,
-                          description: "simulated I/O failure",
-                        });
-                      }),
-                  }),
-                ),
+        assert.deepStrictEqual(
+          (yield* readObservations(page, { types: ["server_exit"] })).map((r) => [
+            r["source"],
+            r["status"],
+            r["reason"],
+          ]),
+          [
+            ["server", 0, "stopped"],
+            ["server", 0, "orphaned"],
+          ],
+        );
+
+        // 3. Failing claim-holder check logs `lifetime_check_failed` once while ticks repeat,
+        //    and subsequent disable still lands cleanly with "stopped".
+        yield* writeService(page, { enabled: true, lifetime: "session" });
+        const thirdTick = yield* Deferred.make<void>();
+        let holderCalls = 0;
+        const supervisor = yield* Effect.forkChild(
+          Effect.scoped(
+            watchServiceLifetime(page, "fixture-server", {
+              pollMs: 15,
+              orphanGraceMs: 50,
+            }).pipe(
+              Effect.updateService(Claims, (real) =>
+                Claims.of({
+                  ...real,
+                  holder: (target) =>
+                    Effect.gen(function* () {
+                      holderCalls += 1;
+                      if (holderCalls >= 3) {
+                        yield* Deferred.succeed(thirdTick, undefined);
+                      }
+                      return yield* PlatformError.systemError({
+                        _tag: "Unknown",
+                        module: "FileSystem",
+                        method: "readFileString",
+                        pathOrDescriptor: target,
+                        description: "simulated I/O failure",
+                      });
+                    }),
+                }),
               ),
             ),
-          );
-          // Wait until tick 3 starts, proving tick 1 logged the fault and tick 2 deduplicated it.
-          yield* Deferred.await(thirdTick);
-          yield* writeService(page, { enabled: false, lifetime: "session" });
-          assert.strictEqual(yield* Fiber.join(supervisor), "stopped");
-          const checkFailures = yield* readObservations(page, {
-            types: ["lifetime_check_failed"],
-          });
-          assert.strictEqual(checkFailures.length, 1);
-          assert.strictEqual(checkFailures[0]!["source"], "server");
+          ),
+        );
+        // Wait until tick 3 starts, proving tick 1 logged the fault and tick 2 deduplicated it.
+        yield* Deferred.await(thirdTick);
+        yield* writeService(page, { enabled: false, lifetime: "session" });
+        assert.strictEqual(yield* Fiber.join(supervisor), "stopped");
+        const checkFailures = yield* readObservations(page, {
+          types: ["lifetime_check_failed"],
+        });
+        assert.strictEqual(checkFailures.length, 1);
+        assert.strictEqual(checkFailures[0]!["source"], "server");
 
-          // 4. Contended observations.jsonl lock skips recordServerExit without blocking.
-          yield* fileLock.withLock(tracePath, () =>
-            recordServerExit(page, 1, "serve-ended"),
-          );
-          assert.strictEqual(
-            (yield* readObservations(page, { types: ["server_exit"] })).length,
-            2,
-          );
+        // 4. Contended observations.jsonl lock skips recordServerExit without blocking.
+        yield* fileLock.withLock(tracePath, () =>
+          recordServerExit(page, 1, "serve-ended"),
+        );
+        assert.strictEqual(
+          (yield* readObservations(page, { types: ["server_exit"] })).length,
+          2,
+        );
 
-          // 5. Emptied page directory (no events.jsonl) retires without recreating observations.jsonl.
-          yield* fs.remove(tracePath);
-          yield* fs.remove(p.join(page, "events.jsonl"));
-          yield* SERVICE.remove(p.join(page, SERVICE_FILE));
-          const emptiedReason = yield* Effect.scoped(
-            watchServiceLifetime(page, "fixture-server", {
-              pollMs: 10,
-              orphanGraceMs: 20,
-            }),
-          );
-          assert.strictEqual(emptiedReason, "stopped");
-          yield* recordServerExit(page, 0, emptiedReason);
-          assert.isFalse(yield* fs.exists(tracePath));
-        }).pipe(Effect.provide(layer));
+        // 5. Emptied page directory (no events.jsonl) retires without recreating observations.jsonl.
+        yield* fs.remove(tracePath);
+        yield* fs.remove(p.join(page, "events.jsonl"));
+        yield* SERVICE.remove(p.join(page, SERVICE_FILE));
+        const emptiedReason = yield* Effect.scoped(
+          watchServiceLifetime(page, "fixture-server", {
+            pollMs: 10,
+            orphanGraceMs: 20,
+          }),
+        );
+        assert.strictEqual(emptiedReason, "stopped");
+        yield* recordServerExit(page, 0, emptiedReason);
+        assert.isFalse(yield* fs.exists(tracePath));
       }),
-  );
-
-  it.live(
-    "serves a page whose session is closed for as long as a browser asks for it, and for a while after",
-    () =>
-      withDir("leaf-lt-attended-", (dir, _fs, p) =>
-        Effect.gen(function* () {
-          const page = yield* initPage(p.join(dir, "page"));
-          yield* writeService(page, { lifetime: "session" });
-          yield* claimPage(page, "closed-session");
-          const open = yield* Ref.make(true);
-          const lastRequestAt = yield* Ref.make(0);
-          const looks = yield* Ref.make(0);
-          const watch = (unattendedGraceMs: number) =>
-            watchServiceLifetime(page, "fixture-server", {
-              pollMs: 10,
-              orphanGraceMs: 20,
-              unattendedGraceMs,
-              lastRequestAt: Ref.get(lastRequestAt),
-              sessionOpen: ({ claim }) => {
-                assert.strictEqual(claim.id, "closed-session");
-                return Ref.update(looks, (n) => n + 1).pipe(
-                  Effect.andThen(Ref.get(open)),
-                );
-              },
-            }).pipe(Effect.scoped);
-          const goesOn = (served: Fiber.Fiber<unknown>) =>
-            Effect.gen(function* () {
-              const from = yield* Ref.get(looks);
-              yield* eventually(
-                Ref.get(looks).pipe(Effect.map((n) => (n > from + 5 ? n : undefined))),
-              );
-              assert.isUndefined(served.pollUnsafe());
-            });
-
-          // While a process has the session open, then while a browser asks.
-          const served = yield* Effect.forkChild(watch(20));
-          yield* goesOn(served);
-          yield* Ref.set(lastRequestAt, Number.MAX_SAFE_INTEGER);
-          yield* Ref.set(open, false);
-          yield* goesOn(served);
-          yield* Ref.set(lastRequestAt, 0);
-          assert.strictEqual(yield* Fiber.join(served), "orphaned");
-
-          // With neither, for the grace, unless the session ends.
-          const waiting = yield* Effect.forkChild(watch(3_600_000));
-          yield* goesOn(waiting);
-          yield* (yield* Sessions).endSession("closed-session");
-          assert.strictEqual(yield* Fiber.join(waiting), "orphaned");
-        }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: p.join(dir, "state") }))),
-      ),
   );
 
   it.effect(
-    "gives a page left alone an hour, which starts again where the machine slept",
+    "serves a page whose session is closed for as long as a browser asks for it, and for a while after",
     () =>
-      withDir("leaf-lt-hour-", (dir, _fs, p) =>
-        Effect.gen(function* () {
-          const page = yield* initPage(p.join(dir, "page"));
-          yield* writeService(page, { lifetime: "session" });
-          yield* claimPage(page, "closed-session");
-          const served = yield* Effect.forkChild(
-            watchServiceLifetime(page, "fixture-server", {
-              sessionOpen: () => Effect.succeed(false),
-            }).pipe(Effect.scoped),
-          );
-          const pass = (minutes: number) =>
-            Effect.gen(function* () {
-              yield* TestClock.adjust(Duration.minutes(minutes));
-              const now = yield* Clock.currentTimeMillis;
-              yield* waitForTestClockSleepAt(now + 1_000);
-            });
-          yield* waitForTestClockSleepAt(1_000);
-          for (let minute = 1; minute < 60; minute++) yield* pass(1);
-          assert.isUndefined(served.pollUnsafe());
+      Effect.gen(function* () {
+        const { at } = yield* Workspace;
+        const page = yield* initPage(at("page"));
+        yield* writeService(page, { lifetime: "session" });
+        yield* claimPage(page, "closed-session");
+        const open = yield* Ref.make(true);
+        const lastRequestAt = yield* Ref.make(0);
+        const looks = yield* Ref.make(0);
+        const watch = (unattendedGraceMs: number) =>
+          watchServiceLifetime(page, "fixture-server", {
+            pollMs: 10,
+            orphanGraceMs: 20,
+            unattendedGraceMs,
+            lastRequestAt: Ref.get(lastRequestAt),
+            sessionOpen: ({ claim }) => {
+              assert.strictEqual(claim.id, "closed-session");
+              return Ref.update(looks, (n) => n + 1).pipe(
+                Effect.andThen(Ref.get(open)),
+              );
+            },
+          }).pipe(Effect.scoped);
+        const goesOn = (served: Fiber.Fiber<unknown>) =>
+          Effect.gen(function* () {
+            const from = yield* Ref.get(looks);
+            yield* eventually(
+              Ref.get(looks).pipe(Effect.map((n) => (n > from + 5 ? n : undefined))),
+            );
+            assert.isUndefined(served.pollUnsafe());
+          });
 
-          // The lid shuts for the night.
-          yield* pass(9 * 60);
-          for (let minute = 1; minute < 60; minute++) yield* pass(1);
-          assert.isUndefined(served.pollUnsafe());
-          yield* pass(1);
-          yield* TestClock.adjust("1 second");
-          assert.strictEqual(yield* Fiber.join(served), "orphaned");
-        }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: p.join(dir, "state") }))),
-      ),
+        // While a process has the session open, then while a browser asks.
+        const served = yield* Effect.forkChild(watch(20));
+        yield* goesOn(served);
+        yield* Ref.set(lastRequestAt, Number.MAX_SAFE_INTEGER);
+        yield* Ref.set(open, false);
+        yield* goesOn(served);
+        yield* Ref.set(lastRequestAt, 0);
+        assert.strictEqual(yield* Fiber.join(served), "orphaned");
+
+        // With neither, for the grace, unless the session ends.
+        const waiting = yield* Effect.forkChild(watch(3_600_000));
+        yield* goesOn(waiting);
+        yield* (yield* Sessions).endSession("closed-session");
+        assert.strictEqual(yield* Fiber.join(waiting), "orphaned");
+      }),
   );
 
-  it.live(
+  it.effect(
     "scopes Claude Code job and desktop-app ownership to their own sessions and tracks full job/app server lifetimes",
     () =>
-      withDir("leaf-lt-owners-", (dir, fs, p) => {
+      Effect.gen(function* () {
+        const { at, dir, env, fs, path: p } = yield* Workspace;
         const homeSpy = vi.spyOn(fsOps, "homeDir").mockReturnValue(dir);
-        const deadPid = 999_999_999;
+        yield* Effect.addFinalizer(() => Effect.sync(() => homeSpy.mockRestore()));
 
-        return Effect.gen(function* () {
-          yield* Effect.addFinalizer(() => Effect.sync(() => homeSpy.mockRestore()));
-          const stateHome = p.join(dir, "state");
+        const claims = yield* Claims;
+        const sessions = yield* Sessions;
+        const harnesses = yield* Harnesses;
+        const presence = yield* Presence;
 
-          // 1. Inherited CLAUDE_JOB_DIR for another session uses pid; missing state.json refuses.
-          const jobDir = p.join(dir, "inherited-job");
-          yield* fs.makeDirectory(jobDir);
-          yield* fs.writeFileString(
-            p.join(jobDir, "state.json"),
-            JSON.stringify({ sessionId: "the-job" }),
-          );
-          const nestedJobEnv = {
-            XDG_STATE_HOME: stateHome,
+        // 1. Inherited CLAUDE_JOB_DIR for another session uses pid; missing state.json refuses.
+        const jobDir = at("inherited-job");
+        yield* fs.makeDirectory(jobDir);
+        yield* fs.writeFileString(
+          p.join(jobDir, "state.json"),
+          JSON.stringify({ sessionId: "the-job" }),
+        );
+        yield* Effect.gen(function* () {
+          const h = (yield* harnesses.fromEnv)!;
+          assert.deepStrictEqual(yield* harnesses.owner(h), {
+            kind: "conversation",
+            pid: process.pid,
+          });
+          yield* fs.remove(p.join(jobDir, "state.json"));
+          const err = yield* harnesses.owner(h).pipe(Effect.flip);
+          assert.include(err.reason, "names no job record");
+        }).pipe(
+          withEnv({
+            ...env,
             CLAUDE_JOB_DIR: jobDir,
             CLAUDE_CODE_SESSION_ID: "nested",
             CLAUDE_PID: String(process.pid),
-          };
-          yield* Effect.gen(function* () {
-            const harnesses = yield* Harnesses;
-            const h = (yield* harnesses.fromEnv)!;
-            assert.deepStrictEqual(yield* harnesses.owner(h), {
-              kind: "conversation",
-              pid: process.pid,
-            });
-            yield* fs.remove(p.join(jobDir, "state.json"));
-            const err = yield* harnesses.owner(h).pipe(Effect.flip);
-            assert.include(err.reason, "names no job record");
-          }).pipe(Effect.provide(makeFastLayer(nestedJobEnv)));
+          }),
+        );
 
-          // 2. Inherited CLAUDE_CODE_HOST_SESSION_ID for another or unrecorded app falls back to pid.
-          const appDir = p.join(
-            dir,
-            "Library/Application Support/Claude/claude-code-sessions/acct/org",
+        // 2. Inherited CLAUDE_CODE_HOST_SESSION_ID for another or unrecorded app falls back to pid.
+        const appDir = at(
+          "Library/Application Support/Claude/claude-code-sessions/acct/org",
+        );
+        yield* fs.makeDirectory(appDir, { recursive: true });
+        const appRecord = p.join(appDir, "local_one.json");
+        yield* fs.writeFileString(
+          appRecord,
+          JSON.stringify({ cliSessionId: "the-app", isArchived: false }),
+        );
+        for (const host of ["local_one", "local_unrecorded"]) {
+          const owner = yield* harnesses.fromEnv.pipe(
+            Effect.flatMap((h) => harnesses.owner(h!)),
+            withEnv({
+              ...env,
+              CLAUDE_CODE_HOST_SESSION_ID: host,
+              CLAUDE_CODE_SESSION_ID: "nested",
+              CLAUDE_PID: String(process.pid),
+            }),
           );
-          yield* fs.makeDirectory(appDir, { recursive: true });
-          const appRecord = p.join(appDir, "local_one.json");
+          assert.deepStrictEqual(owner, { kind: "conversation", pid: process.pid });
+        }
+
+        // 3. Desktop app session survives endHarnessInstance, preserves generation, and retires when archived.
+        yield* fs.writeFileString(
+          appRecord,
+          JSON.stringify({ cliSessionId: "app-session", isArchived: false }),
+        );
+        yield* Effect.gen(function* () {
+          const page = yield* initPage(at("app-page"));
+          yield* cmdClaim(page);
+          yield* writeService(page, { enabled: true, lifetime: "session" });
+          const gen = (yield* claims.read(page))!.claim.generation;
+
+          yield* sessions.endHarnessInstance("app-session");
+
+          const h = (yield* harnesses.fromEnv)!;
+          assert.strictEqual(
+            (yield* sessions.ensure("app-session", yield* harnesses.owner(h)))
+              .generation,
+            gen,
+          );
+          assert.isTrue(yield* claims.isActive(yield* claims.read(page)));
+
+          // Naming another session makes the claim inactive; archiving retires the server.
           yield* fs.writeFileString(
             appRecord,
-            JSON.stringify({ cliSessionId: "the-app", isArchived: false }),
+            JSON.stringify({ cliSessionId: "after-clear", isArchived: false }),
           );
-          for (const host of ["local_one", "local_unrecorded"]) {
-            yield* Harnesses.use((harnesses) =>
-              harnesses.fromEnv.pipe(
-                Effect.flatMap((h) => harnesses.owner(h!)),
-                Effect.map((o) =>
-                  assert.deepStrictEqual(o, { kind: "conversation", pid: process.pid }),
-                ),
-              ),
-            ).pipe(
-              Effect.provide(
-                makeFastLayer({
-                  XDG_STATE_HOME: stateHome,
-                  CLAUDE_CODE_HOST_SESSION_ID: host,
-                  CLAUDE_CODE_SESSION_ID: "nested",
-                  CLAUDE_PID: String(process.pid),
-                }),
-              ),
-            );
-          }
-
-          // 3. Desktop app session survives endHarnessInstance, preserves generation, and retires when archived.
+          assert.isFalse(yield* claims.isActive(yield* claims.read(page)));
           yield* fs.writeFileString(
             appRecord,
-            JSON.stringify({ cliSessionId: "app-session", isArchived: false }),
+            JSON.stringify({ cliSessionId: "app-session", isArchived: true }),
           );
-          const appEnv = {
-            XDG_STATE_HOME: stateHome,
+          const retired = yield* Effect.scoped(
+            watchServiceLifetime(page, "fixture-server", {
+              pollMs: 10,
+              orphanGraceMs: 20,
+            }),
+          );
+          assert.strictEqual(retired, "orphaned");
+        }).pipe(
+          withEnv({
+            ...env,
             CLAUDE_CODE_HOST_SESSION_ID: "local_one",
             CLAUDE_CODE_SESSION_ID: "app-session",
-            CLAUDE_PID: String(deadPid),
-          };
-          yield* Effect.gen(function* () {
-            const claims = yield* Claims;
-            const sessions = yield* Sessions;
-            const harnesses = yield* Harnesses;
-            const page = yield* initPage(p.join(dir, "app-page"));
-            yield* cmdClaim(page);
-            yield* writeService(page, { enabled: true, lifetime: "session" });
-            const gen = (yield* claims.read(page))!.claim.generation;
+            CLAUDE_PID: String(DEAD_PID),
+          }),
+        );
 
-            yield* sessions.endHarnessInstance("app-session");
+        // 4. Background job session survives endHarnessInstance (turn closed), retires when state.json is deleted.
+        const bgJobDir = at("bg-job");
+        yield* fs.makeDirectory(bgJobDir);
+        yield* fs.writeFileString(
+          p.join(bgJobDir, "state.json"),
+          JSON.stringify({ sessionId: "bg-job" }),
+        );
+        yield* Effect.gen(function* () {
+          const page = yield* initPage(at("bg-page"));
+          yield* cmdClaim(page);
+          yield* writeService(page, { enabled: true, lifetime: "session" });
 
-            const h = (yield* harnesses.fromEnv)!;
-            assert.strictEqual(
-              (yield* sessions.ensure("app-session", yield* harnesses.owner(h)))
-                .generation,
-              gen,
-            );
-            assert.isTrue(yield* claims.isActive(yield* claims.read(page)));
-
-            // Naming another session makes the claim inactive; archiving retires the server.
-            yield* fs.writeFileString(
-              appRecord,
-              JSON.stringify({ cliSessionId: "after-clear", isArchived: false }),
-            );
-            assert.isFalse(yield* claims.isActive(yield* claims.read(page)));
-            yield* fs.writeFileString(
-              appRecord,
-              JSON.stringify({ cliSessionId: "app-session", isArchived: true }),
-            );
-            const retired = yield* Effect.scoped(
-              watchServiceLifetime(page, "fixture-server", {
-                pollMs: 10,
-                orphanGraceMs: 20,
-              }),
-            );
-            assert.strictEqual(retired, "orphaned");
-          }).pipe(Effect.provide(makeFastLayer(appEnv)));
-
-          // 4. Background job session survives endHarnessInstance (turn closed), retires when state.json is deleted.
-          const bgJobDir = p.join(dir, "bg-job");
-          yield* fs.makeDirectory(bgJobDir);
-          yield* fs.writeFileString(
-            p.join(bgJobDir, "state.json"),
-            JSON.stringify({ sessionId: "bg-job" }),
+          yield* sessions.endHarnessInstance("bg-job");
+          const lc = yield* sessions.readLifecycle("bg-job");
+          assert.strictEqual(lc?.turn.kind, "closed");
+          assert.deepStrictEqual(
+            (yield* claims.held("bg-job")).map((h) => h.claim.page),
+            [page],
           );
-          const bgEnv = {
-            XDG_STATE_HOME: stateHome,
+          assert.strictEqual((yield* presence.presence(page, [])).session_alive, true);
+
+          yield* fs.remove(p.join(bgJobDir, "state.json"));
+          const retired = yield* Effect.scoped(
+            watchServiceLifetime(page, "fixture-server", {
+              pollMs: 10,
+              orphanGraceMs: 20,
+            }),
+          );
+          assert.strictEqual(retired, "orphaned");
+          assert.deepStrictEqual(yield* claims.held("bg-job"), []);
+          assert.strictEqual((yield* presence.presence(page, [])).session_alive, false);
+        }).pipe(
+          withEnv({
+            ...env,
             CLAUDE_JOB_DIR: bgJobDir,
             CLAUDE_CODE_SESSION_ID: "bg-job",
-            CLAUDE_PID: String(deadPid),
-          };
-          yield* Effect.gen(function* () {
-            const claims = yield* Claims;
-            const sessions = yield* Sessions;
-            const presence = yield* Presence;
-            const page = yield* initPage(p.join(dir, "bg-page"));
-            yield* cmdClaim(page);
-            yield* writeService(page, { enabled: true, lifetime: "session" });
-
-            yield* sessions.endHarnessInstance("bg-job");
-            const lc = yield* sessions.readLifecycle("bg-job");
-            assert.strictEqual(lc?.turn.kind, "closed");
-            assert.deepStrictEqual(
-              (yield* claims.held("bg-job")).map((h) => h.claim.page),
-              [page],
-            );
-            assert.strictEqual(
-              (yield* presence.presence(page, [])).session_alive,
-              true,
-            );
-
-            yield* fs.remove(p.join(bgJobDir, "state.json"));
-            const retired = yield* Effect.scoped(
-              watchServiceLifetime(page, "fixture-server", {
-                pollMs: 10,
-                orphanGraceMs: 20,
-              }),
-            );
-            assert.strictEqual(retired, "orphaned");
-            assert.deepStrictEqual(yield* claims.held("bg-job"), []);
-            assert.strictEqual(
-              (yield* presence.presence(page, [])).session_alive,
-              false,
-            );
-          }).pipe(Effect.provide(makeFastLayer(bgEnv)));
-        });
+            CLAUDE_PID: String(DEAD_PID),
+          }),
+        );
       }),
   );
 
-  it.live(
+  it.effect(
     "stops, replaces, and re-vendors cleanly over servers with an incompatible `service.json`",
     () =>
-      withDir("leaf-lt-other-service-", (dir, fs, p) => {
-        const env = {
-          XDG_STATE_HOME: p.join(dir, "state"),
-          XDG_CONFIG_HOME: p.join(dir, "config"),
-          LEAF_RENDER_PASS: "off",
-        };
-        const layer = makeLayer(env);
+      Effect.gen(function* () {
+        const { at, fs, path: p } = yield* Workspace;
+        const pageServices = yield* PageServices;
+        const fileLock = yield* FileLock;
 
-        return Effect.gen(function* () {
-          const pageServices = yield* PageServices;
-          const fileLock = yield* FileLock;
+        // 1. cmdStop removes an unreadable `service.json` and stops its running server.
+        const p2 = yield* initPage(at("stop-incompatible"));
+        const old2 = yield* startIncompatibleServiceServer(p2);
+        assert.isUndefined(yield* pageServices.readService(p2));
+        assert.isTrue(yield* cmdStop(p2));
+        assert.isFalse(yield* fs.exists(old2));
+        assert.isFalse(yield* fileLock.probeHeld(p.join(p2, SERVER_LOCK)));
 
-          // 1. cmdStop removes an unreadable `service.json` and stops its running server.
-          const p2 = yield* initPage(p.join(dir, "stop-incompatible"));
-          const old2 = yield* startIncompatibleServiceServer(p2);
-          assert.isUndefined(yield* pageServices.readService(p2));
-          assert.isTrue(yield* cmdStop(p2));
-          assert.isFalse(yield* fs.exists(old2));
-          assert.isFalse(yield* fileLock.probeHeld(p.join(p2, SERVER_LOCK)));
+        // 2. startPage ends the incompatible server and serves the page at a fresh address.
+        const p3 = yield* initPage(at("start-over"));
+        yield* startIncompatibleServiceServer(p3);
+        const started = yield* startPage(p3, { lifetime: "persistent" });
+        yield* Effect.gen(function* () {
+          assert.isDefined(yield* pageServices.readService(p3));
+          const resp = yield* Effect.promise(() => fetch(started.url));
+          assert.strictEqual(resp.status, 200);
+        }).pipe(Effect.ensuring(cmdStop(p3).pipe(Effect.ignore)));
 
-          // 2. startPage ends the incompatible server and serves the page at a fresh address.
-          const p3 = yield* initPage(p.join(dir, "start-over"));
-          yield* startIncompatibleServiceServer(p3);
-          const started = yield* startPage(p3, { lifetime: "persistent" });
-          yield* Effect.gen(function* () {
-            assert.isDefined(yield* pageServices.readService(p3));
-            const resp = yield* Effect.promise(() => fetch(started.url));
-            assert.strictEqual(resp.status, 200);
-          }).pipe(Effect.ensuring(cmdStop(p3).pipe(Effect.ignore)));
-
-          // 3. withRestartingServer stops the incompatible server, leaves it down, and notes "stays down".
-          const p4 = yield* initPage(p.join(dir, "revendor-over"));
-          const old4 = yield* startIncompatibleServiceServer(p4);
-          let lockHeldInsideBlock = true;
-          const { findings } = yield* collectFindings(
-            withRestartingServer(
-              p4,
-              fileLock.probeHeld(p.join(p4, SERVER_LOCK)).pipe(
-                Effect.map((held) => {
-                  lockHeldInsideBlock = held;
-                }),
-              ),
+        // 3. withRestartingServer stops the incompatible server, leaves it down, and notes "stays down".
+        const p4 = yield* initPage(at("revendor-over"));
+        const old4 = yield* startIncompatibleServiceServer(p4);
+        let lockHeldInsideBlock = true;
+        const { findings } = yield* collectFindings(
+          withRestartingServer(
+            p4,
+            fileLock.probeHeld(p.join(p4, SERVER_LOCK)).pipe(
+              Effect.map((held) => {
+                lockHeldInsideBlock = held;
+              }),
             ),
-          );
-          assert.isFalse(lockHeldInsideBlock);
-          assert.isFalse(yield* fs.exists(old4));
-          assert.isTrue(findings.some((f) => f.text.includes("stays down")));
-        }).pipe(Effect.provide(layer));
+          ),
+        );
+        assert.isFalse(lockHeldInsideBlock);
+        assert.isFalse(yield* fs.exists(old4));
+        assert.isTrue(findings.some((f) => f.text.includes("stays down")));
       }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "enforces protocol renewal across server start/run, uncomposable held-page recovery without looping, and renewal over another SERVICE shape",
     () =>
-      withDir("leaf-lt-renewal-", (dir, fs, p) => {
-        const stateHome = p.join(dir, "state");
-        const configHome = p.join(dir, "config");
+      Effect.gen(function* () {
+        const { at, env, fs, path: p } = yield* Workspace;
+        const claims = yield* Claims;
         const envFor = (sid: string) => ({
-          XDG_STATE_HOME: stateHome,
-          XDG_CONFIG_HOME: configHome,
-          CLAUDE_CODE_SESSION_ID: sid,
-          CLAUDE_PID: String(process.pid),
+          ...claudeEnv(env, sid),
           LEAF_STDERR_APART: "0",
-          LEAF_RENDER_PASS: "off",
         });
 
-        return Effect.gen(function* () {
-          // 1. server start & server run refuse an older-protocol page held by another live session until claimed.
-          const page = yield* initPage(p.join(dir, "older")).pipe(
-            Effect.provide(makeFastLayer(envFor("other"))),
-          );
-          yield* cmdClaim(page).pipe(Effect.provide(makeFastLayer(envFor("other"))));
-          yield* setLayerProtocol(page, KERNEL_PROTOCOL - 1);
-          const layerBefore = yield* fs.readFileString(p.join(page, LAYER_FILE));
-          for (const subcommand of ["start", "run"]) {
-            const refused = yield* runMainCli(["server", subcommand, page], {
-              env: envFor("taker"),
-            });
-            assert.notStrictEqual(refused.exitCode, 0);
-            assert.include(refused.stdout + refused.stderr, `leaf page claim ${page}`);
-          }
-          assert.strictEqual(
-            (yield* Claims.use((c) => c.read(page)).pipe(
-              Effect.provide(makeFastLayer(envFor("taker"))),
-            ))?.claim.id,
-            "other",
-          );
-          assert.strictEqual(
-            yield* fs.readFileString(p.join(page, LAYER_FILE)),
-            layerBefore,
-          );
-          for (const args of [
-            ["page", "claim", page],
-            ["server", "start", page],
-            ["server", "stop", page],
-            ["page", "close", page],
-          ]) {
-            const ran = yield* runMainCli(args, { env: envFor("taker") });
-            assert.strictEqual(ran.exitCode, 0, ran.stdout + ran.stderr);
-          }
-
-          // 2. Following refusals repairs an uncomposable held page without looping.
-          const brokenPage = yield* initPage(p.join(dir, "uncomposable")).pipe(
-            Effect.provide(makeFastLayer(envFor("other"))),
-          );
-          yield* cmdClaim(brokenPage).pipe(
-            Effect.provide(makeFastLayer(envFor("other"))),
-          );
-          const brokenLayerPath = p.join(brokenPage, LAYER_FILE);
-          const brokenLayer = JSON.parse(
-            yield* fs.readFileString(brokenLayerPath),
-          ) as Record<string, unknown>;
-          yield* fs.writeFileString(
-            brokenLayerPath,
-            JSON.stringify({ ...brokenLayer, packages: ["missing-pkg"] }),
-          );
-
-          const refStart = yield* runMainCli(["server", "start", brokenPage], {
+        // 1. server start & server run refuse an older-protocol page held by another live session until claimed.
+        const page = yield* initPage(at("older"));
+        yield* cmdClaim(page).pipe(withEnv(envFor("other")));
+        yield* setLayerProtocol(page, KERNEL_PROTOCOL - 1);
+        const layerBefore = yield* fs.readFileString(p.join(page, LAYER_FILE));
+        for (const subcommand of ["start", "run"]) {
+          const refused = yield* runMainCli(["server", subcommand, page], {
             env: envFor("taker"),
           });
-          assert.notStrictEqual(refStart.exitCode, 0);
-          assert.include(refStart.stdout, `leaf page claim ${brokenPage}`);
+          assert.notStrictEqual(refused.exitCode, 0);
+          assert.include(refused.stdout + refused.stderr, `leaf page claim ${page}`);
+        }
+        assert.strictEqual((yield* claims.read(page))?.claim.id, "other");
+        assert.strictEqual(
+          yield* fs.readFileString(p.join(page, LAYER_FILE)),
+          layerBefore,
+        );
+        for (const args of [
+          ["page", "claim", page],
+          ["server", "start", page],
+          ["server", "stop", page],
+          ["page", "close", page],
+        ]) {
+          const ran = yield* runMainCli(args, { env: envFor("taker") });
+          assert.strictEqual(ran.exitCode, 0, ran.stdout + ran.stderr);
+        }
 
-          const refInit = yield* runMainCli(
-            ["page", "init", "--no-packages", brokenPage],
-            { env: envFor("taker") },
-          );
-          assert.notStrictEqual(refInit.exitCode, 0);
-          assert.include(refInit.stdout, `leaf page claim ${brokenPage}`);
+        // 2. Following refusals repairs an uncomposable held page without looping.
+        const brokenPage = yield* initPage(at("uncomposable"));
+        yield* cmdClaim(brokenPage).pipe(withEnv(envFor("other")));
+        const brokenLayerPath = p.join(brokenPage, LAYER_FILE);
+        const brokenLayer = JSON.parse(
+          yield* fs.readFileString(brokenLayerPath),
+        ) as Record<string, unknown>;
+        yield* fs.writeFileString(
+          brokenLayerPath,
+          JSON.stringify({ ...brokenLayer, packages: ["missing-pkg"] }),
+        );
 
-          // Claiming moves ownership to `taker` even while the package is missing.
-          yield* runMainCli(["page", "claim", brokenPage], { env: envFor("taker") });
-          assert.strictEqual(
-            (yield* Claims.use((c) => c.read(brokenPage)).pipe(
-              Effect.provide(makeFastLayer(envFor("taker"))),
-            ))?.claim.id,
-            "taker",
-          );
+        const refStart = yield* runMainCli(["server", "start", brokenPage], {
+          env: envFor("taker"),
+        });
+        assert.notStrictEqual(refStart.exitCode, 0);
+        assert.include(refStart.stdout, `leaf page claim ${brokenPage}`);
 
-          const repaired = yield* runMainCli(
-            ["page", "init", "--no-packages", brokenPage],
-            { env: envFor("taker") },
-          );
-          assert.strictEqual(repaired.exitCode, 0, repaired.stdout + repaired.stderr);
-          assert.isNull(yield* writeRefusal(brokenPage));
+        const refInit = yield* runMainCli(
+          ["page", "init", "--no-packages", brokenPage],
+          { env: envFor("taker") },
+        );
+        assert.notStrictEqual(refInit.exitCode, 0);
+        assert.include(refInit.stdout, `leaf page claim ${brokenPage}`);
 
-          const served = yield* runMainCli(["server", "start", brokenPage], {
-            env: envFor("taker"),
-          });
-          assert.strictEqual(served.exitCode, 0, served.stdout + served.stderr);
-          yield* runMainCli(["server", "stop", brokenPage], { env: envFor("taker") });
+        // Claiming moves ownership to `taker` even while the package is missing.
+        yield* runMainCli(["page", "claim", brokenPage], { env: envFor("taker") });
+        assert.strictEqual((yield* claims.read(brokenPage))?.claim.id, "taker");
 
-          // 3. server start renews an older-protocol page while an incompatible service server holds server.lock.
-          const oldSvcPage = yield* initPage(p.join(dir, "older-with-service")).pipe(
-            Effect.provide(makeFastLayer(envFor("renewer"))),
-          );
-          yield* startIncompatibleServiceServer(oldSvcPage);
-          yield* setLayerProtocol(oldSvcPage, KERNEL_PROTOCOL - 1);
+        const repaired = yield* runMainCli(
+          ["page", "init", "--no-packages", brokenPage],
+          { env: envFor("taker") },
+        );
+        assert.strictEqual(repaired.exitCode, 0, repaired.stdout + repaired.stderr);
+        assert.isNull(yield* writeRefusal(brokenPage));
 
-          const renewedStart = yield* runMainCli(["server", "start", oldSvcPage], {
-            env: envFor("renewer"),
-          });
-          assert.strictEqual(
-            renewedStart.exitCode,
-            0,
-            renewedStart.stdout + renewedStart.stderr,
-          );
-          assert.isNull(yield* writeRefusal(oldSvcPage));
-          yield* runMainCli(["server", "stop", oldSvcPage], {
-            env: envFor("renewer"),
-          });
+        const served = yield* runMainCli(["server", "start", brokenPage], {
+          env: envFor("taker"),
+        });
+        assert.strictEqual(served.exitCode, 0, served.stdout + served.stderr);
+        yield* runMainCli(["server", "stop", brokenPage], { env: envFor("taker") });
+
+        // 3. server start renews an older-protocol page while an incompatible service server holds server.lock.
+        const oldSvcPage = yield* initPage(at("older-with-service"));
+        yield* startIncompatibleServiceServer(oldSvcPage);
+        yield* setLayerProtocol(oldSvcPage, KERNEL_PROTOCOL - 1);
+
+        const renewedStart = yield* runMainCli(["server", "start", oldSvcPage], {
+          env: envFor("renewer"),
+        });
+        assert.strictEqual(
+          renewedStart.exitCode,
+          0,
+          renewedStart.stdout + renewedStart.stderr,
+        );
+        assert.isNull(yield* writeRefusal(oldSvcPage));
+        yield* runMainCli(["server", "stop", oldSvcPage], {
+          env: envFor("renewer"),
         });
       }),
     { tags: ["integration"] },
   );
 
   it.effect(
-    "cmdStop refuses with server.lock path and lsof hint after SERVER_STOP_TIMEOUT",
-    () =>
-      withDir("leaf-lt-stop-timeout-", (dir, _fs, p) => {
-        const env = {
-          XDG_STATE_HOME: p.join(dir, "state"),
-          XDG_CONFIG_HOME: p.join(dir, "config"),
-          LEAF_RENDER_PASS: "off",
-        };
-        const layer = makeLayer(env);
-
-        return Effect.gen(function* () {
-          const fileLock = yield* FileLock;
-          const pBound = yield* initPage(p.join(dir, "bounded-stop"));
-          const boundLockPath = p.join(pBound, SERVER_LOCK);
-          yield* fileLock.acquire(boundLockPath);
-          const waiting = yield* cmdStop(pBound).pipe(Effect.flip, Effect.forkChild);
-          const stopRefused = yield* TestClock.adjust("100 millis").pipe(
-            Effect.andThen(Effect.yieldNow),
-            Effect.forever,
-            Effect.raceFirst(Fiber.join(waiting)),
-          );
-          assert.instanceOf(stopRefused, RefusedError);
-          assert.include(stopRefused.reason, boundLockPath);
-          assert.include(stopRefused.reason, "lsof");
-        }).pipe(Effect.provide(layer));
-      }),
-  );
-
-  it.live(
     "bounds unresponsive server.lock waits, rechecks lifetime on orphan exit, and closes server.lock and socket on orphan retirement",
     () =>
-      withDir("leaf-lt-lock-bounds-", (dir, fs, p) => {
-        const env = {
-          XDG_STATE_HOME: p.join(dir, "state"),
-          XDG_CONFIG_HOME: p.join(dir, "config"),
-          LEAF_RENDER_PASS: "off",
-        };
-        const layer = makeLayer(env);
+      Effect.gen(function* () {
+        const { at, fs, path: p } = yield* Workspace;
+        const fileLock = yield* FileLock;
+        const pageServices = yield* PageServices;
 
-        return Effect.gen(function* () {
-          const fileLock = yield* FileLock;
-          const pageServices = yield* PageServices;
+        // 1. Real detached startPage over a held server.lock with missing service.json
+        //    (exact #11 state: only service@16.json present) refuses cleanly with lsof hint,
+        //    and succeeds once the holder drops server.lock.
+        const pLegacy = yield* initPage(at("legacy-held"));
+        yield* fs.writeFileString(
+          p.join(pLegacy, "service@16.json"),
+          JSON.stringify({
+            format: "leaf-service/16",
+            enabled: true,
+            server_id: "legacy-id",
+          }),
+        );
+        const legacyScope = yield* Scope.make();
+        const legacyLock = yield* fileLock
+          .acquire(p.join(pLegacy, SERVER_LOCK))
+          .pipe(Scope.provide(legacyScope));
+        yield* fsOps.writeLeaseFd(legacyLock.fd, "legacy-id");
 
-          // 1. Real detached startPage over a held server.lock with missing service.json
-          //    (exact #11 state: only service@16.json present) refuses cleanly with lsof hint,
-          //    and succeeds once the holder drops server.lock.
-          const pLegacy = yield* initPage(p.join(dir, "legacy-held"));
-          yield* fs.writeFileString(
-            p.join(pLegacy, "service@16.json"),
-            JSON.stringify({
-              format: "leaf-service/16",
-              enabled: true,
-              server_id: "legacy-id",
-            }),
-          );
-          const legacyScope = yield* Scope.make();
-          const legacyLock = yield* fileLock
-            .acquire(p.join(pLegacy, SERVER_LOCK))
-            .pipe(Scope.provide(legacyScope));
-          yield* fsOps.writeLeaseFd(legacyLock.fd, "legacy-id");
+        const refusedStart = yield* startPage(pLegacy, {
+          lifetime: "persistent",
+        }).pipe(Effect.flip);
+        assert.instanceOf(refusedStart, RefusedError);
+        assert.include(refusedStart.reason, SERVER_LOCK);
+        assert.include(refusedStart.reason, "lsof");
 
-          const refusedStart = yield* startPage(pLegacy, {
-            lifetime: "persistent",
-          }).pipe(Effect.flip);
-          assert.instanceOf(refusedStart, RefusedError);
-          assert.include(refusedStart.reason, SERVER_LOCK);
-          assert.include(refusedStart.reason, "lsof");
+        yield* Scope.close(legacyScope, Exit.void);
+        const recovered = yield* startPage(pLegacy, { lifetime: "persistent" });
+        yield* Effect.gen(function* () {
+          const resp = yield* Effect.promise(() => fetch(recovered.url));
+          assert.strictEqual(resp.status, 200);
+        }).pipe(Effect.ensuring(cmdStop(pLegacy).pipe(Effect.ignore)));
 
-          yield* Scope.close(legacyScope, Exit.void);
-          const recovered = yield* startPage(pLegacy, { lifetime: "persistent" });
-          yield* Effect.gen(function* () {
-            const resp = yield* Effect.promise(() => fetch(recovered.url));
-            assert.strictEqual(resp.status, 200);
-          }).pipe(Effect.ensuring(cmdStop(pLegacy).pipe(Effect.ignore)));
-
-          // 2. watchServiceLifetime rechecks service.json before retiring so a concurrent
-          //    switch from session -> persistent prevents orphan retirement.
-          const pPersistRace = yield* initPage(p.join(dir, "orphan-to-persistent"));
-          yield* writeService(pPersistRace, {
-            lifetime: "session",
-            serverId: "race-srv",
-          });
-          let reads = 0;
-          let switchedToPersistent = false;
-          let readsAfterSwitch = 0;
-          const stayedAlive = yield* Deferred.make<void>();
-          const raceServices = PageServices.of({
-            ...pageServices,
-            readService: (pg) =>
-              Effect.gen(function* () {
-                if (pg === pPersistRace) {
-                  reads += 1;
-                  // Read 1 sets orphanedAtMs; flip to persistent right before read 2
-                  // (when the orphan grace check runs).
-                  if (reads === 2 && !switchedToPersistent) {
-                    switchedToPersistent = true;
-                    yield* writeService(pPersistRace, {
-                      lifetime: "persistent",
-                      serverId: "race-srv",
-                    }).pipe(
-                      Effect.provideService(PageServices, pageServices),
-                      Effect.orDie,
-                    );
-                  } else if (switchedToPersistent) {
-                    readsAfterSwitch += 1;
-                    if (readsAfterSwitch >= 2) {
-                      yield* Deferred.succeed(stayedAlive, undefined).pipe(
-                        Effect.ignore,
-                      );
-                    }
+        // 2. watchServiceLifetime rechecks service.json before retiring so a concurrent
+        //    switch from session -> persistent prevents orphan retirement.
+        const pPersistRace = yield* initPage(at("orphan-to-persistent"));
+        yield* writeService(pPersistRace, {
+          lifetime: "session",
+          serverId: "race-srv",
+        });
+        let reads = 0;
+        let switchedToPersistent = false;
+        let readsAfterSwitch = 0;
+        const stayedAlive = yield* Deferred.make<void>();
+        const raceServices = PageServices.of({
+          ...pageServices,
+          readService: (pg) =>
+            Effect.gen(function* () {
+              if (pg === pPersistRace) {
+                reads += 1;
+                // Read 1 sets orphanedAtMs; flip to persistent right before read 2
+                // (when the orphan grace check runs).
+                if (reads === 2 && !switchedToPersistent) {
+                  switchedToPersistent = true;
+                  yield* writeService(pPersistRace, {
+                    lifetime: "persistent",
+                    serverId: "race-srv",
+                  }).pipe(
+                    Effect.provideService(PageServices, pageServices),
+                    Effect.orDie,
+                  );
+                } else if (switchedToPersistent) {
+                  readsAfterSwitch += 1;
+                  if (readsAfterSwitch >= 2) {
+                    yield* Deferred.succeed(stayedAlive, undefined).pipe(Effect.ignore);
                   }
                 }
-                return yield* pageServices.readService(pg);
-              }),
-          });
-          const watcher = yield* Effect.forkChild(
-            Effect.scoped(
-              watchServiceLifetime(pPersistRace, "race-srv", {
-                pollMs: 10,
-                orphanGraceMs: 10,
-              }).pipe(Effect.provideService(PageServices, raceServices)),
-            ),
-          );
-          yield* Deferred.await(stayedAlive);
-          assert.isUndefined(watcher.pollUnsafe());
-          yield* writeService(pPersistRace, {
-            enabled: false,
-            lifetime: "persistent",
-            serverId: "race-srv",
-          });
-          assert.strictEqual(yield* Fiber.join(watcher), "stopped");
+              }
+              return yield* pageServices.readService(pg);
+            }),
+        });
+        const watcher = yield* Effect.forkChild(
+          Effect.scoped(
+            watchServiceLifetime(pPersistRace, "race-srv", {
+              pollMs: 10,
+              orphanGraceMs: 10,
+            }).pipe(Effect.provideService(PageServices, raceServices)),
+          ),
+        );
+        yield* Deferred.await(stayedAlive);
+        assert.isUndefined(watcher.pollUnsafe());
+        yield* writeService(pPersistRace, {
+          enabled: false,
+          lifetime: "persistent",
+          serverId: "race-srv",
+        });
+        assert.strictEqual(yield* Fiber.join(watcher), "stopped");
 
-          // 3. Orphan retirement releases server.lock and closes the listening socket
-          //    immediately when waitUntilEnded completes, even before outerScope closes.
-          const pOrphan = yield* initPage(p.join(dir, "orphan-order"));
-          const outerScope = yield* Scope.make();
-          const managed = yield* startManagedPageServer(pOrphan, {
-            host: "127.0.0.1",
-            bind: "127.0.0.1",
-            lifetime: "session",
-          }).pipe(Scope.provide(outerScope));
-          const endReason = yield* managed.waitUntilEnded;
-          assert.strictEqual(endReason, "orphaned");
-          assert.isFalse(yield* fileLock.probeHeld(p.join(pOrphan, SERVER_LOCK)));
-          const unreachable = yield* Effect.promise(() =>
-            fetch(managed.url)
-              .then(() => false)
-              .catch(() => true),
-          );
-          assert.isTrue(unreachable);
-          yield* Scope.close(outerScope, Exit.void);
-        }).pipe(Effect.provide(layer));
+        // 3. Orphan retirement releases server.lock and closes the listening socket
+        //    immediately when waitUntilEnded completes, even before outerScope closes.
+        const pOrphan = yield* initPage(at("orphan-order"));
+        const outerScope = yield* Scope.make();
+        const managed = yield* startManagedPageServer(pOrphan, {
+          host: "127.0.0.1",
+          bind: "127.0.0.1",
+          lifetime: "session",
+        }).pipe(Scope.provide(outerScope));
+        const endReason = yield* managed.waitUntilEnded;
+        assert.strictEqual(endReason, "orphaned");
+        assert.isFalse(yield* fileLock.probeHeld(p.join(pOrphan, SERVER_LOCK)));
+        const unreachable = yield* Effect.promise(() =>
+          fetch(managed.url)
+            .then(() => false)
+            .catch(() => true),
+        );
+        assert.isTrue(unreachable);
+        yield* Scope.close(outerScope, Exit.void);
       }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "refused same-port restart never resurrects a stopped page or persists an unbindable --host",
     () =>
-      withDir("leaf-lt-refused-same-port-", (dir, _fs, p) => {
-        const env = {
-          XDG_STATE_HOME: p.join(dir, "state"),
-          XDG_CONFIG_HOME: p.join(dir, "config"),
-          CLAUDE_CODE_SESSION_ID: "s1",
-          CLAUDE_PID: String(process.pid),
-          LEAF_RENDER_PASS: "off",
-        };
-        const layer = makeLayer(env);
-
-        return Effect.gen(function* () {
-          const pageServices = yield* PageServices;
-          const page = yield* initPage(p.join(dir, "stopped-page"));
+      Effect.gen(function* () {
+        const { at, env } = yield* Workspace;
+        const pageServices = yield* PageServices;
+        yield* Effect.gen(function* () {
+          const page = yield* initPage(at("stopped-page"));
           yield* claimPage(page, "s1");
 
           const started = yield* startPage(page, { lifetime: "session" });
@@ -1457,29 +1184,20 @@ describe("serving/server-lifetime contracts", () => {
           assert.strictEqual(afterBadHost?.enabled, false);
           assert.strictEqual(afterBadHost?.host, "127.0.0.1");
           assert.strictEqual(afterBadHost?.bind, "127.0.0.1");
-        }).pipe(Effect.provide(layer));
+        }).pipe(withEnv(claudeEnv(env, "s1")));
       }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "revival with stale replaces yields to completed cmdStop or explicit start, and concurrent first starts settle on one live server",
     () =>
-      withDir("leaf-lt-replaces-race-", (dir, _fs, p) => {
-        const env = {
-          XDG_STATE_HOME: p.join(dir, "state"),
-          XDG_CONFIG_HOME: p.join(dir, "config"),
-          CLAUDE_CODE_SESSION_ID: "s1",
-          CLAUDE_PID: String(process.pid),
-          LEAF_RENDER_PASS: "off",
-        };
-        const layer = makeLayer(env);
-
-        return Effect.gen(function* () {
-          const pageServices = yield* PageServices;
-
+      Effect.gen(function* () {
+        const { at, env } = yield* Workspace;
+        const pageServices = yield* PageServices;
+        yield* Effect.gen(function* () {
           // 1. Paused revival (read `before`, paused before Step A) yields to completed cmdStop.
-          const stopPage = yield* initPage(p.join(dir, "paused-revival-stop"));
+          const stopPage = yield* initPage(at("paused-revival-stop"));
           const port = freeLoopbackPort();
           yield* writeService(stopPage, {
             port,
@@ -1530,7 +1248,7 @@ describe("serving/server-lifetime contracts", () => {
           assert.isUndefined(yield* pageServices.runningServer(stopPage));
 
           // 2. Revival with stale replaces also yields to an explicit start that already won.
-          const explicitPage = yield* initPage(p.join(dir, "stale-revival-explicit"));
+          const explicitPage = yield* initPage(at("stale-revival-explicit"));
           const explicit = yield* startPage(explicitPage, { lifetime: "persistent" });
           yield* Effect.gen(function* () {
             const staleErr = yield* Effect.scoped(
@@ -1552,7 +1270,7 @@ describe("serving/server-lifetime contracts", () => {
           }).pipe(Effect.ensuring(cmdStop(explicitPage).pipe(Effect.ignore)));
 
           // 3. Two concurrent first starts on a new page both settle on one live HTTP 200 URL.
-          const racePage = yield* initPage(p.join(dir, "concurrent-first-start"));
+          const racePage = yield* initPage(at("concurrent-first-start"));
           yield* Effect.gen(function* () {
             const [first, second] = yield* Effect.all(
               [
@@ -1565,8 +1283,181 @@ describe("serving/server-lifetime contracts", () => {
             const res = yield* Effect.promise(() => fetch(first.url));
             assert.strictEqual(res.status, 200);
           }).pipe(Effect.ensuring(cmdStop(racePage).pipe(Effect.ignore)));
-        }).pipe(Effect.provide(layer));
+        }).pipe(withEnv(claudeEnv(env, "s1")));
       }),
     { tags: ["integration"] },
+  );
+});
+
+it.layer(LifetimeWorkspaceLayer, {
+  buildPerTest: true,
+})("serving/server-lifetime contracts (TestClock)", (it) => {
+  it.effect(
+    "cmdStop refuses with server.lock path and lsof hint after SERVER_STOP_TIMEOUT",
+    () =>
+      Effect.gen(function* () {
+        const { at, path: p } = yield* Workspace;
+        const fileLock = yield* FileLock;
+        const pBound = yield* initPage(at("bounded-stop"));
+        const boundLockPath = p.join(pBound, SERVER_LOCK);
+        yield* fileLock.acquire(boundLockPath);
+        const waiting = yield* cmdStop(pBound).pipe(Effect.flip, Effect.forkChild);
+        const stopRefused = yield* TestClock.adjust("100 millis").pipe(
+          Effect.andThen(Effect.yieldNow),
+          Effect.forever,
+          Effect.raceFirst(Fiber.join(waiting)),
+        );
+        assert.instanceOf(stopRefused, RefusedError);
+        assert.include(stopRefused.reason, boundLockPath);
+        assert.include(stopRefused.reason, "lsof");
+      }),
+  );
+
+  it.effect(
+    "retries listing-publisher failures with exponential backoff, logs faults, and immediately re-folds deadlines passing mid-fold",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs } = yield* Workspace;
+        const emptyListing = (nextTransitionAt: string | null = null) => ({
+          listing: {
+            title: "Retry Page",
+            claim_session: null,
+            session_name: null,
+            session_cwd: null,
+            agent: "Agent",
+            activity: {
+              presence: "away" as const,
+              state: "idle" as const,
+              reason: null,
+              intervention: null,
+              detail: "",
+              step: null,
+              counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
+              ts: null,
+              next_transition_at: nextTransitionAt,
+            },
+            questions: [],
+            threads: { open: 0, unread: 0 },
+            unread_threads: [],
+          },
+        });
+
+        // 1. Exponential backoff (1s, 2s -> recover -> reset to 1s, 2s) and fault observations.
+        const retryPage = yield* initPage(at("retry"));
+        const attemptTimes: Array<number> = [];
+        let step = 0;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startListingPublisher({
+              pageDir: retryPage,
+              serverId: "retry-srv",
+              url: "http://127.0.0.1:1/",
+              onFileChange: Effect.succeed(Stream.never),
+              readListing: Effect.gen(function* () {
+                step += 1;
+                attemptTimes.push(yield* Clock.currentTimeMillis);
+                if (step <= 2) {
+                  return yield* Effect.die(new Error(`transient rpc #${step}`));
+                }
+                if (step === 3) return emptyListing();
+                return yield* Effect.die(new TypeError("later fault"));
+              }),
+            });
+            const cacheMs = Duration.toMillis(PRESENCE_CACHE_TTL);
+            // Step 1 fails at t=0 -> 1s backoff -> Step 2 fails at t=1000 -> 2s backoff -> Step 3 succeeds at t=3000.
+            yield* waitForTestClockSleep(1000);
+            yield* TestClock.adjust("1 seconds");
+            yield* waitForTestClockSleep(3000);
+            yield* TestClock.adjust("2 seconds");
+            yield* waitForTestClockSleep(3000 + cacheMs);
+            // Remove published listing so step 4 runs at PRESENCE_CACHE_TTL, fails -> 1s backoff -> step 5 fails.
+            yield* fs.remove(yield* pageListingPath(retryPage));
+            yield* TestClock.adjust(PRESENCE_CACHE_TTL);
+            yield* waitForTestClockSleep(3000 + cacheMs + 1000);
+            yield* TestClock.adjust("1 seconds");
+            yield* waitForTestClockSleep(3000 + cacheMs + 3000);
+          }),
+        );
+        const cacheMs = Duration.toMillis(PRESENCE_CACHE_TTL);
+        assert.strictEqual(step, 5);
+        const gaps = attemptTimes.slice(1).map((t, i) => t - attemptTimes[i]!);
+        assert.deepStrictEqual(gaps, [1000, 2000, cacheMs, 1000]);
+        const logged = yield* readObservations(retryPage, {
+          types: ["page_listing_publication_failed"],
+        });
+        assert.deepStrictEqual(
+          logged.map((r) => [r["source"], r["error"], r["failures"]]),
+          [
+            ["server", "Error", 1],
+            ["server", "Error", 2],
+            ["server", "TypeError", 1],
+          ],
+        );
+        assert.include(String(logged[0]!["detail"]), "transient rpc #1");
+        assert.include(String(logged[2]!["detail"]), "later fault");
+
+        // 2. A deadline that passes while readListing runs is due at once without waiting 3s.
+        const duePage = yield* initPage(at("due"));
+        const startMs = yield* Clock.currentTimeMillis;
+        let folds = 0;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startListingPublisher({
+              pageDir: duePage,
+              serverId: "due-srv",
+              url: "http://127.0.0.1:1/",
+              onFileChange: Effect.succeed(Stream.never),
+              readListing: Effect.gen(function* () {
+                folds += 1;
+                if (folds === 1) {
+                  const before = yield* Clock.currentTimeMillis;
+                  yield* TestClock.adjust("10 millis");
+                  return emptyListing(
+                    DateTime.formatIso(DateTime.makeUnsafe(before + 5)),
+                  );
+                }
+                return emptyListing(null);
+              }),
+            });
+            // Fold 1 advances TestClock by 10ms, sees its +5ms deadline already passed,
+            // so delayMs === 0 wakes fold 2 immediately at startMs + 10 (before any PRESENCE_CACHE_TTL wait).
+            yield* waitForTestClockSleep(startMs + 10 + cacheMs);
+          }),
+        );
+        assert.strictEqual(folds, 2);
+      }),
+  );
+
+  it.effect(
+    "gives a page left alone an hour, which starts again where the machine slept",
+    () =>
+      Effect.gen(function* () {
+        const { at } = yield* Workspace;
+        const page = yield* initPage(at("page"));
+        yield* writeService(page, { lifetime: "session" });
+        yield* claimPage(page, "closed-session");
+        const served = yield* Effect.forkChild(
+          watchServiceLifetime(page, "fixture-server", {
+            sessionOpen: () => Effect.succeed(false),
+          }).pipe(Effect.scoped),
+        );
+        const pass = (minutes: number) =>
+          Effect.gen(function* () {
+            yield* TestClock.adjust(Duration.minutes(minutes));
+            const now = yield* Clock.currentTimeMillis;
+            yield* waitForTestClockSleep(now + 1_000);
+          });
+        yield* waitForTestClockSleep(1_000);
+        for (let minute = 1; minute < 60; minute++) yield* pass(1);
+        assert.isUndefined(served.pollUnsafe());
+
+        // The lid shuts for the night.
+        yield* pass(9 * 60);
+        for (let minute = 1; minute < 60; minute++) yield* pass(1);
+        assert.isUndefined(served.pollUnsafe());
+        yield* pass(1);
+        yield* TestClock.adjust("1 second");
+        assert.strictEqual(yield* Fiber.join(served), "orphaned");
+      }),
   );
 });

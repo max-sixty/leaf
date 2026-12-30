@@ -178,7 +178,7 @@ lf-inbox {
   .lf-inbox-group-count {
     margin-inline-start: auto;
     font-variant-numeric: tabular-nums;
-    color: var(--lf-quiet);
+    color: var(--lf-muted);
   }
 
   .lf-inbox-rows {

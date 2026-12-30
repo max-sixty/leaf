@@ -27,7 +27,7 @@ interface PageCheckReport {
     readonly asked: ReadonlyArray<string>;
     readonly ran: ReadonlyArray<string>;
     readonly browser: string | null;
-    readonly screens?: {
+    readonly screenshots?: {
       readonly directory: string;
       readonly views: ReadonlyArray<{
         readonly shows: string;
@@ -214,7 +214,7 @@ describe("`leaf page check` in a real browser", () => {
         errorsIn(broken).map(({ code }) => code),
         ["unnamed-question", "page-report"],
       );
-      const { directory, views } = broken.browser!.screens!;
+      const { directory, views } = broken.browser!.screenshots!;
       assert.lengthOf(views, 2);
       assert.strictEqual(views[0]!.shows, "desktop, the whole page");
       assert.isTrue(views[1]!.shows.startsWith("phone, the whole page"));
@@ -235,13 +235,13 @@ describe("`leaf page check` in a real browser", () => {
 
       const clean = yield* check(htmlPage('<p id="words">Words.</p>'));
       assert.deepStrictEqual(
-        [errorsIn(clean), clean.browser!.screens!.views.map(({ shows }) => shows)],
+        [errorsIn(clean), clean.browser!.screenshots!.views.map(({ shows }) => shows)],
         [[], ["desktop, the whole page", "phone, the whole page"]],
       );
-      const kept = yield* fs.readDirectory(clean.browser!.screens!.directory);
+      const kept = yield* fs.readDirectory(clean.browser!.screenshots!.directory);
       assert.sameMembers(
         kept.filter((name) => name.endsWith(".png")),
-        clean.browser!.screens!.views.flatMap(({ files }) => files),
+        clean.browser!.screenshots!.views.flatMap(({ files }) => files),
       );
 
       // Markup that leaves nothing to draw is reported alone.
@@ -318,7 +318,7 @@ describe("`leaf page check` in a real browser", () => {
         errors.map(({ code }) => code),
       );
       assert.deepStrictEqual(rendered.browser?.ran, ["page code", "render check"]);
-      const shown = rendered.browser!.screens!.views.map(
+      const shown = rendered.browser!.screenshots!.views.map(
         ({ shows }) => shows.split(",")[0],
       );
       assert.includeMembers(shown, ["desktop", "phone"]);
@@ -386,7 +386,7 @@ describe("`leaf page check` in a real browser", () => {
           .filter(({ code }) => code === "console-error")
           .map(({ values }) => String(values["url"]).split("/").at(-1));
         assert.sameMembers(missing, ["helper.js", "missing-image.png"]);
-        assert.isNotEmpty(rendered.browser!.screens!.views);
+        assert.isNotEmpty(rendered.browser!.screenshots!.views);
 
         // The page's own code never needed the image, so a plain check leaves it alone.
         yield* writeFiles(pageDir, {
@@ -428,9 +428,9 @@ describe("`leaf page check` in a real browser", () => {
         assert.include(said, "This module refuses touch");
         assert.deepStrictEqual(report.browser?.ran, ["page code", "render check"]);
         // The desktop screens it had taken by then leave with the directory they were in.
-        assert.isUndefined(report.browser?.screens);
+        assert.isUndefined(report.browser?.screenshots);
         assert.deepStrictEqual(
-          yield* fs.readDirectory(`${touchOnly.stateHome}/leaf/screens`),
+          yield* fs.readDirectory(`${touchOnly.stateHome}/leaf/screenshots`),
           [],
         );
       }

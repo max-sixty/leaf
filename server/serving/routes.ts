@@ -266,7 +266,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const verMap = yield* ctx.source.versionRevisionsMap;
         const rev = verMap.get(version);
         if (rev === undefined) {
-          return yield* httpError("not stamped yet; run `leaf page stamp` first", 404);
+          return yield* httpError(
+            "not published yet; run `leaf page publish` first",
+            404,
+          );
         }
         return yield* serveDocument(rev, version);
       }),

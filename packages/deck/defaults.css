@@ -104,7 +104,7 @@ lf-deck {
 }
 .lf-deck-pip[data-lf-state="done"] > .lf-deck-pip-mark::before {
   block-size: 3px;
-  background: var(--lf-border);
+  background: var(--lf-rule);
 }
 .lf-deck-pip-mark::after {
   block-size: 2px;
@@ -175,7 +175,7 @@ lf-deck {
   text-decoration-color: color-mix(in srgb, var(--lf-accent) 35%, transparent);
 }
 .lf-deck-recap > li > span:not([data-lf-voice]) {
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 @media print {
   .lf-deck-end {

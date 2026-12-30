@@ -29,16 +29,16 @@ pre {
   overflow-wrap: anywhere;
   text-indent: min(2ch, 100%) hanging each-line;
   overflow: auto hidden;
-  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
-  background: var(--lf-pre-bg);
-  border: 1px solid var(--lf-code-border);
+  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-code-scheme */
+  background: var(--lf-card);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   padding: var(--lf-code-line) var(--lf-pre-inset)
     calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
   font-family: var(--lf-mono);
-  color: var(--lf-code-ink);
+  color: var(--lf-ink);
   font-variant-ligatures: none;
 }
 
@@ -65,7 +65,7 @@ pre > :is(code, samp, kbd) {
 }
 
 pre mark {
-  background: var(--lf-hi-tint);
+  background: var(--lf-warn-tint);
   color: inherit;
 }
 

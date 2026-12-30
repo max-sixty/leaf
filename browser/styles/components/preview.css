@@ -38,7 +38,7 @@
   background: var(--lf-card);
   color: var(--lf-ink);
   box-shadow:
-    0 0 0 1px var(--lf-border),
+    0 0 0 1px var(--lf-rule),
     var(--lf-raise-2);
   font: var(--lf-font-tip);
   text-align: start;

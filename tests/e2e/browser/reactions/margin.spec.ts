@@ -101,7 +101,7 @@ for (const scheme of ["light", "dark"] as const) {
     const selected = {
       ...resting,
       ring: await tokenColour(page, "--lf-ok"),
-      fill: await tokenColour(page, "--lf-ok-wash"),
+      fill: await tokenColour(page, "--lf-ok-tint"),
     };
     expect(await reaction.evaluate(face)).toEqual(selected);
     await reaction.hover();

@@ -48,7 +48,7 @@ leaf-text:not([body]) {
 }
 .lf-msg-body {
   font: var(--lf-font-message);
-  color: var(--lf-msg-ink, var(--lf-ink));
+  color: var(--lf-ink);
 }
 /* A message runs to the width of the box that holds it, a card, a seat or the
      floating panel, which sets the limit: a thread is all messages, so its box is
@@ -242,7 +242,7 @@ leaf-text:not([body]) {
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
-  color: var(--lf-code-muted);
+  color: var(--lf-muted);
   overflow-x: auto;
 }
 :where(

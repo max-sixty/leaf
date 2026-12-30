@@ -104,6 +104,6 @@ action, with the exact action in the heading and what it rests on in the prose:
 </lf-group>
 ```
 
-The answer stands through later edits and stamps. If the action or its evidence changes
+The answer stands through later edits and published versions. If the action or its evidence changes
 enough to invalidate it, say what changed and mark the widget or the picked member
 `invalidated` before asking again (`$invalidated`).

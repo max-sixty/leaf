@@ -351,7 +351,7 @@ export const executeAuthoring = Effect.fn("authoring.execute")(function* (
           // A case that compares conditions judges each on what all of them have, so
           // Leaf's sweep stays the author's feedback and isn't extra evidence.
           screens: (metadata.conditions ?? ["leaf"]).every(isLeaf)
-            ? path.join(at.state, "leaf", "screens")
+            ? path.join(at.state, "leaf", "screenshots")
             : null,
           shots: kept,
           arrival: Object.values(captured?.captures ?? {}).flat(),

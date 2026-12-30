@@ -37,7 +37,7 @@ const rowsIn = (rail: HTMLElement) => [
 // keep its screen offset relative to the holder to skip gliding heads that stay pinned
 // in place. A rail out of sight holds no places.
 function placesIn(rail: HTMLElement): Places {
-  const list = rail.querySelector(".lf-fleet-list, .lf-fleet-talks > ul") ?? rail;
+  const list = rail.querySelector(".lf-fleet-list, .lf-fleet-talks-rows") ?? rail;
   if (!list.checkVisibility()) return NOWHERE;
   const listTop = list.getBoundingClientRect().top;
   const railTop = rail.getBoundingClientRect().top;

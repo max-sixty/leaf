@@ -183,7 +183,7 @@ export const PageCheckCommandResultSchema = Schema.Struct({
   }),
   browser: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
     description:
-      "Browser check summary (`asked`, `ran`, `browser`, `desktop`, and optional `screens`), or null when source checks prevented drawing.",
+      "Browser check summary (`asked`, `ran`, `browser`, `desktop`, and optional `screenshots`), or null when source checks prevented drawing.",
   }),
 });
 type PageCheckCommandResult = typeof PageCheckCommandResultSchema.Type;
@@ -238,7 +238,7 @@ export const summarizeBrowserCheck = (
     const next = run.gates.includes("render check")
       ? 'before handoff, follow page-checkpoints.md, "Pre-handoff review"'
       : "look at them as the page's reader would before you serve the page";
-    json["screens"] = formatScreensJson(run.screens, pathService, next);
+    json["screenshots"] = formatScreensJson(run.screens, pathService, next);
   }
   return {
     status: formatted.some((f) => f.refuses) ? 1 : 0,
@@ -858,7 +858,7 @@ export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender"
           browser: name,
         };
         if (quality.screens !== undefined) {
-          browserJson["screens"] = formatScreensJson(quality.screens, pathService);
+          browserJson["screenshots"] = formatScreensJson(quality.screens, pathService);
         }
 
         return {

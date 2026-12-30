@@ -582,13 +582,16 @@ async function pressPanelTarget(
   await pressVisible(page, control, options);
 }
 
-/** Open the tabbed floating panel if closed and return the tab button `name`. */
+/** Open the tabbed floating panel if closed and return the tab button `name` once the
+ *  panel has settled. While the opening motion runs, the tab already stands at its final
+ *  box but the growing card still clips it, so a press there lands on the page beneath. */
 export async function panelTab(
   page: Page,
   name: "Menu" | "Questions" | "Threads",
   options?: PressOptions,
 ): Promise<Locator> {
   await openPanel(page, (control) => pressPanelTarget(page, control, options));
+  await panelSettled(page);
   return panelTabButton(page, name);
 }
 

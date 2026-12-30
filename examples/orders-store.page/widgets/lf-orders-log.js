@@ -13,8 +13,8 @@ import {
   defineWidget,
   renderHost,
   Kept,
+  Leaf,
   widgetProps,
-  WidgetReveal,
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
 import { PresentCopy } from "/runtime/widget-api.js";
@@ -33,7 +33,7 @@ const Msg = UiSchema.TaggedEnum({
   Travelled: { id: Schema.Number, key: Schema.String },
 });
 
-// What the last trip Leaf made to a query here came to (`WidgetReveal`).
+// What the last trip Leaf made to a query here came to (`Leaf`).
 const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 
 const Props = Schema.Struct({ ...widgetProps, log: Schema.optional(Delivered) });
@@ -105,11 +105,12 @@ const Log = Html.component({
     shard: { provider: LOG_KEPT.shard, select: (_model, props) => props },
     query: { provider: LOG_KEPT.query, select: (_model, props) => props },
     open: { provider: LOG_KEPT.open, select: (_model, props) => props },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({

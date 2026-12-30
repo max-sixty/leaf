@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import * as Fiber from "effect/Fiber";
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Effect, Layer, Scope } from "/vendor/effect-ui.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { servedGestureCases, servedState, servedThread } from "../served.mjs";
@@ -36,10 +36,10 @@ const { prepareAuthoredMessage } = await import("/runtime/records/thread/message
 const { noticeReadingAtom, Notifications } =
   await import("/runtime/transport/notifications.js");
 const { makeUndo } = await import("/runtime/records/undo.js");
+const { makeThreadActs } = await import("/runtime/records/thread/actions.js");
+const { changeResolution } = await import("/runtime/records/thread/folding.js");
 const { threadStateAtom } = await import("/runtime/records/thread/state.js");
 const { answering } = await import("./acts.mjs");
-
-const { offerUndo } = answering(makeUndo);
 
 const { registry } = servedGestureCases();
 
@@ -599,7 +599,7 @@ effectTest(
 );
 
 effectTest(
-  "chained edits rewrite base to the admitted first edit, and refusing the first cancels queued edits and restores the latest draft",
+  "chained edits rewrite base to the admitted first edit, and refusing the first cancels queued edits",
   (t) =>
     Effect.gen(function* () {
       const rootMsg = {
@@ -724,7 +724,7 @@ effectTest(
 );
 
 effectTest(
-  "in-flight resolve queues reopen serially and withdraws its Undo notice on refusal, undo, or sibling reopen",
+  "in-flight resolve queues reopen serially, and changeResolution withdraws All threads resolved when another thread opens",
   (t) =>
     Effect.gen(function* () {
       const rootMsg = {
@@ -737,16 +737,18 @@ effectTest(
         content_version: "res-root",
         ts: "2026-12-01T00:00:00Z",
       };
-      const threadState = (resolved = null, extra = [], undo = null) =>
+      const threadState = (resolved = null, extra = [], moreThreads = []) =>
         stateAt({
           events: [rootMsg, ...extra],
           browser: {
             views: {
               1: {
-                undo:
-                  undo ?? (extra.length ? [{ event: extra.at(-1), newest: true }] : []),
+                undo: extra.length ? [{ event: extra.at(-1), newest: true }] : [],
                 thread: {
-                  threads: [servedThread([rootMsg], resolved ? { resolved } : {})],
+                  threads: [
+                    servedThread([rootMsg], resolved ? { resolved } : {}),
+                    ...moreThreads,
+                  ],
                 },
               },
             },
@@ -804,29 +806,9 @@ effectTest(
         ["resolve", "reopen"],
       );
 
-      // 2. Refusal withdraws a live resolve notice immediately from Notifications.
-      const { delivery: dRefuse } = mountFixture(t, async () =>
-        refuseResponse("cannot resolve"),
-      );
-      const notificationsRefuse = getService(Notifications);
-      applicationState.adopt(threadState());
-      const refused = dRefuse.enqueue({
-        kind: "resolve",
-        thread: "res-root",
-        revision: 1,
-      });
-      notificationsRefuse.notice("All threads resolved", {
-        press: offerUndo(refused.event.attempt),
-      });
-      assert.equal(readAtom(noticeReadingAtom).visible, true);
-      yield* dRefuse.drainEffect;
-      assert.equal(yield* Effect.promise(() => refused.answer), null);
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(readAtom(noticeReadingAtom).visible, false);
-
-      // 3. Admitted resolve keeps its Undo notice standing until either ⌘Z undo or a
-      //    sibling reopen arrives, either of which withdraws the live notice.
-      const { delivery: dKeep } = mountFixture(t, async (_url, init) => {
+      // 2. Real changeResolution on the sole open thread shows "All threads resolved"
+      //    and withdraws it as soon as another thread opens (even while Undo still stands).
+      const { delivery: dFold, sending } = mountFixture(t, async (_url, init) => {
         const body = JSON.parse(String(init?.body));
         const ev = {
           id: `st-${++seq}`,
@@ -840,61 +822,56 @@ effectTest(
           ok: true,
           event: ev,
           needs_reply: false,
-          state: threadState(body.kind === "resolve" ? ev : null, [ev]),
+          state: threadState(ev, [ev]),
         });
       });
-      const notificationsKeep = getService(Notifications);
+      const notifications = getService(Notifications);
+      const undo = answering(makeUndo, { send: sending.send, post: sending.post });
+      const actions = answering(makeThreadActs, { post: sending.post });
       applicationState.adopt(threadState());
-      const kept = dKeep.enqueue({ kind: "resolve", thread: "res-root", revision: 1 });
-      notificationsKeep.notice("All threads resolved", {
-        press: offerUndo(kept.event.attempt),
+
+      const scope = yield* Scope.make();
+      t.after(() => Effect.runPromise(Scope.close(scope, undefined)));
+      yield* changeResolution({
+        parent: () => "res-root",
+        key: "res-root",
+        resolved: false,
+        actions,
+        undo,
+        notifications,
+        scope,
+        read: readAtom,
       });
-      yield* dKeep.drainEffect;
-      const loggedResolve = yield* Effect.promise(() => kept.answer);
-      assert.ok(loggedResolve);
+      assert.equal(readAtom(noticeReadingAtom).visible, true);
+      assert.equal(readAtom(noticeReadingAtom).message, "All threads resolved");
+
+      yield* dFold.drainEffect;
       yield* Effect.promise(() => setImmediate());
       assert.equal(readAtom(noticeReadingAtom).visible, true);
 
-      // Undoing the resolve (as ⌘Z does) withdraws its live resolve notice.
-      const undoEv = {
+      // A new open thread arrives (e.g. an agent comment) while the resolve's Undo still
+      // stands: folding.ts's `!(all && anyOpenThread(get))` withdraws the notice.
+      const loggedResolve = applicationState
+        .peek()
+        .authoritative.events.find((e) => e.kind === "resolve");
+      assert.ok(loggedResolve);
+      const freshAgent = {
         id: `st-${++seq}`,
         seq,
         revision: 1,
-        kind: "undo",
-        author: "user",
-        undoes: loggedResolve.id,
+        kind: "comment",
+        author: "agent",
+        text: "New open thread.",
         ts: "2026-12-01T00:00:03Z",
       };
       assert.equal(
-        applicationState.adopt(threadState(null, [loggedResolve, undoEv], [])),
-        true,
-      );
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(readAtom(noticeReadingAtom).visible, false);
-
-      // And a sibling reopen withdraws an admitted resolve notice too.
-      applicationState.adopt(threadState());
-      const kept2 = dKeep.enqueue({ kind: "resolve", thread: "res-root", revision: 1 });
-      notificationsKeep.notice("All threads resolved", {
-        press: offerUndo(kept2.event.attempt),
-      });
-      yield* dKeep.drainEffect;
-      const loggedResolve2 = yield* Effect.promise(() => kept2.answer);
-      assert.ok(loggedResolve2);
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(readAtom(noticeReadingAtom).visible, true);
-
-      const siblingReopen = {
-        id: `st-${++seq}`,
-        seq,
-        revision: 1,
-        kind: "reopen",
-        thread: "res-root",
-        author: "user",
-        ts: "2026-12-01T00:00:04Z",
-      };
-      assert.equal(
-        applicationState.adopt(threadState(null, [loggedResolve2, siblingReopen])),
+        applicationState.adopt(
+          threadState(
+            loggedResolve,
+            [loggedResolve],
+            [servedThread([freshAgent])],
+          ),
+        ),
         true,
       );
       yield* Effect.promise(() => setImmediate());

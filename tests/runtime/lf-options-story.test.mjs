@@ -9,10 +9,10 @@ import { Component, Effect, Html, Schema } from "/vendor/effect-ui.js";
 import {
   Draft,
   Focus,
+  Leaf,
   RecordAction,
   ScrollIntoView,
   UndoAction,
-  WidgetOutput,
 } from "/runtime/effect-widget.js";
 import {
   GroupPageFacts,
@@ -422,6 +422,32 @@ test("the field's key puts the user in it", () =>
   }));
 
 test("Options draws Done pressed state and reports one choice or none", () => {
+  const LeafScope = Html.component({
+    name: "OptionsLeafScope",
+    model: Schema.Null,
+    message: Schema.Struct({
+      _tag: Schema.Literal("Collected"),
+      reports: Schema.Array(Schema.Any),
+    }),
+    events: Schema.Struct({
+      _tag: Schema.Literal("Collected"),
+      reports: Schema.Array(Schema.Any),
+    }),
+    shares: {
+      key: Leaf,
+      schema: Schema.Any,
+      value: () => null,
+      collects: {
+        schema: Schema.Any,
+        onChange: (reports) => ({ _tag: "Collected", reports }),
+      },
+    },
+  }).make({
+    init: () => null,
+    update: ($, msg) => $.emit(msg),
+    parts: () => ({}),
+  });
+
   const Harness = Html.component({
     name: "OptionsHarness",
     props: Schema.Struct({
@@ -448,10 +474,14 @@ test("Options draws Done pressed state and reports one choice or none", () => {
         ? $.evolve({ choice: () => msg.choice })
         : $.evolve({ attrs: () => msg.attrs, state: () => msg.state }),
     view: (h, model) =>
-      WidgetOutput(h, {
+      LeafScope(h, {
         key: "scope",
-        props: {},
-        onEmit: ({ reports }) => ({ _tag: "Got", choice: reports[0]?.choice ?? null }),
+        onEmit: ({ reports }) => ({
+          _tag: "Got",
+          choice:
+            reports.find((report) => report.outputs && "choice" in report.outputs)
+              ?.outputs.choice ?? null,
+        }),
         view: () =>
           Options(h, {
             key: "opts",

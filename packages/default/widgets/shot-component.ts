@@ -67,7 +67,7 @@
  * a Model field naming the pair on screen and a rule for moving it, on a path only a
  * script restating a pair in place reaches, so that path redraws instead.
  * The props are data: the pair's facts as its attributes state them. Refusals report
- * through `ShowFailure`.
+ * through `Tell`.
  * Each picture takes comments of its own, as the part `image:before` or `image:after`, in
  * any view that shows it, and the user going to such a comment has its picture shown
  * (`PictureRevealed`). In Slider a picture's window is its side of the divider, so a press
@@ -99,12 +99,11 @@ import {
 import { ThreadMark } from "/runtime/threads.js";
 import {
   asReadingRegion,
-  Busy,
   declare,
   renderHost,
   Kept,
   ReadingRegions,
-  ShowFailure,
+  Tell,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -853,12 +852,12 @@ export const Shot = Html.component({
                   ),
                 ),
           }),
-          error && ShowFailure(h, { key: "failure", props: { reason: error } }),
+          error && Tell(h, { key: "failure", props: { failure: { reason: error } } }),
           // Last, so the hold coming and going leaves every other child where it stands.
           (queries.capture.waiting ||
             queries.reading.waiting ||
             queries.mask.waiting) &&
-            Busy(h, {}),
+            Tell(h, { key: "busy", props: { busy: true } }),
         ),
     );
   },

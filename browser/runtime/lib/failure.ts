@@ -1,7 +1,7 @@
 /* A failure of an element: an `error` event its host hears, and the box that shows it.
 
    `reportFailure` dispatches the event. A widget's view draws its own box
-   (effect-widget.js, `ShowFailure`; `failureView`), and `failureBox` is the same box for
+   (effect-widget.js, `Tell`; `failureView`), and `failureBox` is the same box for
    code outside a view (host/pending-tasks.js). The box names the element and the
    failure, with `source` beneath it when given.
 

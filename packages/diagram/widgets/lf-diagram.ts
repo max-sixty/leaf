@@ -26,10 +26,10 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  Busy,
   declare,
   defineWidget,
   renderHost,
+  Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
@@ -335,7 +335,7 @@ export const Diagram = Html.component({
             model.natural === null ? undefined : `${model.natural}px`,
         })
         .children(
-          model.natural === null && Busy(h, {}),
+          model.natural === null && Tell(h, { key: "busy", props: { busy: true } }),
           h.div
             .key("drawing")
             .pipe(asReadingRegion({ name: "" }))

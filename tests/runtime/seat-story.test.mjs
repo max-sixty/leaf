@@ -1,13 +1,11 @@
 /* `WidgetHostInner` and `widgetHostPhase` state-machine invariants (`Story.explore`,
    browser/runtime/host/widget-host.ts): failure retry gating, attempt monotonicity,
-   output publication, subscription holds, and presentation-phase rules. */
+   subscription holds, and presentation-phase rules. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import { Component } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import {
-  PublishOutputs,
   WidgetHostInner,
   WidgetHostInnerMsg,
   widgetHostPhase,
@@ -48,7 +46,7 @@ const makeRoot = (ext) => ({
   failure: null,
 });
 
-test("Story.explore: WidgetHostInner retry gating, attempt monotonicity, outputs, and hold subscriptions", () => {
+test("Story.explore: WidgetHostInner retry gating, attempt monotonicity, and hold subscriptions", () => {
   const ext = makeExt("idle");
   const currentWidgetProps = {
     attrs: ext.node.attrs,
@@ -67,7 +65,7 @@ test("Story.explore: WidgetHostInner retry gating, attempt monotonicity, outputs
     root: makeRoot(ext),
     told: null,
     drawing: true,
-    holds: [1, 2],
+    holds: ["alpha", "beta"],
   };
 
   const explored = Story.explore(WidgetHostInner, props, {
@@ -75,9 +73,7 @@ test("Story.explore: WidgetHostInner retry gating, attempt monotonicity, outputs
       WidgetHostInnerMsg.Failed({ props: currentWidgetProps }),
       WidgetHostInnerMsg.Failed({ props: staleWidgetProps }),
       WidgetHostInnerMsg.Changed(),
-      WidgetHostInnerMsg.Outputs({ reports: [{ count: 1 }] }),
     ],
-    commands: [[PublishOutputs, { success: () => [Component.noop] }]],
     transition: ({ before, message, after }) => {
       assert.ok(after.attempt >= before.attempt, "attempt key is monotonic");
       // Failing on the exact props currently drawn stays failed on the same attempt
@@ -96,9 +92,6 @@ test("Story.explore: WidgetHostInner retry gating, attempt monotonicity, outputs
         assert.equal(after.attempt, before.attempt);
         assert.equal(after.failedProps, null);
       }
-      if (message._tag === "Outputs") {
-        assert.deepEqual(after, before);
-      }
     },
     invariant: ({ subscriptions }) => {
       const subs = subscriptions();
@@ -107,17 +100,17 @@ test("Story.explore: WidgetHostInner retry gating, attempt monotonicity, outputs
         "drawing holds WidgetHostDrawing",
       );
       assert.ok(
-        subs.some((s) => s.includes("leaf/WidgetHostHold") && s.includes("1")),
-        "hold 1 is subscribed",
+        subs.some((s) => s.includes("leaf/WidgetHostHold") && s.includes("alpha")),
+        "hold alpha is subscribed",
       );
       assert.ok(
-        subs.some((s) => s.includes("leaf/WidgetHostHold") && s.includes("2")),
-        "hold 2 is subscribed",
+        subs.some((s) => s.includes("leaf/WidgetHostHold") && s.includes("beta")),
+        "hold beta is subscribed",
       );
     },
     depth: 4,
   });
-  assert.ok(explored.states > 10, `explored ${explored.states} WidgetHostInner states`);
+  assert.ok(explored.states > 6, `explored ${explored.states} WidgetHostInner states`);
 });
 
 test("widgetHostPhase enforces loading, rendered, failed, busy, and owes invariants across all combinations", () => {
@@ -127,7 +120,6 @@ test("widgetHostPhase enforces loading, rendered, failed, busy, and owes invaria
     ["empty", []],
     ["loading", [{ drew: extOk }, "loading"]],
     ["drawn", [{ drew: extOk }, "root"]],
-    ["busy", [{ drew: extOk }, "root", { busy: 7 }]],
     ["failure-view", [{ drew: extOk }, { failed: { attempt: 0, reason: "boom" } }]],
   ];
 
@@ -136,53 +128,67 @@ test("widgetHostPhase enforces loading, rendered, failed, busy, and owes invaria
     for (const unnamed of [false, true]) {
       for (const ext of [extOk, extInputFailed]) {
         for (const [label, reports] of reportCases) {
-          for (const hostFailure of [null, { reason: "widget error" }]) {
-            for (const refused of [null, "rows unnamed"]) {
-              const phase = widgetHostPhase(
-                { rendered, committed: null, told: null, unnamed },
-                ext,
-                reports,
-                { failure: hostFailure },
-                refused,
-              );
-              checked += 1;
+          for (const holds of [[], ["widget"]]) {
+            for (const hostFailure of [null, { reason: "widget error" }]) {
+              for (const refused of [null, "rows unnamed"]) {
+                const phase = widgetHostPhase(
+                  {
+                    rendered,
+                    committed: null,
+                    told: null,
+                    unnamed,
+                    host: { holds, failure: hostFailure, keyScope: null },
+                  },
+                  ext,
+                  reports,
+                  refused,
+                );
+                checked += 1;
 
-              const expectFailureView = label === "failure-view";
-              const expectBeside = hostFailure !== null || refused !== null || unnamed;
-              const expectFailed = expectFailureView || expectBeside || ext.inputFailed;
+                const expectFailureView = label === "failure-view";
+                const expectBeside =
+                  hostFailure !== null || refused !== null || unnamed;
+                const expectFailed =
+                  expectFailureView || expectBeside || ext.inputFailed;
 
-              assert.equal(phase.failed, expectFailed);
-              assert.equal(phase.status === "failed", expectFailed);
-              assert.equal(phase.beside !== null, expectBeside);
+                assert.equal(phase.failed, expectFailed);
+                assert.equal(phase.status === "failed", expectFailed);
+                assert.equal(phase.beside !== null, expectBeside);
 
-              if (expectFailureView) {
-                assert.equal(phase.box, "failed");
-                assert.equal(phase.drawing, false);
-              } else if (label === "drawn" || label === "busy") {
-                assert.equal(phase.box, "settled");
-                assert.equal(phase.drawing, false);
-              } else {
-                assert.equal(phase.box, "loading");
-                assert.equal(phase.drawing, !expectFailed);
-              }
+                if (expectFailureView) {
+                  assert.equal(phase.box, "failed");
+                  assert.equal(phase.drawing, false);
+                } else if (label === "drawn") {
+                  assert.equal(phase.box, "settled");
+                  assert.equal(phase.drawing, false);
+                } else {
+                  assert.equal(phase.box, "loading");
+                  assert.equal(phase.drawing, !expectFailed);
+                }
 
-              // A failed seat without active Busy holds never owes presentation.
-              if (expectFailed && phase.holds.length === 0) {
-                assert.equal(phase.owes, false);
-              }
-              // Any active Busy hold always keeps owes true.
-              if (label === "busy") {
-                assert.deepEqual(phase.holds, [7]);
-                assert.equal(phase.owes, true);
-              }
-              // A healthy drawn widget not yet marked rendered still owes presentation.
-              if (label === "drawn" && !expectFailed && !rendered) {
-                assert.equal(phase.owes, true);
-              }
-              // A healthy drawn widget marked rendered with no Busy holds owes nothing.
-              if (label === "drawn" && !expectFailed && rendered) {
-                assert.equal(phase.status, "rendered");
-                assert.equal(phase.owes, false);
+                // A failed host without active Tell busy holds never owes presentation.
+                if (expectFailed && holds.length === 0) {
+                  assert.equal(phase.owes, false);
+                }
+                // Any active Tell busy hold always keeps owes true.
+                if (holds.length > 0) {
+                  assert.deepEqual(phase.holds, holds);
+                  assert.equal(phase.owes, true);
+                }
+                // A healthy drawn widget not yet marked rendered still owes presentation.
+                if (label === "drawn" && !expectFailed && !rendered) {
+                  assert.equal(phase.owes, true);
+                }
+                // A healthy drawn widget marked rendered with no busy holds owes nothing.
+                if (
+                  label === "drawn" &&
+                  !expectFailed &&
+                  rendered &&
+                  holds.length === 0
+                ) {
+                  assert.equal(phase.status, "rendered");
+                  assert.equal(phase.owes, false);
+                }
               }
             }
           }
@@ -190,5 +196,5 @@ test("widgetHostPhase enforces loading, rendered, failed, busy, and owes invaria
       }
     }
   }
-  assert.equal(checked, 160);
+  assert.equal(checked, 256);
 });

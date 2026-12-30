@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
-import { Navigate, ShowFailure } from "/runtime/effect-widget.js";
+import { Navigate, Tell } from "/runtime/effect-widget.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import { TabViews } from "../../packages/default/widgets/lf-tabs.js";
@@ -173,7 +173,9 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     // A grammar that doesn't load leaves the file on screen, and says nothing where only
     // the language is new. It shows why once there is a text it keeps from drawing.
     const failures = () =>
-      Scene.children(s.view, ShowFailure).map(({ props }) => props);
+      Scene.children(s.view, Tell)
+        .map(({ props }) => props.failure)
+        .filter(Boolean);
     const python = { ...toml, attrs: { ...props.attrs, class: "language-python" } };
     s.props(python);
     const reason = new Error("no grammar");

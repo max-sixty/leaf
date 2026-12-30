@@ -26,18 +26,18 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  Busy,
   defineWidget,
   type RenderedRow,
   renderHost,
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   srOnly,
   type SourceElement,
   type SourceNode,
+  Tell,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
@@ -227,7 +227,7 @@ const Model = Schema.Struct({
   horizontal: Schema.Number,
   // Whether a playhead has stood in the source, so a later move follows it.
   arrived: Schema.Boolean,
-  // The answer to the last trip to a line here (`WidgetReveal`).
+  // The answer to the last trip to a line here (`Leaf`).
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
   ),
@@ -425,11 +425,12 @@ export const Code = Html.component({
       provider: CodeKept,
       select: (_model, props) => props,
     },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Message.Asked(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Message.Asked({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -484,7 +485,7 @@ export const Code = Html.component({
     const notes = notesOf(props.children);
     const playhead = props.playhead?.value ?? null;
     const colored = h.queries.colored;
-    const hold = colored.waiting && Busy(h, {});
+    const hold = colored.waiting && Tell(h, { key: "busy", props: { busy: true } });
     // A source draws plain, in the same nodes, while its coloring loads.
     const { rows, last, foot } = rowsOf(
       AsyncResult.isSuccess(colored) && !colored.waiting

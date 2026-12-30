@@ -13,14 +13,14 @@
  *   (`option-face.ts`) draws each `<lf-option>` with `selected`,
  *   `hidden="until-found"`, key badge, mark (`OptionMark`), and § reference, and
  *   `OwnAnswer` draws the user's words as a picked one.
- * - `choice` output is reported to `WidgetOutput` (which `WidgetHost` publishes to `Output`),
- *   and `settledOpen` is kept in `OptionsKept`.
+ * - `choice` output is reported to `Leaf` (which `WidgetHost` publishes to `Output`),
+ *   `--choose` invoker commands arrive through `Leaf`, and `settledOpen` is kept in
+ *   `OptionsKept`.
  * - `ShowChoice`, the Mount on `<lf-options>`, hears there what its view's handlers
  *   can't: a click on an option's body, which `aimedAt` tells from one on something
- *   working inside it, the invoker command `--choose`, which Effect UI's events don't
- *   carry, and `beforematch` on a collapsed option. It holds nothing: a click picks
- *   where the option's mark is a live checkbox, the one the view draws while the group
- *   takes picks, and `update` decides the rest. */
+ *   working inside it, and `beforematch` on a collapsed option. It holds nothing: a
+ *   click picks where the option's mark is a live checkbox, the one the view draws
+ *   while the group takes picks, and `update` decides the rest. */
 import {
   Atom,
   Command,
@@ -54,15 +54,16 @@ import {
   renderSource,
   Focus,
   Kept,
+  Leaf,
   RecordAction,
   ScrollIntoView,
   type SourceElement,
   type SourceNode,
   sourceInline,
   sourceText,
+  Tell,
   UndoAction,
   type WidgetKeys,
-  WidgetOutput,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -78,7 +79,6 @@ import {
 } from "/runtime/lib/inline.js";
 import { renderInlineMarkdown } from "/runtime/lib/markdown.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { Choice } from "./choice-schema.js";
 import { FilterReport, FilterShare } from "./filter-share.js";
 import {
   KeyBadge,
@@ -371,8 +371,6 @@ const choiceOutput = (
   };
 };
 
-const EMPTY_FILTER_REPORT: FilterReport = Object.freeze([]);
-
 const optionsFilterReport = (
   props: OptionsProps,
   options: readonly OptionEntry[],
@@ -397,26 +395,16 @@ const optionsFilterReport = (
   });
 };
 
-// Logic-only child reporting reactive `choice` output and `FilterShare` items derived
-// from `GroupPageFacts`, avoiding direct atom reads inside `reads.*.report`.
 const OptionsReport = Component.define({
   name: "OptionsReport",
-  props: Schema.Struct({
-    choice: Choice,
-    filter: Schema.optional(FilterReport),
-  }),
+  props: Schema.Struct({ filter: FilterReport }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
-    output: {
-      provider: WidgetOutput,
-      optional: true,
-      report: (_model, props) => ({ choice: props.choice }),
-    },
     filter: {
       provider: FilterShare,
       optional: true,
-      report: (_model, props) => props.filter ?? EMPTY_FILTER_REPORT,
+      report: (_model, props) => props.filter,
     },
   },
 }).logic({ init: () => null, update: {} });
@@ -649,6 +637,14 @@ export const Options = Html.component({
       select: (_model, props) => fieldOf(groupConfig(props)),
       onChange: (kept) => (kept?.text.trim() ? OptionsMessage.Revealed() : undefined),
     },
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--choose"
+          ? OptionsMessage.Asked({ value: ask.value, words: ask.label })
+          : undefined,
+    },
     filter: {
       provider: FilterShare,
       optional: true,
@@ -814,15 +810,16 @@ export const Options = Html.component({
           }),
         )
         .children(
-          OptionsReport(h, {
-            key: "report",
-            props: {
-              choice: choiceOutput(options, picked, canChoose),
-              ...(filter !== undefined
-                ? { filter: optionsFilterReport(props, options, picked) }
-                : {}),
-            },
+          Tell(h, {
+            key: "choice",
+            props: { outputs: { choice: choiceOutput(options, picked, canChoose) } },
           }),
+          filter !== undefined
+            ? OptionsReport(h, {
+                key: "report",
+                props: { filter: optionsFilterReport(props, options, picked) },
+              })
+            : null,
           withKeys(h, groupKeys(config, props, drawnOptions), (keys) => [
             settled
               ? SettledRow(h, {
@@ -1012,20 +1009,6 @@ const ShowChoice = Mount.makeStream(
           // A double press on one option is one press; a later one can take the pick back.
           if (doubled && first === option) return;
           say(OptionsMessage.Picked({ id: option.id }));
-        },
-        { signal },
-      );
-      host.addEventListener(
-        "command",
-        (event) => {
-          const { command, source } = event as CommandEvent;
-          if (command === "--choose" && source instanceof HTMLButtonElement)
-            say(
-              OptionsMessage.Asked({
-                value: source.value,
-                words: source.textContent?.trim() ?? "",
-              }),
-            );
         },
         { signal },
       );

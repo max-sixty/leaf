@@ -12,7 +12,7 @@ import { View } from "effect/ui";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { Announce, Busy, Focus } from "/runtime/effect-widget.js";
+import { Announce, Focus, Tell } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -879,14 +879,16 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
     },
     { value: { value, origin: null } },
   );
+  const busyTells = (view) =>
+    Scene.children(view, Tell).filter(({ props }) => props.busy === true);
   const reading = { value, origin: null };
   const scene = Scene.start(Diff, { ...props, value: reading });
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
-  assert.equal(Scene.children(scene.view, Busy).length, 1);
+  assert.equal(busyTells(scene.view).length, 1);
   scene.props({ ...props, value: reading, collapsed: true });
-  assert.deepEqual(Scene.children(scene.view, Busy), []);
-  // Opening a collapsed file mounts Busy.
+  assert.deepEqual(busyTells(scene.view), []);
+  // Opening a collapsed file mounts a busy Tell.
   const { fullProps: openedProps, cleanup: cleanOpened } = seedDiffKept({
     value: reading,
     collapsed: true,
@@ -896,7 +898,7 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
     const opened = Scene.start(Diff, openedProps);
     opened.shared(ScopeBindings, {});
     opened.shared(AdvertisesKeys, true);
-    assert.equal(Scene.children(opened.view, Busy).length, 1);
+    assert.equal(busyTells(opened.view).length, 1);
   } finally {
     cleanOpened();
   }

@@ -21,6 +21,7 @@ import {
 } from "effect";
 import {
   type Headers,
+  type HttpClient,
   HttpMiddleware,
   type HttpPlatform,
   HttpServerError,
@@ -45,6 +46,7 @@ import { decodeUtf8Strict, safeUnquote } from "../source/urls";
 import { canonicalPath, pluginRoot } from "../storage/files";
 import { type StateHome, sha256Hex } from "../storage/state-home";
 import { resourceResponse } from "./assets";
+import type { ConnectionHttpClient } from "./connections";
 import {
   PageRequest,
   type PageRequestContext,
@@ -97,6 +99,8 @@ export type PageRouteServices =
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
+  | HttpClient.HttpClient
+  | ConnectionHttpClient
   | PageServices
   | RevisionCache
   | Inference

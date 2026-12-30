@@ -27,7 +27,6 @@ import {
   ANSWER_INSTRUCTION,
   SCRUBBED_IDENTITY_OVERLAY,
 } from "../agents/harnesses/types";
-import { Inference } from "../agents/inference/index";
 import { agentFindings, formatUnanswered } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import type { PageClaim, ResolvedClaim } from "../agents/schemas";
@@ -65,6 +64,7 @@ import { startHandoverPass } from "../serving/handover";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
 import {
+  type PageRouteServices,
   type PageServerHandle,
   judgePage,
   startPageServer,
@@ -79,7 +79,6 @@ import {
   pageOrigin,
   pageUrl,
 } from "../serving/service-record";
-import { WakeNotifier } from "../serving/services";
 import {
   isRunningLeaf,
   orLayerUnavailable,
@@ -686,20 +685,14 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     ManagedServerHandle,
     RefusedError | RecordCorruptError | LockedRecordError,
     | Scope.Scope
+    | PageRouteServices
     | ServingRuntime
-    | RevisionCache
     | Presence
-    | WakeNotifier
     | ChildProcessSpawner.ChildProcessSpawner
-    | Inference
-    | PageServices
     | Claims
     | Sessions
     | Harnesses
     | Delivery
-    | FileSystem.FileSystem
-    | Path.Path
-    | FileLock
     | StateHome
   > {
     const scope = yield* Scope.Scope;
@@ -1266,17 +1259,7 @@ export const startTemporaryPageServer = Effect.fn("hosting.startTemporaryPageSer
   ): Effect.fn.Return<
     PageServerHandle,
     RefusedError | PlatformError.PlatformError,
-    | Scope.Scope
-    | ServingRuntime
-    | RevisionCache
-    | Presence
-    | WakeNotifier
-    | Inference
-    | PageServices
-    | FileSystem.FileSystem
-    | Path.Path
-    | FileLock
-    | StateHome
+    Scope.Scope | PageRouteServices | ServingRuntime | Presence | StateHome
   > {
     if (options?.host !== undefined && options.host.length > 0) {
       return yield* new RefusedError({

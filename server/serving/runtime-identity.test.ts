@@ -222,6 +222,68 @@ describe("ServingRuntime.identity", () => {
       Effect.provide(Layer.provideMerge(ServingRuntime.layer, BunServices.layer)),
     ),
   );
+
+  it.effect(
+    "does not retain failed lookups and falls back to last cached array-keyed layer/vocabulary on removal",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const page = yield* fs.makeTempDirectoryScoped();
+        const kit = pathService.join(page, "kit");
+        const runtime = yield* ServingRuntime;
+        const revCache = yield* RevisionCache;
+        const makeArtifact = () => ({
+          digest: "sha256:abcdef0123456789",
+          html: new TextEncoder().encode("<p>Hi</p>"),
+          packages: ["./kit"] as ReadonlyArray<string>,
+          hasLayerPackages: true,
+          manifestBytes: new Uint8Array(0),
+          resources: new Map(),
+        });
+
+        // Initial missing-package failures must not stay cached once `./kit` appears.
+        expect(
+          (yield* Effect.result(revCache.vocabulary(makeArtifact(), page)))._tag,
+        ).toBe("Failure");
+        expect(
+          (yield* Effect.result(runtime.executing(makeArtifact(), page)))._tag,
+        ).toBe("Failure");
+
+        yield* fs.makeDirectory(kit);
+        yield* fs.writeFileString(
+          pathService.join(kit, "theme.css"),
+          "p { color: red; }\n",
+        );
+        const vocab = yield* revCache.vocabulary(makeArtifact(), page);
+        const exec = yield* runtime.executing(makeArtifact(), page);
+
+        // Removing `./kit` changes pkgStamp and triggers RefusedError; `cacheGetOrLast`
+        // must match the array-valued `packages`/`widgets` keys and return the last good entry.
+        yield* fs.remove(kit, { recursive: true });
+        expect(yield* revCache.vocabulary(makeArtifact(), page)).toBe(vocab);
+        const kept = yield* runtime.executing(makeArtifact(), page);
+        expect(kept.identity).toBe(exec.identity);
+        expect(kept.layerIdentity).toBe(exec.layerIdentity);
+
+        // Restoring `./kit` with different CSS refreshes immediately.
+        yield* fs.makeDirectory(kit);
+        yield* fs.writeFileString(
+          pathService.join(kit, "theme.css"),
+          "p { color: blue; }\n",
+        );
+        const refreshed = yield* runtime.executing(makeArtifact(), page);
+        expect(refreshed).not.toBe(exec);
+        expect(refreshed.layerIdentity).not.toBe(exec.layerIdentity);
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          Layer.mergeAll(ServingRuntime.layer, RevisionCache.layer).pipe(
+            Layer.provideMerge(BunServices.layer),
+          ),
+        ),
+      ),
+  );
 });
 
 /** A copy of this Leaf, run as an installed one is, and the page it makes and serves. */

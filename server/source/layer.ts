@@ -18,8 +18,10 @@ import {
   Predicate,
   Result,
   Schema,
+  Stream,
 } from "effect";
 import { Toml } from "effect/encoding";
+import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { fileCtimeMs, homeDir } from "../platform/fs-ops";
 import { RefusedError, formatLocalIsoFromMs, formatQuoted } from "../platform/refusals";
 import { servedNames } from "../platform/ts-names";
@@ -288,19 +290,32 @@ export interface PayloadProvenance {
 
 const COMMIT_NAME_RE = /^[0-9a-f]{7,40}$/;
 
-const runGitStdout = (
+const runGitStdout = Effect.fnUntraced(function* (
   root: string,
   args: ReadonlyArray<string>,
-): Effect.Effect<{ readonly ok: boolean; readonly stdout: string }> =>
-  Effect.tryPromise(async (signal) => {
-    const proc = Bun.spawn(
-      ["git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-C", root, ...args],
-      { stdout: "pipe", stderr: "ignore", signal },
-    );
-    const stdout = await new Response(proc.stdout).text();
-    const exitCode = await proc.exited;
-    return { ok: exitCode === 0, stdout };
-  }).pipe(Effect.orElseSucceed(() => ({ ok: false, stdout: "" })));
+): Effect.fn.Return<
+  { readonly ok: boolean; readonly stdout: string },
+  never,
+  ChildProcessSpawner.ChildProcessSpawner
+> {
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  return yield* Effect.scoped(
+    Effect.gen(function* () {
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(
+          "git",
+          ["--no-optional-locks", "-c", "core.fsmonitor=false", "-C", root, ...args],
+          { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+        ),
+      );
+      const [stdout, exitCode] = yield* Effect.all(
+        [Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode],
+        { concurrency: "unbounded" },
+      );
+      return { ok: Number(exitCode) === 0, stdout };
+    }),
+  ).pipe(Effect.orElseSucceed(() => ({ ok: false, stdout: "" })));
+});
 
 const resolvePayloadRoot = Effect.fnUntraced(function* (explicitRoot?: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -325,7 +340,7 @@ export const installProvenance = Effect.fn("layer.installProvenance")(
   }): Effect.fn.Return<
     PayloadProvenance,
     PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
   > {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
@@ -504,7 +519,7 @@ export const isRunningLeaf = Effect.fn("layer.isRunningLeaf")(function* (
 ): Effect.fn.Return<
   boolean,
   PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
+  FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
 > {
   if (typeof recorded.path !== "string") return false;
   const root = yield* resolvePayloadRoot(payloadRoot);

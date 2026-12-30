@@ -10,9 +10,10 @@
 import {
   Cache,
   Context,
-  Data,
   Effect,
+  Equal,
   FileSystem,
+  Hash,
   Layer,
   Path,
   type PlatformError,
@@ -20,6 +21,7 @@ import {
   Result,
   Schema,
 } from "effect";
+import type { ChildProcessSpawner } from "effect/process";
 import { compiledFolder } from "../platform/compiled";
 import { RefusedError } from "../platform/refusals";
 import { hashKernelInputsFromFs, readShipped } from "../platform/shipped-js";
@@ -57,6 +59,7 @@ import {
   artifactVocabularyInputs,
   cacheGetOrLast,
   type CapturedResource,
+  keepSuccess,
   reloadDigest,
   type RevisionArtifact,
 } from "../source/revisions";
@@ -406,21 +409,43 @@ const computeLayerIdentity = Effect.fn("servingRuntime.computeLayerIdentity")(
   },
 );
 
-class LayerKey extends Data.Class<{
+interface LayerKey {
   readonly pageDir: string | null;
   readonly pkgStamp: string;
-  readonly packages: string;
-}> {}
+  readonly packages: ReadonlyArray<string>;
+}
 
-class ExecCacheKey extends Data.Class<{
+class ExecCacheKey implements Equal.Equal {
   readonly canonicalDir: string;
   readonly digest: string;
   readonly pkgStamp: string;
-}> {}
+  readonly artifact: RevisionArtifact;
 
-class PendingArtifact extends Context.Service<PendingArtifact, RevisionArtifact>()(
-  "leaf/server/serving/PendingArtifact",
-) {}
+  constructor(
+    canonicalDir: string,
+    digest: string,
+    pkgStamp: string,
+    artifact: RevisionArtifact,
+  ) {
+    this.canonicalDir = canonicalDir;
+    this.digest = digest;
+    this.pkgStamp = pkgStamp;
+    this.artifact = artifact;
+  }
+
+  [Equal.symbol](that: Equal.Equal): boolean {
+    return (
+      that instanceof ExecCacheKey &&
+      this.canonicalDir === that.canonicalDir &&
+      this.digest === that.digest &&
+      this.pkgStamp === that.pkgStamp
+    );
+  }
+
+  [Hash.symbol](): number {
+    return Hash.structureKeys(this, ["canonicalDir", "digest", "pkgStamp"]);
+  }
+}
 
 export interface ServingRuntimeService {
   readonly identity: string;
@@ -548,7 +573,7 @@ export class ServingRuntime extends Context.Service<
   static readonly layer: Layer.Layer<
     ServingRuntime,
     RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
+    FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
   > = Layer.effect(ServingRuntime, ServingRuntime.make());
 
   /**
@@ -560,9 +585,11 @@ export class ServingRuntime extends Context.Service<
     return Effect.gen(function* () {
       const { rootDir, ...rest } = yield* readRuntimeSnapshot(explicitRootDir);
       const probes = yield* readProbes(rootDir);
-      const fsCtx = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+      const provenanceCtx = yield* Effect.context<
+        FileSystem.FileSystem | Path.Path | ChildProcessSpawner.ChildProcessSpawner
+      >();
       const producer = yield* Effect.cached(
-        Effect.provideContext(installProvenance({ root: rootDir }), fsCtx).pipe(
+        Effect.provideContext(installProvenance({ root: rootDir }), provenanceCtx).pipe(
           Effect.orElseSucceed(() => ({})),
         ),
       );
@@ -656,14 +683,12 @@ export class ServingRuntime extends Context.Service<
         eff: Effect.Effect<A, E, FileSystem.FileSystem | Path.Path>,
       ): Effect.Effect<A, E> => Effect.provideContext(eff, fsCtx);
 
-      const layers = yield* Cache.make({
-        capacity: 16,
-        lookup: (key: LayerKey) =>
+      const layers = yield* Cache.makeWith(
+        (key: LayerKey) =>
           provideFs(
             Effect.gen(function* () {
-              const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
               const packages = yield* readLayerPackages(
-                { packages: packageNames },
+                { packages: key.packages },
                 key.pageDir ?? "",
               );
               const { files } = yield* checkLayer(packages, []).pipe(
@@ -680,22 +705,23 @@ export class ServingRuntime extends Context.Service<
               };
             }),
           ),
-      });
+        { capacity: 16, timeToLive: keepSuccess },
+      );
 
       const heldLayer = Effect.fnUntraced(function* (
         packages: ReadonlyArray<string>,
         pageDir: string,
         pkgStamp: string,
       ) {
-        const key = new LayerKey({
+        const key: LayerKey = {
           pageDir: packagesBase(packages, pageDir),
           pkgStamp,
-          packages: JSON.stringify(packages),
-        });
+          packages: [...packages],
+        };
         return yield* cacheGetOrLast(
           layers,
           key,
-          (a, b) => a.pageDir === b.pageDir && a.packages === b.packages,
+          (a, b) => a.pageDir === b.pageDir && Equal.equals(a.packages, b.packages),
         );
       });
 
@@ -773,14 +799,11 @@ export class ServingRuntime extends Context.Service<
 
       // Bounded execution cache shared across every page source, snapshot
       // capture, live shell, and prewarm on this serving runtime.
-      const execCache = yield* Cache.make({
-        capacity: 64,
-        requireServicesAt: "lookup",
-        lookup: (key: ExecCacheKey) =>
-          Effect.flatMap(PendingArtifact, (artifact) =>
-            computeExecuting(artifact, key.canonicalDir, key.pkgStamp),
-          ),
-      });
+      const execCache = yield* Cache.makeWith(
+        (key: ExecCacheKey) =>
+          computeExecuting(key.artifact, key.canonicalDir, key.pkgStamp),
+        { capacity: 64, timeToLive: keepSuccess },
+      );
 
       const executing = Effect.fn("ServingRuntime.executing")(function* (
         artifact: RevisionArtifact,
@@ -793,16 +816,12 @@ export class ServingRuntime extends Context.Service<
         const pkgStamp = yield* provideFs(
           packageStamp(artifact.packages, canonicalDir),
         );
-        const key = new ExecCacheKey({
-          canonicalDir,
-          digest: artifact.digest,
-          pkgStamp,
-        });
+        const key = new ExecCacheKey(canonicalDir, artifact.digest, pkgStamp, artifact);
         return yield* cacheGetOrLast(
           execCache,
           key,
           (a, b) => a.canonicalDir === b.canonicalDir && a.digest === b.digest,
-        ).pipe(Effect.provideService(PendingArtifact, artifact));
+        );
       });
 
       const executingByIdentity: ServingRuntimeService["executingByIdentity"] = (

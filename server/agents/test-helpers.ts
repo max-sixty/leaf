@@ -28,6 +28,7 @@ import { Leases, type LeasesService, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo, type ProcessAncestor } from "../platform/process-info";
 import { withActivatedPage } from "../records/activation";
 import { appendEvent } from "../records/test-helpers";
+import { ConnectionHttpClient } from "../serving/connections";
 import { PageServices, type ServiceRecord } from "../serving/service-record";
 import { WakeNotifier } from "../serving/services";
 import { type PayloadProvenance, installProvenance } from "../source/layer";
@@ -78,19 +79,26 @@ const wrapLayer = <I, S, E, R>(
     ? Layer.effect(service, Effect.map(service, wrap)).pipe(Layer.provide(base))
     : base;
 
+const deadHttpClient = HttpClient.make((request) =>
+  Effect.fail(
+    new HttpClientError.HttpClientError({
+      reason: new HttpClientError.TransportError({
+        request,
+        cause: new Error("unreachable"),
+      }),
+    }),
+  ),
+);
+
 /** Default test `HttpClient` that fails every request immediately without network I/O. */
 export const DeadHttpLayer: Layer.Layer<HttpClient.HttpClient> = Layer.succeed(
   HttpClient.HttpClient,
-  HttpClient.make((request) =>
-    Effect.fail(
-      new HttpClientError.HttpClientError({
-        reason: new HttpClientError.TransportError({
-          request,
-          cause: new Error("unreachable"),
-        }),
-      }),
-    ),
-  ),
+  deadHttpClient,
+);
+
+const DeadConnectionHttpLayer: Layer.Layer<ConnectionHttpClient> = Layer.succeed(
+  ConnectionHttpClient,
+  deadHttpClient,
 );
 
 /** Default test `ServerControl` that never spawns detached page servers. */
@@ -120,6 +128,7 @@ export interface AgentTestLayerOptions {
     | undefined;
   readonly spawner?: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner> | undefined;
   readonly http?: Layer.Layer<HttpClient.HttpClient> | undefined;
+  readonly connectionHttp?: Layer.Layer<ConnectionHttpClient> | undefined;
   readonly proc?: Layer.Layer<ProcessInfo> | undefined;
   readonly wrapProc?:
     | ((real: ProcessInfo["Service"]) => ProcessInfo["Service"])
@@ -195,6 +204,7 @@ export const makeAgentTestLayer = (env: TestEnv, opts: AgentTestLayerOptions = {
     proc,
     RevisionCache.layer,
     opts.http ?? DeadHttpLayer,
+    opts.connectionHttp ?? DeadConnectionHttpLayer,
     envLayer,
   ).pipe(Layer.provideMerge(plat));
 

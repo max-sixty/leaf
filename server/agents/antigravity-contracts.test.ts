@@ -882,7 +882,9 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
             ["strict", false, false],
           ];
           for (const [host, dest, site, want] of [
-            ["127.0.0.1:41234", "iframe", "same-site", framed],
+            ["127.0.0.1:41234", "iframe", "same-site", plain],
+            ["127.0.0.1:41234", "iframe", "cross-site", framed],
+            ["127.0.0.1:41234", "iframe", undefined, framed],
             ["localhost:41234", "frame", "cross-site", framed],
             ["127.0.0.1:41234", "document", "none", plain],
             ["example.tail.ts.net:41234", "iframe", "same-site", plain],
@@ -895,7 +897,7 @@ if (c.e) process.stderr.write(c.e); if (c.o) process.stdout.write(c.o); process.
                 Headers.fromInput({
                   host,
                   "sec-fetch-dest": dest,
-                  "sec-fetch-site": site,
+                  ...(site !== undefined ? { "sec-fetch-site": site } : {}),
                 }),
                 "http",
               ).map((c) => [c.sameSite, c.secure, c.partitioned]),

@@ -76,14 +76,18 @@ function LeafIcon() {
 
 /**
  * Rewrite any local HTTP Leaf page URL (including custom `host` names from
- * `~/.config/leaf/config.toml`) to `127.0.0.1` for local framing, matching
- * `sidecars/leaf/state.mjs`.
+ * `~/.config/leaf/config.toml`) to Pi Roam's own loopback hostname (`localhost`
+ * or `127.0.0.1`) so the iframe stays same-site over plain HTTP — required by
+ * WebKit (Safari and Pi Roam's macOS app), which drops cross-site and `Secure`
+ * cookies over HTTP — while keeping a distinct port and browser origin.
  */
 function loopbackEmbedUrl(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol === "http:" && parsed.port) {
-      parsed.hostname = "127.0.0.1";
+      const host = window.location.hostname;
+      parsed.hostname =
+        host === "localhost" || host === "127.0.0.1" ? host : "127.0.0.1";
       return parsed.toString();
     }
   } catch {

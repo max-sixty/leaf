@@ -31,7 +31,7 @@ import {
   InboxDoc,
   WorkerBusy,
 } from "@earendil-works/pi-roam/v1/worker";
-import { chromium } from "playwright";
+import { chromium, webkit } from "playwright";
 import { LEAF_PANE_PART, LeafPages } from "../plugin.ts";
 
 const bash = (command: string) =>
@@ -251,155 +251,166 @@ test("the main agent gets choices while idle and comments while working, even ac
   }
 });
 
-test("the Leaf side pane embeds live pages beside Chat, bridges Escape, and wakes on clicks inside the frame", async (t) => {
-  const { dir, server, machine } = await setupFixture(t);
-  const by = await owner(server, context);
-  const pi = await server.host.root(
-    async (ctx) => (await ctx.get(Things, {})).pi({}, ctx),
-    context,
-  );
-  const provider = await testModelProvider(
-    server,
-    {
-      workspace: pi,
-      by,
-      script: [
-        callAnswer("bash", {
-          command:
-            "leaf page init ideas >/dev/null && cp source.html ideas/index.html && leaf server start --host leaf.example.test ideas",
-        }),
-        "Page ready",
-        // Woken from idle when the user picks an option inside the embedded Leaf iframe.
-        callAnswer("bash", {
-          command:
-            'd=$(ls -t "${XDG_STATE_HOME:-$HOME/.local/state}"/leaf/deliveries/*.json | head -1) && eid=$(leaf delivery read "$(basename "$d" | sed "s/[@.].*//")" | jq -r ".batches[0].events[-1].id") && perl -pi -e \'s/Four ideas/Selected in pane/\' ideas/index.html && leaf task status ideas "$eid" done',
-        }),
-        "Revised in pane",
-        // Open a second page to exercise the multi-page switcher bar.
-        callAnswer("bash", {
-          command:
-            "leaf page init second >/dev/null && sed 's/Choose what to build next/Second page/' source.html > second/index.html && leaf server start --alongside second",
-        }),
-        "Second ready",
-        // Close both pages so the pane returns to its empty state.
-        callAnswer("bash", {
-          command: "leaf page close ideas && leaf page close second",
-        }),
-        "Closed both",
-      ],
-    },
-    context,
-  );
-  const { workspace } = await server.host.root(
-    async (ctx) =>
-      makeWorkspace(
-        await ctx.get(Things, {}),
-        SessionWorkspace,
-        {
-          workspace: pi,
-          name: "Leaf pane test",
-          input: {
-            model: { provider, model: "faux-1" as ModelId, thinking: "off" },
-            location: {
-              kind: "folder",
-              location: { machine, folder: dir as FolderPath },
+for (const [engine, host] of [
+  ["chrome", "localhost"],
+  ["webkit", "127.0.0.1"],
+] as const) {
+  test(`the Leaf side pane embeds live pages beside Chat in ${engine} (${host}), bridges Escape, and wakes on clicks inside the frame`, async (t) => {
+    const { dir, server, machine } = await setupFixture(t);
+    const by = await owner(server, context);
+    const pi = await server.host.root(
+      async (ctx) => (await ctx.get(Things, {})).pi({}, ctx),
+      context,
+    );
+    const provider = await testModelProvider(
+      server,
+      {
+        workspace: pi,
+        by,
+        script: [
+          callAnswer("bash", {
+            command:
+              "leaf page init ideas >/dev/null && cp source.html ideas/index.html && leaf server start --host leaf.example.test ideas",
+          }),
+          "Page ready",
+          // Woken from idle when the user picks an option inside the embedded Leaf iframe.
+          callAnswer("bash", {
+            command:
+              'd=$(ls -t "${XDG_STATE_HOME:-$HOME/.local/state}"/leaf/deliveries/*.json | head -1) && eid=$(leaf delivery read "$(basename "$d" | sed "s/[@.].*//")" | jq -r ".batches[0].events[-1].id") && perl -pi -e \'s/Four ideas/Selected in pane/\' ideas/index.html && leaf task status ideas "$eid" done',
+          }),
+          "Revised in pane",
+          // Open a second page to exercise the multi-page switcher bar.
+          callAnswer("bash", {
+            command:
+              "leaf page init second >/dev/null && sed 's/Choose what to build next/Second page/' source.html > second/index.html && leaf server start --alongside second",
+          }),
+          "Second ready",
+          // Close both pages so the pane returns to its empty state.
+          callAnswer("bash", {
+            command: "leaf page close ideas && leaf page close second",
+          }),
+          "Closed both",
+        ],
+      },
+      context,
+    );
+    const { workspace } = await server.host.root(
+      async (ctx) =>
+        makeWorkspace(
+          await ctx.get(Things, {}),
+          SessionWorkspace,
+          {
+            workspace: pi,
+            name: `Leaf pane test (${engine})`,
+            input: {
+              model: { provider, model: "faux-1" as ModelId, thinking: "off" },
+              location: {
+                kind: "folder",
+                location: { machine, folder: dir as FolderPath },
+              },
             },
+            by: { kind: "person", person: by.person },
           },
-          by: { kind: "person", person: by.person },
-        },
-        ctx,
-      ),
-    context,
-  );
-  const issued = await server.host.root(
-    async (ctx) =>
-      (await ctx.get(SignIns, {})).issue(
-        {
-          person: by.person,
-          name: by.name,
-          provider: "test",
-          subject: by.person,
-          label: "leaf pane test",
-          kind: "browser",
-        },
-        ctx,
-      ),
-    context,
-  );
-
-  const browser = await chromium.launch({ channel: "chrome" });
-  try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-    const pageErrors: string[] = [];
-    page.on("pageerror", (err) => pageErrors.push(String(err)));
-
-    // Open Pi Roam on `localhost` so the embedded Leaf page on `127.0.0.1` is a
-    // distinct host (cookies never cross) while sharing loopback for embed-host.
-    const roamOrigin = `http://localhost:${server.port}`;
-    await page.goto(`${roamOrigin}/_pi-roam/signed-in`);
-    await page.evaluate(([k, v]) => localStorage.setItem(k, v), [
-      SIGN_IN_STORAGE,
-      issued.token,
-    ] as const);
-    await page.goto(`${roamOrigin}/at/w/${workspace}`);
-
-    const composer = page.locator("[data-composer] textarea");
-    await composer.waitFor();
-    await composer.fill("Make a page");
-    await composer.press("Enter");
-
-    // Leaf opens its side pane automatically beside Chat and frames the live page.
-    const frameLocator = page.locator("iframe[data-leaf-frame]");
-    await frameLocator.waitFor();
-    assert.match(
-      (await frameLocator.getAttribute("src")) ?? "",
-      /^http:\/\/127\.0\.0\.1:\d+\//,
+          ctx,
+        ),
+      context,
     );
-    const leafFrame = page.frameLocator("iframe[data-leaf-frame]");
-    await leafFrame
-      .getByRole("heading", { name: "Four ideas for the reports page" })
-      .waitFor();
-    await page.getByText("Page ready").waitFor();
-
-    // Escape at the Leaf floor returns focus to the Pi Roam pane via `leaf-embed`.
-    await leafFrame.locator("#ideas-premise").click();
-    await page.keyboard.press("Escape");
-    await page.waitForFunction(
-      () => document.activeElement?.hasAttribute("data-leaf-pane") === true,
+    const issued = await server.host.root(
+      async (ctx) =>
+        (await ctx.get(SignIns, {})).issue(
+          {
+            person: by.person,
+            name: by.name,
+            provider: "test",
+            subject: by.person,
+            label: `leaf pane test (${engine})`,
+            kind: "browser",
+          },
+          ctx,
+        ),
+      context,
     );
 
-    // Clicking an option inside the embedded iframe wakes the idle Roam worker.
-    await leafFrame.locator("#idea-shared-filters strong").click();
-    await leafFrame.getByRole("button", { name: "Done", exact: true }).click();
-    await leafFrame
-      .getByRole("heading", { name: "Selected in pane for the reports page" })
-      .waitFor();
-    await page.getByText("Revised in pane").waitFor();
+    const browser =
+      engine === "chrome"
+        ? await chromium.launch({ channel: "chrome" })
+        : await webkit.launch();
+    try {
+      const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+      const pageErrors: string[] = [];
+      page.on("pageerror", (err) => pageErrors.push(String(err)));
 
-    // A second page reveals the switcher bar and lets the user switch tabs.
-    await composer.fill("Add second page");
-    await composer.press("Enter");
-    await page.getByText("Second ready").waitFor();
-    await page
-      .locator("[data-leaf-pane] [role=tab]", { hasText: "Second page" })
-      .waitFor();
-    await page
-      .locator("[data-leaf-pane] [role=tab]", { hasText: "Choose what to build next" })
-      .click();
-    await leafFrame
-      .getByRole("heading", { name: "Selected in pane for the reports page" })
-      .waitFor();
+      const roamOrigin = `http://${host}:${server.port}`;
+      await page.goto(`${roamOrigin}/_pi-roam/signed-in`);
+      await page.evaluate(([k, v]) => localStorage.setItem(k, v), [
+        SIGN_IN_STORAGE,
+        issued.token,
+      ] as const);
+      await page.goto(`${roamOrigin}/at/w/${workspace}`);
 
-    // Closing both pages shows the empty state.
-    await composer.fill("Close pages");
-    await composer.press("Enter");
-    await page.getByText("Closed both").waitFor();
-    await page.locator("[data-leaf-empty]").waitFor();
+      const composer = page.locator("[data-composer] textarea");
+      await composer.waitFor();
+      await composer.fill("Make a page");
+      await composer.press("Enter");
 
-    assert.deepEqual(pageErrors, []);
-    assert.deepEqual(server.pageErrors, []);
-    assert.deepEqual(server.errors, []);
-  } finally {
-    await browser.close();
-  }
-});
+      // Leaf opens its side pane automatically beside Chat and frames the live page
+      // on the same loopback host as Pi Roam (so WebKit keeps the key cookie).
+      const frameLocator = page.locator("iframe[data-leaf-frame]");
+      await frameLocator.waitFor();
+      assert.match(
+        (await frameLocator.getAttribute("src")) ?? "",
+        new RegExp(`^http://${host.replaceAll(".", "\\.")}:\\d+/`),
+      );
+      const leafFrame = page.frameLocator("iframe[data-leaf-frame]");
+      await leafFrame
+        .getByRole("heading", { name: "Four ideas for the reports page" })
+        .waitFor();
+      // Confirm Leaf's runtime booted inside the iframe (Done button upgraded, no 401 boot failure).
+      await leafFrame.getByRole("button", { name: "Done", exact: true }).waitFor();
+      await page.getByText("Page ready").waitFor();
+
+      // Escape at the Leaf floor returns focus to the Pi Roam pane via `leaf-embed`.
+      await leafFrame.locator("#ideas-premise").click();
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(
+        () => document.activeElement?.hasAttribute("data-leaf-pane") === true,
+      );
+
+      // Clicking an option inside the embedded iframe wakes the idle Roam worker.
+      await leafFrame.locator("#idea-shared-filters strong").click();
+      await leafFrame.getByRole("button", { name: "Done", exact: true }).click();
+      await leafFrame
+        .getByRole("heading", { name: "Selected in pane for the reports page" })
+        .waitFor();
+      await page.getByText("Revised in pane").waitFor();
+
+      // A second page reveals the switcher bar and lets the user switch tabs.
+      await composer.fill("Add second page");
+      await composer.press("Enter");
+      await page.getByText("Second ready").waitFor();
+      await page
+        .locator("[data-leaf-pane] [role=tab]", { hasText: "Second page" })
+        .waitFor();
+      await page
+        .locator("[data-leaf-pane] [role=tab]", {
+          hasText: "Choose what to build next",
+        })
+        .click();
+      await leafFrame
+        .getByRole("heading", { name: "Selected in pane for the reports page" })
+        .waitFor();
+
+      // Closing both pages shows the empty state.
+      await composer.fill("Close pages");
+      await composer.press("Enter");
+      await page.getByText("Closed both").waitFor();
+      await page.locator("[data-leaf-empty]").waitFor();
+
+      assert.deepEqual(pageErrors, []);
+      assert.deepEqual(server.pageErrors, []);
+      assert.deepEqual(server.errors, []);
+    } finally {
+      await browser.close();
+    }
+  });
+}

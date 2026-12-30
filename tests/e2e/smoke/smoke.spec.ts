@@ -333,6 +333,8 @@ test("a draft builds from empty with truthful caret, focus, and box parity", asy
 
   await page.keyboard.type("> quoted");
   await page.keyboard.press("Enter");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
   await page.keyboard.press("Enter");
   await page.keyboard.type("more");
   await rendered(page);

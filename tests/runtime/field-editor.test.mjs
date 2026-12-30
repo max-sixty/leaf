@@ -177,7 +177,7 @@ async function draftField(source, caret = source.length, body = false) {
   };
 }
 
-test("a line gets a marker only where the line above begins a list item", async () => {
+test("a new line stays in the list or quote of the line above", async () => {
   for (const [name, keys, expected] of [
     ["an item", "- a⏎b", "- a\n- b"],
     ["a numbered item", "1. a⏎b", "1. a\n2. b"],
@@ -186,12 +186,16 @@ test("a line gets a marker only where the line above begins a list item", async 
     ["leaving a list", "- a⏎⌫⌫b", "- a\nb"],
     ["a nested item", "- a⏎⌫⌫  - b⏎c", "- a\n  - b\n  - c"],
     ["an item in a quote", "> - a⏎b", "> - a\n> - b"],
-    ["an item's later line", "- a\n  b⏎c", "- a\n  b\nc"],
-    ["a quote", "> a⏎b", "> a\nb"],
-    ["a quote in an item", "- > a⏎b", "- > a\nb"],
+    ["an item's later line", "- a⏎⌫⌫  b⏎c", "- a\n  b\n  c"],
+    ["a quote", "> a⏎b", "> a\n> b"],
+    ["an empty quote", "> ⏎", "> \n> "],
+    ["leaving a quote", "> a⏎⌫⌫b", "> a\nb"],
+    ["spaces", "  a⏎b", "  a\nb"],
+    ["a blank line", "- a⏎⌫⌫⏎⏎  b", "- a\n\n\n  b"],
+    ["a quote in an item", "- > a⏎b", "- > a\n- > b"],
     ["a heading", "# a⏎b", "# a\nb"],
     ["code", "```⏎a⏎⏎b```⏎c", "```\na\n\nb```\nc"],
-    ["code in an item", "- ```⏎a", "- ```\na"],
+    ["code in an item", "- ```⏎a⏎b", "- ```\n  a\n  b"],
     ["an item's words in code", "```⏎- a⏎b", "```\n- a\nb"],
     ["words after closing marks", "```⏎a⏎```b", "```\na\n```b"],
   ]) {
@@ -469,7 +473,7 @@ test("a line begun in a draft is the line its body shows", async () => {
     ["twice", "Alpha.▏", enter("Enter", "Enter"), "Alpha.\n\n▏"],
     ["within bold words", "**Alpha ▏bravo**", enter("Enter"), "**Alpha \n▏bravo**"],
     ["below an indented line", "Dear:\n  1 Elm▏", enter("Enter"), "Dear:\n  1 Elm\n▏"],
-    ["in a quote", "> Alpha▏", enter("Enter"), "> Alpha\n▏"],
+    ["in a quote", "> Alpha▏", enter("Enter"), "> Alpha\n> ▏"],
     ["in an item", "- Alpha ▏bravo", enter("Enter"), "- Alpha \n- ▏bravo"],
     ["in a numbered item", "1. Alpha▏", enter("Enter"), "1. Alpha\n2. ▏"],
     ["in a done task", "- [x] Alpha▏", enter("Enter"), "- [x] Alpha\n- [ ] ▏"],
@@ -685,8 +689,10 @@ function inPlainBox(source, { from, to, empty }, key) {
   };
 }
 
-// What Return may write after its line break: the next item, in the containers it is in.
-const NEXT_ITEM = /^[ >]*(?:[-+*]|\d{1,9}[.)]) (?:\[ \] )?$/;
+// What Return may write after its line break: quote marks, bullets or numbers, and an
+// item's indent, where the line it leaves begins with one of them.
+const BEGINS = /^ *(?:(?:>|[-+*]|\d{1,9}[.)]) +)*(?:\[ \] )?$/;
+const BEGINNING = /^(?:[ \t]|>|[-+*]|\d{1,9}[.)])/;
 
 /** Press `key` in `field` and hold the step to the rules above. */
 function checkStep(field, key, label, fail) {
@@ -714,7 +720,10 @@ function checkStep(field, key, label, fail) {
   const rest = now.slice(0, plain.caret) + now.slice(head);
   if (
     rest === plain.text &&
-    (!wrote || (key.endsWith("Enter") && NEXT_ITEM.test(wrote)))
+    (!wrote ||
+      (key.endsWith("Enter") &&
+        BEGINS.test(wrote) &&
+        BEGINNING.test(before.doc.lineAt(main.from).text)))
   )
     return;
   fail("record", `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`);
@@ -915,7 +924,7 @@ test("a document typed from empty records as meant, and undoes key by key", asyn
     },
     {
       name: "ordered list, task list, blockquote, and fenced code",
-      keys: "1. one↵two↵⌫⌫⌫↵- [ ] todo↵done↵⌫⌫⌫⌫⌫⌫↵> quoted↵> second quote↵↵```py⏎x = 1↵```↵after",
+      keys: "1. one↵two↵⌫⌫⌫↵- [ ] todo↵done↵⌫⌫⌫⌫⌫⌫↵> quoted↵second quote↵⌫⌫↵```py⏎x = 1↵```↵after",
       target:
         "1. one\n2. two\n\n- [ ] todo\n- [ ] done\n\n> quoted\n> second quote\n\n```py\nx = 1\n```\nafter",
     },

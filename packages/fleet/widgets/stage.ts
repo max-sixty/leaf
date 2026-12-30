@@ -10,8 +10,8 @@
  * going to a `target` asks the page to put the user on that question
  * (`base/embed-host.ts`, `land`); a changed origin (such as a server restart on a new
  * port) reloads with the fresh URL.
- * A shown page that leaves the list, as while its server restarts, comes with no title
- * or URL, and its frame stands as it is.
+ * A shown page that leaves the list, as when its server stops, comes with no title or
+ * URL, and its frame stands as it is.
  *
  * The summary (summary.ts) shows over the frames with none of them active, and stands in
  * the address and in Back and Forward as a page does (`SUMMARY`).

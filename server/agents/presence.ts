@@ -146,7 +146,6 @@ export interface LivePageListing {
 export interface PageListingCandidate {
   readonly page: string;
   readonly serverId: string;
-  readonly filePath: string;
   readonly raw: Readonly<Record<string, unknown>>;
   readonly listing: LivePageListing;
 }
@@ -204,7 +203,7 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
     threads: payload.threads,
   };
 
-  return { page, serverId, filePath, raw, listing };
+  return { page, serverId, raw, listing };
 });
 
 // ============================================================================

@@ -3,8 +3,8 @@
  * which Leaf, browser and page they have, the errors they were shown and how far the
  * page runs past the window. They stand folded, and what is copied is the same facts, a
  * line each (`detailsText`). They may be posted in public, so they never say what the
- * page is or where: its link, title and session are rows of their own, and `redacted`
- * takes them out of an error's words. */
+ * page is or where: its link and session are rows of their own, and `redacted` takes
+ * those, its title and any path out of an error's words. */
 import {
   Atom,
   Command,
@@ -303,7 +303,6 @@ const factsView = (h: H, facts: readonly (typeof AboutRow.Type)[]) =>
 
 const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
   h.div
-    .key(label)
     .children(
       h.dt.children(label),
       h.dd.children(
@@ -365,24 +364,25 @@ export const AboutPage = Html.component({
       ),
       h.div.class("lf-about-body").children(
         rows.length ? factsView(h, rows) : null,
-        h.div.class("lf-about-acts").children(
-          h.button
-            .attrs(buttonAttributes("commit"))
-            .onMount(PresentCopy({ value: copied, noun: "details" }))
-            .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy details"),
-          h.a
-            .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
-            .attr("href", issueAddress(copied))
-            .attr("target", "_blank")
-            .attr("rel", "noreferrer")
-            .children("Open an issue"),
-        ),
         h.div.class("lf-about-details").children(
-          h.button
-            .attrs(buttonAttributes("fold"))
-            .attr("aria-expanded", unfolded ? "true" : "false")
-            .on("click", AboutMessage.Folded())
-            .children("Details"),
+          h.div.class("lf-about-acts").children(
+            h.button
+              .attrs(buttonAttributes("fold"))
+              .attr("aria-expanded", unfolded ? "true" : "false")
+              .on("click", AboutMessage.Folded())
+              .children("Details"),
+            h.button
+              .attrs(buttonAttributes("commit"))
+              .attr("aria-label", "Copy details")
+              .onMount(PresentCopy({ value: copied, noun: "details" }))
+              .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy"),
+            h.a
+              .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
+              .attr("href", issueAddress(copied))
+              .attr("target", "_blank")
+              .attr("rel", "noreferrer")
+              .children("Open an issue"),
+          ),
           unfolded ? factsView(h, details) : null,
         ),
       ),

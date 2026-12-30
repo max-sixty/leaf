@@ -151,13 +151,12 @@ test("a page with nothing wrong says four lines, by keyboard", async ({
   if (page.context().browser()!.browserType().name() !== "webkit") {
     await tabOnto(about.getByRole("button", { name: "Copy link", exact: true }));
     await putPreviewAway(page);
-    await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
-    const fold = about.getByRole("button", { name: "Details", exact: true });
-    await tabOnto(fold);
+    await tabOnto(about.getByRole("button", { name: "Details", exact: true }));
     await page.keyboard.press("Enter");
     await expect(detailsOf(about)).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(detailsOf(about)).toHaveCount(0);
+    await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
   }
   const lines = await detailsIn(about);
   expect(lines).toHaveLength(4);

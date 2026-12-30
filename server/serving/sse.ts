@@ -7,7 +7,7 @@
  * stream either way, but after a break it also asks for state at once, whose answer
  * names the fault.
  */
-import { Deferred, Effect, Ref, Result, Stream } from "effect";
+import { Deferred, Effect, Result, Stream } from "effect";
 import { Sse } from "effect/encoding";
 import { HttpServerResponse } from "effect/http";
 import { PRESENCE_CACHE_TTL } from "../agents/presence";
@@ -48,6 +48,7 @@ export const buildNewsResponse = Effect.fn("sse.buildNewsResponse")(function* (
         ),
         { haltStrategy: "left" },
       ),
+      Stream.tap(() => ctx.noteRequest ?? Effect.void),
       Stream.filterMap((item) => {
         if (item === "tick") {
           if (emittedSinceTick) {
@@ -61,18 +62,8 @@ export const buildNewsResponse = Effect.fn("sse.buildNewsResponse")(function* (
       }),
       Stream.interruptWhen(Deferred.await(ctx.shutdownSignal)),
     );
-  const { openTabs } = ctx;
-  const counted =
-    openTabs === undefined
-      ? sseStream
-      : Stream.unwrap(
-          Effect.acquireRelease(
-            Ref.update(openTabs, (n) => n + 1),
-            () => Ref.update(openTabs, (n) => n - 1),
-          ).pipe(Effect.as(sseStream)),
-        );
 
-  return HttpServerResponse.stream(counted, {
+  return HttpServerResponse.stream(sseStream, {
     status: 200,
     contentType: "text/event-stream",
     headers: SSE_HEADERS,

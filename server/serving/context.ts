@@ -3,15 +3,7 @@
  * parsers, and JSON request/response helpers shared by `server/serving/` and
  * `worker/server/`.
  */
-import {
-  Context,
-  type Deferred,
-  Effect,
-  Predicate,
-  type Ref,
-  Result,
-  Schema,
-} from "effect";
+import { Context, type Deferred, Effect, Predicate, Result, Schema } from "effect";
 import { type Headers, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { homeDir } from "../platform/fs-ops";
 import { RefusedError, errorMessage } from "../platform/refusals";
@@ -35,8 +27,8 @@ export interface PageRequestContext {
   readonly serverId: string;
   readonly token: string;
   readonly shutdownSignal: Deferred.Deferred<void>;
-  /** How many tabs hold the page's news stream open. */
-  readonly openTabs?: Ref.Ref<number> | undefined;
+  /** Says that a browser is still there, for a response that outlasts its request. */
+  readonly noteRequest?: Effect.Effect<void> | undefined;
   readonly noteEventFindings: ((codes: ReadonlyArray<string>) => void) | undefined;
   readonly extraHead?: string | undefined;
   readonly assetRoot?:

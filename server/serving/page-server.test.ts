@@ -768,19 +768,18 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const cookieHeader = `${server.cookieName}=${server.token}`;
           const news = `${server.origin}${server.pageRoot}/api/news?pages=1`;
 
-          // A tab counts as open for as long as it listens.
-          const openTabs = (count: number) =>
-            eventually(
-              server.openTabs.pipe(Effect.map((n) => (n === count ? n : undefined))),
-            );
-          expect(yield* server.openTabs).toBe(0);
+          // A tab that follows the news goes on asking.
           yield* Effect.scoped(
             Effect.gen(function* () {
               yield* (yield* openSseReader(news, { Cookie: cookieHeader })).nextEvent();
-              yield* openTabs(1);
+              const from = yield* server.lastRequestAt;
+              yield* eventually(
+                server.lastRequestAt.pipe(
+                  Effect.map((at) => (at > from ? true : undefined)),
+                ),
+              );
             }),
           );
-          yield* openTabs(0);
 
           const sse = yield* openSseReader(news, { Cookie: cookieHeader });
 

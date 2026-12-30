@@ -470,7 +470,9 @@ export type StartPageServerOptions = StartPageServerCommonOptions &
 
 export interface PageServerHandle {
   readonly pageDir: string;
-  readonly openTabs: Effect.Effect<number>;
+  /** When a browser last asked for anything, in epoch milliseconds. One that follows the
+   *  page's news goes on asking. */
+  readonly lastRequestAt: Effect.Effect<number>;
   readonly host: string;
   readonly bindHost: string;
   readonly port: number;
@@ -528,7 +530,10 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   const basePageRoot = computePageRoot(canonicalDir, token);
   const pageScope = computePageScope(canonicalDir);
   const shutdownSignal = yield* Deferred.make<void>();
-  const openTabs = yield* Ref.make(0);
+  const lastRequestAt = yield* Ref.make(yield* Clock.currentTimeMillis);
+  const noteRequest = Clock.currentTimeMillis.pipe(
+    Effect.flatMap((now) => Ref.set(lastRequestAt, now)),
+  );
   const liveSamples = yield* makeSampleRegistry((childDir) =>
     makeLivePageSource(childDir).pipe(Effect.provideContext(routeContext)),
   );
@@ -673,7 +678,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         serverId,
         token,
         shutdownSignal,
-        openTabs,
+        noteRequest,
         noteEventFindings: (codes) => {
           if (codes.length > 0) eventFindingCodes = codes;
         },
@@ -681,6 +686,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         onFault,
         dispatch,
       };
+      yield* noteRequest;
       return yield* dispatch(
         ctx,
         request.modify({ url: `${encodedPagePath}${rawUrl.search}` }),
@@ -735,7 +741,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     source,
     app,
     shutdownSignal,
-    openTabs: Ref.get(openTabs),
+    lastRequestAt: Ref.get(lastRequestAt),
     notifyChanged: source.notifyChanged,
     shutdown: Deferred.succeed(shutdownSignal, undefined).pipe(Effect.asVoid),
     awaitShutdown: Deferred.await(shutdownSignal),

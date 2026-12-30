@@ -415,8 +415,11 @@ To draw whole conversations in a layout of your own, mount
 or `"reply"`. Leaf draws each part there, where the page's CSS styles it. It emits
 `Threads` with the threads to lay out, and `Open` with one to show. Once you have drawn
 what one asks for, pass its `token` in `ready`. Until then the page, or the link that led
-there, waits. Raise `release` to show news it held back. For a chat, pass `keeps: true`:
-a send then leaves the user in the box. The widget needs an `id`.
+there, waits. Raise `release` to show news it held back. When the widget stops drawing
+this view, the thread open in it closes, and Back to the view asks for it again. A widget
+that only hides its conversations, as behind a switch, passes `hidden: true` while it
+does. For a chat, pass `keeps: true`: a send then leaves the user in the box. The widget
+needs an `id`.
 `examples/developer/lunch-chat.page` under `leaf --root` is one to copy.
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)

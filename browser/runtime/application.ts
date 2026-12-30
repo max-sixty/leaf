@@ -58,6 +58,7 @@ import { datumOf } from "./records/thread/outlets.js";
 import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
   attachPrimary,
+  closeIn,
   drawn,
   keepsWriter,
   record,
@@ -381,6 +382,7 @@ export function applicationLayer({
         },
         registerThreadPresentation: (owner, open, keeps) =>
           attachPrimary({ owner, open, reader: readerAt(owner), keeps }),
+        closeIn,
         keepsWriter: (at) => keepsWriter(get, at),
         // A widget's `ThreadAction` (`kind: "start"`): posts the comment, then lands the
         // user on the thread it starts as a send from Leaf's own comment box does

@@ -545,6 +545,7 @@ export const Summary = Html.component({
       ready: model.ready,
       release: model.release,
       keeps: true,
+      hidden: shows === "goals",
     }).pipe(
       Mount.map((event) =>
         event._tag === "Open"

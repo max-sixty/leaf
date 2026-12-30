@@ -855,16 +855,16 @@ export type Restoration = {
 // brought the user to the entry it returns to. Nor is leaving the window, from which the
 // user comes back to the same place. A traversal's own signal (`NavigateEvent.signal`)
 // doesn't end it either: a page's own handler that fails aborts that signal, though the
-// user has reached the entry. Until it settles, a departure, a reload Leaf asks for among them,
-// or the hidden page's checkpoint writes the record it owes, rather than a reading of
-// the page it is still putting back (`owes`, `readRecord`), the step that leaves the
-// entry among them. It settles once every piece of work it runs has
-// (`run`), its fresh thread arrival and last fragment landing among them (leaf.js), so
-// a navigation finds it to abort until the last has run.
+// user has reached the entry. Until it settles, a departure, a reload Leaf asks for
+// among them, or the hidden page's checkpoint writes the record it owes, rather than a
+// reading of the page it is still putting back (`owes`, `readRecord`), the step that
+// leaves the entry among them. It settles once every piece of work it runs has (`run`),
+// its fresh thread arrival and last fragment landing among them (leaf.js), so a
+// navigation finds it to abort until the last has run.
 let restoring: Restoration | null = null;
 function beginRestoration(record: EntryRecord | null, since: number): Restoration {
   restoring?.abort();
-  const controller = new AbortController();
+  let ended = false;
   // One count of the user's inputs within the entry, from `since`, or from a later moment
   // where what came before had nothing to act on (`countFromNow`), which the intent and
   // what the restoration owes both read.
@@ -872,13 +872,13 @@ function beginRestoration(record: EntryRecord | null, since: number): Restoratio
   const count = () => entryInputCount() - idle;
   const intent = retainUserIntent({ count, since });
   const moved = () => count() !== since;
-  const stands = () => !controller.signal.aborted && !moved();
+  const stands = () => !ended && !moved();
   const settled: PromiseWithResolvers<void> = Promise.withResolvers();
   const restoration: Restoration = {
     record,
     intent: restrictUserIntent(intent, stands),
     abort: () => {
-      controller.abort();
+      ended = true;
       settle();
     },
     run: async (work) => {
@@ -1115,10 +1115,8 @@ export function mountHistory({
         await applied;
         if (!mayReturn()) return;
         holdPlace();
-        // The thread view opens or goes once the page's widgets have drawn the entry's view,
-        // so a thread the user read in a package's reader opens there and not in the
-        // floating panel, and once the page stands where the entry left it, so a card
-        // takes its side against the page the user returns to: opened against the page
+        // The thread view opens or goes once the page stands where the entry left it, so a
+        // card takes its side against the page the user returns to: opened against the page
         // they leave, it stood below its words and over them once the page moved back.
         // What it does is decided then too, from the views the earlier steps left open:
         // revealing the fragment can put away the panel's view of the very thread the

@@ -2334,7 +2334,7 @@ test.describe("the summary", () => {
       await askEarlier(served, ["is the sweep on?"]);
       await listPages(page, PAGES);
       await openPage(page, withPage(served.url, "summary"));
-      const { view, box, goal } = summaryOf(page);
+      const { view, box, goal, show } = summaryOf(page);
       const pageAlone = async (key: string) => {
         await expect(view).toHaveCount(0);
         await expect(page).toHaveURL(new RegExp(`page=${key.slice(0, 12)}$`));
@@ -2352,7 +2352,6 @@ test.describe("the summary", () => {
       // So does one a key takes the user to.
       await page.getByRole("button", { name: "Summary" }).click();
       await page.keyboard.press("t");
-      await expect(inThread).toHaveCount(1);
       const words = (await inThread.textContent())!;
       // The key's move to the thread is a step of its own.
       await page.evaluate(() => history.go(-2));
@@ -2362,6 +2361,16 @@ test.describe("the summary", () => {
       await page.reload();
       await waitUntilReady(page);
       await expect(inThread).toHaveText(words);
+
+      // Goals puts the chat away, and Back returns the user to Goals.
+      await show("Goals").click();
+      await expect(page).toHaveURL(/page=summary$/);
+      await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+      await pageAlone(CENSUS);
+      await page.goBack();
+      await expect(show("Goals")).toBeChecked();
+      await page.keyboard.press("t");
+      await expect(inThread).toHaveCount(1);
       await page.keyboard.press("s");
       await pageAlone(POLES);
     },

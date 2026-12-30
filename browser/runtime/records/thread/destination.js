@@ -27,7 +27,7 @@
    leaves the reason the primary draws it. The views that draw a thread change the
    opening only by the user's acts on it: closing the card or the panel's view of the
    thread closes it (`release`), as does a widget putting away the reader that shows it
-   (`attachIn`), and a card that accompanies the target the user
+   (`closeIn`), and a card that accompanies the target the user
    arrives at opens it as a card asked for (margin-projection.js, `accompany`). As the
    margin lets go of the card's thread, the opening chooses whether it stays open,
    closes, or steps on to the next thread at its place, as after Resolve (`leaveMargin`).
@@ -284,10 +284,8 @@ const attachIn =
       gone.add(presentation);
       queueMicrotask(() => {
         if (place.peek() !== presentation) return;
-        const now = drawnNow();
-        const putAway = presentation.owner.isConnected && primaryNow() === presentation;
         Atom.batch(() => {
-          if (putAway && now?.at === "primary") release(now.key);
+          if (presentation.owner.isConnected) closeIn(presentation.owner);
           place.set(null);
         });
       });
@@ -415,6 +413,12 @@ export const record = (id        , reader              ) => {
  *  route has opened another meanwhile. */
 export const release = (key        ) => {
   if (opening.peek()?.key === key) opening.set(null);
+};
+/** The widget `owner` has put away the reader it draws, or the conversations in it, so
+ *  the thread open there closes. */
+export const closeIn = (owner         ) => {
+  const now = drawnNow();
+  if (now?.at === "primary" && primaryNow()?.owner === owner) release(now.key);
 };
 /** The primary's view the user closes lets go of the thread `key` it draws: one the
  *  reading puts in the primary closes (`release`); one the reading has moved to the

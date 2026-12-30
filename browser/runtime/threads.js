@@ -462,7 +462,9 @@ export const ThreadPart = Component.provide(
 // it out, so the page isn't presented before the parts it lays out for it are, whose
 // widgets hold their own. It measures the news of the threads the view draws parts of
 // (message-part.js, `measuringParts`), and advancing `release` shows what the reader's
-// places hold (`showReaderHeld`).
+// places hold (`showReaderHeld`). As the widget puts its conversations out of sight
+// (`hidden`), the thread open in it closes, as one does when its view goes
+// (records/thread/destination.js, `closeIn`).
 /** Register this widget as the page's primary thread view:
  *  `h.section.onMount(PrimaryThreadView({ release: model.layout, ready: model.token }).pipe(Mount.map(...)))`.
  *  Emits `Open` when Leaf asks to show a thread and `Threads` with each thread as the
@@ -472,6 +474,9 @@ export const ThreadPart = Component.provide(
  *  for before it counts the page as presented or a route lands. Advancing `release`
  *  explicitly releases held thread news. A send lands the user on the thread, as Leaf's
  *  own views do; with `keeps`, as in a chat, it leaves them in the box they wrote in.
+ *  A widget that can put its conversations out of sight, as a switch between them and
+ *  another view does, says so with `hidden`: the thread open there closes, and the next
+ *  `Open` asks for them again.
  *  The widget needs an `id`. */
 export const PrimaryThreadView = Mount.makeStream(
   "PrimaryThreadView",
@@ -480,6 +485,7 @@ export const PrimaryThreadView = Mount.makeStream(
       ready: Schema.Number,
       release: Schema.optional(Schema.Number),
       keeps: Schema.optional(Schema.Boolean),
+      hidden: Schema.optional(Schema.Boolean),
     },
   },
   (
@@ -488,8 +494,10 @@ export const PrimaryThreadView = Mount.makeStream(
 
 
 
+
      ,
     changes
+
 
 
       ,
@@ -507,6 +515,7 @@ export const PrimaryThreadView = Mount.makeStream(
         let ready = args.ready;
         let told = 0;
         let release = args.release;
+        let hidden = args.hidden ?? false;
         // The claim a `Threads` the view has yet to lay out holds.
         let owed                                        = null;
         // The opens waiting on the layout that answers them.
@@ -594,6 +603,8 @@ export const PrimaryThreadView = Mount.makeStream(
         yield* Stream.runForEach(Stream.drop(changes, 1), (next) =>
           Effect.sync(() => {
             ready = Math.max(ready, next.ready);
+            if (next.hidden && !hidden) threads.closeIn(owner);
+            hidden = next.hidden ?? false;
             if (next.release === release) return;
             release = next.release;
             showReaderHeld(registry.get(readerPartsAtom(widget)));

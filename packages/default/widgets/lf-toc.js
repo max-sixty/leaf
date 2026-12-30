@@ -331,8 +331,9 @@ function fit(box             , links               , shown         , end        
   return kept;
 }
 
-/** Keep the rows on the map, its lens and the section being read as the page has them,
- *  and ask `again` for the sections once one isn't on it. */
+/** Keep the rows on the map, its lens, the section being read and whether a wide block
+ *  covers the map as the page has them, and ask `again` for the sections once one isn't
+ *  on it. */
 function follow(
   box             ,
   { main, starts }                                         ,
@@ -346,6 +347,9 @@ function follow(
   const root = scroller === document.scrollingElement;
   let shown          = [];
   let current = -1;
+  let covered = false;
+  // The scroll offsets at which each block that reaches the gutter crosses the map.
+  let crossings                                 = [];
   let fitted = "";
   let frame                    ;
   // The lens's pose at every scroll offset, the animation's time being the offset. It never
@@ -365,7 +369,9 @@ function follow(
     const half = from + scroller.clientHeight / 2;
     const past = ends ? Infinity : next && next.top <= half ? next.top + 1 : from - 2;
     const at = shown[above(past) - 1]?.row ?? 0;
-    if (at !== current) tell(TocMessage.Read({ current: (current = at) }));
+    const under = crossings.some((block) => block.from < from && from < block.to);
+    if (at === current && under === covered) return;
+    tell(TocMessage.Read({ current: (current = at), covered: (covered = under) }));
   };
 
   const standLens = (kept         , end        ) => {
@@ -415,7 +421,17 @@ function follow(
     });
     const mapped = getComputedStyle(lens).display !== "none";
     let off           = [];
+    crossings = [];
     if (mapped) {
+      const map = box.getBoundingClientRect();
+      for (const block of main.querySelectorAll('[data-lf-space="available"]')) {
+        const { top, bottom, left, right } = block.getBoundingClientRect();
+        if (left < map.right && map.left < right)
+          crossings.push({
+            from: scroller.scrollTop + top - map.bottom,
+            to: scroller.scrollTop + bottom - map.top,
+          });
+      }
       const foot = parseFloat(getComputedStyle(main).paddingBottom);
       const end = Math.max(topOf(main) + main.scrollHeight - foot, top + 1);
       const kept = shown.length ? fit(box, links, shown, end) : [];
@@ -463,7 +479,7 @@ function follow(
 }
 
 export const TocMessage = UiSchema.TaggedEnum({
-  Read: { current: Schema.Number },
+  Read: { current: Schema.Number, covered: Schema.Boolean },
   Fitted: { mapped: Schema.Boolean, off: Schema.Array(Schema.Number) },
   Entered: {},
   Left: {},
@@ -550,6 +566,7 @@ export const Toc = Html.component({
     open: Schema.Boolean,
     held: Schema.Boolean,
     current: Schema.Number,
+    covered: Schema.Boolean,
     mapped: Schema.Boolean,
     off: Schema.Array(Schema.Number),
   }),
@@ -560,11 +577,12 @@ export const Toc = Html.component({
     open: kept?.fold ? kept.fold === "open" : attrs?.open !== undefined,
     held: false,
     current: 0,
+    covered: false,
     mapped: false,
     off: [],
   }),
   update: {
-    Read: ($, { current }) => $.evolve({ current }),
+    Read: ($, { current, covered }) => $.evolve({ current, covered }),
     Fitted: ($, { mapped, off }) => $.evolve({ mapped, off }),
     // Focus entering the map opens the list, so a window narrowed around it keeps it.
     Entered: ($) => $.evolve({ held: true }),
@@ -627,8 +645,12 @@ export const Toc = Html.component({
           h.span.class("lf-toc-marker").attr("aria-hidden", "true"),
         );
     };
+    const marked = {
+      "data-lf-toc-empty": rows.length ? undefined : "",
+      "data-lf-toc-covered": model.covered ? "" : undefined,
+    };
     return drawRoot(h, (root) =>
-      root.attr("data-lf-toc-empty", rows.length ? undefined : "").children(
+      root.attrs(marked).children(
         h.nav
           .class("lf-toc-nav lf-ui")
           .attr("aria-label", "On this page")

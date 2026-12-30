@@ -420,6 +420,11 @@ export const closeIn = (owner: Element) => {
   const now = drawnNow();
   if (now?.at === "primary" && primaryNow()?.owner === owner) release(now.key);
 };
+/** Closes the thread open in a package's reader, as Back to a step that showed none does. */
+export const closeReader = () => {
+  const now = drawnNow();
+  if (now?.at === "primary" && packageReads()) release(now.key);
+};
 /** The primary's view the user closes lets go of the thread `key` it draws: one the
  *  reading puts in the primary closes (`release`); one the reading has moved to the
  *  page stays open there, and the view stops standing for the move (`handOn`). */

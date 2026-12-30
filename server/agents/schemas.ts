@@ -9,12 +9,7 @@
 import { Schema } from "effect";
 import { isRfc3339 } from "../platform/rfc3339";
 import { NonNegativeInt, PositiveInt } from "../platform/util";
-import {
-  defineRecord,
-  fallback,
-  tolerantOptional,
-  tolerantOptionalKey,
-} from "../storage/records";
+import { defineRecord, tolerantOptional } from "../storage/records";
 
 export const LIFECYCLE_SUFFIX = "lifecycle";
 export const STATE_SUFFIX = "state.json";
@@ -76,7 +71,7 @@ const SessionLifecycleSchema = Schema.Struct({
   providerNamedTurns: Schema.Boolean,
   owner: SessionOwnerSchema,
   turn: TurnStateSchema,
-  transcriptPath: tolerantOptionalKey(Schema.String),
+  transcriptPath: Schema.optionalKey(Schema.String),
 });
 export type SessionLifecycle = typeof SessionLifecycleSchema.Type;
 
@@ -99,7 +94,6 @@ export const sameSessionStamp = (
 export const SESSION_LIFECYCLE = defineRecord({
   kind: "session",
   schema: SessionLifecycleSchema,
-  strict: true,
 });
 
 const PointedPagesSchema = Schema.Struct({
@@ -133,9 +127,9 @@ const SessionBranchSchema = Schema.Struct({
 
 const SessionChangesSchema = Schema.Struct({
   session: Schema.NonEmptyString,
-  worktrees: fallback(Schema.Array(Schema.String), []),
-  branches: fallback(Schema.Array(SessionBranchSchema), []),
-  seen: fallback(Schema.NullOr(Schema.String), null),
+  worktrees: Schema.Array(Schema.String),
+  branches: Schema.Array(SessionBranchSchema),
+  seen: Schema.NullOr(Schema.String),
 });
 export type SessionChanges = typeof SessionChangesSchema.Type;
 
@@ -148,11 +142,11 @@ export const SESSION_CHANGES = defineRecord({
 
 const AntigravityEndpointSchema = Schema.Struct({
   pid: Schema.Int,
-  address: tolerantOptionalKey(Schema.NonEmptyString),
-  token: tolerantOptionalKey(Schema.String),
-  exe: tolerantOptionalKey(Schema.String),
-  appData: tolerantOptionalKey(Schema.String),
-  sidecar: tolerantOptionalKey(Schema.Boolean),
+  address: Schema.optionalKey(Schema.NonEmptyString),
+  token: Schema.optionalKey(Schema.String),
+  exe: Schema.optionalKey(Schema.String),
+  appData: Schema.optionalKey(Schema.String),
+  sidecar: Schema.optionalKey(Schema.Boolean),
 });
 export type AntigravityEndpoint = typeof AntigravityEndpointSchema.Type;
 
@@ -214,7 +208,6 @@ export type PageClaim = typeof PageClaimSchema.Type;
 export const PAGE_CLAIM = defineRecord({
   kind: "claim",
   schema: PageClaimSchema,
-  strict: true,
 });
 
 /** A page claim paired explicitly with its claimant's lifecycle record. */
@@ -299,7 +292,7 @@ export const DeliveryReadResultSchema = Schema.Struct({
 const CompletionRecordSchema = Schema.Struct({
   request: Schema.Record(Schema.String, Schema.Unknown),
   deadline: Schema.Finite,
-  reply: tolerantOptionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  reply: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
 });
 
 /**

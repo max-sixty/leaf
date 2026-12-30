@@ -16,9 +16,9 @@
  * nothing; the answer is the store held, which the container then works from. No page
  * commit carries it, so no commit puts an older store back, and a saved `api/drafts`
  * answer, or the one news event a saved `api/news` stream says, is served with the
- * stored drafts in place of those it was captured with. Drafts are unversioned and
- * decoded tolerantly by `DraftsStoreSchema`, so additive optional fields carry across
- * releases; a breaking change moves `STORE_FORMAT`.
+ * stored drafts in place of those it was captured with. Drafts carry no version. A stored
+ * draft that doesn't fit `DraftsStoreSchema` fails the request, so a change that breaks
+ * the schema moves `STORE_FORMAT`.
  * GET /records is one uncompressed TAR snapshot: records.json first contains the
  * committed file descriptors and each page's drafts store; each referenced chunk
  * follows once as a regular file named by its hex digest. Capture and stream

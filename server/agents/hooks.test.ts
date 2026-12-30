@@ -1418,7 +1418,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
   );
 
   it.live(
-    "surfaces RecordCorruptError on corrupt lifecycle while skipping unreadable page folders and closing Stop turns on unreadable page logs",
+    "carries on past unreadable lifecycles/claims while skipping unreadable page folders and closing Stop turns on unreadable page logs",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1442,22 +1442,26 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           const harnesses = yield* Harnesses;
           const sessions = yield* Sessions;
 
-          // 1. Corrupt lifecycle record surfaces RecordCorruptError on UserPromptSubmit.
+          // 1. Unreadable or older-shape lifecycle record reads as absent so UserPromptSubmit
+          //    starts a fresh generation rather than blocking the session.
           yield* fs.makeDirectory(home.sessionsDir, { recursive: true });
           const corruptLifecyclePath = home.sessionFile(
             "sess-corrupt-lc",
             LIFECYCLE_SUFFIX,
           );
-          yield* fs.writeFileString(corruptLifecyclePath, "{corrupt lifecycle");
-          const lcErr = yield* hooks
-            .dispatchHook("claude-code", {
-              session_id: "sess-corrupt-lc",
-              hook_event_name: "UserPromptSubmit",
-            })
-            .pipe(Effect.flip);
-          assert.strictEqual(lcErr._tag, "RecordCorruptError");
+          yield* fs.writeFileString(
+            corruptLifecyclePath,
+            JSON.stringify({ id: "sess-corrupt-lc", generation: "old" }),
+          );
+          yield* hooks.dispatchHook("claude-code", {
+            session_id: "sess-corrupt-lc",
+            hook_event_name: "UserPromptSubmit",
+          });
+          const refreshed = yield* sessions.readLifecycle("sess-corrupt-lc");
+          assert.isNotNull(refreshed);
+          assert.notStrictEqual(refreshed!.generation, "old");
 
-          // 1b. Corrupt page claim record also surfaces RecordCorruptError on UserPromptSubmit.
+          // 1b. Unreadable page claim record reads as absent without blocking UserPromptSubmit.
           const damagedDir = pathService.join(dir, "damaged-claim-page");
           yield* cmdInit(damagedDir, { selected: [] });
           const damagedPage = yield* canonicalPath(damagedDir);
@@ -1472,14 +1476,10 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           );
           const damagedClaimPath = home.claimPath(damagedPage);
           yield* fs.writeFileString(damagedClaimPath, "{corrupt claim");
-          const claimErr = yield* hooks
-            .dispatchHook("claude-code", {
-              session_id: "sess-corrupt-claim",
-              hook_event_name: "UserPromptSubmit",
-            })
-            .pipe(Effect.flip);
-          assert.strictEqual(claimErr._tag, "RecordCorruptError");
-          assert.include(claimErr.message, damagedClaimPath);
+          yield* hooks.dispatchHook("claude-code", {
+            session_id: "sess-corrupt-claim",
+            hook_event_name: "UserPromptSubmit",
+          });
 
           // 2. Unreadable page log at Stop still closes the turn despite confirmEntered I/O error,
           //    and an unreadable page folder pauses neither UserPromptSubmit nor cmdPages.

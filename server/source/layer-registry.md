@@ -67,10 +67,10 @@ Leaf stores two kinds of thing that another Leaf may read later: events in a pag
   refuses, and the user's edit with it.
 - **Records outside the log** — `defineRecord` records (`storage/records.ts`), page
   listings (`readPageListing`), and the comment box's draft payload (`$events.draft`).
-  None carries a version number: every Leaf reads and writes the same unversioned file
-  (or payload), ignoring unknown fields and defaulting missing or unreadable optional
-  fields. Evolve them additively with optional fields and defaults so older and newer
-  copies of Leaf read each other's files cleanly.
+  None carries a version number. A reader ignores fields it doesn't know, and a record
+  that doesn't fit its schema reads as absent. Drafts, the host key and connection
+  grants fail instead (`readStrict`), because writing over them would lose the user's
+  words, links or credentials.
 - **What the serving Leaf supplies**: how messages draw, how quotes resolve, the served
   state, the verbs a package declares. No number moves, because no older reader meets
   it. Public package APIs don't move one either while Leaf is in alpha, even where a
@@ -81,8 +81,7 @@ The build compares every event schema and `layer.json` with
 `build/browser/protocol-baseline.json` and refuses a change that moved no protocol
 number, unless it touches only words such as a `description`
 (`build/browser/protocol.mjs`). It can't see a change of meaning, so that one is yours
-to notice. Adding a new version number requires the maintainer's approval (`AGENTS.md`,
-"The maintainer decides").
+to notice.
 
 ### A page at another protocol
 
@@ -114,20 +113,10 @@ what a Leaf may do to a page held by a session that runs a different one.
 ### Unversioned records
 
 Every `defineRecord` record lives at one unversioned path and ignores unknown fields on
-decode. Evolving optional fields use `tolerantOptional`, `tolerantOptionalKey`, or
-`fallback` (`storage/records.ts`) so a changed or missing field from another Leaf
-version falls back to `undefined` or its default instead of discarding the record.
-
-- **Operational records and caches** (the default for `defineRecord`, as well as
-  `readPageListing`) read as absent when the file is corrupt or fails required-field
-  decoding. A page server whose `service.json` disappears or becomes unreadable exits,
-  and a stop or start removes an unreadable `service.json` so a running server exits.
-- **Records that must not be silently overwritten** (`strict: true` in `defineRecord`,
-  used where silent loss would overwrite unsent drafts, rotate the host access key, drop
-  sibling HTTP connection grants, or discard active session or claim authority) fail
-  with `RecordCorruptError` on corrupt JSON or missing required fields. Machine-wide
-  scans (`claims.list()`, `sessions.retireDead()`) skip corrupt entries per file.
-- **`layer.json`** is a single file carrying `format: "leaf-layer/<protocol>"`.
+decode (`storage/records.ts`). A page server whose `service.json` disappears or becomes
+unreadable exits, and a stop or start removes an unreadable `service.json` so a running
+server exits. `layer.json` is the one single file carrying
+`format: "leaf-layer/<protocol>"`.
 
 ## Layer identity
 

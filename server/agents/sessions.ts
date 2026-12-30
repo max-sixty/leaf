@@ -215,7 +215,7 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
     readonly payloadPath: string;
     readonly claim: PageClaim;
   }>,
-  RecordCorruptError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
@@ -224,16 +224,13 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
   ).pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed([])));
   const claims = yield* Effect.forEach(names, (name) => {
     const payloadPath = pathService.join(home.claimsHome, pathService.basename(name));
-    const read = PAGE_CLAIM.read(payloadPath).pipe(
+    return PAGE_CLAIM.read(payloadPath).pipe(
       Effect.map((claim) =>
         claim !== undefined && (sessionId === undefined || claim.id === sessionId)
           ? [{ payloadPath, claim }]
           : [],
       ),
     );
-    return sessionId === undefined
-      ? read.pipe(Effect.catchTag("RecordCorruptError", () => Effect.succeed([])))
-      : read;
   });
   return claims.flat();
 });
@@ -241,16 +238,10 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
 export interface SessionsService {
   readonly readLifecycle: (
     sessionId: string,
-  ) => Effect.Effect<
-    SessionLifecycle | null,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<SessionLifecycle | null, PlatformError.PlatformError>;
   readonly readState: (
     sessionId: string,
-  ) => Effect.Effect<
-    SessionState | null,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<SessionState | null, PlatformError.PlatformError>;
   readonly updateState: <A>(
     sessionId: string,
     change: (
@@ -263,10 +254,7 @@ export interface SessionsService {
   ) => Effect.Effect<A, LockedRecordError>;
   readonly readChanges: (
     sessionId: string,
-  ) => Effect.Effect<
-    SessionChanges | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<SessionChanges | undefined, PlatformError.PlatformError>;
   /** Rewrite what the session names as its own; `change` returns undefined to leave it. */
   readonly updateChanges: (
     sessionId: string,
@@ -327,17 +315,14 @@ export interface SessionsService {
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly actingTurn: (
     sessionId: string | null | undefined,
-  ) => Effect.Effect<string | null, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<string | null, PlatformError.PlatformError>;
   readonly recordHookSeen: (
     sessionId: string,
     root?: string,
   ) => Effect.Effect<boolean, LockedRecordError>;
   readonly hooksBehind: (
     sessionId: string,
-  ) => Effect.Effect<
-    string | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
   readonly notePointed: (
     sessionId: string,
     expected: SessionLifecycle,
@@ -361,7 +346,7 @@ export interface SessionsService {
   ) => Effect.Effect<ReadonlyArray<string>, LockedRecordError>;
   readonly listChanges: Effect.Effect<
     ReadonlyArray<SessionChanges>,
-    RecordCorruptError | PlatformError.PlatformError
+    PlatformError.PlatformError
   >;
   readonly syncTranscriptTurn: (
     sessionId: string,
@@ -395,7 +380,6 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const lifecyclePath = (sessionId: string) =>
         home.sessionFile(sessionId, LIFECYCLE_SUFFIX);
-      const lifecycleFile = (sessionId: string) => lifecyclePath(sessionId);
       const statePath = (sessionId: string) =>
         home.sessionFile(sessionId, STATE_SUFFIX);
 
@@ -417,10 +401,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const readLifecycle = Effect.fn("Sessions.readLifecycle")(function* (
         sessionId: string,
-      ): Effect.fn.Return<
-        SessionLifecycle | null,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<SessionLifecycle | null, PlatformError.PlatformError> {
         if (!sessionId) return null;
         const found = yield* withFsPath(
           SESSION_LIFECYCLE.read(lifecyclePath(sessionId)),
@@ -430,10 +411,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const readState = Effect.fn("Sessions.readState")(function* (
         sessionId: string,
-      ): Effect.fn.Return<
-        SessionState | null,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<SessionState | null, PlatformError.PlatformError> {
         if (!sessionId) return null;
         const found = yield* withFsPath(SESSION_STATE.read(statePath(sessionId)));
         return found ?? null;
@@ -505,12 +483,11 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             }
             return false;
           }),
-          // A damaged claim may name the session.
-        ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.succeed(true)));
+        );
 
       const pruneStateForRestartLocked = (
         sessionId: string,
-      ): Effect.Effect<void, RecordCorruptError | PlatformError.PlatformError> =>
+      ): Effect.Effect<void, PlatformError.PlatformError> =>
         Effect.gen(function* () {
           const state = yield* readState(sessionId);
           if (state !== null) {
@@ -520,7 +497,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const retireSessionLocked = (
         sessionId: string,
-      ): Effect.Effect<void, RecordCorruptError | PlatformError.PlatformError> =>
+      ): Effect.Effect<void, PlatformError.PlatformError> =>
         Effect.gen(function* () {
           if (yield* hasStandingClaim(sessionId)) {
             yield* pruneStateForRestartLocked(sessionId);
@@ -906,10 +883,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const actingTurn = Effect.fn("Sessions.actingTurn")(function* (
         sessionId: string | null | undefined,
-      ): Effect.fn.Return<
-        string | null,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<string | null, PlatformError.PlatformError> {
         if (!sessionId) return null;
         const record = yield* readLifecycle(sessionId);
         if (!isSessionLive(record)) return null;
@@ -963,10 +937,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const hooksBehind = Effect.fn("Sessions.hooksBehind")(function* (
         sessionId: string,
-      ): Effect.fn.Return<
-        string | undefined,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<string | undefined, PlatformError.PlatformError> {
         const state = yield* readState(sessionId);
         const hookRoot = state?.hookRoot;
         if (hookRoot === undefined) return undefined;
@@ -1101,7 +1072,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const listChanges: Effect.Effect<
         ReadonlyArray<SessionChanges>,
-        RecordCorruptError | PlatformError.PlatformError
+        PlatformError.PlatformError
       > = Effect.gen(function* () {
         const files = yield* withFsPath(
           SESSION_CHANGES.glob(home.sessionsDir, `*.${CHANGES_SUFFIX}`),
@@ -1199,9 +1170,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         );
         let retired = 0;
         for (const filePath of files) {
-          const record = yield* withFsPath(SESSION_LIFECYCLE.read(filePath)).pipe(
-            Effect.catchTag("RecordCorruptError", () => Effect.undefined),
-          );
+          const record = yield* withFsPath(SESSION_LIFECYCLE.read(filePath));
           if (record === undefined) continue;
           const live = isSessionLive(record);
           if (
@@ -1261,7 +1230,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         takeQueuedLines,
         listChanges,
         syncTranscriptTurn,
-        lifecycleFile,
+        lifecycleFile: lifecyclePath,
         retireDead,
       });
     }),

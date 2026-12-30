@@ -1153,7 +1153,7 @@ console.log(resp);
   );
 
   it.effect(
-    "propagates RecordCorruptError from Claude Code normalizeHookPayload and Codex liveTurn/transcriptPath while preserving missing-record defaults",
+    "treats unreadable lifecycle and state files as absent in Claude Code normalizeHookPayload and Codex liveTurn/transcriptPath",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1171,8 +1171,7 @@ console.log(resp);
           assert.isNull(yield* harnesses.liveTurn(codex("cx-missing")));
           assert.isUndefined(yield* harnesses.transcriptPath(codex("cx-missing")));
 
-          // A damaged optional state file falls back to null on Codex just as
-          // Presence.liveFacts does on every harness.
+          // Damaged optional state and lifecycle files read as absent.
           const corruptStateFile = home.sessionFile("cx-corrupt-state", STATE_SUFFIX);
           yield* fs.makeDirectory(pathService.dirname(corruptStateFile), {
             recursive: true,
@@ -1180,34 +1179,18 @@ console.log(resp);
           yield* fs.writeFileString(corruptStateFile, "{corrupt json");
           assert.isNull(yield* harnesses.liveTurn(codex("cx-corrupt-state")));
 
-          const cases: ReadonlyArray<{
-            readonly file: string;
-            readonly read: () => Effect.Effect<unknown, { readonly _tag: string }>;
-          }> = [
-            {
-              file: home.sessionFile("cc-corrupt-lc", LIFECYCLE_SUFFIX),
-              read: () =>
-                harnesses.normalizeHookPayload("claude-code", {
-                  session_id: "cc-corrupt-lc",
-                  prompt_id: "p2",
-                  hook_event_name: "UserPromptSubmit",
-                }),
-            },
-            {
-              file: home.sessionFile("cx-corrupt-lc", LIFECYCLE_SUFFIX),
-              read: () => harnesses.liveTurn(codex("cx-corrupt-lc")),
-            },
-            {
-              file: home.sessionFile("cx-corrupt-lc", LIFECYCLE_SUFFIX),
-              read: () => harnesses.transcriptPath(codex("cx-corrupt-lc")),
-            },
-          ];
-
-          for (const { file, read } of cases) {
-            yield* fs.makeDirectory(pathService.dirname(file), { recursive: true });
-            yield* fs.writeFileString(file, "{corrupt json");
-            assert.strictEqual((yield* Effect.flip(read()))._tag, "RecordCorruptError");
-          }
+          const ccFile = home.sessionFile("cc-corrupt-lc", LIFECYCLE_SUFFIX);
+          const cxFile = home.sessionFile("cx-corrupt-lc", LIFECYCLE_SUFFIX);
+          yield* fs.writeFileString(ccFile, "{corrupt json");
+          yield* fs.writeFileString(cxFile, "{corrupt json");
+          const normalized = yield* harnesses.normalizeHookPayload("claude-code", {
+            session_id: "cc-corrupt-lc",
+            prompt_id: "p2",
+            hook_event_name: "UserPromptSubmit",
+          });
+          assert.strictEqual(normalized.session_id, "cc-corrupt-lc");
+          assert.isNull(yield* harnesses.liveTurn(codex("cx-corrupt-lc")));
+          assert.isUndefined(yield* harnesses.transcriptPath(codex("cx-corrupt-lc")));
 
           // Codex enteredContext unwraps <hook_prompt> via parse5 (handling `>` in
           // attributes and numeric XML entities) while leaving raw non-hook text intact.

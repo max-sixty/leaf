@@ -67,7 +67,6 @@ export const DraftsHost = Context.Reference<DraftsHostService>(
 export const DRAFTS_RECORD = defineRecord({
   kind: "drafts",
   schema: DraftsStoreSchema,
-  strict: true,
 });
 
 export interface DraftsReading {
@@ -226,7 +225,7 @@ const changeStore = <T>(
     return yield* fileLock.withLock(lockPath, () =>
       Effect.gen(function* () {
         for (let attempt = 0; attempt < 2; attempt++) {
-          const existing = yield* DRAFTS_RECORD.read(targetPath);
+          const existing = yield* DRAFTS_RECORD.readStrict(targetPath);
           const replaces: DraftsHostReplaces | null =
             existing !== undefined
               ? { store: existing.store, version: existing.version }
@@ -270,7 +269,7 @@ export const readDrafts = Effect.fn("drafts.readDrafts")(function* (
 > {
   const pathService = yield* Path.Path;
   const targetPath = pathService.join(pageDir, DRAFTS_FILE);
-  const existing = yield* DRAFTS_RECORD.read(targetPath);
+  const existing = yield* DRAFTS_RECORD.readStrict(targetPath);
   let stored: DraftsStore;
   if (existing === undefined || (yield* settleSent(pageDir, cloneStore(existing)))) {
     const [updated] = yield* changeStore(pageDir, (working) =>

@@ -660,7 +660,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       );
       for (const filePath of files) {
         const pid = Number(pathService.parse(filePath).name);
-        if (Number.isInteger(pid) && (yield* proc.pidAlive(pid))) continue;
+        if (yield* proc.pidAlive(pid)) continue;
         yield* ANTIGRAVITY_ENDPOINT.remove(filePath).pipe(
           Effect.provideService(FileSystem.FileSystem, fs),
           Effect.provideService(Path.Path, pathService),

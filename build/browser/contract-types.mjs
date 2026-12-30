@@ -206,9 +206,9 @@ function servedTypes(schema) {
   return `${definitions.join("\n")}\nexport type ServedState = ${typeOf(state)};\n`;
 }
 
-// The schemas whose home is `server/`: `leaf:` references (`server/source/schema.ts`),
-// the served state, `ElementDeclarationSchema` (`server/source/registry.ts`), and
-// `layer.json`'s schema (`build/browser/server-schemas.mjs`).
+// The schemas whose home is `server/`: the served state, `ElementDeclarationSchema`
+// (`server/source/registry.ts`), and `layer.json`'s schema
+// (`build/browser/server-schemas.mjs`).
 function serverSchemas(root) {
   const rootDir = fileURLToPath(root);
   return JSON.parse(

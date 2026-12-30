@@ -76,7 +76,6 @@ const CONNECTIONS_RECORD = defineRecord({
   kind: "http-connections",
   schema: ConnectionsRecordSchema,
   mode: 0o600,
-  strict: true,
 });
 
 export class ConnectionError extends Data.TaggedError("ConnectionError")<{
@@ -165,7 +164,7 @@ const readConnections = Effect.fnUntraced(function* (
   RecordCorruptError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const stored = yield* CONNECTIONS_RECORD.read(recordPath);
+  const stored = yield* CONNECTIONS_RECORD.readStrict(recordPath);
   if (stored === undefined) {
     return { page: canonicalDir, connections: {} };
   }
@@ -261,7 +260,7 @@ export const bindConnection = Effect.fn("connections.bindConnection")(function* 
     Effect.gen(function* () {
       const stored = yield* readConnections(canonicalDir, recordPath);
       stored.connections[name] = grant;
-      yield* CONNECTIONS_RECORD.write(recordPath, stored, { mode: 0o600 });
+      yield* CONNECTIONS_RECORD.write(recordPath, stored);
     }),
   );
   return { name, origin, header, prefix, remaining: maxRequests };
@@ -287,7 +286,7 @@ export const unbindConnection = Effect.fn("connections.unbindConnection")(functi
     Effect.gen(function* () {
       const stored = yield* readConnections(canonicalDir, recordPath);
       delete stored.connections[name];
-      yield* CONNECTIONS_RECORD.write(recordPath, stored, { mode: 0o600 });
+      yield* CONNECTIONS_RECORD.write(recordPath, stored);
     }),
   );
   return { name, bound: false };
@@ -424,9 +423,7 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
         });
       }
       stored.connections[name] = { ...entry, remaining: entry.remaining - 1 };
-      yield* CONNECTIONS_RECORD.write(recordPath, stored as ConnectionsRecord, {
-        mode: 0o600,
-      });
+      yield* CONNECTIONS_RECORD.write(recordPath, stored as ConnectionsRecord);
       return entry;
     }),
   );

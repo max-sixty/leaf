@@ -55,7 +55,6 @@ import {
   type RevisionCache,
 } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
-import { fallback } from "../storage/records";
 import { StateHome, sha256Hex } from "../storage/state-home";
 import { Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
@@ -77,6 +76,13 @@ export const PRESENCE_CACHE_TTL: Duration.Duration = Duration.seconds(2);
 
 const defaultKey = <S extends Schema.Top>(schema: S, value: S["Encoded"]) =>
   Schema.withDecodingDefaultKey(Effect.succeed(value))(schema);
+
+const fallback = <S extends Schema.Top>(schema: S, value: S["Type"]) => {
+  const caught = Schema.catchDecoding<S>(() => Effect.succeedSome(value))(schema);
+  return Schema.withDecodingDefaultTypeKey<typeof caught>(Effect.succeed(value))(
+    caught,
+  );
+};
 
 const DEFAULT_COMPACT_ACTIVITY: ServedCompactActivity = {
   presence: "away",

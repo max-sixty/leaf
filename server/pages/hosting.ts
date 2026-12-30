@@ -161,7 +161,7 @@ export const endServer = Effect.fn("hosting.endServer")(function* (
       enabled,
       serverId: "",
     });
-  } else if (wasRunning || options?.stopping === true) {
+  } else {
     yield* SERVICE.remove(servicePath);
   }
   // Wait for the previous incarnation to drop `server.lock`.

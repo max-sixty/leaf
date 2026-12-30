@@ -113,12 +113,10 @@ say what adopting it would change.
   special case handled in several of them, a queue with its own ordering rules, or a
   parent/child or sibling relationship between pages. A fix within the code's existing
   design, or a change that leaves the core simpler, is yours to weigh.
-- **Adding a version number.** Introducing a new versioned record, schema version, or
-  version space needs the maintainer. Leaf keeps version numbers only for
-  `$events.protocol` (events and `layer.json`) and `worker/src/store-format.json`
-  (`leaf.page`'s SQLite tables). Records outside the log are unversioned single files
-  with tolerant decoding (`server/source/layer-registry.md`, "Page protocol"). Moving an
-  existing version number when its contract requires it needs no approval.
+- **Adding a version number.** A new versioned record, schema version or version space
+  needs the maintainer. Leaf has two: `$events.protocol`, for events and `layer.json`,
+  and `worker/src/store-format.json`, for `leaf.page`'s SQLite tables. Moving one of
+  them when its contract requires it needs no approval.
 
 ## Responsiveness
 

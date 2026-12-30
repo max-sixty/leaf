@@ -327,78 +327,88 @@ describe("agents/claims", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("surfaces damaged claims and protects them in retireDead", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-claims-unreadable-" }),
-      );
-
-      yield* Effect.gen(function* () {
-        const claims = yield* Claims;
-        const sessions = yield* Sessions;
-        const home = yield* StateHome;
-        const claim = Effect.fnUntraced(function* (session: string, name: string) {
-          const page = pathService.join(dir, name);
-          yield* fs.makeDirectory(page);
-          yield* fs.writeFileString(pathService.join(page, "events.jsonl"), "");
-          const harness = { name: "claude-code" as const, session, agent: "Claude" };
-          yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
-          return page;
-        });
-        const tear = (page: string) =>
-          fs.writeFileString(home.claimPath(page), '{"id": "broken');
-        const clean = yield* claim("sess-clean", "clean");
-        const readable = yield* claim("sess-mine", "readable");
-        const tornMine = yield* claim("sess-mine", "torn");
-        yield* tear(tornMine);
-        yield* tear(yield* claim("sess-other", "other"));
-
-        const heldErr = yield* claims.held("sess-mine").pipe(Effect.flip);
-        assert.strictEqual(heldErr._tag, "RecordCorruptError");
-        assert.include(heldErr.message, home.claimPath(tornMine));
-        const scopedListErr = yield* claims.list("sess-mine").pipe(Effect.flip);
-        assert.strictEqual(scopedListErr._tag, "RecordCorruptError");
-        assert.deepStrictEqual(
-          (yield* claims.held("sess-clean")).map((held) => held.claim.page),
-          [clean],
-        );
-        // Machine-wide scans skip corrupt claims per file so one bad claim doesn't
-        // fail `leaf page list` or drop every claimed page from `knownPages`.
-        assert.deepStrictEqual(
-          (yield* claims.list()).map(({ claim }) => claim.page).sort(),
-          [clean, readable].sort(),
+  it.live(
+    "treats unreadable or incompatible claims and lifecycles as absent without blocking healthy pages",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-claims-unreadable-" }),
         );
 
-        yield* sessions.ensure("sess-dead", { kind: "pid", pid: 999_999_999 });
-        const tornSessionPage = yield* claim("sess-torn-held", "torn-session");
-        yield* sessions.ensure("sess-torn", { kind: "pid", pid: 999_999_999 });
-        for (const sid of ["sess-torn", "sess-torn-held"]) {
-          yield* fs.writeFileString(
-            home.sessionFile(sid, LIFECYCLE_SUFFIX),
-            '{"id": "broken',
+        yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const sessions = yield* Sessions;
+          const home = yield* StateHome;
+          const claim = Effect.fnUntraced(function* (session: string, name: string) {
+            const page = pathService.join(dir, name);
+            yield* fs.makeDirectory(page);
+            yield* fs.writeFileString(pathService.join(page, "events.jsonl"), "");
+            const harness = { name: "claude-code" as const, session, agent: "Claude" };
+            yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+            return page;
+          });
+          const tear = (page: string) =>
+            fs.writeFileString(home.claimPath(page), '{"id": "broken');
+          const clean = yield* claim("sess-clean", "clean");
+          const readable = yield* claim("sess-mine", "readable");
+          const tornMine = yield* claim("sess-mine", "torn");
+          yield* tear(tornMine);
+          yield* tear(yield* claim("sess-other", "other"));
+
+          // Unreadable or incompatible claim files read as absent rather than blocking the session.
+          assert.isNull(yield* claims.read(tornMine));
+          assert.deepStrictEqual(
+            (yield* claims.held("sess-mine")).map((held) => held.claim.page),
+            [readable],
           );
-        }
-        const tornLifecycleErr = yield* claims.list("sess-torn-held").pipe(Effect.flip);
-        assert.strictEqual(tornLifecycleErr._tag, "RecordCorruptError");
-        const machineWide = yield* claims.list();
-        assert.deepStrictEqual(
-          machineWide.map(({ claim }) => claim.page).sort(),
-          [clean, readable, tornSessionPage].sort(),
+          assert.deepStrictEqual(
+            (yield* claims.list("sess-mine")).map(({ claim }) => claim.page),
+            [readable],
+          );
+          assert.deepStrictEqual(
+            (yield* claims.held("sess-clean")).map((held) => held.claim.page),
+            [clean],
+          );
+          assert.deepStrictEqual(
+            (yield* claims.list()).map(({ claim }) => claim.page).sort(),
+            [clean, readable].sort(),
+          );
+
+          yield* sessions.ensure("sess-dead", { kind: "pid", pid: 999_999_999 });
+          const tornSessionPage = yield* claim("sess-torn-held", "torn-session");
+          yield* sessions.ensure("sess-torn", { kind: "pid", pid: 999_999_999 });
+          for (const sid of ["sess-torn", "sess-torn-held"]) {
+            yield* fs.writeFileString(
+              home.sessionFile(sid, LIFECYCLE_SUFFIX),
+              '{"id": "broken',
+            );
+          }
+          assert.isNull(yield* sessions.readLifecycle("sess-torn-held"));
+          const tornScoped = yield* claims.list("sess-torn-held");
+          assert.strictEqual(tornScoped.length, 1);
+          assert.isNull(tornScoped[0]!.session);
+          const machineWide = yield* claims.list();
+          assert.deepStrictEqual(
+            machineWide.map(({ claim }) => claim.page).sort(),
+            [clean, readable, tornSessionPage].sort(),
+          );
+          assert.isNull(
+            machineWide.find(({ claim }) => claim.page === tornSessionPage)?.session,
+          );
+          assert.strictEqual(
+            yield* sessions.retireDead(() => Effect.succeed(false)),
+            2,
+          );
+          assert.isNull(yield* sessions.readLifecycle("sess-dead"));
+          assert.isNull(yield* sessions.readLifecycle("sess-other"));
+        }).pipe(
+          Effect.provide(
+            makeLayer({ XDG_STATE_HOME: dir, CLAUDE_PID: String(process.pid) }),
+          ),
         );
-        assert.isNull(
-          machineWide.find(({ claim }) => claim.page === tornSessionPage)?.session,
-        );
-        assert.strictEqual(yield* sessions.retireDead(() => Effect.succeed(false)), 1);
-        assert.isNull(yield* sessions.readLifecycle("sess-dead"));
-        assert.isNotNull(yield* sessions.readLifecycle("sess-other"));
-      }).pipe(
-        Effect.provide(
-          makeLayer({ XDG_STATE_HOME: dir, CLAUDE_PID: String(process.pid) }),
-        ),
-      );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(

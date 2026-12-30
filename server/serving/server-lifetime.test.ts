@@ -18,6 +18,7 @@ import {
   FileSystem,
   Layer,
   Path,
+  PlatformError,
   Schedule,
   Scope,
   Stream,
@@ -27,7 +28,6 @@ import { Claims } from "../agents/claims";
 import { Harnesses, type HarnessInstance } from "../agents/harnesses/index";
 import { PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
 import { Reconnect } from "../agents/reconnect";
-import { PAGE_CLAIM } from "../agents/schemas";
 import { ServerControl } from "../agents/server-control";
 import { Sessions } from "../agents/sessions";
 import {
@@ -57,7 +57,6 @@ import { readObservations } from "../records/observations";
 import { LiveServingLayer } from "../serving-layer";
 import { LAYER_FILE, payloadProvenance } from "../source/layer";
 import { OBSERVATIONS_FILE, canonicalPath } from "../storage/files";
-import { StateHome } from "../storage/state-home";
 import { noteServerFault, recordServerExit, watchServiceLifetime } from "./lifetime";
 import { pageListingPath, startListingPublisher } from "./listing-publisher";
 import {
@@ -686,7 +685,6 @@ describe("serving/server-lifetime contracts", () => {
 
         return Effect.gen(function* () {
           const fileLock = yield* FileLock;
-          const home = yield* StateHome;
           const page = yield* initPage(p.join(dir, "sup"));
 
           // 1. noteServerFault skips while observations.jsonl lock is held, then records once and dedupes.
@@ -755,15 +753,9 @@ describe("serving/server-lifetime contracts", () => {
             ],
           );
 
-          // 3. Corrupt claim record logs `lifetime_check_failed` once while ticks repeat,
+          // 3. Failing claim-holder check logs `lifetime_check_failed` once while ticks repeat,
           //    and subsequent disable still lands cleanly with "stopped".
           yield* writeService(page, { enabled: true, lifetime: "session" });
-          const claimFile = home.claimPath(page);
-          yield* fs.makeDirectory(p.dirname(claimFile), { recursive: true });
-          yield* fs.writeFileString(
-            claimFile,
-            JSON.stringify({ id: 5, generation: "g" }),
-          );
           const thirdTick = yield* Deferred.make<void>();
           let holderCalls = 0;
           const supervisor = yield* Effect.forkChild(
@@ -781,7 +773,13 @@ describe("serving/server-lifetime contracts", () => {
                         if (holderCalls >= 3) {
                           yield* Deferred.succeed(thirdTick, undefined);
                         }
-                        return yield* real.holder(target);
+                        return yield* PlatformError.systemError({
+                          _tag: "Unknown",
+                          module: "FileSystem",
+                          method: "readFileString",
+                          pathOrDescriptor: target,
+                          description: "simulated I/O failure",
+                        });
                       }),
                   }),
                 ),
@@ -797,7 +795,6 @@ describe("serving/server-lifetime contracts", () => {
           });
           assert.strictEqual(checkFailures.length, 1);
           assert.strictEqual(checkFailures[0]!["source"], "server");
-          yield* PAGE_CLAIM.remove(home.claimPath(page));
 
           // 4. Contended observations.jsonl lock skips recordServerExit without blocking.
           yield* fileLock.withLock(tracePath, () =>

@@ -170,14 +170,13 @@ the events that activate and stamp them.
 
 On their own, *version* and *revision* mean the page's. Name every other one with the
 thing it belongs to, as in *Leaf version*. `server/source/layer-registry.md` owns the page
-protocol and each record's format.
+protocol.
 
 | Name | What it is | In each layer |
 |---|---|---|
 | **Leaf version** | The commit a Leaf runs, or its install time | `layer.producer`, `leaf --version`; “Leaf version” |
 | **Runtime** | A digest of the browser files a Leaf ships | `Leaf-Runtime`, `data-lf-runtime-identity`; “Runtime” |
 | **Page protocol** | The number of the event log's schema | `$events.protocol`; “Protocol” |
-| **Record format** | The number of one kind of record's schema, beside a page's log | `format` |
 | **Event sequence** | An event's place in the page's log | `seq`, `through_seq`, `page events --after` |
 | **Data version** | A digest of what the page's data sources hold | `data.version`, `Leaf-Data-Version` |
 | **Source revision** | A digest of one data source's value | `source_revision` |

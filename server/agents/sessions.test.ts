@@ -731,7 +731,7 @@ describe("agents/sessions", () => {
             assert.strictEqual(reencoded["transcriptPath"], c.transcriptPath);
           }
 
-          // Unknown owner shapes are rejected as corrupt.
+          // Unknown owner shapes read as absent on tolerant read and fail readStrict.
           const badBase = home.sessionFile("wire-bad-owner", LIFECYCLE_SUFFIX);
           yield* fs.writeFileString(
             badBase,
@@ -746,10 +746,13 @@ describe("agents/sessions", () => {
               turn: { kind: "unstarted" },
             })}\n`,
           );
-          const badResult = yield* SESSION_LIFECYCLE.read(badBase).pipe(Effect.flip);
+          assert.isUndefined(yield* SESSION_LIFECYCLE.read(badBase));
+          const badResult = yield* SESSION_LIFECYCLE.readStrict(badBase).pipe(
+            Effect.flip,
+          );
           assert.strictEqual(badResult._tag, "RecordCorruptError");
 
-          // Rolled-over calendar dates are rejected as corrupt instead of rolling to March 3.
+          // Rolled-over calendar dates are rejected instead of rolling to March 3.
           const rolledBase = home.sessionFile("wire-rolled-date", LIFECYCLE_SUFFIX);
           yield* fs.writeFileString(
             rolledBase,
@@ -764,7 +767,8 @@ describe("agents/sessions", () => {
               turn: { kind: "unstarted" },
             })}\n`,
           );
-          const rolledResult = yield* SESSION_LIFECYCLE.read(rolledBase).pipe(
+          assert.isUndefined(yield* SESSION_LIFECYCLE.read(rolledBase));
+          const rolledResult = yield* SESSION_LIFECYCLE.readStrict(rolledBase).pipe(
             Effect.flip,
           );
           assert.strictEqual(rolledResult._tag, "RecordCorruptError");

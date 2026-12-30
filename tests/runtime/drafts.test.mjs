@@ -377,22 +377,6 @@ test("an ink edit and a text edit survive either write order, including removing
   }
 });
 
-test("isAnchoredCommentBoxDraft validates unversioned leaf-draft shape and tolerates extra fields", () => {
-  const valid = anchoredCommentBoxPayload({
-    anchor: { element: "p1", quote: "hello" },
-    revision: 1,
-    suggest: false,
-    about: null,
-    drawing: null,
-  });
-  assert.equal(valid.format, "leaf-draft");
-  assert.equal(isAnchoredCommentBoxDraft(valid), true);
-  assert.equal(isAnchoredCommentBoxDraft({ ...valid, extraField: 42 }), true);
-  assert.equal(isAnchoredCommentBoxDraft({ ...valid, format: "leaf-draft/55" }), false);
-  assert.equal(isAnchoredCommentBoxDraft({ ...valid, suggest: "yes" }), false);
-  assert.equal(isAnchoredCommentBoxDraft({ ...valid, drawing: { bad: true } }), false);
-});
-
 test("a different touch time alone doesn't rewrite a drawing", async () => {
   const ctx = "comment:touched";
   const payload = { ...comment(ink), touched: 1 };

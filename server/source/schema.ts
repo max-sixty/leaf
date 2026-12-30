@@ -414,7 +414,7 @@ const firstRefused = (units: ReadonlyArray<OutputUnit>): ChosenUnit | undefined 
  * `leaf:event`, any of them; and `leaf:message/<kind>`, a message kind's record as the
  * server serves it, whose text may be empty.
  */
-export const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
+const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
   const events: Record<string, JsonSchemaObject> = {};
   const messages: Record<string, JsonSchemaObject> = {};
   for (const [kind, contract] of Object.entries(defaultKernelRegistry.$events.kinds)) {

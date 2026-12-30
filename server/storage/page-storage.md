@@ -155,9 +155,9 @@ delivery whose pages are all gone is removed by the next Leaf that lists it.
 
 Each JSON record except a revision's manifest, the page listing and `layer.json` is
 declared with `defineRecord` in the module that owns it, and only that module's
-functions write it. Every record outside `layer.json` lives at its single unversioned
-path above and ignores unknown fields ([layer-registry.md](../source/layer-registry.md),
-"Page protocol").
+functions write it. Each record lives at the one path named above, and its reader
+ignores fields it doesn't know ([layer-registry.md](../source/layer-registry.md), "Page
+protocol").
 
 ## Revision delivery
 

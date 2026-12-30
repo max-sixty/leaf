@@ -85,7 +85,10 @@ test("a tap in a message with code shows Copy only for the code", async ({
   });
   const reply =
     "```\ntides --at dover\n```\n\n<details><summary>How it reads them</summary><p>From the harbour.</p></details>";
-  await runLeaf(["thread", "reply", served.pageDir, id, "--text", reply], isolatedSession.env);
+  await runLeaf(
+    ["thread", "reply", served.pageDir, id, "--text", reply],
+    isolatedSession.env,
+  );
   const page = await openTouchPage(browser, served.baseUrl, { isMobile: true });
   await allowClipboard(page.context());
   const message = (await openPanelThread(page, id)).locator(".lf-msg-body", {

@@ -7,11 +7,14 @@ import { HtmlLocator } from "effect/ui/html/testing";
 import { Locator, Story } from "effect/ui/testing";
 import { Component } from "/vendor/effect-ui.js";
 import "./boot.mjs";
-import { Kept } from "/runtime/effect-widget.js";
 import { freshKey, walkSource } from "/runtime/readings/authored-tree.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
-import { Filter, FilterScope } from "../../packages/default/widgets/lf-filter.js";
+import {
+  Filter,
+  FilterKept,
+  FilterScope,
+} from "../../packages/default/widgets/lf-filter.js";
 import { ANY, NumberRange } from "../../packages/default/widgets/filter-numbers.js";
 import { Options } from "../../packages/default/widgets/lf-options.js";
 import MinSize from "../fixtures/widgets/min-size-filter.ts";
@@ -30,8 +33,21 @@ const ackMounts = (s) => {
   walk(s.view);
 };
 
-const scene = (component, props, body) =>
-  sceneTest(component, props, (s) => {
+const emptyCriteria = { query: "", fields: {}, ranges: {}, state: "all" };
+
+const keepFilter = (id, criteria) => FilterKept.set({ id }, criteria);
+
+const applyFilter = (s, id, criteria) => {
+  s.expectExact(keepFilter(id, criteria)).resolve(
+    keepFilter(id, criteria),
+    Component.noop,
+  );
+  s.shared(FilterKept, criteria);
+};
+
+const filterScene = (props, body, initial = emptyCriteria) =>
+  sceneTest(Filter, props, (s) => {
+    s.shared(FilterKept, initial);
     ackMounts(s);
     return body(s);
   });
@@ -41,11 +57,6 @@ const parse = (html) => {
   tpl.innerHTML = html;
   return walkSource(tpl.content, { keyOf: (el) => el.id || freshKey() });
 };
-
-const emptyCriteria = { query: "", fields: {}, ranges: {}, state: "all" };
-
-const keepFilter = (id, criteria) =>
-  Kept.set({ id, name: "filter", scope: undefined }, criteria);
 
 const GALLERY_HTML = `
   <section data-repository="Leaf">
@@ -96,11 +107,10 @@ const facetCheckbox = (field, label) =>
     Locator.attr("name", `filter-${field}`),
   );
 
-const makeFilterProps = (html, { id = "flt", attrs = {}, kept } = {}) => ({
+const makeFilterProps = (html, { id = "flt", attrs = {} } = {}) => ({
   id,
   attrs: { id, ...attrs },
   children: parse(html),
-  ...(kept ? { kept } : {}),
 });
 
 // ---------- 1. Scene & HtmlPlay: facets, search, Reset, Kept, and <details> preservation ----------
@@ -110,7 +120,7 @@ test("Filter combines disjunctive facets, search, Reset, and persists via Kept",
     id: "bg-filter",
     attrs: { by: "Status, Repository" },
   });
-  scene(Filter, props, (s) => {
+  filterScene(props, (s) => {
     const status = HtmlLocator.role("status");
     const search = HtmlLocator.role("searchbox", { name: "Find" });
     const preview = Locator.attr("id", "d-preview");
@@ -122,9 +132,8 @@ test("Filter combines disjunctive facets, search, Reset, and persists via Kept",
 
     // Toggle Status=Merged via checkbox -> 2 of 4; hides Open rows, keeps Worktrunk visible.
     const c1 = { ...emptyCriteria, fields: { Status: ["Merged"] } };
-    s.change(facetCheckbox("Status", "Merged"), true)
-      .expectExact(keepFilter("bg-filter", c1))
-      .resolve(keepFilter("bg-filter", c1), Component.noop);
+    s.change(facetCheckbox("Status", "Merged"), true);
+    applyFilter(s, "bg-filter", c1);
     s.expect(status).toHaveText("2 of 4");
     s.expect(preview).toHaveAttribute("hidden", "until-found");
     s.expect(comments).toHaveAttribute("hidden", false);
@@ -136,9 +145,8 @@ test("Filter combines disjunctive facets, search, Reset, and persists via Kept",
 
     // Search "reviews" -> 1 of 4; hides empty Worktrunk section.
     const c2 = { ...c1, query: "reviews" };
-    s.type(search, "reviews")
-      .expectExact(keepFilter("bg-filter", c2))
-      .resolve(keepFilter("bg-filter", c2), Component.noop);
+    s.type(search, "reviews");
+    applyFilter(s, "bg-filter", c2);
     s.expect(status).toHaveText("1 of 4");
     s.expect(comments).toHaveAttribute("hidden", false);
     s.expect(list).toHaveAttribute("hidden", "until-found");
@@ -152,15 +160,13 @@ test("Filter combines disjunctive facets, search, Reset, and persists via Kept",
       ...c2,
       fields: { Status: ["Merged"], Repository: ["Worktrunk"] },
     };
-    s.change(facetCheckbox("Repository", "Worktrunk"), true)
-      .expectExact(keepFilter("bg-filter", c3))
-      .resolve(keepFilter("bg-filter", c3), Component.noop);
+    s.change(facetCheckbox("Repository", "Worktrunk"), true);
+    applyFilter(s, "bg-filter", c3);
     s.expect(status).toHaveText("No matches");
 
     const c4 = { ...c3, query: "checkout" };
-    s.type(search, "checkout")
-      .expectExact(keepFilter("bg-filter", c4))
-      .resolve(keepFilter("bg-filter", c4), Component.noop);
+    s.type(search, "checkout");
+    applyFilter(s, "bg-filter", c4);
     s.expect(status).toHaveText("1 of 4");
     s.expect(list).toHaveAttribute("hidden", false);
 
@@ -170,16 +176,14 @@ test("Filter combines disjunctive facets, search, Reset, and persists via Kept",
       Locator.className("lf-filter-menu-clear"),
     );
     const c5 = { ...c4, fields: { Status: ["Merged"] } };
-    s.click(repoClear)
-      .expectExact(keepFilter("bg-filter", c5))
-      .resolve(keepFilter("bg-filter", c5), Component.noop);
+    s.click(repoClear);
+    applyFilter(s, "bg-filter", c5);
     // Second click on Clear while empty is a no-op.
     s.click(repoClear).expectNone();
 
     // Reset restores all 4 rows and empties search.
-    s.click(HtmlLocator.role("button", { name: "Reset" }))
-      .expectExact(keepFilter("bg-filter", emptyCriteria))
-      .resolve(keepFilter("bg-filter", emptyCriteria), Component.noop);
+    s.click(HtmlLocator.role("button", { name: "Reset" }));
+    applyFilter(s, "bg-filter", emptyCriteria);
     s.expect(status).toHaveText("4 of 4");
     s.expect(preview).toHaveAttribute("hidden", false);
   });
@@ -190,7 +194,7 @@ test("hiding and resetting a filter keeps open <details> rows intact in the DOM"
     "lf-filter": { content: "markup" },
     $modules: { "lf-filter": true },
   });
-  defineTestWidget("lf-filter", Filter, { kept: ["filter"] });
+  defineTestWidget("lf-filter", Filter);
   sessionStorage.clear();
   const host = document.createElement("div");
   document.body.append(host);
@@ -237,7 +241,7 @@ test("a number typed in Find matches numbers starting with it across zero-paddin
     ["b-yoga", "Yoga, 2026-03-06, 18:00, £40"],
   ];
   const html = `<ul>${bookings.map(([id, text]) => `<li id="${id}">${text}</li>`).join("")}</ul>`;
-  scene(Filter, makeFilterProps(html, { id: "hall" }), (s) => {
+  filterScene(makeFilterProps(html, { id: "hall" }), (s) => {
     const search = HtmlLocator.role("searchbox", { name: "Find" });
     for (const [typed, expected] of [
       ["6 march", ["b-choir"]],
@@ -250,7 +254,8 @@ test("a number typed in Find matches numbers starting with it across zero-paddin
       ["03-06", ["b-yoga"]],
     ]) {
       const next = { ...emptyCriteria, query: typed };
-      s.type(search, typed).resolve(keepFilter("hall", next), Component.noop);
+      s.type(search, typed);
+      applyFilter(s, "hall", next);
       s.expect(HtmlLocator.role("status")).toHaveText(`${expected.length} of 4`);
       for (const [id] of bookings) {
         s.expect(Locator.attr("id", id)).toHaveAttribute(
@@ -273,18 +278,15 @@ test("Filter over rows ignores nested <lf-options> inside <details> or <lf-group
     </details>
     <details id="r2" data-status="Done"><summary>Second row</summary><p>plain</p></details>
   `;
-  scene(
-    Filter,
+  filterScene(
     makeFilterProps(detailsHtml, { id: "f-details", attrs: { by: "Status" } }),
     (s) => {
       s.expect(HtmlLocator.role("status")).toHaveText("2 of 2");
       s.expect(HtmlLocator.role("button", { name: "Filter by Status" })).toExist();
       s.expect(HtmlLocator.role("radio", { name: "Selected" })).toHaveCount(0);
       const next = { ...emptyCriteria, query: "second" };
-      s.type(HtmlLocator.role("searchbox", { name: "Find" }), "second").resolve(
-        keepFilter("f-details", next),
-        Component.noop,
-      );
+      s.type(HtmlLocator.role("searchbox", { name: "Find" }), "second");
+      applyFilter(s, "f-details", next);
       s.expect(HtmlLocator.role("status")).toHaveText("1 of 2");
       s.expect(Locator.attr("id", "r1")).toHaveAttribute("hidden", "until-found");
       s.expect(Locator.attr("id", "r2")).toHaveAttribute("hidden", false);
@@ -301,17 +303,14 @@ test("Filter over rows ignores nested <lf-options> inside <details> or <lf-group
       <lf-options id="q3"><lf-option id="a3">Keep</lf-option></lf-options>
     </lf-group>
   `;
-  scene(
-    Filter,
+  filterScene(
     makeFilterProps(groupsHtml, { id: "f-groups", attrs: { by: "Status" } }),
     (s) => {
       s.expect(HtmlLocator.role("status")).toHaveText("2 of 2");
       s.expect(HtmlLocator.role("radio", { name: "Selected" })).toHaveCount(0);
       const next = { ...emptyCriteria, fields: { Status: ["Done"] } };
-      s.change(facetCheckbox("Status", "Done"), true).resolve(
-        keepFilter("f-groups", next),
-        Component.noop,
-      );
+      s.change(facetCheckbox("Status", "Done"), true);
+      applyFilter(s, "f-groups", next);
       s.expect(HtmlLocator.role("status")).toHaveText("1 of 2");
       s.expect(Locator.attr("id", "g2")).toHaveAttribute("hidden", "until-found");
       s.expect(Locator.attr("id", "g3")).toHaveAttribute("hidden", false);
@@ -344,17 +343,15 @@ test("Filter with two direct <lf-options> freezes heldHidden only once both repo
       { key: "b2", selected: b2Selected, attrs: { "data-kind": "cli" }, text: "B2" },
     ],
   ];
+  const unselected = { ...emptyCriteria, state: "unselected" };
 
   // Reload with kept `state: "unselected"`: heldHidden waits until BOTH groups report,
   // hides a1 & b1, and keeps b2 visible when ticked afterward.
   storyTest(
     Filter,
-    makeFilterProps(twoGroupsHtml, {
-      id: "two-filter",
-      attrs: { by: "Kind" },
-      kept: { filter: { ...emptyCriteria, state: "unselected" } },
-    }),
+    makeFilterProps(twoGroupsHtml, { id: "two-filter", attrs: { by: "Kind" } }),
     (s) => {
+      s.shared(FilterKept, unselected);
       assert.equal(s.model.heldHidden, null);
       s.send({ _tag: "Reported", key: "a", reports: repA }).expectNone();
       assert.equal(s.model.heldHidden, null);
@@ -369,13 +366,8 @@ test("Filter with two direct <lf-options> freezes heldHidden only once both repo
   );
 
   // Verify rendered status reflects 2 of 4 · 2 selected -> 2 of 4 · 3 selected via FilterScope events.
-  scene(
-    Filter,
-    makeFilterProps(twoGroupsHtml, {
-      id: "two-filter",
-      attrs: { by: "Kind" },
-      kept: { filter: { ...emptyCriteria, state: "unselected" } },
-    }),
+  filterScene(
+    makeFilterProps(twoGroupsHtml, { id: "two-filter", attrs: { by: "Kind" } }),
     (s) => {
       s.childEmit(FilterScope, "filter-scope-a", {
         _tag: "Collected",
@@ -392,6 +384,7 @@ test("Filter with two direct <lf-options> freezes heldHidden only once both repo
       });
       s.expect(HtmlLocator.role("status")).toHaveText("2 of 4 · 3 selected");
     },
+    unselected,
   );
 });
 
@@ -414,7 +407,7 @@ test("mounted custom FilterShare widget (MinSize) and nested <lf-filter> beforem
       "lf-min-size": true,
     },
   });
-  defineTestWidget("lf-filter", Filter, { kept: ["filter"] });
+  defineTestWidget("lf-filter", Filter);
   defineTestWidget("lf-options", Options);
   defineTestWidget("lf-min-size", MinSize);
 
@@ -640,8 +633,7 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
   });
 
   // 3. Filter status reports blank rows excluded by active numeric range and hides them.
-  scene(
-    Filter,
+  filterScene(
     makeFilterProps(RUNS_HTML, {
       id: "runs",
       attrs: { by: "Repo", numbers: "Duration:min, Cost:$" },
@@ -652,9 +644,8 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
       s.childEmit(NumberRange, "number-Duration", {
         _tag: "Changed",
         range: { from: 3, to: 5 },
-      })
-        .expectExact(keepFilter("runs", r1))
-        .resolve(keepFilter("runs", r1), Component.noop);
+      });
+      applyFilter(s, "runs", r1);
       s.expect(HtmlLocator.role("status")).toHaveText("3 of 11 · 1 has no Duration");
       s.expect(Locator.attr("id", "run-3")).toHaveAttribute("hidden", false);
       s.expect(Locator.attr("id", "run-2")).toHaveAttribute("hidden", "until-found");
@@ -667,9 +658,8 @@ test("NumberRange handles hover counts, drag, move, single-bar toggle, typed end
       s.childEmit(NumberRange, "number-Duration", {
         _tag: "Changed",
         range: ANY,
-      })
-        .expectExact(keepFilter("runs", emptyCriteria))
-        .resolve(keepFilter("runs", emptyCriteria), Component.noop);
+      });
+      applyFilter(s, "runs", emptyCriteria);
       s.expect(HtmlLocator.role("status")).toHaveText("11 of 11");
     },
   );
@@ -682,8 +672,9 @@ test("Story.explore: Filter criteria, revealed reset, and heldHidden invariants 
     id: "exp-flt",
     attrs: { by: "Status, Repository" },
   });
-  const keepAny = { name: "leaf/Kept.set" };
+  const keepName = keepFilter("exp-flt", emptyCriteria).name;
   const explored = Story.explore(Filter, props, {
+    shared: [[FilterKept, emptyCriteria]],
     messages: [
       { _tag: "ToggleValue", field: "Status", value: "Merged" },
       { _tag: "ToggleValue", field: "Status", value: "Open" },
@@ -696,13 +687,12 @@ test("Story.explore: Filter criteria, revealed reset, and heldHidden invariants 
       { _tag: "Found", key: "d-preview" },
       { _tag: "Found", key: "foreign-key" },
     ],
-    commands: [[keepAny, { success: () => [Component.noop] }]],
-    transition: ({ before, message, after }) => {
+    commands: [[{ name: keepName }, { success: () => [Component.noop] }]],
+    transition: ({ message, after }) => {
       if (
         message._tag === "Changed" ||
         message._tag === "ToggleValue" ||
-        message._tag === "Ranged" ||
-        (message._tag === "ClearField" && before.criteria.fields[message.field]?.length)
+        message._tag === "Ranged"
       ) {
         assert.deepEqual(
           after.revealed,
@@ -711,20 +701,22 @@ test("Story.explore: Filter criteria, revealed reset, and heldHidden invariants 
         );
       }
     },
-    invariant: ({ model }) => {
-      for (const [field, vals] of Object.entries(model.criteria.fields)) {
-        assert.ok(vals.length > 0, `empty array left in fields.${field}`);
-      }
-      for (const [field, range] of Object.entries(model.criteria.ranges)) {
-        assert.ok(
-          range.from !== null || range.to !== null,
-          `inactive ANY range left in ranges.${field}`,
-        );
-      }
-      if (model.criteria.state === "all") {
-        assert.equal(model.heldHidden, null);
-      }
+    invariant: ({ model, pending }) => {
       assert.equal(new Set(model.revealed).size, model.revealed.length);
+      for (const { command } of pending) {
+        if (command.name === keepName) {
+          const next = command.args.value;
+          for (const [field, vals] of Object.entries(next.fields)) {
+            assert.ok(vals.length > 0, `empty array written to fields.${field}`);
+          }
+          for (const [field, range] of Object.entries(next.ranges)) {
+            assert.ok(
+              range.from !== null || range.to !== null,
+              `inactive ANY range written to ranges.${field}`,
+            );
+          }
+        }
+      }
     },
     depth: 3,
     states: 15_000,

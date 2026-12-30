@@ -8,16 +8,14 @@ import { Locator, Story, TestHost } from "effect/ui/testing";
 import { AtomRegistry, Component, Effect, Layer } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { readAtom } from "/runtime/base/state-atom.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
-import { Kept, LivePages, RecordAction } from "/runtime/effect-widget.js";
-import { hearPages } from "/runtime/host/live-pages.js";
-import { readKeptMembers } from "/runtime/state/tab-store.js";
+import { LivePages, RecordAction } from "/runtime/effect-widget.js";
+import { receiveLivePages } from "/runtime/host/live-pages.js";
 import {
   flattenLiveDecisions,
   parkSignature,
 } from "../../packages/inbox/widgets/inbox-model.js";
-import { Inbox } from "../../packages/inbox/widgets/lf-inbox.js";
+import { Inbox, InboxKept } from "../../packages/inbox/widgets/lf-inbox.js";
 import { playTest, sceneTest, storyTest } from "./effect-test.mjs";
 
 const livePage = (pageKey, title, questions, overrides = {}) => ({
@@ -76,16 +74,16 @@ const parkedState = (entries = {}) => ({
   },
 });
 
-const makeProps = ({ layout = "queue", kept, parked = {}, readonly = false } = {}) => ({
+const defaultKept = { layout: null, parkedOpen: false };
+
+const makeProps = ({ layout = "queue", parked = {}, readonly = false } = {}) => ({
   id: "inbox",
   attrs: { id: "inbox", layout },
-  ...(kept ? { kept } : {}),
   readonly,
   state: parkedState(parked),
 });
 
-const keepCmd = (name, value) =>
-  Kept.set({ id: "inbox", name, scope: undefined }, value);
+const keepCmd = (patch) => InboxKept.set({ id: "inbox" }, { ...defaultKept, ...patch });
 
 const parkCmd = (decision, park) =>
   RecordAction.make({
@@ -112,21 +110,24 @@ const ackMounts = (s) => {
   walk(s.view);
 };
 
-const withKeys = (scene) => {
+const withKeys = (scene, kept = defaultKept) => {
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
+  scene.shared(InboxKept, kept);
 };
 
 // ---------- 1. Story: layout, stepping, off-queue Next, Park/Unpark, FrameReturn ----------
 
 test("split layout cold-opens first decision, SetLayout persists via Kept, and Step clamps across open/parked", () => {
   storyTest(Inbox, makeProps({ layout: "split" }), (s) => {
+    s.shared(InboxKept, defaultKept);
     // Loading (null) -> arrived (PAGES) triggers `SyncOpen` automatically.
     s.shared(LivePages, null);
     s.shared(LivePages, PAGES);
     assert.equal(s.model.shown?.key, ROARING.key);
     assert.equal(s.model.afterShownKey, BACKOFF.key);
-    assert.equal(s.model.view, "focus");
+    // `view` stays null on cold open so split layout derives "focus" via `viewOf`.
+    assert.equal(s.model.view, null);
 
     // Step advances selectedKey + shown in split mode and focuses the queue row.
     s.send({ _tag: "Step", delta: 1 });
@@ -142,10 +143,11 @@ test("split layout cold-opens first decision, SetLayout persists via Kept, and S
     s.send({ _tag: "Step", delta: 1 }).expectNone();
 
     // Switching to queue persists layout via Kept and stays on focus while active.
+    const queueKept = { ...defaultKept, layout: "queue" };
     s.send({ _tag: "SetLayout", layout: "queue" })
-      .expectExact(keepCmd("layout", "queue"))
-      .resolve(keepCmd("layout", "queue"), Component.noop);
-    assert.equal(s.model.layout, "queue");
+      .expectExact(keepCmd({ layout: "queue" }))
+      .resolve(keepCmd({ layout: "queue" }), Component.noop);
+    s.shared(InboxKept, queueKept);
     assert.equal(s.model.view, "focus");
 
     // BackToQueue returns to queue and focuses queue.
@@ -154,20 +156,37 @@ test("split layout cold-opens first decision, SetLayout persists via Kept, and S
     assert.equal(s.model.view, "queue");
   });
 
-  // Kept overrides authored layout attribute on init.
-  storyTest(
+  // Kept overrides authored layout attribute on render and expands parked band.
+  sceneTest(
     Inbox,
-    makeProps({ layout: "queue", kept: { layout: "split", parkedOpen: true } }),
+    makeProps({
+      layout: "queue",
+      parked: { [TIMEOUT.key]: parkSignature(TIMEOUT) },
+    }),
     (s) => {
-      assert.equal(s.model.layout, "split");
-      assert.equal(s.model.view, "focus");
-      assert.equal(s.model.parkedOpen, true);
+      withKeys(s, { layout: "split", parkedOpen: true });
+      s.shared(LivePages, null);
+      s.shared(LivePages, PAGES);
+      ackMounts(s);
+      s.expect(Locator.className("lf-inbox-shell")).toHaveAttribute(
+        "data-lf-layout",
+        "split",
+      );
+      s.expect(Locator.className("lf-inbox-shell")).toHaveAttribute(
+        "data-lf-view",
+        "focus",
+      );
+      s.expect(Locator.className("lf-inbox-group-toggle")).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
     },
   );
 });
 
 test("answering or withdrawing keeps active pane open until OpenNext preserves queue order or FrameReturn returns", () => {
   storyTest(Inbox, makeProps({ layout: "queue" }), (s) => {
+    s.shared(InboxKept, defaultKept);
     s.shared(LivePages, PAGES);
     s.send({ _tag: "OpenDecision", decision: BACKOFF }).expectNone();
     assert.equal(s.model.shown?.key, BACKOFF.key);
@@ -206,6 +225,7 @@ test("answering or withdrawing keeps active pane open until OpenNext preserves q
 
 test("ParkDecision records per-unit park/unpark and handles concurrent parked decisions independently", () => {
   storyTest(Inbox, makeProps({ layout: "split" }), (s) => {
+    s.shared(InboxKept, defaultKept);
     s.shared(LivePages, PAGES);
     s.send({ _tag: "OpenDecision", decision: BACKOFF }).expectNone();
 
@@ -233,9 +253,8 @@ test("ParkDecision records per-unit park/unpark and handles concurrent parked de
 
     // ToggleParkedBand persists via Kept.
     s.send({ _tag: "ToggleParkedBand" })
-      .expectExact(keepCmd("parkedOpen", true))
-      .resolve(keepCmd("parkedOpen", true), Component.noop);
-    assert.equal(s.model.parkedOpen, true);
+      .expectExact(keepCmd({ parkedOpen: true }))
+      .resolve(keepCmd({ parkedOpen: true }), Component.noop);
   });
 
   // Parking the sole remaining open decision in queue layout returns to queue + FocusQueue.
@@ -249,6 +268,7 @@ test("ParkDecision records per-unit park/unpark and handles concurrent parked de
       },
     }),
     (s) => {
+      s.shared(InboxKept, defaultKept);
       s.shared(LivePages, PAGES);
       s.send({ _tag: "OpenDecision", decision: TIMEOUT }).expectNone();
       s.send({ _tag: "ParkDecision", decision: TIMEOUT });
@@ -389,7 +409,7 @@ test("HtmlPlay drives open, Show full page, Park, and Split layout Kept storage 
     }),
   );
   sessionStorage.clear();
-  hearPages({ reading: "inbox-play-1", pages: PAGES });
+  receiveLivePages({ reading: "inbox-play-1", pages: PAGES });
   try {
     await playTest(
       Inbox,
@@ -421,12 +441,12 @@ test("HtmlPlay drives open, Show full page, Park, and Split layout Kept storage 
           ]);
           yield* play.click(HtmlLocator.role("radio", { name: "Split" }));
           yield* TestHost.settle;
-          assert.equal(readKeptMembers(readAtom, "inbox", ["layout"]).layout, "split");
+          assert.equal(InboxKept.read({ id: "inbox" }).layout, "split");
         }),
       { layer },
     );
   } finally {
-    hearPages({ reading: "", pages: null });
+    receiveLivePages({ reading: "", pages: null });
     sessionStorage.clear();
   }
 });
@@ -435,7 +455,10 @@ test("HtmlPlay drives open, Show full page, Park, and Split layout Kept storage 
 
 test("Story.explore: focusSeq monotonicity, afterShownKey, and park invariants hold across all transitions", () => {
   const explored = Story.explore(Inbox, makeProps({ layout: "queue" }), {
-    shared: [[LivePages, PAGES]],
+    shared: [
+      [LivePages, PAGES],
+      [InboxKept, defaultKept],
+    ],
     messages: [
       { _tag: "SetLayout", layout: "split" },
       { _tag: "SetLayout", layout: "queue" },
@@ -456,10 +479,7 @@ test("Story.explore: focusSeq monotonicity, afterShownKey, and park invariants h
     commands: [
       [{ name: "Inbox.FocusQueue" }, { success: () => [Component.noop] }],
       [RecordAction, { success: () => ["admitted"] }],
-      [keepCmd("layout", "split"), { success: () => [Component.noop] }],
-      [keepCmd("layout", "queue"), { success: () => [Component.noop] }],
-      [keepCmd("parkedOpen", true), { success: () => [Component.noop] }],
-      [keepCmd("parkedOpen", false), { success: () => [Component.noop] }],
+      [{ name: keepCmd({}).name }, { success: () => [Component.noop] }],
     ],
     transition: ({ before, message, after }) => {
       assert.ok(

@@ -15,7 +15,6 @@ import {
   Announce,
   AnswerQuestion,
   Focus,
-  Kept,
   RecordAction,
   ScrollIntoView,
 } from "/runtime/effect-widget.js";
@@ -27,6 +26,7 @@ import { Errors } from "/runtime/transport/errors.js";
 import { normalizePages, SUMMARY } from "../../packages/fleet/widgets/model.js";
 import {
   Fleet,
+  FleetKept,
   LivePages as FleetLivePages,
   Threads as FleetThreads,
 } from "../../packages/fleet/widgets/lf-fleet.js";
@@ -117,13 +117,22 @@ const unitMap = (records = {}) => ({
   ),
 });
 
+const defaultFleetKept = {
+  railHidden: false,
+  railGroup: null,
+  summaryShows: "both",
+  quietOpen: false,
+  strandedOpen: false,
+  parkedOpen: false,
+  sessionsOpen: false,
+};
+
 const fleetProps = ({
   id = "fleet",
   state = {},
   order,
   answers,
   sessions,
-  kept,
   readonly = false,
 } = {}) => ({
   id,
@@ -142,7 +151,6 @@ const fleetProps = ({
     : {}),
   ...(answers !== undefined ? { answers: { value: answers, origin: null } } : {}),
   ...(sessions !== undefined ? { sessions: { value: sessions, origin: null } } : {}),
-  ...(kept ? { kept } : {}),
 });
 
 const ackMounts = (s) => {
@@ -188,7 +196,11 @@ const popAct = (title, name) =>
     ),
   );
 
-const setupFleet = (s, { pages = [], threads = {}, chatNews = emptyChatNews } = {}) => {
+const setupFleet = (
+  s,
+  { pages = [], threads = {}, chatNews = emptyChatNews, kept = {} } = {},
+) => {
+  s.shared(FleetKept, { ...defaultFleetKept, ...kept });
   s.shared(FleetThreads, threads);
   s.shared(ChatNews, chatNews);
   s.shared(FleetLivePages, null);
@@ -198,10 +210,11 @@ const setupFleet = (s, { pages = [], threads = {}, chatNews = emptyChatNews } = 
 
 const setupFleetScene = (
   s,
-  { pages = [], threads = {}, chatNews = emptyChatNews } = {},
+  { pages = [], threads = {}, chatNews = emptyChatNews, kept = {} } = {},
 ) => {
   s.shared(ScopeBindings, {});
   s.shared(AdvertisesKeys, true);
+  s.shared(FleetKept, { ...defaultFleetKept, ...kept });
   s.shared(FleetThreads, threads);
   s.shared(ChatNews, chatNews);
   s.shared(FleetLivePages, null);
@@ -236,8 +249,8 @@ const resolveDateRequest = (s, expectedArgs) =>
     expectedArgs,
   );
 
-const keepCmd = (name, value, id = "fleet") =>
-  Kept.set({ id, name, scope: undefined }, value);
+const keepCmd = (patch, id = "fleet") =>
+  FleetKept.set({ id }, { ...defaultFleetKept, ...patch });
 
 const talk = (key, name, overrides = {}) => ({
   key,
@@ -345,8 +358,8 @@ test("a session shows summed unlanded git changes, lists worktrees in its menu, 
     rawPage("d".repeat(32), "Cut the film", held),
     rawPage("c".repeat(32), "Survey notes", { session: "solo", state: "running" }),
   );
-  sceneTest(Fleet, fleetProps({ sessions, kept: { sessionsOpen: true } }), (s) => {
-    setupFleetScene(s, { pages });
+  sceneTest(Fleet, fleetProps({ sessions }), (s) => {
+    setupFleetScene(s, { pages, kept: { sessionsOpen: true } });
 
     // Session head sums only unlanded changes: 1677 + 5 = 1,682 added, 283 removed.
     const head = Locator.attr("data-lf-row", "session");
@@ -1004,10 +1017,11 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page + 
       Locator.inside(bandBtn, Locator.className("lf-fleet-band-count")),
     ).toHaveText("2");
 
-    // Expand band -> persists Kept.set("sessionsOpen", true) and shows Codex session.
+    // Expand band -> persists FleetKept(sessionsOpen: true) and shows Codex session.
     s.click(bandBtn)
-      .expectExact(keepCmd("sessionsOpen", true))
-      .resolve(keepCmd("sessionsOpen", true), Component.noop);
+      .expectExact(keepCmd({ sessionsOpen: true }))
+      .resolve(keepCmd({ sessionsOpen: true }), Component.noop);
+    s.shared(FleetKept, { ...defaultFleetKept, sessionsOpen: true });
     s.expect(Locator.text("Codex · aviary · census", { exact: false })).toExist();
 
     // Filter matches unpaged session by harness name.
@@ -1114,8 +1128,8 @@ test("Fleet groups by goals, holds summary questions under pointer until Settle,
       s.all(Locator.className("lf-fleet-band-label")).map((n) => Locator.textOf(n));
     assert.deepEqual(labels(), [SQUIRRELS.title, SURVEY.title]);
   });
-  sceneTest(Fleet, fleetProps({ order, kept: { railGroup: "attention" } }), (s) => {
-    setupFleetScene(s, { pages: pages1 });
+  sceneTest(Fleet, fleetProps({ order }), (s) => {
+    setupFleetScene(s, { pages: pages1, kept: { railGroup: "attention" } });
     assert.deepEqual(
       s.all(Locator.className("lf-fleet-band-label")).map((n) => Locator.textOf(n)),
       ["Needs attention"],
@@ -1124,9 +1138,8 @@ test("Fleet groups by goals, holds summary questions under pointer until Settle,
   storyTest(Fleet, fleetProps({ order }), (s) => {
     setupFleet(s, { pages: pages1 });
     s.send({ _tag: "SetGroup", group: "attention" })
-      .expectExact(keepCmd("railGroup", "attention"))
-      .resolve(keepCmd("railGroup", "attention"), Component.noop);
-    assert.equal(s.model.railGroup, "attention");
+      .expectExact(keepCmd({ railGroup: "attention" }))
+      .resolve(keepCmd({ railGroup: "attention" }), Component.noop);
   });
 
   // 2. While pointer is in Summary, replaced question stays under SQUIRRELS (`left: true`),
@@ -1807,6 +1820,7 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
   );
   const explored = Story.explore(Fleet, fleetProps(), {
     shared: [
+      [FleetKept, defaultFleetKept],
       [FleetLivePages, pages],
       [FleetThreads, {}],
       [ChatNews, emptyChatNews],
@@ -1846,7 +1860,7 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
           ],
         },
       ],
-      [{ name: "leaf/Kept.set" }, { success: () => [Component.noop] }],
+      [{ name: keepCmd({}).name }, { success: () => [Component.noop] }],
     ],
     transition: ({ before, after }) => {
       assert.ok(after.focusSeq >= before.focusSeq, "focusSeq must not decrease");

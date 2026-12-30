@@ -38,7 +38,7 @@ lf-fleet {
   font: var(--lf-font-ui);
   color: var(--lf-ink);
   --lf-ground: var(--lf-paper);
-  --lf-fleet-count-size: 17px;
+  --lf-fleet-count-size: 15px;
   background: var(--lf-ground);
 }
 

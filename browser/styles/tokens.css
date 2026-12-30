@@ -244,13 +244,13 @@
   --lf-danger: light-dark(#b4402f, #d98b7a);
   --lf-danger-ink: light-dark(#9c3526, #e0a091);
   /* Corners come in three sizes, set by what wears them: the scale GitHub's Primer and
-     Web Awesome's defaults share. A mark no taller than a line of text (a chip, a key,
-     inline code, a checkbox, a mark, a word's highlight) takes --lf-r-s.
+     Web Awesome's defaults share. A mark no taller than a line of text (a chip, a key, a
+     count, inline code, a checkbox, a mark, a word's highlight) takes --lf-r-s.
      A control or a box in the page's flow (a button, a field, a margin entry, a menu
      row, a code block, an option list) takes --lf-r. A surface floating over the page
      that holds controls (the floating panel and its menu, a thread card, a dialog) takes
      --lf-r-l, so the controls inside it stay clear of its corners. Only what is round by
-     meaning is round: a dot, a radio mark, a count's pill. A theme sets --lf-r, and
+     meaning is round: a dot, a radio mark. A theme sets --lf-r, and
      the other two are half and twice it (below), so one length squares or rounds every
      corner. */
   --lf-r: 6px;
@@ -287,9 +287,9 @@
      as a screenshot's key does, reads them too. */
   --lf-choice-mark: round(1.25em, 1px);
   --lf-choice-gap: 0.5em;
-  /* A count's pill (controls.css, `.lf-badge-count`): its height, and its width at one
-     digit. */
-  --lf-badge-count: 17px;
+  /* A count (controls.css, `.lf-badge-count`): its height, and its width at one digit.
+     On the icon it covers part of the leaf, so it is no taller than its digit needs. */
+  --lf-badge-count: 15px;
   /* How far a word's, field's or select's words stand in from its frame: an em of the
      control's own type, so a smaller control keeps its proportions. */
   --lf-control-pad: 1em;

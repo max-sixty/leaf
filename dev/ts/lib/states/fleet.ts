@@ -375,6 +375,13 @@ export async function fleetSummary(
     "One was: the importer's new column names, last night. Its tests passed.\n\n" +
       `The count has its own thread: [Why the count is slow](#thread=${slow}).`,
   );
+  await served.client.post({
+    kind: "reply",
+    attempt: "stills-asked-review",
+    parent: main,
+    text: "who should look at the column names?",
+  });
+  await reply(main, "The schema review knows them best. Shall I ask it?", "--question");
   const bracket = await ask(
     "stills-asked-bracket",
     "which bracket fits the thick poles?",

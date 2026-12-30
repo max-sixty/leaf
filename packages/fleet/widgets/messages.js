@@ -6,9 +6,8 @@
  * and the agent opens a thread for what outgrows it (`instructions/author.md`, "Main and
  * its threads").
  *
- * The threads are the Fleet page's own. Main is the latest open one about `MAIN`, the
- * datum its row draws, so the log says which thread it is, and resolving it starts Main
- * afresh. Leaf draws the open thread as it draws any thread (`ThreadPart`), so its reply
+ * The threads are the Fleet page's own. Main is the latest open one about `MAIN_DATUM`, so
+ * the log says which thread it is, and resolving it starts Main afresh. Leaf draws the open thread as it draws any thread (`ThreadPart`), so its reply
  * box, folded messages, edits and Resolve are the ones the user knows.
  *
  * Rows stand in the order their threads were opened, and one joins at the end, so none
@@ -84,6 +83,7 @@ const Events = UiSchema.TaggedEnum({ Reached: {} });
 
 
 
+
 /** The page's threads as the list shows them, in the order they were opened. */
 const Talks = UiAtom.share(
   Atom.make((get) => {
@@ -92,12 +92,13 @@ const Talks = UiAtom.share(
       const { datum, shown } = thread.anchor ?? {};
       return {
         key: thread.key,
+        id: thread.id,
         name: inlineText(nameOf(get, thread)),
         open: !thread.resolved,
         unread: thread.unread.length > 0,
         turn: thread.resolved ? null : (thread.leading?.next_actor ?? null),
         about: datum ? { datum, label: shown?.label ?? datum } : null,
-        theirs: thread.turns.some(({ author }) => author === "user"),
+        answered: thread.turns.some(({ author }) => author === "user"),
       };
     });
     return {
@@ -156,6 +157,8 @@ export const Messages = Html.component({
     asks: Schema.Number,
     // Counts each time the rows held under the reader settle (`GlideRows`).
     glide: Schema.Number,
+    // The threads that hold the answers to requests made in the sidebar.
+    receipts: Schema.Array(Schema.String),
     // The goals and questions drawn beside the chat, which a thread about one links to.
     linked: Schema.Array(Schema.String),
   }),
@@ -258,18 +261,20 @@ export const Messages = Html.component({
     },
   },
   view: (h, model) => {
-    const { widget, linked } = h.props;
+    const { widget, receipts, linked } = h.props;
     const { shown } = model;
     const { ready, main, talks } = h.reads.talks;
     const open = shownTalk(h.reads.talks, shown);
-    const rows = talks.filter(
+    // The answer to a request made in the sidebar shows on its row there, and has nothing
+    // more to say once it is resolved, unless the user took it up.
+    const listed = talks.filter(
       (talk) =>
-        talk.key !== main?.key &&
-        (stands(talk) || model.opened.includes(talk.key) || talk === open),
+        talk !== main && (talk.open || talk.answered || !receipts.includes(talk.id)),
     );
-    const settled = talks
-      .filter((talk) => talk.theirs && talk !== main && !rows.includes(talk))
-      .reverse();
+    const stands = (talk      ) =>
+      talk.open || talk.unread || model.opened.includes(talk.key) || talk === open;
+    const rows = listed.filter(stands);
+    const settled = listed.filter((talk) => !stands(talk)).reverse();
 
     const row = (key        , name        , talk                  ) =>
       h.li.key(key).children(
@@ -331,6 +336,8 @@ export const Messages = Html.component({
               .class("lf-fleet-talks")
               .attr("aria-label", "Threads")
               .children(
+                // Hidden, since a mark for Main's thread beside its row would only repeat
+                // the row.
                 h.span.attr("hidden", "").attrs(
                   datumMarks(MAIN_DATUM, null, {
                     label: "Main",
@@ -428,8 +435,4 @@ function shownTalk(
   shown        ,
 ) {
   return shown === MAIN ? main : talks.find(({ key }) => key === shown);
-}
-/** Whether a thread keeps a row: it is open, or its end is news to the user. */
-function stands({ open, unread, theirs }      ) {
-  return open || (unread && theirs);
 }

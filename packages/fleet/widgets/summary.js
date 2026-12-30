@@ -153,6 +153,8 @@ export const Summary = Html.component({
     // Null until the page has the listing, so goals and their questions arrive at once.
     goals: Schema.NullOr(SummaryGoals),
     shows: SummaryShows,
+    // The threads that hold the answers to requests made in the sidebar.
+    receipts: Schema.Array(Schema.String),
     // How far the goals are scrolled.
     at: Schema.Number,
     // Counts each time the rows held under the reader settle (`GlideRows`).
@@ -405,6 +407,7 @@ export const Summary = Html.component({
                 widget,
                 asks: model.asks,
                 glide: h.props.glide,
+                receipts: h.props.receipts,
                 linked:
                   shows === "both"
                     ? [...goals.map(({ id }) => id), ...asked.map(({ key }) => key)]

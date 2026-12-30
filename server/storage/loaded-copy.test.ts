@@ -59,7 +59,6 @@ describe("storage/loaded-copy", () => {
           tracked,
           Effect.fnUntraced(function* (rel: string) {
             const src = pathService.join(root, rel);
-            if (!(yield* fs.exists(src))) return;
             const dest = pathService.join(copy, rel);
             yield* fs.makeDirectory(pathService.dirname(dest), { recursive: true });
             yield* fs.copyFile(src, dest);

@@ -13,6 +13,7 @@
 import { readdirSync } from "node:fs";
 import { posix } from "node:path";
 import { fileURLToPath } from "node:url";
+import { tsToJsName } from "../server/platform/ts-names.ts";
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 const PACKAGES = at("../packages");
@@ -37,12 +38,9 @@ for (const root of ROOTS)
     const full = `${root}/${file}`;
     FILES.set(`/${file}`, full);
     ON_DISK.add(full);
-    if (
-      file.endsWith(".ts") &&
-      !file.endsWith(".d.ts") &&
-      !file.startsWith("vendor/")
-    ) {
-      FILES.set(`/${file.slice(0, -3)}.js`, full);
+    if (!file.startsWith("vendor/")) {
+      const js = tsToJsName(file);
+      if (js) FILES.set(`/${js}`, full);
     }
   }
 

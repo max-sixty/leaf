@@ -25,7 +25,7 @@ import {
 } from "oxc-parser";
 import * as parse5 from "parse5";
 import { readShipped } from "../platform/shipped-js";
-import { servedNames } from "../platform/ts-names";
+import { isShippedAssetPath, servedNames } from "../platform/ts-names";
 import { pageDelivery } from "../serving/delivery";
 import { pluginRoot, statIfExists } from "../storage/files";
 import {
@@ -854,10 +854,7 @@ const readBundledNonVendor = Effect.fnUntraced(function* (ext: "js" | "css") {
     } else {
       const rawRels = yield* fs.glob("**/*.{js,ts}", { root: base });
       const filtered = rawRels.filter(
-        (rel) =>
-          !isVendorPath(rel) &&
-          !(dir === "browser" && rel.startsWith("types/")) &&
-          !(dir === "packages" && /^[^/]+\/scripts\//.test(rel)),
+        (rel) => !isVendorPath(rel) && isShippedAssetPath(`${dir}/${rel}`),
       );
       for (const rel of servedNames(filtered).sort()) {
         found.push(pathService.join(base, rel));

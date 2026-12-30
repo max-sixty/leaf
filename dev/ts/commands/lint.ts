@@ -11,8 +11,9 @@ import path from "node:path";
 import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { readShippedBrowserFacts } from "../../../server/pages/packages.ts";
-import { analyzeCss } from "../../../server/source/css.ts";
 import type { SourceFinding } from "../../../server/platform/refusals.ts";
+import { isShippedTsPath } from "../../../server/platform/ts-names.ts";
+import { analyzeCss } from "../../../server/source/css.ts";
 import { lintCss } from "../../../server/source/css-lint.ts";
 import {
   parseSourceDocument,
@@ -70,8 +71,9 @@ const ALLOW_RENDERING_GLOBALS = new Set([
   // Prepaint runs before the module graph, so it cannot call the scheduler.
   "browser/runtime/prepaint.ts",
 ]);
-const BROWSER_TS_RE =
-  /^(?:browser\/(?!types\/)|packages\/[^/]+\/(?!scripts\/)|tests\/in_page\/|dev\/in_page\/|tests\/fixtures\/widgets\/).*\.ts$/;
+const isBrowserTs = (rel: string): boolean =>
+  isShippedTsPath(rel) ||
+  /^(?:tests\/in_page|dev\/in_page|tests\/fixtures\/widgets)\/.*\.ts$/.test(rel);
 const BROWSER_PAGE_SIDE_ENTRIES = [
   "base.css",
   "shadow.css",
@@ -133,13 +135,9 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
 
   let targets: Array<string>;
   if (rawPaths.length === 0) {
-    targets = (yield* authoredFiles(root)).filter((p) => {
-      const rel = toPosix(path.relative(root, p));
-      return (
-        /\.(css|js|mjs|html)$/.test(rel) ||
-        (BROWSER_TS_RE.test(rel) && !rel.endsWith(".d.ts"))
-      );
-    });
+    targets = (yield* authoredFiles(root)).filter((p) =>
+      /\.(css|js|mjs|ts|html)$/.test(p),
+    );
   } else {
     const seen = new Set<string>();
     targets = [];
@@ -234,8 +232,7 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
       }
     } else if (ext === ".js" || ext === ".mjs" || ext === ".ts") {
       if (parts.includes("vendor")) continue;
-      if (ext === ".ts" && (rel.endsWith(".d.ts") || !BROWSER_TS_RE.test(rel)))
-        continue;
+      if (ext === ".ts" && !isBrowserTs(rel)) continue;
       const raw = readFileSync(full, "utf8");
       const js = ext === ".ts" ? stripTs(raw) : raw;
       if (rel.startsWith("browser/")) {

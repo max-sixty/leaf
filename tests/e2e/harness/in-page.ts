@@ -86,23 +86,15 @@ async function fulfillInPage(route: Route): Promise<void> {
     ? pathname.slice(IN_PAGE_PATH.length)
     : "";
   const filePath = path.join(REPO_ROOT, relative);
-  if (!MODULE_PATTERN.test(relative)) {
-    await route.fulfill({ status: 404, body: `no in-page module ${relative}` });
-    return;
-  }
   const tsPath = `${filePath.slice(0, -3)}.ts`;
-  if (fs.existsSync(tsPath)) {
-    await route.fulfill({
-      body: readStrippedTs(tsPath),
-      contentType: "text/javascript",
-    });
-    return;
-  }
-  if (!fs.existsSync(filePath)) {
+  if (!MODULE_PATTERN.test(relative) || !fs.existsSync(tsPath)) {
     await route.fulfill({ status: 404, body: `no in-page module ${relative}` });
     return;
   }
-  await route.fulfill({ path: filePath, contentType: "text/javascript" });
+  await route.fulfill({
+    body: readStrippedTs(tsPath),
+    contentType: "text/javascript",
+  });
 }
 
 // Ensure `/__lf_in_page/` sits at the top of `page`'s LIFO route stack, surviving

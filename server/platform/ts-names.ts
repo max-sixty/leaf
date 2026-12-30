@@ -19,3 +19,15 @@ export const servedNames = (names: ReadonlyArray<string>): Array<string> => [
     names.flatMap((name) => (name.endsWith(".ts") ? (tsToJsName(name) ?? []) : [name])),
   ),
 ];
+
+/** Whether a repo-relative path (`browser/…` or `packages/…`) is a shipped page asset
+ *  rather than type-check config (`browser/types/`) or package CLI scripts (`packages/…/scripts/`). */
+export const isShippedAssetPath = (repoRel: string): boolean =>
+  (repoRel.startsWith("browser/") && !repoRel.startsWith("browser/types/")) ||
+  /^packages\/[^/]+\/(?!scripts\/)/.test(repoRel);
+
+/** Whether a repo-relative path (`browser/…` or `packages/…`) is a shipped TypeScript module. */
+export const isShippedTsPath = (repoRel: string): boolean =>
+  tsToJsName(repoRel) !== undefined &&
+  isShippedAssetPath(repoRel) &&
+  !repoRel.split("/").includes("vendor");

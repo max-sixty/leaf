@@ -474,6 +474,8 @@ class Draft {
 }
 
 /** For its tag (`runtime-globals.ts`). */
+export type LeafTextElement = LeafText;
+
 type FieldView = InstanceType<FieldEditor["LeafEditorView"]>;
 
 /** The event with which a field says it is about to take an edit of its own, from the
@@ -1399,7 +1401,5 @@ class LeafText extends HTMLElement {
 }
 
 if (!customElements.get(TEXT_FIELD)) customElements.define(TEXT_FIELD, LeafText);
-
-export type LeafTextElement = LeafText;
 
 export const textField = () => document.createElement(TEXT_FIELD);

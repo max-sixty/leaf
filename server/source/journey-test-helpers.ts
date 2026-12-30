@@ -38,7 +38,7 @@ const WIDGET_FIXTURES = `${REPO_ROOT}/tests/fixtures/widgets`;
 export const readWidgetFixture = (name: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>
     fs
-      .readFileString(`${WIDGET_FIXTURES}/${name.replace(/\.(?:js|ts)$/, "")}.ts`)
+      .readFileString(`${WIDGET_FIXTURES}/${name}.ts`)
       .pipe(Effect.map(stripTypeScript)),
   );
 
@@ -236,9 +236,7 @@ export const addTestWidget = (pkgDir: string, tag: string, upgrade = false) =>
       "defaults.css": `${prev}\n${rule}\n`,
     };
     if (upgrade)
-      files[`widgets/${tag}.js`] = stripTypeScript(
-        yield* fs.readFileString(`${WIDGET_FIXTURES}/authored-wrapper.ts`),
-      );
+      files[`widgets/${tag}.js`] = yield* readWidgetFixture("authored-wrapper");
     yield* writeFiles(pkgDir, files);
     return decl;
   });

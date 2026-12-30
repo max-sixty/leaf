@@ -85,10 +85,9 @@ const readTreePaths = (
   root: string,
   names: ReadonlyArray<string>,
   dirs: ReadonlyArray<string>,
-  options?: { readonly shipped?: boolean },
 ): Effect.Effect<Array<string>, never, FileSystem.FileSystem | Path.Path> =>
   isDir(root)
-    ? readPackageFiles(root, names, dirs, options).pipe(
+    ? readPackageFiles(root, names, dirs).pipe(
         Effect.map((rels) =>
           rels.map((rel) => resolvePath(onDiskPath(path.join(root, rel)))),
         ),
@@ -106,7 +105,6 @@ const payloadServerInputs = (
       path.join(resolved, "browser"),
       ["leaf.js"],
       ["runtime", "vendor"],
-      { shipped: true },
     );
     const kernel = yield* readTreePaths(
       path.join(resolved, "dist", "kernel"),
@@ -130,7 +128,6 @@ const readKernelAssetPaths = (
       browserDir,
       [...KERNEL_ASSET_FILES, "registry.json"],
       ["widgets"],
-      { shipped: true },
     ).pipe(Effect.orElseSucceed(() => [] as ReadonlyArray<string>));
     const files = new Map<string, Uint8Array>();
     for (const rel of rels) {
@@ -145,9 +142,8 @@ const readKernelAssetPaths = (
 
 const readPackageInputPaths = (
   pkgRoot: string,
-  shipped: boolean,
 ): Effect.Effect<Array<string>, never, FileSystem.FileSystem | Path.Path> =>
-  readPackageBytes(pkgRoot, shipped ? { shipped: true } : undefined).pipe(
+  readPackageBytes(pkgRoot).pipe(
     Effect.map(({ bytes }) =>
       [...bytes.keys()].map((rel) => resolvePath(onDiskPath(path.join(pkgRoot, rel)))),
     ),
@@ -175,19 +171,13 @@ export const watchPaths = (
   Effect.gen(function* () {
     const resolvedRuntime = resolvePath(runtime);
     const runtimeBrowser = resolvePath(path.join(resolvedRuntime, "browser"));
-    const runtimePackages = resolvePath(path.join(resolvedRuntime, "packages"));
     const resolvedRoots = new Set(roots.map(resolvePath));
 
     const pkgPaths: Array<string> = [...(yield* readKernelAssetPaths(runtimeBrowser))];
     for (const root of roots) {
       const resolvedRoot = resolvePath(root);
       if (resolvedRoot === runtimeBrowser) continue;
-      pkgPaths.push(
-        ...(yield* readPackageInputPaths(
-          root,
-          path.dirname(resolvedRoot) === runtimePackages,
-        )),
-      );
+      pkgPaths.push(...(yield* readPackageInputPaths(resolvedRoot)));
     }
 
     const serverInputs = yield* payloadServerInputs(resolvedRuntime);

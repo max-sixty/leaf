@@ -481,11 +481,7 @@ const runtimeLayers = [
 // so each name is checked against the directory as the config loads.
 for (const { paths } of runtimeLayers)
   for (const name of paths)
-    if (
-      !fs.existsSync(path.join(runtimeRoot, name)) &&
-      (name.endsWith("/") ||
-        !fs.existsSync(path.join(runtimeRoot, sourcePattern(name))))
-    )
+    if (!fs.existsSync(path.join(runtimeRoot, sourcePattern(name))))
       throw new Error(`eslint.config.mjs places a missing runtime module: ${name}`);
 // The layer a module stands in, by its path under `runtime/`: exact file paths win
 // over directory prefixes, and more specific directory prefixes win over broader ones.
@@ -1022,7 +1018,7 @@ const browserImportExtensionRule = {
     return {
       ImportDeclaration: check,
       ImportExpression: check,
-      ExportNamedDeclaration: (node) => node.source && check(node),
+      ExportNamedDeclaration: check,
       ExportAllDeclaration: check,
     };
   },
@@ -1622,12 +1618,7 @@ export default [
     },
   },
   {
-    files: [
-      "tests/in_page/*.ts",
-      "dev/in_page/*.ts",
-      "tests/fixtures/widgets/*.ts",
-      "tests/fixtures/packages/*/widgets/*.ts",
-    ],
+    files: ["tests/in_page/*.ts", "dev/in_page/*.ts", "tests/fixtures/widgets/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
       // What the type check holds a test's page code to stays held: no suppression,

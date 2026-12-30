@@ -23,8 +23,7 @@ const THREADS_API = "/runtime/threads.js";
 const transpiler = new Transpiler({ loader: "ts" });
 
 const read = (path) => readFileSync(path, "utf8");
-// Read a runtime module's JavaScript from its `.ts` source when one exists, so
-// `test:runtime` sees edits directly without waiting on a `.js` build step.
+// Read a runtime module's JavaScript from its `.ts` source when one exists.
 const readModule = (path) => {
   const source = path.endsWith(".js") ? `${path.slice(0, -3)}.ts` : path;
   if (source.endsWith(".ts") && existsSync(source))

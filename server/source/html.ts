@@ -429,7 +429,7 @@ export const attributeReferenceSpans = (
   return [];
 };
 
-const attributeReferences = (
+export const attributeReferences = (
   tag: string,
   name: string,
   value: string,

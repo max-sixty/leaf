@@ -130,10 +130,10 @@ export type SessionField = Readonly<{
   ) => void;
 }>;
 type DictationPhase = ReturnType<typeof createDictation>["phase"];
-/** What a field shows of its session: the pictures of the upload running in it, each by
- *  the object URL of the pasted file once its size is known, or null where none runs
- *  (`uploading`); the press of Send
- *  kept until it lands, by whether the second send made it, or null (`send`); and where
+/** What a field shows of its session: the pictures of the uploads running in it, in the
+ *  order they were pasted, each by the object URL of the pasted file once its size is
+ *  known, or null where none runs (`uploading`); the press of Send kept until the last
+ *  of them lands, by whether the second send made it, or null (`send`); and where
  *  its dictation stands, with the words it says meanwhile and how it last failed. */
 export type SessionReading = Readonly<{
   uploading: readonly string[] | null;
@@ -221,16 +221,25 @@ type Session = {
   steps: { undo: OwnerStep; redo: OwnerStep }[];
   // How many owners keep it (`keep`).
   keeps: number;
-  // The upload running in it: its pictures (`SessionReading`), with the press of Send
-  // kept until it lands and how many inputs the user had made by then
-  // (dom/user-inputs.js, `entryInputCount`), and whether the user has taken the paste
-  // back, which its landing then leaves alone.
-  upload: {
-    pictures: readonly string[];
-    send: { alternate: boolean; inputs: number } | null;
-    takenBack: boolean;
-  } | null;
+  // The uploads running in it, in the order they were pasted: each with its pictures
+  // (`SessionReading`), whether the user has taken its paste back, which its landing
+  // then leaves alone, and when it ends, which the next waits for before it lands, so
+  // the pictures stand in the draft in the order they were pasted.
+  uploads: Upload[];
+  // The press of Send kept until the last of its uploads lands, with how many inputs the
+  // user had made by then (dom/user-inputs.js, `entryInputCount`).
+  send: { alternate: boolean; inputs: number } | null;
+  // The text its last upload to land put on the draft, until the user's next edit or
+  // the last upload ends. A new generation of the draft that holds this text is that
+  // landing's, not the user's edit; an edit that later restores the text is still theirs.
+  landedDraft: string | null;
   readonly dictation: Dictation;
+};
+
+type Upload = {
+  pictures: readonly string[];
+  takenBack: boolean;
+  readonly ended: Promise<void>;
 };
 
 export type EditorSessionsService = Readonly<{
@@ -257,13 +266,14 @@ export type EditorSessionsService = Readonly<{
    *  its box afresh keeps the session from one box to the next. */
   keep: (key: SessionKey) => Effect.Effect<void, never, Scope.Scope>;
   /** Upload the images `making` gives and land them in the field presenting the session
-   *  once they have all arrived; the promise says whether they landed. A failure to make
-   *  them is said over the session's box in its own words. */
+   *  once they have all arrived and the uploads pasted before them have ended; the
+   *  promise says whether they landed. A failure to make them is said over the session's
+   *  box in its own words. */
   upload: (
     key: SessionKey,
     making: Effect.Effect<readonly Blob[], string>,
   ) => Promise<boolean>;
-  /** Keep a press of Send until the upload running in the session lands, by whether the
+  /** Keep a press of Send until the uploads running in the session land, by whether the
    *  second send made it, or with null take one back. */
   keepSend: (key: SessionKey, send: boolean | null) => void;
   /** The session's history starts from its draft as it stands. */
@@ -306,7 +316,9 @@ export class EditorSessions extends Context.Service<
                 released: false,
                 steps: [],
                 keeps: 0,
-                upload: null,
+                uploads: [],
+                send: null,
+                landedDraft: null,
                 dictation: {
                   recognizer: null,
                   words: "",
@@ -560,28 +572,43 @@ export class EditorSessions extends Context.Service<
         runUpload(
           holding(key, (session) =>
             Effect.gen(function* () {
-              const pending: NonNullable<Session["upload"]> = {
+              const ending = Promise.withResolvers<void>();
+              const pending: Upload = {
                 pictures: [],
-                send: null,
                 takenBack: false,
+                ended: ending.promise,
               };
+              const before = session.uploads.at(-1)?.ended;
               yield* Effect.acquireRelease(
                 Effect.sync(() => {
-                  session.upload = pending;
+                  session.uploads.push(pending);
                   publish(session);
                 }),
                 () =>
                   Effect.sync(() => {
-                    if (session.upload === pending) session.upload = null;
+                    session.uploads = session.uploads.filter((u) => u !== pending);
+                    if (!session.uploads.length) {
+                      session.send = null;
+                      session.landedDraft = null;
+                    }
                     publish(session);
+                    ending.resolve();
                   }),
               );
               const generation = Atom.make((get) => activeDraft(get, key)?.attempt);
               const takeBack = () => {
-                pending.send = null;
+                session.send = null;
                 publish(session);
               };
-              yield* registered(() => registry.subscribe(generation, takeBack));
+              // An edit the user makes takes the press back; an upload landing, which
+              // nobody pressed, leaves it for the uploads still running.
+              yield* registered(() =>
+                registry.subscribe(generation, () => {
+                  if (activeDraftRecord(key)?.text === session.landedDraft) return;
+                  session.landedDraft = null;
+                  takeBack();
+                }),
+              );
               const images = yield* making;
               let landed: { from: string[]; to: string[] } | null = null;
               const step = (takenBack: boolean) => () => {
@@ -634,6 +661,7 @@ export class EditorSessions extends Context.Service<
                 ];
               });
               yield* decoded(paths.map(scopedMediaUrl));
+              if (before) yield* Effect.promise(() => before);
               const held = drafted(session);
               if (held && paths.length)
                 landed = { from: held.paths, to: [...held.paths, ...paths] };
@@ -646,7 +674,12 @@ export class EditorSessions extends Context.Service<
               // holds there.
               const { from, to } = landed;
               const field = presenting(session);
-              const { send } = pending;
+              // The press of Send goes with the last of the session's uploads to land.
+              const later = session.uploads.some(
+                (other) => other !== pending && !other.takenBack,
+              );
+              const send = later ? null : session.send;
+              session.landedDraft = writeAttachedMedia(held.text, to);
               if (field)
                 field.putMedia(
                   from,
@@ -656,7 +689,7 @@ export class EditorSessions extends Context.Service<
                     lands: send.inputs === entryInputCount(),
                   },
                 );
-              else saveDraft(key, writeAttachedMedia(held.text, to), held.payload);
+              else saveDraft(key, session.landedDraft, held.payload);
               notifications.announce(
                 paths.length === 1 ? "Image added" : `${paths.length} images added`,
               );
@@ -673,14 +706,13 @@ export class EditorSessions extends Context.Service<
         );
       const keepSend = (key: SessionKey, send: boolean | null) => {
         const session = live.get(key);
-        const upload = session?.upload;
-        if (!session || !upload) return;
+        if (!session?.uploads.length) return;
         const put = (alternate: boolean | null) => () => {
-          upload.send =
+          session.send =
             alternate === null ? null : { alternate, inputs: entryInputCount() };
           publish(session);
         };
-        if (send !== null && upload.send === null) record(key, put(null), put(send));
+        if (send !== null && session.send === null) record(key, put(null), put(send));
         put(send)();
       };
       const restart = (key: SessionKey) => {
@@ -790,13 +822,11 @@ export class EditorSessions extends Context.Service<
       function readingOf(session: Session): SessionReading {
         const { dictation } = session;
         const now = phase(session);
-        if (!session.upload && !dictation.recognizer) return IDLE_SESSION;
+        if (!session.uploads.length && !dictation.recognizer) return IDLE_SESSION;
+        const shown = session.uploads.filter((upload) => !upload.takenBack);
         return {
-          uploading:
-            session.upload && !session.upload.takenBack
-              ? session.upload.pictures
-              : null,
-          send: session.upload?.send?.alternate ?? null,
+          uploading: shown.length ? shown.flatMap((upload) => upload.pictures) : null,
+          send: session.send?.alternate ?? null,
           dictation: {
             phase: now,
             status: dictation.recognizer?.status ?? "",

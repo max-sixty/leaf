@@ -22,7 +22,7 @@ import {
   createMarkdownDialect,
   parserItem,
 
-} from "./markdown-dialect.js";
+} from "../shared/markdown-dialect.js";
 import { alignText } from "./text-alignment.js";
 import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
 

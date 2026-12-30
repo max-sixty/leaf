@@ -8,7 +8,7 @@
 import { selectPart } from "./semantic-state.js";
 import type { Question, Task } from "./work/source.js";
 import type { Atom } from "/vendor/effect-ui.js";
-import { isTask } from "../lib/work-status.js";
+import { isTask } from "../shared/work-status.js";
 
 const workListsPart = selectPart((root) => root.effective.work_lists);
 export const workListsAtom = workListsPart.atom;

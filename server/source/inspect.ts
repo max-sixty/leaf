@@ -6,7 +6,7 @@
  * and word-count inventories without loading the serving browser runtime.
  */
 import { Effect, Result } from "effect";
-import { isExecutableScript } from "../../browser/runtime/lib/script-kind";
+import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { RefusedError } from "../platform/refusals";
 import { type CssCounts, type CssFinding, analyzeCss } from "./css";
 import {

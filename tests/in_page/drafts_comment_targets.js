@@ -1,6 +1,6 @@
 /* Compiled from drafts_comment_targets.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/drafts/comment-targets.spec.ts and its journeys namesake do inside
    the page. */
-import { observeQueuedWork } from "/runtime/lib/queued-work.js";
+import { observeQueuedWork } from "/runtime/check-api.js";
 import { askCommand } from "./keyboard.js";
 import { beforeLandingFrame } from "./landing.js";
 
@@ -30,7 +30,7 @@ export function earlyResumeBoxes()                                           {
 const queued = new Set        ();
 let capturing = false;
 
-/** From now until `endCapture`, note each job the page queues (lib/queued-work.ts), and
+/** From now until `endCapture`, note each job the page queues (shared/queued-work.ts), and
  *  keep it until it runs or is cancelled; `workWaiting` counts those still waiting. */
 export function captureQueuedWork()       {
   capturing = true;

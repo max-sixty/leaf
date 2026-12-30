@@ -70,7 +70,7 @@ const carrier = (
 const work = carrier();
 
 // What a job's earlier phase left for a later one; a job's observers follow it from its
-// queueing through its retirement (lib/queued-work.ts).
+// queueing through its retirement (shared/queued-work.ts).
 const kept =    (found               )    => {
   if (found === undefined)
     throw new Error("a job ran that its observer never saw queued");

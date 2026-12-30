@@ -26,7 +26,7 @@ import { AtomRegistry, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
 import { randomId } from "./base/ids.js";
 import { sendMessage } from "./records/draft-delivery.js";
 import { draftsOfWidget, loadDraft } from "./records/drafts.js";
-import { shutUnanswered, shutUnsent } from "./lib/copied-controls.js";
+import { shutUnanswered, shutUnsent } from "./shared/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { DocumentConfig, runtimeAtoms } from "./state/context.js";
 import { applicationState, sendingPart } from "./state/semantic-state.js";

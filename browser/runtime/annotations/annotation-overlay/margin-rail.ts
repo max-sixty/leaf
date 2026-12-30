@@ -88,7 +88,7 @@ import {
   readingState,
   spokenContext,
   unreadIn,
-  unreadOnUser,
+  unreadUserTurn,
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
 import {
@@ -700,7 +700,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
           selected: choice && reading.selected.includes(choice.kind) ? "" : undefined,
           face: {
             unread: unreadIn(items) > 0,
-            unreadOnUser: unreadOnUser(items),
+            unreadUserTurn: unreadUserTurn(items),
             draft: hasDrafts(items),
           },
           receipt: (choice ? receipts.get(choice.key) : null) ?? null,

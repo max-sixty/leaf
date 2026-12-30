@@ -313,9 +313,9 @@ export const entryFace = <Msg>(
   record: Entry,
   {
     unread = false,
-    unreadOnUser = false,
+    unreadUserTurn = false,
     draft = false,
-  }: { unread?: boolean; unreadOnUser?: boolean; draft?: boolean } = {},
+  }: { unread?: boolean; unreadUserTurn?: boolean; draft?: boolean } = {},
 ) => {
   const { symbol, glyph, command, count } = record;
   const counted = count > 1;
@@ -342,7 +342,7 @@ export const entryFace = <Msg>(
             dotted
               ? h.span
                   .class("lf-unread-dot")
-                  .attr("data-lf-turn", unread && unreadOnUser ? "user" : undefined)
+                  .attr("data-lf-turn", unread && unreadUserTurn ? "user" : undefined)
                   .attr("data-lf-drafts", !unread && draft ? "" : undefined)
               : null,
             counted ? h.span.class("lf-badge-count").children(String(count)) : null,

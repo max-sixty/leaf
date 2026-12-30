@@ -123,11 +123,8 @@ they are in and the secondary controls named below.
 - **The user knows Leaf.** Use the mark Leaf already has for a state, leave out words a
   second use would make unnecessary, and put no explanation ahead of what it explains,
   even where first-time readers do better with them.
-- **A control takes only its own room.** It joins a line already there or a corner the
-  surface's content leaves free, and never gets a strip, a row or padding of its own.
-  What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
-  in words. A dialog is arranged as other apps arrange one, so what can be done with what
-  it shows stands in a foot below it (`.lf-dialog-foot`).
+- What a surface doesn't need at rest goes in the Leaf menu, whose rows name each action
+  in words.
 - **A control shows a symbol where a standard symbol for its action exists, and its word
   where none does.** A symbol that is only related to the action, such as a speech
   bubble for answering a question, leaves the reader guessing, and a tooltip doesn't fix

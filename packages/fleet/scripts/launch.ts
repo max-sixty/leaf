@@ -298,7 +298,11 @@ export async function main(args: readonly string[]): Promise<number> {
   console.log(JSON.stringify(result));
   if (result.ok && asked) {
     const { harness, session_id, cwd } = result;
-    await answerStarted(page, asked, { harness: String(harness), session_id, cwd });
+    const started = { harness: String(harness), session_id, cwd };
+    // The session has started, whatever becomes of its row, so the command succeeds.
+    await answerStarted(page, asked, started).catch((error) =>
+      console.error(`Its row on Fleet couldn't say so: ${message(error)}`),
+    );
   }
   return result.ok ? 0 : 1;
 }

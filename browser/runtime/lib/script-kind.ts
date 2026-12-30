@@ -24,7 +24,9 @@ const JAVASCRIPT_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 /** The kind of script a `<script>` element's `type` declares. */
-export const scriptKind = (attrs: Attributes) => {
+export const scriptKind = (
+  attrs: Attributes,
+): "module" | "classic" | "importmap" | "speculationrules" | "data" => {
   const kind = (attrs.type ?? "").trim().toLowerCase();
   if (kind === "module" || kind === "importmap" || kind === "speculationrules") {
     return kind;

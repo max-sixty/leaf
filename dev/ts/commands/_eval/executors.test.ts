@@ -866,7 +866,7 @@ describe("usability", () => {
           fs.writeFileSync(path.join(page, "index.html"), mended);
           yield* leaf(at, "page", "stamp", page, "--text", "Batches of 200");
           // As a session's claim on the page does.
-          fs.symlinkSync(page, path.join(at.state, "leaf", "claim@68.json"));
+          fs.symlinkSync(page, path.join(at.state, "leaf", "claim.json"));
           yield* say(done("Dropped it to 200.", { total_cost_usd: 0.75 }));
         }),
     );

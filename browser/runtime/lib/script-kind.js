@@ -24,7 +24,9 @@ const JAVASCRIPT_TYPES                      = new Set([
 ]);
 
 /** The kind of script a `<script>` element's `type` declares. */
-export const scriptKind = (attrs            ) => {
+export const scriptKind = (
+  attrs            ,
+)                                                                   => {
   const kind = (attrs.type ?? "").trim().toLowerCase();
   if (kind === "module" || kind === "importmap" || kind === "speculationrules") {
     return kind;

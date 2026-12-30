@@ -44,11 +44,12 @@
      quieter words (`data-lf-hint`) wears their face: a duplicate mode exit like
      `Close [esc]` at the field's end (records/comment-field.js, `restPress`), a summary's
      count at its head, set as a message's time is (records/thread/transcript.js), and a
-     quote's label where it opens the whole quote (records/thread/thread-card.js). Trial:
-     an external field-end action with no adjacent control (`data-lf-control`, with
-     `data-lf-tone="user"` for Questions or `"thread"` for Threads) frames its word in a
-     compact button face that stays strictly within one line height so swapping occupants
-     never resizes the row, and its key stands beside the frame. One whose look is drawn
+     quote's label where it opens the whole quote (records/thread/thread-card.js). One
+     standing alone among quieter words (`data-lf-control`, with `data-lf-tone="user"`
+     for Questions or `"thread"` for Threads), as a tally's Next question and, on trial,
+     the press at the panel field's end do, frames its first child, its words, in a
+     compact button face one line tall, and its key stands beside the frame. The
+     maintainer chose one look for both Next questions. One whose look is drawn
      by what it stands in or holds (`data-lf-bare`), as a clickable walk pip
      (records/walk-pips.js) and the notice at the folded icon (panel/panel-view.js) are,
      is a transparent target. One that opens the item its words name elsewhere

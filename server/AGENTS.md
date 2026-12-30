@@ -8,7 +8,7 @@ built with Effect v4 (pinned in `package.json`) on Bun.
   stdout/stderr separation, JSONL line formatting, plugin root discovery
   (`plugin-root.ts`), refusals, and `effect/cli` refusal presentation.
 - `storage/`: canonical page resolution, Leaf-owned symlink checks, machine
-  `StateHome`, `@<since>` record readers, and the shipped files a server holds in
+  `StateHome`, persisted JSON record codecs, and the shipped files a server holds in
   memory (`loaded-copy.ts`).
 - `records/`: event-log and observation-log parsing, `FileSystem.File`-backed
   incremental tail reading, pure domain folds (standing, threads, state projection,
@@ -51,8 +51,8 @@ import it directly.
 - A check reports each finding as a `SourceFinding`, and a command prints each note as a
   `StructuredFinding` (`platform/refusals.ts`).
 - Every JSON record Leaf keeps outside a page's log and revisions is declared with
-  `defineRecord` (`storage/records.ts`), except `layer.json` and a page's listing, which
-  a Leaf reads whichever one wrote it (`readPageListing`).
+  `defineRecord` (`storage/records.ts`), except `layer.json` (which carries the page
+  protocol) and a page's listing (`readPageListing`).
 - Ask `isSessionLive`, `isTurnOpen` and `isTurnClosed` (`agents/sessions.ts`) whether a
   session's lifecycle record has ended and whether its turn is open or closed. Ask
   `Harnesses.ownerLives` whether its lifetime owner still lives, or `Claims.isActive`

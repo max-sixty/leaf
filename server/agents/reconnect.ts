@@ -17,12 +17,7 @@ import {
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import {
-  RefusedError,
-  type SourceFinding,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, type SourceFinding, errorMessage } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
@@ -61,7 +56,7 @@ export interface ReconnectService {
   readonly toMove: (
     harness: HarnessInstance,
     resolved: ResolvedClaim | null,
-  ) => Effect.Effect<boolean, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<boolean, PlatformError.PlatformError>;
   readonly moveServers: (
     harness: HarnessInstance,
     startedMs: number,

@@ -671,9 +671,7 @@ const schemaEntry = (
 interface ServerSchemasModule {
   readonly readServerSchemas: () => Promise<{
     readonly served: JsonObject;
-    readonly records: Readonly<
-      Record<string, { readonly since: number; readonly schema: JsonObject }>
-    >;
+    readonly records: Readonly<Record<string, JsonObject>>;
   }>;
 }
 
@@ -684,9 +682,9 @@ const loadServerSchemas = tryAsync(async () => {
   return mod.readServerSchemas();
 });
 
-/** Every numbered `@<since>` record declared across `server/`, from `build/browser/server-schemas.mjs`. */
+/** Every persisted record declared across `server/`, from `build/browser/server-schemas.mjs`. */
 export const declaredRecordSchemas: Effect.Effect<
-  ReadonlyMap<string, { readonly since: number; readonly schema: JsonObject }>,
+  ReadonlyMap<string, JsonObject>,
   CliError.UserError
 > = Effect.map(loadServerSchemas, ({ records }) => new Map(Object.entries(records)));
 
@@ -775,22 +773,24 @@ const eventEntries = (): Array<string> => {
 const recordEntries: Effect.Effect<Array<string>, CliError.UserError> = Effect.gen(
   function* () {
     const draft = (kernelRegistry()["$events"] as JsonObject)["draft"] as {
-      readonly since: number;
       readonly description: string;
       readonly schema: JsonObject;
     };
     const records = new Map(yield* declaredRecordSchemas);
-    records.set("draft", {
-      since: draft.since,
-      schema: { description: draft.description, ...draft.schema },
-    });
+    records.set("draft", { description: draft.description, ...draft.schema });
     return [...records.entries()]
       .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([kind, { since, schema }]) =>
-        schemaEntry(`record-${kind}`, `<code>${kind}</code>`, schema, [
-          `Stored with <code>format</code> <code>leaf-${kind}/${since}</code>.`,
-        ]),
-      );
+      .map(([kind, schema]) => {
+        const notes =
+          kind === "layer"
+            ? [
+                "Stored with <code>format</code> <code>leaf-layer/&lt;protocol&gt;</code>.",
+              ]
+            : kind === "draft"
+              ? ["Stored with <code>format</code> <code>leaf-draft</code>."]
+              : [];
+        return schemaEntry(`record-${kind}`, `<code>${kind}</code>`, schema, notes);
+      });
   },
 );
 

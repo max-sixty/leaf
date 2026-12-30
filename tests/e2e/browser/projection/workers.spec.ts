@@ -376,7 +376,7 @@ test("command hub shows pre-open reports, pauses after ordinary threads, and log
     expect(value).not.toContain("a@example.test");
     expect(value.split("[redacted]").length - 1).toBe(2);
 
-    await page.locator("#atlas-record .lf-activity-news").click();
+    await page.locator("#atlas-record .lf-activity-toggle").click();
     const saved = page.locator("#atlas-record .lf-activity-row").first();
     await expect(saved).toContainText("Me edited");
     await expect(saved.locator('a[href="#ledger-cargo"]')).toHaveCount(1);

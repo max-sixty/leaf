@@ -3044,6 +3044,8 @@ ${context}
       await selectRememberedBackwards(page);
       await page.keyboard.press("Escape");
       await page.locator("#selected-details summary").click();
+      // A key ends the hold on the disclosure, which would undo a script's scroll.
+      await page.keyboard.press("Shift");
       await page.locator("#away").scrollIntoViewIfNeeded();
       const before = await page.evaluate(() => scrollY);
       const stood = await page
@@ -3072,6 +3074,8 @@ ${context}
       await selectRememberedBackwards(page);
       await page.keyboard.press("Escape");
       await page.locator("#selected-details summary").click();
+      // A key ends the hold on the disclosure, which would undo a script's scroll.
+      await page.keyboard.press("Shift");
       await page.locator("#away").scrollIntoViewIfNeeded();
       await page.keyboard.press("g");
       await expect(page.locator(CHIPS).first()).toBeVisible();

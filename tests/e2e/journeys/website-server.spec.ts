@@ -271,7 +271,6 @@ test("a hosted page shows a file its agent changed while keeping sibling frame i
   const manifest = {
     release,
     scope: "1.1",
-    drafts_format: "drafts",
     routes: { layer: [], session: [], files: [] },
     pages: {
       "/examples/designs": {

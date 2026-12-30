@@ -49,7 +49,8 @@ import {
 } from "/vendor/effect-ui.js";
 
 import { inChrome } from "../../base/ui-marks.js";
-import { COMMENT_HINT, DRAG_TITLE } from "../../base/voice.js";
+import { COMMENT_HINT } from "../../base/voice.js";
+import { gripView } from "./grip-view.js";
 import { focusDestination } from "../../dom/focus.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
@@ -662,9 +663,7 @@ export const AnchoredCommentBox = Html.component({
       }),
       // Floating, the box is carried by its edge (annotation-overlay/surface-grip.js),
       // which its placement hears (`FloatingPlace`).
-      floating
-        ? h.div.key("grip").class("lf-ui lf-surface-grip").attr("title", DRAG_TITLE)
-        : null,
+      floating ? gripView(h) : null,
     );
   },
 });

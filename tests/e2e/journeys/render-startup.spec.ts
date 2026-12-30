@@ -82,7 +82,6 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
     serve,
   }) => {
     const preview = {
-      format: "leaf-preview/13",
       example: "triage-board",
       checkout: "fb77",
       interaction: "user",
@@ -96,7 +95,7 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
     const row = "dt:text-is('Preview') + dd";
 
     const withPreview = await serve(leafPage("Preview", "<h1>Preview</h1>"), {
-      files: { "preview@13.json": JSON.stringify(preview) },
+      files: { "preview.json": JSON.stringify(preview) },
     });
     const page = await openPage(await browser.newPage(), withPreview.url);
     await (await panelControl(page, "about")).click();
@@ -259,13 +258,9 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       readonly viewed: number;
     }
     const readReader = (): ReaderSnapshot | null => {
-      const file = fs
-        .readdirSync(served.pageDir)
-        .find((name) => name.startsWith("reader@") && name.endsWith(".json"));
-      return file
-        ? (JSON.parse(
-            fs.readFileSync(path.join(served.pageDir, file), "utf8"),
-          ) as ReaderSnapshot)
+      const file = path.join(served.pageDir, "reader.json");
+      return fs.existsSync(file)
+        ? (JSON.parse(fs.readFileSync(file, "utf8")) as ReaderSnapshot)
         : null;
     };
 

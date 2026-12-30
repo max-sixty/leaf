@@ -551,7 +551,10 @@ for (const count of [8, 20])
       });
       expect(marks!.x + marks!.width, `${width}`).toBeLessThan(next!.x);
       expect(next!.x + next!.width, `${width}`).toBeLessThan(exit!.x);
-      expect(said, `${width}`).toBeGreaterThan(0);
+      // At 360px the marks, Next change in its frame with its key, and Close take the
+      // whole field, so the words before them show from a 402px phone up: the maintainer
+      // chose the key's box over the words' room (#12638).
+      if (width > 360) expect(said, `${width}`).toBeGreaterThan(0);
       await expect(page.locator(".lf-fp-mode")).toBeHidden();
     }
     await page.keyboard.press("t");

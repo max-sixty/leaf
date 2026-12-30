@@ -12,7 +12,7 @@
  * pixels wide, so it centres on the rule. */
 lf-toc {
   display: block;
-  margin: var(--lf-sp-4) 0 30px;
+  margin: var(--lf-block-gap) 0;
 }
 /* The closed toggle's box, before it draws. */
 lf-toc:empty {

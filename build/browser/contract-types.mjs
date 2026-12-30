@@ -17,8 +17,8 @@
  * with `unevaluatedProperties` reads as closed, as one with `additionalProperties: false`
  * does.
  *
- * `protocolSchemas` reads those schemas, with each `defineRecord`'s, as one value: the
- * types are generated from it, and `protocol.mjs` compares logged events and records
+ * `protocolSchemas` reads those schemas, with `layer.json`'s, as one value: the
+ * types are generated from it, and `protocol.mjs` compares logged events and `layer.json`
  * with the baseline.
  */
 import { execFileSync } from "node:child_process";
@@ -206,9 +206,9 @@ function servedTypes(schema) {
   return `${definitions.join("\n")}\nexport type ServedState = ${typeOf(state)};\n`;
 }
 
-// The schemas whose home is `server/`: `leaf:` references (`server/source/schema.ts`),
-// the served state, `ElementDeclarationSchema` (`server/source/registry.ts`), and
-// every `@<since>` record declared via `defineRecord` (`build/browser/server-schemas.mjs`).
+// The schemas whose home is `server/`: the served state, `ElementDeclarationSchema`
+// (`server/source/registry.ts`), and `layer.json`'s schema
+// (`build/browser/server-schemas.mjs`).
 function serverSchemas(root) {
   const rootDir = fileURLToPath(root);
   return JSON.parse(
@@ -229,48 +229,20 @@ function serverSchemas(root) {
 }
 
 /** Every schema the generated types and the page protocol read (`protocol.mjs`): the
- * kernel event records and browser commands (`$events`), `$authored`, the served state, a
- * widget declaration, and each persisted record with the `since` that numbers its shape. */
+ * kernel event records and browser commands (`$events`), `$authored`, `layer.json`,
+ * `drafts.json`, the served state, and a widget declaration. */
 export async function protocolSchemas(root) {
   const read = async (file) => JSON.parse(await readFile(new URL(file, root), "utf8"));
   const { $events, $authored } = await read("browser/runtime/kernel-registry.json");
-  const { references, served, records, widget } = serverSchemas(root);
+  const { served, layer, widget, records } = serverSchemas(root);
   return {
     protocol: $events.protocol,
     events: { ownership: $events.ownership, kinds: $events.kinds },
+    layer,
+    drafts: records.drafts,
     authored: $authored,
     served,
     widget,
-    // The anchored comment box's draft (`$events.draft`) beside the server's records.
-    records: {
-      ...records,
-      draft: {
-        since: $events.draft.since,
-        schema: written($events.draft.schema, references),
-      },
-    },
-  };
-}
-
-// `schema` with each `leaf:` reference written in, any properties beside it added to
-// the target's, so the baseline holds the parts of a draft, such as its drawing, that
-// the draft takes from the comment record at the draft's own format.
-function written(schema, references) {
-  if (typeof schema !== "object" || schema === null) return schema;
-  if (Array.isArray(schema)) return schema.map((item) => written(item, references));
-  const { $ref, ...rest } = Object.fromEntries(
-    Object.entries(schema).map(([key, value]) => [key, written(value, references)]),
-  );
-  if (!$ref) return rest;
-  const [uri, pointer] = $ref.split("#");
-  const { $id, ...target } = pointer
-    .split("/")
-    .slice(1)
-    .reduce((value, key) => value[key], references[uri]);
-  return {
-    ...target,
-    ...rest,
-    properties: { ...target.properties, ...rest.properties },
   };
 }
 

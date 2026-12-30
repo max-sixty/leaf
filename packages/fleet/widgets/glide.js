@@ -1,4 +1,5 @@
-/* Compiled from glide.ts by build/typescript.mjs; edit that file. */ /* `GlideRows`: the rows of `<lf-fleet>`'s rail sliding to where a settle puts them.
+/* Compiled from glide.ts by build/typescript.mjs; edit that file. */ /* `GlideRows`: the rows of `<lf-fleet>`'s rail, or of its summary's goals, sliding to
+ * where a settle puts them.
  *
  * When the reader leaves the rail or looks away from it, the rows held there while they
  * were in it move to their places (`syncRailOrder`), and each row or band head whose
@@ -20,7 +21,7 @@ import { motion } from "/runtime/widget-api.js";
 
 const NOWHERE         = new Map();
 
-// What glides: each row and each band's head, named by `data-lf-glide`.
+// What glides: each row and each band's or goal's head, named by `data-lf-glide`.
 const rowsIn = (rail             ) => [
   ...rail.querySelectorAll             ("[data-lf-glide]"),
 ];
@@ -28,8 +29,8 @@ const rowsIn = (rail             ) => [
 // Each row's top within the list's content, so the list's own scroll moves none. A
 // rail out of sight, as a hidden sidebar is, holds no places.
 function placesIn(rail             )         {
-  const list = rail.querySelector             (".lf-fleet-list");
-  if (!list?.checkVisibility()) return NOWHERE;
+  const list = rail.querySelector             (".lf-fleet-list") ?? rail;
+  if (!list.checkVisibility()) return NOWHERE;
   const top = list.getBoundingClientRect().top - list.scrollTop;
   return new Map(
     rowsIn(rail).map((row) => [

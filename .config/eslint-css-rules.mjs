@@ -1430,7 +1430,7 @@ const packageNoFocusOutlineRule = {
         const val = declValueText(node, sourceCode);
         context.report({
           node,
-          message: `Package stylesheet paints its own \`${prop}: ${val}\`; delegate focus to core via \`data-lf-focus-face\` instead (extending-leaf.md).`,
+          message: `Package stylesheet paints its own \`${prop}: ${val}\`; delegate focus to core via \`data-lf-focus-face\` instead (extending-styling.md).`,
         });
       },
     };

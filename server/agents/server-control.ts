@@ -4,7 +4,7 @@
  */
 import { Context, type Duration, type Effect, type PlatformError } from "effect";
 import type { StartLock } from "../platform/file-lock";
-import type { RefusedError, RecordCorruptError } from "../platform/refusals";
+import type { RefusedError } from "../platform/refusals";
 import type { HarnessInstance } from "./harnesses/index";
 
 export interface ServerControlService {
@@ -18,10 +18,7 @@ export interface ServerControlService {
   readonly moveServer: (
     pageDir: string,
     lock: StartLock,
-  ) => Effect.Effect<
-    void,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<void, RefusedError | PlatformError.PlatformError>;
 }
 
 export class ServerControl extends Context.Service<

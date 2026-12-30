@@ -60,11 +60,7 @@ import {
   writeFdLine,
   writeRawFd,
 } from "../platform/fs-ops";
-import {
-  STDERR_APART_ENV,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { STDERR_APART_ENV, errorMessage } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
 import {
   STDIN_PIPED_ENV,
@@ -156,7 +152,7 @@ export interface SandboxBridgeService {
     options?: StartBridgeOptions,
   ) => Effect.Effect<
     BridgeServerHandle,
-    BridgeError | RecordCorruptError | PlatformError.PlatformError,
+    BridgeError | PlatformError.PlatformError,
     Scope.Scope
   >;
   readonly run: (options: RunViaBridgeOptions) => Effect.Effect<number, BridgeError>;
@@ -171,18 +167,15 @@ export interface SandboxBridgeService {
     owner: SessionOwner,
   ) => Effect.Effect<
     Option.Option<StartLock>,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+    PlatformError.PlatformError | FileLockError | LockTimeoutError,
     Scope.Scope
   >;
   readonly hasLiveSessions: (
     bridgeKey: string,
-  ) => Effect.Effect<boolean, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<boolean, PlatformError.PlatformError>;
   readonly readAddress: (
     bridgeKey: string,
-  ) => Effect.Effect<
-    BridgeAddressRecord | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<BridgeAddressRecord | undefined, PlatformError.PlatformError>;
   /**
    * Spawn the detached bridge server handing off `lock` from `ensureSession`
    * and wait until it binds its loopback port and writes its address record.
@@ -235,7 +228,7 @@ export class SandboxBridge extends Context.Service<
         options?: StartBridgeOptions,
       ): Effect.fn.Return<
         BridgeServerHandle,
-        BridgeError | RecordCorruptError | PlatformError.PlatformError,
+        BridgeError | PlatformError.PlatformError,
         Scope.Scope
       > {
         const token = options?.token ?? randomBase64Url(32);
@@ -496,10 +489,7 @@ export class SandboxBridge extends Context.Service<
         owner: SessionOwner,
       ): Effect.fn.Return<
         Option.Option<StartLock>,
-        | RecordCorruptError
-        | PlatformError.PlatformError
-        | FileLockError
-        | LockTimeoutError,
+        PlatformError.PlatformError | FileLockError | LockTimeoutError,
         Scope.Scope
       > {
         const callerScope = yield* Scope.Scope;
@@ -531,7 +521,7 @@ export class SandboxBridge extends Context.Service<
 
       const hasLiveSessions = Effect.fn("SandboxBridge.hasLiveSessions")(function* (
         bridgeKey: string,
-      ): Effect.fn.Return<boolean, RecordCorruptError | PlatformError.PlatformError> {
+      ): Effect.fn.Return<boolean, PlatformError.PlatformError> {
         const entries = yield* withFsPath(
           BRIDGE_SESSION.glob(home.sessionsDir, `*.${bridgeKey}-*.bridge.json`),
         );
@@ -553,7 +543,7 @@ export class SandboxBridge extends Context.Service<
         bridgeKey: string,
       ): Effect.fn.Return<
         BridgeAddressRecord | undefined,
-        RecordCorruptError | PlatformError.PlatformError
+        PlatformError.PlatformError
       > {
         if (!(yield* fileLock.probeHeld(home.bridgePath(bridgeKey, "lock")))) {
           return undefined;
@@ -683,11 +673,7 @@ export const runBridgeServe = (
   args: ReadonlyArray<string>,
 ): Effect.Effect<
   void,
-  | BridgeError
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError,
+  BridgeError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   SandboxBridge | FileLock | StateHome | FileSystem.FileSystem
 > =>
   Effect.scoped(
@@ -780,7 +766,7 @@ export const runBridgeClient = (
   bridgeKey = DEFAULT_BRIDGE_KEY,
 ): Effect.Effect<
   number,
-  RecordCorruptError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   SandboxBridge | FileLock | StateHome | FileSystem.FileSystem | Path.Path | Stdio.Stdio
 > =>
   Effect.gen(function* () {

@@ -358,6 +358,8 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         const rev1Res = yield* ask(`/examples/decision/revisions/${rev1Name}.html`);
         const rev1Html = yield* Effect.promise(() => rev1Res.text());
         expect(rev1Html).toContain(`data-lf-entry="${releasePrefix}/leaf.js"`);
+        // The release root holds the site build's bundle, not this container's chunks.
+        expect(rev1Html).not.toContain('rel="modulepreload"');
 
         const rev2Res = yield* ask(`/examples/decision/revisions/${rev2Name}.html`);
         const rev2Html = yield* Effect.promise(() => rev2Res.text());
@@ -373,6 +375,9 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
           Effect.flatMap((r) => Effect.promise(() => r.text())),
         );
         expect(rev4Html).toContain(`data-lf-entry="/examples/decision/revisions/`);
+        expect(rev4Html).toContain(
+          '<link rel="modulepreload" href="/examples/decision/revisions/',
+        );
 
         // Release-addressed assets serve immutable + CORS + SHA-256 + Leaf-Session/Release.
         for (const logical of ["/leaf.js", "/runtime/widget-api.js"]) {

@@ -333,12 +333,12 @@ function readItems(
     near.keep(targets);
     return [];
   }
-  // The page's own boxes, without what overflows them, as an earlier box in the document
-  // may: a Layout holds the root to the window's height, and its body runs on past it
-  // (layouts.css). Then the corner a box in the document stands from, that of the box
-  // holding `root`.
+  // The page's extent. It takes the root and the body, since a Layout holds the root to
+  // the window's height and its body runs on past it (layouts.css), and reads their boxes
+  // rather than the scroll extent, which a box already in the document can lengthen.
   const rootBox = pageScroller.getBoundingClientRect();
   const pageBox = union([rootBox, document.body.getBoundingClientRect()]);
+  // The corner a box in the document stands from: that of the box holding `root`.
   const { x, y } = root.offsetParent?.getBoundingClientRect() ?? rootBox;
   const read = items.map((item): ReadPaint => {
     const { node, held = false, anchor, plane = "page" } = item;

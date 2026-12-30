@@ -68,7 +68,7 @@ import {
   joinInline,
   type Inline,
 } from "./inline.js";
-import { keeps } from "./keeps.js";
+import { setAttrIfChanged } from "./dom-diff.js";
 
 // The presses that reach a control, each the chips of its steps, as `g` then `t`.
 const Keys = Schema.Array(Schema.Array(Schema.String));
@@ -117,7 +117,7 @@ const cutInline = (node: Element): Inline =>
 export const titleWhereCut = (node: Element, signal?: AbortSignal) =>
   node.addEventListener(
     "pointerenter",
-    () => keeps(node, "title", inlineText(cutInline(node)) || null),
+    () => setAttrIfChanged(node, "title", inlineText(cutInline(node)) || null),
     { passive: true, ...(signal && { signal }) },
   );
 /** `titleWhereCut` for a line a view draws. */

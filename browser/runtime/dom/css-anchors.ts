@@ -61,7 +61,7 @@ import {
   nativeLayerHolding,
   renderedParent,
 } from "../shared/shadow-tree.js";
-import { inlineStyle, keeps, layoutPx } from "../lib/keeps.js";
+import { inlineStyle, setAttrIfChanged, layoutPx } from "../lib/dom-diff.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import type { Box } from "../base/box.js";
 
@@ -372,7 +372,7 @@ function contentStart(scroller: Element) {
     holdName(handle.name, handle);
   }
   const { name } = handle;
-  if (scroller.getRootNode() === document) keeps(scroller, START, name);
+  if (scroller.getRootNode() === document) setAttrIfChanged(scroller, START, name);
   else namePart(scroller, name, "::before");
   return handle;
 }

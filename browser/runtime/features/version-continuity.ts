@@ -1,7 +1,7 @@
 /* User reading and editing continuity across live revisions, layout shifts, region
  * subjects, and document arrivals (`features/version.js`).
  *
- * Retained nodes keep their mechanical state. Replaced nodes use `records/carry.js`'s
+ * Retained nodes keep their mechanical state. Replaced nodes use `records/form-preservation.js`'s
  * authored-id contract. Both installs restore authored values and disclosures; the
  * patch passes its retained nodes so restoration skips them. Registered draft editors
  * carry native editing under their existing replacement identity; module state cannot
@@ -129,8 +129,8 @@ import type {
 } from "../readings/reading-regions.js";
 import { inputScroller } from "../readings/scroll-containers.js";
 import { focusPlace } from "../readings/user-place.js";
-import { fieldFor, keepTyped, restoreCarry } from "../records/carry.js";
-import type { CarryRecord, TypedWords } from "../records/carry.js";
+import { fieldFor, keepTyped, restoreCarry } from "../records/form-preservation.js";
+import type { CarryRecord, TypedWords } from "../records/form-preservation.js";
 import { keepOnPage } from "../records/draft-resume.js";
 import { resolveDocumentArrival } from "../records/document-arrival.js";
 import type { NavigationKind } from "../records/document-arrival.js";
@@ -1281,7 +1281,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       landContinuity(async () => {
         // Words the user typed that no control holds now, as where their field's id names
         // none that can hold them, join the page's own draft, unless the user has typed
-        // there since (records/carry.js, the header). They go first, so a later step that
+        // there since (records/form-preservation.js, the header). They go first, so a later step that
         // fails, or a reload during one, leaves them in the draft.
         const root = get(applicationState.atom);
         keepOnPage(

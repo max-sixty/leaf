@@ -7,7 +7,7 @@ import {
   renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { keepsText } from "/runtime/lib/keeps.js";
+import { setTextIfChanged } from "/runtime/lib/dom-diff.js";
 
 const AttachProof = Mount.make(
   "test/ProgressiveProof",
@@ -22,9 +22,9 @@ const AttachProof = Mount.make(
         button.className = "proof-control";
         root.append(button, document.createElement("slot"));
       }
-      keepsText(button, initial.label);
+      setTextIfChanged(button, initial.label);
       return Stream.runForEach(Stream.drop(changes, 1), ({ label }) =>
-        Effect.sync(() => keepsText(button, label)),
+        Effect.sync(() => setTextIfChanged(button, label)),
       ).pipe(Effect.as(Component.noop));
     }),
 );

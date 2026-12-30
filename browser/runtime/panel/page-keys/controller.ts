@@ -11,7 +11,7 @@
 
    Focus stays on a control the user has scrolled out of sight, but they are reading
    something else (readings/user-place.js, `focusPlace`), so a key they press there lets go of it
-   first (readings/let-go.js, `letGo`) and then acts from what they see: no Leaf command settles,
+   first (readings/focus-return.js, `blurToReading`) and then acts from what they see: no Leaf command settles,
    chooses or toggles what they can't see, Space pages on from what they read and Tab
    moves on from it. The let-go lands on what they see, so it moves nothing, and they
    are not beside what they let go of, so no walk comes back to it (records/walks.js,
@@ -46,7 +46,7 @@ import { pageSelection } from "../../annotations/composing/capture.js";
 import { MODIFIER_KEYS } from "../../dom/control-selectors.js";
 import { controlNavigationKeys, typesText } from "../../dom/focus-targets.js";
 import { leavePressed, pressedUnfocused } from "../../dom/focus.js";
-import { landAtReading, letGo } from "../../readings/let-go.js";
+import { landAtReading, blurToReading } from "../../readings/focus-return.js";
 import { landArrival } from "../../readings/landing-scroll.js";
 import { composingKey } from "../../lib/keys.js";
 import { focusInSight, focusPlace } from "../../readings/user-place.js";
@@ -89,7 +89,7 @@ export const capturedKeys = Layer.effectDiscard(
         landArrival();
         const pressed = pressedUnfocused();
         wentFrom = !pressed && letsGo(ev) ? ev : null;
-        if (wentFrom) letGo();
+        if (wentFrom) blurToReading();
         if (!pressed || composingKey(ev)) return;
         const seen = stays(ev) || Boolean(focusInSight(pressed) ?? pageSelection());
         const onPanel = ev.composedPath()[0] !== document.body;

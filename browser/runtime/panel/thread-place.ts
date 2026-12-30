@@ -18,7 +18,7 @@ import { carried, layoutWindow, placeBox, visualViewport } from "../dom/geometry
 import { focused } from "../dom/focus.js";
 import { aboveKeyboardAtom } from "../dom/on-screen-keyboard.js";
 import { clickOwed } from "../dom/press.js";
-import { layoutPx } from "../lib/keeps.js";
+import { layoutPx } from "../lib/dom-diff.js";
 import { windowHoldsCardWith } from "../readings/content-layout.js";
 import { leafSurface } from "../readings/passages.js";
 import { scrollersOf } from "../readings/scroll-containers.js";

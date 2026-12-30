@@ -1119,7 +1119,7 @@ export function focusTargetAt(node: Element): AimTarget | null {
 // captured (`designTargetAt`), a passage a widget marks with its context
 // (`passageAimTarget`), a mark with its name (`markName`), and any other target as it
 // is. What a caller added to the target, such as the point a press landed on
-// (pointed-place.js), stays with it.
+// (anchor-line.js), stays with it.
 export const captured = <T extends AimTarget | null | undefined>(target: T): T => {
   if (!target?.capture) return target;
   const { capture, ...added } = target;

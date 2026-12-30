@@ -19,7 +19,7 @@ import {
 import { FAKE_RECOGNITION } from "./helpers.ts";
 
 // How long the pointer rests on Send before it takes a press (`DWELL` in
-// `browser/runtime/lib/rest-arming.ts`).
+// `browser/runtime/lib/hover-dwell.ts`).
 const SEND_DWELL = 150;
 
 // Each fade Send starts is kept as whether the words held its corner then.

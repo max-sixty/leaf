@@ -81,7 +81,7 @@ import { coverBoxes, layoutWindow, watchCovers } from "../../dom/geometry.js";
 import { watchLayerChanges } from "../../dom/layer-stack.js";
 import { scrollDrawn, scrolling, watchScrollEnds } from "../../dom/arrivals.js";
 import { cancelRender, nextFrame, nextRender } from "../../lib/frame-pass.js";
-import { layoutPx } from "../../lib/keeps.js";
+import { layoutPx } from "../../lib/dom-diff.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { motionPlays, playMotion } from "../../dom/motion.js";
 import { documentHoldsKeys } from "../../dom/focus.js";

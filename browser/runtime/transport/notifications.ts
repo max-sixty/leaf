@@ -25,7 +25,7 @@
    the caret in a box. The one exception is a shortcut-miss notice, which echoes the
    attempted shortcut as inline keycaps (`KeyPart`) after a keyboard press itself.
    `opens` is for news that names one place, as a draft's first words do
-   (panel/left-drafts.ts), and acts on the field and the folded icon's peek alike. The
+   (panel/saved-drafts.ts), and acts on the field and the folded icon's peek alike. The
    peek has no room for a press of its own, so there a press on the words of any news
    makes the press it offers (`peekPress`), as Show changes. On the field that would take
    the click of a user about to write.

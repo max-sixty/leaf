@@ -10,7 +10,7 @@
    document (Chromium reads font faces only from the document). Temml loads lazily on the
    first formula, so pages with no math pay zero bytes. */
 import { inBaseLayer } from "./base-layer.js";
-import { keeps } from "./keeps.js";
+import { setAttrIfChanged } from "./dom-diff.js";
 import type Temml from "/vendor/temml.esm.js";
 
 /** HTML class token marking a `<code>` whose text is LaTeX (`page-authoring.md`). */
@@ -155,12 +155,12 @@ export function typesetFormula(
   if (!host) {
     if (code.hasAttribute(FORMULA_PAINT)) {
       code.replaceChildren(...formulaWords(code));
-      keeps(code, FORMULA_PAINT, null);
+      setAttrIfChanged(code, FORMULA_PAINT, null);
     }
     return;
   }
   host.append(...formulaWords(code));
   code.replaceChildren(host);
   typeset.set(host, host.textContent ?? "");
-  keeps(code, FORMULA_PAINT, display ? "display" : "inline");
+  setAttrIfChanged(code, FORMULA_PAINT, display ? "display" : "inline");
 }

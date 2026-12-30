@@ -23,7 +23,7 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { coarsePointer } from "../base/pointer.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { focused } from "../dom/focus.js";
-import { handBack } from "../readings/let-go.js";
+import { returnFocus } from "../readings/focus-return.js";
 import { layoutWindow } from "../dom/geometry.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
@@ -282,7 +282,7 @@ const CloseRef = Html.ref("About.close", "button");
 export const KeepPlace = keepPlace("About.place", aboutOpening);
 
 const DismissAbout = Command.make("About.dismiss", { args: {} }, () =>
-  handOn(readAtom, DialogRef, () => handBack(readAtom(aboutReturn))).pipe(
+  handOn(readAtom, DialogRef, () => returnFocus(readAtom(aboutReturn))).pipe(
     Effect.as(Component.noop),
   ),
 );

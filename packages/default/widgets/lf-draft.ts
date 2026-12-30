@@ -50,7 +50,7 @@
  *   `:modifier` pseudo-class and macOS swallows `keyup` on ⌘-Tab, so 4 hover-scoped
  *   document/window subscriptions (`keydown`, `keyup`, `blur`, `visibilitychange`) are
  *   required until CSS exposes modifier state.
- * - Dropping toolbar rest-arming (`lib/rest-arming.js`) or the pointer Discard height
+ * - Dropping toolbar rest-arming (`lib/hover-dwell.js`) or the pointer Discard height
  *   fold (~25 LOC) was rejected: the sticky toolbar sits inside line 1's corner, so the
  *   dwell keeps a press made as the pointer starts to move from hitting Discard. Revisit
  *   rest-arming only if the toolbar moves outside the text box. */
@@ -115,7 +115,7 @@ import {
 import { MAC, plainPress } from "/runtime/lib/keys.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import { inlineText } from "/runtime/lib/inline.js";
-import { restArming } from "/runtime/lib/rest-arming.js";
+import { hoverDwell } from "/runtime/lib/hover-dwell.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import { markdownBodyFragment, markdownSourceOffset } from "/runtime/lib/markdown.js";
 
@@ -390,7 +390,7 @@ const drawBody = (h: Html.H<DraftMsg>, { saved, nodes }: typeof DrawnWords.Type)
 //   any caret), while opening on other words starts afresh.
 // - A discard by pointer folds the draft back from its height with the editor (`fold`)
 //   to its height without it, measured as that draw commits (`beforeCommit`).
-// - Typing hides the toolbar, and `restArming` brings it back a moment after the pointer
+// - Typing hides the toolbar, and `hoverDwell` brings it back a moment after the pointer
 //   next moves over the draft, so a press where the pointer already stood, as over the
 //   mark that opened the editor, reaches the words.
 const HostDraft = Mount.makeStream(
@@ -418,7 +418,7 @@ const HostDraft = Mount.makeStream(
         let folding: Animation | null = null;
         const signal = yield* Effect.abortSignal;
         const bodyOf = () => host.querySelector<HTMLElement>(":scope > .lf-draft-body");
-        const arming = restArming(() => host, {
+        const arming = hoverDwell(() => host, {
           arm: () => send(DraftMessage.KeptTools()),
         });
         const open = (at: Caret | null, arrive: boolean) =>

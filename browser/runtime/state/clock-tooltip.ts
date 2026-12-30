@@ -10,7 +10,7 @@ import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui
 import type { View } from "effect/ui";
 import { contents } from "../lib/effect-helpers.js";
 import { aims, placedTip } from "../lib/tooltip.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { clockTime } from "../lib/clock-time.js";
 import { Said } from "./clock.js";
 
@@ -32,7 +32,7 @@ const ObserveHoverFocus = Mount.makeStream(
       ),
       Stream.drain(
         Stream.mapEffect(changes, ({ says }) =>
-          Effect.sync(() => keeps(at, "aria-description", says)),
+          Effect.sync(() => setAttrIfChanged(at, "aria-description", says)),
         ),
       ),
     );

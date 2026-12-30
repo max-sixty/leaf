@@ -54,6 +54,59 @@ async function renderFrame() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+// Run before the `?copy=` GC test dynamically imports extra copies of `arrivals.js`,
+// each of which registers its own document-level `reportUnheardIn` listener.
+test("an lf-hold that does not bubble or cross its shadow stage reports its element's failure", async () => {
+  const { HOLD } = await import("/runtime/lib/widget-events.js");
+  const { mountShadowRoot } = await import("/runtime/shadow-root.js");
+  const { failureContext, failureOf } = await import("/runtime/lib/failure.js");
+
+  const host = document.createElement("lf-verdict");
+  host.id = "verdict";
+  document.body.append(host);
+  /** @type {Array<{ context: string; message: string }>} */
+  const failures = [];
+  const onError = (event) => {
+    const found = failureOf(event);
+    if (!found) return;
+    failures.push({
+      context: failureContext(found.element),
+      message:
+        found.reason instanceof Error ? found.reason.message : String(found.reason),
+    });
+  };
+  window.addEventListener("error", onError);
+  const dispatchHold = (origin, options) => {
+    const hold = Object.assign(new window.Event(HOLD, options), {
+      complete: Promise.resolve(),
+    });
+    origin.dispatchEvent(hold);
+  };
+  try {
+    // Document-level: bubbling+composed reaches Leaf silently; non-bubbling fails on the host.
+    dispatchHold(host, { bubbles: true, composed: true });
+    assert.deepEqual(failures, []);
+    dispatchHold(host, {});
+    assert.equal(failures.length, 1);
+    assert.equal(failures[0].context, '<lf-verdict id="verdict"> failed');
+    assert.match(failures[0].message, /`lf-hold` did not reach Leaf/);
+
+    // Shadow stage: bubbling+composed crosses silently; bubbling without composed fails on the part.
+    failures.length = 0;
+    const part = document.createElement("lf-part");
+    mountShadowRoot(host, [part]);
+    dispatchHold(part, { bubbles: true, composed: true });
+    assert.deepEqual(failures, []);
+    dispatchHold(part, { bubbles: true });
+    assert.equal(failures.length, 1);
+    assert.equal(failures[0].context, "<lf-part> failed");
+    assert.match(failures[0].message, /`lf-hold` did not reach Leaf/);
+  } finally {
+    window.removeEventListener("error", onError);
+    host.remove();
+  }
+});
+
 // Bun's collector keeps whatever a stale word on the stack happens to point at, so one
 // owner says nothing. Each copy of the module has a first owner of its own, and a watch
 // that held it would hold them all.

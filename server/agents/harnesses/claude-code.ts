@@ -567,6 +567,13 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return yield* workerRuns(harness.session);
       });
 
+    /** Whether input can start the session again: a background job, or a terminal's
+     *  conversation that no process has open. */
+    const reopens = (harness: HarnessInstance): Effect.Effect<boolean> =>
+      harness.conversation === undefined
+        ? Effect.succeed(harness.job !== undefined)
+        : sessionOpen(harness).pipe(Effect.map((open) => !open));
+
     const messageSession = (sessionId: string, text: string): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         const peers = yield* peersFor(sessionId);
@@ -608,8 +615,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       Effect.gen(function* () {
         const text = line();
         if (yield* messageSession(harness.session, text)) return true;
-        if (harness.job === undefined && harness.conversation === undefined)
-          return false;
+        if (!(yield* reopens(harness))) return false;
         return yield* reopen(harness.session, text, harness.conversation?.cwd);
       });
 
@@ -627,7 +633,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
           }
           return false;
         }
-        return harness.job !== undefined || harness.conversation !== undefined;
+        return yield* reopens(harness);
       });
 
     const transcriptPath = (sessionId: string): Effect.Effect<string | undefined> =>

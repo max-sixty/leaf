@@ -713,7 +713,10 @@ export class Wake extends Context.Service<Wake, WakeService>()(
               if (inputs.length > 0) {
                 return yield* wakePage(txn);
               }
-              const left = resumed ? null : yield* leftOwed(txn, reading);
+              // The user may have closed the terminal to stop what it left owed.
+              const closed =
+                harness !== null && !(yield* harnesses.sessionOpen(harness));
+              const left = resumed || closed ? null : yield* leftOwed(txn, reading);
               if (left !== null) {
                 return yield* wakePage(txn, left);
               }

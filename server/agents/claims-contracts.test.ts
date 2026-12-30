@@ -654,6 +654,7 @@ describe("agents/claims contracts", () => {
 
       // 1. Background job nudge resumes via `claude --bg --resume` ONLY when worker is dead.
       const spawned: Array<ReadonlyArray<string>> = [];
+      let spawnedIn: string | undefined;
       const stubSpawner = Layer.succeed(
         ChildProcessSpawner.ChildProcessSpawner,
         ChildProcessSpawner.make((cmd) =>
@@ -663,6 +664,7 @@ describe("agents/claims contracts", () => {
                 typeof a === "string" ? a : Redacted.value(a),
               );
               spawned.push([cmd.command, ...args]);
+              spawnedIn = cmd.options.cwd;
             }
             return {
               unref: Effect.void,
@@ -717,6 +719,33 @@ describe("agents/claims contracts", () => {
         { spawner: stubSpawner },
       );
       assert.deepStrictEqual(spawned, []);
+
+      // A terminal's conversation reopens where it ran, once no process has it open.
+      const conversationH = (pid?: number): HarnessInstance => ({
+        name: "claude-code",
+        session: "s9",
+        agent: "Claude",
+        conversation: { cwd: dir, pid },
+      });
+      yield* inEnv(
+        spEnv,
+        function* () {
+          const hs = yield* Harnesses;
+          const reopens = (h: HarnessInstance) =>
+            Effect.all([hs.inputWakes(h), hs.nudge(h, () => line, { title: "Leaf" })]);
+          assert.deepStrictEqual(yield* reopens(conversationH()), [false, false]);
+          yield* fs.remove(p.join(claudeCfg, "sessions", "999999999.json"));
+          assert.deepStrictEqual(yield* reopens(conversationH(process.pid)), [
+            false,
+            false,
+          ]);
+          assert.deepStrictEqual(spawned, []);
+          assert.deepStrictEqual(yield* reopens(conversationH()), [true, true]);
+        },
+        { spawner: stubSpawner },
+      );
+      assert.deepStrictEqual(spawned, [["claude", "--bg", "--resume", "s9", line]]);
+      assert.strictEqual(spawnedIn, dir);
 
       // 2. Claim naming an unknown harness still reads its session and Stop hook ignores it.
       const unkPage = yield* makePage(dir, "unknown-harness");

@@ -836,6 +836,65 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
   );
 
   it.effect(
+    "a closed terminal is woken for a comment its agent never had, and not for what it left",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-wake-closed-" });
+        const sid = "cc-closed";
+        const claudeCfg = path.join(dir, "claude");
+        const saved = path.join(claudeCfg, "projects", "p", `${sid}.jsonl`);
+        const nudges: Array<string> = [];
+        yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const sessions = yield* Sessions;
+          const wake = yield* Wake;
+          const delivery = yield* Delivery;
+          const page = yield* initPage(path.join(dir, "page"));
+          yield* claimSession(page, { id: sid });
+          yield* fs.makeDirectory(path.dirname(saved), { recursive: true });
+          yield* fs.writeFileString(saved, "{}\n");
+          yield* sessions.promptTurn(sid);
+          const taken = yield* appendComment(page, "Taken by the turn.");
+          yield* withPageTransaction(page, {}, (t) =>
+            delivery
+              .recordPickup(t, [taken], { phase: "opened" })
+              .pipe(Effect.andThen(delivery.recordAck(t, taken.seq))),
+          );
+
+          yield* sessions.endHarnessInstance(sid);
+          const holder = yield* claims.holder(page);
+          assert.deepStrictEqual(holder?.session?.owner, { kind: "conversation" });
+          yield* wake.wakeSession(sid);
+          assert.deepStrictEqual(nudges, []);
+
+          yield* appendComment(page, "Written since.");
+          yield* wake.wakeSession(sid);
+          assert.strictEqual(nudges.length, 1);
+          assert.include(nudges[0]!, "Written since.");
+
+          // Once its saved conversation is gone, nothing can reopen it.
+          yield* fs.remove(saved);
+          assert.isNull(yield* claims.holder(page));
+        }).pipe(
+          Effect.provide(
+            makeAgentTestLayer(
+              envFor("claude-code", path.join(dir, "state"), sid, {
+                CLAUDE_CONFIG_DIR: claudeCfg,
+              }),
+              {
+                wrapHarnesses: harnessOverrides({
+                  nudge: (line) => Effect.sync(() => (nudges.push(line()), true)),
+                }),
+              },
+            ),
+          ),
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect(
     "sibling-page unanswered wakes, wake counting by unanswered input, and cmdWait as wake",
     () =>
       Effect.gen(function* () {

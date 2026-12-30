@@ -14,11 +14,14 @@ after the session ended starts a new one, a resume can take up the one it left, 
 session that carries on from another, as after `/clear`, starts with its pages ("Serving
 again").
 The owner is what keeps the session alive: a process, or something that outlives one,
-such as a background job's record, a desktop chat, or a T3 Code thread (`ownerLives`).
+such as a background job's record, a Claude Code terminal's saved conversation, a desktop
+chat, or a T3 Code thread (`ownerLives`).
 When a harness process exits, or says it has ended a session it owned, that session ends.
 `leaf session end` ends a session whatever its owner. It is for one that stopped in a
 way Leaf can't see, such as a background job that `claude stop` stopped. A session whose
-owner outlives the process only has its turn closed, and it goes on holding its pages.
+owner outlives the process only has its turn closed, and it goes on holding its pages. A
+Claude Code terminal's session does so only while it has pages to hold, and its owner then
+names no process until something runs the conversation again.
 Codex's word that a session ended can reach Leaf seconds late, after the user has
 resumed that session, so it ends nothing once a later turn has opened. In a session
 whose host starts the turns through Codex's App Server, that word does nothing, and the
@@ -275,7 +278,10 @@ comes back when the agent runs `leaf server start`.
 
 ### Nudging a session with no watcher
 
-A nudge is a message to a session that nothing is watching (`wake.ts`). Leaf sends one
+A nudge is a message to a session that nothing is watching (`wake.ts`). To a Claude Code
+background job whose process has exited, or a terminal's conversation that no process has
+open, it is a `claude --bg --resume`, which runs the conversation in the background, where
+`claude --resume` in a terminal joins it. Leaf sends one
 only once something saw the session's turn end, since a turn it merely stopped believing
 in may be in the middle of a long step. It sends one when input arrives that nothing
 else will carry, when an interrupt or the session's end leaves input behind, or, on a
@@ -284,7 +290,8 @@ still owed. What a Claude Code
 turn took and left unanswered as it was interrupted or its session ended waits for the
 user's next prompt, since they may have stopped it on purpose. A session that goes on
 with nobody at its prompt is woken for that too: a background job whose process ended,
-and the background session that an ended one's conversation moved to. Leaf sends one
+and the background session that an ended one's conversation moved to. A terminal the user
+closed is reopened only for input its agent never had. Leaf sends one
 nudge for each ending of a turn, across all the session's pages. A wake that opened no
 turn of Leaf's, as where its hooks fail, isn't used up: once the harness says the
 session has gone idle again, input that has had no wake of its own may wake it, on any

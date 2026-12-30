@@ -794,11 +794,12 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             ) {
               return;
             }
-            if (
-              record !== null &&
-              record.owner.kind !== "unowned" &&
-              record.owner.kind !== "pid"
-            ) {
+            // A closed conversation is kept for its pages, which a comment can reopen.
+            const outlives =
+              record?.owner.kind === "conversation"
+                ? yield* hasExistingClaim(sessionId)
+                : record?.owner.kind !== "unowned" && record?.owner.kind !== "pid";
+            if (record !== null && outlives) {
               if (!isTurnClosed(record)) {
                 yield* advanceTurnLocked(sessionId, {
                   turnId: record.turn.kind === "open" ? record.turn.id : undefined,

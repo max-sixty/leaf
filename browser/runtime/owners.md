@@ -3,7 +3,7 @@
 The owner tables `AGENTS.md` points to: the authority for each mutable fact the browser
 holds, and the owner every caller asks for a question the runtime asks in many places.
 `AGENTS.md`, under the same headings, states the rules these tables serve.
-`../../build/repo-contracts.test.mjs` checks that each owner the question table names
+`../../build/repo-contracts.test.ts` checks that each owner the question table names
 is an export of its module.
 
 ## One writer for each fact

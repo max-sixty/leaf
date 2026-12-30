@@ -823,7 +823,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * reading face (code-face.css, prose-face.css): a button the word's, a submit button the commit's, a
  * label around a radio or checkbox the choice's and a text field, text box or
  * select the field's. The build draws them from the regions below marked `Face:`, onto those
- * elements, into vendor/page-controls.css (build/styles.mjs, `LEAF_ONTO_PAGE`), so each
+ * elements, into vendor/page-controls.css (build/styles.ts, `LEAF_ONTO_PAGE`), so each
  * rule stands here once, and an edit to one of those regions takes
  * `pnpm run build:browser` to reach a page's controls. The page's copies weigh nothing,
  * so order alone ranks them: in a region, a rule that refines another, as a pressed
@@ -2112,7 +2112,7 @@ input[data-lf-voice="leaf"]::placeholder {
    `browser/AGENTS.md` "leave the difference"), centering the flex cross-axis, hiding
    `::picker-icon`, and styling `::picker(select)` / `option` keep the control legible
    there (`browser-support.md`, "Select width under Antigravity"). `::picker(select)`
-   keeps its popover declarations inside `#region Face: Field` so `build/styles.mjs`
+   keeps its popover declarations inside `#region Face: Field` so `build/styles.ts`
    projects them onto page selects too. In forced colours the platform control returns,
    since the palette can't recolour a picture. */
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"])).lf-ui {

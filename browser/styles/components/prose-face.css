@@ -1,6 +1,6 @@
 /* Flow and editorial prose face.
  *
- * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
+ * Consumed at build time (`build/styles.ts`) by `packages/reading` (the whole sheet)
  * and `packages/ui` (everything outside `#region editorial` document-wide, followed by
  * `ui-flow.css`, and `#region editorial` inside `.reading-prose`), and composed by
  * `server/source/layer-sheets.ts` into `DRAWN_TEXT` (thread transcripts, rendered

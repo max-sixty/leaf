@@ -51,6 +51,9 @@ export class Faults extends Context.Service<Faults, Queue.Queue<Fault>>()(
 export type DocumentRuntime = {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly reactivity: Reactivity.Reactivity;
+  readonly context: Context.Context<
+    AtomRegistry.AtomRegistry | Reactivity.Reactivity | Faults
+  >;
   readonly layer: Layer.Layer<
     AtomRegistry.AtomRegistry | Reactivity.Reactivity | Faults
   >;
@@ -61,6 +64,7 @@ export type DocumentRuntime = {
 // op-budget yields into microtasks) onto document-scoped services, and the fault queue
 // wakes ServerClient's take on it.
 const scheduler = Context.get(Context.empty(), Scheduler.Scheduler);
+const defaultLoggers = Context.get(Context.empty(), Logger.CurrentLoggers);
 
 const runtimes = new WeakMap<Document, DocumentRuntime>();
 
@@ -83,19 +87,24 @@ export function documentRuntimeFor(doc: Document): DocumentRuntime {
       const reason = cause.reasons.length ? Cause.squash(cause) : label;
       setTimeout(() => {
         if (!reportedFailure(reason))
-          Queue.offerUnsafe(faults, { label: label || "runtime fiber failed", reason });
+          Queue.offerUnsafe(faults, {
+            label: label || "runtime fiber failed",
+            reason,
+          });
       });
     });
+    const context = Context.empty().pipe(
+      Context.add(AtomRegistry.AtomRegistry, registry),
+      Context.add(Reactivity.Reactivity, reactivity),
+      Context.add(Faults, faults),
+      Context.add(Logger.CurrentLoggers, new Set([...defaultLoggers, failures])),
+      Context.add(Scheduler.Scheduler, scheduler),
+    );
     runtime = {
       registry,
       reactivity,
-      layer: Layer.mergeAll(
-        Layer.succeed(AtomRegistry.AtomRegistry, registry),
-        Layer.succeed(Reactivity.Reactivity, reactivity),
-        Layer.succeed(Faults, faults),
-        Logger.layer([failures], { mergeWithExisting: true }),
-        Layer.succeed(Scheduler.Scheduler, scheduler),
-      ),
+      context,
+      layer: Layer.succeedContext(context),
     };
     runtimes.set(doc, runtime);
   }

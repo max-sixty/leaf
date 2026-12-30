@@ -83,7 +83,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // draws it, so no transition answers the restore (records/native-content.js,
   // `keepFold`; base.css).
   restoring: "data-lf-restoring",
-  // A standalone `/media/…` image that opens the media viewer (records/media.js).
+  // An image `isZoomableImage` accepts (records/media.js).
   mediaZoom: "data-lf-media-zoom",
   // The keyboard stop a document code block's view draws (readings/block-anchors.js), or a
   // zoomable image or an arrival claims (`claimReachStop`, dom/focus-targets.js), so the

@@ -126,7 +126,12 @@ export interface HarnessInstance {
   readonly name: HarnessName;
   readonly session: string;
   readonly agent: string;
-  readonly job?: string | undefined;
+  /** What input can start the session again from once no process runs it. */
+  readonly saved?:
+    | (Extract<SessionOwner, { kind: "job" | "conversation" }> & {
+        readonly cwd: string;
+      })
+    | undefined;
   readonly appServerPid?: number | undefined;
 }
 
@@ -334,6 +339,7 @@ export const makeObservedSpawner = (
       args: ReadonlyArray<string>,
       options: {
         readonly env: Readonly<Record<string, string | undefined>>;
+        readonly cwd?: string | undefined;
         readonly stdin?: string | undefined;
         readonly onFailure?:
           | ((code: number, detail: string) => Effect.Effect<void>)
@@ -345,6 +351,7 @@ export const makeObservedSpawner = (
         const spawned = yield* spawner
           .spawn(
             ChildProcess.make(command, args, {
+              ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
               env: options.env,
               extendEnv: true,
               detached: true,
@@ -390,6 +397,17 @@ export const makeObservedSpawner = (
       });
 
     return { spawnObserved };
+  });
+
+/** The file a session's record says its conversation is saved in, while it is there. */
+export const savedTranscript = (
+  fs: FileSystem.FileSystem,
+  session: SessionLifecycle | null,
+): Effect.Effect<string | undefined> =>
+  Effect.gen(function* () {
+    const saved = session?.transcriptPath;
+    if (saved === undefined || saved.length === 0) return undefined;
+    return (yield* isRegularFile(fs, saved)) ? saved : undefined;
   });
 
 /** Overlay stripping all harness identity variables for `ChildProcess.make(..., { extendEnv: true })`. */

@@ -1463,7 +1463,9 @@ test("the address names the shown page and a Sweep steps through what waits", as
   await sweep.getByRole("button", { name: "Next question" }).click();
   await expect(sweep.locator(".lf-fleet-sweep-count")).toHaveText("2 of 3");
   await expect(sweep).toContainText("Cut the importer over · q1");
-  await expect(frame).toHaveAttribute("src", new RegExp(`/${importer}/#q1$`));
+  await expect
+    .poll(async () => (await (await frame.elementHandle())!.contentFrame())!.url())
+    .toMatch(new RegExp(`/${importer}/#q1$`));
 
   // Escape, back in Fleet, ends it.
   await page.locator("lf-fleet .lf-fleet-total").click();
@@ -2085,7 +2087,7 @@ test.describe("the summary", () => {
     await expect(goal(SQUIRRELS.title)).toContainText(SQUIRRELS.says);
     await expect(goal(SQUIRRELS.title).getByLabel("1 question")).toBeVisible();
     await expect(goal(SQUIRRELS.title).getByRole("listitem")).toHaveText(
-      "Which bracket?Fit the bafflesOpen its page",
+      "Fit the bafflesWhich bracket?",
     );
     // In a short window, the page's row shows in the sidebar, and Back returns the user
     // to the question.
@@ -2099,6 +2101,11 @@ test.describe("the summary", () => {
     await expect(shownRow(page)).toBeInViewport({ ratio: 1 });
     await page.goBack();
     await expect.poll(() => feeder.boundingBox()).toEqual(stood);
+    await goal(SQUIRRELS.title)
+      .getByRole("button", { name: "Fit the baffles" })
+      .click();
+    await expect(page).toHaveURL(/page=aaaa/);
+    await page.goBack();
 
     await page.getByRole("radio", { name: "Attention" }).click();
     await expect(heads).toHaveText(["Needs attention"]);
@@ -2132,8 +2139,13 @@ test.describe("the summary", () => {
     await expect(choices.getByRole("button")).toHaveText(["The 2 pm", "The 5:30"]);
     await expect(view).toContainText("2 things to decide");
     // One that takes several is answered on its page.
-    const several = view.getByRole("group", { name: "Which bags are coming?" });
-    await expect(several.getByRole("button")).toHaveText(["Open its page"]);
+    await expect(view.locator(".lf-fleet-asks").getByRole("button")).toHaveText([
+      "Sunday’s boat",
+      "Which boat home on Sunday?",
+      "The 2 pm",
+      "The 5:30",
+      "Which bags are coming?",
+    ]);
     const answers = async () =>
       (await asking.readEvents()).flatMap((event) =>
         event.kind === "action" ? [[event.widget, event.detail, event.says]] : [],

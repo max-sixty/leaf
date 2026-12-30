@@ -46,8 +46,6 @@ import {
   Component,
   Context,
   Effect,
-  Exit,
-  Fiber,
   Head,
   Html,
   HtmlHead,
@@ -528,33 +526,28 @@ export const coreServicesLayer = Layer.mergeAll(
   viewsLayer,
 );
 
-/** Load and acquire an optional mounting environment inside `scope` (shared across
- *  `leaf.ts` boot and runtime tests) so closing `scope` interrupts pending imports and
- *  layer errors report via `onError` without tearing down core startup. */
-export async function acquireEnvironment                        (
-  scope                 ,
-  memoMap               ,
-  coreContext                                            ,
+/** Load and acquire an optional mounting environment inside the active Scope (shared
+ *  across `leaf.ts` boot and runtime tests) so interrupting boot cancels pending
+ *  imports and layer errors report via `onError` without tearing down core startup. */
+export const acquireEnvironment =                         (
   loadLayer                                                                        ,
   onError                          ,
-)                                       {
-  const exit = await Effect.runPromise(
-    Effect.forkIn(
-      Effect.gen(function* () {
-        const layer = yield* loadLayer;
-        return yield* Layer.buildWithMemoMap(layer, memoMap, scope).pipe(
-          Effect.provide(coreContext),
-        );
-      }),
-      scope,
-      { startImmediately: true },
-    ).pipe(Effect.flatMap(Fiber.await)),
+
+
+
+
+) =>
+  loadLayer.pipe(
+    Effect.flatMap((layer) => Layer.build(layer)),
+    Effect.catchCause((cause) =>
+      Cause.hasInterruptsOnly(cause)
+        ? Effect.interrupt
+        : Effect.sync(() => {
+            onError(Cause.squash(cause));
+            return Context.empty()                        ;
+          }),
+    ),
   );
-  if (Exit.isSuccess(exit)) return exit.value;
-  if (Cause.hasInterruptsOnly(exit.cause)) return null;
-  onError(Cause.squash(exit.cause));
-  return Context.empty()                        ;
-}
 
 /** The readers of the user's inputs that hear every input for the page's life, which the
  *  root provides as the page shows: the press under way, where the user is, what names the
@@ -610,20 +603,20 @@ const rootLayers = (port                         ) =>
  *  service the application's Layers need, they provide one another as they build. */
 
 
-/** Mounts the document's root on `<body>` inside one composition Scope, publishing the
- *  complete context once with the root's own Layers (`rootLayers`). There it first runs
- *  `first`, which applies the page's first state answer, so the root's first draw shows
- *  the reading rather than the author's starting values. Once the root has drawn, it
- *  removes what the body held as parsed (the source template, and where an early fault
- *  revealed it, the locked copy of the authored content and the notice of the fault),
- *  then builds
+/** Mounts the document's root on `<body>` inside the active composition Scope,
+ *  publishing the complete context once with the root's own Layers (`rootLayers`). There
+ *  it first runs `first`, which applies the page's first state answer, so the root's
+ *  first draw shows the reading rather than the author's starting values. Once the root
+ *  has drawn, it removes what the body held as parsed (the source template, and where an
+ *  early fault revealed it, the locked copy of the authored content and the notice of
+ *  the fault), then builds
  *  `startup` in the same scope and context, the page's startup over the page the root
  *  drew (page-startup.js), and reloads if the root fails. `rootLayer` supplies the rest
  *  of what the root requires (`RootRequirements`), so a page whose application leaves
  *  out a service any view or Command under the root needs fails to type-check where it
  *  calls this, and `startup` may ask what `rootLayer` provides. `authored` is what the
  *  document delivery wrote says of its `lang`, `dir` and title. */
-export async function mountDocument                  (
+export const mountDocument =                   (
   rootLayer
 
 
@@ -646,36 +639,29 @@ export async function mountDocument                  (
 
 
    ,
-  scope                  = Scope.makeUnsafe(),
-  memoMap                = Layer.makeMemoMapUnsafe(),
-)                               {
-  const parsed = [...document.body.childNodes];
-  const close = () => Effect.runPromise(Scope.close(scope, Exit.void));
-  const props = {
-    authored,
-    sample: connection
-      ? {
-          window: connection.settings.window,
-          appearance: connection.settings.appearance ?? null,
-        }
-      : null,
-  };
-  try {
-    const docContext = openDocumentLayer
+)                                            =>
+  Effect.gen(function* () {
+    const parsed = [...document.body.childNodes];
+    const props = {
+      authored,
+      sample: connection
+        ? {
+            window: connection.settings.window,
+            appearance: connection.settings.appearance ?? null,
+          }
+        : null,
+    };
+    const docContext = yield* openDocumentLayer
 
 
-     (
-      document,
-      rootLayers(connection?.port).pipe(Layer.provideMerge(rootLayer)),
-      scope,
-      memoMap,
-    );
-    await Effect.runPromise(
-      first.pipe(
-        Effect.andThen(() =>
-          mountRoot(
+     (document, rootLayers(connection?.port).pipe(Layer.provideMerge(rootLayer)));
+    yield* first.pipe(
+      Effect.andThen(
+        Effect.gen(function* () {
+          const registry = yield* AtomRegistry.AtomRegistry;
+          return yield* mountRoot(
             LeafRoot,
-            { ...props, waiting: readAtom(waitingAtom) },
+            { ...props, waiting: registry.get(waitingAtom) },
             document.body,
             {
               key: "document",
@@ -688,23 +674,17 @@ export async function mountDocument                  (
                 return h.span;
               },
             },
-          ),
-        ),
-        Effect.andThen(
-          // Emptied as it goes: the root's own closures share this function's scope, and
-          // would hold what the body held as parsed for as long as the page stands.
-          Effect.sync(() => {
-            for (const node of parsed.splice(0)) node.remove();
-          }),
-        ),
-        Effect.andThen(Layer.buildWithMemoMap(startup, memoMap, scope)),
-        Effect.provideContext(docContext),
-        Scope.provide(scope),
+          );
+        }),
       ),
+      Effect.andThen(
+        // Emptied as it goes: the root's own closures share this function's scope, and
+        // would hold what the body held as parsed for as long as the page stands.
+        Effect.sync(() => {
+          for (const node of parsed.splice(0)) node.remove();
+        }),
+      ),
+      Effect.andThen(Layer.build(startup)),
+      Effect.provideContext(docContext),
     );
-  } catch (error) {
-    await close().catch(() => {});
-    throw error;
-  }
-  return close;
-}
+  });

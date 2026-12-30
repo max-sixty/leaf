@@ -439,7 +439,11 @@ leaf package check packages/signoff --render</code></pre>
               <dt><code>registry.json</code></dt>
               <dd>The declaration: what the tag takes and records.</dd>
               <dt><code>widgets/lf-signoff.js</code></dt>
-              <dd>The module: what the widget draws, and what a press does.</dd>
+              <dd>
+                The module: what the widget draws, and what a press does. You can rename
+                it to <code>lf-signoff.ts</code> and add type annotations; Leaf removes
+                the types without checking them.
+              </dd>
               <dt><code>defaults.css</code></dt>
               <dd>The widget’s styles.</dd>
             </dl>

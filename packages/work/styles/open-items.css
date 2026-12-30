@@ -420,7 +420,8 @@ lf-open-items .lf-oi-take {
 
 @container (width < 34rem) {
   .lf-oi-row,
-  lf-open-item {
+  lf-open-item,
+  lf-open-items .lf-oi-row-btn {
     grid-template-columns: 16px minmax(0, 1fr);
     grid-template-areas:
       "mark head"
@@ -442,7 +443,8 @@ lf-open-items .lf-oi-take {
     max-inline-size: 100%;
   }
 
-  lf-open-items .lf-oi-btn {
+  lf-open-items .lf-oi-btn,
+  .lf-oi-cue {
     padding-inline-start: 0;
   }
 }

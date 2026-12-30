@@ -1046,7 +1046,12 @@ const OpenItems = Html.component({
                       ]
                     : null,
                 actions: task.linked
-                  ? h.span.class("lf-oi-cue").attr("aria-hidden", "true").children("→")
+                  ? h.span
+                      .class("lf-oi-cue")
+                      .children(
+                        "Open",
+                        h.span.attr("aria-hidden", "true").children("→"),
+                      )
                   : null,
               });
             }),
@@ -1065,8 +1070,7 @@ const OpenItems = Html.component({
                 body: entry.detail ? drawInline(h, entry.detail) : null,
                 actions: h.span
                   .class("lf-oi-cue")
-                  .attr("aria-hidden", "true")
-                  .children("→"),
+                  .children("Open", h.span.attr("aria-hidden", "true").children("→")),
               });
             }),
           ]),

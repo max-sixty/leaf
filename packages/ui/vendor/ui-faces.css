@@ -226,14 +226,14 @@
 :where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))[aria-pressed="true"]) {
   color: var(--lf-ink);
   border-color: var(--lf-ok);
-  background: var(--lf-ok-wash);
+  background: var(--lf-ok-tint);
 }
 
 /* Region "Face: Field" */
 :where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])), :where(textarea:not([data-lf-offer], .lf-chrome *)) {
   height: var(--lf-control-height);
   padding: 0 var(--lf-control-pad);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   color: var(--lf-ink);
   background-color: var(--lf-card);
@@ -288,7 +288,7 @@
 
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *))::picker(select) {
   --lf-ground: var(--lf-card);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-ground);
   color: var(--lf-ink);
@@ -343,7 +343,7 @@
 }
 
 :where(input:not([data-lf-offer], .lf-chrome *))::placeholder, :where(textarea:not([data-lf-offer], .lf-chrome *))::placeholder {
-  color: var(--lf-quiet);
+  color: var(--lf-muted);
   opacity: 1;
 }
 
@@ -374,9 +374,9 @@ kbd:where(:not(.lf-key-badge, :is(th, td) *)) {
 code:where(:not([data-lf-formula])),
 samp,
 kbd {
-  background: var(--lf-code-inline-bg, var(--lf-chip));
+  background: var(--lf-chip);
   border-radius: var(--lf-r-s);
-  padding: var(--lf-code-inline-pad);
+  padding: 1px 5px;
   font-size: var(--lf-code-inline-size);
   font-family: var(--lf-mono);
   direction: ltr;
@@ -388,7 +388,7 @@ kbd {
    surfaces.css, whose rule outranks these), so a shortcut the page names looks like
    the one Leaf shows. */
 kbd {
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   background: var(--lf-chip);
   padding: 1px 5px;
 }
@@ -400,15 +400,15 @@ pre:has( > code) {
   overflow-wrap: anywhere;
   text-indent: min(2ch, 100%) hanging each-line;
   color-scheme: var(--lf-code-scheme, inherit);
-  background: var(--lf-pre-bg);
-  border: 1px solid var(--lf-code-border);
+  background: var(--lf-card);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   padding: var(--lf-code-line) var(--lf-pre-inset)
     calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
   font-family: var(--lf-mono);
-  color: var(--lf-code-ink);
+  color: var(--lf-ink);
   font-variant-ligatures: none;
   overflow: auto hidden;
 }
@@ -435,7 +435,7 @@ pre:has( > code) > :is(code, samp, kbd) {
 }
 
 pre:has( > code) mark {
-  background: var(--lf-hi-tint);
+  background: var(--lf-warn-tint);
   color: inherit;
 }
 
@@ -563,7 +563,7 @@ th:not([scope="row"]) {
   font-size: var(--lf-t-working-label);
   color: var(--lf-muted);
   font-weight: 600;
-  border-bottom-color: var(--lf-border);
+  border-bottom-color: var(--lf-rule);
 }
 
 th[scope="row"] {
@@ -803,12 +803,12 @@ hgroup > p:first-child {
   font-family: var(--lf-sans);
   font-variant-numeric: tabular-nums;
 }
-/* Compact product-UI heading scale and flow rhythm for `packages/ui` (`build/styles.ts`).
- * Composed into `packages/ui/vendor/ui-faces.css` right after the shared flow rules of
- * `prose-face.css`, inside `@layer lf-reading-face` and the theme's page `@scope`
- * (`THEME_LIMIT` in `build/styles.ts`), so `ui` pages scale headings and spacing from
- * `--lf-sp-1..5` without changing `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*`
- * tokens. */
+/* Compact product-UI heading scale, flow rhythm, and bare inline code for `packages/ui`
+ * (`build/styles.ts`). Composed into `packages/ui/vendor/ui-faces.css` right after the
+ * shared flow rules of `prose-face.css`, inside `@layer lf-reading-face` and the theme's
+ * page `@scope` (`THEME_LIMIT` in `build/styles.ts`), so `ui` pages scale headings and
+ * spacing from `--lf-sp-1..5` and draw page inline code without a chip, without changing
+ * `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*` tokens. */
 
 h1 {
   font-size: var(--lf-t-3);
@@ -878,6 +878,12 @@ td {
     padding-inline-end: var(--lf-sp-2);
   }
 }
+
+code:where(:not([data-lf-formula])),
+samp {
+  background: none;
+  padding: 0;
+}
 }
 @scope (.reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* Shared links and code-block face.
@@ -911,16 +917,16 @@ pre {
   overflow-wrap: anywhere;
   text-indent: min(2ch, 100%) hanging each-line;
   overflow: auto hidden;
-  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-pre-bg */
-  background: var(--lf-pre-bg);
-  border: 1px solid var(--lf-code-border);
+  color-scheme: var(--lf-code-scheme, inherit); /* tokens.css, at --lf-code-scheme */
+  background: var(--lf-card);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   padding: var(--lf-code-line) var(--lf-pre-inset)
     calc(var(--lf-code-line) - var(--lf-text-scroll-clearance));
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
   font-family: var(--lf-mono);
-  color: var(--lf-code-ink);
+  color: var(--lf-ink);
   font-variant-ligatures: none;
 }
 
@@ -947,7 +953,7 @@ pre > :is(code, samp, kbd) {
 }
 
 pre mark {
-  background: var(--lf-hi-tint);
+  background: var(--lf-warn-tint);
   color: inherit;
 }
 
@@ -988,7 +994,7 @@ tr > :last-child {
 figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
   border-radius: var(--lf-r);
   box-shadow:
-    0 0 0 1px var(--lf-ring, var(--lf-border)),
+    0 0 0 1px var(--lf-ring, var(--lf-rule)),
     var(--lf-raise-1);
 }
 

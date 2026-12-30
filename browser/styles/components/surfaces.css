@@ -158,7 +158,7 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
 .lf-error {
   margin: 0;
   max-inline-size: none;
-  border: 1px solid color-mix(in srgb, var(--lf-danger) 28%, var(--lf-border));
+  border: 1px solid color-mix(in srgb, var(--lf-danger) 28%, var(--lf-rule));
   color: var(--lf-danger-ink);
   border-radius: var(--lf-r);
   padding: var(--lf-sp-3) 14px;
@@ -191,7 +191,7 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r-s);
   background: var(--lf-card);
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   font: var(--lf-font-small);
   font-family: var(--lf-mono);
   white-space: pre-wrap;
@@ -201,7 +201,7 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
  * user's prose stays selectable and distinct from error text. */
 .lf-error-draft {
   margin-block-start: var(--lf-sp-3);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r-in);
   --lf-ground: var(--lf-card);
   background: var(--lf-ground);
@@ -236,10 +236,10 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   min-width: var(--lf-key-badge-size);
   height: var(--lf-key-badge-size);
   padding: 0 4px;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r-s);
   background: var(--lf-chip);
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   font: var(--lf-font-small);
   font-family: var(--lf-mono);
   text-align: center;
@@ -587,7 +587,7 @@ summary {
    held focus, a frame drawn only on focus with the words running into its ring; a
    widget setting the thread's insets and measure in its own sheet, which drew the
    thread differently in each widget; a card painted in the page's paper on a diff's
-   white code; and a frameless band across the host, which no longer read as the margin
+   code canvas; and a frameless band across the host, which no longer read as the margin
    card. */
 /* The row the comment box stands in after an outlet's threads (threads.ts,
    `ThreadCards`) lays out as what it holds. */
@@ -614,7 +614,7 @@ summary {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  box-shadow: inset 0 0 0 1px var(--lf-border);
+  box-shadow: inset 0 0 0 1px var(--lf-rule);
 }
 /* A forced palette drops shadows, so there the frame is an outline on the card's edge. */
 @media (forced-colors: active) {
@@ -802,7 +802,7 @@ summary {
   --lf-msg-rest-ground: transparent;
   --lf-msg-ground: color-mix(
     in srgb,
-    var(--lf-hi-tint) calc(var(--lf-msg-arrival) * 100%),
+    var(--lf-warn-tint) calc(var(--lf-msg-arrival) * 100%),
     var(--lf-msg-rest-ground)
   );
   background-color: var(--lf-msg-ground);
@@ -831,13 +831,11 @@ summary {
 /* An open resolved thread recesses onto the settled surface while preserving
    user-vs-agent formatting as an orthogonal axis: both message bands step below paper
    with user staying one notch lighter than agent, party names keep their green/blue
-   hues, and prose steps down to --lf-ink-2. */
+   hues, and prose stays in --lf-ink. */
 .lf-page-thread[data-lf-resolved] {
   --lf-ground: var(--lf-settled-ground);
   --lf-msg-user-ground: var(--lf-settled-user-ground);
   --lf-msg-agent-ground: var(--lf-settled-ground);
-  --lf-msg-ink: var(--lf-ink-2);
-  color: var(--lf-ink-2);
 }
 .lf-thread-transcript > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working) {
   --lf-msg-rest-ground: var(--lf-msg-agent-ground);
@@ -1096,7 +1094,7 @@ summary {
   font-weight: 600;
 }
 .lf-summary-text {
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   font: var(--lf-font-ui);
   overflow-wrap: anywhere;
   user-select: text;
@@ -1154,7 +1152,7 @@ summary {
 /* Untitled, on the head line of a thread no title is coming to (`viewHeadingNodes`): Leaf's
    words, in the ink of words that stand in for what isn't there yet. */
 .lf-thread-name-untitled {
-  color: var(--lf-quiet);
+  color: var(--lf-muted);
 }
 /* The one continuous animation, which marks work under way (browser/AGENTS.md,
    "Motion is brief and keeps the user oriented"): a highlight passing across words, which are painted in ink and dimmed by
@@ -1459,7 +1457,7 @@ button.lf-thread-news {
    press clips its words rather than hiding their overflow, since a box that hides it
    scrolls, and focus scrolled its words up out of the head's line. */
 .lf-msg-head span.lf-msg-leaves {
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 .lf-msg-head button.lf-msg-leaves {
   overflow: clip;
@@ -1505,7 +1503,7 @@ button.lf-thread-news {
   padding-inline-end: 8px;
   border-inline-start-width: 1px;
   border-inline-start-style: solid;
-  border-inline-start-color: var(--lf-border);
+  border-inline-start-color: var(--lf-rule);
   min-width: 0;
   color: var(--lf-muted);
   font: var(--lf-font-compact);

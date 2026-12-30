@@ -347,7 +347,7 @@ lf-fleet {
 
   .lf-fleet-mark[data-lf-mark-kind="idle"] {
     background: transparent;
-    border: 1.5px solid var(--lf-ink-2);
+    border: 1.5px solid var(--lf-ink);
   }
 
   .lf-fleet-mark[data-lf-mark-kind="detached"] {
@@ -459,7 +459,7 @@ lf-fleet {
   }
 
   .lf-fleet-sub-text[data-lf-voice="agent"] {
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
   }
 
   .lf-fleet-sub-text[data-lf-tone="warn"] {
@@ -1244,7 +1244,7 @@ lf-fleet {
     align-items: baseline;
     gap: var(--lf-sp-1);
     font: var(--lf-font-small);
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     overflow-wrap: anywhere;
   }
 

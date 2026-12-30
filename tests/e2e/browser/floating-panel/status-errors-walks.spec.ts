@@ -14,7 +14,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { tokenColour } from "../../harness/rings.ts";
+import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, startWork } from "../../harness/serve.ts";
 import {
   allowClipboard,
@@ -338,7 +338,7 @@ test("working status sheen animates words only and responds to media preferences
       await page.emulateMedia({ reducedMotion: "reduce" });
       await waitSheen(false);
       expect(await words.evaluate((n) => getComputedStyle(n).color)).toBe(
-        await tokenColour(page, "--lf-muted"),
+        await tokenColor(page, "--lf-muted"),
       );
       await page.emulateMedia({ reducedMotion: "no-preference" });
       await waitSheen(true);

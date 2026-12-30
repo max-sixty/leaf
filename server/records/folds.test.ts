@@ -1,7 +1,7 @@
 /**
  * Behavioral unit tests for pure domain folds under `server/records/`:
  * - `work-status.ts`: status helpers & `leading` tie-breaking
- * - `threads.ts`: `InForce`, undo/reopen/resolve/restated/overruled, `ClosureHistory`,
+ * - `threads.ts`: `InForce`, undo/reopen/resolve/invalidated/superseded, `ClosureHistory`,
  *   `activeSummaries`, `progressCompletions`, `settle`, `idSubject`, `sampleEvents`,
  *   all-digit ID order preservation
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
@@ -9,7 +9,7 @@
  * - `questions.ts`: `discussedBy`, `heldBy`
  * - `tasks.ts`, `goals.ts`, `read-state.ts`, `workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
  *   `answerRef`, `ownTaskIds`, `WorkReading.viewing`
- * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
+ * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOff`,
  *   `canonicalActivity`, `workLists`, `viewThreadLeading`, `progressEnds`, `goneElement`
  * - `facts.ts`: `widgetFacts` (`diffArrays` + `\x1c`–`\x1f` whitespace), `actionSummary`,
  *   `anchorContext`
@@ -54,13 +54,13 @@ import {
   canonicalActivity,
   claimantTurn,
   goneElement,
-  handover,
+  handoff,
   lined,
   nudgeDue,
   progressEnds,
   servedWorkflows,
   sessionPhase,
-  sourceHandedOver,
+  sourceHandedOff,
   startHolds,
   takesInput,
   turnOpen,
@@ -446,7 +446,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
         parent: "c1",
         revision: 1,
         text: "Checking...",
-        ephemeral: true,
+        progress: true,
       }),
       ev({
         kind: "reply",
@@ -506,7 +506,7 @@ describe("a comment the agent posted a progress line under", () => {
   const line = said("reply", "p1", 2, "agent", {
     parent: "c1",
     text: "Looking",
-    ephemeral: true,
+    progress: true,
     session: "s1",
     turn: "t1",
   });
@@ -522,7 +522,7 @@ describe("a comment the agent posted a progress line under", () => {
     turn: "t1",
     turn_opened: "2026-12-24T11:55:00.000+00:00",
     turn_closed: null,
-    handover: {},
+    handoff: {},
     unanswered_wake: null,
     live_turn: { state: "busy", since: "2026-12-24T11:58:00.000+00:00" },
     cursor: 10,
@@ -531,7 +531,7 @@ describe("a comment the agent posted a progress line under", () => {
     parseSourceDocument("<main><p>Words</p></main>"),
     BOARD_AND_DRAFT_REG,
   );
-  const pickup = said("pickup", "k1", 1.5, "page", {
+  const pickup = said("delivery", "k1", 1.5, "page", {
     phase: "opened",
     events: ["c1"],
     session: "s1",
@@ -662,7 +662,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     expect(tr.get("mv1")).not.toBe("0i");
   });
 
-  test("canonicalReports classifies effective, superseded, and settled", () => {
+  test("canonicalReports classifies effective, replaced, and settled", () => {
     const doc = parseSourceDocument(`<main><lf-board id="b"></lf-board></main>`);
     const reading = createSourceReading(doc, BOARD_AND_DRAFT_REG);
     const syncSpec = (
@@ -718,7 +718,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     );
     const reports = canonicalReports(proj);
     expect(reports.map((r) => [r.id, r.disposition])).toEqual([
-      ["rep1", "superseded"],
+      ["rep1", "replaced"],
       ["rep2", "effective"],
     ]);
   });
@@ -796,7 +796,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(waitsOnStep({ state: "running", leading: "abcd1234" })).toBe(false);
   });
 
-  test("claimantTurn, sourceHandedOver, canonicalActivity interventions, workLists, and viewThreadLeading", () => {
+  test("claimantTurn, sourceHandedOff, canonicalActivity interventions, workLists, and viewThreadLeading", () => {
     const now = Option.getOrThrow(parseRfc3339DateTime(NOW));
 
     const terminalPresent: PresenceReading = {
@@ -810,7 +810,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       turn: "t1",
       turn_opened: "2026-12-24T11:55:00.000+00:00",
       turn_closed: null,
-      handover: {},
+      handoff: {},
       unanswered_wake: null,
       live_turn: { state: AWAITING_USER, since: "2026-12-24T11:58:00.000+00:00" },
       cursor: 10,
@@ -837,7 +837,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(bgTurn.step?.kind).toBe("background");
     expect(nudgeDue(bgPresent, bgTurn)).toBe(true);
     expect(
-      sourceHandedOver(
+      sourceHandedOff(
         bgPresent,
         bgTurn,
         BigInt(Date.UTC(2026, 11, 24, 12)) * 1_000_000n,
@@ -862,7 +862,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           anchor: { element: "q" },
         },
         {
-          kind: "pickup",
+          kind: "delivery",
           id: "pk1",
           author: "page",
           phase: "opened",
@@ -886,13 +886,13 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           revision: 1,
           emoji: "👍",
         },
-        { kind: "handover", id: "h1", author: "agent", session: "s1" },
+        { kind: "handoff", id: "h1", author: "agent", session: "s1" },
       ],
       { now: "2026-12-24T11:50:00.000+00:00" },
     );
     expect(Result.isSuccess(admitted)).toBe(true);
     const events = Result.isSuccess(admitted) ? admitted.success : [];
-    expect(handover(events)).toEqual({ ts: "2026-12-24T11:50:00.000+00:00" });
+    expect(handoff(events)).toEqual({ ts: "2026-12-24T11:50:00.000+00:00" });
 
     const work = pageWork(events, reading, 1);
     const bgAct = canonicalActivity("/tmp/p", bgPresent, work, now, bgTurn, new Map());
@@ -1164,7 +1164,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       claim_session: "s1",
       session_began: "2026-12-24T11:00:00.000+00:00",
       turn: "t1",
-      handover: {},
+      handoff: {},
       unanswered_wake: null,
     };
     expect(startHolds({ ts: NOW, turn: "t1" }, livePresent)).toBe(true);
@@ -1423,7 +1423,7 @@ describe("questions a thread holds", () => {
     {
       at: "a row the asking widget draws",
       element: "choice",
-      datum: "1",
+      item: "1",
       holds: false,
     },
     {
@@ -1433,11 +1433,11 @@ describe("questions a thread holds", () => {
       holds: false,
     },
     { at: "words in the asking widget", element: "choice", quote: "Two", holds: true },
-    { at: "a row in one of its options", element: "option", datum: "1", holds: true },
+    { at: "a row in one of its options", element: "option", item: "1", holds: true },
     {
       at: "a row of the evidence beside it",
       element: "chart",
-      datum: "1",
+      item: "1",
       holds: true,
     },
   ])("a thread on $at holds the question: $holds", ({ at: _, holds, ...anchor }) => {

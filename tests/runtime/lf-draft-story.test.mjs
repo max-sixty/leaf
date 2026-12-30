@@ -43,7 +43,7 @@ const rest = {
 const saving = RecordAction.make({
   verb: "edit",
   detail: { value: "New words" },
-  says: "Edited the draft",
+  summary: "Edited the draft",
   attempt: "a1",
 });
 

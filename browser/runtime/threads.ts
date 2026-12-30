@@ -8,11 +8,11 @@
    - `OpenThread`: Command service opening a thread, optionally at `"reply"` or at a
      specific `message` turn.
    - `ComposeThread`: element-bound Command service opening Leaf's comment box on this
-     widget, or on the row or the part of its picture that `datum` names.
+     widget, or on the row or the part of its picture that `item` names.
    - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
    - `ThreadCards`: an outlet in a widget's view, which offers it for the threads about the
-     widget or its `datum` and the comment box written on them, and draws them.
+     widget or its `item` and the comment box written on them, and draws them.
    - `ThreadMark`: a widget's Thread button, in a margin entry's face, so a thread's mark
      looks the same on a widget as in the margin. At rest (no standing threads or draft on
      the widget) it is a Comment press that opens Leaf's comment box; `aria-expanded`
@@ -117,11 +117,11 @@ export type {
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.
- *  `drafted`, `open`, `composing`, `commentable`, `places` and `datums` are lazy getters
+ *  `drafted`, `open`, `composing`, `commentable`, `places` and `items` are lazy getters
  *  that read through the same `get` as they are read, so a widget's `inputs` follows only
  *  what it reads of them there, and moving the comment box does not invalidate thread-only
  *  readers. A page's own reader goes by `open` to put away a thread that Back closed.
- *  `datums` names the datum each thread stands on, by the thread's id, but for a thread on
+ *  `items` names the item each thread stands on, by the thread's id, but for a thread on
  *  earlier data. */
 export function readThreads(get: AtomRead): PageThreadsReading;
 export function readThreads(get: AtomRead, region: ThreadRegion): RegionThreadsReading;
@@ -138,17 +138,17 @@ export function readThreads(
 const NO_THREADS: readonly never[] = Object.freeze([]);
 
 /** An outlet in a widget's view where Leaf draws the threads about the widget, or about
- *  its `datum`, and the comment box being written on it:
- *  `ThreadCards(h, { key, props: { datum?, hold?, class? } })`. Drawing it offers the
- *  outlet (records/thread/outlets.js), so a widget draws one where it shows a datum's
- *  threads now, and one for each datum. `hold` labels the second send a comment box
+ *  its `item`, and the comment box being written on it:
+ *  `ThreadCards(h, { key, props: { item?, hold?, class? } })`. Drawing it offers the
+ *  outlet (records/thread/outlets.js), so a widget draws one where it shows an item's
+ *  threads now, and one for each item. `hold` labels the second send a comment box
  *  standing in it offers, which holds the widget while the thread is open. It draws
  *  the threads seated in it (records/thread/inline.js, `SeatThreads`), then the row the
  *  comment box stands in. */
 const ThreadCardsNoDeps = Html.component({
   name: "leaf/ThreadCards",
   props: Schema.Struct({
-    datum: Schema.optional(Schema.String),
+    item: Schema.optional(Schema.String),
     hold: Schema.optional(Schema.String),
     class: Schema.optional(Schema.String),
   }),
@@ -158,13 +158,13 @@ const ThreadCardsNoDeps = Html.component({
     outlets: {
       provider: ThreadOutlets,
       optional: true,
-      report: (_model, { datum, hold }, id) => ({
+      report: (_model, { item, hold }, id) => ({
         outlet: id("outlet"),
-        datum: datum ?? null,
+        item: item ?? null,
         hold: hold ?? null,
       }),
     },
-    seats: { provider: OutletSeat, select: (_model, { datum }) => datum ?? "" },
+    seats: { provider: OutletSeat, select: (_model, { item }) => item ?? "" },
     comment: CommentSeat,
   },
 }).make({

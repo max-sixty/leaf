@@ -88,7 +88,7 @@ const seatsAtom = Atom.make((get) => {
   for (const thread of get(threadCollectionAtom).threads) {
     const offer = seated.get(thread.id);
     if (!offer) continue;
-    const datum = offer.datum ?? "";
+    const datum = offer.item ?? "";
     let outlets = byDatum.get(datum);
     if (!outlets) byDatum.set(datum, (outlets = new Map()));
     let seat = outlets.get(offer.outlet);

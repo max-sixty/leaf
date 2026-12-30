@@ -2271,7 +2271,7 @@ test.describe("the summary", () => {
     ]);
     const answers = async () =>
       (await asking.readEvents()).flatMap((event) =>
-        event.kind === "action" ? [[event.widget, event.detail, event.says]] : [],
+        event.kind === "action" ? [[event.widget, event.detail, event.summary]] : [],
       );
     const parts = view.locator(".lf-fleet-asks, .lf-answer");
     const stood = await boxes(parts);
@@ -2347,7 +2347,7 @@ test.describe("the summary", () => {
     await expect(said("and how much?")).toBeInViewport({ ratio: 1 });
     await expect(reply).toBeFocused();
     const [main, next] = (await served.readEvents()).slice(-2);
-    expect(main?.["anchor"]).toMatchObject({ element: "fleet", datum: "chat:main" });
+    expect(main?.["anchor"]).toMatchObject({ element: "fleet", item: "chat:main" });
     expect(next?.["parent"]).toBe(main?.id);
 
     await back.click();

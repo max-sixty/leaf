@@ -596,11 +596,11 @@ test("one press on a kept pick answers the question asked again", async ({
   page,
   serve,
 }) => {
-  const question = (ask: string, restated: string) =>
+  const question = (ask: string, invalidated: string) =>
     leafPage(
       "a pick kept and asked again",
       `<lf-group id="release-decision" label="${ask}"><h1 id="release-decision-h">${ask}</h1>` +
-        `<lf-options id="release-options"${restated}><lf-option id="release-ship">Ship it</lf-option><lf-option id="release-hold">Hold it</lf-option></lf-options></lf-group>`,
+        `<lf-options id="release-options"${invalidated}><lf-option id="release-ship">Ship it</lf-option><lf-option id="release-hold">Hold it</lf-option></lf-options></lf-group>`,
     );
   const served = await serve(question("Ship this release?", ""));
   await openPage(page, served.baseUrl);
@@ -611,7 +611,7 @@ test("one press on a kept pick answers the question asked again", async ({
 
   const next = await served.publish(
     2,
-    question("Ship this release on Friday?", " restated"),
+    question("Ship this release on Friday?", " invalidated"),
     "Asks again: the release moved to Friday",
   );
   await waitForRevision(page, next.revision);
@@ -644,12 +644,12 @@ test("Done opens with the question a rewritten option asks again", async ({
   page,
   serve,
 }) => {
-  const source = (restated: string, exp: string) =>
+  const source = (invalidated: string, exp: string) =>
     leafPage(
       "ideas asked again",
       `<lf-group id="ideas" label="Which ideas go in?"><h1 id="ideas-h">Which ideas go in?</h1>` +
         `<lf-options id="shortlist" multiple><lf-option id="idea-search">Search</lf-option>` +
-        `<lf-option id="idea-export"${restated}>${exp}</lf-option><lf-option id="idea-sharing">Sharing</lf-option></lf-options></lf-group>`,
+        `<lf-option id="idea-export"${invalidated}>${exp}</lf-option><lf-option id="idea-sharing">Sharing</lf-option></lf-options></lf-group>`,
     );
   const served = await serve(source("", "Export"));
   await openPage(page, served.baseUrl);
@@ -664,7 +664,7 @@ test("Done opens with the question a rewritten option asks again", async ({
 
   const next = await served.publish(
     2,
-    source(" restated", "Export, as CSV only"),
+    source(" invalidated", "Export, as CSV only"),
     "Asks again: export is CSV only",
   );
   await waitForRevision(page, next.revision);

@@ -1128,7 +1128,7 @@ export const lintCss = (
     const allValues = { sheet, line, ...values };
     findings.push({
       code,
-      severity: "advice",
+      severity: "warning",
       values: allValues,
       text: formatCssLintText(code, allValues),
     });

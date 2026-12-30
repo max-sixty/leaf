@@ -65,12 +65,12 @@ const surfaceCommands = (composition = {}) => ({
 // An outlet drawn in `owner` and offered for the threads about it, or about `datum`, as
 // `ThreadCards` draws and offers one: the element, its offer, and what withdraws it.
 let outlets = 0;
-function offeredOutlet(owner, { datum = null, hold = null } = {}) {
+function offeredOutlet(owner, { item = null, hold = null } = {}) {
   const outlet = document.createElement("div");
   outlet.id = `outlet-${++outlets}`;
   outlet.toggleAttribute("data-lf-thread-surface", true);
   owner.append(outlet);
-  const offer = { outlet: outlet.id, datum, hold };
+  const offer = { outlet: outlet.id, item, hold };
   const seat = `seat-${outlet.id}`;
   const offers = (offers) =>
     documentRuntime.registry.set(widgetOutletsAtom(owner.id), { seat, offers });
@@ -86,7 +86,7 @@ const placeOnPage = (threads, pending = null) => {
 test("the outlet a widget offers for a target draws the threads on it, and the comment box with its hold", () => {
   const owner = document.createElement("section");
   owner.id = "offering-owner";
-  owner.innerHTML = '<p data-lf-projection data-lf-datum="row">Row</p>';
+  owner.innerHTML = '<p data-lf-projection data-lf-item="row">Row</p>';
   document.body.append(owner);
   const own = threadAbout("on-owner", owner.id);
   const mine = offeredOutlet(owner, { hold: "Send & pause" });
@@ -104,7 +104,7 @@ test("the outlet a widget offers for a target draws the threads on it, and the c
     mine.withdraw();
     assert.equal(seatedIn(readAtom, own), null, "an outlet withdrawn seats nothing");
     // An outlet offering a datum seats no thread on the widget itself.
-    const row = offeredOutlet(owner, { datum: "row" });
+    const row = offeredOutlet(owner, { item: "row" });
     assert.equal(seatedIn(readAtom, own), null);
     row.withdraw();
     // A revision's seat for the same widget takes over before the old one goes.
@@ -178,7 +178,7 @@ test("composeThread opens on the page widget that asks, or on the one row it dra
     "lf-owner": { inputs: { rows: { contract: "rows", source: "source" } } },
   });
   const row = (/** @type {string} */ key) =>
-    `<p data-lf-projection data-lf-datum="${key}">${key}</p>`;
+    `<p data-lf-projection data-lf-item="${key}">${key}</p>`;
   document.body.innerHTML =
     `<div class="lf-chrome"><div class="lf-msg-body"><div data-lf-drawing="1">
       <lf-owner id="owner">${row("a")}${row("b")}</lf-owner></div></div></div>` +

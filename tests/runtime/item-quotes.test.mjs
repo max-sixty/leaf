@@ -4,7 +4,7 @@
    costs what its datum holds, and the edge of the datum is the edge of its context on
    both sides of the round trip.
 
-   The datum is a block of a widget's projection (`data-lf-projection`, `data-lf-datum`)
+   The datum is a block of a widget's projection (`data-lf-projection`, `data-lf-item`)
    standing between prose paragraphs, which share no fence with it. Its widget is
    `<lf-w>`, whose tag declares bound data, so the data it draws are its own. */
 
@@ -31,7 +31,7 @@ Object.assign(registry, {
 const page = (lines, prose = "<p>Words before the data</p>") => {
   document.body.innerHTML =
     `<main>${prose}<lf-w id="w"><div id="doc" data-lf-projection ` +
-    `data-lf-datum="doc">${lines}</div></lf-w><p>Words after the data</p></main>`;
+    `data-lf-item="doc">${lines}</div></lf-w><p>Words after the data</p></main>`;
   seatWidgets(document.querySelectorAll("lf-w"));
   return document.querySelector("#doc");
 };
@@ -55,7 +55,7 @@ test("a line a datum holds twice is found at the copy the user selected", () => 
   ]) {
     const anchor = anchorForRange(selecting(line));
     assert.equal(anchor?.detached, undefined, `the ${copy} copy keeps its place`);
-    assert.equal(anchor?.datum, "doc");
+    assert.equal(anchor?.item, "doc");
     const resolved = resolveAnchor(anchor);
     assert.equal(resolved?.kind, "passage");
     assert.equal(resolved.exact, true);
@@ -74,7 +74,7 @@ test("a datum's quote is never found outside its datum", () => {
   const datum = page("<p>Shared line</p>", "<p>Shared line</p>");
   const resolved = resolveAnchor({
     element: "w",
-    datum: "doc",
+    item: "doc",
     quote: "Shared line",
   });
   assert.equal(resolved?.kind, "passage");
@@ -89,10 +89,10 @@ test("a quote naming no datum stands in the one datum its section shows", () => 
   Object.assign(registry, { $layer: { identity: "datum-quote-unnamed" } });
   document.body.innerHTML =
     '<main><p>Words before the data</p><lf-w id="w"><details><summary>Source</summary>' +
-    '<div data-lf-projection data-lf-datum="source"><p>Shared line</p></div>' +
+    '<div data-lf-projection data-lf-item="source"><p>Shared line</p></div>' +
     "</details></lf-w></main>";
   seatWidgets(document.querySelectorAll("lf-w"));
-  const hidden = document.querySelector('[data-lf-datum="source"]');
+  const hidden = document.querySelector('[data-lf-item="source"]');
   const quote = { element: "w", quote: "Shared line" };
   const foundIn = (datum, copy) => {
     const resolved = resolveAnchor(quote);
@@ -110,13 +110,13 @@ test("a quote naming no datum stands in the one datum its section shows", () => 
     .closest("details")
     .insertAdjacentHTML(
       "beforebegin",
-      '<div data-lf-projection data-lf-datum="preview"><p>Shared line</p></div>',
+      '<div data-lf-projection data-lf-item="preview"><p>Shared line</p></div>',
     );
-  const open = document.querySelector('[data-lf-datum="preview"]');
+  const open = document.querySelector('[data-lf-item="preview"]');
   foundIn(open, "an open copy beside the hidden one");
   open.insertAdjacentHTML(
     "afterend",
-    '<div data-lf-projection data-lf-datum="again"><p>Shared line</p></div>',
+    '<div data-lf-projection data-lf-item="again"><p>Shared line</p></div>',
   );
   const twice = resolveAnchor(quote);
   assert.equal(twice?.kind, "element");
@@ -127,7 +127,7 @@ test("a quote naming no datum stands in the one datum its section shows", () => 
 // document's Preview and Source tabs) draws one text twice. A quote naming no datum
 // resolves in the holder's first view even when an outer tab hides the document or Source
 // is open, falls back to the section for text only Source shows, and leaves an explicit
-// `datum: "source"` anchor intact.
+// `item: "source"` anchor intact.
 test("a quote naming no datum in a generated view switcher stays on its first view", () => {
   Object.assign(registry, { $layer: { identity: "datum-quote-generated-views" } });
   document.body.innerHTML =
@@ -137,15 +137,15 @@ test("a quote naming no datum in a generated view switcher stays on its first vi
     '<lf-tabs id="lf-views-essay-doc" data-lf-gen="1" data-lf-views="" data-lf-view-members="lf-tab">' +
     '<div role="tablist"></div>' +
     '<lf-tab id="essay-doc--preview" data-lf-view="">' +
-    '<div data-lf-projection data-lf-datum="preview"><p>Shared line with code.</p></div>' +
+    '<div data-lf-projection data-lf-item="preview"><p>Shared line with code.</p></div>' +
     "</lf-tab>" +
     '<lf-tab id="essay-doc--source" data-lf-view="" hidden="">' +
-    '<pre data-lf-projection data-lf-datum="source">Shared line with `code`.\nShared line with code.</pre>' +
+    '<pre data-lf-projection data-lf-item="source">Shared line with `code`.\nShared line with code.</pre>' +
     "</lf-tab>" +
     "</lf-tabs></lf-w></lf-tab></lf-tabs></main>";
   seatWidgets(document.querySelectorAll("lf-w"));
-  const preview = document.querySelector('[data-lf-datum="preview"]');
-  const source = document.querySelector('[data-lf-datum="source"]');
+  const preview = document.querySelector('[data-lf-item="preview"]');
+  const source = document.querySelector('[data-lf-item="source"]');
   const previewTab = document.querySelector("#essay-doc--preview");
   const sourceTab = document.querySelector("#essay-doc--source");
 
@@ -180,10 +180,10 @@ test("a quote naming no datum in a generated view switcher stays on its first vi
   assert.equal(whileOnSource?.kind, "passage");
   assert.equal(whileOnSource.datumElement, preview);
 
-  // An anchor that explicitly names `datum: "source"` still resolves to Source.
+  // An anchor that explicitly names `item: "source"` still resolves to Source.
   const explicitSource = resolveAnchor({
     element: "essay-doc",
-    datum: "source",
+    item: "source",
     quote: "Shared line with `code`.",
   });
   assert.equal(explicitSource?.kind, "passage");
@@ -222,7 +222,7 @@ test("finding a datum's quote reads no words outside the datum", () => {
   const outside = readsOutside(datum, () => {
     const resolved = resolveAnchor({
       element: "w",
-      datum: "doc",
+      item: "doc",
       quote: "Beta",
     });
     assert.equal(resolved?.kind, "passage");
@@ -258,7 +258,7 @@ test("a selection from the space before a datum into its line is captured on the
   range.setStart(space, 0);
   range.setEnd(datum.querySelector("p").firstChild, 5);
   const anchor = anchorForRange(range);
-  assert.equal(anchor?.datum, "doc");
+  assert.equal(anchor?.item, "doc");
   assert.equal(anchor?.quote, "Alpha");
   assert.equal(resolveAnchor(anchor)?.exact, true);
 });
@@ -270,7 +270,7 @@ const linesPage = (lines) => {
     '<main><p>Words before the data</p><lf-w id="w">' +
     lines
       .map(
-        (line, at) => `<div data-lf-projection data-lf-datum="${at + 1}">${line}</div>`,
+        (line, at) => `<div data-lf-projection data-lf-item="${at + 1}">${line}</div>`,
       )
       .join("") +
     "</lf-w><p>Words after the data</p></main>";
@@ -278,7 +278,7 @@ const linesPage = (lines) => {
   return lines.map(
     (_, at) =>
       /** @type {Text} */ (
-        document.querySelector(`[data-lf-datum="${at + 1}"]`)?.firstChild
+        document.querySelector(`[data-lf-item="${at + 1}"]`)?.firstChild
       ),
   );
 };
@@ -310,7 +310,7 @@ test("a selection across two of a widget's data names both and is found again", 
   );
   const anchor = anchorForRange(range);
   assert.equal(anchor?.detached, undefined);
-  assert.equal(anchor?.datum, "2");
+  assert.equal(anchor?.item, "2");
   assert.equal(anchor?.from, "1");
   assert.equal(anchor?.quote, "reach a reader who has only that text");
   const resolved = resolveAnchor(anchor);
@@ -361,7 +361,7 @@ test("pointing in a datum names the passage its widget marks there, by its words
   ]) {
     const target = captured(aimTargetAt(paragraph.querySelector("b").firstChild));
     assert.equal(target?.element, paragraph, `the ${copy} copy is the target`);
-    assert.equal(target.anchor.datum, "doc");
+    assert.equal(target.anchor.item, "doc");
     assert.equal(target.anchor.quote, "Repeated line");
     const resolved = resolveAnchor(target.anchor);
     assert.equal(resolved?.exact, true);
@@ -373,7 +373,7 @@ test("pointing in a datum names the passage its widget marks there, by its words
   assert.equal(resolveAnchor(cell.anchor)?.place, table);
   const pictured = aimTargetAt(picture);
   assert.equal(pictured?.element, datum);
-  assert.deepEqual(pictured.anchor, { element: "w", datum: "doc" });
+  assert.deepEqual(pictured.anchor, { element: "w", item: "doc" });
 });
 
 // Words on both sides of a datum's edge name no one passage anything finds again.
@@ -384,7 +384,7 @@ test("a selection across a datum's edge is captured detached", () => {
   range.setStart(document.querySelector("main > p").firstChild, 6);
   range.setEnd(datum.querySelector("p").firstChild, 5);
   const anchor = anchorForRange(range);
-  assert.equal(anchor?.datum, undefined);
+  assert.equal(anchor?.item, undefined);
   assert.equal(anchor?.detached, true);
   assert.match(anchor?.quote ?? "", /before the data.*Alpha/);
 });
@@ -431,12 +431,12 @@ test("a datum's quote counts no copy among the words its slot shows from outside
   const host = /** @type {HTMLElement} */ (document.querySelector("lf-slotted-datum"));
   const tree = document.createElement("template");
   tree.innerHTML =
-    '<div data-lf-projection data-lf-datum="doc"><p>MARK one</p><slot></slot></div>';
+    '<div data-lf-projection data-lf-item="doc"><p>MARK one</p><slot></slot></div>';
   const light = host.innerHTML;
   mountShadowRoot(host, [...tree.content.childNodes]);
   host.innerHTML = light;
   const datum = /** @type {Element} */ (
-    host.shadowRoot?.querySelector("[data-lf-datum]")
+    host.shadowRoot?.querySelector("[data-lf-item]")
   );
   assert.ok(readingParts().includes(datum));
   assert.match(pageText(datum).raw, /MARK one.*MARK two/s);
@@ -449,8 +449,8 @@ test("a datum's quote counts no copy among the words its slot shows from outside
 test("a selection between a row with no key and a keyed row stands detached", () => {
   Object.assign(registry, { $layer: { identity: "datum-quote-unkeyed" } });
   const rows = {
-    unkeyed: '<div data-lf-projection data-lf-datum="">Unkeyed row</div>',
-    keyed: '<div data-lf-projection data-lf-datum="b">Keyed row</div>',
+    unkeyed: '<div data-lf-projection data-lf-item="">Unkeyed row</div>',
+    keyed: '<div data-lf-projection data-lf-item="b">Keyed row</div>',
   };
   for (const order of [
     ["unkeyed", "keyed"],
@@ -461,13 +461,13 @@ test("a selection between a row with no key and a keyed row stands detached", ()
       order.map((row) => rows[row]).join("") +
       "</lf-w><p>Words after the data</p></main>";
     seatWidgets(document.querySelectorAll("lf-w"));
-    const [from, to] = document.querySelectorAll("[data-lf-datum]");
+    const [from, to] = document.querySelectorAll("[data-lf-item]");
     const range = document.createRange();
     range.setStart(from.firstChild, 0);
     range.setEnd(to.firstChild, to.firstChild.data.length);
     const anchor = anchorForRange(range);
     assert.deepEqual(
-      [anchor?.detached, anchor?.datum, anchor?.from],
+      [anchor?.detached, anchor?.item, anchor?.from],
       [true, undefined, undefined],
       order.join(" then "),
     );

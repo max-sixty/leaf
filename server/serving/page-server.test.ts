@@ -1352,7 +1352,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
     const seed = {
       kind: "comment",
       text: "This row",
-      anchor: { element: "log", datum: "1", source: "feed" },
+      anchor: { element: "log", item: "1", source: "feed" },
     };
     const html = `<!doctype html><html><head><title>Feed</title></head><body>
 <script type="application/json" id="feed-events">${JSON.stringify([seed])}</script>
@@ -2643,7 +2643,7 @@ describe("what a live page's server answers", () => {
               root: "figure",
               path: [{ tag: "svg", index: 0, siblings: 1 }],
             },
-            says: "to reap every process … before exporting",
+            excerpt: "to reap every process … before exporting",
             viewport: [1280, 720],
             scheme: "dark",
           };

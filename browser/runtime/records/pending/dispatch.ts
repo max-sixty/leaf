@@ -33,7 +33,7 @@ export type UndoCandidate = Atom.Type<
   ReturnType<Application["selectWidget"]>["atom"]
 >["actions"][string]["undo"][number];
 /** A widget's command (`action` or `undo`). Admission judges each registry-declared
- * detail schema. An action's `says` names the gesture in the widget's words: the one
+ * detail schema. An action's `summary` names the gesture in the widget's words: the one
  * name Leaf acknowledges it by once the log admits it, and names it by when the user
  * undoes it. */
 export type WidgetCommand =
@@ -43,7 +43,7 @@ export type WidgetCommand =
       verb: string;
       detail?: Record<string, unknown>;
       attempt?: string;
-      says?: string;
+      summary?: string;
       wrote?: Wrote;
     };
 /** The draft an action was sent from, as it stood. */
@@ -134,14 +134,14 @@ export const makeCommandDispatch = Effect.gen(function* () {
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    const { says, wrote } = command;
+    const { summary, wrote } = command;
     if (wrote) retainGesture(entry.event.attempt, { wrote });
     // A widget's gesture is announced by the name the widget gave it, the name its undo
     // is announced by too. The live region alone says it: the pick is drawn where the
     // user made it.
-    if (says)
+    if (summary)
       void entry.answer.then((admitted) => {
-        if (admitted) notifications.announce(says);
+        if (admitted) notifications.announce(summary);
       });
     return entry.answer;
   };
@@ -156,7 +156,7 @@ export const makeCommandDispatch = Effect.gen(function* () {
     action: {
       verb: string;
       detail?: Record<string, unknown>;
-      says?: string;
+      summary?: string;
       attempt?: string;
       wrote?: Wrote;
     },
@@ -167,7 +167,7 @@ export const makeCommandDispatch = Effect.gen(function* () {
       kind: "action",
       verb: action.verb,
       ...(action.detail && { detail: action.detail }),
-      ...(action.says && { says: action.says }),
+      ...(action.summary && { summary: action.summary }),
       ...(action.attempt && { attempt: action.attempt }),
       ...(action.wrote && { wrote: action.wrote }),
     });

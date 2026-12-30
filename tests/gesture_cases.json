@@ -187,7 +187,7 @@
         "widget": "pick",
         "verb": "choose",
         "detail": { "value": ["one"] },
-        "says": "One"
+        "summary": "One"
       },
       "differs": [
         {
@@ -210,7 +210,7 @@
           "session": "gesture-cases",
           "subject": { "kind": "widget", "id": "pick" },
           "title": "Weigh the two steps",
-          "gates": ["widget:pick"]
+          "blocks": ["widget:pick"]
         }
       ],
       "gesture": {
@@ -219,7 +219,7 @@
         "widget": "pick",
         "verb": "choose",
         "detail": { "value": ["one"] },
-        "says": "One"
+        "summary": "One"
       },
       "fails": [
         {
@@ -264,7 +264,7 @@
           "widget": "pick",
           "verb": "choose",
           "detail": { "value": ["one"] },
-          "says": "One"
+          "summary": "One"
         }
       ],
       "gesture": {
@@ -273,7 +273,7 @@
         "widget": "pick",
         "verb": "choose",
         "detail": { "value": null },
-        "says": "Cleared"
+        "summary": "Cleared"
       },
       "differs": [
         {
@@ -290,14 +290,14 @@
           "widget": "pick",
           "verb": "choose",
           "detail": { "value": ["one"] },
-          "says": "One"
+          "summary": "One"
         },
         {
           "kind": "action",
           "widget": "pick",
           "verb": "choose",
           "detail": { "value": null },
-          "says": "Cleared"
+          "summary": "Cleared"
         }
       ],
       "gesture": { "kind": "undo", "undoes": "e2" },
@@ -331,7 +331,7 @@
         "widget": "way",
         "verb": "choose",
         "detail": { "value": ["east"] },
-        "says": "East"
+        "summary": "East"
       },
       "differs": [
         {

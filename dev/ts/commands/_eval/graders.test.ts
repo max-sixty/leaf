@@ -184,7 +184,7 @@ describe.concurrent("draw-failures", () => {
       "no browser launched",
       {
         status: 1,
-        findings: [{ code: "no-browser", severity: "advice", text: "not installed" }],
+        findings: [{ code: "no-browser", severity: "warning", text: "not installed" }],
         browser: { asked: ["page code", "render check"], ran: [], browser: null },
       },
       /did not run.*no-browser/,

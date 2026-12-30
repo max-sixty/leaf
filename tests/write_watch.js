@@ -9,7 +9,7 @@
 // checkpoint that ends it (an event listener, a frame callback, a task), which is when
 // the observer delivers: the writes one script makes to one place (an attribute, a text
 // node's data) change nothing when the place ends the script holding the value it
-// started with, whether the script restated it or took it away and put it back, and a
+// started with, whether the script invalidated it or took it away and put it back, and a
 // child-list write changes nothing when it puts back rendered nodes equal to the ones
 // it took out. Only elements and non-empty text draw content, so restoring only other
 // nodes is not judged: renderers replace a comment marker or an empty text node while

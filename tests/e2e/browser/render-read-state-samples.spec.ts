@@ -74,7 +74,7 @@ const boxHeight = (locator: Locator) =>
 /** Drag across "new route" on the diff's routes.py line 201, as a user selects it. */
 async function selectNewRoute(page: Page): Promise<void> {
   const row = page.locator(
-    "lf-diff [data-lf-datum-label='app/routes.py · new line 201']",
+    "lf-diff [data-lf-item-label='app/routes.py · new line 201']",
   );
   await row.scrollIntoViewIfNeeded();
   const [start, end] = await row.evaluate((element) => {

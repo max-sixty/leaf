@@ -85,7 +85,7 @@ for (const readElsewhere of [false, true] as const) {
     await writeField(reply, "While you look");
 
     await served.appendEvent({
-      kind: "pickup",
+      kind: "delivery",
       author: "page",
       events: [commentId],
       phase: "opened",
@@ -100,7 +100,7 @@ for (const readElsewhere of [false, true] as const) {
     expect(owed).toBeDefined();
     const ref = owed!.answer.ref;
     await served.run(
-      ["thread", "reply", ref, "--ephemeral", "--text", "Looking at the page."],
+      ["thread", "reply", ref, "--progress", "--text", "Looking at the page."],
       { env: hostedEnv },
     );
     await told(page);
@@ -178,7 +178,7 @@ for (const readElsewhere of [false, true] as const) {
     await rendered(page);
 
     const finalReplies = (await served.readEvents()).filter(
-      (event) => event.kind === "reply" && !event["ephemeral"],
+      (event) => event.kind === "reply" && !event["progress"],
     );
     expect(finalReplies).toHaveLength(1);
     const answer = finalReplies[0]!;

@@ -95,7 +95,7 @@ async function reply(person: Person, served: ServedPage, words: string) {
 
 /** Have the agent answer in the open thread, first saying that it's at work. */
 async function answer(served: ServedPage, to: Parameters<ServedPage["postReply"]>[0]) {
-  await served.postReply(to, "Reading the plan", { ephemeral: true });
+  await served.postReply(to, "Reading the plan", { progress: true });
   await served.postReply(to, `It closes on Sunday. ${LONG}`);
 }
 const answered = (now: Look) =>

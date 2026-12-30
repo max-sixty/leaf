@@ -25,7 +25,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   drawSource,
@@ -209,8 +209,8 @@ const PileThreads = UiAtom.family(
       const parts = [commentable ? "1" : "0"];
       for (const thread of scoped.threads) {
         const anchor = thread.anchor;
-        if (anchor?.element !== regionId || !anchor.datum || thread.resolved) continue;
-        const n = Number(anchor.datum);
+        if (anchor?.element !== regionId || !anchor.item || thread.resolved) continue;
+        const n = Number(anchor.item);
         if (!Number.isFinite(n)) continue;
         const msgs = (thread.msgs ?? []).filter((m) => m.text);
         const firstUser = msgs.find((m) => m.author === "user")?.text ?? "";
@@ -633,7 +633,9 @@ const alone = ($, issue) =>
   });
 
 const record = (verb, detail, says) =>
-  RecordAction.make({ verb, detail, ...(says && { says }) }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, ...(says && { summary: says }) }).pipe(
+    Command.asNoop,
+  );
 
 const Widget = Html.component({
   name: "lf-still-broken",
@@ -754,7 +756,7 @@ const Widget = Html.component({
       const pile = pileOf($.props);
       const issue = pile && openIn($.props, $.model, $.reads.threads.discussed);
       if (!issue || !$.reads.threads.commentable) return $;
-      return $.run(ComposeThread.make({ datum: String(issue.n) }));
+      return $.run(ComposeThread.make({ item: String(issue.n) }));
     },
     Stepped: ($, { by }) => {
       const { issues } = queueIn($.props, $.model, $.reads.threads.discussed);
@@ -1482,7 +1484,7 @@ function theCase(h, model, pile, issue, verdict, queue, keys, threads) {
     .key(`case-${n}`)
     .class(`case is-${verdict}${run && run.code.length <= 14 ? " brief" : ""}`)
     .attrs(
-      datumMarks(String(n), null, {
+      itemMarks(String(n), null, {
         identity: String(n),
         label: `#${n} ${issue.title}`,
       }),

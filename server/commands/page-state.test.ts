@@ -427,7 +427,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         expect(JSON.parse(printed.stdout).findings).toMatchObject([
           {
             code: "source-not-activated",
-            severity: "advice",
+            severity: "warning",
             text: expect.stringContaining("unknown widget"),
           },
         ]);
@@ -462,7 +462,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
                 items: Array.from({ length: 204 }, (_, line) => ({
                   id: `a.py:+${line}`,
                   label: `line ${line}`,
-                  anchor: { element: "ch1", datum: `a.py:+${line}` },
+                  anchor: { element: "ch1", item: `a.py:+${line}` },
                 })),
               },
             });
@@ -575,7 +575,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
   );
 
   it.effect(
-    "reports a terminal failure workflow's exact reply source and pickup_failed state",
+    "reports a terminal failure workflow's exact reply source and delivery_failed state",
     () =>
       Effect.gen(function* () {
         const { pageDir } = yield* makeScopedPage(
@@ -612,7 +612,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         const [workflow] = state.workflows;
         expect([workflow!.state, workflow!.reason]).toEqual([
           "waiting",
-          "pickup_failed",
+          "delivery_failed",
         ]);
         expect(workflow!.failure).toEqual({
           id: failure!.id,
@@ -1128,7 +1128,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
             thread: null,
             subject: { kind: "widget", id: "g1" },
             threads: [],
-            says: { "o-shim": "Shim it Fastest to ship." },
+            excerpts: { "o-shim": "Shim it Fastest to ship." },
             names: { "o-shim": "Shim it" },
           },
         ]);
@@ -1465,7 +1465,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
           (e) => e["id"] === doneEv.id,
         )!;
         expect([
-          deliveredDone["says"],
+          deliveredDone["excerpts"],
           deliveredDone["names"],
           deliveredDone["detail"],
         ]).toEqual([words, { ...words, flag: "Flag first" }, steps]);
@@ -1476,7 +1476,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         expect(before.history[0]!.action).toEqual(expectedAnswer);
         expect(
           Object.fromEntries(
-            before.state.map((e) => [e.verb, [e.says, e.words ?? null, e.detail]]),
+            before.state.map((e) => [e.verb, [e.excerpts, e.words ?? null, e.detail]]),
           ),
         ).toEqual({
           choose: [words, null, steps],
@@ -1549,10 +1549,10 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         const afterRetire = yield* readEvents(rev.pageDir);
         expect([
           afterRetire.some((e) => e.id === picked.id),
-          afterRetire.some((e) => Boolean(e["restated"])),
+          afterRetire.some((e) => Boolean(e["invalidated"])),
         ]).toEqual([true, false]);
 
-        // 4. Draft edits survive revisions until `restated`; stale `restated` takes back user words once
+        // 4. Draft edits survive revisions until `invalidated`; stale `invalidated` takes back user words once
         const d = yield* openPage(TEST_PAGE);
         const writeDraft = (words: string, attrs = "") =>
           d.write(
@@ -1571,7 +1571,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
             );
         const tell = (id: string) =>
           d.post({
-            kind: "pickup",
+            kind: "delivery",
             author: "page",
             events: [id],
             phase: "opened",
@@ -1588,14 +1588,14 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         yield* writeDraft("A new authored draft.");
         yield* d.stamp("revise draft");
         expect(yield* draftEdits()).toEqual(["Cut the flag; backfill first."]);
-        yield* writeDraft("Ship it to everyone.", " restated");
+        yield* writeDraft("Ship it to everyone.", " invalidated");
         expect(yield* draftEdits()).toEqual([]);
         const monday = yield* d.act("d1", "edit", { value: "Ship it on Monday." }, 3);
         yield* tell(monday.id);
         for (const [words, attrs, standing] of [
-          ["Ship it to a tenth.", " restated", ["Ship it on Monday."]],
+          ["Ship it to a tenth.", " invalidated", ["Ship it on Monday."]],
           ["Ship it to a tenth.", "", ["Ship it on Monday."]],
-          ["Ship it to a tenth.", " restated", []],
+          ["Ship it to a tenth.", " invalidated", []],
         ] as const) {
           yield* writeDraft(words, attrs);
           expect(yield* draftEdits()).toEqual([...standing]);
@@ -1604,7 +1604,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         // An edit saved while the agent writes stands over its rewrite, marked or not,
         // until it has been told; its next version then takes effect.
         for (const [mark, words] of [
-          [" restated", "Ship it in June."],
+          [" invalidated", "Ship it in June."],
           ["", "Ship it in July."],
         ] as const) {
           yield* writeDraft(`${words} Then rest.`);
@@ -1613,12 +1613,12 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
           const saved = yield* d.act("d1", "edit", { value }, revision);
           expect(yield* waiting()).toBe(0);
           yield* writeDraft(`${words} Rest then.`, mark);
-          yield* writeDraft(`${words} Rest, then.`, " restated");
+          yield* writeDraft(`${words} Rest, then.`, " invalidated");
           expect(yield* draftEdits()).toEqual([value]);
           expect(yield* waiting()).toBe(1);
           yield* tell(saved.id);
           expect(yield* waiting()).toBe(0);
-          yield* writeDraft(`${words} Rest. My own.`, " restated");
+          yield* writeDraft(`${words} Rest. My own.`, " invalidated");
           expect(yield* draftEdits()).toEqual([]);
         }
 
@@ -1627,7 +1627,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         yield* writeDraft("Ship it in August.");
         const august = (yield* d.state()).active!.revision;
         yield* d.act("d1", "edit", { value: "Ship it in August, late." }, august);
-        yield* writeDraft("Ship it by the end of August.", " restated");
+        yield* writeDraft("Ship it by the end of August.", " invalidated");
         const again = yield* d.act(
           "d1",
           "edit",
@@ -1652,7 +1652,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         const edit = (value: string) => d.act("d1", "edit", { value }, revision);
         yield* tell((yield* edit("Ship it in May.")).id);
         const late = yield* edit("Ship it in May, early.");
-        yield* writeDraft("Ship it by the end of May.", " restated");
+        yield* writeDraft("Ship it by the end of May.", " invalidated");
         expect(yield* draftEdits()).toEqual(["Ship it in May, early."]);
         yield* d.post({
           kind: "undo",

@@ -22,7 +22,7 @@
  * joins stands last. A resolved thread stands among the resolved ones, the latest first,
  * once the user has read it, or at once where they resolved it or never wrote in it.
  *
- * The threads are the Fleet page's own. Main is the latest one about `MAIN_DATUM`, so the
+ * The threads are the Fleet page's own. Main is the latest one about `MAIN_ITEM`, so the
  * log says which thread it is. Leaf draws the open thread as it draws any thread
  * (`ThreadPart`), so its reply box, folded messages and edits are the ones the user knows.
  * Its Resolve stands in the head over it, where a long thread can't scroll it away.
@@ -43,7 +43,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { asReadingRegion, datumMarks, withKeys } from "/runtime/effect-widget.js";
+import { asReadingRegion, itemMarks, withKeys } from "/runtime/effect-widget.js";
 import {
   OpenThread,
   PrimaryThreadView,
@@ -79,15 +79,15 @@ const MAIN = "main";
 // The unit of the draft that starts a thread.
 const NEW = "new";
 const ASK = "Ask anything…";
-/** The datum Main's thread is about. No goal's id holds a colon, and a question's starts
+/** The item Main's thread is about. No goal's id holds a colon, and a question's starts
  *  with its page's key. */
-const MAIN_DATUM = "chat:main";
+const MAIN_ITEM = "chat:main";
 /** Marks an element Fleet always draws and never shows as what Main's thread is about. Its
  *  row would do, but Leaf would put a mark for the thread beside the row, and only the
  *  Summary draws it, though Leaf's panel can show the thread over any page. */
-export const mainMarks = datumMarks(MAIN_DATUM, null, {
+export const mainMarks = itemMarks(MAIN_ITEM, null, {
   label: "Main",
-  identity: MAIN_DATUM,
+  identity: MAIN_ITEM,
 });
 
 const Message = UiSchema.TaggedEnum({
@@ -130,7 +130,7 @@ type Talk = Readonly<{
   standing: "running" | "asked" | "stalled" | null;
   doing: string | null;
   drafted: boolean;
-  about: { datum: string; label: string } | null;
+  about: { item: string; label: string } | null;
   // Whether the user resolved it, and when it was resolved.
   finished: boolean;
   closed: string | null;
@@ -165,7 +165,7 @@ const talksAtom = Atom.make((get): Reading => {
   // box that started it stands ready for them here, with its words.
   const standing = threads.filter(({ root }) => !root.withdrawing);
   const talks = standing.map((thread): Talk => {
-    const { datum, shown } = thread.anchor ?? {};
+    const { item, shown } = thread.anchor ?? {};
     const { leading, resolved } = thread;
     const last = thread.turns.at(-1);
     const doing = [leading, ...thread.tasks, ...thread.workflows].find(
@@ -186,7 +186,7 @@ const talksAtom = Atom.make((get): Reading => {
             ? leading.state
             : "asked",
       drafted: drafted.includes(thread.id),
-      about: datum ? { datum, label: shown?.label ?? datum } : null,
+      about: item ? { item, label: shown?.label ?? item } : null,
       finished: resolved?.author === "user",
       closed: resolved?.ts ?? null,
       latest: (last?.body.text ?? "").replace(/\s*\n\s*/g, "\n"),
@@ -200,7 +200,7 @@ const talksAtom = Atom.make((get): Reading => {
   return {
     ready: phase === "ready",
     opened: open,
-    main: talks.findLast(({ about }) => about?.datum === MAIN_DATUM),
+    main: talks.findLast(({ about }) => about?.item === MAIN_ITEM),
     talks,
   };
 });
@@ -593,7 +593,7 @@ export const Messages = Html.component({
             kind: "start",
             text,
             attempt,
-            ...(!starts && { datum: MAIN_DATUM }),
+            ...(!starts && { item: MAIN_ITEM }),
           },
         }).pipe(Command.asNoop),
       ),
@@ -975,8 +975,8 @@ export const Messages = Html.component({
                     .class("lf-fleet-about")
                     .attr(
                       "href",
-                      linked.includes(open.about.datum)
-                        ? `#${widget}:${open.about.datum}`
+                      linked.includes(open.about.item)
+                        ? `#${widget}:${open.about.item}`
                         : undefined,
                     )
                     .children(open.about.label)

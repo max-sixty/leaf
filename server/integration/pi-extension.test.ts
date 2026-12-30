@@ -283,7 +283,7 @@ describe.concurrent("integration/pi-extension", () => {
           });
           assert.strictEqual((yield* pi.pageState())["user_unacknowledged"], 1);
           assert.isFalse(
-            (yield* readEvents(pi.pageDir)).some((ev) => ev.kind === "pickup"),
+            (yield* readEvents(pi.pageDir)).some((ev) => ev.kind === "delivery"),
           );
           assert.isNull(yield* pi.emit("before_agent_start"));
           assert.strictEqual((yield* pi.pageState())["user_unacknowledged"], 1);
@@ -501,12 +501,12 @@ describe.concurrent("integration/pi-extension", () => {
       assert.include(continued.entries[0].content, `\`leaf thread reply ${ref}\``);
 
       const pickups = (yield* readEvents(pi.pageDir)).filter(
-        (ev) => ev.kind === "pickup",
+        (ev) => ev.kind === "delivery",
       );
       const lastPickup = pickups.at(-1)!;
       assert.deepStrictEqual(
         [lastPickup.kind, lastPickup["events"], lastPickup["turn"]],
-        ["pickup", [comment.id], (yield* pi.pageState())["turn"]],
+        ["delivery", [comment.id], (yield* pi.pageState())["turn"]],
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

@@ -75,7 +75,7 @@ export const unreadContent = (
     const moved = latestMove.get(threadId) ?? 0;
     const perThread = new Map<string, string>();
     for (const message of thread.msgs) {
-      if (!userMessageContent(message) || message.ephemeral) continue;
+      if (!userMessageContent(message) || message.progress) continue;
       const effectiveSeq = message.edited?.seq ?? message.seq;
       if (effectiveSeq <= moved) continue;
       const version = contentVersion(message);

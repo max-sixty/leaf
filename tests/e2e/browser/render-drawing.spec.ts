@@ -474,12 +474,12 @@ test("a drawing says the words it stands over and the box it was drawn in", asyn
   expect(firstEvent["anchor"]).toEqual({ element: "line" });
   const firstDrawing = firstEvent["drawing"] as DrawingPayload;
   expect(firstDrawing.strokes).toHaveLength(2);
-  expect(firstDrawing.says).toBe("bravo charlie delta echo foxtrot");
+  expect(firstDrawing.excerpt).toBe("bravo charlie delta echo foxtrot");
   const lineBox = await boxOf(line);
   expectNearArray(firstDrawing.box, [lineBox.width, lineBox.height], 0.01);
 
   await strike(page, "#line", "delta", 3);
-  expect(((await sent("the underline"))["drawing"] as DrawingPayload).says).toBe(
+  expect(((await sent("the underline"))["drawing"] as DrawingPayload).excerpt).toBe(
     "delta",
   );
 
@@ -493,7 +493,7 @@ test("a drawing says the words it stands over and the box it was drawn in", asyn
     [first.x + 2, first.y + first.height / 2],
     [paraBox.x + paraBox.width - 2, paraBox.y + paraBox.height - first.height / 2],
   ]);
-  const capture = ((await sent("the arrow"))["drawing"] as DrawingPayload).says;
+  const capture = ((await sent("the arrow"))["drawing"] as DrawingPayload).excerpt;
   expect(typeof capture).toBe("string");
   expect(capture!.startsWith("Arrow ")).toBe(true);
   expect(whole.startsWith(capture!.replace(/…$/, ""))).toBe(true);
@@ -519,7 +519,7 @@ test("a drawing says the words it stands over and the box it was drawn in", asyn
     [u.x + 2, u.y + 4],
   ]);
   expect(
-    ((await sent("the ring under cut-away rows"))["drawing"] as DrawingPayload).says,
+    ((await sent("the ring under cut-away rows"))["drawing"] as DrawingPayload).excerpt,
   ).toBe("India juliet kilo.");
 });
 
@@ -613,7 +613,7 @@ test("a margin start uses the addressable element alongside it as context", asyn
     const hidden = document.createElement("p");
     hidden.id = "hidden-draw-target";
     hidden.dataset["lfProjection"] = "prose";
-    hidden.dataset["lfDatum"] = "hidden";
+    hidden.dataset["lfItem"] = "hidden";
     hidden.style.cssText = `position:fixed;left:${innerWidth - 80}px;top:${top - 10}px;width:40px;height:20px;visibility:hidden`;
     document.querySelector("main")!.append(hidden);
   }, y);
@@ -1281,7 +1281,7 @@ async function openDataDiff(page: Page, serve: ServeFixture) {
   await openPage(page, served.url);
   await drawOver(
     page,
-    page.locator("lf-diff [data-line-type='change-deletion'][data-lf-datum]").first(),
+    page.locator("lf-diff [data-line-type='change-deletion'][data-lf-item]").first(),
   );
   return served;
 }

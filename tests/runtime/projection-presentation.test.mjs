@@ -1,4 +1,4 @@
-/* Seated widgets draw projection origin marks (`data-lf-restated`,
+/* Seated widgets draw projection origin marks (`data-lf-invalidated`,
    `data-lf-user-override`, `data-lf-reported`) and quiet spoken words reactively from
    `unitOriginsAtom` alongside Page Map rows. */
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ import "./boot.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { servedState } from "../served.mjs";
 
-const RESTATED = "data-lf-restated";
+const RESTATED = "data-lf-invalidated";
 const spec = { unit: "widget" };
 const action = (seq) => ({
   kind: "action",
@@ -33,7 +33,7 @@ const action = (seq) => ({
 });
 let log = [action(1)];
 let taken = 0;
-const reading = (events, restated = [], { inForce = true } = {}) => {
+const reading = (events, invalidated = [], { inForce = true } = {}) => {
   log = events;
   const current = inForce ? events : [];
   return servedState({
@@ -53,7 +53,7 @@ const reading = (events, restated = [], { inForce = true } = {}) => {
                 spec,
                 scope: "page",
                 value: "decide",
-                restated,
+                invalidated,
                 rank: null,
                 in_force: inForce,
               })),
@@ -106,7 +106,7 @@ applicationState.captureDocument({
   ]),
   descriptors: new Map(),
 });
-test("a seated widget draws and clears restated, user-override, and reported marks alongside quiet words and Page Map rows", async () => {
+test("a seated widget draws and clears invalidated, user-override, and reported marks alongside quiet words and Page Map rows", async () => {
   const inventory = createAnnotationInventory();
   const originIds = () =>
     readAtom(inventory.atom)
@@ -126,14 +126,14 @@ test("a seated widget draws and clears restated, user-override, and reported mar
     assert.equal(choice.getAttribute(RESTATED), "1");
     assert.equal(choice.getAttribute("data-lf-user-override"), "1");
     assert.match(choice.textContent, /rewritten since the decision/);
-    assert.ok(originIds().includes("state-origin:restated:choice"));
+    assert.ok(originIds().includes("state-origin:invalidated:choice"));
 
     applicationState.adopt(reading(log, []));
     await whenApplicationPresented();
     await afterDraw(() => {});
     assert.equal(choice.hasAttribute(RESTATED), false);
     assert.doesNotMatch(choice.textContent, /rewritten since the decision/);
-    assert.equal(originIds().includes("state-origin:restated:choice"), false);
+    assert.equal(originIds().includes("state-origin:invalidated:choice"), false);
 
     const reported = {
       ...action(log.length + 1),

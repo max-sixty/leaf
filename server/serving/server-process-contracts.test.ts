@@ -70,6 +70,7 @@ import { cmdMedia } from "./media";
 import { type PageServerHandle, startPageServer } from "./page-server";
 import { ServingRuntime } from "./runtime";
 import {
+  ANOTHER_PAGE_MESSAGE,
   BODY_TOO_LARGE,
   KEY_COOKIE_MAX_AGE_SECONDS,
   MAX_POSTED_BYTES,
@@ -859,7 +860,7 @@ describe("document delivery, caching, page files, and single-revision consistenc
         // Document-only edit shares root1; page/app.js edit rotates root; fresh server serves root1.
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          pageWithExternals.replace("<h2>Plan</h2>", "<h2>Restated plan</h2>"),
+          pageWithExternals.replace("<h2>Plan</h2>", "<h2>Invalidated plan</h2>"),
         );
         const root2 = /data-lf-entry="([^"]+)\/leaf\.js"/
           .exec(yield* c.text("/"))![1]!
@@ -1677,7 +1678,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         const [stFull, served] = yield* c.getJson("/api/state");
         expect(stFull).toBe(200);
         decodeStrict(ServedState, served);
-        expect(served["handover"]).toEqual({});
+        expect(served["handoff"]).toEqual({});
 
         // The exported JSON Schema reads the same answers, with every reference resolved.
         const exported = withLeafResources(servedStateJsonSchema());
@@ -1949,7 +1950,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
     );
   });
 
-  it("handles bad source saves, mid-turn source_error suppression, handover surfacing, CSS edit recovery, stamped restatement, and broken candidate registry preservation", async () => {
+  it("handles bad source saves, mid-turn source_error suppression, handoff surfacing, CSS edit recovery, stamped restatement, and broken candidate registry preservation", async () => {
     await runIsolated(() =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1984,7 +1985,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         ]).toEqual([2, null]);
 
         // 2. Live claimant mid-turn error is suppressed on /api/state (visible on cmdPageState),
-        //    and surfaced on closeTurn (tail + full + news) AND mid-turn handover (clearing running).
+        //    and surfaced on closeTurn (tail + full + news) AND mid-turn handoff (clearing running).
         const home = yield* StateHome;
         const sessions = yield* Sessions;
         const sid = `midturn-${server.serverId}`;
@@ -2052,7 +2053,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         ]).toEqual([null, "running"]);
         yield* withPageTransaction(pageDir, {}, (tx) =>
           tx.appendAdmitted({
-            kind: "handover",
+            kind: "handoff",
             author: "agent",
             agent: "Claude",
             session: sid,
@@ -2100,7 +2101,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
           cssHtml
-            .replace('<lf-draft id="decision">', '<lf-draft id="decision" restated>')
+            .replace('<lf-draft id="decision">', '<lf-draft id="decision" invalidated>')
             .replace("Ship dark.", "Ship dark, with rollback."),
         );
         const v2 = yield* cmdStamp(pageDir, "corrected");
@@ -2209,7 +2210,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
             text: "exact rev",
             anchor: {
               element: "patch",
-              datum: '["a","new",1]',
+              item: '["a","new",1]',
               source: "review-patch",
               source_revision: p1.revision,
             },
@@ -2223,7 +2224,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
             text: "stale rev ok",
             anchor: {
               element: "patch",
-              datum: '["a","new",1]',
+              item: '["a","new",1]',
               source: "review-patch",
               source_revision: p1.revision,
             },
@@ -2943,7 +2944,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
         );
         const r2Html = r1Html
           .replaceAll("Flag first", "A renamed plan")
-          .replace('id="flag-first"', 'id="flag-first" restated')
+          .replace('id="flag-first"', 'id="flag-first" invalidated')
           .replace("</main>", '<lf-activity id="recent"></lf-activity></main>');
         yield* fs.writeFileString(pathService.join(pageDir, "index.html"), r2Html);
         yield* cmdStamp(pageDir, "v2");
@@ -3128,7 +3129,7 @@ describe("frozen page snapshots and non-blocking render check", () => {
 // ============================================================================
 
 describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle", () => {
-  it("enforces unauthenticated HTML/JSON/1GiB-POST/WebSocket-Upgrade gates, executable managed key notice, cookie scoping/renewal, cross-page shared keys, and non-ASCII refusal", async () => {
+  it("enforces unauthenticated HTML/JSON/1GiB-POST/WebSocket-Upgrade blocks, executable managed key notice, cookie scoping/renewal, cross-page shared keys, and non-ASCII refusal", async () => {
     await runIsolated(({ stateHome }) =>
       Effect.gen(function* () {
         const pathService = yield* Path.Path;
@@ -3333,6 +3334,33 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
             "content-security-policy",
           ),
         ).toBe("frame-ancestors 'none'");
+
+        // "Key required" is only for a browser without the key. One that has it, at an
+        // address that names no page, gets a link to the page unless it shows that the
+        // user opened the tab, which an iPhone restoring one doesn't.
+        const asked = (path: string, headers: Record<string, string>) =>
+          Effect.promise(() =>
+            fetch(`${server.origin}${path}`, { headers: { ...tab, ...headers } }),
+          );
+        const restored = yield* asked("/", held);
+        expect(restored.status).toBe(401);
+        expect(restored.headers.getSetCookie()).toEqual([]);
+        expect(restored.headers.get("content-security-policy")).toBe(
+          "frame-ancestors 'none'",
+        );
+        const restoredHtml = yield* Effect.promise(() => restored.text());
+        expect(restoredHtml).toContain(`<a href="${own}/">Open the page</a>`);
+        expect(restoredHtml).not.toContain(server.token);
+        const reused = yield* asked(`${another}/`, typed);
+        const reusedHtml = yield* Effect.promise(() => reused.text());
+        expect(reusedHtml).toContain(ANOTHER_PAGE_MESSAGE);
+        expect(reusedHtml).not.toContain(own);
+        for (const path of ["/", `${another}/`]) {
+          const keyless = yield* asked(path, {});
+          const keylessHtml = yield* Effect.promise(() => keyless.text());
+          expect(keylessHtml).toContain(NO_KEY_MESSAGE);
+          expect(keylessHtml).not.toContain(own);
+        }
 
         for (const badRef of [`${server.origin}/`, "http://another.example/"]) {
           expect(
@@ -3706,7 +3734,7 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
               yield* Effect.yieldNow;
             }),
           );
-          expect(yield* Fiber.join(stopFiber!)).toBe(true);
+          yield* Fiber.join(stopFiber!);
           expect(yield* pageServices.runningServer(stopRaceDir)).toBeUndefined();
           expect((yield* pageServices.readService(stopRaceDir))?.enabled).toBe(false);
         }),

@@ -347,8 +347,8 @@ export async function fleetSummary(
   ctx: DriveContext,
 ): Promise<void> {
   const served = ctx.requireServed();
-  const ask = async (attempt: string, text: string, datum?: string) => {
-    const anchor = datum && { anchor: { element: "fleet", datum } };
+  const ask = async (attempt: string, text: string, item?: string) => {
+    const anchor = item && { anchor: { element: "fleet", item } };
     const asked = await served.client.post({
       kind: "comment",
       attempt,

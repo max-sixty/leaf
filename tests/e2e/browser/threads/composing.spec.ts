@@ -175,7 +175,7 @@ async function prepareSurface(page: Page, surface: Surface, root?: string) {
   } else if (surface === "anchored-comment-box-widget") {
     await page
       .locator(
-        'lf-diff [data-line-type="change-addition"][data-lf-datum-label="app.py · new line 1"]',
+        'lf-diff [data-line-type="change-addition"][data-lf-item-label="app.py · new line 1"]',
       )
       .hover();
     await page
@@ -239,7 +239,7 @@ async function openSurface(page: Page, serve: ServeFixture, surface: Surface) {
       root = await appendComment(served, "Keep this check beside the changed line.", {
         anchor: {
           element: "patch",
-          datum: JSON.stringify(["app.py", "new", 'return "new"']),
+          item: JSON.stringify(["app.py", "new", 'return "new"']),
           source: "review-patch",
         },
       });

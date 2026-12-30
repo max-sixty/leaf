@@ -9,7 +9,7 @@ import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
 import {
   type ComposedRegistry,
-  declarationAdvice,
+  declarationWarnings,
   elementDeclaration,
   validateRegistry,
 } from "../source/registry";
@@ -114,7 +114,7 @@ const AUDIT_BOARD = decl({
 });
 const AUDIT_CARD = decl({
   owners: ["lf-audit-zone"],
-  attributes: { properties: { selected: BOOL, phase: STR, restated: BOOL } },
+  attributes: { properties: { selected: BOOL, phase: STR, invalidated: BOOL } },
   verbs: { phase: { record: { kind: "value", attr: "phase" } } },
 });
 
@@ -234,7 +234,7 @@ describe("records/recorded-state declarations", () => {
     const nestedReg = composeBase({ "lf-board": boardDecl, "lf-column": colDecl }, [
       "widgets/lf-column.js",
     ]);
-    const [advice] = declarationAdvice(
+    const [advice] = declarationWarnings(
       { "lf-board": nestedReg["lf-board"] },
       nestedReg,
       "test",
@@ -412,7 +412,7 @@ describe("records/recorded-state admission & composition", () => {
       }),
       "lf-audit-entry": decl({
         owners: ["lf-audit-list"],
-        attributes: { properties: { restated: BOOL } },
+        attributes: { properties: { invalidated: BOOL } },
       }),
     });
     const selfDoc = parseSourceDocument(
@@ -702,7 +702,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
           created: true,
         });
 
-        // 3. Removing a restated page widget & module activates r3 while r1 history keeps the action.
+        // 3. Removing an invalidated page widget & module activates r3 while r1 history keeps the action.
         const remDir = path.join(tmp, "remove");
         yield* writePage(remDir, {
           html: localHtml,
@@ -719,9 +719,9 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
         yield* writeFile(
           remDir,
           "index.html",
-          localHtml.replace('value="author"', 'value="author-next" restated'),
+          localHtml.replace('value="author"', 'value="author-next" invalidated'),
         );
-        assert.deepStrictEqual((yield* stamp(remDir, 2, "Retract.")).restated, [
+        assert.deepStrictEqual((yield* stamp(remDir, 2, "Retract.")).invalidated, [
           "local-choice",
         ]);
 

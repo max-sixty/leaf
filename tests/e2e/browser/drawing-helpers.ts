@@ -18,7 +18,7 @@ export interface DrawingPayload {
       readonly siblings: number;
     }[];
   };
-  readonly says?: string;
+  readonly excerpt?: string;
 }
 
 const FILLER = Array.from(

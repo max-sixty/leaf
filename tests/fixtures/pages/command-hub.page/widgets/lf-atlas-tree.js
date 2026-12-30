@@ -4,7 +4,7 @@
  * scrolls away or asks the plan to show the latest. */
 import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   HoldReading,
@@ -97,7 +97,7 @@ export const AtlasTree = Html.component({
       root.onMount(SyncWorktree({ id, value, pending })).children(
         h.details
           .class("atlas-tree")
-          .attrs(datumMarks(id, value.origin, { identity: record ? id : undefined }))
+          .attrs(itemMarks(id, value.origin, { identity: record ? id : undefined }))
           .attr("data-atlas-pending", pending ? "" : undefined)
           .onMount(
             HoldSnapshot({ id, value: h.props.value ?? NO_READING, release }).pipe(

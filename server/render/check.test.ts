@@ -599,7 +599,7 @@ describe("render/check end-to-end (real browsers)", () => {
                   properties: {
                     id: { type: "string" },
                     mood: { type: "string" },
-                    restated: { type: "boolean" },
+                    invalidated: { type: "boolean" },
                   },
                   required: ["id"],
                   additionalProperties: false,

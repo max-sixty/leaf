@@ -225,8 +225,10 @@
      which holds their shadows and removal reach (response.css), is taken back by its
      offsets. Only the pictures take presses, so the padding over page text takes
      none. Under the field, the marks on the pictures' top corners face it, so the
-     pictures stand clear of it by the marks' reach too, which a finger's aim floor
-     makes wider than the gap: the reach stops at the field's foot. */
+     pictures stand clear of the box's carry band (`.lf-surface-grip`) below it by the
+     marks' reach, which a finger's aim floor makes wider than the gap. So a press on
+     the band, or a finger's tap at the field's foot that Chromium moves onto it, is the
+     band's, and a press across a mark's reach is the mark's. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])
     .lf-compose-media:not([hidden]) {
     position: absolute;
@@ -234,7 +236,8 @@
     grid-area: auto;
     inset-block-start: calc(
       100% - var(--lf-comment-frame-bottom) +
-        max(var(--lf-media-gap), var(--lf-media-room)) - var(--lf-media-room)
+        max(var(--lf-media-gap), var(--lf-media-room) + var(--lf-grip-out)) -
+        var(--lf-media-room)
     );
     inset-inline-start: calc(-1 * var(--lf-media-room));
     max-width: calc(100% + 2 * var(--lf-media-room));
@@ -359,9 +362,20 @@
      the whole band, which on the card lit a frame at every crossing; and the card's
      band inside its border, its padding, which the reply box covers.
      A focused field's ring already stands in the box's border, so there the cursor
-     alone shows the grip. */
-  .lf-surface-grip {
+     alone shows the grip. The band's reach outside is the surface's, so what the
+     surface hangs beside its edge, as the comment box hangs its pictures, can stand
+     clear of the band. */
+  .lf-anchored-comment-box,
+  .lf-margin-preview {
     --lf-grip-out: 6px;
+  }
+  @media (pointer: coarse) {
+    .lf-anchored-comment-box,
+    .lf-margin-preview {
+      --lf-grip-out: 12px;
+    }
+  }
+  .lf-surface-grip {
     --lf-grip-in: 1px;
     --lf-grip-band: calc(var(--lf-grip-out) + var(--lf-grip-in));
     position: absolute;
@@ -392,17 +406,11 @@
     left: auto;
     width: var(--lf-grip-band);
   }
-  @media (pointer: coarse) {
-    .lf-surface-grip {
-      --lf-grip-out: 12px;
-    }
-  }
-  /* The band takes presses for the grip wherever it lies: over the surface's border,
-     and over the reach of a press beside the surface, such as a pasted picture's
-     Remove under the comment box's field. Chromium moves a finger's tap at the field's
-     foot onto the band, the nearest target to it, so the band there carries the box
-     and never removes a picture. Its open centre leaves the surface's messages, words
-     and controls free. */
+  /* The band stands over its surface, so its pixel inside the surface's edge, the
+     border, takes presses for the grip. Chromium moves a finger's tap at the comment
+     box's field's foot onto the band, the nearest target to it, so the band there
+     carries the box. Its open centre leaves the surface's messages, words and controls
+     free. */
   .lf-surface-grip {
     z-index: 1;
   }

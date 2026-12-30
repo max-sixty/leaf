@@ -53,12 +53,12 @@ export function holdsRegion(id        )          {
 }
 
 // A box a package holds as a region, as `asReadingRegion` marks and mounts it.
-const hold = (box         , name        , bound         ) => {
+const hold = (box         , name        , scrollable         ) => {
   box.setAttribute("data-lf-scroll", name);
   Effect.runFork(
     Mount.run(ReadingRegion, {
       node: box,
-      args: { name, bound },
+      args: { name, scrollable },
       send: () => Effect.void,
     }).pipe(Effect.scoped),
   );
@@ -160,7 +160,7 @@ export async function regionTransitions(outer         ) {
   staged.id = "stage-host";
   const message = document.createElement("div");
   message.className = "lf-msg-body";
-  message.innerHTML = '<section id="in-message" data-lf-bound></section>';
+  message.innerHTML = '<section id="in-message" data-lf-scrollable></section>';
   main.append(staged, message);
   const messageBox = message.firstElementChild;
   if (!messageBox) throw new Error("the message holds no box");

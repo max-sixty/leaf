@@ -162,6 +162,7 @@ where a package answers with the browser's own call instead.
 | Whether an element's body is one `<pre>` holding text, by its declared `content`                           | `lib/declared-fact.js` `bodyIsData`, `DATA_CONTENT`                                    |
 | Paint on the next frame, or watch a size                                                                   | `lib/frame-pass.js` `nextRender`, `nextFrame`, `sizeObserver` (_lint_)                 |
 | Write a DOM value only when it changed; a style property needs no guard (`lib/keeps.js` header)            | `lib/keeps.js` `keeps`                                                                 |
+| Whether a name and value stand as one non-empty CSS custom-property declaration                            | `lib/css-property.js` `declaresCustomProperty`                                         |
 | A number that names an object in a key built of strings, the same at every ask                             | `base/ids.js` `objectIds`                                                              |
 | Which of this tab's gestures still wait for their POST's answer                                            | `state/semantic-state.js` `sendingAtom`                                                |
 | What the floating panel's empty field says, for how long, and what its end offers                          | `panel/field-readings.js` `readField`                                                  |

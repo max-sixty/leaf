@@ -340,7 +340,10 @@ test("a row says what its answer rests on", async ({ page, serve }) => {
   await expect(page.locator("#branches").getByRole("status")).toHaveCount(0);
 });
 
-test("a key stands clear of the name under it", async ({ page, serve }) => {
+test("a key stands clear of the name under it, and Enter sits on the focused recommendation", async ({
+  page,
+  serve,
+}) => {
   const padded = branches(...FOUR).replace(
     '<lf-table id="branches"',
     '<style>th, td { padding: 4px 10px }</style><lf-table id="branches"',
@@ -348,10 +351,13 @@ test("a key stands clear of the name under it", async ({ page, serve }) => {
   const served = await serve(padded, { packages: ["table"] });
   await openPage(page, served.url);
 
+  const footKey = page.locator("#branches tfoot .lf-table-key");
+  await expect(footKey).toBeVisible();
+
   await page.locator("#csv").focus();
   await page.keyboard.press("ArrowDown");
   for (const name of await page.locator("th.lf-table-answer").all()) {
-    const key = await boxOf(name.locator(".lf-key-badge").last());
+    const key = await boxOf(name.locator(".lf-key-badge"));
     const wordsY = await name.evaluate((cell) => {
       const range = document.createRange();
       const text = [...cell.childNodes].find((node) => node.nodeType === 3);
@@ -361,6 +367,38 @@ test("a key stands clear of the name under it", async ({ page, serve }) => {
     });
     expect(key.y + key.height).toBeLessThanOrEqual(wordsY + 1);
   }
+
+  // Enter's badge stands on the focused row's unanswered recommendation alone.
+  const navAgree = answer(page, "nav", "Delete").locator(
+    ".lf-key-badge[data-lf-key-face]",
+  );
+  await expect(navAgree).toBeVisible();
+  await expect(
+    page.locator("#branches tbody .lf-key-badge[data-lf-key-face]"),
+  ).toHaveCount(1);
+
+  // Moving to a row without a recommendation, or answering the row, clears Enter's badge.
+  await page.keyboard.press("ArrowDown");
+  await expect(page.locator("#tax")).toBeFocused();
+  await expect(
+    page.locator("#branches tbody .lf-key-badge[data-lf-key-face]"),
+  ).toHaveCount(0);
+
+  await page.keyboard.press("ArrowUp");
+  await expect(navAgree).toBeVisible();
+  await sending(page, "an answer on nav", () => page.keyboard.press("2"));
+  await expect(
+    page.locator("#branches tbody .lf-key-badge[data-lf-key-face]"),
+  ).toHaveCount(0);
+
+  // Stacked rows label recommendations inline, hide the foot key, and keep Enter clear of the word.
+  await resized(page, 400, 900);
+  await expect(footKey).toBeHidden();
+  await sending(page, "cleared nav", () => page.keyboard.press("2"));
+  await expect(navAgree).toBeVisible();
+  const keyBox = await boxOf(navAgree);
+  const wordBox = await boxOf(answer(page, "nav", "Delete").locator(".lf-table-word"));
+  expect(keyBox.x + keyBox.width).toBeLessThanOrEqual(wordBox.x + 1);
 });
 
 test("a ruling stays on its row through a revision", async ({ page, serve }) => {

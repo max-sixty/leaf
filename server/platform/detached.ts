@@ -188,10 +188,11 @@ export const startDetached = <A>(
 /**
  * Child-side counterpart of `startDetached`.
  *
- * Supplies `ready(answer)` which writes the JSON answer line to `answerFd`,
- * closes `answerFd`, and closes `lockFd` (releasing the inherited `StartLock`
- * once the parent has closed its copy too). Any failure before `ready` writes
- * `{"error": reason}` to `answerFd` and closes both descriptors.
+ * Supplies `ready(answer)` which closes `lockFd` and then writes the JSON answer
+ * line to `answerFd` and closes it. Closing `lockFd` first means a starter that
+ * has the answer holds the only remaining copy of the `StartLock`, so closing
+ * its copy releases the lock at once. Any failure before `ready` closes
+ * `lockFd` and writes `{"error": reason}` to `answerFd` the same way.
  */
 export const withAnswering = <A, E, R>(
   answerFd: number,
@@ -214,7 +215,7 @@ export const withAnswering = <A, E, R>(
       Effect.suspend(() => {
         if (answered) return Effect.void;
         answered = true;
-        return tell(words).pipe(Effect.andThen(closeFd(lockFd)));
+        return closeFd(lockFd).pipe(Effect.andThen(tell(words)));
       });
 
     return use(ready).pipe(
@@ -224,10 +225,10 @@ export const withAnswering = <A, E, R>(
           answered = true;
           const squashed = Cause.squash(cause);
           return sandboxRefusal(squashed).pipe(
+            Effect.tap(() => closeFd(lockFd)),
             Effect.flatMap((sandboxed) =>
               tell({ error: sandboxed ?? errorMessage(squashed) }),
             ),
-            Effect.andThen(closeFd(lockFd)),
           );
         }),
       ),

@@ -5,11 +5,14 @@
  * (lf-toc.ts), the lens on the rule shows the part in view, and the words show over the
  * page once the map is pointed at, focused or addressed by Go-to.
  *
- * The maintainer chose these: at rest the map stands under a later breakout that
- * reaches the gutter, and over it once revealed; a question's marker has a halo
- * and a thread's has none, so they differ by more than colour; only the section being
- * read fills its marker in the lens's colour; and every marker is an odd number of
- * pixels wide, so it centres on the rule. */
+ * The map hides while a block that reaches the gutter crosses it. The maintainer would
+ * rather see a fault in the map than have core or a Layout do anything for its sake, so
+ * the map makes way for the page and changes only itself.
+ *
+ * The maintainer chose these: a question's marker has a halo and a thread's has none, so
+ * they differ by more than colour; only the section being read fills its marker in the
+ * lens's colour; and every marker is an odd number of pixels wide, so it centres on the
+ * rule. */
 lf-toc {
   display: block;
   margin: var(--lf-block-gap) 0;
@@ -178,22 +181,22 @@ html:not([data-lf-interactive]) [data-lf-view] {
         margin-inline: calc(var(--lf-sp-4) + var(--lf-focus-region-room)) 0;
         inline-size: 40px;
         height: var(--lf-toc-height);
-        z-index: 0;
-        transition: z-index var(--lf-motion-fold) step-end;
+        z-index: 5;
       }
       lf-tabs:not([flow="page"]) lf-toc {
         inset-inline-start: anchor(--lf-tab-panel self-start, 0px);
       }
-      /* A widget after the map that is widened to a block in it (layouts.css,
-         `data-lf-reach`) covers the map, so the empty room beside its other blocks lets
-         the pointer through. */
-      [data-lf-layout-box] > lf-toc ~ [data-lf-reach],
-      [data-lf-layout-box] > lf-toc ~ * [data-lf-reach],
-      [data-lf-flow] > lf-toc ~ [data-lf-reach] {
-        pointer-events: none;
-        > * {
-          pointer-events: auto;
-        }
+      /* The block takes the pointer where it stands, and beside other text the map still
+         answers it. An exported file has no script to hide the map or bring it back, so
+         there it stays and only yields the pointer. */
+      html:not([data-lf-interactive]) lf-toc:not(:hover, :focus-within) {
+        z-index: 0;
+      }
+      html[data-lf-interactive]
+        body:not([data-lf-go-to-active])
+        lf-toc[data-lf-toc-covered]:not(:hover, :focus-within) {
+        opacity: 0;
+        z-index: 0;
       }
       lf-toc .lf-toc-nav {
         height: 100%;
@@ -318,10 +321,6 @@ html:not([data-lf-interactive]) [data-lf-view] {
         opacity: 0;
         transition: opacity var(--lf-motion-fold) ease-out;
       }
-      lf-toc:is(:hover, :focus-within) {
-        z-index: 5;
-        transition: none;
-      }
       lf-toc:is(:hover, :focus-within) [data-lf-toc-on],
       lf-toc:is(:hover, :focus-within) .lf-toc-rows::after {
         opacity: 1;
@@ -329,10 +328,6 @@ html:not([data-lf-interactive]) [data-lf-view] {
       }
       /* Go-to reads what shows as it arms, so nothing fades in for it. */
       @scope (body[data-lf-go-to-active] lf-toc) {
-        :scope:is(lf-toc) {
-          z-index: 5;
-          transition: none;
-        }
         :scope:is(lf-toc) [data-lf-toc-on],
         :scope:is(lf-toc) .lf-toc-rows::after {
           opacity: 1;

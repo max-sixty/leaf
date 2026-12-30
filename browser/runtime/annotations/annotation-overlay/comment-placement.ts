@@ -57,7 +57,7 @@
    stylesheet's to say (readings/reading-regions.js). Rejected: the
    block that scrolls the row, which capped a card on a log row at the log's height and,
    once a short log filled, moved its card from the rail into the log; and unwrapping
-   only `data-bound` blocks, which trapped cards inside short widget scrollers such as a
+   only `data-scrollable` blocks, which trapped cards inside short widget scrollers such as a
    playground's sticky toolbar or a trace's metadata box. Also rejected:
    the innermost reading region around the row, whether or not it scrolled, which
    stopped a card on words in a pane the page scrolls at that pane's foot while the
@@ -203,7 +203,7 @@
    The maintainer approved the user-visible placement behavior this module shares with
    `margin-card.js`: the comment box's unpainted card-sized frame, typing-width growth
    and slim-to-wide card widening (`size-width`), split growth around the reply box
-   (`under`, `stood`, `rises`), inner `data-bound` block clipping (`room-block`), and
+   (`under`, `stood`, `rises`), inner `data-scrollable` block clipping (`room-block`), and
    under/over height capping when at least `LEAST_CAPPED_HEIGHT` clears the subject with
    right-edge alignment otherwise (`place-under-or-over`, `size-grows-away`). That approval
    covers the user-visible outcome, not the implementation; a simpler design that

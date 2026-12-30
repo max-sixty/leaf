@@ -8,6 +8,7 @@
  */
 import {
   Clock,
+  Context,
   Effect,
   Equal,
   FileSystem,
@@ -23,6 +24,7 @@ import {
   Stream,
   SubscriptionRef,
   SynchronizedRef,
+  Tracer,
 } from "effect";
 import { threadCounts } from "../../browser/runtime/lib/thread-readings";
 import {
@@ -303,7 +305,9 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const runtime = yield* ServingRuntime;
   const revisionCache = yield* RevisionCache;
   const presence = yield* Presence;
-  const provideAll = Effect.provideContext(yield* Effect.context<LivePageSourceDeps>());
+  const provideAll = Effect.provideContext(
+    Context.omit(Tracer.ParentSpan)(yield* Effect.context<LivePageSourceDeps>()),
+  );
 
   const canonicalDir = yield* canonicalPath(pageDir);
   const preview =

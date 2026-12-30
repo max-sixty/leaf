@@ -200,20 +200,20 @@ lf-card {
    before the card's first child (readings/widget-primitives.js, `quietWord`) and out of flow, so
    the child after it is still the card's first. */
 @media screen {
-  html[data-lf-interactive] lf-board:not(:where([data-lf-exhibit]) *) {
+  html[data-lf-interactive] lf-board:not(:where([data-lf-readonly]) *) {
     --lf-grip-room: var(--lf-symbol-action-hit);
     --lf-grip-block: var(--lf-symbol-action-face);
   }
   /* An empty column still has a place to drop a card. */
   html[data-lf-interactive]
-    lf-column:not(:where([data-lf-exhibit]) *, :has(> lf-card))::after {
+    lf-column:not(:where([data-lf-readonly]) *, :has(> lf-card))::after {
     content: "";
     grid-column: 1 / -1;
     block-size: 3lh;
     background: var(--lf-field);
     border-radius: var(--lf-r);
   }
-  html[data-lf-interactive] lf-card:not(:where([data-lf-exhibit]) *)::before {
+  html[data-lf-interactive] lf-card:not(:where([data-lf-readonly]) *)::before {
     content: "";
     float: right;
     inline-size: var(--lf-grip-room);

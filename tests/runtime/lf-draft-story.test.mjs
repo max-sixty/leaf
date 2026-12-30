@@ -19,7 +19,7 @@ import {
 
 const props = {
   id: "plan",
-  exhibit: false,
+  readonly: false,
   state: { edit: { value: "Old words", available: true } },
 };
 // What an edit of the saved words begins from.

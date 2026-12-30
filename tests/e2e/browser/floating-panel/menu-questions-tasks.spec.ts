@@ -64,9 +64,11 @@ import { UNDO_PAGE } from "../../harness/pages.ts";
 const menuRow = (menu: Locator, id: string) =>
   menu.locator(`.lf-fp-item[data-lf-row="${id}"]`);
 const menuItems = (menu: Locator) => menu.locator(".lf-fp-item");
+const copyLink = (page: Page) =>
+  page.locator(".lf-fp-controls").getByRole("button", { name: "Copy link" });
 const menuSearch = (page: Page) => page.getByRole("combobox", { name: "Search menu" });
 
-test("Copy link works from Menu, over plain HTTP, and falls back to About when refused", async ({
+test("Copy link works from every tab, over plain HTTP, and falls back to About when refused", async ({
   browser,
   context,
   page,
@@ -74,21 +76,32 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
 }) => {
   const served = await serve(LONG_PAGE);
 
-  await test.step("one press in Menu copies the link and About holds Leaf/session rows", async () => {
+  await test.step("one press beside Close copies the link, on any tab, and the panel stays", async () => {
     await allowClipboard(context);
     await floating(page, served.url);
     const menu = await panelMenu(page);
-    const row = menuRow(menu, "share");
-    await expect(row).toHaveText("Copy link");
-    expect((await previewParts(row)).at(-1)!.startsWith("Grants access")).toBe(true);
     await expect(menuRow(menu, "about")).toHaveCount(1);
     await expect(menuRow(menu, "leaf")).toHaveCount(0);
-    await row.click();
-    await panelSettled(page, false);
-    await expectPlaceholder(page, /^Link copied/);
+    const link = copyLink(page);
+    expect(await previewParts(link)).toEqual([
+      "Copy link",
+      expect.stringMatching(/^Grants access/),
+    ]);
+    const { x } = (await link.boundingBox())!;
+    for (const tab of ["Questions", "Tasks", "Threads", "Menu"] as const) {
+      await (await panelTab(page, tab)).click();
+      expect((await link.boundingBox())!.x).toBe(x);
+    }
+    // The link names the passage the address holds as it is pressed.
+    await page.evaluate(() => history.replaceState(history.state, "", "#p3"));
+    await link.click();
+    await expect(
+      page.locator(".lf-fp-controls").getByRole("button", { name: "Link copied" }),
+    ).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
-      /^http:\/\/.*[?&]t=/,
+      /^http:\/\/.*[?&]t=.*#p3$/,
     );
+    await panelSettled(page, true, "menu");
   });
 
   await test.step("plain HTTP without Clipboard API still copies link in one press", async () => {
@@ -104,11 +117,11 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
         () => !isSecureContext && navigator.clipboard === undefined,
       ),
     ).toBe(true);
-    const row = menuRow(await panelMenu(remote), "share");
-    await expect(row).toHaveText("Copy link");
-    await row.click();
-    await panelSettled(remote, false);
-    await expectPlaceholder(remote, /^Link copied/);
+    await panelMenu(remote);
+    await copyLink(remote).click();
+    await expect(
+      remote.locator(".lf-fp-controls").getByRole("button", { name: "Link copied" }),
+    ).toBeVisible();
     await openPage(remote, served.baseUrl);
     expect(await remote.evaluate(() => navigator.clipboard.readText())).toMatch(
       /^http:\/\/.*[?&]t=/,
@@ -121,7 +134,8 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
       served.url,
       "Clipboard.prototype.writeText = () => Promise.reject(new Error('refused'));",
     );
-    await menuRow(await panelMenu(refused), "share").click();
+    await panelMenu(refused);
+    await copyLink(refused).click();
     const about = refused.getByRole("dialog", {
       name: "About this page",
       exact: true,
@@ -376,10 +390,8 @@ test("the menu's tools, parts, sub-views, and layers close cleanly to Leaf", asy
       "Hide annotations",
       "—",
       "Search page",
-      "Align current item at top",
       "—",
       "Versions",
-      "Copy link",
       "About this page",
       "—",
       "Keyboard shortcuts",
@@ -584,7 +596,7 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
   await floating(page, served.url);
   const view = viewOf(page, "versions");
 
-  await test.step("Menu shortcut/icon columns align, Versions opens and returns to live root", async () => {
+  await test.step("Menu shortcut columns align, Versions opens and returns to live root", async () => {
     const menu = await panelMenu(page);
     const row = menuRow(menu, "versions");
     await expect(row.locator(".lf-fp-value")).toHaveText(/^v\d+$/);
@@ -597,17 +609,6 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
       .evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().right));
     expect(ends.length).toBeGreaterThanOrEqual(2);
     expect(Math.max(...ends) - Math.min(...ends)).toBeLessThanOrEqual(0.5);
-
-    const icons = await menu
-      .locator(".lf-fp-end > :is(.lf-fp-chevron, .lf-fp-copy-symbol):visible")
-      .evaluateAll((ns) =>
-        ns.map((n) => {
-          const b = n.getBoundingClientRect();
-          return b.x + b.width / 2;
-        }),
-      );
-    expect(icons.length).toBeGreaterThanOrEqual(2);
-    expect(Math.max(...icons) - Math.min(...icons)).toBeLessThanOrEqual(0.5);
 
     await row.click();
     await expect(view).toBeVisible();

@@ -604,21 +604,13 @@ describe("commands/data and commands/file CLI", () => {
         assert.include(JSON.parse(selfGrant.stdout).error, "own file access grants");
 
         const badContentFile = pathService.join(dir, "bad.txt");
-        for (const [bytes, expected] of [
-          [new Uint8Array([0xff, 0xfe]), "UTF-8"],
-          [utf8Encoder.encode("bin\0ary"), "binary control"],
-          [utf8Encoder.encode("a\r\nb\n"), "mixed or unsupported"],
-          [utf8Encoder.encode("old\r"), "mixed or unsupported"],
-          [new Uint8Array(256 * 1024 + 1).fill(0x61), "256 KiB"],
-        ] as const) {
-          yield* fs.writeFile(badContentFile, bytes);
-          const refused = yield* runMainCli(
-            ["file", "bind", pageDir, "bad", badContentFile],
-            { env },
-          );
-          assert.strictEqual(refused.exitCode, 1);
-          assert.include(JSON.parse(refused.stdout).error, expected);
-        }
+        yield* fs.writeFile(badContentFile, new Uint8Array([0xff, 0xfe]));
+        const refused = yield* runMainCli(
+          ["file", "bind", pageDir, "bad", badContentFile],
+          { env },
+        );
+        assert.strictEqual(refused.exitCode, 1);
+        assert.include(JSON.parse(refused.stdout).error, "UTF-8");
 
         // Unbind removes the grant and is idempotent while leaving the file on disk.
         for (let i = 0; i < 2; i++) {

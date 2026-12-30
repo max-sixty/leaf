@@ -1,10 +1,9 @@
 /* The Leaf menu and its search matches, as the floating panel draws them (panel/menu.js):
    the page's status, which the head holds at the lines it first took (`MenuStatus`), over
-   a strip of tools and the rows. Every row is one press across
-   the panel, naming what it leads to with its end's facts beside it, and carries what its
-   press says; a copy shortcut copies where the press lands instead (`WatchCopy`,
-   transport/copy-control.ts). A row the menu holds after its item left offer stands
-   disabled. While the menu's search holds the field, the rows are its options. */
+   a bar of tools and the rows. Every row is one press across the panel, naming what it
+   leads to with its end's facts beside it, and carries what its press says. A row the menu
+   holds after its item left offer stands disabled. While the menu's search holds the
+   field, the rows are its options. */
 import { Html, Mount, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   KeySequence,
@@ -12,11 +11,10 @@ import {
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
-import { actionSvg, symbolSvg } from "../lib/symbols.js";
+import { actionName, actionSvg, symbolSvg } from "../lib/symbols.js";
 import { buttonAttributes } from "../lib/controls.js";
 import { drawInline, inlineText, type Inline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
-import { WatchCopy } from "../transport/copy-control.js";
 import type { createMenu } from "./menu.js";
 import { menuRow } from "./menu-row.js";
 import { PanelEvents } from "./panel-events.js";
@@ -39,7 +37,7 @@ export type MenuItem = Readonly<{
   key: string;
   label?: Inline;
   note?: string | null;
-  /** The word it wears as a press in the strip of tools, where it stands there. */
+  /** The action whose symbol and word it wears in the bar of tools, where it stands there. */
   tool?: string | undefined;
   /** The words at its end, and the keys that run it from where focus stands. */
   value?: string | null | undefined;
@@ -51,10 +49,6 @@ export type MenuItem = Readonly<{
   urgent?: boolean;
   disabled?: boolean;
   command?: string | null;
-  /** What its tooltip adds, and what it copies, under the name its notice says. */
-  detail?: string | null;
-  // A page control copies a link, whose symbol the row draws.
-  copies?: Readonly<{ words: string; name: string }>;
   press?: PanelEvents;
 }>;
 type MenuViewProps = ReturnType<ReturnType<typeof createMenu>["menu"]>;
@@ -150,7 +144,7 @@ const itemView = <Msg>(
   selectedKey: string | null,
   stop: string | null,
 ) => {
-  const { key, label, note, value, keys, copies, press, tool, disabled = false } = item;
+  const { key, label, note, value, keys, press, tool, disabled = false } = item;
   if (label === undefined)
     return h.hr
       .key(key)
@@ -177,14 +171,16 @@ const itemView = <Msg>(
             value ? h.span.class("lf-fp-value").children(value) : null,
             caps,
             item.opens ? symbolSvg(h, "next", "lf-fp-chevron") : null,
-            copies ? actionSvg(h, "copy-link", "lf-fp-copy-symbol") : null,
           ],
         )
       : h.button
-          .attrs(buttonAttributes("inline", "lf-fp-item lf-fp-tool"))
-          .attr("data-lf-control", "")
+          .attrs(buttonAttributes("row", "lf-fp-item lf-fp-tool"))
           .attr("aria-label", inlineText(label))
-          .children(tool, caps)
+          .children(
+            actionSvg(h, tool, "lf-fp-tool-symbol"),
+            actionName(tool),
+            h.span.class("lf-fp-tool-key").children(caps),
+          )
   )
     .ref(PanelRowRef.at(key))
     .attrs(optionAttrs(combobox, combobox && key === selectedKey, disabled))
@@ -197,24 +193,7 @@ const itemView = <Msg>(
       "data-lf-opens": item.opens ? "" : undefined,
     })
     .disabled(disabled);
-  return tooltip(
-    h,
-    copies
-      ? row.onMount(
-          WatchCopy({
-            value: copies.words,
-            noun: copies.name,
-          }).pipe(
-            Mount.map((outcome) =>
-              outcome === "copied" ? PanelEvents.Copied() : PanelEvents.CopyRefused(),
-            ),
-          ),
-        )
-      : press
-        ? row.on("click", press)
-        : row,
-    { key, side: "inline-end", detail: [item.detail ?? null] },
-  );
+  return tooltip(h, press ? row.on("click", press) : row, { key, side: "inline-end" });
 };
 
 export const menuWalkStops = ({ rows }: MenuViewProps): string[] =>
@@ -236,6 +215,7 @@ export const menuView = <Msg>(
       ? h.div
           .key("tools")
           .class("lf-fp-tools")
+          .attr("data-lf-joined", "")
           .attr("role", "group")
           .attr("aria-label", "Tools")
           .children(tools.map(draw))

@@ -214,7 +214,7 @@ const aboutRows = (get: AtomRead) => {
     });
   return rows;
 };
-const LINK_GRANTS = "Grants access to all Leaf pages on this machine.";
+export const LINK_GRANTS = "Grants access to all Leaf pages on this machine.";
 const AboutRow = Schema.Struct({
   ...FactSchema.fields,
   /** The action its button shows, where it can be copied. */
@@ -253,16 +253,6 @@ registerPageControl({
   label: "About this page",
   press: openAbout,
 });
-
-if (SHARE_ROOT) {
-  const root = SHARE_ROOT;
-  registerPageControl({
-    key: "share",
-    label: "link",
-    title: LINK_GRANTS,
-    copies: () => shareUrl(root),
-  });
-}
 
 const ABOUT_SCOPE: KeyScope = {
   scope: "about",

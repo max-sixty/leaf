@@ -160,7 +160,7 @@
  *   `declareCover`).
  *
  * The Leaf menu is the tabbed view's first tab, beside Questions, Tasks and Threads: the
- * full status, then the tools that mark up the page as a strip of presses, then the rest
+ * full status, then the tools that mark up the page as one bar of presses, then the rest
  * of the page's controls, each one line, with its key where it has one, and a chevron on
  * a row that opens a list of its own (Versions, Errors). Such a list opens over the menu,
  * its way back returning there. menu.ts holds the arrangement. The user chose it over the
@@ -172,18 +172,18 @@
  * own over the icon, which reaches neither Questions nor Threads and, with
  * its lists, keeps a second surface with its own opening, holding and fade beside the
  * views. Rejected with it: the tabbed view's tabs at that menu's foot, a menu of rows for
- * Questions and Threads, and an icon that folds the panel or opens Tasks. A row that
- * copies a text is one press in the menu wherever the page can copy (`canCopy`);
- * which session or Leaf the page runs stands only in About this page
- * (page-about.js). Navigation conveniences such as Page Map and Align current item at top
- * stand in the menu on desktop and touch alike, and Resume writing and Restore selection
- * while there is something to go back to. The row's end shows the presses standing
- * there: external actions as clickable controls (`data-lf-control`), with key
- * caps where keys apply, `Comment…`/`Reply…` with `c` while `c` enters the field
- * (`pressReading`), and under a finger `Comment…` alone after the status. The menu's rows carry every other key and `?` opens the full
- * reference, which the user chose over a hint or two in the line over the field, to
- * keep the panel quietest. A row shows its key only where it runs from where focus
- * stands, as the row's end does, so no row shows one while the user types in the
+ * Questions and Threads, and an icon that folds the panel or opens Tasks. Copy link
+ * stands beside the tabbed view's Close, one press from every tab, wherever the page can
+ * copy (`canCopy`), which the user chose over a row of the menu; which session or Leaf the
+ * page runs stands only in About this page (page-about.js). Page Map stands in the menu on
+ * desktop and touch alike, and Resume writing and Restore selection while there is
+ * something to go back to. The row's end shows the presses standing there: external
+ * actions as clickable controls (`data-lf-control`), with key caps where keys apply,
+ * `Comment…`/`Reply…` with `c` while `c` enters the field (`pressReading`), and under a
+ * finger `Comment…` alone after the status. The menu's rows carry every other key and `?`
+ * opens the full reference, which the user chose over a hint or two in the line over the
+ * field, to keep the panel quietest. A row shows its key only where it runs from where
+ * focus stands, as the row's end does, so no row shows one while the user types in the
  * menu's search. The field the
  * user clicks in is the field they write in: a page
  * comment where no thread is open, a reply where one is: the reply box every view of a
@@ -276,7 +276,7 @@ import { PanelThread, threadResolution } from "../records/thread/card.js";
 import { mergeSourceAttrs, withSource } from "../readings/authored-tree.js";
 import { blockAttributes } from "../readings/block-anchors.js";
 import { IconFeature } from "../readings/seat.js";
-import { DocumentConfig } from "../state/context.js";
+import { DocumentConfig, SHARE_ROOT } from "../state/context.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import {
@@ -313,6 +313,7 @@ import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
 import { threadCounts } from "../shared/thread-readings.js";
 import { wordsText } from "../base/voice.js";
+import { canCopy } from "../transport/copy-control.js";
 import { questionsCountAtom, workListsAtom } from "../state/work-list-api.js";
 import {
   noticeReadingAtom,
@@ -556,6 +557,8 @@ const panelCore = Effect.gen(function* () {
       tabs: tabsProps(current, get),
       // Whether Threads' search stands open, or null where Threads doesn't stand.
       finding: top.view === "threads" ? state.searching : null,
+      // Where the page's link starts, where the page has one to share and can copy it.
+      shareRoot: SHARE_ROOT && canCopy() ? SHARE_ROOT : null,
       closeUnoffered: Boolean(search) && !panel.shows("menu", get),
     };
   }

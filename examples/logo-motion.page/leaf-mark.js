@@ -1521,5 +1521,5 @@ export const NOT_ANIMATED = [
   { event: "Scrolling", why: "Logo stays calm while you read" },
   { event: "Reconnect while working", why: "No fake wake gesture on dropped network" },
   { event: "Clock ticks", why: "Age updates carry zero news" },
-  { event: "Unclaimed idle", why: "Still grey accurately means nobody home" },
+  { event: "Unclaimed idle", why: "Still gray accurately means nobody home" },
 ];

@@ -30,7 +30,7 @@ file, bind it with `leaf file bind <page> <id> <path>` and pass `<id>` as the wi
 file on disk that updates the open page on every write and stays directly readable with
 your file tools; for a standalone draft outside a repository, keep the file under
 `<page>/files/` so its grant moves with the page. A log shows without its terminal
-colours. Each write sends the whole file to the page again, so for a log that grows past
+colors. Each write sends the whole file to the page again, so for a log that grows past
 a few megabytes, bind a short file that a loop keeps with `tail -n`. When the user should
 edit a bound file directly, select a file-editor package (`leaf package list`) and pair
 its editor with a text document bound to it by `for`. Page-owned drafts keep their own copy in the event log

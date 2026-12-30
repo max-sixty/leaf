@@ -239,7 +239,7 @@ it.layer(FileBindingsWorkspaceLayer, {
   );
 
   it.effect(
-    "shows UTF-8 files whatever their size, colour codes or line endings, and refuses missing, symlink, directory, and binary files",
+    "shows UTF-8 files whatever their size, color codes or line endings, and refuses missing, symlink, directory, and binary files",
     () =>
       Effect.gen(function* () {
         const { fs, pathService, root, pageDir } = yield* makeWorkspacePage({

@@ -9,7 +9,7 @@
  *
  * The words in each editor the user wrote in, a field that takes typing or a box the
  * page made editable (dom/focus-targets.js, `typesText`), cross a reload beside its
- * state and every draw of the page (records/typed-words.js), read from the editor
+ * state and every draw of the page (records/typed-inputs.js), read from the editor
  * itself (`captureTyped`). The editor is their one unit: where a replacement leaves no
  * editor holding them, neither the one they were typed in nor the one that is the same
  * field now (`fieldFor`), they join the page's own draft, once, unless the agent has

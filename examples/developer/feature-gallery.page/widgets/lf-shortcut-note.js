@@ -3,7 +3,7 @@
 import { Component, Html, HtmlCommand, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -24,7 +24,7 @@ export const ShortcutNote = Html.component({
     FocusedNote: ($) => $.run(HtmlCommand.focus(NoteRef, noop)),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         withKeys(
           h,

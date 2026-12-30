@@ -5,7 +5,7 @@
    from it without a separate manual index write. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
 import { createStateAtom, type AtomRead } from "../base/state-atom.js";
-import { labelWords } from "../lib/words.js";
+import { labelWords } from "../lib/text-format.js";
 
 export type OutputScope =
   | Readonly<{ kind: "page" }>

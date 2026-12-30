@@ -13,7 +13,7 @@ import "./boot.mjs";
 import { placeThreads } from "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { readWidget } from "/runtime/check-api.js";
-import { drawRoot, drawSource, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
 import { addressableLabel } from "/runtime/readings/addressable-names.js";
 import { pageText, says, settledAway } from "/runtime/readings/passages.js";
 import { placedThread } from "/runtime/records/thread/anchor-placement.js";
@@ -33,7 +33,7 @@ const makeAuthoredWrapper = (name) =>
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) => root.children(drawSource(h, h.props.children ?? []))),
+      renderHost(h, (root) => root.children(renderSource(h, h.props.children ?? []))),
   });
 
 const partDecl = (more) => ({

@@ -54,7 +54,7 @@ import { scrollToElement } from "../../features/anchor-travel.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { upFrom } from "../../lib/composed-tree.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
-import { counted } from "../../lib/words.js";
+import { counted } from "../../lib/text-format.js";
 import {
   addressedFocus,
   anchorForRange,

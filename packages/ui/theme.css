@@ -3,7 +3,7 @@
  * `body`, compact working spacing (`--lf-sp-1..5`), and imports `./vendor/ui-faces.css` (built by
  * `build/styles.ts` from the shared flow face, `ui-flow.css`, native controls, and
  * `<pre><code>` highlighting, with `#region editorial` scoped to `.reading-prose`).
- * `ui` leaves Leaf's UI type tokens (`--lf-t-5`, `--lf-t-6`, `--lf-t-working-label`) at
+ * `ui` leaves Leaf's UI type tokens (`--lf-text-sm`, `--lf-text-xs`, `--lf-text-label`) at
  * full size so pane headers, badges and controls stay legible. */
 
 @import "./vendor/ui-faces.css";
@@ -24,7 +24,7 @@
 
 body {
   margin: 0;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
-  font: var(--lf-t-5)/1.5 var(--lf-sans);
+  font: var(--lf-text-sm)/1.5 var(--lf-sans);
 }

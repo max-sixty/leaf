@@ -4,7 +4,7 @@
  * its source, a widget's own controls or a reply in its thread, so no row offers a
  * control of Leaf's own to end it. Every row names a question or task and carries it
  * (`record`), which says where the item stands. */
-import { agentSays, saidBy } from "../base/voice.js";
+import { agentText, saidBy } from "../base/voice.js";
 import type { Immutable } from "../base/snapshot.js";
 import type { Question } from "./work/source.js";
 import type { CurrentWorkListItem } from "./semantic-application.js";
@@ -59,7 +59,7 @@ export const itemNoun = (item: Immutable<CurrentWorkListItem>) =>
 const OUTCOMES = Object.freeze({ done: "Done", failed: "Failed", dropped: "Dropped" });
 export const itemOutcome = (item: Immutable<CurrentWorkListItem>) =>
   item.record.source.kind === "update" && item.record.thread !== null
-    ? agentSays("Answered")
+    ? agentText("Answered")
     : saidBy(
         item.owner === "agent" ? "agent" : "leaf",
         OUTCOMES[item.record.outcome ?? "done"],

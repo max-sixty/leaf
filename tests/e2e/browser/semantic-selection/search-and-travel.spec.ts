@@ -748,7 +748,7 @@ test(
       await rendered(page);
       expect((await marks()).all).toBe(4);
       // The part of the suggestion the match lies in; its authored text sits in
-      // drawSource's `display: contents` span beside the part's quiet word.
+      // renderSource's `display: contents` span beside the part's quiet word.
       expect(
         await page.evaluate(() => {
           const [marked] = CSS.highlights.get("lf-search-active") ?? [];

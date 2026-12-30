@@ -5,7 +5,7 @@ import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -25,7 +25,7 @@ const FeedLinks = Html.component({
   update: {},
   view: (h) => {
     const list = h.props.value?.value ?? [];
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.style({ display: "contents" }).children(
           list.map(({ key, value }) =>

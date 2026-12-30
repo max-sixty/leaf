@@ -23,9 +23,9 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Focus,
   Kept,
   LivePages,
@@ -365,7 +365,7 @@ export const Inbox = Html.component({
     const openCount = open.length;
     const waiting = all.filter((d) => !isParked(d, parked)).length;
 
-    const inboxKeys: DrawnKeys<InboxMessage> = {
+    const inboxKeys: RenderedKeys<InboxMessage> = {
       title: "In Decision Inbox",
       rows: [
         {
@@ -451,7 +451,7 @@ export const Inbox = Html.component({
     const openPageUrl = active ? buildOpenPageUrl(active, location) : null;
 
     return withKeys(h, inboxKeys, (keys) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           keys
             .scope(h.div)
@@ -468,7 +468,7 @@ export const Inbox = Html.component({
                 ? h.div
                     .class("lf-inbox-seat")
                     .attr("data-lf-authored", "")
-                    .children(drawSource(h, iconNodes))
+                    .children(renderSource(h, iconNodes))
                 : null,
               h.header.class("lf-inbox-bar").children(
                 h.div

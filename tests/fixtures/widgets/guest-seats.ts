@@ -3,7 +3,7 @@
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -35,7 +35,7 @@ const Seats = Html.component({
       ),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.p.children(`Far table: ${farGuests(h.props.state).join(", ")}`),
         ["Ada", "Ben", "Cy"].map((guest) =>

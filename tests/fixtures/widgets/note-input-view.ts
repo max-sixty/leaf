@@ -4,8 +4,8 @@ import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   InputReading,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -18,11 +18,11 @@ const NoteView = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.output.children(String(h.props.note?.value ?? "")),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
     ),

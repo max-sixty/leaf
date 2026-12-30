@@ -47,7 +47,7 @@ import {
 import { parseSourceDocument } from "../source/html";
 import { RevisionCache, listRevisions, loadRevision } from "../source/revisions";
 import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/files";
-import { StateHome } from "../storage/state-home";
+import { StateHome, stateHomeRoot } from "../storage/state-home";
 import { writeDraft } from "./drafts";
 import { cmdMedia } from "./media";
 import { unleasedPageFingerprintMeta } from "./page-inputs";
@@ -1990,6 +1990,32 @@ it.layer(PageServerTestLayer, {
             });
           }),
       ),
+  );
+
+  it.effect("serves a picture beside a page's own file in Leaf's state folder", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const stateRoot = yield* stateHomeRoot();
+      const pageDir = pathService.join(stateRoot, "pages", "own");
+      const inPage = (name: string) => pathService.join(pageDir, name);
+      yield* cmdInit(pageDir, { selected: [] });
+      yield* fs.writeFileString(inPage("index.html"), SAMPLE_PAGE_HTML);
+      yield* fs.writeFileString(inPage("own.md"), "![A chart](chart.svg)\n");
+      yield* fs.writeFileString(inPage("chart.svg"), "<svg/>");
+      yield* fs.writeFileString(pathService.join(stateRoot, "secret.json"), "{}");
+      yield* FILE_BINDINGS_RECORD.write(inPage(FILE_BINDINGS_FILE), {
+        bindings: { own: "own.md" },
+      });
+      yield* activateSource(pageDir);
+      const server = yield* openPageApp({ pageDir: yield* canonicalPath(pageDir) });
+      const status = (path: string) =>
+        askOf(server, `/api/files/own/relative?path=${path}`).pipe(
+          Effect.map((response) => response.status),
+        );
+      expect(yield* status("chart.svg")).toBe(200);
+      expect(yield* status("../../secret.json")).toBe(404);
+    }),
   );
 
   it.effect(

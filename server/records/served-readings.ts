@@ -161,14 +161,17 @@ export const ServedRevision = named(
   "Revision",
   Schema.Struct({
     revision: doc(Schema.Int, "The revision's number."),
-    version: doc(NullableInt, "The version that stamped it, or null for a draft."),
+    version: doc(
+      NullableInt,
+      "The version that stamped it, or null for an unpublished revision.",
+    ),
     url: doc(
       Schema.String,
       "The revision's address below the page's root, as `/revisions/r2-<digest>.html`.",
     ),
     label: doc(
       Schema.String,
-      "Its name, `vN` or a draft's (`revisions.revisionLabels`).",
+      "Its name, `vN` or an unpublished revision's (`revisions.revisionLabels`).",
     ),
     reload_digest: doc(
       Schema.String,
@@ -176,7 +179,7 @@ export const ServedRevision = named(
     ),
     activated_at: doc(Schema.String, "When it went live."),
   }),
-  "One revision's live address, stamp or draft label, and captured identity (`revisions.revisionDescriptor`).",
+  "One revision's live address, version or unpublished label, and captured identity (`revisions.revisionDescriptor`).",
 );
 export type ServedRevision = typeof ServedRevision.Type;
 

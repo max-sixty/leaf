@@ -997,7 +997,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const exportedHtml = yield* fs.readFileString(outLong);
         assert.include(exportedHtml, '<main><p id="p1">Hello export</p></main>');
         assert.notInclude(exportedHtml, '<template id="lf-source">');
-        assert.notInclude(exportedHtml, "data-lf-sheets");
+        assert.notInclude(exportedHtml, "data-lf-sheet-urls");
         assert.notInclude(exportedHtml, "data-eui=");
         assert.notInclude(exportedHtml, "data-lf-annotation-theme");
         assert.include(exportedHtml, '<noscript><p role="note">');

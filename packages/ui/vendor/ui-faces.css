@@ -1,4 +1,4 @@
-/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/inline-face.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */
+/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/inline-face.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.ts. */
 @scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* The default face of a native control the page writes, and of its label: Leaf's ui
  * font (tokens.css, `--lf-font-ui`), rather than the document's serif or the browser's
@@ -38,7 +38,7 @@
   }
 }
 
-/* Generated from browser/styles/components/controls.css by build/styles.mjs. */
+/* Generated from browser/styles/components/controls.css by build/styles.ts. */
 
 /* Region "Face: Word" */
 :where(button:not([data-lf-offer], .lf-chrome *)) {
@@ -352,7 +352,7 @@
 @scope (:root, [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* Inline phrasing face: code, sample output, and keyboard keys.
  *
- * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
+ * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
  * packages, and composed by `server/source/layer-sheets.ts` into `DRAWN_TEXT` (thread
  * transcripts, rendered Markdown, and `lf-text-document` previews) and `DRAWN_PHRASING`
  * (`.lf-phrasing`, echoed authored inline markup in chrome, tooltips, and generated
@@ -462,7 +462,7 @@ a[data-lf-external]:after {
 }
 /* Flow and editorial prose face.
  *
- * Consumed at build time (`build/styles.mjs`) by `packages/reading` (the whole sheet)
+ * Consumed at build time (`build/styles.ts`) by `packages/reading` (the whole sheet)
  * and `packages/ui` (everything outside `#region editorial` document-wide, followed by
  * `ui-flow.css`, and `#region editorial` inside `.reading-prose`), and composed by
  * `server/source/layer-sheets.ts` into `DRAWN_TEXT` (thread transcripts, rendered
@@ -736,7 +736,12 @@ figure {
 figcaption {
   font-size: var(--lf-t-5);
   color: var(--lf-muted);
-  margin-top: 8px;
+  margin-block-start: var(--lf-sp-2);
+}
+
+figure > figcaption:first-child {
+  margin-block-start: 0;
+  margin-block-end: var(--lf-sp-2);
 }
 
 img,
@@ -798,10 +803,10 @@ hgroup > p:first-child {
   font-family: var(--lf-sans);
   font-variant-numeric: tabular-nums;
 }
-/* Compact product-UI heading scale and flow rhythm for `packages/ui` (`build/styles.mjs`).
+/* Compact product-UI heading scale and flow rhythm for `packages/ui` (`build/styles.ts`).
  * Composed into `packages/ui/vendor/ui-faces.css` right after the shared flow rules of
  * `prose-face.css`, inside `@layer lf-reading-face` and the theme's page `@scope`
- * (`THEME_LIMIT` in `build/styles.mjs`), so `ui` pages scale headings and spacing from
+ * (`THEME_LIMIT` in `build/styles.ts`), so `ui` pages scale headings and spacing from
  * `--lf-sp-1..5` without changing `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*`
  * tokens. */
 
@@ -873,16 +878,12 @@ td {
     padding-inline-end: var(--lf-sp-2);
   }
 }
-
-figcaption {
-  margin-top: var(--lf-sp-2);
-}
 }
 @scope (.reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {
 /* Shared links and code-block face.
  *
  * Inline `code`, `samp`, and `kbd` rules live beside this file in `inline-face.css`.
- * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
+ * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
  * packages, and composed directly by `server/source/layer-sheets.ts` into `DRAWN_TEXT`
  * (thread transcripts, rendered Markdown, and `lf-text-document` Markdown previews) in
  * `lf-base` and `lf-shadow`. Each consumer wraps these rules in `@layer

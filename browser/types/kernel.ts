@@ -1,4 +1,4 @@
-/* Generated from kernel-registry.json by build/browser/contract-types.mjs. */
+/* Generated from kernel-registry.json by build/browser/contract-types.ts. */
 export type MessageKind = "comment" | "reply";
 export type UndoableKind = "comment" | "reply" | "edit" | "resolve" | "reopen" | "action";
 export type WidgetKind = "action" | "report";

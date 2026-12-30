@@ -42,8 +42,9 @@
       }
 
       .fi-pane {
+        --lf-ground: var(--p-surface);
         --p-bg: #ffffff;
-        --p-surface: #faf9f5;
+        --p-surface: #ffffff;
         --p-chip: #eeece4;
         --p-ink: #1c1b18;
         --p-ink-2: #4a4740;
@@ -51,14 +52,16 @@
         --p-border: #d6d2c7;
         --p-rule: #e6e3da;
         --p-existing: #2563eb;
-        border: 1px solid var(--p-rule);
         border-radius: var(--lf-r);
         background: var(--p-surface);
         color: var(--p-ink);
+        box-shadow:
+          0 0 0 1px var(--p-border),
+          var(--lf-raise-1);
         overflow: hidden;
         transition:
           background var(--lf-motion-mark) var(--lf-motion-ease),
-          border-color var(--lf-motion-mark) var(--lf-motion-ease),
+          box-shadow var(--lf-motion-mark) var(--lf-motion-ease),
           color var(--lf-motion-mark) var(--lf-motion-ease);
       }
 
@@ -96,23 +99,6 @@
         --demo-accent: #c186d4;
         --demo-accent-soft: color-mix(in srgb, #c186d4 34%, transparent);
         --demo-accent-wash: color-mix(in srgb, #c186d4 13%, transparent);
-      }
-
-      .fi-pane-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: var(--lf-sp-2);
-        padding: 7px 12px;
-        border-block-end: 1px solid var(--p-rule);
-        background: var(--p-bg);
-        font: var(--lf-font-small);
-        color: var(--p-muted);
-      }
-
-      .fi-pane-head strong {
-        color: var(--p-ink);
-        font-weight: 600;
       }
 
       .fi-scene-stack {
@@ -635,66 +621,70 @@
 
           <div class="fi-stage" id="focus-stage">
             <div class="lf-compare">
-              <div class="fi-pane fi-existing">
-                <div class="fi-pane-head">
+              <figure class="fi-existing" id="focus-existing">
+                <figcaption>
                   <strong>Existing</strong>
-                  <span>2px solid outline</span>
+                  <p>2px solid outline</p>
+                </figcaption>
+                <div class="fi-pane">
+                  <div class="fi-scene-stack" aria-hidden="true">
+                    <div class="fi-scene" data-scene="button">
+                      <span class="fi-mock-btn fi-focused">Deploy release</span>
+                      <span class="fi-mock-btn fi-mock-btn-quiet">Cancel</span>
+                    </div>
+                    <div class="fi-scene" data-scene="input">
+                      <div class="fi-mock-input fi-focused">
+                        checkout-service <span>Filter</span>
+                      </div>
+                    </div>
+                    <div class="fi-scene" data-scene="card">
+                      <div class="fi-mock-card fi-focused">
+                        <strong>Rollout phase 2</strong>
+                        <small>18 checks passed · 2m ago</small>
+                      </div>
+                    </div>
+                    <div class="fi-scene" data-scene="toolbar">
+                      <div class="fi-mock-toolbar">
+                        <span class="fi-mock-tool">Overview</span>
+                        <span class="fi-mock-tool fi-focused">Metrics</span>
+                        <span class="fi-mock-tool">Logs</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div class="fi-scene-stack" aria-hidden="true">
-                  <div class="fi-scene" data-scene="button">
-                    <span class="fi-mock-btn fi-focused">Deploy release</span>
-                    <span class="fi-mock-btn fi-mock-btn-quiet">Cancel</span>
-                  </div>
-                  <div class="fi-scene" data-scene="input">
-                    <div class="fi-mock-input fi-focused">
-                      checkout-service <span>Filter</span>
-                    </div>
-                  </div>
-                  <div class="fi-scene" data-scene="card">
-                    <div class="fi-mock-card fi-focused">
-                      <strong>Rollout phase 2</strong>
-                      <small>18 checks passed · 2m ago</small>
-                    </div>
-                  </div>
-                  <div class="fi-scene" data-scene="toolbar">
-                    <div class="fi-mock-toolbar">
-                      <span class="fi-mock-tool">Overview</span>
-                      <span class="fi-mock-tool fi-focused">Metrics</span>
-                      <span class="fi-mock-tool">Logs</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              </figure>
 
-              <div class="fi-pane fi-proposed">
-                <div class="fi-pane-head">
+              <figure class="fi-proposed" id="focus-proposed">
+                <figcaption>
                   <strong>Proposed</strong>
+                </figcaption>
+                <div class="fi-pane">
+                  <div class="fi-scene-stack" aria-hidden="true">
+                    <div class="fi-scene" data-scene="button">
+                      <span class="fi-mock-btn fi-focused">Deploy release</span>
+                      <span class="fi-mock-btn fi-mock-btn-quiet">Cancel</span>
+                    </div>
+                    <div class="fi-scene" data-scene="input">
+                      <div class="fi-mock-input fi-focused">
+                        checkout-service <span>Filter</span>
+                      </div>
+                    </div>
+                    <div class="fi-scene" data-scene="card">
+                      <div class="fi-mock-card fi-focused">
+                        <strong>Rollout phase 2</strong>
+                        <small>18 checks passed · 2m ago</small>
+                      </div>
+                    </div>
+                    <div class="fi-scene" data-scene="toolbar">
+                      <div class="fi-mock-toolbar">
+                        <span class="fi-mock-tool">Overview</span>
+                        <span class="fi-mock-tool fi-focused">Metrics</span>
+                        <span class="fi-mock-tool">Logs</span>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-                <div class="fi-scene-stack" aria-hidden="true">
-                  <div class="fi-scene" data-scene="button">
-                    <span class="fi-mock-btn fi-focused">Deploy release</span>
-                    <span class="fi-mock-btn fi-mock-btn-quiet">Cancel</span>
-                  </div>
-                  <div class="fi-scene" data-scene="input">
-                    <div class="fi-mock-input fi-focused">
-                      checkout-service <span>Filter</span>
-                    </div>
-                  </div>
-                  <div class="fi-scene" data-scene="card">
-                    <div class="fi-mock-card fi-focused">
-                      <strong>Rollout phase 2</strong>
-                      <small>18 checks passed · 2m ago</small>
-                    </div>
-                  </div>
-                  <div class="fi-scene" data-scene="toolbar">
-                    <div class="fi-mock-toolbar">
-                      <span class="fi-mock-tool">Overview</span>
-                      <span class="fi-mock-tool fi-focused">Metrics</span>
-                      <span class="fi-mock-tool">Logs</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+              </figure>
             </div>
 
             <div class="fi-caption-stack" aria-live="polite">

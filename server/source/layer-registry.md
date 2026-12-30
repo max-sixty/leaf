@@ -81,7 +81,7 @@ the log.
 The build compares every event schema, `layer.json`, and `drafts.json` with
 `build/browser/protocol-baseline.json` and refuses a change that moved no protocol
 number, unless it touches only words such as a `description`
-(`build/browser/protocol.mjs`). It can't see a change of meaning, so that one is yours
+(`build/browser/protocol.ts`). It can't see a change of meaning, so that one is yours
 to notice.
 
 ### A page at another protocol

@@ -28,7 +28,7 @@ import { TokenType, tokenize } from "@csstools/css-tokenizer";
 import { file, plugin } from "bun";
 import { mock } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { applyEdits, effectUiAdaptations } from "../../build/vendor.mjs";
+import { applyEdits, effectUiAdaptations } from "../../build/vendor.ts";
 import { served, typescriptSource } from "../served-paths.mjs";
 import assert from "./assert.mjs";
 
@@ -211,7 +211,7 @@ if (!("highlights" in globalThis.CSS))
     configurable: true,
   });
 // Nor does it parse an `@layer` block, which every engine ships and Leaf's vendor build
-// puts CodeMirror's styles in (build/vendor.mjs), so a comment field holding words could
+// puts CodeMirror's styles in (build/vendor.ts), so a comment field holding words could
 // not build its editor here (text-field.js). A block goes in as one holding its rules
 // unlayered, which a world that lays nothing out reads the same.
 export function unlayerRule(rule) {
@@ -435,12 +435,3 @@ plugin({
 // (`runtime/prepaint.js`): the page's storage scope, "" for a page at the origin's root.
 document.documentElement.dataset.lfPageScope = "";
 await import("../../browser/runtime/prepaint.js");
-// And the runtime sheets every delivery carries (`deliverySheets` in
-// `server/serving/delivery.ts`), which `runtime/base/stylesheets.js` constructs as it
-// evaluates. Nothing here is laid out, so their rules are empty.
-const sheets = document.createElement("script");
-sheets.type = "application/json";
-sheets.dataset.lfRuntime = "";
-sheets.dataset.lfSheets = "";
-sheets.textContent = JSON.stringify({ chrome: "", marks: "" });
-document.head.append(sheets);

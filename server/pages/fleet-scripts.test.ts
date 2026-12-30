@@ -556,7 +556,10 @@ describe("packages/fleet/scripts/launch.ts", () => {
       const [run] = yield* readExeRuns(binDir, "claude");
       const [bg, model, name, option, note, ...rest] = run!.argv;
       assert.deepStrictEqual([bg, model, name], ["--bg", "--model", "haiku"]);
-      assert.deepStrictEqual([option, ...rest], ["--append-system-prompt", "--", PROMPT]);
+      assert.deepStrictEqual(
+        [option, ...rest],
+        ["--append-system-prompt", "--", PROMPT],
+      );
       assert.match(note!, /a Leaf page of your own/);
       assert.strictEqual(yield* canonicalPath(run!.cwd), worktree);
       assert.strictEqual(run!.env["CLAUDE_BG_ISOLATION"], "none");

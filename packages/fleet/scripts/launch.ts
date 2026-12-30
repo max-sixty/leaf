@@ -274,11 +274,7 @@ async function start(request: unknown, page: string, notes: Notes) {
 /** The result of starting a session for `request`, from the Fleet page at `page`. `notes`
  *  reach the session beside the prompt, which stays first and as the user wrote it, so
  *  that a slash command opening it still runs. */
-export async function launchSession(
-  request: unknown,
-  page: string,
-  notes: Notes = {},
-) {
+export async function launchSession(request: unknown, page: string, notes: Notes = {}) {
   const harness = (request as { harness?: unknown } | null)?.harness ?? null;
   try {
     return { ok: true as const, harness, ...(await start(request, page, notes)) };

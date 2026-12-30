@@ -147,7 +147,10 @@ describe("packages/fleet/scripts/new-session.ts", () => {
       const runs = yield* readExeRuns(fleet.binDir, "claude");
       const starts = runs.filter(({ argv }) => argv[0] === "--bg");
       const [option, note, ...words] = starts.at(-1)!.argv.slice(1);
-      assert.deepStrictEqual([option, ...words], ["--append-system-prompt", "--", PROMPT]);
+      assert.deepStrictEqual(
+        [option, ...words],
+        ["--append-system-prompt", "--", PROMPT],
+      );
       assert.match(note!, /^The user follows[^]*a Leaf page of your own/);
       assert.include(yield* fleet.answer, {
         thread: "t2",

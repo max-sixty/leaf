@@ -236,6 +236,35 @@ test(
   },
 );
 
+test(
+  "a finger's tap on a recording's timeline moves to that moment",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const { served } = await tracePage(serve, trace("journey"), {
+      sources: { recording: recorded() },
+    });
+    const page = await openNewPage(browser, served.url, {
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+    });
+    // As Safari on an iPhone reports a finger's click.
+    await page.evaluate(() =>
+      addEventListener(
+        "click",
+        (event) => Object.defineProperty(event, "pointerType", { value: "mouse" }),
+        true,
+      ),
+    );
+    const widget = page.locator("#journey");
+    const position = loc(widget, "position");
+    await timelineOf(widget).press("Home");
+    const first = (await position.textContent()) ?? "";
+    const { x, y, width } = await boxOf(loc(widget, "scroller"));
+    await page.touchscreen.tap(x + width - 30, y + 20);
+    await expect(position).not.toHaveText(first);
+  },
+);
+
 test("trace parts carry the recording and place they were drawn from", async ({
   page,
   serve,

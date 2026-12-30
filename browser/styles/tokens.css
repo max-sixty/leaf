@@ -658,6 +658,14 @@
     --lf-anchor-visible: anchor-visible;
   }
 }
+/* Every box the user and the agent write in stands on one paper, `--lf-box-paper`, where a
+   theme sets it on `:root`, and otherwise on the paper round it. A comment field in the
+   page takes it raised (`--lf-box-card`, response.css). */
+:where(.lf-chrome [part~="panel"]),
+:where(.lf-chrome [part~="card"]),
+:where(.lf-chrome [part~="comment-box"]) {
+  --lf-paper: var(--lf-box-paper, inherit);
+}
 /* The values Leaf derives from a theme's role tokens (colours, corners, lifts and the
    type ladder). A custom property resolves where it is declared, so these are declared on
    `:root` and again on each public chrome part (the panel, a thread card and the
@@ -675,6 +683,11 @@
   --lf-card: light-dark(
     oklab(from var(--lf-paper) calc(l + 0.015) a b),
     oklab(from var(--lf-paper) calc(l + 0.027) calc(a * 1.3) calc(b * 1.3))
+  );
+  /* That step from a box's paper, and no value where no theme sets one. */
+  --lf-box-card: light-dark(
+    oklab(from var(--lf-box-paper) calc(l + 0.015) a b),
+    oklab(from var(--lf-box-paper) calc(l + 0.027) calc(a * 1.3) calc(b * 1.3))
   );
   /* Tinted fields and callout emphasis. */
   --lf-field: light-dark(

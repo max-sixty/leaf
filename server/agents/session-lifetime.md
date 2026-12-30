@@ -15,6 +15,9 @@ session that carries on from another, as after `/clear`, starts with its pages (
 again").
 The owner is what keeps the session alive: a process, or something that outlives one,
 such as a background job's record, a desktop chat, or a T3 Code thread (`ownerLives`).
+A conversation of Antigravity's desktop app lives until it is archived or deleted. Its
+owner names the process that last ran it, and the app opening again changes that process
+and keeps the generation, so the conversation goes on holding its pages.
 When a harness process exits, or says it has ended a session it owned, that session ends.
 `leaf session end` ends a session whatever its owner. It is for one that stopped in a
 way Leaf can't see, such as a background job that `claude stop` stopped. A session whose
@@ -159,11 +162,13 @@ updates that the session holding the page before took and left unanswered.
   Antigravity's Language Server process, stored in one `0600` per-PID record
   (`antigravity/<pid>.json`) rather than per-session state. Antigravity Desktop's
   sidecar publishes that record at startup, and any `leaf` command that reads the harness
-  environment (`Harnesses.fromEnv`) refreshes it when absent or changed. Hooks receive no
-  address, so where none is recorded for the current process (such as `agy` CLI after a
-  restart before a recording command runs), the prompt hook asks the agent once per
-  process to run `leaf server start`. A wake that cannot send for want of an endpoint or
-  `agentapi` notes a deduplicated `wake_failed` observation on the page.
+  environment (`Harnesses.fromEnv`) refreshes it when absent or changed. Where neither
+  has, Leaf takes the address from the file the desktop app itself writes as it starts
+  (`daemon/hub_*.json` in its data directory). So input sent while the app is closed
+  counts as queued, and the page's server sends it once the app opens. `agy` writes no
+  such file and hooks receive no address, so after an `agy` restart the prompt hook asks
+  the agent once per process to run `leaf server start`. A wake that cannot send for want
+  of an endpoint or `agentapi` notes a deduplicated `wake_failed` observation on the page.
 - **T3 Code**: no watch and no hooks. The thread stays the session's owner until archived
   or deleted in `statev2.sqlite`, surviving provider idle evictions and provider switches.
   When input waits and the thread is idle with no pending runtime request dialog, the
@@ -303,7 +308,9 @@ themselves and take none.
 start --lifetime` changes how long without restarting a running server
 (`../../skills/leaf/references/serving-pages.md`, "Page lifetime").
 A `session` server retires a second or two after no live session holds its page, and a
-`persistent` one runs until `leaf server stop`. A claim coming or going never changes
+`persistent` one runs until `leaf server stop`. Where a live session holds the page and no
+process has it open (`sessionOpen`), as while Antigravity's app is closed, the server
+stays up while a tab has the page open, and for an hour after. A claim coming or going never changes
 the record, so a session that takes the page after its server retired can revive it.
 Only a stop makes the record say to stay down. One server replacing another leaves it
 saying to serve the page throughout, so a replacement cut short at any point leaves what

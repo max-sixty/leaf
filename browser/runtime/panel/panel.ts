@@ -177,7 +177,7 @@
  * (page-about.js). Navigation conveniences such as Page Map, Resume writing, Restore
  * selection, and Align current item at top stand under Navigate on desktop and touch
  * alike (base/page-controls.js, the `navigate` group). The row's end shows the presses standing
- * there: external actions as clickable controls (`data-lf-control`, trial), with key
+ * there: external actions as clickable controls (`data-lf-control`), with key
  * caps where keys apply, `Comment…`/`Reply…` with `c` while `c` enters the field
  * (`pressReading`), and under a finger `Comment…` alone after the status. The menu's rows carry every other key and `?` opens the full
  * reference, which the user chose over a hint or two in the line over the field, to
@@ -274,7 +274,6 @@ import { mergeSourceAttrs, withSource } from "../readings/authored-tree.js";
 import { blockAttributes } from "../readings/block-anchors.js";
 import { IconFeature } from "../readings/seat.js";
 import { DocumentConfig } from "../state/context.js";
-import { partCommands } from "../records/thread/message-part.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import {
@@ -282,7 +281,6 @@ import {
   FloatingPanelView,
   panelIconView,
   SettleThreads,
-  type PanelCallbacks,
   shownAnew,
 } from "./panel-view.js";
 import {
@@ -366,7 +364,6 @@ import { afterSettling } from "../base/rendering.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { typingAtom } from "../dom/on-screen-keyboard.js";
 import { supplyClearance } from "../features/anchor-travel.js";
-import { ThreadActions } from "../records/thread/actions.js";
 
 const IconMessage = UiSchema.TaggedEnum({ PressedIcon: {} });
 
@@ -412,10 +409,6 @@ const panelCore = Effect.gen(function* () {
   const thread = yield* createPanelThread;
   const workLists = yield* createWorkLists;
   const field = yield* createField(thread.showThread);
-  const { commands } = yield* ThreadActions;
-  const panelCallbacks: PanelCallbacks = {
-    partCommands: partCommands(commands),
-  };
   // The panel's props, which the document's root draws from its first draw
   // (`features`), the shell among them whose nodes the panel works
   // on while its box stands (`bind`). The peek must follow the icon in the tree so
@@ -499,7 +492,6 @@ const panelCore = Effect.gen(function* () {
       },
       peek: peekProps(folded, get),
       keys: get(keys.scopes),
-      callbacks: panelCallbacks,
     } as const;
   }
   const panelFocusedAtom = Atom.make((get) => inPanel(get));

@@ -16,6 +16,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
+import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   expectPanelSays,
   holdMatching,
@@ -25,6 +26,7 @@ import {
   panelSettled,
   panelView,
   PREVIEW,
+  readTraffic,
   rendered,
   resized,
   roundTrip,
@@ -48,6 +50,10 @@ interface QuestionsWindow extends Window {
   focusAtFirstFrame?: string;
   __lfLeaf?: string[];
   __lfSpoken?: string[];
+  lfWatchPlatform?: {
+    frame: (callback: FrameRequestCallback) => number;
+    later: (callback: () => void) => number;
+  };
 }
 
 const QUEUE_PAGE = leafPage(
@@ -146,6 +152,8 @@ async function openQuestionsByKeys(page: Page): Promise<void> {
   await panelSettled(page, true, "work-list");
 }
 
+// Pause the page's timers before the event's reading applies, so the cleared pulse it
+// starts stands until the test runs the clock on.
 async function pauseAfterEvent(page: Page, act: () => Promise<void>): Promise<void> {
   await holdRoutes(page, "**/api/event", async (held) => {
     await act();
@@ -153,7 +161,23 @@ async function pauseAfterEvent(page: Page, act: () => Promise<void>): Promise<vo
     await rendered(page);
     await page.clock.pauseAt(new Date(Date.now() + 1_000));
   });
-  await roundTrip(page);
+  // A reading that arrives while a frame is owed applies from a zero-delay timer queued
+  // once that frame paints (base/rendering.ts, `afterOwedFrame`), which the paused clock
+  // holds. Let each native frame paint, then run the timers due now, until the round trip
+  // ends; the pulse's timers wait longer and stay held.
+  const deadline = Date.now() + SERVED_TIMEOUT_MS;
+  while (!(await readTraffic(page)).heardBack) {
+    if (Date.now() > deadline)
+      throw new Error("the page never applied the event's reading");
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const native = (window as QuestionsWindow).lfWatchPlatform!;
+          native.frame(() => native.later(done));
+        }),
+    );
+    await page.clock.runFor(0);
+  }
 }
 
 test("q keeps its position at a chrome stop without a page target", async ({

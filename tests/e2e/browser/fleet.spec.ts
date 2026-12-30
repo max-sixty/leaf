@@ -1410,7 +1410,9 @@ test("the address names the shown page and a Sweep steps through what waits", as
   await sweep.getByRole("button", { name: "Next question" }).click();
   await expect(sweep.locator(".lf-fleet-sweep-count")).toHaveText("2 of 3");
   await expect(sweep).toContainText("Cut the importer over · q1");
-  await expect(frame).toHaveAttribute("src", new RegExp(`/${importer}/#q1$`));
+  await expect
+    .poll(async () => (await (await frame.elementHandle())!.contentFrame())!.url())
+    .toMatch(new RegExp(`/${importer}/#q1$`));
 
   // Escape, back in Fleet, ends it.
   await page.locator("lf-fleet .lf-fleet-total").click();

@@ -1,5 +1,5 @@
-/* Compiled from region-rebound.ts by build/typescript.mjs; edit that file. */ /* A widget whose box its view bounds, then unbounds, then names `bound` and bounds
- * again, one step for each press of Next. */
+/* Compiled from region-rebound.ts by build/typescript.mjs; edit that file. */ /* A widget whose box its view marks scrollable, then clears, then names `bound` and
+ * marks scrollable again, one step for each press of Next. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
@@ -11,9 +11,9 @@ import {
 const Message = UiSchema.TaggedEnum({ Next: {} });
 
 const states = [
-  { name: "", bound: "start" },
+  { name: "", scrollable: "start" },
   { name: "" },
-  { name: "bound", bound: "end" },
+  { name: "bound", scrollable: "end" },
 ]         ;
 
 export default defineWidget(

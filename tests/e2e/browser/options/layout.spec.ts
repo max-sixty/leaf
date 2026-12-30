@@ -724,11 +724,11 @@ test("options laid across share one row of equal columns or all stack", async ({
     leafPage(
       "proportional options across",
       '<div id="pane">' +
-        group("bare", "closed", names("b")) +
+        group("bare", "no-other", names("b")) +
         group("open", "multiple", names("o")) +
         group(
           "cards",
-          "closed",
+          "no-other",
           '<lf-option id="c-fix" label="Fix"><strong>Fix</strong> Patch it.</lf-option>' +
             '<lf-option id="c-escalate" label="Escalate to engineering">' +
             '<strong class="lf-recommended">Escalate to engineering</strong> Hand it to the owning team.</lf-option>' +
@@ -736,7 +736,7 @@ test("options laid across share one row of equal columns or all stack", async ({
         ) +
         group(
           "seven",
-          "closed",
+          "no-other",
           Array.from(
             { length: 7 },
             (_, i) => `<lf-option id="s-${i + 1}">Opt ${i + 1}</lf-option>`,

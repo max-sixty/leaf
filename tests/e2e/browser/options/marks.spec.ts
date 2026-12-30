@@ -720,7 +720,7 @@ test.describe("marks at rest and picked", () => {
     const plan = (name: string, figures: string, tag: string) =>
       `<span class="opt-line"><strong>${name}</strong> <span>${figures}</span> ${tag}</span>`;
     const rich = (key: string) =>
-      `<lf-options id="${key}" closed>
+      `<lf-options id="${key}" no-other>
 <lf-option id="${key}-rec" class="lf-recommended">${plan("Plan Config A · 4 workers", "1,240 req/s · 180 ms · 0.04%", '<small class="lf-tag ok">top feasible</small>')}</lf-option>
 <lf-option id="${key}-other">${plan("Plan Config B · 2 workers", "780 req/s · 240 ms · 0.12%", '<small class="lf-tag">baseline</small>')}</lf-option>
 </lf-options>`;
@@ -728,18 +728,18 @@ test.describe("marks at rest and picked", () => {
       leafPage(
         "Bare-label recommended placement",
         `<h1>Decision</h1>
-<lf-group id="g-plain" label="Plain"><lf-options id="plain" closed>
+<lf-group id="g-plain" label="Plain"><lf-options id="plain" no-other>
   <lf-option id="p-rec" class="lf-recommended">Roll back to 4.11</lf-option>
   <lf-option id="p-other">Drain eu-west traffic</lf-option>
   <lf-option id="p-both" selected class="lf-recommended">Keep 4.12 with cap</lf-option>
 </lf-options></lf-group>
 <lf-group id="g-rich" label="Rich">${rich("rich")}</lf-group>
 <div id="tight-wrap"><lf-group id="g-tight" label="Tight rich">${rich("tight")}</lf-group></div>
-<lf-group id="g-refs" label="Refs"><lf-options id="refs" closed>
+<lf-group id="g-refs" label="Refs"><lf-options id="refs" no-other>
   <lf-option id="ref-rec" for="sec-a" class="lf-recommended">Ship with the resend.</lf-option>
   <lf-option id="ref-other" for="sec-b">Hold for the vendor.</lf-option>
 </lf-options></lf-group>
-<lf-group id="g-cards" label="Cards"><lf-options id="cards" closed>
+<lf-group id="g-cards" label="Cards"><lf-options id="cards" no-other>
   <lf-option id="c-rec" label="Canary clients" selected><small class="lf-tag">effort: low</small> <strong class="lf-recommended">Canary clients</strong> Roll out to 5% first.</lf-option>
   <lf-option id="c-other" label="Full cutover"><strong>Full cutover</strong> Switch all traffic.</lf-option>
 </lf-options></lf-group>

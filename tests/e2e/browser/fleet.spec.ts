@@ -424,6 +424,13 @@ test("new session keeps its words and picture until sent and records one launch"
 
   await newButton.click();
   await expect(dialog).toBeVisible();
+  // The box stands beside the button that opened it, on the button's line.
+  const button = (await newButton.boundingBox())!;
+  const opened = (await dialog.boundingBox())!;
+  expect(opened.x).toBeGreaterThan(button.x + button.width);
+  expect(opened.x - (button.x + button.width)).toBeLessThan(button.width);
+  expect(opened.y).toBeLessThan(button.y + button.height / 2);
+  expect(opened.y + opened.height).toBeGreaterThan(button.y + button.height / 2);
   await writeField(prompt, PROMPT);
 
   const where = await prompt.boundingBox();
@@ -634,6 +641,18 @@ test("a launch request stands in the list until its answer is resolved", async (
   };
 
   await launch(PROMPT);
+  const flashes = page
+    .locator(".lf-fleet-request", { hasText: PROMPT })
+    .evaluate((shell) =>
+      shell
+        .getAnimations()
+        .some(({ effect }) =>
+          (effect as KeyframeEffect)
+            .getKeyframes()
+            .some((frame) => "backgroundColor" in frame),
+        ),
+    );
+  expect(await flashes).toBe(true);
   await page.getByRole("searchbox", { name: "Find a page" }).fill("no such page");
   await launch("Reword the docs");
 
@@ -856,6 +875,12 @@ test.describe("under a finger", () => {
       await drawer.tap();
       await expect(row).toBeVisible();
       await newButton.tap();
+      // With no room beside the button, the box stands whole under it.
+      const button = (await newButton.boundingBox())!;
+      const opened = (await dialog.boundingBox())!;
+      expect(opened.y).toBeGreaterThanOrEqual(button.y + button.height);
+      expect(opened.x).toBeGreaterThanOrEqual(0);
+      expect(opened.x + opened.width).toBeLessThanOrEqual(page.viewportSize()!.width);
       await writeField(prompt, PROMPT);
       await page.touchscreen.tap(...(await centre(row)));
       await expect(dialog).toBeHidden();

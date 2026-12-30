@@ -147,6 +147,7 @@ import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted, signedCount } from "/runtime/lib/words.js";
 import {
+  backgroundFlash,
   draft,
   focusDestination,
   readLivePages,
@@ -245,13 +246,13 @@ const Threads = UiAtom.share(
 const RailGroupSchema = Schema.Literals(["attention", "goal", "repo"]);
 const RailBandSchema = Schema.Literals([
   "needs_attention",
+  "unread",
   "working",
   "stranded",
   "quiet",
 ]);
 const RailSlotSchema = Schema.Struct({
   band: RailBandSchema,
-  onlyNews: Schema.Boolean,
   seq: Schema.Number,
 });
 const WaitingSchema = Schema.Struct({
@@ -604,10 +605,12 @@ const DateRequest = Command.make(
 );
 
 // Brings a launch the user just made into the list's view as its row is drawn, with its
-// band's head where the band fits.
+// band's head where the band fits, and flashes it, since the box they sent it from has
+// gone.
 const RevealRequest = Mount.make("Fleet.revealRequest", {}, (row: HTMLElement) =>
   Effect.sync(() => {
     scrollIntoView(row, { block: "nearest", including: row.closest(".lf-fleet-band") });
+    backgroundFlash(row);
     return FleetMessage.RequestShown();
   }),
 );
@@ -1081,14 +1084,14 @@ const menuAct = (
   words: string,
   message: FleetMessage,
   {
-    exhibit,
+    readonly,
     pending = false,
-  }: { readonly exhibit: boolean; readonly pending?: boolean },
+  }: { readonly readonly: boolean; readonly pending?: boolean },
 ) =>
   h.button
     .attrs(buttonAttributes("word", "lf-fleet-pop-act"))
     .attrs({ popovertarget: popId, popovertargetaction: "hide" })
-    .attr("disabled", exhibit ? "" : undefined)
+    .attr("disabled", readonly ? "" : undefined)
     .attr("aria-disabled", pending ? "true" : undefined)
     .on("click", () => (pending ? undefined : message))
     .children(words);
@@ -1103,11 +1106,11 @@ const requestActs = (
   words: string,
   message: FleetMessage,
   {
-    exhibit,
+    readonly,
     verb,
     request,
   }: {
-    readonly exhibit: boolean;
+    readonly readonly: boolean;
     readonly verb: string;
     readonly request: FleetRequest | undefined;
   },
@@ -1118,11 +1121,11 @@ const requestActs = (
         popId,
         "Open answer",
         FleetMessage.OpenAnswer({ thread: request.thread }),
-        { exhibit },
+        { readonly },
       )
     : null,
   menuAct(h, popId, words, message, {
-    exhibit,
+    readonly,
     pending: request?.verb === verb && request.line === null,
   }),
 ];
@@ -1132,11 +1135,11 @@ const entryActs = (
   h: Html.H<FleetMessage>,
   popId: string,
   { key, session, pages }: RailEntry,
-  { parked, exhibit }: { readonly parked: boolean; readonly exhibit: boolean },
+  { parked, readonly }: { readonly parked: boolean; readonly readonly: boolean },
   request: FleetRequest | undefined,
 ) => [
   menuAct(h, popId, parked ? "Unpark" : "Park", FleetMessage.TogglePark({ key }), {
-    exhibit,
+    readonly,
   }),
   ...(session === null
     ? []
@@ -1145,7 +1148,7 @@ const entryActs = (
         popId,
         pages.length > 1 ? `End session · ${pages.length} pages` : "End session",
         FleetMessage.EndSession({ key }),
-        { exhibit, verb: "end", request },
+        { readonly, verb: "end", request },
       )),
 ];
 
@@ -1165,7 +1168,7 @@ type RowOptions = {
   readonly focusSurface: FocusSurface;
   readonly group: RailGroup;
   readonly popoverKey: string | null;
-  readonly exhibit: boolean;
+  readonly readonly: boolean;
   // The keys of the shown page's row, which stand on its button alone.
   readonly shownRow: WidgetKeys;
   // The user's requests with no row of their own (`requestJoins`), each of which the row
@@ -1190,14 +1193,14 @@ const rowPress = (
   attention: boolean,
   message: FleetMessage,
   lines: ReturnType<typeof rowLines>,
-  exhibit: boolean,
+  readonly: boolean,
 ) =>
   h.button
     .ref(RowRef.at(key))
     .attrs(buttonAttributes("row", "lf-fleet-row"))
     .attr("data-lf-pill", "")
     .attr("data-lf-attention", attention ? "1" : undefined)
-    .attr("disabled", exhibit ? "" : undefined)
+    .attr("disabled", readonly ? "" : undefined)
     .on("click", message)
     .children(lines);
 
@@ -1229,7 +1232,7 @@ function drawRow(
     readonly items?: (popId: string) => View.Input<FleetMessage>;
     readonly acts: (popId: string) => View.Children<FleetMessage, never>;
   },
-  { selectedKey, focusSurface, popoverKey, exhibit, shownRow }: RowOptions,
+  { selectedKey, focusSurface, popoverKey, readonly, shownRow }: RowOptions,
 ) {
   const { lines, place, unparks, press, meta, standing = null, items, acts } = row;
   const { title, changes = [] } = lines;
@@ -1248,7 +1251,7 @@ function drawRow(
       attention,
       FleetMessage.SelectPage({ pageKey: page.page_key, target: null, thread: null }),
       drawn,
-      exhibit,
+      readonly,
     )
       .attr("data-lf-soft", active && focusSurface === "page" ? "" : undefined)
       .attr("aria-current", active ? "page" : undefined)
@@ -1262,7 +1265,7 @@ function drawRow(
       side: "inline-end",
       name: title,
       detail: [says && age ? h.span.children(says, " · ", age) : says || age],
-      disabled: exhibit || popoverOpen,
+      disabled: readonly || popoverOpen,
     });
   };
   return h.div
@@ -1279,7 +1282,7 @@ function drawRow(
             face(),
             h.button
               .attrs(buttonAttributes("word", "lf-fleet-unpark-btn"))
-              .attr("disabled", exhibit ? "" : undefined)
+              .attr("disabled", readonly ? "" : undefined)
               .on("click", FleetMessage.TogglePark({ key: unparks.key }))
               .children("Unpark"),
           )
@@ -1290,14 +1293,14 @@ function drawRow(
           "symbol",
           "lf-fleet-more-btn",
           label,
-          { action: "more", key: `more:${key}`, disabled: exhibit || popoverOpen },
+          { action: "more", key: `more:${key}`, disabled: readonly || popoverOpen },
           (press) =>
             press
               .attr("popovertarget", popId)
               .attr("aria-haspopup", "dialog")
               // `dom/layer-stack.js` updates `aria-expanded` on `popovertarget` triggers.
               .attr("aria-expanded", "false")
-              .attr("disabled", exhibit ? "" : undefined),
+              .attr("disabled", readonly ? "" : undefined),
         ),
       ),
       h.div
@@ -1340,7 +1343,7 @@ function renderPageRow(
   entry: { readonly entry: RailEntry; readonly options: EntryOptions } | null,
   options: RowOptions,
 ) {
-  const { group, exhibit, requests } = options;
+  const { group, readonly, requests } = options;
   const ending = entry ? endingOf(entry.entry, requests) : undefined;
   const closing = requests.find(
     ({ verb, about }) => verb === "close" && about === page.page_key,
@@ -1379,7 +1382,7 @@ function renderPageRow(
       },
       meta: entry ? pageMetaParts(page) : [],
       standing,
-      items: (popId) => pageMenuItems(h, page, entry?.entry ?? null, popId, exhibit),
+      items: (popId) => pageMenuItems(h, page, entry?.entry ?? null, popId, readonly),
       acts: (popId) => [
         ...(entry
           ? entryActs(h, popId, entry.entry, entry.options, request)
@@ -1388,7 +1391,7 @@ function renderPageRow(
               popId,
               "Close page",
               FleetMessage.ClosePage({ pageKey: page.page_key }),
-              { exhibit, verb: "close", request },
+              { readonly, verb: "close", request },
             )),
         openTab(h, page),
       ],
@@ -1453,7 +1456,7 @@ function renderUnpaged(
   session: FleetSession,
   options: RowOptions,
 ) {
-  const { exhibit, requests } = options;
+  const { readonly, requests } = options;
   const key = sessionKey(session);
   const name = sessionName(session);
   const asking = requests.find(({ verb, about }) => verb === "ask" && about === key);
@@ -1482,7 +1485,7 @@ function renderUnpaged(
             session: session.session,
             name,
           }),
-          { exhibit, verb: "ask", request: asking },
+          { readonly, verb: "ask", request: asking },
         ),
     },
     options,
@@ -1494,9 +1497,9 @@ function renderUnpaged(
 function renderRequest(
   h: Html.H<FleetMessage>,
   request: FleetRequest,
-  options: { readonly revealed: boolean; readonly exhibit: boolean },
+  options: { readonly revealed: boolean; readonly readonly: boolean },
 ) {
-  const { revealed, exhibit } = options;
+  const { revealed, readonly } = options;
   const { id, title, asked, line, failed, thread, onUser, unread } = request;
   const shell = h.div
     .key(id)
@@ -1525,14 +1528,14 @@ function renderRequest(
         requestNeedsUser(request) || unread,
         FleetMessage.OpenAnswer({ thread }),
         lines,
-        exhibit,
+        readonly,
       ),
       {
         key: `row:${id}`,
         side: "inline-end",
         name: title,
         detail: line ? [line] : [],
-        disabled: exhibit,
+        disabled: readonly,
       },
     ),
   );
@@ -1545,7 +1548,7 @@ function pageMenuItems(
   page: FleetPage,
   entry: RailEntry | null,
   popId: string,
-  exhibit: boolean,
+  readonly: boolean,
 ) {
   const waits = entry?.standing.mark === "awaiting_user" ? entry.standing.text : null;
   const unread = dedupedUnreadThreads(page);
@@ -1560,7 +1563,7 @@ function pageMenuItems(
       .key(key)
       .attrs(buttonAttributes("row", "lf-fleet-pop-item"))
       .attrs({ popovertarget: popId, popovertargetaction: "hide" })
-      .attr("disabled", exhibit ? "" : undefined)
+      .attr("disabled", readonly ? "" : undefined)
       .on("click", FleetMessage.SelectPage({ pageKey: page.page_key, ...place }))
       .children(
         h.span.class("lf-fleet-pop-glyph").attr("aria-hidden", "true").children(glyph),
@@ -1627,14 +1630,14 @@ function bandToggle(
     readonly open: boolean;
     readonly toggle: typeof CollapsibleSectionSchema.Type;
   },
-  exhibit: boolean,
+  readonly: boolean,
 ) {
   return h.button
     .attrs(buttonAttributes("fold", "lf-fleet-band-toggle"))
     .attr("data-lf-band", "")
     .attr("data-lf-glide", `band:${band.id}`)
     .attr("aria-expanded", band.open ? "true" : "false")
-    .attr("disabled", exhibit ? "" : undefined)
+    .attr("disabled", readonly ? "" : undefined)
     .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
     .children(
       h.span.class("lf-fleet-band-label").children(band.label),
@@ -1647,7 +1650,7 @@ const symbolPress = (
   h: Html.H<FleetMessage>,
   className: string,
   label: string,
-  { action, key, exhibit }: { action: string; key: string; exhibit: boolean },
+  { action, key, readonly }: { action: string; key: string; readonly: boolean },
   message: FleetMessage,
   draw: (press: PressButton<FleetMessage>) => PressButton<FleetMessage> = (press) =>
     press,
@@ -1657,9 +1660,9 @@ const symbolPress = (
     "symbol",
     className,
     label,
-    { action, key, disabled: exhibit },
+    { action, key, disabled: readonly },
     (press) =>
-      draw(press.attr("disabled", exhibit ? "" : undefined).on("click", message)),
+      draw(press.attr("disabled", readonly ? "" : undefined).on("click", message)),
   );
 
 // The Sweep's bar over the stage: which stop of how many, the page and its question,
@@ -1669,7 +1672,7 @@ function renderSweep(
   sweep: { readonly stops: readonly SweepStop[]; readonly index: number },
   entries: readonly RailEntry[],
   parked: ParkedMap,
-  exhibit: boolean,
+  readonly: boolean,
 ) {
   const stop = sweep.stops[sweep.index];
   if (!stop) return null;
@@ -1686,7 +1689,7 @@ function renderSweep(
       h,
       "lf-fleet-sweep-step",
       label,
-      { action, key: `sweep-${action}`, exhibit },
+      { action, key: `sweep-${action}`, readonly },
       message,
     );
   return h.div
@@ -1711,7 +1714,7 @@ function renderSweep(
         entry && !isParked(entry, parked)
           ? h.button
               .attrs(buttonAttributes("word", "lf-fleet-sweep-park"))
-              .attr("disabled", exhibit ? "" : undefined)
+              .attr("disabled", readonly ? "" : undefined)
               .on("click", FleetMessage.TogglePark({ key: entry.key }))
               .children("Park")
           : null,
@@ -2125,7 +2128,7 @@ const Fleet = Html.component({
     ),
   ],
   view: (h, model) => {
-    const exhibit = Boolean(h.props.exhibit);
+    const readonly = Boolean(h.props.readonly);
     const loading = h.reads.pages === null;
     const {
       pages,
@@ -2309,7 +2312,7 @@ const Fleet = Html.component({
       ],
     };
 
-    const iconNodes = exhibit
+    const iconNodes = readonly
       ? []
       : (h.props.children ?? []).filter(
           (child) => typeof child !== "string" && child.tag === "lf-icon",
@@ -2326,7 +2329,7 @@ const Fleet = Html.component({
         .ref(RowRef.at(SUMMARY))
         .attrs(buttonAttributes("row", "lf-fleet-row"))
         .attr("data-lf-pill", "")
-        .attr("disabled", exhibit ? "" : undefined)
+        .attr("disabled", readonly ? "" : undefined)
         .attr(
           "data-lf-soft",
           onSummary && model.focusSurface === "page" ? "" : undefined,
@@ -2351,7 +2354,7 @@ const Fleet = Html.component({
         focusSurface: model.focusSurface,
         group,
         popoverKey,
-        exhibit,
+        readonly,
         shownRow,
         requests: requests.filter(
           (request) => !requestJoins(request, heldFor(model)?.requests ?? null),
@@ -2360,6 +2363,7 @@ const Fleet = Html.component({
       };
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);
+        const band = order[entry.key]?.band ?? entry.band;
         const options = {
           ...rowOptions,
           held:
@@ -2372,7 +2376,7 @@ const Fleet = Html.component({
           reason:
             group !== "repo" &&
             !entryParked &&
-            (order[entry.key]?.band ?? entry.band) === "needs_attention"
+            (band === "needs_attention" || band === "unread")
               ? (agentReason(
                   entry.key,
                   ranks,
@@ -2389,7 +2393,7 @@ const Fleet = Html.component({
         .class("lf-fleet-band")
         .children(
           section.fold
-            ? bandToggle(h, { ...section, ...section.fold }, exhibit)
+            ? bandToggle(h, { ...section, ...section.fold }, readonly)
             : h.div
                 .class("lf-rows-head lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
@@ -2399,7 +2403,7 @@ const Fleet = Html.component({
                 section.requests.map((request) =>
                   renderRequest(h, request, {
                     revealed: model.revealed === request.id,
-                    exhibit,
+                    readonly,
                   }),
                 ),
                 section.drawn.flatMap(drawEntry),
@@ -2439,14 +2443,14 @@ const Fleet = Html.component({
               h,
               "lf-fleet-rail-close",
               "Close sidebar",
-              { action: "close", key: "rail-close", exhibit },
+              { action: "close", key: "rail-close", readonly },
               FleetMessage.ToggleRailOverlay({ open: false }),
             ),
             symbolPress(
               h,
               "lf-fleet-rail-toggle",
               "Hide sidebar",
-              { action: "sidebar", key: "rail-hide", exhibit },
+              { action: "sidebar", key: "rail-hide", readonly },
               FleetMessage.ToggleRailHidden(),
               (press) => keys.control(press, "fleet.sidebar").ref(HideRailRef),
             ),
@@ -2467,7 +2471,7 @@ const Fleet = Html.component({
               optionClass: "lf-fleet-group-btn",
               value: (item) => item.id,
               checked: (item) => item.id === group,
-              disabled: exhibit,
+              disabled: readonly,
               onPick: (item) => FleetMessage.SetGroup({ group: item.id }),
               render: (button, item) => button.children(item.label),
             }),
@@ -2487,7 +2491,7 @@ const Fleet = Html.component({
                         .control(filtering.scope(input), "fleet.filter")
                         .ref(SearchRef)
                         .value(model.search)
-                        .attr("disabled", exhibit ? "" : undefined)
+                        .attr("disabled", readonly ? "" : undefined)
                         .on("input", ({ value }) =>
                           FleetMessage.SetSearch({ query: value }),
                         ),
@@ -2499,7 +2503,7 @@ const Fleet = Html.component({
               .attrs(buttonAttributes("word", "lf-fleet-new"))
               .attr("aria-haspopup", "dialog")
               .attr("aria-label", "New session")
-              .attr("disabled", exhibit ? "" : undefined)
+              .attr("disabled", readonly ? "" : undefined)
               .on("click", FleetMessage.OpenComposer())
               .children(symbolSvg(h, "add", "lf-action-symbol"), "New"),
           ),
@@ -2527,7 +2531,7 @@ const Fleet = Html.component({
                                 .attrs(
                                   buttonAttributes("inline", "lf-fleet-clear-filter"),
                                 )
-                                .attr("disabled", exhibit ? "" : undefined)
+                                .attr("disabled", readonly ? "" : undefined)
                                 .on("click", FleetMessage.ClearFilter())
                                 .children("Clear search")
                             : null,
@@ -2539,7 +2543,7 @@ const Fleet = Html.component({
           ),
         )
         .pipe((box) =>
-          exhibit
+          readonly
             ? box
             : box.onMount(
                 GlideRows({
@@ -2562,7 +2566,7 @@ const Fleet = Html.component({
           .attr("tabindex", "-1")
           // Fleet's keys answer from the page's arrival, as the user works the page
           // through them; a Fleet shown inside another page takes no focus.
-          .attr("autofocus", exhibit ? undefined : "")
+          .attr("autofocus", readonly ? undefined : "")
           .attr("data-lf-focus-surface", model.focusSurface)
           .attr("data-lf-has-seat", hasSeat ? "1" : undefined)
           .attr("data-lf-rail-hidden", model.railHidden ? "1" : "0")
@@ -2583,21 +2587,21 @@ const Fleet = Html.component({
                   .attr("aria-hidden", "true")
                   .on("click", FleetMessage.ToggleRailOverlay({ open: false })),
                 drawRail(keys),
-                exhibit || !h.props.id ? null : renderComposer(h, model, h.props.id),
+                readonly || !h.props.id ? null : renderComposer(h, model, h.props.id),
                 h.div.class("lf-fleet-stage-col").children(
                   h.div.class("lf-fleet-ribbon").children(
                     symbolPress(
                       h,
                       "lf-fleet-show-rail",
                       "Show sidebar",
-                      { action: "sidebar", key: "rail-show", exhibit },
+                      { action: "sidebar", key: "rail-show", readonly },
                       FleetMessage.ToggleRailHidden(),
                       (press) => keys.control(press, "fleet.sidebar").ref(ShowRailRef),
                     ),
                     h.button
                       .attrs(buttonAttributes("word", "lf-fleet-ribbon-trigger"))
                       .attr("aria-expanded", model.railOverlayOpen ? "true" : "false")
-                      .attr("disabled", exhibit ? "" : undefined)
+                      .attr("disabled", readonly ? "" : undefined)
                       .on("click", FleetMessage.ToggleRailOverlay({ open: null }))
                       .children(
                         h.span
@@ -2629,21 +2633,21 @@ const Fleet = Html.component({
                               h,
                               "lf-fleet-step-btn",
                               "Previous page",
-                              { action: "previous", key: "step-prev", exhibit },
+                              { action: "previous", key: "step-prev", readonly },
                               FleetMessage.StepPage({ delta: -1, enter: true }),
                             ),
                             symbolPress(
                               h,
                               "lf-fleet-step-btn",
                               "Next page",
-                              { action: "next", key: "step-next", exhibit },
+                              { action: "next", key: "step-next", readonly },
                               FleetMessage.StepPage({ delta: 1, enter: true }),
                             ),
                           )
                       : null,
                   ),
                   model.sweep
-                    ? renderSweep(h, model.sweep, entries, parked, exhibit)
+                    ? renderSweep(h, model.sweep, entries, parked, readonly)
                     : null,
                   // Keyed, so the Sweep's strip coming and going above it keeps the
                   // loaded pages.
@@ -2651,7 +2655,7 @@ const Fleet = Html.component({
                     .key("stage")
                     .class("lf-fleet-stage-wrap")
                     .children(
-                      exhibit
+                      readonly
                         ? null
                         : h.div.class("lf-fleet-stage").onMount(
                             StageMount({
@@ -2664,7 +2668,7 @@ const Fleet = Html.component({
                               focusSeq: model.focusSeq,
                             }),
                           ),
-                      onSummary && !exhibit && h.props.id
+                      onSummary && !readonly && h.props.id
                         ? h.div
                             .key("summary")
                             .class("lf-fleet-stage")

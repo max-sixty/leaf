@@ -76,7 +76,7 @@ export const packageImportedSheets = (
   return found;
 };
 
-/** Collect sheet roles, motion vars, and `bound: "end"` tags for one package. */
+/** Collect sheet roles, motion vars, and `scrollable: "end"` tags for one package. */
 export const packageLintContext = (
   pkg: PackageLintInput,
   defaults?: BrowserLintDefaults,
@@ -108,7 +108,7 @@ export const packageLintContext = (
       !tag.startsWith("$") &&
       typeof entry === "object" &&
       entry !== null &&
-      (entry as Record<string, unknown>)["bound"] === "end"
+      (entry as Record<string, unknown>)["scrollable"] === "end"
     ) {
       boundEnd.add(tag);
     }

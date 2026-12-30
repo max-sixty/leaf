@@ -29,13 +29,21 @@
     "verbatim": true,
     "verbs": {
       "dismiss": {
-        "unit": "item",
+        "record": {
+          "kind": "attribute",
+          "attr": "dismissed"
+        }
+      },
+      "clear": {
         "detail": {
           "properties": {
-            "item": { "type": "string", "minLength": 1 },
-            "dismissed": { "type": "boolean" }
+            "finished": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "uniqueItems": true
+            }
           },
-          "required": ["item", "dismissed"]
+          "required": ["finished"]
         }
       },
       "act": {

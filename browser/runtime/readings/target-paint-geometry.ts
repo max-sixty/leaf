@@ -31,7 +31,7 @@ import {
   scrollsContent,
   shownBox,
 } from "../dom/geometry.js";
-import { contains, hasArea, intersect } from "../lib/rect.js";
+import { contains, hasArea, intersect, union } from "../lib/rect.js";
 import { pageScroller } from "../dom/scrolling.js";
 import { objectIds } from "../base/ids.js";
 import { afterScript } from "../base/rendering.js";
@@ -207,8 +207,8 @@ function standing(
 }
 
 // Whether a box over `target`, at `box`, cut by `levels`, stands in the document: nothing
-// but the page's scroll moves the target, and the box lies inside `page`, the root
-// element's own box, which a box in the document would lengthen the page by passing.
+// but the page's scroll moves the target, and the box lies inside `page`, the page's own
+// boxes, which a box in the document would lengthen the page by passing.
 const onPage = (target: Element, box: StandRect, levels: Level[], page: Box) =>
   !levels.length &&
   contains(page, { right: Infinity, bottom: Infinity, ...box }) &&
@@ -333,10 +333,13 @@ function readItems(
     near.keep(targets);
     return [];
   }
-  // The page's own box, and the corner a box in the document stands from, that of the
-  // box holding `root`.
-  const pageBox = pageScroller.getBoundingClientRect();
-  const { x, y } = root.offsetParent?.getBoundingClientRect() ?? pageBox;
+  // The page's own boxes, without what overflows them, as an earlier box in the document
+  // may: a Layout holds the root to the window's height, and its body runs on past it
+  // (layouts.css). Then the corner a box in the document stands from, that of the box
+  // holding `root`.
+  const rootBox = pageScroller.getBoundingClientRect();
+  const pageBox = union([rootBox, document.body.getBoundingClientRect()]);
+  const { x, y } = root.offsetParent?.getBoundingClientRect() ?? rootBox;
   const read = items.map((item): ReadPaint => {
     const { node, held = false, anchor, plane = "page" } = item;
     const { cut = true } = item;

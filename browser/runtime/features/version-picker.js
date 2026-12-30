@@ -23,6 +23,7 @@ import {               } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { capitalized } from "../lib/words.js";
 import { LIVE_ROOT, runtimeAtoms, shownActive } from "../state/context.js";
+import { said } from "../state/clock.js";
 import { Errors } from "../transport/errors.js";
 import {
   comparisonSelectionAtom,
@@ -36,6 +37,8 @@ import {
 
 
 const LATEST_FAILED = "Latest edit couldn’t be shown";
+
+
 
 
 
@@ -148,6 +151,7 @@ const parenthesized = (roles                    ) => {
 
 
 
+
 function menuRows(
   state             ,
   notes                                  ,
@@ -159,7 +163,9 @@ function menuRows(
     revisionLabels,
     seen,
     drafts,
+    dateOf,
   }
+
 
 
 
@@ -177,22 +183,34 @@ function menuRows(
       entry.revision === seen?.revision && "last seen",
     ])}`,
     note: notes[entry.version] ?? null,
+    ts: entry.ts,
+    date: dateOf(entry.ts),
     current: entry.version === currentStamp,
     active: entry.revision === active.revision,
     comparable: comparableAt(entry.revision, currentRevision),
   }));
-  if (seen?.visit)
+  if (seen?.visit) {
+    const ts =
+      seen.revision === state.seen?.revision
+        ? state.seen.activated_at
+        : seen.revision === state.last_visit?.revision
+          ? state.last_visit.activated_at
+          : null;
     entries.push({
       revision: seen.revision,
       version: null,
       name: capitalized(seen.visit),
       note: null,
+      ts,
+      date: dateOf(ts),
       current: false,
       active: false,
       comparable: true,
     });
+  }
   for (const revision of drafts) {
     const isActive = revision === active.revision;
+    const ts = isActive ? active.activated_at : null;
     entries.push({
       revision,
       version: null,
@@ -202,6 +220,8 @@ function menuRows(
           : active.label
       }`,
       note: null,
+      ts,
+      date: dateOf(ts),
       current: revision === currentRevision,
       active: isActive,
       comparable: false,
@@ -288,6 +308,7 @@ function pickerModel(inputs              ) {
             revisionLabels,
             seen,
             drafts,
+            dateOf: inputs.dateOf,
           }),
     selection: Object.freeze({
       // The base's revision, which each row of the menu names it by.
@@ -350,6 +371,10 @@ export const versionsAtom                             = Atom.make((get) => {
     revisionLabels: get(runtimeAtoms.revisionLabels),
     lastSeen: get(lastSeenAtom),
     comparison: get(comparisonSelectionAtom),
+    dateOf: (ts) => {
+      const s = said(get, ts);
+      return s ? (s.day ? `${s.day} ${s.time}` : s.time) : null;
+    },
   });
 });
 

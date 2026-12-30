@@ -175,10 +175,11 @@ export async function servedVersions(path        )
       url: active.url,
       label: active.label,
     },
-    versions: versions.map(({ version, revision, url }) => ({
+    versions: versions.map(({ version, revision, url, ts }) => ({
       version,
       revision,
       url,
+      ts,
     })),
   };
 }

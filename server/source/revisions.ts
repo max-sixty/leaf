@@ -112,6 +112,7 @@ export interface VersionDescriptor {
   readonly version: number;
   readonly revision: number;
   readonly url: string;
+  readonly ts: string;
 }
 
 export interface LoadedRevision {
@@ -198,17 +199,25 @@ export const stampedVersion = (
   return null;
 };
 
-/** Every stamped version, its revision, and its address, sorted by version. */
+/** Every stamped version, its revision, address, and stamp time, sorted by version. */
 export const versionDescriptors = (
   events: ReadonlyArray<EventRecord>,
-): ReadonlyArray<VersionDescriptor> =>
-  [...versionRevisions(events).entries()]
+): ReadonlyArray<VersionDescriptor> => {
+  const byVersion = new Map<number, { revision: number; ts: string }>();
+  for (const event of events) {
+    if (event.kind === "version") {
+      byVersion.set(event.version, { revision: event.revision, ts: event.ts });
+    }
+  }
+  return [...byVersion.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([version, revision]) => ({
+    .map(([version, { revision, ts }]) => ({
       version,
       revision,
       url: `/${versionDocument(version)}`,
+      ts,
     }));
+};
 
 /**
  * Label each revision by its own stamp or the newest stamp on an earlier

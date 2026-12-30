@@ -28,7 +28,13 @@ const VersionsList = Html.component({
 const props = versionsReading(
   [
     { version: 3, name: "v3 (latest)", current: true },
-    { version: 2, note: "Tightened the summary", comparable: true },
+    {
+      version: 2,
+      note: "Tightened the summary",
+      ts: "2026-12-28T23:24:00.000Z",
+      date: "Dec 28 2:04 PM",
+      comparable: true,
+    },
     { version: 1, comparable: true },
   ],
   { token: "v3", offered: 2, base: 1 },
@@ -40,15 +46,22 @@ const scene = (given, steps) =>
     return steps(yield* HtmlScene.make(VersionsList, given));
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("each version says its name and note, the one shown, and the one it opens at", () =>
+test("each version says its name, date, and note, the one shown, and the one it opens at", () =>
   scene(props, (s) => {
     const shown = HtmlLocator.role("button", { name: "v3 (latest)" });
     assert.equal(s.get(shown).attrs["aria-current"], "location");
     s.expect(Locator.text("Showing")).toExist();
     const noted = s.get(Locator.attr("data-lf-key", "version:2"));
-    assert.equal(Locator.textOf(noted), "v2 Tightened the summary");
+    assert.equal(Locator.textOf(noted), "v2 Tightened the summary Dec 28 2:04 PM");
+    assert.equal(
+      Locator.textOf(s.get(Locator.attr("datetime", "2026-12-28T23:24:00.000Z"))),
+      "Dec 28 2:04 PM",
+    );
     const opensAt = s.get(Locator.attr("data-lf-at", ""));
-    assert.equal(Locator.textOf(opensAt), "v2 Tightened the summaryCompare");
+    assert.equal(
+      Locator.textOf(opensAt),
+      "v2 Tightened the summary Dec 28 2:04 PMCompare",
+    );
   }));
 
 test("Compare offers each comparable version, Hide the one the page compares with", () =>
@@ -61,7 +74,9 @@ test("Compare offers each comparable version, Hide the one the page compares wit
 
 test("a press tells the panel which version to show or compare with", () =>
   scene(props, (s) => {
-    s.click(HtmlLocator.role("button", { name: "v2 Tightened the summary" }));
+    s.click(
+      HtmlLocator.role("button", { name: "v2 Tightened the summary Dec 28 2:04 PM" }),
+    );
     s.emitted({ _tag: "PressedVersion", revision: 2, current: false, active: false });
     s.click(HtmlLocator.role("button", { name: "Compare with v2" }));
     s.emitted({ _tag: "PressedCompare", revision: 2 });

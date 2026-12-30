@@ -17,6 +17,7 @@
    the user's place in it, standing. */
 import type { Html } from "/vendor/effect-ui.js";
 import { actionPress } from "../lib/controls.js";
+import { clockTime } from "../lib/clock-time.js";
 import { tooltip } from "../lib/tooltip.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import type { VersionsReading } from "../features/version-picker.js";
@@ -41,8 +42,17 @@ const VersionView = <Msg>(
   isStop: boolean,
   compareIsStop: boolean,
 ) => {
-  const { name, note, current, comparable } = entry;
+  const { name, note, ts, date, current, comparable } = entry;
   const key = versionKey(entry);
+  const main = note ? [name, " ", h.span.class("lf-fp-note").children(note)] : name;
+  const label =
+    ts && date
+      ? [
+          h.span.class("lf-fp-version-main").children(main),
+          " ",
+          h.time.class("lf-fp-version-date").attr("datetime", ts).children(date),
+        ]
+      : main;
   return h.div
     .key(key)
     .class("lf-fp-version")
@@ -51,13 +61,13 @@ const VersionView = <Msg>(
     .children(
       tooltip(
         h,
-        menuRow(h, note ? [name, " ", h.span.class("lf-fp-note").children(note)] : name)
+        menuRow(h, label)
           .ref(PanelRowRef.at(key))
           .attrs(walkRow(key, isStop))
           .attr("data-lf-key", key)
           .attr("aria-current", current ? "location" : undefined)
           .on("click", pressedVersion(entry)),
-        { key, side: "inline-end" },
+        { key, side: "inline-end", detail: ts ? [clockTime(ts)] : undefined },
       ),
       current
         ? h.span.class("lf-fp-showing").attr("aria-hidden", "true").children("Showing")

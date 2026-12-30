@@ -184,22 +184,23 @@ export const namesMoment = (ts                           )               =>
 // where the words change. A drawn message reads its own
 // (records/thread/transcript.js, `SaidTime`), so a tick redraws the time of each message
 // whose words it changes, and nothing else.
-export const Said = UiAtom.family(
-  Atom.family((ts        ) => {
-    const at = new Date(ts);
-    const recent = Atom.make((get) => recentWords(at, get(clockAtom)));
-    return Atom.make((get)       => {
-      const time = get(recent);
-      return time
-        ? { day: "", time }
-        : { day: dayWords(at, get(todayAtom)), time: timeOfDay(at) };
-    }).pipe(Atom.withEquality      ((a, b) => a.day === b.day && a.time === b.time));
-  }),
-  {
-    name: "Said",
-    schema: Schema.Struct({ day: Schema.String, time: Schema.String }),
-  },
-);
+const saidAtoms = Atom.family((ts        ) => {
+  const at = new Date(ts);
+  const recent = Atom.make((get) => recentWords(at, get(clockAtom)));
+  return Atom.make((get)       => {
+    const time = get(recent);
+    return time
+      ? { day: "", time }
+      : { day: dayWords(at, get(todayAtom)), time: timeOfDay(at) };
+  }).pipe(Atom.withEquality      ((a, b) => a.day === b.day && a.time === b.time));
+});
+export const Said = UiAtom.family(saidAtoms, {
+  name: "Said",
+  schema: Schema.Struct({ day: Schema.String, time: Schema.String }),
+});
+/** A moment formatted as `Said` formats it, or `null` for an invalid timestamp. */
+export const said = (get          , ts                           )              =>
+  namesMoment(ts) ? get(saidAtoms(ts)) : null;
 // Temporal policy belongs to the server's canonical activity fold. The browser uses
 // its calibrated copy of server time only to ask for the next projection when that
 // fold says an answer can change; it never decides what the new answer is.

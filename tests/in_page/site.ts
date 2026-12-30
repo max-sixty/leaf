@@ -165,7 +165,7 @@ export async function servedVersions(path: string): Promise<{
     url: string;
     label: string;
   } | null;
-  versions: { version: number; revision: number; url: string }[];
+  versions: { version: number; revision: number; url: string; ts: string }[];
 }> {
   const { active, versions } = await servedState(path);
   return {
@@ -175,10 +175,11 @@ export async function servedVersions(path: string): Promise<{
       url: active.url,
       label: active.label,
     },
-    versions: versions.map(({ version, revision, url }) => ({
+    versions: versions.map(({ version, revision, url, ts }) => ({
       version,
       revision,
       url,
+      ts,
     })),
   };
 }

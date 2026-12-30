@@ -646,13 +646,20 @@ test("a website example keeps its version identity, comparison, history and draf
   servedExample,
 }) => {
   const { pageDir, url } = servedExample("live-progress");
-  const mappings = versionRevisionsMap(readPageEvents(pageDir));
+  const events = readPageEvents(pageDir);
+  const mappings = versionRevisionsMap(events);
+  const stampTs = new Map(
+    events
+      .filter((e) => e.kind === "version")
+      .map((e) => [e["version"] as number, e["ts"] as string]),
+  );
   const versions = [...mappings.entries()]
     .sort(([a], [b]) => a - b)
     .map(([version, revision]) => ({
       version,
       revision,
       url: `/versions/v${version}.html`,
+      ts: stampTs.get(version),
     }));
 
   const page = await openPage(await browser.newPage(), url);

@@ -25,7 +25,7 @@ import { AtomRegistry, Context, Effect, Layer, Scheduler } from "/vendor/effect-
 import type { AtomRead } from "./base/state-atom.js";
 import { randomId } from "./base/ids.js";
 import { sendMessage } from "./records/draft-delivery.js";
-import { draftsOfWidget, loadDraft } from "./records/drafts.js";
+import { draftAtom, draftsAtom, draftsOfWidget, loadDraft } from "./records/drafts.js";
 import { shutUnanswered, shutUnsent } from "./shared/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { DocumentConfig, runtimeAtoms } from "./state/context.js";
@@ -49,11 +49,13 @@ import { ThreadWalk } from "./panel/thread-walk.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
+import { threadNamed, threadStateAtom } from "./records/thread/state.js";
 import { datumOf } from "./records/thread/outlets.js";
 import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
   attachPrimary,
   closeIn,
+  drawn,
   keepsWriter,
   threadDestinationsLayer,
 } from "./records/thread/destination.js";
@@ -212,12 +214,27 @@ function readThreadsWithComposing(
   get: AtomRead,
   region: ThreadRegion,
 ): RegionThreadsReading;
-function readThreadsWithComposing(get: AtomRead, region?: ThreadRegion) {
+function readThreadsWithComposing(
+  get: AtomRead,
+  region?: ThreadRegion,
+): PageThreadsReading | RegionThreadsReading {
   if (region === undefined) {
     const page = readPlacementThreads(get);
     return Object.freeze({
       phase: page.phase,
       threads: page.threads,
+      get drafted() {
+        const state = get(threadStateAtom);
+        const words = new Map<string, string>();
+        for (const draft of get(draftsAtom)) {
+          const thread = draft.part === "reply" && threadNamed(draft.name, state);
+          if (thread) words.set(thread.id, get(draftAtom(draft.context))?.text ?? "");
+        }
+        return words;
+      },
+      get open() {
+        return drawn(get)?.key ?? null;
+      },
       get composing() {
         return readActiveComposition(get);
       },

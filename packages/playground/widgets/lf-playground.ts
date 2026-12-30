@@ -1565,7 +1565,7 @@ const record = (props: Props, settings: Settings) => {
     RecordAction.make({
       verb: "tune",
       detail: { values: valuesIn(settings), ...(scripted.length && { scripted }) },
-      says: `Changed ${named(props)}`,
+      summary: `Changed ${named(props)}`,
     }).pipe(Command.map((delivery) => Message.Recorded({ settings, delivery }))),
   ];
 };
@@ -1867,7 +1867,8 @@ export const Playground = Html.component({
             ),
             ...(Object.keys(says).length && { says }),
           },
-          says: answerIn({ ...values, ...(name && { [name]: value }) }, says) || said,
+          summary:
+            answerIn({ ...values, ...(name && { [name]: value }) }, says) || said,
         }).pipe(Command.asNoop),
       );
     },

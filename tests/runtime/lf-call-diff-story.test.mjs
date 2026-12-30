@@ -112,7 +112,7 @@ test("a location's press travels to its line in the linked diff, taking focus th
         Navigate.make({
           to: {
             reference: "for",
-            datum: key,
+            item: key,
             success: "Opened app.py:2.",
             missing: "app.py:2 is not in the patch.",
             focus: true,
@@ -284,8 +284,8 @@ test("nested call-tree datum labels use raw node labels without tree-drawing pip
       "1 call tree +1 −1",
     );
     assert.deepEqual(
-      [...mounted.element().querySelectorAll("[data-lf-datum-label]")].map((row) =>
-        row.getAttribute("data-lf-datum-label"),
+      [...mounted.element().querySelectorAll("[data-lf-item-label]")].map((row) =>
+        row.getAttribute("data-lf-item-label"),
       ),
       [
         "Call diff: main → feature",
@@ -343,7 +343,7 @@ test("full commit SHAs shorten in meta display while keeping full SHAs in title 
     assert.equal(metaBody?.textContent, "Call diff: d4de46b → 9ca8f78");
     assert.equal(metaBody?.getAttribute("title"), `${fromSha} → ${toSha}`);
     assert.equal(
-      meta?.getAttribute("data-lf-datum-label"),
+      meta?.getAttribute("data-lf-item-label"),
       `Call diff: ${fromSha} → ${toSha}`,
     );
     assert.equal(meta?.querySelector(".lf-call-marker"), null);
@@ -371,7 +371,7 @@ test("full commit SHAs shorten in meta display while keeping full SHAs in title 
     await drawSettled();
     const missing = mounted.element().querySelector(".lf-call-missing");
     assert.equal(missing?.textContent, "No data yet.");
-    assert.equal(missing?.getAttribute("data-lf-datum-label"), "No data yet");
+    assert.equal(missing?.getAttribute("data-lf-item-label"), "No data yet");
   } finally {
     mounted.tree.close();
     mounted.host.remove();

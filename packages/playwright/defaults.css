@@ -1,7 +1,7 @@
 /* The page sets the recording's scope and spacing. The stage aims to fit the reading
  * band, its image taking what the controls leave. */
 lf-trace {
-  --lf-trace-control-row: max(var(--lf-line), var(--lf-aim-floor));
+  --lf-trace-control-row: max(var(--lf-control-height), var(--lf-aim-floor));
   --lf-trace-stage: max(320px, 100dvh - var(--lf-top) - 2 * var(--lf-landing-room));
   --lf-trace-metadata: 14rem;
   --lf-block-frame: 1;
@@ -12,7 +12,7 @@ lf-trace {
   box-sizing: border-box;
   container-type: inline-size;
   margin: var(--lf-block-gap) 0;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   padding: var(--lf-sp-3);
   background: var(--lf-ground);
@@ -123,7 +123,7 @@ lf-trace-bookmark {
   scroll-margin-block-start: calc(
     var(--lf-trace-control-row) + 2 * var(--lf-sp-1) + var(--lf-focus-region-room)
   );
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   font: var(--lf-font-small);
   line-height: 1;
@@ -131,7 +131,7 @@ lf-trace-bookmark {
 }
 .lf-trace-lane-names {
   padding-block-start: var(--lf-trace-ruler);
-  border-inline-end: 1px solid var(--lf-border);
+  border-inline-end: 1px solid var(--lf-rule);
   color: var(--lf-muted);
 }
 .lf-trace-lane-names > span {
@@ -147,7 +147,7 @@ lf-trace-bookmark {
   position: relative;
   box-sizing: border-box;
   block-size: calc(var(--lf-trace-row) + 6px);
-  border-block-start: 1px solid var(--lf-border);
+  border-block-start: 1px solid var(--lf-rule);
 }
 .lf-trace-timeline .lf-trace-lane-input {
   block-size: 2.25rem;
@@ -200,7 +200,7 @@ lf-trace-bookmark {
   block-size: calc(var(--lf-trace-row) - 4px);
   background: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-ground));
   overflow: hidden;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 .lf-trace-call-bar > span {
   display: block;
@@ -272,14 +272,14 @@ lf-trace-bookmark {
   inline-size: 2px;
 }
 .lf-trace-lane-moments .lf-trace-label > span {
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-inline-start: 0;
   padding: 1px clamp(1px, 50% - 0.5ch - 1.5px, 3px);
 }
 .lf-trace-capture {
   inset-block: 4px;
   inline-size: 1px;
-  background: var(--lf-border);
+  background: var(--lf-rule);
 }
 .lf-trace-capture[data-lf-image] {
   inset-block: 2px;
@@ -358,7 +358,7 @@ lf-trace-bookmark {
   margin: 0;
   container-type: size;
   overflow: hidden;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   touch-action: pan-y;
   user-select: none;
   -webkit-user-select: none;
@@ -400,7 +400,7 @@ lf-trace-bookmark {
   display: grid;
   place-items: center;
   padding: var(--lf-sp-4);
-  border: 1px dashed var(--lf-border);
+  border: 1px dashed var(--lf-rule);
   color: var(--lf-muted);
 }
 .lf-trace-input-badge {
@@ -417,7 +417,8 @@ lf-trace-bookmark {
   padding: var(--lf-sp-1) var(--lf-sp-2);
   background: var(--lf-ground);
   color: var(--lf-accent);
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   pointer-events: none;
 }
 .lf-trace-input-point {
@@ -488,7 +489,7 @@ lf-trace-bookmark {
   min-inline-size: 22px;
   block-size: 22px;
   box-sizing: border-box;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: 999px;
   background: var(--lf-ground);
   font-weight: 600;
@@ -540,7 +541,8 @@ lf-trace-bookmark {
 .lf-trace-node-path {
   display: block;
   color: var(--lf-muted);
-  font: var(--lf-font-code);
+  font: var(--lf-font-small);
+  font-family: var(--lf-mono);
 }
 .lf-trace-metadata :is(p, h3) {
   margin-block: var(--lf-sp-2) 0;
@@ -550,7 +552,8 @@ lf-trace-bookmark {
 }
 .lf-trace-metadata > .lf-trace-phase {
   margin-block-start: var(--lf-sp-1);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
 }
 .lf-trace-error {
   color: var(--lf-danger);
@@ -592,7 +595,7 @@ lf-trace-bookmark {
     order: 1;
     margin-block-start: var(--lf-sp-2);
     max-block-size: 28svh;
-    border: 1px solid var(--lf-border);
+    border: 1px solid var(--lf-rule);
     overflow-y: auto;
     --lf-holds-height: 1;
   }
@@ -642,13 +645,16 @@ lf-trace-compare > [data-lf-view],
 lf-trace-compare[inert][aria-busy] > * {
   --lf-top: calc(
     var(--lf-trace-compare-top) +
-      var(--lf-trace-compare-head-h, var(--lf-line) + 6px + 2 * var(--lf-sp-1) + 1px)
+      var(
+        --lf-trace-compare-head-h,
+        var(--lf-control-height) + 6px + 2 * var(--lf-sp-1) + 1px
+      )
   );
 }
 @media screen {
   lf-trace-compare[inert][aria-busy]::before {
     content: "";
-    block-size: calc(var(--lf-line) + 6px + 2 * var(--lf-sp-1) + 1px);
+    block-size: calc(var(--lf-control-height) + 6px + 2 * var(--lf-sp-1) + 1px);
   }
 }
 .lf-trace-compare-controls {
@@ -658,13 +664,14 @@ lf-trace-compare[inert][aria-busy] > * {
   z-index: 4;
   background: var(--lf-ground);
   padding-block: var(--lf-sp-1);
-  border-block-end: 1px solid var(--lf-border);
+  border-block-end: 1px solid var(--lf-rule);
 }
 lf-trace-compare lf-trace::before {
   content: attr(source);
   margin-block-end: var(--lf-sp-2);
   break-after: avoid;
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--lf-muted);

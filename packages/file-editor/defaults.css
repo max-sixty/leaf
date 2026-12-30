@@ -12,7 +12,7 @@ lf-file-editor {
   min-inline-size: 0;
   min-block-size: 0;
   margin: var(--lf-block-gap) 0;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   --lf-ground: var(--lf-card);
   background: var(--lf-ground);
@@ -60,14 +60,17 @@ lf-file-editor {
     align-items: center;
     gap: 0.5rem 1rem;
     padding: var(--lf-file-editor-head-pad) 1rem;
-    border-bottom: 1px solid var(--lf-border);
-    background: var(--lf-code-chrome);
+    border-bottom: 1px solid var(--lf-rule);
+    --lf-ground: var(--lf-paper);
+    background: var(--lf-ground);
   }
   :scope .lf-file-editor-name {
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
-    font: var(--lf-font-file-title);
+    font: var(--lf-font-small);
+    font-weight: 600;
+    font-family: var(--lf-mono);
   }
   :scope .lf-file-editor-folders {
     color: var(--lf-muted);
@@ -159,7 +162,7 @@ lf-file-editor {
     padding: 0.75rem 1rem 1rem;
     --lf-ground: var(--lf-paper);
     background: var(--lf-ground);
-    border-top: 1px solid var(--lf-border);
+    border-top: 1px solid var(--lf-rule);
   }
   :scope .lf-file-editor-compared[hidden] {
     display: none;

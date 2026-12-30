@@ -229,6 +229,11 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       // captures still post to leaf.page's edge (`worker/src/index.ts`).
       interactionLog: ctx.ownerSource.writable || ctx.release !== null,
       marks: artifact.marks,
+      // A custom asset root is a leaf.page release's, which holds the site build's own
+      // runtime bundle rather than this server's files, so preloads walked from this
+      // server's import graph would name files missing there. That build writes its
+      // documents' preloads itself (`worker/bundle-runtime.mjs`).
+      preloadModules: customAssetRoot === null,
     });
 
     const drafts = yield* ctx.source.drafts;

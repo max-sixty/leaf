@@ -55,7 +55,7 @@ import {
 } from "../source/revisions";
 import { EVENTS_FILE, canonicalPath } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
-import { movedThreadEntries, revisionAdvice } from "./advice";
+import { movedThreadEntries, revisionWarnings } from "./warnings";
 import { Claims } from "./claims";
 import { Delivery, DeliveryRefusedError } from "./delivery";
 import { Harnesses } from "./harnesses/index";
@@ -371,8 +371,8 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               active: markupSource,
             },
           );
-          if (event["ephemeral"] && checked.hasLfElement) {
-            return yield* refusedFromFindings([agentFindings.ephemeralContent()]);
+          if (event["progress"] && checked.hasLfElement) {
+            return yield* refusedFromFindings([agentFindings.progressContent()]);
           }
           hasAskingWidget = checked.hasAskingWidget;
         }
@@ -392,7 +392,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
         if (
           thread !== undefined &&
-          !event["ephemeral"] &&
+          !event["progress"] &&
           event["failure"] === undefined &&
           thread.title === null
         ) {
@@ -556,7 +556,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
       const postReply: ThreadService["postReply"] = Effect.fn("Thread.postReply")(
         function* (pageDir, address, options) {
-          const ephemeral = options?.ephemeral ?? false;
+          const progress = options?.progress ?? false;
           const noReply = options?.noReply ?? false;
           const done = options?.done ?? false;
 
@@ -655,13 +655,13 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
               const ownTasks = work.durable.log.openOwnTasks;
               let inHand: string | undefined;
-              if (ephemeral && answered) {
+              if (progress && answered) {
                 const opened = ownTasks
                   .filter((t) => settled.has(t.id))
                   .map((t) => t.id);
                 inHand = opened[opened.length - 1];
               } else if (
-                ephemeral &&
+                progress &&
                 respondsTarget !== undefined &&
                 work.answerByInput.has(respondsTarget)
               ) {
@@ -683,7 +683,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               if (
                 owed !== null &&
                 answered &&
-                !(ephemeral && respondsTarget !== undefined)
+                !(progress && respondsTarget !== undefined)
               ) {
                 const answerCmd = yield* answerHere(owed, txn.pageDir);
                 if (done || noReply) {
@@ -694,7 +694,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 advice.push(agentFindings.owedResponse(threadId, answerCmd));
               }
 
-              const responds = answered || ephemeral ? undefined : respondsTarget;
+              const responds = answered || progress ? undefined : respondsTarget;
               if (noReply && responds === undefined) {
                 return yield* refusedFromFindings([
                   agentFindings.noReplyNothingOwed(threadId),
@@ -708,7 +708,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 ...said,
               };
               if (responds !== undefined) eventFields["responds"] = responds;
-              if (ephemeral) eventFields["ephemeral"] = true;
+              if (progress) eventFields["progress"] = true;
               if (inHand !== undefined) eventFields["start"] = { item: inHand };
               if (options?.task !== undefined) eventFields["task"] = options.task;
               if (options?.parentTask !== undefined) {
@@ -818,7 +818,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               };
             });
           yield* presence.readAhead(pageDir);
-          const outcome = yield* ephemeral
+          const outcome = yield* progress
             ? withPageTransaction(pageDir, {}, (txn) => post(txn, null))
             : withCheckedSource(pageDir, ({ tx, checked }) => post(tx, checked));
 
@@ -840,7 +840,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               const { record, threadId, beforeEvents, canonicalDir } = outcome;
               const placed = Object.hasOwn(record, "anchor") || options?.resolve;
               notes.push(
-                ...(yield* revisionAdvice(canonicalDir, outcome.checked, {
+                ...(yield* revisionWarnings(canonicalDir, outcome.checked, {
                   events: beforeEvents,
                   activation: record,
                   after: last,
@@ -880,7 +880,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
           yield* actingOn(canonical);
 
           let attempt = options?.attempt;
-          if (!options?.ephemeral && attempt === undefined) {
+          if (!options?.progress && attempt === undefined) {
             const digest = sha256Hex(
               JSON.stringify([reference, options?.text ?? null, options ?? {}]),
             );
@@ -919,7 +919,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 session: current.claim.id,
                 parent: owed.parent,
                 text,
-                ephemeral: true,
+                progress: true,
               });
             }),
           );
@@ -996,10 +996,10 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
                 const target = txn.events.find((e) => e.id === message);
                 if (
                   target?.kind === "reply" &&
-                  target.ephemeral &&
+                  target.progress &&
                   checked.hasLfElement
                 ) {
-                  return yield* refusedFromFindings([agentFindings.ephemeralContent()]);
+                  return yield* refusedFromFindings([agentFindings.progressContent()]);
                 }
                 notes.push(
                   ...answeredWidgetsAdvice(txn.events, message, checked.fragment),

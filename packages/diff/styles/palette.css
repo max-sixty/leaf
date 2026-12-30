@@ -3,7 +3,7 @@
  * token set around or on the diff, and the diff's shadow renderer inherits them.
  *
  * Each mixes its status token into the code canvas, so its hue is the token's and its
- * lightness follows --lf-pre-bg, whatever a theme or page sets for either. The status
+ * lightness follows --lf-card, whatever a theme or page sets for either. The status
  * colours are muted, so a mix light enough for a row is near grey, and an added row
  * reads like a removed one. Tripling the mix's chroma tells them apart. The row's cap is
  * near the most chroma sRGB holds for a red that light.
@@ -15,7 +15,7 @@
 :where(lf-diff),
 :where(lf-worktree),
 :where(lf-worktree-diffs) {
-  --lf-code-canvas: oklch(from var(--lf-pre-bg) l 0 none);
+  --lf-code-canvas: oklch(from var(--lf-card) l 0 none);
   --lf-code-add-fill: oklch(
     from color-mix(in oklch, var(--lf-ok) 15%, var(--lf-code-canvas)) l
       min(c * 3, 0.034) h
@@ -37,9 +37,8 @@
   --lf-code-at-fill: color-mix(
     in oklch,
     oklch(
-      from color-mix(in oklab, var(--lf-code-canvas) 95%, var(--lf-code-ink)) l none
-        none
+      from color-mix(in oklab, var(--lf-code-canvas) 95%, var(--lf-ink)) l none none
     ),
-    oklch(from var(--lf-hi-tint) none c h)
+    oklch(from var(--lf-warn-tint) none c h)
   );
 }

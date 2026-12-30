@@ -210,7 +210,7 @@ describe("agents/wait contracts", () => {
           }),
         });
         assert.deepStrictEqual(stripRefs(b2), stripRefs(b1));
-        assert.isFalse((yield* readEvents(page)).some((e) => e.kind === "pickup"));
+        assert.isFalse((yield* readEvents(page)).some((e) => e.kind === "delivery"));
 
         // Newcomer grows unacked batch; idempotent double ack leaves only c2.
         const c2 = yield* appendComment(page, "later", "c2");
@@ -225,7 +225,7 @@ describe("agents/wait contracts", () => {
 
         // Progress via firstRef + idempotent `--done` via retryRef resolve c1 cleanly.
         assert.strictEqual(
-          (yield* th.postAnswer(firstRef, { ephemeral: true, text: "Checking" }))[
+          (yield* th.postAnswer(firstRef, { progress: true, text: "Checking" }))[
             "parent"
           ],
           c1.id,
@@ -251,8 +251,8 @@ describe("agents/wait contracts", () => {
         yield* d.cmdDeliveryAck(b3.id);
         const prNow = yield* presenceOf(page);
         assert.strictEqual(prNow.user_unacknowledged, 0);
-        assert.deepStrictEqual(prNow.handover, {});
-        const pickups = (yield* readEvents(page)).filter((e) => e.kind === "pickup");
+        assert.deepStrictEqual(prNow.handoff, {});
+        const pickups = (yield* readEvents(page)).filter((e) => e.kind === "delivery");
         assert.deepStrictEqual(
           pickups.map((e) => e["events"]),
           [[c1.id, act.id], [c2.id]],
@@ -261,7 +261,7 @@ describe("agents/wait contracts", () => {
           .trim()
           .split("\n")) {
           const row = JSON.parse(line) as Record<string, unknown>;
-          if (row["kind"] === "pickup") assert.isUndefined(row["seq"]);
+          if (row["kind"] === "delivery") assert.isUndefined(row["seq"]);
         }
 
         // Agent worker report keeps user_unacknowledged === 0 yet wakes cmdWait.
@@ -290,7 +290,7 @@ describe("agents/wait contracts", () => {
   );
 
   liveTest(
-    "preserves running work on immediate delivery, writes one handover on blocking wait (skipping closed sibling & bare shell)",
+    "preserves running work on immediate delivery, writes one handoff on blocking wait (skipping closed sibling & bare shell)",
     "leaf-wait-hand-",
     function* ({ dir, st, p }) {
       const [midWork, held, closed, unclaimed] = yield* Effect.all([
@@ -304,10 +304,10 @@ describe("agents/wait contracts", () => {
         const c = yield* Claims;
         yield* serveClaimed(midWork, 1);
         const task = yield* startTask(midWork, "Suite", "running the browser suite");
-        const beforeHandover = (yield* presenceOf(midWork)).handover;
+        const beforeHandover = (yield* presenceOf(midWork)).handoff;
         yield* appendComment(midWork, "one more thing", "c1");
         assert.strictEqual((yield* silentWait(midWork)).exitCode, 0);
-        assert.deepStrictEqual((yield* presenceOf(midWork)).handover, beforeHandover);
+        assert.deepStrictEqual((yield* presenceOf(midWork)).handoff, beforeHandover);
         const own = (yield* workOf(midWork)).work.activity.own_tasks;
         assert.strictEqual(own[0]?.id, task.id);
         assert.strictEqual(own[0]?.start?.text, "running the browser suite");
@@ -320,13 +320,13 @@ describe("agents/wait contracts", () => {
         yield* startTask(held, "Draft", "drafting reply");
 
         const waiter = yield* forkWatchUntilParked(silentWait());
-        assert.isTrue((yield* readEvents(held)).some((e) => e.kind === "handover"));
+        assert.isTrue((yield* readEvents(held)).some((e) => e.kind === "handoff"));
         assert.notStrictEqual((yield* workOf(held)).work.activity.state, "running");
         assert.deepStrictEqual(yield* readEvents(closed), closedBefore);
         yield* appendComment(held, "next");
         assert.strictEqual((yield* Fiber.join(waiter)).exitCode, 0);
         assert.strictEqual(
-          (yield* readEvents(held)).filter((e) => e.kind === "handover").length,
+          (yield* readEvents(held)).filter((e) => e.kind === "handoff").length,
           1,
         );
       });
@@ -338,12 +338,12 @@ describe("agents/wait contracts", () => {
         const waiter = yield* forkWatchUntilParked(silentWait(unclaimed));
         assert.isTrue(yield* locks.probeHeld(p.join(unclaimed, WAITER_LOCK)));
         assert.isFalse(
-          (yield* readEvents(unclaimed)).some((e) => e.kind === "handover"),
+          (yield* readEvents(unclaimed)).some((e) => e.kind === "handoff"),
         );
         yield* appendComment(unclaimed, "bare");
         assert.strictEqual((yield* Fiber.join(waiter)).exitCode, 0);
         assert.isFalse(
-          (yield* readEvents(unclaimed)).some((e) => e.kind === "handover"),
+          (yield* readEvents(unclaimed)).some((e) => e.kind === "handoff"),
         );
       });
     },
@@ -444,6 +444,32 @@ describe("agents/wait contracts", () => {
             `at ${atMs}ms`,
           );
         }
+        // Background watchers (`graceFirstLook: true`) and in-flight `starting-` starts
+        // wait one interval before reviving, then revive on the next due look.
+        const graceServers = new Map();
+        monoMs = 1_000;
+        assert.isFalse(
+          (yield* checkServerState("/g", graceServers, ps, { graceFirstLook: true }))
+            .revive,
+        );
+        monoMs = 7_000;
+        assert.isTrue(
+          (yield* checkServerState("/g", graceServers, ps, { graceFirstLook: true }))
+            .revive,
+        );
+        const startingPs = {
+          ...ps,
+          readService: () => Effect.succeed({ ...srvRec, serverId: "starting-s1" }),
+        };
+        const startingServers = new Map();
+        monoMs = 1_000;
+        assert.isFalse(
+          (yield* checkServerState("/s", startingServers, startingPs)).revive,
+        );
+        monoMs = 7_000;
+        assert.isTrue(
+          (yield* checkServerState("/s", startingServers, startingPs)).revive,
+        );
       }).pipe(
         Effect.provide(Layer.merge(makeAgentTestLayer(claudeEnv(st)), stepClock)),
       );
@@ -488,7 +514,7 @@ describe("agents/wait contracts", () => {
           assert.strictEqual(refused.exitCode, 2);
           const texts = refused.findings.map((f) => f.text).join("\n");
           assert.include(texts, `leaf page init ${foreignProtoPage}`);
-          assert.notInclude(texts, "server had died; restarted");
+          assert.notInclude(texts, "server was down; restarted");
           assert.isUndefined(
             yield* PageServices.use((s) => s.runningServer(foreignProtoPage)),
           );
@@ -519,7 +545,7 @@ describe("agents/wait contracts", () => {
           );
           assert.isFalse(yield* claimActive(sePage));
           assert.isUndefined(yield* PageServices.use((s) => s.runningServer(sePage)));
-          assert.deepStrictEqual((yield* presenceOf(sePage)).handover, {});
+          assert.deepStrictEqual((yield* presenceOf(sePage)).handoff, {});
         },
         { serverControl: reviveServerControl(seRace) },
       );
@@ -575,7 +601,7 @@ describe("agents/wait contracts", () => {
           yield* d.cmdDeliveryAck(firstBatch(yield* silentWait(pg)).id);
 
         const runningWait = yield* forkWatchUntilParked(silentWait());
-        assert.isTrue((yield* readEvents(pageA)).some((e) => e.kind === "handover"));
+        assert.isTrue((yield* readEvents(pageA)).some((e) => e.kind === "handoff"));
         yield* cmdClaim(joined, { alongside: true });
         yield* appendComment(joined, "joined mid-wait");
         assert.strictEqual(firstBatch(yield* Fiber.join(runningWait)).page, joined);

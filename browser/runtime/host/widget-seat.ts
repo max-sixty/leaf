@@ -38,7 +38,7 @@
      the user did in it, and shows no old value as current, and the page says once why
      the input failed (`inputFailure`). Under each input's property the widget gets the
      input's reading (host/data.js, `InputReading`): its value and where the value came
-     from, which the widget draws on the data it draws from that value (`datumMarks`,
+     from, which the widget draws on the data it draws from that value (`itemMarks`,
      records/projection/data.js).
    - Holds what the widget tells Leaf in the seat's Layer (`makeSeatLayer`), whose scope
      is the seat's life: the output producer (`PublishOutputs`), what it owes the page's
@@ -216,7 +216,7 @@ type BoundInputEntry = Readonly<{
 }>;
 
 type UnitOriginMarks = Readonly<{
-  readonly [PAGE_PAINT_ATTRIBUTE.restated]?: "1" | undefined;
+  readonly [PAGE_PAINT_ATTRIBUTE.invalidated]?: "1" | undefined;
   readonly [PAGE_PAINT_ATTRIBUTE.userOverride]?: "1" | undefined;
   readonly [PAGE_PAINT_ATTRIBUTE.reported]?: "1" | undefined;
 }>;
@@ -228,9 +228,9 @@ const originPresentation = (
   if (!origins.size) return { quietWords: "", originMarks: EMPTY_ORIGIN_MARKS };
   const words: string[] = [];
   const marks: Record<string, "1"> = {};
-  if (origins.has("restated")) {
+  if (origins.has("invalidated")) {
     words.push("rewritten since the decision");
-    marks[PAGE_PAINT_ATTRIBUTE.restated] = "1";
+    marks[PAGE_PAINT_ATTRIBUTE.invalidated] = "1";
   }
   if (surface === "page") {
     if (origins.has("user")) {
@@ -1268,7 +1268,8 @@ function makeSeat(errors: ErrorsService, serverClient: ServerClientService) {
         ...(keyScope ? { [KEY_SCOPE]: keyScope } : {}),
         "data-lf-rendered": status === "rendered" ? "" : undefined,
         "data-lf-failed": failed ? "" : undefined,
-        [PAGE_PAINT_ATTRIBUTE.restated]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.restated],
+        [PAGE_PAINT_ATTRIBUTE.invalidated]:
+          ext.originMarks[PAGE_PAINT_ATTRIBUTE.invalidated],
         [PAGE_PAINT_ATTRIBUTE.userOverride]:
           ext.originMarks[PAGE_PAINT_ATTRIBUTE.userOverride],
         [PAGE_PAINT_ATTRIBUTE.reported]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.reported],

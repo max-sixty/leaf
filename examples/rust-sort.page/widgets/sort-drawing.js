@@ -6,7 +6,6 @@ export const colors = {
   card: "var(--lf-card)",
   field: "var(--lf-field)",
   ink: "var(--lf-ink)",
-  ink2: "var(--lf-ink-2)",
   muted: "var(--lf-muted)",
   rule: "var(--lf-rule)",
   faint: "color-mix(in srgb, var(--lf-muted) 42%, var(--lf-card))",
@@ -143,7 +142,7 @@ function drawStack(h, G, step, n, paused) {
             label(S.x + STACK_W - 8, y + 13, `len ${run.len}`).attrs({
               "font-family": C.mono,
               "text-anchor": "end",
-              fill: C.ink2,
+              fill: C.ink,
             }),
           );
         }),
@@ -168,7 +167,7 @@ function drawStack(h, G, step, n, paused) {
             hit(K.x - 6, row.top + 2, K.width + 6, row.bottom - row.top - 1),
             h.svgText
               .attrs({
-                fill: result?.evaluated ? C.ink2 : C.faint,
+                fill: result?.evaluated ? C.ink : C.faint,
                 "font-family": C.mono,
                 "font-size": String(TYPE),
               })
@@ -274,9 +273,9 @@ export function drawSort(h, fr, n, width, paused) {
     if (!done && comparing) fill = C.warn;
     if (!done && !comparing && !writing) {
       if (to.lane !== "v" || (win && to.slot >= win.lo && to.slot < win.hi))
-        fill = C.ink2;
+        fill = C.ink;
       else if (stackIndex >= 0) fill = runTone(stackIndex);
-      else if (focus && to.slot >= focus.start && to.slot < focus.end) fill = C.ink2;
+      else if (focus && to.slot >= focus.start && to.slot < focus.end) fill = C.ink;
     }
     return h.rect.key(String(id)).attrs({
       rx: "2",
@@ -352,7 +351,7 @@ export function drawSort(h, fr, n, width, paused) {
             lane: at.lane,
             cx: x(slot) + slotWidth / 2,
             y: at.lane === "v" ? 39 : 173,
-            fill: name === "out" ? C.ok : C.ink2,
+            fill: name === "out" ? C.ok : C.ink,
           },
         ];
   });
@@ -405,7 +404,7 @@ export function drawSort(h, fr, n, width, paused) {
             bracket(
               focus.start,
               focus.end - focus.start,
-              C.ink2,
+              C.ink,
               String(focus.end - focus.start),
             ),
         ),

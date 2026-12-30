@@ -11,7 +11,7 @@ const PickedPart = Html.component({
   message: Msg,
 }).make({
   init: () => null,
-  update: { Commented: ($) => $.run(ComposeThread.make({ datum: "thing:sofa" })) },
+  update: { Commented: ($) => $.run(ComposeThread.make({ item: "thing:sofa" })) },
   view: (h) =>
     drawRoot(h, (root) =>
       root.children(

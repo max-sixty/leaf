@@ -153,8 +153,8 @@ describe("Authored markup journeys", () => {
         );
         expect(res.status).toBe(0);
         expect(rows).toEqual([
-          "<main>|data-width|content|advice",
-          "<lf-tabs id=page-tabs>|data-width|flow|advice",
+          "<main>|data-width|content|warning",
+          "<lf-tabs id=page-tabs>|data-width|flow|warning",
         ]);
       }),
     ));

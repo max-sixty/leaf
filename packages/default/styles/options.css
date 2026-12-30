@@ -75,7 +75,7 @@ lf-option {
   break-inside: avoid;
   box-sizing: border-box;
   padding: var(--lf-option-pad) var(--lf-option-pad-inline);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-ground);
   color: var(--lf-ink);
@@ -113,7 +113,7 @@ lf-option {
       margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
     }
     &[multiple] {
-      padding-block-end: calc(var(--lf-option-gap) + var(--lf-line));
+      padding-block-end: calc(var(--lf-option-gap) + var(--lf-control-height));
     }
   }
 }
@@ -224,7 +224,7 @@ lf-option > dl.lf-facts {
   }
   & dd {
     margin: 0;
-    font: var(--lf-font-widget);
+    font: var(--lf-font-ui);
   }
 }
 /* The name fills its line beside the figures, so they dock level with it and the case
@@ -344,14 +344,14 @@ lf-option:not([selected]):has(> [part~="press"]:focus) {
   --lf-ground: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
 }
 lf-option[selected]:where(:not(:has(> [part~="kept"]))) {
-  --lf-ground: var(--lf-ok-wash);
+  --lf-ground: var(--lf-ok-tint);
   border-color: var(--lf-ok);
 }
 /* A list of names that takes several answers can hold many picks, so its marks alone show
  * them (the user's choice). */
 lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
   --lf-ground: var(--lf-card);
-  border-color: var(--lf-border);
+  border-color: var(--lf-rule);
 }
 @media (hover: hover) {
   lf-option:not([selected]):has(> [part~="press"][aria-disabled="false"]):hover,
@@ -518,7 +518,7 @@ lf-options > [part~="write"] {
   min-block-size: calc(var(--lf-option-line) + 2 * var(--lf-option-pad) + 2px);
   --lf-ring-at: var(--lf-focus-ring-inset);
   position: relative;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);

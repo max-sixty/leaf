@@ -35,7 +35,7 @@ import {
 import type { LockedRecordError } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Claims, claimantMatches } from "./claims";
-import { preparingAdapter } from "./codex-adapter";
+import { ensureAdapter } from "./codex-adapter";
 import type { DeliveryWriteError } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
@@ -44,7 +44,7 @@ import { type PageClaim, type ResolvedClaim, inOtherTerminal } from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions, isSessionLive } from "./sessions";
 
-/** Half of hook timeout reserved for lock acquisition + server revive confirmation. */
+/** Half of hook timeout reserved for server revive confirmation. */
 const CONFIRM_WITHIN_MS = (HOOK_TIMEOUT_SECONDS / 2) * 1000;
 
 const remainingFrom = (startedMs: number, nowMs: number): Duration.Duration =>
@@ -60,7 +60,6 @@ export interface ReconnectService {
   ) => Effect.Effect<boolean, PlatformError.PlatformError>;
   readonly moveServers: (
     harness: HarnessInstance,
-    startedMs: number,
   ) => Effect.Effect<ReadonlyArray<SourceFinding>, LockedRecordError>;
   readonly serveAgain: (
     harness: HarnessInstance,
@@ -113,7 +112,6 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
       );
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const leases = yield* Leases;
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
@@ -190,33 +188,20 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
 
       const moveServers: ReconnectService["moveServers"] = Effect.fn(
         "Reconnect.moveServers",
-      )(function* (harness, startedMs) {
+      )(function* (harness) {
         const refused: Array<SourceFinding> = [];
         const list = yield* claims.list(harness.session);
         for (const resolved of list) {
           if (!(yield* toMove(harness, resolved))) continue;
-          const nowMs = yield* Clock.currentTimeMillis;
           const pageDir = resolved.claim.page;
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const lock = yield* leases.acquireServing(pageDir, {
-                deadline: remainingFrom(startedMs, nowMs),
-              });
-              const latest = yield* claims.read(pageDir);
-              if (yield* toMove(harness, latest)) {
-                yield* serverControl.moveServer(pageDir, lock);
-              }
+          yield* serverControl.moveServer(pageDir).pipe(
+            Effect.catchTags({
+              RefusedError: (err) =>
+                Effect.sync(() => {
+                  refused.push(agentFindings.moveRefused(pageDir, err.reason));
+                }),
+              PlatformError: () => Effect.void,
             }),
-          ).pipe(
-            Effect.catchTag("RefusedError", (err) =>
-              Effect.sync(() => {
-                refused.push(agentFindings.moveRefused(pageDir, err.reason));
-              }),
-            ),
-            Effect.catchTag(
-              ["ServerChangingError", "FileLockError", "PlatformError"],
-              () => Effect.void,
-            ),
           );
         }
         return refused;
@@ -230,35 +215,26 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           return Effect.succeed([{ ...state, movedPages }, undefined] as const);
         });
 
-      const claimFrom = Effect.fnUntraced(
-        function* (
-          holder: HarnessInstance,
-          pageDir: string,
-          claim: PageClaim,
-          startedMs: number,
-        ) {
-          const nowMs = yield* Clock.currentTimeMillis;
-          yield* leases.acquireServing(pageDir, {
-            deadline: remainingFrom(startedMs, nowMs),
-          });
-          yield* withPageTransaction(pageDir, {}, () =>
-            Effect.gen(function* () {
-              const current = yield* claims.read(pageDir);
-              if (!claimantMatches(current?.claim, holder)) {
-                return yield* new RefusedError({
-                  reason: "another session has taken the page, or it was released",
-                });
-              }
-              if (holder.session !== claim.id)
-                yield* listMoved(holder.session, pageDir, true);
-              yield* claims.publish(pageDir, claim);
-              yield* listMoved(claim.id, pageDir, false);
-            }),
-          );
-        },
-        Effect.scoped,
-        provide,
-      );
+      const claimFrom = Effect.fnUntraced(function* (
+        holder: HarnessInstance,
+        pageDir: string,
+        claim: PageClaim,
+      ) {
+        yield* withPageTransaction(pageDir, {}, () =>
+          Effect.gen(function* () {
+            const current = yield* claims.read(pageDir);
+            if (!claimantMatches(current?.claim, holder)) {
+              return yield* new RefusedError({
+                reason: "another session has taken the page, or it was released",
+              });
+            }
+            if (holder.session !== claim.id)
+              yield* listMoved(holder.session, pageDir, true);
+            yield* claims.publish(pageDir, claim);
+            yield* listMoved(claim.id, pageDir, false);
+          }),
+        );
+      }, provide);
 
       const serveAgain: ReconnectService["serveAgain"] = Effect.fn(
         "Reconnect.serveAgain",
@@ -279,20 +255,12 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
               pageDir,
               directory ?? prior?.claim.cwd ?? ".",
             );
-            yield* claimFrom(harness, pageDir, claim, startedMs);
+            yield* claimFrom(harness, pageDir, claim);
             return true as const;
           }).pipe(
-            Effect.catchTags({
-              ServerChangingError: (err) =>
-                Effect.gen(function* () {
-                  const active = yield* claims.holder(pageDir);
-                  if (active === null) addRefused(pageDir, err.reason);
-                  return false as const;
-                }),
-              RefusedError: (err) => {
-                addRefused(pageDir, err.reason);
-                return Effect.succeed(false as const);
-              },
+            Effect.catchTag("RefusedError", (err) => {
+              addRefused(pageDir, err.reason);
+              return Effect.succeed(false as const);
             }),
             Effect.catch((err) => {
               addRefused(pageDir, errorMessage(err));
@@ -331,9 +299,9 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           }
           if (speaksAny) {
             const nowMs = yield* Clock.currentTimeMillis;
-            yield* Effect.scoped(
-              preparingAdapter(harness, remainingFrom(startedMs, nowMs)),
-            ).pipe(
+            yield* ensureAdapter(harness, {
+              deadline: remainingFrom(startedMs, nowMs),
+            }).pipe(
               Effect.catchTag(
                 ["RefusedError", "PlatformError", "FileLockError", "LockTimeoutError"],
                 () => Effect.void,
@@ -365,7 +333,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           );
         }
 
-        return [...found, ...(yield* moveServers(harness, startedMs))];
+        return [...found, ...(yield* moveServers(harness))];
       }, provide);
 
       const serveResumed: ReconnectService["serveResumed"] = Effect.fn(
@@ -409,7 +377,6 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           }
         }
 
-        const startedMs = options?.startedMs ?? (yield* Clock.currentTimeMillis);
         const untaken: Array<SourceFinding> = [];
         for (const page of moved) {
           const now = yield* claims.read(page);
@@ -423,7 +390,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           const { cwd, id } = now.claim;
           yield* claims.prepare(harness, page, options?.directory ?? cwd).pipe(
             Effect.flatMap((claim) =>
-              claimFrom({ ...harness, session: id }, page, claim, startedMs),
+              claimFrom({ ...harness, session: id }, page, claim),
             ),
             Effect.catch(() =>
               Effect.sync(() => untaken.push(agentFindings.serverDown(page))),

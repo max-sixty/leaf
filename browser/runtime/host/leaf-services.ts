@@ -73,7 +73,7 @@ export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAc
   args: {
     verb: Schema.String,
     detail: Schema.Record(Schema.String, Schema.Unknown),
-    says: Schema.optional(Schema.String),
+    summary: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.String),
   },
   success: Delivery,
@@ -90,7 +90,7 @@ const Destination = Schema.Union([
   Schema.Struct({ work: Schema.String }),
   Schema.Struct({ nextQuestionIn: Schema.String }),
   Schema.Struct({
-    datum: Schema.String,
+    item: Schema.String,
     reference: Schema.String,
     success: Schema.String,
     missing: Schema.String,
@@ -125,7 +125,7 @@ export class OpenThread extends Command.Service<OpenThread>()("leaf/OpenThread",
 
 export class ComposeThread extends Command.Service<ComposeThread>()(
   "leaf/ComposeThread",
-  { args: { datum: Schema.optional(Schema.String) } },
+  { args: { item: Schema.optional(Schema.String) } },
 ) {}
 
 /** A press of the widget's `ThreadMark` (threads.js): it toggles the thread card or
@@ -139,7 +139,7 @@ const ThreadActionPayload = Schema.Union([
     kind: Schema.Literal("start"),
     text: Schema.String,
     anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
-    datum: Schema.optional(Schema.String),
+    item: Schema.optional(Schema.String),
     attempt: Schema.optional(Schema.String),
   }),
   Schema.Struct({
@@ -474,9 +474,9 @@ export const leafServicesLayer = (
     ComposeThread.toLayer(
       Effect.gen(function* () {
         const threads = yield* ThreadActions;
-        return ({ datum }) =>
+        return ({ item }) =>
           Effect.sync(() => {
-            threads.composeThread(identity, datum);
+            threads.composeThread(identity, item);
           });
       }),
     ),
@@ -499,8 +499,8 @@ export const leafServicesLayer = (
             switch (action.kind) {
               case "start": {
                 let anchor = action.anchor as Anchor | undefined;
-                if (!anchor && action.datum !== undefined) {
-                  const resolved = datumAnchorFor(identity, action.datum);
+                if (!anchor && action.item !== undefined) {
+                  const resolved = datumAnchorFor(identity, action.item);
                   if (!resolved) return null;
                   anchor = resolved;
                 }
@@ -611,7 +611,7 @@ export const leafServicesLayer = (
                 drawing && elementNamed(readAtom, to.nextQuestionIn, drawing);
               if (region) void navigation.nextWithin(region);
             } else
-              void navigation.navigateToDatum(identity, to.reference, to.datum, {
+              void navigation.navigateToDatum(identity, to.reference, to.item, {
                 focus: to.focus ?? false,
                 success: to.success,
                 missing: to.missing,

@@ -93,8 +93,8 @@ test("a comment on a recording returns to the element, frame or drawing it was m
   await loc(widget, "tree").locator("summary").click();
   const node = loc(widget, "node").filter({ hasText: "button · Review" }).nth(1);
   // A row becomes a datum once the tree's toggle event, a task after the click, lands.
-  await expect(node).toHaveAttribute("data-lf-datum", /./);
-  const element = (await node.getAttribute("data-lf-datum"))!;
+  await expect(node).toHaveAttribute("data-lf-item", /./);
+  const element = (await node.getAttribute("data-lf-item"))!;
   await node.click({ modifiers: ["Alt"] });
   await expect(editor).toBeVisible();
   await page.keyboard.insertText("The API review button needs explanation.");
@@ -108,7 +108,7 @@ test("a comment on a recording returns to the element, frame or drawing it was m
   expect((await comments())[0]!["anchor"]).toMatchObject({ part: element });
   await page.keyboard.press("Escape");
   const onElement = async () => {
-    await expect(widget.locator(`[data-lf-datum="${element}"]`)).toBeVisible();
+    await expect(widget.locator(`[data-lf-item="${element}"]`)).toBeVisible();
     await expect(phase).toHaveText("After checkpoint");
     await expect(position).toHaveText(stood);
   };
@@ -123,22 +123,22 @@ test("a comment on a recording returns to the element, frame or drawing it was m
     .sort((a, b) => a.timestamp - b.timestamp)[0]!;
   const frame = part(rec, "image", first.id);
   await timeline.press("Home");
-  await expect(picture).toHaveAttribute("data-lf-datum", frame);
+  await expect(picture).toHaveAttribute("data-lf-item", frame);
   await picture.click({ modifiers: ["Alt"] });
   await expect(editor).toBeVisible();
   await page.keyboard.insertText("This exact captured frame.");
   await sending(page, "a comment on the frame", () => page.keyboard.press("Enter"));
   await page.keyboard.press("Escape");
   await timeline.press("End");
-  await expect(picture).not.toHaveAttribute("data-lf-datum", frame);
+  await expect(picture).not.toHaveAttribute("data-lf-item", frame);
   await page.keyboard.press("t");
   await onElement();
   await page.keyboard.press("t");
-  await expect(picture).toHaveAttribute("data-lf-datum", frame);
+  await expect(picture).toHaveAttribute("data-lf-item", frame);
   await page.keyboard.press("Shift+t");
   await onElement();
   await page.keyboard.press("t");
-  await expect(picture).toHaveAttribute("data-lf-datum", frame);
+  await expect(picture).toHaveAttribute("data-lf-item", frame);
   await page.keyboard.press("Escape");
 
   await picture.scrollIntoViewIfNeeded();
@@ -176,7 +176,7 @@ test("a comment on a recording returns to the element, frame or drawing it was m
   await expect(posted).toHaveCount(0);
   await openPanelThread(page, String(drawing.id));
   await page.getByRole("button", { name: "Show on page", exact: true }).click();
-  await expect(picture).toHaveAttribute("data-lf-datum", frame);
+  await expect(picture).toHaveAttribute("data-lf-item", frame);
   await expect(posted).toHaveCount(1);
 });
 
@@ -213,7 +213,7 @@ test("a moment jumps to its exact evidence and leaves the page where it was", as
   await momentRow(widget, "Last filmstrip image").click();
   const frame = lastFrame(rec);
   await expect(loc(widget, "picture")).toHaveAttribute(
-    "data-lf-datum",
+    "data-lf-item",
     part(rec, "image", frame.id),
   );
   await expect(loc(widget, "position")).toHaveText(said(rec, frame.timestamp));
@@ -424,7 +424,7 @@ for (const width of [1440, 390]) {
           view: [image.width, image.x - box.x, image.y - box.y].map(
             (length) => length / canvas.clientWidth,
           ),
-          at: one(".lf-trace-picture").dataset["lfDatum"],
+          at: one(".lf-trace-picture").dataset["lfItem"],
           steady: [
             one(".lf-trace-track").clientWidth / one(".lf-trace-scroller").clientWidth,
             details.getBoundingClientRect().height,
@@ -677,7 +677,7 @@ test("the image's input point follows it as a mouse drags it and fingers pinch i
   // The last filmstrip frame is shorter than the viewport the input was sent in.
   await momentRow(widget, "Last filmstrip image").click();
   await expect(picture).toHaveAttribute(
-    "data-lf-datum",
+    "data-lf-item",
     part(rec, "image", lastFrame(rec).id),
   );
   await expectPoint(second);

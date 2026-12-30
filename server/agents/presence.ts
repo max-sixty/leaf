@@ -28,14 +28,14 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { Leases, SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../platform/leases";
+import { Leases, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import type { RefusedError, RecordCorruptError } from "../platform/refusals";
 import { providing } from "../platform/util";
 import {
   type PresenceReading,
   type Turn,
   claimantTurn,
-  handover,
+  handoff,
   nudgeDue,
   takesInput,
 } from "../records/activity";
@@ -226,7 +226,7 @@ export interface LiveFacts {
 type ServedFacts = Omit<LiveFacts, "session_open">;
 
 export interface PagePresence extends Omit<PresenceReading, "live_turn">, ServedFacts {
-  readonly handover: Readonly<{ readonly ts?: string }>;
+  readonly handoff: Readonly<{ readonly ts?: string }>;
   readonly cursor: number;
   readonly user_unacknowledged: number;
   readonly agent: string;
@@ -348,20 +348,13 @@ export interface PresenceService {
   >;
 }
 
-/**
- * Whether a server runs the page, or one is taking over from another, as when a Leaf
- * update replaces it: a page that restarts keeps its place in a list.
- */
+/** Whether a server currently holds `server.lock` for `pageDir`. */
 const isUp = Effect.fn("presence.isUp")(function* (
   pageDir: string,
 ): Effect.fn.Return<boolean, never, Path.Path | FileLock> {
   const pathService = yield* Path.Path;
   const fileLock = yield* FileLock;
-  const held = yield* Effect.all([
-    fileLock.probeHeld(pathService.join(pageDir, SERVER_LOCK)),
-    fileLock.probeHeld(pathService.join(pageDir, SERVING_LOCK)),
-  ]);
-  return held.includes(true);
+  return yield* fileLock.probeHeld(pathService.join(pageDir, SERVER_LOCK));
 });
 
 /** The listing each page that is up last published, removing those of pages that aren't. */
@@ -541,7 +534,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         options?: { readonly process?: boolean | undefined },
       ): Effect.fn.Return<PagePresence, PlatformError.PlatformError> {
         const withProcess = options?.process ?? true;
-        const handed = withProcess ? handover(events) : {};
+        const handed = withProcess ? handoff(events) : {};
         const resolved = withProcess ? yield* claims.read(pageDir) : null;
         const { session_open: _open, ...facts } = yield* liveFacts(pageDir, resolved, {
           process: withProcess,
@@ -573,7 +566,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             : null;
 
         return {
-          handover: handed,
+          handoff: handed,
           ...facts,
           cursor,
           user_unacknowledged: userUnacknowledged,
@@ -752,13 +745,12 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
 
 export interface UnlistedPageStatus {
   readonly listing: LivePageListing | undefined;
-  readonly restarting: boolean;
   readonly url: string | null;
 }
 
 /**
- * Listing/restarting/URL status for a page that had no live listing when
- * `livePages` ran (`presence.unlisted_page_status`).
+ * Listing/URL status for a page that had no live listing when `livePages` ran
+ * (`presence.unlisted_page_status`).
  */
 export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(function* (
   canonicalPageDir: string,
@@ -776,21 +768,18 @@ export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(funct
     if (verified !== undefined) {
       return {
         listing: verified.listing,
-        restarting: false,
         url: verified.listing.url,
       };
     }
   }
-  const service =
-    (yield* pageServices.runningServer(canonicalPageDir)) ??
-    (yield* pageServices.restartingService(canonicalPageDir));
+  const service = yield* pageServices.runningServer(canonicalPageDir);
   if (service !== undefined) {
     const token = yield* pageServices.readHostKey;
     const url =
       token !== undefined
         ? pageUrl(canonicalPageDir, service.host, service.port, token)
         : null;
-    return { listing: undefined, restarting: true, url };
+    return { listing: undefined, url };
   }
-  return { listing: undefined, restarting: false, url: null };
+  return { listing: undefined, url: null };
 });

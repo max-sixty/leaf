@@ -436,7 +436,7 @@ test("summaries fold originals, support ArrowUp editing, and fold progress witho
   });
 });
 
-test("ephemeral progress hides when completed and stays hidden when an enclosing summary expands", async ({
+test("progress hides when completed and stays hidden when an enclosing summary expands", async ({
   browser,
   serve,
 }) => {
@@ -445,7 +445,7 @@ test("ephemeral progress hides when completed and stays hidden when an enclosing
     const root = await appendComment(served, "Check the schedule.", {
       anchor: { element: "jobs" },
     });
-    await appendAgentReply(served, root, "Checking the camera.", { ephemeral: true });
+    await appendAgentReply(served, root, "Checking the camera.", { progress: true });
     const intervening = await served.postEvent({
       kind: "reply",
       parent: root,
@@ -453,7 +453,7 @@ test("ephemeral progress hides when completed and stays hidden when an enclosing
       text: "Check the mount too.",
     });
     const folded = await appendAgentReply(served, root, "Checking the mount.", {
-      ephemeral: true,
+      progress: true,
     });
 
     const expectSettled = async (card: Locator, answerId: string) => {
@@ -494,7 +494,7 @@ test("ephemeral progress hides when completed and stays hidden when an enclosing
     const served = await serve(PANEL_PAGE);
     const root = await appendComment(served, "Check the schedule.");
     const progress = await appendAgentReply(served, root, "Checking the camera.", {
-      ephemeral: true,
+      progress: true,
     });
     const asked = await appendUserReply(served, root, "And the mount?");
     await summarizeThread(served, progress.id, asked.id, "Checking both parts.");

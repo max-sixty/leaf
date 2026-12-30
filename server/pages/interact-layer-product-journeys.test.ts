@@ -143,7 +143,7 @@ describe("Plugin payload, layer, and package journeys", () => {
           "diff",
         ]);
         yield* J.writeFiles(page, { "index.html": TEST_PAGE });
-        yield* c.ok(["page", "stamp", page, "--text", "smoke"], opts);
+        yield* c.ok(["page", "publish", page, "--text", "smoke"], opts);
         expect(versionRevisions(yield* readEvents(page))).toEqual(new Map([[1, 1]]));
       }),
     ));
@@ -441,7 +441,7 @@ describe("Plugin payload, layer, and package journeys", () => {
           const ref = yield* J.responseRef(c.pageDir, JSON.parse(evRes.text).event.id);
           yield* downgrade();
 
-          const repArgs = ["thread", "reply", ref, "--ephemeral", "--text", "Hi"];
+          const repArgs = ["thread", "reply", ref, "--progress", "--text", "Hi"];
           const rep = yield* c.cli(repArgs);
           expect(rep.exitCode).not.toBe(0);
           expect(JSON.parse(rep.stdout).error).toContain(`leaf page init ${c.pageDir}`);

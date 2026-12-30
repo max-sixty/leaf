@@ -163,7 +163,7 @@ export const tellStatusLayer = TellStatus.toLayer(
       Effect.sync(() => {
         hold(blocked);
         if (announce !== null) say.announce(announce);
-        if (pickUp) say.gesture("pickup");
+        if (pickUp) say.gesture("delivery");
       });
   }),
 );

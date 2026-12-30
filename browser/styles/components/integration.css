@@ -152,7 +152,7 @@
    pins, and clamps inside the heading's box when that line fills its width. It shows as
    Copy does, and is a symbol (controls.css, `.lf-symbol-action`) a line tall. */
 :root {
-  --lf-heading-link-size: var(--lf-line);
+  --lf-heading-link-size: var(--lf-control-height);
 }
 .lf-heading-link {
   position: absolute;

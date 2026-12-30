@@ -20,7 +20,8 @@
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
         column-gap: var(--lf-sp-2);
-        font: var(--lf-font-status);
+        font: var(--lf-font-small);
+        font-weight: 500;
       }
 
       #notification-playground .setting > label {
@@ -58,7 +59,7 @@
 
       .notification-demo-candidates > legend {
         padding: 0 0 var(--lf-sp-2);
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
         font: 600 var(--lf-t-6) / 1.3 var(--lf-sans);
       }
 
@@ -83,7 +84,7 @@
         gap: var(--lf-sp-2);
         align-items: center;
         justify-content: space-between;
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
         font: var(--lf-t-6) / 1.3 var(--lf-sans);
       }
 
@@ -101,7 +102,7 @@
       .notification-demo-card {
         --lf-block-frame: 1;
         min-width: 0;
-        border: 1px solid var(--lf-border);
+        border: 1px solid var(--lf-rule);
         border-radius: calc(var(--lf-playground-field-radius, 10) * 1px);
         background: var(--lf-card);
       }
@@ -149,7 +150,7 @@
       }
 
       .notification-demo-card-head {
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
         font: var(--lf-t-6) / 1.3 var(--lf-sans);
       }
 
@@ -171,13 +172,13 @@
       }
 
       .notification-demo-state {
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
         font: 600 var(--lf-t-6) / 1.2 var(--lf-sans);
       }
 
       .notification-demo-strip-owner {
         grid-column: 2 / -1;
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
         font: var(--lf-t-6) / 1.2 var(--lf-sans);
       }
 
@@ -188,16 +189,16 @@
 
       .notification-demo-owner,
       .notification-demo-time {
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
         font-size: var(--lf-t-6);
       }
 
       .notification-demo-card[data-level="warn"] {
-        border-color: color-mix(in srgb, var(--lf-warn) 55%, var(--lf-border));
+        border-color: color-mix(in srgb, var(--lf-warn) 55%, var(--lf-rule));
       }
 
       .notification-demo-card[data-level="bad"] {
-        border-color: color-mix(in srgb, var(--lf-danger) 55%, var(--lf-border));
+        border-color: color-mix(in srgb, var(--lf-danger) 55%, var(--lf-rule));
       }
 
       @container (width <= 32rem) {

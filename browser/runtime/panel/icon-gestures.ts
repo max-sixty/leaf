@@ -98,7 +98,7 @@ const GESTURES: Record<Moment, keyof typeof MOTIONS> = {
   notice: "nod",
   walk: "nod",
   error: "shake",
-  pickup: "perk",
+  delivery: "perk",
   version: "sway",
   reply: "sway",
   "new-question": "beckon",

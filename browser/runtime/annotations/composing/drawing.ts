@@ -15,7 +15,7 @@
  * takes back its draft's. Taking back the last one removes the drawing.
  *
  * As a stroke lifts or is taken back, the drawing's record gains the page's words it
- * stands over (`says`), for whoever reads the comment without the page, and where its
+ * stands over (`excerpt`), for whoever reads the comment without the page, and where its
  * element stood in its section (`at`), for the ink of a draft whose element a version
  * takes away. */
 import { exactTarget } from "../../readings/resolved-target.js";
@@ -55,7 +55,7 @@ import {
   DRAWING_COORDINATE_LIMIT,
   MAX_DRAWING_POINTS,
   MAX_DRAWING_STROKES,
-  MAX_DRAWING_SAYS_LENGTH,
+  MAX_DRAWING_EXCERPT_LENGTH,
 } from "./drawing-record.js";
 import { Errors } from "../../transport/errors.js";
 import {
@@ -296,8 +296,8 @@ function captured(
     }),
   );
   if (!said) return drawing;
-  const says = excerptWords(said, MAX_DRAWING_SAYS_LENGTH);
-  return { ...drawing, says };
+  const excerpt = excerptWords(said, MAX_DRAWING_EXCERPT_LENGTH);
+  return { ...drawing, excerpt };
 }
 
 // The draft Draw mode's undo takes a stroke from: the one the last stroke went to while it
@@ -485,7 +485,7 @@ export class Draw extends Context.Service<Draw, DrawService>()("leaf/Draw") {
               const strokes = held.strokes.slice(0, -1);
               // Where the element has gone, the words go too, since they spoke for strokes
               // that are no longer all there.
-              const { says, ...unread } = held;
+              const { excerpt: _excerpt, ...unread } = held;
               comment.setDrawing(
                 anchor,
                 !strokes.length

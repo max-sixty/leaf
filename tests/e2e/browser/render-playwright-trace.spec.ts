@@ -203,15 +203,15 @@ test(
         boxOf(picture),
       ]);
       expectNear(picBox.height, canvasBox.height, 3);
-      let shown = await picture.getAttribute("data-lf-datum");
+      let shown = await picture.getAttribute("data-lf-item");
       expect(shown).not.toBeNull();
       for (const row of [2, 4, 0, 2]) {
         const [tx, ty] = await centre(rows.nth(row));
         await page.touchscreen.tap(tx, ty);
         await expect(rows.nth(row)).toHaveAttribute("aria-current", "true");
-        await expect(picture).not.toHaveAttribute("data-lf-datum", shown!);
+        await expect(picture).not.toHaveAttribute("data-lf-item", shown!);
         await rendered(page);
-        shown = await picture.getAttribute("data-lf-datum");
+        shown = await picture.getAttribute("data-lf-item");
         expect([await canvas.boundingBox(), await listed.boundingBox()]).toEqual([
           canvasBox,
           listedBox,
@@ -280,7 +280,7 @@ test("trace parts carry the recording and place they were drawn from", async ({
     const seen = await parts.evaluateAll((ns) =>
       ns.map((n) => {
         const d = (n as HTMLElement).dataset;
-        return [d["lfDatum"], d["lfIdentity"], d["lfSourceRevision"]] as const;
+        return [d["lfItem"], d["lfIdentity"], d["lfSourceRevision"]] as const;
       }),
     );
     expect(seen.every(([k, same, at]) => k === same && at === rev)).toBe(true);
@@ -482,7 +482,7 @@ test("saved elements open again for the tab and mark their rows", async ({
 }) => {
   await openPage(page, (await serveGallery(serve)).url);
   const tree = page.locator(".lf-trace-tree");
-  const rows = page.locator(".lf-trace-node[data-lf-datum]");
+  const rows = page.locator(".lf-trace-node[data-lf-item]");
   await expect(rows).toHaveCount(0);
   await tree.locator("summary").click();
   await expect(tree).toHaveAttribute("open", "");
@@ -619,7 +619,7 @@ test("a comparison pairs moments and shares the image's view", async ({
   let inspected = await imageView(before);
   await switchRadio(page, "After");
   await served.setData("late", late);
-  await expect(loc(after, "phase")).toHaveAttribute("data-lf-datum", targets[1]!);
+  await expect(loc(after, "phase")).toHaveAttribute("data-lf-item", targets[1]!);
   await expect(momentRow(after, "Settled")).toHaveAttribute("aria-current", "true");
   await waitUntilReady(page);
   expectNearObject(await imageView(after), inspected);
@@ -636,7 +636,7 @@ test("a comparison pairs moments and shares the image's view", async ({
   await switchRadio(page, "Before");
   await waitUntilReady(page);
   expectNearObject(await imageView(before), inspected);
-  await expect(loc(before, "phase")).toHaveAttribute("data-lf-datum", targets[0]!);
+  await expect(loc(before, "phase")).toHaveAttribute("data-lf-item", targets[0]!);
   await press(before, "First capture");
   await page.clock.install({ time: 0 });
   await page.clock.pauseAt(1_000);
@@ -672,7 +672,7 @@ for (const hides of ["once-drawn", "while-decoding"] as const) {
       await toggle.check();
       await waitUntilReady(page);
       await expect(picture).toBeVisible();
-      capture = await picture.getAttribute("data-lf-datum");
+      capture = await picture.getAttribute("data-lf-item");
       expect(capture).not.toBeNull();
       await toggle.uncheck();
       await waitUntilReady(page);
@@ -682,7 +682,7 @@ for (const hides of ["once-drawn", "while-decoding"] as const) {
     await waitUntilReady(page);
     await expect(picture).toBeVisible();
     if (hides === "once-drawn")
-      await expect(picture).toHaveAttribute("data-lf-datum", capture!);
+      await expect(picture).toHaveAttribute("data-lf-item", capture!);
     await expectFitted(widget);
     expect(await rootOverflow(page)).toBe(0);
   });
@@ -896,13 +896,13 @@ test("a comment on a hidden recording's capture shows that recording at it", asy
   const after = page.locator("#after");
   await switchRadio(page, "After");
   await timelineOf(after).press("End");
-  await expect(after.locator(`img[data-lf-datum="${key}"]`)).toHaveCount(0);
+  await expect(after.locator(`img[data-lf-item="${key}"]`)).toHaveCount(0);
   await switchRadio(page, "Before");
   await expect(after).toBeHidden();
   await page.locator("h1").click();
   await page.keyboard.press("t");
   await expect(radio(page, "After")).toHaveAttribute("aria-checked", "true");
-  await expect(after.locator(`img[data-lf-datum="${key}"]`)).toBeVisible();
+  await expect(after.locator(`img[data-lf-item="${key}"]`)).toBeVisible();
 });
 
 test("paper and an exported file show every recording by name", async ({
@@ -959,7 +959,7 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   const position = loc(widget, "position");
   await switchRadio(widget, "100%");
   await loc(widget, "image-viewport").press("ArrowUp");
-  const before = await picture.getAttribute("data-lf-datum");
+  const before = await picture.getAttribute("data-lf-item");
   expect(before).not.toBeNull();
   const view = await imageView(widget);
   type FrameWin = Window & {
@@ -976,7 +976,7 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
       const host = document.querySelector(".lf-trace-images")!;
       const live = [...host.querySelectorAll<HTMLImageElement>("img")]
         .filter((i) => i.complete && i.getBoundingClientRect().width > 0)
-        .map((i) => i.dataset["lfDatum"]);
+        .map((i) => i.dataset["lfItem"]);
       win.shown!.push([host.getBoundingClientRect().height, ...live].join());
       if (win.watching) requestAnimationFrame(sample);
     };
@@ -1009,14 +1009,14 @@ test("a capture replaces the last without a blank frame", async ({ page, serve }
   await details.press("End");
   await press(widget, "Zoom in");
   await expect(position).toHaveText(there);
-  await expect(picture).toHaveAttribute("data-lf-datum", before!);
+  await expect(picture).toHaveAttribute("data-lf-item", before!);
   await press(widget, "Previous capture");
   await expect(images).not.toHaveAttribute("aria-busy", "true");
   await page.evaluate(() => (window as FrameWin).decodes!.resolve());
   await rendered(page);
-  await expect(picture).not.toHaveAttribute("data-lf-datum", target);
+  await expect(picture).not.toHaveAttribute("data-lf-item", target);
   await momentRow(widget, "Last filmstrip image").click();
-  await expect(picture).toHaveAttribute("data-lf-datum", target);
+  await expect(picture).toHaveAttribute("data-lf-item", target);
   await rendered(page);
   expectNearObject(await imageView(widget), view);
   const shown = await page.evaluate(() => {

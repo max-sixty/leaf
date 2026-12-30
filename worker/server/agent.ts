@@ -60,7 +60,7 @@ import {
 import { Thread } from "../../server/agents/thread";
 import { ThreadTitles, generatorForInference } from "../../server/agents/thread-titles";
 import { FileLock, type FileLockError } from "../../server/platform/file-lock";
-import { Leases, type ServerChangingError } from "../../server/platform/leases";
+import { Leases } from "../../server/platform/leases";
 import { RefusedError, errorMessage } from "../../server/platform/refusals";
 import { elapsedMs, readEnv } from "../../server/platform/util";
 import { findExecutable } from "../../server/platform/which";
@@ -367,40 +367,34 @@ const restoreClaim = Effect.fnUntraced(function* (
   ).pipe(Effect.ignore);
 });
 
-/** Claim `pageDir` under its serving lock and record the delivery payload to start with. */
+/** Claim `pageDir` under its event log lock and record the delivery payload to start with. */
 export const prepareCodexDelivery = Effect.fn("agent.prepareCodexDelivery")(function* (
   pageDir: string,
   harness: HarnessInstance,
 ) {
-  const leases = yield* Leases;
   const claims = yield* Claims;
   const delivery = yield* Delivery;
   const canonicalDir = yield* canonicalPath(pageDir);
   const previousClaim = (yield* claims.read(canonicalDir))?.claim ?? null;
   let published = false;
 
-  return yield* Effect.scoped(
+  return yield* withPageTransaction(canonicalDir, {}, (tx) =>
     Effect.gen(function* () {
-      yield* leases.acquireServing(canonicalDir);
-      return yield* withPageTransaction(canonicalDir, {}, (tx) =>
-        Effect.gen(function* () {
-          yield* claims.publish(
-            canonicalDir,
-            yield* claims.prepare(harness, canonicalDir, canonicalDir),
-          );
-          published = true;
-          const batch = yield* delivery.deliverable(tx);
-          if (batch.length === 0) {
-            return yield* new RefusedError({
-              reason: "the page has no Leaf input to deliver",
-            });
-          }
-          const payload = yield* delivery.recordDelivery([
-            yield* delivery.batchData(canonicalDir, tx, batch),
-          ]);
-          return { payload, previousClaim };
-        }),
+      yield* claims.publish(
+        canonicalDir,
+        yield* claims.prepare(harness, canonicalDir, canonicalDir),
       );
+      published = true;
+      const batch = yield* delivery.deliverable(tx);
+      if (batch.length === 0) {
+        return yield* new RefusedError({
+          reason: "the page has no Leaf input to deliver",
+        });
+      }
+      const payload = yield* delivery.recordDelivery([
+        yield* delivery.batchData(canonicalDir, tx, batch),
+      ]);
+      return { payload, previousClaim };
     }),
   ).pipe(
     Effect.onError(() =>
@@ -418,7 +412,6 @@ type AppServerRpcError =
 
 export type HostedAgentError =
   | ThreadFailureError
-  | ServerChangingError
   | AppServerRpcError
   | AppServerTimeoutError;
 
@@ -715,7 +708,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               yield* sessions.closeTurn(threadId, { turnId, expected: session });
             }
             yield* ctx.tx.appendAdmitted(
-              { kind: "handover", author: "agent" },
+              { kind: "handoff", author: "agent" },
               { voice: { agent: resolved.claim.agent, session: threadId } },
             );
           }
@@ -760,7 +753,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           yield* thread
             .postAnswer(ref, {
               text: line,
-              ephemeral: true,
+              progress: true,
               identity: { agent: WEBSITE_AGENT, session: sessionId },
             })
             .pipe(Effect.ignore);

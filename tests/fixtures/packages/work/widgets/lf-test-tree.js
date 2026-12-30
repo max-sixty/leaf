@@ -1,8 +1,8 @@
 /* A page-owned worktree adapter preserves the source record's stable identity
- * and provenance. Native details owns disclosure; Leaf owns datum comments. */
+ * and provenance. Native details owns disclosure; Leaf owns item comments. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   InputReading,
@@ -52,7 +52,7 @@ const TestTree = Html.component({
         h.details
           .class("atlas-tree")
           .attrs(
-            datumMarks(id, h.props.value?.origin ?? null, {
+            itemMarks(id, h.props.value?.origin ?? null, {
               identity: present ? id : undefined,
             }),
           )

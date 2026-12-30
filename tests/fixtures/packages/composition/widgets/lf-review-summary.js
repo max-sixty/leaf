@@ -30,7 +30,7 @@ const ReviewSummary = Html.component({
             RecordAction.make({
               verb: "review",
               detail: { outcome },
-              says: outcome === "pass" ? "Passed review" : "Failed review",
+              summary: outcome === "pass" ? "Passed review" : "Failed review",
             }).pipe(Command.asNoop),
           )
         : $.model,

@@ -83,13 +83,20 @@ export const prepareDocument = (captured: InitialSource) =>
   Effect.gen(function* () {
     const config = yield* DocumentConfig;
     const serverClient = yield* ServerClient;
+    const prefetched = window.lfPreloadReads?.find(
+      ([kind]) => kind === "registry",
+    )?.[1];
     adoptRegistry(
-      (yield* Effect.scoped(
-        serverClient.http.get(config.runtimeResource("/registry.json")).pipe(
-          Effect.flatMap(HttpClientResponse.filterStatusOk),
-          Effect.flatMap((response) => response.json),
-        ),
-      )) as typeof registry,
+      (yield* prefetched
+        ? Effect.tryPromise(() => prefetched).pipe(
+            Effect.flatMap((text) => Effect.try(() => JSON.parse(text))),
+          )
+        : Effect.scoped(
+            serverClient.http.get(config.runtimeResource("/registry.json")).pipe(
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+              Effect.flatMap((response) => response.json),
+            ),
+          )) as typeof registry,
     );
     if (!serverClient.sameLayer(registry.$layer.identity)) return false;
     const scope = captured.source;

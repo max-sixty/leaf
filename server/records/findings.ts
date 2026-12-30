@@ -256,7 +256,7 @@ const ADMISSION_TEMPLATES = {
     keeps: GUARANTEES.asSeen,
     person: "The agent has rewritten this; try again on the latest version",
     say: (_at, v) =>
-      `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and a revision since restated ${(v["restated"] as ReadonlyArray<string>).join(", ")}`,
+      `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and a revision since invalidated ${(v["invalidated"] as ReadonlyArray<string>).join(", ")}`,
   },
   "unread-action": {
     keeps: GUARANTEES.asSeen,
@@ -269,30 +269,30 @@ const ADMISSION_TEMPLATES = {
     say: (_at, v) =>
       `${String(v["kind"])} ${formatQuoted(String(v["verb"]))} on ${formatQuoted(String(v["widget"]))} was made on r${String(v["revision"])}, and r${String(v["newest"])} holds no such widget`,
   },
-  "datum-unbound-source": {
+  "item-unbound-source": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `datum anchor source ${formatQuoted(String(v["source"]))} is not bound by element ${formatQuoted(String(v["element"]))}`,
+      `item anchor source ${formatQuoted(String(v["source"]))} is not bound by element ${formatQuoted(String(v["element"]))}`,
   },
-  "datum-unsupplied-source": {
+  "item-unsupplied-source": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `datum anchor source ${formatQuoted(String(v["source"]))} has never been supplied to this page`,
+      `item anchor source ${formatQuoted(String(v["source"]))} has never been supplied to this page`,
   },
-  "datum-undrawn-source": {
+  "item-undrawn-source": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `datum anchor names what source ${formatQuoted(String(v["source"]))} holds now, an error rather than a value #${String(v["element"])} could draw: ${String(v["why"])}`,
+      `item anchor names what source ${formatQuoted(String(v["source"]))} holds now, an error rather than a value #${String(v["element"])} could draw: ${String(v["why"])}`,
   },
   "hold-target": {
     keeps: GUARANTEES.admits,
     say: () =>
-      "comment holds must name the widget on the page that its anchor names, with no passage, datum or part",
+      "comment holds must name the widget on the page that its anchor names, with no passage, item or part",
   },
   "part-with-passage": {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
-      `visual part ${formatQuoted(String(v["part"]))} names a box rather than a passage, so its anchor cannot also carry a quote or a datum`,
+      `visual part ${formatQuoted(String(v["part"]))} names a box rather than a passage, so its anchor cannot also carry a quote or an item`,
   },
   "undeclared-part": {
     keeps: GUARANTEES.admits,
@@ -897,8 +897,8 @@ const CHECK_TEMPLATES = {
     ) =>
       `the page doesn't show your new words in #${v.element}, because the user's own edit of it stands; if they asked for these words, then once that edit has been delivered to you, write them into the user's text and ` +
       (v.marked
-        ? `mark it \`restated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`leaf page state ${v.page}\`, then add it back`
-        : "mark it `restated`"),
+        ? `mark it \`invalidated\` afresh: it still carries the mark of an earlier revision, so take that off, run \`leaf page state ${v.page}\`, then add it back`
+        : "mark it `invalidated`"),
   ),
   "stopped-actions": defineTemplate(
     (
@@ -963,7 +963,7 @@ export const makeCheckFinding = <K extends CheckFindingCode>(
   const recordValues = values as Readonly<Record<string, unknown>>;
   return {
     code,
-    severity: refuses ? "error" : "advice",
+    severity: refuses ? "error" : "warning",
     refuses,
     ...(at.length > 0 ? { at } : {}),
     values: { ...recordValues },

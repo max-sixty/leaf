@@ -26,7 +26,7 @@ import { errorCode, stdoutStderrApart, systemErrorMessage } from "./fs-ops.ts";
 
 export const SourceFindingSchema = Schema.Struct({
   code: Schema.String,
-  severity: Schema.Literals(["error", "advice"]),
+  severity: Schema.Literals(["error", "warning"]),
   at: Schema.optionalKey(Schema.String),
   widths: Schema.optionalKey(Schema.Tuple([Schema.Int, Schema.Int])),
   samples: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
@@ -37,7 +37,7 @@ export type SourceFinding = typeof SourceFindingSchema.Type;
 
 export const StructuredFindingSchema = Schema.Struct({
   code: Schema.String,
-  severity: Schema.Literals(["error", "advice"]),
+  severity: Schema.Literals(["error", "warning"]),
   refuses: Schema.Boolean,
   at: Schema.optionalKey(Schema.String),
   values: Schema.Record(Schema.String, Schema.Unknown),
@@ -84,7 +84,7 @@ export const findingToJson = (
   options?: { readonly text?: boolean },
 ): {
   readonly code: string;
-  readonly severity: "error" | "advice";
+  readonly severity: "error" | "warning";
   readonly at?: string;
   readonly widths?: ReadonlyArray<number>;
   readonly samples?: ReadonlyArray<string | null>;

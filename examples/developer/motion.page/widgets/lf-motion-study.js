@@ -68,7 +68,7 @@ function foldFigure(h, alternative, time, width) {
             .attr("fill", "var(--lf-paper)")
             .attr("height", String(outlineH))
             .attr("rx", "12")
-            .attr("stroke", "var(--lf-border)")
+            .attr("stroke", "var(--lf-rule)")
             .attr("width", String(outlineW))
             .attr("x", String(outlineX))
             .attr("y", "32"),
@@ -178,7 +178,7 @@ function arrivalFigure(h, alternative, time, width) {
             .attr("data-part", "pin")
             .attr("fill", pinFill)
             .attr("r", "16")
-            .attr("stroke", "var(--lf-border)"),
+            .attr("stroke", "var(--lf-rule)"),
           h.g
             .attr("fill", "none")
             .attr("stroke", "var(--lf-accent)")

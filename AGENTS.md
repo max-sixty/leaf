@@ -317,9 +317,13 @@ a smaller interface is worth a small visible difference.
 ### Wait for the event that ends the work
 
 Code waits for the event that ends the work (a response, process exit, lease release or
-socket close), so a slow machine only makes the wait longer. Set a deadline only to cap
-a cost, or where an outside party imposes one. Make it at least 10× the work on a loaded
-machine, shared across steps, and when it expires take a slower path rather than fail.
+socket close), so a slow machine only makes the wait longer. Durable data locks wait in
+the kernel queue without a default deadline; cross-process lifecycle ownership waits use
+a finite budget (`server/agents/session-lifetime.md`, "Starting a server") and refuse
+with an inspection hint rather than wedging callers behind a stuck or suspended process.
+Elsewhere, set a deadline only to cap a cost or where an outside party imposes one; make
+it at least 10× the work on a loaded machine, shared across steps, and when it expires
+take a slower path rather than fail.
 
 ## Weigh what a change adds
 

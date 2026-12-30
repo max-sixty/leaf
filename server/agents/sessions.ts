@@ -502,6 +502,10 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             if (info === undefined || info.type === "Directory") continue;
             yield* fileLock.unlinkIfUnheld(entryPath);
           }
+          yield* fs.remove(home.sessionClaims(sessionId), {
+            recursive: true,
+            force: true,
+          });
           yield* fs.remove(lockFile, { force: true });
         });
 

@@ -1,6 +1,6 @@
 /**
  * Server/agent journey tests covering Codex CLI vs `app-server` process
- * ancestry, concurrent `page init` directory flock serialization, `leaf page list`,
+ * ancestry, concurrent `page init` serialization, `leaf page list`,
  * failed takeover/publication preservation, and session lifecycle / prompt-hook /
  * resume / background-fork / persistent-reclaim revival.
  */
@@ -30,7 +30,7 @@ import {
   runScrubbed,
   writeStub,
 } from "../platform/launcher-test-helpers";
-import { Leases, SERVER_LOCK } from "../platform/leases";
+import { Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import {
@@ -41,7 +41,12 @@ import {
   pageUrl,
 } from "../serving/service-record";
 import { readLayerRecord } from "../source/layer";
-import { EVENTS_FILE, KERNEL_PROTOCOL, launcher } from "../storage/files";
+import {
+  canonicalPath,
+  EVENTS_FILE,
+  KERNEL_PROTOCOL,
+  launcher,
+} from "../storage/files";
 import { writeJsonFile } from "../platform/fs-test-helpers";
 import { appendComment } from "../records/test-helpers";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
@@ -70,7 +75,6 @@ import {
   stopOnScopeExit,
   withExpiredBudget,
   withJourney,
-  withLockInterceptProbe,
 } from "./journeys-test-helpers";
 import { writeRollout } from "./claims-wait-test-helpers";
 import { LIFECYCLE_SUFFIX } from "./schemas";
@@ -152,39 +156,38 @@ describe("agents/claims-lifecycle-journeys", () => {
     { tags: ["integration"] },
   );
 
-  it.live("concurrent fresh page init serializes under the directory flock", () =>
+  it.live("concurrent fresh page init serializes under serving.lock", () =>
     withJourney("leaf-claims-init-race-", ({ root, env, p, fs }) =>
       Effect.gen(function* () {
-        const page = p.join(root, "concurrent-page");
+        const page = yield* canonicalPath(p.join(root, "concurrent-page"));
+        const servingLockPath = p.join(page, SERVING_LOCK);
         const entered = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
-        const holdingLock = Layer.effect(
-          FileLock,
+        const holdingLeases = Layer.effect(
+          Leases,
           Effect.gen(function* () {
-            const real = yield* FileLock;
+            const real = yield* Leases;
             let held = false;
-            return FileLock.of({
+            return Leases.of({
               ...real,
-              withLock: (lp, use, opts) =>
-                real.withLock(
-                  lp,
-                  (lock) =>
-                    Effect.gen(function* () {
-                      if (!held && opts?.directory) {
-                        held = true;
-                        yield* Deferred.succeed(entered, undefined);
-                        yield* Deferred.await(release);
-                      }
-                      return yield* use(lock);
-                    }),
-                  opts,
+              acquireServing: (dirPath, opts) =>
+                real.acquireServing(dirPath, opts).pipe(
+                  Effect.tap(() =>
+                    !held && dirPath === page
+                      ? Effect.gen(function* () {
+                          held = true;
+                          yield* Deferred.succeed(entered, undefined);
+                          yield* Deferred.await(release);
+                        })
+                      : Effect.void,
+                  ),
                 ),
             });
           }),
-        ).pipe(Layer.provide(FileLock.layer));
+        ).pipe(Layer.provide(Leases.layer));
 
         const firstFiber = yield* cmdInit(page).pipe(
-          Effect.provide(Layer.merge(makeRealLiveLayer(env), holdingLock), {
+          Effect.provide(Layer.merge(makeRealLiveLayer(env), holdingLeases), {
             local: true,
           }),
           Effect.forkScoped,
@@ -192,16 +195,28 @@ describe("agents/claims-lifecycle-journeys", () => {
         yield* Deferred.await(entered);
 
         const requested = p.join(root, "second-init-requested");
-        const second = yield* spawnBunProbe(
-          withLockInterceptProbe({
-            imports: `import { cmdInit } from "./server/pages/vendoring.ts";`,
-            matchExpr: `Boolean(o?.directory)`,
-            onHit: `if (!(yield* real.probeHeld(lp, { directory: true }))) throw new Error("bypassed lock");
-yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));`,
-            body: `yield* cmdInit(${JSON.stringify(page)});`,
-          }),
-          { env },
-        );
+        const probeScript = `import { BunServices } from "@effect/platform-bun";
+import { Effect, Layer } from "effect";
+import { LiveLayer } from "./server/live-layer.ts";
+import { FileLock } from "./server/platform/file-lock.ts";
+import { Leases } from "./server/platform/leases.ts";
+import { cmdInit } from "./server/pages/vendoring.ts";
+let hit = false;
+const intercepted = Layer.effect(Leases, Effect.gen(function* () {
+  const real = yield* Leases;
+  const locks = yield* FileLock;
+  return Leases.of({ ...real, acquireServing: (dirPath, opts) => Effect.gen(function* () {
+    if (!hit && dirPath === ${JSON.stringify(page)}) {
+      hit = true;
+      if (!(yield* locks.probeHeld(${JSON.stringify(servingLockPath)}))) throw new Error("bypassed serving.lock");
+      yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
+    }
+    return yield* real.acquireServing(dirPath, opts);
+  }) });
+})).pipe(Layer.provide(Layer.mergeAll(Leases.layer, FileLock.layer).pipe(Layer.provide(BunServices.layer))));
+const layer = Layer.merge(LiveLayer.pipe(Layer.provideMerge(BunServices.layer)), intercepted);
+await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(layer)));`;
+        const second = yield* spawnBunProbe(probeScript, { env });
         yield* eventually(
           Effect.map(fs.exists(requested), (ok) => (ok ? true : undefined)),
         );

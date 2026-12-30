@@ -500,6 +500,7 @@ const withDroppingClaim = <A, E, R>(
               yield* claims.remove(canonicalDir);
               return out;
             }),
+          { openExisting: true },
         );
       }),
     );

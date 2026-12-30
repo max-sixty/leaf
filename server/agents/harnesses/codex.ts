@@ -5,15 +5,16 @@
 import {
   DateTime,
   Effect,
-  type FileSystem,
+  FileSystem,
   Option,
   Path,
   type PlatformError,
   Schema,
 } from "effect";
 import * as parse5 from "parse5";
-import type { FileLock } from "../../platform/file-lock";
+import { FileLock } from "../../platform/file-lock";
 import { homeDir } from "../../platform/fs-ops";
+import { readAdapterLeaf } from "../../platform/leases";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
@@ -241,20 +242,27 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
     }): Effect.Effect<string | null> =>
       threadNamesCache.pipe(Effect.map((names) => names.get(claim.id) ?? null));
 
+    const adapterLive = (sessionId: string): Effect.Effect<boolean> =>
+      readAdapterLeaf(home.sessionLeasePath(sessionId, "wait")).pipe(
+        Effect.provideService(FileLock, fileLock),
+        Effect.provideService(FileSystem.FileSystem, fs),
+        Effect.map((leaf) => leaf !== undefined),
+      );
+
     const liveTurn = (
       harness: HarnessInstance,
     ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const sessionId = harness.session;
-        const [state, record, adapterLive] = yield* Effect.all([
+        const [state, record, hasAdapter] = yield* Effect.all([
           // Match `Presence.liveFacts`: a damaged wake/dialog state file falls back
           // to null so `/api/state` stays up on Codex pages too.
           sessions.readState(sessionId).pipe(Effect.orElseSucceed(() => null)),
           sessions.readLifecycle(sessionId),
-          fileLock.probeHeld(home.sessionLeasePath(sessionId, "adapter")),
+          adapterLive(sessionId),
         ]);
         const dialogSince = state?.dialogSince;
-        if (dialogSince === undefined || !isTurnOpen(record) || !adapterLive) {
+        if (dialogSince === undefined || !isTurnOpen(record) || !hasAdapter) {
           return null;
         }
         const since = DateTime.formatIso(
@@ -341,9 +349,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
       harness: HarnessInstance,
       listening: boolean,
     ): Effect.Effect<boolean> =>
-      listening
-        ? fileLock.probeHeld(home.sessionLeasePath(harness.session, "adapter"))
-        : Effect.succeed(false);
+      listening ? adapterLive(harness.session) : Effect.succeed(false);
 
     const runtime: HarnessRuntime = {
       spec: CODEX_SPEC,

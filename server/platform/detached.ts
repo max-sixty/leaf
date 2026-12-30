@@ -31,6 +31,7 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import type { StartLock } from "./file-lock";
 import { closeFd, openFileDescriptor, writeRawFd } from "./fs-ops";
+import { LIFECYCLE_WAIT_TIMEOUT } from "./leases";
 import { errorMessage } from "./refusals";
 import { sandboxRefusal } from "./sandbox";
 
@@ -77,9 +78,10 @@ const decodeAnswerJson = Schema.decodeUnknownEffect(
  * a single newline-delimited JSON answer on FD 3.
  *
  * Returns the schema-decoded answer once the child reports ready, fails with
- * `StillStartingError` if `options.deadline` elapses first (leaving the child
- * running and holding the inherited lock), or fails with `DetachedStartError`
- * when the child refuses or exits before answering.
+ * `StillStartingError` if `options.deadline` (default `LIFECYCLE_WAIT_TIMEOUT`)
+ * elapses first (leaving the child running and holding the inherited lock), or
+ * fails with `DetachedStartError` when the child refuses or exits before
+ * answering.
  */
 export const startDetached = <A>(
   options: StartDetachedOptions<A>,
@@ -126,10 +128,9 @@ export const startDetached = <A>(
       .getOutputFd(DETACHED_ANSWER_FD)
       .pipe(Stream.decodeText(), Stream.splitLines, Stream.runHead);
 
-    const timed =
-      options.deadline !== undefined
-        ? yield* readFirstLine.pipe(Effect.timeoutOption(options.deadline))
-        : Option.some(yield* readFirstLine);
+    const timed = yield* readFirstLine.pipe(
+      Effect.timeoutOption(options.deadline ?? LIFECYCLE_WAIT_TIMEOUT),
+    );
 
     if (Option.isNone(timed)) {
       return yield* new StillStartingError({

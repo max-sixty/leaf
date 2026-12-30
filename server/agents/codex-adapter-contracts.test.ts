@@ -34,7 +34,7 @@ import { startMockUnixAppServer } from "../../worker/server/test-fixtures";
 import { cmdClaim } from "../pages/hosting";
 import { FileLock } from "../platform/file-lock";
 import { isDarwin } from "../platform/fs-ops";
-import { Leases } from "../platform/leases";
+import { Leases, readAdapterLeaf } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import { readEnv } from "../platform/util";
@@ -455,11 +455,9 @@ const withCodexTask = <A, E, R>(
         yield* sessions.syncTranscriptTurn(SESSION_ID, rollout.path);
         const provenance = yield* checkoutProvenance;
         yield* leases
-          .takeLease(home.sessionLeasePath(SESSION_ID, "wait"), { supersede: true })
-          .pipe(Scope.provide(adapterScope));
-        yield* leases
-          .takeLease(home.sessionLeasePath(SESSION_ID, "adapter"), {
-            content: { ...provenance },
+          .supersede(home.sessionLeasePath(SESSION_ID, "wait"), {
+            ...provenance,
+            protocol: KERNEL_PROTOCOL,
           })
           .pipe(Scope.provide(adapterScope));
       }
@@ -1093,14 +1091,14 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
           const entries = yield* fs.readDirectory(home.sessionsDir);
           assert.include(
             entries,
-            pathService.basename(home.sessionLeasePath(SESSION_ID, "adapter")),
+            pathService.basename(home.sessionLeasePath(SESSION_ID, "wait")),
           );
           for (const entry of entries)
             assert.isFalse(
               yield* fileLock.probeHeld(pathService.join(home.sessionsDir, entry)),
             );
 
-          // 3. Unreachable queue releases both leases & failed `cmdClaim` preserves prior claim.
+          // 3. Unreachable queue releases the wait lease & failed `cmdClaim` preserves prior claim.
           yield* fs.makeDirectory(`${t.dir}/bin`, { recursive: true });
           yield* fs.writeFileString(
             `${t.dir}/bin/codex`,
@@ -1125,9 +1123,6 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
               Effect.provide(failLayer),
             )).message,
             "queue unsupported",
-          );
-          assert.isFalse(
-            yield* fileLock.probeHeld(home.sessionLeasePath(SESSION_ID, "adapter")),
           );
           assert.isFalse(
             yield* fileLock.probeHeld(home.sessionLeasePath(SESSION_ID, "wait")),
@@ -2576,6 +2571,33 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
     ),
   );
 
+  it.effect(
+    "preparingAdapter refuses with start-lock path and lsof hint after LIFECYCLE_WAIT_TIMEOUT",
+    () =>
+      withCodexTask({}, () =>
+        Effect.gen(function* () {
+          const fileLock = yield* FileLock;
+          const home = yield* StateHome;
+          const startPath = home.sessionStartLockPath(SESSION_ID);
+          const heldScope = yield* Scope.make();
+          yield* fileLock.acquireForStart(startPath).pipe(Scope.provide(heldScope));
+          const waiting = yield* Effect.scoped(preparingAdapter(CODEX_HARNESS)).pipe(
+            Effect.flip,
+            Effect.forkChild,
+          );
+          const err = yield* TestClock.adjust("1 second").pipe(
+            Effect.andThen(TestClock.withLive(Effect.sleep("1 millis"))),
+            Effect.forever,
+            Effect.raceFirst(Fiber.join(waiting)),
+          );
+          assert.instanceOf(err, RefusedError);
+          assert.include(err.reason, startPath);
+          assert.include(err.reason, "lsof");
+          yield* Scope.close(heldScope, Exit.void);
+        }),
+      ),
+  );
+
   it.live(
     "renews an older-protocol page before replacing the Codex adapter in Reconnect.serveAgain, and keeps the older adapter when renewal fails",
     () =>
@@ -2623,13 +2645,10 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
                 }),
               );
               const waitPath = home.sessionLeasePath(SESSION_ID, "wait");
-              const adapterPath = home.sessionLeasePath(SESSION_ID, "adapter");
-              yield* leases.takeLease(waitPath, {
-                supersede: true,
-                content: String(KERNEL_PROTOCOL - 1),
-              });
-              yield* leases.takeLease(adapterPath, {
-                content: { commit: "000000000000", path: "/old-leaf" },
+              yield* leases.supersede(waitPath, {
+                commit: "000000000000",
+                path: "/old-leaf",
+                protocol: KERNEL_PROTOCOL - 1,
               });
 
               yield* reconnect.serveAgain(
@@ -2638,15 +2657,12 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
                 t.dir,
               );
               assert.deepStrictEqual(unrenewableSpawns, []);
-              assert.deepStrictEqual(yield* leases.readAdapterLeaf(adapterPath), {
+              assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
                 commit: "000000000000",
                 path: "/old-leaf",
+                protocol: KERNEL_PROTOCOL - 1,
               });
               assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
-              assert.strictEqual(
-                (yield* fs.readFileString(waitPath)).trim(),
-                String(KERNEL_PROTOCOL - 1),
-              );
             }),
         );
 
@@ -2689,13 +2705,10 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
                 }),
               );
               const waitPath = home.sessionLeasePath(SESSION_ID, "wait");
-              const adapterPath = home.sessionLeasePath(SESSION_ID, "adapter");
-              yield* leases.takeLease(waitPath, {
-                supersede: true,
-                content: String(KERNEL_PROTOCOL - 1),
-              });
-              yield* leases.takeLease(adapterPath, {
-                content: { commit: "000000000000", path: "/old-leaf" },
+              yield* leases.supersede(waitPath, {
+                commit: "000000000000",
+                path: "/old-leaf",
+                protocol: KERNEL_PROTOCOL - 1,
               });
 
               yield* reconnect.serveAgain(

@@ -71,7 +71,9 @@ paints it without deciding again. It weighs the agent's own word against evidenc
 - **Leases.** A kernel lock proves that a server, a watch or an adapter is running. Its
   file, or a record naming it, proves nothing. A watch counts only where the Leaf
   running it speaks this page protocol, since a Leaf at any other protocol can't read
-  or deliver from the page.
+  or deliver from the page. On Codex, the adapter holds the session's `.wait` lease with
+  JSON install provenance and protocol metadata, distinguishing it from a standalone
+  watch (which writes only the protocol number).
 - **Pickups** prove how far a delivery got, and never that work began.
 
 The page reads one of four states, the first that holds:
@@ -385,13 +387,14 @@ given that page, or left with no other, refuses with its repair.
 ### A session's files
 
 Everything a session keeps in the state home's `sessions/` carries its key, so its end
-can remove all of its files. It leaves a file that some process holds a lock on,
-and a directory, which is its owner's to remove. While a claim on a page that still
-exists names the session, its files stay, because the page shows that session's last
-turn. Only what described its last process goes. A session that never used Leaf leaves
-no file. A page server also removes, as it starts, the files of sessions that no claim
-names and that have ended or whose owner died without a SessionEnd, along with per-PID
-Antigravity endpoint records whose process has exited.
+can remove all of its files along with its `claims/<session-key>/` link directory. It
+leaves a file that some process holds a lock on, and a directory inside `sessions/`,
+which is its owner's to remove. While a claim on a page that still exists names the
+session, its files stay, because the page shows that session's last turn. Only what
+described its last process goes. A session that never used Leaf leaves no file. A page
+server also removes, as it starts, the files of sessions that no claim names and that
+have ended or whose owner died without a SessionEnd, along with per-PID Antigravity
+endpoint records whose process has exited.
 
 ### Starting a server
 
@@ -414,18 +417,27 @@ the other way round can deadlock.
 
 Then locks are taken in this order, and nothing is taken under the last:
 
-1. the page's serving lock (`acquireServing`). Whatever changes the page's server or the
-   session holding the page takes it before reading the state it decides from, and keeps
-   it until the change is complete, so a second change starts from what the first left.
-   The process it starts holds the lock too, until it is serving or has refused, so a
-   start whose starter was killed or left at its deadline is still the only change under
-   way;
-2. the page lock, for `page init` and for a command that checks the page and then
-   appends to its log, which holds the lock across both;
-3. the log's lock, which a page transaction holds (`records/transaction.ts`);
-4. the session lock, for a claim's publication, which does no other work with a harness
-   or a network there;
-5. the claims lock.
+1. the page's serving lock (`acquireServing`). Whatever initializes a page, changes its
+   server or changes which session holds it takes this lock before reading the state it
+   decides from, and keeps it until the change is complete, so a second change starts
+   from what the first left. The process it starts holds the lock too, until it is
+   serving or has refused, so a start whose starter was killed or left at its deadline
+   is still the only change under way;
+2. the log's lock (`events.jsonl`), which page transactions (`records/transaction.ts`),
+   re-init, claim drop, file-binding grants, and connection grants hold;
+3. the session lock (`sessions/<key>.delivery.lock`), taken only by `Sessions` methods
+   to serialize writes to a session's lifecycle and state records (including when a
+   page transaction records a wake or moved page).
+
+Page claims are written and removed atomically without a global claims lock.
+
+Cross-process lifecycle ownership waits use finite budgets rather than waiting
+indefinitely: stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`)
+for `server.lock` and refuses with the lock path and an `lsof` hint; `acquireServing`,
+`preparingAdapter`, and sandbox bridge startup/coordination default to 30 s
+(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline) and refuse with the lock path
+and `lsof` hint; detached child startup answer waits also default to 30 s and report
+that startup is still under way.
 
 A page's own server never waits for the serving lock to exit, since a change holding it
 waits for that server. One that finds nobody holding its page retires only where it gets

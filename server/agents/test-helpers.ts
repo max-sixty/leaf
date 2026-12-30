@@ -24,7 +24,12 @@ import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
 import { writeJsonFile } from "../platform/fs-test-helpers";
 import { writeLeaseFd } from "../platform/fs-ops";
-import { Leases, type LeasesService, SERVER_LOCK } from "../platform/leases";
+import {
+  Leases,
+  type LeaseContent,
+  type LeasesService,
+  SERVER_LOCK,
+} from "../platform/leases";
 import { ProcessInfo, type ProcessAncestor } from "../platform/process-info";
 import { withActivatedPage } from "../records/activation";
 import { appendEvent } from "../records/test-helpers";
@@ -568,8 +573,8 @@ const acquireEarly = <A, E, R>(eff: Effect.Effect<A, E, R | Scope.Scope>) =>
     return { value, release: Scope.close(child, Exit.void) };
   });
 
-export const holdLease = (leasePath: string) =>
-  acquireEarly(Leases.use((l) => l.takeLease(leasePath))).pipe(
+export const holdLease = (leasePath: string, content?: LeaseContent) =>
+  acquireEarly(Leases.use((l) => l.takeLease(leasePath, content))).pipe(
     Effect.map(({ value, release }) => {
       if (!Option.isSome(value)) assert.fail(`expected lease ${leasePath}`);
       return { lock: value.value, release };

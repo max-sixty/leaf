@@ -15,7 +15,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { FileLock, FileLockError, LockTimeoutError } from "./file-lock";
+import { FileLock, LockTimeoutError } from "./file-lock";
 import { writeAllSync } from "./fs-ops";
 import { LOCK_EX, LOCK_NB } from "./flock";
 import { Posix } from "./posix";
@@ -456,7 +456,7 @@ describe("FileLock", () => {
   );
 
   it.live(
-    "takeLease with prepare runs exclusively without deadlocking concurrent callers, rechecks inode after prepare, and releases on prepare failure",
+    "takeLease writes content under the exclusive lock without deadlocking concurrent callers and probeHeld treats non-contention OS errors as unheld",
     () =>
       Effect.gen(function* () {
         const locks = yield* FileLock;
@@ -464,33 +464,17 @@ describe("FileLock", () => {
         const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-prep-" });
         const leasePath = path.join(dir, "adapter");
 
-        // Two concurrent callers with an async `prepare` (yielding while preparing,
-        // as real `fsync` does) must not deadlock on LOCK_SH -> LOCK_EX; exactly one
-        // wins and runs `prepare` exclusively.
-        let prepareCalls = 0;
-        const prepareLease = (fd: number) =>
-          Effect.gen(function* () {
-            prepareCalls += 1;
-            yield* Effect.yieldNow;
-            fs.ftruncateSync(fd, 0);
-            fs.writeSync(fd, new TextEncoder().encode("ready"));
-          });
         const scopeA = yield* Scope.make();
         const scopeB = yield* Scope.make();
         const [a, b] = yield* Effect.all(
           [
-            locks
-              .takeLease(leasePath, { prepare: prepareLease })
-              .pipe(Scope.provide(scopeA)),
-            locks
-              .takeLease(leasePath, { prepare: prepareLease })
-              .pipe(Scope.provide(scopeB)),
+            locks.takeLease(leasePath, "ready").pipe(Scope.provide(scopeA)),
+            locks.takeLease(leasePath, "ready").pipe(Scope.provide(scopeB)),
           ],
           { concurrency: "unbounded" },
         );
 
         assert.strictEqual(Number(Option.isSome(a)) + Number(Option.isSome(b)), 1);
-        assert.strictEqual(prepareCalls, 1);
         assert.isTrue(yield* locks.probeHeld(leasePath));
         assert.strictEqual(fs.readFileSync(leasePath, "utf8"), "ready");
 
@@ -498,37 +482,21 @@ describe("FileLock", () => {
         yield* Scope.close(scopeB, Exit.void);
         assert.isFalse(yield* locks.probeHeld(leasePath));
 
-        // If another caller supersedes the lease during async `prepare`, takeLease
-        // notices the replaced inode and returns None instead of an unnamed lease.
-        const supScope = yield* Scope.make();
-        const supersededOutcome = yield* locks
-          .takeLease(leasePath, {
-            prepare: () =>
-              locks
-                .supersede(leasePath, "winner")
-                .pipe(Scope.provide(supScope), Effect.asVoid),
-          })
-          .pipe(Effect.scoped);
-        assert.isTrue(Option.isNone(supersededOutcome));
-        assert.strictEqual(fs.readFileSync(leasePath, "utf8"), "winner");
-        yield* Scope.close(supScope, Exit.void);
-        assert.isFalse(yield* locks.probeHeld(leasePath));
-
-        // If `prepare` fails, the exclusive lock is released cleanly.
-        const err = yield* locks
-          .takeLease(leasePath, {
-            prepare: () =>
-              Effect.fail(
-                new FileLockError({
-                  path: leasePath,
-                  operation: "prepare",
-                  message: "boom",
-                }),
-              ),
-          })
-          .pipe(Effect.scoped, Effect.flip);
-        assert.instanceOf(err, FileLockError);
-        assert.isFalse(yield* locks.probeHeld(leasePath));
+        // Non-contention OS errors from flock(LOCK_SH | LOCK_NB) must not read as held.
+        const errPosix = Layer.effect(
+          Posix,
+          Effect.gen(function* () {
+            const base = yield* Posix;
+            return Posix.of({
+              ...base,
+              flock: () => os.constants.errno.EINVAL,
+            });
+          }),
+        ).pipe(Layer.provide(Posix.layer));
+        const probeErr = yield* FileLock.use((l) => l.probeHeld(leasePath)).pipe(
+          Effect.provide(FileLock.layerNoDeps.pipe(Layer.provide(errPosix))),
+        );
+        assert.isFalse(probeErr);
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 

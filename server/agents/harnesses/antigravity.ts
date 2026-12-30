@@ -289,8 +289,10 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       },
     ).pipe(Effect.orElseSucceed(() => undefined));
 
+    /** What Leaf knows of how to reach the process `pid`, or undefined once it has gone. */
     const readEndpointByPid = (
       pid: number,
+      findApp = appEndpoint,
     ): Effect.Effect<AntigravityEndpoint | undefined> =>
       Effect.gen(function* () {
         if (!(yield* proc.pidAlive(pid))) return undefined;
@@ -301,31 +303,33 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
           Effect.provideService(Path.Path, pathService),
           Effect.orElseSucceed(() => undefined),
         );
-        const record = read?.pid === pid ? read : undefined;
+        const record = read?.pid === pid ? read : { pid };
         if (hasAddress(record)) return record;
-        const app = yield* appEndpoint;
+        const app = yield* findApp;
         return app?.pid === pid ? { ...app, ...record } : record;
       });
 
-    /** The process that has the session open now: its owner's, or the Desktop App's since
-     *  it opened again. */
-    const sessionPid = (sessionId: string): Effect.Effect<number | undefined> =>
-      Effect.gen(function* () {
-        const lifecycle = yield* sessions.readLifecycle(sessionId);
-        if (lifecycle?.owner.kind !== "antigravity") return undefined;
-        const { pid } = lifecycle.owner;
-        if (yield* proc.pidAlive(pid)) return pid;
-        return (yield* appKeeps(sessionId)) ? (yield* appEndpoint)?.pid : undefined;
-      }).pipe(Effect.orElseSucceed(() => undefined));
+    const ownerPid = (sessionId: string): Effect.Effect<number | undefined> =>
+      sessions.readLifecycle(sessionId).pipe(
+        Effect.map((lifecycle) =>
+          lifecycle?.owner.kind === "antigravity" ? lifecycle.owner.pid : undefined,
+        ),
+        Effect.orElseSucceed(() => undefined),
+      );
 
+    /** How to reach the process that has the session open now, or undefined where none
+     *  has: the Desktop App, for a conversation it keeps, or else the owner's process. */
     const readEndpoint = (
       sessionId: string,
     ): Effect.Effect<AntigravityEndpoint | undefined> =>
-      sessionPid(sessionId).pipe(
-        Effect.flatMap((pid) =>
-          pid !== undefined ? readEndpointByPid(pid) : Effect.undefined,
-        ),
-      );
+      Effect.gen(function* () {
+        const pid = yield* ownerPid(sessionId);
+        if (pid === undefined) return undefined;
+        const app = (yield* appKeeps(sessionId)) ? yield* appEndpoint : undefined;
+        return app === undefined
+          ? yield* readEndpointByPid(pid)
+          : yield* readEndpointByPid(app.pid, Effect.succeed(app));
+      });
 
     const fetchConversation = (
       sessionId: string,
@@ -493,7 +497,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         return yield* new RefusedError({ reason: remedy });
       }
       let pid = yield* processPid();
-      pid ??= yield* sessionPid(sessionId);
+      pid ??= (yield* readEndpoint(sessionId))?.pid;
       if (pid === undefined) {
         const chain = (yield* proc.ancestry()).map((a) => a.name).join(" → ");
         return yield* new RefusedError({
@@ -550,16 +554,39 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       return { state: "idle", since: updated };
     };
 
+    /** The turn of a session whose owner's process has gone, before a turn of the process
+     *  that has it now makes that its owner. The turn it quit in is over, whatever was
+     *  last written of it. */
+    const turnSinceQuit = (
+      sessionId: string,
+      lookup: ConversationLookup,
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
+      Effect.gen(function* () {
+        const state = lookup._tag === "found" ? lookup.conversation.state : undefined;
+        const updated =
+          state?.updateTime ?? (yield* Cache.get(summaryCache, sessionId))?.updated;
+        if (state?.runState === "RUN_STATE_RUNNING") {
+          return yield* busyTurn(sessionId, updated);
+        }
+        const turn = (yield* sessions.readLifecycle(sessionId))?.turn;
+        const opened = turn?.kind === "open" ? turn.openedAt : undefined;
+        const at = Option.getOrUndefined(parseRfc3339Utc(updated ?? ""));
+        return opened !== undefined &&
+          (at === undefined || DateTime.isGreaterThan(opened, at))
+          ? { state: "idle", since: DateTime.formatIso(opened) }
+          : idleTurn(updated);
+      });
+
     const liveTurn = (
       harness: HarnessInstance,
     ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const sessionId = harness.session;
-        if ((yield* sessionPid(sessionId)) === undefined) {
-          // The turn the app quit in is over, whatever its last summary says.
-          return idleTurn((yield* Cache.get(summaryCache, sessionId))?.updated);
-        }
         const lookup = yield* Cache.get(conversationCache, sessionId);
+        const pid = yield* ownerPid(sessionId);
+        if ((yield* readEndpoint(sessionId))?.pid !== pid) {
+          return yield* turnSinceQuit(sessionId, lookup);
+        }
         if (lookup._tag === "found" && lookup.nonEmpty) {
           const state = lookup.conversation.state;
           const runState = state?.runState;
@@ -617,13 +644,15 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
       });
 
     const sessionOpen = (harness: HarnessInstance): Effect.Effect<boolean> =>
-      sessionPid(harness.session).pipe(Effect.map((pid) => pid !== undefined));
+      readEndpoint(harness.session).pipe(
+        Effect.map((endpoint) => endpoint !== undefined),
+      );
 
     const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>
       Effect.gen(function* () {
-        // Input for a conversation the app isn't running wakes it once the app opens.
-        if (!(yield* sessionOpen(harness))) return yield* appKeeps(harness.session);
         const endpoint = yield* readEndpoint(harness.session);
+        // Input for a conversation the app isn't running wakes it once the app opens.
+        if (endpoint === undefined) return yield* appKeeps(harness.session);
         if (!hasAddress(endpoint)) return false;
         return (yield* agentapiCommand(endpoint)) !== undefined;
       });

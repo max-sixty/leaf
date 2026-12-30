@@ -41,6 +41,7 @@ import {
   claimPage,
   DeadHttpLayer,
   eventually,
+  initPage,
   makeAgentTestLayer,
   type Obj,
   withDir,
@@ -247,6 +248,7 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
   );
   let running: number | undefined;
   let runState = "RUN_STATE_IDLE";
+  const reused = new Set<number>();
   const conversationFile = (sid: string) =>
     p.join(appData, "conversations", `${sid}.db`);
   const annotate = (sid: string, text: string) =>
@@ -255,11 +257,12 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
     keep: (sid: string, updated: string) =>
       Effect.gen(function* () {
         yield* fs.writeFileString(conversationFile(sid), "");
-        // Quitting mid-turn leaves the last summary saying that the turn runs.
-        putRow(
-          p.join(appData, "conversation_summaries.db"),
-          ...([sid, "Chat", "CASCADE_RUN_STATUS_RUNNING", "", 1, updated] as const),
-        );
+        // Quitting mid-turn leaves the last summary saying that the turn runs, and the
+        // agents it started.
+        const summaries = p.join(appData, "conversation_summaries.db");
+        const running = "CASCADE_RUN_STATUS_RUNNING";
+        putRow(summaries, sid, "Chat", running, "", 1, updated);
+        putRow(summaries, `${sid}-child`, "Helper", running, sid, 1, updated);
       }),
     annotate,
     remove: (sid: string) => fs.remove(conversationFile(sid)),
@@ -278,10 +281,11 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
           }),
         );
       }),
-    /** Quits it, which leaves its files behind. */
+    /** Quits it, which leaves its files behind, and its pid to any other program. */
     quit: Effect.sync(() => {
       running = undefined;
     }),
+    reusePid: (pid: number) => Effect.sync(() => void reused.add(pid)),
     sent: fs.readFileString(sentFile).pipe(
       Effect.map((text) =>
         text
@@ -292,10 +296,14 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
       Effect.orElseSucceed((): ReadonlyArray<Obj> => []),
     ),
     proc: Layer.mock(ProcessInfo)({
-      pidAlive: (pid) => Effect.succeed(pid === running || pid === process.pid),
+      pidAlive: (pid) => Effect.succeed(pid === running || reused.has(pid)),
       processInfo: (pid) =>
         Effect.succeed(
-          pid === running ? { ppid: 1, name: "language_server" } : undefined,
+          pid === running
+            ? { ppid: 1, name: "language_server" }
+            : reused.has(pid)
+              ? { ppid: 1, name: "zsh" }
+              : undefined,
         ),
       ancestry: () =>
         Effect.succeed(
@@ -324,14 +332,15 @@ describe("agents/antigravity contracts", () => {
   it.live(
     "keeps a Desktop conversation's page through a restart of the app, and wakes the conversation once for what waited",
     () =>
-      withDir("leaf-agy-reopen-", (dir, fs, p) =>
+      withDir("leaf-agy-reopen-", (dir, _fs, p) =>
         Effect.gen(function* () {
           const [sid, first, second] = ["agy-kept", 900_010, 900_011];
           const app = yield* makeDesktopApp(dir);
-          const quitAt = DateTime.formatIso(
-            DateTime.add(yield* DateTime.now, { seconds: 1 }),
+          // The app last wrote of the conversation before the turn it quits in.
+          const updated = DateTime.formatIso(
+            DateTime.subtract(yield* DateTime.now, { minutes: 1 }),
           );
-          yield* app.keep(sid, quitAt);
+          yield* app.keep(sid, updated);
           yield* app.open(first, 58_901, "RUNNING");
 
           yield* Effect.gen(function* () {
@@ -341,14 +350,13 @@ describe("agents/antigravity contracts", () => {
               yield* Harnesses,
               yield* Wake,
             ];
-            const page = p.join(dir, "page");
-            yield* cmdInit(page, { selected: [] });
-            yield* fs.writeFileString(p.join(page, "index.html"), HTML);
-            yield* activateSource(page);
-            const canon = yield* claimPage(page, sid, "antigravity", "Antigravity", {
-              kind: "antigravity",
-              pid: first,
-            });
+            const canon = yield* claimPage(
+              yield* initPage(p.join(dir, "page"), HTML),
+              sid,
+              "antigravity",
+              "Antigravity",
+              { kind: "antigravity", pid: first },
+            );
             const held = (yield* claims.holder(canon))!;
             const harness = harnesses.fromClaim(held.claim, held.session)!;
             /** What the page's server reads once it has seen whether the app is open. */
@@ -364,7 +372,7 @@ describe("agents/antigravity contracts", () => {
                 }),
               );
             yield* sessions.promptTurn(sid);
-            const opened = turnIdOf(yield* sessions.readLifecycle(sid));
+            const { turn } = (yield* sessions.readLifecycle(sid))!;
             assert.isTrue(yield* harnesses.sessionOpen(harness));
 
             // The app quits in the middle of a turn. The conversation goes on holding the
@@ -373,7 +381,11 @@ describe("agents/antigravity contracts", () => {
             const closed = yield* factsOnce(false);
             assert.isTrue(closed.session_alive);
             assert.isTrue(closed.input_wakes);
-            assert.deepStrictEqual(closed.live_turn, { state: "idle", since: quitAt });
+            assert(turn.kind === "open");
+            assert.deepStrictEqual(closed.live_turn, {
+              state: "idle",
+              since: DateTime.formatIso(turn.openedAt),
+            });
             const comment = yield* appendComment(canon, "Is this right?");
             assert.isFalse(yield* wake.wakePendingPage(canon));
             assert.deepStrictEqual(yield* app.sent, []);
@@ -386,7 +398,9 @@ describe("agents/antigravity contracts", () => {
               ["here", "waiting", null],
             );
 
-            // It opens again as another process, at another address.
+            // It opens again as another process, at another address, and another program
+            // has its old pid.
+            yield* app.reusePid(first);
             yield* app.open(second, 58_902, "IDLE");
             const reopened = yield* factsOnce(true);
             assert.isTrue(yield* wake.wakeInterrupted(canon, reopened));
@@ -418,7 +432,7 @@ describe("agents/antigravity contracts", () => {
             const after = (yield* sessions.readLifecycle(sid))!;
             assert.deepStrictEqual(after.owner, { kind: "antigravity", pid: second });
             assert.strictEqual(after.generation, held.claim.generation);
-            assert.notStrictEqual(turnIdOf(after), opened);
+            assert.notStrictEqual(turnIdOf(after), turn.id);
             assert.strictEqual((yield* claims.holder(canon))?.claim.id, sid);
           }).pipe(
             Effect.provide(
@@ -429,7 +443,7 @@ describe("agents/antigravity contracts", () => {
                   PATH: "",
                 },
                 proc: app.proc,
-                http: app.http(quitAt),
+                http: app.http(updated),
               }),
             ),
           );

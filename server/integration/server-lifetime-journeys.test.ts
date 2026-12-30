@@ -57,8 +57,9 @@ const LANGUAGE_SERVER = `
 import { appendFileSync, writeFileSync } from "node:fs";
 const [mode, ...args] = process.argv.slice(2);
 if (mode === "agentapi") {
-  const address = process.env.ANTIGRAVITY_LS_ADDRESS;
-  appendFileSync(process.env.SENT_FILE, JSON.stringify({ address, args }) + "\\n");
+  const { ANTIGRAVITY_LS_ADDRESS: address, ANTIGRAVITY_CSRF_TOKEN: token } = process.env;
+  const message = JSON.stringify({ address, token, args });
+  appendFileSync(process.env.SENT_FILE, message + "\\n");
 } else {
   const updateTime = new Date().toISOString();
   const server = Bun.serve({
@@ -67,7 +68,7 @@ if (mode === "agentapi") {
     fetch: () =>
       Response.json({ id: "c", state: { runState: "RUN_STATE_IDLE", updateTime } }),
   });
-  const record = { pid: process.pid, httpPort: server.port, csrfToken: "tok" };
+  const record = { pid: process.pid, httpPort: server.port, csrfToken: "tok-" + process.pid };
   writeFileSync(\`\${mode}/hub_\${server.port}.json\`, JSON.stringify(record));
   console.log(JSON.stringify(record));
 }
@@ -1061,7 +1062,6 @@ await watchExited;
               const leases = yield* Leases;
               const home = yield* StateHome;
               const pageServices = yield* PageServices;
-              const fileLock = yield* FileLock;
 
               yield* eventually(
                 leases
@@ -1097,10 +1097,11 @@ await watchExited;
                   restarted,
                 );
               } else {
+                // A server lets its lock go before it records its end.
                 yield* eventually(
-                  fileLock
-                    .probeHeld(p.join(pWatch, SERVER_LOCK))
-                    .pipe(Effect.map((held) => (held ? undefined : true))),
+                  readObservations(pWatch, { types: ["server_exit"] }).pipe(
+                    Effect.map((exits) => (exits.length > 1 ? true : undefined)),
+                  ),
                 );
               }
 
@@ -1623,6 +1624,7 @@ await watchExited;
                   (line) =>
                     JSON.parse(line) as {
                       readonly address: string;
+                      readonly token: string;
                       readonly args: ReadonlyArray<string>;
                     },
                 ),
@@ -1708,8 +1710,8 @@ await watchExited;
           );
           const messages = yield* sent;
           assert.deepStrictEqual(
-            messages.map(({ address }) => address),
-            [after.address],
+            messages.map(({ address, token }) => [address, token]),
+            [[after.address, `tok-${after.pid}`]],
           );
           assert.include(messages[0]!.args, sid);
           assert.include(messages[0]!.args.at(-1), page);

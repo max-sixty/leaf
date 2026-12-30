@@ -74,6 +74,7 @@ import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline } from "/runtime/lib/inline.js";
+import { declaresCustomProperty } from "/runtime/lib/css-property.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
 import {
@@ -1621,11 +1622,6 @@ const SampleHost = Html.component({
   parts: () => ({}),
 });
 
-// Whether a value stands as one declaration in a style attribute, so that a semicolon or
-// an open bracket in it neither ends it early nor takes in the author's own after it.
-const declares = (property: string, value: string) =>
-  CSS.supports(property, value) && !CSS.supports(property, `${value};`);
-
 /** Where CSS reads each field on the tag. */
 function appearanceOf(
   fields: readonly Pick<Field, "name" | "kind" | "value">[],
@@ -1636,8 +1632,9 @@ function appearanceOf(
     if (!/^[\w-]+$/.test(name)) continue;
     attributes[`data-lf-playground-field-${name}`] = words(value);
     const property = `--lf-playground-field-${name}`;
-    const declared = kind === "text" ? JSON.stringify(words(value)) : words(value);
-    if (declares(property, declared)) properties[property] = declared;
+    const declared =
+      kind === "text" ? JSON.stringify(words(value)) : words(value) || "initial";
+    if (declaresCustomProperty(property, declared)) properties[property] = declared;
   }
   return { attributes, properties };
 }

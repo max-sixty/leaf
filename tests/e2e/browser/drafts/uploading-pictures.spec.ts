@@ -98,3 +98,20 @@ for (const box of BOXES) {
     },
   );
 }
+
+test("each attached picture's removal mark draws whole where the shelf scrolls", async ({
+  page,
+  serve,
+}) => {
+  const field = await openCommentBox(page, serve);
+  const pictures = page.locator(".lf-compose-media-item");
+  for (const count of [1, 2]) {
+    await pastePngFromClipboard(page, 480, 240);
+    await expect(pictures).toHaveCount(count);
+    await expect(field).not.toHaveAttribute("aria-busy", "true");
+  }
+  const shelf = page.getByRole("group", { name: "Attachments" });
+  await expect(shelf).toHaveAttribute("data-lf-more-after", "");
+  // The fade every other scroller draws at a cut edge would cover the mark there.
+  await expect(shelf).toHaveCSS("mask-image", "none");
+});

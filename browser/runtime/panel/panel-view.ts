@@ -508,12 +508,12 @@ const standsInList = (stops: readonly string[], focus: PanelFocusFacts) =>
   stops.length > 0 && (focus.row !== null || focus.view);
 
 // The panel's own keys, standing on `<leaf-floating-panel>` while the user is in it: the
-// views' own `/`, the walk through the open view's rows, which its keys enter from a tab
-// (over an empty list they do nothing, so they never scroll the page behind), the tabbed
-// view's tabs from the open view, a row of it or a tab, and Versions' column and keys.
-// Versions is a list for choosing, so a digit shows that version pinned, `l` opens the
-// live latest revision and `v` compares with the version the user is on; the page's other
-// keys answer there as they do in Threads.
+// views' own `/`, the walk through the open view's rows, the tabbed view's tabs, and
+// Versions' column and keys. The tabbed view's walk and tabs answer from the open view, a
+// row of it or a tab, and over an empty list the walk does nothing, so its keys never
+// scroll the page behind. Versions is a list for choosing, so a digit shows that version
+// pinned, `l` opens the live latest revision and `v` compares with the version the user is
+// on; the page's other keys answer there as they do in Threads.
 const panelScope = (
   props: FloatingPanelProps,
   { focus }: FloatingPanelModel,
@@ -556,7 +556,7 @@ const panelScope = (
           : []),
       ...WALK_ROWS.map((row) => ({
         ...row,
-        does: runsIf(inList || focus.tab !== null),
+        does: runsIf(inList || atTabs),
       })),
       {
         command: "panel.floating.tabs",

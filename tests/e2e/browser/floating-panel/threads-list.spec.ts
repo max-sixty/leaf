@@ -853,14 +853,24 @@ test("each view list is one tab stop walked by arrows even after wheeling off-sc
   });
 });
 
-test(
-  "ArrowDown from a pressed tab enters its list and leaves the page where it is",
-  { tag: "@webkit" },
-  async ({ page, serve }) => {
+for (const focuses of [true, false])
+  test(`ArrowDown from a pressed tab ${focuses ? "with" : "without"} focus enters its list and leaves the page where it is`, async ({
+    page,
+    serve,
+  }) => {
     const served = await serve(LONG_PAGE);
     for (const text of ["Which build should ship?", "Which day suits the launch?"])
       await appendComment(served, text, { author: "agent", question: true });
     await floating(page, served.url);
+    // Safari, and Firefox on a Mac, take focus from where it was and give a pressed button
+    // none. Playwright's builds focus the button.
+    if (!focuses)
+      await page.evaluate(() =>
+        addEventListener("mousedown", (press) => {
+          press.preventDefault();
+          (document.activeElement as HTMLElement | null)?.blur();
+        }),
+      );
     await leafBtn(page).click();
     const search = page.locator(".lf-fp-search");
 
@@ -894,5 +904,4 @@ test(
     await pressKeys(page, "ArrowDown", "End");
     await scrollSettled(page);
     expect(await page.evaluate(() => scrollY)).toBe(0);
-  },
-);
+  });

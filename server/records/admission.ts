@@ -1721,6 +1721,52 @@ export const admitEvent = (
   return Result.succeed(Object.assign({}, event, { attention }));
 };
 
+type AttemptResolution =
+  | { readonly matched: true; readonly record: EventRecord }
+  | { readonly matched: false; readonly event: Record<string, unknown> };
+
+/**
+ * Rebase one event onto this page (`onThisPage`, `voiced`) and check attempt
+ * idempotency and conflict against `log`.
+ */
+export const resolveAttempt = (
+  log: ReadonlyArray<EventRecord>,
+  rawEvent: Readonly<Record<string, unknown>>,
+  options?: Pick<AdmitEventOptions, "voice">,
+): Result.Result<AttemptResolution, RefusedError> => {
+  const event = onThisPage(listRevisions(log), log, voiced(rawEvent, options?.voice));
+  const existing = matchingAttempt(log, event);
+  if (Result.isFailure(existing)) return Result.fail(existing.failure);
+  if (existing.success !== null) {
+    return Result.succeed({ matched: true, record: existing.success });
+  }
+  return Result.succeed({ matched: false, event });
+};
+
+/**
+ * Admit one event with attempt idempotency and conflict detection: returns an
+ * already-logged attempt with `appended: false`, or admits a fresh event against
+ * `view` with `appended: true`.
+ */
+export const admitOneEvent = (
+  view: PageView,
+  log: ReadonlyArray<EventRecord>,
+  rawEvent: Readonly<Record<string, unknown>>,
+  options: AdmitEventOptions,
+): Result.Result<
+  { readonly record: EventRecord; readonly appended: boolean },
+  RefusedError
+> => {
+  const resolved = resolveAttempt(log, rawEvent, options);
+  if (Result.isFailure(resolved)) return Result.fail(resolved.failure);
+  if (resolved.success.matched) {
+    return Result.succeed({ record: resolved.success.record, appended: false });
+  }
+  const admitted = admitEvent(view, log, resolved.success.event, options);
+  if (Result.isFailure(admitted)) return Result.fail(admitted.failure);
+  return Result.succeed({ record: admitted.success, appended: true });
+};
+
 /** Admit a batch of events sequentially against `log`; fails on the first refusal. */
 export const admitEvents = (
   view: PageView,

@@ -37,7 +37,6 @@ import {
   type PageRequestContext,
   browserFault,
   browserWords,
-  browserWordsValue,
   catchRefused,
   decodeJsonSchema,
   decodeViewRevision,
@@ -526,15 +525,12 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           if (!answer.ok && answer.findings.length > 0) {
             ctx.noteEventFindings?.(answer.findings.map((f) => f.code));
           }
-          const told = answer.ok
-            ? answer
-            : browserWordsValue(answer, ctx.source.pageDir);
           const wholeState = yield* ctx.source.stateFor(parsedRev.success);
           const sentState = yield* deliverState(ctx, wholeState, request);
 
           return jsonFor(
             API_ENDPOINTS["POST /api/event"].response,
-            withState(told, wholeState, sentState),
+            withState(answer, wholeState, sentState, ctx.source.pageDir),
             status,
             { "Leaf-Layer": wholeState.layer.identity },
           );

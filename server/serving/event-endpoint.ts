@@ -7,7 +7,7 @@
  * the pluggable `WakeNotifier` service on admitted attention/messages, and starts the
  * package script a press runs (`$verbs.runs`) where the server serving the page runs them.
  */
-import { Effect, type FileSystem, type Path, Predicate } from "effect";
+import { Effect, type FileSystem, type Path, Predicate, Result } from "effect";
 import type { FileLock } from "../platform/file-lock";
 import {
   RefusedError,
@@ -15,19 +15,23 @@ import {
   localNowIso,
   toStructuredFinding,
 } from "../platform/refusals";
-import { browserCommandError } from "../records/admission";
+import {
+  type PageView,
+  admitOneEvent,
+  browserCommandError,
+} from "../records/admission";
 import { type EventRecord, requiresAgentAttention } from "../records/events";
 import { makeFinding, personWords } from "../records/findings";
 import { withPageTransaction } from "../records/transaction";
 import {
   asksAgent,
-  type ScriptRun,
   scriptRun,
   kernelEventKinds,
   kernelEventOwnership,
   kindsDeclaring,
 } from "../source/registry";
 import { type RevisionCache, loadRevision } from "../source/revisions";
+import { type RunScript, browserWordsValue } from "./context";
 import { servedEvent } from "./served-page";
 import type {
   ServedEventResponse,
@@ -105,13 +109,15 @@ export const eventFault = (
 ];
 
 /**
- * Attach full/patched `state` to an event response. `needs_reply` is true where the
- * event's verb asks the agent to act, as `acceptEvent` found, or the event owes an answer.
+ * Attach full/patched `state` to an event response, rewriting host paths in refusal
+ * payloads (`browserWordsValue`). `needs_reply` is true where the event's verb asks the
+ * agent to act, as `acceptEvent` found, or the event owes an answer.
  */
 export const withState = (
   answer: EventAcceptedBody | EventRejectionBody,
   wholeState: ServedState,
   sentState: ServedStateOrDelta,
+  pageDir: string,
 ): ServedEventResponse => {
   if (answer.ok) {
     return {
@@ -121,7 +127,7 @@ export const withState = (
       state: sentState,
     };
   }
-  return { ...answer, state: sentState };
+  return { ...browserWordsValue(answer, pageDir), state: sentState };
 };
 
 export interface AcceptEventOptions {
@@ -130,14 +136,27 @@ export interface AcceptEventOptions {
   readonly runScript?: RunScript | undefined;
 }
 
-/** Start the script of the package declaring `run.tag` for the logged event `id`. */
-export type RunScript = (run: ScriptRun, id: string) => Effect.Effect<void>;
+export type { RunScript } from "./context";
+
+const refusedEventResponse = (
+  event: Readonly<Record<string, unknown>>,
+  error: RefusedError,
+): EventEndpointResponse => {
+  const conflicts = error.findings?.[0]?.code === "attempt-conflict";
+  return eventRejection(event, error, conflicts ? 409 : 400);
+};
+
+const acceptedEventResponse = (
+  record: EventRecord,
+  asks: boolean,
+): EventEndpointResponse =>
+  [200, { ok: true, event: servedEvent(record), needs_reply: asks }] as const;
 
 /**
  * Pure front half of `acceptEvent`: validate browser event kind, strip server-owned
  * fields, stamp `author`, and check schema shape against `now`.
  */
-export const prepareBrowserEvent = (
+const prepareBrowserEvent = (
   rawEvent: Readonly<Record<string, unknown>>,
   now: string,
 ):
@@ -181,6 +200,49 @@ export const prepareBrowserEvent = (
   return { ok: true, event };
 };
 
+type BrowserEventOutcome = {
+  readonly response: EventEndpointResponse;
+  readonly record: EventRecord | null;
+  readonly appended: boolean;
+};
+
+/**
+ * Pure in-memory equivalent of `acceptEvent`: validates the browser event
+ * (`prepareBrowserEvent`), admits or deduplicates it (`admitOneEvent`), and returns
+ * the HTTP `[status, body]` pair (409 on `attempt-conflict`, 400 on other refusals,
+ * 200 with `servedEvent` and `needs_reply` on acceptance) without disk I/O, wakes,
+ * or package scripts.
+ */
+export const acceptBrowserEvent = (
+  view: PageView,
+  log: ReadonlyArray<EventRecord>,
+  rawEvent: Readonly<Record<string, unknown>>,
+  now: string,
+): BrowserEventOutcome => {
+  const prepared = prepareBrowserEvent(rawEvent, now);
+  if (!prepared.ok) {
+    return { response: prepared.rejection, record: null, appended: false };
+  }
+  const { event } = prepared;
+  const outcome = admitOneEvent(view, log, event, { now });
+  if (Result.isFailure(outcome)) {
+    return {
+      response: refusedEventResponse(event, outcome.failure),
+      record: null,
+      appended: false,
+    };
+  }
+  const { record, appended } = outcome.success;
+  const registry = record.kind === "action" ? view.registry(record.revision) : null;
+  const asks =
+    record.kind === "action" && registry !== null ? asksAgent(registry, record) : false;
+  return {
+    response: acceptedEventResponse(record, asks),
+    record,
+    appended,
+  };
+};
+
 /**
  * Validate and append one browser event.
  */
@@ -221,8 +283,7 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
   if (outcome._tag === "Failure") {
     const err = outcome.failure;
     if (err._tag === "RefusedError") {
-      const conflicts = err.findings?.[0]?.code === "attempt-conflict";
-      return eventRejection(event, err, conflicts ? 409 : 400);
+      return refusedEventResponse(event, err);
     }
     return yield* Effect.die(err);
   }
@@ -242,5 +303,5 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
       yield* wake.nameAdmittedThread(pageDir, admitted.id);
     }
   }
-  return [200, { ok: true, event: servedEvent(admitted), needs_reply: asks }] as const;
+  return acceptedEventResponse(admitted, asks);
 });

@@ -79,36 +79,29 @@ import { StateFeed, readState } from "/runtime/host/state-feed.js";
 import { Versions } from "/runtime/features/version.js";
 import { UNCLAIMED } from "../../server/records/test-helpers.ts";
 import { workState } from "../../server/records/activity.ts";
-import {
-  admitEvent,
-  createMemoryPageView,
-  matchingAttempt,
-  onThisPage,
-} from "../../server/records/admission.ts";
+import { admitOneEvent, createMemoryPageView } from "../../server/records/admission.ts";
 import { toEventRecord } from "../../server/records/events.ts";
 import { pageReading, replaced } from "../../server/records/projection.ts";
+import { makeDeltaStore } from "../../server/serving/delta.ts";
 import {
   applyDraftWrite,
   evictAdmitted,
   noDrafts,
 } from "../../server/serving/drafts.ts";
-import {
-  eventRejection,
-  prepareBrowserEvent,
-  withState,
-} from "../../server/serving/event-endpoint.ts";
-import { buildServedReading, servedEvent } from "../../server/serving/served-page.ts";
+import { acceptBrowserEvent, withState } from "../../server/serving/event-endpoint.ts";
+import { buildServedReading } from "../../server/serving/served-page.ts";
 import { parseSourceDocument } from "../../server/source/html.ts";
 import { createSourceReading } from "../../server/source/reading.ts";
 import {
-  asksAgent,
   completeDeclarations,
   kernelEventKinds,
   stateDefinition,
 } from "../../server/source/registry.ts";
+import { listRevisions } from "../../server/source/revisions.ts";
 import { servedRegistry } from "../served.mjs";
 
 const NOW_ISO = "2026-09-19T12:00:00+00:00";
+const PAGE_DIR = "/tmp/in-process-page";
 const DEFAULT_LAYER_IDENTITY = "0".repeat(16);
 const utf8Encoder = new TextEncoder();
 const utf8Decoder = new globalThis.TextDecoder();
@@ -227,12 +220,19 @@ export function createPageServer({
   let sessionMode = passive ? "passive" : "active";
 
   let draftsStore = noDrafts();
+  const deltaStore = makeDeltaStore();
   const sseClients = new Set();
   const stateCache = new Map();
 
   const invalidateStateCache = () => {
     stateCache.clear();
   };
+
+  const deliverState = (whole, request) =>
+    deltaStore.formatDelivery(whole, {
+      stateKey: request?.headers?.["leaf-state-key"],
+      heldDataVersion: request?.headers?.["leaf-data-version"],
+    });
 
   const addRevisionHtml = (rev, rawHtml) => {
     const full = wrapHtml(rawHtml);
@@ -259,6 +259,18 @@ export function createPageServer({
   };
 
   addRevisionHtml(1, html);
+  events.push(
+    toEventRecord({
+      id: "r1",
+      seq: 1,
+      ts: NOW_ISO,
+      author: "page",
+      kind: "activation",
+      attention: false,
+      revision: 1,
+      activation: `r1-${"0".repeat(16)}`,
+    }),
+  );
 
   const admittedAttempts = () =>
     new Set(events.map((event) => event.attempt).filter(Boolean));
@@ -307,7 +319,7 @@ export function createPageServer({
     const cached = stateCache.get(key);
     if (cached) return structuredClone(cached);
     const work = workState(
-      "/tmp/in-process-page",
+      PAGE_DIR,
       events,
       readings.get(activeRevision),
       activeRevision,
@@ -319,7 +331,7 @@ export function createPageServer({
       taken,
       activeRevision,
       events,
-      allRevisions: new Set(readings.keys()),
+      allRevisions: new Set(listRevisions(events)),
       revisions: loadedRevisions,
       work,
       data: { version: "0".repeat(16), sources: {} },
@@ -373,101 +385,65 @@ export function createPageServer({
 
   const contracts = kernelEventKinds();
 
-  const admitBrowserEvent = (rawEvent, { broadcast = true, viewRevision } = {}) => {
-    const checked = prepareBrowserEvent(rawEvent ?? {}, NOW_ISO);
-    if (!checked.ok) {
-      const [status, body] = checked.rejection;
-      const whole = state({ viewRevision });
-      return [status, withState(body, whole, whole)];
-    }
-    const cleaned = checked.event;
-
-    const revList = [...readings.keys()].sort((a, b) => a - b);
-    const prepared = onThisPage(revList, events, cleaned);
-    const matched = matchingAttempt(events, prepared);
-    if (Result.isFailure(matched)) {
-      const err = matched.failure;
-      const conflicts = err.findings?.[0]?.code === "attempt-conflict";
-      const [status, body] = eventRejection(cleaned, err, conflicts ? 409 : 400);
-      const whole = state({ viewRevision });
-      return [status, withState(body, whole, whole)];
-    }
-
-    let admittedRecord;
-    let appended = false;
-    if (matched.success !== null) {
-      admittedRecord = matched.success;
-    } else {
-      const view = createMemoryPageView({ revisions: readings });
-      const id = `e${events.length + 1}`;
-      const admitted = admitEvent(
-        view,
-        events,
-        { id, ts: NOW_ISO, ...prepared },
-        {
-          now: NOW_ISO,
-        },
-      );
-      if (Result.isFailure(admitted)) {
-        const err = admitted.failure;
-        const conflicts = err.findings?.[0]?.code === "attempt-conflict";
-        const [status, body] = eventRejection(cleaned, err, conflicts ? 409 : 400);
-        const whole = state({ viewRevision });
-        return [status, withState(body, whole, whole)];
-      }
-      admittedRecord = admitted.success;
-      events.push(admittedRecord);
-      appended = true;
+  const admitBrowserEvent = (
+    rawEvent,
+    { broadcast = true, viewRevision, request } = {},
+  ) => {
+    const view = createMemoryPageView({
+      revisions: readings,
+      live: listRevisions(events),
+    });
+    const {
+      response: [status, answer],
+      record,
+      appended,
+    } = acceptBrowserEvent(view, events, rawEvent ?? {}, NOW_ISO);
+    if (appended && record !== null) {
+      events.push(record);
       taken += 1;
       invalidateStateCache();
-      if (admittedRecord.attempt) {
-        evictAdmitted(draftsStore, new Set([admittedRecord.attempt]));
+      if (record.attempt) {
+        evictAdmitted(draftsStore, new Set([record.attempt]));
       }
     }
-
-    const asks =
-      admittedRecord.kind === "action" ? asksAgent(registry, admittedRecord) : false;
     const whole = state({ viewRevision });
-    const body = withState(
-      { ok: true, event: servedEvent(admittedRecord), needs_reply: asks },
-      whole,
-      whole,
-    );
+    const sent = request ? deliverState(whole, request) : whole;
+    const body = withState(answer, whole, sent, PAGE_DIR);
     if (appended && broadcast) broadcastFreshness();
-    return [200, body];
+    return [status, body];
   };
 
   /** Append any valid event directly (user, agent, or page record). Throws if refused. */
   const append = (rawEvent, { broadcast = true } = {}) => {
-    const revList = [...readings.keys()].sort((a, b) => a - b);
     const kind = rawEvent.kind;
     const props = contracts[kind]?.record?.properties;
     const carriesRevision = props !== undefined && Object.hasOwn(props, "revision");
     const stamped = {
-      id: `e${events.length + 1}`,
-      ts: NOW_ISO,
       author: "user",
       ...(carriesRevision && rawEvent.revision === undefined
         ? { revision: activeRevision }
         : {}),
       ...rawEvent,
     };
-    const prepared =
-      stamped.author === "user" ? onThisPage(revList, events, stamped) : stamped;
-    const view = createMemoryPageView({ revisions: readings });
-    const admitted = admitEvent(view, events, prepared, { now: NOW_ISO });
+    const view = createMemoryPageView({
+      revisions: readings,
+      live: listRevisions(events),
+    });
+    const admitted = admitOneEvent(view, events, stamped, { now: NOW_ISO });
     if (Result.isFailure(admitted)) {
       const err = admitted.failure;
       throw new Error(
         `server.append(${kind}) refused: ${err.findings?.[0]?.text ?? err.reason}`,
       );
     }
-    const record = admitted.success;
-    events.push(record);
-    taken += 1;
-    invalidateStateCache();
-    if (record.attempt) evictAdmitted(draftsStore, new Set([record.attempt]));
-    if (broadcast) broadcastFreshness();
+    const { record, appended } = admitted.success;
+    if (appended) {
+      events.push(record);
+      taken += 1;
+      invalidateStateCache();
+      if (record.attempt) evictAdmitted(draftsStore, new Set([record.attempt]));
+      if (broadcast) broadcastFreshness();
+    }
     return record;
   };
 
@@ -689,11 +665,19 @@ export function createPageServer({
       }
       if (path === "/api/state") {
         if (sessionMode === "passive" && frozenPassiveState) {
-          return jsonResponse(request, 200, structuredClone(frozenPassiveState));
+          return jsonResponse(
+            request,
+            200,
+            deliverState(structuredClone(frozenPassiveState), request),
+          );
         }
         const revHeader = request.headers["leaf-view-revision"];
         const viewRevision = revHeader ? Number(revHeader) : undefined;
-        return jsonResponse(request, 200, state({ viewRevision }));
+        return jsonResponse(
+          request,
+          200,
+          deliverState(state({ viewRevision }), request),
+        );
       }
       if (path === "/api/drafts") {
         if (sessionMode === "passive") sessionMode = "active";
@@ -707,7 +691,7 @@ export function createPageServer({
         if (sessionMode === "passive") sessionMode = "active";
         const revHeader = request.headers["leaf-view-revision"];
         const viewRevision = revHeader ? Number(revHeader) : undefined;
-        const [status, answer] = admitBrowserEvent(body, { viewRevision });
+        const [status, answer] = admitBrowserEvent(body, { viewRevision, request });
         return jsonResponse(request, status, answer);
       }
       return HttpClientResponse.fromWeb(

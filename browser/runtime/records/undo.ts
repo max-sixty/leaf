@@ -253,6 +253,7 @@ import {
   createStateAtom,
   readAtom,
   firstReading,
+  until,
 } from "../base/state-atom.js";
 import type { CompleteUnion, EventMap, ServedState } from "../../types/contract.js";
 import type { Discarded } from "./draft-delivery.js";
@@ -1047,13 +1048,11 @@ const unsentLayer = Layer.effectDiscard(
             },
           );
           // Each later opening names it too, until the user has gone to it.
-          run(
-            firstReading(
-              (get) =>
-                !get(errorsAtom).some((error) => error.id === id && !error.passed) ||
-                null,
-            ).pipe(Effect.andThen(Effect.ignore(browser.remove(attempt)))),
-          );
+          void until(
+            (get) =>
+              !get(errorsAtom).some((error) => error.id === id && !error.passed) ||
+              null,
+          ).then(() => forget(attempt));
           // The log can take it late, and the user can act there again.
           const over = (get: AtomRead) =>
             settled(get(runtimeAtoms.state)?.events ?? []) ||
@@ -1061,7 +1060,7 @@ const unsentLayer = Layer.effectDiscard(
               [place, ...typed].every(holds(notSent(get, one))),
             ) ||
             null;
-          run(firstReading(over).pipe(Effect.andThen(Effect.sync(clear))));
+          void until(over).then(clear);
         };
         left.forEach(settle);
       });

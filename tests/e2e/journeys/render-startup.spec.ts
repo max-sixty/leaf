@@ -106,7 +106,7 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       committed!,
     );
     const leafVersion = "dt:text-is('Leaf') + dd";
-    await about.getByRole("button", { name: "Details", exact: true }).click();
+    await about.locator("summary").click();
     await expect(about.locator(leafVersion)).toHaveText(
       `${commit}, ${committedDate}, protocol ${KERNEL_PROTOCOL}`,
     );
@@ -119,7 +119,7 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       name: "About this page",
       exact: true,
     });
-    await ordinaryAbout.getByRole("button", { name: "Details", exact: true }).click();
+    await ordinaryAbout.locator("summary").click();
     await expect(ordinaryAbout.locator(leafVersion)).toContainText(commit!);
     await expect(ordinaryAbout.locator(row)).toHaveCount(0);
   });

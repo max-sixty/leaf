@@ -126,7 +126,7 @@ test("Copy link works from Menu, over plain HTTP, and falls back to About when r
       name: "About this page",
       exact: true,
     });
-    await expect(about.locator("dt:text-is('Link') + dd > span")).toContainText(
+    await expect(about.locator("dt:text-is('Link') + dd > a")).toContainText(
       /^http:\/\/.*[?&]t=/,
     );
     await expect(

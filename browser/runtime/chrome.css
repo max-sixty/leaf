@@ -887,6 +887,27 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-dialog-head > .lf-symbol-action:nth-last-child(1 of .lf-symbol-action) {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
+  /* A dialog's foot holds what is done with what the dialog shows, at its end below the
+     scroller. The presses' words, rather than their boxes, end where the dialog's do. */
+  .lf-dialog-foot {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-block: var(--lf-sp-2) calc((1lh - var(--lf-line)) / 2);
+    margin-inline-end: calc(-1 * var(--lf-control-pad));
+  }
+  .lf-dialog-foot > * {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--lf-sp-1);
+    min-height: var(--lf-aim-floor);
+  }
+  /* A link's mark stands in its row, where the reach a pressable word gives this
+     pseudo-element (styles/components/surfaces.css) would lift it out. */
+  .lf-dialog-foot > a::after {
+    position: static;
+  }
   /* A press here is a row (controls.css, `.lf-row`), and a status beside it lays out
      as one (`.lf-row-plain`), so their words share one edge. A row on the user's turn
      stands on the turn's wash, as its margin entry does (controls.css). */
@@ -920,7 +941,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-about-body {
     display: flex;
     flex-direction: column;
-    gap: var(--lf-sp-3);
+    gap: var(--lf-sp-2);
     overflow: auto;
     min-height: 0;
     margin-inline: calc(-1 * var(--lf-dialog-inset));
@@ -929,29 +950,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
   }
-  /* The details' fold and what is done with them share one line, which stands still as
-     the details unfold below it. */
-  .lf-about-acts {
-    display: flex;
-    gap: var(--lf-sp-1);
-  }
-  .lf-about-acts > .lf-fold {
-    flex: 1;
-  }
-  .lf-about-details > .lf-facts {
-    padding-top: var(--lf-sp-2);
-  }
-  .lf-about-acts > :not(.lf-fold) {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--lf-sp-1);
-    min-height: var(--lf-aim-floor);
-  }
-  /* The link's mark stands in its row, where the reach a pressable word gives this
-     pseudo-element (styles/components/surfaces.css) would lift it out. */
-  .lf-about-acts a::after {
-    position: static;
-  }
   .lf-about-body dl.lf-facts {
     margin: 0;
   }
@@ -959,6 +957,25 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
+  }
+  /* The link stands on one line, cut short where its access key runs past the dialog,
+     and takes a press on its words alone. */
+  .lf-about-body dd > a {
+    justify-self: start;
+    max-width: 100%;
+    color: var(--lf-accent);
+    text-decoration-color: var(--lf-link-underline);
+    text-underline-offset: var(--lf-link-underline-offset);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lf-about-body summary {
+    color: var(--lf-muted);
+    font: inherit;
+  }
+  .lf-about-body details > .lf-facts {
+    padding-top: var(--lf-sp-1);
   }
   .lf-about-body dd > .lf-symbol-action {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));

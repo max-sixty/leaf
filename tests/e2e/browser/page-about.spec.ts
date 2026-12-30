@@ -60,10 +60,11 @@ async function expectCopied(control: Locator, text: string): Promise<void> {
   await paper.close();
 }
 
-const detailsOf = (about: Locator) => about.locator(".lf-about-details dl");
+const detailsOf = (about: Locator) => about.locator("details dl");
+const foldOf = (about: Locator) => about.locator("summary", { hasText: "Details" });
 
 async function unfoldDetails(about: Locator): Promise<Locator> {
-  await about.getByRole("button", { name: "Details", exact: true }).click();
+  await foldOf(about).click();
   await expect(detailsOf(about)).toBeVisible();
   return detailsOf(about);
 }
@@ -151,11 +152,11 @@ test("a page with nothing wrong says four lines, by keyboard", async ({
   if (page.context().browser()!.browserType().name() !== "webkit") {
     await tabOnto(about.getByRole("button", { name: "Copy link", exact: true }));
     await putPreviewAway(page);
-    await tabOnto(about.getByRole("button", { name: "Details", exact: true }));
+    await tabOnto(foldOf(about));
     await page.keyboard.press("Enter");
     await expect(detailsOf(about)).toBeVisible();
     await page.keyboard.press("Enter");
-    await expect(detailsOf(about)).toHaveCount(0);
+    await expect(detailsOf(about)).toBeHidden();
     await tabOnto(about.getByRole("link", { name: "Open an issue", exact: true }));
   }
   const lines = await detailsIn(about);
@@ -223,7 +224,9 @@ test("the details leave out what is private", async ({
 
   const about = await openAbout(page);
   const rows = about.locator("dl").first();
-  await expect(rows).toContainText(served.url.split("?")[1]!);
+  const link = rows.getByRole("link");
+  await expect(link).toHaveAttribute("href", await link.innerText());
+  await expect(link).toContainText(served.url.split("?")[1]!);
   await expect(rows).toContainText("“Croissant costs”");
   const lines = await detailsIn(about);
   expect(lines.slice(4).map((line) => line.replace(/\d\d:\d\d/, "TIME"))).toEqual([
@@ -328,10 +331,9 @@ test("about in a sample keeps the words a refused copy leaves", async ({
   await expect(aboutRow).toBeVisible();
   await aboutRow.click();
   const dialog = child.getByRole("dialog", { name: "About this page", exact: true });
-  await dialog.getByRole("button", { name: "Copy details", exact: true }).click();
-  await expect(
-    dialog.getByRole("button", { name: "Details not copied", exact: true }),
-  ).toBeVisible();
+  const copy = dialog.getByRole("button", { name: "Copy details", exact: true });
+  await copy.click();
+  await expect(copy.locator('[data-lf-symbol="cross"]')).toBeVisible();
   await consumeBrowserErrors(
     page,
     "Permissions policy violation: The Clipboard API has been blocked",

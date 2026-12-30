@@ -1,10 +1,10 @@
 /* About this page: a dialog that says where the page is and whose it is, and the page
  * details a user pastes where they tell of a fault. The details (`pageDetails`) are
  * which Leaf, browser and page they have, the errors they were shown and how far the
- * page runs past the window. They stand folded, and what is copied is the same facts, a
- * line each (`detailsText`). They may be posted in public, so they never say what the
- * page is or where: its link and session are rows of their own, and `redacted` takes
- * those, its title and any path out of an error's words. */
+ * page runs past the window. They stand folded, and the dialog's foot copies them, a
+ * line each (`detailsText`), or fills an issue with them. They may be posted in public,
+ * so they never say what the page is or where: its link and session are rows of their
+ * own, and `redacted` takes those, its title and any path out of an error's words. */
 import {
   Atom,
   Command,
@@ -280,7 +280,7 @@ const ABOUT_SCOPE: KeyScope = {
   ],
 };
 
-const AboutMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {}, Folded: {} });
+const AboutMessage = UiSchema.TaggedEnum({ Dismissed: {}, Closed: {} });
 type H = Html.H<(typeof AboutMessage)["Type"]>;
 
 const DialogRef = Html.ref("About.dialog", "dialog");
@@ -301,7 +301,9 @@ const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
   h.div.children(
     h.dt.children(label),
     h.dd.children(
-      h.span.children(value),
+      copies === "copy-link"
+        ? h.a.attr("href", value).attr("target", "_blank").children(value)
+        : h.span.children(value),
       copies
         ? actionPress(
             h,
@@ -320,21 +322,19 @@ const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
 export const AboutPage = Html.component({
   name: "AboutPage",
   props: Schema.Struct({ opening: AboutOpeningSchema }),
-  model: Schema.Struct({ closing: Schema.Boolean, unfolded: Schema.Boolean }),
+  model: Schema.Struct({ closing: Schema.Boolean }),
   message: AboutMessage,
   events: DialogEvents,
 }).make({
-  init: ($) =>
-    $.set({ closing: false, unfolded: false }).run(HtmlCommand.focus(CloseRef, noop)),
+  init: ($) => $.set({ closing: false }).run(HtmlCommand.focus(CloseRef, noop)),
   update: {
     Dismissed: ($) =>
       $.model.closing
         ? $.model
-        : $.evolve({ closing: true }).run(DismissAbout.make({})),
+        : $.set({ closing: true }).run(DismissAbout.make({})),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
-    Folded: ($) => $.evolve({ unfolded: !$.model.unfolded }),
   },
-  view: (h, { closing, unfolded }) => {
+  view: (h, { closing }) => {
     const { key, details, rows } = h.props.opening;
     const copied = detailsText(details);
     return modalDialog(h, {
@@ -357,27 +357,24 @@ export const AboutPage = Html.component({
       ),
       h.div.class("lf-about-body").children(
         rows.length ? factsView(h, rows) : null,
-        h.div.class("lf-about-details").children(
-          h.div.class("lf-about-acts").children(
-            h.button
-              .attrs(buttonAttributes("fold"))
-              .attr("aria-expanded", unfolded ? "true" : "false")
-              .on("click", AboutMessage.Folded())
-              .children("Details"),
-            h.button
-              .attrs(buttonAttributes("commit"))
-              .attr("aria-label", "Copy details")
-              .onMount(PresentCopy({ value: copied, noun: "details" }))
-              .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy"),
-            h.a
-              .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
-              .attr("href", issueAddress(copied))
-              .attr("target", "_blank")
-              .attr("rel", "noreferrer")
-              .children("Open an issue"),
-          ),
-          unfolded ? factsView(h, details) : null,
+        h.details.children(
+          h.summary
+            .attrs(offerAttributes("summary", "lf-disclosure-marker"))
+            .children("Details"),
+          factsView(h, details),
         ),
+      ),
+      h.div.class("lf-dialog-foot").children(
+        h.button
+          .attrs(buttonAttributes("word"))
+          .onMount(PresentCopy({ value: copied, noun: "details" }))
+          .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy details"),
+        h.a
+          .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))
+          .attr("href", issueAddress(copied))
+          .attr("target", "_blank")
+          .attr("rel", "noreferrer")
+          .children("Open an issue"),
       ),
     );
   },

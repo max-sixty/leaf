@@ -16,7 +16,6 @@ import {
   Path,
   Scope,
 } from "effect";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { cmdClaim } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
@@ -58,6 +57,7 @@ import {
   harnessOverrides,
   hookContext,
   hookLines as hook,
+  mockSpawnerLayer,
 } from "./test-helpers";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { Hooks } from "./hooks";
@@ -196,7 +196,6 @@ describe("agents/session-lifecycle contracts", () => {
     "cleans session files on end, protects newer lifecycle shapes in retireDead, and manages `session set` / `session list`",
     "leaf-slc-files-",
     function* ({ dir, st, fs, p }) {
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const page = yield* makePage(dir, "page");
 
       // 1. File retention rules on end + retireDead protecting a newer shape's record.
@@ -242,14 +241,27 @@ describe("agents/session-lifecycle contracts", () => {
 
       // 2. `session set` / `session list`: subdir resolution, branches, non-git refusal, empty replacement, retireDead cleanup.
       const [repo, other] = [p.join(dir, "repo"), p.join(dir, "other")];
-      for (const r of [repo, other])
-        yield* spawner.exitCode(ChildProcess.make("git", ["init", "-q", r]));
+      for (const r of [repo, other]) {
+        yield* fs.makeDirectory(p.join(r, ".git"), { recursive: true });
+      }
       const [canonRepo, canonOther] = yield* Effect.all([
         canonicalPath(repo),
         canonicalPath(other),
       ]);
       const srcSubdir = p.join(canonRepo, "src");
       yield* fs.makeDirectory(srcSubdir);
+      const gitCommonDir = mockSpawnerLayer((cmd, args, cwd) => {
+        assert.strictEqual(cmd, "git");
+        assert.deepStrictEqual(args, [
+          "rev-parse",
+          "--path-format=absolute",
+          "--git-common-dir",
+        ]);
+        if (cwd === srcSubdir) {
+          return { stdout: `${p.join(canonRepo, ".git")}\n` };
+        }
+        return { exitCode: 128, stderr: "not a git repository" };
+      });
       const cst = p.join(dir, "change-state");
       const setIn = (
         sid: string,
@@ -260,6 +272,7 @@ describe("agents/session-lifecycle contracts", () => {
         runWith(
           { XDG_STATE_HOME: cst, CLAUDE_CODE_SESSION_ID: sid, CLAUDE_PID: String(pid) },
           cmdSessionSet(wt, br, srcSubdir),
+          { spawner: gitCommonDir },
         );
 
       const first = yield* setIn("s1", process.pid, [srcSubdir, canonOther], ["cloud"]);

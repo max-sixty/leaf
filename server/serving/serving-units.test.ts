@@ -18,9 +18,10 @@ import {
   Ref,
   Stream,
 } from "effect";
+import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { type PagePresence, Presence } from "../agents/presence";
@@ -40,7 +41,8 @@ import { withPageTransaction } from "../records/transaction";
 import { SERVER_LOCK, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { parseSourceDocument } from "../source/html";
-import { bindConnection, fetchConnection } from "./connections";
+import { handOn } from "./answers";
+import { bindConnection, ConnectionHttpClient, fetchConnection } from "./connections";
 import { writeDraft } from "./drafts";
 import { composeDocument, rebaseCss } from "./delivery";
 import { acceptEvent } from "./event-endpoint";
@@ -1164,15 +1166,15 @@ describe("server/serving/connections", () => {
       );
       const reads =
         yield* Queue.unbounded<ReadableStreamDefaultController<Uint8Array>>();
-      const fetching = vi.spyOn(globalThis, "fetch").mockImplementation((() => {
+      const slowClient = HttpClient.make((request) => {
         const body = new ReadableStream<Uint8Array>(
           { pull: (upstream) => void Queue.offerUnsafe(reads, upstream) },
           { highWaterMark: 0 },
         );
-        return Promise.resolve(new Response(body));
-      }) as unknown as typeof fetch);
-      yield* Effect.addFinalizer(() => Effect.sync(() => fetching.mockRestore()));
+        return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body)));
+      });
       const reading = yield* fetchConnection(pageDir, GRANT.name, { path: "/" }).pipe(
+        Effect.provideService(ConnectionHttpClient, slowClient),
         asHost,
         Effect.result,
         Effect.forkChild,
@@ -1200,6 +1202,41 @@ describe("server/serving/connections", () => {
       _tag: "Failure",
       failure: { reason: "The upstream HTTPS read failed.", status: 502 },
     });
+  });
+
+  it("handOn sends answers through injected HttpClient with Leaf-Page scope and query", async () => {
+    const seen: Array<{ url: string; leafPage: string | undefined; body: unknown }> =
+      [];
+    const client = HttpClient.make((request, url) => {
+      const rawBody =
+        request.body._tag === "Uint8Array"
+          ? JSON.parse(new TextDecoder().decode(request.body.body))
+          : undefined;
+      seen.push({
+        url: url.href,
+        leafPage: request.headers["leaf-page"],
+        body: rawBody,
+      });
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          Response.json({ ok: true }, { status: 201 }),
+        ),
+      );
+    });
+    const result = await handOn(
+      { url: "http://127.0.0.1:4321/abc123/?t=tok", page_key: "deadbeef1234567890" },
+      { question: "q1", choice: "yes", reading: "r1" },
+    ).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.runPromise);
+
+    expect(result).toEqual({ status: 201, body: { ok: true } });
+    expect(seen).toEqual([
+      {
+        url: "http://127.0.0.1:4321/abc123/api/answer?t=tok",
+        leafPage: "deadbeef12345678/",
+        body: { question: "q1", choice: "yes", reading: "r1" },
+      },
+    ]);
   });
 });
 

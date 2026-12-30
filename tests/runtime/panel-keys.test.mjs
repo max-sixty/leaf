@@ -145,15 +145,11 @@ test("the menu's search offers its keys as its matches are drawn", async () => {
   }
 });
 
-test("the panel's walk is live on a list's view once the view draws a row", async () => {
+test("the panel's walk answers on an empty list's view, so its keys never scroll the page", async () => {
   const view = await panel(menu([], "", false));
   try {
-    const walks = () => view.keysOf(null).includes("ArrowDown");
     await view.focus(".lf-fp-view");
-    assert.equal(walks(), false, "an empty list has no row to walk to");
-    await view.draw(menu(["versions"], "", false));
-    assert.equal(document.activeElement, view.host.querySelector(".lf-fp-view"));
-    assert.equal(walks(), true);
+    assert.ok(view.keysOf(null).includes("ArrowDown"));
   } finally {
     view.close();
   }

@@ -14,7 +14,7 @@ import { canonicalPath } from "./files";
 
 const PAGE_LISTINGS_DIR = "page-listings";
 
-type SessionLeaseKind = "wait" | "adapter" | "fork-lane";
+type SessionLeaseKind = "wait" | "fork-lane";
 
 export const sha256Hex = (input: string | Uint8Array): string => {
   const hasher = new Bun.CryptoHasher("sha256");
@@ -72,7 +72,6 @@ export interface StateHomeService {
   readonly root: string;
   readonly sessionsDir: string;
   readonly claimsHome: string;
-  readonly claimsLockPath: string;
   /** Where the agent makes a page that belongs to no project. */
   readonly pagesDir: string;
   readonly pageListingsDir: string;
@@ -128,7 +127,6 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
       const canonicalRoot = yield* canonicalPath(root);
       const sessionsDir = pathService.join(root, "sessions");
       const claimsHome = pathService.join(canonicalRoot, "claims");
-      const claimsLockPath = pathService.join(canonicalRoot, "claims.lock");
       const pagesDir = pathService.join(root, "pages");
       const pageListingsDir = pathService.join(root, PAGE_LISTINGS_DIR);
       const deliveriesDir = pathService.join(root, "deliveries");
@@ -147,7 +145,6 @@ export class StateHome extends Context.Service<StateHome, StateHomeService>()(
         root,
         sessionsDir,
         claimsHome,
-        claimsLockPath,
         pagesDir,
         pageListingsDir,
         deliveriesDir,

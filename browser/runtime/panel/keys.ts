@@ -40,7 +40,13 @@ import { type Arrival, landingNode } from "../dom/arrival-plan.js";
 import { isLocationWithin, onLocationChange } from "../dom/focus.js";
 import { letGo } from "../readings/let-go.js";
 import { typesText } from "../dom/focus-targets.js";
-import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
+import {
+  clippedPlace,
+  covered,
+  hiddenByCovers,
+  placeBox,
+  placeHolder,
+} from "../dom/geometry.js";
 import { GO_TO_OPEN, type KeyRow, type KeyScope } from "../dom/keyboard/key-reading.js";
 import {
   comparable,
@@ -318,10 +324,10 @@ export function createPanelKeys(
   // no band at the window's foot for the row, as the user chose, so the panel gives way
   // there: an open view closes first, and only where the row would still hide all of the
   // place does the panel fold to the icon, on this page alone. A field the user types in
-  // folds it where the row covers any of the field, since the line being typed can stand
-  // under the row while the rest shows, and typed words are never under it; this folds
-  // over a field mostly in view rather than reading where its caret stands. It stays
-  // folded until the user unfolds it, asks to write (`clearPanelRow`) or selects words
+  // folds it where the row covers any of what the field's scrollers show of it, since the
+  // line being typed can stand under the row while the rest shows, and typed words are
+  // never under it; this folds over a field mostly in view rather than reading where its
+  // caret stands. It stays folded until the user unfolds it, asks to write (`clearPanelRow`) or selects words
   // with a finger. "All of it" and "any of it" are cut by the rule every reading of what
   // the user sees takes (dom/geometry.js, `uncovered`, `covered`), which gives the row
   // every column of a place it reaches into, so a control mostly beside the row folds it
@@ -334,7 +340,8 @@ export function createPanelKeys(
     const landed = landedBox(node);
     if (!typesText(node)) return !focusInSight() && hiddenByCovers(node, landed);
     const holder = placeHolder(node);
-    return Boolean(holder && covered(landed, holder));
+    const shown = holder && clippedPlace(node, new Map(), landed);
+    return Boolean(shown && covered(shown, holder));
   };
   function giveWay(node: Element) {
     if (panelTop() && hides(node)) closePanel();

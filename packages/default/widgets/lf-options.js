@@ -284,7 +284,7 @@ const groupConfig = (props              )              => {
   const attrs = props.attrs ?? {};
   const id = props.id ?? attrs.id ?? "";
   const authored = authoredOptionsOf(props.children);
-  const choosable = !props.exhibit;
+  const choosable = !props.readonly;
   const settled = Object.hasOwn(attrs, "settled");
   const forSet = new Set(authored.map((option) => option.attrs.for ?? null));
   const forTargets =
@@ -296,7 +296,7 @@ const groupConfig = (props              )              => {
     multiple: Object.hasOwn(attrs, "multiple"),
     settled,
     choosable,
-    offered: choosable && props.surface === "page" && !Object.hasOwn(attrs, "closed"),
+    offered: choosable && props.surface === "page" && !Object.hasOwn(attrs, "no-other"),
     authored,
     forTargets,
   };

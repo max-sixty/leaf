@@ -142,7 +142,7 @@ const WorkPlanReading = UiAtom.share(
 );
 
 const Message = UiSchema.TaggedEnum({ Open: { id: Schema.String } });
-const WorkPlan = Html.component({
+export const WorkPlan = Html.component({
   name: "WorkPlan",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
@@ -218,7 +218,7 @@ const WorkPlan = Html.component({
           ? h.button
               .attrs(buttonAttributes("row", "lf-plan-line"))
               .attr("data-lf-echo", "")
-              .attr("disabled", h.props.exhibit ? "" : undefined)
+              .attr("disabled", h.props.readonly ? "" : undefined)
               .on("click", Message.Open({ id }))
           : h.div.class("lf-plan-line");
         return element.attr("data-lf-state", standing).children(

@@ -777,7 +777,7 @@ test("revisions and scripts add, rename, nest, unbound, and clip scroller edge m
     const source = (bound: boolean, marked: boolean) =>
       leafPage(
         "Bounded, then marked",
-        `<div id="box"${bound ? ' data-bound="start"' : ""}${marked ? ' class="lf-scroll"' : ""} style="width:200px;white-space:nowrap"><span style="display:inline-block;width:380px">Wide</span></div>`,
+        `<div id="box"${bound ? ' data-scrollable="start"' : ""}${marked ? ' class="lf-scroll"' : ""} style="width:200px;white-space:nowrap"><span style="display:inline-block;width:380px">Wide</span></div>`,
       );
     const served = await serve(source(true, false));
     await openPage(page, served.baseUrl);
@@ -786,7 +786,7 @@ test("revisions and scripts add, rename, nest, unbound, and clip scroller edge m
     await served.publish(3, source(false, true), "unbound it");
     await waitForRevision(page, 3);
     const box = page.locator("#box");
-    await expect(box).not.toHaveAttribute("data-lf-bound", /.*/);
+    await expect(box).not.toHaveAttribute("data-lf-scrollable", /.*/);
     await expectEdges(box, { scrolls: true });
     for (const [left, before, after] of [
       [0, false, true],
@@ -893,7 +893,7 @@ test("widget reading regions keep identity across rebound, authored child bounds
     leafPage(
       "Widget regions",
       '<lf-region-rebound id="rebound"></lf-region-rebound>' +
-        `<lf-bounds-child id="bounds"><div id="child" style="--lf-bound: 120px">${"<p>Entry</p>".repeat(40)}</div></lf-bounds-child>` +
+        `<lf-bounds-child id="bounds"><div id="child" style="--lf-scroll-height: 120px">${"<p>Entry</p>".repeat(40)}</div></lf-bounds-child>` +
         '<lf-region-nested id="nested"></lf-region-nested>',
     ),
     {

@@ -53,7 +53,7 @@ const hearTasks = () => {
 
     const widget = path.find((around) => declarationFor(around));
     const place =
-      widget?.id && !widget.matches(`[${kernelMarks.exhibit.attribute}] *`)
+      widget?.id && !widget.matches(`[${kernelMarks.demo.attribute}] *`)
         ? widgetRegion(widget.id)
         : `element:${element.localName}`;
     const release = attachApplicationPresentation(`${place}:task`);

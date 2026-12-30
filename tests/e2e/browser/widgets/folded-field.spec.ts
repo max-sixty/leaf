@@ -111,10 +111,10 @@ test("an answer to a question since closed stays with it until the user asks for
   page,
   serve,
 }) => {
-  const question = (closed: string) =>
+  const question = (noOther: string) =>
     leafPage(
       "Trip",
-      `<h1>Trip</h1><lf-group id="q"><h2>Where to?</h2><lf-options id="where" ${closed}><lf-option id="north">North</lf-option><lf-option id="south">South</lf-option></lf-options></lf-group>`,
+      `<h1>Trip</h1><lf-group id="q"><h2>Where to?</h2><lf-options id="where" ${noOther}><lf-option id="north">North</lf-option><lf-option id="south">South</lf-option></lf-options></lf-group>`,
     );
   const draft = "widget:choose:where";
   const served = await serve(question(""));
@@ -122,7 +122,7 @@ test("an answer to a question since closed stays with it until the user asks for
   await page.locator("#where leaf-text").click();
   await page.keyboard.type(WORDS);
   await expect.poll(() => storedDraftText(page, draft)).toBe(WORDS);
-  await publishUnheard(page, () => served.publish(2, question("closed"), "close"));
+  await publishUnheard(page, () => served.publish(2, question("no-other"), "close"));
   await expect(page.locator("#where leaf-text")).toHaveCount(0);
   await expectPanelSays(page, "Draft kept");
   expect(await storedDraftText(page, draft)).toBe(WORDS);

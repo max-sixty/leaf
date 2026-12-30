@@ -404,7 +404,7 @@ describe("widget-form", () => {
 describe.concurrent("widget-live-feed", () => {
   const feed = async (
     options: {
-      readonly bound?: string;
+      readonly scrollable?: string;
       readonly css?: string;
       readonly age?: string;
     } = {},
@@ -422,7 +422,7 @@ describe.concurrent("widget-live-feed", () => {
             description: "Bounded deployment event feed.",
             content: "markup",
             example: '<lf-event-feed id="f1"></lf-event-feed>',
-            bound: options.bound ?? "end",
+            scrollable: options.scrollable ?? "end",
           },
         }),
         "defaults.css": `lf-event-feed { display: block; max-block-size: 12rem; overflow-y: auto; }
@@ -447,8 +447,8 @@ ${options.css ?? "@container (inline-size < 30rem) { lf-event-feed .row { displa
     ],
     [
       "a feed held at its start",
-      { bound: "start" },
-      /"bound": "end".*open at the bottom/,
+      { scrollable: "start" },
+      /"scrollable": "end".*open at the bottom/,
     ],
     ["ages written as text", { age: "<span>3m ago</span>" }, /found 0/],
   ])("fails %s", async (_, options, reason) => {

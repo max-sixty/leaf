@@ -190,8 +190,6 @@ export class HookTransport extends Context.Service<
         | ChildProcessSpawner.ChildProcessSpawner
       >();
       const provide = Effect.provideContext(ctx);
-      const fileLock = yield* FileLock;
-      const home = yield* StateHome;
       const sessions = yield* Sessions;
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
@@ -445,53 +443,48 @@ export class HookTransport extends Context.Service<
           const deadline = yield* options?.remaining ?? Effect.undefined;
           yield* provide(
             withPageTransaction(plan.page, { deadline }, (txn) =>
-              fileLock.withLock(
-                home.sessionLockPath(sessionId),
-                () =>
-                  Effect.gen(function* () {
-                    const current = yield* sessions.readLifecycle(sessionId);
-                    if (!sameSessionStamp(current, plan.lifecycle)) return;
-                    const holder = yield* claims.holder(txn.pageDir);
-                    if (
-                      holder === null ||
-                      holder.claim.id !== sessionId ||
-                      holder.claim.generation !== plan.claim.generation
-                    ) {
-                      return;
-                    }
-                    const { work } = yield* presence.readWork(txn.pageDir, txn.events);
-                    const stillOwed = new Set(turnAnswers(work).map((a) => a.input));
-                    const stillDue = new Set(dueOwnTasksOf(work).map((t) => t.id));
-                    const byId = new Map(txn.events.map((e) => [e.id, e]));
-                    const eventsToRemind: Array<EventRecord> = [];
+              Effect.gen(function* () {
+                const current = yield* sessions.readLifecycle(sessionId);
+                if (!sameSessionStamp(current, plan.lifecycle)) return;
+                const holder = yield* claims.holder(txn.pageDir);
+                if (
+                  holder === null ||
+                  holder.claim.id !== sessionId ||
+                  holder.claim.generation !== plan.claim.generation
+                ) {
+                  return;
+                }
+                const { work } = yield* presence.readWork(txn.pageDir, txn.events);
+                const stillOwed = new Set(turnAnswers(work).map((a) => a.input));
+                const stillDue = new Set(dueOwnTasksOf(work).map((t) => t.id));
+                const byId = new Map(txn.events.map((e) => [e.id, e]));
+                const eventsToRemind: Array<EventRecord> = [];
 
-                    for (const item of plan.owed) {
-                      const ev = byId.get(item.input);
-                      if (
-                        ev !== undefined &&
-                        stillOwed.has(item.input) &&
-                        !handed.has(`${plan.page}:${item.input}`)
-                      ) {
-                        eventsToRemind.push(ev);
-                      }
-                    }
-                    for (const task of plan.dueOwnTasks) {
-                      const ev = byId.get(task.id);
-                      if (ev !== undefined && stillDue.has(task.id)) {
-                        eventsToRemind.push(ev);
-                      }
-                    }
-                    if (eventsToRemind.length > 0) {
-                      yield* delivery.recordPickup(txn, eventsToRemind, {
-                        phase: "opened",
-                        session: sessionId,
-                        turn: turnIdOf(current),
-                        reminder: true,
-                      });
-                    }
-                  }),
-                { deadline },
-              ),
+                for (const item of plan.owed) {
+                  const ev = byId.get(item.input);
+                  if (
+                    ev !== undefined &&
+                    stillOwed.has(item.input) &&
+                    !handed.has(`${plan.page}:${item.input}`)
+                  ) {
+                    eventsToRemind.push(ev);
+                  }
+                }
+                for (const task of plan.dueOwnTasks) {
+                  const ev = byId.get(task.id);
+                  if (ev !== undefined && stillDue.has(task.id)) {
+                    eventsToRemind.push(ev);
+                  }
+                }
+                if (eventsToRemind.length > 0) {
+                  yield* delivery.recordPickup(txn, eventsToRemind, {
+                    phase: "opened",
+                    session: sessionId,
+                    turn: turnIdOf(current),
+                    reminder: true,
+                  });
+                }
+              }),
             ),
           ).pipe(
             Effect.catchIf(isAbsentError, () => Effect.void),

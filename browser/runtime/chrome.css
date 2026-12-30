@@ -877,8 +877,13 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     flex: 1;
     font: var(--lf-font-title);
   }
-  /* Close's ✕, rather than its box, ends where the dialog's words end, as in the
-     floating panel's head (controls.css, `--lf-symbol-inset`). */
+  /* A symbol's face hangs above and below the title's line, which alone sets the head's
+     height, so the title stands as far from the dialog's top as from its side. Close's ✕,
+     rather than its box, ends where the dialog's words end, as in the floating panel's
+     head (controls.css, `--lf-symbol-inset`). */
+  .lf-dialog-head > .lf-symbol-action {
+    margin-block: calc(-1 * var(--lf-symbol-inset));
+  }
   .lf-dialog-head > .lf-symbol-action:nth-last-child(1 of .lf-symbol-action) {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
@@ -919,23 +924,24 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     overflow: auto;
     min-height: 0;
     margin-inline: calc(-1 * var(--lf-dialog-inset));
-    padding: 10px var(--lf-dialog-inset) var(--lf-focus-ring-room);
+    padding: 10px var(--lf-dialog-inset) 0;
     font: var(--lf-font-compact);
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
   }
-  .lf-about-report {
-    flex: none;
-    margin: 0;
-    font: var(--lf-font-code);
-    white-space: pre-wrap;
-  }
+  /* The details' fold and what is done with them share one line, which stands still as
+     the details unfold below it. */
   .lf-about-acts {
     display: flex;
-    flex-wrap: wrap;
     gap: var(--lf-sp-1);
   }
-  .lf-about-acts > * {
+  .lf-about-acts > .lf-fold {
+    flex: 1;
+  }
+  .lf-about-details > .lf-facts {
+    padding-top: var(--lf-sp-2);
+  }
+  .lf-about-acts > :not(.lf-fold) {
     display: inline-flex;
     align-items: center;
     gap: var(--lf-sp-1);
@@ -946,20 +952,18 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-about-acts a::after {
     position: static;
   }
-  .lf-about-rows {
+  .lf-about-body dl.lf-facts {
     margin: 0;
-    padding-top: var(--lf-sp-3);
-    border-top: 1px solid var(--lf-border);
   }
-  .lf-about-rows dd {
+  .lf-about-body dd {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
   }
-  .lf-about-rows .lf-symbol-action {
+  .lf-about-body dd > .lf-symbol-action {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
-  .lf-about-rows small {
+  .lf-about-body dd > small {
     grid-column: 1 / -1;
     color: var(--lf-muted);
     font: var(--lf-font-small);

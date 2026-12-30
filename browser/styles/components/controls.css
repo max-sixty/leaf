@@ -25,7 +25,6 @@
 }
 .lf-resolved-summary {
   border-radius: var(--lf-r);
-  cursor: pointer;
   padding: max(var(--lf-sp-1), (var(--lf-aim-floor) - 1lh) / 2) var(--lf-sp-1);
   color: var(--lf-muted);
   font: var(--lf-font-small);
@@ -750,19 +749,21 @@ input[data-lf-voice="leaf"]::placeholder {
     --lf-page-pad-end: 0px;
   }
 }
-/* Leaf's disclosure arrow, on each summary Leaf draws and each aria-expanded button
-   that opens what follows it (`.lf-disclosure-marker`): Leaf's chevron (symbols.js,
-   `next`), drawn as its symbols are, pointing along the text when closed and turned down
-   when open. It replaces the browser's marker, which each engine draws its own way:
-   Firefox draws a triangle a few pixels wide that the user read as a dot beside a 12px
-   label. A summary the page's author wrote keeps the browser's marker. The arrow floats
-   before the words, centred on their first line with a space's room after it, so a
-   summary's leading white space still collapses as it did beside the native marker;
+/* Leaf's disclosure arrow and hand, on each summary Leaf draws and each aria-expanded
+   button that opens what follows it (`.lf-disclosure-marker`). A summary the page's
+   author wrote keeps the browser's marker, and its theme gives it the hand
+   (prose-face.css). The arrow is Leaf's chevron (symbols.js, `next`), drawn as its
+   symbols are, pointing along the text when closed and turned down when open. It
+   replaces the browser's marker, which each engine draws its own way: Firefox draws a
+   triangle a few pixels wide that the user read as a dot beside a 12px label. The arrow
+   floats before the words, centred on their first line with a space's room after it, so
+   a summary's leading white space still collapses as it did beside the native marker;
    a flex or grid row's own rules place it and colour it. Paper draws it no more than
    the native marker (above), but keeps its room, since a grid row may place its cells
    after it. */
 .lf-disclosure-marker {
   list-style: none;
+  cursor: pointer;
 }
 .lf-disclosure-marker::before {
   content: "";
@@ -1476,9 +1477,9 @@ input[data-lf-voice="leaf"]::placeholder {
   gap: var(--lf-sp-2);
   padding: 7px 0;
   font-weight: 600;
+  text-align: start;
   overflow-wrap: anywhere;
   background: transparent;
-  cursor: pointer;
   border: 1px solid transparent;
   border-radius: var(--lf-r);
   --lf-ring-at: var(--lf-focus-ring-inset);
@@ -2456,33 +2457,37 @@ input[data-lf-voice="leaf"]::placeholder {
   text-underline-offset: 3px;
 }
 /* A press standing alone among quieter words (`data-lf-control`), as the one at the
-   floating panel field's end (a trial) and a tally's Next question do, wears a compact
-   framed button face within one line height, so at the field's end swapping it with
-   placeholder text never shifts the row's height. The frame is its words', which are its
-   first child. Its key takes the press too, and wears the box every key badge wears,
-   since the user chose that the right side of a box holds its shortcut in one format. It
-   stands beside the frame, whose top and bottom edges that box would crowd from inside.
-   Tones distinguish Questions (`user`) and Threads (`thread`) from neutral actions, each
-   setting its role's ink on its role's tint (tokens.css). */
+   floating panel field's end and a tally's Next question do, wears a compact framed
+   button face within one line height, so at the field's end swapping it with
+   placeholder text never shifts the row's height. Its key stands inside the frame in the
+   ground, border and ink every key badge wears, so the word and key respond to the
+   pointer as one button. The user chose a 24px frame round a 16px key, which leaves 3px
+   around the key rather than `--lf-clear`; 4px would need a 14px key. Tones distinguish
+   Questions (`user`) and Threads (`thread`) from neutral actions, each setting its
+   role's ink on its role's tint (tokens.css). */
 .lf-inline-action[data-lf-control] {
-  font: var(--lf-font-status);
-}
-.lf-inline-action[data-lf-control] > :first-child {
-  display: inline-block;
-  align-content: center;
+  --lf-key-badge-size: 16px;
+  gap: 5px;
   min-height: 24px;
   padding: 0 6px;
   border: 1px solid color-mix(in srgb, var(--lf-ink) 14%, transparent);
   border-radius: var(--lf-r-s);
   background-color: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   color: var(--lf-ink);
+  font: var(--lf-font-status);
 }
-.lf-inline-action[data-lf-control][data-lf-tone="user"] > :first-child {
+.lf-inline-action[data-lf-control]:has(> .lf-binding-sequence) {
+  padding-inline: 7px 3px;
+}
+.lf-inline-action[data-lf-control] .lf-key-badge {
+  padding: 0 3px;
+}
+.lf-inline-action[data-lf-control][data-lf-tone="user"] {
   color: var(--lf-ok-ink);
   background-color: var(--lf-ok-tint);
   border-color: color-mix(in srgb, var(--lf-ok) 35%, transparent);
 }
-.lf-inline-action[data-lf-control][data-lf-tone="thread"] > :first-child {
+.lf-inline-action[data-lf-control][data-lf-tone="thread"] {
   color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
   border-color: color-mix(in srgb, var(--lf-accent) 30%, transparent);
@@ -2514,18 +2519,18 @@ input[data-lf-voice="leaf"]::placeholder {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
-  .lf-inline-action[data-lf-control]:hover > :first-child {
+  .lf-inline-action[data-lf-control]:hover {
     background-color: color-mix(in srgb, var(--lf-ink) 9%, transparent);
     border-color: color-mix(in srgb, var(--lf-ink) 26%, transparent);
   }
-  .lf-inline-action[data-lf-control][data-lf-tone="user"]:hover > :first-child {
+  .lf-inline-action[data-lf-control][data-lf-tone="user"]:hover {
     background-color: color-mix(in srgb, var(--lf-ok) 18%, transparent);
     border-color: var(--lf-ok);
   }
   /* The Threads tone's words wear the page's accent, which a fill stronger than the
      tint can leave under 4.5:1. Under the pointer the press keeps the tint, and the
      hover shows in its border turning to the accent. */
-  .lf-inline-action[data-lf-control][data-lf-tone="thread"]:hover > :first-child {
+  .lf-inline-action[data-lf-control][data-lf-tone="thread"]:hover {
     background-color: var(--lf-accent-tint);
     border-color: var(--lf-accent);
   }

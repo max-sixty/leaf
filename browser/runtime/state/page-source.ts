@@ -44,7 +44,7 @@ export type SourceElement = Readonly<{
   // selector on the element the Source was walked from.
   view?: true | undefined;
   scope?: OutputScope | undefined;
-  inExhibit?: boolean | undefined;
+  inReadonly?: boolean | undefined;
 }>;
 export type SourceNode = SourceElement | string;
 

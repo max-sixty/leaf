@@ -16,7 +16,7 @@
       /* A reader opens a prompt to read it whole, so its box takes most of the
          window rather than the default bound. */
       lf-text-document[data-prompt] {
-        --lf-bound: 80vh;
+        --lf-scroll-height: 80vh;
       }
       /* Keep delivery field names readable on a phone. */
       #delivery-fields :is(th, td):first-child {
@@ -1348,7 +1348,7 @@ flowchart TD
                   Leaf reads Claude Code's session registry to tell whether a session is
                   busy, waiting or idle. If nothing is watching the page, Leaf can
                   message the session through its socket, or resume a retired background
-                  session with
+                  session, or one whose terminal was closed, with
                   <code>claude --bg --resume</code>. The socket accepting a message
                   doesn't show that the agent read it.
                 </p>
@@ -3734,9 +3734,9 @@ flowchart TD
                     Codex’s adapter marks the agent available for updates. Without a
                     watcher, the agent still counts as available where Leaf can open a
                     turn itself: by messaging an Antigravity conversation, resuming a
-                    retired Claude Code background job, or messaging a Claude Code
-                    session with <code>crossSessionInbound</code> set to
-                    <code>accept</code>.
+                    retired Claude Code background job or closed terminal session, or
+                    messaging a Claude Code session with
+                    <code>crossSessionInbound</code> set to <code>accept</code>.
                   </li>
                   <li id="updates-fact-status">
                     <strong>The start.</strong> The agent’s word that it has an item in

@@ -82,12 +82,12 @@ describe("packages/fleet/scripts/answer.ts", () => {
       const started = "Started · Claude Code in leaf";
       assert.strictEqual(yield* answer("a1", started), "t1\n");
       assert.strictEqual((yield* openedThreads(fleet)).length, 2);
-      // The first answer ends the task the request opened, and no later one does.
+      // The first answer ends the task the request opened, and a launch opens none.
       assert.deepStrictEqual(
         (yield* fleet.calls)
           .filter(([group]) => group === "task")
           .map(([, ...call]) => call),
-        ["a1", "a2"].map((id) => ["status", fleet.directory, id, "done"]),
+        [["status", fleet.directory, "a2", "done"]],
       );
       assert.deepStrictEqual(yield* readAnswers(fleet), {
         r1: { thread: "t1", line: started, failed: false },

@@ -1112,7 +1112,7 @@
           The five tests pass, and they run every line and branch of
           <code>shop/payments.py</code>. Their card processor is a stand-in:
         </p>
-        <lf-code id="retry-tests-fake" lines="21-31" hi="26-28">
+        <lf-code id="retry-tests-fake" lines="21-31" highlight="26-28">
           <pre><code class="language-python">@pytest.fixture
 def charges(monkeypatch):
     """Stand in for the card processor, and list the charges it makes."""

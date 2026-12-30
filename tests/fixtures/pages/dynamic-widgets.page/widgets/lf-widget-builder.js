@@ -523,7 +523,7 @@ export const WidgetBuilder = Html.component({
         : $.model;
     },
     Submitted: ($, { input, at }) => {
-      if ($.props.exhibit || !input || comparing($.model.lanes)) return $.model;
+      if ($.props.readonly || !input || comparing($.model.lanes)) return $.model;
       /** @type {typeof Lane.Type} */
       const lane = { ...idle, phase: "generating" };
       return $.evolve({
@@ -556,7 +556,7 @@ export const WidgetBuilder = Html.component({
   },
   subscriptions: ({ model }) => [comparing(model.lanes) ? Clock : null],
   view: (h, model) => {
-    const exhibit = Boolean(h.props.exhibit);
+    const exhibit = Boolean(h.props.readonly);
     const display = displayOf(model);
     const initialRequest = keptDraft(h.props);
     // The box that holds the author's markup, on which the request form is bound.

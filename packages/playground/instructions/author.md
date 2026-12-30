@@ -19,13 +19,10 @@ rather than a `<select>`. Name an option in a few words, and put what it means o
 in a `<small>` after them, in plain words, which stands under its name on a touch screen.
 The example of `lf-playground` has all of these.
 
-With `controls`, as the reader points at an option, they see a picture of the preview with
-each option of its setting, over the options' words. A preview that shows a Leaf widget or
-a frame has no pictures, only the words. Where the reader would judge one option better
-large than all of them small, as among many options or fine differences, write
-`data-pictures="one"` on the setting's `<fieldset>`: they see the one they hover,
-beside the currently selected option. A second `<form>` (the scene) shows only each option's
-`<small>` words, with no pictures, since it sits directly above the live preview.
+With `controls`, write `data-pictures="all"` on a setting's `<fieldset>` where its
+options are broad visual changes better compared together at once, such as colour or
+layout. A second `<form>` (the scene) shows only each option's `<small>` words, with no
+pictures, since it sits directly above the live preview.
 
 ## What reaches you
 
@@ -112,44 +109,14 @@ preset included. Call the one that follows the choices “Proposed”. Offer who
 Picking one enlarges that same preview in place, which keeps what was typed in it. A
 “Show all” preset with an empty value, such as `value="design="`, clears the pick.
 
+With `controls`, put each example in a `<figure>`: a `<figcaption>` with its name in
+`<strong>`, any `.lf-tag` chips and a short `<p>`, then the example, then any note in a
+`<small>`. Side by side, the figures go in `.lf-compare`. Give an example with no edges
+of its own a card, as `.talk` has in the example of `lf-playground`.
+
 `controls="rail"` places the choices beside the preview, for one that is narrow or tall,
 such as a phone's screen or a card, and `controls="top"` above it, for one that wants the
 full width, such as a table or a whole page.
-
-## Annotating examples
-
-Keep labels, chips, and notes describing an example outside the example itself, on the
-playground's framing ground, so they never read as part of the shown UI and stay legible
-when an example switches color scheme.
-
-Inside `lf-playground[controls]`, wrap each annotated example in `<figure>` with a leading
-`<figcaption>` (a leading `<strong>` title, optional `.lf-tag` chips, and an optional
-short `<p>` summary) and an optional trailing `<p>` note after the example. Leaf drops the
-figure's side margins, spans `<figcaption>` across the preview, and flows the title,
-chips, and `<p>` summary inline on one line; a `<figure>` nested inside a mocked preview
-stays untouched. Place side-by-side figures in `.lf-compare` so their example boxes stay
-level when one caption wraps.
-
-For an example that needs a container of its own on `controls="top"`'s `--lf-field`
-ground, give that inner box a lifted card surface and reset `--lf-ground`, `color`, and
-`--lf-block-frame` on it (rather than on the `<figure>`):
-
-```css
-.example {
-  --lf-ground: var(--lf-card);
-  --lf-block-frame: 1;
-  background: var(--lf-ground);
-  color: var(--lf-ink);
-  border-radius: var(--lf-r);
-  box-shadow:
-    0 0 0 1px var(--lf-border),
-    var(--lf-raise-1);
-  padding: var(--lf-sp-2) var(--lf-sp-3);
-}
-```
-
-Leave that wrapper off for an example that draws its own edges, such as a miniature window,
-a screenshot, a chart, or a `<pre>` block.
 
 Keep what no field holds, such as the order of a list, as JSON in a hidden field, and
 dispatch a bubbling `input` event from that field on each change.

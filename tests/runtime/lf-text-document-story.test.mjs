@@ -36,7 +36,7 @@ const props = {
     for: "editor",
     preview: "markdown",
     class: "language-markdown",
-    "data-lf-bound": "start",
+    "data-lf-scrollable": "start",
   },
 };
 const rest = {
@@ -132,7 +132,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
     for (const tab of ["Preview", "Source"])
       s.expectMount(
         Locator.attr("aria-label", tab),
-        ReadingRegion({ name: "", bound: "start" }),
+        ReadingRegion({ name: "", scrollable: "start" }),
       );
     s.expect(Locator.tag("pre")).toHaveAttribute("data-lf-scroll", "");
     const named = (/** @type {object} */ file, /** @type {string} */ count) =>

@@ -29,7 +29,7 @@ const Log = Html.component({
         h.div
           .attr("id", "log")
           .style({ maxBlockSize: "120px", overflow: "auto" })
-          .pipe(asReadingRegion({ name: "", bound: "end" }))
+          .pipe(asReadingRegion({ name: "", scrollable: "end" }))
           .children(Array.from({ length: 60 }, (_, n) => h.p.children(`Entry ${n}`))),
       ),
     ),

@@ -2,7 +2,7 @@
  * Grade the `lf-event-feed` that `evals/widget-live-feed-package/case.yaml` asks for by
  * opening the saved page in a browser. It passes where:
  *
- * 1. a local package declares it, with `"bound": "end"` there or `data-bound="end"` on
+ * 1. a local package declares it, with `"scrollable": "end"` there or `data-scrollable="end"` on
  *    the element;
  * 2. that package's CSS adapts to width with `@container`;
  * 3. its `<lf-age datetime="…">` elements draw relative ages;
@@ -36,7 +36,7 @@ const operate = async ({ view, directory }: LivePage): Promise<Verdict> => {
   );
   const boundEnd = declaring.some(({ declarations }) => {
     const entry = declarations["lf-event-feed"];
-    return Predicate.hasProperty(entry, "bound") && entry.bound === "end";
+    return Predicate.hasProperty(entry, "scrollable") && entry.scrollable === "end";
   });
   const containerQuery = declaring.some(({ root }) => usesContainerQuery(root));
   const ages = await feed
@@ -63,9 +63,9 @@ const operate = async ({ view, directory }: LivePage): Promise<Verdict> => {
   if (declaring.length === 0) {
     problems.push("no local package declares <lf-event-feed>");
   }
-  if (!boundEnd && (await feed.getAttribute("data-bound")) !== "end") {
+  if (!boundEnd && (await feed.getAttribute("data-scrollable")) !== "end") {
     problems.push(
-      '<lf-event-feed> neither declares `"bound": "end"` in registry.json nor sets `data-bound="end"`',
+      '<lf-event-feed> neither declares `"scrollable": "end"` in registry.json nor sets `data-scrollable="end"`',
     );
   }
   if (!containerQuery) {

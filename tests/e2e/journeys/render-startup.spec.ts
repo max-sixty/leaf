@@ -105,8 +105,10 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       (at: string) => new Date(at).toLocaleDateString("en-GB", { dateStyle: "medium" }),
       committed!,
     );
-    await expect(about.locator("pre")).toContainText(
-      `Leaf ${commit}, ${committedDate}, protocol ${KERNEL_PROTOCOL}\n`,
+    const leafVersion = "dt:text-is('Leaf') + dd";
+    await about.getByRole("button", { name: "Details", exact: true }).click();
+    await expect(about.locator(leafVersion)).toHaveText(
+      `${commit}, ${committedDate}, protocol ${KERNEL_PROTOCOL}`,
     );
     await page.close();
 
@@ -117,7 +119,8 @@ test.describe("startup, metadata, presence, and clock isolation", () => {
       name: "About this page",
       exact: true,
     });
-    await expect(ordinaryAbout.locator("pre")).toContainText(commit!);
+    await ordinaryAbout.getByRole("button", { name: "Details", exact: true }).click();
+    await expect(ordinaryAbout.locator(leafVersion)).toContainText(commit!);
     await expect(ordinaryAbout.locator(row)).toHaveCount(0);
   });
 

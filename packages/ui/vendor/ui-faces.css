@@ -640,12 +640,12 @@ table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
 }
 
 
-/* A bounded block (base.css, `[data-lf-bound]`) keeps a region mark's room inside the
+/* A bounded block (base.css, `[data-lf-scrollable]`) keeps a region mark's room inside the
    box it scrolls in, on every side. The rule has no weight, so a box that pads itself,
    as a list or a code block does, keeps its own padding, and one that moves its bound
-   onto a box inside it (`data-lf-bound-inner`) is not the box that scrolls. */
+   onto a box inside it (`data-lf-scroll-inner`) is not the box that scrolls. */
 @media screen {
-  :where([data-lf-bound]:not([data-lf-bound-inner])) {
+  :where([data-lf-scrollable]:not([data-lf-scroll-inner])) {
     padding: var(--lf-focus-region-room);
     --lf-top-start: calc(-1 * var(--lf-focus-region-room));
   }
@@ -877,15 +877,6 @@ td {
     padding-inline-start: var(--lf-sp-2);
     padding-inline-end: var(--lf-sp-2);
   }
-}
-
-figcaption {
-  margin-block-start: var(--lf-sp-2);
-}
-
-figure > figcaption:first-child {
-  margin-block-start: 0;
-  margin-block-end: var(--lf-sp-2);
 }
 }
 @scope (.reading-prose, .reading-prose [data-lf-authored]:not(.lf-markdown-body)) to (.lf-chrome, [data-lf-gen], .lf-markdown-body) {

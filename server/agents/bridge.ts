@@ -18,8 +18,9 @@
 import { BunHttpServer } from "@effect/platform-bun";
 import {
   Cause,
+  Clock,
   Context,
-  type Duration,
+  Duration,
   Effect,
   FileSystem,
   Layer,
@@ -60,6 +61,7 @@ import {
   writeFdLine,
   writeRawFd,
 } from "../platform/fs-ops";
+import { LIFECYCLE_WAIT_TIMEOUT } from "../platform/leases";
 import { STDERR_APART_ENV, errorMessage } from "../platform/refusals";
 import { signalNumber } from "../platform/run-main";
 import {
@@ -67,6 +69,7 @@ import {
   randomBase64Url,
   readEnv,
   readStdinBytes,
+  shellQuote,
   timingSafeEqualString,
 } from "../platform/util";
 import { pluginRoot } from "../storage/files";
@@ -96,8 +99,14 @@ const BridgeRunRequestSchema = Schema.Struct({
 type BridgeRunRequest = typeof BridgeRunRequestSchema.Type;
 
 const BridgeFrameSchema = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("stdout"), data: Schema.String }),
-  Schema.Struct({ kind: Schema.Literal("stderr"), data: Schema.String }),
+  Schema.Struct({
+    kind: Schema.Literal("stdout"),
+    data: Schema.Uint8ArrayFromBase64,
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("stderr"),
+    data: Schema.Uint8ArrayFromBase64,
+  }),
   Schema.Struct({ kind: Schema.Literal("exit"), code: Schema.Int }),
   Schema.Struct({ kind: Schema.Literal("keepalive") }),
 ]);
@@ -287,10 +296,7 @@ export class SandboxBridge extends Context.Service<
                     `${errorMessage(spawned.failure)}\n`,
                   );
                   return Stream.make(
-                    {
-                      kind: "stderr" as const,
-                      data: Buffer.from(errBytes).toString("base64"),
-                    },
+                    { kind: "stderr" as const, data: errBytes },
                     { kind: "exit" as const, code: 1 },
                   );
                 }
@@ -298,18 +304,12 @@ export class SandboxBridge extends Context.Service<
                 const handle = spawned.success;
                 const stdoutFrames: Stream.Stream<BridgeFrame, never> =
                   handle.stdout.pipe(
-                    Stream.map((chunk): BridgeFrame => ({
-                      kind: "stdout",
-                      data: Buffer.from(chunk).toString("base64"),
-                    })),
+                    Stream.map((data): BridgeFrame => ({ kind: "stdout", data })),
                     Stream.catch(() => Stream.empty),
                   );
                 const stderrFrames: Stream.Stream<BridgeFrame, never> =
                   handle.stderr.pipe(
-                    Stream.map((chunk): BridgeFrame => ({
-                      kind: "stderr",
-                      data: Buffer.from(chunk).toString("base64"),
-                    })),
+                    Stream.map((data): BridgeFrame => ({ kind: "stderr", data })),
                     Stream.catch(() => Stream.empty),
                   );
                 const exitFrame: Stream.Stream<BridgeFrame, never> = Stream.fromEffect(
@@ -448,11 +448,11 @@ export class SandboxBridge extends Context.Service<
             switch (frame.kind) {
               case "stdout":
                 return options.onStdout !== undefined
-                  ? options.onStdout(new Uint8Array(Buffer.from(frame.data, "base64")))
+                  ? options.onStdout(frame.data)
                   : Effect.void;
               case "stderr":
                 return options.onStderr !== undefined
-                  ? options.onStderr(new Uint8Array(Buffer.from(frame.data, "base64")))
+                  ? options.onStderr(frame.data)
                   : Effect.void;
               case "keepalive":
                 return options.onKeepalive !== undefined
@@ -516,6 +516,7 @@ export class SandboxBridge extends Context.Service<
               }
               return lease;
             }),
+          { deadline: LIFECYCLE_WAIT_TIMEOUT },
         );
       });
 
@@ -714,8 +715,10 @@ export const runBridgeServe = (
 
       const serverScope = yield* Scope.Scope;
       const handle = yield* fileLock
-        .withLock(home.bridgePath(bridgeKey, "sessions.lock"), () =>
-          bridge.startServer({ bridgeKey }).pipe(Scope.provide(serverScope)),
+        .withLock(
+          home.bridgePath(bridgeKey, "sessions.lock"),
+          () => bridge.startServer({ bridgeKey }).pipe(Scope.provide(serverScope)),
+          { deadline: LIFECYCLE_WAIT_TIMEOUT },
         )
         .pipe(
           Effect.onError((cause) =>
@@ -739,19 +742,25 @@ export const runBridgeServe = (
           continue;
         }
         const shouldRetire = yield* fileLock
-          .withLock(home.bridgePath(bridgeKey, "sessions.lock"), () =>
-            Effect.gen(function* () {
-              if (
-                (yield* handle.activeCount) > 0 ||
-                (yield* bridge.hasLiveSessions(bridgeKey))
-              ) {
-                return false;
-              }
-              yield* releaseLeaseFd;
-              return true;
-            }),
+          .withLock(
+            home.bridgePath(bridgeKey, "sessions.lock"),
+            () =>
+              Effect.gen(function* () {
+                if (
+                  (yield* handle.activeCount) > 0 ||
+                  (yield* bridge.hasLiveSessions(bridgeKey))
+                ) {
+                  return false;
+                }
+                yield* releaseLeaseFd;
+                return true;
+              }),
+            { deadline: LIFECYCLE_WAIT_TIMEOUT },
           )
-          .pipe(Effect.orElseSucceed(() => true));
+          .pipe(
+            Effect.catchTag("LockTimeoutError", () => Effect.succeed(false)),
+            Effect.orElseSucceed(() => true),
+          );
         if (shouldRetire) break;
       }
     }),
@@ -811,6 +820,8 @@ export const runBridgeClient = (
     const docsPath = pathService.join(rootDir, "skills/leaf/references/harnesses.md");
 
     let refusals = 0;
+    const deadlineMs =
+      (yield* Clock.currentTimeMillis) + Duration.toMillis(LIFECYCLE_WAIT_TIMEOUT);
     while (true) {
       if (!(yield* fileLock.probeHeld(lockPath))) {
         yield* writeFdLine(
@@ -855,6 +866,13 @@ export const runBridgeClient = (
           ).pipe(Effect.ignore);
           return 1;
         }
+      } else if ((yield* Clock.currentTimeMillis) >= deadlineMs) {
+        yield* writeFdLine(
+          2,
+          "leaf: Leaf's bridge has not published its address " +
+            `(${lockPath} is held; inspect it with \`lsof ${shellQuote(lockPath)}\`)`,
+        ).pipe(Effect.ignore);
+        return 1;
       }
 
       yield* Effect.sleep(BRIDGE_POLL_INTERVAL);

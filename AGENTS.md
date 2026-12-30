@@ -317,9 +317,14 @@ a smaller interface is worth a small visible difference.
 ### Wait for the event that ends the work
 
 Code waits for the event that ends the work (a response, process exit, lease release or
-socket close), so a slow machine only makes the wait longer. Set a deadline only to cap
-a cost, or where an outside party imposes one. Make it at least 10× the work on a loaded
-machine, shared across steps, and when it expires take a slower path rather than fail.
+socket close), so a slow machine only makes the wait longer. A lock over a short critical
+section on a record waits in the kernel queue with no default deadline; a wait on another
+process's startup or shutdown — a page server, a Codex adapter or a sandbox bridge — uses
+a finite budget (`server/agents/session-lifetime.md`, "Starting a server") and refuses
+with an inspection hint rather than hanging behind a stuck process. Elsewhere, set a
+deadline only to cap a cost or where an outside party imposes one; make it at least 10×
+the work on a loaded machine, shared across steps, and when it expires take a slower path
+rather than fail.
 
 ## Weigh what a change adds
 

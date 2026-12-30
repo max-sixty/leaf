@@ -1,7 +1,7 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { ServedState } from "../../browser/types/contract.js";
 import { describe, expect, it } from "vitest";
-import { unpackTar } from "modern-tar";
 import { createHash } from "node:crypto";
 import {
   deliverDocumentAnswer,
@@ -17,6 +17,10 @@ import {
 import type { PagePublication, StoreRecords } from "../server/protocol";
 import { DraftsStoreSchema, type DraftsStore } from "../../server/records/drafts-store";
 import { sqliteStorage } from "./sqlite";
+import { readTar } from "./tar";
+
+const answer = (store: PageStore, ...args: Parameters<PageStore["response"]>) =>
+  Effect.runPromise(store.response(...args));
 
 // The size the container cuts a file into (`worker/server/storage.ts`).
 const CHUNK_BYTES = 1024 * 1024;
@@ -53,8 +57,8 @@ async function stage(
 }
 
 async function snapshot(store: PageStore): Promise<StoreRecords> {
-  const entries = await unpackTar(store.records().body!);
-  return JSON.parse(new TextDecoder().decode(entries[0]!.data!));
+  const entries = await readTar(store.records().body!);
+  return JSON.parse(new TextDecoder().decode(entries[0]!.data));
 }
 
 async function records(store: PageStore): Promise<StoreRecords["records"]> {
@@ -145,7 +149,8 @@ describe("durable website page records", () => {
       expect(sizes[0]!.bytes).toBeLessThan(2_000_000);
       const last = Object.keys(publication.responses).at(-1)!;
       expect(
-        await (await store.response(
+        await (await answer(
+          store,
           publication.root,
           last,
           new Request("https://leaf.page/"),
@@ -175,15 +180,15 @@ describe("durable website page records", () => {
       };
       store.publish(await stage(store, publication, blobs));
       const request = new Request("https://leaf.page/");
-      expect(await store.response("/", "", request, manifest)).not.toBeNull();
+      expect(await answer(store, "/", "", request, manifest)).not.toBeNull();
       // The next release's container restores the record whole, and wakes for the
       // document rather than serving one that names the earlier release's assets.
       const next = { ...manifest, release: "b".repeat(64) };
       expect((await records(store))["/"]).toEqual(publication.record);
-      expect(await store.response("/", "", request, next)).toBeNull();
+      expect(await answer(store, "/", "", request, next)).toBeNull();
       store.publish(await stage(store, publication, blobs, next.release));
-      expect(await store.response("/", "", request, next)).not.toBeNull();
-      expect(await store.response("/", "", request, manifest)).toBeNull();
+      expect(await answer(store, "/", "", request, next)).not.toBeNull();
+      expect(await answer(store, "/", "", request, manifest)).toBeNull();
     } finally {
       await new Promise((resolve) => setImmediate(resolve));
       close();
@@ -243,7 +248,8 @@ describe("durable website page records", () => {
       store.publish(emptyCommit);
       const restored = new PageStore(storage);
       expect((await records(restored))["/examples/board"]).toEqual(publication.record);
-      const response = (await restored.response(
+      const response = (await answer(
+        restored,
         "/examples/board",
         "media/private.png",
         new Request("https://leaf.page/"),
@@ -255,7 +261,8 @@ describe("durable website page records", () => {
         "private, max-age=31536000, immutable",
       );
       expect(
-        await restored.response(
+        await answer(
+          restored,
           "/",
           "api/state",
           new Request("https://leaf.page/"),
@@ -263,7 +270,8 @@ describe("durable website page records", () => {
         ),
       ).toBeNull();
       expect(
-        await (await restored.response(
+        await (await answer(
+          restored,
           "/examples/board",
           "media/private.png",
           new Request("https://leaf.page/", { method: "HEAD" }),
@@ -271,7 +279,8 @@ describe("durable website page records", () => {
         ))!.text(),
       ).toBe("");
       expect(
-        await (await restored.response(
+        await (await answer(
+          restored,
           "/examples/board",
           "revisions/leaf.js",
           new Request("https://leaf.page/"),
@@ -279,7 +288,8 @@ describe("durable website page records", () => {
         ))!.text(),
       ).toBe('import "./runtime/private.js";');
       const requestedAt = Date.now();
-      const savedState = (await restored.response(
+      const savedState = (await answer(
+        restored,
         "/examples/board",
         "api/state",
         new Request("https://leaf.page/"),
@@ -287,7 +297,8 @@ describe("durable website page records", () => {
       ))!;
       expect(savedState.headers.has("Content-Length")).toBe(false);
       for (const version of ["v1", "stale"]) {
-        const response = (await restored.response(
+        const response = (await answer(
+          restored,
           "/examples/board",
           "api/state",
           new Request("https://leaf.page/api/state", {
@@ -328,7 +339,8 @@ describe("durable website page records", () => {
         "missing page storage chunk",
       );
       expect(
-        await (await restored.response(
+        await (await answer(
+          restored,
           "/examples/board",
           "api/state",
           new Request("https://leaf.page/"),
@@ -412,7 +424,7 @@ describe("durable website page records", () => {
       // A commit that captured its drafts before the latest write lands after it.
       await commit();
       const get = (path: string) =>
-        store.response("/", path, new Request("https://leaf.page/"), manifest);
+        answer(store, "/", path, new Request("https://leaf.page/"), manifest);
       const drafts = (await get("api/drafts"))!;
       const { cancelled: _cancelled, ...served } = latest;
       expect(await drafts.json()).toEqual(served);
@@ -427,7 +439,8 @@ describe("durable website page records", () => {
       const other = reading(1, "Typed on a page never sent to");
       store.saveDrafts({ root: "/other", replaces: null, drafts: other }, manifest);
       expect(
-        await store.response(
+        await answer(
+          store,
           "/other",
           "api/drafts",
           new Request("https://leaf.page/"),
@@ -585,13 +598,15 @@ describe("durable website page records", () => {
       const neighbor = page("/other", chunks);
       const neighborCommit = await stage(store, neighbor, blobs);
       store.publish(neighborCommit);
-      const reading = (await store.response(
+      const reading = (await answer(
+        store,
         "/",
         "media/file",
         new Request("https://leaf.page/"),
         manifest,
       ))!;
-      const cancelled = (await store.response(
+      const cancelled = (await answer(
+        store,
         "/",
         "media/file",
         new Request("https://leaf.page/"),
@@ -606,17 +621,14 @@ describe("durable website page records", () => {
       const emptyNeighborCommit = await stage(store, emptyNeighbor, blobs);
       store.publish(emptyNeighborCommit);
       expect(Buffer.from(await reading.arrayBuffer()).equals(bytes)).toBe(true);
-      const archive = await unpackTar(restored.body!);
-      expect(archive.map(({ header }) => header.name)).toEqual([
-        "records.json",
-        ...chunks,
-      ]);
-      expect(JSON.parse(new TextDecoder().decode(archive[0]!.data!))).toEqual({
+      const archive = await readTar(restored.body!);
+      expect(archive.map(({ name }) => name)).toEqual(["records.json", ...chunks]);
+      expect(JSON.parse(new TextDecoder().decode(archive[0]!.data))).toEqual({
         records: { "/": first.record, "/other": neighbor.record },
         drafts: {},
       });
       expect(
-        Buffer.concat(archive.slice(1).map(({ data }) => Buffer.from(data!))).equals(
+        Buffer.concat(archive.slice(1).map(({ data }) => Buffer.from(data))).equals(
           bytes,
         ),
       ).toBe(true);
@@ -628,6 +640,60 @@ describe("durable website page records", () => {
       await new Promise((resolve) => setImmediate(resolve));
       await stage(store, next, blobs);
       expect(store.blob(chunks[2]!)).toBeNull();
+    } finally {
+      await new Promise((resolve) => setImmediate(resolve));
+      close();
+    }
+  });
+
+  it("streams response and archive chunks lazily one blob at a time without reading ahead", async () => {
+    const { storage, close } = sqliteStorage();
+    try {
+      const store = new PageStore(storage);
+      const blobs = new Map<string, Uint8Array>();
+      const bytes = new Uint8Array(2_500_000);
+      bytes.fill(1, 0, CHUNK_BYTES);
+      bytes.fill(2, CHUNK_BYTES, 2 * CHUNK_BYTES);
+      bytes.fill(3, 2 * CHUNK_BYTES);
+      const chunks = await capture(bytes, blobs);
+      expect(chunks).toHaveLength(3);
+      const publication = {
+        ...page("/", chunks),
+        responses: { "media/file": { headers: {}, chunks } },
+      };
+      store.publish(await stage(store, publication, blobs));
+
+      let blobReads = 0;
+      const exec = storage.sql.exec.bind(storage.sql);
+      storage.sql.exec = ((query: string, ...bindings: unknown[]) => {
+        if (query.includes("FROM leaf_blobs WHERE digest")) blobReads += 1;
+        return exec(query, ...(bindings as never[]));
+      }) as typeof storage.sql.exec;
+
+      const streamed = (await answer(
+        store,
+        "/",
+        "media/file",
+        new Request("https://leaf.page/"),
+        manifest,
+      ))!;
+      expect(blobReads).toBe(0);
+      const reader = streamed.body!.getReader();
+      const first = await reader.read();
+      expect(first.done).toBe(false);
+      expect(first.value!.byteLength).toBe(CHUNK_BYTES);
+      expect(blobReads).toBe(1);
+      await reader.cancel();
+
+      blobReads = 0;
+      const archive = store.records();
+      expect(blobReads).toBe(0);
+      const archiveReader = archive.body!.getReader();
+      const firstBlock = await archiveReader.read();
+      expect(firstBlock.done).toBe(false);
+      // Only records.json (no blob reads yet) or at most the first blob is read.
+      expect(blobReads).toBeLessThanOrEqual(1);
+      await archiveReader.cancel();
     } finally {
       await new Promise((resolve) => setImmediate(resolve));
       close();

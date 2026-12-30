@@ -494,9 +494,22 @@ export class Wake extends Context.Service<Wake, WakeService>()(
             .pipe(Effect.ignore);
         });
 
+      /** The page's holder, and whether a process has its session open. One that died
+       *  without ending its session ends it here. */
+      const holderNow = Effect.fn("Wake.holderNow")(function* (pageDir: string) {
+        const holder = yield* claims.holder(pageDir);
+        if (holder === null) return null;
+        const harness = harnesses.fromClaim(holder.claim, holder.session);
+        const open = harness === null || (yield* harnesses.sessionOpen(harness));
+        if (open || isTurnClosed(holder.session)) return { ...holder, open };
+        yield* sessions.endHarnessInstance(holder.claim.id);
+        const ended = yield* claims.holder(pageDir);
+        return ended === null ? null : { ...ended, open };
+      });
+
       const wakePage: WakeService["wakePage"] = Effect.fn("Wake.wakePage")(
         function* (txn, left) {
-          const holder = yield* claims.holder(txn.pageDir);
+          const holder = yield* holderNow(txn.pageDir);
           if (holder === null) return false;
           const sessionId = holder.claim.id;
           const pageKey = pageKeyOfCanonical(txn.pageDir);
@@ -523,6 +536,12 @@ export class Wake extends Context.Service<Wake, WakeService>()(
 
           // Precompute what the nudge needs outside the session lock.
           const inputs = yield* unwatchedInput(txn);
+          // The user may have closed the terminal to stop what it left owed, so only
+          // something they have done since starts the session again.
+          if (!holder.open && !inputs.some((event) => event.author === "user")) {
+            yield* clearDueBackoff(sessionId, pageKey, mark, nowSeconds);
+            return false;
+          }
           const hookless = harnesses.specFor(harness.name).deliveryAck === "none";
           if (
             hookless &&
@@ -671,7 +690,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
         return yield* withFsPathLock(
           withPageTransaction(pageDir, {}, (txn) =>
             Effect.gen(function* () {
-              const holder = yield* claims.holder(txn.pageDir);
+              const holder = yield* holderNow(txn.pageDir);
               if (holder === null) return false;
               const sessionId = holder.claim.id;
               const pageKey = pageKeyOfCanonical(txn.pageDir);

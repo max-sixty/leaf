@@ -36,14 +36,14 @@
    standing margin pins.
 
    Where a control stands is measured as it is drawn and in the frame after a window
-   resize or a widget's move (`LAYOUT`), by the Mount on its stand (`MeasureBlock`): the anchor it stands by, the block's
-   colour scheme, the frames the page's sticky headers cut it in (dom/css-anchors.js,
-   `headerLevels`), its anchor's insets, and a heading's line. Each control keeps its own
-   measurement, and draws itself and its frames from it once it arrives. The control
-   passes under the sticky headers the page declares over its block, as the block's own
-   words do, so a block scrolled under a stuck toolbar offers no control over the
-   toolbar's; it takes its block's scheme, so Copy over code a page draws dark is dark
-   from its first showing.
+   resize or a widget's move (`LAYOUT`), by its subscription (`measureBlock`): the anchor
+   it stands by, the block's colour scheme, the frames the page's sticky headers cut it in
+   (dom/css-anchors.js, `headerLevels`), its anchor's insets, and a heading's line. Each
+   control keeps its own measurement, and draws itself and its frames from it once it
+   arrives. The control passes under the sticky headers the page declares over its block,
+   as the block's own words do, so a block scrolled under a stuck toolbar offers no
+   control over the toolbar's; it takes its block's scheme, so Copy over code a page draws
+   dark is dark from its first showing.
 
    Enter on a block the user is on copies it, through a scope that stands with the
    document around the user only while they are on one, so a link inside a code block
@@ -58,7 +58,6 @@ import {
   Effect,
   Equal,
   Html,
-  Mount,
   Schema,
   Subscription,
   UiAtom,
@@ -260,21 +259,21 @@ function measure(block         , kind           )          {
   };
 }
 
-/** The Mount on a control's stand, which measures where the control stands over its
- *  block: as it is drawn, after a window resize or a widget's move, and as a revision draws
- *  the block as no longer one, as code taken out of its `pre` while the user stays on
- *  it, and as one again. */
-const MeasureBlock = Mount.makeStream(
-  "BlockControls.measure",
-  { args: Target.fields },
-  (_stand             , { id, kind }) =>
-    listenEvents                ((send, signal) => {
-      const block = blockElement(id);
+/** Measures where a control stands over block `id` (`kind`): as it starts, after a window
+ *  resize or a widget's move, and as a revision draws the block as no longer one, as code
+ *  taken out of its `pre` while the user stays on it, and as one again. */
+const measureBlock = (id        , kind           ) =>
+  Subscription.make("BlockControls.measure", [id, kind], ([blockId, blockKind]) =>
+    listenEvents                            ((send, signal) => {
+      const block = blockElement(blockId);
       const report = () =>
         send(
-          block?.getAttribute(BLOCK) === id && drawn(block)
-            ? measure(block, kind)
-            : null,
+          ControlMessage.Measured({
+            measure:
+              block?.getAttribute(BLOCK) === blockId && drawn(block)
+                ? measure(block, blockKind)
+                : null,
+          }),
         );
       report();
       const redrawn = new MutationObserver(report);
@@ -296,7 +295,7 @@ const MeasureBlock = Mount.makeStream(
         redrawn.disconnect();
       };
     }),
-);
+  );
 
 // ---------- what a control does ----------
 
@@ -400,15 +399,10 @@ const BlockControl = Html.component({
     },
     TabbedOut: ($) => $.run(PlaceOnBlock.make({ id: $.props.id, cause: "step" })),
   },
+  subscriptions: ({ props: { id, kind } }) => [measureBlock(id, kind)],
   view: (h, { measure }) => {
     const { id, kind, shown, entered } = h.props;
-    const stand = h.div
-      .class("lf-block-control")
-      .onMount(
-        MeasureBlock({ id, kind }).pipe(
-          Mount.map((measure) => ControlMessage.Measured({ measure })),
-        ),
-      );
+    const stand = h.div.class("lf-block-control");
     const keys = entered
       ? KeyScopeRows(h, {
           key: "keys",

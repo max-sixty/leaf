@@ -169,7 +169,6 @@ lf-prose-diff > .lf-rows-empty {
   padding: var(--lf-sp-1) var(--lf-sp-2);
   color: var(--lf-muted);
   font: var(--lf-font-small);
-  cursor: pointer;
 }
 
 .lf-prose-diff-fold-body {

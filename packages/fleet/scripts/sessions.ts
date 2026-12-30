@@ -23,6 +23,9 @@
  * that hold a page. The list includes sessions whose page Fleet shows; `<lf-fleet>`
  * leaves those out by each page's `claim_session`.
  *
+ * It leaves out `claude -p` runs, which Claude Code lists as interactive sessions: a
+ * program starts one and reads its answer, as an agent does for a review.
+ *
  * For Codex and Antigravity, a running session is any chat their app keeps unarchived. A
  * harness that isn't on the machine has none, and nor does Antigravity while its app is
  * closed.
@@ -58,7 +61,6 @@ import {
   antigravityCall,
   antigravityEndpoint,
   antigravityFolders,
-  type ClaudeAgent,
   claudeAgents,
   CODEX,
   type Endpoint,
@@ -73,6 +75,7 @@ import {
   withCodex,
   withoutToken,
 } from "./lib/harnesses.ts";
+import { fleetServer, pageData } from "./lib/page.ts";
 
 const USAGE = `usage: leaf package run fleet sessions.ts {list | watch PAGE | send HARNESS SESSION}
 
@@ -88,6 +91,8 @@ List the machine's running agent sessions for Fleet, or message one.
 const POLL = 60_000;
 // A Codex chat without a name is listed by the first line of its first message.
 const NAME_LIMIT = 120;
+
+const SESSIONS = "fleet-sessions";
 
 type Harness = DataFleetSessions["sessions"][number]["harness"];
 type Session = Readonly<{
@@ -106,32 +111,30 @@ const claudeCodeRegistry = () =>
 const claudeCodeRecord = (pid: number) =>
   JSON.parse(readFileSync(join(claudeCodeRegistry(), `${pid}.json`), "utf8"));
 
-function claudeCodeActed({ status, pid }: ClaudeAgent): Session["acted"] {
-  if (status === "busy") return "busy";
-  // `claude agents` doesn't date the status, so it hides a turn that began and ended
-  // between two readings.
-  try {
-    return claudeCodeRecord(pid!).statusUpdatedAt ?? null;
-  } catch {
-    return null;
-  }
-}
-
 const claudeCodeSessions = (env: Environment): readonly Session[] =>
   Bun.which("claude", { PATH: env["PATH"] ?? "" })
-    ? claudeAgents(env).flatMap((entry) =>
-        entry.sessionId
-          ? [
+    ? claudeAgents(env).flatMap((entry) => {
+        let record: { entrypoint?: string; statusUpdatedAt?: number } = {};
+        try {
+          record = claudeCodeRecord(entry.pid!);
+        } catch {
+          // A retired background job has no process, and so no record.
+        }
+        return !entry.sessionId || record.entrypoint === "sdk-cli"
+          ? []
+          : [
               {
                 harness: "claude-code",
                 session: entry.sessionId,
                 name: entry.name || "",
                 cwd: entry.cwd ?? null,
-                acted: claudeCodeActed(entry),
+                // `claude agents` doesn't date the status, so it hides a turn that began
+                // and ended between two readings.
+                acted:
+                  entry.status === "busy" ? "busy" : (record.statusUpdatedAt ?? null),
               },
-            ]
-          : [],
-      )
+            ];
+      })
     : [];
 
 type CodexChat = Readonly<{
@@ -261,7 +264,6 @@ export async function watch(
   const mine = String(process.pid);
   mkdirSync(dirname(keeper), { recursive: true });
   writeFileSync(keeper, mine);
-  let written: string | undefined;
   let acted = new Map<string, Session["acted"]>();
   let named = new Map<string, Named>();
   const changes = new Changes();
@@ -293,11 +295,9 @@ export async function watch(
           .flatMap((place) => found.get(placeKey(place)) ?? []),
       })),
     };
-    const text = JSON.stringify(value);
-    if (text !== written) {
-      setData(page, "fleet-sessions", text);
-      written = text;
-    }
+    // `new-session.ts` lists the session it starts, so compare with what the page holds.
+    const held = await pageData<DataFleetSessions>(fleetServer(page).url, SESSIONS);
+    if (!Bun.deepEquals(held, value)) setData(page, SESSIONS, JSON.stringify(value));
     await pause();
   }
   console.log("A later `sessions.ts watch` keeps this page's list now.");

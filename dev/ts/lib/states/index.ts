@@ -101,6 +101,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("fleet-summary", "fleet", fleet.fleetSummary, {
     region: "lf-fleet",
   }),
+  makeState("fleet-thread", "fleet", fleet.fleetThread, {
+    region: "lf-fleet",
+  }),
   makeState("fleet-summary-answered", "fleet", fleet.fleetSummaryAnswered, {
     region: "lf-fleet",
   }),
@@ -117,7 +120,7 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "#inbox",
   }),
   makeState("fleet-composer-picture", "fleet", fleet.fleetComposerPicture, {
-    region: ".lf-fleet-composer",
+    region: "lf-fleet",
   }),
   makeState(
     "dynamic-request-preview",
@@ -135,6 +138,9 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: "#ed-opening",
   }),
   makeState("page-about", "review-a-plan", panel.pageAbout, {
+    region: ".lf-about-dialog",
+  }),
+  makeState("page-about-details", "review-a-plan", panel.pageAboutDetails, {
     region: ".lf-about-dialog",
   }),
   makeState("authored-timeline-keyboard", "lost-update", widgets.authoredTimelineStep, {

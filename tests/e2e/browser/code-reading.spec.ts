@@ -215,7 +215,7 @@ test("unwrapped code keeps its line numbers, elisions and notes in view as it sc
   const served = await serve(
     leafPage(
       "Sticky code gutter",
-      `<h1>Sticky code gutter</h1><lf-code id="code" lines="10-12,50-51" hi="51"><pre><code class="language-python">${code}</code></pre>` +
+      `<h1>Sticky code gutter</h1><lf-code id="code" lines="10-12,50-51" highlight="51"><pre><code class="language-python">${code}</code></pre>` +
         '<lf-note at="25">Skipped helpers.</lf-note><lf-note at="51">Highlighted retry call.</lf-note></lf-code>',
     ),
   );
@@ -270,7 +270,7 @@ test("a reader's wrap choice and place in code hold through revisions, and Copy 
     'def upload(client, job, payload, max_attempts=2):\n    key = f"upload:{job.tenant_id}:{job.id}"\n';
   const source = leafPage(
     "Code reading",
-    `<h1>Code reading</h1><p id="note">Original review.</p><lf-code id="code" hi="2"><pre><code class="language-python">${code}</code></pre></lf-code>`,
+    `<h1>Code reading</h1><p id="note">Original review.</p><lf-code id="code" highlight="2"><pre><code class="language-python">${code}</code></pre></lf-code>`,
   );
   const served = await serve(source);
   const context = await browser.newContext({

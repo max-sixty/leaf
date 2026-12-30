@@ -40,13 +40,13 @@ import { acceptData, deliverData } from "./data.js";
 import {
   announcementMoment,
   observePageUpdates,
-  pageUpdateReading,
+  announcementReading,
   announcementText,
 } from "./live-announcements.js";
 import type { CapturedBody } from "../state/thread/model.js";
 import { Versions } from "../features/version.js";
 import type { Event } from "../../types/domain.js";
-import type { ObservedUpdates } from "./live-announcements.js";
+import type { ObservedPage } from "./live-announcements.js";
 
 // A message's captured words: an authored message's are its prepared wording's, and any
 // other's its words as a label reads them, each with the content version they were read from.
@@ -91,7 +91,7 @@ export class StateApplication extends Context.Service<
         const traffic = yield* Traffic;
         const serverClient = yield* ServerClient;
 
-        let observedUpdates: ObservedUpdates | null = null;
+        let observedPage: ObservedPage | null = null;
         const admission = yield* Semaphore.make(1);
         // Every answer handed in through any door, a state read or a gesture's POST, while
         // it is still being prepared or applied. Until one is adopted or dropped,
@@ -236,14 +236,15 @@ export class StateApplication extends Context.Service<
                   markStateApplied(state);
                   accountPending(state.events);
                   // Only the accepted candidate this application adopted can establish announcements.
-                  const { observed, updates } = observePageUpdates(
-                    observedUpdates,
-                    pageUpdateReading(registry.get(applicationState.atom)),
+                  const { observed, announcements } = observePageUpdates(
+                    observedPage,
+                    announcementReading(registry.get(applicationState.atom)),
                     drawn,
                   );
-                  observedUpdates = observed;
-                  if (updates.length) notifications.announce(announcementText(updates));
-                  const moment = announcementMoment(updates);
+                  observedPage = observed;
+                  if (announcements.length)
+                    notifications.announce(announcementText(announcements));
+                  const moment = announcementMoment(announcements);
                   if (moment) notifications.gesture(moment);
                 }).pipe(
                   Effect.ensuring(

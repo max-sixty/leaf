@@ -11,7 +11,7 @@
    `ReplyBox`), which says the surface's words, where it says more than the thread's
    own.
 
-   The resolution (`Resolution`), the notice (`deferredUpdateNoticeView`, deferred-updates.js) and Next
+   The resolution (`Resolution`), the notice (`heldNoticeView`, deferred-updates.js) and Next
    unread (`nextUnreadView`) are drawn inline wherever the thread keeps them, and the
    thread's keys (thread-keys.ts, `ThreadKeys`) come from the same props that draw them.
 
@@ -40,13 +40,13 @@ import { ThreadMessages, type TranscriptProps } from "./transcript.js";
 import { viewHeadingNodes, type threadHeadingWords } from "./messages.js";
 import {
   headControls,
-  headNewsView,
+  headNoticeView,
   Resolution,
   nextUnreadView,
   threadNavView,
 } from "./thread-head.js";
 import { ThreadKeys, threadRows } from "./thread-keys.js";
-import { deferredUpdateNoticeView } from "./deferred-updates.js";
+import { heldNoticeView } from "./deferred-updates.js";
 import type { Said } from "../../base/voice.js";
 
 // ---------------------------------------------------------------------------
@@ -400,7 +400,7 @@ export const ThreadCardView = Html.component({
       // `.lf-thread-content > .lf-thread-news`), so arrival moves neither words nor
       // controls.
       !line && news
-        ? deferredUpdateNoticeView(h, {
+        ? heldNoticeView(h, {
             news,
             pressed: ThreadCardMessage.ClickedNews(),
             primary: false,
@@ -434,7 +434,9 @@ export const ThreadCardView = Html.component({
                   .class("lf-margin-thread-title")
                   .children(viewHeadingNodes(h, line.title)),
                 h.span.class("lf-thread-meta-actions").children(
-                  news ? headNewsView(h, news, ThreadCardMessage.ClickedNews()) : null,
+                  news
+                    ? headNoticeView(h, news, ThreadCardMessage.ClickedNews())
+                    : null,
                   nextUnreadView(
                     h,
                     props.unread,

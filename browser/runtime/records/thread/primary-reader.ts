@@ -80,7 +80,7 @@ import {
 } from "./selectors.js";
 import { threadReplyInput } from "./focus.js";
 import {
-  PartDeferredNotice,
+  PartHeldNotice,
   PARTS,
   placesAtom,
   READER,
@@ -356,7 +356,7 @@ const ReplyPartNoDeps = Html.component({
           },
         }),
         h.div.key("news").children(
-          PartDeferredNotice(h, {
+          PartHeldNotice(h, {
             key: "news",
             props: { news: notice ? shown.news : null, thread },
           }),

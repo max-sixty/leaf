@@ -118,7 +118,7 @@ import {
   ThreadPlaces,
   transcriptFoot,
   transcriptMessage,
-  transcriptUpdateMoves,
+  transcriptChangeMoves,
   watchHeldParts,
   type ShownThread,
   type ThreadChange,
@@ -333,14 +333,14 @@ function floatingMoves(
 }
 
 // Whether growth where `change` lands would move what the reader sees of the card
-// `node`'s transcript (deferred-updates.ts, `transcriptUpdateMoves`): a reply `reply` pinned to its
+// `node`'s transcript (deferred-updates.ts, `transcriptChangeMoves`): a reply `reply` pinned to its
 // scrollport takes growth at the thread's end.
 function transcriptMoves(node: Element, reply: Element | null, change: ThreadChange) {
   const transcript = node.querySelector(".lf-thread-transcript");
   if (!transcript) return false;
   const pinned = pinnedReply(reply);
   const followed = pinned && !change.news.settled ? transcriptFoot(transcript) : null;
-  return transcriptUpdateMoves(transcript, change, { followed });
+  return transcriptChangeMoves(transcript, change, { followed });
 }
 
 // Keep surviving folds open where they were and new folds over a message

@@ -439,7 +439,7 @@ export function withheld(was: ThreadRecord, now: ThreadRecord) {
   });
 }
 
-const newsParts = ({
+const noticeParts = ({
   settled,
   replies,
   messages,
@@ -459,12 +459,12 @@ const newsParts = ({
 // How a notice says that things wait: one count of them all ("2 new"), a settling
 // counting as one, on every surface that says news is held, Threads' notice of
 // joining rows included.
-export const deferredUpdateCount = (total: number) => `${total} new`;
+export const heldCount = (total: number) => `${total} new`;
 
 // The room a card holds for its notice's count: the widest count it says, in two
 // figures of one width (`button.lf-thread-news`, surfaces.css), so a count past 99
 // is cut.
-const DEFERRED_NOTICE_ROOM = deferredUpdateCount(99);
+const HELD_ROOM = heldCount(99);
 
 // What a notice says: the count (`text`), and each fact of the news, most telling
 // first, as the line its title, and so its accessible description, reads (`label`).
@@ -473,20 +473,24 @@ const said = (news: ThreadChange["news"]) => {
   const { settled, replies, messages, edits, reactions, summaries } = news;
   const total = (settled ? 1 : 0) + replies + messages + edits + reactions + summaries;
   return total
-    ? { text: deferredUpdateCount(total), label: newsParts(news).join(" · ") }
+    ? { text: heldCount(total), label: noticeParts(news).join(" · ") }
     : null;
 };
 
-export type DeferredUpdateNotice = { text: string; label: string };
+export const HeldNoticeSchema = Schema.Struct({
+  text: Schema.String,
+  label: Schema.String,
+});
+export type HeldNotice = typeof HeldNoticeSchema.Type;
 
 /** The control that says what a thread holds back and shows it, drawn from the reading's
  *  `news` ({text, label}) while news waits and only then, as the thread's keys offer it
  *  only then (thread-keys.ts, `thread.news`). Its press is `pressed`, which its drawing
  *  answers by showing what the thread holds; a key on it lands the user on the thread
- *  around it, since the notice goes with what it held (`PressDeferredNotice`). A thread's view
+ *  around it, since the notice goes with what it held (`PressHeldNotice`). A thread's view
  *  draws it in its body (thread-view.js), the floating panel on the head line it draws
  *  apart, and a primary thread view's parts in a message's head (transcript.ts) or a reply
- *  part (`PartDeferredNotice`). `primary` marks a notice standing apart from its thread and `reflows`
+ *  part (`PartHeldNotice`). `primary` marks a notice standing apart from its thread and `reflows`
  *  marks the notice a thread view draws in `.lf-thread-content`. It is an inline press
  *  that announces news waiting (`data-lf-news`, controls.css), in the accent ink.
  *  It says one count of all
@@ -499,16 +503,16 @@ export type DeferredUpdateNotice = { text: string; label: string };
  *  +1"), and says "2 new" only where even the first fact doesn't fit, so one piece of
  *  news reads three ways, in the danger ink an error wears. The words have a span of
  *  their own, so an inline notice (`reflows`) that holds its room (`data-lf-room`,
- *  controls.css) stays at the width of the widest count it says (`DEFERRED_NOTICE_ROOM`) in the
+ *  controls.css) stays at the width of the widest count it says (`HELD_ROOM`) in the
  *  fixed slot before the first message's controls, or at a summary header's end
  *  (surfaces.css). */
-export type DeferredUpdateNoticeProps<Msg> = {
-  readonly news: DeferredUpdateNotice;
+export type HeldNoticeProps<Msg> = {
+  readonly news: HeldNotice;
   readonly pressed: Msg;
   readonly primary: boolean;
   readonly reflows: boolean;
   readonly key?: string | undefined;
-  // Whether a key on it lands the user on the thread around it (`PressDeferredNotice`); a notice
+  // Whether a key on it lands the user on the thread around it (`PressHeldNotice`); a notice
   // of the threads a list holds back lands them itself.
   readonly lands?: boolean;
 };
@@ -519,8 +523,8 @@ export type DeferredUpdateNoticeProps<Msg> = {
    around it (selectors.js, `wholeThread`) where it `lands`, since the notice goes with
    what it held. It stands from before the draw that made the notice commits, so focus
    that draw places finds it. */
-const PressDeferredNotice = Mount.make(
-  "DeferredUpdateNotice.press",
+const PressHeldNotice = Mount.make(
+  "HeldNotice.press",
   { args: { lands: Schema.Boolean }, beforeCommit: true },
   (notice: HTMLElement, { lands }) =>
     Effect.sync(() => {
@@ -534,16 +538,9 @@ const PressDeferredNotice = Mount.make(
     }).pipe(Effect.as(Component.noop)),
 );
 
-export const deferredUpdateNoticeView = <Msg>(
+export const heldNoticeView = <Msg>(
   h: Html.H<Msg>,
-  {
-    news,
-    pressed,
-    primary,
-    reflows,
-    key = "news",
-    lands = true,
-  }: DeferredUpdateNoticeProps<Msg>,
+  { news, pressed, primary, reflows, key = "news", lands = true }: HeldNoticeProps<Msg>,
 ) =>
   actionPress(
     h,
@@ -556,9 +553,9 @@ export const deferredUpdateNoticeView = <Msg>(
       press
         .attr("data-lf-news", "")
         .attr("data-lf-reflow", reflows ? "text" : undefined)
-        .attr("data-lf-room", reflows ? DEFERRED_NOTICE_ROOM : undefined)
+        .attr("data-lf-room", reflows ? HELD_ROOM : undefined)
         .on("click", pressed)
-        .onMount(PressDeferredNotice({ lands }))
+        .onMount(PressHeldNotice({ lands }))
         // The news is Leaf's, so the words wear Leaf's voice, as the panel's field does
         // a reading all Leaf says (base/voice.js).
         .children(h.span.attr("data-lf-voice", "leaf").children(news.text)),
@@ -576,18 +573,18 @@ export const ShowHeld = Command.make(
     }),
 );
 
-const PartDeferredNoticeMessage = UiSchema.TaggedEnum({ Pressed: {} });
+const PartHeldNoticeMessage = UiSchema.TaggedEnum({ Pressed: {} });
 /** The notice of what a primary thread view's parts hold of the thread `thread`, drawn where
  *  no view of the thread's message stands around it: in a reply part
  *  (primary-reader.ts). A message part draws it in its message's head (transcript.ts). */
-export const PartDeferredNotice = Html.component({
-  name: "leaf/PartDeferredNotice",
+export const PartHeldNotice = Html.component({
+  name: "leaf/PartHeldNotice",
   props: Schema.Struct({
-    news: Schema.NullOr(Schema.Struct({ text: Schema.String, label: Schema.String })),
+    news: Schema.NullOr(HeldNoticeSchema),
     thread: Schema.String,
   }),
   model: Schema.Null,
-  message: PartDeferredNoticeMessage,
+  message: PartHeldNoticeMessage,
 }).make({
   init: () => null,
   update: {
@@ -597,9 +594,9 @@ export const PartDeferredNotice = Html.component({
     const news = h.props.news;
     return contents(h, [
       news &&
-        deferredUpdateNoticeView(h, {
+        heldNoticeView(h, {
           news,
-          pressed: PartDeferredNoticeMessage.Pressed(),
+          pressed: PartHeldNoticeMessage.Pressed(),
           primary: true,
           reflows: false,
         }),
@@ -630,7 +627,7 @@ export const transcriptFoot = (transcript: Element) =>
 /** Whether held news would move what the reader sees of `transcript`: a changed message
  *  or the transcript's end with growth after it in sight (unless `followed`), or a fold
  *  coming or going over what is in sight. */
-export function transcriptUpdateMoves(
+export function transcriptChangeMoves(
   transcript: Element,
   {
     news,
@@ -714,7 +711,7 @@ export const PARTS = "parts";
 export type ShownThread = ThreadReading &
   Readonly<{
     held: boolean;
-    news: DeferredUpdateNotice | null;
+    news: HeldNotice | null;
     keptOpen: readonly string[];
   }>;
 
@@ -774,7 +771,7 @@ type Measure = Readonly<{
  *    holds, or each place `places` names where it names some, as a primary thread view's
  *    layout shows its own (primary-reader.js, `showReaderHeld`);
  *  - `Left`: the drawing `by` stopped drawing the thread at the place `place`. */
-export type PlaceUpdate =
+export type PlaceEvent =
   | Readonly<{
       _tag: "Measured";
       place: string;
@@ -856,7 +853,7 @@ function holds(place: string, change: ThreadChange, measure: Measure, facts: Fac
  *  was. A drawing that leaves a place another drawing has measured at since leaves it to
  *  that one, as a seat's card leaves its place to the card of the outlet its thread
  *  moved to, which can measure before the first card's end runs. */
-export function decide(state: Places, news: PlaceUpdate, facts: Facts): Places {
+export function decide(state: Places, news: PlaceEvent, facts: Facts): Places {
   if (news._tag === "Released") {
     const entries = Object.entries(state.places);
     if (!state.handed && !entries.some(([, { shown }]) => shown.held)) return state;
@@ -952,14 +949,14 @@ const placesValue = Atom.family((_key: string) =>
 );
 /** What the places drawing the thread `key` names show (`Places`), which reads as none
  *  once the thread has left the page. Each place writes what it measured, a gesture's
- *  release or its leaving (`PlaceUpdate`), and `decide` answers it with the page's facts as
+ *  release or its leaving (`PlaceEvent`), and `decide` answers it with the page's facts as
  *  they stand. Each thread's is an atom of its own, so a place writing its thread's wakes
  *  no other thread's places. */
 export const placesAtom = Atom.family((key: string) =>
   Atom.writable(
     (get): Places =>
       threadNamed(key, get(threadStateAtom)) ? get(placesValue(key)) : NO_PLACES,
-    (ctx, news: PlaceUpdate) => {
+    (ctx, news: PlaceEvent) => {
       const state = ctx.get(threadStateAtom);
       const thread = threadNamed(key, state);
       const was = ctx.get(placesValue(key));
@@ -980,7 +977,7 @@ export const placesAtom = Atom.family((key: string) =>
  *  key. */
 export const ThreadPlaces = UiAtom.family(placesAtom, { name: "ThreadPlaces" });
 
-const RELEASED: PlaceUpdate = Object.freeze({ _tag: "Released" });
+const RELEASED: PlaceEvent = Object.freeze({ _tag: "Released" });
 /** Shows what every place holds of the thread `id` names, a message's id naming its
  *  thread: a gesture that takes the user to it, or a route whose destination it holds;
  *  or what the places `places` name hold, as a primary thread view shows its own. Each place

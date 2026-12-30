@@ -9,8 +9,9 @@ import { actionPress } from "../../lib/controls.js";
 import { symbolSvg } from "../../lib/symbols.js";
 import { PRESS } from "../../lib/keys.js";
 import {
-  deferredUpdateNoticeView,
-  type DeferredUpdateNotice,
+  heldNoticeView,
+  HeldNoticeSchema,
+  type HeldNotice,
 } from "./deferred-updates.js";
 
 // Resolve and Reopen are one toggle, so every surface draws it as one check, drawn
@@ -26,24 +27,20 @@ const ResolutionProps = Schema.Struct({
 });
 export type ResolutionProps = (typeof ResolutionProps)["Type"];
 
-const DeferredUpdateNoticeSchema = Schema.Struct({
-  text: Schema.String,
-  label: Schema.String,
-});
 export const headControls = {
-  news: Schema.NullOr(DeferredUpdateNoticeSchema),
+  news: Schema.NullOr(HeldNoticeSchema),
   resolution: Schema.NullOr(ResolutionProps),
   // null before this opening offers one; true while unread; false once read (hidden via
   // data-lf-unoffered).
   unread: Schema.NullOr(Schema.Boolean),
 };
-export const headNewsView = <M>(
+export const headNoticeView = <M>(
   h: Html.H<M>,
-  news: DeferredUpdateNotice,
+  news: HeldNotice,
   pressed: M,
   { key = "news", lands = true }: { key?: string; lands?: boolean } = {},
 ) =>
-  deferredUpdateNoticeView(h, {
+  heldNoticeView(h, {
     news,
     pressed,
     primary: false,

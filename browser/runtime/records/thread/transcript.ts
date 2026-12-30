@@ -135,7 +135,12 @@ import { landSent } from "./landing.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { NOT_ANSWERED } from "./workflow.js";
-import { deferredUpdateNoticeView, showHeld, ShowHeld } from "./deferred-updates.js";
+import {
+  heldNoticeView,
+  HeldNoticeSchema,
+  showHeld,
+  ShowHeld,
+} from "./deferred-updates.js";
 import { Exposure } from "./read.js";
 import {
   DELETED,
@@ -430,7 +435,7 @@ const ThreadMessagePropsSchema = Schema.Struct({
   arrived: Schema.Boolean,
   // The notice of what a standalone part's reader holds of its thread, which the first
   // message part draws in its head (primary-reader.ts).
-  news: Schema.NullOr(Schema.Struct({ text: Schema.String, label: Schema.String })),
+  news: Schema.NullOr(HeldNoticeSchema),
   // The message's copy keys: the scope the drawing's messages report under, the thread
   // they act in, the drawing whose place the user may stand at, and whether it is the
   // drawing's latest message (thread-keys.ts, `MessageKeys`).
@@ -1324,7 +1329,7 @@ const ThreadMessageNoDeps = Html.component({
         meta,
         " ",
         news
-          ? deferredUpdateNoticeView(h, {
+          ? heldNoticeView(h, {
               news,
               pressed: ThreadMessageMessage.ClickedNews(),
               primary: true,

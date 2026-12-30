@@ -1410,9 +1410,9 @@ summary {
   align-self: center;
   white-space: nowrap;
 }
-/* The notice says one count, "2 new" (deferred-updates.js, `deferredUpdateCount`), in figures of one
+/* The notice says one count, "2 new" (deferred-updates.js, `heldCount`), in figures of one
    width, both in its words and in the room a card holds for the widest count it says
-   (`DEFERRED_NOTICE_ROOM`, deferred-updates.js; `data-lf-room`, controls.css), so a count that grows
+   (`HELD_ROOM`, deferred-updates.js; `data-lf-room`, controls.css), so a count that grows
    keeps to that room. */
 button.lf-thread-news {
   font: var(--lf-font-small);

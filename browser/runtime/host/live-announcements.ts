@@ -44,8 +44,8 @@ import { messageKey } from "../state/thread/model.js";
 import type { PageAnnouncement } from "../../types/domain.js";
 import type { readApplication } from "../state/semantic-state.js";
 import type { Moment } from "../transport/notifications.js";
-export type PageUpdateReading = ReturnType<typeof pageUpdateReading>;
-export type ObservedUpdates = {
+type AnnouncementReading = ReturnType<typeof announcementReading>;
+export type ObservedPage = {
   content: Set<string>;
   failures: Set<string>;
   questions: Set<string>;
@@ -56,7 +56,7 @@ export type ObservedUpdates = {
 // the floating panel counts. While an activation waits (a gesture defers it, or
 // the document is a pinned version), a question the active revision adds is not on this
 // page yet; it becomes news when a revision holding it is presented.
-export function pageUpdateReading(root: ReturnType<typeof readApplication>) {
+export function announcementReading(root: ReturnType<typeof readApplication>) {
   const view = root.effective.view;
   if (!view) throw new Error("The shown page has no browser reading");
   const state = root.authoritative;
@@ -72,7 +72,7 @@ export function pageUpdateReading(root: ReturnType<typeof readApplication>) {
 // Unread agent content in the threads that announce it. A failure reply
 // is unread content too, but its news is the failed response's, announced from its
 // workflow.
-function unreadContent(threadView: PageUpdateReading["thread"]) {
+function unreadContent(threadView: AnnouncementReading["thread"]) {
   return threadView.threads
     .filter(announces)
     .flatMap((thread) =>
@@ -86,15 +86,15 @@ function unreadContent(threadView: PageUpdateReading["thread"]) {
 
 // What the page asks of the user, each question by its key. An update handed back to them
 // is a task, news through its failed response (`responseFailures`).
-function userQuestions(items: PageUpdateReading["questions"]) {
-  const held: Map<string, PageUpdateReading["questions"][number]> = new Map();
+function userQuestions(items: AnnouncementReading["questions"]) {
+  const held: Map<string, AnnouncementReading["questions"][number]> = new Map();
   for (const item of items)
     if (item.next_actor === "user")
       held.set(JSON.stringify([item.thread, item.id]), item);
   return held;
 }
 
-const responseFailures = (workflows: PageUpdateReading["workflows"]) =>
+const responseFailures = (workflows: AnnouncementReading["workflows"]) =>
   new Set(
     workflows.flatMap(
       ({ reason, failure }) =>
@@ -105,8 +105,8 @@ const responseFailures = (workflows: PageUpdateReading["workflows"]) =>
 // `drawn` is Questions as the reading found it. A question already there, as one the
 // user's own undo brought back in the press, is no news.
 export function observePageUpdates(
-  prior: ObservedUpdates | null,
-  reading: PageUpdateReading,
+  prior: ObservedPage | null,
+  reading: AnnouncementReading,
   drawn: readonly { record: { id: string } }[] = [],
 ) {
   const asked = new Set(drawn.map(({ record }) => record.id));
@@ -119,11 +119,11 @@ export function observePageUpdates(
     questions: new Set(questions.keys()),
     waiting: reading.waiting,
   };
-  const updates: PageAnnouncement[] = [];
+  const announcements: PageAnnouncement[] = [];
 
   for (const { thread, message, version } of content) {
     if (!observed.content.has(version))
-      updates.push({ kind: "agent_content", thread, message });
+      announcements.push({ kind: "agent_content", thread, message });
     observed.content.add(version);
   }
   // What this tab has seen read: every other version a thread holds.
@@ -132,42 +132,46 @@ export function observePageUpdates(
       if (message.content_version && !Object.hasOwn(thread.unread, message.id))
         observed.content.add(message.content_version);
   for (const key of failures) {
-    if (prior && !prior.failures.has(key)) updates.push({ kind: "response_failure" });
+    if (prior && !prior.failures.has(key))
+      announcements.push({ kind: "response_failure" });
     observed.failures.add(key);
   }
   for (const [key, { id, message }] of questions)
     if (prior && !prior.questions.has(key) && !asked.has(id))
-      updates.push({ kind: "user_question", message });
+      announcements.push({ kind: "user_question", message });
   if (prior && prior.waiting > 0 && reading.waiting === 0)
-    updates.push({ kind: "questions_empty" });
-  return { observed, updates };
+    announcements.push({ kind: "questions_empty" });
+  return { observed, announcements };
 }
 
-// The one moment the icon answers a reading's updates with (transport/notifications.js,
+// The one moment the icon answers a reading's announcements with (transport/notifications.js,
 // `gesture`), as it arrives: Questions emptying, else something new on it, which may come
 // with the agent's words that ask it, else those words.
 export function announcementMoment(
-  updates: readonly PageAnnouncement[],
+  announcements: readonly PageAnnouncement[],
 ): Moment | null {
-  if (updates.some((item) => item.kind === "questions_empty")) return "questions-empty";
+  if (announcements.some((item) => item.kind === "questions_empty"))
+    return "questions-empty";
   if (
-    updates.some(({ kind }) => kind === "user_question" || kind === "response_failure")
+    announcements.some(
+      ({ kind }) => kind === "user_question" || kind === "response_failure",
+    )
   )
     return "new-question";
-  if (updates.some((item) => item.kind === "agent_content")) return "reply";
+  if (announcements.some((item) => item.kind === "agent_content")) return "reply";
   return null;
 }
 
-// What the live region says of a reading's updates: one clause per fact, joined by the
+// What the live region says of a reading's announcements: one clause per fact, joined by the
 // middle dot the panel's line joins every fact with. A single new message speaks for
 // itself by its agent's name and its first line of words ("Claude: I changed the
 // route."), with whatever it asks of the user, since the question and the message are
 // one announcement. The rest are what became of an answer, the counts, and what else is
 // new on the user's list by the list's name.
 const MESSAGE_WORDS = 120;
-export function announcementText(updates: readonly PageAnnouncement[]): string {
-  const content = updates.filter((item) => item.kind === "agent_content");
-  let questions = updates.filter((item) => item.kind === "user_question");
+export function announcementText(announcements: readonly PageAnnouncement[]): string {
+  const content = announcements.filter((item) => item.kind === "agent_content");
+  let questions = announcements.filter((item) => item.kind === "user_question");
   const clauses: string[] = [];
 
   const single = content.length === 1 ? content[0] : null;
@@ -186,13 +190,15 @@ export function announcementText(updates: readonly PageAnnouncement[]): string {
       : counted(content.length, "agent message");
     clauses.push(`${messages} in ${counted(threads, "thread")}`);
   }
-  const failed = updates.filter((item) => item.kind === "response_failure").length;
+  const failed = announcements.filter(
+    (item) => item.kind === "response_failure",
+  ).length;
   if (failed) clauses.push(failed === 1 ? NOT_ANSWERED.text : `${failed} not answered`);
   if (questions.length)
     clauses.push(
       questions.length === 1 ? "New question" : `${questions.length} new questions`,
     );
-  if (updates.some((item) => item.kind === "questions_empty"))
+  if (announcements.some((item) => item.kind === "questions_empty"))
     clauses.push(NO_QUESTIONS);
   return clauses.join(" · ");
 }

@@ -1,7 +1,7 @@
 /* What the floating panel's single Effect UI root (`FloatingPanelView`,
    panel/panel-view.ts) draws of the panel's state, how it renders every view inline
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
-   `workListView`) and `deferredUpdateNoticeView`, how it keeps its field's box across its views
+   `workListView`) and `heldNoticeView`, how it keeps its field's box across its views
    and draws search, and what each interaction emits back to `panel.js`. */
 import assert from "node:assert/strict";
 import test from "node:test";

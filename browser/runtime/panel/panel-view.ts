@@ -43,7 +43,7 @@ import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js"
 import {
   Resolution,
   nextUnreadView,
-  headNewsView,
+  headNoticeView,
   threadNavView,
 } from "../records/thread/thread-head.js";
 import {
@@ -862,7 +862,7 @@ const headView = (
               .class("lf-fp-facts")
               .children(
                 controls?.news
-                  ? headNewsView(h, controls.news, asked("thread.news"), {
+                  ? headNoticeView(h, controls.news, asked("thread.news"), {
                       key: `news:${thread.key}`,
                     })
                   : null,
@@ -2015,7 +2015,7 @@ export const FloatingPanelView = (
                                   .key("joined")
                                   .class("lf-fp-joined")
                                   .children(
-                                    headNewsView(
+                                    headNoticeView(
                                       h,
                                       props.joinedNotice,
                                       FloatingPanelMessage.PressedJoined(),

@@ -156,10 +156,7 @@ const makeCodexLayer = (
           spawner: Layer.effect(
             ChildProcessSpawner.ChildProcessSpawner,
             Effect.map(ChildProcessSpawner.ChildProcessSpawner, (real) =>
-              makeMockSpawner(options.onSpawn!, {
-                real,
-                passthrough: (cmd) => cmd === "git",
-              }),
+              makeMockSpawner(options.onSpawn!, real),
             ),
           ).pipe(Layer.provide(BunServices.layer)),
         }

@@ -385,28 +385,23 @@ export interface MockCommandResult {
   readonly stderr?: string;
 }
 
-export interface MockSpawnerOptions {
-  readonly real?: ChildProcessSpawner.ChildProcessSpawner["Service"] | undefined;
-  readonly passthrough?: ((command: string) => boolean) | undefined;
-}
-
 const mockTextEncoder = new TextEncoder();
 
-/** In-memory `ChildProcessSpawner` stub with optional passthrough to a real spawner. */
+/** In-memory `ChildProcessSpawner` stub; when `real` is given, passes `git` through to it. */
 export const makeMockSpawner = (
   handler: (
     command: string,
     args: ReadonlyArray<string>,
     cwd: string | undefined,
   ) => MockCommandResult | Effect.Effect<MockCommandResult>,
-  options?: MockSpawnerOptions,
+  real?: ChildProcessSpawner.ChildProcessSpawner["Service"],
 ): ChildProcessSpawner.ChildProcessSpawner["Service"] =>
   ChildProcessSpawner.make((command) => {
     if (!ChildProcess.isStandardCommand(command)) {
       return Effect.die("unexpected non-standard command in mock spawner");
     }
-    if (options?.real !== undefined && options.passthrough?.(command.command)) {
-      return options.real.spawn(command);
+    if (real !== undefined && command.command === "git") {
+      return real.spawn(command);
     }
     const strArgs = command.args.map((a) =>
       typeof a === "string" ? a : Redacted.value(a),

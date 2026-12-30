@@ -378,7 +378,6 @@ export const handleFakePageStoreRequest = (
     readonly method: string;
     readonly pathname: string;
     readonly releaseHeader: string | null;
-    readonly signal?: AbortSignal | undefined;
     readonly bytes: () => Effect.Effect<Uint8Array>;
   },
 ): Effect.Effect<Response> =>
@@ -439,13 +438,6 @@ export const handleFakePageStoreRequest = (
           new ReadableStream({
             start(controller) {
               controller.enqueue(utf8Encoder.encode('{"ident'));
-              req.signal?.addEventListener(
-                "abort",
-                () => {
-                  controller.error(new DOMException("Aborted", "AbortError"));
-                },
-                { once: true },
-              );
             },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
@@ -527,12 +519,11 @@ export const FakePageStoreHttpClientLayer: Layer.Layer<
 })).pipe(
   Layer.flatMap((ctx) => {
     const { state } = Context.get(ctx, FakePageStore);
-    const client = HttpClient.make((request, url, signal) =>
+    const client = HttpClient.make((request, url) =>
       handleFakePageStoreRequest(state, {
         method: request.method,
         pathname: url.pathname,
         releaseHeader: request.headers["leaf-release"] ?? null,
-        signal,
         bytes: () => {
           switch (request.body._tag) {
             case "Uint8Array":
@@ -574,7 +565,6 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
                 method: req.method,
                 pathname: new URL(req.url).pathname,
                 releaseHeader: req.headers.get("Leaf-Release"),
-                signal: req.signal,
                 bytes: () =>
                   Effect.promise(() =>
                     req.arrayBuffer().then((b) => new Uint8Array(b)),

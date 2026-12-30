@@ -283,17 +283,18 @@ const Choice = Html.component({
   },
   view: (h) => {
     const choose = h.props.state?.choose;
+    const delivered = Boolean(choose && "delivered" in choose && choose.delivered);
     const button = (value, label) => {
       const pressed = choose?.value === value;
       return h.button
         .attrs(buttonAttributes("answer"))
-        .attr("aria-pressed", String(pressed))
-        .attr("aria-disabled", String(!choose?.available))
-        .attr("title", pressed && choose?.delivered ? "Delivered" : undefined)
+        .attr("aria-pressed", pressed ? "true" : "false")
+        .attr("aria-disabled", choose?.available ? "false" : "true")
+        .attr("title", pressed && delivered ? "Delivered" : undefined)
         .on("click", Message.Pressed({ value, summary: label }))
         .children(
           pressed
-            ? symbolSvg(h, choose?.delivered ? "delivered" : "check", "lf-picked")
+            ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked")
             : null,
           label,
         );

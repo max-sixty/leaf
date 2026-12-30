@@ -79,17 +79,18 @@ export type CodeMirrorCore = {
   readonly StateEffect: typeof StateEffect;
 };
 
-export interface LeafEditorViewInstance extends EditorView {
+interface LeafEditorViewInstance extends EditorView {
   placeSelection(): void;
 }
 
-export interface LeafEditorViewClass {
+export type LeafEditorViewClass = Omit<typeof EditorView, "prototype"> & {
+  readonly prototype: LeafEditorViewInstance;
   new (config?: EditorViewConfig): LeafEditorViewInstance;
   caretAt(
     view: EditorView,
     at: number,
   ): { readonly destination: Element | Range; readonly rectangle: Box };
-}
+};
 
 const classes: WeakMap<CodeMirrorCore, LeafEditorViewClass> = new WeakMap();
 /** The view class over `codemirror`, a CodeMirror 6 bundle's namespace. */

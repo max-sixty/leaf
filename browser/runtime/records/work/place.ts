@@ -76,6 +76,7 @@ import {
   planAtom,
   workListsAtom,
   type CurrentWorkListItem,
+  type PlanStep,
 } from "../../state/work-list-api.js";
 import { agentAtom, selectPart } from "../../state/semantic-state.js";
 import { outletThreadsAtom } from "../thread/outlets.js";
@@ -109,9 +110,22 @@ type RegionWork = Omit<PageWork, "byId" | "placeNames" | "contexts" | "liveWidge
 // What the agent has in hand leads, in the server's order among tasks in one state.
 const inHand = ({ record }: CurrentWorkListItem) =>
   ["running", "stalled", "waiting", "later", "on_hold"].indexOf(record.state);
+interface TaskListEntry {
+  readonly record: Task;
+  readonly question: Question | null;
+  readonly status: ReturnType<typeof workStatus>;
+  readonly detail: ReturnType<typeof workResult> | string | null;
+}
+interface WorkListsReading {
+  readonly plan: readonly PlanStep[];
+  readonly questions: (Question | Task)[][];
+  readonly tasks: TaskListEntry[];
+  readonly answered: Question[];
+  readonly finished: TaskListEntry[];
+}
 // Lists group related prompts at the same destination and place current work
 // first. Readers of counts and locations need neither the plan nor reply text.
-const listsAtom = Atom.make((get) => {
+const listsAtom = Atom.make((get): WorkListsReading => {
   const { questions, tasks, done } = get(workListsAtom);
   const { byId } = get(workAtom);
   const agent = get(agentAtom);

@@ -101,7 +101,7 @@ function loadSyntaxLanguage(lang: string | null | undefined) {
   return ready;
 }
 
-export interface SyntaxLanguageHandle {
+interface SyntaxLanguageHandle {
   readonly themeName: string;
   readonly foreground: string;
   readonly maxLineLength: number;
@@ -161,15 +161,24 @@ export async function syntaxNow(lang: string): Promise<{
   };
 }
 
-export type SyntaxStyle = {
+type SyntaxStyle = {
   readonly color?: string | undefined;
+  readonly bgColor?: string | undefined;
   readonly fontStyle?: string | number | undefined;
   readonly fontWeight?: string | undefined;
   readonly textDecoration?: string | undefined;
+  readonly htmlStyle?: Readonly<Record<string, string>> | undefined;
+  readonly htmlAttrs?: Readonly<Record<string, string>> | undefined;
 };
-export type SyntaxToken = { readonly text: string; readonly style: SyntaxStyle };
-export type SyntaxState = object;
-export type Tokenized = {
+type SyntaxToken = { readonly text: string; readonly style: SyntaxStyle };
+type SyntaxState = {
+  readonly lang: string;
+  readonly theme: string;
+  readonly themes: string[];
+  readonly getInternalStack: (theme?: string) => unknown;
+  readonly getScopes: (theme?: string) => string[] | undefined;
+};
+type Tokenized = {
   readonly tokens: SyntaxToken[];
   readonly state: SyntaxState | undefined;
 };

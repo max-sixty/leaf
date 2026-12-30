@@ -29,14 +29,14 @@ import type {
 } from "../../../types/domain.js";
 import type { Event } from "../../../types/contract.js";
 import type { Immutable } from "../../base/snapshot.js";
-import type { SemanticDocument, WidgetDescriptor } from "../semantic-application.js";
+import type {
+  CapturedBody,
+  SemanticDocument,
+  WidgetDescriptor,
+} from "../semantic-application.js";
 import type { foldWidgetStates } from "../projection/model.js";
 
-export type CapturedBody = {
-  text: string;
-  version?: string;
-  document?: { thread: string; message: string };
-};
+export type { CapturedBody };
 
 export const isReaction = (message: { emoji?: string }) => Boolean(message.emoji);
 
@@ -428,13 +428,12 @@ function grouped<T>(items: readonly T[], key: (item: T) => string | null | undef
   return groups as Map<string, T[]>;
 }
 
-export type ThreadWidgetUnit = {
+type Unit = {
   id: string;
   tag: string;
   message: string | undefined;
   state: AuthoredWidget["state"];
 };
-type Unit = ThreadWidgetUnit;
 type ThreadBodies = ReadonlyMap<string, CapturedBody>;
 
 // A widget whose state no action has set.
@@ -464,11 +463,8 @@ function unitsByThread(
   return units;
 }
 
-export type ThreadMessageBody =
-  | ({ kind: "authored"; units: readonly ThreadWidgetUnit[] } & Omit<
-      CapturedBody,
-      "version"
-    >)
+type ThreadMessageBody =
+  | ({ kind: "authored"; units: readonly Unit[] } & Omit<CapturedBody, "version">)
   | { kind: "reaction" | "suggestion" | "prose"; text: string };
 
 type BasePublishedMessage = Omit<
@@ -490,7 +486,7 @@ type BasePublishedMessage = Omit<
 // Public readings carry presentation state, including a prior reading's absent fields
 // explicitly restored while news is held. They preserve the values an admitted message
 // can carry without claiming its admission-only correlations.
-export interface PublishedMessage extends BasePublishedMessage {
+interface PublishedMessage extends BasePublishedMessage {
   thread: string;
   unread: boolean;
   key: string;
@@ -501,7 +497,7 @@ export interface PublishedMessage extends BasePublishedMessage {
   completed_by?: Message["completed_by"];
 }
 
-export interface ThreadMessageReactions {
+interface ThreadMessageReactions {
   thread: string;
   message: string;
   latest: boolean;
@@ -509,7 +505,7 @@ export interface ThreadMessageReactions {
   choices: { emoji: string; inForce: PublishedMessage | null }[];
 }
 
-export interface ThreadMessage extends PublishedMessage {
+interface ThreadMessage extends PublishedMessage {
   reactions: ThreadMessageReactions | null;
 }
 
@@ -641,7 +637,7 @@ const threadRecord =
         messageWorkflows(message),
         unitsIn.get(message.id) ?? NONE,
         bodies?.get(message.id),
-      ) as PublishedMessage;
+      );
     });
     // A user's reaction in force on each message, and the agent's newest message the
     // user may address, read once for the thread rather than once per message.

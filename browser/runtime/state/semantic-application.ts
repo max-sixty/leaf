@@ -37,7 +37,6 @@ import {
   foldThreads,
   readThreadRecords,
   threadNames,
-  type CapturedBody,
   type ThreadRecord,
   type Undoing,
   versionKey,
@@ -205,6 +204,12 @@ type WireWorkLists = {
   done: readonly WorkListItem[];
 };
 
+export type CapturedBody = {
+  text: string;
+  version?: string;
+  document?: { thread: string; message: string };
+};
+
 export type SemanticDocument = {
   revision: number | null;
   stamp?: number | null;
@@ -225,7 +230,7 @@ export type SemanticDocument = {
   messageBodies?: ReadonlyMap<string, ReadonlyMap<string, CapturedBody>>;
 };
 
-export interface SemanticEffective {
+interface SemanticEffective {
   phase: string;
   hostAvailable: boolean;
   projection: Projection;
@@ -258,17 +263,37 @@ export interface SemanticEffective {
   activity: AuthoritativeState["activity"] | null;
 }
 
-export interface MutableSemanticRoot {
+// The parts of the root `derive` folds into `effective`.
+interface FoldInputs {
   document: SemanticDocument;
   authoritative: AuthoritativeState | null;
   unresolved: LedgerEntry[];
+  // Entries that left the ledger via logging or refusal. Each stays until the next
+  // folding publication after `markDrawn` records that the page drew it, so its
+  // thread stays gestured through that drawing (and any retry of a logged reading).
   settled: LedgerEntry[];
+  // Content versions this tab has marked read and the log has not yet answered for.
+  // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
+  // `unresolved` ledger; each leaves once the answer carrying it is applied.
   markingRead: ContentVersion[];
+  // How the server answered the page's latest read: with a reading the page adopted
+  // (`reached`), with nothing (`unreachable`, as before its first answer, or `refused`
+  // where it refused this tab's key), with an error of its own (`faulted`, whose
+  // words `fault` keeps), or with one the page could not apply (`broken`). It is
+  // what the page's status says about the server.
   reach: Reach;
+  // Whether a try at sending has come back with its gesture neither logged nor refused,
+  // or is still out after two seconds, and something has waited to be sent ever since.
+  // Sends go in order, so none behind it has got through either.
   missed: boolean;
   hostAvailable: boolean;
+  // The threads whose reply the user is in, by the name each reply gives its thread,
+  // and those among them the log no longer holds (`goneFrom`).
   replying: readonly string[];
   gone: readonly Thread[];
+}
+
+interface MutableSemanticRoot extends FoldInputs {
   data: {
     version: string | null;
     sources: Record<string, SourceReading>;
@@ -676,35 +701,6 @@ export function createSemanticApplication({
 }: {
   registry?: AtomRegistry.AtomRegistry;
 } = {}): SemanticApplication {
-  // The parts of the root `derive` folds into `effective`.
-  type FoldInputs = {
-    document: SemanticDocument;
-    authoritative: AuthoritativeState | null;
-    unresolved: LedgerEntry[];
-    // Entries that left the ledger via logging or refusal. Each stays until the next
-    // folding publication after `markDrawn` records that the page drew it, so its
-    // thread stays gestured through that drawing (and any retry of a logged reading).
-    settled: LedgerEntry[];
-    // Content versions this tab has marked read and the log has not yet answered for.
-    // Marking read is bookkeeping, not a gesture, so it has no place in the ordered
-    // `unresolved` ledger; each leaves once the answer carrying it is applied.
-    markingRead: ContentVersion[];
-    // How the server answered the page's latest read: with a reading the page adopted
-    // (`reached`), with nothing (`unreachable`, as before its first answer, or `refused`
-    // where it refused this tab's key), with an error of its own (`faulted`, whose
-    // words `fault` keeps), or with one the page could not apply (`broken`). It is
-    // what the page's status says about the server.
-    reach: Reach;
-    // Whether a try at sending has come back with its gesture neither logged nor refused,
-    // or is still out after two seconds, and something has waited to be sent ever since.
-    // Sends go in order, so none behind it has got through either.
-    missed: boolean;
-    hostAvailable: boolean;
-    // The threads whose reply the user is in, by the name each reply gives its thread,
-    // and those among them the log no longer holds (`goneFrom`).
-    replying: readonly string[];
-    gone: readonly Thread[];
-  };
   const inputs: FoldInputs = {
     document: {
       revision: null,

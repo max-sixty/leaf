@@ -18,7 +18,6 @@ import {
   Renderer,
   Schema,
   Stream,
-  type UiAtom,
 } from "/vendor/effect-ui.js";
 import { Views } from "./base/views.js";
 import { widgetAt } from "./base/widget-roots.js";
@@ -59,12 +58,6 @@ import { questionScope } from "./state/work/source.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
-import {
-  AgentName as SharedAgentName,
-  PageHistory as SharedPageHistory,
-} from "./state/semantic-state.js";
-import type { Immutable } from "./base/snapshot.js";
-import type { ServedHistoryRow } from "../types/contract.js";
 import type { DataOrigin, WidgetState } from "../types/domain.js";
 import type { InputReading as Reading } from "./host/data.js";
 
@@ -90,14 +83,7 @@ export type { PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/clock.js";
 export { Kept } from "./state/storage.js";
 export { Draft } from "./records/draft-delivery.js";
-export const AgentName: UiAtom.Shared<"leaf/AgentName", string> = SharedAgentName;
-export const PageHistory: UiAtom.Shared<
-  "leaf/PageHistory",
-  {
-    readonly phase: string;
-    readonly events: readonly Immutable<ServedHistoryRow>[];
-  }
-> = SharedPageHistory;
+export { AgentName, PageHistory } from "./state/semantic-state.js";
 export { LivePages } from "./host/live-pages.js";
 export { ShownFocus } from "./dom/focus.js";
 export { renderSource, SourceNodes } from "./readings/authored-tree.js";

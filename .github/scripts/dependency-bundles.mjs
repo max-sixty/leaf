@@ -61,12 +61,16 @@ export async function publish(api, repo, run, artifact) {
       p.head.sha === artifact.head,
   );
   if (!pr) return "superseded";
-  const changes = await api(
-    "GET",
-    `/repos/${repo}/pulls/${pr.number}/files?per_page=100`,
-  );
+  const changes = [];
+  for (let page = 1; ; page++) {
+    const batch = await api(
+      "GET",
+      `/repos/${repo}/pulls/${pr.number}/files?per_page=100&page=${page}`,
+    );
+    changes.push(...batch);
+    if (batch.length < 100) break;
+  }
   if (
-    changes.length >= 100 ||
     !changes.some((f) => f.filename === "pnpm-lock.yaml") ||
     changes.some(
       (f) =>

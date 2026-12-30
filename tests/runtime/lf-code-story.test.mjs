@@ -4,7 +4,7 @@ import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { renderingState } from "/runtime/base/rendering.js";
 import { authoredHolder } from "/runtime/base/widget-roots.js";
-import { Busy } from "/runtime/effect-widget.js";
+import { Tell } from "/runtime/effect-widget.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
@@ -99,13 +99,15 @@ test("an excerpt docks notes at their source numbers, in gaps, and at the foot",
   );
 });
 
-test("a block naming a language holds the page via Busy until its colored lines load", () => {
+test("a block naming a language holds the page via Tell until its colored lines load", () => {
+  const busyTells = (view) =>
+    Scene.children(view, Tell).filter(({ props }) => props.busy === true);
   const pythonProps = { ...props, attrs: { class: "language-python" } };
   const s = Scene.start(Code, pythonProps);
   s.shared(CodeKept, { wrap: null, notesShown: true });
   s.shared(ScopeBindings, {});
   s.shared(AdvertisesKeys, true);
-  assert.equal(Scene.children(s.view, Busy).length, 1);
+  assert.equal(busyTells(s.view).length, 1);
   s.expect(Locator.attr("data-lf-line", "2")).toHaveText("return 1");
   s.expect(Locator.attr("data-lf-syn")).toBeAbsent();
   s.loaded("colored", [
@@ -117,12 +119,12 @@ test("a block naming a language holds the page via Busy until its colored lines 
   ]);
   s.expect(Locator.attr("data-lf-syn")).toHaveText("def");
   s.expect(Locator.attr("data-lf-line", "2")).toHaveText("return 1");
-  assert.deepEqual(Scene.children(s.view, Busy), []);
+  assert.deepEqual(busyTells(s.view), []);
 
   // A new source draws plain in the same block, holding the page, until its own
   // coloring loads.
   s.props({ ...pythonProps, value: "x = 2" });
-  assert.equal(Scene.children(s.view, Busy).length, 1);
+  assert.equal(busyTells(s.view).length, 1);
   s.expect(Locator.attr("data-lf-line", "1")).toHaveText("x = 2");
   s.expect(Locator.attr("data-lf-syn")).toBeAbsent();
   s.loaded("colored", [
@@ -132,7 +134,7 @@ test("a block naming a language holds the page via Busy until its colored lines 
     ],
   ]);
   s.expect(Locator.attr("data-lf-syn")).toHaveText("x");
-  assert.deepEqual(Scene.children(s.view, Busy), []);
+  assert.deepEqual(busyTells(s.view), []);
 });
 
 test("a block holds the page's wait from mount until its coloring lands, and a failed coloring lets go and fails the block", async () => {

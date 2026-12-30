@@ -12,7 +12,7 @@
  *
  * Each row is a datum, and so is the line that counts the planets showing, keyed by the
  * spelling of the filters: Ask opens Leaf's comment box on either, and a link or a thread
- * on either brings its filters or its row back (`WidgetReveal`). While they are away, a
+ * on either brings its filters or its row back (`Leaf`). While they are away, a
  * thread rests on every planet, which is the same line and always shows (`standIn`). Leaf
  * rests one that names its data's source on the whole widget instead, where its card
  * opens over the filters at each Tab, so the data here name none. The filters and the
@@ -28,8 +28,8 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { ComposeThread } from "/runtime/threads.js";
@@ -410,11 +410,12 @@ const Explorer = Html.component({
   reads: {
     filters: { provider: EXPLORER_KEPT.filters, select: (_model, props) => props },
     sort: { provider: EXPLORER_KEPT.sort, select: (_model, props) => props },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({

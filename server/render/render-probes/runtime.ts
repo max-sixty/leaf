@@ -85,7 +85,7 @@ export const restingIn = (...selectors: string[]): boolean => {
 };
 
 // Whether a widget says it is still drawing: `aria-busy` on `<tag>`, which Leaf sets
-// while the widget loads or its view places a `Busy`.
+// while the widget loads or its view places a busy `Tell`.
 const widgetBusy = (): boolean =>
   openRoots(document)
     .flatMap((root) => [...root.querySelectorAll('[aria-busy="true"]')])

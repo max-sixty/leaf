@@ -1099,7 +1099,7 @@ test("draws in closed boxes are presented once, after the page's arrivals", asyn
 // ---------- A record a widget selects ----------
 
 const { reviseSource } = await import("/runtime/records/source-revision.js");
-const { WidgetOutput } = await import("/runtime/effect-widget.js");
+const { Leaf } = await import("/runtime/effect-widget.js");
 
 // `lf-record` reads one record of a `records` value, from a source or from `lf-records`'
 // output, at the place its module selects (`["records", key]`). It draws the record's
@@ -1169,10 +1169,10 @@ const adoptRecords = ({ delivered = true } = {}) => {
       model: Schema.Number,
       message: RecordsMessage,
       reads: {
-        output: {
-          provider: WidgetOutput,
+        leaf: {
+          provider: Leaf,
           optional: true,
-          report: () => ({ records: published }),
+          report: () => ({ outputs: { records: published } }),
         },
       },
     }).make({

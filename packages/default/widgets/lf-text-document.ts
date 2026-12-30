@@ -111,7 +111,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  Busy,
   type DataOrigin,
   itemMarks,
   defineWidget,
@@ -121,9 +120,9 @@ import {
   InputReading,
   markdownSource,
   Navigate,
-  ShowFailure,
   type SourceNode,
   SourceNodes,
+  Tell,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -1727,13 +1726,15 @@ export const TextDocument = Html.component({
           ReadingsMount({ value, drawn, ready: loaded(h.props, h.queries.grammar) }),
         )
         .children(
-          busy && Busy(h, { key: "busy" }),
+          busy && Tell(h, { key: "busy", props: { busy: true } }),
           // A document whose words are drawn already stands without its new colors.
           failure !== null &&
             drawn !== value &&
-            ShowFailure(h, {
+            Tell(h, {
               key: "failure",
-              props: { reason: failure, source: textDocumentText(value.value) },
+              props: {
+                failure: { reason: failure, source: textDocumentText(value.value) },
+              },
             }),
           figure,
           // Until the first value draws, the written children stand in its place, which the

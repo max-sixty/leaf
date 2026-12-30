@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
 import {
-  Busy,
   renderHost,
   renderSource,
   Kept,
+  Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
@@ -531,7 +531,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
       renderHost(h, (root) =>
         root.children(
           h.div.children(
-            model.waiting ? Busy(h, { key: "anon-hold" }) : null,
+            model.waiting ? Tell(h, { key: "anon-hold", props: { busy: true } }) : null,
             h.button
               .class("bump")
               .on("click", Msg.Bump())
@@ -557,7 +557,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     await settled();
     const [first, second] = [...body.querySelectorAll("lf-anon-pair")];
     assert.ok(first && second);
-    // Second instance settled immediately; first holds presentation via Busy.
+    // Second instance settled immediately; first holds presentation via Tell.
     assert.equal(second.hasAttribute("data-lf-rendered"), true);
     assert.equal(first.hasAttribute("data-lf-rendered"), false);
     assert.ok(
@@ -570,7 +570,7 @@ test("two anonymous widgets in one scope keep independent Seat identity, local s
     await settled();
     assert.equal(first.querySelector(".bump").textContent, "1");
     assert.equal(second.querySelector(".bump").textContent, "0");
-    // Releasing first's Busy settles its Seat and clears pending presentation.
+    // Releasing first's Tell settles its Seat and clears pending presentation.
     first.querySelector(".settle").click();
     await whenApplicationPresented();
     await settled();

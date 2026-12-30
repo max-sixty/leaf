@@ -47,6 +47,7 @@ import {
   renderHost,
   renderSource,
   Kept,
+  Leaf,
   RecordAction,
   ScrollIntoView,
   type SourceElement,
@@ -918,15 +919,6 @@ const reading = (
           },
           { signal },
         );
-        host.addEventListener(
-          "command",
-          (event) => {
-            const { command, source } = event as CommandEvent;
-            if (command === "--set" && source instanceof HTMLButtonElement)
-              send(Message.PressedPreset({ query: source.value }));
-          },
-          { signal },
-        );
         // Once the page's scripts have run, what they left in a field the user hasn't set
         // is what it starts on. They then hear what the user has set, and have the last
         // word on what they work out from it.
@@ -1682,6 +1674,14 @@ export const Playground = Html.component({
   message: Message,
   reads: {
     agent: AgentName,
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--set"
+          ? Message.PressedPreset({ query: ask.value })
+          : undefined,
+    },
     putAway: {
       provider: OpenTooltips,
       optional: true,
@@ -1808,6 +1808,7 @@ export const Playground = Html.component({
     },
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
+      if (props.readonly) return $;
       const sets = settingsOf(query, model.fields);
       // The maintainer's choice: pressing the preset that stands does nothing, as pressing
       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.

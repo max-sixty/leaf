@@ -229,8 +229,9 @@ type Session = {
   // The press of Send kept until the last of its uploads lands, with how many inputs the
   // user had made by then (dom/user-inputs.js, `entryInputCount`).
   send: { alternate: boolean; inputs: number } | null;
-  // The text its last upload to land put on the draft. A new generation of the draft
-  // that holds this text is that landing's, not the user's edit.
+  // The text its last upload to land put on the draft, until the user's next edit or
+  // the last upload ends. A new generation of the draft that holds this text is that
+  // landing's, not the user's edit; an edit that later restores the text is still theirs.
   landedDraft: string | null;
   readonly dictation: Dictation;
 };
@@ -586,7 +587,10 @@ export class EditorSessions extends Context.Service<
                 () =>
                   Effect.sync(() => {
                     session.uploads = session.uploads.filter((u) => u !== pending);
-                    if (!session.uploads.length) session.send = null;
+                    if (!session.uploads.length) {
+                      session.send = null;
+                      session.landedDraft = null;
+                    }
                     publish(session);
                     ending.resolve();
                   }),
@@ -600,7 +604,9 @@ export class EditorSessions extends Context.Service<
               // nobody pressed, leaves it for the uploads still running.
               yield* registered(() =>
                 registry.subscribe(generation, () => {
-                  if (activeDraftRecord(key)?.text !== session.landedDraft) takeBack();
+                  if (activeDraftRecord(key)?.text === session.landedDraft) return;
+                  session.landedDraft = null;
+                  takeBack();
                 }),
               );
               const images = yield* making;

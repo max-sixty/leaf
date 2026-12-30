@@ -289,6 +289,7 @@ export const inHandAtom = Atom.make((get) => {
 
 
 
+
 export class EditorSessions extends Context.Service
 
 
@@ -586,7 +587,10 @@ export class EditorSessions extends Context.Service
                 () =>
                   Effect.sync(() => {
                     session.uploads = session.uploads.filter((u) => u !== pending);
-                    if (!session.uploads.length) session.send = null;
+                    if (!session.uploads.length) {
+                      session.send = null;
+                      session.landedDraft = null;
+                    }
                     publish(session);
                     ending.resolve();
                   }),
@@ -600,7 +604,9 @@ export class EditorSessions extends Context.Service
               // nobody pressed, leaves it for the uploads still running.
               yield* registered(() =>
                 registry.subscribe(generation, () => {
-                  if (activeDraftRecord(key)?.text !== session.landedDraft) takeBack();
+                  if (activeDraftRecord(key)?.text === session.landedDraft) return;
+                  session.landedDraft = null;
+                  takeBack();
                 }),
               );
               const images = yield* making;

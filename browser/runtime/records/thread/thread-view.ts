@@ -11,7 +11,7 @@
    `ReplyBox`), which says the surface's words, where it says more than the thread's
    own.
 
-   The resolution (`Resolution`), the notice (`newsNoticeView`, held-news.js) and Next
+   The resolution (`Resolution`), the notice (`deferredUpdateNoticeView`, deferred-updates.js) and Next
    unread (`nextUnreadView`) are drawn inline wherever the thread keeps them, and the
    thread's keys (thread-keys.ts, `ThreadKeys`) come from the same props that draw them.
 
@@ -46,7 +46,7 @@ import {
   threadNavView,
 } from "./thread-head.js";
 import { ThreadKeys, threadRows } from "./thread-keys.js";
-import { newsNoticeView } from "./held-news.js";
+import { deferredUpdateNoticeView } from "./deferred-updates.js";
 import type { Said } from "../../base/voice.js";
 
 // ---------------------------------------------------------------------------
@@ -400,7 +400,7 @@ export const ThreadCardView = Html.component({
       // `.lf-thread-content > .lf-thread-news`), so arrival moves neither words nor
       // controls.
       !line && news
-        ? newsNoticeView(h, {
+        ? deferredUpdateNoticeView(h, {
             news,
             pressed: ThreadCardMessage.ClickedNews(),
             primary: false,

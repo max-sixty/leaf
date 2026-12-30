@@ -3181,7 +3181,7 @@ export function watchShifts({
   //
   // The page's own flow is a port for one thread: the one the user is on. Its news joins
   // below what they read, and its reply box and the page after it move down (the user's
-  // choice, recorded in records/thread/held-news.js). Focus in its reply box keeps the
+  // choice, recorded in records/thread/deferred-updates.js). Focus in its reply box keeps the
   // box still instead.
   const growsUnder = (on, source, at) =>
     Boolean(on) &&

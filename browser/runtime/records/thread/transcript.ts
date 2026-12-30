@@ -66,7 +66,7 @@
      `beforematch`, and covered rewrites, so a move between surfaces keeps them. An
      explicit summary that arrives over a message
      the user is on or reads stays open until the user closes it (`keptOpen`,
-     held-news.js).
+     deferred-updates.js).
    - A message that leaves the thread, as a refused or withdrawn reply does, goes in the
      same frame. */
 import {
@@ -135,7 +135,7 @@ import { landSent } from "./landing.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { NOT_ANSWERED } from "./workflow.js";
-import { newsNoticeView, showHeld, ShowHeld } from "./held-news.js";
+import { deferredUpdateNoticeView, showHeld, ShowHeld } from "./deferred-updates.js";
 import { Exposure } from "./read.js";
 import {
   DELETED,
@@ -1324,7 +1324,7 @@ const ThreadMessageNoDeps = Html.component({
         meta,
         " ",
         news
-          ? newsNoticeView(h, {
+          ? deferredUpdateNoticeView(h, {
               news,
               pressed: ThreadMessageMessage.ClickedNews(),
               primary: true,

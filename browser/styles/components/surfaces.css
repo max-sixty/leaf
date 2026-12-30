@@ -1122,7 +1122,7 @@ summary {
    being generated, so a step reads as work under way rather than as a reply. Its words
    wrap as a message's do, so the whole step shows however narrow the surface. Its
    arrival, its departure and a new step that replaces its words are held when they
-   would move what the reader sees (held-news.js). */
+   would move what the reader sees (deferred-updates.js). */
 .lf-thread-working {
   display: grid;
   grid-template: auto minmax(var(--lf-step-room, auto), auto) / minmax(0, 1fr);
@@ -1210,7 +1210,7 @@ summary {
   }
 }
 /* Independent controls stand on the first header's line outside message folds, in the
-   room the header's end margin keeps for them (below), and a held-news notice stands
+   room the header's end margin keeps for them (below), and a deferred-update notice stands
    on the same line in the fixed room before the message's own controls. Each is
    a box of its own, anchored to the header. A box spanning the whole line stood over
    the author and time, and axe, which finds what covers words by geometry alone, read
@@ -1397,7 +1397,7 @@ summary {
   min-height: var(--lf-thread-action-room);
   text-align: end;
 }
-/* What a seat holds while it would move the page under the reader (records/thread/held-news.js).
+/* What a seat holds while it would move the page under the reader (records/thread/deferred-updates.js).
    The row it appears in already stands at the height of the control beside it, the
    head controls row's Resolve or Reopen. Centred rather than on the row's baseline,
    it asks for none of the depth below the words. A seat that draws no thread shows it
@@ -1410,9 +1410,9 @@ summary {
   align-self: center;
   white-space: nowrap;
 }
-/* The notice says one count, "2 new" (held-news.js, `newsCount`), in figures of one
+/* The notice says one count, "2 new" (deferred-updates.js, `deferredUpdateCount`), in figures of one
    width, both in its words and in the room a card holds for the widest count it says
-   (`NEWS_ROOM`, held-news.js; `data-lf-room`, controls.css), so a count that grows
+   (`DEFERRED_NOTICE_ROOM`, deferred-updates.js; `data-lf-room`, controls.css), so a count that grows
    keeps to that room. */
 button.lf-thread-news {
   font: var(--lf-font-small);

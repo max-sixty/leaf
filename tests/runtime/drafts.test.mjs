@@ -436,7 +436,7 @@ test("a refused save comes back beside words that never held it, not over ones t
     const release = held ?? [];
     held = null;
     for (const answer of release) answer();
-    getService(Drafts).hearDrafts({ store: "store", version });
+    getService(Drafts).syncDrafts({ store: "store", version });
     await writesSettled();
     await refuse();
     assert.equal(loadDraft(ctx)?.text, left);
@@ -653,7 +653,7 @@ test("words given back with none of their own bring only the reply under them", 
  * finds their version moved does, until the draft at `ctx` reads `text`.
  * @param {string} ctx @param {string} text */
 const lookedFor = async (ctx, text) => {
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   for (let turn = 0; readAtom(draftAtom(ctx))?.text !== text && turn < 100; turn += 1)
     await new Promise((resolve) => setTimeout(resolve));
 };
@@ -709,7 +709,7 @@ test("a refused send's words already joined to the draft by another window stand
   const text = "Run the cable.\n\nFit the bracket.";
   writtenElsewhere(ctx, text);
   Object.assign(server.get(ctx) ?? {}, { parts: [{ attempt, start: 16, end: 32 }] });
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   await writesSettled();
   await refuse();
   assert.equal(loadDraft(ctx)?.text, text);
@@ -1062,7 +1062,7 @@ test("a drafts reading during a queued edit does not bring back a parked general
 
   // A reading arriving while the server still holds the earlier generation leaves
   // PAGE_DRAFT settled locally and lets the settle write finish cleanly.
-  getService(Drafts).hearDrafts({ store: "store", version: version + 5 });
+  getService(Drafts).syncDrafts({ store: "store", version: version + 5 });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(draftHasContent(PAGE_DRAFT), false);
   assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");
@@ -1152,7 +1152,7 @@ test("stalled draft read and write response bodies abort on supersession or clos
     closeServices = provideDocumentLayer(document, coreServicesLayer);
   });
 
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   await readStarted.promise;
   assert.equal(readSignals.length, 1);
   assert.equal(readSignals[0].aborted, false);
@@ -1232,7 +1232,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
 
   await writesSettled();
   writtenElsewhere(ctxA, "written elsewhere");
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(savedWritingSelection(ctxA), null);
   // Re-saving over another tab's attempt (as openedRewrite does) does not re-bind the old caret.
@@ -1280,7 +1280,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   // Another tab writing into that reply after send lands at its end rather than [0, 0].
   await writesSettled();
   writtenElsewhere(ctxB, "from elsewhere");
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(savedWritingSelection(ctxB), null);
   /** @type {unknown} */
@@ -1309,7 +1309,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   await writesSettled();
   version += 1;
   server.delete(ctxDraw);
-  getService(Drafts).hearDrafts({ store: "store", version });
+  getService(Drafts).syncDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.notEqual(currentWritingPlace()?.context, ctxDraw);
   assert.equal(savedWritingSelection(ctxDraw), null);

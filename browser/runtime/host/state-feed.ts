@@ -1,7 +1,7 @@
 /* The page's state feed: state reads, the freshness stream that says when to ask, the clock
    whose tick moves what the page says by the time, and how the server answered the
    latest read. The stream also names the store and version of the user's drafts, which
-   the feed hands to records/drafts.js (`hearDrafts`) and never compares with the page's
+   the feed hands to records/drafts.js (`syncDrafts`) and never compares with the page's
    own reading.
 
    The page's first answer is the one its document carries (`documentRead`), which the
@@ -58,7 +58,7 @@ import {
 import type { CompletedState, StateResponse } from "../transport/server-client.js";
 import { StateApplication, type ViewMissing } from "./state-application.js";
 import { Versions } from "../features/version.js";
-import { hearPages, pagesFollowedAtom } from "./live-pages.js";
+import { receiveLivePages, pagesFollowedAtom } from "./live-pages.js";
 import type { ServedFreshnessEvent, ServedPagesEvent } from "../../types/contract.js";
 
 const ticksAtom = Atom.make(0).pipe(Atom.keepAlive);
@@ -405,13 +405,13 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           try: () => {
             if (event.event === "pages") {
               const pages: ServedPagesEvent = JSON.parse(event.data);
-              hearPages(pages);
+              receiveLivePages(pages);
               return;
             }
             const { reading: named, drafts: draftsFreshness }: ServedFreshnessEvent =
               JSON.parse(event.data);
             // The user's drafts, followed on their own.
-            drafts.hearDrafts(draftsFreshness);
+            drafts.syncDrafts(draftsFreshness);
             const held = readingInHand();
             const isNew = named !== registry.get(heard)?.named;
             registry.set(heard, { named, held });

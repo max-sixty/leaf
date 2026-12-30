@@ -1,13 +1,13 @@
 /* A thread's card: the component a surface draws for each thread it seats, keyed by the
    thread (`ThreadCard`). It draws the thread's view (thread-view.ts, `ThreadCardView`)
    in its own node, `.lf-page-thread`, from the thread as the document's registry reads
-   it, and holds back news that would move what the reader reads (held-news.ts).
+   it, and holds back news that would move what the reader reads (deferred-updates.ts).
 
    What must outlive one card lives in the registry, keyed by the thread, so a card drawn
    on another surface takes it up: the reply's words, caret and undo history (replies.ts,
    which the card's scope hands back as it ends); the summaries the user opened or closed
    (transcript.ts, `foldsAtom`); and what each place drawing the thread shows
-   (held-news.ts, `placesAtom`), a card being the place its surface names. A card
+   (deferred-updates.ts, `placesAtom`), a card being the place its surface names. A card
    drawn anew starts from a hold the card it takes over from left, so a hold survives a
    move. What dies with the node stays in the card's Model: its helpers, and whether New
    reply stands (answers.ts).
@@ -31,7 +31,7 @@
    only the drawn transcript says whether the news would move what the reader sees: the
    news, whether growth where it lands is seen, where the user stands, and the summaries
    arriving over the message they are on (`Measured`). The thread's places owner decides
-   from that what the card shows (held-news.ts, `decide`) before the flush that draws
+   from that what the card shows (deferred-updates.ts, `decide`) before the flush that draws
    the reading, so that flush draws the card, and the panel's head line and field that
    read what it shows, from one decided reading. The card measures again as it leaves
    the reader's sight or the reading breaks, which ends its own hold alone, and as a
@@ -118,11 +118,11 @@ import {
   ThreadPlaces,
   transcriptFoot,
   transcriptMessage,
-  transcriptNewsMoves,
+  transcriptUpdateMoves,
   watchHeldParts,
   type ShownThread,
   type ThreadChange,
-} from "./held-news.js";
+} from "./deferred-updates.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
 import { openRewrite } from "./message-edit.js";
@@ -235,7 +235,7 @@ export class PanelThread extends Context.Service<
   }>
 >()("leaf/PanelThread") {}
 
-// The surfaces a card stands on (held-news.ts): the margin's card floats over the page
+// The surfaces a card stands on (deferred-updates.ts): the margin's card floats over the page
 // and places itself (`FloatingThread`), so no landing scrolls the page to it; a widget's
 // seat (inline.ts) lets its thread go on to the next surface as it stops drawing the
 // card; and the floating panel's view scrolls the card in its own box and draws the
@@ -333,14 +333,14 @@ function floatingMoves(
 }
 
 // Whether growth where `change` lands would move what the reader sees of the card
-// `node`'s transcript (held-news.ts, `transcriptNewsMoves`): a reply `reply` pinned to its
+// `node`'s transcript (deferred-updates.ts, `transcriptUpdateMoves`): a reply `reply` pinned to its
 // scrollport takes growth at the thread's end.
 function transcriptMoves(node: Element, reply: Element | null, change: ThreadChange) {
   const transcript = node.querySelector(".lf-thread-transcript");
   if (!transcript) return false;
   const pinned = pinnedReply(reply);
   const followed = pinned && !change.news.settled ? transcriptFoot(transcript) : null;
-  return transcriptNewsMoves(transcript, change, { followed });
+  return transcriptUpdateMoves(transcript, change, { followed });
 }
 
 // Keep surviving folds open where they were and new folds over a message
@@ -374,7 +374,7 @@ const boxed = (args: { readonly region: string | null; readonly surface: string 
      the card draws it, held news included. In the panel's view the box stands in the
      field and says what the field says (`PanelThread`);
    - it measures each reading against what the card draws (the header) and tells the
-     thread's places (held-news.ts, `Measured`). It measures a reading as it comes, as
+     thread's places (deferred-updates.ts, `Measured`). It measures a reading as it comes, as
      a view's message parts are measured (message-part.ts, `MeasureParts`), so the draw
      that shows the reading also shows what the places decide. It measures once a draw
      stands where it has yet to measure the reading drawn, as after its first draw, and
@@ -431,7 +431,7 @@ const CardWork = Mount.makeStream(
             invalidate(cardsDrawnAtom);
             // The card's own name among the drawings of its thread, which signs what it
             // tells the thread's places, so its leaving drops only a place it measured
-            // at last (held-news.ts, `decide`).
+            // at last (deferred-updates.ts, `decide`).
             const by = randomId();
             yield* Effect.addFinalizer(() =>
               Effect.sync(() => {
@@ -691,7 +691,7 @@ const CardWork = Mount.makeStream(
             // Each reading as it comes, before the draw that shows it, against what the
             // card draws now. A reading that comes before the card has drawn the places'
             // last decision is measured against a drawing they no longer show, so they
-            // drop that measure (held-news.ts, `decide`), and the card measures the
+            // drop that measure (deferred-updates.ts, `decide`), and the card measures the
             // reading again once that draw stands (`run`).
             yield* registered(() =>
               registry.subscribe(threadReadingAtom(key), (reading) => {

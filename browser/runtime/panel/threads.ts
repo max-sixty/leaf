@@ -16,7 +16,7 @@ import {
   registerListedDraftDestination,
   type EditorDestination,
 } from "../records/draft-editors.js";
-import { newsCount } from "../records/thread/held-news.js";
+import { deferredUpdateCount } from "../records/thread/deferred-updates.js";
 import {
   anchorLabelWith,
   draftWords,
@@ -94,7 +94,7 @@ export const createThreads = Effect.gen(function* () {
   // standing list
   // draws each row in the section and the place it drew it in, and a thread new to it
   // not at all, and says what joined or changed section in the notice a thread's held
-  // news uses (records/thread/held-news.js, `NewsNotice`) until the user presses it,
+  // news uses (records/thread/deferred-updates.js, `DeferredUpdateNotice`) until the user presses it,
   // which lets the list settle and lands on the first row it names (panel-view.ts,
   // `PressedJoined`). The notice stands
   // over the list, in the view's head, which grows the panel upward by its line so no
@@ -305,7 +305,7 @@ export const createThreads = Effect.gen(function* () {
     else registry.set(baselineAtom, undefined);
   };
 
-  // The notice props while the list holds a row, else null (`NewsNotice`, panel-view.ts):
+  // The notice props while the list holds a row, else null (`DeferredUpdateNotice`, panel-view.ts):
   // what it says, the rows it holds (`keys`), and whether every one of them joined
   // Resolved (`inResolved`), which its press unfolds to show them (`settle`).
   function notice(get: AtomRead) {
@@ -318,7 +318,7 @@ export const createThreads = Effect.gen(function* () {
     ];
     if (!facts.length) return null;
     return {
-      text: newsCount(joined.length + drafts.length),
+      text: deferredUpdateCount(joined.length + drafts.length),
       label: facts.join(" · "),
       keys: [
         ...drafts.map(({ key }) => key),

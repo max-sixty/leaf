@@ -41,7 +41,7 @@
 
    The server's store names itself, and nothing this document heard from one store goes
    back. A store that replaced it, as a new leaf.page release starts one, gets this
-   document's words (`hearReading`). On leaf.page the first write starts the visitor's
+   document's words (`applyDraftsSnapshot`). On leaf.page the first write starts the visitor's
    private page. An exported page has no server, so its drafts last as long as its tab. */
 
 import {
@@ -374,7 +374,7 @@ class DraftTransferError extends Schema.TaggedError<
 >()("DraftTransferError", { message: Schema.String }) {}
 
 export type DraftsService = Readonly<{
-  hearDrafts: (news: DraftsFreshness) => void;
+  syncDrafts: (news: DraftsFreshness) => void;
   catchUp: () => void;
 }>;
 
@@ -495,7 +495,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // started a store of its own, has a version that orders nothing here. Its words, or
       // its settlement, go to this store, with permission to replace a generation this
       // document knows (`replaces`). On a conflict the answer carries the newer draft.
-      const hearReading = ({ store, version, drafts }: DraftsReading) => {
+      const applyDraftsSnapshot = ({ store, version, drafts }: DraftsReading) => {
         if (store !== heard.store || version > heard.version)
           heard = { store, version };
         Atom.batch(() => {
@@ -543,7 +543,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // document's words go over (`replaces`) leaves them standing; any other is another
       // tab's or device's, which takes in the words this document has yet to send
       // (`adopt`).
-      const heardWrite = (
+      const applyDraftWrite = (
         ctx: string,
         sent: DraftRecord,
         { written, settled, store, version, record }: DraftWriteResponse,
@@ -586,7 +586,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         });
       };
 
-      // What the news last said of the drafts (`hearDraftsInLayer`).
+      // What the news last said of the drafts (`syncDraftsInLayer`).
       let news: DraftsFreshness | null = null;
       const behind = ({ store, version }: DraftsFreshness) =>
         store !== heard.store || version > heard.version;
@@ -597,7 +597,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         const payload = yield* serverClient
           .requestJson("GET /api/drafts", { what: "drafts" })
           .pipe(serverClient.whileAnswering);
-        hearReading(payload);
+        applyDraftsSnapshot(payload);
         tellUnsent();
       }).pipe(
         Effect.repeat({
@@ -817,7 +817,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
                 yield* Effect.ignore(browserStore.remove(over));
               // An answer that settles a generation this document is sending lifts
               // its mask too, and views hear both as one change.
-              Atom.batch(() => heardWrite(ctx, sent, answer));
+              Atom.batch(() => applyDraftWrite(ctx, sent, answer));
             }
           }),
           { onlyIfMissing: true },
@@ -832,11 +832,12 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // every write. Another store, or a later version of this one, is read again,
       // though a store at version 0 holds no drafts to read. News that reaches the page
       // also sends on the words waiting for the server.
-      const hearDraftsInLayer = (heardNews: DraftsFreshness) => {
+      const syncDraftsInLayer = (heardNews: DraftsFreshness) => {
         news = heardNews;
         flushWaiting();
         if (!behind(heardNews)) return tellUnsent();
-        if (heardNews.version === 0) return hearReading({ ...heardNews, drafts: {} });
+        if (heardNews.version === 0)
+          return applyDraftsSnapshot({ ...heardNews, drafts: {} });
         readDraftsInLayer();
       };
       // The clock's tick sends the words still waiting, and reads the drafts the news
@@ -887,7 +888,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       document.addEventListener("visibilitychange", onVisibilityChange);
 
       // The drafts start from the words the browser kept, then those the document was
-      // served with (`lf-drafts`), heard as any reading is (`hearReading`). A document
+      // served with (`lf-drafts`), heard as any reading is (`applyDraftsSnapshot`). A document
       // served without them, as a release's or an export's, hears them in its first
       // news, or has none.
       const entries = config.offlineInteractive
@@ -905,7 +906,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       }
       for (const ctx of left.keys()) takeLeft(ctx);
       const served = document.getElementById("lf-drafts")?.textContent;
-      if (served) hearReading(JSON.parse(served) as DraftsReading);
+      if (served) applyDraftsSnapshot(JSON.parse(served) as DraftsReading);
       else flushWaiting();
       // Each new generation of a draft goes to the server, and each send, and each send's
       // first miss, brings what the browser keeps of its draft up to date. Only the draft
@@ -947,7 +948,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       );
 
       return {
-        hearDrafts: hearDraftsInLayer,
+        syncDrafts: syncDraftsInLayer,
         catchUp,
       };
     }),

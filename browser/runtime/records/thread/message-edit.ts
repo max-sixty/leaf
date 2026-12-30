@@ -128,7 +128,7 @@ import { holdCurrentLocation } from "../../dom/focus-holds.js";
 import { seenRect } from "../../dom/geometry.js";
 import { landSent } from "./landing.js";
 import { THREAD, threadPart } from "./selectors.js";
-import { showHeld } from "./held-news.js";
+import { showHeld } from "./deferred-updates.js";
 import { openFoldOver } from "./summary-ranges.js";
 import { messageAround } from "./thread-keys.js";
 import { dismissReply } from "./replies.js";

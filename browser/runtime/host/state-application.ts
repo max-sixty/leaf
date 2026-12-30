@@ -38,15 +38,15 @@ import {
 } from "../records/thread/messages.js";
 import { acceptData, deliverData } from "./data.js";
 import {
-  newsMoment,
-  observeSemanticNews,
-  semanticNewsReading,
-  semanticNewsWords,
-} from "./semantic-news.js";
+  announcementMoment,
+  observePageUpdates,
+  pageUpdateReading,
+  announcementText,
+} from "./live-announcements.js";
 import type { CapturedBody } from "../state/thread/model.js";
 import { Versions } from "../features/version.js";
 import type { Event } from "../../types/domain.js";
-import type { ObservedNews } from "./semantic-news.js";
+import type { ObservedUpdates } from "./live-announcements.js";
 
 // A message's captured words: an authored message's are its prepared wording's, and any
 // other's its words as a label reads them, each with the content version they were read from.
@@ -91,7 +91,7 @@ export class StateApplication extends Context.Service<
         const traffic = yield* Traffic;
         const serverClient = yield* ServerClient;
 
-        let observedNews: ObservedNews | null = null;
+        let observedUpdates: ObservedUpdates | null = null;
         const admission = yield* Semaphore.make(1);
         // Every answer handed in through any door, a state read or a gesture's POST, while
         // it is still being prepared or applied. Until one is adopted or dropped,
@@ -235,15 +235,15 @@ export class StateApplication extends Context.Service<
                   }
                   markStateApplied(state);
                   accountPending(state.events);
-                  // Only the accepted candidate this application adopted can establish news.
-                  const { observed, news } = observeSemanticNews(
-                    observedNews,
-                    semanticNewsReading(registry.get(applicationState.atom)),
+                  // Only the accepted candidate this application adopted can establish announcements.
+                  const { observed, updates } = observePageUpdates(
+                    observedUpdates,
+                    pageUpdateReading(registry.get(applicationState.atom)),
                     drawn,
                   );
-                  observedNews = observed;
-                  if (news.length) notifications.announce(semanticNewsWords(news));
-                  const moment = newsMoment(news);
+                  observedUpdates = observed;
+                  if (updates.length) notifications.announce(announcementText(updates));
+                  const moment = announcementMoment(updates);
                   if (moment) notifications.gesture(moment);
                 }).pipe(
                   Effect.ensuring(

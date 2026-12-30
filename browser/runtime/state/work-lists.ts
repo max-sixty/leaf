@@ -20,7 +20,7 @@ export type WorkListOwner = keyof typeof WORK_LIST_NAMES;
 // waits on whoever it is on, or while the page holds no reading, that the list couldn't
 // be loaded, as Threads says of its list.
 // Questions' words are its empty view's, `q` pressed over it, and what the live region
-// says of a reading that empties it (host/semantic-news.js).
+// says of a reading that empties it (host/live-announcements.js).
 export const emptyWorkList = (phase: string, owner: WorkListOwner) =>
   phase === "ready"
     ? `No ${WORK_LIST_NAMES[owner].toLowerCase()}`

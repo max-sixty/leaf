@@ -541,9 +541,7 @@ const withReactions = (
   inForce                             ,
 ) => ({
   ...message,
-  reactions: choosing
-    ? reactionChoices(thread, message, latest, emoji, inForce)
-    : null,
+  reactions: choosing ? reactionChoices(thread, message, latest, emoji, inForce) : null,
 });
 
 // One thread's record.

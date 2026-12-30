@@ -1355,10 +1355,7 @@ describe("records/questions", () => {
     const [held, tasks] = lists(foldReading(FRAMED, [asked, ownTask]));
     assert.notInclude(held!, "message:q");
     assert.deepStrictEqual(tasks, ["t1"]);
-    assert.include(
-      lists(foldReading(FRAMED, [asked, ownTask, end]))[0]!,
-      "message:q",
-    );
+    assert.include(lists(foldReading(FRAMED, [asked, ownTask, end]))[0]!, "message:q");
   });
 
   test("a reply after a thread question is the agent's turn until the agent replies or a gate ends", () => {

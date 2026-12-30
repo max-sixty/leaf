@@ -200,9 +200,7 @@ import { summaryRanges } from "./summary-ranges.js";
 // The reactions in force a strip draws, by emoji, since a reaction keeps its emoji but
 // not its id when the log answers it.
 const inForceEmoji = (reactions                                          ) =>
-  new Set(
-    reactions.choices.filter(({ inForce }) => inForce).map(({ emoji }) => emoji),
-  );
+  new Set(reactions.choices.filter(({ inForce }) => inForce).map(({ emoji }) => emoji));
 
 // Key each fold by its identity and the turns the transcript actually shows.
 // A range covering only reactions or steps draws no checkpoint and is no news.

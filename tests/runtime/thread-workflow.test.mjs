@@ -144,10 +144,10 @@ test("workflow words say each step of an input and why it is stalled", () => {
     "leaf",
   ]);
   // So does an update still on its way, which the same dialog keeps from the agent.
-  assert.deepEqual(
-    said(workflow("behind-it", { ...SENT, reason: "awaiting_user" })),
-    ["Waiting for you in Claude", "leaf"],
-  );
+  assert.deepEqual(said(workflow("behind-it", { ...SENT, reason: "awaiting_user" })), [
+    "Waiting for you in Claude",
+    "leaf",
+  ]);
   // A harness that gave up hands the update back unanswered.
   assert.deepEqual(said(workflow("failed-response", HANDED_BACK)), [
     "Not answered",
@@ -329,12 +329,7 @@ test("a fork's progress message is the thread's step, live until its update wait
     return [working?.words, working?.timestamp, working?.live, working?.condition];
   };
   assert.deepEqual(step(WORKING), ["Looking at the build", line.ts, true, null]);
-  assert.deepEqual(step(AWAITING_USER), [
-    "Looking at the build",
-    line.ts,
-    false,
-    null,
-  ]);
+  assert.deepEqual(step(AWAITING_USER), ["Looking at the build", line.ts, false, null]);
 });
 
 // A started update's line is its start's, dated by it, so a restatement moves both.
@@ -474,13 +469,10 @@ test("a thread an open own task holds waits on the agent in the task's words", (
   });
   // One the agent named its work waiting on says so until a start takes it up; one on
   // hold without detail says On hold.
-  assert.deepEqual(
-    leading(ownTask({ state: "on_hold", detail: "Whose Words" })).word,
-    {
-      text: "Waiting on Whose Words",
-      voice: "agent",
-    },
-  );
+  assert.deepEqual(leading(ownTask({ state: "on_hold", detail: "Whose Words" })).word, {
+    text: "Waiting on Whose Words",
+    voice: "agent",
+  });
   assert.deepEqual(leading(ownTask({ state: "on_hold", detail: null })).word, {
     text: "On hold",
     voice: "agent",

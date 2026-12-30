@@ -1,5 +1,5 @@
 /* The workspace chooses layout and local selection. Leaf owns its conversations,
- * reply drafts, work list membership, and held news. `ThreadHost` registers this
+ * reply drafts, work list membership, and held news. `PrimaryThreadView` registers this
  * widget as the page's primary conversation reader, emitting `Open` requests and held
  * `Threads` readings; each keyed place draws a `ThreadPart`, which Leaf draws the part
  * in (`runtime/threads.js`).
@@ -23,7 +23,7 @@ import {
 import { nameOf, readWork } from "/runtime/widget-api.js";
 import {
   OpenThread,
-  ThreadHost,
+  PrimaryThreadView,
   ThreadAction,
   ThreadPart,
   readThreads,
@@ -260,7 +260,7 @@ export const ConversationWorkspace = Html.component({
         .attrs(offerAttributes("section", "reader"))
         .attr("aria-label", "Conversation reader")
         .onMount(
-          ThreadHost({ release: model.layout, ready: model.ready }).pipe(
+          PrimaryThreadView({ release: model.layout, ready: model.ready }).pipe(
             Mount.map((event) =>
               event._tag === "Open"
                 ? WorkspaceMessage.RequestedThread({

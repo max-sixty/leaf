@@ -1,6 +1,6 @@
 /* lf-chat: every conversation on the page as one chat, beside the page it is about.
  *
- * It is the page's reader (`ThreadHost`). Leaf keeps the threads, and draws each
+ * It is the page's reader (`PrimaryThreadView`). Leaf keeps the threads, and draws each
  * message and the reply box. The chat lays the messages of all of them out in the order
  * they were sent, and gives the one box at its foot to the thread the user last opened,
  * so a comment on a passage carries on here and its next words go to the same place.
@@ -26,7 +26,7 @@ import {
   drawRoot,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { ThreadHost, readThreads, ThreadPart } from "/runtime/threads.js";
+import { PrimaryThreadView, readThreads, ThreadPart } from "/runtime/threads.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
 import { drawInline, quotedInline } from "/runtime/lib/inline.js";
@@ -167,7 +167,7 @@ const Chat = Html.component({
         .class("place")
         .attr("href", `#${place.id}`)
         .children(drawInline(h, place.name));
-    const reader = ThreadHost({
+    const reader = PrimaryThreadView({
       ready: model.ready,
       release: model.release,
       keeps: true,

@@ -322,10 +322,7 @@ lf-fleet {
     border: 1.5px solid var(--lf-accent);
   }
 
-  .lf-fleet-mark:is(
-    [data-lf-mark-kind="awaiting_user"],
-    [data-lf-mark-kind="failed"]
-  ) {
+  .lf-fleet-mark:is([data-lf-mark-kind="awaiting_user"], [data-lf-mark-kind="failed"]) {
     background: var(--lf-danger);
     border-radius: 0;
     transform: rotate(45deg);

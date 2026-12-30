@@ -1147,9 +1147,9 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
           item: openedCross.id,
           state: "failed",
         });
-        const endedCross = new TaskReading(
-          yield* readEvents(p.pageDir),
-        ).ownTasks.find((t) => t.id === openedCross.id)!;
+        const endedCross = new TaskReading(yield* readEvents(p.pageDir)).ownTasks.find(
+          (t) => t.id === openedCross.id,
+        )!;
         assert.deepStrictEqual(
           [endedCross.state, endedCross.outcome, endedCross.end?.event.id],
           ["ended", "failed", endedCrossEv.id],

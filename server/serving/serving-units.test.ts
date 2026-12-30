@@ -1508,4 +1508,74 @@ describe("server/serving/context oversized JSON body drain", () => {
       drained: true,
     });
   });
+
+  it("composeDocument emits modulepreloads and registry url only for served live pages", () => {
+    const empty = { data: new Uint8Array(1), mime: "application/javascript" } as const;
+    const resources = new Map([
+      ["/leaf.js", empty],
+      ["/runtime/bundle-a.js", empty],
+      ["/vendor/effect-ui.js", empty],
+      ["/runtime/annotations/annotation-overlay/index.js", empty],
+      ["/widgets/lf-used.js", empty],
+      ["/widgets/lf-hidden.js", empty],
+    ]);
+    const registry = {
+      $modules: {
+        "lf-used": "widgets/lf-used.js",
+        "lf-hidden": "widgets/lf-hidden.js",
+      },
+    };
+    const render = (
+      mode: "overlay" | "page",
+      preloads?: { entry: string[]; overlay: string[] },
+    ) =>
+      composeDocument({
+        document: parseSourceDocument(
+          `<!doctype html><html><head><title>t</title></head><body data-annotations="${mode}"><lf-used></lf-used><template><lf-hidden></lf-hidden></template></body></html>`,
+        ),
+        revision: 1,
+        version: null,
+        reloadDigest: "exec-1",
+        resources,
+        registry,
+        delivery: {
+          address: (ref) => `/rev${ref}`,
+          runtime: "<script data-lf-runtime></script>",
+          preloads,
+        },
+      });
+    const overlayHtml = render("overlay", {
+      entry: [
+        "leaf.js",
+        "runtime/bundle-a.js",
+        "vendor/effect-ui.js",
+        "runtime/missing.js",
+      ],
+      overlay: [
+        "runtime/annotations/annotation-overlay/index.js",
+        "vendor/effect-ui.js",
+      ],
+    });
+    expect(overlayHtml).toContain('href="/rev/leaf.js"');
+    expect(overlayHtml).toContain('href="/rev/runtime/bundle-a.js"');
+    expect(overlayHtml).toContain('href="/rev/vendor/effect-ui.js"');
+    expect(overlayHtml).toContain(
+      'href="/rev/runtime/annotations/annotation-overlay/index.js"',
+    );
+    expect(overlayHtml).toContain('href="/rev/widgets/lf-used.js"');
+    expect(overlayHtml).not.toContain("/rev/widgets/lf-hidden.js");
+    expect(overlayHtml).not.toContain("runtime/missing.js");
+    expect(overlayHtml).toContain('data-lf-registry-url="/rev/registry.json"');
+    expect(overlayHtml.match(/vendor\/effect-ui\.js/g)).toHaveLength(1);
+
+    const pageHtml = render("page", {
+      entry: ["leaf.js"],
+      overlay: ["runtime/annotations/annotation-overlay/index.js"],
+    });
+    expect(pageHtml).not.toContain("annotation-overlay/index.js");
+
+    const offlineHtml = render("overlay");
+    expect(offlineHtml).not.toContain('rel="modulepreload"');
+    expect(offlineHtml).not.toContain("data-lf-registry-url");
+  });
 });

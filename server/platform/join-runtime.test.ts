@@ -182,6 +182,19 @@ test("the kernel preserves native packages and shared state", async () => {
     assert.match(javascript, /from\s*"\/vendor\/effect-ui\.js"/);
     // A lazily imported vendor module stays native.
     assert.match(javascript, /import\("\/vendor\/example\.js"\)/);
+    // `preloads` records static chunk dependencies, excluding lazy vendor imports and widgets.
+    assert.ok(
+      record.preloads["leaf.js"].some((p: string) =>
+        /^runtime\/bundle-\w+\.js$/.test(p),
+      ),
+    );
+    assert.ok(!record.preloads["leaf.js"].includes("vendor/example.js"));
+    assert.ok(!record.preloads["leaf.js"].includes("widgets/custom.js"));
+    assert.ok(
+      record.preloads["runtime/annotations/annotation-overlay/index.js"].some(
+        (p: string) => /^runtime\/bundle-\w+\.js$/.test(p),
+      ),
+    );
   } finally {
     await rm(temporary, { recursive: true });
   }

@@ -45,6 +45,7 @@ import {
   type ExecutingArtifact,
   LAYER_TOP_FILES,
   RENDER_PROBES_DIR,
+  type RuntimePreloads,
   type ServingResource,
 } from "./runtime";
 
@@ -377,6 +378,7 @@ interface DocumentScan {
   readonly headTag: readonly [number, number] | undefined;
   readonly bodyTag: readonly [number, number] | undefined;
   readonly bodyElement: HtmlElement | undefined;
+  readonly bodyTags: ReadonlySet<string>;
   readonly annotationMode: string;
   readonly hasViewportMeta: boolean;
 }
@@ -391,6 +393,7 @@ const scanDocument = (
   const source = doc.html;
   const edits: Array<TextEdit> = [];
   const movedHeadScripts: Array<readonly [start: number, end: number]> = [];
+  const bodyTags = new Set<string>();
   // Prefer raw tokenizer start-tag offsets so stray text or flow elements in
   // `<head>` (which cause parse5 to imply `<body>` early) still find the
   // explicit `<html>`, `<head>`, and `<body>` tags the author wrote.
@@ -408,6 +411,7 @@ const scanDocument = (
     nodes: ReadonlyArray<HtmlNode>,
     parentTag: string | undefined,
     inHead: boolean,
+    inBody: boolean,
     inTemplate: boolean,
     inHtml: boolean,
   ): void => {
@@ -417,12 +421,15 @@ const scanDocument = (
       const tag = node.tagName;
       const attrs = elementAttrs(node);
       const nextInHead = inHead || tag === "head";
+      const nextInBody = inBody || tag === "body";
       const nextInHtml = inHtml || tag === "html";
       const nextInTemplate = inTemplate || tag === "template";
 
       if (tag === "body" && bodyElement === undefined) {
         bodyElement = node;
         mode = attrs["data-annotations"] ?? "overlay";
+      } else if (inBody && !inTemplate) {
+        bodyTags.add(tag);
       }
       if (tag === "meta" && (attrs.name ?? "").toLowerCase() === "viewport") {
         hasViewportMeta = true;
@@ -577,14 +584,14 @@ const scanDocument = (
         }
       }
 
-      walk(node.childNodes, tag, nextInHead, nextInTemplate, nextInHtml);
+      walk(node.childNodes, tag, nextInHead, nextInBody, nextInTemplate, nextInHtml);
       if (isHtmlTemplate(node)) {
-        walk(node.content.childNodes, tag, nextInHead, true, nextInHtml);
+        walk(node.content.childNodes, tag, nextInHead, nextInBody, true, nextInHtml);
       }
     }
   };
 
-  walk(doc.tree.childNodes, undefined, false, false, false);
+  walk(doc.tree.childNodes, undefined, false, false, false, false);
   return {
     edits,
     movedHeadScripts,
@@ -592,6 +599,7 @@ const scanDocument = (
     headTag,
     bodyTag,
     bodyElement,
+    bodyTags,
     annotationMode: mode,
     hasViewportMeta,
   };
@@ -601,6 +609,7 @@ const deliverySheetUrls = (
   resources: ReadonlyMap<string, ServingResource>,
   address: Address,
   mode: string,
+  registryUrl: string | undefined,
 ): string => {
   const entries: Array<readonly [string, string]> = [];
   const add = (sheet: "chrome" | "marks" | "annotations", logicalPath: string) => {
@@ -617,9 +626,46 @@ const deliverySheetUrls = (
   }
   return runtimeElement(
     "script",
-    { type: "application/json", "data-lf-sheet-urls": true },
+    {
+      type: "application/json",
+      "data-lf-sheet-urls": true,
+      "data-lf-registry-url": registryUrl,
+    },
     jsonScript(entries),
   );
+};
+
+const deliveryModulePreloads = (
+  resources: ReadonlyMap<string, ServingResource>,
+  registry: RegistryObject,
+  bodyTags: ReadonlySet<string>,
+  address: Address,
+  mode: string,
+  preloads: RuntimePreloads,
+): string => {
+  const logical = new Set<string>();
+  const add = (rel: string) => {
+    const path = `/${rel}`;
+    if (resources.has(path)) logical.add(path);
+  };
+  for (const rel of preloads.entry) add(rel);
+  if (mode === "overlay") {
+    for (const rel of preloads.overlay) add(rel);
+  }
+  const modules = registry["$modules"];
+  if (Predicate.isObject(modules)) {
+    for (const tag of bodyTags) {
+      if (Object.hasOwn(modules, tag)) add(`widgets/${tag}.js`);
+    }
+  }
+  let out = "";
+  for (const path of logical) {
+    const href = address(path);
+    if (href !== undefined) {
+      out += runtimeElement("link", { rel: "modulepreload", href });
+    }
+  }
+  return out;
 };
 
 export interface Delivery {
@@ -641,6 +687,7 @@ export interface Delivery {
   readonly holdsPreviousPage?: boolean | undefined;
   readonly htmlAttributes?: Readonly<Record<string, string>> | undefined;
   readonly inlineStylesheet?: ((path: string) => string | undefined) | undefined;
+  readonly preloads?: RuntimePreloads | undefined;
 }
 
 export const pageDelivery = (
@@ -656,6 +703,7 @@ export const pageDelivery = (
     readonly runtimeIdentity?: string | undefined;
     readonly interactionLog?: boolean | undefined;
     readonly marks?: Readonly<Record<string, string>> | undefined;
+    readonly preloads?: RuntimePreloads | undefined;
   },
 ): Delivery => {
   const address = deliveryAddress(
@@ -687,6 +735,7 @@ export const pageDelivery = (
     runtime,
     pageRoot: options.pageRoot,
     htmlAttributes: { "data-lf-live": "" },
+    preloads: options.preloads,
   };
 };
 
@@ -808,13 +857,32 @@ export const composeDocument = (options: {
     (delivery.importMap !== undefined
       ? runtimeElement("script", { type: "importmap" }, jsonScript(delivery.importMap))
       : "") +
+    (hasRuntime && delivery.preloads !== undefined
+      ? deliveryModulePreloads(
+          resources,
+          registry,
+          scan.bodyTags,
+          delivery.address,
+          mode,
+          delivery.preloads,
+        )
+      : "") +
     (delivery.pageRoot !== undefined
       ? runtimeElement("link", {
           rel: "canonical",
           href: `${delivery.pageRoot}/`,
         })
       : "") +
-    (hasRuntime ? deliverySheetUrls(resources, delivery.address, mode) : "") +
+    (hasRuntime
+      ? deliverySheetUrls(
+          resources,
+          delivery.address,
+          mode,
+          delivery.preloads !== undefined
+            ? delivery.address("/registry.json")
+            : undefined,
+        )
+      : "") +
     prepaintScript +
     (delivery.runtime ?? "") +
     theme +

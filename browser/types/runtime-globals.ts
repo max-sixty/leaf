@@ -46,6 +46,8 @@ declare global {
     };
     /** Parses started by `prepaint.js` for the runtime's immutable sheets (stylesheets.js). */
     lfSheetReads?: ReadonlyArray<readonly [string, Promise<string>]>;
+    /** Immutable `/registry.json` fetch started by `prepaint.js` (widget-loader.js). */
+    lfRegistryRead?: Promise<unknown>;
     /** A live sample's connection to the page that frames it, once its host offers one;
      *  undefined in a document no host frames (`bootstrap.js`). */
     lfSampleConnection?: Promise<

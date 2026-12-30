@@ -129,6 +129,56 @@ export const joinRuntime = async (to: string) => {
     ...addresses.map(({ file, own }) => [file, new Blob([own])] as const),
   ];
 
+  // Static JS dependencies of boot and overlay (chunks plus external `/vendor/*`
+  // modules), so HTML can emit `<link rel="modulepreload">` before `leaf.js` runs.
+  // `metafile.outputs` omits external `/vendor/*` imports, so scan the built outputs.
+  const outputCode = new Map<string, string>();
+  for (const output of outputs) {
+    if (output.path.endsWith(".js")) {
+      outputCode.set(path.posix.normalize(output.path), await output.text());
+    }
+  }
+  const sourceOfLogical = (logical: string): string | undefined => {
+    const built = outputCode.get(logical);
+    if (built !== undefined) return built;
+    const disk = sources.get(logical);
+    return disk !== undefined && logical.startsWith("vendor/")
+      ? fs.readFileSync(disk, "utf8")
+      : undefined;
+  };
+  const staticImports = (logical: string): ReadonlyArray<string> => {
+    const code = sourceOfLogical(logical);
+    if (code === undefined) return [];
+    const out: Array<string> = [];
+    for (const imp of jsScanner.scanImports(code)) {
+      if (imp.kind !== "import-statement") continue;
+      if (imp.path.startsWith("/vendor/")) {
+        out.push(imp.path.slice(1));
+      } else if (imp.path.startsWith("./") || imp.path.startsWith("../")) {
+        out.push(
+          path.posix.normalize(path.posix.join(path.posix.dirname(logical), imp.path)),
+        );
+      }
+    }
+    return out;
+  };
+  const collectPreloads = (entry: string): ReadonlyArray<string> => {
+    const seen = new Set<string>();
+    const queue = [...staticImports(entry)];
+    while (queue.length > 0) {
+      const next = queue.shift()!;
+      if (next === entry || seen.has(next)) continue;
+      if (next.startsWith("widgets/")) continue;
+      seen.add(next);
+      queue.push(...staticImports(next));
+    }
+    return [...seen];
+  };
+  const preloads: Record<string, ReadonlyArray<string>> = {
+    "leaf.js": collectPreloads("leaf.js"),
+    [OVERLAY]: collectPreloads(OVERLAY),
+  };
+
   // Whole before a server can find it.
   const made = `${to}.tmp`;
   try {
@@ -140,9 +190,11 @@ export const joinRuntime = async (to: string) => {
         flush: true,
       });
     }
-    fs.writeFileSync(`${made}/kernel.json`, JSON.stringify({ inputs, replaces }), {
-      flush: true,
-    });
+    fs.writeFileSync(
+      `${made}/kernel.json`,
+      JSON.stringify({ inputs, replaces, preloads }),
+      { flush: true },
+    );
     fs.renameSync(made, to);
   } finally {
     fs.rmSync(made, { recursive: true, force: true });

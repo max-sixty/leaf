@@ -355,5 +355,14 @@
       read.catch(() => {});
       return [sheet, read] as const;
     });
+    const registryUrl = sheetUrls.dataset.lfRegistryUrl;
+    if (registryUrl) {
+      const registryRead = window.fetch(registryUrl).then((response) => {
+        if (!response.ok) throw new Error(`${registryUrl}: HTTP ${response.status}`);
+        return response.json();
+      });
+      registryRead.catch(() => {});
+      window.lfRegistryRead = registryRead;
+    }
   }
 })();

@@ -976,56 +976,44 @@ for (const arrives of ["live", "live after a reload", "while away"] as const) {
   });
 }
 
-const kitchens = (
-  ids: readonly string[],
-  options: readonly string[],
-  checked: string,
-  tap = "",
-  again = "",
-) =>
-  leafPage(
-    "Kitchens",
-    `<h1>Kitchens</h1>${ids
-      .map((id) => {
-        const worktops = options
-          .map(
-            (each) =>
-              `<label><input type="radio" name="worktop" value="${each}"${each === checked ? " checked" : ""}> ${each}</label>`,
-          )
-          .join("");
-        return `<lf-group id="${id}-ask"><h2>Which ${id} kitchen?</h2><lf-playground id="${id}" ${again}><form>${worktops}<label>Tap <input name="tap" value="${tap}"></label><button>Send</button></form><output name="summary">Build it.</output></lf-playground></lf-group>`;
-      })
-      .join("")}`,
-  );
-const KITCHEN_OPTIONS = ["laminate", "ash", "oak", "quartz"];
-const rewrittenKitchens = (ids: readonly string[]) =>
-  kitchens(ids, ["laminate", "oak", "quartz"], "oak", "brass", "restated");
-const kitchen = (page: Page, id: string) => {
-  const form = page.locator(`#${id}`);
-  return {
-    tap: form.getByLabel("Tap"),
-    worktop: (name: string) => form.getByRole("radio", { name }),
-    send: async () => {
-      await form.getByLabel("Tap").fill("brass");
-      await form.getByRole("radio", { name: "quartz" }).check();
-      await sending(page, `the ${id} kitchen`, () => btn(form, "Send").click());
-    },
-  };
-};
-
 test("a choice changed as a rewrite of its sent form waits outlives it", async ({
   page,
   serve,
 }) => {
+  const kitchenPage = (
+    options: readonly string[],
+    checked: string,
+    tap = "",
+    again = "",
+  ) => {
+    const worktops = options
+      .map(
+        (each) =>
+          `<label><input type="radio" name="worktop" value="${each}"${each === checked ? " checked" : ""}> ${each}</label>`,
+      )
+      .join("");
+    return leafPage(
+      "Kitchens",
+      `<h1>Kitchens</h1><lf-group id="kitchen-ask"><h2>Which kitchen kitchen?</h2><lf-playground id="kitchen" ${again}><form>${worktops}<label>Tap <input name="tap" value="${tap}"></label><button>Send</button></form><output name="summary">Build it.</output></lf-playground></lf-group>`,
+    );
+  };
   const served = await openLive(
     serve,
     page,
-    kitchens(["kitchen"], KITCHEN_OPTIONS, "laminate"),
+    kitchenPage(["laminate", "ash", "oak", "quartz"], "laminate"),
   );
-  const { tap, worktop, send } = kitchen(page, "kitchen");
-  await send();
+  const form = page.locator("#kitchen");
+  const tap = form.getByLabel("Tap");
+  const worktop = (name: string) => form.getByRole("radio", { name });
+  await tap.fill("brass");
+  await worktop("quartz").check();
+  await sending(page, "the kitchen kitchen", () => btn(form, "Send").click());
   await tap.press("End");
-  const { revision } = await served.publish(2, rewrittenKitchens(["kitchen"]), "oak");
+  const { revision } = await served.publish(
+    2,
+    kitchenPage(["laminate", "oak", "quartz"], "oak", "brass", "restated"),
+    "oak",
+  );
   await sending(page, "unsent change", () => tap.fill("copper"));
   await tap.blur();
   await waitForRevision(page, revision);
@@ -2881,7 +2869,6 @@ const SILENT_PAGE = leafPage(
   const form = document.getElementById("stall-form");
   const rounds = [["A1", true, "near", "Prints", "10"], ["B1", false, "far", "Maps", "30"]];
   let round = 0;
-  var on = "";
   function set() {
     const [backup, power, row, words, total] = rounds[round++ % 2];
     const { elements } = form;
@@ -2899,8 +2886,7 @@ const SILENT_PAGE = leafPage(
       .join("");
     form.elements.guest.forEach((field, at) => { field.value = guests[at]; });
   }
-  document.addEventListener("input", () => on === "input" && set());
-  form.addEventListener("submit", () => on === "submit" && set());
+  form.addEventListener("submit", set);
   if (sessionStorage.drawn) rows("", "");
 </script>`,
 );
@@ -3093,9 +3079,6 @@ test("the agent gets what the form holds at the press (when=submit)", async ({
     if (round) await takeBack();
     await test.step(`${send}, round ${turn + 1}`, async () => {
       const baseSent = ROUNDS[turn]!;
-      await page.evaluate(() => {
-        (globalThis as unknown as { on: string }).on = "submit";
-      });
       await sending(page, "the answer", async () => {
         if (send === "Questions") {
           await (await openQuestions(page)).locator(".lf-fp-work-line").press("Enter");
@@ -3103,9 +3086,6 @@ test("the agent gets what the form holds at the press (when=submit)", async ({
         } else {
           await btn(page, "Book it").click();
         }
-      });
-      await page.evaluate(() => {
-        (globalThis as unknown as { on: string }).on = "";
       });
       const detail = (await lastAction(served)).detail;
       const sent = {
@@ -3501,7 +3481,7 @@ test("settings that reach the server late leave the words typed on another devic
 
 const ORDERS = leafPage(
   "Orders",
-  `<h1>Orders</h1><lf-playground id="orders" label="Packing" settled><form>${["Arch", "Jars", "Urns"].map((name) => `<label>${name} <select name="${name.toLowerCase()}"><option>To pack</option><option>Ready</option></select></label>`).join("")}</form></lf-playground>`,
+  `<h1>Orders</h1><lf-playground id="orders" label="Packing" settled><form>${["Arch", "Jars"].map((name) => `<label>${name} <select name="${name.toLowerCase()}"><option>To pack</option><option>Ready</option></select></label>`).join("")}</form></lf-playground>`,
 );
 const order = (page: Page, name: string) =>
   page.locator(`select[name="${name.toLowerCase()}"]`);
@@ -3511,13 +3491,13 @@ const keptActs = (page: Page) =>
       .filter((key) => key.includes("lf-unsent-act:"))
       .join(),
   );
-async function markOffline(page: Page, name: string, state = "Ready") {
+async function markOffline(page: Page, name: string, state: string) {
   const before = await keptActs(page);
   await order(page, name).selectOption(state);
   await page.getByRole("heading", { name: "Orders" }).click();
   await expect.poll(() => keptActs(page)).not.toBe(before);
 }
-async function undoMark(page: Page, name: string, state = "To pack") {
+async function undoMark(page: Page, name: string, state: string) {
   await page.keyboard.press("ControlOrMeta+z");
   await expect(order(page, name)).toHaveValue(state);
 }
@@ -3530,7 +3510,7 @@ test("marks made without a signal last as the tab closes (undoes=true)", async (
   await sending(page, "the jars", () => order(page, "Jars").selectOption("Ready"));
   await roundTrip(page);
   await page.route("**/api/**", refuse);
-  await markOffline(page, "Arch");
+  await markOffline(page, "Arch", "Ready");
   await markOffline(page, "Jars", "To pack");
   await undoMark(page, "Jars", "Ready");
   await expect(order(page, "Arch")).toHaveValue("Ready");

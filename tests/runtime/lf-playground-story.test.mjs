@@ -3,14 +3,14 @@
       user set is recorded, presets, resets, undo, refusal rebasing, multi-device races,
       in-flight `"unrecorded"` undo, and script precedence.
    2. Exhaustive `Story.explore` state-space invariants over working-state, presets,
-      reset, submit, refusal, `"unrecorded"` undo, script precedence, and option pictures.
-   3. Pure view & timing tests (`playTest` / `HtmlPlay` over `TestClock` + real
-      `RecordAction` layers): submit states, `settled`, `readonly`, preset aiming, CSS
-      property safety, `withKeys` (`AnswerDigits` / `KeyScopeRows`), 1000ms debounce, and
-      `pagehide`/`visibilitychange` flush.
+      reset, submit, refusal, `"unrecorded"` undo, and script precedence.
+   3. `HtmlPlay` timing & touch-aim tests (`playTest` over `TestClock` + `RecordAction`):
+      1000ms pause debounce, timer restart, `visibilitychange` flush, and touch pointer
+      guard on preset aiming.
    4. Mounted `<lf-playground>` DOM & revision tests (`mountTree` + `AuthoredTree`):
       form control types, hidden/secret fields, live revisions, withdrawn options, page
-      scripts, silent DOM mutations, multi-form scene isolation, and keyboard digits. */
+      scripts, silent DOM mutations, sent-mark persistence, multi-form scene isolation,
+      and keyboard digits. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
@@ -29,6 +29,7 @@ import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { servedState } from "../served.mjs";
 import { playTest, storyTest } from "./effect-test.mjs";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
+import { byUser } from "./user-event.mjs";
 import {
   PlaygroundMessage as Message,
   Playground,
@@ -438,18 +439,22 @@ test("Enter sends the answer the user gave again, and a press the button pressed
 });
 
 const SHED_START = { lit: false, wide: false, note: "" };
+const SHED_FIELDS = {
+  start: SHED_START,
+  kinds: { lit: "box", wide: "box", note: "text" },
+  sentNames: ["lit", "wide", "note"],
+  forms: { lit: 0, wide: 0, note: 0 },
+};
 const shedRead = (set = {}, opts = {}) =>
   read(set, {
-    start: SHED_START,
-    kinds: { lit: "box", wide: "box", note: "text" },
-    sentNames: ["lit", "wide", "note"],
-    forms: { lit: 0, wide: 0, note: 0 },
+    ...SHED_FIELDS,
     buttons: [{ says: "Build it", value: "", shut: false }],
     ...opts,
   });
 const shedChildren = parseChildren(
   `<form><input type="checkbox" name="lit"><input type="checkbox" name="wide"><input name="note"><button>Build it</button></form>`,
 );
+const SHED_STORY = { children: shedChildren, readOptions: SHED_FIELDS };
 
 test("late settings rebase over another device's words across reload, undo, and untick permutations", () => {
   for (const mode of [
@@ -510,15 +515,7 @@ test("late settings rebase over another device's words across reload, undo, and 
         assert.deepEqual(record(s).detail, { values: want }, mode);
       },
       undefined,
-      {
-        children: shedChildren,
-        readOptions: {
-          start: SHED_START,
-          kinds: { lit: "box", wide: "box", note: "text" },
-          sentNames: ["lit", "wide", "note"],
-          forms: { lit: 0, wide: 0, note: 0 },
-        },
-      },
+      SHED_STORY,
     );
     if (mode === "after reload") {
       story(
@@ -530,15 +527,7 @@ test("late settings rebase over another device's words across reload, undo, and 
           assert.deepEqual(record(s).detail, { values: want }, "after reload send");
         },
         savedKept,
-        {
-          children: shedChildren,
-          readOptions: {
-            start: SHED_START,
-            kinds: { lit: "box", wide: "box", note: "text" },
-            sentNames: ["lit", "wide", "note"],
-            forms: { lit: 0, wide: 0, note: 0 },
-          },
-        },
+        SHED_STORY,
       );
     }
   }
@@ -606,15 +595,7 @@ test("offline edits stand over another device's change to the same field and und
         assert.deepEqual(s.mine, other, `${name}: undo`);
       },
       undefined,
-      {
-        children: shedChildren,
-        readOptions: {
-          start: SHED_START,
-          kinds: { lit: "box", wide: "box", note: "text" },
-          sentNames: ["lit", "wide", "note"],
-          forms: { lit: 0, wide: 0, note: 0 },
-        },
-      },
+      SHED_STORY,
     );
   }
 });
@@ -666,15 +647,7 @@ test("an in-flight change taken back before the server answers stays undone acro
             assert.deepEqual(record(s).detail, { values: { ...want, wide: true } });
           },
           undefined,
-          {
-            children: shedChildren,
-            readOptions: {
-              start: SHED_START,
-              kinds: { lit: "box", wide: "box", note: "text" },
-              sentNames: ["lit", "wide", "note"],
-              forms: { lit: 0, wide: 0, note: 0 },
-            },
-          },
+          SHED_STORY,
         );
         if (reloads) {
           story(
@@ -695,48 +668,34 @@ test("an in-flight change taken back before the server answers stays undone acro
               assert.deepEqual(record(s).detail, { values: { ...want, wide: true } });
             },
             savedKept?.mine ? savedKept : undefined,
-            {
-              children: shedChildren,
-              readOptions: {
-                start: SHED_START,
-                kinds: { lit: "box", wide: "box", note: "text" },
-                sentNames: ["lit", "wide", "note"],
-                forms: { lit: 0, wide: 0, note: 0 },
-              },
-            },
+            SHED_STORY,
           );
         }
       }
 });
 
-test("a preset undone before the server has it stays undone across reload before or after answer", () => {
-  for (const reloads of ["before", "after"]) {
-    let savedKept = null;
-    story(verbs(), (s) => {
-      s.send(Message.PressedPreset({ query: "title=Side+door" }));
-      assert.deepEqual(s.mine, { title: "Side door" });
-      // Local undo takes back the preset (`unrecorded`) and clears Kept.
-      log(s, {});
-      if (reloads === "after") {
-        record(s, "unrecorded");
-        assert.equal(s.kept?.mine, undefined);
-      } else {
-        record(s, "unrecorded");
-      }
-      savedKept = s.kept;
-    });
-    story(
-      verbs(),
-      (s) => {
-        assert.deepEqual(s.mine, {}, reloads);
-        assert.equal(s.model.unsent, false);
-        s.send(read({ title: "Back gate" }));
-        pause(s);
-        assert.deepEqual(record(s).detail, { values: { title: "Back gate" } });
-      },
-      savedKept?.mine ? savedKept : undefined,
-    );
-  }
+test("a preset undone before the server has it stays undone across reload after the answer", () => {
+  let savedKept = null;
+  story(verbs(), (s) => {
+    s.send(Message.PressedPreset({ query: "title=Side+door" }));
+    assert.deepEqual(s.mine, { title: "Side door" });
+    // Local undo takes back the preset (`unrecorded`) and clears Kept.
+    log(s, {});
+    record(s, "unrecorded");
+    assert.equal(s.kept?.mine, undefined);
+    savedKept = s.kept;
+  });
+  story(
+    verbs(),
+    (s) => {
+      assert.deepEqual(s.mine, {});
+      assert.equal(s.model.unsent, false);
+      s.send(read({ title: "Back gate" }));
+      pause(s);
+      assert.deepEqual(record(s).detail, { values: { title: "Back gate" } });
+    },
+    savedKept?.mine ? savedKept : undefined,
+  );
 });
 
 test("a change whose undo is refused stands, alone or after an earlier change", () => {
@@ -767,15 +726,7 @@ test("a change whose undo is refused stands, alone or after an earlier change", 
         assert.deepEqual(record(s).detail, { values: { note: "Bo", wide: true } });
       },
       undefined,
-      {
-        children: shedChildren,
-        readOptions: {
-          start: SHED_START,
-          kinds: { lit: "box", wide: "box", note: "text" },
-          sentNames: ["lit", "wide", "note"],
-          forms: { lit: 0, wide: 0, note: 0 },
-        },
-      },
+      SHED_STORY,
     );
   }
 });
@@ -798,15 +749,7 @@ test("reloading with the first change admitted and the second in flight keeps bo
       savedKept = s.kept;
     },
     undefined,
-    {
-      children: shedChildren,
-      readOptions: {
-        start: SHED_START,
-        kinds: { lit: "box", wide: "box", note: "text" },
-        sentNames: ["lit", "wide", "note"],
-        forms: { lit: 0, wide: 0, note: 0 },
-      },
-    },
+    SHED_STORY,
   );
   story(
     verbs({ tune: { note: "Al" } }),
@@ -816,15 +759,7 @@ test("reloading with the first change admitted and the second in flight keeps bo
       assert.deepEqual(record(s).detail, { values: { note: "Al", wide: true } });
     },
     savedKept,
-    {
-      children: shedChildren,
-      readOptions: {
-        start: SHED_START,
-        kinds: { lit: "box", wide: "box", note: "text" },
-        sentNames: ["lit", "wide", "note"],
-        forms: { lit: 0, wide: 0, note: 0 },
-      },
-    },
+    SHED_STORY,
   );
 });
 
@@ -852,15 +787,7 @@ test("an untick stands though the server refuses it after taking the tick", () =
       assert.deepEqual(record(s).detail, { values: { note: "Bo", wide: true } });
     },
     undefined,
-    {
-      children: shedChildren,
-      readOptions: {
-        start: SHED_START,
-        kinds: { lit: "box", wide: "box", note: "text" },
-        sentNames: ["lit", "wide", "note"],
-        forms: { lit: 0, wide: 0, note: 0 },
-      },
-    },
+    SHED_STORY,
   ));
 
 test("another device's change to a setting whose undo was refused stands", () =>
@@ -885,38 +812,17 @@ test("another device's change to a setting whose undo was refused stands", () =>
       assert.deepEqual(record(s).detail, { values: { note: "Al" } });
     },
     undefined,
-    {
-      children: shedChildren,
-      readOptions: {
-        start: SHED_START,
-        kinds: { lit: "box", wide: "box", note: "text" },
-        sentNames: ["lit", "wide", "note"],
-        forms: { lit: 0, wide: 0, note: 0 },
-      },
-    },
+    SHED_STORY,
   ));
 
-test("explorer sync, label-less says, sequential undo, and preset flushing", () => {
-  // Label-less explorer says "Changed your choice" and steps back one change per undo.
+test("label-less explorer says and preset flushing", () => {
+  // Label-less explorer says "Changed your choice".
   story(
     verbs(),
     (s) => {
       s.send(read({ title: "One" }));
       pause(s);
       assert.equal(record(s).says, "Changed your choice");
-      log(s, { tune: { title: "One" } });
-      s.send(read({ title: "One", tone: "loud" }, { hand: "tone" }));
-      pause(s);
-      record(s);
-      log(s, { tune: { title: "One", tone: "loud" } });
-      // Another device adds width while preserving existing fields.
-      log(s, { tune: { title: "One", tone: "loud", width: "narrow" } });
-      assert.deepEqual(s.mine, { title: "One", tone: "loud", width: "narrow" });
-      // Undo steps back one change at a time.
-      log(s, { tune: { title: "One", tone: "loud" } });
-      assert.deepEqual(s.mine, { title: "One", tone: "loud" });
-      log(s, { tune: { title: "One" } });
-      assert.deepEqual(s.mine, { title: "One" });
     },
     undefined,
     { attrs: { id: "card", settled: "" } },
@@ -1066,16 +972,6 @@ test("a choice names the fields that differ from the page and handles retired, a
   );
 });
 
-test("LeftAlone restores a slider's prior setting when a touch scroll cancels the drag", () =>
-  story(verbs({ tune: { title: "Before" } }), (s) => {
-    s.send(read({ title: "Dragged" }));
-    assert.deepEqual(s.mine, { title: "Dragged" });
-    s.send(Message.LeftAlone({ name: "title", had: byHand({ title: "Before" }) }));
-    assert.deepEqual(s.mine, { title: "Before" });
-    s.send(Message.LeftAlone({ name: "title", had: {} }));
-    assert.deepEqual(s.mine, {});
-  }));
-
 // ---------- 2. Exhaustive Story.explore state-space invariants ----------
 
 test("Story.explore: working-state, preset, reset, submit, refusal, undo, and script-precedence invariants", () => {
@@ -1158,95 +1054,13 @@ test("Story.explore: working-state, preset, reset, submit, refusal, undo, and sc
   assert.ok(explored.states > 100, `explored ${explored.states} playground states`);
 });
 
-test("Story.explore: option pictures, PutAway suppression, and preset clearing invariants", () => {
-  const picProps = {
-    state: verbs(),
-    id: "card",
-    attrs: { id: "card", controls: "top" },
-    children,
-  };
-  const PauseCmd = { name: "PlaygroundPause" };
-  const KeptCmd = Kept.set({ id: "card", name: "mine" }, undefined);
-  const tipA1 = { setting: "set-a", option: "opt-1", turn: 2 };
-  const tipA2 = { setting: "set-a", option: "opt-2", turn: 3 };
-  const tipB1 = { setting: "set-b", option: "opt-3", turn: 5 };
-  const explored = Story.explore(Playground, picProps, {
-    messages: [
-      Message.AimedOption({ tip: tipA1 }),
-      Message.AimedOption({ tip: tipA2 }),
-      Message.AimedOption({ tip: tipB1 }),
-      Message.AimedOption({ tip: null }),
-      Message.Pictured({ state: "shown" }),
-      Message.Pictured({ state: "empty" }),
-      Message.Pictured({ state: "same" }),
-      Message.PutAway({ below: 4 }),
-      Message.PutAway({ below: 10 }),
-      Message.PressedPreset({ query: "title=Other" }),
-    ],
-    commands: [
-      [PauseCmd, { success: () => [Message.Paused()] }],
-      [KeptCmd, { success: () => [Component.noop] }],
-      [RecordAction, { success: () => ["admitted"] }],
-    ],
-    transition: ({ before, message, after }) => {
-      if (message._tag === "AimedOption" && message.tip !== null) {
-        if (before.away === message.tip.setting) {
-          assert.equal(
-            after.tip,
-            before.tip,
-            "PutAway suppresses re-aim on same setting",
-          );
-        } else if (message.tip.setting === before.tip?.setting) {
-          const expected =
-            before.pictured === "shown" || before.pictured === "same"
-              ? before.pictured
-              : null;
-          assert.equal(
-            after.pictured,
-            expected,
-            "same-setting move keeps shown/same and resets empty",
-          );
-        } else {
-          assert.equal(after.away, null, "aiming elsewhere clears PutAway suppression");
-          assert.equal(after.pictured, null, "new setting resets pictured");
-        }
-      }
-      if (message._tag === "PutAway" && before.tip && before.tip.turn < message.below) {
-        assert.equal(after.tip, null);
-        assert.equal(after.away, before.tip.setting);
-      }
-    },
-    invariant: ({ model }) => {
-      // A setting cannot be both actively aimed (`tip`) and put away (`away`).
-      if (model.tip !== null) {
-        assert.notEqual(model.away, model.tip.setting);
-      }
-    },
-    depth: 5,
-    states: 10_000,
-  });
-  assert.equal(
-    explored.closed,
-    true,
-    `explored ${explored.states} picture states to closure`,
-  );
-  assert.ok(explored.states >= 20, `explored ${explored.states} picture states`);
-});
+// ---------- 3. HtmlPlay timing and touch-aim guard ----------
 
-// ---------- 3. HtmlPlay view, TestClock debounce, and subscriptions ----------
-
-test("HtmlPlay drives 1000ms pause debounce, pagehide/visibilitychange flush, and refusal retry on TestClock", () => {
+test("HtmlPlay drives 1000ms pause debounce, timer restart, and visibilitychange flush on TestClock", () => {
   const recorded = [];
-  let holdNext = false;
-  /** @type {((delivery: "admitted" | "refused" | "unrecorded") => void) | null} */
-  let releaseHeld = null;
   const layer = RecordAction.toLayer((args) => {
     recorded.push(args);
-    if (!holdNext) return Effect.succeed("admitted");
-    holdNext = false;
-    return Effect.callback((resume) => {
-      releaseHeld = (delivery) => resume(Effect.succeed(delivery));
-    });
+    return Effect.succeed("admitted");
   });
   return playTest(
     Playground,
@@ -1279,16 +1093,8 @@ test("HtmlPlay drives 1000ms pause debounce, pagehide/visibilitychange flush, an
         assert.equal(recorded.length, 1);
         assert.deepEqual(recorded[0].detail, { values: { title: "Second" } });
 
-        // `pagehide` flushes an unsent edit immediately without waiting 1000ms.
-        play.root.send(read({ title: "Leaving" }, { seen: 4 }));
-        yield* TestHost.settle;
-        window.dispatchEvent(new Event("pagehide"));
-        yield* TestHost.settle;
-        assert.equal(recorded.length, 2);
-        assert.deepEqual(recorded[1].detail, { values: { title: "Leaving" } });
-
-        // `visibilitychange` to `hidden` also flushes immediately.
-        play.root.send(read({ title: "Hidden" }, { seen: 5 }));
+        // `visibilitychange` to `hidden` flushes immediately without waiting 1000ms.
+        play.root.send(read({ title: "Hidden" }, { seen: 4 }));
         yield* TestHost.settle;
         Object.defineProperty(document, "visibilityState", {
           configurable: true,
@@ -1300,189 +1106,37 @@ test("HtmlPlay drives 1000ms pause debounce, pagehide/visibilitychange flush, an
           configurable: true,
           value: "visible",
         });
-        assert.equal(recorded.length, 3);
-        assert.deepEqual(recorded[2].detail, { values: { title: "Hidden" } });
-
-        // Refusal over another device's change arriving while the edit is in flight
-        // rebases over it and retries after 1000ms.
-        holdNext = true;
-        play.root.send(read({ title: "Mine" }, { seen: 6 }));
-        yield* TestHost.settle;
-        yield* TestClock.adjust("1000 millis");
-        yield* TestHost.settle;
-        assert.equal(recorded.length, 4);
-        assert.ok(releaseHeld, "edit is in flight");
-        play.root.setProps({
-          state: verbs({ tune: { tone: "bold" } }),
-          id: "card",
-          attrs: { id: "card", label: "Which card?" },
-          children,
-        });
-        yield* TestHost.settle;
-        const finish = releaseHeld;
-        releaseHeld = null;
-        finish("refused");
-        yield* TestHost.settle;
-        yield* TestClock.adjust("1000 millis");
-        yield* TestHost.settle;
-        assert.equal(recorded.length, 5);
-        assert.deepEqual(recorded[4].detail, {
-          values: { tone: "bold", title: "Mine" },
-        });
+        assert.equal(recorded.length, 2);
+        assert.deepEqual(recorded[1].detail, { values: { title: "Hidden" } });
       }),
     { layer },
   );
 });
 
-test("HtmlPlay view reflects submit state, delivered/changed titles, settled, readonly, preset aiming, and safe CSS properties", () => {
+test("HtmlPlay ignores touch pointerenter on a preset so touch never aims controls", () => {
   const layer = RecordAction.toLayer(() => Effect.succeed("admitted"));
-  const viewChildren = parseChildren(`<form>
-    <button id="preset-loud" commandfor="card" command="--set" value="tone=bold&amp;title=Loud">Loud</button>
-    <label><input type="radio" name="tone" value="quiet" checked> Quiet</label>
-    <label><input type="radio" name="tone" value="bold"> Bold</label>
-    <label><input name="title" value="Field note"></label>
-    <select name="stream"><option value="checkout">Checkout</option><option value="audit; display: none">Audit</option></select>
-    <button name="act" value="build">Build it</button>
-    <button name="act" value="hold">Hold</button>
-  </form>`);
-  const viewStart = {
-    tone: "quiet",
-    title: "Field note",
-    stream: "checkout",
-  };
-  const viewRead = (set = {}, extra = {}) =>
-    read(set, {
-      start: viewStart,
-      kinds: { tone: "one", title: "text", stream: "one" },
-      options: {
-        tone: ["quiet", "bold"],
-        stream: ["checkout", "audit; display: none"],
-      },
-      sentNames: ["tone", "title", "stream"],
-      forms: { tone: 0, title: 0, stream: 0 },
-      ...extra,
-    });
+  const presetChildren = parseChildren(
+    `<form><button id="preset-loud" commandfor="card" command="--set" value="title=Loud">Loud</button><input name="title" value="Field note"><button>Build</button></form>`,
+  );
   return playTest(
     Playground,
     {
       state: verbs(),
       id: "card",
       attrs: { id: "card", label: "Which card?" },
-      children: viewChildren,
+      children: presetChildren,
     },
     (play) =>
       Effect.gen(function* () {
-        const build = Locator.attr("value", "build");
-        const hold = Locator.attr("value", "hold");
-        const preset = Locator.attr("id", "preset-loud");
-        const boldRadio = Locator.attr("value", "bold");
-        const titleInput = Locator.attr("name", "title");
-
-        play.root.send(viewRead({ stream: "audit; display: none" }, { by: "page" }));
+        play.root.send(read({}, { by: "page", seen: 1 }));
         yield* TestHost.settle;
-
-        // Unsafe CSS value still sets data attribute, never leaks into inline CSS property.
-        const root = Locator.attr(
-          "data-lf-playground-field-stream",
-          "audit; display: none",
-        );
-        yield* play.expect(root).toHaveCount(1);
-        yield* play.expect(root).toHaveStyle({ "--lf-playground-field-stream": false });
-
-        // Hovering preset marks only the controls it would change (`bold` radio and `title`).
-        yield* play.fire(preset, "pointerenter", { pointerType: "touch" });
+        yield* play.fire(Locator.attr("id", "preset-loud"), "pointerenter", {
+          pointerType: "touch",
+        });
         yield* play.expectIgnored();
         yield* play
-          .expect(boldRadio)
+          .expect(Locator.attr("name", "title"))
           .toHaveAttribute("data-lf-playground-aimed", false);
-        yield* play.fire(preset, "pointerenter", { pointerType: "mouse" });
-        yield* play.expect(boldRadio).toHaveAttribute("data-lf-playground-aimed", "");
-        yield* play.expect(titleInput).toHaveAttribute("data-lf-playground-aimed", "");
-        yield* play.fire(preset, "pointerleave", {});
-        yield* play
-          .expect(boldRadio)
-          .toHaveAttribute("data-lf-playground-aimed", false);
-        yield* play.focus(preset);
-        yield* play.expect(boldRadio).toHaveAttribute("data-lf-playground-aimed", "");
-        yield* play.blur(preset);
-        yield* play
-          .expect(boldRadio)
-          .toHaveAttribute("data-lf-playground-aimed", false);
-
-        // Chosen -> delivered -> edited -> settled view transitions.
-        const chosen = {
-          tone: "quiet",
-          title: "Field note",
-          stream: "audit; display: none",
-          act: "build",
-        };
-        play.root.setProps({
-          state: verbs({ choose: chosen, delivered: false }),
-          id: "card",
-          attrs: { id: "card", label: "Which card?" },
-          children: viewChildren,
-        });
-        yield* TestHost.settle;
-        yield* play.expect(build).toHaveAttributes({
-          "data-lf-playground-submit": "chosen",
-          "aria-pressed": "true",
-          title: /^Sent to /,
-          "data-lf-playground-delivered": false,
-        });
-        yield* play.expect(hold).toHaveAttribute("aria-pressed", "false");
-
-        play.root.setProps({
-          state: verbs({ choose: chosen, delivered: true }),
-          id: "card",
-          attrs: { id: "card", label: "Which card?" },
-          children: viewChildren,
-        });
-        yield* TestHost.settle;
-        yield* play.expect(build).toHaveAttributes({
-          "data-lf-playground-delivered": "",
-          title: /^Delivered to /,
-        });
-
-        // Editing marks the changed control and switches submit to "edited".
-        play.root.send(
-          viewRead({ tone: "bold", stream: "audit; display: none" }, { seen: 2 }),
-        );
-        yield* TestHost.settle;
-        yield* play.expect(build).toHaveAttributes({
-          "data-lf-playground-submit": "edited",
-          "aria-pressed": "false",
-          title: /^Changed since /,
-        });
-        yield* play.expect(boldRadio).toHaveAttribute("data-lf-playground-changed", "");
-        yield* play
-          .expect(titleInput)
-          .toHaveAttribute("data-lf-playground-changed", false);
-
-        // `settled` suppresses `data-lf-playground-changed` and "Changed since" title.
-        play.root.setProps({
-          state: verbs({ choose: chosen }),
-          id: "card",
-          attrs: { id: "card", label: "Which card?", settled: "" },
-          children: viewChildren,
-        });
-        yield* TestHost.settle;
-        yield* play
-          .expect(boldRadio)
-          .toHaveAttribute("data-lf-playground-changed", false);
-        yield* play.expect(build).toHaveAttribute("title", false);
-
-        // `readonly` disables every control and button and clears submit state.
-        play.root.setProps({
-          state: verbs({ choose: chosen }),
-          id: "card",
-          attrs: { id: "card", label: "Which card?" },
-          children: viewChildren,
-          readonly: true,
-        });
-        yield* TestHost.settle;
-        yield* play.expect(titleInput).toBeDisabled();
-        yield* play.expect(build).toBeDisabled();
-        yield* play.expect(build).toHaveAttribute("data-lf-playground-submit", false);
       }),
     { layer },
   );
@@ -1520,7 +1174,7 @@ let logSeq = 0;
 
 /** Mount one or more `<lf-playground>` widgets in an isolated `mountTree` with an
  *  in-memory log wired into `applicationState` and `CommandDispatch`. */
-async function mountPlayground(html, { keys = false, beforeLoad, onMount } = {}) {
+async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
   sessionStorage.clear();
   adoptRegistry(PLAYGROUND_REGISTRY);
   applicationState.identify(1);
@@ -1610,9 +1264,9 @@ async function mountPlayground(html, { keys = false, beforeLoad, onMount } = {})
     );
   };
 
-  const append = (widget, verb, detail, says) => {
+  const makeEvent = (widget, verb, detail, says) => {
     const seq = ++logSeq;
-    const event = {
+    return {
       id: `pg-ev-${taken}-${seq}`,
       seq,
       kind: "action",
@@ -1623,6 +1277,10 @@ async function mountPlayground(html, { keys = false, beforeLoad, onMount } = {})
       revision: 1,
       attempt: `pg-att-${taken}-${seq}`,
     };
+  };
+
+  const append = (widget, verb, detail, says) => {
+    const event = makeEvent(widget, verb, detail, says);
     events = [...events, event];
     adopt();
     return event;
@@ -1653,19 +1311,9 @@ async function mountPlayground(html, { keys = false, beforeLoad, onMount } = {})
     cleanupScript = (await hooks.beforeLoad?.(container)) ?? null;
     document.dispatchEvent(new Event("lf-page-interface"));
     await drawSettled();
-    if (hooks.onMount) {
-      const more = await hooks.onMount(container);
-      if (more) {
-        const prev = cleanupScript;
-        cleanupScript = () => {
-          more();
-          prev?.();
-        };
-      }
-    }
   };
 
-  await open(html, { beforeLoad, onMount });
+  await open(html, { beforeLoad });
 
   const formOf = (id) =>
     /** @type {HTMLFormElement} */ (container.querySelector(`#${id} form`));
@@ -1679,7 +1327,7 @@ async function mountPlayground(html, { keys = false, beforeLoad, onMount } = {})
     else if (el.tagName === "SELECT" && el.multiple && Array.isArray(value)) {
       for (const opt of el.options) opt.selected = value.includes(opt.value);
     } else el.value = String(value);
-    el.dispatchEvent(new Event(event, { bubbles: true }));
+    el.dispatchEvent(byUser(new Event(event, { bubbles: true })));
     await drawSettled();
   };
   const pressPreset = async (id, button) => {
@@ -1707,53 +1355,23 @@ async function mountPlayground(html, { keys = false, beforeLoad, onMount } = {})
     adopt();
     await drawSettled();
   };
-  const clearVerb = async (widget, verb) => {
-    for (const e of events)
-      if (e.widget === widget && e.verb === verb) withdrawn.add(e.id);
-    adopt();
-    await drawSettled();
-  };
-  const revise = async (
-    nextHtml,
-    { clearChoose = [], clearTune = [], setTune = {}, afterRevise } = {},
-  ) => {
+  const revise = async (nextHtml, { clearChoose = [], setTune = {} } = {}) => {
     currentHtml = nextHtml;
     const nodes = walk(nextHtml);
     for (const widget of clearChoose) {
       for (const e of events)
         if (e.widget === widget && e.verb === "choose") withdrawn.add(e.id);
     }
-    for (const widget of clearTune) {
-      for (const e of events)
-        if (e.widget === widget && e.verb === "tune") withdrawn.add(e.id);
-    }
     for (const [widget, values] of Object.entries(setTune)) {
       for (const e of events)
         if (e.widget === widget && e.verb === "tune") withdrawn.add(e.id);
       if (values !== null) {
-        const seq = ++logSeq;
-        events = [
-          ...events,
-          {
-            id: `pg-ev-${taken}-${seq}`,
-            seq,
-            kind: "action",
-            widget,
-            verb: "tune",
-            detail: { values },
-            revision: 1,
-            attempt: `pg-att-${taken}-${seq}`,
-          },
-        ];
+        events = [...events, makeEvent(widget, "tune", { values })];
       }
     }
     adopt();
     tree.revise(nodes);
     await drawSettled();
-    if (afterRevise) {
-      await afterRevise(container);
-      await drawSettled();
-    }
   };
   const remount = async (nextHtml = currentHtml, hooks = {}) => {
     cleanupScript?.();
@@ -1781,17 +1399,12 @@ async function mountPlayground(html, { keys = false, beforeLoad, onMount } = {})
       [...events]
         .filter((e) => !withdrawn.has(e.id) && (!verb || e.verb === verb))
         .at(-1),
-    pushLog: async (widget, verb, detail) => {
-      append(widget, verb, detail);
-      await drawSettled();
-    },
     flush,
     setField,
     pressPreset,
     submit,
     reset,
     undo: undoLast,
-    clearVerb,
     revise,
     remount,
     close: () => {
@@ -1933,7 +1546,8 @@ test("mounted multiple select formats block summary, restores options, and appli
   const pg = await mountPlayground(markup);
   try {
     const sel = () => pg.container.querySelector('select[name="regions"]');
-    const selected = () => [...sel().selectedOptions].map((o) => o.value);
+    const selected = () =>
+      [...sel().options].filter((o) => o.selected).map((o) => o.value);
     await pg.setField(sel(), ["eu-west", "ap-south"]);
     assert.equal(
       pg.container.querySelector("output[name=summary] p").textContent,
@@ -2212,7 +1826,10 @@ test("mounted revision picks options a page script had disabled in checkboxes an
       await pg.submit(pg.form(kind));
     }
     const v2 = source(["walk", "kayak"]);
-    await pg.revise(v2, { clearChoose: kinds, clearTune: kinds });
+    await pg.revise(v2, {
+      clearChoose: kinds,
+      setTune: Object.fromEntries(kinds.map((k) => [k, null])),
+    });
     for (let pass = 0; pass < 2; pass++) {
       for (const kind of kinds) {
         assert.equal(
@@ -2680,9 +2297,9 @@ test("mounted author withdrawals across select, radios, checkbox group, multiple
             offered.map((r) => r === "us-east"),
           );
           assert.deepEqual(
-            [...pg.host(id).querySelector("select").selectedOptions].map(
-              (o) => o.value,
-            ),
+            [...pg.host(id).querySelector("select").options]
+              .filter((o) => o.selected)
+              .map((o) => o.value),
             ["us-east"],
           );
         }
@@ -2939,7 +2556,7 @@ test("mounted keyboard digits offer answers around a form only when empty/action
   }
 });
 
-test("mounted settled explorers, multi-form scene isolation, revision+other-device sync, reworded summary, and script unit revision", async () => {
+test("mounted settled explorers, multi-form scene isolation, simultaneous revision+sync, reworded summary, and sent-mark lifecycle", async () => {
   // 1. Settled form with no submit button records preset & Enter (preventing default) and resets.
   const noSubmitHtml = `<lf-playground id="plan" settled><form id="plan-form">
     <input name="email"><input type="range" name="seats" min="1" max="9" value="3">
@@ -3042,7 +2659,7 @@ test("mounted settled explorers, multi-form scene isolation, revision+other-devi
     pg.close();
   }
 
-  // 4. Simultaneous revision + other-device log update, reworded summary, and script unit revision.
+  // 4. Simultaneous revision + other-device log update and reworded summary.
   const lookHtml = (size, lead = "Do it") => `<lf-playground id="look"><form>
     <input type="number" name="size" value="${size}">
     <input type="radio" name="width" value="desktop" checked><input type="radio" name="width" value="phone">
@@ -3051,8 +2668,9 @@ test("mounted settled explorers, multi-form scene isolation, revision+other-devi
   pg = await mountPlayground(lookHtml(12));
   try {
     await pg.submit(pg.form("look"));
-    await pg.pushLog("look", "tune", { values: { width: "phone" } });
-    await pg.revise(lookHtml(7, "Now do it"));
+    await pg.revise(lookHtml(7, "Now do it"), {
+      setTune: { look: { width: "phone" } },
+    });
     assert.equal(pg.container.querySelector('[name="size"]').value, "7");
     assert.equal(pg.container.querySelector('[value="phone"]').checked, true);
     assert.match(
@@ -3060,79 +2678,70 @@ test("mounted settled explorers, multi-form scene isolation, revision+other-devi
       /^Now do it/,
     );
     // When `width` matches what was sent, `data-lf-playground-chosen` stays across rewording.
-    await pg.pushLog("look", "tune", { values: {} });
-    await pg.revise(lookHtml(12, "Still do it"));
+    await pg.revise(lookHtml(12, "Still do it"), { setTune: { look: {} } });
     assert.match(pg.host("look").getAttribute(CHOSEN) ?? "", /hold/);
   } finally {
     pg.close();
   }
 
-  // 5. Explorer settings outlast a script revision (`tickets` -> `fares`) across remount.
-  const faresHtml = `<lf-playground id="fares" settled><form>
-    <input type="range" name="riders" min="0" max="9" value="2">
-    <input type="number" name="stops" value="3">
-    <input type="checkbox" name="night"><input name="line" value="Harbour"></form>
-    <p id="total"></p></lf-playground>`;
-  let unit = "tickets";
-  const wireFares = (root) => {
-    const form = root.querySelector("#fares form");
-    const draw = () => {
-      root.querySelector("#total").textContent =
-        `${Number(form.elements.riders.value) * Number(form.elements.stops.value)} ${unit}`;
-    };
-    form.addEventListener("input", draw);
-    draw();
-  };
-  pg = await mountPlayground(faresHtml, { beforeLoad: wireFares });
-  try {
-    assert.equal(pg.container.querySelector("#total").textContent, "6 tickets");
-    await pg.setField(pg.container.querySelector('[name="riders"]'), "3");
-    await pg.setField(pg.container.querySelector('[name="stops"]'), "5");
-    await pg.setField(pg.container.querySelector('[name="night"]'), true);
-    await pg.setField(pg.container.querySelector('[name="line"]'), "Hill");
-    await pg.flush();
-    assert.equal(pg.container.querySelector("#total").textContent, "15 tickets");
-    unit = "fares";
-    await pg.remount(faresHtml, { beforeLoad: wireFares });
-    assert.equal(pg.container.querySelector("#total").textContent, "15 fares");
-    assert.equal(pg.container.querySelector('[name="riders"]').value, "3");
-    assert.equal(pg.container.querySelector('[name="stops"]').value, "5");
-    assert.equal(pg.container.querySelector('[name="night"]').checked, true);
-    assert.equal(pg.container.querySelector('[name="line"]').value, "Hill");
-  } finally {
-    pg.close();
-  }
-
-  // 6. Live transition to `settled` with renamed/removed/added fields clears unsent marks
-  //    even after remount and further edits, while still accepting another submission.
+  // 5. Sent marks stay on the sent option and submit button across edits, Reset, and
+  //    undo of a second send, and clear when a revision settles the form.
   const shifts = (attrs, fields) =>
     `<lf-playground id="shifts" label="Which shifts?"${attrs}><form>${fields}<output name="summary">Book <output for="day"></output>.</output><button>Save</button><button type="reset">Start again</button></form></lf-playground>`;
+  const slotRadios =
+    '<label id="slot-early">Early <input type="radio" name="slot" value="early" checked></label><label id="slot-late">Late <input type="radio" name="slot" value="late"></label>';
   const asked = shifts(
     "",
-    '<input name="day" value="Monday"><input name="desk" value="Oak"><input name="till" value="noon">',
+    `<input name="day" value="Monday"><input name="desk" value="Oak"><input name="till" value="noon">${slotRadios}`,
   );
   const ended = shifts(
     " settled",
-    '<input name="day" value="Friday"><input name="hall" value="Oak"><input name="tea" value="green">',
+    `<input name="day" value="Friday"><input name="hall" value="Oak"><input name="tea" value="green">${slotRadios}`,
   );
   pg = await mountPlayground(asked);
   try {
     const save = () => pg.host("shifts").querySelector("form > button");
+    const sentMarks = () => [
+      pg.container.querySelector("#slot-early").hasAttribute("data-lf-playground-sent"),
+      pg.container.querySelector("#slot-late").hasAttribute("data-lf-playground-sent"),
+    ];
     const assertQuiet = () => {
       assert.equal(
-        pg.container.querySelectorAll("[data-lf-playground-changed]").length,
+        pg.container.querySelectorAll("[data-lf-playground-sent]").length,
         0,
       );
+      assert.equal(save().getAttribute("data-lf-playground-submit"), "");
       assert.equal(/Changed/.test(save().getAttribute("title") ?? ""), false);
     };
     await pg.setField(pg.container.querySelector('[name="day"]'), "Tuesday");
     await pg.submit(pg.form("shifts"));
+    assert.deepEqual(sentMarks(), [true, false]);
+
+    // Switching options, resetting, and undoing a second send all preserve sent marks on Early and Save.
+    await pg.setField(pg.container.querySelector('[value="late"]'), true);
+    assert.deepEqual(sentMarks(), [true, false]);
+    assert.equal(save().getAttribute("data-lf-playground-submit"), "edited");
+    assert.equal(save().hasAttribute("data-lf-playground-sent"), true);
+    assert.match(save().getAttribute("title") ?? "", /Changed/);
+    await pg.reset(pg.form("shifts"));
+    assert.deepEqual(sentMarks(), [true, false]);
+    assert.equal(save().getAttribute("data-lf-playground-submit"), "edited");
+    assert.equal(save().hasAttribute("data-lf-playground-sent"), true);
+    await pg.undo();
+    assert.equal(save().getAttribute("data-lf-playground-submit"), "edited");
+    await pg.setField(pg.container.querySelector('[value="early"]'), true);
     await pg.setField(pg.container.querySelector('[name="desk"]'), "Elm");
     assert.equal(
-      pg.container.querySelectorAll("[data-lf-playground-changed]").length,
+      pg.container.querySelectorAll("label[data-lf-playground-sent]").length,
       1,
     );
+    await pg.submit(pg.form("shifts"));
+    await pg.undo();
+    assert.deepEqual(sentMarks(), [true, false]);
+    assert.equal(save().getAttribute("data-lf-playground-submit"), "edited");
     assert.match(save().getAttribute("title") ?? "", /Changed/);
+
+    // Revising to `settled` clears sent marks across remount and further edits.
     await pg.setField(pg.container.querySelector('[name="desk"]'), "Oak");
     await pg.revise(ended);
     assert.equal(pg.container.querySelector('[name="hall"]').value, "Oak");

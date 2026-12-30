@@ -4,8 +4,13 @@ import { openPanelThread } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { interactionLogged } from "../harness/interaction-log.ts";
 import { leafPage, postUserEvent, runLeaf } from "../harness/serve.ts";
-import { allowClipboard, openTouchPage, rendered } from "../harness/waits.ts";
+import { allowClipboard, copiedText, openTouchPage, rendered } from "../harness/waits.ts";
 import { openShots, shotOf, shotPage } from "./shot-and-commands/helpers.ts";
+
+test.skip(
+  ({ browserName }) => browserName === "firefox",
+  "Playwright's Firefox emulates no phone",
+);
 
 // Notes each timer of 400 ms or less that begins while the page hears a finger land or the
 // mouse move that follows its lift. WebKit on an iPhone holds the tap's click until those
@@ -112,7 +117,7 @@ test("a tap in a message with code shows Copy only for the code", async ({
 
   await message.locator("pre").tap();
   await expect(copy).toBeVisible();
-  await copy.tap();
+  expect(await copiedText(copy, () => copy.tap())).toBe("tides --at dover\n");
   await expect(copy).toHaveAccessibleName("Code copied");
   await expect(copy).toBeVisible();
 });

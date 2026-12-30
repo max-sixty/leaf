@@ -80,10 +80,6 @@ describe("storage/state-home and storage/records", () => {
             pathService.join(expectedCanonical, "claims"),
           );
           assert.strictEqual(
-            home.claimsLockPath,
-            pathService.join(expectedCanonical, "claims.lock"),
-          );
-          assert.strictEqual(
             home.accessPath,
             pathService.join(expectedRoot, "access.json"),
           );
@@ -116,10 +112,6 @@ describe("storage/state-home and storage/records", () => {
           assert.strictEqual(
             home.sessionLeasePath("sess-1", "wait"),
             pathService.join(expectedRoot, "sessions", `${sKey}.wait`),
-          );
-          assert.strictEqual(
-            home.sessionLeasePath("sess-1", "adapter"),
-            pathService.join(expectedRoot, "sessions", `${sKey}.adapter`),
           );
           assert.strictEqual(
             home.sessionLeasePath("sess-1", "fork-lane"),

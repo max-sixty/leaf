@@ -30,7 +30,12 @@ import { unleasedPageFingerprintMeta } from "../serving/page-inputs";
 import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { NoopWakeLayer } from "../serving/serving-test-helpers";
-import { FILE_BINDINGS_FILE, canonicalPath, fileStamp } from "../storage/files";
+import {
+  FILE_BINDINGS_FILE,
+  canonicalPath,
+  fileStamp,
+  startLog,
+} from "../storage/files";
 import { sha256Hex, stateHomeRoot } from "../storage/state-home";
 import { readData, sourceReading, writeData } from "./data";
 import {
@@ -613,6 +618,8 @@ describe("source/file-bindings", () => {
         const pageTwo = pathService.join(root, "two");
         yield* disk.makeDirectory(pageOne, { recursive: true });
         yield* disk.makeDirectory(pageTwo, { recursive: true });
+        yield* startLog(pageOne);
+        yield* startLog(pageTwo);
         yield* bindFile(pageOne, "notes", target);
         yield* bindFile(pageTwo, "notes", target);
 
@@ -683,6 +690,48 @@ describe("source/file-bindings", () => {
           (yield* Fiber.join(secondFiber).pipe(Effect.flip)) instanceof StaleFileError,
         );
         assert.strictEqual(pathLockCount, 2);
+        assert.strictEqual(yield* disk.readFileString(target), "first\n");
+
+        // A save that races with unbind refuses cleanly before replacing the target file.
+        const snap = yield* readFile(pageOne, "notes");
+        assert.isNotNull(snap);
+        const holdingPathLock = yield* Deferred.make<void>();
+        const releasePathLock = yield* Deferred.make<void>();
+        const holdPathLock = yield* Effect.forkChild(
+          realLock.withLock(expectedLock, () =>
+            Deferred.succeed(holdingPathLock, undefined).pipe(
+              Effect.andThen(Deferred.await(releasePathLock)),
+            ),
+          ),
+        );
+        yield* Deferred.await(holdingPathLock);
+        const saveEntering = yield* Deferred.make<void>();
+        const racingSaveLayer = Layer.succeed(
+          FileLock,
+          FileLock.of({
+            ...realLock,
+            withLock: (filePath, use, options) =>
+              filePath === expectedLock
+                ? Deferred.succeed(saveEntering, undefined).pipe(
+                    Effect.andThen(realLock.withLock(filePath, use, options)),
+                  )
+                : realLock.withLock(filePath, use, options),
+          }),
+        );
+        const racingSave = yield* Effect.forkChild(
+          saveFile(pageOne, "notes", {
+            revision: snap!.revision,
+            text: "after-unbind\n",
+          }).pipe(Effect.provide(racingSaveLayer), Effect.flip),
+        );
+        yield* Deferred.await(saveEntering);
+        yield* unbindFile(pageOne, "notes");
+        yield* Deferred.succeed(releasePathLock, undefined);
+        yield* Fiber.join(holdPathLock);
+        const refusedSave = yield* Fiber.join(racingSave);
+        assert.instanceOf(refusedSave, FileBindingError);
+        assert.strictEqual(refusedSave.access, false);
+        assert.include(refusedSave.message, "No file is bound as 'notes'");
         assert.strictEqual(yield* disk.readFileString(target), "first\n");
       }).pipe(Effect.scoped, Effect.provide(baseLayer)),
   );
@@ -1359,6 +1408,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           "leaf-file-corrupt-",
           { init: false },
         );
+        yield* startLog(pageDir);
         const stateHome = pathService.join(root, "state");
         const second = pathService.join(root, "second.md");
         yield* fs.writeFileString(second, "second\n");

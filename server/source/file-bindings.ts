@@ -20,6 +20,7 @@ import {
   systemErrorMessage,
 } from "../platform/fs-ops";
 import {
+  EVENTS_FILE,
   FILE_BINDINGS_FILE,
   atomicReplaceFiles,
   canonicalPath,
@@ -413,47 +414,20 @@ const targetForBinding = Effect.fnUntraced(function* (
   return [filePath, shown.get(binding)!] as const;
 });
 
-/** Read one granted bound file under the page lock, or `null` when unbound. */
+/** Read one granted bound file, or `null` when unbound. */
 export const readFile = Effect.fn("fileBindings.readFile")(function* (
   pageDir: string,
   binding: string,
 ): Effect.fn.Return<
   FileSnapshot | null,
   FileBindingError,
-  FileSystem.FileSystem | Path.Path | FileLock
+  FileSystem.FileSystem | Path.Path
 > {
-  const fileLock = yield* FileLock;
-  return yield* fileLock
-    .withLock(
-      pageDir,
-      () =>
-        Effect.gen(function* () {
-          const target = yield* targetForBinding(pageDir, binding);
-          if (target === null) return null;
-          const [filePath, label] = target;
-          const { snapshot } = yield* readBound(pageDir, filePath, label);
-          return snapshot;
-        }),
-      { directory: true },
-    )
-    .pipe(
-      Effect.catchTags({
-        FileLockError: (err) =>
-          Effect.fail(
-            new FileBindingError({
-              message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
-              access: true,
-            }),
-          ),
-        LockTimeoutError: (err) =>
-          Effect.fail(
-            new FileBindingError({
-              message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
-              access: true,
-            }),
-          ),
-      }),
-    );
+  const target = yield* targetForBinding(pageDir, binding);
+  if (target === null) return null;
+  const [filePath, label] = target;
+  const { snapshot } = yield* readBound(pageDir, filePath, label);
+  return snapshot;
 });
 
 const pathLockFile = Effect.fnUntraced(function* (filePath: string) {
@@ -507,69 +481,52 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
       access: true,
     });
 
+  const target = yield* targetForBinding(pageDir, binding);
+  if (target === null) {
+    return yield* new FileBindingError({
+      message: `No file is bound as '${binding}'. Run \`leaf file bind\` to choose one.`,
+      access: false,
+    });
+  }
+  const [filePath, label] = target;
+  const lockPath = yield* pathLockFile(filePath).pipe(Effect.mapError(mapLockErr));
   return yield* fileLock
-    .withLock(
-      pageDir,
-      () =>
-        Effect.gen(function* () {
-          const target = yield* targetForBinding(pageDir, binding);
-          if (target === null) {
+    .withLock(lockPath, () =>
+      Effect.gen(function* () {
+        if (text.includes("\r")) {
+          return yield* new FileBindingError({
+            message: "Editor text must use LF line endings.",
+            access: false,
+          });
+        }
+        const { crlf } = yield* readBound(pageDir, filePath, label);
+        const raw = textEncoder.encode(crlf ? text.replaceAll("\n", "\r\n") : text);
+        const root = yield* canonicalPath(pageDir).pipe(Effect.mapError(mapLockErr));
+        const submitted = buildFileSnapshot(root, filePath, raw, label);
+        if (submitted instanceof FileBindingError) {
+          return yield* submitted;
+        }
+        const unchanged = Effect.gen(function* () {
+          const currentTarget = yield* targetForBinding(pageDir, binding);
+          if (currentTarget === null || currentTarget[0] !== filePath) {
             return yield* new FileBindingError({
               message: `No file is bound as '${binding}'. Run \`leaf file bind\` to choose one.`,
               access: false,
             });
           }
-          const [filePath, label] = target;
-          const lockPath = yield* pathLockFile(filePath).pipe(
-            Effect.mapError(mapLockErr),
-          );
-          return yield* fileLock
-            .withLock(lockPath, () =>
-              Effect.gen(function* () {
-                if (text.includes("\r")) {
-                  return yield* new FileBindingError({
-                    message: "Editor text must use LF line endings.",
-                    access: false,
-                  });
-                }
-                const { crlf } = yield* readBound(pageDir, filePath, label);
-                const raw = textEncoder.encode(
-                  crlf ? text.replaceAll("\n", "\r\n") : text,
-                );
-                const root = yield* canonicalPath(pageDir).pipe(
-                  Effect.mapError(mapLockErr),
-                );
-                const submitted = buildFileSnapshot(root, filePath, raw, label);
-                if (submitted instanceof FileBindingError) {
-                  return yield* submitted;
-                }
-                const unchanged = readBound(pageDir, filePath, label).pipe(
-                  Effect.flatMap(({ snapshot: current }) =>
-                    current.revision === revision
-                      ? Effect.void
-                      : new StaleFileError({
-                          message: "The file changed since this editor read it.",
-                          current,
-                        }),
-                  ),
-                );
-                yield* atomicReplaceFiles(
-                  [{ path: filePath, data: raw }],
-                  unchanged,
-                ).pipe(
-                  Effect.catchTag("PlatformError", (e) => Effect.fail(mapLockErr(e))),
-                );
-                return submitted;
-              }),
-            )
-            .pipe(
-              Effect.catchTags({
-                FileLockError: (e) => Effect.fail(mapLockErr(e)),
-                LockTimeoutError: (e) => Effect.fail(mapLockErr(e)),
-              }),
-            );
-        }),
-      { directory: true },
+          const { snapshot: current } = yield* readBound(pageDir, filePath, label);
+          if (current.revision !== revision) {
+            return yield* new StaleFileError({
+              message: "The file changed since this editor read it.",
+              current,
+            });
+          }
+        });
+        yield* atomicReplaceFiles([{ path: filePath, data: raw }], unchanged).pipe(
+          Effect.catchTag("PlatformError", (e) => Effect.fail(mapLockErr(e))),
+        );
+        return submitted;
+      }),
     )
     .pipe(
       Effect.catchTags({
@@ -674,7 +631,7 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
   }
 
   return yield* fileLock.withLock(
-    canonicalPageDir,
+    pathService.join(canonicalPageDir, EVENTS_FILE),
     () =>
       Effect.gen(function* () {
         const read = yield* readRegularFileNoFollow(
@@ -708,7 +665,7 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
           bytes: read.bytes.byteLength,
         };
       }),
-    { directory: true },
+    { openExisting: true },
   );
 });
 
@@ -725,13 +682,14 @@ export const unbindFile = Effect.fn("fileBindings.unbindFile")(function* (
   FileSystem.FileSystem | Path.Path | FileLock
 > {
   yield* validateBindingId(binding);
+  const pathService = yield* Path.Path;
   const fileLock = yield* FileLock;
   const canonicalPageDir = yield* canonicalPath(pageDir);
 
   yield* fileLock.withLock(
-    canonicalPageDir,
+    pathService.join(canonicalPageDir, EVENTS_FILE),
     () => regrant(canonicalPageDir, binding, null),
-    { directory: true },
+    { openExisting: true },
   );
 
   return { binding, bound: false };

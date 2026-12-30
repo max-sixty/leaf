@@ -620,15 +620,24 @@ test("one press on a kept pick answers the question asked again", async ({
   await expect(hold.locator(".lf-pick")).toHaveAccessibleName(
     "to confirm: Hold it, 2 of 2",
   );
-  await expect(hold.locator(":scope > [part~=key]")).toHaveCSS(
-    "border-top-style",
-    "dashed",
-  );
+  const ring = (option: string) =>
+    page.locator(`#release-${option} > [part~=key]`).evaluate((key) => {
+      const { borderTopColor, borderTopStyle } = getComputedStyle(key);
+      return `${borderTopStyle} ${borderTopColor}`;
+    });
+  for (const forcedColors of ["active", "none"] as const) {
+    await page.emulateMedia({ forcedColors });
+    expect(await ring("hold"), `forced colors: ${forcedColors}`).not.toBe(
+      await ring("ship"),
+    );
+  }
+  const asked = await ring("hold");
 
   await hold.locator(".lf-pick").click();
   await roundTrip(page);
   await expectQuestionsAnswered(page, "1/1");
   await expect(hold).toHaveAttribute("selected", "");
+  expect(await ring("hold"), "the answer's mark").not.toBe(asked);
 });
 
 test("Done opens with the question a rewritten option asks again", async ({

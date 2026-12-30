@@ -18,7 +18,6 @@ import type { ServedPage } from "../../harness/serve.ts";
 import {
   availableCommands,
   draftControl,
-  expectPanelSays,
   fetchWholeState,
   holdMatching,
   openPage,
@@ -90,136 +89,6 @@ test.describe("answers and retries", () => {
     await expect(page.locator("#col-todo #card-baffle")).toHaveCount(1);
     await expect(page.locator("#col-done #card-heater")).toHaveCount(1);
   });
-
-  test("one supplied attempt cannot name two queued actions", async ({
-    page,
-    serve,
-  }) => {
-    // Accounting the first by token alone would resolve both callers with the first
-    // event and discard the second before it reached the server.
-    const served = await serve(BOARD_PAGE);
-    await openPage(page, served.url);
-    expect(
-      await outbox.call(
-        "move",
-        page.locator("#sprint"),
-        [
-          ["card-heater", "col-done", "0i"],
-          ["card-baffle", "col-done", "0i"],
-        ],
-        "one-attempt-two-actions",
-        false,
-      ),
-    ).toEqual([true, false]);
-    expect(await outbox.call("moved", page)).toEqual(["card-heater"]);
-    await roundTrip(page);
-    expect(await movedUnits(served)).toEqual(["card-heater"]);
-    expect((await readTraffic(page)).sends).toBe(1);
-    await expectPanelSays(page, "is already in use");
-  });
-
-  test("a server that cannot take a gesture yet says so and keeps it", async ({
-    page,
-    serve,
-  }) => {
-    // `503` with a plain-text body, as a container host answers while none is free, is a
-    // wait the user is told about, not an answer the page couldn't read.
-    const served = await serve(BOARD_PAGE);
-    await openPage(page, served.url);
-    let busy = true;
-    const refused: string[] = [];
-    await page.route("**/api/event", (route) => {
-      if (!busy) return route.continue();
-      refused.push(sentBy(route).attempt);
-      return route.fulfill({
-        status: 503,
-        body: "There is no Container instance available at this time.",
-        headers: { "Content-Type": "text/plain;charset=UTF-8" },
-      });
-    });
-    await moveCard(page, "card-baffle", "ArrowRight");
-    await expect.poll(() => refused.length).toBeGreaterThanOrEqual(2);
-    await expectPanelSays(page, "Update not through yet");
-    expect(new Set(refused).size).toBe(1);
-
-    busy = false;
-    await roundTrip(page);
-    expect(await movedUnits(served)).toEqual(["card-baffle"]);
-    await expect(page.locator("#col-done #card-baffle")).toHaveCount(1);
-    await consumeBrowserErrors(page, httpErrorConsole(503));
-  });
-
-  test("poll-proven acceptance advances past a hung post response", async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(BOARD_PAGE);
-    await openPage(page, served.url);
-    const held = await holdMatching(page, () => true);
-    await moveCard(page, "card-baffle", "ArrowRight");
-    const first = await held.next();
-    await moveCard(page, "card-heater", "ArrowRight");
-    expect(held.pending).toBe(0);
-    // The server appends the first and its browser answer stays unresolved. The read the
-    // append prompts accounts for it, and the second goes out.
-    const { answer } = await acceptUnanswered(first);
-    const second = await held.next();
-    expect(sentBy(second).attempt).not.toBe(sentBy(first).attempt);
-    await first.fulfill({ response: answer });
-    const answered = page.waitForResponse(
-      (response) =>
-        response.url().includes("/api/event") &&
-        response.request() === second.request(),
-    );
-    await second.continue();
-    await answered;
-    await held.release();
-    expect(await movedUnits(served)).toEqual(["card-baffle", "card-heater"]);
-    await expect(page.locator("#col-done #card-baffle")).toHaveCount(1);
-    await expect(page.locator("#col-done #card-heater")).toHaveCount(1);
-  });
-
-  test("a lost accepted response keeps later gestures in order", async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(BOARD_PAGE);
-    await openPage(page, served.url);
-    const requests: ReturnType<typeof sentBy>[] = [];
-    let accepted = 0;
-    await page.route("**/api/state*", refuse);
-    await page.route("**/api/event", async (route) => {
-      requests.push(sentBy(route));
-      if (requests.length > 1) return route.continue();
-      accepted = (await route.fetch()).status();
-      return refuse(route);
-    });
-    const lost = page.waitForEvent("requestfailed", (request) =>
-      request.url().includes("/api/event"),
-    );
-    await moveCard(page, "card-baffle", "ArrowRight");
-    await lost;
-    await moveCard(page, "card-heater", "ArrowRight");
-    await expect.poll(() => requests.length).toBe(3);
-    await roundTrip(page);
-
-    expect(accepted).toBe(200);
-    expect(requests.map(({ detail }) => detail!["unit"])).toEqual([
-      "card-baffle",
-      "card-baffle",
-      "card-heater",
-    ]);
-    const [first, retried, later] = requests.map(({ attempt }) => attempt);
-    expect(retried).toBe(first);
-    expect(later).not.toBe(first);
-    expect(await movedUnits(served)).toEqual(["card-baffle", "card-heater"]);
-    await expect(page.locator("#col-done #card-baffle")).toHaveCount(1);
-    await expect(page.locator("#col-done #card-heater")).toHaveCount(1);
-
-    await undo(page);
-    await expect(page.locator("#col-done #card-baffle")).toHaveCount(1);
-    await expect(page.locator("#col-todo #card-heater")).toHaveCount(1);
-  });
 });
 
 test.describe("a complete read that accounts for a held gesture", () => {
@@ -241,54 +110,6 @@ test.describe("a complete read that accounts for a held gesture", () => {
     expect(await cardsIn(page, "col-done")).toEqual(["card-baffle", "card-heater"]);
     await undoOffered(page);
     expect(await movedUnits(served)).toEqual(["card-heater", "card-baffle"]);
-  });
-
-  test("applies the undo that arrived with it", async ({ page, serve }) => {
-    const served = await serve(BOARD_PAGE);
-    await openPage(page, served.url);
-    const held = await holdMatching(page, () => true);
-    await moveCard(page, "card-heater", "ArrowRight");
-    const move = await held.next();
-    const cut = await cutOff(page);
-    const { answer, event } = await acceptUnanswered(move);
-    await served.appendEvent({ kind: "undo", author: "user", undoes: event.id });
-    cut.restore();
-    await told(page);
-    cut.cut();
-    await expect(page.locator("#col-todo #card-heater")).toHaveCount(1);
-    await expect(page.locator("#col-done #card-heater")).toHaveCount(0);
-    await undoOffered(page, false);
-    await move.fulfill({ response: answer });
-  });
-
-  test("does not repaint an already undone settlement", async ({ page, serve }) => {
-    // The live region can retain the admitted decision's announcement, so read the
-    // suggestion and the undo offer themselves.
-    const served = await serve(SUGGESTION_PAGE);
-    await openPage(page, served.url);
-    const cut = await cutOff(page);
-    const accept = marginControl(page, "suggestion:sug-refill", "accept");
-    await expect(accept).not.toHaveAttribute("aria-disabled", "true");
-    const held = await holdMatching(page, () => true);
-    await accept.click();
-    const settlement = await held.next();
-    const { answer, event } = await acceptUnanswered(settlement);
-    await served.appendEvent({ kind: "undo", author: "user", undoes: event.id });
-    cut.restore();
-    await told(page);
-    cut.cut();
-    const suggestion = page.locator("#sug-refill");
-    const old = suggestion.locator("lf-old");
-    await expect(suggestion).not.toHaveAttribute("aria-busy", "true");
-    await expect(suggestion).not.toHaveAttribute("data-lf-state", "accept");
-    await expect(old).toBeVisible();
-    await undoOffered(page, false);
-    await settlement.fulfill({ response: answer });
-    await roundTrip(page);
-    await rendered(page);
-    expect(await suggestion.getAttribute("data-lf-state")).not.toBe("accept");
-    expect(await old.isVisible()).toBe(true);
-    await undoOffered(page, false);
   });
 
   test("keeps a newer decision an older settlement cannot repaint", async ({

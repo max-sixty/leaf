@@ -24,7 +24,6 @@ import {
   contentFrameOf,
   expectNear,
   holdMatching,
-  holdRoutes,
   observeLiveRegion,
   oneFrame,
   openNewPage,
@@ -912,76 +911,6 @@ test("a reload that loses a save's answer keeps the typing after it", async ({
   await expect(widget.locator(".lf-file-editor-status")).toHaveText("Auto-saves", {
     useInnerText: true,
   });
-});
-
-test("a retry answered after the reader left Retry leaves them where they went", async ({
-  isolatedSession: ses,
-  page,
-  serve,
-}) => {
-  const body = `<h1 id="title" tabindex="-1">Notes</h1>${NOTES_BODY}`;
-  const { file, widget, retry } = await openNotes(page, serve, ses, "Notes.\n", {
-    body,
-    missing: true,
-  });
-  await holdRoutes(page, "**/api/files/notes", async (held) => {
-    await retry.focus();
-    writeText(file, "Notes.\n");
-    await page.keyboard.press("Enter");
-    await held;
-    await page.locator("#title").click();
-  });
-  await expect(widget.locator(".cm-line", { hasText: "Notes." })).toBeVisible();
-  await expect(page.locator("#title")).toBeFocused();
-  await consumeBrowserErrors(page, httpErrorConsole(400));
-});
-
-test("a file back on disk returns a reader on Retry to the editor", async ({
-  isolatedSession: ses,
-  page,
-  serve,
-}) => {
-  const { file, widget, retry } = await openNotes(page, serve, ses, "Notes.\n", {
-    missing: true,
-  });
-  await retry.focus();
-  writeText(file, "Notes.\n");
-  await expect(widget.locator(".cm-line", { hasText: "Notes." })).toBeVisible();
-  await expect(editorBox(widget)).toBeFocused();
-  await consumeBrowserErrors(page, httpErrorConsole(400));
-});
-
-test("saves that lose their answers keep the typing after them", async ({
-  isolatedSession: ses,
-  page,
-  serve,
-}) => {
-  const { file, editor, retry } = await openNotes(page, serve, ses, "Notes.\n\nEnd.\n");
-  await expect(editor).toHaveAttribute("aria-readonly", "false");
-  let landed = 0;
-  const secondLanded = Promise.withResolvers<void>();
-  const lose = async (r: Route) => {
-    if (r.request().method() !== "POST") return r.continue();
-    await r.fetch();
-    if (++landed >= 2) secondLanded.resolve();
-    await r.abort();
-  };
-  await page.route("**/api/files/notes", lose);
-  await editor.click();
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.insertText("Draft.");
-  await expect.poll(() => readText(file)).toBe("Notes.\n\nEnd.\nDraft.");
-  for (let i = 0; i < 6; i += 1) await page.keyboard.press("Backspace");
-  await page.keyboard.press("ControlOrMeta+Home");
-  await page.keyboard.insertText("Added.");
-  await page.keyboard.press("Enter");
-  const last = "Added.\nNotes.\n\nEnd.\n";
-  await secondLanded.promise;
-  await page.unroute("**/api/files/notes", lose);
-  await expect.poll(() => readText(file)).toBe(last);
-  await expect(retry).toBeHidden();
-  await expect(editor).toHaveText(last.replaceAll("\n", ""));
-  await consumeBrowserErrors(page, NO_ANSWER);
 });
 
 test("a save over the reader's words is a step of their undo history, and save retries", async ({

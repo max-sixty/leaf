@@ -1013,7 +1013,7 @@ test("a choice changed as a rewrite of its sent form waits outlives it", async (
   await tap.press("End");
   const { revision } = await served.publish(
     2,
-    kitchenPage(["laminate", "oak", "quartz"], "oak", "brass", "restated"),
+    kitchenPage(["laminate", "oak", "quartz"], "oak", "brass", "invalidated"),
     "oak",
   );
   await sending(page, "unsent change", () => tap.fill("copper"));

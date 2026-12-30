@@ -129,13 +129,7 @@ import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import {
-  createEditor,
-  followKept,
-  mergeFileText,
-  type KeptFile,
-  type Place,
-} from "./editor.js";
+import { createEditor, followKept, mergeFileText, type KeptFile } from "./editor.js";
 
 // Typing and the text reading both wait for this pause.
 const PAUSE = 500;
@@ -961,6 +955,19 @@ export const FileEditor = Html.component({
   view: (h, model) => draw(h, model, h.props),
 });
 
+const FilePlaceSchema = Schema.Struct({
+  binding: Schema.String,
+  anchor: Schema.Number,
+  head: Schema.Number,
+  from: Schema.Number,
+  by: Schema.Number,
+});
+export const FileEditorPlace = KeptInTab.atom({
+  key: "place",
+  schema: Schema.UndefinedOr(FilePlaceSchema),
+  defaultValue: () => undefined,
+});
+
 const BindEditor = Mount.makeStream(
   "BindFileEditor",
   {
@@ -998,10 +1005,8 @@ const BindEditor = Mount.makeStream(
         // Where the reader was in the file open as the page went away, for the next page to
         // put them back once it has read that file.
         const { id = "", scope } = args;
-        const placeAtom = KeptInTab.family({ id, name: "place", scope });
-        let place = registry.get(placeAtom) as
-          | (Place & { binding: string })
-          | undefined;
+        const placeAtom = FileEditorPlace.family({ id, scope });
+        let place = registry.get(placeAtom);
         const arrive = ({ binding, ready }: typeof args) => {
           if (!ready || place?.binding !== binding) return;
           editor.place = place;
@@ -1335,11 +1340,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
   );
 }
 
-const KeptPlace = Schema.Struct({ binding: Schema.String });
-const FileEditorHostProps = Schema.Struct({
-  ...widgetProps,
-  kept: Schema.optional(Schema.Struct({ place: Schema.optional(KeptPlace) })),
-});
+const FileEditorHostProps = Schema.Struct(widgetProps);
 
 type BoundFilesReading = {
   readonly bindings: Props["bindings"];
@@ -1379,6 +1380,10 @@ const FileEditorHost = Html.component({
       provider: BoundFiles,
       select: (_model, props) => props.attrs?.source ?? "",
     },
+    place: {
+      provider: FileEditorPlace,
+      select: (_model, props) => props,
+    },
   },
 }).make({
   init: () => null,
@@ -1393,7 +1398,7 @@ const FileEditorHost = Html.component({
             ...(h.props.id !== undefined && { id: h.props.id }),
             ...(h.props.scope !== undefined && { scope: h.props.scope }),
             bindings: bound.bindings,
-            left: h.props.kept?.place?.binding,
+            left: h.reads.place?.binding,
             labels: bound.labels,
             writable: bound.writable,
           },
@@ -1403,4 +1408,4 @@ const FileEditorHost = Html.component({
   },
 });
 
-export default defineWidget("lf-file-editor", FileEditorHost, { kept: ["place"] });
+export default defineWidget("lf-file-editor", FileEditorHost);

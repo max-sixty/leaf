@@ -76,8 +76,6 @@ import {
   whenApplicationRegionsPresented,
 } from "/runtime/state/semantic-state.js";
 import { observePreparations } from "/runtime/base/rendering.js";
-import { tabValue } from "/runtime/state/storage.js";
-import { readKeptMembers } from "/runtime/state/tab-store.js";
 import { visualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
@@ -4220,66 +4218,56 @@ const keptDraftInput = createStateAtom(
     null
   ),
 );
+const KeeperWrap = Kept.atom({
+  key: "wrap",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+const KeeperAtRest = Kept.atom({
+  key: "atRest",
+  schema: Schema.UndefinedOr(Schema.Boolean),
+  defaultValue: () => undefined,
+});
+const KeeperDrafts = Kept.atom({
+  key: "drafts",
+  schema: Schema.Record(Schema.String, Schema.String),
+  defaultValue: () => ({}),
+});
 // A widget that keeps a boolean choice, a clearable value, and a per-file record in
-// `Kept`, starting from `props.kept` on mount.
+// `Kept.atom`s without duplicating them in Model.
 const Keeper = Html.component({
   name: "Keeper",
   props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({
-    wrap: Schema.Boolean,
-    drafts: Schema.Record(Schema.String, Schema.String),
-  }),
+  model: Schema.Null,
   message: KeptMessage,
+  reads: {
+    wrap: { provider: KeeperWrap, select: (_model, props) => props },
+    atRest: { provider: KeeperAtRest, select: (_model, props) => props },
+    drafts: { provider: KeeperDrafts, select: (_model, props) => props },
+  },
 }).make({
-  init: ({ props }) => ({
-    wrap: props.kept?.wrap === true,
-    drafts: /** @type {Record<string, string>} */ ({
-      ...(props.kept?.drafts ?? {}),
-    }),
-  }),
+  init: () => null,
   update: {
     Toggled: ($) => {
-      const wrap = !$.model.wrap;
-      const id = $.props.id ?? "";
-      return $.evolve({ wrap }).run(
-        Kept.set({ id, name: "wrap", scope: $.props.scope }, wrap),
-        Kept.set({ id, name: "atRest", scope: $.props.scope }, wrap),
-      );
+      const wrap = !$.reads.wrap;
+      return $.run(KeeperWrap.set($.props, wrap), KeeperAtRest.set($.props, wrap));
     },
-    ClearedAtRest: ($) =>
-      $.run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "atRest", scope: $.props.scope },
-          undefined,
-        ),
-      ),
-    Typed: ($, { file, text }) => {
-      const drafts = { ...$.model.drafts, [file]: text };
-      return $.evolve({ drafts }).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "drafts", scope: $.props.scope },
-          drafts,
-        ),
-      );
-    },
+    ClearedAtRest: ($) => $.run(KeeperAtRest.set($.props, undefined)),
+    Typed: ($, { file, text }) =>
+      $.run(KeeperDrafts.set($.props, { ...$.reads.drafts, [file]: text })),
     Closed: ($, { file }) => {
-      const { [file]: _closed, ...drafts } = $.model.drafts;
-      return $.evolve({ drafts }).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "drafts", scope: $.props.scope },
-          drafts,
-        ),
-      );
+      const { [file]: _closed, ...drafts } = $.reads.drafts;
+      return $.run(KeeperDrafts.set($.props, drafts));
     },
   },
-  view: (h, model) =>
+  view: (h) =>
     drawRoot(h, (root) =>
       root.children(
         h.div.children(
           h.button
             .class("toggle")
             .on("click", KeptMessage.Toggled())
-            .children(model.wrap ? "wrapped" : "plain"),
+            .children(h.reads.wrap ? "wrapped" : "plain"),
           h.button
             .class("clear-rest")
             .on("click", KeptMessage.ClearedAtRest())
@@ -4298,25 +4286,20 @@ const Keeper = Html.component({
       ),
     ),
 });
-const keptNames = ["wrap", "atRest", "drafts"];
-const keeperTag = registerWidget(`lf-effect-${++tags}`, Keeper, {
-  options: { kept: keptNames },
-});
+const keeperTag = registerWidget(`lf-effect-${++tags}`, Keeper);
 
 /** Mount a `Keeper` under `id`, recording the names under which the tab's entries for
  *  `id` change, as they change. */
 async function mountKeeper(/** @type {string} */ id) {
   /** @type {string[][]} */
   const written = [];
-  const watched = keptNames.flatMap((name) => [
-    [name],
-    ...(name === "drafts" ? ["a.md", "b.md", "c.md"].map((file) => [name, file]) : []),
-  ]);
-  const stops = watched.map((names) =>
-    documentRuntime.registry.subscribe(
-      tabValue(JSON.stringify([id, "kept", ...names])),
-      () => written.push(["kept", ...names]),
-    ),
+  const watched = [
+    ["wrap", KeeperWrap.family({ id })],
+    ["atRest", KeeperAtRest.family({ id })],
+    ["drafts", KeeperDrafts.family({ id })],
+  ];
+  const stops = watched.map(([name, atom]) =>
+    documentRuntime.registry.subscribe(atom, () => written.push(["kept", name])),
   );
   let mountedTree = mountMarkup(`<${keeperTag} id="${id}"></${keeperTag}>`);
   await whenApplicationPresented();
@@ -4337,23 +4320,18 @@ async function mountKeeper(/** @type {string} */ id) {
   return { el, written, remount, close: () => mountedTree.close(), restore };
 }
 
-test("Kept writes on update (never on start), restores props.kept on next mount without re-writing, and does not disturb focus", async () => {
+test("Kept.atom writes on update (never on start), restores on next mount without re-writing, and does not disturb focus", async () => {
   const { el, written, remount, restore } = await mountKeeper("keeps");
   try {
-    const readKept = (
-      /** @type {Element} */ element,
-      /** @type {readonly string[]} */ names,
-    ) => readKeptMembers(readAtom, element.id, names);
     assert.deepEqual(written, []);
-    assert.deepEqual(readKept(el(), keptNames), {});
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), false);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), undefined);
     const toggle = /** @type {HTMLButtonElement} */ (el().querySelector(".toggle"));
     toggle.focus();
     toggle.click();
     await settled();
-    assert.deepEqual(readKept(el(), keptNames), {
-      wrap: true,
-      atRest: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), true);
     assert.equal(document.activeElement, toggle);
 
     written.length = 0;
@@ -4366,20 +4344,17 @@ test("Kept writes on update (never on start), restores props.kept on next mount 
   }
 });
 
-test("Kept.set with undefined clears that key while leaving other kept keys intact", async () => {
+test("Kept.atom set with undefined clears that key while leaving other kept keys intact", async () => {
   const { el, restore } = await mountKeeper("rests");
   try {
     /** @type {HTMLButtonElement} */ (el().querySelector(".toggle")).click();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, el().id, ["wrap", "atRest"]), {
-      wrap: true,
-      atRest: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), true);
     /** @type {HTMLButtonElement} */ (el().querySelector(".clear-rest")).click();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, el().id, ["wrap", "atRest"]), {
-      wrap: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), undefined);
   } finally {
     restore();
   }
@@ -4394,7 +4369,7 @@ test("a kept record is written whole under one key and read back by the next mou
     await settled();
     return [...written];
   };
-  const kept = () => readKeptMembers(readAtom, el().id, ["drafts"]);
+  const kept = () => readAtom(KeeperDrafts.family({ id: el().id }));
   const typed = (/** @type {string} */ file, /** @type {string} */ text) =>
     applied({ op: "typed", file, text });
   const write = ["kept", "drafts"];
@@ -4402,26 +4377,31 @@ test("a kept record is written whole under one key and read back by the next mou
     assert.deepEqual(await typed("a.md", "one"), [write]);
     assert.deepEqual(await typed("b.md", "two more"), [write]);
     assert.deepEqual(await applied({ op: "closed", file: "a.md" }), [write]);
-    assert.deepEqual(kept(), { drafts: { "b.md": "two more" } });
+    assert.deepEqual(kept(), { "b.md": "two more" });
 
     await remount();
     assert.deepEqual(await typed("c.md", "three"), [write]);
-    assert.deepEqual(kept(), { drafts: { "b.md": "two more", "c.md": "three" } });
+    assert.deepEqual(kept(), { "b.md": "two more", "c.md": "three" });
   } finally {
     restore();
   }
 });
 
-test("an element with no id keeps nothing", async () => {
+test("an element with no id responds in memory without writing to storage or sharing with another", async () => {
   const before = sessionStorage.length;
-  const mountedTree = mountMarkup(`<${keeperTag}></${keeperTag}>`);
+  const mountedTree = mountMarkup(
+    `<${keeperTag}></${keeperTag}><${keeperTag}></${keeperTag}>`,
+  );
   try {
     await whenApplicationPresented();
     await settled();
-    /** @type {HTMLButtonElement} */ (
-      mountedTree.host.querySelector(".toggle")
-    ).click();
+    const toggles = /** @type {NodeListOf<HTMLButtonElement>} */ (
+      mountedTree.host.querySelectorAll(".toggle")
+    );
+    toggles[0].click();
     await settled();
+    assert.equal(toggles[0].textContent, "wrapped");
+    assert.equal(toggles[1].textContent, "plain");
     assert.equal(sessionStorage.length, before);
   } finally {
     mountedTree.close();
@@ -4435,10 +4415,8 @@ test("a kept change made in the task that unmounts the widget is persisted", asy
     /** @type {HTMLButtonElement} */ (element.querySelector(".toggle")).click();
     close();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, element.id, keptNames), {
-      wrap: true,
-      atRest: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: element.id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: element.id })), true);
   } finally {
     restore();
   }

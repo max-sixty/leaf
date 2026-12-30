@@ -1392,7 +1392,11 @@ const sentIn = (state: WidgetState | undefined): Values | null => {
 
 // ---------- messages & model ----------
 
-const Props = Schema.Struct(widgetProps);
+const Props = Schema.Struct({
+  ...widgetProps,
+  heldMine: Schema.optional(Settings),
+  heldLogged: Schema.optional(Settings),
+});
 type Props = typeof Props.Type;
 
 // The option the user aims at, and its setting, by the keys of the author's nodes, and its
@@ -1509,19 +1513,30 @@ const valuesOf = (fields: readonly Field[]): Values =>
 const holds = (values: Values, part: Values) =>
   Object.entries(part).every(([name, value]) => same(values[name], value));
 
-const HELD = ["mine", "logged"] as const;
+export const PlaygroundMine = Kept.atom({
+  key: "mine",
+  schema: Schema.UndefinedOr(Settings),
+  defaultValue: () => undefined,
+});
+export const PlaygroundLogged = Kept.atom({
+  key: "logged",
+  schema: Schema.UndefinedOr(Settings),
+  defaultValue: () => undefined,
+});
+
 /** Keep settings the log has yet to have, with what it held as they were set: each by
  *  itself, so that where the tab's store has no room for both, the user's own are kept. */
-const hold = (props: Props, held: Pick<Model, "mine" | "logged"> | undefined) => {
-  const { id, scope, readonly } = props;
-  return readonly || !id
+const hold = (props: Props, held: Pick<Model, "mine" | "logged"> | undefined) =>
+  props.readonly || !props.id
     ? []
-    : HELD.map((name) => Kept.set({ id, name, scope }, held?.[name]));
-};
+    : [
+        PlaygroundMine.set(props, held?.mine),
+        PlaygroundLogged.set(props, held?.logged),
+      ];
 
-const heldIn = ({ kept }: Props) =>
-  isRecord(kept?.mine) && isRecord(kept.logged)
-    ? { mine: kept.mine as Settings, logged: kept.logged as Settings }
+const heldIn = ({ heldMine, heldLogged }: Props) =>
+  heldMine !== undefined && heldLogged !== undefined
+    ? { mine: heldMine, logged: heldLogged }
     : null;
 
 /** The model with `mine` as the user's own, to be recorded once they pause. */
@@ -2286,6 +2301,37 @@ const leaving = Subscription.make(
   ),
 );
 
-export default defineWidget("lf-playground", Playground, {
-  kept: [...HELD],
+const PlaygroundHost = Html.component({
+  name: "PlaygroundHost",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    mine: {
+      provider: PlaygroundMine,
+      select: (_model, props) => props,
+    },
+    logged: {
+      provider: PlaygroundLogged,
+      select: (_model, props) => props,
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => {
+    // Validate authored markup at the host boundary so SeatFailure reports the real
+    // authoring error before Rooted checks for drawRoot.
+    partsOf(h.props);
+    return Playground(h, {
+      key: "playground",
+      props: {
+        ...h.props,
+        heldMine: h.reads.mine,
+        heldLogged: h.reads.logged,
+      },
+    });
+  },
 });
+
+export default defineWidget("lf-playground", PlaygroundHost);

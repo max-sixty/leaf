@@ -6,15 +6,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { Component, Effect, Html, Schema } from "/vendor/effect-ui.js";
-import {
-  Kept,
-  RecordAction,
-  UndoAction,
-  WidgetOutput,
-} from "/runtime/effect-widget.js";
+import { RecordAction, UndoAction, WidgetOutput } from "/runtime/effect-widget.js";
 import {
   GroupPageFacts,
   Options,
+  OptionsKept,
   ReachField,
   StandOnQuestion,
   ReadUnsent,
@@ -58,7 +54,7 @@ const defaultChildren = [
   optionNode("hold", "Hold it", "wait"),
 ];
 
-/** @param {{ multiple?: boolean, settled?: boolean, readonly?: boolean, state?: any, kept?: any }} given */
+/** @param {{ multiple?: boolean, settled?: boolean, readonly?: boolean, state?: any }} given */
 const makeProps = ({ multiple = false, settled = false, ...rest } = {}) => ({
   id: "ship-or-hold",
   attrs: {
@@ -72,18 +68,20 @@ const makeProps = ({ multiple = false, settled = false, ...rest } = {}) => ({
   ...rest,
 });
 
-/** @param {object} given @param {(s: any) => void} story */
+/** @param {object} given @param {(s: any, props: any) => void} story */
 const tell = (given, story) =>
   Effect.gen(function* () {
-    const { asking = false, ...rest } = /** @type {any} */ (given);
-    const s = yield* Story.make(Options, makeProps(rest));
+    const { asking = false, settledOpen = false, ...rest } = /** @type {any} */ (given);
+    const props = makeProps(rest);
+    const s = yield* Story.make(Options, props);
     s.shared(GroupPageFacts, {
       asking,
       changes: 0,
       refs: {},
       labels: { ship: "Ship it", hold: "Hold it" },
     });
-    story(s);
+    s.shared(OptionsKept, settledOpen);
+    story(s, props);
   }).pipe(Effect.scoped, Effect.runSync);
 
 /** @param {string} verb */
@@ -374,29 +372,20 @@ test("Done answers again with the picks the user left when a revision asks the q
       .resolve(RecordAction, Component.noop),
   ));
 
-// The tab keeps `settledOpen` via `Kept.set`.
+// The tab keeps `settledOpen` via `OptionsKept`.
 test("the settled disclosure opens from where this tab left it, and holds each fold", () => {
-  tell({ settled: true, kept: { settledOpen: true } }, (s) => {
-    assert.equal(s.model.open, true);
-    const keepClosed = Kept.set(
-      { id: "ship-or-hold", name: "settledOpen", scope: undefined },
-      false,
-    );
+  tell({ settled: true, settledOpen: true }, (s, props) => {
+    const keepClosed = OptionsKept.set(props, false);
     s.send({ _tag: "ToggledSettled" })
       .expectExact(keepClosed)
       .resolve(keepClosed, Component.noop);
-    assert.equal(s.model.open, false);
   });
-  tell({ settled: true }, (s) => {
-    assert.equal(s.model.open, false);
-    const keepOpen = Kept.set(
-      { id: "ship-or-hold", name: "settledOpen", scope: undefined },
-      true,
-    );
+  tell({ settled: true }, (s, props) => {
+    const keepOpen = OptionsKept.set(props, true);
     s.send({ _tag: "Revealed" })
       .expectExact(keepOpen)
       .resolve(keepOpen, Component.noop);
-    assert.equal(s.model.open, true);
+    s.shared(OptionsKept, true);
     // A reveal inside an open group leaves it as it stands.
     s.send({ _tag: "Revealed" }).expectNone();
   });

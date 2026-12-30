@@ -17,6 +17,7 @@ import {
   Layer,
   Option,
   Schema,
+  UiAtom,
 } from "/vendor/effect-ui.js";
 
 // ---------- which page the stores are scoped to ----------
@@ -50,8 +51,8 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
 // playground's settings before the user submits them, or for unsent words, the page's
 // drafts. The skill's `extending-leaf.md`, "Where a widget keeps its state", tells
 // package authors which kind of state goes where. None of the stores is on the helper
-// surface: a widget keeps its choices for the tab under its own element, which
-// tab-store.js owns, a module reaches its drafts through `draft`, and the chrome the
+// surface: a widget keeps its choices for the tab under its own element (`Kept.atom`),
+// a module reaches its drafts through `draft`, and the chrome the
 // user arranges is the runtime's own.
 const backing = (layer: Layer.Layer<KeyValueStore.KeyValueStore>) =>
   document.documentElement.hasAttribute("data-lf-sample")
@@ -244,6 +245,70 @@ export const tabEntry = <S extends Schema.ConstraintCodec<unknown, unknown>>(
 export const pageEntry = <S extends Schema.ConstraintCodec<unknown, unknown>>(
   options: EntryOptions<S>,
 ) => entry(pageStore, options);
+
+/** The tab's storage key for what the widget at `(id, scope)` keeps under `names`, as a
+ *  JSON array so a name need be unique only within its widget and no id or name can stand
+ *  for another's. Returns null when `id` is empty so unnamed elements never collide. */
+export const tabKey = (
+  id: string | undefined,
+  scope: string | undefined,
+  ...names: string[]
+): string | null =>
+  !id
+    ? null
+    : JSON.stringify([
+        ...(scope && scope !== "page" ? [scope] : []),
+        id,
+        ...names,
+      ]);
+
+type KeptOwner = Readonly<{
+  id?: string | undefined;
+  scope?: string | undefined;
+  root?: Readonly<{ source: Readonly<{ key: string }> }> | undefined;
+}>;
+
+const ownerOf = ({ id, scope, root }: KeptOwner): KeptOwner => ({
+  ...(id && { id }),
+  ...(scope && scope !== "page" && { scope }),
+  ...(!id && root?.source.key && { root: { source: { key: root.source.key } } }),
+});
+
+/** Typed tab-scoped widget state (`Kept.atom`). Each call returns a `UiAtom.WritableFamily`
+ *  backed by `tabEntry` (`sessionStorage`, with memory fallback) keyed by the widget's
+ *  `id` and `scope`. Widgets with no `id` keep an ephemeral in-memory atom per mounted
+ *  `root` so their controls still respond without writing to storage or sharing state. */
+export const Kept = {
+  atom<const Key extends string, S extends Schema.Codec<any, any, never, never>>({
+    key,
+    schema,
+    defaultValue,
+  }: {
+    readonly key: Key;
+    readonly schema: S;
+    readonly defaultValue: () => NoInfer<S["Type"]>;
+  }): UiAtom.WritableFamily<`leaf/Kept:${Key}`, KeptOwner, S["Type"], S["Type"]> {
+    const persisted = Atom.family((storageKey: string) =>
+      tabEntry({ key: storageKey, schema, defaultValue }),
+    );
+    const ephemeral = Atom.family((_instanceKey: string) =>
+      Atom.make<S["Type"]>(defaultValue()),
+    );
+    const family = UiAtom.family(
+      (owner: KeptOwner): Atom.Writable<S["Type"]> => {
+        const storageKey = tabKey(owner.id, owner.scope, "kept", key);
+        return storageKey !== null
+          ? persisted(storageKey)
+          : ephemeral(`${owner.scope || "page"}:${owner.root?.source.key ?? ""}`);
+      },
+      { name: `leaf/Kept:${key}`, schema },
+    );
+    const rawSet = family.set;
+    return Object.assign(family, {
+      set: (owner: KeptOwner, value: S["Type"]) => rawSet(ownerOf(owner), value),
+    });
+  },
+};
 
 /** The JSON value the tab keeps for the page under `key` until the tab closes, or
  *  undefined where it keeps none (`tabEntry`). A value is kept as `JSON.stringify`

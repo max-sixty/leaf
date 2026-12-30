@@ -10,7 +10,7 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { Announce, Busy, Kept } from "/runtime/effect-widget.js";
+import { Announce, Busy } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
@@ -21,6 +21,7 @@ import {
   Trace,
   TraceCompareMessage,
   TraceCompareShare,
+  TraceView,
 } from "../../packages/playwright/widgets/lf-trace.js";
 
 const sha = "a".repeat(64);
@@ -310,7 +311,7 @@ test("a view the tab kept is where its recording opens, however late it arrives"
       ["review", 2, kept.image],
     );
   };
-  story(opens, { kept: { view: kept } });
+  story(opens, { initialView: kept });
   story(
     (s) => {
       s.props({ value: read(recording) });
@@ -321,7 +322,7 @@ test("a view the tab kept is where its recording opens, however late it arrives"
         [1, null, "review"],
       );
     },
-    { kept: { view: kept }, value: undefined },
+    { initialView: kept, value: undefined },
   );
 });
 
@@ -689,7 +690,7 @@ async function mounted(markup, steps) {
   } finally {
     tree.close();
     container.remove();
-    documentRuntime.registry.set(Kept.family({ id: "kept", name: "view" }), undefined);
+    documentRuntime.registry.set(TraceView.family({ id: "kept" }), undefined);
     HTMLElement.prototype.attachInternals = attach;
   }
 }

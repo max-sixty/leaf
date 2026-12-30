@@ -22,13 +22,13 @@
  * the folds it held when the search began.
  *
  * Which folders the reader closed is how they look at the files in this tab, so the
- * Model holds them and the tab keeps them (`Kept`, extending-leaf.md, "Where a widget
+ * tab keeps them (`FileTreeKept`, extending-leaf.md, "Where a widget
  * keeps its state"), and the mount closes them again in each Trees model it builds or
  * resets: a tree that mounts again, as one in a thread view the user closes and opens
  * again does, or after a reload, folds as they left it. Trees reports only that its
  * model changed, so where the number of rows it shows changed, which a reader's fold
  * always does, the mount asks Trees the fold of each folder of the file list it holds,
- * and `update` merges them into the Model's. A folder a later file list leaves out
+ * and `update` merges them into what is kept. A folder a later file list leaves out
  * stays as the reader left it. The mount
  * reads no folds while search is open, whose matches open folders of their own.
  *
@@ -106,13 +106,16 @@ const FileTreeProps = Schema.Struct({
   value: Schema.optional(InputReading<typeof FileList.Type>()),
 });
 const Folders = Schema.Array(Schema.String);
+export const FileTreeKept = Kept.atom({
+  key: "closed",
+  schema: Folders,
+  defaultValue: () => [],
+});
 // `rows` is how many rows Trees shows outside a search, which gives the tree its height,
-// `found` whether it shows any, and `closed` the folders the reader has closed, which the
-// tab keeps.
+// and `found` whether it shows any.
 const FileTreeModel = Schema.Struct({
   rows: Schema.Number,
   found: Schema.Boolean,
-  closed: Folders,
 });
 export const FileTreeMessage = UiSchema.TaggedEnum({
   OpenedFile: { path: Schema.String },
@@ -122,10 +125,6 @@ export const FileTreeMessage = UiSchema.TaggedEnum({
   ReachedNavigator: {},
 });
 type FileTreeMessage = typeof FileTreeMessage.Type;
-const decodeFolders = Schema.decodeUnknownOption(Folders);
-// The folders the tab kept closed as the root started, which Trees starts from.
-const keptClosed = ({ kept }: typeof FileTreeProps.Type) =>
-  Option.getOrElse(decodeFolders(kept?.closed), () => []);
 
 // Every folder the paths stand in, in Trees' canonical form, ending in a slash.
 const folders = (paths: readonly string[]) => {
@@ -440,24 +439,28 @@ export const FileTree = Html.component({
   props: FileTreeProps,
   model: FileTreeModel,
   message: FileTreeMessage,
+  reads: {
+    closed: {
+      provider: FileTreeKept,
+      select: (_model, props) => props,
+    },
+  },
 }).make({
-  init: ({ props }) => ({ rows: -1, found: true, closed: keptClosed(props) }),
+  init: () => ({ rows: -1, found: true }),
   update: {
     ReachedNavigator: ($) => $.run(FocusSearch.make()),
     CountedRows: ($, { rows, searching }) =>
       $.evolve({ found: rows > 0, ...(searching ? {} : { rows }) }),
-    // The folds of the listed folders replace the Model's for them, and the Model keeps
-    // its own for every folder the list leaves out.
+    // The folds of the listed folders replace what is kept for them, and the rest stay
+    // as the reader left them.
     ChangedFolds: ($, { listed, closed }) => {
       const reported = new Set(listed);
       const next = [
-        ...$.model.closed.filter((folder) => !reported.has(folder)),
+        ...$.reads.closed.filter((folder) => !reported.has(folder)),
         ...closed,
       ].sort();
-      if (sameFolders(next, [...$.model.closed].sort())) return $.model;
-      return $.evolve({ closed: next }).run(
-        Kept.set({ id: $.props.id ?? "", name: "closed", scope: $.props.scope }, next),
-      );
+      if (sameFolders(next, [...$.reads.closed].sort())) return $.model;
+      return $.run(FileTreeKept.set($.props, next));
     },
     OpenedFile: ($, { path }) => {
       const linked = Object.hasOwn($.props.attrs ?? {}, "for");
@@ -507,7 +510,7 @@ export const FileTree = Html.component({
                     files,
                     ...(value?.current ? { current: value.current } : {}),
                     label,
-                    closed: model.closed,
+                    closed: h.reads.closed,
                     keys: keys.field,
                   }),
                 ),
@@ -523,6 +526,4 @@ export const FileTree = Html.component({
   },
 });
 
-export default defineWidget("lf-file-tree", FileTree, {
-  kept: ["closed"],
-});
+export default defineWidget("lf-file-tree", FileTree);

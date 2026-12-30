@@ -439,7 +439,11 @@ const opening = (props: Props): Choices => ({
   outlines: props.attrs?.outlines !== undefined,
   position: 50,
 });
-const decodeInspection = Schema.decodeUnknownOption(Inspection);
+export const ShotKept = Kept.atom({
+  key: "inspection",
+  schema: Inspection,
+  defaultValue: () => ({}),
+});
 
 const ShotProps = Schema.Struct(widgetProps);
 const ShotModel = Schema.Struct({
@@ -447,40 +451,32 @@ const ShotModel = Schema.Struct({
   named: Schema.Boolean,
   /** The share of a capture's own width Fit draws it at, as last read. */
   fit: Schema.NullOr(Schema.Number),
-  view: View,
-  scale: Scale,
-  full: Schema.Boolean,
-  outlines: Schema.Boolean,
-  position: Schema.Number,
   dragged: Schema.Boolean,
   pixelsVisited: Schema.Boolean,
 });
 type Model = typeof ShotModel.Type;
 type Props = typeof ShotProps.Type;
+type ViewState = Model & Choices;
 
 const attributesOf = (props: Props) => readAttributes(props.attrs);
 
-/** What the tab keeps (`kept: ["inspection"]`): each choice `model` holds that differs
- *  from where the pair opens, and none where the reader has left it as it opens. */
-export function inspectionOf(model: Model, props: Props) {
+export const choicesOf = (props: Props, kept: Inspection): Choices => ({
+  ...opening(props),
+  ...kept,
+});
+
+/** What the tab keeps (`ShotKept`): each choice `choices` holds that differs from where
+ *  the pair opens, and none where the reader has left it as it opens. */
+export function inspectionOf(choices: Choices, props: Props): Inspection {
   const start = opening(props);
   return Object.fromEntries(
     (Object.keys(start) as (keyof Choices)[])
-      .filter((choice) => model[choice] !== start[choice])
-      .map((choice) => [choice, model[choice]]),
+      .filter((choice) => choices[choice] !== start[choice])
+      .map((choice) => [choice, choices[choice]]),
   );
 }
-const keepInspection = (model: Model, props: Props) =>
-  Kept.set(
-    { id: props.id ?? "", name: "inspection", scope: props.scope },
-    inspectionOf(model, props),
-  );
-
-type Step = Component.Step<Model, Msg, never> & { readonly props: Props };
-const choose = ($: Step, choices: Partial<Model>) => {
-  const next = { ...$.model, ...choices };
-  return $.set(next).run(keepInspection(next, $.props));
-};
+const keepChoices = (props: Props, kept: Inspection, patch: Partial<Choices>) =>
+  ShotKept.set(props, inspectionOf({ ...choicesOf(props, kept), ...patch }, props));
 
 // What the view draws from: the frames the capture query holds, and the reading and
 // mask read for them.
@@ -565,6 +561,12 @@ export const Shot = Html.component({
   model: ShotModel,
   message: Message,
   children: () => ({ frames: Component.childMany(ShotFrame, { keys: sides }) }),
+  reads: {
+    kept: {
+      provider: ShotKept,
+      select: (_model, props) => props,
+    },
+  },
   // Outlines are computed only while enabled outside Pixels, and masks only while Pixels shows.
   queries: {
     capture: {
@@ -579,48 +581,57 @@ export const Shot = Html.component({
     },
     reading: {
       query: ReadDifference,
-      args: ({ model, queries }) =>
-        model.outlines && model.view !== "pixels"
-          ? drawnPair(queries.capture)
-          : undefined,
+      args: ({ props, queries, reads }) => {
+        const { outlines, view } = choicesOf(props, reads.kept);
+        return outlines && view !== "pixels" ? drawnPair(queries.capture) : undefined;
+      },
     },
     mask: {
       query: DrawMask,
-      args: ({ model, queries }) =>
-        model.view === "pixels" ? drawnPair(queries.capture) : undefined,
+      args: ({ props, queries, reads }) =>
+        choicesOf(props, reads.kept).view === "pixels"
+          ? drawnPair(queries.capture)
+          : undefined,
     },
   },
 }).make({
-  // A pair opens in the choices the tab kept, where it can read them.
-  init: ({ props }) => {
-    const kept = Option.getOrUndefined(decodeInspection(props.kept?.inspection));
-    const inspection = { ...opening(props), ...kept };
-    return {
-      named: false,
-      fit: null,
-      ...inspection,
-      dragged: false,
-      pixelsVisited: inspection.view === "pixels",
-    };
-  },
+  init: () => ({
+    named: false,
+    fit: null,
+    dragged: false,
+    pixelsVisited: false,
+  }),
   update: {
     NamesMoved: ($, { named }) => (named === $.model.named ? $ : $.evolve({ named })),
     FitRead: ($, { fit }) => $.evolve({ fit }),
     ViewChosen: ($, { view }) =>
-      choose($, {
-        view,
-        pixelsVisited: $.model.pixelsVisited || view === "pixels",
-      }),
-    ScaleChosen: ($, { scale }) => choose($, { scale }),
+      $.evolve({
+        pixelsVisited:
+          $.model.pixelsVisited ||
+          view === "pixels" ||
+          choicesOf($.props, $.reads.kept).view === "pixels",
+      }).run(keepChoices($.props, $.reads.kept, { view })),
+    ScaleChosen: ($, { scale }) => $.run(keepChoices($.props, $.reads.kept, { scale })),
     OptionsOpened: ($) =>
-      $.run(ReadFit.make(), HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
+      $.run(
+        ReadFit.make(),
+        HtmlCommand.focus(ScaleButton.at(choicesOf($.props, $.reads.kept).scale), noop),
+      ),
     OptionsEntered: ($) => $.run(Press.make({ ref: Trigger })),
-    FullFrameChanged: ($, { full }) => choose($, { full }).run(ReadFit.make()),
-    OutlinesChanged: ($, { outlines }) => choose($, { outlines }),
+    FullFrameChanged: ($, { full }) =>
+      $.run(keepChoices($.props, $.reads.kept, { full }), ReadFit.make()),
+    OutlinesChanged: ($, { outlines }) =>
+      $.run(keepChoices($.props, $.reads.kept, { outlines })),
     DividerPressed: ($) => $.evolve({ dragged: false }),
-    DividerRead: ($, { position }) => choose($, { position, dragged: true }),
-    SliderClicked: ($) =>
-      $.model.dragged ? $ : choose($, { position: $.model.position > 50 ? 0 : 100 }),
+    DividerRead: ($, { position }) =>
+      $.evolve({ dragged: true }).run(keepChoices($.props, $.reads.kept, { position })),
+    SliderClicked: ($) => {
+      if ($.model.dragged) return $;
+      const { position } = choicesOf($.props, $.reads.kept);
+      return $.run(
+        keepChoices($.props, $.reads.kept, { position: position > 50 ? 0 : 100 }),
+      );
+    },
   },
   view: (h, inspected) => {
     // The options popover, named by an id no other shot gives its own.
@@ -629,10 +640,21 @@ export const Shot = Html.component({
     const { queries } = h;
     const { error, ...shown } = evidenceOf(queries);
     const aligned = alignedPair(shown.capture);
+    const choices = choicesOf(h.props, h.reads.kept);
     // Two widths leave the reader's choices kept for a pair they suit.
-    const model: Model = aligned
-      ? inspected
-      : { ...inspected, view: "pair", scale: "fit", pixelsVisited: false };
+    const model: ViewState = aligned
+      ? {
+          ...inspected,
+          ...choices,
+          pixelsVisited: inspected.pixelsVisited || choices.view === "pixels",
+        }
+      : {
+          ...inspected,
+          ...choices,
+          view: "pair",
+          scale: "fit",
+          pixelsVisited: false,
+        };
     const source = sourceOf(shown, h.props);
     const { focus } = source;
     const crop = model.full ? undefined : focus;
@@ -839,7 +861,7 @@ function shotFrame(
   h: Html.H<Msg>,
   side: typeof Side.Type,
   label: string,
-  model: Model,
+  model: ViewState,
   shown: Evidence,
   alt: string,
 ) {
@@ -869,7 +891,7 @@ function shotViewport(
   h: Html.H<Msg>,
   side: typeof Side.Type,
   label: string,
-  model: Model,
+  model: ViewState,
   shown: Evidence,
   alt: string,
 ) {
@@ -945,7 +967,7 @@ function shotViewport(
 
 function toolbar(
   h: Html.H<Msg>,
-  model: Model,
+  model: ViewState,
   shown: Evidence,
   optionsId: string,
   props: Props,

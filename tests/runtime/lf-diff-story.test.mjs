@@ -12,7 +12,7 @@ import { View } from "effect/ui";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { Announce, Busy, Kept } from "/runtime/effect-widget.js";
+import { Announce, Busy } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
@@ -23,7 +23,9 @@ import { reviseSource } from "/runtime/records/source-revision.js";
 import { ComposeThread } from "/runtime/threads.js";
 import {
   Diff,
+  DiffActive,
   DiffFile,
+  DiffFolds,
   DiffMessage,
   FindPlace,
   Land,
@@ -243,9 +245,8 @@ test("file view renders the file it shows, and the one a reveal selects", () =>
 
 test("file view keeps its active file in the tab across asks, reveals, and steps", () => {
   /** @param {string} path */
-  const keepActive = (path) =>
-    Kept.set({ id: "patch", name: "active", scope: undefined }, path);
-  const keepEmptyFolds = Kept.set({ id: "patch", name: "folds", scope: undefined }, {});
+  const keepActive = (path) => DiffActive.set({ id: "patch" }, path);
+  const keepEmptyFolds = DiffFolds.set({ id: "patch" }, {});
   // Kept active restores the picked file on start; an absent kept path falls back to
   // the first file.
   story(
@@ -253,14 +254,14 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
       assert.equal(s.model.active, "b.py");
       assert.deepEqual(rendering(s), ["b.py"]);
     },
-    { singleFile: true, kept: { active: "b.py" } },
+    { singleFile: true, initialActive: "b.py" },
   );
   story(
     (s) => {
       assert.equal(s.model.active, "removed.py");
       assert.deepEqual(rendering(s), ["a.py"]);
     },
-    { singleFile: true, kept: { active: "removed.py" } },
+    { singleFile: true, initialActive: "removed.py" },
   );
   story(
     (s) => {
@@ -391,7 +392,7 @@ test("the filter's words and the user's folds are kept in the tab, and start the
       assert.deepEqual(s.model.folds, { "a.py": false });
       assert.deepEqual(rendering(s), ["b.py"]);
     },
-    { kept: { filter: "b.py", folds: { "a.py": false } } },
+    { initialFilter: "b.py", initialFolds: { "a.py": false } },
   );
 });
 
@@ -556,7 +557,7 @@ test("hidden-line expansions merge base-file ranges, skip redundant reveals, and
       });
     },
     {
-      kept: { expanded: { "a.py": [{ start: 13, end: 32 }] } },
+      initialExpanded: { "a.py": [{ start: 13, end: 32 }] },
     },
   );
 });
@@ -842,7 +843,7 @@ test("lines asked for together are drawn once, by the file's Subscription, and o
     ...props,
     value: reading,
     collapsed: true,
-    kept: { folds: { "app.py": true } },
+    initialFolds: { "app.py": true },
   });
   opened.shared(ScopeBindings, {});
   opened.shared(AdvertisesKeys, true);

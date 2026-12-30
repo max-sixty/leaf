@@ -153,12 +153,13 @@ With no signal, an action waits in the open page until the signal is back. If th
 closes first, the page's next opening sends it where its verb is quiet, and otherwise
 tells the user it wasn't sent. What a failed `SaveFile` would have written isn't kept.
 
-`Kept` needs four parts, and where one is missing the state is lost on reload, with no
-finding: an `id` on the element, the name in `defineWidget`'s `kept` option,
-`$.run(Kept.set({ id, name, scope: $.props.scope }, value))` in `update` at each change,
-and `init({ props })` reading `props.kept?.[name]`. An open `<details>` needs only a
-`data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
-a `name`.
+Define tab-scoped state once with `Kept.atom({ key, schema, defaultValue })`, list it
+under `reads` with `select: (_model, props) => props`, read it from `h.reads` in `view`
+and `$.reads` in `update` (because `init` cannot see `reads`), and update it in `update`
+with `$.run(MyAtom.set($.props, next))`. Widgets with an `id` persist across reloads for
+as long as the browser tab is open; unnamed widgets keep the value in memory without
+sharing it. An open `<details>` needs only a `data-lf-open-key` that names it and an `id`
+on the widget, and is not kept where it has a `name`.
 
 For other words that time changes, read `Clock` under `reads`.
 

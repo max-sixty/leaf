@@ -141,7 +141,12 @@ const KeptView = Schema.Struct({
   pace: Pace,
 });
 type KeptView = typeof KeptView.Type;
-const readKept = Schema.decodeUnknownOption(KeptView);
+
+export const TraceView = Kept.atom({
+  key: "view",
+  schema: Schema.UndefinedOr(KeptView),
+  defaultValue: () => undefined,
+});
 
 const Model = Schema.Struct({
   ...KeptView.fields,
@@ -168,6 +173,7 @@ type Model = typeof Model.Type;
 const Props = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(InputReading<Recording>()),
+  initialView: Schema.optional(KeptView),
 });
 type Props = typeof Props.Type;
 const idOf = (props: Props) => props.id ?? props.attrs?.id ?? "";
@@ -457,7 +463,7 @@ function commit(
     id &&
     !next.playing &&
     ($.model.playing || KEPT.some((field) => next[field] !== $.model[field]))
-      ? [Kept.set({ id, name: "view", scope: $.props.scope }, keptOf(next))]
+      ? [TraceView.set({ id, scope: $.props.scope, root: $.props.root }, keptOf(next))]
       : [];
   const open = row !== null || (next.treeOpen && !$.model.treeOpen);
   const shows = open || travel ? [ShowEvidence.make({ open, row, travel })] : [];
@@ -1216,7 +1222,7 @@ export const Trace = Html.component({
       places: {},
       image: null,
       pace: "recorded",
-      ...Option.getOrNull(readKept(props.kept?.view)),
+      ...props.initialView,
       playing: false,
       treeOpen: false,
       width: null,
@@ -1432,4 +1438,33 @@ export const Trace = Html.component({
   },
 });
 
-export default defineWidget("lf-trace", Trace, { kept: ["view"] });
+const TraceHostProps = Schema.Struct({
+  ...widgetProps,
+  value: Schema.optional(InputReading<Recording>()),
+});
+
+const TraceHost = Html.component({
+  name: "TraceHost",
+  props: TraceHostProps,
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    view: {
+      provider: TraceView,
+      select: (_model, props) => props,
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    Trace(h, {
+      key: "trace",
+      props: {
+        ...h.props,
+        initialView: h.reads.view,
+      },
+    }),
+});
+
+export default defineWidget("lf-trace", TraceHost);

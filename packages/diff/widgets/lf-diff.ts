@@ -1240,6 +1240,40 @@ async function renderFile(
 
 const RenderingSchema = objectRef<Rendering>();
 
+// How the user looks at the diff in this tab — the filter's words, the folds they made,
+// the hidden-line gaps they expanded and the active file in `view="file"` — is kept in
+// the tab (`Kept`, extending-leaf.md, "Where a widget keeps its state"), so a diff that
+// mounts again, on reload or in a thread view closed and opened again, comes back as
+// they left it.
+const FoldRecord = Schema.Record(Schema.String, Schema.Boolean);
+const LineRangeSchema = Schema.Struct({
+  start: Schema.Number,
+  end: Schema.Number,
+});
+const ExpandedRecord = Schema.Record(Schema.String, Schema.Array(LineRangeSchema));
+const ExpansionDirection = Schema.Literals(["up", "down", "both"]);
+
+export const DiffFilter = Kept.atom({
+  key: "filter",
+  schema: Schema.String,
+  defaultValue: () => "",
+});
+export const DiffFolds = Kept.atom({
+  key: "folds",
+  schema: FoldRecord,
+  defaultValue: () => ({}),
+});
+export const DiffExpanded = Kept.atom({
+  key: "expanded",
+  schema: ExpandedRecord,
+  defaultValue: () => ({}),
+});
+export const DiffActive = Kept.atom({
+  key: "active",
+  schema: Schema.NullOr(Schema.String),
+  defaultValue: () => null,
+});
+
 const DiffProps = Schema.Struct({
   ...widgetProps,
   // Why the markup can't be drawn, which the root shows in place of the files.
@@ -1250,26 +1284,15 @@ const DiffProps = Schema.Struct({
   commentable: Schema.Boolean,
   seatDatums: Schema.optional(Schema.Array(Schema.String)),
   unresolvedDatums: Schema.optional(Schema.Array(Schema.String)),
+  initialFilter: Schema.optional(Schema.String),
+  initialFolds: Schema.optional(FoldRecord),
+  initialExpanded: Schema.optional(ExpandedRecord),
+  initialActive: Schema.optional(Schema.NullOr(Schema.String)),
   value: Schema.optional(InputReading<DataUnifiedDiff>()),
   beforeText: Schema.optional(InputReading<DataTextDocument>()),
   afterText: Schema.optional(InputReading<DataTextDocument>()),
 });
 type DiffProps = typeof DiffProps.Type;
-
-// How the user looks at the diff in this tab — the filter's words, the folds they made,
-// the hidden-line gaps they expanded and the active file in `view="file"` — is kept in
-// the tab (`Kept`, extending-leaf.md, "Where a widget keeps its state"), so a diff that
-// mounts again, on reload or in a thread view closed and opened again, comes back as
-// they left it. The first draw starts from what the tab kept of each (`kept`).
-const FoldRecord = Schema.Record(Schema.String, Schema.Boolean);
-const decodeFolds = Schema.decodeUnknownOption(FoldRecord);
-const LineRangeSchema = Schema.Struct({
-  start: Schema.Number,
-  end: Schema.Number,
-});
-const ExpandedRecord = Schema.Record(Schema.String, Schema.Array(LineRangeSchema));
-const decodeExpanded = Schema.decodeUnknownOption(ExpandedRecord);
-const ExpansionDirection = Schema.Literals(["up", "down", "both"]);
 
 const Unit = Schema.Literals(["hunk", "file"]);
 /** A stop of a walk, numbered so one step tells itself from the next. */
@@ -3237,7 +3260,7 @@ function setActive($: DiffUpdate, path: string) {
   return $.evolve({
     active: path,
     rendered: inView($.props, $.model, [path]),
-  }).run(...keepDiff($.props, "active", path));
+  }).run(...keepDiff($.props, DiffActive.set($.props, path)));
 }
 
 // Show the file at `path` where the filter, or the one file drawn at a time, leaves it
@@ -3245,7 +3268,9 @@ function setActive($: DiffUpdate, path: string) {
 function revealFile($: DiffUpdate, path: string) {
   if ($.props.singleFile) return setActive($, path);
   if (!$.model.query) return $;
-  return $.evolve({ query: "", hold: "" }).run(...keepDiff($.props, "filter", ""));
+  return $.evolve({ query: "", hold: "" }).run(
+    ...keepDiff($.props, DiffFilter.set($.props, "")),
+  );
 }
 
 // Show the hidden lines `gap` of the file at `path`.
@@ -3254,7 +3279,9 @@ function expandLines($: DiffUpdate, path: string, gap: LineRange) {
   const ranges = mergeRanges(current, [gap]);
   if (Equal.equals(current, ranges)) return $;
   const expanded = { ...$.model.expanded, [path]: ranges };
-  return $.evolve({ expanded }).run(...keepDiff($.props, "expanded", expanded));
+  return $.evolve({ expanded }).run(
+    ...keepDiff($.props, DiffExpanded.set($.props, expanded)),
+  );
 }
 
 function setFold($: DiffUpdate, path: string, open: boolean) {
@@ -3263,7 +3290,7 @@ function setFold($: DiffUpdate, path: string, open: boolean) {
   return $.evolve({
     folds,
     rendered: open ? inView($.props, $.model, [path]) : $.model.rendered,
-  }).run(...keepDiff($.props, "folds", foldsOf({ folds }, $.props)));
+  }).run(...keepDiff($.props, DiffFolds.set($.props, foldsOf({ folds }, $.props))));
 }
 
 // The stop a step reached, which the view stands Leaf's walk stop on, numbered from the
@@ -3309,14 +3336,8 @@ function mergeThreadExpanded(
   return next;
 }
 
-const keepDiff = (
-  props: DiffProps,
-  name: "filter" | "folds" | "expanded" | "active",
-  value: unknown,
-) => {
-  const id = props.id ?? props.attrs?.id ?? "";
-  return id ? [Kept.set({ id, name, scope: props.scope }, value)] : [];
-};
+const keepDiff = <C>(props: DiffProps, command: C) =>
+  props.id || props.attrs?.id ? [command] : [];
 
 export const Diff = Html.component({
   name: "Diff",
@@ -3349,11 +3370,11 @@ export const Diff = Html.component({
   },
 }).make({
   init: ({ props }) => ({
-    query: typeof props.kept?.filter === "string" ? props.kept.filter : "",
+    query: props.initialFilter ?? "",
     hold: "",
-    active: typeof props.kept?.active === "string" ? props.kept.active : null,
-    folds: Option.getOrElse(decodeFolds(props.kept?.folds), () => ({})),
-    expanded: Option.getOrElse(decodeExpanded(props.kept?.expanded), () => ({})),
+    active: props.initialActive ?? null,
+    folds: props.initialFolds ?? {},
+    expanded: props.initialExpanded ?? {},
     threadExpanded: mergeThreadExpanded(props, {}),
     rendered: {},
     highlighted: [],
@@ -3394,7 +3415,7 @@ export const Diff = Html.component({
   update: {
     Searched: ($, { query, hold }) =>
       $.set(keptWalk($.props, { ...$.model, query, hold })).run(
-        ...keepDiff($.props, "filter", query),
+        ...keepDiff($.props, DiffFilter.set($.props, query)),
       ),
     Revised: ($) => {
       const threadExpanded = mergeThreadExpanded($.props, $.model.threadExpanded);
@@ -3411,7 +3432,7 @@ export const Diff = Html.component({
     PressedClearFilter: ($) =>
       $.evolve({ query: "", hold: "" }).run(
         ReturnFocus.make({ toSearch: true }),
-        ...keepDiff($.props, "filter", ""),
+        ...keepDiff($.props, DiffFilter.set($.props, "")),
       ),
     PressedLeaveFilter: ($) => $.run(ReturnFocus.make({ toSearch: false })),
     PressedFoldAll: ($) => {
@@ -3430,7 +3451,7 @@ export const Diff = Html.component({
         Announce.make({
           words: `${open ? "Expanded" : "Collapsed"} ${foldedFiles(derived.shown.length, derived.entries.length)}`,
         }),
-        ...keepDiff($.props, "folds", foldsOf({ folds }, $.props)),
+        ...keepDiff($.props, DiffFolds.set($.props, foldsOf({ folds }, $.props))),
       );
     },
     ToggledFile: ($, { path, open }) => setFold($, path, open),
@@ -3461,7 +3482,7 @@ export const Diff = Html.component({
         expanded,
         steps: id,
         pending: { id, path, fileKey, gapKey, direction, start, end },
-      }).run(...keepDiff($.props, "expanded", expanded));
+      }).run(...keepDiff($.props, DiffExpanded.set($.props, expanded)));
     },
     RenderedFile: ($, { path, rendering }) =>
       $.evolve({ rendered: (rendered) => ({ ...rendered, [path]: rendering }) }),
@@ -3574,6 +3595,22 @@ const DiffHost = Html.component({
       provider: DiffThreads,
       select: (_model, props) => props.id ?? props.attrs?.id ?? "",
     },
+    filter: {
+      provider: DiffFilter,
+      select: (_model, props) => props,
+    },
+    folds: {
+      provider: DiffFolds,
+      select: (_model, props) => props,
+    },
+    expanded: {
+      provider: DiffExpanded,
+      select: (_model, props) => props,
+    },
+    active: {
+      provider: DiffActive,
+      select: (_model, props) => props,
+    },
   },
 }).make({
   init: () => null,
@@ -3601,13 +3638,16 @@ const DiffHost = Html.component({
         commentable,
         seatDatums,
         unresolvedDatums,
+        initialFilter: h.reads.filter,
+        initialFolds: h.reads.folds,
+        initialExpanded: h.reads.expanded,
+        initialActive: h.reads.active,
       },
     });
   },
 });
 
 export default defineWidget("lf-diff", DiffHost, {
-  kept: ["filter", "folds", "expanded", "active"],
   itemLabel,
   standIn,
 });

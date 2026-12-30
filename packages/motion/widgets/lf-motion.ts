@@ -80,7 +80,11 @@ const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 // The clock at rest, as the tab keeps it.
 const KeptClock = Schema.Struct({ time: Schema.Number, rate: Schema.Number });
-const decodeClock = Schema.decodeUnknownOption(KeptClock);
+export const MotionKept = Kept.atom({
+  key: "clock",
+  schema: KeptClock,
+  defaultValue: () => ({ time: 0, rate: 1 }),
+});
 
 const MotionClockState = Schema.Struct({
   time: Schema.Number,
@@ -146,7 +150,10 @@ const MotionClockScope = Html.component({
   parts: () => ({}),
 });
 
-const MotionProps = Schema.Struct(widgetProps);
+const MotionProps = Schema.Struct({
+  ...widgetProps,
+  initialClock: Schema.optional(KeptClock),
+});
 type MotionProps = typeof MotionProps.Type;
 
 const MotionModel = Schema.Struct({
@@ -228,10 +235,10 @@ type MotionUpdate = Component.Update<MotionModel, MotionMessage, never, MotionPr
 // Makes `change` to the study, whose clock the tab keeps wherever it comes to rest.
 const setClock = ($: MotionUpdate, change: Partial<MotionModel>) => {
   const next = { ...$.model, ...change };
-  const { id, scope } = $.props;
+  const { id } = $.props;
   const { time, rate, playing } = next;
   return $.set(next).run(
-    ...(id && !playing ? [Kept.set({ id, name: "clock", scope }, { time, rate })] : []),
+    ...(id && !playing ? [MotionKept.set($.props, { time, rate })] : []),
   );
 };
 
@@ -439,7 +446,7 @@ export const Motion = Html.component({
 }).make({
   init: ({ props }) => {
     const explicit = explicitDurationOf(props);
-    const kept = Option.getOrUndefined(decodeClock(props.kept?.clock));
+    const kept = props.initialClock;
     return {
       time: clampTime(kept?.time ?? 0, explicit ?? 0),
       rate: kept?.rate ?? 1,
@@ -657,6 +664,28 @@ export const Motion = Html.component({
   ],
 });
 
-export default defineWidget("lf-motion", Motion, {
-  kept: ["clock"],
+const MotionHost = Html.component({
+  name: "MotionHost",
+  props: Schema.Struct(widgetProps),
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    clock: {
+      provider: MotionKept,
+      select: (_model, props) => props,
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) =>
+    Motion(h, {
+      key: "motion",
+      props: {
+        ...h.props,
+        initialClock: h.reads.clock,
+      },
+    }),
 });
+
+export default defineWidget("lf-motion", MotionHost);

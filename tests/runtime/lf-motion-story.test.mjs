@@ -6,13 +6,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { Motion, MotionMessage } from "../../packages/motion/widgets/lf-motion.js";
+import {
+  Motion,
+  MotionKept,
+  MotionMessage,
+} from "../../packages/motion/widgets/lf-motion.js";
 
 const props = {
   id: "study",
@@ -20,16 +25,15 @@ const props = {
 };
 
 /** @param {number} time @param {number} rate */
-const keptClock = (time, rate) =>
-  Kept.set({ id: "study", name: "clock", scope: undefined }, { time, rate });
+const keptClock = (time, rate) => MotionKept.set(props, { time, rate });
 
-/** Expect and settle the `Kept.set` command recording `{ time, rate }` at rest. */
+/** Expect and settle the `MotionKept.set` command recording `{ time, rate }` at rest. */
 const expectKept = (s, time, rate) => {
   const cmd = keptClock(time, rate);
   s.expectExact(cmd).resolve(cmd, Component.noop);
 };
 
-/** @param {(s: any) => void} steps @param {{ subscribed?: boolean, kept?: Record<string, unknown> }} [options] */
+/** @param {(s: any) => void} steps @param {{ subscribed?: boolean, initialClock?: { time: number, rate: number }, attrs?: Record<string, string> }} [options] */
 const story = (steps, { subscribed = true, ...given } = {}) =>
   Effect.gen(function* () {
     const s = yield* Story.make(Motion, { ...props, ...given });
@@ -49,12 +53,21 @@ test("the study starts paused where the tab kept it", () => {
         [s.model.time, s.model.rate, s.model.playing],
         [250, 0.5, false],
       ),
-    { kept: { clock: { time: 250, rate: 0.5 } } },
+    { initialClock: { time: 250, rate: 0.5 } },
   );
   // A clock the tab kept in another form starts the study at its beginning.
-  story((s) => assert.deepEqual([s.model.time, s.model.rate], [0, 1]), {
-    kept: { clock: "250" },
-  });
+  const staleKey = JSON.stringify(["stale-motion", "kept", "clock"]);
+  sessionStorage.setItem(staleKey, JSON.stringify("250"));
+  try {
+    documentRuntime.registry.refresh(MotionKept.family({ id: "stale-motion" }));
+    const initialClock = readAtom(MotionKept.family({ id: "stale-motion" }));
+    story((s) => assert.deepEqual([s.model.time, s.model.rate], [0, 1]), {
+      initialClock,
+    });
+  } finally {
+    sessionStorage.removeItem(staleKey);
+    documentRuntime.registry.refresh(MotionKept.family({ id: "stale-motion" }));
+  }
 });
 
 test("Play runs the clock on animation frames at the chosen speed, to rest at the end", () =>
@@ -251,7 +264,7 @@ test("shorter video metadata arriving before a longer video preserves restored t
     {
       attrs: { id: "study", label: "A study" },
       subscribed: false,
-      kept: { clock: { time: 4000, rate: 1 } },
+      initialClock: { time: 4000, rate: 1 },
     },
   );
   // Once all videos have reported and the longest is shorter than the restored time, clamp then.
@@ -269,7 +282,7 @@ test("shorter video metadata arriving before a longer video preserves restored t
     {
       attrs: { id: "study", label: "A study" },
       subscribed: false,
-      kept: { clock: { time: 4000, rate: 1 } },
+      initialClock: { time: 4000, rate: 1 },
     },
   );
 

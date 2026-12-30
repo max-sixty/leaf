@@ -427,9 +427,13 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const stateRoot = yield* canonicalPath(yield* stateHomeRoot()).pipe(
           Effect.catchIf(isAbsentError, () => Effect.succeed("")),
         );
-        const reachable = isWithinDir(canonicalBound, ctx.source.pageDir)
-          ? isWithinDir(canonicalCandidate, ctx.source.pageDir)
-          : stateRoot.length === 0 || !isWithinDir(canonicalCandidate, stateRoot);
+        const { pageDir } = ctx.source;
+        const inState = (target: string) =>
+          stateRoot.length > 0 && isWithinDir(target, stateRoot);
+        const reachable = isWithinDir(canonicalBound, pageDir)
+          ? isWithinDir(canonicalCandidate, pageDir) &&
+            (inState(pageDir) || !inState(canonicalCandidate))
+          : !inState(canonicalCandidate);
         if (!reachable) return yield* notFound;
         const info = yield* statIfExists(canonicalCandidate);
         if (info?.type !== "File") return yield* notFound;

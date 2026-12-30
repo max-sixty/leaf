@@ -1997,24 +1997,30 @@ it.layer(PageServerTestLayer, {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const stateRoot = yield* stateHomeRoot();
-      const pageDir = pathService.join(stateRoot, "pages", "own");
-      const inPage = (name: string) => pathService.join(pageDir, name);
-      yield* cmdInit(pageDir, { selected: [] });
-      yield* fs.writeFileString(inPage("index.html"), SAMPLE_PAGE_HTML);
-      yield* fs.writeFileString(inPage("own.md"), "![A chart](chart.svg)\n");
-      yield* fs.writeFileString(inPage("chart.svg"), "<svg/>");
+      yield* fs.makeDirectory(stateRoot, { recursive: true });
       yield* fs.writeFileString(pathService.join(stateRoot, "secret.json"), "{}");
-      yield* FILE_BINDINGS_RECORD.write(inPage(FILE_BINDINGS_FILE), {
-        bindings: { own: "own.md" },
+      const openOwn = Effect.fnUntraced(function* (pageDir: string) {
+        const inPage = (name: string) => pathService.join(pageDir, name);
+        yield* cmdInit(pageDir, { selected: [] });
+        yield* fs.writeFileString(inPage("index.html"), SAMPLE_PAGE_HTML);
+        yield* fs.writeFileString(inPage("own.md"), "![A chart](chart.svg)\n");
+        yield* fs.writeFileString(inPage("chart.svg"), "<svg/>");
+        yield* FILE_BINDINGS_RECORD.write(inPage(FILE_BINDINGS_FILE), {
+          bindings: { own: "own.md" },
+        });
+        yield* activateSource(pageDir);
+        const server = yield* openPageApp({ pageDir: yield* canonicalPath(pageDir) });
+        return (path: string) =>
+          askOf(server, `/api/files/own/relative?path=${path}`).pipe(
+            Effect.map((response) => response.status),
+          );
       });
-      yield* activateSource(pageDir);
-      const server = yield* openPageApp({ pageDir: yield* canonicalPath(pageDir) });
-      const status = (path: string) =>
-        askOf(server, `/api/files/own/relative?path=${path}`).pipe(
-          Effect.map((response) => response.status),
-        );
-      expect(yield* status("chart.svg")).toBe(200);
-      expect(yield* status("../../secret.json")).toBe(404);
+      const inside = yield* openOwn(pathService.join(stateRoot, "pages", "own"));
+      expect(yield* inside("chart.svg")).toBe(200);
+      expect(yield* inside("../../secret.json")).toBe(404);
+      const around = yield* openOwn(pathService.dirname(stateRoot));
+      expect(yield* around("chart.svg")).toBe(200);
+      expect(yield* around(`${pathService.basename(stateRoot)}/secret.json`)).toBe(404);
     }),
   );
 

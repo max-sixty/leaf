@@ -36,6 +36,18 @@ export const UnreadThreadSchema = Schema.Struct({
   last_unread: Schema.String,
 });
 
+/** What a listed question offers a reader outside its page (`choices.ts`). */
+export const OfferSchema = Schema.Struct({
+  choices: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      recommended: Schema.Boolean,
+    }),
+  ),
+  reading: Schema.String,
+});
+
 export const doc = <S extends Schema.Top>(schema: S, description: string) =>
   schema.annotate({ description });
 
@@ -207,7 +219,7 @@ export const ServedWorkReason = named(
   Schema.NullOr(
     Schema.Literals(["terminal", "stopped", "quiet", "undelivered", "handed_back"]),
   ),
-  "What a state leaves out (`standing.ts`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `terminal`, an update that turn has not started waits behind the same window; `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
+  "What a state leaves out (`standing.ts`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `terminal`, an update that turn has not started waits behind the same window; `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace, or while the session is away.",
 );
 export type ServedWorkReason = typeof ServedWorkReason.Type;
 

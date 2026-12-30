@@ -45,7 +45,6 @@ export type FileBindingsRecord = typeof FileBindingsSchema.Type;
 
 export const FILE_BINDINGS_RECORD = defineRecord<FileBindingsRecord>({
   kind: "file-bindings",
-  since: 50,
   schema: FileBindingsSchema,
 });
 
@@ -163,9 +162,7 @@ const readGrants = Effect.fnUntraced(function* (
   PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const stored = yield* FILE_BINDINGS_RECORD.read(recordPath).pipe(
-    Effect.catchTag("RecordCorruptError", () => Effect.undefined),
-  );
+  const stored = yield* FILE_BINDINGS_RECORD.read(recordPath);
   return stored?.bindings ?? {};
 });
 
@@ -181,7 +178,7 @@ export const hostBindingsPath = Effect.fnUntraced(function* (
 });
 
 /**
- * Each binding the page's `files@50.json` names, sorted by binding id, paired
+ * Each binding the page's `files.json` names, sorted by binding id, paired
  * with its resolved path and whether this page is granted access: any file really in
  * its own folder, links followed, and another only where this machine gave it that one.
  */
@@ -667,10 +664,7 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
 
   const canonicalPageDir = yield* canonicalPath(pageDir);
   const ownGrantsPath = yield* canonicalPath(
-    FILE_BINDINGS_RECORD.file(
-      pathService.join(canonicalPageDir, FILE_BINDINGS_FILE),
-      pathService,
-    ),
+    pathService.join(canonicalPageDir, FILE_BINDINGS_FILE),
   );
   if (targetPath === ownGrantsPath) {
     return yield* new FileBindingError({
@@ -720,7 +714,7 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
 
 /**
  * Withdraw one file binding grant from both the page record and this host's
- * record, clearing any records of other shapes as well.
+ * record.
  */
 export const unbindFile = Effect.fn("fileBindings.unbindFile")(function* (
   pageDir: string,
@@ -731,33 +725,19 @@ export const unbindFile = Effect.fn("fileBindings.unbindFile")(function* (
   FileSystem.FileSystem | Path.Path | FileLock
 > {
   yield* validateBindingId(binding);
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
   const fileLock = yield* FileLock;
   const canonicalPageDir = yield* canonicalPath(pageDir);
 
   yield* fileLock.withLock(
     canonicalPageDir,
-    () =>
-      Effect.gen(function* () {
-        yield* regrant(canonicalPageDir, binding, null);
-        const records = [
-          pathService.join(canonicalPageDir, FILE_BINDINGS_FILE),
-          yield* hostBindingsPath(canonicalPageDir),
-        ];
-        for (const recordPath of records) {
-          for (const other of yield* FILE_BINDINGS_RECORD.others(recordPath)) {
-            yield* fs.remove(other, { force: true });
-          }
-        }
-      }),
+    () => regrant(canonicalPageDir, binding, null),
     { directory: true },
   );
 
   return { binding, bound: false };
 });
 
-/** Remove every host file-binding grant for `pageDir` across all record shapes. */
+/** Remove every host file-binding grant for `pageDir`. */
 export const clearBindings = Effect.fn("fileBindings.clearBindings")(function* (
   pageDir: string,
 ): Effect.fn.Return<
@@ -766,7 +746,7 @@ export const clearBindings = Effect.fn("fileBindings.clearBindings")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const root = yield* canonicalPath(pageDir);
-  yield* FILE_BINDINGS_RECORD.removeAll(yield* hostBindingsPath(root));
+  yield* FILE_BINDINGS_RECORD.remove(yield* hostBindingsPath(root));
 });
 
 /**

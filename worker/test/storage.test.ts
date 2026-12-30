@@ -1,10 +1,21 @@
+import * as Schema from "effect/Schema";
 import type { ServedState } from "../../browser/types/contract.js";
 import { describe, expect, it } from "vitest";
 import { unpackTar } from "modern-tar";
 import { createHash } from "node:crypto";
-import { PageStore, readDraftsSave, STORE_FORMAT, STORE_TABLES } from "../src/storage";
+import {
+  deliverDocumentAnswer,
+  PageStore,
+  readDraftsSave,
+  STORE_FORMAT,
+  STORE_TABLES,
+} from "../src/storage";
+import {
+  FIRST_ANSWER_OPEN,
+  SOURCE_TEMPLATE_OPEN,
+} from "../../server/serving/document-markers";
 import type { PagePublication, StoreRecords } from "../server/protocol";
-import type { DraftsStore } from "../../server/serving/drafts-store";
+import { DraftsStoreSchema, type DraftsStore } from "../../server/records/drafts-store";
 import { sqliteStorage } from "./sqlite";
 
 // The size the container cuts a file into (`worker/server/storage.ts`).
@@ -41,8 +52,8 @@ async function stage(
   return { root: publication.root, identity };
 }
 
-async function snapshot(store: PageStore, release = manifest): Promise<StoreRecords> {
-  const entries = await unpackTar(store.records(release).body!);
+async function snapshot(store: PageStore): Promise<StoreRecords> {
+  const entries = await unpackTar(store.records().body!);
   return JSON.parse(new TextDecoder().decode(entries[0]!.data!));
 }
 
@@ -61,26 +72,35 @@ function page(root: string, chunks: string[]): PagePublication {
 const RELEASE = "a".repeat(64);
 const manifest = {
   release: RELEASE,
-  drafts_format: "leaf-drafts/51",
   pages: Object.fromEntries(
     ["/", "/other", "/examples/board", "/examples/heat-loss"].map((root) => [root, {}]),
   ),
 };
 
-// The table shape each store format holds, as a digest of `STORE_TABLES`. A visitor's
-// store outlives deploys, so a change to the tables moves `STORE_FORMAT` and adds its
-// shape here; the earlier formats' entries stay, so none is rewritten in place.
+// The persisted shape each store format holds, as a digest of `STORE_TABLES` and
+// `DraftsStoreSchema`. A visitor's store outlives deploys, so a change to either
+// moves `STORE_FORMAT` and adds its shape here; earlier formats' entries stay so none
+// is rewritten in place.
 const FORMATS: Record<number, string> = {
   1: "5bf1a647f4748ee6",
   2: "8b82439f6ccbc39f",
+  3: "840004db75d29458",
 };
 
 describe("durable website page records", () => {
-  it("moves its store format with the shape of its tables", () => {
-    const shape = createHash("sha256").update(STORE_TABLES).digest("hex").slice(0, 16);
+  it("moves its store format with the shape of its tables and drafts schema", () => {
+    const draftsSchema = JSON.stringify(
+      Schema.toJsonSchemaDocument(DraftsStoreSchema, { onExcessProperty: "error" }),
+    );
+    const shape = createHash("sha256")
+      .update(STORE_TABLES)
+      .update("\0")
+      .update(draftsSchema)
+      .digest("hex")
+      .slice(0, 16);
     expect(
       FORMATS[STORE_FORMAT],
-      "the store's tables changed: move STORE_FORMAT and record this shape for it",
+      "the store's tables or drafts schema changed: move STORE_FORMAT and record this shape for it",
     ).toBe(shape);
   });
 
@@ -463,34 +483,34 @@ describe("durable website page records", () => {
     }
   });
 
-  it("reads and replaces only the drafts stores written at its own drafts shape", async () => {
+  it("keeps one drafts store per page across releases and rejects stale replacements", async () => {
     const { storage, close } = sqliteStorage();
     try {
       const store = new PageStore(storage);
-      const reading = (identity: string, text: string): DraftsStore => ({
+      const reading = (
+        identity: string,
+        version: number,
+        text: string,
+      ): DraftsStore => ({
         store: identity,
-        version: 1,
-        drafts: { general: { attempt: text, text, version: 1 } },
+        version,
+        drafts: { general: { attempt: text, text, version } },
         cancelled: {},
       });
-      const earlier = reading("store-1", "Words written at the earlier shape");
-      store.saveDrafts({ root: "/", replaces: null, drafts: earlier }, manifest);
-      // A release whose Leaf changed the drafts' shape, at the same page protocol,
-      // finds no store, and starts its own beside the earlier one.
-      const next = {
-        ...manifest,
-        release: "b".repeat(64),
-        drafts_format: "leaf-drafts/57",
-      };
-      expect((await snapshot(store, next)).drafts).toEqual({});
-      const later = reading("store-2", "Words written at the later shape");
+      const earlier = reading("store-1", 1, "Words written before deploy");
       expect(
-        store.saveDrafts({ root: "/", replaces: null, drafts: later }, next),
-      ).toEqual(later);
-      expect((await snapshot(store, next)).drafts).toEqual({ "/": later });
-      // A release back at the earlier shape, as after a rollback, finds its store as
-      // it left it.
+        store.saveDrafts({ root: "/", replaces: null, drafts: earlier }, manifest),
+      ).toEqual(earlier);
+      const next = { ...manifest, release: "b".repeat(64) };
       expect((await snapshot(store)).drafts).toEqual({ "/": earlier });
+      const updated = reading("store-1", 2, "Words added after deploy");
+      expect(
+        store.saveDrafts(
+          { root: "/", replaces: { store: "store-1", version: 1 }, drafts: updated },
+          next,
+        ),
+      ).toEqual(updated);
+      expect((await snapshot(store)).drafts).toEqual({ "/": updated });
     } finally {
       await new Promise((resolve) => setImmediate(resolve));
       close();
@@ -577,8 +597,8 @@ describe("durable website page records", () => {
         new Request("https://leaf.page/"),
         manifest,
       ))!;
-      const restored = store.records(manifest);
-      const cancelledRestore = store.records(manifest);
+      const restored = store.records();
+      const cancelledRestore = store.records();
       const next = page("/", []);
       const nextCommit = await stage(store, next, blobs);
       store.publish(nextCommit);
@@ -612,5 +632,16 @@ describe("durable website page records", () => {
       await new Promise((resolve) => setImmediate(resolve));
       close();
     }
+  });
+
+  it("leaves HTML unchanged in deliverDocumentAnswer when the closing </script> tag is missing", async () => {
+    const truncated = `<!doctype html><head>${FIRST_ANSWER_OPEN}{"status":200,"headers":{},"body":{}}${SOURCE_TEMPLATE_OPEN}</template>`;
+    const delivered = await deliverDocumentAnswer(
+      new Response(truncated, { headers: { "Content-Type": "text/html" } }),
+      () => {
+        throw new Error("should not invoke deliver callback");
+      },
+    );
+    expect(await delivered.text()).toBe(truncated);
   });
 });

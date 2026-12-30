@@ -48,7 +48,6 @@ const LAYER = "edge-layer";
 const MANIFEST = {
   release: RELEASE,
   scope: SCOPE,
-  drafts_format: "leaf-drafts/51",
   routes: {
     layer: ["runtime", "widgets", "vendor"],
     session: ["media", "revisions", "versions"],
@@ -1434,6 +1433,11 @@ describe("product-site delivery", () => {
     };
 
     expect(await answer("leaf.js", "gzip, br")).toEqual(["br", "compressed"]);
+    expect(await answer("leaf.js", "gzip, br;q=0.8")).toEqual(["br", "compressed"]);
+    expect(await answer("leaf.js", "BR")).toEqual(["br", "compressed"]);
+    expect(await answer("leaf.js", "gzip, br;q=0")).toEqual([null, "whole"]);
+    expect(await answer("leaf.js", "gzip, br;q=0.000")).toEqual([null, "whole"]);
+    expect(await answer("leaf.js", "br-custom")).toEqual([null, "whole"]);
     expect(await answer("leaf.js", "gzip")).toEqual([null, "whole"]);
     expect(await answer("vendor/plot.esm.js", "gzip, br")).toEqual([
       null,

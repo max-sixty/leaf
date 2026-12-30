@@ -30,6 +30,7 @@ import { withActivatedPage } from "../records/activation";
 import { appendEvent } from "../records/test-helpers";
 import { PageServices, type ServiceRecord } from "../serving/service-record";
 import { WakeNotifier } from "../serving/services";
+import { type PayloadProvenance, payloadProvenance } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -603,28 +604,25 @@ export const fakeProcLayer = (opts: {
   readonly alivePids?: ReadonlySet<number> | undefined;
   readonly argvByPid?: Readonly<Record<number, ReadonlyArray<string>>> | undefined;
 }) =>
-  Layer.succeed(
-    ProcessInfo,
-    ProcessInfo.of({
-      pidAlive: (pid) =>
-        Effect.succeed(
-          opts.alivePids
-            ? opts.alivePids.has(pid)
-            : pid === process.pid || opts.ancestry.some((e) => e.pid === pid),
-        ),
-      processInfo: (pid) => {
-        const idx = opts.ancestry.findIndex((e) => e.pid === pid);
-        return idx === -1
-          ? Effect.undefined
-          : Effect.succeed({
-              ppid: opts.ancestry[idx + 1]?.pid ?? 1,
-              name: opts.ancestry[idx]!.name,
-            });
-      },
-      ancestry: () => Effect.succeed(opts.ancestry),
-      processArgv: (pid) => Effect.succeed(opts.argvByPid?.[pid]),
-    }),
-  );
+  Layer.mock(ProcessInfo)({
+    pidAlive: (pid) =>
+      Effect.succeed(
+        opts.alivePids
+          ? opts.alivePids.has(pid)
+          : pid === process.pid || opts.ancestry.some((e) => e.pid === pid),
+      ),
+    processInfo: (pid) => {
+      const idx = opts.ancestry.findIndex((e) => e.pid === pid);
+      return idx === -1
+        ? Effect.undefined
+        : Effect.succeed({
+            ppid: opts.ancestry[idx + 1]?.pid ?? 1,
+            name: opts.ancestry[idx]!.name,
+          });
+    },
+    ancestry: () => Effect.succeed(opts.ancestry),
+    processArgv: (pid) => Effect.succeed(opts.argvByPid?.[pid]),
+  });
 
 export const startItem = Effect.fnUntraced(function* (
   pageDir: string,
@@ -681,6 +679,16 @@ export const eventually = <A, E, R>(read: Effect.Effect<A | undefined, E, R>) =>
     }),
     Effect.map((value) => value as A),
   );
+
+let checkoutProvenancePromise: Promise<PayloadProvenance> | undefined;
+
+/** Checkout provenance read once per test worker process so fixtures avoid repeated `git` spawns. */
+export const checkoutProvenance: Effect.Effect<PayloadProvenance> = Effect.promise(
+  () =>
+    (checkoutProvenancePromise ??= Effect.runPromise(
+      payloadProvenance({ includePath: true }).pipe(Effect.provide(BunServices.layer)),
+    )),
+);
 
 /** Reserve and immediately release an ephemeral loopback TCP port. */
 export const freeLoopbackPort = (): number => {

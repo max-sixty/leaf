@@ -320,13 +320,15 @@ const leafSaid = (
 
 /** Where the agent's work on a page stands: in hand, or stalled, or else null. */
 export function pageStanding({ activity, agent }                )                  {
-  const { state, reason, detail, ts } = activity;
+  const { state, reason, intervention, detail, ts } = activity;
   if (state === "stalled") {
-    return reason === "stopped"
-      ? leafSaid("stalled", "Stopped", ts, Boolean(ts))
-      : ts
-        ? leafSaid("stalled", `${agent} went quiet`, ts, true)
-        : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
+    return intervention === "nudge"
+      ? leafSaid("stalled", `Won't wake ${agent} — ask in ${agent}`, ts)
+      : reason === "stopped"
+        ? leafSaid("stalled", "Stopped", ts, Boolean(ts))
+        : ts
+          ? leafSaid("stalled", `${agent} went quiet`, ts, true)
+          : leafSaid("stalled", `Not heard from ${agent} yet`, ts);
   }
   if (state !== "running") return null;
   return detail
@@ -353,7 +355,7 @@ function sessionStanding(
   if (step?.kind === "terminal") {
     // The agent's window may be a terminal, an editor's panel or a desktop app, so its
     // name says where.
-    return leafSaid("terminal", `Question waiting in ${agent}`, step.since);
+    return leafSaid("terminal", `Waiting for you in ${agent}`, step.since);
   }
   const own = pages
     .flatMap((page) => page.standing ?? [])
@@ -993,7 +995,8 @@ export function waitingTitle(pages                      )                {
 }
 
 /** A question as the summary shows it (`summary.ts`): where a Sweep would stop for it,
- *  with its session's name. */
+ *  with its session's name, and the choices that answer it there. */
+
 
 
 
@@ -1027,22 +1030,26 @@ export const summaryGoals = (
     .map(({ entries, ...goal }) => ({
       ...goal,
       questions: entries.flatMap((entry) =>
-        sweepStops([entry], {}).map(({ pageKey, item, label, target, thread }) => ({
-          key: `${pageKey}:${item ?? "terminal"}`,
-          pageKey,
-          label,
-          target,
-          thread,
-          session: entry.title,
-          left: false,
-        })),
+        sweepStops([entry], {}).map(({ pageTitle: _, ...stop }) => {
+          const listed = entry.pages
+            .find(({ page_key }) => page_key === stop.pageKey)
+            ?.questions.find(({ id }) => id === stop.item);
+          return {
+            ...stop,
+            key: `${stop.pageKey}:${stop.item ?? "terminal"}`,
+            session: entry.title,
+            offer: listed?.offer ?? null,
+            left: false,
+          };
+        }),
       ),
     }))
     .filter(({ id, questions }) => id !== NO_GOAL || questions.length > 0);
 
 /** The goals as the reader has seen them since coming among the questions (`seen`), so
  *  nothing moves under them: a question that has left the list stands marked in its
- *  place, and those asked since come below every goal, in the order they came. */
+ *  place, one reworded since keeps the words they saw, which its page then refuses an
+ *  answer to, and those asked since come below every goal, in the order they came. */
 export function heldGoals(
   seen                        ,
   now                        ,
@@ -1065,6 +1072,26 @@ export function heldGoals(
     questions: goal.questions.map((one) => ({ ...one, left: !standing.has(one.key) })),
   }));
 }
+
+/** What the reader answered in the summary, by question: the choice they pressed, or null
+ *  where they took it back, and whether the listing has since dropped the question. */
+
+
+
+
+/** What still stands of `given` once the list reads `goals`. The list catches up with a
+ *  press a moment later, so until then the press stands over it. A question that is back
+ *  on the list after leaving it is asked again, with nothing picked. */
+export const stillGiven = (given       , goals                        )        =>
+  Object.fromEntries(
+    goals.flatMap(({ questions }) =>
+      questions.flatMap(({ key, left }) => {
+        const one = given[key];
+        const over = !left && (one?.choice === null || one?.heard);
+        return !one || over ? [] : [[key, { ...one, heard: one.heard || left }]];
+      }),
+    ),
+  );
 
 /** An entry's second line. `reason` says why the row needs the user, where it does
  *  (`agentReason`, or else `waitingTitle`); it gives way only to a question in the

@@ -18,7 +18,7 @@ import {
 import { ChildProcess, type ChildProcessSpawner } from "effect/process";
 import { HARNESS_IDENTITY_ENV_VARS } from "../../platform/env";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
+import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
 
@@ -135,11 +135,13 @@ export interface NudgeOptions {
   readonly onFailure?:
     | ((code: number, detail: string) => Effect.Effect<void>)
     | undefined;
+  readonly onUnavailable?: ((reason: string, detail: string) => void) | undefined;
 }
 
 export interface HarnessRuntime {
   readonly spec: HarnessSpec;
   readonly processPid?: () => Effect.Effect<number | undefined>;
+  readonly refreshFromEnv?: () => Effect.Effect<void>;
   readonly ownsChild?: (
     session: string,
     childSession: string,
@@ -158,7 +160,7 @@ export interface HarnessRuntime {
   ) => Effect.Effect<string | null>;
   readonly liveTurn?: (
     harness: HarnessInstance,
-  ) => Effect.Effect<LiveTurn | null, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<LiveTurn | null, PlatformError.PlatformError>;
   readonly nudge?: (
     harness: HarnessInstance,
     line: () => string,
@@ -176,7 +178,7 @@ export interface HarnessRuntime {
   readonly inputWakes?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly normalizeHookPayload?: (
     payload: HookPayload,
-  ) => Effect.Effect<HookPayload, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<HookPayload, PlatformError.PlatformError>;
   readonly formatHookContext?: (
     event: string,
     message: string,
@@ -193,10 +195,7 @@ export interface HarnessRuntime {
   ) => Effect.Effect<ReadonlyArray<string>>;
   readonly transcriptPath?: (
     sessionId: string,
-  ) => Effect.Effect<
-    string | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
   readonly watcherLive?: (
     harness: HarnessInstance,
     listening: boolean,

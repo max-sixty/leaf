@@ -5,7 +5,6 @@ import { revisionAdvice } from "../agents/advice";
 import { Thread } from "../agents/thread";
 import { type WholePageState, cmdPageState } from "../commands/page-state";
 import {
-  DATA_SOURCE_RECORD,
   declaredDataBindings,
   payloadError,
   readData,
@@ -118,10 +117,7 @@ describe("records/page-data — bindings, corruption, reply HTML, schemas, and u
             assert.deepStrictEqual(yield* readData(pageDir, reg), first);
           }
 
-          const pubFile = DATA_SOURCE_RECORD.file(
-            sourceFilePath(pageDir, "deployments", pathService),
-            pathService,
-          );
+          const pubFile = sourceFilePath(pageDir, "deployments", pathService);
           const storedJson = JSON.parse(yield* fs.readFileString(pubFile)) as Record<
             string,
             unknown
@@ -247,12 +243,7 @@ describe("records/page-data — bindings, corruption, reply HTML, schemas, and u
             "other-rows",
           );
           assert.isTrue(
-            yield* fs.exists(
-              DATA_SOURCE_RECORD.file(
-                sourceFilePath(chg.pageDir, "project-feed", pathService),
-                pathService,
-              ),
-            ),
+            yield* fs.exists(sourceFilePath(chg.pageDir, "project-feed", pathService)),
           );
         }).pipe(Effect.provide(makeTestAgentsLayer(chg.stateHome)));
       }).pipe(Effect.provide(BunServices.layer)),

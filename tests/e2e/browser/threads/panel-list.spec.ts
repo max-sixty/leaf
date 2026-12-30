@@ -18,6 +18,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { markerFor, optionsGroup } from "./support.ts";
+import { claimPage } from "../margin/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -148,6 +149,7 @@ test("thread rows name action owed, unread answers, and untitled replies", async
 });
 
 test("a title on its way reads as Naming thread across every surface until titled or stalled", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
@@ -175,7 +177,7 @@ test("a title on its way reads as Naming thread across every surface until title
   const label = (await threadRow(page, root)).locator(".lf-fp-label");
   await expect(label).toHaveText(opening);
 
-  await served.run(["page", "claim", served.pageDir]);
+  await claimPage(served, isolatedSession.env);
   await told(page);
 
   const spoken = `${pending} ${opening}`;

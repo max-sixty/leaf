@@ -22,11 +22,7 @@ import {
 } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
 import { Leases } from "../platform/leases";
-import {
-  type RefusedError,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { type RefusedError, errorMessage } from "../platform/refusals";
 import {
   type ServedAnswer,
   dueOwnTasks,
@@ -41,6 +37,7 @@ import {
   type PageTransactionHandle,
   withPageTransaction,
 } from "../records/transaction";
+import { noteServerFault } from "../serving/lifetime";
 import type { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { StateHome, pageKeyOfCanonical } from "../storage/state-home";
@@ -55,7 +52,6 @@ import {
 } from "./page-ops";
 import { Presence, turnEnding } from "./presence";
 import {
-  DELIVERY,
   type LiveTurn,
   type NudgeBackoff,
   type ResolvedClaim,
@@ -224,7 +220,6 @@ const deliveryWakeLine = (
 
 type WakeInfraError =
   | RefusedError
-  | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
@@ -232,30 +227,23 @@ type WakeInfraError =
 export interface WakeService {
   readonly wakeRetryAt: (
     resolved: ResolvedClaim | null | undefined,
-  ) => Effect.Effect<number | null, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<number | null, PlatformError.PlatformError>;
   readonly leftOwed: (
     txn: PageTransactionHandle,
     reading?: PageWorkReading,
-  ) => Effect.Effect<
-    LeftOwed | null,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<LeftOwed | null, RefusedError | PlatformError.PlatformError>;
   readonly recordReminder: (
     txn: PageTransactionHandle,
     left: LeftOwed,
   ) => Effect.Effect<
     void,
-    | RefusedError
-    | RecordCorruptError
-    | PlatformError.PlatformError
-    | FileLockError
-    | LockTimeoutError
+    RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError
   >;
   readonly inputLine: (
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
     inputs: ReadonlyArray<EventRecord>,
-  ) => Effect.Effect<string, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<string, PlatformError.PlatformError>;
   readonly wakePage: (
     txn: PageTransactionHandle,
     left?: LeftOwed | null,
@@ -327,7 +315,6 @@ export class Wake extends Context.Service<Wake, WakeService>()(
     Wake,
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -341,6 +328,7 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
         >(),
       );
+      const lastUnavailable = new Map<string, string | null>();
 
       const wakeRetryAt: WakeService["wakeRetryAt"] = Effect.fn("Wake.wakeRetryAt")(
         function* (resolved) {
@@ -561,6 +549,9 @@ export class Wake extends Context.Service<Wake, WakeService>()(
           const newestInputId =
             inputs.length > 0 ? inputs[inputs.length - 1]!.id : undefined;
 
+          let unavailable:
+            | { readonly reason: string; readonly detail: string }
+            | undefined;
           const nudged = yield* sessions.updateState(sessionId, (state) =>
             Effect.gen(function* () {
               const current = yield* claims.holder(txn.pageDir);
@@ -617,15 +608,15 @@ export class Wake extends Context.Service<Wake, WakeService>()(
                     code,
                     detail,
                   ),
+                onUnavailable: (reason, detail) => {
+                  unavailable = { reason, detail };
+                },
               });
 
               if (!sent) {
                 if (recordedDeliveryId !== undefined) {
                   yield* fs
-                    .remove(
-                      DELIVERY.file(home.deliveryPath(recordedDeliveryId), pathService),
-                      { force: true },
-                    )
+                    .remove(home.deliveryPath(recordedDeliveryId), { force: true })
                     .pipe(Effect.ignore);
                 }
                 if (backoffFor(currentBackoff, mark) !== undefined) {
@@ -650,6 +641,23 @@ export class Wake extends Context.Service<Wake, WakeService>()(
               return [next, true] as const;
             }),
           );
+
+          if (nudged) {
+            lastUnavailable.delete(txn.pageDir);
+          } else if (unavailable !== undefined) {
+            lastUnavailable.set(
+              txn.pageDir,
+              yield* withFsPathLock(
+                noteServerFault(
+                  txn.pageDir,
+                  "wake_failed",
+                  unavailable.detail,
+                  lastUnavailable.get(txn.pageDir) ?? null,
+                  { harness: harness.name, error: unavailable.reason },
+                ),
+              ),
+            );
+          }
 
           return nudged;
         },

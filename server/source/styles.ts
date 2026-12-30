@@ -200,5 +200,5 @@ export const formatUnsetPropertyFinding = (
     `${sheet} reads ${property} with no fallback on line${rows.length > 1 ? "s" : ""} ` +
     `${rows.join(", ")}, and no sheet or module in Leaf, the package or its layer sets it, ` +
     "so each declaration reading it computes to nothing; read a theme token " +
-    '(extending-leaf.md, "Themes, styling, and Leaf\'s chrome"), set the property, or give a fallback',
+    '(extending-styling.md, "Themes, styling, and Leaf\'s chrome"), set the property, or give a fallback',
 });

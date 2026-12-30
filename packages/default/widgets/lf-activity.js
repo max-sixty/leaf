@@ -16,6 +16,7 @@ import {
   Component,
   Equal,
   Html,
+  HtmlCommand,
   HtmlSubscription,
   Mount,
   Option,
@@ -54,6 +55,7 @@ import {
 import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { excerptWords } from "/runtime/lib/words.js";
 import { actionPress } from "/runtime/lib/controls.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import { clockTime } from "/runtime/lib/clock-time.js";
 
@@ -226,11 +228,14 @@ const ActivityModel = Schema.Struct({
 const ActivityMessage = UiSchema.TaggedEnum({
   ChangedPrinting: { printing: Schema.Boolean },
   ShowCurrent: { current: Rows },
-  ClickedNotice: { ready: Schema.Boolean, current: Rows },
+  ClickedToggle: { ready: Schema.Boolean, current: Rows },
+  ClickedNews: { current: Rows },
   ClickedThread: { id: Schema.String },
 });
 
 const sameRows = Schema.toEquivalence(Rows);
+
+const Toggle = Html.ref("Activity.toggle", "button");
 
 
 
@@ -263,26 +268,17 @@ export const ActivityHistory = UiAtom.share(
   { name: "ActivityHistory" },
 );
 
-// What the feed draws from its Model and live history: its rows, the notice's words,
-// and whether the rows differ from the authoritative reading.
+// What the feed draws from its Model and live history: its rows, whether they differ
+// from the authoritative reading, and the words of the press that shows what they hold
+// back, if any. A closed feed says only what arrived.
 function reading(model               , history                ) {
   const latest = history.ready || model.printing ? history.current : [];
   const rows = model.printing ? latest : (model.shown ?? latest);
   const news = history.ready && !sameRows(rows, latest);
   const known = new Set(rows.map(({ id }) => id));
   const arrived = latest.filter(({ id }) => !known.has(id)).length;
-  const label = !history.ready
-    ? model.open
-      ? "Hide activity"
-      : "Show activity"
-    : !model.open
-      ? `Show activity${arrived ? ` · ${arrived} new` : ""}`
-      : news
-        ? arrived
-          ? `Show ${arrived} new`
-          : "Refresh activity"
-        : "Hide activity";
-  return { rows, news, label };
+  const held = arrived ? `Show ${arrived} new` : news && model.open ? "Refresh" : null;
+  return { rows, news, held };
 }
 
 // The fragment links the rows of a history can have, as one space-separated string,
@@ -386,17 +382,22 @@ export const Activity = Html.component({
         ? next
         : next.run(keepPresentation($.props, $.model.open, current));
     },
-    // A notice announcing news opens the feed onto it; otherwise it opens or closes the
-    // feed. Either way the reader asked to see what the feed holds back.
-    ClickedNotice: ($, { ready, current }) => {
-      const { news } = reading($.model, { ready, current });
-      const open = news || !$.model.open;
-      const shown = ready ? current : $.model.shown;
+    // Opening the feed shows what it holds back. Closing it leaves that held, still
+    // counted beside the closed feed.
+    ClickedToggle: ($, { ready, current }) => {
+      const open = !$.model.open;
+      const shown = ready && open ? current : $.model.shown;
       const next = $.evolve({ open, shown });
       return shown !== null && !$.model.printing
         ? next.run(keepPresentation($.props, open, shown))
         : next;
     },
+    // The press goes with the news it announced, so focus moves to the toggle beside it.
+    ClickedNews: ($, { current }) =>
+      $.evolve({ open: true, shown: current }).run(
+        keepPresentation($.props, true, current),
+        HtmlCommand.focus(Toggle, noop, { preventScroll: true }),
+      ),
     ClickedThread: ($, { id }) =>
       $.run(OpenThread.make({ thread: id, part: "thread" })),
   },
@@ -404,7 +405,7 @@ export const Activity = Html.component({
     const history = h.reads.history;
     const { ready, current } = history;
     const { printing } = model;
-    const { rows, news, label } = reading(model, history);
+    const { rows, news, held } = reading(model, history);
     const hidden = !model.open && !printing;
     const live = new Set(h.reads.standing);
     const target = (row             ) => {
@@ -463,22 +464,38 @@ export const Activity = Html.component({
         : null;
     return drawRoot(h, (root) =>
       (hold ? root.onMount(hold) : root).children(
-        actionPress(
-          h,
-          "inline",
-          "lf-activity-news",
-          undefined,
-          { key: "news" },
-          (press) =>
-            press
-              .attr("data-lf-carry", "notice")
-              .attr("aria-expanded", model.open ? "true" : "false")
-              .attr("data-lf-news", news ? "" : undefined)
-              .on("click", ActivityMessage.ClickedNotice({ ready, current }))
-              .children(label),
+        h.div.class("lf-activity-head").children(
+          actionPress(
+            h,
+            "fold",
+            "lf-activity-toggle",
+            undefined,
+            { key: "toggle" },
+            (press) =>
+              press
+                .ref(Toggle)
+                .attr("data-lf-carry", "toggle")
+                .attr("aria-expanded", model.open ? "true" : "false")
+                .on("click", ActivityMessage.ClickedToggle({ ready, current }))
+                .children("Activity"),
+          ),
+          held
+            ? actionPress(
+                h,
+                "inline",
+                "lf-activity-news",
+                undefined,
+                { key: "news" },
+                (press) =>
+                  press
+                    .attr("data-lf-carry", "news")
+                    .attr("data-lf-news", "")
+                    .on("click", ActivityMessage.ClickedNews({ current }))
+                    .children(held),
+              )
+            : null,
         ),
-        // A bounded feed marks its list `data-lf-bound-box` so the toggle stays in view
-        // and its focus ring is not clipped by the host.
+        // A bounded feed marks its list `data-lf-bound-box` so the toggle stays in view.
         h.ol
           .class("lf-activity-list")
           .attr("data-lf-bound-box", "")

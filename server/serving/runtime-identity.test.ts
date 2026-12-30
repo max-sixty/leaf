@@ -100,6 +100,45 @@ describe("ServingRuntime.identity", () => {
     ).pipe(Effect.provide(Layer.provideMerge(ServingRuntime.layer, BunServices.layer))),
   );
 
+  it.live("follows edits to .ts runtime and package modules when .js is absent", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const temp = yield* fs.realPath(
+        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-runtime-id-ts-" }),
+      );
+      const leafTs = pathService.join(temp, "browser", "leaf.ts");
+      const widgetTs = pathService.join(
+        temp,
+        "packages",
+        "sample",
+        "widgets",
+        "lf-sample.ts",
+      );
+      const probeJs = pathService.join(
+        temp,
+        "server",
+        "render",
+        "render-probes",
+        "layout.js",
+      );
+      for (const [file, content] of [
+        [leafTs, "export const boot: number = 1;\n"],
+        [widgetTs, "export const widget: number = 1;\n"],
+        [probeJs, "export const probe = 1;\n"],
+      ] as const) {
+        yield* fs.makeDirectory(pathService.dirname(file), { recursive: true });
+        yield* fs.writeFileString(file, content);
+      }
+      const before = (yield* ServingRuntime.make(temp)).identity;
+      yield* fs.writeFileString(leafTs, "export const boot: number = 22;\n");
+      const afterLeaf = (yield* ServingRuntime.make(temp)).identity;
+      expect(afterLeaf).not.toBe(before);
+      yield* fs.writeFileString(widgetTs, "export const widget: number = 33;\n");
+      expect((yield* ServingRuntime.make(temp)).identity).not.toBe(afterLeaf);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
   it.effect("concurrent cold vocabulary lookups compose the page's layer once", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

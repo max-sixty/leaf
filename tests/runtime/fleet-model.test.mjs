@@ -36,6 +36,7 @@ import {
   rowSubtitle,
   steppingOrder,
   heldGoals,
+  stillGiven,
   summaryGoals,
   sweepStopLeft,
   sweepStops,
@@ -241,7 +242,7 @@ test("what a session is doing shows on its own row, once, and on none of its pag
   assert.equal(stopped.band, "needs_attention");
   assert.deepEqual(
     sweepStops(entries, {}).map((stop) => stop.label),
-    ["Question waiting in Claude"],
+    ["Waiting for you in Claude"],
   );
   assert.deepEqual(priorityCounters(stopped.pages, null), []);
   assert.deepEqual(
@@ -252,7 +253,7 @@ test("what a session is doing shows on its own row, once, and on none of its pag
   // The filter finds a session by how its row says it stands.
   const shown = (search) =>
     railRows(buildRailSections([stopped], { ...OPTIONS, search })).length > 0;
-  assert.deepEqual([shown("question waiting"), shown("idle")], [true, false]);
+  assert.deepEqual([shown("waiting for you"), shown("idle")], [true, false]);
 });
 
 test("a session's pages make one entry, standing where its most urgent page would", () => {
@@ -428,6 +429,23 @@ test("the agent's goals hold the sessions at work, and what each asks", () => {
     ["Fix the feeders", ["B, left"]],
     ["Just asked", ["D", "C"]],
   ]);
+});
+
+test("an answer given in the summary stands until the list has it, and no longer", () => {
+  const question = (key, left = false) => ({ key, left });
+  const list = (...questions) => [{ id: "g", title: "G", says: null, questions }];
+  const pressed = { boat: { choice: "late", heard: false } };
+  // The list hasn't caught up yet, though another page's news has arrived.
+  assert.deepEqual(stillGiven(pressed, list(question("boat"))), pressed);
+  const heard = { boat: { choice: "late", heard: true } };
+  assert.deepEqual(stillGiven(pressed, list(question("boat", true))), heard);
+  assert.deepEqual(stillGiven(heard, list()), {});
+  // Asked again, it has nothing picked.
+  assert.deepEqual(stillGiven(heard, list(question("boat"))), {});
+
+  const back = { boat: { choice: null, heard: false } };
+  assert.equal(stillGiven(back, list(question("boat", true))).boat.choice, null);
+  assert.deepEqual(stillGiven(back, list(question("boat"))), {});
 });
 
 const OPTIONS = {
@@ -723,6 +741,17 @@ test("standing words are the panel's, a silence dated by the page's live age", (
     "Stopped",
     true,
   ]);
+  assert.deepEqual(
+    said(
+      standing({
+        presence: "away",
+        state: "stalled",
+        reason: "undelivered",
+        intervention: "nudge",
+      }),
+    ),
+    ["stalled", "Won't wake Claude — ask in Claude", false],
+  );
   assert.equal(standing({ state: "stalled", ts: null }).dated, false);
   // With nothing in hand there, a page has no standing, and its session's is the words.
   assert.equal(standing({ state: "waiting" }), null);
@@ -827,7 +856,7 @@ test("priorityCounters shows >_ beside Questions, counts alike while running, an
       activity: { step: AT_DIALOG },
     }),
     [
-      { kind: "terminal", text: ">_", title: "Question waiting in Claude" },
+      { kind: "terminal", text: ">_", title: "Waiting for you in Claude" },
       { kind: "questions", text: "1", title: "1 question" },
     ],
   );
@@ -836,7 +865,7 @@ test("priorityCounters shows >_ beside Questions, counts alike while running, an
       ...unread,
       activity: { step: AT_DIALOG },
     }),
-    [{ kind: "terminal", text: ">_", title: "Question waiting in Claude" }],
+    [{ kind: "terminal", text: ">_", title: "Waiting for you in Claude" }],
   );
   // The count only counts, and a running page's tooltip says the word for its ring.
   const running = { ...unread, questions, activity: { state: "running" } };
@@ -949,7 +978,7 @@ test("a Sweep stops at each terminal wait and question on unparked live pages", 
       ["a", "a2", "a2", null],
     ],
   );
-  assert.equal(stops[0].label, "Question waiting in Claude");
+  assert.equal(stops[0].label, "Waiting for you in Claude");
 
   // A stop has left the queue once its question leaves Questions, or its terminal
   // stops waiting.

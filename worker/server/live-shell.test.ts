@@ -7,7 +7,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { Effect, FileSystem, Path } from "effect";
 import { describe, expect, it } from "vitest";
-import { runProcess } from "../../server/commands/cli-test-helpers";
 import { launchBrowser } from "../../server/platform/playwright";
 import { activateSource } from "../../server/records/activation";
 import { readEvents } from "../../server/records/events";
@@ -265,7 +264,7 @@ describe("worker/server/live-shell revision binding", () => {
     },
   );
 
-  it("appends a script-free <noscript> fallback after </template> without moving rawSourceTemplate", async () => {
+  it("appends a script-free <noscript> fallback after </template>", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -326,10 +325,7 @@ describe("worker/server/live-shell revision binding", () => {
             const noscriptAt = doc.indexOf(marker);
             expect(noscriptAt).toBeGreaterThan(0);
 
-            // `rawSourceTemplate` slices up to `html.lastIndexOf("</template>")`, so
-            // nothing inside `<noscript>` may contain `</template>`.
-            const lastTemplateClose = doc.lastIndexOf("</template>");
-            expect(lastTemplateClose).toBe(noscriptAt - "</template>".length);
+            expect(doc.slice(0, noscriptAt)).toMatch(/<\/template>$/);
 
             const fallback = doc.slice(
               noscriptAt + marker.length,
@@ -345,7 +341,6 @@ describe("worker/server/live-shell revision binding", () => {
             expect(fallback).toContain("<p>Authored noscript</p>");
             expect(fallback).not.toContain("<noscript");
             expect(fallback).not.toMatch(/<\/noscript/i);
-            expect(fallback).not.toMatch(/<\/template/i);
           }).pipe(Effect.provide(layer));
         }),
       ).pipe(Effect.provide(BunServices.layer)),
@@ -486,15 +481,18 @@ describe("worker/server/live-shell revision binding", () => {
 
               if (bundled) {
                 const bundler = pathService.join(repoRoot, "worker/bundle-runtime.mjs");
-                const bundling = yield* runProcess("node", [
-                  "--input-type=module",
-                  "-e",
-                  `import { bundleLayer } from ${JSON.stringify(bundler)}; ` +
-                    "await bundleLayer(process.argv[1], process.argv[2]);",
-                  pathService.join(destination, revisionRoot.slice(1)),
-                  revisionRoot,
-                ]);
-                expect(bundling.exitCode, bundling.stderr).toBe(0);
+                yield* Effect.promise(async () => {
+                  const { bundleLayer } = (await import(bundler)) as {
+                    readonly bundleLayer: (
+                      layerRoot: string,
+                      assetRoot: string,
+                    ) => Promise<unknown>;
+                  };
+                  await bundleLayer(
+                    pathService.join(destination, revisionRoot.slice(1)),
+                    revisionRoot,
+                  );
+                });
               }
 
               // Mutate live disk after publishing: browser must execute the captured copy.

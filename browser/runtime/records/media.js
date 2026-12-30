@@ -71,7 +71,7 @@
    as revisions change it. */
 
 import { describeFailure } from "../lib/exception.js";
-import { isPageMediaUrl, runtimeAtoms } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 export { scopedMediaUrl } from "../state/context.js";
 import { inBaseLayer } from "../lib/base-layer.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -167,7 +167,7 @@ export const isCanonicalMediaUrl = (href        ) =>
 
 const MEDIA_ZOOM = RUNTIME_PAINT_ATTRIBUTE.mediaZoom;
 
-/** Whether `node` is a standalone authored `/media/…` image that opens the media viewer
+/** Whether `node` is an authored non-decorative image that opens the media viewer
  * directly: not inside or acting as a press (`PRESSES`, which includes `img[usemap]`),
  * not widget-generated or chrome, and not decorative (`alt=""` or `aria-hidden="true"`). */
 export const isZoomableImage = (node         )                           => {
@@ -176,8 +176,7 @@ export const isZoomableImage = (node         )                           => {
   if (node.hasAttribute("alt") && node.getAttribute("alt") .trim() === "") return false;
   if (closestAcross(node, '[aria-hidden="true"]')) return false;
   if (!authorWrote(node)) return false;
-  if (closestAcross(node, PRESSES)) return false;
-  return isPageMediaUrl(node.currentSrc || node.src);
+  return !closestAcross(node, PRESSES);
 };
 
 export function readAttachedMedia(value        ) {
@@ -291,7 +290,7 @@ const figureCaptionOf = (figcaption         )               => {
 };
 
 // What a press opens the viewer from: an inspection press a message or a draft draws,
-// a link to its own image, or a standalone image.
+// a link to its own image, or an image `isZoomableImage` accepts.
 const INSPECTS =
   ".lf-media-open[data-lf-media-url], .lf-media-open[data-lf-media-canvas]";
 const OPENS = `${INSPECTS}, a[href]:has(img), img[src]`;
@@ -656,7 +655,7 @@ const prepared = (
       failure,
     });
     const unavailable = (message        ) =>
-      `This image can't be shown: ${message.replace(/\.+$/, "")}.`;
+      `This image can’t be shown: ${message.replace(/\.+$/, "")}.`;
     const url =
       typeof source === "string"
         ? source
@@ -1345,7 +1344,7 @@ const MediaKeysMessage = UiSchema.TaggedEnum({
 // A plain press on what the viewer opens, heard on the document after the press's own
 // target has had it, so a click a widget took, which it says by cancelling its default,
 // keeps its meaning: an inspection press, else a link, which keeps its destination
-// unless it leads to its own image, else a standalone image.
+// unless it leads to its own image, else an image `isZoomableImage` accepts.
 const pressedImages = Subscription.make("MediaKeys.pressed", null, () =>
   listenEvents                              ((send, signal) => {
     const pressed = (event            ) => {
@@ -1393,8 +1392,8 @@ export const MediaKeys = Html.component({
     ]),
 });
 
-/** Give standalone `/media/…` images keyboard reach (`tabindex="0"` and Enter to open
- * the media viewer) and paint `data-lf-media-zoom` while keeping native `img` role. */
+/** Give images `isZoomableImage` accepts keyboard reach (`tabindex="0"` and Enter to
+ * open the media viewer) and paint `data-lf-media-zoom` while keeping native `img` role. */
 export function watchMediaImages() {
   const mark = (node                  , zooms         ) => {
     if (zoomableImages.has(node) === zooms) return;

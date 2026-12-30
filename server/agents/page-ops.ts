@@ -21,7 +21,6 @@ import {
   type StructuredFinding,
   formatFindingText,
   formatQuoted,
-  type RecordCorruptError,
 } from "../platform/refusals";
 import {
   type PresenceReading,
@@ -358,13 +357,6 @@ export const agentFindings = {
       `a revision dropped what thread ${formatQuoted(thread)} pointed at and left it on element ${formatQuoted(element)}; say where it stands now on this reply: ${PLACEMENTS}`,
       { thread, element },
       { refuses: true, keeps: KEEPS_PLACED },
-    ),
-  staysClosed: (thread: string, command: string): StructuredFinding =>
-    makeStructuredFinding(
-      "stays-closed",
-      "advice",
-      `the user resolved thread ${formatQuoted(thread)}, so this message went into it without bringing it back to their list, which suits the answer or result they asked for; \`${command}\` brings it back where the message holds news they would want to stop and read`,
-      { thread, command },
     ),
   editAnsweredWidget: (at: string, message: string, kept: boolean): StructuredFinding =>
     makeStructuredFinding(
@@ -748,12 +740,10 @@ export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
   const canonical = yield* canonicalPath(pageDir);
   const active = yield* loadActiveRevision(canonical, events, options?.preloaded).pipe(
     Effect.catchTag("RefusedError", (refused) =>
-      Effect.fail(
-        // Findings name what a package broke; a refusal of the page's own has its repair.
-        refused.findings === undefined
-          ? refused
-          : pageUnreadable(refused.reason, canonical, { damaged: true }),
-      ),
+      // Findings name what a package broke; a refusal of the page's own has its repair.
+      refused.findings === undefined
+        ? Effect.fail(refused)
+        : pageUnreadable(refused.reason, canonical, { damaged: true }),
     ),
   );
   const nowIso = options?.nowIso ?? DateTime.formatIso(yield* DateTime.now);
@@ -956,7 +946,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     readonly anchor: Readonly<Record<string, unknown>>;
     readonly findings: ReadonlyArray<StructuredFinding>;
   },
-  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache | Harnesses | Claims
 > {
   const canonical = yield* canonicalPath(pageDir);

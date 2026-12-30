@@ -993,6 +993,8 @@ for (const hiddenTab of [false, true] as const) {
       await page.keyboard.press("Enter");
     }
     await resized(page, 390, 844);
+    // A key ends the hold on the fold just pressed, which would undo a script's scroll.
+    await page.keyboard.press("Shift");
     await page.locator("#elsewhere").scrollIntoViewIfNeeded();
     await scrollSettled(page);
     await expect(page.locator("#elsewhere")).toBeInViewport();
@@ -1113,7 +1115,7 @@ test("resume writing opens words whose box is gone as a comment on the page", as
   await expect(box).toHaveJSProperty("value", joined);
   expect(await readCaret(box)).toEqual([joined.length, joined.length]);
   await expect(next.locator(".lf-live")).toHaveText(
-    "Draft moved to the page's comment box",
+    "Draft moved to the page’s comment box",
   );
   expect(await storedDraftText(next, "widget:edit:editable")).toBeNull();
   expect(await storedDraftText(next, "general")).toBe(joined);
@@ -1166,7 +1168,7 @@ test("an older version leaves words whose box is missing where they are", async 
 
   await pinned.locator("body").focus();
   await pressKeys(pinned, "g", "i");
-  await expectPanelSays(pinned, "Draft kept; can't be edited on this version");
+  await expectPanelSays(pinned, "Draft kept; can’t be edited on this version");
   expect(await storedDraftText(pinned, "widget:edit:editable")).toBe("An unsent edit.");
   expect(await storedDraftText(pinned, "general")).toBeNull();
 });

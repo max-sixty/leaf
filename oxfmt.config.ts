@@ -5,15 +5,13 @@ import { compiledModules } from "./build/typescript.mjs";
 const compiledJs = await compiledModules();
 
 export default {
-  // Ruff's default width, so Python and everything else wrap at the same length.
   printWidth: 88,
   // package.json keeps its authored key order.
   sortPackageJson: false,
   ignorePatterns: [
     // Compiled TypeScript modules keep exact 1:1 line numbers from `build/typescript.mjs`.
     ...compiledJs,
-    // TOML keeps its authors' layout: uv writes dependency lists one per line, and
-    // Ruff's rule selections are grouped by line.
+    // TOML keeps its authors' layout, such as uv's one-per-line dependency lists.
     "**/*.toml",
     // Bundled JavaScript keeps the compiler's layout and minification.
     "browser/vendor/",

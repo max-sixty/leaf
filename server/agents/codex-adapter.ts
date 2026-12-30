@@ -28,11 +28,8 @@ import { isDarwin, writeFdLine } from "../platform/fs-ops";
 import { readEnv, retryDelaySeconds } from "../platform/util";
 import { findExecutable } from "../platform/which";
 import { Leases } from "../platform/leases";
-import {
-  RefusedError,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
+import { writeRefusal } from "../records/admission";
 import { withPageTransaction } from "../records/transaction";
 import { launcher } from "../storage/files";
 import { openWatchFeed } from "../serving/page-inputs";
@@ -95,13 +92,15 @@ const checkQueueCommand = (codexPath: string) =>
 const queueDelivery = (codexPath: string, threadId: string, prompt: string) =>
   runCodexCommand(codexPath, ["queue", "--thread", threadId, "--message", prompt]);
 
+const DESKTOP_ORIGINATORS = new Set(["Codex Desktop", "Codex"]);
+
 /** Best-effort macOS Codex Desktop wake via `open -g codex://threads/wake/<id>`. */
 const wakeDesktopQueue = Effect.fn("codexAdapter.wakeDesktopQueue")(function* (
   threadId: string,
 ): Effect.fn.Return<void, never, ChildProcessSpawner.ChildProcessSpawner> {
   if (!isDarwin) return;
   const originator = yield* readEnv("CODEX_INTERNAL_ORIGINATOR_OVERRIDE");
-  if (originator !== "Codex Desktop") return;
+  if (originator === undefined || !DESKTOP_ORIGINATORS.has(originator)) return;
   yield* runCodexCommand(
     "open",
     ["-g", `codex://threads/wake/${threadId}`],
@@ -119,11 +118,7 @@ export interface OffersHandle {
     waits: boolean,
   ) => Effect.Effect<
     boolean,
-    | RefusedError
-    | RecordCorruptError
-    | PlatformError.PlatformError
-    | FileLockError
-    | LockTimeoutError,
+    RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
     | FileSystem.FileSystem
     | Path.Path
     | FileLock
@@ -135,7 +130,7 @@ export interface OffersHandle {
   >;
   readonly settle: Effect.Effect<
     void,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+    PlatformError.PlatformError | FileLockError | LockTimeoutError,
     FileSystem.FileSystem | Path.Path | FileLock | Delivery
   >;
 }
@@ -204,7 +199,7 @@ export const makeOffers = (
     handed = payload;
     queued = { atMs: nowMs, turn: turnIdOf(observed) };
     yield* settle;
-    yield* wakeDesktopQueue(sessionId);
+    if (latest?.owner.kind === "codex-chat") yield* wakeDesktopQueue(sessionId);
     return true;
   });
 
@@ -263,11 +258,7 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
   deadline?: Duration.Input,
 ): Effect.fn.Return<
   void,
-  | RefusedError
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError,
+  RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -347,11 +338,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   },
 ): Effect.fn.Return<
   number,
-  | RefusedError
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError,
+  RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -414,6 +401,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
       const offers = makeOffers(codexPath, harness);
       const feed = yield* openWatchFeed({ extraDirs: [home.claimsHome] });
       const servers = new Map<string, ServerStatus>();
+      const loggedErrors = new Set<string>();
       let failures = 0;
 
       while (true) {
@@ -478,11 +466,22 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
             yield* presence.readAhead(claim.page);
             const pageWaits = yield* withPageTransaction(claim.page, {}, (txn) =>
               Effect.gen(function* () {
+                const refusal = yield* writeRefusal(txn.pageDir);
+                if (refusal !== null) {
+                  return yield* new RefusedError({ reason: refusal.text });
+                }
                 const reading = yield* presence.readWork(txn.pageDir, txn.events);
                 const batch = yield* delivery.deliverable(txn, { reading });
                 return needsTurn(txn.events, batch, reading.work, harness.session);
               }),
-            ).pipe(Effect.orElseSucceed(() => false));
+            ).pipe(
+              Effect.catch((error) => {
+                const line = `Codex delivery skipped ${claim.page}: ${errorMessage(error)}`;
+                if (loggedErrors.has(line)) return Effect.succeed(false);
+                loggedErrors.add(line);
+                return note(line).pipe(Effect.as(false));
+              }),
+            );
             if (pageWaits) waits = true;
           }
           return (yield* offers.step(waits))

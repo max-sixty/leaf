@@ -22,7 +22,7 @@ import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../../platform/file-lock";
 import { ProcessInfo } from "../../platform/process-info";
-import type { RefusedError, RecordCorruptError } from "../../platform/refusals";
+import type { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { StateHome } from "../../storage/state-home";
 import type { LiveTurn, PageClaim, SessionLifecycle, SessionOwner } from "../schemas";
@@ -145,7 +145,7 @@ export interface HarnessesService {
   ) => Effect.Effect<string | null>;
   readonly liveTurn: (
     harness: HarnessInstance,
-  ) => Effect.Effect<LiveTurn | null, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<LiveTurn | null, PlatformError.PlatformError>;
   readonly nudge: (
     harness: HarnessInstance,
     line: () => string,
@@ -168,7 +168,7 @@ export interface HarnessesService {
   readonly normalizeHookPayload: (
     name: HookHarnessName,
     payload: HookPayload,
-  ) => Effect.Effect<HookPayload, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<HookPayload, PlatformError.PlatformError>;
   readonly formatHookContext: (
     name: HarnessName,
     event: string,
@@ -186,10 +186,7 @@ export interface HarnessesService {
   ) => Effect.Effect<ReadonlyArray<string>>;
   readonly transcriptPath: (
     harness: HarnessInstance,
-  ) => Effect.Effect<
-    string | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
   readonly hooksCarry: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly hooksSilent: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly turnTakesInput: (harness: HarnessInstance) => Effect.Effect<boolean>;
@@ -214,6 +211,7 @@ export interface HarnessesService {
     sessionId: string,
     questions: number,
   ) => Effect.Effect<string | null>;
+  readonly retireDead: Effect.Effect<void>;
 }
 
 export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
@@ -364,7 +362,9 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
             } satisfies HarnessInstance;
           }
         }
-        return { ...instance, name: chosen.name };
+        const detected = { ...instance, name: chosen.name };
+        yield* runtimes[chosen.name].refreshFromEnv?.() ?? Effect.void;
+        return detected;
       }).pipe(Effect.withSpan("Harnesses.fromEnv"));
 
       const fromHook = Effect.fn("Harnesses.fromHook")(function* (
@@ -512,6 +512,7 @@ export class Harnesses extends Context.Service<Harnesses, HarnessesService>()(
           `no watcher listening on ${pageDir}.`,
         retitle: (sessionId, questions) =>
           claude.runtime.retitle?.(sessionId, questions) ?? Effect.succeed(null),
+        retireDead: antigravity.retireDead,
       });
     }),
   );

@@ -759,7 +759,7 @@ function MomentList(
       travels: true,
     }));
   const listed = all.filter((one) => here.includes(one) || !one.point);
-  return withKeys(h, { title: "In a recording's moments", rows }, (keys) =>
+  return withKeys(h, { title: "In a recording’s moments", rows }, (keys) =>
     keys
       .scope(h.div)
       .class("lf-trace-bookmark-list lf-rows")
@@ -854,7 +854,7 @@ function drawToolbar({ h, props, model, stand, quoted }: Drawing) {
           press(h, "Whole recording", "fit", whole, { quoted, key: "zoom-fit" }),
         ),
       h.label.attrs(offerAttributes("label", "lf-trace-pace")).children(
-        "Pace ",
+        "Speed ",
         h.select
           .attrs(offerAttributes("select", ""))
           .attrs({
@@ -972,7 +972,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }: Drawing) {
                       pending
                         ? "Loading image…"
                         : model.shown
-                          ? "Image couldn’t load"
+                          ? "Image couldn’t be loaded"
                           : "No image yet.",
                     ),
               sent &&
@@ -1118,7 +1118,7 @@ function drawRecording(drawing: Drawing) {
       scope.points.length
         ? withKeys(
             h,
-            { title: "On a recording's timeline", rows: quoted ? [] : onTimeline },
+            { title: "On a recording’s timeline", rows: quoted ? [] : onTimeline },
             (keys) =>
               keys
                 .scope(

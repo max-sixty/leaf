@@ -11,7 +11,7 @@ const thread = (id, msgs, resolved = null) => ({ id, root: msgs[0], msgs, resolv
 
 test("Threads reads newest first by each thread's latest turn or its closing", () => {
   const threads = [
-    // Resolved, then the agent's message reached it without reopening it: it stands at
+    // Resolved, then a non-reopening message reached it: it stands at
     // its resolve, which its row's age dates.
     thread(
       "resolved-then-told",

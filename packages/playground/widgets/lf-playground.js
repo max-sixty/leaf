@@ -83,7 +83,7 @@ import {
   StandingTooltips,
   tooltip,
 } from "/runtime/lib/tooltip.js";
-import { layoutChanged } from "/runtime/lib/widget-events.js";
+import { layoutChanged, tellSet } from "/runtime/lib/widget-events.js";
 import {
   SampleFocusReport,
   SampleHostShare,
@@ -561,9 +561,7 @@ const reading = (
         const before = values();
         telling = true;
         const heard = moved.filter((control) => !unpicked(control));
-        for (const control of heard.length ? heard : moved)
-          for (const type of ["input", "change"])
-            control.dispatchEvent(new Event(type, { bubbles: true }));
+        for (const control of heard.length ? heard : moved) tellSet(control);
         telling = false;
         answered(before);
       };
@@ -1140,8 +1138,8 @@ const sticking = (host             , changes                         ) =>
 // In Leaf's layout, aiming at an option or preset shows a picture of it alone, sized to
 // the preview and free space, with the words of its `<small>` under it (defaults.css).
 // Aiming at the setting's `<legend>`, or a setting marked `data-pictures="all"`, shows
-// every option side by side. Where no picture shows a difference, the option's own words
-// show as a tooltip.
+// every option side by side. In a scene form (`form ~ form`) or where no picture shows a
+// difference, the option's own words show as a tooltip.
 const tipping = (host             ) =>
   aims(host, {
     things:
@@ -1181,6 +1179,8 @@ const Form = Mount.makeStream(
 );
 
 // ---------- the author's nodes ----------
+
+
 
 
 
@@ -1283,6 +1283,14 @@ function partsOf({ children = [], attrs = {}, exhibit }       )        {
         said.includes(node) ||
         picks.has(node)
           ? [...around, node]
+          : [],
+      ),
+    ),
+    scene: new Set(
+      all.flatMap(({ node, around }) =>
+        node.tag === "fieldset" &&
+        around.some((each) => each.tag === "form" && each !== forms[0])
+          ? [node]
           : [],
       ),
     ),
@@ -1857,7 +1865,7 @@ export const Playground = Html.component({
   view: (h, model) => {
     const { props } = h;
     const interactive = !props.exhibit;
-    const { submits, sent: sending, said, picks, drawn } = partsOf(props);
+    const { submits, sent: sending, said, picks, drawn, scene } = partsOf(props);
     const children = props.children ?? [];
     const named = Object.hasOwn(props.attrs ?? {}, "controls")
       ? headed(children, sending)
@@ -1959,13 +1967,7 @@ export const Playground = Html.component({
                   "Copy",
                   { action: "copy" },
                   (press) =>
-                    press.onMount(
-                      PresentCopy({
-                        value: saidBeside,
-                        success: "Copied",
-                        error: "Unable to copy",
-                      }),
-                    ),
+                    press.onMount(PresentCopy({ value: saidBeside, noun: "text" })),
                 ),
                 actionPress(
                   h,
@@ -2148,7 +2150,9 @@ export const Playground = Html.component({
 
     const { mine, acted, seen, sampleFocused } = model;
     const outcomes =
-      (pictured === null || pictured === "shown") && options.length
+      (pictured === null || pictured === "shown") &&
+      options.length &&
+      !scene.has(setting )
         ? options.map(({ query }) => query)
         : null;
     const args = {

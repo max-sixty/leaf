@@ -34,6 +34,7 @@ import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
+import { scriptKind } from "../lib/script-kind.js";
 import { composedParentNode } from "../lib/shadow-tree.js";
 import { markdownSource, pageLinks } from "./page-markdown.js";
 import { reviseSource, type Roots } from "./source-revision.js";
@@ -184,7 +185,7 @@ async function runOneScript(spec: ExtractedScript, number: number) {
     live.setAttribute(name, value);
   }
   live.async = false;
-  const isModule = (spec.attrs.type ?? "").trim().toLowerCase() === "module";
+  const isModule = scriptKind(spec.attrs) === "module";
   const inlineModule = isModule && !live.src;
   // Load an inline classic script from a blob URL so the browser raises its
   // ignore-destructive-writes counter and `document.write()` stays a no-op

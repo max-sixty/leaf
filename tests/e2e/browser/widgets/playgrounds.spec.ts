@@ -2741,11 +2741,12 @@ test("a preset under the pointer or the keys washes what it would change", async
       const readWashed = () =>
         pg.evaluate((root) =>
           [...root.querySelectorAll("form label")]
-            .filter((l) =>
-              [l, l.querySelector("input")].some(
-                (n) => n && getComputedStyle(n).boxShadow !== "none",
-              ),
-            )
+            .filter((l) => {
+              const { borderTopStyle, boxShadow } = getComputedStyle(l);
+              return l.closest("fieldset")
+                ? borderTopStyle === "dashed"
+                : boxShadow !== "none";
+            })
             .map((l) => l.textContent?.trim() ?? ""),
         );
       await expect.poll(readWashed, { message: "on arrival" }).toEqual([]);
@@ -5556,7 +5557,8 @@ test("a rail keeps its settings even and its scene above them", async ({
     return [...byRow.values()].map((row) => Math.max(...row.map((b) => b.right)));
   });
   expect(edges.length).toBeGreaterThan(1);
-  for (const edge of edges) expectNear(edge, group.x + group.width, 1);
+  // Each row ends at the track's padding.
+  for (const edge of edges) expectNear(edge, group.x + group.width - 3, 1);
 
   const send = await boxOf(btn(page, "Pick this inbox design", true));
   const reset = await boxOf(btn(page, "Reset", true));
@@ -6299,7 +6301,7 @@ test("a preset shows alone up to the preview's width, and a non-standing option 
   await expect(visible).toHaveCount(1);
 });
 
-test("when no preset stands, each preset frames against live settings, and a Scene option sizes to its own width", async ({
+test("when no preset stands, each preset frames against live settings, and a narrow choice sizes to its own width", async ({
   page,
   serve,
 }) => {
@@ -6331,16 +6333,12 @@ test("when no preset stands, each preset frames against live settings, and a Sce
         <label><input type="radio" name="tail" value="plain" checked> Plain</label>
         <label><input type="radio" name="tail" value="navy"> Navy</label>
       </fieldset>
-    </fieldset>
-    <footer><button>Use</button></footer>
-  </form>
-  <form>
-    <fieldset>
       <fieldset id="sc-view"><legend>View</legend>
         <label id="v-wide"><input type="radio" name="view" value="wide" checked> Wide</label>
         <label id="v-phone"><input type="radio" name="view" value="phone"> Phone</label>
       </fieldset>
     </fieldset>
+    <footer><button>Use</button></footer>
   </form>
   <div class="stage"><div id="first-row">First</div><div id="spacer"></div><div id="last-row">Last</div></div>
 </lf-playground>`,
@@ -6373,7 +6371,7 @@ test("when no preset stands, each preset frames against live settings, and a Sce
   await page.locator("#p-noop").hover();
   await expect(visible).toHaveCount(0);
 
-  // Scene -> Phone sizes to Phone's 360 px width rather than Wide's 900 px width.
+  // View -> Phone sizes to Phone's 360 px width rather than Wide's 900 px width.
   await page.locator("#v-phone").hover();
   await expect(visible).toHaveCount(1);
   const phoneBox = (await visible.first().boundingBox())!;
@@ -6481,6 +6479,49 @@ test("an option's picture shows what a press on it would leave", async ({
     ).toHaveText(words);
   await page.locator("#calm").click();
   await expect(said).toHaveText("calm at 10");
+});
+
+test("a scene form shows option words on hover, without pictures", async ({
+  page,
+  serve,
+}) => {
+  const sceneForm = `<form><fieldset><fieldset id="case"><legend>Case</legend>
+<label id="case-a"><input type="radio" name="case" value="a" checked> Case A</label>
+<label id="case-b"><input type="radio" name="case" value="b"> Case B <small>case b means this</small></label>
+</fieldset></fieldset></form>`;
+  const served = await serve(
+    lookPage(
+      '<p id="said">preview</p>',
+      "",
+      `${GOLD} #look[data-lf-playground-field-case="b"] #said { font-style: italic }`,
+    )
+      .replace('controls="top"', 'controls="rail"')
+      .replace("</form>", `</form>${sceneForm}`),
+  );
+  await page.clock.install();
+  await openPage(page, served.url);
+  const pictures = page.locator(PICTURES);
+  await page.locator("#case-b").hover();
+  await dwelt(page);
+  await expect(page.locator(".lf-preview")).toContainText("case b means this");
+  await expect(pictures).toHaveCount(0);
+
+  await page.locator("#case-a").hover();
+  await dwelt(page);
+  await expect(pictures).toHaveCount(0);
+
+  await page.locator("#loud").hover();
+  await dwelt(page);
+  await expect(pictures.filter({ visible: true })).toHaveCount(1);
+
+  await page.locator("#case-b").hover();
+  await dwelt(page);
+  await expect(pictures).toHaveCount(0);
+  await page.locator("#case-b").click();
+  await expect(page.locator("#look")).toHaveAttribute(
+    "data-lf-playground-field-case",
+    "b",
+  );
 });
 
 // A script that draws its preview over as it hears a setting would lose all of this.

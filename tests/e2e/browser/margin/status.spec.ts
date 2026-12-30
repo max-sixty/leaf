@@ -18,6 +18,7 @@ import { expectDrawnIn, tokenColour } from "../../harness/rings.ts";
 import { addTestWidgetPackage, leafPage } from "../../harness/serve.ts";
 import {
   expectNear,
+  holdRoutes,
   marginsLaidOut,
   openNewPage,
   openPage,
@@ -565,23 +566,38 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
   page,
   serve,
 }) => {
-  // An answer in the user's own words picks no option that could show its receipt, so
-  // the margin draws it.
-  const single = QUESTION_PAGE.replace(
-    '<lf-options id="jobs" multiple>',
-    '<lf-options id="jobs">',
+  // A `task: true` widget answers no question, so the margin carries its receipt.
+  const pkg = path.join(isolatedSession.dir, "rating-pkg");
+  addTestWidgetPackage(pkg, "lf-rating", {
+    moduleFixture: "design-rating.js",
+    declaration: {
+      description: "Rates a design.",
+      attributes: { properties: { rate: { type: "string" } }, required: ["id"] },
+      content: "empty",
+      verbs: { rate: { record: { attr: "rate" }, task: true } },
+      example: '<lf-rating id="example-rating"></lf-rating>',
+    },
+  });
+  const ratingPage = QUESTION_PAGE.replace(
+    /<lf-group id="jobs-decision"[\s\S]*?<\/lf-group>/,
+    '<lf-rating id="jobs-decision"></lf-rating>',
   );
-  const served = await serve(single);
+  const served = await serve(ratingPage, { packages: ["default", pkg] });
   await claimPage(served, isolatedSession.env);
   await openPage(page, served.baseUrl);
   await resized(page, 1440, 900);
   const cluster = rowFor(page, "jobs-decision");
   const marker = cluster.locator(":scope > .lf-margin-marker");
-  await page.locator("#jobs .lf-options-write leaf-text").click();
-  await page.keyboard.type("Refit the mounts");
-  await sending(page, "the answer", () => page.keyboard.press("Enter"));
-  const choice = String(
-    (await served.readEvents()).findLast((event) => event["widget"] === "jobs")!["id"],
+  await sending(page, "the rating", () =>
+    page
+      .locator("#jobs-decision")
+      .getByRole("button", { name: "3", exact: true })
+      .click(),
+  );
+  let choice = String(
+    (await served.readEvents()).findLast(
+      (event) => event["widget"] === "jobs-decision",
+    )!["id"],
   );
   await marker.evaluate((node: HTMLElement) => {
     node.dataset["identityProbe"] = "kept";
@@ -592,7 +608,7 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
     await expect(marker).toHaveAttribute("role", "status");
     await expect(marker).toHaveAttribute(
       "aria-label",
-      new RegExp(`^${phase}[, ].*choose`),
+      new RegExp(`^${phase}[, ].*rate`),
     );
     await expect(marker).toHaveAttribute("tabindex", "-1");
     await expect(marker).toHaveCSS("cursor", "default");
@@ -614,6 +630,26 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
   await served.pickUp([choice]);
   await told(page);
   await expectStatus("Delivered");
+
+  await test.step("changing a task press keeps the margin mark while sending", async () => {
+    await holdRoutes(page, "**/api/event", async (held) => {
+      await page
+        .locator("#jobs-decision")
+        .getByRole("button", { name: "4", exact: true })
+        .click();
+      await held;
+      await expectStatus("Delivered");
+    });
+    await expectStatus("Queued for Claude");
+    choice = String(
+      (await served.readEvents()).findLast(
+        (event) => event["widget"] === "jobs-decision",
+      )!["id"],
+    );
+    await served.pickUp([choice]);
+    await told(page);
+    await expectStatus("Delivered");
+  });
 
   await test.step("an action on the target carries the receipt in its place", async () => {
     await marginStatus.call("offerEditDisclosure", page);
@@ -641,11 +677,14 @@ test("a receipt is a status to read until work makes it a disclosure to press", 
   await expect(marker).toHaveCSS("cursor", "pointer");
   await expect(marker).toHaveAttribute("data-identity-probe", "kept");
 
-  // A version that shows the choice leaves the work owed until the agent ends it.
+  // A version that shows the rating leaves the work owed until the agent ends it.
   const { revision } = await served.publish(
     2,
-    single.replace('<lf-option id="job-mounts"', '<lf-option id="job-mounts" selected'),
-    "Take up the answer",
+    ratingPage.replace(
+      '<lf-rating id="jobs-decision">',
+      '<lf-rating id="jobs-decision" rate="4">',
+    ),
+    "Take up the rating",
   );
   await waitForRevision(page, revision);
   await expect(cluster).toHaveCount(1);
@@ -854,7 +893,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
   await expect(marker).toHaveAttribute("title", /Still to do/);
   await expect(marker).toHaveAttribute("aria-label", /^Thread, Still to do,/);
 
-  await page.locator("#feed .lf-activity-news").click();
+  await page.locator("#feed .lf-activity-toggle").click();
   const feed = page.locator("#feed .lf-activity-row").filter({ hasText: "replied in" });
   await expect(feed).toContainText(`replied in “${named}”`);
 

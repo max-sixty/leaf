@@ -18,13 +18,13 @@ export type DocumentConfigShape = Readonly<{
   liveRoot: boolean;
   pageRoot: string | null;
   delivery: DocumentDelivery;
+  interactionLog: boolean;
   shareRoot: string | undefined;
   annotationMode: AuthoredAllocations["data-annotations"];
   offlineInteractive: boolean;
   pageUrl: (path: string) => string;
   runtimeResource: (path: string) => string;
   scopedMediaUrl: (href: string) => string;
-  isPageMediaUrl: (url: string) => boolean;
   offlineState: any;
 }>;
 
@@ -69,6 +69,7 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     runtime: served?.dataset.lfRuntimeIdentity,
     probe: served?.dataset.lfProbe,
   });
+  const interactionLog = served?.dataset.lfInteractionLog !== "off";
   const shareRoot = served?.dataset.lfShareUrl;
   type Allocations = AuthoredAllocations;
   const allocation = <A extends keyof Allocations>(name: A): Allocations[A] | null =>
@@ -80,13 +81,6 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     ? JSON.parse(offlineMarker.textContent || "null")
     : null;
   const offlineInteractive = offlinePayload !== null;
-  const offlineMediaUrls: ReadonlySet<string> = new Set(
-    offlinePayload
-      ? Object.entries(offlinePayload.resources as Record<string, string>)
-          .filter(([path]) => path.startsWith("/media/"))
-          .map(([, url]) => url)
-      : [],
-  );
   const pageUrl = (path: string) => new URL(path, pageRoot ?? undefined).href;
   const runtimeResource = (path: string) => {
     if (!offlineInteractive)
@@ -103,32 +97,17 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     offlineInteractive
       ? runtimeResource(href)
       : new URL(pageUrl(href.slice(1))).pathname;
-  const isPageMediaUrl = (url: string) => {
-    if (offlineInteractive) {
-      const hash = url.indexOf("#");
-      return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
-    }
-    try {
-      const resolved = new URL(url, doc.baseURI).href;
-      const prefix = pageRoot
-        ? new URL("media/", pageRoot).href
-        : new URL("/media/", doc.baseURI).href;
-      return resolved.startsWith(prefix) && resolved.length > prefix.length;
-    } catch {
-      return false;
-    }
-  };
   return Object.freeze({
     liveRoot,
     pageRoot,
     delivery,
+    interactionLog,
     shareRoot,
     annotationMode,
     offlineInteractive,
     pageUrl,
     runtimeResource,
     scopedMediaUrl,
-    isPageMediaUrl,
     offlineState: offlinePayload?.state,
   });
 }
@@ -150,7 +129,6 @@ export const SHARE_ROOT = initialConfig.shareRoot;
 export const pageUrl = initialConfig.pageUrl;
 export const annotationMode = initialConfig.annotationMode;
 export const scopedMediaUrl = initialConfig.scopedMediaUrl;
-export const isPageMediaUrl = initialConfig.isPageMediaUrl;
 export const runtimeResource = initialConfig.runtimeResource;
 
 /** The active revision when the document is showing it, else null. */

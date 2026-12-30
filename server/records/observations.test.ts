@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Option, Path, PlatformError } from "effect";
+import { Effect, FileSystem, Path, PlatformError } from "effect";
 import {
   EVENTS_FILE,
   OBSERVATIONS_ARCHIVE_DIR,
@@ -9,7 +9,6 @@ import {
 import {
   InvalidObservationTimeError,
   observationTime,
-  parseAwareInstant,
   readObservations,
 } from "./observations";
 
@@ -39,42 +38,16 @@ const clientRow = (
 
 describe("records/observations", () => {
   it.effect(
-    "parses RFC 3339 timestamps with timezone offsets at microsecond precision and rejects invalid dates",
+    "wraps strict RFC 3339 microsecond parsing in InvalidObservationTimeError",
     () =>
       Effect.gen(function* () {
-        const utc = yield* observationTime("2026-10-09T06:08:43Z");
-        const lower = yield* observationTime("2026-10-09t06:08:43z");
-        const pdt = yield* observationTime("2026-10-08T23:08:43-07:00");
-        const plusOffset = yield* observationTime("2026-10-09T11:38:43+05:30");
-        assert.strictEqual(utc, lower);
+        const utc = yield* observationTime("2026-10-09T06:08:43.123001Z");
+        const pdt = yield* observationTime("2026-10-08T23:08:43.123001999-07:00");
         assert.strictEqual(utc, pdt);
-        assert.strictEqual(utc, plusOffset);
 
-        // Microsecond precision is preserved and sub-microsecond digits truncate (matching Python).
-        const us1 = yield* observationTime("2026-10-09T06:08:43.123001Z");
-        const us2 = yield* observationTime("2026-10-09T06:08:43.123002Z");
-        const nsTrunc = yield* observationTime("2026-10-09T06:08:43.123001999Z");
-        assert.isTrue(us1 < us2);
-        assert.strictEqual(us1, nsTrunc);
-
-        assert.isTrue(Option.isSome(parseAwareInstant("2024-02-29T12:00:00Z")));
-
-        for (const bad of [
-          "",
-          "2026-10-09T06:08:42",
-          "2026-10-09 06:08:42Z",
-          "2026-02-29T00:00:00Z",
-          "2026-02-30T00:00:00Z",
-          "2026-13-01T00:00:00Z",
-          "2026-10-09T06:08:60Z",
-          "2026-10-09T24:00:00Z",
-          "2026-10-09T06:08:42+24:00",
-          "2026-10-09T06:08:42+00:60",
-        ]) {
-          const err = yield* Effect.flip(observationTime(bad));
-          assert.instanceOf(err, InvalidObservationTimeError);
-          assert.include(err.message, "timezone offset");
-        }
+        const err = yield* Effect.flip(observationTime("2026-10-09T06:08:42"));
+        assert.instanceOf(err, InvalidObservationTimeError);
+        assert.include(err.message, "timezone offset");
       }),
   );
 

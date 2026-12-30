@@ -1124,7 +1124,7 @@ test("a diff draws or refuses each patch in the table, as text and as a stored f
     if (files) assert.deepEqual(stored[id], drawn, id);
     else if (patch) {
       assert.equal(stored[id]?.files.length, 1, id);
-      assert.equal(stored[id]?.error, `Couldn't be shown: ${widget}`, id);
+      assert.equal(stored[id]?.error, `Couldn’t be shown: ${widget}`, id);
     }
   }
 });
@@ -1147,5 +1147,64 @@ test("markup in a diffed file stays its words", async () => {
   } finally {
     mounted.tree.close();
     mounted.host.remove();
+  }
+});
+
+test("hunk lines with embedded CR or Unicode line separators cannot corrupt diff headers", async () => {
+  const embedded = [
+    "diff --git a/app.txt b/app.txt",
+    "--- a/app.txt",
+    "+++ b/app.txt",
+    "@@ -1,4 +1,4 @@",
+    "-a",
+    "-b",
+    "-c",
+    "-d",
+    "+line1\rdiff --git a/fake b/fake",
+    "+line2\u2028--- a/fake",
+    "+line3\u2028Binary files a/x and b/x differ",
+    "+line4\u2029copy from fake\u2028old mode 100644",
+    "",
+  ].join("\n");
+  const renamed = [
+    "diff --git a/old.txt b/new.txt",
+    "similarity index 80%",
+    "rename from old.txt",
+    "rename to new.txt",
+    "--- a/old.txt",
+    "+++ b/new.txt",
+    "@@ -1 +1 @@",
+    "-old",
+    "+kept\u2028--- a/fake",
+    "",
+  ].join("\n");
+  for (const [id, source, expectedPath, expectedStat] of /** @type {const} */ ([
+    ["embedded-separators", embedded, "app.txt", "+4 −4"],
+    ["renamed-separators", renamed, "new.txt", "renamed"],
+  ])) {
+    const mounted = mountDiff(id, source);
+    try {
+      while (!mounted.element().querySelector(".lf-diff-path, .lf-error"))
+        await drawSettled();
+      assert.equal(mounted.element().querySelector(".lf-error"), null, id);
+      assert.deepEqual(
+        [...mounted.element().querySelectorAll(".lf-diff-path")].map((path) =>
+          (
+            (path.querySelector(".lf-diff-destination-path") ?? path).textContent ?? ""
+          ).replaceAll("\u200b", ""),
+        ),
+        [expectedPath],
+        id,
+      );
+      assert.equal(mounted.element().querySelector(".lf-diff-evidence"), null, id);
+      const stat = mounted.element().querySelector(".lf-diff-stat")?.textContent ?? "";
+      assert.ok(stat.includes(expectedStat), `${id}: ${stat}`);
+      if (id === "embedded-separators") {
+        assert.ok(!stat.includes("copied") && !stat.includes("renamed"), stat);
+      }
+    } finally {
+      mounted.tree.close();
+      mounted.host.remove();
+    }
   }
 });

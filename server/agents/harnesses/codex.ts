@@ -11,11 +11,13 @@ import {
   type PlatformError,
   Schema,
 } from "effect";
+import * as parse5 from "parse5";
 import type { FileLock } from "../../platform/file-lock";
 import { homeDir } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
+import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
+import { htmlElements, isHtmlText } from "../../source/html";
 import type { StateHomeService } from "../../storage/state-home";
 import { type LiveTurn, type SessionLifecycle, type SessionOwner } from "../schemas";
 import { isTurnOpen, type SessionsService } from "../sessions";
@@ -34,16 +36,39 @@ const POLL_UNIFIED_EXEC =
   "the existing shell session running `leaf wait`, alone or after " +
   "`leaf delivery ack`, with `write_stdin`";
 
-const HOOK_PROMPT_RE = /<hook_prompt\b[^>]*>([\s\S]*?)<\/hook_prompt>/g;
-
-const unescapeXmlEntities = (text: string): string =>
-  text
-    .replaceAll("&lt;", "<")
-    .replaceAll("&gt;", ">")
-    .replaceAll("&quot;", '"')
-    .replaceAll("&#39;", "'")
-    .replaceAll("&apos;", "'")
-    .replaceAll("&amp;", "&");
+const unwrapHookPrompts = (text: string): string => {
+  if (!text.toLowerCase().includes("<hook_prompt")) return text;
+  const fragment = parse5.parseFragment(text, { sourceCodeLocationInfo: true });
+  const spans: Array<{
+    readonly start: number;
+    readonly end: number;
+    readonly body: string;
+  }> = [];
+  let coveredUntil = -1;
+  for (const el of htmlElements(fragment)) {
+    if (el.tagName !== "hook_prompt") continue;
+    const loc = el.sourceCodeLocation;
+    if (loc?.endTag === undefined || loc.startOffset < coveredUntil) continue;
+    spans.push({
+      start: loc.startOffset,
+      end: loc.endOffset,
+      body: el.childNodes
+        .map((child) =>
+          isHtmlText(child) ? child.value : parse5.serializeOuter(child),
+        )
+        .join(""),
+    });
+    coveredUntil = loc.endOffset;
+  }
+  if (spans.length === 0) return text;
+  let out = "";
+  let cursor = 0;
+  for (const span of spans) {
+    out += text.slice(cursor, span.start) + span.body;
+    cursor = span.end;
+  }
+  return out + text.slice(cursor);
+};
 
 export const CODEX_SPEC: HarnessSpec = {
   name: "codex",
@@ -218,10 +243,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
 
     const liveTurn = (
       harness: HarnessInstance,
-    ): Effect.Effect<
-      LiveTurn | null,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const sessionId = harness.session;
         const [state, record, adapterLive] = yield* Effect.all([
@@ -245,10 +267,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
 
     const transcriptPath = (
       sessionId: string,
-    ): Effect.Effect<
-      string | undefined,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const record = yield* sessions.readLifecycle(sessionId);
         if (
@@ -297,11 +316,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
             texts.push(p.item.output);
           }
           for (const text of texts) {
-            entered.push(
-              text.replace(HOOK_PROMPT_RE, (_m, inner: string) =>
-                unescapeXmlEntities(inner),
-              ),
-            );
+            entered.push(unwrapHookPrompts(text));
           }
         } catch {
           continue;

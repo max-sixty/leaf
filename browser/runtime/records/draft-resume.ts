@@ -171,7 +171,7 @@ export const makeWritingResume = Effect.gen(function* () {
   const refuse = (ctx: string) => {
     if (draftHoldsWork(ctx)) {
       getService(Errors).raiseError(
-        `Draft kept; can't be edited ${registry.get(runtimeAtoms.showsActive) ? "here" : "on this version"}`,
+        `Draft kept; can’t be edited ${registry.get(runtimeAtoms.showsActive) ? "here" : "on this version"}`,
       );
       return;
     }
@@ -249,7 +249,7 @@ export const makeWritingResume = Effect.gen(function* () {
         return;
       }
       if (moveToPage(target)) {
-        getService(Notifications).notice("Draft moved to the page's comment box");
+        getService(Notifications).notice("Draft moved to the page’s comment box");
         return resumeDraft(PAGE_DRAFT);
       }
     }

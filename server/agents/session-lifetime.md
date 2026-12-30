@@ -70,8 +70,8 @@ paints it without deciding again. It weighs the agent's own word against evidenc
   started, since nothing reaches the agent before the user answers.
 - **Leases.** A kernel lock proves that a server, a watch or an adapter is running. Its
   file, or a record naming it, proves nothing. A watch counts only where the Leaf
-  running it speaks this page protocol or a later one, since an older one can't read the
-  page.
+  running it speaks this page protocol, since a Leaf at any other protocol can't read
+  or deliver from the page.
 - **Pickups** prove how far a delivery got, and never that work began.
 
 The page reads one of four states, the first that holds:
@@ -129,10 +129,10 @@ became of that session.
 still owed an answer (even one the agent has in hand), or an open task of the agent's
 own, because closing settles none of them.
 
-An update with no pickup after 2 minutes is `undelivered`. One whose turn was seen to
-end without an answer is `stopped`, and one Leaf merely lost sight of is `quiet`. These
-are the agent's to recover from. Only a harness's failure answer (`failAnswer`) hands an
-update back to the user.
+An update with no pickup is `undelivered` at once while the session is away, and after
+2 minutes otherwise. One whose turn was seen to end without an answer is `stopped`, and
+one Leaf merely lost sight of is `quiet`. These are the agent's to recover from. Only a
+harness's failure answer (`failAnswer`) hands an update back to the user.
 
 ## Watchers
 
@@ -156,9 +156,14 @@ updates that the session holding the page before took and left unanswered.
 - **Antigravity**: no watch. As the page's server admits the input, it sends an idle
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
   over the input before the turn's first model step. The address it sends to belongs to
-  Antigravity's process, which gives it to the agent's commands and not to hooks. So the
-  first prompt after a restart asks the agent to run `leaf server start`, which records the
-  new one. It asks once for each restart, whether or not the user allows the command.
+  Antigravity's Language Server process, stored in one `0600` per-PID record
+  (`antigravity/<pid>.json`) rather than per-session state. Antigravity Desktop's
+  sidecar publishes that record at startup, and any `leaf` command that reads the harness
+  environment (`Harnesses.fromEnv`) refreshes it when absent or changed. Hooks receive no
+  address, so where none is recorded for the current process (such as `agy` CLI after a
+  restart before a recording command runs), the prompt hook asks the agent once per
+  process to run `leaf server start`. A wake that cannot send for want of an endpoint or
+  `agentapi` notes a deduplicated `wake_failed` observation on the page.
 - **T3 Code**: no watch and no hooks. The thread stays the session's owner until archived
   or deleted in `statev2.sqlite`, surviving provider idle evictions and provider switches.
   When input waits and the thread is idle with no pending runtime request dialog, the
@@ -234,11 +239,10 @@ Pi for its next input (`agent-queue.ts`). A line never wakes an idle session.
 ### Serving again
 
 A session that is resumed finds its pages' servers retired and its claims naming an
-owner that has gone. Resuming it is enough to bring the pages back, unless an update
-moved the shape of its record ("When a record's shape moved"). On Claude Code the start
-hook takes up the generation the session left, now owned by the new process, and starts
-the server of each page the session still means to serve (`reconnect.ts` says which
-those are). It publishes no claim, since the session's own claims count again, and
+owner that has gone. Resuming it is enough to bring the pages back. On Claude Code the
+start hook takes up the generation the session left, now owned by the new process, and
+starts the server of each page the session still means to serve (`reconnect.ts` says
+which those are). It publishes no claim, since the session's own claims count again, and
 opens no turn, so the page reads as held by a session between turns. The hook runs
 beside the resuming session, so nothing waits for the servers. The page's server
 then wakes the session for input that never reached it ("Nudging a session with no
@@ -363,20 +367,7 @@ takes one for it. The refusal comes before the page changes, and names the launc
 the copy the hooks run (`refusePastHooks`). Copies at one protocol share pages freely,
 any copy may change or serve a page no session holds, and a developer preview is exempt.
 Nothing is refused in a session whose hooks have recorded no root, as Antigravity's
-record none before its first claim, or whose hooks' record is at another shape.
-
-**When a record's shape moved.** A copy of Leaf reads lifecycle and claim records only
-at the shapes it writes (`../source/layer-registry.md`, "A record at another shape"),
-and nothing carries one over. So whoever changes either shape leaves every live
-session's pages with no holder as the new copy arrives: any session may claim them, and
-a `session` server the new copy runs retires.
-
-- After a change to the lifecycle's shape, that lasts until the session's next prompt,
-  which starts a generation, takes back the pages its claims name and serves them.
-- After a change to the claim's shape, no hook takes a page back. It has no holder until
-  the session, or another, runs `leaf page claim` or `leaf server start` on it, and
-  nothing tells the agent to. What the user writes meanwhile stays in the log and waits
-  for that claim.
+record none before its first claim.
 
 **When a copy is broken.** In Claude Code, the first Leaf hook to fail pauses the
 others, so that a broken launcher is reported once. Each prompt still tries its own
@@ -392,12 +383,13 @@ given that page, or left with no other, refuses with its repair.
 ### A session's files
 
 Everything a session keeps in the state home's `sessions/` carries its key, so its end
-can remove its files at every shape. It leaves a file that some process holds a lock on,
+can remove all of its files. It leaves a file that some process holds a lock on,
 and a directory, which is its owner's to remove. While a claim on a page that still
 exists names the session, its files stay, because the page shows that session's last
 turn. Only what described its last process goes. A session that never used Leaf leaves
 no file. A page server also removes, as it starts, the files of sessions that no claim
-names and that have ended or whose owner died without a SessionEnd.
+names and that have ended or whose owner died without a SessionEnd, along with per-PID
+Antigravity endpoint records whose process has exited.
 
 ### Starting a server
 

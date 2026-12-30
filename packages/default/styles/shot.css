@@ -26,7 +26,7 @@ lf-shot {
   flex-direction: column;
   min-inline-size: 0;
   min-block-size: 0;
-  margin: var(--lf-sp-3) 0;
+  margin: var(--lf-block-gap) 0;
   container: lf-shot / inline-size;
   --lf-shot-gap: var(--lf-sp-2);
   --lf-shot-label-height: var(--lf-line);
@@ -271,7 +271,7 @@ lf-shot {
   min-inline-size: 0;
   min-block-size: 0;
   /* The stage scrolls only on an axis its drawing can outgrow (reading regions, in
-     skills/leaf/references/extending-leaf.md): at 100%, sideways, and down
+     skills/leaf/references/extending-styling.md): at 100%, sideways, and down
      too where the shot holds its height (below); in Pair each capture's window
      scrolls instead. Fit shows every capture whole, so there it clips. */
   overflow: hidden;

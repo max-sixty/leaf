@@ -22,6 +22,7 @@ import {
 } from "@cfworker/json-schema";
 import { Predicate } from "effect";
 import defaultKernelRegistry from "../../browser/runtime/kernel-registry.json";
+import { isRfc3339 } from "../platform/rfc3339";
 import { getOrInsert } from "../platform/util";
 import draft202012Meta from "./draft2020-12-meta.json";
 
@@ -103,18 +104,8 @@ const LEAF_FORMAT_LIST: ReadonlyArray<string> = [
 /** The `format` names Leaf enforces at ingress and admits in registry schemas. */
 const LEAF_FORMATS: ReadonlySet<string> = new Set(LEAF_FORMAT_LIST);
 
-const cfDate = cfFormat["date"]!;
-const cfTime = cfFormat["time"]!;
 const STRICT_IPV4 =
   /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/;
-
-/** Leaf's strict `date-time` format: RFC 3339 date + `T`/`t` + aware time (no leap second 60). */
-function isAwareDateTime(value: string): boolean {
-  const match = /^([^Tt]+)[Tt](\d{2}:\d{2}:(\d{2}).*)$/.exec(value);
-  return (
-    match !== null && Number(match[3]) <= 59 && cfDate(match[1]!) && cfTime(match[2]!)
-  );
-}
 
 /** An absolute URL parsed by the WHATWG URL parser (matching the browser's `new URL`). */
 function isBrowserUrl(value: string): boolean {
@@ -136,7 +127,7 @@ function isStrictIpv4(value: string): boolean {
   return STRICT_IPV4.test(value);
 }
 
-cfFormat["date-time"] = isAwareDateTime;
+cfFormat["date-time"] = isRfc3339;
 cfFormat["uri"] = isBrowserUrl;
 cfFormat["regex"] = isEcmaRegex;
 cfFormat["ipv4"] = isStrictIpv4;
@@ -423,7 +414,7 @@ const firstRefused = (units: ReadonlyArray<OutputUnit>): ChosenUnit | undefined 
  * `leaf:event`, any of them; and `leaf:message/<kind>`, a message kind's record as the
  * server serves it, whose text may be empty.
  */
-export const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
+const LEAF_RESOURCES: Readonly<Record<string, JsonSchemaObject>> = (() => {
   const events: Record<string, JsonSchemaObject> = {};
   const messages: Record<string, JsonSchemaObject> = {};
   for (const [kind, contract] of Object.entries(defaultKernelRegistry.$events.kinds)) {

@@ -17,12 +17,7 @@ import {
 import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
-import {
-  RefusedError,
-  type SourceFinding,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, type SourceFinding, errorMessage } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
@@ -61,7 +56,7 @@ export interface ReconnectService {
   readonly toMove: (
     harness: HarnessInstance,
     resolved: ResolvedClaim | null,
-  ) => Effect.Effect<boolean, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<boolean, PlatformError.PlatformError>;
   readonly moveServers: (
     harness: HarnessInstance,
     startedMs: number,
@@ -303,8 +298,32 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
 
         const spec = harnesses.specFor(harness.name);
         if (spec.adapter) {
-          const held = yield* claims.list(harness.session);
-          if (held.length > 0) {
+          const held = yield* claims.held(harness.session);
+          let speaksAny = false;
+          for (const { claim } of held) {
+            const pageDir = claim.page;
+            const nowMs = yield* Clock.currentTimeMillis;
+            const deadline = remainingFrom(startedMs, nowMs);
+            const unready = yield* Effect.gen(function* () {
+              if (yield* pageServices.isPreview(pageDir)) return null;
+              return yield* provide(renewLayer(pageDir, harness, { deadline }));
+            }).pipe(
+              Effect.catchTag(["RefusedError", "PlatformError"], () =>
+                Effect.succeed(null),
+              ),
+            );
+            if (unready !== null && unready.code !== "renewal-refused") {
+              found.push(unready);
+            }
+            const speaks = yield* provide(writeRefusal(pageDir)).pipe(
+              Effect.map((refusal) => refusal === null),
+              Effect.catchTag(["RefusedError", "PlatformError"], () =>
+                Effect.succeed(false),
+              ),
+            );
+            if (speaks) speaksAny = true;
+          }
+          if (speaksAny) {
             const nowMs = yield* Clock.currentTimeMillis;
             yield* provide(
               Effect.scoped(preparingAdapter(harness, remainingFrom(startedMs, nowMs))),

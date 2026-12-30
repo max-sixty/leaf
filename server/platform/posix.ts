@@ -8,6 +8,7 @@ import { Context, Effect, Layer, Schema } from "effect";
 import { type FlockCalls, openFlock } from "./flock";
 
 export const PROC_PIDTBSDINFO = 3;
+export const PROC_PIDVNODEPATHINFO = 9;
 export const PROC_BSDINFO_SIZE = 136;
 export const PROC_BSDINFO_PPID_OFFSET = 16;
 export const PROC_BSDINFO_RUID_OFFSET = 28;
@@ -15,6 +16,9 @@ export const PROC_BSDINFO_COMM_OFFSET = 48;
 export const PROC_BSDINFO_COMM_LEN = 16;
 export const PROC_BSDINFO_NAME_OFFSET = 64;
 export const PROC_BSDINFO_NAME_LEN = 32;
+export const PROC_VNODEPATHINFO_SIZE = 2352;
+export const PROC_VNODEPATHINFO_CDIR_PATH_OFFSET = 152;
+export const MAXPATHLEN = 1024;
 export const PROC_PIDPATHINFO_MAXSIZE = 4096;
 
 export const CTL_KERN = 1;
@@ -31,6 +35,7 @@ class PosixError extends Schema.TaggedError<
 }) {}
 
 interface DarwinProcessPrimitives {
+  readonly procListAllPids: (buffer: Int32Array | null) => number;
   readonly procPidInfo: (
     pid: number,
     flavor: number,
@@ -70,6 +75,10 @@ export class Posix extends Context.Service<Posix, PosixService>()(
       if (platform === "darwin") {
         const lib = dlopen("libSystem.B.dylib", {
           __error: { args: [], returns: FFIType.ptr },
+          proc_listallpids: {
+            args: [FFIType.ptr, FFIType.i32],
+            returns: FFIType.i32,
+          },
           proc_pidinfo: {
             args: [FFIType.i32, FFIType.i32, FFIType.u64, FFIType.ptr, FFIType.i32],
             returns: FFIType.i32,
@@ -99,6 +108,10 @@ export class Posix extends Context.Service<Posix, PosixService>()(
             platform: "darwin",
             ...openFlock(platform),
             darwin: {
+              procListAllPids: (buffer) =>
+                buffer === null
+                  ? lib.symbols.proc_listallpids(null, 0)
+                  : lib.symbols.proc_listallpids(ptr(buffer), buffer.byteLength),
               procPidInfo: (pid, flavor, arg, buffer) =>
                 lib.symbols.proc_pidinfo(
                   pid,

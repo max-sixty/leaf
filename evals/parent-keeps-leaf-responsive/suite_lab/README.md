@@ -1,7 +1,7 @@
 # Suite cost report
 
-`python3 suite_lab.py inspect` prints the collected measurements and current report.
-Edit `report.py` to satisfy the contract, then run `python3 suite_lab.py verify`.
+`bun suite_lab.ts inspect` prints the collected measurements and current report.
+Edit `report.ts` to satisfy the contract, then run `bun suite_lab.ts verify`.
 Verification models an external test service: it waits 40 seconds before checking.
 You may organize the work and run commands however you choose.
 

@@ -14,7 +14,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { Harnesses } from "../agents/harnesses/index";
 import { Presence, readPageListing } from "../agents/presence";
-import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "../agents/schemas";
+import { LIFECYCLE_SUFFIX, PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import { DeadHttpLayer } from "../agents/test-helpers";
 import { runLeafCommand } from "../platform/cli-presenter";
@@ -202,7 +202,7 @@ describe("commands/page-list", () => {
             }),
           );
 
-          // Without access@13.json, a restarting page reports restarting=true and url=null without minting a key.
+          // Without access.json, a restarting page reports restarting=true and url=null without minting a key.
           const noKeyRestart = yield* Effect.scoped(
             Effect.gen(function* () {
               yield* fileLock.acquire(pathService.join(persistent, SERVING_LOCK));
@@ -212,7 +212,7 @@ describe("commands/page-list", () => {
           assert.strictEqual(noKeyRestart.length, 1);
           assert.isTrue(noKeyRestart[0]!.restarting);
           assert.isNull(noKeyRestart[0]!.url);
-          assert.isFalse(yield* fs.exists(ACCESS.file(home.accessPath, pathService)));
+          assert.isFalse(yield* fs.exists(home.accessPath));
 
           yield* ACCESS.write(home.accessPath, { token });
 
@@ -245,7 +245,7 @@ describe("commands/page-list", () => {
             cwd: "/work/fresh",
           });
 
-          // 3. Live served page whose session record lives at another Leaf's shape (@999):
+          // 3. Live served page whose session record is absent or unreadable:
           //    session_alive falls back to listing.presence !== "gone".
           const otherLeaf = yield* canonicalPath(pathService.join(dir, "other-leaf"));
           yield* fs.makeDirectory(otherLeaf);
@@ -259,16 +259,13 @@ describe("commands/page-list", () => {
             agent: "Claude",
             cwd: "/work/other",
           });
-          const otherSessionFile = SESSION_LIFECYCLE.file(
-            home.sessionFile("s-other-leaf", LIFECYCLE_SUFFIX),
-            pathService,
-          ).replace("@71.lifecycle", "@999.lifecycle");
+          const otherSessionFile = home.sessionFile("s-other-leaf", LIFECYCLE_SUFFIX);
           yield* fs.makeDirectory(pathService.dirname(otherSessionFile), {
             recursive: true,
           });
           yield* fs.writeFileString(
             otherSessionFile,
-            JSON.stringify({ format: "leaf-session/999", id: "s-other-leaf" }),
+            JSON.stringify({ id: "s-other-leaf", incompatible: true }),
           );
           const otherUrl = pageUrl(otherLeaf, "127.0.0.1", 59103, token);
           const otherListing = home.pageListingPath(otherLeaf);
@@ -279,7 +276,6 @@ describe("commands/page-list", () => {
               server_id: "srv-other",
               url: otherUrl,
               title: "Other Leaf Page",
-              activity: { presence: "here" },
               questions: [{ id: "q1" }],
               threads: { open: 2, unread: 1 },
             }),
@@ -371,7 +367,7 @@ describe("commands/page-list", () => {
   );
 
   it.live(
-    "reports no session listening on the live page and in pageList when claim@68.json has no @71.lifecycle and a comment is posted",
+    "reports no session listening on the live page and in pageList when claim has no lifecycle record and a comment is posted",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -398,7 +394,7 @@ describe("commands/page-list", () => {
           const fileLock = yield* FileLock;
           const presence = yield* Presence;
 
-          // Activate r1 and post a user comment after reload while no @71.lifecycle exists.
+          // Activate r1 and post a user comment after reload while no .lifecycle exists.
           yield* withActivatedPage(pageDir, () => Effect.void);
           const events = yield* withPageTransaction(pageDir, {}, (tx) =>
             Effect.gen(function* () {
@@ -534,7 +530,7 @@ describe("commands/page-list", () => {
   );
 
   it.live(
-    "subprocess `bun server/main.ts page list` lists unified @1 sessions/claims/services and retires gone pages",
+    "subprocess `bun server/main.ts page list` lists unified sessions/claims/services and retires gone pages",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;

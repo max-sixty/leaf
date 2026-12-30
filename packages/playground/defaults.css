@@ -30,13 +30,10 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
 }
 @container style(--lf-radio-group: 1) {
   fieldset > label:has(> [type="radio"][data-lf-playground-aimed]) {
+    border: 1px dashed var(--lf-accent);
+    background: color-mix(in srgb, var(--lf-accent-tint) 65%, transparent);
     color: var(--lf-accent);
     box-shadow: none;
-
-    &::before {
-      border: 1px dashed var(--lf-accent);
-      background: color-mix(in srgb, var(--lf-accent-tint) 65%, transparent);
-    }
   }
 }
 /* Weighs nothing, so a button that sticks in reach still does. */
@@ -113,7 +110,7 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
  * The sheet draws the headings and the module names their groups in the same words
  * (`headed`, lf-playground.ts), since no CSS gives an element its accessible name. */
 :where(lf-playground[controls]) {
-  margin: var(--lf-sp-4) 0;
+  margin: var(--lf-block-gap) 0;
 }
 lf-playground[controls] {
   --lf-playground-pad: var(--lf-sp-3);
@@ -355,7 +352,10 @@ lf-playground[controls="rail"] {
       flex-direction: column;
       align-items: flex-start;
       gap: 2px;
-      padding-block: 7px;
+    }
+    /* Two lines stand taller than a finger's floor, so no reach needs room between. */
+    :where(fieldset:has(> label > input[type="radio"] ~ small)) {
+      row-gap: var(--lf-sp-1);
     }
   }
   /* The buttons. */
@@ -784,11 +784,11 @@ lf-playground[controls="rail"] {
 
 /* ---------- pictures of a setting's options (pictures.ts) ----------
  *
- * They hang clear of the settings, over the edge of the preview: under the form of the
- * setting aimed at, or beside a rail. An option or preset shows alone unless its
- * `<legend>` is aimed at or `data-pictures="all"` is set, when all hang in a row. The
- * option that stands wears a solid frame in the accent, and the one aimed at the dashed
- * frame of a state not yet taken. */
+ * They hang clear of the settings, over the edge of the preview: under the choices bar
+ * (`top`), or beside a rail. An option or preset shows alone unless its `<legend>` is
+ * aimed at or `data-pictures="all"` is set, when all hang in a row. The option that
+ * stands wears a solid frame in the accent, and the one aimed at the dashed frame of a
+ * state not yet taken. */
 lf-playground {
   anchor-scope: --lf-playground-setting, --lf-playground-form;
 }

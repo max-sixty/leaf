@@ -2052,7 +2052,6 @@
     justify-content: space-between;
     min-height: max(36px, var(--lf-aim-floor));
     padding-inline: 8px;
-    border-radius: var(--lf-r);
     font: inherit;
   }
   @media (pointer: coarse) {

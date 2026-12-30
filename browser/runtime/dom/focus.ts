@@ -667,7 +667,13 @@ export const currentLocationLayer = Layer.effectDiscard(
       if (placing) here.set(at ? arrival(read, at) : put(null, placing.cause));
       // Firefox focuses the document itself as a press leaves a frame for nothing.
       else if (!on || at !== on || again) invalidate(focusMoved);
-      else here.set(arrival(read, on));
+      // The arrival's own override (`arrival`) and where the user now is land in one
+      // batch, so nothing reads the override against the node they left.
+      else
+        Atom.batch(() => {
+          here.set(arrival(read, on));
+          invalidate(focusMoved);
+        });
     };
     // The readings hear at `focusin`, since a view told sooner redraws while focus is
     // still moving.

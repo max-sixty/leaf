@@ -14,7 +14,6 @@ import {
   Schema,
 } from "effect";
 import { revisionAdvice, stoppedActions } from "../agents/advice";
-import { FileLock } from "../platform/file-lock";
 import { launchBrowser } from "../platform/playwright";
 import {
   RefusedError,
@@ -416,21 +415,15 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
 export const checkPageStatic = Effect.fn("pageCheck.checkPageStatic")(function* (
   pageDir: string,
 ) {
-  const fileLock = yield* FileLock;
   const canonicalDir = yield* canonicalPath(pageDir);
-  return yield* fileLock.withLock(
-    canonicalDir,
-    () =>
-      Effect.map(prepareStaticCheck(canonicalDir), (checked) =>
-        checked.shortCircuit !== null
-          ? checked.shortCircuit
-          : ({
-              status: checked.result.errors.length > 0 || checked.badDrafts ? 1 : 0,
-              findings: checked.staticFindings,
-              browser: null,
-            } satisfies PageCheckCommandResult),
-      ),
-    { directory: true },
+  return yield* Effect.map(prepareStaticCheck(canonicalDir), (checked) =>
+    checked.shortCircuit !== null
+      ? checked.shortCircuit
+      : ({
+          status: checked.result.errors.length > 0 || checked.badDrafts ? 1 : 0,
+          findings: checked.staticFindings,
+          browser: null,
+        } satisfies PageCheckCommandResult),
   );
 });
 
@@ -442,60 +435,54 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
   options: { readonly render: boolean; readonly screens: boolean },
 ) {
   const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
   const canonicalDir = yield* canonicalPath(pageDir);
 
-  const prepared = yield* fileLock.withLock(
-    canonicalDir,
-    () =>
-      Effect.gen(function* () {
-        const checked = yield* prepareStaticCheck(canonicalDir);
-        if (checked.shortCircuit !== null) {
-          return { shortCircuit: checked.shortCircuit } as const;
-        }
-        const { events, result, activation, badDrafts, staticFindings } = checked;
+  const prepared = yield* Effect.gen(function* () {
+    const checked = yield* prepareStaticCheck(canonicalDir);
+    if (checked.shortCircuit !== null) {
+      return { shortCircuit: checked.shortCircuit } as const;
+    }
+    const { events, result, activation, badDrafts, staticFindings } = checked;
 
-        const { body } = result.reading.document.authoring.wrapperTags;
-        const undrawable = result.errors.some(
-          ({ code }) =>
-            code === "head-count" || (code === "body-count" && body === undefined),
-        );
-        if (
-          result.artifact === null ||
-          undrawable ||
-          badDrafts ||
-          (result.errors.length > 0 && !options.screens)
-        ) {
-          return {
-            shortCircuit: {
-              status: 1,
-              findings: staticFindings,
-              browser: null,
-            } satisfies PageCheckCommandResult,
-          } as const;
-        }
+    const { body } = result.reading.document.authoring.wrapperTags;
+    const undrawable = result.errors.some(
+      ({ code }) =>
+        code === "head-count" || (code === "body-count" && body === undefined),
+    );
+    if (
+      result.artifact === null ||
+      undrawable ||
+      badDrafts ||
+      (result.errors.length > 0 && !options.screens)
+    ) {
+      return {
+        shortCircuit: {
+          status: 1,
+          findings: staticFindings,
+          browser: null,
+        } satisfies PageCheckCommandResult,
+      } as const;
+    }
 
-        const log = activation !== null ? [...events, activation] : events;
-        const snapshot = yield* capturePageSnapshot(
-          canonicalDir,
-          result.reading.document,
-          result.revision.candidate,
-          {
-            url: "/",
-            artifact: result.artifact,
-            log,
-          },
-        );
-        return {
-          shortCircuit: null,
-          events,
-          result,
-          staticFindings,
-          snapshot,
-        } as const;
-      }),
-    { directory: true },
-  );
+    const log = activation !== null ? [...events, activation] : events;
+    const snapshot = yield* capturePageSnapshot(
+      canonicalDir,
+      result.reading.document,
+      result.revision.candidate,
+      {
+        url: "/",
+        artifact: result.artifact,
+        log,
+      },
+    );
+    return {
+      shortCircuit: null,
+      events,
+      result,
+      staticFindings,
+      snapshot,
+    } as const;
+  });
 
   if (prepared.shortCircuit !== null) {
     return { report: prepared.shortCircuit, read: null } satisfies PageCheckOutcome;

@@ -29,6 +29,12 @@ const SessionOwnerSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("unowned") }),
   Schema.Struct({ kind: Schema.Literal("pid"), pid: Schema.Int }),
   Schema.Struct({ kind: Schema.Literal("job"), dir: Schema.NonEmptyString }),
+  // A saved conversation, which outlives `pid`, the process running it. The process
+  // leaves it out once it says it has ended the session.
+  Schema.Struct({
+    kind: Schema.Literal("conversation"),
+    pid: Schema.optional(Schema.Int),
+  }),
   Schema.Struct({ kind: Schema.Literal("app"), recordPath: Schema.NonEmptyString }),
   Schema.Struct({ kind: Schema.Literal("codex-chat") }),
   Schema.Struct({ kind: Schema.Literal("antigravity"), pid: Schema.Int }),
@@ -36,6 +42,22 @@ const SessionOwnerSchema = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("app-server"), pid: Schema.Int }),
 ]);
 export type SessionOwner = typeof SessionOwnerSchema.Type;
+
+/** The terminal process that runs a session, where its owner names one. */
+export const terminalPid = (
+  owner: SessionOwner | null | undefined,
+): number | undefined =>
+  owner?.kind === "pid" || owner?.kind === "conversation" ? owner.pid : undefined;
+
+/** Whether two owners name different terminal processes, as where a second terminal has
+ *  resumed the session. */
+export const inOtherTerminal = (
+  left: SessionOwner | null | undefined,
+  right: SessionOwner | null | undefined,
+): boolean => {
+  const [one, other] = [terminalPid(left), terminalPid(right)];
+  return one !== undefined && other !== undefined && one !== other;
+};
 
 /** Latest turn state of a session. */
 const TurnStateSchema = Schema.Union([

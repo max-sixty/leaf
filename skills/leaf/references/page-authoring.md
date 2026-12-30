@@ -19,12 +19,12 @@ Give people the thing they came to judge. Let them try a proposed interaction,
 see a change on a real example, or read the exact words in question. A draft of
 a screen that exists holds everything that screen holds, at its real size. A
 plan shows what it changes before it asks anything. Where that is the path a request, a
-record or a person takes, draw today's, with what the plan adds or removes marked on it.
-Then it says the worst it could do, such as what someone would lose or be locked out of,
-whether that can be undone, and what you will do to prevent it.
+record or a person takes, draw the current path, with what the plan adds or removes
+marked on it. Then it says the worst it could do, such as what someone would lose or be
+locked out of, whether that can be undone, and what you will do to prevent it.
 
 Explain through one case, from the first sentence under the title. Start with what a
-person does and what they see today, then the same case after any change, and only then
+person does and what they see now, then the same case after any change, and only then
 how it works and what you measured. A page or section that answers “Why does the upload
 fail?” opens “You drop in a 3 GB video and the bar stops at 99%”, and gives the cause
 after that. The reader doesn't know the names you have been working with.
@@ -40,11 +40,13 @@ effect where they act, and make it clear which action sends you an answer
 ## Show what a claim rests on
 
 Let the reader check a claim on the spot. Show the decisive case or source
-lines beside it, in context. Keep the supporting material on the page, a
-disclosure away when long. When size or privacy prevents that, say how to
-reach the rest. Quote sources faithfully, distinguish illustrative material
-from observations, and check calculations and units against the inputs.
-Call out conflicts in the evidence.
+lines beside it, in context. Quote the deciding words from the source itself,
+conditions included, rather than a paraphrase or summary of it, and leave them
+outside any disclosure. Keep the rest of the supporting material whole on the
+page, a disclosure away when long. When size or privacy prevents that, say how
+to reach the rest. Distinguish illustrative material from observations, and
+check calculations and units against the inputs. Call out conflicts in the
+evidence.
 
 ## Reading cost
 

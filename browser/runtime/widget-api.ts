@@ -11,8 +11,8 @@
    or its owner's, says what it does. Kernel widgets import private capabilities from
    their owners rather than lending them through this surface.
 
-   Shared web code that reaches none of Leaf's is no part of this surface: it is the
-   library's (lib/; browser/runtime/AGENTS.md, "The library of shared web code").
+   Stateless web code that reaches none of Leaf's is no part of this surface: it is the
+   public library's (lib/; browser/runtime/AGENTS.md, "The public library").
 
    Each export is a name every package author learns, so one joins this file only
    after the questions in packages/AGENTS.md, "A widget's need of Leaf".

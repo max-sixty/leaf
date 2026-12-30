@@ -38,7 +38,7 @@ import type { ServedState } from "../../types/contract.js";
 
 const LATEST_FAILED = "Latest edit couldn’t be shown";
 
-export type VersionRow = {
+type VersionRow = {
   revision: number;
   version: number | null;
   name: string;

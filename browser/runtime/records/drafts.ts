@@ -34,7 +34,7 @@
    both (`adopt`). The maintainer asked for the simplest rule that loses no words: a join
    never judges by the text whether one copy already holds the other's words, so some can
    stand twice, for the user to delete. It goes by the generations each copy holds or was
-   written over, which the joined one lists as its parts (`lib/draft-parts.ts`). Once the
+   written over, which the joined one lists as its parts (`shared/draft-parts.ts`). Once the
    log holds a part, however late, the server takes its words out of the draft, whose
    attempt stays, and leaves those typed since. A part knows nothing of a Cancel, so words
    another tab discards while they are on their way here come back beside this document's.
@@ -74,7 +74,7 @@ import {
 import { afterPresentation } from "../readings/presentation.js";
 import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
-import { withoutParts, type JoinedPart, type Parted } from "../lib/draft-parts.js";
+import { withoutParts, type JoinedPart, type Parted } from "../shared/draft-parts.js";
 import { differing } from "../lib/text-alignment.js";
 import { alike, sameFields } from "../base/snapshot.js";
 import { anchorKey } from "../base/anchor-coordinate.js";

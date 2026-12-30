@@ -34,7 +34,7 @@ import {
 } from "../../dom/focus.js";
 import { onLanding } from "../../dom/focus-layers.js";
 import { focusElement } from "../../dom/focus-targets.js";
-import { rove } from "../../lib/roving.js";
+import { keeps } from "../../lib/keeps.js";
 import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { rowWalk } from "../../records/walk-position.js";
 import { keyLocation, locatedIn } from "../../dom/keyboard/key-location.js";
@@ -183,10 +183,9 @@ export function createMarginRoving({
       };
       stop = rows.reduce(nearestActive, null)?.row ?? null;
     }
-    rove(
-      [tabStop, stop].filter((row) => row !== null),
-      stop,
-    );
+    for (const row of [tabStop, stop]) {
+      if (row !== null) keeps(row, "tabindex", row === stop ? 0 : -1);
+    }
     tabStop = stop;
   }
 

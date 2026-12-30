@@ -32,7 +32,15 @@ import { canonicalPath } from "../storage/files";
 export const REPO_ROOT = new URL("../..", import.meta.url).pathname.replace(/\/$/, "");
 const BIN_LEAF = `${REPO_ROOT}/bin/leaf`;
 export const COMMAND_HUB_PACKAGE = `${REPO_ROOT}/tests/fixtures/packages/work`;
-export const WIDGET_FIXTURES = `${REPO_ROOT}/tests/fixtures/widgets`;
+const WIDGET_FIXTURES = `${REPO_ROOT}/tests/fixtures/widgets`;
+
+/** Read a fixture widget `.ts` module from `WIDGET_FIXTURES` as browser-loadable JS. */
+export const readWidgetFixture = (name: string) =>
+  Effect.flatMap(FileSystem.FileSystem, (fs) =>
+    fs
+      .readFileString(`${WIDGET_FIXTURES}/${name}.ts`)
+      .pipe(Effect.map(stripTypeScript)),
+  );
 
 export const inMain = (m: string, p = TEST_PAGE) => p.replace("</main>", `${m}</main>`);
 export const inPlan = (m: string, p = TEST_PAGE) =>
@@ -228,9 +236,7 @@ export const addTestWidget = (pkgDir: string, tag: string, upgrade = false) =>
       "defaults.css": `${prev}\n${rule}\n`,
     };
     if (upgrade)
-      files[`widgets/${tag}.js`] = stripTypeScript(
-        yield* fs.readFileString(`${WIDGET_FIXTURES}/authored-wrapper.ts`),
-      );
+      files[`widgets/${tag}.js`] = yield* readWidgetFixture("authored-wrapper");
     yield* writeFiles(pkgDir, files);
     return decl;
   });

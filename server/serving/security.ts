@@ -3,15 +3,14 @@
  * loopback proxy-header trust, handover-key cookie authentication, and
  * delivery headers.
  */
-import { Bytes, Effect, Option, Predicate, Result, Stream } from "effect";
+import { ByteSize, Bytes, Effect, Option, Result, Stream } from "effect";
 import type { Headers, HttpServerRequest } from "effect/http";
 import { isLoopbackIp, timingSafeEqualString } from "../platform/util";
 import { escapeHtml } from "../source/html";
-import { decodeUtf8Strict } from "../source/urls";
 import { sha256Hex } from "../storage/state-home";
 
-const MAX_POSTED_DEPTH = 64;
-const MAX_POSTED_BYTES = 10 * 1024 * 1024;
+export const MAX_BODY_SIZE = ByteSize.mebibytes(10);
+export const MAX_POSTED_BYTES = ByteSize.toNumberUnsafe(MAX_BODY_SIZE);
 export const KEY_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 export const STRICT_COOKIE_SUFFIX = "_strict";
 
@@ -20,9 +19,19 @@ export const ANOTHER_PAGE_MESSAGE =
   "This port is serving another page; open your page's own link.";
 export const READ_ONLY_MESSAGE = "the preview server is read-only";
 
-const TOO_DEEP = `request body nests deeper than ${MAX_POSTED_DEPTH} levels`;
-const NOT_JSON = "request body must be sent as application/json";
+export const NOT_JSON = "request body must be sent as application/json";
 const TOO_LARGE = `exceeds the ${MAX_POSTED_BYTES / (1024 * 1024)} MiB limit`;
+export const BODY_TOO_LARGE = `request body ${TOO_LARGE}`;
+
+/** Refuse missing or non-JSON `Content-Type` headers (CSRF preflight gate). */
+export const requireJsonContentType = (
+  contentType: string | undefined,
+): Result.Result<void, string> => {
+  const mediaType = (contentType ?? "").split(";", 1)[0]!.trim().toLowerCase();
+  return mediaType === "application/json"
+    ? Result.succeed(undefined)
+    : Result.fail(NOT_JSON);
+};
 
 /**
  * Drain the request body stream while keeping at most `limit` bytes.
@@ -52,77 +61,6 @@ export const readBoundedBody = (
     Effect.map((acc) => (acc.overflowed ? null : Bytes.concat(acc.chunks))),
     Effect.orElseSucceed(() => new Uint8Array(0)),
   );
-
-const nestsDeeperThan = (value: unknown, limit: number): boolean => {
-  let level: Array<unknown> = [value];
-  for (let depth = 0; depth < limit; depth++) {
-    const next: Array<unknown> = [];
-    for (const held of level) {
-      if (Array.isArray(held)) {
-        for (const item of held) next.push(item);
-      } else if (Predicate.isObject(held)) {
-        for (const item of Object.values(held)) next.push(item);
-      }
-    }
-    level = next;
-    if (level.length === 0) return false;
-  }
-  return level.some((held) => Array.isArray(held) || Predicate.isObject(held));
-};
-
-const containsNonFiniteNumber = (value: unknown): boolean => {
-  const stack: Array<unknown> = [value];
-  while (stack.length > 0) {
-    const current = stack.pop();
-    if (typeof current === "number") {
-      if (!Number.isFinite(current)) return true;
-    } else if (Array.isArray(current)) {
-      for (const item of current) stack.push(item);
-    } else if (Predicate.isObject(current)) {
-      for (const item of Object.values(current)) stack.push(item);
-    }
-  }
-  return false;
-};
-
-/**
- * Decode one bounded JSON object body.
- */
-export const parsePostedJson = (
-  body: Uint8Array | null,
-  contentType: string,
-): Result.Result<Record<string, unknown>, string> => {
-  const mediaType = (contentType.split(";", 1)[0] ?? "").trim().toLowerCase();
-  if (mediaType !== "application/json") {
-    return Result.fail(NOT_JSON);
-  }
-  if (body === null) {
-    return Result.fail(`request body ${TOO_LARGE}`);
-  }
-  const decodedText = decodeUtf8Strict(body);
-  if (Result.isFailure(decodedText)) {
-    return Result.fail("invalid JSON");
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(decodedText.success);
-  } catch (error) {
-    if (error instanceof RangeError) {
-      return Result.fail(TOO_DEEP);
-    }
-    return Result.fail("invalid JSON");
-  }
-  if (nestsDeeperThan(parsed, MAX_POSTED_DEPTH)) {
-    return Result.fail(TOO_DEEP);
-  }
-  if (containsNonFiniteNumber(parsed)) {
-    return Result.fail("invalid JSON");
-  }
-  if (!Predicate.isObject(parsed) || Array.isArray(parsed)) {
-    return Result.fail("request body must be a JSON object");
-  }
-  return Result.succeed(parsed);
-};
 
 /**
  * Validate one bounded uploaded raster image body.

@@ -16,11 +16,14 @@ import {
   PlatformError,
   Queue,
   Ref,
+  Result,
+  Schema,
   Stream,
 } from "effect";
+import { HttpClient, HttpClientResponse, HttpServerRequest } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { Inference, InferenceError } from "../agents/inference/index";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { type PagePresence, Presence } from "../agents/presence";
@@ -40,7 +43,9 @@ import { withPageTransaction } from "../records/transaction";
 import { SERVER_LOCK, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { parseSourceDocument } from "../source/html";
-import { bindConnection, fetchConnection } from "./connections";
+import { handOn } from "./answers";
+import { bindConnection, ConnectionHttpClient, fetchConnection } from "./connections";
+import { decodeJsonSchema, readJsonObject } from "./context";
 import { writeDraft } from "./drafts";
 import { composeDocument, rebaseCss } from "./delivery";
 import { acceptEvent } from "./event-endpoint";
@@ -54,7 +59,8 @@ import {
   unreadThreadHeaders,
 } from "./listing-publisher";
 import { type NewsFrame, makeLivePageSource } from "./page-source";
-import { noKeyHtml } from "./security";
+import { makeSampleRegistry } from "./samples";
+import { BODY_TOO_LARGE, MAX_BODY_SIZE, noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
 import { WakeNotifier } from "./services";
 import {
@@ -523,12 +529,15 @@ describe("server/serving/listing-publisher & lifetime", () => {
 
           // Inference.generateForPage fails cleanly with InferenceError on an unclaimed page
           const llmFail = yield* Inference.pipe(
-            Effect.flatMap((inf) => inf.generateForPage(canonB, { prompt: "hi" })),
+            Effect.flatMap((inf) =>
+              inf.generateForPage(canonB, { input: "hi", schema: { type: "object" } }),
+            ),
             Effect.result,
           );
           expect(llmFail._tag).toBe("Failure");
           if (llmFail._tag === "Failure") {
             expect(llmFail.failure).toBeInstanceOf(InferenceError);
+            expect(llmFail.failure.status).toBe(503);
           }
 
           // #11434 parity: noKeyHtml renders inline SVG + button.firstElementChild + say("copy", "Copy code")
@@ -1164,15 +1173,15 @@ describe("server/serving/connections", () => {
       );
       const reads =
         yield* Queue.unbounded<ReadableStreamDefaultController<Uint8Array>>();
-      const fetching = vi.spyOn(globalThis, "fetch").mockImplementation((() => {
+      const slowClient = HttpClient.make((request) => {
         const body = new ReadableStream<Uint8Array>(
           { pull: (upstream) => void Queue.offerUnsafe(reads, upstream) },
           { highWaterMark: 0 },
         );
-        return Promise.resolve(new Response(body));
-      }) as unknown as typeof fetch);
-      yield* Effect.addFinalizer(() => Effect.sync(() => fetching.mockRestore()));
+        return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body)));
+      });
       const reading = yield* fetchConnection(pageDir, GRANT.name, { path: "/" }).pipe(
+        Effect.provideService(ConnectionHttpClient, slowClient),
         asHost,
         Effect.result,
         Effect.forkChild,
@@ -1200,6 +1209,41 @@ describe("server/serving/connections", () => {
       _tag: "Failure",
       failure: { reason: "The upstream HTTPS read failed.", status: 502 },
     });
+  });
+
+  it("handOn sends answers through injected HttpClient with Leaf-Page scope and query", async () => {
+    const seen: Array<{ url: string; leafPage: string | undefined; body: unknown }> =
+      [];
+    const client = HttpClient.make((request, url) => {
+      const rawBody =
+        request.body._tag === "Uint8Array"
+          ? JSON.parse(new TextDecoder().decode(request.body.body))
+          : undefined;
+      seen.push({
+        url: url.href,
+        leafPage: request.headers["leaf-page"],
+        body: rawBody,
+      });
+      return Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          Response.json({ ok: true }, { status: 201 }),
+        ),
+      );
+    });
+    const result = await handOn(
+      { url: "http://127.0.0.1:4321/abc123/?t=tok", page_key: "deadbeef1234567890" },
+      { question: "q1", choice: "yes", reading: "r1" },
+    ).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.runPromise);
+
+    expect(result).toEqual({ status: 201, body: { ok: true } });
+    expect(seen).toEqual([
+      {
+        url: "http://127.0.0.1:4321/abc123/api/answer?t=tok",
+        leafPage: "deadbeef12345678/",
+        body: { question: "q1", choice: "yes", reading: "r1" },
+      },
+    ]);
   });
 });
 
@@ -1327,5 +1371,141 @@ describe("server/serving/http-policy parseByteRange", () => {
     expect(parseByteRange("items=0-4", 10)).toBeUndefined();
     expect(parseByteRange("bytes=0-1, 4-5", 10)).toBeUndefined();
     expect(parseByteRange("bytes=abc-def", 10)).toBeUndefined();
+  });
+});
+
+describe("server/serving/samples", () => {
+  it("cleans up the sample temp directory when canonicalPath fails after creation", async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const realFs = yield* FileSystem.FileSystem;
+          const parentDir = yield* realFs.makeTempDirectoryScoped({
+            prefix: "leaf-sample-parent-",
+          });
+          let createdDir: string | undefined;
+          const failingFsLayer = Layer.succeed(
+            FileSystem.FileSystem,
+            FileSystem.make({
+              ...realFs,
+              makeTempDirectoryScoped: (opts) =>
+                realFs.makeTempDirectoryScoped(opts).pipe(
+                  Effect.tap((dir) =>
+                    Effect.sync(() => {
+                      createdDir = dir;
+                    }),
+                  ),
+                ),
+              realPath: (target) =>
+                target === createdDir
+                  ? Effect.fail(
+                      PlatformError.systemError({
+                        _tag: "PermissionDenied",
+                        module: "FileSystem",
+                        method: "realPath",
+                        pathOrDescriptor: target,
+                      }),
+                    )
+                  : realFs.realPath(target),
+            }),
+          );
+
+          const registry = yield* makeSampleRegistry(() =>
+            Effect.succeed(undefined as never),
+          );
+          const outcome = yield* registry
+            .create({
+              parentDir,
+              executing: {
+                document: parseSourceDocument(
+                  "<!doctype html><html><body></body></html>",
+                ),
+                registry: {} as never,
+                artifact: { resources: new Map(), packages: [] } as never,
+                packageCopies: new Map(),
+              } as never,
+              events: [],
+              data: { version: "empty", sources: {} },
+              source: "<!doctype html><html><body><p>Sample</p></body></html>",
+              assetRoot: null,
+            })
+            .pipe(Effect.provide(failingFsLayer), Effect.result);
+
+          expect(outcome._tag).toBe("Failure");
+          expect(createdDir).toBeDefined();
+          expect(yield* realFs.exists(createdDir!)).toBe(false);
+        }),
+      ).pipe(Effect.provide(BaseDeps)),
+    );
+  });
+});
+
+describe("server/serving/context oversized JSON body drain", () => {
+  const makeOversizedRequest = () => {
+    const chunk = new Uint8Array(1024 * 1024).fill(0x78);
+    const totalChunks = 11;
+    let chunksSent = 0;
+    let drained = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (chunksSent < totalChunks) {
+          chunksSent += 1;
+          controller.enqueue(chunk);
+          return;
+        }
+        drained = true;
+        controller.close();
+      },
+    });
+    const request = HttpServerRequest.fromWeb(
+      new Request("http://leaf.test/api/event", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(chunk.byteLength * totalChunks),
+        },
+        body,
+      }),
+    );
+    return {
+      request,
+      totalChunks,
+      state: () => ({ chunksSent, drained }),
+    };
+  };
+
+  it("drains the request stream to EOF before returning 413 when Content-Length exceeds MaxBodySize", async () => {
+    const eventPost = makeOversizedRequest();
+    const eventOutcome = await readJsonObject.pipe(
+      Effect.provideService(HttpServerRequest.HttpServerRequest, eventPost.request),
+      Effect.provideService(HttpServerRequest.MaxBodySize, MAX_BODY_SIZE),
+      Effect.result,
+      Effect.runPromise,
+    );
+    expect(eventOutcome).toEqual(Result.fail({ status: 413, message: BODY_TOO_LARGE }));
+    expect(eventPost.state()).toEqual({
+      chunksSent: eventPost.totalChunks,
+      drained: true,
+    });
+
+    const typedPost = makeOversizedRequest();
+    const typedOutcome = await decodeJsonSchema(
+      Schema.Struct({ ok: Schema.Boolean }),
+      "invalid",
+    ).pipe(
+      Effect.provideService(HttpServerRequest.HttpServerRequest, typedPost.request),
+      Effect.provideService(HttpServerRequest.MaxBodySize, MAX_BODY_SIZE),
+      Effect.result,
+      Effect.runPromise,
+    );
+    expect(typedOutcome._tag).toBe("Failure");
+    if (typedOutcome._tag === "Failure") {
+      expect(typedOutcome.failure.status).toBe(413);
+      expect(typedOutcome.failure.headers["connection"]).toBe("close");
+    }
+    expect(typedPost.state()).toEqual({
+      chunksSent: typedPost.totalChunks,
+      drained: true,
+    });
   });
 });

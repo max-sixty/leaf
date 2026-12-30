@@ -1296,7 +1296,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         standWhereLeft();
         stopHearing();
         if (!currentIntent()) return;
-        await history.returnToRecord(restoration, restoreOnceDrawn);
+        await history.returnToRecord(restoration, url, restoreOnceDrawn);
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&

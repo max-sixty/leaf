@@ -21,6 +21,7 @@ import {
 } from "effect";
 import { settledFileStamp } from "../platform/fs-ops";
 import { RecordCorruptError } from "../platform/refusals";
+import { getOrInsert } from "../platform/util";
 import { atomicReplaceFiles, isAbsentError } from "./files";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
 
@@ -88,7 +89,10 @@ export const defineRecord = <
   DECLARED_RECORDS.set(kind, { kind, schema });
   const decode = Schema.decodeUnknownEffect(schema);
   const encodeValue = Schema.encodeEffect(schema);
-  const kept = new Map<string, { readonly stamp: string; readonly value: A }>();
+  const keptByFs = new WeakMap<
+    FileSystem.FileSystem,
+    Map<string, { readonly stamp: string; readonly value: A }>
+  >();
 
   const encode = Effect.fn(`Record(${kind}).encode`)(function* (
     value: A,
@@ -105,6 +109,7 @@ export const defineRecord = <
     FileSystem.FileSystem | Path.Path
   > {
     const fs = yield* FileSystem.FileSystem;
+    const kept = getOrInsert(keptByFs, fs, () => new Map());
     const stamp = yield* settledFileStamp(target);
     const held = kept.get(target);
     if (held !== undefined && held.stamp === stamp) return held.value;
@@ -181,7 +186,7 @@ export const defineRecord = <
     FileSystem.FileSystem | Path.Path
   > {
     const fs = yield* FileSystem.FileSystem;
-    kept.delete(target);
+    keptByFs.get(fs)?.delete(target);
     yield* fs.remove(target, { force: true });
   });
 

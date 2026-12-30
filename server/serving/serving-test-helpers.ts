@@ -63,7 +63,7 @@ let checkoutRuntimeSnapshot: Promise<RuntimeSnapshot> | undefined;
 /**
  * `ServingRuntime` backed by a once-per-worker snapshot of this checkout's
  * immutable `browser/` and `packages/` assets, with fresh per-layer caches
- * bound to the caller's `FileSystem`, `Path`, and `ConfigProvider`.
+ * bound to the caller's `FileSystem` and `Path`.
  */
 export const SharedServingRuntimeLayer = Layer.effect(
   ServingRuntime,
@@ -117,7 +117,7 @@ export const activatedPage = Effect.fn("test.activatedPage")(function* (
 });
 
 /** Requests to one page's server, each with the page's key unless `Cookie` says otherwise. */
-const requests = (server: {
+export const requests = (server: {
   readonly origin: string;
   readonly pageRoot: string;
   readonly cookieName: string;

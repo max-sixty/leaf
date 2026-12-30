@@ -4,7 +4,7 @@
  */
 import { Bytes, Effect, Equal, FileSystem, Path, type PlatformError } from "effect";
 import {
-  FileLock,
+  type FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
@@ -181,19 +181,13 @@ export const cmdStamp = Effect.fn("stamping.cmdStamp")(function* (
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
   const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
   const canonicalDir = yield* canonicalPath(pageDir);
   const body = yield* checkedText(canonicalDir, text);
   const replace = options?.replace;
 
   if (replace === undefined) {
-    return yield* fileLock.withLock(
-      canonicalDir,
-      () =>
-        withCheckedSource(canonicalDir, ({ tx, checked }) =>
-          stampLocked(tx, checked, body, options?.voice),
-        ),
-      { directory: true },
+    return yield* withCheckedSource(canonicalDir, ({ tx, checked }) =>
+      stampLocked(tx, checked, body, options?.voice),
     );
   }
 
@@ -204,41 +198,36 @@ export const cmdStamp = Effect.fn("stamping.cmdStamp")(function* (
     candidateRoots.companions,
   );
 
-  return yield* fileLock.withLock(
-    canonicalDir,
-    () =>
-      withPageTransaction(canonicalDir, {}, (tx) =>
-        Effect.gen(function* () {
-          const roots = authoredRoots(tx.pageDir, pathService);
-          const previous = yield* authoredFiles(roots.source, roots.companions);
-          if (authoredDigest(previous) !== expectedDigest) {
-            return yield* new RefusedError({
-              reason:
-                "the page's source isn't the one DIGEST names, so another save may be lost: " +
-                `bring what changed in ${tx.pageDir} into ${candidateDir}, then pass the ` +
-                "`source.digest` that `leaf page state` prints now",
-            });
-          }
-          return yield* Effect.gen(function* () {
-            yield* writeAuthoredFiles(tx.pageDir, incoming, previous);
-            const checked = yield* checkSource(tx.pageDir, tx.events);
-            return yield* stampLocked(
-              tx,
-              checked,
-              body,
-              options?.voice,
-              `${candidateDir} as the page's source`,
-            );
-          }).pipe(
-            Effect.onError(() =>
-              Effect.gen(function* () {
-                const current = yield* authoredFiles(roots.source, roots.companions);
-                yield* writeAuthoredFiles(tx.pageDir, previous, current);
-              }).pipe(Effect.ignore),
-            ),
-          );
-        }),
-      ),
-    { directory: true },
+  return yield* withPageTransaction(canonicalDir, {}, (tx) =>
+    Effect.gen(function* () {
+      const roots = authoredRoots(tx.pageDir, pathService);
+      const previous = yield* authoredFiles(roots.source, roots.companions);
+      if (authoredDigest(previous) !== expectedDigest) {
+        return yield* new RefusedError({
+          reason:
+            "the page's source isn't the one DIGEST names, so another save may be lost: " +
+            `bring what changed in ${tx.pageDir} into ${candidateDir}, then pass the ` +
+            "`source.digest` that `leaf page state` prints now",
+        });
+      }
+      return yield* Effect.gen(function* () {
+        yield* writeAuthoredFiles(tx.pageDir, incoming, previous);
+        const checked = yield* checkSource(tx.pageDir, tx.events);
+        return yield* stampLocked(
+          tx,
+          checked,
+          body,
+          options?.voice,
+          `${candidateDir} as the page's source`,
+        );
+      }).pipe(
+        Effect.onError(() =>
+          Effect.gen(function* () {
+            const current = yield* authoredFiles(roots.source, roots.companions);
+            yield* writeAuthoredFiles(tx.pageDir, previous, current);
+          }).pipe(Effect.ignore),
+        ),
+      );
+    }),
   );
 });

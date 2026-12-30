@@ -940,12 +940,11 @@ export function createThreadRoutes(
   // A change of the opening's reading (destination.js, `moves`) under the same request
   // is a move Leaf makes (`leafMove`), which `carry` follows: into or out of the primary
   // or into a seat; into another primary thread view, as a revision replacing the owner of a
-  // package's reader hands its threads to the reader it draws in its place; and into
-  // any reader once none drew the thread, as the panel once a package's reader has left
-  // with none in its place. A press that chooses where threads open, as the card's Open
-  // in panel, moves its thread by a route of its own (threads-in-panel.js). A seat
-  // taking or letting go of another thread, or of the open thread beside where it is
-  // drawn, is followed by `seatWork`.
+  // package's reader hands its threads to the reader it draws in its place, or to the
+  // panel where it draws none; and into any reader once none drew the thread. A press
+  // that chooses where threads open, as the card's Open in panel, moves its thread by a
+  // route of its own (threads-in-panel.js). A seat taking or letting go of another
+  // thread, or of the open thread beside where it is drawn, is followed by `seatWork`.
   type Reading = OpeningReading;
   const leafMove = (before: Reading, now: Reading) => {
     const { drawn } = now;

@@ -138,6 +138,8 @@ export { selectionAnchor } from "./annotations/composing/capture.js";
 export { anchorOf as visualActionAnchor } from "./annotations/visual-actions.js";
 export { TEXT_BLOCK } from "./state/kernel-facts.js";
 export { afterScript, observePreparations, renderingState } from "./base/rendering.js";
+export { observeQueuedWork } from "./shared/queued-work.js";
+export { threadCounts } from "./shared/thread-readings.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { pageScroller } from "./dom/scrolling.js";
 import { History } from "./records/history.js";

@@ -10,7 +10,7 @@ import { threadStateAtom } from "../records/thread/state.js";
 import { threadLeading } from "../records/thread/workflow.js";
 import { questionsCountAtom } from "../state/work-list-api.js";
 import { agentAtom } from "../state/semantic-state.js";
-import { isNews } from "../lib/thread-readings.js";
+import { isNews } from "../shared/thread-readings.js";
 import type { createField } from "./field.js";
 import { errorsWaiting } from "./menu.js";
 import { panelStatus } from "./page-status.js";

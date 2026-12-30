@@ -7,13 +7,14 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as TestClock from "effect/testing/TestClock";
+import { Effect, Layer } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 
 import { pageStatus, statusModel } from "/runtime/state/activity-words.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { wordsText } from "/runtime/base/voice.js";
 import { ServerClock } from "/runtime/state/clock.js";
-import { getService } from "/runtime/base/document-context.js";
 import { servedActivity, servedReading } from "../served.mjs";
 
 // The fields of each reading the status tells apart (`server/records/activity.ts`): the
@@ -57,12 +58,19 @@ const said = (activity) => {
 };
 
 // Each test at `NOW`, which the clock reads at its tick.
-test.beforeEach((t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: NOW });
-  return getService(ServerClock).tickClock((message) => {
-    throw new Error(message);
-  });
-});
+test.beforeEach(() =>
+  Effect.gen(function* () {
+    const serverClock = yield* ServerClock;
+    yield* TestClock.setTime(NOW);
+    serverClock.tickClock((message) => {
+      throw new Error(String(message));
+    });
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(ServerClock.layer.pipe(Layer.provideMerge(TestClock.layer()))),
+    Effect.runPromise,
+  ),
+);
 
 test("working says the agent's own sentence, dated only in the disclosure", () => {
   const work = { ...WORKING, detail: "revising the plan", ts: minutesAgo(0) };

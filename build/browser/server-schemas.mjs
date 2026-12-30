@@ -8,6 +8,7 @@
 import { glob, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Schema } from "effect";
+import { apiContractJsonSchemas } from "../../server/serving/api-schemas.ts";
 import { servedStateJsonSchema } from "../../server/serving/served-state.ts";
 import { LAYER_RECORD_SCHEMA } from "../../server/source/layer.ts";
 import { ElementDeclarationSchema } from "../../server/source/registry.ts";
@@ -40,6 +41,7 @@ export const readServerSchemas = async () => {
 
   return {
     served: servedStateJsonSchema(),
+    api: apiContractJsonSchemas(),
     widget: toJsonSchema(ElementDeclarationSchema),
     layer,
     records: Object.fromEntries(records),

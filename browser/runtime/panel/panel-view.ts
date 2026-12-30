@@ -28,6 +28,7 @@
    native search field for every scope. A comment box drawn afresh takes up the caret,
    words and undo history of its draft's editing session (records/editor-sessions.js). */
 import { layoutPx } from "../lib/keeps.js";
+import type { PanelDrawing } from "./panel.js";
 import {
   AlreadyResolved,
   ResolutionPress,
@@ -177,7 +178,7 @@ const IconSaysProps = Schema.Struct({
 type FieldFace = FloatingPanelProps["field"];
 type PanelHeadProps = NonNullable<FloatingPanelProps["head"]>;
 type OpenThread = FloatingPanelProps["thread"];
-type FloatingPanelProps = ReturnType<import("./panel.js").PanelDrawing["read"]>;
+type FloatingPanelProps = ReturnType<PanelDrawing["read"]>;
 
 /** The floating panel, which the document's root draws in the chrome's slot for it
  *  (document-root.ts, `ChromeRoot`) and the application provides (panel.js,

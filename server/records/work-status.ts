@@ -4,7 +4,7 @@
  * Pure TypeScript functions with zero I/O or mutable state.
  */
 import { Predicate } from "effect";
-import { isTask } from "../../browser/runtime/lib/work-status";
+import { isTask } from "../../browser/runtime/shared/work-status";
 import type {
   ServedEventReference,
   ServedOutcome,

@@ -5,7 +5,7 @@
 import { elementsIn } from "../base/elements-in.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
-import { DATA_CONTENT } from "../lib/declared-fact.js";
+import { DATA_CONTENT } from "../shared/declared-fact.js";
 import { keeps } from "../lib/keeps.js";
 import { isElement, isText } from "../lib/shadow-tree.js";
 import { codeLanguage, syntax, tokenHighlight } from "../lib/syntax-tokens.js";
@@ -14,7 +14,7 @@ import { codeLanguage, syntax, tokenHighlight } from "../lib/syntax-tokens.js";
 // syntax-tokens.js reads off the class (`codeLanguage`). A widget whose body is data,
 // such as a code walkthrough, reads its `<pre>` the same way and draws it itself, so
 // that body (`DATA_BODY`, read off the widget's painted declaration) is no block of
-// the page's, nor is a Markdown body, which Leaf draws (lib/declared-fact.js, `DATA_CONTENT`).
+// the page's, nor is a Markdown body, which Leaf draws (shared/declared-fact.js, `DATA_CONTENT`).
 //
 // Painting uses `StaticRange` entries in `CSS.highlights` (`tokenHighlight`), leaving
 // authored text nodes and inline elements untouched so selections, anchor ranges, and

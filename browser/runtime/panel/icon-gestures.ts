@@ -1,7 +1,7 @@
 /* The icon's gestures: a brief keyframe motion on its mark as
    `transport/notifications.js` says a moment, and the check it wears once Questions
    empties. */
-import { Atom, AtomRegistry, Effect, Option } from "/vendor/effect-ui.js";
+import { AsyncResult, Atom, AtomRegistry, Effect, Option } from "/vendor/effect-ui.js";
 import { drawnPanelIcon } from "./panel-nodes.js";
 import { playMotion } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
@@ -10,6 +10,7 @@ import {
   gestureAtom,
   type Moment,
 } from "../transport/notifications.js";
+import { documentContextFor } from "../base/document-context.js";
 
 // The icon answers the moments transport/notifications.js passes on (`gesture`) with a
 // motion each, once per moment, its length on the panel's sheet (`--lf-motion-icon-nod`
@@ -114,14 +115,16 @@ const questionTurnAtom = Atom.make((get): GestureBeat | null => {
 });
 // How long the icon's green check confirmation stands once Questions empties.
 const CLEARED_MS = 1200;
+const clearingAtom = Atom.make((get) => {
+  if (get(questionTurnAtom)?.moment !== "questions-empty") return Effect.succeed(false);
+  return Effect.sleep(CLEARED_MS).pipe(
+    Effect.as(false),
+    Effect.provideContext(documentContextFor(document)),
+  );
+});
 /** Whether Questions emptied within `CLEARED_MS`, and nothing new has come to it since. */
 export const clearedAtom = Atom.keepAlive(
-  Atom.make((get): boolean => {
-    if (get(questionTurnAtom)?.moment !== "questions-empty") return false;
-    const timer = setTimeout(() => get.setSelf(false), CLEARED_MS);
-    get.addFinalizer(() => clearTimeout(timer));
-    return true;
-  }),
+  Atom.make((get): boolean => AsyncResult.isWaiting(get(clearingAtom))),
 );
 
 /** Plays each moment on the icon once, while the box `host` stands: one told before

@@ -377,6 +377,12 @@ const ADMISSION_TEMPLATES = {
     person: "This has already been undone",
     say: (_at, v) => `${String(v["undoes"])} has already been withdrawn`,
   },
+  "ran-script": {
+    keeps: GUARANTEES.admits,
+    person: "This has already started, so it can't be undone",
+    say: (_at, v) =>
+      `${String(v["undoes"])} ran a package's script, which an undo doesn't take back`,
+  },
   unundoable: {
     keeps: GUARANTEES.admits,
     say: (_at, v) =>
@@ -652,20 +658,6 @@ const CHECK_TEMPLATES = {
       },
     ) => `${lineAt(at, v.line)}: ${v.reason}${widgetHint(v)}`,
     GUARANTEES.shows,
-  ),
-  "instance-contract": defineTemplate(
-    (
-      at,
-      v: {
-        readonly line: number;
-        readonly attribute: string;
-        readonly contract: string;
-        readonly verb: string;
-        readonly field: string;
-      },
-    ) =>
-      `${lineAt(at, v.line)}: attribute \`${v.attribute}\` names unknown data contract ${formatQuoted(v.contract)} for \`${v.verb}\` detail field \`${v.field}\``,
-    GUARANTEES.decides,
   ),
   "member-record-slot": defineTemplate(
     (

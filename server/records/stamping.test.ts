@@ -300,7 +300,7 @@ describe("records/stamping", () => {
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it.live("stamp and report serialize on one log order under the page lock", () =>
+  it.live("stamp and report serialize on one log order under events.jsonl", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -351,7 +351,13 @@ describe("records/stamping", () => {
         const reportFiber = yield* cmdReport(p.pageDir, "t-parser", "status", [
           "value=review",
         ]).pipe(
-          Effect.provide(wrapLockOnContended(baseLock, p.pageDir, reportBlocked)),
+          Effect.provide(
+            wrapLockOnContended(
+              baseLock,
+              pathService.join(p.pageDir, EVENTS_FILE),
+              reportBlocked,
+            ),
+          ),
           Effect.forkChild,
         );
         yield* Deferred.await(reportBlocked);

@@ -37,7 +37,7 @@ import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
-import { SUGGESTION } from "../lib/suggestion.js";
+import { SUGGESTION } from "../shared/suggestion.js";
 import { hasSource } from "../state/work/source.js";
 import { focused, focusLost } from "../dom/focus.js";
 import { drawn } from "../dom/focus-targets.js";
@@ -45,7 +45,7 @@ import { paintLocation } from "../readings/target-paint.js";
 import { QUESTION_CONTROL, QUESTION_CARD } from "../records/questions/view-elements.js";
 import { questionIn } from "../records/current-target.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { bindQueuedWork } from "../lib/queued-work.js";
+import { bindQueuedWork } from "../shared/queued-work.js";
 import { registered } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import {

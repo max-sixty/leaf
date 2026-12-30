@@ -1225,13 +1225,34 @@ test(
 
     await page.evaluate(() => history.forward());
     await expect.poll(at).toBe("#end");
-    await page.evaluate(() => history.forward());
+    const finish = await page.evaluateHandle(() => {
+      const held = Promise.withResolvers<void>();
+      window.navigation.addEventListener(
+        "navigate",
+        (event) =>
+          event.intercept({
+            focusReset: "manual",
+            scroll: "manual",
+            handler: () => held.promise,
+          }),
+        { once: true },
+      );
+      history.forward();
+      return held.resolve;
+    });
     await expect(shown).toHaveAttribute("title", "Fit the baffles");
     await expect(shown).toBeFocused();
 
-    // A user stepping through the rows stays on them.
+    // A user who moves to the rows stays on them, before the step finishes too.
     const row = shownRow(page).last();
     await row.focus();
+    await page.evaluate(async (resolve) => {
+      const step = window.navigation.transition;
+      resolve();
+      await step?.finished;
+    }, finish);
+    await rendered(page);
+    await expect(row).toBeFocused();
     await page.keyboard.press("k");
     await expect(shown).toHaveAttribute("title", "Cut the film");
     await page.evaluate(async () => {
@@ -2572,6 +2593,56 @@ test.describe("the summary", () => {
       );
     });
   });
+
+  test(
+    "a page shown in its place closes the chat's thread, which Forward and a reload open again",
+    { tag: "@firefox" },
+    async ({ page, serve }) => {
+      const served = await serveGoals(serve);
+      await askEarlier(served, ["is the sweep on?"]);
+      await listPages(page, PAGES);
+      await openPage(page, withPage(served.url, "summary"));
+      const { view, box, goal, show } = summaryOf(page);
+      const pageAlone = async (key: string) => {
+        await expect(view).toHaveCount(0);
+        await expect(page).toHaveURL(new RegExp(`page=${key.slice(0, 12)}$`));
+        await expect(page.locator(".lf-fp-view")).toHaveCount(0);
+      };
+      const inThread = view.locator(".lf-fleet-log :focus");
+
+      // A message sent from the chat's box opens its thread there.
+      await writeField(box, "why is it so narrow?");
+      await sending(page, "the message", () => page.keyboard.press("Enter"));
+      await expect(page).toHaveURL(/thread=/);
+      await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+      await pageAlone(CENSUS);
+
+      // So does one a key takes the user to.
+      await page.getByRole("button", { name: "Summary" }).click();
+      await page.keyboard.press("t");
+      await expect(inThread).toContainText("is the sweep on?");
+      // The key's move to the thread is a step of its own.
+      await page.evaluate(() => history.go(-2));
+      await pageAlone(CENSUS);
+      await page.evaluate(() => history.go(2));
+      await expect(inThread).toContainText("is the sweep on?");
+      await page.reload();
+      await waitUntilReady(page);
+      await expect(inThread).toContainText("is the sweep on?");
+
+      // Goals puts the chat away, and Back returns the user to Goals.
+      await show("Goals").click();
+      await expect(page).toHaveURL(/page=summary$/);
+      await goal(SURVEY.title).getByRole("button", { name: "Which feeder?" }).click();
+      await pageAlone(CENSUS);
+      await page.goBack();
+      await expect(show("Goals")).toBeChecked();
+      await page.keyboard.press("t");
+      await expect(inThread).toHaveCount(1);
+      await page.keyboard.press("s");
+      await pageAlone(POLES);
+    },
+  );
 
   test("a page shown in its place gives the threads back to Leaf's panel", async ({
     page,

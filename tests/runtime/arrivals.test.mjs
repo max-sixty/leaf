@@ -30,7 +30,7 @@ const {
   watchScrollEnds,
   watchScrolls,
 } = await import("/runtime/dom/arrivals.js");
-const { observeQueuedWork } = await import("/runtime/lib/queued-work.js");
+const { observeQueuedWork } = await import("/runtime/shared/queued-work.js");
 
 // A second observer acknowledges delivery of the same mutation batch as arrivals, in
 // the tree the change is made in.

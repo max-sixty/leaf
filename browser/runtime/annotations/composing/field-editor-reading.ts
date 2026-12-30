@@ -8,7 +8,7 @@
  * `reading` StateField.
  */
 import { StateField } from "/vendor/codemirror.esm.js";
-import { LEAF } from "../../lib/markdown-dialect.js";
+import { LEAF } from "../../shared/markdown-dialect.js";
 import { placedMarkdownTokens, isBlockPlacement } from "../../lib/markdown.js";
 import type { EditorState, Line, Text, Transaction } from "@codemirror/state";
 import type { Token } from "markdown-it";
@@ -47,7 +47,7 @@ export const reveals = (
 // be typed, so it is read holding a word, and stands in whichever block those words
 // will join, as a line of an open fence's code, and not in a list the line only trails;
 // a block that takes it ends past the draft. Nothing is placed in the word itself.
-const BARE = /^(?:[\s>]|(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?)*$/;
+export const BARE = /^(?:[\s>]|(?:[-+*]|\d{1,9}[.)])[ \t](?:\[[ xX]\][ \t])?)*$/;
 const read = (source: string) =>
   BARE.test(source.slice(source.lastIndexOf("\n") + 1))
     ? placedMarkdownTokens(`${source}x`).filter(
@@ -168,15 +168,14 @@ export const item = (c: Placement | undefined): c is ItemPlacement =>
 // Whether a quote or list item, as the renderer reads it, holds a line (`itemEnd`).
 // An item ends at its parsed end or before, so one ending earlier needs no reading of
 // its end, which scans the draft.
-export const holding =
-  (doc: Text, placed: PlacedTokens, line: Line) => (c: Placement) =>
-    c.from <= line.from &&
-    line.from < c.to &&
-    (!item(c) || line.from < itemEnd(placed, c, doc));
+const holding = (doc: Text, placed: PlacedTokens, line: Line) => (c: Placement) =>
+  c.from <= line.from &&
+  line.from < c.to &&
+  (!item(c) || line.from < itemEnd(placed, c, doc));
 export const markerOn = (c: ContainerPlacement, l: Line) =>
   c.markers.find(([a]) => a >= l.from && a <= l.to);
 // Where the markers that open a line end.
-export const opened = (l: Line, among: ContainerPlacement[]) =>
+const opened = (l: Line, among: ContainerPlacement[]) =>
   Math.max(l.from, ...among.map((c) => markerOn(c, l)?.[1] ?? l.from));
 // A line a container holds without its marker carries the quote's `>`, or the item's
 // indent.
@@ -269,27 +268,9 @@ export function lineParts(state: EditorState, line: Line) {
   return { containers, markers, block, words };
 }
 
-// The fence that the line holding `at` stands in, as the preview reads the draft, and
-// which of its own lines that line is, or null where none holds it.
-export function codeAt(state: EditorState, at: number) {
+// Whether the line holding `at` stands in a fence, as the preview reads the draft.
+export function inFence(state: EditorState, at: number) {
   const { placed } = state.field(reading);
-  const line = state.doc.lineAt(at);
-  const holds = holding(state.doc, placed, line);
-  const fence = placed.find((c) => c.token.type === "fence" && holds(c));
-  if (!fence) return null;
-  const markers = fence.markers ?? [];
-  const [opening, closing] = markers.map(([a]) => a >= line.from && a <= line.to);
-  const containers = placed.filter(container).filter(holds);
-  return {
-    line,
-    fence,
-    opening,
-    closing,
-    // No marks close it, and this line is the last it holds.
-    open: markers.length < 2 && line.to + 1 >= fence.to,
-    begin: carriedLine(containers),
-    // The words on a line up to `to`, past its containers' markers.
-    words: (l: Line, to: number = l.to) =>
-      state.sliceDoc(opened(l, containers), to).trim(),
-  };
+  const holds = holding(state.doc, placed, state.doc.lineAt(at));
+  return placed.some((c) => c.token.type === "fence" && holds(c));
 }

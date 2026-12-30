@@ -9,6 +9,7 @@ import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Effect, Html, Schema } from "/vendor/effect-ui.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { mountChrome } from "./chrome-root.mjs";
+import { playTest } from "./effect-test.mjs";
 import { HoldMenuLines, MenuStatus, menuView } from "/runtime/panel/menu-view.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { workListView, WalkedCard } from "/runtime/panel/work-list-view.js";
@@ -502,20 +503,12 @@ test("WorkListView draws a goal over its steps, the question it waits on, and fo
   });
 });
 
-test("WorkListView keeps Done connected as an answer's line arrives over it", async (t) => {
-  const host = document.createElement("div");
-  document.body.append(host);
-  const props = createStateAtom(workListOf([], { empty: "No tasks.", done: 1 }));
-  const root = mountChrome(WorkListView, host, props.atom);
-  t.after(() => {
-    root.close();
-    props.dispose();
-    host.remove();
-  });
-  const done = host.querySelector(".lf-fp-settled");
-  assert.ok(done);
-  props.set(workListOf([workLine("answer")], { done: 1 }));
-  await root.committed();
-  assert.ok(host.querySelector('[data-lf-key="answer"]'));
-  assert.equal(host.querySelector(".lf-fp-settled"), done);
-});
+test("WorkListView keeps Done connected as an answer's line arrives over it", () =>
+  playTest(WorkListView, workListOf([], { empty: "No tasks.", done: 1 }), (play) =>
+    Effect.gen(function* () {
+      const done = play.root.get(Locator.className("lf-fp-settled"));
+      play.root.setProps(workListOf([workLine("answer")], { done: 1 }));
+      yield* play.expect(Locator.attr("data-lf-key", "answer")).toExist();
+      assert.equal(play.root.get(Locator.className("lf-fp-settled")), done);
+    }),
+  ));

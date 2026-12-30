@@ -100,7 +100,7 @@ theme, the measurements that show it, the PRs still open and why, and what you
 learned about running the campaign. Register each decision a PR leaves
 to the user on their Questions list, including calls an agent made that they may
 reverse. An agent's report names its calls for a reader who knows the PR, and the
-user hasn't opened it, so each decision says what the user sees today, what the PR
+user hasn't opened it, so each decision says what the user sees now, what the PR
 changes, and what choosing each option leads to, with a picture of each result for a UI
 call (`browser/AGENTS.md`, "Leaf's interface"). A campaign that found nothing to
 change in an item reports that as a result.

@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
+import type * as Aims from "../../../in_page/aims.ts";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
@@ -60,6 +61,7 @@ import { claimPage } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import { cardPlaygroundPage, displayed, rep } from "./helpers.ts";
 
+const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readingRegions = inPage<typeof ReadingRegions>(
   "tests/in_page/reading_regions.js",
@@ -136,8 +138,8 @@ const lastValues = async (served: ServedPage) =>
   (await actions(served)).map((each) => each.detail.values).slice(-1);
 const btn = (scope: Page | Locator, name: string, exact = false) =>
   scope.getByRole("button", { name, exact });
-const onUser = async (page: Page) =>
-  (await workListsInPage.call("workLists", page)).onUser;
+const questions = async (page: Page) =>
+  (await workListsInPage.call("workLists", page)).questions;
 
 type OpenDocOptions = Parameters<typeof leafPage>[2] & Parameters<ServeFixture>[1];
 async function openServed(
@@ -2249,10 +2251,86 @@ test("a choice made while the settings hold a retired field reads as chosen", as
   await expect(choose).toHaveAttribute("data-lf-playground-submit", "chosen");
   expect((await lastAction(served)).detail.values).toEqual(values);
 
-  await test.step("a segment changed since the send is marked", async () => {
-    await page.locator("#tone-urgent").click();
-    await expect(page.locator("#tone-urgent")).toHaveCSS("outline-style", "dotted");
-    await expect(page.locator("#tone-calm")).not.toHaveCSS("outline-style", "dotted");
+  await test.step("the sent segment, checkbox and preset stay marked when controls change", async () => {
+    const calm = page.locator("#tone-calm");
+    const urgent = page.locator("#tone-urgent");
+    const routine = page.locator("#preset-routine-release");
+    const owner = page.locator("#show-owner");
+    const compact = page.locator("#compact");
+    await expect(calm).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(routine).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(owner).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(compact).not.toHaveAttribute("data-lf-playground-sent");
+
+    await urgent.click();
+    await expect(choose).toHaveAttribute("data-lf-playground-submit", "edited");
+    await expect(choose).toHaveAttribute("aria-pressed", "false");
+    await expect(calm).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(urgent).not.toHaveAttribute("data-lf-playground-sent");
+    await expect(routine).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(routine).toHaveAttribute("aria-pressed", "false");
+    expect(
+      await choose.evaluate((el) => getComputedStyle(el, "::before").content),
+    ).not.toBe("none");
+    expect(
+      await calm.evaluate((el) => getComputedStyle(el, "::before").content),
+    ).not.toBe("none");
+
+    await owner.click();
+    await compact.click();
+    await expect(owner).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(compact).not.toHaveAttribute("data-lf-playground-sent");
+  });
+});
+
+test("sent options inside another widget stay marked, and touch controls keep their aim floor", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  await test.step("an option inside lf-motion keeps its sent mark across Reset", async () => {
+    const served = await serve.authored("motion-playground");
+    await openPage(page, served.url);
+    const pg = page.locator("#panel-motion");
+    const crisp = page.locator("#timing-crisp label");
+    const send = pg.locator(SUBMIT);
+    await crisp.click();
+    await sending(page, "the crisp timing", () => send.click());
+    await expect(send).toHaveAttribute("data-lf-playground-submit", "chosen");
+    await expect(crisp).toHaveAttribute("data-lf-playground-sent", "");
+
+    await sending(page, "resetting the timing", () => btn(pg, "Reset").click());
+    await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
+    await expect(crisp).toHaveAttribute("data-lf-playground-sent", "");
+  });
+
+  await test.step("sent preset, segment and edited submit button keep the 44px touch reach", async () => {
+    const served = await serve.authored("notification-playground");
+    const phone = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: browser.browserType().name() !== "firefox",
+    });
+    try {
+      await openPage(phone, served.url);
+      const pg = phone.locator("#notification-playground");
+      const preset = pg.locator("#preset-needs-attention");
+      const urgent = pg.locator("#tone-urgent");
+      const send = pg.locator(SUBMIT);
+      await preset.click();
+      await sending(phone, "the preset choice", () => send.click());
+      await expect(send).toHaveAttribute("data-lf-playground-submit", "chosen");
+      await sending(phone, "resetting on phone", () => btn(pg, "Reset").click());
+      await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
+      for (const control of [send, preset, urgent]) {
+        await control.scrollIntoViewIfNeeded();
+        await rendered(phone);
+        const rect = await aimsInPage.call("aimRect", control);
+        expect(rect.height).toBeGreaterThanOrEqual(43.5);
+      }
+    } finally {
+      await phone.close();
+    }
   });
 });
 
@@ -2423,7 +2501,7 @@ test("a page's own form records what the form would send", async ({ page, serve 
   expect((await boxOf(main)).width).toBe(page.viewportSize()!.width);
   expect((await boxOf(form)).width).toBe(300);
   await expect(total).toHaveText("£24");
-  expect(await onUser(page)).toHaveLength(1);
+  expect(await questions(page)).toHaveLength(1);
   const size = await boxOf(team);
 
   // The browser holds back a form with an empty required field, and Cancel sends none.
@@ -2481,7 +2559,7 @@ test("a page's own form records what the form would send", async ({ page, serve 
   expect((await lastAction(served)).detail.values["plan"]).toBe("solo");
   await expect(solo).toHaveAttribute("aria-pressed", "true");
   await expect(team).toHaveAttribute("aria-pressed", "false");
-  expect(await onUser(page)).toEqual([]);
+  expect(await questions(page)).toEqual([]);
   await undo(page);
   await expect(team).toHaveAttribute("aria-pressed", "true");
   await expect(solo).toHaveAttribute("aria-pressed", "false");
@@ -3341,17 +3419,40 @@ test("a setting tried is never marked as on its way to the agent", async ({
   await expect(radius).toHaveValue("13");
 
   // The settings are marked once the user sends them.
+  const preset = pg.locator("#preset-dense");
+  const compact = pg.locator("#compact");
+  const bold = pg.locator("#tone-bold");
+  await sending(page, "the dense preset", () => preset.click());
   const send = btn(pg, "Use these settings");
   await sending(page, "the settings", () => send.click());
   await expect(marks.filter({ visible: true })).not.toHaveCount(0);
   await expect(send).toHaveAttribute("title", /^Sent to /);
+  for (const marked of [preset, compact, bold]) {
+    await expect(marked).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(marked).not.toHaveAttribute("data-lf-playground-delivered");
+  }
 
-  // The button says it too once the agent has them, since a phone has no margin.
+  // The button and sent controls show delivery once the agent has the answer, and keep
+  // their delivered marks across edits and Reset.
   await served.pickUp([(await lastAction(served)).id]);
   await told(page);
   await expect(send).toHaveAttribute("title", /^Delivered to /);
+  for (const marked of [send, preset, compact, bold])
+    await expect(marked).toHaveAttribute("data-lf-playground-delivered", "");
+
   await sending(page, "a setting changed since", () => radius.press("ArrowRight"));
+  await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
   await expect(send).toHaveAttribute("title", /^Changed since /);
+  for (const marked of [send, preset, compact, bold])
+    await expect(marked).toHaveAttribute("data-lf-playground-delivered", "");
+
+  await sending(page, "resetting after delivery", () => btn(pg, "Reset").click());
+  await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
+  for (const marked of [preset, compact, bold]) {
+    await expect(marked).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(marked).toHaveAttribute("data-lf-playground-delivered", "");
+  }
+  await expect(send).toHaveAttribute("data-lf-playground-delivered", "");
 });
 
 test("settings that reach the server late leave the words typed on another device, after a reload", async ({

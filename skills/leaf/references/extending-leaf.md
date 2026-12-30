@@ -24,6 +24,11 @@ check tells you. The rest is in the code under `leaf --root`:
   that take comments) for larger patterns. A module in your package's `widgets/` or in
   `page/widgets/` may be erasable TypeScript; Leaf strips its types without checking
   them. Import `helper.ts` as `./helper.js`, and use `import type` for type-only imports.
+  To type-check a package with `tsc --noEmit`, point an uncommitted `.leaf` symlink at
+  the installed copy (`ln -sfn "$(leaf --root)" .leaf`), add a `tsconfig.json` that
+  extends `./.leaf/browser/types/tsconfig.package.json` and includes `widgets/**/*.ts`,
+  and import any library in your package's `vendor/` as `../vendor/lib.js` beside a
+  `lib.d.ts` so `tsc` resolves it without replacing Leaf's `paths`.
 
 Of Leaf's own files, import only the modules that `$public-modules` in
 `browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's
@@ -195,13 +200,17 @@ be several takes `multiple`, which stops that.
 lunch"`, by which Undo names it. For an answer, give its words, as the picked
 names, which Questions shows after "Answered:".
 
+To react when Leaf refuses an action, issue it with `.withAdmission(…)` in place of
+`.make(…)`, and map the `"admitted"`, `"refused"` or `"unrecorded"` it ends with
+(`Command.map`). `UndoAction` and `ThreadAction` have it too.
+
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's `Draft`, so half-typed words save automatically, survive a reload, and carry
 their `attempt` on `RequestedSend`, while its keys, errors, Send, border and ring are
 Leaf's. `framed: false` leaves the last two to a box round it. The widget needs an `id`:
 
 ```js
-import { Command, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Schema, UiSchema } from "/vendor/effect-ui.js";
 import { RecordAction } from "/runtime/effect-widget.js";
 import { WidgetField } from "/runtime/widget-api.js";
 
@@ -211,11 +220,7 @@ const Message = UiSchema.TaggedEnum({
 
 const update = {
   Sent: ($, { text, attempt }) =>
-    $.run(
-      RecordAction.make({ verb: "answer", detail: { value: text }, attempt }).pipe(
-        Command.asNoop,
-      ),
-    ),
+    $.run(RecordAction.make({ verb: "answer", detail: { value: text }, attempt })),
 };
 
 const view = (h) =>

@@ -4,7 +4,7 @@
 // a candidate: the authored buttons here send it, and so may any other widget. Each toggle
 // records `pick` via `RecordAction`, and `Seat` passes the recorded picks back as
 // `state`. It reports the list and its picks as its `shortlist` output through `Leaf`.
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   renderHost,
@@ -119,7 +119,7 @@ const Shortlist = Html.component({
           verb: "pick",
           detail: { candidate: key, picked },
           summary: `${picked ? "Picked" : "Dropped"} ${candidate.name}`,
-        }).pipe(Command.asNoop),
+        }),
       );
     },
   },

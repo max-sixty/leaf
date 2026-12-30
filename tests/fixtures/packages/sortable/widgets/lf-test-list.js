@@ -217,7 +217,7 @@ const commitMove = (props, unit, index) => {
       value: id,
       rank: rankAt(move, id, index, unit),
     },
-  }).pipe(Command.asNoop);
+  });
 };
 
 const TestList = Html.component({

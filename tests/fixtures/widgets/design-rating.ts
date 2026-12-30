@@ -1,6 +1,6 @@
 /* `<lf-rating>`: rates a design from 1 to 5 by five buttons, each recording a `rate`
  * action and showing pressed while its value is the rating in force. */
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   RecordAction,
   defineWidget,
@@ -26,7 +26,7 @@ const Rating = Html.component({
           verb: "rate",
           detail: { value },
           summary: `Rated ${value} of 5`,
-        }).pipe(Command.asNoop),
+        }),
       ),
   },
   view: (h) => {

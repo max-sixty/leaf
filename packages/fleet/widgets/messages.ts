@@ -472,7 +472,7 @@ export const Messages = Html.component({
             OpenThread.make({
               thread: open.key,
               part: writes ? "reply" : "thread",
-            }).pipe(Command.asNoop),
+            }),
           )
         : $.evolve({ shown }).emit(Events.Showed({ shown })).run(FocusBox.make({}));
     },
@@ -483,7 +483,7 @@ export const Messages = Html.component({
             OpenThread.make({
               thread: next,
               part: writes ? "reply" : "thread",
-            }).pipe(Command.asNoop),
+            }),
           )
         : $.model;
     },
@@ -496,9 +496,7 @@ export const Messages = Html.component({
     WantedMain: ($) => {
       const { main } = $.reads.talks;
       return main
-        ? $.run(
-            OpenThread.make({ thread: main.key, part: "reply" }).pipe(Command.asNoop),
-          )
+        ? $.run(OpenThread.make({ thread: main.key, part: "reply" }))
         : $.evolve({ shown: MAIN })
             .emit(Events.Showed({ shown: MAIN }))
             .emit(Events.Reached())
@@ -507,9 +505,7 @@ export const Messages = Html.component({
     WantedReply: ($) => {
       const open = drawnTalk($.reads.talks, $.model.shown, $.props.wide);
       return open
-        ? $.run(
-            OpenThread.make({ thread: open.key, part: "reply" }).pipe(Command.asNoop),
-          )
+        ? $.run(OpenThread.make({ thread: open.key, part: "reply" }))
         : $.run(FocusBox.make({}));
     },
     Stepped: ($, { delta }) => $.run(StepRow.make({ delta })),
@@ -538,7 +534,7 @@ export const Messages = Html.component({
             attempt,
             ...(!starts && { item: MAIN_ITEM }),
           },
-        }).pipe(Command.asNoop),
+        }),
       ),
     Arrived: ($) => {
       const reading = $.reads.talks;
@@ -583,7 +579,7 @@ export const Messages = Html.component({
       if (!talk || talk === main) return $.model;
       const act = ThreadAction.make({
         action: { kind: "resolve", thread, resolved },
-      }).pipe(Command.asNoop);
+      });
       if (!resolved)
         return $.evolve({ undo: null })
           .run(act)

@@ -1037,7 +1037,7 @@ const flushMicrotasks = async () => {
 };
 
 test("HoldReading release admits a held update and same-turn ThreadAction from parent or child, and expires before any queued macrotask", async () => {
-  const { Command, Html, Mount, Schema, UiAtom, UiSchema } =
+  const { Html, Mount, Schema, UiAtom, UiSchema } =
     await import("/vendor/effect-ui.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
   const { HoldReading, widgetProps } = await import("/runtime/effect-widget.js");
@@ -1108,7 +1108,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
         $.emit(ChildEvent.Acted()).run(
           ThreadAction.make({
             action: { kind: "reply", thread: "t1", text },
-          }).pipe(Command.asNoop),
+          }),
         ),
     },
     view: (h) =>
@@ -1142,7 +1142,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
           $.evolve({ release: $.model.release + 1 }).run(
             ThreadAction.make({
               action: { kind: "reply", thread: "t1", text },
-            }).pipe(Command.asNoop),
+            }),
           ),
       },
       view: (h, model) =>

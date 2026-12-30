@@ -58,6 +58,7 @@ import {
   createPage,
   fakeProcLayer,
   fakeServing as fakeServingBase,
+  forkWatchUntilParked,
   harnessOverrides,
   hookLines as hook,
   makeAgentTestLayer,
@@ -141,17 +142,6 @@ const firstBatch = (res: CmdWaitResult) => {
     events: batch["events"] as ReadonlyArray<Record<string, unknown>>,
   };
 };
-
-const awaitUntil = <A, E, PE, PR>(
-  fiber: Fiber.Fiber<A, E>,
-  pred: Effect.Effect<boolean, PE, PR>,
-) =>
-  Effect.gen(function* () {
-    while (!(yield* pred)) {
-      assert.isUndefined(fiber.pollUnsafe());
-      yield* Effect.sleep(Duration.millis(15));
-    }
-  });
 
 const startTask = (pageDir: string, title: string, text: string) =>
   withPageTransaction(pageDir, {}, (txn) =>
@@ -329,13 +319,8 @@ describe("agents/wait contracts", () => {
         const closedBefore = yield* readEvents(closed);
         yield* startTask(held, "Draft", "drafting reply");
 
-        const waiter = yield* Effect.forkChild(silentWait());
-        yield* awaitUntil(
-          waiter,
-          readEvents(held).pipe(
-            Effect.map((es) => es.some((e) => e.kind === "handover")),
-          ),
-        );
+        const waiter = yield* forkWatchUntilParked(silentWait());
+        assert.isTrue((yield* readEvents(held)).some((e) => e.kind === "handover"));
         assert.notStrictEqual((yield* workOf(held)).work.activity.state, "running");
         assert.deepStrictEqual(yield* readEvents(closed), closedBefore);
         yield* appendComment(held, "next");
@@ -350,8 +335,8 @@ describe("agents/wait contracts", () => {
         const locks = yield* FileLock;
         yield* fakeServing(unclaimed, 4, "persistent");
         yield* withActivatedPage(unclaimed, () => Effect.void);
-        const waiter = yield* Effect.forkChild(silentWait(unclaimed));
-        yield* awaitUntil(waiter, locks.probeHeld(p.join(unclaimed, WAITER_LOCK)));
+        const waiter = yield* forkWatchUntilParked(silentWait(unclaimed));
+        assert.isTrue(yield* locks.probeHeld(p.join(unclaimed, WAITER_LOCK)));
         assert.isFalse(
           (yield* readEvents(unclaimed)).some((e) => e.kind === "handover"),
         );
@@ -589,13 +574,8 @@ describe("agents/wait contracts", () => {
         for (const pg of [pageA, pageB])
           yield* d.cmdDeliveryAck(firstBatch(yield* silentWait(pg)).id);
 
-        const runningWait = yield* Effect.forkChild(silentWait());
-        yield* awaitUntil(
-          runningWait,
-          readEvents(pageA).pipe(
-            Effect.map((es) => es.some((e) => e.kind === "handover")),
-          ),
-        );
+        const runningWait = yield* forkWatchUntilParked(silentWait());
+        assert.isTrue((yield* readEvents(pageA)).some((e) => e.kind === "handover"));
         yield* cmdClaim(joined, { alongside: true });
         yield* appendComment(joined, "joined mid-wait");
         assert.strictEqual(firstBatch(yield* Fiber.join(runningWait)).page, joined);
@@ -871,8 +851,8 @@ describe("agents/wait contracts", () => {
               .pipe(Effect.map((r) => r.record)),
           );
           assert.isNull(yield* watchHook("Stop", "s1", 1));
-          const watch1 = yield* Effect.forkChild(watchHook("Stop", "s1"));
-          yield* awaitUntil(watch1, leases.leaseSpeaksHere(waitLease));
+          const watch1 = yield* forkWatchUntilParked(watchHook("Stop", "s1"));
+          assert.isTrue(yield* leases.leaseSpeaksHere(waitLease));
           yield* s.closeTurn("s1");
           assert.isTrue(
             (yield* Fiber.join(watch1))?.startsWith(`${watchPage} has new input`),
@@ -884,8 +864,8 @@ describe("agents/wait contracts", () => {
 
           yield* s.promptTurn("s1");
           yield* receiveEvent(watchPage, "s1", beforeRec);
-          const watch2 = yield* Effect.forkChild(watchHook("Stop", "s1"));
-          yield* awaitUntil(watch2, leases.leaseSpeaksHere(waitLease));
+          const watch2 = yield* forkWatchUntilParked(watchHook("Stop", "s1"));
+          assert.isTrue(yield* leases.leaseSpeaksHere(waitLease));
           yield* appendComment(watchPage, "after");
           assert.strictEqual(
             yield* Fiber.join(watch2),
@@ -978,8 +958,8 @@ describe("agents/wait contracts", () => {
             yield* s.recordHookSeen("s1");
             yield* s.closeTurn("s1");
 
-            const earlier = yield* Effect.forkChild(watchHook("Stop", "s1"));
-            yield* awaitUntil(earlier, leases.leaseSpeaksHere(waitLease));
+            const earlier = yield* forkWatchUntilParked(watchHook("Stop", "s1"));
+            assert.isTrue(yield* leases.leaseSpeaksHere(waitLease));
             yield* s.promptTurn("s1");
             yield* appendComment(ltPage, "during");
             yield* Deferred.await(asked);
@@ -1025,8 +1005,8 @@ describe("agents/wait contracts", () => {
         );
 
         assert.isNull(yield* watchHook("Interrupt", "s1", 1));
-        const watch = yield* Effect.forkChild(watchHook("Interrupt", "s1"));
-        yield* awaitUntil(watch, leases.leaseSpeaksHere(waitLease));
+        const watch = yield* forkWatchUntilParked(watchHook("Interrupt", "s1"));
+        assert.isTrue(yield* leases.leaseSpeaksHere(waitLease));
         assert.isTrue(isTurnClosed(yield* s.readLifecycle("s1")));
         yield* appendComment(intPage, "after");
         assert.isTrue(

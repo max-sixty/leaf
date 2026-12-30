@@ -22,6 +22,7 @@ import {
   claimSession,
   expectFields,
   fakeServing,
+  DEAD_PID,
   holdLease,
   hook,
   hookContext,
@@ -36,8 +37,6 @@ import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Wake } from "./wake";
 import { cmdWait } from "./watch";
-
-const DEAD_PID = 999_999_999;
 
 const declareWork = Effect.fnUntraced(function* (
   pageDir: string,

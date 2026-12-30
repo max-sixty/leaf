@@ -1199,11 +1199,13 @@ lf-fleet[data-lf-has-seat="1"] .lf-fleet-ribbon {
 
 /* Crisp 2 px active-surface accent line along the top edge of whichever surface holds
  * keyboard focus (`hub` rail/ribbon + top-left seat vs framed `page` stage), with 0 px
- * layout cost; `.lf-fleet-seat::after` caps the top-left seat in every state. */
-lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-rail::after,
-lf-fleet[data-lf-focus-surface="hub"][data-lf-rail-overlay="0"] .lf-fleet-ribbon::after,
-lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-seat::after,
-lf-fleet[data-lf-focus-surface="page"] .lf-fleet-stage-wrap::after {
+ * layout cost; `.lf-fleet-seat::after` caps the top-left seat in every state. Each surface
+ * keeps its line and hides it, since Firefox rebuilds every box in an element whose
+ * `::after` comes or goes, and shows the scroll bar of each list it rebuilds. */
+lf-fleet .lf-fleet-rail::after,
+lf-fleet .lf-fleet-ribbon::after,
+lf-fleet .lf-fleet-seat::after,
+lf-fleet .lf-fleet-stage-wrap::after {
   content: "";
   position: absolute;
   inset-block-start: 0;
@@ -1216,6 +1218,14 @@ lf-fleet[data-lf-focus-surface="page"] .lf-fleet-stage-wrap::after {
     forced-color-adjust: none;
     background: Highlight;
   }
+}
+
+lf-fleet[data-lf-focus-surface="page"] .lf-fleet-rail::after,
+lf-fleet[data-lf-focus-surface="page"] .lf-fleet-ribbon::after,
+lf-fleet[data-lf-rail-overlay="1"] .lf-fleet-ribbon::after,
+lf-fleet[data-lf-focus-surface="page"] .lf-fleet-seat::after,
+lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-stage-wrap::after {
+  visibility: hidden;
 }
 
 /* The rail is put away, by its toggle or in a container too narrow to dock it: the ribbon

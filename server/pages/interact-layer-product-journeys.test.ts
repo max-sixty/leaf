@@ -143,7 +143,7 @@ describe("Plugin payload, layer, and package journeys", () => {
           "diff",
         ]);
         yield* J.writeFiles(page, { "index.html": TEST_PAGE });
-        yield* c.ok(["page", "stamp", page, "--text", "smoke"], opts);
+        yield* c.ok(["page", "publish", page, "--text", "smoke"], opts);
         expect(versionRevisions(yield* readEvents(page))).toEqual(new Map([[1, 1]]));
       }),
     ));

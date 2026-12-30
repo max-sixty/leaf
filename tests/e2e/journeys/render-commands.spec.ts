@@ -44,14 +44,14 @@ async function savedScreens(
   ) as {
     readonly browser: {
       readonly desktop: RenderedCheck["desktop"];
-      readonly screens: {
+      readonly screenshots: {
         readonly directory: string;
         readonly next: string;
         readonly views: readonly { shows: string; files: readonly string[] }[];
       };
     };
   };
-  const { directory, next, views } = browser.screens;
+  const { directory, next, views } = browser.screenshots;
   const files = views.flatMap((view) => view.files);
   expect(new Set(files).size, "each screen is listed once").toBe(files.length);
   return {

@@ -939,7 +939,7 @@ describe("logs turn-end-budget", () => {
     expect(init.status, init.stderr).toBe(0);
     const stamp = (html: string, text: string) => {
       writeFileSync(path.join(pageA, "index.html"), html);
-      const stamped = spawnSync(leafBin, ["page", "stamp", pageA, "--text", text], {
+      const stamped = spawnSync(leafBin, ["page", "publish", pageA, "--text", text], {
         cwd: REPO_ROOT,
         encoding: "utf8",
         env: { ...process.env, XDG_STATE_HOME: stateHome },

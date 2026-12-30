@@ -4,7 +4,7 @@
 FROM node:lts-slim AS codex
 
 # Installs only the Codex release that package.json pins among its development
-# dependencies; build/repo-contracts.test.mjs keeps it listing no runtime ones.
+# dependencies; build/repo-contracts.test.ts keeps it listing no runtime ones.
 WORKDIR /codex
 COPY package.json /leaf/package.json
 RUN npm install --no-save --ignore-scripts --no-audit --no-fund \

@@ -1079,7 +1079,7 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
           [],
           1,
           null,
-          "Draft",
+          "Unpublished",
           "t",
           [],
         ]);

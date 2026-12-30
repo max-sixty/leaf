@@ -68,7 +68,7 @@
        on-screen keyboard's room belongs to the words being written (below). */
     --lf-fp-peek-room: calc(var(--lf-line) + 12px);
   }
-  /* The panel's motion: container transitions for fold/unfold, More room, view switches,
+  /* The panel's motion: container transitions for collapse/expand, Widen panel, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
      (`height: auto` at rest). The icon's gestures (`panel/icon-gestures.ts`,
      `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
@@ -1096,7 +1096,7 @@
     flex: none;
   }
   /* Where the panel already spans the window, widening does nothing, so neither press is
-     offered, and the page's field has the height More room gives without one. */
+     offered, and the page's field has the height Widen panel gives without one. */
   @media (width <= 37.5rem) {
     .lf-fp-head-expand,
     .lf-fp-expand {
@@ -1180,7 +1180,7 @@
       transition: opacity var(--lf-motion-disclosure);
     }
   }
-  /* More room, offered while a draft is long (`data-lf-long`): a corner mark on the box's
+  /* Widen panel, offered while a draft is long (`data-lf-long`): a corner mark on the box's
      top right, standing out past it as the fold does on the other end. It shows as an
      attachment's removal does (response.css): to a pointer over the box, to a key on it,
      and under a finger for as long as it is offered. Riding the box's edge, it takes no

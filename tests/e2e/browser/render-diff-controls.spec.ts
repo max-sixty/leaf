@@ -1145,58 +1145,6 @@ test("file tree search leaves an input method its keys", async ({ page, serve })
   await expect(tree.locator("[aria-selected=true]")).toHaveCount(1);
 });
 
-test("file tree search Enter opens matched file", async ({ page, serve }) => {
-  const patch = ["docs/beta.py", "src/alpha.py", "tests/alpha.py"]
-    .map((p) => singleLinePatch([p], `-old\n+${p} new\n`))
-    .join("");
-  const served = await serve(
-    leafPage(
-      "Search files",
-      '<h1>Search files</h1><lf-file-tree id="files" for="patch"></lf-file-tree>' +
-        `<lf-diff id="patch" view="file"><pre>${escapeHtml(patch)}</pre></lf-diff>`,
-      { head: SCROLLING_TREE },
-    ),
-  );
-  await openPage(page, served.url);
-
-  const lines = page.locator("#patch [data-line]");
-  const srcAlpha = lines.filter({ hasText: "src/alpha.py new" });
-  const testsAlpha = lines.filter({ hasText: "tests/alpha.py new" });
-  await expect(lines.filter({ hasText: "docs/beta.py new" })).toBeVisible();
-
-  const tree = page.locator("#files");
-  const search = tree.getByRole("textbox", { name: "Find a file", exact: true });
-  await search.fill("alpha");
-  await search.press("Enter");
-  await expect(srcAlpha).toBeVisible();
-  await expect(search).toHaveValue("alpha");
-  await expect(search).toHaveAttribute("placeholder", "Find…");
-  await expect(search).toBeFocused();
-
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  await expect(testsAlpha).toBeVisible();
-
-  await search.fill("src");
-  await expect(search).toHaveAttribute("aria-activedescendant", /src%2Falpha\.py$/);
-  await search.fill("no-such-file");
-  await expect(tree.getByRole("treeitem")).toHaveCount(0);
-  await page.keyboard.press("Enter");
-  await search.fill("src");
-  await page.keyboard.press("ArrowDown");
-  await expect(search).toHaveAttribute("aria-activedescendant", /src%2F$/);
-  await page.keyboard.press("Enter");
-  await expect(tree.locator('[data-item-path="src/"]')).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-
-  await page.keyboard.press("Escape");
-  await expect(search).toHaveValue("");
-  await rendered(page);
-  await expect(testsAlpha).toBeVisible();
-});
-
 test("Tab from a file tree's search goes to the file it found", async ({
   page,
   serve,

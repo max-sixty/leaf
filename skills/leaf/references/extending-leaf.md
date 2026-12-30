@@ -15,13 +15,16 @@ tells you. The rest is in the code under `leaf --root`:
 - **Typed words, focus, and readings of the page and its work**
   (`/runtime/widget-api.js`): `browser/runtime/widget-api.ts`.
 - **Threads** (`/runtime/threads.js`): `browser/runtime/threads.ts`.
-- **Shared web code** (`/runtime/lib/*.js`): the header of each module in
+- **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, such as `controls.ts` and `digest.ts`.
 - **Tokens**: `$public-styling` in `browser/runtime/kernel-registry.json`, with values
   in `browser/styles/tokens.css`, and rules in
   [`extending-styling.md`](extending-styling.md).
 - **Widgets to copy from**, in `packages/`: `lf-options.ts` for a choice and typed
   words, `lf-metric.ts` for live data, `lf-diff.ts` for many rows that take comments.
+  Bundled widgets are TypeScript, while your own package holds plain JavaScript at
+  `widgets/<tag>.js`; drop the type annotations when copying one (for example with
+  `stripTypeScriptTypes` from `node:module`).
 
 Of Leaf's own files, import only the modules that `$public-modules` in
 `browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's
@@ -415,8 +418,11 @@ To draw whole conversations in a layout of your own, mount
 or `"reply"`. Leaf draws each part there, where the page's CSS styles it. It emits
 `Threads` with the threads to lay out, and `Open` with one to show. Once you have drawn
 what one asks for, pass its `token` in `ready`. Until then the page, or the link that led
-there, waits. Raise `release` to show news it held back. For a chat, pass `keeps: true`:
-a send then leaves the user in the box. The widget needs an `id`.
+there, waits. Raise `release` to show news it held back. When the widget stops drawing
+this view, the thread open in it closes, and Back to the view asks for it again. A widget
+that only hides its conversations, as behind a switch, passes `hidden: true` while it
+does. For a chat, pass `keeps: true`: a send then leaves the user in the box. The widget
+needs an `id`.
 `examples/developer/lunch-chat.page` under `leaf --root` is one to copy.
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)

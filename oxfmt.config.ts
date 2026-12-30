@@ -1,16 +1,9 @@
-// The formatter's settings, which oxfmt finds here. Compiled TypeScript outputs
-// (`build/typescript.mjs`) keep their 1:1 stripped lines rather than being reformatted.
-import { compiledModules } from "./build/typescript.mjs";
-
-const compiledJs = await compiledModules();
-
+// The formatter's settings, which oxfmt finds here.
 export default {
   printWidth: 88,
   // package.json keeps its authored key order.
   sortPackageJson: false,
   ignorePatterns: [
-    // Compiled TypeScript modules keep exact 1:1 line numbers from `build/typescript.mjs`.
-    ...compiledJs,
     // TOML keeps its authors' layout, such as uv's one-per-line dependency lists.
     "**/*.toml",
     // Bundled JavaScript keeps the compiler's layout and minification.

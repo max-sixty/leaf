@@ -133,7 +133,7 @@ import {
   upgrades,
   type InputDeclaration,
 } from "../state/registry.js";
-import { SUGGESTION } from "../lib/suggestion.js";
+import { SUGGESTION } from "../shared/suggestion.js";
 import { whenApplicationPresented, widgetRegion } from "../state/semantic-state.js";
 import { readKeptMembers } from "../state/tab-store.js";
 import {

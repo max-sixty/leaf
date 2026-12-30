@@ -91,7 +91,7 @@ import { controlName, namedUnder, sameControl } from "../readings/control-name.j
 import type { ControlName } from "../readings/control-name.js";
 import { readAtom } from "../base/state-atom.js";
 import { runtimeAtoms } from "../state/context.js";
-import { fieldValues, givesAnswer } from "../lib/question.js";
+import { fieldValues, givesAnswer } from "../shared/question.js";
 import { tellSet } from "../lib/widget-events.js";
 import { answers } from "../state/projection/model.js";
 import { registry } from "../state/registry.js";

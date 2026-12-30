@@ -4,7 +4,7 @@
  *
  * Uses a single `parse5` parse walked once for arrival and once for all
  * content, sharing Leaf's canonical Markdown dialect with the browser runtime
- * (`browser/runtime/lib/markdown-dialect.ts`).
+ * (`browser/runtime/shared/markdown-dialect.ts`).
  */
 import { Predicate } from "effect";
 import { FAILSAFE_SCHEMA, load } from "js-yaml";
@@ -12,10 +12,10 @@ import MarkdownIt from "markdown-it";
 import taskLists from "markdown-it-task-lists";
 import * as parse5 from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
+import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { openingTitle, titleWords } from "../../browser/runtime/lib/element-title";
-import { createMarkdownDialect } from "../../browser/runtime/lib/markdown-dialect.ts";
-import { retiredSlot } from "../../browser/runtime/lib/suggestion";
+import { createMarkdownDialect } from "../../browser/runtime/shared/markdown-dialect.ts";
+import { retiredSlot } from "../../browser/runtime/shared/suggestion";
 import {
   type AuthoringElement,
   type HtmlElement,

@@ -21,19 +21,19 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { type RecordCorruptError } from "../platform/refusals";
 import { admittedAttempts } from "../records/events";
 import { randomHex } from "../platform/util";
-import { withoutParts } from "../../browser/runtime/lib/draft-parts";
+import { withoutParts } from "../../browser/runtime/shared/draft-parts";
 import { DRAFTS_FILE, DRAFTS_LOCK } from "../storage/files";
 import { DRAFTS_RECORD } from "../records/drafts-record";
-import {
-  AttemptSchema,
-  DraftPartsSchema,
-  type DraftsHostReplaces,
-  type DraftsStore,
-  type StoredDraftRecord,
+import type {
+  DraftsHostReplaces,
+  DraftsStore,
+  StoredDraftRecord,
 } from "../records/drafts-store";
+import type { WriteDraftPayload } from "./api-schemas";
+import type { ServedDraftWriteResponse, ServedDraftsResponse } from "./served-state";
 
 export class DraftsHostError extends Schema.TaggedError<
   DraftsHostError,
@@ -63,52 +63,8 @@ export const DraftsHost = Context.Reference<DraftsHostService>(
   },
 );
 
-export interface DraftsReading {
-  readonly store: string;
-  readonly version: number;
-  readonly drafts: Readonly<Record<string, StoredDraftRecord>>;
-}
-
-export interface DraftWriteAnswer {
-  readonly written: boolean;
-  readonly settled?: true | undefined;
-  readonly store: string;
-  readonly version: number;
-  readonly record: StoredDraftRecord | null;
-}
-
-const ActiveDraftInputSchema = Schema.Struct({
-  attempt: AttemptSchema,
-  text: Schema.String,
-  parts: Schema.optionalKey(DraftPartsSchema),
-  payload: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
-  held: Schema.optionalKey(Schema.String),
-  heldAttempt: Schema.optionalKey(AttemptSchema),
-}).check(
-  Schema.makeFilter(
-    (rec) => (rec.held !== undefined) === (rec.heldAttempt !== undefined),
-    {
-      title: "held-pair",
-      description: "held and heldAttempt must be supplied together",
-    },
-  ),
-);
-
-const SettledDraftInputSchema = Schema.Struct({
-  attempt: AttemptSchema,
-  settled: Schema.Literal(true),
-  heldAttempt: Schema.optionalKey(AttemptSchema),
-});
-
-const WriteDraftPayloadSchema = Schema.Struct({
-  context: Schema.String.check(Schema.isMinLength(1)),
-  /** The generations the write may replace. */
-  expect: Schema.Array(AttemptSchema),
-  /** The generations whose words the browser is done with, which the store refuses from
-   *  then on: its own writes that it had no answer to, and the one this puts away. */
-  unanswered: Schema.optionalKey(Schema.Array(AttemptSchema)),
-  record: Schema.Union([ActiveDraftInputSchema, SettledDraftInputSchema]),
-});
+export type DraftsReading = ServedDraftsResponse;
+export type DraftWriteAnswer = ServedDraftWriteResponse;
 
 /** A new empty drafts store under a fresh identity. */
 export const noDrafts = (): DraftsStore => ({
@@ -201,7 +157,6 @@ const changeStore = <T>(
   >,
 ): Effect.Effect<
   readonly [DraftsStore, T],
-  | RefusedError
   | DraftsHostError
   | RecordCorruptError
   | FileLockError
@@ -253,7 +208,6 @@ export const readDrafts = Effect.fn("drafts.readDrafts")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   DraftsReading,
-  | RefusedError
   | DraftsHostError
   | RecordCorruptError
   | FileLockError
@@ -287,10 +241,9 @@ export const readDrafts = Effect.fn("drafts.readDrafts")(function* (
  */
 export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
   pageDir: string,
-  payload: unknown,
+  payload: WriteDraftPayload,
 ): Effect.fn.Return<
   DraftWriteAnswer,
-  | RefusedError
   | DraftsHostError
   | RecordCorruptError
   | FileLockError
@@ -298,17 +251,10 @@ export const writeDraft = Effect.fn("drafts.writeDraft")(function* (
   | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
-  const decoded = yield* Schema.decodeUnknownEffect(WriteDraftPayloadSchema)(payload, {
-    onExcessProperty: "error",
-  }).pipe(
-    Effect.mapError(
-      (err) => new RefusedError({ reason: `invalid draft: ${err.message}` }),
-    ),
-  );
-  const context = decoded.context;
-  const unanswered = decoded.unanswered ?? [];
-  const expect = new Set([...decoded.expect, ...unanswered]);
-  const rawRecord = decoded.record;
+  const context = payload.context;
+  const unanswered = payload.unanswered ?? [];
+  const expect = new Set([...payload.expect, ...unanswered]);
+  const rawRecord = payload.record;
   const attempt = rawRecord.attempt;
   const rawSettled = "settled" in rawRecord;
   const heldAttempt = rawRecord.heldAttempt;

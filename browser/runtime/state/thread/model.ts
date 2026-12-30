@@ -16,7 +16,7 @@
    message like any other, and what a reply or resolution addresses as its `parent`. A
    thread this tab opened goes by its pending message's id until the log answers. */
 import { PENDING } from "./identity.js";
-import { isReactionChip, outletOf } from "../../lib/thread-readings.js";
+import { isReactionChip, outletOf } from "../../shared/thread-readings.js";
 import type { Question, Task } from "../work/source.js";
 import type {
   Leading,

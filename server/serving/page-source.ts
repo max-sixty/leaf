@@ -26,7 +26,7 @@ import {
   SynchronizedRef,
   Tracer,
 } from "effect";
-import { threadCounts } from "../../browser/runtime/lib/thread-readings";
+import { threadCounts } from "../../browser/runtime/shared/thread-readings";
 import {
   FileLock,
   type FileLockError,
@@ -306,7 +306,10 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
   const revisionCache = yield* RevisionCache;
   const presence = yield* Presence;
   const provideAll = Effect.provideContext(
-    Context.omit(Tracer.ParentSpan)(yield* Effect.context<LivePageSourceDeps>()),
+    Context.omit(
+      Scope.Scope,
+      Tracer.ParentSpan,
+    )(yield* Effect.context<LivePageSourceDeps>()),
   );
 
   const canonicalDir = yield* canonicalPath(pageDir);
@@ -464,57 +467,46 @@ export const makeLivePageSource = Effect.fn("pageSource.makeLivePageSource")(fun
     }),
   });
 
-  const executingFor = (
+  const executingFor = Effect.fnUntraced(function* (
     revision: number,
     preloadedEvents?: ReadonlyArray<EventRecord>,
-  ): Effect.Effect<ExecutingArtifact, PageSourceError> =>
-    provideAll(
-      Effect.gen(function* () {
-        const events = preloadedEvents ?? (yield* readEvents(canonicalDir));
-        const loaded = yield* revisionCache.load(canonicalDir, revision, events);
-        return yield* runtime.executing(loaded.artifact, canonicalDir);
-      }),
-    );
+  ) {
+    const events = preloadedEvents ?? (yield* readEvents(canonicalDir));
+    const loaded = yield* revisionCache.load(canonicalDir, revision, events);
+    return yield* runtime.executing(loaded.artifact, canonicalDir);
+  }, provideAll);
 
-  const executingByIdentity = (
-    identity: string,
-  ): Effect.Effect<ExecutingArtifact | undefined, PageSourceError> =>
-    provideAll(
-      Effect.gen(function* () {
-        const cached = yield* runtime.executingByIdentity(canonicalDir, identity);
-        if (cached !== undefined) return cached;
-        const events = yield* readEvents(canonicalDir);
-        const revs = [...listRevisions(events)].sort((a, b) => b - a);
-        for (const rev of revs) {
-          const exec = yield* executingFor(rev, events).pipe(
-            Effect.catchTag("RefusedError", () => Effect.undefined),
-          );
-          if (exec !== undefined && exec.identity === identity) {
-            return exec;
-          }
-        }
-        return undefined;
-      }),
-    );
+  const executingByIdentity = Effect.fnUntraced(function* (identity: string) {
+    const cached = yield* runtime.executingByIdentity(canonicalDir, identity);
+    if (cached !== undefined) return cached;
+    const events = yield* readEvents(canonicalDir);
+    const revs = [...listRevisions(events)].sort((a, b) => b - a);
+    for (const rev of revs) {
+      const exec = yield* executingFor(rev, events).pipe(
+        Effect.catchTag("RefusedError", () => Effect.undefined),
+      );
+      if (exec !== undefined && exec.identity === identity) {
+        return exec;
+      }
+    }
+    return undefined;
+  }, provideAll);
 
-  const layerFor = (
+  const layerFor = Effect.fnUntraced(function* (
     revision: number | null,
     preloadedEvents?: ReadonlyArray<EventRecord>,
-  ): Effect.Effect<PageLayerInfo, PageSourceError> =>
-    provideAll(
-      Effect.gen(function* () {
-        if (revision !== null) {
-          const exec = yield* executingFor(revision, preloadedEvents);
-          return {
-            packages: exec.artifact.packages,
-            identity: exec.layerIdentity,
-          };
-        }
-        const layerRec = yield* readLayerRecord(canonicalDir);
-        const packages = layerRec?.packages ?? [];
-        return yield* runtime.layerMetadata(canonicalDir, packages);
-      }),
-    );
+  ): Effect.fn.Return<PageLayerInfo, PageSourceError, LivePageSourceDeps> {
+    if (revision !== null) {
+      const exec = yield* executingFor(revision, preloadedEvents);
+      return {
+        packages: exec.artifact.packages,
+        identity: exec.layerIdentity,
+      };
+    }
+    const layerRec = yield* readLayerRecord(canonicalDir);
+    const packages = layerRec?.packages ?? [];
+    return yield* runtime.layerMetadata(canonicalDir, packages);
+  }, provideAll);
 
   /**
    * Activate the saved source, then take the reading's token and the log together under

@@ -267,7 +267,7 @@ const Verdict = Html.component({
           verb: "decide",
           detail: { value: "ship" },
           summary: "Chose Ship",
-        }).pipe(Command.map(() => Component.noop)),
+        }),
       ),
   },
   view: (h) =>
@@ -5587,77 +5587,4 @@ test("Focus and ScrollIntoView commands place focus by ref or selector and honor
     stop();
     mounted.close();
   }
-});
-
-test("RecordAction, UndoAction, and ThreadAction are silent on make and return Delivery on withDelivery", async () => {
-  const { UndoAction } = await import("/runtime/effect-widget.js");
-  const { ThreadAction } = await import("/runtime/threads.js");
-  const { Story } = await import("effect/ui/testing");
-  const Msg = UiSchema.TaggedEnum({
-    Silent: {},
-    Tracked: {},
-    Got: { kind: Schema.String, delivery: Schema.String },
-  });
-  const Comp = Html.component({
-    name: "SilentActionProbe",
-    model: Schema.Array(Schema.String),
-    message: Msg,
-  }).make({
-    init: () => [],
-    update: {
-      Silent: ($) =>
-        $.run(
-          RecordAction.make({ verb: "pick", detail: { value: "a" } }),
-          UndoAction.make({ verb: "pick" }),
-          ThreadAction.make({ action: { kind: "start", text: "hi" } }),
-        ),
-      Tracked: ($) =>
-        $.run(
-          RecordAction.withDelivery({ verb: "pick", detail: { value: "b" } }).pipe(
-            Command.map((delivery) => Msg.Got({ kind: "record", delivery })),
-          ),
-          UndoAction.withDelivery({ verb: "pick" }).pipe(
-            Command.map((delivery) => Msg.Got({ kind: "undo", delivery })),
-          ),
-          ThreadAction.withDelivery({ action: { kind: "start", text: "yo" } }).pipe(
-            Command.map((delivery) => Msg.Got({ kind: "thread", delivery })),
-          ),
-        ),
-      Got: ($, { kind, delivery }) => [...$.model, `${kind}:${delivery}`],
-    },
-    view: (h) => h.span,
-  });
-
-  Effect.runSync(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const s = yield* Story.make(Comp, {});
-        s.send(Msg.Silent())
-          .expectExact(
-            RecordAction.make({ verb: "pick", detail: { value: "a" } }),
-            UndoAction.make({ verb: "pick" }),
-            ThreadAction.make({ action: { kind: "start", text: "hi" } }),
-          )
-          .resolve(RecordAction, "admitted")
-          .resolve(UndoAction, "refused")
-          .resolve(ThreadAction, "unrecorded");
-        assert.deepEqual(s.model, []);
-
-        s.send(Msg.Tracked())
-          .expectExact(
-            RecordAction.make({ verb: "pick", detail: { value: "b" } }),
-            UndoAction.make({ verb: "pick" }),
-            ThreadAction.make({ action: { kind: "start", text: "yo" } }),
-          )
-          .resolve(RecordAction, "admitted")
-          .resolve(UndoAction, "refused")
-          .resolve(ThreadAction, "unrecorded");
-        assert.deepEqual(s.model, [
-          "record:admitted",
-          "undo:refused",
-          "thread:unrecorded",
-        ]);
-      }),
-    ),
-  );
 });

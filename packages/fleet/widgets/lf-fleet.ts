@@ -2080,7 +2080,7 @@ export const Fleet = Html.component({
         : $.model,
     LaunchReady: ($, { attempt, asked, prompt }) =>
       $.evolve({ composerOpen: false, revealed: attempt, search: "" }).run(
-        RecordAction.withDelivery({
+        RecordAction.withAdmission({
           verb: "launch",
           detail: { request: attempt, asked, prompt },
           summary: "Asked for a new session",

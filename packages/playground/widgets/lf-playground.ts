@@ -1576,7 +1576,7 @@ const record = (props: Props, settings: Settings) => {
   const scripted = scriptedIn(settings);
   return [
     Command.interrupt(Pause),
-    RecordAction.withDelivery({
+    RecordAction.withAdmission({
       verb: "tune",
       detail: { values: valuesIn(settings), ...(scripted.length && { scripted }) },
       summary: `Changed ${named(props)}`,

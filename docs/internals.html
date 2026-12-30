@@ -7404,7 +7404,7 @@ flowchart LR
                   component issues <code>RecordAction</code>.
                 </p>
                 <lf-code id="verdict-module">
-                  <pre><code class="language-js">import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+                  <pre><code class="language-js">import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   renderHost,
@@ -7438,7 +7438,7 @@ const Verdict = Html.component({
               verb: "decide",
               detail: { value },
               summary: label,
-            }).pipe(Command.asNoop),
+            }),
           ),
   },
   view: (h) =&gt; {
@@ -7536,9 +7536,10 @@ export default defineWidget("lf-verdict", Verdict);
                     >Leaf has set the new <code>state</code> before the Command ends, so
                     the press shows before the browser’s next frame. If the server then
                     refuses the action, Leaf sets <code>state</code> back to what the
-                    server holds. The Command ends with what became of the action, which
-                    a component that draws from <code>state</code> doesn’t need, so
-                    <code>Command.asNoop</code> drops it.</lf-note
+                    server holds. <code>RecordAction.make</code> is silent, since a
+                    component that draws from <code>state</code> needs no reply; use
+                    <code>RecordAction.withAdmission</code> when it must react to a
+                    refusal.</lf-note
                   >
                   <lf-note at="39"
                     >The view draws from the props each time they change.

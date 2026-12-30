@@ -1183,7 +1183,7 @@ export const Draft = Html.component({
         stood,
       ).run(
         ClearSaved.make(),
-        RecordAction.withDelivery({
+        RecordAction.withAdmission({
           verb: "edit",
           detail: { value: text, ...(unmerged.length && { unmerged }) },
           summary: `Edited ${$.reads.name}`,

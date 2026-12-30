@@ -192,9 +192,11 @@ be several takes `multiple`, which stops that.
 
 **What a press says.** Give `RecordAction` a `summary`, such as `"asked the school about
 lunch"`, by which Undo names it. For an answer, give its words, as the picked
-names, which Questions shows after "Answered:". `RecordAction.make`, `UndoAction.make`,
-and `ThreadAction.make` are silent by default; call `.withDelivery(…)` (and map with
-`Command.map`) only when the widget reacts to `"admitted" | "refused" | "unrecorded"`.
+names, which Questions shows after "Answered:".
+
+To react when Leaf refuses an action, issue it with `.withAdmission(…)` in place of
+`.make(…)`, and map the `"admitted"`, `"refused"` or `"unrecorded"` it ends with
+(`Command.map`). `UndoAction` and `ThreadAction` have it too.
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's `Draft`, so half-typed words save automatically, survive a reload, and carry

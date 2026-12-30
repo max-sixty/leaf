@@ -13,7 +13,7 @@ type ThreadRequest = Parameters<typeof ThreadAction.make>[0]["action"];
 
 const issue = (action: ThreadRequest): Promise<Delivery> =>
   Effect.runPromise(
-    leafServices(document.body)(ThreadAction.withDelivery({ action }).effect),
+    leafServices(document.body)(ThreadAction.withAdmission({ action }).effect),
   );
 
 /** Take the user to the work item `work` (`Navigate`), as a widget's link to it does. */

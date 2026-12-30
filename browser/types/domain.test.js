@@ -161,7 +161,8 @@ function widgetPropsBoundary(Schema, Html, props) {
 }
 void widgetPropsBoundary;
 
-/** @param {typeof import("/vendor/effect-ui.js").Schema} Schema
+/** @param {typeof import("/vendor/effect-ui.js").Command} Command
+ * @param {typeof import("/vendor/effect-ui.js").Schema} Schema
  * @param {typeof import("/vendor/effect-ui.js").Html} Html
  * @param {typeof import("/vendor/effect-ui.js").UiSchema} UiSchema
  * @param {typeof import("../runtime/effect-widget.js").defineWidget} defineWidget
@@ -177,6 +178,7 @@ void widgetPropsBoundary;
  *   unknown
  * >} usesUnknown */
 function widgetRequirementsBoundary(
+  Command,
   Schema,
   Html,
   UiSchema,
@@ -184,7 +186,7 @@ function widgetRequirementsBoundary(
   RecordAction,
   usesUnknown,
 ) {
-  const Msg = UiSchema.TaggedEnum({ Go: {} });
+  const Msg = UiSchema.TaggedEnum({ Go: {}, Settled: { ok: Schema.Boolean } });
   const UsesLeaf = Html.component({
     name: "UsesLeaf",
     model: Schema.Null,
@@ -192,11 +194,28 @@ function widgetRequirementsBoundary(
   }).make({
     init: () => null,
     update: {
-      Go: ($) => $.run(RecordAction.make({ verb: "decide", detail: {} })),
+      Go: ($) =>
+        $.run(
+          RecordAction.make({ verb: "decide", detail: {} }),
+          RecordAction.withAdmission({ verb: "decide", detail: {} }).pipe(
+            Command.map((outcome) => {
+              /** @type {IsAny<typeof outcome>} */
+              const outcomeIsAny = false;
+              // @ts-expect-error withAdmission yields Delivery, not an arbitrary string.
+              const bad = outcome === "refuzed";
+              return Msg.Settled({
+                ok: outcome === "admitted" && !outcomeIsAny && !bad,
+              });
+            }),
+          ),
+        ),
+      Settled: ($) => $,
     },
     view: (h) => h.span,
   });
   defineWidget("lf-ok", UsesLeaf);
+  // @ts-expect-error withAdmission preserves the exact argument schema.
+  RecordAction.withAdmission({ vreb: "decide", detail: {} });
   // @ts-expect-error defineWidget rejects components requiring unprovided services.
   defineWidget("lf-missing", usesUnknown);
 }

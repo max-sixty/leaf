@@ -41,13 +41,13 @@ const OfflineTest = Html.component({
         : $.model,
     ForceAttempt: ($) =>
       $.run(
-        RecordAction.withDelivery({
+        RecordAction.withAdmission({
           verb: "choose",
           detail: { value: "other" },
         }).pipe(
           Command.map((outcome) => Message.Attempted({ kind: "choose", outcome })),
         ),
-        UndoAction.withDelivery({ verb: "choose" }).pipe(
+        UndoAction.withAdmission({ verb: "choose" }).pipe(
           Command.map((outcome) => Message.Attempted({ kind: "undo", outcome })),
         ),
       ),

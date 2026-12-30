@@ -44,11 +44,11 @@ const ThreadActions = Html.component({
       const reading = $.reads.reading;
       const command =
         action === "Reply"
-          ? ThreadAction.withDelivery({
+          ? ThreadAction.withAdmission({
               action: { kind: "reply", thread: reading.threadKey, text: $.model.text },
             })
           : action === "React"
-            ? ThreadAction.withDelivery({
+            ? ThreadAction.withAdmission({
                 action: {
                   kind: "react",
                   thread: reading.threadKey,
@@ -57,7 +57,7 @@ const ThreadActions = Html.component({
                   on: !reading.reacted,
                 },
               })
-            : ThreadAction.withDelivery({
+            : ThreadAction.withAdmission({
                 action: {
                   kind: "resolve",
                   thread: reading.threadKey,

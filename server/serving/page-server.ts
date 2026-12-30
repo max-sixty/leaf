@@ -69,6 +69,7 @@ import { makeSampleRegistry } from "./samples";
 import {
   ANOTHER_PAGE_MESSAGE,
   KEY_COOKIE_MAX_AGE_SECONDS,
+  MAX_BODY_SIZE,
   NO_KEY_MESSAGE,
   STRICT_COOKIE_SUFFIX,
   checkKeyAuthorization,
@@ -350,6 +351,7 @@ export const makePageRouteDispatcher =
       const response = yield* app.pipe(
         Effect.catchIf(HttpServerResponse.isHttpServerResponse, Effect.succeed),
         Effect.scoped,
+        Effect.provideService(HttpServerRequest.MaxBodySize, MAX_BODY_SIZE),
         Effect.provideService(PageRequest, routeCtx),
         Effect.provideService(HttpServerRequest.HttpServerRequest, routeReq),
         Effect.provideContext(routeContext),
@@ -394,7 +396,8 @@ const bindBunServer = (hostname: string, port: number) =>
   BunHttpServer.make({
     hostname,
     port,
-    // Bun would refuse a body past 128 MiB without a word; `readBoundedBody` says why.
+    // Bun would refuse a body past 128 MiB without a word; `HttpServerRequest.MaxBodySize`
+    // (JSON routes) and `readBoundedBody` (`/api/media`) say why.
     maxRequestBodySize: Number.MAX_SAFE_INTEGER,
     // A request its sender never finished holds the page's address until this ends.
     gracefulShutdownTimeout: "2 seconds",

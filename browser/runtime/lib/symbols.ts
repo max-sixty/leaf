@@ -37,10 +37,10 @@ const mask = (attrs: SvgAttrs, children: readonly SvgShape[]): SvgShape => [
 ];
 const SOLID: SvgAttrs = { fill: "currentColor", stroke: "none" };
 
-// Anatomical Leaf mark (`32×32`, matching `browser/icon.svg` at rest): stem, blade,
-// left/right lobes, midrib glint, and four masked paragraph lines. Each pivoting part
-// sits inside a wrapper translated to its pivot so CSS uses `(0, 0)` with no hardcoded
-// coordinates.
+// Anatomical Leaf mark (32×32 geometry scaled into the shared 16×16 symbol viewBox,
+// matching `browser/icon.svg` at rest): stem, blade, left/right lobes, midrib glint,
+// and four masked paragraph lines. Each pivoting part sits inside a wrapper translated
+// to its pivot so CSS uses `(0, 0)` with no hardcoded coordinates.
 const LEAF_LINES = [
   { id: "line-1", x: "20.54", y: "8.58", width: "5.02" },
   { id: "line-2", x: "16.74", y: "12.73", width: "7.83" },
@@ -74,54 +74,56 @@ const LEAF_SHAPES: readonly SvgShape[] = [
       ],
     ),
   ]),
-  group({ transform: "translate(4.55 29.05)" }, [
-    group({ "data-lf-part": "leaf" }, [
-      group({ transform: "translate(-4.55 -29.05)" }, [
-        path(
-          "M6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 L7.4 26.15 L6.2 25.75 Z",
-          { class: "lf-tone", "data-lf-part": "stem" },
-        ),
-        group({ transform: "translate(6.6 26.6)" }, [
-          group({ "data-lf-part": "blade" }, [
-            group({ transform: "rotate(41.7)" }, [
-              group({ "data-lf-part": "lobe-left" }, [
-                group({ transform: "rotate(-41.7) translate(-6.6 -26.6)" }, [
-                  path(
-                    "M5.98 26.60 C9.38 21.00, 16.38 9.00, 26.78 3.40 C12.73 1.88, 3.64 11.71, 6.40 25.90 Z",
-                    { class: "lf-tone" },
-                  ),
+  group({ transform: "scale(0.5)" }, [
+    group({ transform: "translate(4.55 29.05)" }, [
+      group({ "data-lf-part": "leaf" }, [
+        group({ transform: "translate(-4.55 -29.05)" }, [
+          path(
+            "M6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 L7.4 26.15 L6.2 25.75 Z",
+            { class: "lf-tone", "data-lf-part": "stem" },
+          ),
+          group({ transform: "translate(6.6 26.6)" }, [
+            group({ "data-lf-part": "blade" }, [
+              group({ transform: "rotate(41.7)" }, [
+                group({ "data-lf-part": "lobe-left" }, [
+                  group({ transform: "rotate(-41.7) translate(-6.6 -26.6)" }, [
+                    path(
+                      "M5.98 26.60 C9.38 21.00, 16.38 9.00, 26.78 3.40 C12.73 1.88, 3.64 11.71, 6.40 25.90 Z",
+                      { class: "lf-tone" },
+                    ),
+                  ]),
+                ]),
+                group({ "data-lf-part": "lobe-right" }, [
+                  group({ transform: "rotate(-41.7) translate(-6.6 -26.6)" }, [
+                    path(
+                      "M7.22 26.60 C10.56 21.10, 17.37 9.42, 27.47 3.70 C30.01 15.84, 18.31 30.17, 7.70 26.80 Z",
+                      { class: "lf-tone", mask: "url(#lf-icon-lines)" },
+                    ),
+                    ...LEAF_LINES.map(({ id, x, y, width }) =>
+                      rect({
+                        class: "lf-line-glint",
+                        "data-lf-part": `glint-${id}`,
+                        x,
+                        y,
+                        width,
+                        height: "2.04",
+                        rx: "1.02",
+                      }),
+                    ),
+                  ]),
                 ]),
               ]),
-              group({ "data-lf-part": "lobe-right" }, [
-                group({ transform: "rotate(-41.7) translate(-6.6 -26.6)" }, [
-                  path(
-                    "M7.22 26.60 C10.56 21.10, 17.37 9.42, 27.47 3.70 C30.01 15.84, 18.31 30.17, 7.70 26.80 Z",
-                    { class: "lf-tone", mask: "url(#lf-icon-lines)" },
-                  ),
-                  ...LEAF_LINES.map(({ id, x, y, width }) =>
-                    rect({
-                      class: "lf-line-glint",
-                      "data-lf-part": `glint-${id}`,
-                      x,
-                      y,
-                      width,
-                      height: "2.04",
-                      rx: "1.02",
-                    }),
-                  ),
-                ]),
+              group({ transform: "translate(-6.6 -26.6)" }, [
+                path("M7.15 25.70 C10.40 20.30, 17.05 9.15, 26.45 4.00", {
+                  class: "lf-midrib-glint",
+                  "data-lf-part": "midrib-glint",
+                  pathLength: "100",
+                  "stroke-width": "1.32",
+                  "stroke-linecap": "round",
+                  "stroke-dasharray": "38 120",
+                  "stroke-dashoffset": "42",
+                }),
               ]),
-            ]),
-            group({ transform: "translate(-6.6 -26.6)" }, [
-              path("M7.15 25.70 C10.40 20.30, 17.05 9.15, 26.45 4.00", {
-                class: "lf-midrib-glint",
-                "data-lf-part": "midrib-glint",
-                pathLength: "100",
-                "stroke-width": "1.32",
-                "stroke-linecap": "round",
-                "stroke-dasharray": "38 120",
-                "stroke-dashoffset": "42",
-              }),
             ]),
           ]),
         ]),
@@ -168,7 +170,7 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
     path("M13 3 9.25 6.75M9.25 3.25v3.5h3.5M3 13l3.75-3.75M3.25 9.25h3.5v3.5"),
   ],
   fit: [path("M6 3H3v3M10 3h3v3M3 10v3h3M13 10v3h-3")],
-  // Leaf's own anatomical mark (`32×32`, matching `/icon.svg` at rest), drawn directly
+  // Leaf's own anatomical mark (matching `/icon.svg` at rest), drawn directly
   // so `panel/icon-gestures.ts` animates stem, lobes, midrib, and paragraph lines.
   leaf: LEAF_SHAPES,
   // A drag handle's six dots, the grip a reader knows from lists they reorder.
@@ -277,12 +279,9 @@ const symbolShapes = (symbol: string): readonly SvgShape[] => {
   return shapes;
 };
 
-const symbolViewBox = (symbol: string) =>
-  symbol === "leaf" ? "0 0 32 32" : "0 0 16 16";
-
 /** The attributes of the `<svg>` that draws `symbol`, whatever draws it. */
 const symbolAttributes = (symbol: string, className: string) => ({
-  viewBox: symbolViewBox(symbol),
+  viewBox: "0 0 16 16",
   "aria-hidden": "true" as const,
   class: className,
   "data-lf-symbol": symbol,
@@ -326,7 +325,6 @@ const buildShape = (shape: SvgShape): SVGElement => {
 /** Replace `svg`'s drawn shapes with `symbol` and mark `data-lf-symbol`. */
 export function setSymbol(svg: Element, symbol: string) {
   svg.replaceChildren(...symbolShapes(symbol).map(buildShape));
-  svg.setAttribute("viewBox", symbolViewBox(symbol));
   svg.setAttribute("data-lf-symbol", symbol);
 }
 

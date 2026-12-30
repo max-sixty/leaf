@@ -4,12 +4,12 @@ import "./dom.mjs";
 import { setSymbol } from "/runtime/lib/symbols.js";
 
 describe("leaf anatomical symbol", () => {
-  it("draws the 32x32 anatomical parts directly with lf-tone on every filled shape", () => {
+  it("draws the anatomical parts inside the shared 16x16 viewBox with lf-tone on every filled shape", () => {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     setSymbol(svg, "leaf");
 
-    assert.equal(svg.getAttribute("viewBox"), "0 0 32 32");
     assert.equal(svg.getAttribute("data-lf-symbol"), "leaf");
+    assert.ok(svg.querySelector('g[transform="scale(0.5)"]'));
     for (const part of [
       "leaf",
       "stem",

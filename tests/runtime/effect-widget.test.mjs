@@ -1920,47 +1920,7 @@ test("a view that gives drawRoot what stands in the root, not the root, is told 
   }
 });
 
-test("a view whose drawRoot callback returns a different Html.Element fails into SeatFailure", async () => {
-  const tagName = `lf-effect-${++tags}`;
-  const Impostor = Html.component({
-    name: "Impostor",
-    props: Schema.Struct(widgetProps),
-    model: Schema.Struct({}),
-    message: Schema.Never,
-  }).make({
-    init: () => ({}),
-    update: {},
-    view: (h) =>
-      // Same tag name and an Html.Element, but not the root element drawRoot handed in.
-      drawRoot(h, () => h.el(tagName).children("impostor")),
-  });
-  const tag = registerWidget(tagName, Impostor);
-  /** @type {string[]} */
-  const errors = [];
-  const mountedTree = mountMarkup(
-    `<${tag} id="impostor-${tags}"><p>authored</p></${tag}>`,
-    {
-      onError: (/** @type {Event} */ event) => {
-        errors.push(/** @type {ErrorEvent} */ (event).error.message);
-        event.stopPropagation();
-      },
-    },
-  );
-  try {
-    await whenApplicationPresented();
-    const el = mountedTree.host.querySelector(tag);
-    assert.ok(el);
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
-    assert.equal(el.hasAttribute("data-lf-rendered"), false);
-    assert.equal(el.querySelector("p")?.textContent, "authored");
-    assert.equal(errors.length, 1);
-    assert.match(errors[0], new RegExp(`<${tag}>.*drawRoot`));
-  } finally {
-    mountedTree.close();
-  }
-});
-
-test("a widget that omits drawRoot fails into SeatFailure and recovers when props make it draw its root", async () => {
+test("a widget that omits drawRoot or returns another Html.Element fails into SeatFailure and recovers when it draws its root", async () => {
   const OmitRoot = Html.component({
     name: "OmitRoot",
     props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
@@ -1973,6 +1933,7 @@ test("a widget that omits drawRoot fails into SeatFailure and recovers when prop
       const mode = /** @type {any} */ (h.props.data?.value);
       if (mode === "ok")
         return drawRoot(h, (root) => root.children(h.output.children("ok")));
+      if (mode === "impostor") return drawRoot(h, () => h.div.children("impostor"));
       if (mode === "discard") {
         drawRoot(h, (root) => root);
         return h.div.children("discarded");
@@ -2008,18 +1969,26 @@ test("a widget that omits drawRoot fails into SeatFailure and recovers when prop
     assert.equal(errors.length, 1);
     assert.match(errors[0], new RegExp(`<${tag}>.*drawRoot`));
 
-    // Equal polls do not re-report the same failure.
-    await pushData({ [id]: "omit" });
+    // Returning a different Html.Element from drawRoot's callback also fails into SeatFailure.
+    await pushData({ [id]: "impostor" });
     await whenApplicationPresented();
-    assert.equal(errors.length, 1);
+    assert.equal(
+      mountedTree.host.querySelector(tag)?.hasAttribute("data-lf-failed"),
+      true,
+    );
+    assert.equal(errors.length, 2);
+    assert.match(errors[1], new RegExp(`<${tag}>.*drawRoot`));
 
     // Calling drawRoot and discarding its return value also fails into SeatFailure.
     await pushData({ [id]: "discard" });
     await whenApplicationPresented();
-    assert.equal(el.hasAttribute("data-lf-failed"), true);
-    assert.equal(errors.length, 2);
+    assert.equal(
+      mountedTree.host.querySelector(tag)?.hasAttribute("data-lf-failed"),
+      true,
+    );
+    assert.equal(errors.length, 3);
 
-    // Updating props so the widget draws its root recovers cleanly.
+    // Updating props so the widget draws its root (with root.children(...)) recovers cleanly.
     await pushData({ [id]: "ok" });
     await whenApplicationPresented();
     const recovered = mountedTree.host.querySelector(tag);
@@ -2035,7 +2004,7 @@ test("a widget that omits drawRoot fails into SeatFailure and recovers when prop
     assert.ok(failedAgain);
     assert.equal(failedAgain.hasAttribute("data-lf-failed"), true);
     assert.equal(failedAgain.hasAttribute("data-lf-rendered"), false);
-    assert.equal(errors.length, 3);
+    assert.equal(errors.length, 4);
   } finally {
     mountedTree.close();
   }

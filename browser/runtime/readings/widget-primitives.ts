@@ -17,8 +17,7 @@ import type { View } from "effect/ui";
 import { failureView, reportFailure } from "../lib/failure.js";
 import type { SourceElement } from "../state/page-source.js";
 import { withSource } from "./authored-tree.js";
-import { asReadingRegion, regionArgs } from "./reading-regions.js";
-import { SourceElementRef } from "./seat.js";
+import { ReadingRegions, regionArgs } from "./reading-regions.js";
 
 /** The `fallback` of a child component Leaf draws around a widget's own drawing, such as
  *  `drawRoot`'s reading regions and `withKeys`'s key scope. Every child component is a
@@ -93,18 +92,17 @@ export type Failure = typeof FailureRef.Type;
 
 /** What a seated widget's subtree reports to its `Seat`: what the seat's reading held as
  *  its place last drew (`drew`, a `DerivedExternal` of host/widget-seat.ts), what it drew
- *  in the last draw the seat knew to have committed (`committed`), the `SourceElement`
- *  drawn by `drawRoot` (`root`), `"loading"` while the
+ *  in the last draw the seat knew to have committed (`committed`), `"root"` while
+ *  `drawRoot`'s element stands mounted (`RootStands`), `"loading"` while the
  *  loading view stands in the widget's place, the `failed` failure while the failure
  *  view stands there, and each `busy` report of a `Busy` the widget's view places while
  *  its work draws. A `busy` report carries the id of the `Busy` that
  *  reports it, so the seat gives each its own rendering hold and one producer's landing
  *  is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
-  Schema.Literal("loading"),
+  Schema.Literals(["loading", "root"]),
   Schema.Struct({ drew: Schema.Any }),
   Schema.Struct({ committed: Schema.Any }),
-  Schema.Struct({ root: SourceElementRef }),
   Schema.Struct({ busy: Schema.Number }),
   Schema.Struct({ failed: FailureRef }),
 ]);
@@ -122,21 +120,6 @@ export const failureIn = (reports: readonly PresentationReport[]) =>
     (report): report is { readonly failed: Failure } =>
       typeof report === "object" && "failed" in report,
   )?.failed;
-
-/** Whether `reports` holds exactly one `drawRoot` report matching `expected`. */
-export const drawnRootIn = (
-  reports: readonly PresentationReport[],
-  expected: SourceElement,
-) => {
-  let matched = 0;
-  for (const report of reports) {
-    if (typeof report === "object" && "root" in report) {
-      if (!Equal.equals(report.root, expected)) return false;
-      matched++;
-    }
-  }
-  return matched === 1;
-};
 
 /** Share provider mounted by `Seat` collecting what its widget's subtree reports
  *  (`PresentationReport`). */
@@ -261,30 +244,22 @@ export const quietWord = <Msg>(h: Html.H<Msg>, word: string | null | undefined) 
         .children(word)
     : null;
 
-/** Mounted by `drawRoot` around the widget's `<tag>`: reports the drawn root's
- *  `SourceElement` to `WidgetPresentation` so `Seat` catches a widget that omits
- *  `drawRoot`, and holds any declared reading region on `<tag>` without displacing
- *  the widget's own Mount. */
-const DrawnRoot = Html.component({
-  name: "leaf/DrawnRoot",
-  props: Schema.Struct({ source: SourceElementRef }),
+/** Placed inside `drawRoot`'s element before the callback runs so `Seat` (`Rooted`)
+ *  knows the widget mounted the root element it was given. */
+const RootStands = Component.define({
+  name: "leaf/RootStands",
   model: Schema.Null,
   message: Schema.Never,
   reads: {
     presentation: {
       provider: WidgetPresentation,
       optional: true,
-      report: (_model, props) => ({ root: props.source }),
+      report: () => "root" as const,
     },
   },
-}).make({
+}).logic({
   init: () => null,
   update: {},
-  parts: (p) => ({
-    region: p.part((box, args: Parameters<typeof asReadingRegion>[0]) =>
-      box.pipe(asReadingRegion(args)),
-    ),
-  }),
 });
 
 /** Draws a widget's own `<tag>` from what Leaf computes for it (`WidgetRoot`, the
@@ -293,7 +268,7 @@ const DrawnRoot = Html.component({
  *  Mount and children. The author's inline style stands after the widget's own, so a
  *  declaration the author wrote wins; a failure the widget states stands in a box after
  *  what `view` draws; and an element its attributes make a reading region's body or
- *  bound holds that region (readings/reading-regions.js, `asReadingRegion`). A component
+ *  bound holds that region (readings/reading-regions.js, `ReadingRegions`). A component
  *  drawn with no `root`, as a story draws one, draws a `div`. */
 export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
   h: Html.H<Msg>,
@@ -313,17 +288,14 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
   );
   const region = regionArgs(root.attrs);
   // The widget's view runs in the widget's own view, so what it throws fails the
-  // widget; only the region's part is applied in `DrawnRoot`'s.
+  // widget; only the region's part is applied in `ReadingRegions`'s.
   let drawn: Html.Element<Msg, View.Requirements<B>, any, any, any> = view(
-    element.children(quiet),
+    element.children(RootStands(h, { key: "lf-root" }), quiet),
   );
-  if (
-    !(drawn instanceof Html.Element) ||
-    drawn.elementProps.lfDrawn !== element.elementProps.lfDrawn
-  )
+  if (!(drawn instanceof Html.Element))
     throw new TypeError(
-      `leaf: <${root.source.tag}>: drawRoot's callback returns the root it is given, such as` +
-        " root.children(withKeys(…)), not a different element or what stands in it",
+      "leaf: drawRoot's callback returns the root it is given, such as" +
+        " root.children(withKeys(…)), not what stands in it",
     );
   const own = drawn.elementAttrs.style;
   if (authoredStyle !== undefined)
@@ -336,9 +308,8 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
         .key("lf-failure")
         .onMount(TellBeside({ reason: root.failure.reason })),
     );
-  return DrawnRoot(h, {
+  return ReadingRegions(h, {
     fallback: failWidget,
-    props: { source: root.source },
-    view: (parts) => (region === undefined ? drawn : parts.region(drawn, region)),
+    view: (regions) => (region === undefined ? drawn : regions.region(drawn, region)),
   });
 };

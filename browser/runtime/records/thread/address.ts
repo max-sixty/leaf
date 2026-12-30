@@ -67,6 +67,7 @@
    (panel/page-about.js), whose key grants access to every page on the machine, which
    the menu's row says and a link handed around shouldn't carry unannounced. */
 import type { Atom, AtomRegistry } from "/vendor/effect-ui.js";
+import { fragmentThread, threadFragment } from "../../base/anchor-coordinate.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { replaceEntry } from "../history.js";
 import { getService } from "../../base/document-context.js";
@@ -80,25 +81,12 @@ import { afterPresentation } from "../../readings/presentation.js";
 import type { OpenThread as ThreadRoute } from "./destination.js";
 import { readAtom } from "../../base/state-atom.js";
 
-// The query parameter and hash prefix that name the thread an entry shows.
+// The query parameter that names the thread an entry shows.
 const THREAD_PARAM = "thread";
-const THREAD_HASH_PREFIX = `#${THREAD_PARAM}=`;
-
-/** The thread or message id named by a `#thread=<id>` hash, or null. */
-export function hashThreadId(hash: string): string | null {
-  if (!hash.startsWith(THREAD_HASH_PREFIX)) return null;
-  const raw = hash.slice(THREAD_HASH_PREFIX.length);
-  if (!raw) return null;
-  try {
-    return decodeURIComponent(raw);
-  } catch {
-    return raw;
-  }
-}
 
 /** The thread or message id named by `url`, with `#thread=` taking precedence over `?thread=`. */
 export function urlThreadId(url: URL): string | null {
-  return hashThreadId(url.hash) ?? (url.searchParams.get(THREAD_PARAM) || null);
+  return fragmentThread(url.hash) ?? (url.searchParams.get(THREAD_PARAM) || null);
 }
 
 // The link to the message `id` (the header): this page's address naming it, without
@@ -139,10 +127,10 @@ export function createThreadAddress({
     const open = registry.get(shown)?.id ?? null;
     if (named(url) === open) return url;
     const renamed = new URL(url);
-    if (hashThreadId(renamed.hash) !== null) renamed.hash = "";
+    if (fragmentThread(renamed.hash) !== null) renamed.hash = "";
     if (window.parent !== window) {
       renamed.searchParams.delete(THREAD_PARAM);
-      if (open) renamed.hash = `${THREAD_HASH_PREFIX}${encodeURIComponent(open)}`;
+      if (open) renamed.hash = threadFragment(open);
     } else if (open) renamed.searchParams.set(THREAD_PARAM, open);
     else renamed.searchParams.delete(THREAD_PARAM);
     return renamed;
@@ -239,7 +227,7 @@ export function createThreadAddress({
   // iframe's hash without reloading it (records/history.js).
   function follow(url: URL) {
     const turn = ++followTurn;
-    const id = hashThreadId(url.hash);
+    const id = fragmentThread(url.hash);
     if (!id) return null;
     const open = arrive(retainUserIntent({ available: () => turn === followTurn }), {
       kind: "fresh",

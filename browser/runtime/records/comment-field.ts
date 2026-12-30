@@ -186,13 +186,13 @@ const boxPlace = Atom.family((scope: string) =>
     };
   }).pipe(Atom.withEquality(Equal.equals)),
 );
-const BoxPlaces = UiAtom.family(boxPlace, { name: "CommentField.place" });
-const Drafts = UiAtom.family(draftAtom, { name: "CommentField.draft" });
-const Sessions = UiAtom.family(sessionAtom, { name: "CommentField.session" });
+export const BoxPlaces = UiAtom.family(boxPlace, { name: "CommentField.place" });
+export const Drafts = UiAtom.family(draftAtom, { name: "CommentField.draft" });
+export const Sessions = UiAtom.family(sessionAtom, { name: "CommentField.session" });
 const errorAt = Atom.family((draft: string) =>
   Atom.make((get) => errorOver(get, draft)?.message ?? null),
 );
-const ErrorsAt = UiAtom.family(errorAt, { name: "CommentField.error" });
+export const ErrorsAt = UiAtom.family(errorAt, { name: "CommentField.error" });
 
 // Whether the caret stands at the start of the words of the box whose scope is `scope`,
 // as it stood before the key the keyboard is reading (dom/focus-targets.js,

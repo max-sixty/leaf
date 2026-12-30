@@ -124,6 +124,22 @@ test("a name is on its way once the server has a thread's opening words", () => 
   assert.equal(naming("opening"), false);
   assert.equal(naming(), true);
   assert.equal(naming("a-reply"), true);
+
+  // A stalled undelivered thread is no longer naming its thread.
+  const stalled = threadHeadingWords((atom) => inputs.get(atom), {
+    id: "stalled-opening",
+    title: null,
+    root: { text: "Why oak?" },
+    leading: {
+      next_actor: "agent",
+      state: "stalled",
+      reason: "undelivered",
+      source: { kind: "update" },
+    },
+    workflows: [],
+  });
+  assert.equal(stalled.pending, false);
+  assert.equal(inlineText(stalled.name), "Why oak?");
 });
 
 test("a thread's unread is the server reading less what this tab is acknowledging", () => {
@@ -1757,4 +1773,59 @@ test("a pending edit does not reuse the stale captured body.text, nor a pending 
   const [undone] = readThreadRecords(withPendingUndo, doc, new Map(), []);
   assert.equal(undone.root.body.text, "Original words");
   assert.equal(undone.root.edited, undefined);
+});
+
+test("standingReader prefers an already-open primary view and seat withdrawal opens nothing once focus left", async () => {
+  const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
+  const { widgetOutletsAtom } = await import("/runtime/records/thread/outlets.js");
+  const thread = readAtom(threadCollectionAtom).threads[0];
+  const { router, view, requests, opened, stands, drawn, end } = await placingRouter();
+  const ownerId = thread.anchor?.element ?? "seat-routing-owner";
+  const seatEl = document.createElement("div");
+  seatEl.id = "seat-routing-outlet";
+  seatEl.toggleAttribute("data-lf-thread-surface", true);
+  const outside = document.createElement("button");
+  document.body.append(seatEl, outside);
+  try {
+    // 1. When primary view is hidden and card is drawn, standingReader returns "card".
+    view.style.display = "none";
+    assert.equal(router.standingReader(thread.id), "card");
+
+    // 2. When the primary is open on the thread, standingReader prefers "primary"
+    //    even while a widget seat also offers the same thread.
+    view.style.display = "";
+    await router.openPageThread(thread.id, { focus: false, reader: "primary" });
+    assert.equal(drawn()?.at, "primary");
+    documentRuntime.registry.set(widgetOutletsAtom(ownerId), {
+      seat: "seat-routing",
+      offers: [{ outlet: seatEl.id, item: thread.anchor?.item ?? null, hold: null }],
+    });
+    assert.equal(router.standingReader(thread.id), "primary");
+
+    // 3. After closing the primary view and focusing outside, withdrawing the seat
+    //    opens neither the primary nor a margin card.
+    router.leave(thread.key);
+    view.style.display = "none";
+    assert.equal(drawn(), null);
+    requests.length = 0;
+    opened.length = 0;
+    stands.set(true);
+    outside.focus();
+    documentRuntime.registry.set(widgetOutletsAtom(ownerId), {
+      seat: "seat-routing",
+      offers: [],
+    });
+    await afterTask();
+    assert.equal(drawn(), null);
+    assert.deepEqual(requests, []);
+    assert.deepEqual(opened, []);
+  } finally {
+    documentRuntime.registry.set(widgetOutletsAtom(ownerId), {
+      seat: "seat-routing",
+      offers: [],
+    });
+    seatEl.remove();
+    outside.remove();
+    end();
+  }
 });

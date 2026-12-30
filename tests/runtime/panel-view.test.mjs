@@ -15,6 +15,7 @@ import {
   UiAtom,
   Component,
   Effect,
+  Equal,
   Exit,
   Layer,
   Scope,
@@ -1582,6 +1583,249 @@ test("peek renders waiting revisions and staying errors with clickable presses",
     {
       presses: DoPress.toLayer(
         Effect.succeed(({ press }) => Effect.sync(() => pressed.push(press._tag))),
+      ),
+    },
+  );
+});
+
+test("Story.explore: FloatingPanelView search selection, walk stop persistence, joined settle, and tab/thread routing invariants", () => {
+  const threadsStage = {
+    openingKey: "ex-1",
+    route: "threads",
+    body: {
+      kind: "threads",
+      props: {
+        drafts: [
+          {
+            key: "draft:page",
+            context: "page",
+            said: "Note",
+            about: "Page",
+            gone: false,
+            kind: "Draft",
+          },
+        ],
+        open: [
+          {
+            key: "t-1",
+            heading: { pending: false, name: "First", titled: true },
+            unread: true,
+            resolved: false,
+            userTurn: true,
+            status: null,
+            age: null,
+          },
+          {
+            key: "t-2",
+            heading: { pending: false, name: "Second", titled: true },
+            unread: false,
+            resolved: false,
+            userTurn: false,
+            status: null,
+            age: null,
+          },
+        ],
+        resolved: [],
+        hasResolved: false,
+        resolvedCount: 0,
+        resolvedOpen: false,
+        searched: true,
+        phase: "ready",
+        callbacks: null,
+      },
+    },
+  };
+  const validKeys = new Set(["draft:page", "t-1", "t-2"]);
+  const panelProps = baseProps({
+    searchMode: "threads",
+    query: "e",
+    queryEdit: 2,
+    stage: threadsStage,
+    joinedNotice: { keys: ["t-2"], inResolved: false, count: 1, text: "1 new" },
+    controls: {
+      tabs: [
+        { id: "menu", label: "Menu", current: false, count: null, command: null },
+        { id: "user", label: "Questions", current: false, count: 1, command: null },
+        { id: "threads", label: "Threads", current: true, count: 2, command: null },
+      ],
+      finding: true,
+      closeUnoffered: true,
+    },
+  });
+  const panelAtom = share(Atom.make(panelProps));
+  const shown = shownAnew(panelAtom.atom);
+  const View = FloatingPanelView(panelAtom, shown);
+  const explored = Story.explore(
+    View,
+    {},
+    {
+      shared: [
+        [panelAtom, panelProps],
+        [
+          shown,
+          {
+            entry: null,
+            searching: true,
+            searchesPage: false,
+            tab: "threads",
+            lands: undefined,
+          },
+        ],
+        [ScopeBindings, {}],
+        [CommentSeat, null],
+        [PanelSeat, null],
+      ],
+      messages: [
+        { _tag: "SteppedSearch", direction: 1 },
+        { _tag: "SteppedSearch", direction: -1 },
+        {
+          _tag: "Focused",
+          at: { row: "t-1", tab: null, view: false, notice: false, rtl: false },
+        },
+        {
+          _tag: "Focused",
+          at: { row: null, tab: null, view: false, notice: true, rtl: false },
+        },
+        {
+          _tag: "Focused",
+          at: { row: null, tab: "threads", view: false, notice: false, rtl: false },
+        },
+        { _tag: "PressedJoined" },
+        { _tag: "Settled", keys: ["t-2"], carried: false },
+        { _tag: "Settled", keys: ["t-2"], carried: true },
+        { _tag: "Found" },
+        { _tag: "ShownTab", tab: "user" },
+        { _tag: "SteppedTab", direction: 1, fromTab: "threads" },
+        { _tag: "SteppedTab", direction: -1, fromTab: null },
+        { _tag: "OpenedMatch", binding: "Enter" },
+      ],
+      commands: [
+        [DoPress, { success: () => [Component.noop] }],
+        [
+          SettleThreads,
+          {
+            success: () => [
+              { _tag: "Settled", keys: ["t-2"], carried: false },
+              { _tag: "Settled", keys: ["t-2"], carried: true },
+            ],
+          },
+        ],
+        [
+          { name: "FloatingPanel.landInListSearch" },
+          { success: () => [Component.noop] },
+        ],
+        [{ name: "HtmlCommand.focus" }, { success: () => [Component.noop] }],
+        [{ name: "HtmlCommand.scrollIntoView" }, { success: () => [Component.noop] }],
+        [{ name: "Press" }, { success: () => [Component.noop] }],
+      ],
+      transition: ({ before, message, after }) => {
+        // Leaving a row without landing on another row preserves the remembered walk stop.
+        if (message._tag === "Focused" && message.at.row === null) {
+          assert.equal(after.stop, before.stop);
+        }
+        // Focusing a new row updates the remembered walk stop; an unchanged focus event is a no-op.
+        if (message._tag === "Focused" && message.at.row !== null) {
+          assert.equal(
+            after.stop,
+            Equal.equals(message.at, before.focus) ? before.stop : message.at.row,
+          );
+        }
+        // Found and ShownTab always clear the remembered walk stop.
+        if (message._tag === "Found" || message._tag === "ShownTab") {
+          assert.equal(after.stop, null);
+        }
+        // Uncarried Settled moves the walk stop to the first named row without losing it.
+        if (message._tag === "Settled" && !message.carried) {
+          assert.equal(after.stop, "t-2");
+        }
+      },
+      invariant: ({ model }) => {
+        if (model.searchSelection !== null) {
+          assert.ok(
+            validKeys.has(model.searchSelection.key),
+            `searchSelection ${model.searchSelection.key} is a valid option`,
+          );
+          assert.equal(model.searchSelection.of, ["threads", "ex-1", 2].join("\0"));
+        }
+      },
+      depth: 3,
+      states: 15_000,
+    },
+  );
+  assert.ok(
+    explored.states > 80,
+    `explored ${explored.states} FloatingPanelView states`,
+  );
+});
+
+test("tabbed views carry quiet tab titles with folded Done and emit PressedAskAgent on unmatched menu search", () => {
+  const pressed = [];
+  return playPanel(
+    baseProps({
+      head: { title: "Tasks", backLabel: null, quiet: true },
+      stage: {
+        openingKey: "wl-1",
+        route: "work-list",
+        body: {
+          kind: "work-list",
+          props: {
+            empty: "No tasks.",
+            lines: [],
+            done: {
+              key: "done",
+              title: "Done",
+              folds: true,
+              open: false,
+              count: 1,
+              items: [],
+            },
+          },
+        },
+      },
+    }),
+    (play, setProps) =>
+      Effect.gen(function* () {
+        yield* play.expect(Locator.className("lf-fp-title")).toHaveText("Tasks");
+        yield* play
+          .expect(Locator.className("lf-fp-title"))
+          .toHaveAttribute("class", /\blf-quiet\b/);
+        yield* play.expect(Locator.text("No tasks.")).toExist();
+        yield* play.expect(Locator.attr("data-lf-band", "")).toHaveText(/Done/);
+        yield* play
+          .expect(Locator.attr("data-lf-band", ""))
+          .toHaveAttribute("aria-expanded", "false");
+
+        yield* setProps(
+          baseProps({
+            head: { title: "Leaf", backLabel: null, quiet: true },
+            searchMode: "menu",
+            stage: {
+              openingKey: "menu-ask",
+              route: "menu",
+              body: {
+                kind: "menu",
+                props: {
+                  status: null,
+                  empty: true,
+                  rows: [
+                    {
+                      key: "ask-agent",
+                      label: "Ask Claude “dark mode”",
+                      press: { _tag: "PressedAskAgent", words: "dark mode" },
+                    },
+                  ],
+                },
+              },
+            },
+          }),
+        );
+        yield* play.expect(Locator.className("lf-fp-title")).toHaveText("Leaf");
+        yield* play.click(Locator.attr("data-lf-row", "ask-agent"));
+        assert.deepEqual(pressed, [{ _tag: "PressedAskAgent", words: "dark mode" }]);
+      }),
+    {
+      presses: DoPress.toLayer(
+        Effect.succeed(({ press }) => Effect.sync(() => pressed.push(press))),
       ),
     },
   );

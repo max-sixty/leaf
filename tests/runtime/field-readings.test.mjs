@@ -331,6 +331,53 @@ test("the folded panel's peek says what passes, in the field's order", () => {
   assert.equal(passingWords(moment), "Updated to v4");
   assert.equal(passingWords({ ...moment, notice: null }), "Thread");
   assert.equal(passingWords({ ...moment, notice: null, goTo: null }), null);
+
+  // Passing notices stay out of active page and thread drafts while still readable for the folded peek.
+  const pageDraft = readField(facts({ writing: true, notice }));
+  assert.equal(pageDraft.says, "destination");
+  const threadDraft = readField(facts({ thread: true, writing: true, notice }));
+  assert.equal(threadDraft.says, "destination");
+  assert.equal(passingWords(facts({ writing: true, notice })), "Updated to v4");
+
+  // A refused key stands as an error in the field even when focused/writing.
+  const refused = readField(
+    facts({
+      writing: true,
+      error: { message: "Lost access — open the agent’s link in a new tab" },
+    }),
+  );
+  assert.equal(refused.says, "error");
+  assert.match(wordsText(refused.words), /Lost access/);
+
+  // Annotation hide notice offers its press inline and reads on folded peek; standing
+  // "Annotations hidden" remains once the notice expires.
+  const showAnnotations = press("Show annotations");
+  const hiddenNotice = readField(
+    facts({
+      standing: () => [leafSays("Annotations hidden")],
+      notice: {
+        message: "Annotations hidden",
+        press: showAnnotations,
+        owned: true,
+        news: false,
+      },
+    }),
+  );
+  assert.deepEqual(
+    [hiddenNotice.says, wordsText(hiddenNotice.words), hiddenNotice.end],
+    ["notice", "Annotations hidden", showAnnotations],
+  );
+  assert.equal(
+    passingWords(
+      facts({ notice: { message: "Annotations hidden", press: null, owned: false } }),
+    ),
+    "Annotations hidden",
+  );
+  const afterNotice = readField(
+    facts({ standing: () => [leafSays("Annotations hidden")] }),
+  );
+  assert.equal(afterNotice.says, "status");
+  assert.match(wordsText(afterNotice.words), /^Annotations hidden · /);
 });
 
 test("a ringed target's comment hint stands when no walk, page press, or mode claims the end", () => {

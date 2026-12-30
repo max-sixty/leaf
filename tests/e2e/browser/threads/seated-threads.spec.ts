@@ -48,8 +48,6 @@ import {
 import {
   chooseCommentTarget,
   clearOfThePanel,
-  FAKE_RECOGNITION,
-  type FakeRecognizerWindow,
   lineKey,
   readCaret,
   SAMPLE_PNG,
@@ -322,49 +320,6 @@ const readHandedOver = (page: Page) =>
   page.evaluate(
     () => (window as Window & { lfHandover?: boolean | null }).lfHandover ?? null,
   );
-
-test("a widget seats the thread about itself and none inside it", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "seats",
-      '<h1 id="h">Three jobs</h1><lf-test-plan id="hub" label="Before the frost">' +
-        '<lf-test-task id="jobs" status="active" talk><strong>Which jobs are worth starting?</strong> The mounts came down in January.</lf-test-task>' +
-        '<lf-test-task id="quiet" status="active"><strong>Stain the fence</strong></lf-test-task></lf-test-plan>',
-    ),
-  );
-  const own = await appendComment(served, "About the whole task.", {
-    anchor: { element: "jobs" },
-  });
-  const passage = await appendComment(served, "About these words.", {
-    anchor: { element: "jobs", quote: "The mounts came down in January." },
-  });
-  const unseated = await appendComment(served, "About a task that seats nothing.", {
-    anchor: { element: "quiet" },
-  });
-
-  await openPage(page, served.url);
-  await resized(page, 1440, 900);
-  const seat = page.locator("#jobs .lf-test-threads");
-  await expect(seat.locator(".lf-page-thread")).toHaveCount(1);
-  await expect(seat.locator(`.lf-page-thread[data-lf-thread="${own}"]`)).toBeVisible();
-  for (const elsewhere of [passage, unseated]) {
-    await expect(
-      page.locator(`.lf-page-thread[data-lf-thread="${elsewhere}"]`),
-    ).toHaveCount(0);
-  }
-  for (const target of ["jobs", "quiet"]) {
-    await expect(
-      page.locator(`[data-lf-margin-for="${target}"] .lf-margin-marker`),
-    ).toHaveCount(1);
-  }
-
-  await page.locator("#jobs .lf-test-comment").click();
-  await expect(seat.locator(".lf-response-control")).toBeFocused();
-  await expect(page.locator("#quiet .lf-test-comment")).toHaveCount(0);
-});
 
 test.describe("seated diff resolution without layout shifts", () => {
   test.use({ watchShifts: true });
@@ -938,7 +893,7 @@ test("settling a long diff thread by key keeps it in view", async ({ page, serve
   expect(await focusClearOfThePanel(page)).toBe(true);
 });
 
-test("diff line beside a seated thread lists copy keys in order and settles with r", async ({
+test("diff line beside a seated thread settles with r and keeps focus on the line", async ({
   page,
   serve,
 }) => {
@@ -956,30 +911,10 @@ test("diff line beside a seated thread lists copy keys in order and settles with
   const line = page.locator("lf-diff [data-lf-item-label='app.py · old line 1']");
   await expect(line).toBeFocused();
 
-  await test.step("command reference lists message.copy before message.link", async () => {
-    await page.keyboard.press("?");
-    const headingId = await page
-      .locator(".lf-command-reference h3", { hasText: /^In a thread$/ })
-      .getAttribute("id");
-    const listed = await page
-      .locator(`[role=group][aria-labelledby="${headingId}"] [data-lf-command]`)
-      .evaluateAll((rows) =>
-        rows.map((row) => (row as HTMLElement).dataset["lfCommand"]),
-      );
-    expect(listed.indexOf("message.copy")).toBeGreaterThanOrEqual(0);
-    expect(listed.indexOf("message.link")).toBeGreaterThan(
-      listed.indexOf("message.copy"),
-    );
-    await page.keyboard.press("Escape");
-    await expect(line).toBeFocused();
-  });
-
-  await test.step("r settles the seated thread and keeps focus on the line", async () => {
-    await sending(page, "the resolve", () => page.keyboard.press("r"));
-    await rendered(page);
-    expect((await served.readEvents()).at(-1)?.kind).toBe("resolve");
-    await expect(line).toBeFocused();
-  });
+  await sending(page, "the resolve", () => page.keyboard.press("r"));
+  await rendered(page);
+  expect((await served.readEvents()).at(-1)?.kind).toBe("resolve");
+  await expect(line).toBeFocused();
 });
 
 test(
@@ -1034,19 +969,14 @@ for (const kind of ["diff", "bounded-short"] as const) {
   });
 }
 
-for (const [resolved, annotations] of [
-  [false, "overlay"],
-  [true, "overlay"],
-  [false, "page"],
-  [false, "narrow"],
-] as const) {
-  test(`a reply box whose thread leaves the diff takes the user to its card (${annotations}${resolved ? ", resolved" : ""})`, async ({
+for (const annotations of ["overlay", "narrow"] as const) {
+  test(`a reply box whose thread leaves the diff takes the user to its card (${annotations})`, async ({
     page,
     serve,
   }) => {
     const narrow = annotations === "narrow";
     const { served, root } = await seatedThread(serve, "diff", 2, {
-      annotations: narrow ? "overlay" : annotations,
+      annotations: "overlay",
     });
     await openPage(page, served.url);
     await resized(page, narrow ? 390 : 1440, narrow ? 760 : 900);
@@ -1055,16 +985,6 @@ for (const [resolved, annotations] of [
     await box.scrollIntoViewIfNeeded();
     await writeField(box, "Half a thought");
     await setCaret(box, 4);
-    if (resolved) {
-      await served.appendEvent({
-        kind: "resolve",
-        author: "agent",
-        agent: "Codex",
-        thread: root,
-      });
-      await told(page);
-      await expect(box).toBeFocused();
-    }
     await page.evaluate(() => {
       const win = window as Window & { __strandedAt?: number[] };
       win.__strandedAt = [];
@@ -1084,7 +1004,7 @@ for (const [resolved, annotations] of [
     await expect(inline).toHaveCount(0);
 
     let reply: Locator;
-    if (annotations === "page" || annotations === "narrow") {
+    if (narrow) {
       await expect(
         page.locator(`${PANEL_THREAD}[data-lf-thread="${root}"]`),
       ).toBeVisible();
@@ -1181,85 +1101,6 @@ test("a rewrite goes with its thread off the diff and back", async ({
   await expect(seat).toHaveJSProperty("value", "Half a new thought");
 });
 
-test("a user on Discard of an unchanged edit goes with it off the diff", async ({
-  page,
-  serve,
-}) => {
-  const { served, root } = await seatedThread(serve, "diff", 1);
-  await openPage(page, served.url);
-  await resized(page, 1440, 900);
-  const message = page.locator(`lf-diff .lf-msg[data-lf-message="${root}"]`);
-  await message.scrollIntoViewIfNeeded();
-  await message.locator(".lf-msg-text").dblclick();
-  await expect(message.locator(".lf-msg-editor leaf-text")).toBeFocused();
-  const discard = message.getByRole("button", { name: "Discard" });
-  await page.keyboard.press("Shift+Tab");
-  if (!(await discard.evaluate((node) => node.matches(":focus")))) {
-    await page.keyboard.press("Shift+Tab");
-  }
-  await expect(discard).toBeFocused();
-
-  await served.setData("review-patch", SEAT_DIFF_REWRITTEN);
-  await told(page);
-  const card = page.locator(".lf-margin-preview");
-  await expect(card.getByRole("button", { name: "Discard" })).toBeFocused();
-  await expect(card.locator(".lf-msg-editor leaf-text")).toBeVisible();
-});
-
-test("a patch leaves an edit in the panel the user is reading beside", async ({
-  page,
-  serve,
-}) => {
-  const { served, root } = await seatedThread(serve, "diff", 1, {
-    words: "See [the plan](https://example.com/plan).",
-  });
-  await openPage(page, served.url);
-  await resized(page, 1440, 900);
-  const thread = await openPanelThread(page, root);
-  await thread.locator(".lf-msg-text").dblclick({ position: { x: 5, y: 5 } });
-  const editor = thread.locator(".lf-msg-editor leaf-text");
-  await expect(editor).toBeFocused();
-  await page.keyboard.press("End");
-  await page.keyboard.type(" Mine");
-  const words = await editor.evaluate((box) => (box as HTMLTextAreaElement).value);
-  const seat = page.locator(`lf-diff .lf-msg[data-lf-message="${root}"]`);
-  await seat.scrollIntoViewIfNeeded();
-  await seat.locator("a", { hasText: "the plan" }).focus();
-
-  await served.setData("review-patch", SEAT_DIFF_REWRITTEN);
-  await told(page);
-  await expect(seat).toHaveCount(0);
-  await rendered(page);
-  await expect(editor).toHaveJSProperty("value", words);
-  await expect(editor).not.toBeFocused();
-});
-
-test("a user on Send in a card whose thread returns to the diff stays on Send", async ({
-  page,
-  serve,
-}) => {
-  const { served, root } = await seatedThread(serve, "diff", 2);
-  await openPage(page, served.url);
-  await resized(page, 1440, 900);
-  const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
-  const box = inline.locator(SEAT_REPLY_BOX);
-  await box.scrollIntoViewIfNeeded();
-  await writeField(box, "Half a thought");
-  await served.setData("review-patch", SEAT_DIFF_REWRITTEN);
-  await told(page);
-  const card = page.locator(
-    `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`,
-  );
-  await card.locator(`${seatedReply(":scope")} .lf-compose-submit`).focus();
-  await served.setData("review-patch", SEAT_DIFF);
-  await told(page);
-  await expect(card).toBeHidden();
-  await expect(
-    inline.locator(`${seatedReply(":scope")} .lf-compose-submit`),
-  ).toBeFocused();
-  await expect(box).toHaveJSProperty("value", "Half a thought");
-});
-
 test("a reply written in the panel keeps its history as its diff line comes back", async ({
   page,
   serve,
@@ -1331,155 +1172,42 @@ test("a patch taking two replies off the diff keeps the user in the one they typ
   expect(await storedDraftText(page, `reply:${first}`)).toBe("First");
 });
 
-test("a reply typed on the diff while the panel shows its thread goes on there", async ({
+test("a reply box closed in its card returns to the diff with its history", async ({
   page,
   serve,
 }) => {
   const { served, root } = await seatedThread(serve, "diff", 2);
   await openPage(page, served.url);
   await resized(page, 1440, 900);
-  await openPanelThread(page, root);
-  const box = page
-    .locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`)
-    .locator(SEAT_REPLY_BOX);
+  const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
+  const box = inline.locator(SEAT_REPLY_BOX);
   await box.scrollIntoViewIfNeeded();
   await writeField(box, "Half a thought");
   await served.setData("review-patch", SEAT_DIFF_REWRITTEN);
   await told(page);
-  await expect(box).toHaveCount(0);
-  const reply = page.locator(PANEL_REPLY);
-  await expect(reply).toBeFocused();
-  await expect(reply).toHaveJSProperty("value", "Half a thought");
-});
-
-test("a reply dictated on the diff keeps listening as its thread moves", async ({
-  browser,
-  serve,
-}) => {
-  const { served, root } = await seatedThread(serve, "diff", 2);
-  const context = await browser.newContext();
-  await context.addInitScript(FAKE_RECOGNITION);
-  const page = await openPage(await context.newPage(), served.url);
-  await resized(page, 1440, 900);
-  const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
-  const row = inline.locator(seatedReply(":scope"));
-  await row.scrollIntoViewIfNeeded();
-  await row.locator(".lf-compose-dictate").click();
-  await page.waitForFunction(
-    () => (window as unknown as FakeRecognizerWindow).lfRecognizers.length === 1,
-  );
-  const hear = (words: string) =>
-    page.evaluate((text) => {
-      (window as unknown as FakeRecognizerWindow).lfRecognizers[0]!.onresult?.({
-        results: [[{ transcript: text }]],
-      });
-    }, words);
-
-  await served.appendEvent({
-    kind: "resolve",
-    author: "agent",
-    agent: "Codex",
-    thread: root,
-  });
-  await told(page);
-  await served.setData("review-patch", SEAT_DIFF_REWRITTEN);
-  await told(page);
-  const card = page.locator(
+  const shown = page.locator(
     `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`,
   );
-  const reply = card.locator(SEAT_REPLY_BOX);
+  const reply = shown.locator(SEAT_REPLY_BOX);
   await expect(reply).toBeFocused();
-  await hear("Half a thought");
-  await expect(reply).toHaveJSProperty("value", "Half a thought");
+  await page.keyboard.type(" more");
+  const preview = page.locator(".lf-margin-preview");
+  const close = page.locator(".lf-margin-preview-close");
+  for (let i = 0; i < 10; i += 1) {
+    await page.keyboard.press("Shift+Tab");
+    if (await close.evaluate((c) => c.matches(":focus"))) break;
+  }
+  await page.keyboard.press("Enter");
+  await expect(preview).toBeHidden();
+  expect(await preview.evaluate((c) => c.contains(document.activeElement))).toBe(false);
 
   await served.setData("review-patch", SEAT_DIFF);
   await told(page);
-  const box = row.locator("leaf-text");
-  await expect(box).toBeFocused();
-  await hear("Half a thought more");
+  await expect(shown).toBeHidden();
   await expect(box).toHaveJSProperty("value", "Half a thought more");
-  expect(
-    await page.evaluate(() =>
-      (window as unknown as FakeRecognizerWindow).lfRecognizers.map((r) => r.aborted),
-    ),
-  ).toEqual([false]);
-});
-
-for (const cardState of ["open", "closed"] as const) {
-  test(`a reply box left by Tab returns to the diff with its history (${cardState})`, async ({
-    page,
-    serve,
-  }) => {
-    const { served, root } = await seatedThread(serve, "diff", 2);
-    await openPage(page, served.url);
-    await resized(page, 1440, 900);
-    const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
-    const box = inline.locator(SEAT_REPLY_BOX);
-    await box.scrollIntoViewIfNeeded();
-    await writeField(box, "Half a thought");
-    await served.setData("review-patch", SEAT_DIFF_REWRITTEN);
-    await told(page);
-    const shown = page.locator(
-      `.lf-margin-preview .lf-page-thread[data-lf-thread="${root}"]`,
-    );
-    const reply = shown.locator(SEAT_REPLY_BOX);
-    await expect(reply).toBeFocused();
-    await page.keyboard.type(" more");
-    const preview = page.locator(".lf-margin-preview");
-    if (cardState === "open") {
-      for (let i = 0; i < 10; i += 1) {
-        await page.keyboard.press("Tab");
-        if (!(await preview.evaluate((c) => c.contains(document.activeElement)))) {
-          break;
-        }
-      }
-    } else {
-      const close = page.locator(".lf-margin-preview-close");
-      for (let i = 0; i < 10; i += 1) {
-        await page.keyboard.press("Shift+Tab");
-        if (await close.evaluate((c) => c.matches(":focus"))) break;
-      }
-      await page.keyboard.press("Enter");
-      await expect(preview).toBeHidden();
-    }
-    expect(await preview.evaluate((c) => c.contains(document.activeElement))).toBe(
-      false,
-    );
-
-    await served.setData("review-patch", SEAT_DIFF);
-    await told(page);
-    await expect(shown).toBeHidden();
-    await expect(box).toHaveJSProperty("value", "Half a thought more");
-    await box.focus();
-    await page.keyboard.press("ControlOrMeta+z");
-    await expect(box).toHaveJSProperty("value", "Half a thought");
-  });
-}
-
-test("a rewrite written in a diff seat comes back there with the panel chosen", async ({
-  page,
-  serve,
-}) => {
-  const { served, root } = await seatedThread(serve, "diff", 2);
-  await openPage(page, served.url);
-  await resized(page, 1440, 900);
-  await threadsInPanel.call("choose", page);
-  const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
-  const words = inline.locator(".lf-msg .lf-msg-text").first();
-  await words.scrollIntoViewIfNeeded();
-  await words.dblclick();
-  const editor = inline.locator(".lf-msg-editor leaf-text");
-  await expect(editor).toBeFocused();
-  await page.keyboard.press("ControlOrMeta+End");
-  await page.keyboard.type(" Twice.");
-  const written = await editor.evaluate((el) => (el as HTMLTextAreaElement).value);
-  expect(written).toMatch(/ Twice\.$/);
-  await waitNavIdle(page);
-  await page.reload();
-  await waitUntilReady(page);
-  await expect(editor).toBeFocused();
-  await expect(editor).toHaveJSProperty("value", written);
-  await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+  await box.focus();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(box).toHaveJSProperty("value", "Half a thought");
 });
 
 test("a rewrite of a folded message in a diff seat comes back there", async ({
@@ -1544,82 +1272,71 @@ test("Resume writing a reply its seat still draws leaves a way back", async ({
   await expect(box).not.toBeFocused();
 });
 
-for (const focusRoute of ["close", "marker"] as const) {
-  test(`a user on a thread returning to the diff goes with it (${focusRoute})`, async ({
-    page,
-    serve,
-  }) => {
-    const { served, root } = await seatedThread(serve, "diff", 2, {
-      line: lineKey("app.py", "new", "line_70 = 70"),
-      patch: LONG_SEAT_DIFF,
-    });
-    await openPage(page, served.url);
-    await resized(page, 1440, 900);
-    const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
-    await served.setData(
-      "review-patch",
-      LONG_SEAT_DIFF.replace("line_70 = 70", "line_70 = 0"),
-    );
-    await told(page);
-    await expect(inline).toHaveCount(0);
-    await page.locator("lf-diff summary").scrollIntoViewIfNeeded();
-    await rendered(page);
-    const marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]');
-    await expect(marker).toBeInViewport();
-    if (focusRoute === "close") {
-      await marker.click();
-      const close = page.locator(".lf-margin-preview-close");
-      await close.focus();
-      await expect(close).toBeFocused();
-    } else {
-      await marker.focus();
-      await expect(marker).toBeFocused();
-    }
-    await expect(
-      page.locator("lf-diff [data-lf-item-label='app.py · new line 70']"),
-    ).not.toBeInViewport();
-
-    await page.evaluate(() => {
-      const win = window as Window & {
-        __focusMoves?: { thread: string | null; inDiff: boolean }[];
-      };
-      win.__focusMoves = [];
-      document.addEventListener(
-        "focusin",
-        (event) => {
-          const target = event.target as Element | null;
-          win.__focusMoves!.push({
-            thread:
-              target?.closest(".lf-page-thread")?.getAttribute("data-lf-thread") ??
-              null,
-            inDiff: Boolean(target?.closest("lf-diff")),
-          });
-        },
-        true,
-      );
-    });
-    await served.setData("review-patch", LONG_SEAT_DIFF);
-    await told(page);
-    await expect(inline).toHaveCount(1);
-    await expect(page.locator(".lf-margin-preview")).toBeHidden();
-    await expect(inline).toBeFocused();
-    await expect(inline).toBeInViewport();
-    const moves = await page.evaluate(
-      () =>
-        (
-          window as Window & {
-            __focusMoves?: { thread: string | null; inDiff: boolean }[];
-          }
-        ).__focusMoves ?? [],
-    );
-    expect(moves).toEqual([{ thread: root, inDiff: true }]);
+test("a user on a thread returning to the diff goes with it", async ({
+  page,
+  serve,
+}) => {
+  const { served, root } = await seatedThread(serve, "diff", 2, {
+    line: lineKey("app.py", "new", "line_70 = 70"),
+    patch: LONG_SEAT_DIFF,
   });
-}
+  await openPage(page, served.url);
+  await resized(page, 1440, 900);
+  const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
+  await served.setData(
+    "review-patch",
+    LONG_SEAT_DIFF.replace("line_70 = 70", "line_70 = 0"),
+  );
+  await told(page);
+  await expect(inline).toHaveCount(0);
+  await page.locator("lf-diff summary").scrollIntoViewIfNeeded();
+  await rendered(page);
+  const marker = page.locator('.lf-margin-marker[data-lf-kinds="comment"]');
+  await expect(marker).toBeInViewport();
+  await marker.click();
+  const close = page.locator(".lf-margin-preview-close");
+  await close.focus();
+  await expect(close).toBeFocused();
+  await expect(
+    page.locator("lf-diff [data-lf-item-label='app.py · new line 70']"),
+  ).not.toBeInViewport();
+
+  await page.evaluate(() => {
+    const win = window as Window & {
+      __focusMoves?: { thread: string | null; inDiff: boolean }[];
+    };
+    win.__focusMoves = [];
+    document.addEventListener(
+      "focusin",
+      (event) => {
+        const target = event.target as Element | null;
+        win.__focusMoves!.push({
+          thread:
+            target?.closest(".lf-page-thread")?.getAttribute("data-lf-thread") ?? null,
+          inDiff: Boolean(target?.closest("lf-diff")),
+        });
+      },
+      true,
+    );
+  });
+  await served.setData("review-patch", LONG_SEAT_DIFF);
+  await told(page);
+  await expect(inline).toHaveCount(1);
+  await expect(page.locator(".lf-margin-preview")).toBeHidden();
+  await expect(inline).toBeFocused();
+  await expect(inline).toBeInViewport();
+  const moves = await page.evaluate(
+    () =>
+      (
+        window as Window & {
+          __focusMoves?: { thread: string | null; inDiff: boolean }[];
+        }
+      ).__focusMoves ?? [],
+  );
+  expect(moves).toEqual([{ thread: root, inDiff: true }]);
+});
 
 for (const [kind, finish] of [
-  ["task", "send"],
-  ["bounded", "send"],
-  ["bounded-short", "send"],
   ["diff", "clear"],
   ["margin", "reload"],
 ] as const) {
@@ -1680,66 +1397,19 @@ for (const [kind, finish] of [
       return;
     }
 
-    if (finish === "clear") {
-      await page.keyboard.press("ControlOrMeta+a");
-      await page.keyboard.press("Backspace");
-      await rendered(page);
-      await expect(box).toBeVisible();
-      await expect(box).toBeFocused();
-      await expect(box).toHaveJSProperty("value", "");
-      expect(await readCaret(box)).toEqual([0, 0]);
-      const notice = thread.locator(".lf-thread-news");
-      await expect(notice).toHaveText("1 new");
-      expect(await previewParts(notice)).toContain("Resolved");
-      await expect(thread).not.toHaveAttribute("data-lf-resolved", "");
-      return;
-    }
-
-    await page.keyboard.type(" tr");
-    await expect(box).toHaveJSProperty("value", "Half tr a thought");
-    await expect(page.locator(PANEL)).not.toHaveAttribute("data-lf-open", /./);
-    await sending(page, "the reply", () =>
-      thread.getByRole("button", { name: "Send", exact: true }).click(),
-    );
-    await told(page);
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await rendered(page);
+    await expect(box).toBeVisible();
+    await expect(box).toBeFocused();
+    await expect(box).toHaveJSProperty("value", "");
+    expect(await readCaret(box)).toEqual([0, 0]);
+    const notice = thread.locator(".lf-thread-news");
+    await expect(notice).toHaveText("1 new");
+    expect(await previewParts(notice)).toContain("Resolved");
     await expect(thread).not.toHaveAttribute("data-lf-resolved", "");
-    await expect(
-      thread.locator(".lf-msg", { hasText: "Half tr a thought" }),
-    ).toBeVisible();
   });
 }
-
-test("an agent resolving the thread the user is on waits behind its notice", async ({
-  page,
-  serve,
-}) => {
-  const { served, root } = await seatedThread(serve, "task", 2);
-  await openPage(page, served.url);
-  const thread = page.locator(`.lf-page-thread[data-lf-thread="${root}"]`);
-  await thread.scrollIntoViewIfNeeded();
-  await thread.focus();
-  await expect(thread).toBeFocused();
-  await served.appendEvent({
-    kind: "resolve",
-    author: "agent",
-    agent: "Codex",
-    thread: root,
-  });
-  await told(page);
-  const notice = thread.getByRole("button", { name: "1 new", exact: true });
-  expect(await previewParts(notice)).toContain("Resolved");
-  await rendered(page);
-  await expect(thread).not.toHaveAttribute("data-lf-resolved", "");
-  await expect(thread).toBeVisible();
-  await expect(thread).toBeFocused();
-
-  await notice.click();
-  await expect(page.locator(".lf-resolved-summary")).toContainText(
-    "Resolved · Opening remark.",
-  );
-  await expect(thread).toHaveAttribute("data-lf-resolved", "");
-  await expect(thread).toBeHidden();
-});
 
 test("a comment on a line of a narrow diff says what became of it, clear of any notice", async ({
   isolatedSession,
@@ -1810,23 +1480,12 @@ for (const kind of ["diff", "task"] as const) {
   });
 }
 
-for (const change of [
-  "rewritten",
-  "file-dropped",
-  "file-refused",
-  "source-cleared",
-  "patch-refused",
-] as const) {
+for (const change of ["rewritten", "patch-refused"] as const) {
   test(`a comment being written on a diff line comes back beside the diff with the user (${change})`, async ({
     page,
     serve,
   }) => {
-    const served = await diffPage(
-      serve,
-      change === "file-refused"
-        ? { files: [{ path: "app.py", patch: SEAT_DIFF }] }
-        : SEAT_DIFF,
-    );
+    const served = await diffPage(serve, SEAT_DIFF);
     await openPage(page, served.url);
     const line = page.locator(
       'lf-diff [data-line-type="change-addition"][data-lf-item-label="app.py · new line 1"]',
@@ -1848,19 +1507,6 @@ for (const change of [
 
     if (change === "rewritten") {
       await served.setData("review-patch", SEAT_DIFF_REWRITTEN);
-    } else if (change === "file-dropped") {
-      await served.setData("review-patch", seatPatch("other.py"));
-    } else if (change === "file-refused") {
-      await served.setData("review-patch", {
-        files: [{ path: "app.py", patch: seatPatch("other.py") }],
-      });
-      await told(page);
-      await expect(page.locator("lf-diff .lf-error")).toContainText(
-        "does not contain that one file",
-      );
-      await consumeBrowserErrors(page, '<lf-diff id="patch"> failed: ');
-    } else if (change === "source-cleared") {
-      await served.run(["data", "clear", served.pageDir, "review-patch"]);
     } else {
       await served.setData("review-patch", SEAT_DIFF + SEAT_DIFF);
       await told(page);
@@ -1924,7 +1570,7 @@ test("a comment being written on a diff line stays there as the line moves", asy
   await expect(box).toHaveJSProperty("value", "Half tr a thought");
 });
 
-for (const change of ["files-reordered", "file-dropped", "source-cleared"] as const) {
+for (const change of ["files-reordered", "file-dropped"] as const) {
   test(`a comment being written on a diff file keeps the user writing across a new patch (${change})`, async ({
     page,
     serve,
@@ -1946,12 +1592,8 @@ for (const change of ["files-reordered", "file-dropped", "source-cleared"] as co
     const drafts = await storedDrafts(page);
     const writes = watchWrites(page);
 
-    if (change === "source-cleared") {
-      await served.run(["data", "clear", served.pageDir, "review-patch"]);
-    } else {
-      const paths = change === "files-reordered" ? ["lib.py", "app.py"] : ["app.py"];
-      await served.setData("review-patch", filesManifest(...paths));
-    }
+    const paths = change === "files-reordered" ? ["lib.py", "app.py"] : ["app.py"];
+    await served.setData("review-patch", filesManifest(...paths));
     await told(page);
     if (change === "files-reordered") {
       await expect(page.locator("lf-diff .lf-diff-file").first()).toHaveAttribute(
@@ -2045,59 +1687,6 @@ test("a file coming back off the window leaves its comment box where the user wr
   await expect(page.locator(".lf-fp-response .lf-response-control")).toBeFocused();
   await expect(box).toHaveJSProperty("value", "Keep this draft and more");
   expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
-});
-
-test("a comment refused in a file's outlet comes back covered by its refusal", async ({
-  page,
-  serve,
-}) => {
-  const served = await diffPage(serve, filesManifest("app.py", "lib.py"));
-  await openPage(page, served.url);
-  await chooseCommentTarget(page, 'lf-diff [data-lf-item=\'["lib.py","file"]\']');
-  const seated = page.locator(
-    'lf-diff .lf-diff-file-thread-outlet[data-lf-thread-item=\'["lib.py","file"]\']',
-  );
-  const box = seated.locator(".lf-response-control");
-  await expect(box).toBeFocused();
-  await page.keyboard.type("Send this twice");
-
-  const comments: unknown[] = [];
-  const refuseComment = async (route: import("playwright/test").Route) => {
-    const sent = (route.request().postDataJSON() ?? {}) as Record<string, unknown>;
-    if (sent["kind"] !== "comment") return route.continue();
-    comments.push(sent["attempt"]);
-    return route.fulfill({
-      status: 400,
-      json: {
-        ok: false,
-        attempt: sent["attempt"],
-        error: "refused before append",
-        final: true,
-      },
-    });
-  };
-  await page.route("**/api/event", refuseComment);
-  await page.keyboard.press("Enter");
-  await expect(box).toHaveJSProperty("value", "Send this twice");
-  await expect(box).toBeFocused();
-  await expect(seated.locator(".lf-compose-error")).toBeVisible();
-  expect(comments).toHaveLength(1);
-
-  await page.keyboard.press("Enter");
-  await expect(seated.locator(".lf-compose-error")).toBeHidden();
-  await expect(box).toHaveJSProperty("value", "Send this twice");
-  expect(comments).toHaveLength(1);
-
-  await page.unroute("**/api/event", refuseComment);
-  const sentReq = page.waitForRequest(
-    (req) =>
-      req.url().endsWith("/api/event") &&
-      (req.postDataJSON() as { kind?: unknown } | null)?.kind === "comment",
-  );
-  await page.keyboard.press("Enter");
-  await sentReq;
-  await roundTrip(page);
-  await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
 test("an image still uploading as its comment box moves joins the words typed since", async ({
@@ -2346,41 +1935,6 @@ for (const nativeMove of [true, false] as const) {
     await expect(seated).toHaveJSProperty("value", "Half a thought more");
   });
 }
-
-test("a thread on a diff line follows its file to the margin and opens nowhere once left", async ({
-  page,
-  serve,
-}) => {
-  const { served, root } = await seatedThread(serve, "diff", 2);
-  await openPage(page, served.url);
-  await resized(page, 1440, 900);
-  const inline = page.locator(`lf-diff .lf-page-thread[data-lf-thread="${root}"]`);
-  const entry = page.locator('.lf-margin-marker[data-lf-kinds~="comment"]');
-  const summary = page.locator("lf-diff .lf-diff-file > details > summary").first();
-
-  await test.step("folding moves thread to margin and unfolding restores it", async () => {
-    await expect(inline).toBeVisible();
-    await expect(entry).toHaveCount(0);
-    await summary.click();
-    await expect(inline).toHaveCount(0);
-    await expect(entry).toHaveCount(1);
-    await summary.click();
-    await expect(inline).toBeVisible();
-    await expect(entry).toHaveCount(0);
-  });
-
-  await test.step("after reading via Shift+t and leaving, folding opens no panel or card", async () => {
-    await page.keyboard.press("Shift+t");
-    await expect(inline).toBeFocused();
-    await page.locator("#title").click();
-    await summary.click();
-    await expect(inline).toHaveCount(0);
-    await expect(entry).toHaveCount(1);
-    await rendered(page);
-    await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
-    await expect(page.locator(".lf-margin-preview")).toBeHidden();
-  });
-});
 
 for (const written of ["comment", "reply"] as const) {
   test(

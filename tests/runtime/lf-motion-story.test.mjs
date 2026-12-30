@@ -314,3 +314,128 @@ test("shorter video metadata arriving before a longer video preserves restored t
     container.remove();
   }
 });
+
+test("Story.explore: Motion clock bounds, reduced motion, video precedence, failure stops, and Kept invariants", () => {
+  const keptCmd = { name: Kept.set({ id: "", name: "", scope: undefined }, {}).name };
+  const failCmd = { name: "MotionReportDrawFailure" };
+  const explored = Story.explore(Motion, props, {
+    messages: [
+      MotionMessage.CollectedReports({ reports: [{ ready: true }] }),
+      MotionMessage.FoundVideos({ any: true, duration: 2400, complete: true }),
+      MotionMessage.FoundVideos({ any: false, duration: 0, complete: true }),
+      MotionMessage.ClickedPlay(),
+      MotionMessage.RequestedPlay(),
+      MotionMessage.TickedFrame({ delta: 400 }),
+      MotionMessage.ReadVideos({ time: 600, ended: false }),
+      MotionMessage.ReadVideos({ time: 1200, ended: true }),
+      MotionMessage.Sought({ time: 1500 }),
+      MotionMessage.Sought({ time: -50 }),
+      MotionMessage.ChoseRate({ rate: 0.5 }),
+      MotionMessage.Interrupted(),
+      MotionMessage.FailedPlayback(),
+      MotionMessage.FailedDraw({ message: "frame broke" }),
+      MotionMessage.Drew(),
+      MotionMessage.ChangedMotion({ reduced: true }),
+      MotionMessage.ChangedMotion({ reduced: false }),
+    ],
+    commands: [
+      [keptCmd, { success: () => [Component.noop] }],
+      [failCmd, { success: () => [Component.noop] }],
+    ],
+    transition: ({ before, message, after }) => {
+      // Video clock owns time while videos stand; animation frames never advance it.
+      if (message._tag === "TickedFrame" && before.videos) {
+        assert.equal(after.time, before.time);
+        assert.equal(after.playing, before.playing);
+      }
+      // Seeking always pauses and clears any playback failure.
+      if (message._tag === "Sought") {
+        assert.equal(after.playing, false);
+        assert.equal(after.failure, null);
+      }
+      // Interrupted, FailedPlayback, and FailedDraw always stop playback.
+      if (
+        message._tag === "Interrupted" ||
+        message._tag === "FailedPlayback" ||
+        message._tag === "FailedDraw"
+      ) {
+        assert.equal(after.playing, false);
+      }
+      // Nothing playable can start playback.
+      if (
+        (message._tag === "ClickedPlay" || message._tag === "RequestedPlay") &&
+        !before.videos &&
+        !before.subscribers
+      ) {
+        assert.equal(after.playing, false, "nothing playable cannot start playback");
+      }
+      // Reduced motion never leaves playback running.
+      if (message._tag === "ChangedMotion" && message.reduced && before.playing) {
+        assert.equal(after.playing, false);
+        assert.equal(after.time, 1000);
+      }
+    },
+    invariant: ({ model, pending }) => {
+      assert.ok(
+        model.time >= 0 && model.time <= 1000,
+        `time ${model.time} stays within [0, 1000]`,
+      );
+      if (model.reduced) {
+        assert.equal(model.playing, false, "reduced motion never plays");
+      }
+      if (model.failure !== null) {
+        assert.equal(model.playing, false, "playback failure stops playback");
+      }
+      for (const { command } of pending) {
+        if (command.name !== keptCmd.name) continue;
+        assert.equal(command.args.arg.name, "clock");
+        assert.ok(
+          command.args.value.time >= 0 && command.args.value.time <= 1000,
+          "Kept.set clock time stays within [0, 1000]",
+        );
+        assert.ok(
+          [1, 0.5, 0.25].includes(command.args.value.rate),
+          "Kept.set clock rate is valid",
+        );
+      }
+    },
+    depth: 3,
+    states: 15_000,
+  });
+  assert.ok(explored.states > 200, `explored ${explored.states} motion states`);
+
+  // Omitted explicit duration: partial video metadata never prematurely clamps restored time.
+  const partial = Story.explore(
+    Motion,
+    {
+      id: "study",
+      attrs: { id: "study", label: "Deferred duration" },
+      kept: { clock: { time: 4000, rate: 1 } },
+    },
+    {
+      messages: [
+        MotionMessage.FoundVideos({ any: true, duration: 2000, complete: false }),
+        MotionMessage.FoundVideos({ any: true, duration: 3000, complete: true }),
+        MotionMessage.FoundVideos({ any: true, duration: 5000, complete: true }),
+      ],
+      transition: ({ before, message, after }) => {
+        if (message._tag === "FoundVideos" && !message.complete) {
+          assert.equal(
+            after.time,
+            before.time,
+            "incomplete video metadata never clamps restored time",
+          );
+        }
+        if (
+          message._tag === "FoundVideos" &&
+          message.complete &&
+          message.duration > 0
+        ) {
+          assert.ok(after.time <= message.duration);
+        }
+      },
+      depth: 3,
+    },
+  );
+  assert.equal(partial.closed, true);
+});

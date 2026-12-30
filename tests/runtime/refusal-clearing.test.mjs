@@ -9,7 +9,7 @@ import * as Fiber from "effect/Fiber";
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { servedGestureCases, servedState } from "../served.mjs";
+import { servedGestureCases, servedState, servedThread } from "../served.mjs";
 import { effectTest } from "./effect-test.mjs";
 
 const canonical = document.createElement("link");
@@ -33,6 +33,7 @@ const { stageWidgetDescriptors } =
 const { clearDraft, loadDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { sendMessage } = await import("/runtime/records/draft-delivery.js");
 const { makeUndo } = await import("/runtime/records/undo.js");
+const { threadStateAtom } = await import("/runtime/records/thread/state.js");
 const { answering } = await import("./acts.mjs");
 
 const { offerUndo } = answering(makeUndo);
@@ -591,5 +592,284 @@ effectTest(
       yield* delivery.drainEffect;
       assert.equal(yield* Effect.promise(() => singleRefused.answer), null);
       assert.deepEqual(boardOrder("todo"), ["buy", "paint", "third"]);
+    }),
+);
+
+effectTest(
+  "chained edits rewrite base to the admitted first edit, and refusing the first cancels queued edits and restores the latest draft",
+  (t) =>
+    Effect.gen(function* () {
+      const rootMsg = {
+        id: "e-root",
+        seq: ++seq,
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Original words.",
+        content_version: "e-root",
+        ts: "2026-12-01T00:00:00Z",
+      };
+      const seedThread = (text = "Original words.", version = "e-root", extra = []) =>
+        stateAt({
+          events: [rootMsg, ...extra],
+          browser: {
+            views: {
+              1: {
+                thread: {
+                  threads: [
+                    servedThread([{ ...rootMsg, text, content_version: version }]),
+                  ],
+                },
+              },
+            },
+          },
+        });
+
+      // 1. Queued second edit rewrites its `base` to the admitted first edit's id.
+      const posted = [];
+      const gate = Promise.withResolvers();
+      const { delivery } = mountFixture(t, async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        posted.push(body);
+        if (posted.length === 1) await gate.promise;
+        const ev = {
+          id: `ed-${++seq}`,
+          seq,
+          revision: 1,
+          ts: "2026-12-01T00:00:01Z",
+          ...body,
+        };
+        return Response.json({
+          ok: true,
+          event: ev,
+          needs_reply: false,
+          state: seedThread(body.text, ev.id, [ev]),
+        });
+      });
+      applicationState.adopt(seedThread());
+
+      const first = delivery.enqueue({
+        kind: "edit",
+        message: "e-root",
+        text: "First rewrite.",
+        base: "e-root",
+        revision: 1,
+      });
+      const second = delivery.enqueue({
+        kind: "edit",
+        message: "e-root",
+        text: "Second rewrite.",
+        base: `pending:${first.event.attempt}`,
+        revision: 1,
+      });
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      assert.equal(posted.length, 1);
+      gate.resolve();
+      const admittedFirst = yield* Effect.promise(() => first.answer);
+      const admittedSecond = yield* Effect.promise(() => second.answer);
+      yield* Fiber.join(fiber);
+      assert.ok(admittedFirst && admittedSecond);
+      assert.equal(posted.length, 2);
+      assert.equal(posted[1].base, admittedFirst.id);
+
+      // 2. Refusing first edit cancels queued 2nd & 3rd edits without posting them.
+      posted.length = 0;
+      const refuseGate = Promise.withResolvers();
+      const { delivery: d2 } = mountFixture(t, async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        posted.push(body);
+        await refuseGate.promise;
+        return refuseResponse("conflict");
+      });
+      applicationState.adopt(seedThread("Original words.", "e-root"));
+
+      const e1 = d2.enqueue({
+        kind: "edit",
+        message: "e-root",
+        text: "First.",
+        base: "e-root",
+        revision: 1,
+      });
+      const e2 = d2.enqueue({
+        kind: "edit",
+        message: "e-root",
+        text: "Second.",
+        base: `pending:${e1.event.attempt}`,
+        revision: 1,
+      });
+      const e3 = d2.enqueue({
+        kind: "edit",
+        message: "e-root",
+        text: "Third.",
+        base: `pending:${e2.event.attempt}`,
+        revision: 1,
+      });
+      const f2 = yield* Effect.forkChild(d2.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      refuseGate.resolve();
+      assert.equal(yield* Effect.promise(() => e1.answer), null);
+      assert.equal(yield* Effect.promise(() => e2.answer), null);
+      assert.equal(yield* Effect.promise(() => e3.answer), null);
+      yield* Fiber.join(f2);
+      assert.equal(
+        posted.length,
+        1,
+        "refused first edit prevents queued 2nd and 3rd from posting",
+      );
+    }),
+);
+
+effectTest(
+  "in-flight resolve queues reopen serially and withdraws Undo offer on refusal or sibling reopen",
+  (t) =>
+    Effect.gen(function* () {
+      const rootMsg = {
+        id: "res-root",
+        seq: ++seq,
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        text: "Settle me.",
+        content_version: "res-root",
+        ts: "2026-12-01T00:00:00Z",
+      };
+      const threadState = (resolved = null, extra = []) =>
+        stateAt({
+          events: [rootMsg, ...extra],
+          browser: {
+            views: {
+              1: {
+                undo: extra.length ? [{ event: extra.at(-1), newest: true }] : [],
+                thread: {
+                  threads: [servedThread([rootMsg], resolved ? { resolved } : {})],
+                },
+              },
+            },
+          },
+        });
+
+      const posted = [];
+      const gate = Promise.withResolvers();
+      const { delivery } = mountFixture(t, async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        posted.push(body);
+        if (posted.length === 1) await gate.promise;
+        const ev = {
+          id: `st-${++seq}`,
+          seq,
+          revision: 1,
+          author: "user",
+          ts: "2026-12-01T00:00:01Z",
+          ...body,
+        };
+        return Response.json({
+          ok: true,
+          event: ev,
+          needs_reply: false,
+          state: threadState(body.kind === "resolve" ? ev : null, [ev]),
+        });
+      });
+      applicationState.adopt(threadState());
+
+      // Enqueue resolve then immediately enqueue reopen while resolve is in flight.
+      const res = delivery.enqueue({
+        kind: "resolve",
+        thread: "res-root",
+        revision: 1,
+      });
+      assert.ok(readAtom(threadStateAtom).collection.threads[0]?.resolved);
+      const reopen = delivery.enqueue({
+        kind: "reopen",
+        thread: "res-root",
+        revision: 1,
+      });
+      assert.equal(readAtom(threadStateAtom).collection.threads[0]?.resolved, null);
+      const fiber = yield* Effect.forkChild(delivery.drainEffect);
+      yield* Effect.promise(() => setImmediate());
+      assert.deepEqual(
+        posted.map((p) => p.kind),
+        ["resolve"],
+      );
+      gate.resolve();
+      assert.ok(yield* Effect.promise(() => res.answer));
+      assert.ok(yield* Effect.promise(() => reopen.answer));
+      yield* Fiber.join(fiber);
+      assert.deepEqual(
+        posted.map((p) => p.kind),
+        ["resolve", "reopen"],
+      );
+
+      // Refusing a resolve drops its Undo offer and restores open thread state.
+      const { delivery: dRefuse } = mountFixture(t, async () =>
+        refuseResponse("cannot resolve"),
+      );
+      applicationState.adopt(threadState());
+      const refused = dRefuse.enqueue({
+        kind: "resolve",
+        thread: "res-root",
+        revision: 1,
+      });
+      assert.equal(offerUndo(refused.event.attempt).stands(readAtom), true);
+      yield* dRefuse.drainEffect;
+      assert.equal(yield* Effect.promise(() => refused.answer), null);
+      assert.equal(offerUndo(refused.event.attempt).stands(readAtom), false);
+      assert.equal(readAtom(threadStateAtom).collection.threads[0]?.resolved, null);
+
+      // Delivery of an admitted resolve keeps its Undo offer standing until a sibling
+      // reopen arrives, which drops that resolve's Undo offer.
+      const { delivery: dKeep } = mountFixture(t, async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        const ev = {
+          id: `st-${++seq}`,
+          seq,
+          revision: 1,
+          author: "user",
+          ts: "2026-12-01T00:00:02Z",
+          ...body,
+        };
+        return Response.json({
+          ok: true,
+          event: ev,
+          needs_reply: false,
+          state: threadState(ev, [ev]),
+        });
+      });
+      applicationState.adopt(threadState());
+      const kept = dKeep.enqueue({ kind: "resolve", thread: "res-root", revision: 1 });
+      yield* dKeep.drainEffect;
+      const loggedResolve = yield* Effect.promise(() => kept.answer);
+      assert.ok(loggedResolve);
+      assert.equal(offerUndo(kept.event.attempt).stands(readAtom), true);
+
+      const siblingReopen = {
+        id: `st-${++seq}`,
+        seq,
+        revision: 1,
+        kind: "reopen",
+        thread: "res-root",
+        author: "user",
+        ts: "2026-12-01T00:00:03Z",
+      };
+      assert.equal(
+        applicationState.adopt(threadState(null, [loggedResolve, siblingReopen])),
+        true,
+      );
+      assert.equal(offerUndo(kept.event.attempt).stands(readAtom), false);
+
+      // Refusing an optimistic page comment withdraws the optimistic thread cleanly.
+      const { delivery: dComment } = mountFixture(t, async () =>
+        refuseResponse("comment refused"),
+      );
+      applicationState.adopt(threadState());
+      const pendingComment = dComment.enqueue({
+        kind: "comment",
+        text: "Refused page comment",
+        revision: 1,
+      });
+      assert.equal(readAtom(threadStateAtom).collection.threads.length, 2);
+      yield* dComment.drainEffect;
+      assert.equal(yield* Effect.promise(() => pendingComment.answer), null);
+      assert.equal(readAtom(threadStateAtom).collection.threads.length, 1);
     }),
 );

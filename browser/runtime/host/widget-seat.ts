@@ -440,7 +440,7 @@ type SeatKeptKey = Readonly<{
   id: string;
 }>;
 
-const SeatKeptFamily = UiAtom.family(
+export const SeatKeptFamily = UiAtom.family(
   Atom.family(({ scopeKey, tag, id }: SeatKeptKey) =>
     Atom.make((get) => {
       const keptNames = get(widgetMetaAtom(tag))?.kept;
@@ -472,7 +472,7 @@ type SeatHostService = {
 
 class SeatHost extends Context.Service<SeatHost, SeatHostService>()("leaf/SeatHost") {}
 
-class PublishOutputs extends Command.Service<PublishOutputs>()(
+export class PublishOutputs extends Command.Service<PublishOutputs>()(
   "leaf/SeatPublishOutputs",
   { args: { reports: Schema.Array(Schema.Any) } },
 ) {}
@@ -581,7 +581,7 @@ const SeatMsg = UiSchema.TaggedEnum({
   Unnamed: {},
 });
 
-const SeatInnerMsg = UiSchema.TaggedEnum({
+export const SeatInnerMsg = UiSchema.TaggedEnum({
   // The widget's own code threw while it drew `props` (Effect UI's `onFailure`).
   Failed: { props: Schema.Any },
   // What the widget would draw may have changed since it failed.
@@ -1015,7 +1015,7 @@ type SeatedWidget = Component.Lazy<any, any, LeafServices | PressMark>;
 // its props issue (`claiming`): while it is `drawing` and for each `Busy` the widget
 // places (`holds`). It reports the reading it drew (`drew`), so the seat hears it back
 // with whatever the widget's draw of it holds.
-const SeatInner = Html.component({
+export const SeatInner = Html.component({
   name: "leaf/SeatInner",
   props: Schema.Struct({
     ext: ExtRef,
@@ -1110,7 +1110,7 @@ const canRenderNow = (reports: readonly PresentationReport[]) =>
 
 // Where the seat stands with what its widget's place reports, what the widget says of
 // itself and its data, and whether it is marked rendered.
-const seatPhase = (
+export const seatPhase = (
   model: SeatModel,
   ext: DerivedExternal,
   reports: readonly PresentationReport[],

@@ -728,3 +728,181 @@ test("a press in a thread's view is judged by the draw it causes, and one that d
   box.after(false);
   assert.equal(boxService.heldHeight(), null);
 });
+
+test("exhaustive state-space exploration: PanelStore actsOn and composed preserve trail, search, openingId, queryEdit, and unreadSeat invariants", () => {
+  const actions = [
+    ["pushMenu", (a) => a.pushRoute({ view: "menu" })],
+    ["pushThreads", (a) => a.pushRoute({ view: "threads" })],
+    ["pushWorkList", (a) => a.pushRoute({ view: "work-list" })],
+    ["pushVersions", (a) => a.pushRoute({ view: "versions" })],
+    ["pushThread", (a) => a.pushRoute({ view: "thread", thread: "t-1" })],
+    ["pop", (a) => a.popRoute()],
+    ["close", (a) => a.closeRoutes()],
+    ["standRow", (a) => a.standRow()],
+    ["doneWriting", (a) => a.doneWriting()],
+    ["restMark", (a) => a.restRoutes("mark", "mark")],
+    ["openSearch", (a) => a.openThreadsSearch()],
+    ["closeSearch", (a) => a.closeThreadsSearch()],
+    ["setQuery", (a) => a.setQuery("find")],
+    ["tabAgent", (a) => a.selectWorkListTab("agent")],
+    ["tabUser", (a) => a.selectWorkListTab("user")],
+    ["toggleExpand", (a) => a.toggleExpand()],
+    ["toggleResolved", (a) => a.toggleUnfolded("resolved")],
+    ["offerUnread", (a) => a.offerUnread()],
+    ["setOpenItems", (a) => a.setOpenItems(["q-1"])],
+  ];
+  const readings = [
+    NO_READING,
+    primaryReading("t-1"),
+    { ...primaryReading("t-1"), primary: false },
+    { drawn: drawnAt("t-1", "card"), handedOn: null, primary: true },
+  ];
+  // Key ignores openingId/queryEdit growth so BFS explores every distinct structural state.
+  const structuralKey = (s) =>
+    JSON.stringify([
+      s.trail.map((r) => r.thread ?? r.view),
+      s.query,
+      s.searching,
+      s.workListTab,
+      s.threadExpanded,
+      s.fieldExpanded,
+      [...s.unfolded].sort(),
+      s.openItems,
+      s.restHere,
+      s.unreadSeat,
+    ]);
+
+  const seen = new Set([structuralKey(INITIAL_PANEL_STATE)]);
+  const queue = [INITIAL_PANEL_STATE];
+  let transitions = 0;
+
+  while (queue.length > 0 && seen.size < 2500) {
+    const state = queue.shift();
+    for (const [name, fn] of actions) {
+      const next = after(state, fn);
+      transitions += 1;
+
+      assert.ok(next.openingId >= state.openingId, `${name}: openingId monotonic`);
+      assert.ok(next.queryEdit >= state.queryEdit, `${name}: queryEdit monotonic`);
+      if (next.query !== state.query) {
+        assert.equal(
+          next.queryEdit,
+          state.queryEdit + 1,
+          `${name}: queryEdit advances on change`,
+        );
+      }
+      if (next.trail.length === 0) {
+        assert.equal(
+          next.threadExpanded,
+          false,
+          `${name}: empty trail clears threadExpanded`,
+        );
+      }
+      if (next.openItems !== null) {
+        assert.ok(
+          next.trail.some((r) => r.view === "work-list"),
+          `${name}: openItems only stands while work-list is in trail`,
+        );
+      }
+      if (name === "close") {
+        assert.deepEqual(next.trail, []);
+        assert.equal(next.searching, false);
+        assert.equal(next.threadExpanded, false);
+        assert.equal(next.unfolded.size, 0);
+      }
+      if (name === "restMark") {
+        assert.equal(next.fieldExpanded, false);
+      }
+
+      // Check composed() across every primary/card reading for this state.
+      for (const reading of readings) {
+        const view = composed(next, reading);
+        assert.equal(view.unreadSeat, view.unreadSeatAt === view.opening);
+        if (!reading.primary) {
+          assert.equal(
+            view.trail.at(-1)?.view === "thread",
+            next.trail.at(-1)?.view === "thread",
+            "non-primary reading never injects a thread into trail",
+          );
+        }
+        if (reading.primary && reading.drawn?.at === "primary") {
+          assert.equal(view.trail.at(-1)?.thread, reading.drawn.key);
+        }
+      }
+
+      const key = structuralKey(next);
+      if (!seen.has(key)) {
+        seen.add(key);
+        queue.push(next);
+      }
+    }
+  }
+  assert.ok(
+    seen.size > 500,
+    `explored ${seen.size} structural panel states (${transitions} transitions)`,
+  );
+});
+
+test("panel tabs toggle open/closed and icon face names parked page drafts as unsent", async (t) => {
+  const { createIcon } = await import("/runtime/panel/icon-press.js");
+  const { clearDraft, latestSavedPageDraft, loadDraft, PAGE_DRAFT, saveDraft } =
+    await import("/runtime/records/drafts.js");
+  const { parkPageDraft } = await import("/runtime/records/draft-resume.js");
+  const { Effect } = await import("/vendor/effect-ui.js");
+
+  await standingPanel();
+  const panel = panelStore();
+  const nav = panelNav();
+  const fieldStub = /** @type {any} */ ({
+    said: Atom.make(null),
+    passing: () => null,
+  });
+  const icon = Effect.runSync(
+    createIcon(fieldStub).pipe(
+      Effect.provideService(
+        (await import("/runtime/panel/panel-state.js")).PanelStore,
+        panel,
+      ),
+      Effect.provideService(
+        (await import("/runtime/panel/panel-nav.js")).PanelNav,
+        nav,
+      ),
+    ),
+  );
+  const parked = [];
+  t.after(() => {
+    panel.closeRoutes();
+    clearDraft(PAGE_DRAFT);
+    for (const ctx of parked) clearDraft(ctx);
+  });
+
+  // 1. Opening Threads and Questions/Tasks doors routes cleanly and closePanel puts them away.
+  nav.openDoor("threads");
+  assert.equal(panel.top()?.view, "threads");
+  nav.closePanel();
+  assert.equal(panel.top(), undefined);
+  nav.openDoor("user");
+  assert.equal(panel.top()?.view, "work-list");
+  assert.equal(panel.peek().workListTab, "user");
+  nav.openDoor("agent");
+  assert.equal(panel.top()?.view, "work-list");
+  assert.equal(panel.peek().workListTab, "agent");
+  nav.closePanel();
+  assert.equal(panel.top(), undefined);
+
+  // 2. Parking two page drafts puts "2 drafts unsent" on the Leaf icon face, and
+  //    latestSavedPageDraft returns the most recently parked draft.
+  saveDraft(PAGE_DRAFT, "First parked comment");
+  const p1 = parkPageDraft([5, 5]);
+  assert.ok(p1);
+  parked.push(p1);
+  saveDraft(PAGE_DRAFT, "Second parked comment");
+  const p2 = parkPageDraft([6, 6]);
+  assert.ok(p2);
+  parked.push(p2);
+  assert.equal(loadDraft(PAGE_DRAFT), null);
+  assert.equal(latestSavedPageDraft(), p2);
+  const face = documentRuntime.registry.get(Atom.make((get) => icon.face(get)));
+  assert.match(face.name, /2 drafts unsent/);
+  assert.equal(face.says?.dot, "2 drafts unsent");
+});

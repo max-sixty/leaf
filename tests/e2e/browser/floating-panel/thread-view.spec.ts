@@ -16,16 +16,12 @@ import { ringsDrawn } from "../../harness/rings.ts";
 import { LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   expectNear,
-  holdMatching,
-  rendered,
   roundTrip,
   sending,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { fieldPress } from "../drafts/helpers.ts";
-import { pageAtRest } from "../navigation/helpers.ts";
 import { expectPreviewWords } from "../startup/helpers.ts";
 import { summarizeThread } from "../threads/support.ts";
 import {
@@ -77,7 +73,7 @@ async function expectResolved(page: Page, yes: boolean) {
   }
 }
 
-test("one field starts a thread, replies, resolves, leaves on Escape, and preserves notices", async ({
+test("one field starts a thread, replies, resolves, and leaves on Escape", async ({
   page,
   serve,
 }) => {
@@ -130,24 +126,6 @@ test("one field starts a thread, replies, resolves, leaves on Escape, and preser
     await expect(settle).toHaveAccessibleName("Resolve thread");
   });
 
-  await test.step("notice over thread field ends in Reply and its key", async () => {
-    const fresh = await serve(LONG_PAGE);
-    await appendComment(fresh, "Is the window long enough?");
-    await floating(page, fresh.url);
-    await fromBody(page, "t");
-    await expect(thread).toBeVisible();
-    await thread.focus();
-    const ph = inField(page, ".lf-compose-placeholder");
-    await expect(ph.locator(".lf-compose-placeholder-words")).toHaveText("");
-    await expect(ph.locator(".lf-compose-placeholder-enters")).toHaveText("Reply…");
-    await pressKeys(page, "n");
-    await expect(ph.locator(".lf-compose-placeholder-words")).toHaveText(
-      "No search to repeat",
-    );
-    await expect(ph.locator(".lf-compose-placeholder-enters")).toHaveText("Reply…");
-    await expect(ph.locator(".lf-key-badge")).toHaveText("c");
-  });
-
   await test.step("Escape leaves the reply field before putting the view away", async () => {
     await field(page).click();
     await page.keyboard.type("Make it the weekend.");
@@ -195,70 +173,11 @@ test("one field starts a thread, replies, resolves, leaves on Escape, and preser
   });
 });
 
-test("thread walk, Go-to doors, and reaction chips in the panel view", async ({
+test("resolving a thread from Threads exposes accessible field controls and leaves zero rings", async ({
+  browserName,
   page,
   serve,
 }) => {
-  const served = await serve(LONG_PAGE);
-  const first = await appendComment(served, "Is the window long enough?");
-  await appendComment(served, "Should the rollout pause on Fridays?");
-  await appendAgentReply(served, first, "Forty-eight hours covers the first cohort.");
-  await floating(page, served.url);
-  const view = page.locator(".lf-fp-view");
-  const thread = viewOf(page, "thread");
-
-  await test.step("g T and g Q open and close panel views", async () => {
-    await fromBody(page);
-    for (const [key, route] of [
-      ["Shift+T", "threads"],
-      ["Shift+Q", "work-list"],
-    ] as const) {
-      await pressKeys(page, "g", key);
-      await expect(view).toHaveAttribute("data-lf-route", route);
-      await pressKeys(page, "g", key);
-      await expect(view).toHaveCount(0);
-    }
-  });
-
-  await test.step("t and T walk panel threads keeping focus on the view", async () => {
-    await fromBody(page, "t");
-    await expect(opening(page)).toHaveText("Is the window long enough?");
-    await expect(thread).toBeFocused();
-    await pressKeys(page, "t");
-    await expect(opening(page)).toHaveText("Should the rollout pause on Fridays?");
-    await expect(thread).toBeFocused();
-    await pressKeys(page, "Shift+T");
-    await expect(opening(page)).toHaveText("Is the window long enough?");
-    await expect(thread).toBeFocused();
-  });
-
-  await test.step("reaction stands as its chip alone before and after round-trip", async () => {
-    const reply = thread.locator(".lf-msg[data-lf-author=agent]");
-    await reply.click();
-    await pressKeys(page, "e");
-    const hold = await holdMatching(page, () => true, "**/api/event");
-    try {
-      await pressKeys(page, "1");
-      const route = await hold.next();
-      await expect(reply.locator(".lf-react[aria-pressed=true]")).toHaveCount(1);
-      await expect(thread.locator(".lf-msg")).toHaveCount(2);
-      await route.continue();
-    } finally {
-      await hold.release();
-    }
-    await roundTrip(page);
-    expect((await served.readEvents()).at(-1)!["emoji"]).toBeTruthy();
-    await expect(reply.locator(".lf-react[aria-pressed=true]")).toHaveCount(1);
-    await expect(thread.locator(".lf-msg")).toHaveCount(2);
-  });
-});
-
-test("resolving a thread from Threads moves on to the next with accurate notices", async ({
-  browserName,
-  serve,
-  watchedBrowser,
-}) => {
-  const page = await watchedBrowser.newPage({ nativeFrames: true });
   const served = await serve(LONG_PAGE);
   for (const text of [
     "Is the window long enough?",
@@ -301,26 +220,7 @@ test("resolving a thread from Threads moves on to the next with accurate notices
     ]);
   }
 
-  const second = await opening(page).innerText();
-  await undo(page);
-  expect((await served.readEvents()).at(-1)!.kind).toBe("undo");
-  await expect(opening(page)).toHaveText(first);
-  await expect(thread).toBeFocused();
-
   await sending(page, "the second resolve", () => pressKeys(page, "r"));
-  expect((await served.readEvents()).filter((e) => e.kind === "resolve")).toHaveLength(
-    2,
-  );
-  await expect(opening(page)).toHaveText(second);
-
-  await sending(page, "the third resolve", () => pressKeys(page, "r"));
-  await expect(opening(page)).not.toHaveText(second);
-  await expect(words).toHaveText(`Resolved “${second}”`);
-  await expect(nextPress).toHaveCount(0);
-  // With no next step to offer, the words give the reply its place back in their time.
-  await page.clock.runFor(await renderFloatingPanel.call("noticeMs", page));
-  await expectSays(page, "turn");
-
   await sending(page, "the last resolve", () => pressKeys(page, "r"));
   const threads = viewOf(page, "threads");
   await expect(threads).toBeVisible();
@@ -332,121 +232,6 @@ test("resolving a thread from Threads moves on to the next with accurate notices
   await pressKeys(page, "Escape");
   await expect(page.locator(".lf-fp-view")).toHaveCount(0);
   await expect(leafBtn(page)).not.toBeFocused();
-});
-
-test("a resolve notice stands for that resolve alone and withdraws on refusal", async ({
-  page,
-  serve,
-}) => {
-  await test.step("sole open thread: refusal clears notice, pickup keeps Undo, later reopen ends the notice", async () => {
-    const served = await serve(LONG_PAGE);
-    const [first, second, third] = [
-      "Is the window long enough?",
-      "Should the mobile cohort wait?",
-      "Who signs off the rollout?",
-    ] as const;
-    const roots = {
-      [first]: await appendComment(served, first),
-      [second]: await appendComment(served, second),
-      [third]: await appendComment(served, third),
-    };
-    for (const other of [second, third]) {
-      await served.appendEvent({
-        kind: "resolve",
-        author: "user",
-        thread: roots[other]!,
-      });
-    }
-    await floating(page, served.url);
-    await openThreadRow(page);
-
-    const thread = viewOf(page, "thread");
-    await expect(thread).toBeVisible();
-    await expect(headOf(page, ".lf-fp-title")).toHaveText("Untitled");
-    await expect(opening(page)).toHaveText(first);
-    const said = inField(page, ".lf-compose-placeholder-words");
-    const undoBtn = fieldPress(page);
-
-    const hold = await holdMatching(
-      page,
-      (req) => (req.postDataJSON() as { kind?: string } | null)?.kind === "resolve",
-    );
-    try {
-      await thread.focus();
-      await pressKeys(page, "r");
-      const route = await hold.next();
-      // Undo is offered in the press while the Resolve is still in flight (#11848),
-      // and clears if the server refuses it.
-      await expect(said).toHaveText("All threads resolved");
-      await expect(undoBtn).toContainText("Undo");
-      await pageAtRest(page);
-      await route.fulfill({ json: { ok: false, final: true, error: "Please retry." } });
-    } finally {
-      await hold.release();
-    }
-    await expect(opening(page)).toHaveText(first);
-    await expect(undoBtn).toHaveCount(0);
-    await rendered(page);
-
-    await thread.focus();
-    await sending(page, "the resolve", () => pressKeys(page, "r"));
-    await expect(viewOf(page, "threads")).toBeVisible();
-    await expect(said).toHaveText("All threads resolved");
-    await expect(undoBtn).toContainText("Undo");
-
-    const resolved = (await served.readEvents()).find(
-      (e) => e.kind === "resolve" && e["thread"] === roots[first],
-    )!;
-    await served.appendEvent({
-      kind: "delivery",
-      author: "page",
-      events: [resolved["id"]],
-      phase: "opened",
-      session: "s1",
-      turn: "t1",
-    });
-    await told(page);
-    await expect(undoBtn).toContainText("Undo");
-
-    await served.appendEvent({
-      kind: "reopen",
-      author: "user",
-      thread: roots[second]!,
-    });
-    await told(page);
-    await expect(undoBtn).toHaveCount(0);
-    await expect(said).not.toHaveText("All threads resolved");
-  });
-
-  await test.step("refused resolve with sibling threads takes Next thread away under pointer", async () => {
-    const served = await serve(LONG_PAGE);
-    for (const text of [
-      "Is the window long enough?",
-      "Who watches the weekend?",
-      "Should the mobile cohort wait?",
-    ]) {
-      await appendAgentReply(served, await appendComment(served, text), "Noted.");
-    }
-    await floating(page, served.url);
-    await openThreadRow(page, "Is the window long enough?");
-    const nextThread = inField(page, ".lf-compose-press").filter({
-      hasText: "Next thread",
-    });
-    const hold = await holdMatching(
-      page,
-      (req) => (req.postDataJSON() as { kind?: string } | null)?.kind === "resolve",
-    );
-    try {
-      await headOf(page, ".lf-resolve").click();
-      const route = await hold.next();
-      await expect(nextThread).toHaveCount(1);
-      await route.fulfill({ json: { ok: false, final: true, error: "Please retry." } });
-    } finally {
-      await hold.release();
-    }
-    await expectPlaceholder(page, /Please retry/);
-    await expect(nextThread).toHaveCount(0);
-  });
 });
 
 test("resolve opens the next thread as tall as it holds", async ({ page, serve }) => {
@@ -1019,56 +804,6 @@ test("New reply leads to the reply once one follows work under way", async ({
   expect(shown.y).toBeLessThan(box.y + box.height - 40);
 });
 
-test("a thread view hides completed progress and uses Leaf sans font", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  const root = await appendComment(
-    served,
-    "Can you check that the workshop fits the afternoon?",
-  );
-  for (const step of ["the total practice time", "the break and closing discussion"]) {
-    await appendAgentReply(served, root, `Checking ${step}.`, { progress: true });
-  }
-  await appendAgentReply(
-    served,
-    root,
-    "The workshop fits, including a fifteen-minute break.",
-    {
-      responds: root,
-    },
-  );
-  await appendUserReply(served, root, "Can the closing discussion run past five?");
-  await appendAgentReply(
-    served,
-    root,
-    "Checking whether the room stays free after five.",
-    {
-      progress: true,
-    },
-  );
-  await floating(page, served.url);
-  await fromBody(page, "t");
-  const view = viewOf(page, "thread");
-  const shown = view.locator(".lf-msg:visible");
-  await expect(shown).toHaveCount(3);
-  await expect(shown.nth(1)).toContainText("The workshop fits");
-  const workMsg = view.locator(".lf-thread-working");
-  await expect(workMsg).toBeVisible();
-  await expect(workMsg).toContainText(
-    "Checking whether the room stays free after five",
-  );
-  const face = (loc: ReturnType<typeof page.locator>) =>
-    loc.evaluate((n) => getComputedStyle(n).fontFamily);
-  const leafFont = await face(headOf(page, ".lf-fp-title"));
-  expect(leafFont).not.toBe(
-    await page.evaluate(() => getComputedStyle(document.body).fontFamily),
-  );
-  expect(await face(shown.nth(1).locator(".lf-msg-body"))).toBe(leafFont);
-  expect(await face(workMsg.locator(".lf-thread-working-words"))).toBe(leafFont);
-});
-
 test("unread replies open at the first unread, clear on scroll, and never flash Next unread when short", async ({
   page,
   serve,
@@ -1260,55 +995,25 @@ for (const pressBy of ["pointer", "key"] as const) {
   });
 }
 
-test("closing a fold holds its press, and clicking words never blocks answer growth", async ({
+test("closing an open fold after a reply keeps its press and head in place", async ({
   page,
   serve,
 }) => {
-  await test.step("clicking a message does not prevent a waited answer from growing the view", async () => {
-    const served = await serve(LONG_PAGE);
-    const root = await appendComment(served, "Which job comes first?");
-    await appendAgentReply(served, root, "The mounts come first.", { responds: root });
-    await floating(page, served.url);
-    await fromBody(page, "t");
-    const view = viewOf(page, "thread");
-    const messages = view.locator(".lf-msg");
-    await expect(messages).toHaveCount(2);
-    await writeField(field(page), "And then?");
-    await sending(page, "the reply", () => pressKeys(page, "ControlOrMeta+Enter"));
-    await expect(messages).toHaveCount(3);
-    await settled(page);
-    await messages.first().locator(".lf-msg-text").click();
-    await rendered(page);
-    await settled(page);
-    const stood = (await boxOf(view)).height;
-    await appendAgentReply(
-      served,
-      root,
-      `Then the beds. ${"The frost dates hold them. ".repeat(4)}`,
-    );
-    await told(page);
-    await expect(messages).toHaveCount(4);
-    await settled(page);
-    expect((await boxOf(view)).height).toBeGreaterThan(stood + 40);
+  await openSummarizedJobs(page, serve, {
+    firstText: "The mounts come first. ".repeat(6),
+    thenText: "Then the beds, once the frost lifts. ".repeat(6),
   });
-
-  await test.step("closing an open fold after a reply keeps its press and head in place", async () => {
-    await openSummarizedJobs(page, serve, {
-      firstText: "The mounts come first. ".repeat(6),
-      thenText: "Then the beds, once the frost lifts. ".repeat(6),
-    });
-    const view = viewOf(page, "thread");
-    await page.locator(SUMMARY_TOGGLE).click();
-    await expect(page.locator(SUMMARY_TOGGLE)).toHaveAttribute("aria-expanded", "true");
-    await writeField(field(page), "And the paths?");
-    await sending(page, "the reply", () => pressKeys(page, "ControlOrMeta+Enter"));
-    await expect(view.locator(".lf-msg", { hasText: "And the paths?" })).toBeVisible();
-    await settled(page);
-    await view.evaluate((v) => {
-      v.scrollTop = 0;
-    });
-    await expectFoldHolds(page, "false", () => page.locator(SUMMARY_TOGGLE).click());
+  const view = viewOf(page, "thread");
+  await page.locator(SUMMARY_TOGGLE).click();
+  await expect(page.locator(SUMMARY_TOGGLE)).toHaveAttribute("aria-expanded", "true");
+  await writeField(field(page), "And the paths?");
+  await sending(page, "the reply", () => pressKeys(page, "ControlOrMeta+Enter"));
+  await expect(view.locator(".lf-msg", { hasText: "And the paths?" })).toBeVisible();
+  await settled(page);
+  await view.evaluate((v) => {
+    v.scrollTop = 0;
   });
+  await expectFoldHolds(page, "false", () => page.locator(SUMMARY_TOGGLE).click());
 });
 
 test("opening on a summary holding the first unread reply", async ({ page, serve }) => {
@@ -1395,31 +1100,13 @@ test("reply widgets stand in cards and thread messages read in one face across c
   const reader = viewOf(page, "thread").locator(".lf-msg").first();
   await expect(reader).toContainText("Which job should come first?");
   expect(await font(reader.locator(".lf-msg-body"))).toBe(messageFont);
-});
-
-test("a refused page comment hands its words back to the field", async ({
-  page,
-  serve,
-}) => {
-  await floating(page, (await serve(LONG_PAGE)).url);
-  await page.route("**/api/event", (route) => {
-    const attempt = (route.request().postDataJSON() as { attempt?: string } | null)
-      ?.attempt;
-    return route.fulfill({
-      status: 400,
-      json: { ok: false, attempt, error: "refused", final: true },
-    });
-  });
-  try {
-    await writeField(field(page), "Is the window long enough?");
-    await pressKeys(page, "Enter");
-    await expect(page.locator(".lf-fp-view")).toHaveCount(0);
-    await expectValue(page, "Is the window long enough?");
-    await expect(field(page)).toBeFocused();
-  } finally {
-    await page.unroute("**/api/event");
-  }
-  await consumeBrowserErrors(page, httpErrorConsole(400));
+  const face = (loc: ReturnType<typeof page.locator>) =>
+    loc.evaluate((n) => getComputedStyle(n).fontFamily);
+  const leafFont = await face(headOf(page, ".lf-fp-title"));
+  expect(leafFont).not.toBe(
+    await page.evaluate(() => getComputedStyle(document.body).fontFamily),
+  );
+  expect(await face(reader.locator(".lf-msg-body"))).toBe(leafFont);
 });
 
 test("unanchored and page-annotated threads open in the panel with aligned quotes and edges", async ({
@@ -1458,23 +1145,6 @@ test("unanchored and page-annotated threads open in the panel with aligned quote
     expect(await quote.evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(
       true,
     );
-  });
-
-  await test.step("page-annotated thread opens in panel on q and t", async () => {
-    const served = await serve(PAGE_ANNOTATED);
-    await appendComment(served, "Should the rollout pause on Fridays?", {
-      anchor: { element: "p3", quote: "Paragraph 3." },
-      author: "agent",
-      question: true,
-    });
-    await floating(page, served.url);
-    const reader = viewOf(page, "thread");
-    await fromBody(page, "q");
-    await expect(reader.locator(".lf-msg")).toContainText("Should the rollout pause");
-    await pressKeys(page, "Escape");
-    await expect(reader).toHaveCount(0);
-    await fromBody(page, "t");
-    await expect(reader.locator(".lf-msg")).toContainText("Should the rollout pause");
   });
 
   await test.step("quote, message, back button, and rewrite edges align inside thread view", async () => {

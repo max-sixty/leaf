@@ -96,8 +96,17 @@ import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
-import { servedReading, servedState } from "../served.mjs";
+import { servedGestureCases, servedReading, servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
+import { dispatchWidget, readWidget } from "/runtime/check-api.js";
+import { commandDispatchLayer } from "/runtime/records/pending/dispatch.js";
+import { makeUndo } from "/runtime/records/undo.js";
+import { Sending, Undo } from "/runtime/records/app-services.js";
+import { readWork } from "/runtime/records/work/place.js";
+import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
+import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
+import { answering } from "./acts.mjs";
+import { Options } from "../../packages/default/widgets/lf-options.js";
 import "./first-answer.mjs";
 
 let tags = 0;
@@ -5528,6 +5537,534 @@ test("Focus and ScrollIntoView commands place focus by ref or selector and honor
     assert.equal(moves.at(-1)?.cause, "return");
   } finally {
     stop();
+    mounted.close();
+  }
+});
+
+test("a press answers a single-choice question before the log admits it, while multiple choice waits for Done", async () => {
+  const { registry } = servedGestureCases();
+  const optionsDecl = registry["lf-options"];
+  registerWidget("lf-options", Options, {
+    decl: optionsDecl,
+    options: { kept: ["settledOpen"] },
+  });
+  Object.assign(registrySnapshot, {
+    "lf-group": registry["lf-group"] ?? {},
+    "lf-option": registry["lf-option"] ?? {},
+  });
+  adoptRegistry(snapshotRegistry());
+
+  /** @type {Array<{ event: any, answer: Promise<any>, resolve: (v: any) => void }>} */
+  const sent = [];
+  const send = (event) => {
+    const attempt = event.attempt ?? `opt-attempt-${sent.length + 1}`;
+    const full = { ...event, attempt };
+    applicationState.enqueue(full, "now");
+    const deferred = Promise.withResolvers();
+    const record = { event: full, answer: deferred.promise, resolve: deferred.resolve };
+    sent.push(record);
+    return record;
+  };
+  const post = (event) => send(event).answer;
+  const undoService = answering(makeUndo, { send, post });
+  const dispatchLayer = commandDispatchLayer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(Sending, /** @type {any} */ ({ send, post })),
+        Layer.succeed(Undo, undoService),
+      ),
+    ),
+  );
+  const restore = provideDocumentLayer(document, dispatchLayer);
+
+  const markup =
+    `<lf-group id="release-decision" label="Ship this release?">` +
+    `<h1 id="release-decision-h">Ship this release?</h1>` +
+    `<lf-options id="release-options">` +
+    `<lf-option id="release-ship">Ship it</lf-option>` +
+    `<lf-option id="release-hold">Hold it</lf-option>` +
+    `</lf-options></lf-group>` +
+    `<lf-options id="extras" multiple>` +
+    `<lf-option id="extra-chat" selected>Chat</lf-option>` +
+    `<lf-option id="extra-email">Email</lf-option>` +
+    `</lf-options>`;
+  const stage = document.createElement("div");
+  stage.innerHTML = markup;
+  const { questions: sampleQuestions } = servedReading("work lists on both sides")
+    .browser.views["1"];
+  const baseQuestion = sampleQuestions.find((q) => q.source.kind === "widget");
+  const questions = [
+    {
+      ...baseQuestion,
+      id: "widget:release-options",
+      source: { ...baseQuestion.source, id: "release-options" },
+      prompt: { text: "Ship this release?", target: "release-decision" },
+    },
+    {
+      ...baseQuestion,
+      id: "widget:extras",
+      source: { ...baseQuestion.source, id: "extras" },
+      prompt: { text: "Which extras?", target: "extras" },
+    },
+  ];
+  const doc = {
+    ...applicationState.peek().document,
+    registry: snapshotRegistry(),
+    authored: stageAuthoredStates(stage),
+    descriptors: stageWidgetDescriptors(stage, { kind: "page", revision: 1 }),
+  };
+  const nextTaken = () =>
+    (stateTaken =
+      Math.max(stateTaken, applicationState.peek().authoritative?.taken ?? 0) + 1);
+  const throughSeq = Math.max(
+    stateEntries.length,
+    applicationState.peek().authoritative?.browser?.basis?.through_seq ?? 0,
+  );
+  assert.ok(
+    applicationState.adopt(
+      servedState({
+        taken: nextTaken(),
+        browser: {
+          basis: { through_seq: throughSeq },
+          views: { 1: { basis: { through_seq: throughSeq }, questions } },
+        },
+      }),
+      doc,
+    ),
+  );
+  const mounted = mountMarkup(markup);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const counts = () => {
+      const work = readWork(readAtom);
+      return {
+        open: work.user.length,
+        answered: work.all.filter((item) => item.answered).length,
+      };
+    };
+    assert.deepEqual(counts(), { open: 2, answered: 0 });
+    // Single-choice pick answers optimistically before the log admits it.
+    const ship = /** @type {HTMLElement} */ (
+      mounted.host.querySelector("#release-ship .lf-pick")
+    );
+    ship.click();
+    await settled();
+    assert.equal(sent.length, 1);
+    assert.equal(ship.getAttribute("aria-checked"), "true");
+    assert.deepEqual(counts(), { open: 1, answered: 1 });
+
+    // Multiple-choice pre-selection and mark stay unanswered until Done dispatches choose.
+    assert.equal(
+      mounted.host.querySelector("#extra-chat .lf-pick")?.getAttribute("aria-checked"),
+      "true",
+    );
+    /** @type {HTMLElement} */ (
+      mounted.host.querySelector("#extra-email .lf-pick")
+    ).click();
+    await settled();
+    assert.equal(sent.at(-1)?.event.verb, "mark");
+    assert.deepEqual(counts(), { open: 1, answered: 1 });
+
+    const doneBtn = [...mounted.host.querySelectorAll("#extras button")].find(
+      (btn) => btn.textContent?.trim() === "Done",
+    );
+    assert.ok(doneBtn);
+    /** @type {HTMLButtonElement} */ (doneBtn).click();
+    await settled();
+    assert.equal(sent.at(-1)?.event.verb, "choose");
+    assert.deepEqual(counts(), { open: 0, answered: 2 });
+  } finally {
+    for (const entry of applicationState.peek().unresolved)
+      applicationState.refuse(entry.event.attempt);
+    mounted.close();
+    restore();
+    applicationState.adopt(
+      servedState({
+        taken: nextTaken(),
+        browser: {
+          basis: { through_seq: throughSeq },
+          views: { 1: { basis: { through_seq: throughSeq } } },
+        },
+      }),
+      capturedDocument(),
+    );
+  }
+});
+
+test("captured widget controller handles refusal rollback, undeclared verbs, drifted ids, single-task undo, and sibling isolation", async () => {
+  const ChooseMsg = UiSchema.TaggedEnum({
+    Choose: {},
+    Settled: { delivery: Schema.String },
+  });
+  let localDraws = 0;
+  const Local = Html.component({
+    name: "CapturedLocal",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({ delivery: Schema.String }),
+    message: ChooseMsg,
+  }).make({
+    init: () => ({ delivery: "" }),
+    update: {
+      Choose: ($) =>
+        $.evolve({ delivery: "pending" }).run(
+          RecordAction.make({
+            verb: "choose",
+            detail: { value: "chosen" },
+            summary: "Chose chosen",
+          }).pipe(
+            Command.map((answer) =>
+              ChooseMsg.Settled({
+                delivery: answer === "admitted" ? "accepted" : answer,
+              }),
+            ),
+          ),
+        ),
+      Settled: ($, { delivery }) => $.evolve({ delivery }),
+    },
+    view: (h, model) => {
+      localDraws += 1;
+      const choose = /** @type {any} */ (h.props.state)?.choose;
+      return drawRoot(h, (root) =>
+        root.children(
+          h.div.children(
+            h.output.children(String(choose?.value ?? h.props.attrs?.choice ?? "idle")),
+            h.span.class("delivery").children(model.delivery),
+            h.button.class("choose").on("click", ChooseMsg.Choose()).children("Choose"),
+          ),
+        ),
+      );
+    },
+  });
+  const localTag = registerWidget(`lf-local-${++tags}`, Local, {
+    decl: {
+      verbs: {
+        choose: {
+          unit: "widget",
+          writer: "user",
+          record: { kind: "value", attr: "choice" },
+        },
+      },
+    },
+  });
+  const otherTag = registerWidget(`lf-sibling-${++tags}`, Verdict, {
+    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+  });
+
+  /** @type {Array<{ event: any, answer: Promise<any>, resolve: (v: any) => void }>} */
+  const sent = [];
+  const send = (event) => {
+    const attempt = event.attempt ?? `ctrl-${sent.length + 1}`;
+    const full = { ...event, attempt };
+    applicationState.enqueue(full, "now");
+    const deferred = Promise.withResolvers();
+    const record = { event: full, answer: deferred.promise, resolve: deferred.resolve };
+    sent.push(record);
+    return record;
+  };
+  const post = (event) => send(event).answer;
+  const undoService = answering(makeUndo, { send, post });
+  const dispatchLayer = commandDispatchLayer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(Sending, /** @type {any} */ ({ send, post })),
+        Layer.succeed(Undo, undoService),
+      ),
+    ),
+  );
+  const restore = provideDocumentLayer(document, dispatchLayer);
+
+  const localId = `page-local-${tags}`;
+  const otherId = `other-${tags}`;
+  const markup =
+    `<${localTag} id="${localId}" choice="idle"></${localTag}>` +
+    `<${otherTag} id="${otherId}"></${otherTag}>`;
+  const stage = document.createElement("div");
+  stage.innerHTML = markup;
+  const doc = {
+    ...applicationState.peek().document,
+    registry: snapshotRegistry(),
+    authored: stageAuthoredStates(stage),
+    descriptors: stageWidgetDescriptors(stage, { kind: "page", revision: 1 }),
+  };
+  let seq =
+    Math.max(
+      stateEntries.length,
+      applicationState.peek().authoritative?.browser?.basis?.through_seq ?? 0,
+    ) + 1;
+  assert.ok(
+    applicationState.adopt(
+      servedState({
+        taken: ++stateTaken,
+        browser: {
+          basis: { through_seq: seq },
+          views: { 1: { basis: { through_seq: seq } } },
+        },
+      }),
+      doc,
+    ),
+  );
+  const mounted = mountMarkup(markup);
+
+  const admit = (record) => {
+    seq += 1;
+    const ev = {
+      ...record.event,
+      id: `admitted-${seq}`,
+      seq,
+      ts: "2026-12-01T00:00:00Z",
+    };
+    const spec =
+      ev.kind === "action"
+        ? doc.descriptors.get(ev.widget)?.declaration?.verbs?.[ev.verb]
+        : null;
+    const entries = spec
+      ? [
+          {
+            event: ev,
+            coordinate: [ev.widget, ev.widget, ev.verb],
+            spec,
+            scope: "page",
+            value: ev.detail?.value ?? ev.verb,
+            invalidated: [],
+            rank: null,
+            in_force: true,
+          },
+        ]
+      : [];
+    assert.ok(
+      applicationState.adopt(
+        servedState({
+          taken: ++stateTaken,
+          events: [ev],
+          browser: {
+            basis: { through_seq: seq },
+            views: {
+              1: {
+                basis: { through_seq: seq },
+                undo: [{ event: ev, newest: true }],
+                document: {
+                  projection: {
+                    entries,
+                    desired: entries.map(({ event }) => event.id),
+                  },
+                },
+              },
+            },
+          },
+        }),
+        doc,
+      ),
+    );
+    record.resolve(ev);
+    return ev;
+  };
+
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const local = /** @type {HTMLElement} */ (mounted.host.querySelector(localTag));
+    const other = /** @type {HTMLElement} */ (mounted.host.querySelector(otherTag));
+    const chooseBtn = /** @type {HTMLButtonElement} */ (local.querySelector(".choose"));
+
+    // 1. Refused action rolls back to initial value and reports delivery refused.
+    chooseBtn.click();
+    await settled();
+    assert.equal(shown(local), "chosen");
+    assert.equal(local.querySelector(".delivery")?.textContent, "pending");
+    applicationState.refuse(sent.at(-1).event.attempt);
+    sent.at(-1).resolve(null);
+    await settled();
+    assert.equal(shown(local), "idle");
+    assert.equal(local.querySelector(".delivery")?.textContent, "refused");
+
+    // 2. Invalid undo target sends nothing; undeclared verb throws.
+    assert.equal(
+      dispatchWidget(local, { kind: "undo", target: "not-a-candidate" }),
+      null,
+    );
+    assert.throws(
+      () => dispatchWidget(local, { kind: "action", verb: "chose" }),
+      /cannot dispatch "chose"/,
+    );
+
+    // 3. Admitted action stands; drifted id throws on readWidget.
+    chooseBtn.click();
+    await settled();
+    admit(sent.at(-1));
+    await settled();
+    assert.equal(shown(local), "chosen");
+    assert.equal(local.querySelector(".delivery")?.textContent, "accepted");
+    local.id = "drifted-local";
+    assert.throws(() => readWidget(local), /has no captured widget descriptor/);
+    local.id = localId;
+
+    // 4. Undo draws in its own task, sends once, and a refusal restores "chosen".
+    const [target] = readWidget(local).actions.choose.undo.map((c) =>
+      "attempt" in c ? (c.attempt ?? c.id) : c.id,
+    );
+    const beforeUndos = sent.length;
+    const firstUndo = dispatchWidget(local, { kind: "undo", target });
+    const secondUndo = dispatchWidget(local, { kind: "undo", target });
+    assert.equal(firstUndo?.reading.state.choose.value, "idle");
+    assert.equal(secondUndo, null);
+    assert.equal(sent.length, beforeUndos + 1);
+    applicationState.refuse(sent.at(-1).event.attempt);
+    sent.at(-1).resolve(null);
+    await settled();
+    assert.equal(shown(local), "chosen");
+
+    // 5. Another widget's action draws nothing on `local`.
+    const drawsBefore = localDraws;
+    /** @type {HTMLButtonElement} */ (other.querySelector("button")).click();
+    await settled();
+    assert.equal(shown(other), "ship");
+    assert.equal(localDraws, drawsBefore);
+    assert.equal(shown(local), "chosen");
+  } finally {
+    for (const entry of applicationState.peek().unresolved)
+      applicationState.refuse(entry.event.attempt);
+    mounted.close();
+    restore();
+    applicationState.adopt(
+      servedState({
+        taken: ++stateTaken,
+        browser: {
+          basis: { through_seq: seq },
+          views: { 1: { basis: { through_seq: seq } } },
+        },
+      }),
+      capturedDocument(),
+    );
+  }
+});
+
+test("a light widget owns its PendingTaskEvent region, gives up work on leave, and draws missed state on return", async () => {
+  let draws = 0;
+  const Tracked = Html.component({
+    name: "TrackedLightLifetime",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => {
+      draws += 1;
+      return drawRoot(h, (root) =>
+        root.children(
+          h.div.children(
+            h.output.children(
+              String(/** @type {any} */ (h.props.state)?.decide?.value ?? "idle"),
+            ),
+            h.button.class("inside").children("Inside"),
+          ),
+        ),
+      );
+    },
+  });
+  const tag = registerWidget(`lf-life-${++tags}`, Tracked, {
+    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+  });
+  const id = `life-${tags}`;
+  const mounted = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    const el = /** @type {HTMLElement} */ (mounted.host.querySelector(tag));
+    const btn = /** @type {HTMLButtonElement} */ (el.querySelector(".inside"));
+    const first = Promise.withResolvers();
+    const second = Promise.withResolvers();
+    btn.dispatchEvent(new PendingTaskEvent(first.promise));
+    btn.dispatchEvent(new PendingTaskEvent(second.promise));
+    assert.deepEqual(readApplicationPresentation().pending, [
+      `widget:${id}:render:task`,
+    ]);
+    first.resolve();
+    await settled();
+    assert.equal(applicationPresented(), false);
+    second.resolve();
+    await whenApplicationPresented();
+
+    // Leaving gives up pending work and draws missed state on return.
+    const held = Promise.withResolvers();
+    btn.dispatchEvent(new PendingTaskEvent(held.promise));
+    assert.equal(applicationPresented(), false);
+    const parent = /** @type {Element} */ (el.parentElement);
+    const drawsBeforeLeave = draws;
+    el.remove();
+    await whenApplicationPresented();
+    assert.equal(draws, drawsBeforeLeave);
+    assert.deepEqual(readApplicationPresentation().pending, []);
+
+    authoredWidgets.set(id, {
+      tag,
+      specs: new Map([["decide", DECIDE_SPEC]]),
+      positions: {},
+      state: { decide: { action: null, value: null, detail: {} } },
+    });
+    const nextSeq =
+      Math.max(
+        stateEntries.length,
+        applicationState.peek().authoritative?.browser?.basis?.through_seq ?? 0,
+      ) + 1;
+    const ev = {
+      kind: "action",
+      widget: id,
+      verb: "decide",
+      detail: { value: "chosen", outcome: "chosen" },
+      revision: 1,
+      attempt: `life-${nextSeq}`,
+      id: `ew-life-${nextSeq}`,
+      seq: nextSeq,
+    };
+    assert.ok(
+      applicationState.adopt(
+        servedState({
+          taken: ++stateTaken,
+          events: [ev],
+          browser: {
+            basis: { through_seq: nextSeq },
+            views: {
+              1: {
+                basis: { through_seq: nextSeq },
+                document: {
+                  projection: {
+                    entries: [
+                      {
+                        event: ev,
+                        coordinate: [id, id, "decide"],
+                        spec: DECIDE_SPEC,
+                        scope: "page",
+                        value: "chosen",
+                        invalidated: [],
+                        rank: null,
+                        in_force: true,
+                      },
+                    ],
+                    desired: [ev.id],
+                  },
+                },
+              },
+            },
+          },
+        }),
+        capturedDocument(),
+      ),
+    );
+    await settled();
+    parent.append(el);
+    await whenApplicationPresented();
+    assert.equal(shown(el), "chosen");
+    held.resolve();
+
+    // Leaving and returning with nothing changed draws nothing.
+    const drawsBeforeNoop = draws;
+    el.remove();
+    await settled();
+    parent.append(el);
+    await settled();
+    assert.equal(draws, drawsBeforeNoop);
+  } finally {
     mounted.close();
   }
 });

@@ -473,3 +473,62 @@ test("a change a new version has replaced is not arrived at", async (t) => {
   const gone = document.createElement("p");
   assert.equal(await arrive({ at: gone, blocks: [gone], gap: null }), false);
 });
+
+test("a walk parks between answered stops, survives non-click keys, clears on outside click, and retires when empty", async (t) => {
+  const { walks, walk, arrivals, keep } = await walking(t, ["q1", "q2"], {
+    noun: "Question",
+    stands: () => true,
+  });
+  // Step onto q1 (position 1 of 2), then answer it (q1 drops from stops): walk parks at 0.
+  const first = walks.step(walk, 1);
+  arrivals[0].ends(true);
+  await first;
+  assert.equal(positionOf(walk, readAtom)?.position, 1);
+
+  keep(["q2"]);
+  const parked = positionOf(walk, readAtom);
+  assert.equal(parked?.position, 0);
+  assert.equal(parked?.total, 1);
+
+  // Non-click navigation keys leave the parked position intact until outside page click or next step.
+  press("ArrowDown");
+  assert.equal(positionOf(walk, readAtom)?.total, 1);
+
+  // Answering the final stop retires the walk completely.
+  const last = walks.step(walk, 1);
+  arrivals[1].ends(true);
+  await last;
+  keep([]);
+  assert.equal(positionOf(walk, readAtom), null);
+});
+
+test("a thread walk survives stepping, resolving, and surface swaps until the final thread resolves", async (t) => {
+  const { walks, walk, arrivals, keep } = await walking(t, ["t1", "t2", "t3"], {
+    noun: "Thread",
+    keys: ["t"],
+  });
+  const s1 = walks.step(walk, 1);
+  arrivals[0].ends(true);
+  await s1;
+  assert.equal(positionOf(walk, readAtom)?.position, 1);
+  assert.equal(positionOf(walk, readAtom)?.total, 3);
+
+  // Step forward, then resolve t2 (remains 2 stops) and simulate switching surfaces without clearing walk.
+  const s2 = walks.step(walk, 1);
+  arrivals[1].ends(true);
+  await s2;
+  assert.equal(positionOf(walk, readAtom)?.position, 2);
+
+  const goes = onward(readAtom);
+  keep(["t1", "t3"]);
+  const next = goes();
+  assert.ok(next, "onward advances to surviving thread after resolve");
+  const moved = next.go();
+  arrivals.at(-1)?.ends(true);
+  await moved;
+  assert.equal(positionOf(walk, readAtom)?.total, 2);
+
+  // Resolving down to zero retires the thread walk.
+  keep([]);
+  assert.equal(positionOf(walk, readAtom), null);
+});

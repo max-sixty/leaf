@@ -7407,7 +7407,7 @@ flowchart LR
                   <pre><code class="language-js">import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -7443,7 +7443,7 @@ const Verdict = Html.component({
   },
   view: (h) =&gt; {
     const decide = h.props.state?.decide;
-    return drawRoot(h, (root) =&gt;
+    return renderHost(h, (root) =&gt;
       root.children(
         CHOICES.map(([value, label]) =&gt; {
           const pressed = decide?.value === value;
@@ -7474,7 +7474,7 @@ export default defineWidget("lf-verdict", Verdict);
                     package on the page share.</lf-note
                   >
                   <lf-note at="2"
-                    ><code>defineWidget</code>, <code>drawRoot</code> and
+                    ><code>defineWidget</code>, <code>renderHost</code> and
                     <code>widgetProps</code> are Leaf’s, and so is
                     <code>RecordAction</code>, one of the Commands Leaf’s services carry
                     out. <code>effect-widget.js</code> exports all four.</lf-note
@@ -7547,7 +7547,7 @@ export default defineWidget("lf-verdict", Verdict);
                     <code>?.</code> and draws no answer.</lf-note
                   >
                   <lf-note at="40"
-                    ><code>drawRoot</code> draws the widget’s own element,
+                    ><code>renderHost</code> draws the widget’s own element,
                     <code>lf-verdict</code>, with the attributes Leaf computes for it,
                     the author’s among them. The view adds the buttons as its children,
                     so the stylesheet’s rule on <code>lf-verdict</code> spaces

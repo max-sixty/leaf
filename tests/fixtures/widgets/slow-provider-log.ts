@@ -5,7 +5,7 @@ import { Component, Effect, Html, Layer, Schema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -24,7 +24,7 @@ const Log = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .attr("id", "log")

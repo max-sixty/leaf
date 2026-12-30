@@ -3,8 +3,8 @@
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, readThreads, ThreadCards } from "/runtime/threads.js";
@@ -38,10 +38,10 @@ const TestCard = Html.component({
     PressedComment: ($) => $.run(ComposeThread.make({})),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.style({ display: "contents" }).children(
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
           h.div
             .key("threads")
             .attrs(offerAttributes("div", "lf-test-threads"))

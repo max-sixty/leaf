@@ -3,7 +3,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   WidgetOutput,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -30,7 +30,7 @@ export const DocumentGallery = Html.component({
     Updated: ($) => $.evolve({ edition: $.model.edition + 1 }),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.button
           .attr("type", "button")

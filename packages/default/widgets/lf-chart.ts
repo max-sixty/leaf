@@ -38,7 +38,7 @@ import {
   Busy,
   declare,
   defineWidget,
-  drawRoot,
+  renderHost,
   WalkStop,
   widgetProps,
   withKeys,
@@ -639,7 +639,7 @@ export const Chart = Html.component({
         ...said,
       });
     // The keys stand on the chart's own element, so they work wherever in it the user is.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .style(stated ? { "--lf-chart-height": layoutPx(stated) } : {})
         // A chart with points to step through takes a stop of its own.

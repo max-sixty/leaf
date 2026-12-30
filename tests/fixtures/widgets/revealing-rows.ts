@@ -4,7 +4,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
   WidgetReveal,
 } from "/runtime/effect-widget.js";
@@ -38,7 +38,7 @@ const Revealing = Html.component({
       }),
   },
   view: (h, { more }) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.p.key("a").attrs(itemMarks("a", null)).children("Row a"),

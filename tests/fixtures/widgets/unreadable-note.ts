@@ -4,7 +4,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   WidgetOutput,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -22,7 +22,7 @@ const NoteSource = Html.component({
   init: () => ({ unreadable: () => {} }),
   update: { Mended: () => "mended" },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(h.button.class("mend").on("click", Msg.Mended()).children("Mend")),
     ),
 });

@@ -16,15 +16,15 @@ import {
 } from "/vendor/effect-ui.js";
 import { motion, pageLinks, readWork, rowWalk } from "/runtime/widget-api.js";
 import {
-  drawSource,
+  renderSource,
   withKeys,
-  type DrawnKeys,
+  type RenderedKeys,
   type SourceElement,
   type WidgetKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
-import { drawInline, InlineSchema, type Inline } from "/runtime/lib/inline.js";
+import { renderInline, InlineSchema, type Inline } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
@@ -101,7 +101,7 @@ const OptionEvents = UiSchema.TaggedEnum({
 // say-box, a tabbed exhibit — and a scope over the whole subtree would promise local
 // mechanics from any of them. Enter replies in the thread holding the group, which the
 // component asks Leaf to open on its reply box.
-const markKeys = (face: Face, replies: boolean): DrawnKeys<OptionMessage> => ({
+const markKeys = (face: Face, replies: boolean): RenderedKeys<OptionMessage> => ({
   title: SECTION,
   rows: [
     {
@@ -244,7 +244,7 @@ const Reference = <Msg>(
       .attr("part", "ref")
       .attr("href", `#${target}`),
     `${option}:${target}`,
-  ).children(drawInline(h, text));
+  ).children(renderInline(h, text));
 
 export const OptionItem = <Msg>(
   h: Html.H<Msg>,
@@ -296,10 +296,10 @@ export const OptionItem = <Msg>(
       : face.mark === "image"
         ? StaticMark(h, face)
         : null,
-    ...node.children.map((child) => drawSource(h, child)),
+    ...node.children.map((child) => renderSource(h, child)),
     face.ref ? Reference(h, { option: id, ...face.ref }) : null,
   ];
-  return drawSource(h, node, { attrs, children });
+  return renderSource(h, node, { attrs, children });
 };
 
 export const OwnAnswer = <Msg>(

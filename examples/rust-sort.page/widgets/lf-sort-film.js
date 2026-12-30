@@ -20,7 +20,7 @@ import {
 import {
   declare,
   defineWidget,
-  drawRoot,
+  renderHost,
   WidgetOutput,
   widgetProps,
   WidgetReveal,
@@ -397,7 +397,7 @@ export const SortFilm = Html.component({
         },
       ],
     };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         withKeys(h, keys, () =>
           contents(h, [

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -44,7 +44,7 @@ function showing(read) {
     update: {},
     view: (h) => {
       counts.draws++;
-      return drawRoot(h, (root) => root.children(h.output.children(h.reads.said)));
+      return renderHost(h, (root) => root.children(h.output.children(h.reads.said)));
     },
   });
   modules[tag] = `widgets/${tag}.js`;

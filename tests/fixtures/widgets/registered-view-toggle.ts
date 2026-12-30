@@ -2,7 +2,7 @@
  * authored control bars, not a widget's view, so it leaves this toggle alone; a click
  * on it sets `window.__widgetToggleClicked`, which says whether the advice pressed it. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 
 const ToggleWidget = Html.component({
   name: "ToggleWidget",
@@ -18,7 +18,7 @@ const ToggleWidget = Html.component({
     },
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.button

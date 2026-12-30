@@ -28,7 +28,7 @@ import {
   titledElement,
   titlingHeading,
 } from "/runtime/readings/addressable-names.js";
-import { addressableWord } from "/runtime/lib/element-word.js";
+import { addressableWord } from "/runtime/lib/element-label.js";
 import { registry } from "/runtime/state/registry.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";

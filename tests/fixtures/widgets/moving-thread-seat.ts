@@ -13,7 +13,7 @@ import {
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, ThreadCards } from "/runtime/threads.js";
@@ -58,7 +58,7 @@ const MoveSeat = Html.component({
     Compose: ($) => $.run(ComposeThread.make({ item: "row" })),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.section
           .attrs(itemMarks("row", null))

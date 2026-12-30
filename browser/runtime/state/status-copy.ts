@@ -1,16 +1,16 @@
 /* What the page's status and its explanation say about served activity, worded here from
    the `activity` reading the server sends and from the page's work lists. Nothing here
    reads or writes the document; panel/page-status.js reads what these return, the
-   floating panel draws it, and `tests/runtime/activity-words.test.mjs` holds each
+   floating panel draws it, and `tests/runtime/status-copy.test.mjs` holds each
    sentence. A wording that dates a silence reads its age through `get` (state/clock.js,
    `ago`), so a reader follows the clock only as far as those words. */
-import { capitalized, counted } from "../lib/words.js";
+import { capitalized, counted } from "../lib/text-format.js";
 import { ago } from "./clock.js";
 import { LOOPBACK } from "../base/embed-host.js";
 import { eventInvalidation, type AtomRead } from "../base/state-atom.js";
 import { itemNoun } from "./work-lists.js";
 import { inSample } from "../base/sample-port.js";
-import { agentSays, leafSays, waitsInAgent, wordsText } from "../base/voice.js";
+import { agentText, leafText, waitsInAgent, wordsText } from "../base/voice.js";
 import type { ServedActivity, ServedReading } from "../../types/contract.js";
 import type { Immutable } from "../base/snapshot.js";
 import { isUnclaimed } from "./unclaimed.js";
@@ -90,7 +90,7 @@ function activityFacts(
     tone: toneOf(activity),
     working: atWork(activity),
     waits,
-    work: waits ? waitsInAgent(agent) : leafSays("Working"),
+    work: waits ? waitsInAgent(agent) : leafText("Working"),
     left: activity.reason === "stopped",
     silentSince: ago(get, activity.ts),
     waiting: counts.undelivered
@@ -127,22 +127,22 @@ const BROKEN_LINE = "Latest changes not shown — reload";
 // a task's title is the agent's too. The wordings below write Leaf's own words as
 // strings, which become Leaf's parts here.
 const agentLine = (text: string, source: Activity["detail_source"]) =>
-  Object.freeze({ ...agentSays(text), source });
+  Object.freeze({ ...agentText(text), source });
 const textParts = (words: Words): Said[] =>
   [words]
     .flat()
     .filter(Boolean)
-    .map((part) => (typeof part === "string" ? leafSays(part) : part));
+    .map((part) => (typeof part === "string" ? leafText(part) : part));
 const appendWords = (parts: Said[], words: string, step = false) => {
   const head = wordsText(parts);
-  parts.push(leafSays(after(head, words, step).slice(head.length)));
+  parts.push(leafText(after(head, words, step).slice(head.length)));
 };
 // Parts following the status so far, as `after` joins words, each keeping its voice.
 const appendParts = (parts: Said[], more: readonly Said[]) => {
   const head = wordsText(parts);
   const joined = wordsText(more);
   const lead = after(head, joined).slice(head.length, -joined.length);
-  parts.push(...(lead ? [leafSays(lead)] : []), ...more);
+  parts.push(...(lead ? [leafText(lead)] : []), ...more);
 };
 
 // Both levels of wording follow server-owned activity. Short summaries retain the
@@ -384,7 +384,7 @@ export function pageStatus(
   });
   const summaryParts = textParts(summaryWords);
   const explanationParts = textParts(explanationWords);
-  if (age) explanationParts.push(leafSays(` (${age})`));
+  if (age) explanationParts.push(leafText(` (${age})`));
   const addsParts = textParts(beyond);
   const append = (words: string, step = false) => {
     appendWords(explanationParts, words, step);
@@ -444,17 +444,17 @@ function workListKinds(items: readonly WorkListItem[]) {
     group.count++;
     const title = nouns === TASK ? item.record.prompt.text : null;
     if (title !== null) {
-      if (group.titles.length) group.titles.push(leafSays(" · "));
-      group.titles.push(agentSays(title));
+      if (group.titles.length) group.titles.push(leafText(" · "));
+      group.titles.push(agentText(title));
     }
   }
   return [...byWords].map(([nouns, { count: size, titles }]) => {
     const count = counted(size, nouns[0], nouns[1]);
-    if (nouns !== TASK) return [leafSays(count)];
+    if (nouns !== TASK) return [leafText(count)];
     // A task the agent opened itself outlasts the turns and the thread that opened it
     // (server/records/tasks.ts), so each open one is named, including one on
     // a thread the user has resolved.
-    return [leafSays(`${count} (`), ...titles, leafSays(")")];
+    return [leafText(`${count} (`), ...titles, leafText(")")];
   });
 }
 // What the work lists say of whom the page waits on.
@@ -462,19 +462,19 @@ function workListWords({ questions, tasks }: WorkLists, agent: string) {
   const named = (items: readonly WorkListItem[], whom: string) =>
     items.length
       ? [
-          leafSays(`Waiting on ${whom}: `),
+          leafText(`Waiting on ${whom}: `),
           ...workListKinds(items).flatMap((kind, index) => [
-            ...(index ? [leafSays(", ")] : []),
+            ...(index ? [leafText(", ")] : []),
             ...kind,
           ]),
-          leafSays("."),
+          leafText("."),
         ]
       : [];
   const userWords = named(questions, "me");
   const agentWords = named(tasks, agent);
   return Object.freeze([
     ...userWords,
-    ...(userWords.length && agentWords.length ? [leafSays(" ")] : []),
+    ...(userWords.length && agentWords.length ? [leafText(" ")] : []),
     ...agentWords,
   ]);
 }

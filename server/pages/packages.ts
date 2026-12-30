@@ -254,7 +254,7 @@ export const starterWidgetModule = (tag: string): string =>
   `import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -298,7 +298,7 @@ const Choice = Html.component({
           label,
         );
     };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(button("yes", "Yes"), button("no", "No")),
     );
   },

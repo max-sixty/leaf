@@ -584,12 +584,12 @@ leaf package check packages/signoff --render</code></pre>
                 </tr>
                 <tr>
                   <td>Draw the widget’s own element</td>
-                  <td><code>drawRoot(h, (root) => root.children(…))</code></td>
+                  <td><code>renderHost(h, (root) => root.children(…))</code></td>
                 </tr>
                 <tr>
                   <td>Draw what the author wrote inside it</td>
                   <td>
-                    <code>drawSource(h, h.props.children)</code>, or one of those
+                    <code>renderSource(h, h.props.children)</code>, or one of those
                     children
                   </td>
                 </tr>

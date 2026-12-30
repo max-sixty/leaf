@@ -4,7 +4,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -21,7 +21,7 @@ const DigitProbe = Html.component({
   init: () => [],
   update: { Ran: ($, { what }) => [...$.model, what] },
   view: (h, ran) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         withKeys(
           h,

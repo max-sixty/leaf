@@ -61,7 +61,7 @@ import type { View } from "effect/ui";
 import type { PreviewCardTriggerElement } from "effect/ui/kit";
 import { contents, listenEvents } from "./effect-helpers.js";
 import {
-  drawInline,
+  renderInline,
   inlineFromNodes,
   InlineSchema,
   inlineText,
@@ -551,7 +551,7 @@ export const tooltip = <Msg, B extends View.PartTarget<"button" | "a">, R = neve
           [...(keys.length ? keys : tip.keys)].map((steps) => [steps.join(" "), steps]),
         ).values(),
       ];
-      const name = words.name || drawInline(h, tip.cut);
+      const name = words.name || renderInline(h, tip.cut);
       return contents(h, [
         tip.trigger(control),
         tip.open

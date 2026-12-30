@@ -662,7 +662,7 @@ export const currentLocationReadsRule = {
   },
 };
 
-// Whether a node is an open native layer, or stands in one, is asked of lib/shadow-tree.js
+// Whether a node is an open native layer, or stands in one, is asked of shared/shadow-tree.js
 // (`nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding`), and which are open of dom/layer-stack.js
 // (`nativeLayers`). A selector naming the open state answers it again, and the copies
 // drift: a `dialog[open]` read once counted the auxiliary envelope, a nonmodal dialog
@@ -702,7 +702,7 @@ export const openLayersRule = {
           context.report({
             node,
             message:
-              "Ask lib/shadow-tree.js whether a node is an open layer or stands in one (nativeLayerKind, isNativeLayer, nativeLayerHolding) rather than selecting the open state.",
+              "Ask shared/shadow-tree.js whether a node is an open layer or stands in one (nativeLayerKind, isNativeLayer, nativeLayerHolding) rather than selecting the open state.",
           });
       },
     };
@@ -1670,6 +1670,7 @@ export default [
             ...inPageEntries,
             "dom/control-selectors.js",
             "dom/element-axes.js",
+            "shared/shadow-tree.js",
           ]),
         ),
       ],
@@ -1774,7 +1775,7 @@ export default [
         "error",
         [
           // The owner.
-          "browser/runtime/lib/shadow-tree.js",
+          "browser/runtime/shared/shadow-tree.js",
         ],
       ],
       "architecture/scroll-ends": [

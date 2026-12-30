@@ -8,7 +8,7 @@ import { threadByKey } from "./panel-routes.js";
 import { Atom, AtomRegistry, Equal, Option, Effect } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inlineText } from "../lib/inline.js";
-import { byRenderedOrder } from "../lib/shadow-tree.js";
+import { byRenderedOrder } from "../shared/shadow-tree.js";
 import { counted } from "../lib/words.js";
 import { followFiling } from "../readings/passages.js";
 import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";

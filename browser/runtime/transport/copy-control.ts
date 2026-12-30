@@ -12,7 +12,7 @@ import { capitalized } from "../lib/words.js";
 import { Notifications, type NotificationsService } from "./notifications.js";
 import { focused, focusDestination } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
-import { nativeLayerHolding } from "../lib/shadow-tree.js";
+import { nativeLayerHolding } from "../shared/shadow-tree.js";
 import { callbackRef } from "../lib/effect-helpers.js";
 import {
   Component,

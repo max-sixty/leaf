@@ -36,7 +36,7 @@ import { GO_TO_OPEN, runsIf, type KeyScope } from "../../dom/keyboard/key-readin
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { keyReading, reachOf, sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
 import { counted } from "../../lib/words.js";
 import {
   createHintSession,

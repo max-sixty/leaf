@@ -30,7 +30,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { onLocationChange } from "/runtime/dom/focus.js";
-import { isNode } from "/runtime/lib/shadow-tree.js";
+import { isNode } from "/runtime/shared/shadow-tree.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {

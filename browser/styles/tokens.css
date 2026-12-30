@@ -16,7 +16,7 @@
 }
 /* How long room takes to go back. Long enough that the eye can follow a paragraph's
    worth of page closing, short enough that the act still reads as having happened at
-   the press: a mark's move uses `--lf-motion-mark` over a short way, and this
+   the press: a mark's move uses `--lf-motion-disclosure` over a short way, and this
    is a taller distance travelled by the whole column below it. A decided suggestion's
    retired slot folds over it, a frame returns from its editor to its shorter reading
    over it, and a picture's zoom (runtime/records/media.js) takes the same time. */
@@ -25,23 +25,19 @@
   inherits: true;
   initial-value: 220ms;
 }
+/* How long something takes to appear or move a short way: a disclosure opening, a
+   control fading in, or a mark or row sliding into place. */
 @property --lf-motion-disclosure {
   syntax: "<time>";
   inherits: true;
   initial-value: 120ms;
 }
-/* How long a mark or row takes to move into place. */
-@property --lf-motion-mark {
-  syntax: "<time>";
-  inherits: true;
-  initial-value: 160ms;
-}
-/* The curve a box that moves, grows or shrinks travels on, in a stylesheet's transition
-   and a script's motion alike (runtime/dom/motion.js, `playMotion`): a strong ease-out,
-   which covers most of the way in the first frames and settles softly, so the box
-   answers the change at once. It is the curve of the floating panel's box tween, which
-   the user singled out as the panel's best motion (runtime/chrome.css,
-   `--lf-motion-box-resize`). A tint or a fade keeps a curve of its own. */
+/* The curve a core box that moves, grows or shrinks travels on, in Leaf's own
+   stylesheets and scripted motion (`runtime/dom/motion.js`, `playMotion`): a strong
+   ease-out, which covers most of the way in the first frames and settles softly, so
+   the box answers the change at once. It is the curve of the floating panel's box
+   tween, which the user singled out as the panel's best motion (runtime/chrome.css,
+   `--lf-motion-box-resize`). Package stylesheets use plain `ease-out` directly. */
 @property --lf-motion-ease {
   syntax: "*";
   inherits: true;
@@ -124,12 +120,12 @@
      over the page, and Leaf's landings stop above it (`--lf-landing-foot`, base.css). A page
      that is not live draws no chrome (below).
 
-     The row is its one line (`--lf-line`) and the panel's padding around it
+     The row is its one line (`--lf-control-height`) and the panel's padding around it
      (`--lf-thread-pad`). The icon, each mark and press beside the field, and the field's
      first line of words are each a line tall, and the row stands them all on its foot,
      so every one of them is centred on the line the words are written on
      (floating-panel.css, `.lf-fp-row`). */
-  --lf-floating-row: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+  --lf-floating-row: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
   --lf-floating-gap: 14px;
   --lf-head-room: var(--lf-safe-top);
   --lf-foot-room: calc(
@@ -261,13 +257,13 @@
      clear of an edge read it. It is a length of its own rather than --lf-sp-1, which
      a denser layout narrows below it. */
   --lf-clear: 4px;
-  /* The compact label every layer draws a small fact in: .lf-tag here and the
-     widgets' own badges in packages, and the runtime's outline chip. Its geometry is
-     these tokens and --lf-t-6, so a band of chips from different layers stands at one
-     height and one inset; each wearer states only its ground, ink, and where it sits.
-     A chip that draws a border adds it outside this geometry. A chip left inline in a
-     line of text takes the inset alone: an inline box paints its font's height whatever
-     its line-height, which there would only resize the holder's line. */
+  /* The compact label Leaf's core draws a small fact in: `.lf-tag` here and the
+     runtime's outline chip. Its geometry is these tokens and `--lf-t-6`, so a band of
+     core chips stands at one height and one inset; each wearer states only its ground,
+     ink, and where it sits. A chip that draws a border adds it outside this geometry. A
+     chip left inline in a line of text takes the inset alone: an inline box paints its
+     font's height whatever its line-height, which there would only resize the holder's
+     line. */
   --lf-chip-pad: 0 8px;
   --lf-chip-lh: 1.6;
   --lf-sp-1: 4px;
@@ -293,20 +289,20 @@
   /* How far a word's, field's or select's words stand in from its frame: an em of the
      control's own type, so a smaller control keeps its proportions. */
   --lf-control-pad: 1em;
-  /* The line: the face of a one-line control, a button, field, picker or transport.
-     Controls that take turns in a place or stand side by side in it are each a line
+  /* The height of a one-line control: a button, field, picker or transport.
+     Controls that take turns in a place or stand side by side in it are each this
      tall, so none of them sizes it. Each reads the token in its own rule, so a place
      that sets it sets it for all it seats. A finger's floor is a control's reach
-     (surfaces.css), not a taller line; a finger's line is taller only because its typed
+     (surfaces.css), not a taller control; a finger's control is taller only because its typed
      words are (`--lf-entry-floor`). */
-  --lf-line: 32px;
+  --lf-control-height: 32px;
   /* A view chooser's height: its words a line tall in the radio group's 2px padding and
      1px hairline (controls.css, `.lf-radio-group`), which the group holds from its first
      paint, before its radios draw. */
-  --lf-chooser: calc(var(--lf-line) + 2 * (2px + 1px));
+  --lf-chooser: calc(var(--lf-control-height) + 2 * (2px + 1px));
   /* How far a line-tall control's reach stands past its face on each side: the room a
      place keeps around such a control where something else takes presses. */
-  --lf-reach-room: max(0px, (var(--lf-aim-floor) - var(--lf-line)) / 2);
+  --lf-reach-room: max(0px, (var(--lf-aim-floor) - var(--lf-control-height)) / 2);
   /* Row gap for wrapping interactive bars of line-tall controls so adjacent rows'
      vertical touch reaches never overlap (matches `--lf-sp-1` on fine pointers). */
   --lf-wrap-row-gap: max(var(--lf-sp-1), 2 * var(--lf-reach-room));
@@ -948,43 +944,34 @@
      `packages/default/styles/options.css` (`--lf-option-key-size`) carries the same
      `1.478` formula so option digits stay centred over their marks if the ratio moves. */
   --lf-key-badge-size: calc(round(var(--lf-t-6) * 1.478 + 2px, 1px));
-  /* The interface's fonts. Each is a whole font (weight, size, line height and
-     family), and every rule of Leaf's interface, one that selects an `lf-` class or
-     element in the core's sheets or a bundled package's, sets its words by naming one,
-     `font: var(--lf-font-small)`, or by inheriting its holder's.
-     A rule that names a font takes its weight with it. Only a run that keeps its
-     holder's font sets a weight (400, 500 or 600), to stand out from the words around
-     it or back into them, as a pending thread name does inside a title. A box centres
-     its words by layout, never with a line as tall as itself, so every leading is a
-     font's. `leaf-css/interface-font` fails a rule that sets a face of its
-     own, so a new face is added here, beside the others. The faces a thread's words
-     take, `--lf-font-message`, `--lf-font-name` and `--lf-font-goal`, are declared above
-     instead, on the root and each chrome part, so a density leaves them alone. */
-  --lf-font-ui: var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a menu, a dialog, a button */
+  /* The interface's fonts. Two are every sheet's, Leaf's and a package's: the
+     interface's own (`--lf-font-ui`) and the small one (`--lf-font-small`), each a
+     whole font (size, line height and family) at the regular weight. Every rule of
+     Leaf's interface, one that selects an `lf-` class or element in the core's sheets
+     or a bundled package's, sets its words by naming a font, `font: var(--lf-font-small)`,
+     or by inheriting its holder's, and may set a weight beside it (400, 500 or 600)
+     and the mono family (`var(--lf-mono)`). So a dialog's or a pane's title is the
+     interface's font at 600, a group's name is the small font at 600, a status that
+     names a state is the small font at 500, a path or error set verbatim is the small
+     font in mono, and a shown file's name is the small font at 600 in mono. A box
+     centres its words by layout, never with a line as tall as itself, so every leading
+     is a font's, except a core chip's (`--lf-chip-lh`, above).
+     `leaf-css/interface-font` fails a rule that sets a size, a leading or another
+     family of its own. */
+  --lf-font-ui: var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a menu, a dialog, a button, a widget's sentences */
   /* A segmented control's choices, at the weight a chosen one takes, so choosing
      never widens its words: a dial's depths, a shot's views. */
   --lf-font-choice: 500 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans);
-  /* The words a widget holds beside the page's prose, a rung below it and on its
-     leading, since they run to sentences: a card's, a note on a line of source, a
-     review's, a worktree's, a row of options. */
-  --lf-font-widget: var(--lf-t-5) / 1.5 var(--lf-sans);
-  /* The floating panel and its lists, a rung below the chrome's, since the panel
-     stands over the page rather than in place of it. */
-  --lf-font-compact: var(--lf-t-working-label) / var(--lf-ui-lh) var(--lf-sans);
-  /* A file's name in a list, whose row holds two lines of it. */
-  --lf-font-file: var(--lf-code-size) / 1.15 var(--lf-sans);
   /* Whatever qualifies another line: a row's end, a status, a description, a time. */
   --lf-font-small: var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
-  /* A status or reference that names a state rather than qualifying a line: a
-     passage's, a drawing's, a summary's. */
-  --lf-font-status: 500 var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
-  /* A group's name, and a region's in small capitals (`.lf-label` adds the capitals
-     and their tracking). */
-  --lf-font-heading: 600 var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
-  --lf-font-title: 600 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a dialog's or pane's */
-  /* A file's name over its contents, one face in every widget that shows a file, as the
-     user chose: a diff's, a captured file's, a file editor's, a prose diff's. */
-  --lf-font-file-title: 600 var(--lf-t-6) / var(--lf-ui-lh) var(--lf-mono);
+  /* Leaf's own faces, which no package reads: its panel's, its tooltip's and its
+     marks'. The faces a thread's words take, `--lf-font-message`, `--lf-font-name` and
+     `--lf-font-goal`, are declared above instead, on the root and each chrome part, so
+     a density leaves them alone.
+
+     The floating panel and its lists, a rung below the chrome's, since the panel
+     stands over the page rather than in place of it. */
+  --lf-font-compact: var(--lf-t-working-label) / var(--lf-ui-lh) var(--lf-sans);
   /* An error Leaf reports, in the italic of all it says (base/voice.js). */
   --lf-font-error: italic 500 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans);
   /* A tooltip's words, a weight up from the page's, as the user chose, with lines 1.4
@@ -994,11 +981,9 @@
      was the brightest thing on screen, and over a dark ground in both schemes. On a
      light page it stands off the page by its ring and lift alone. */
   --lf-font-tip: 500 var(--lf-t-6) / 1.4 var(--lf-sans);
-  --lf-font-chip: var(--lf-t-6) / var(--lf-chip-lh) var(--lf-sans); /* a small fact (above) */
   --lf-font-count: 600 var(--lf-t-7) / 1 var(--lf-sans); /* a number on a mark */
   /* A tooltip's second line, or a status under a drawing. */
   --lf-font-fine: var(--lf-t-7) / 1.25 var(--lf-sans);
-  --lf-font-code: var(--lf-t-6) / var(--lf-ui-lh) var(--lf-mono); /* an error or a path, verbatim */
   /* An emoji set as a picture at a symbol's size, as the reaction palette holds them. */
   --lf-font-emoji: 16px / 1 var(--lf-sans);
 }
@@ -1022,7 +1007,7 @@ html:not([data-lf-live]) {
   :root {
     --lf-aim-floor: 44px;
     --lf-entry-floor: 16px;
-    --lf-line: 34px;
+    --lf-control-height: 34px;
     --lf-thread-pad: 7px;
     --lf-rail-hang: calc(var(--lf-col-pad) + 10px);
   }

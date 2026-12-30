@@ -293,9 +293,10 @@ const ServedReading = named(
             Schema.String,
             "The version's address below the page's root, as `/versions/v2.html`.",
           ),
+          ts: doc(Schema.String, "When the version was stamped."),
         }),
       ),
-      "Each stamped version with its revision and address (`revisions.versionDescriptors`).",
+      "Each stamped version with its revision, address, and stamp time (`revisions.versionDescriptors`).",
     ),
     revision_labels: doc(
       Schema.Record(Schema.String, Schema.String),

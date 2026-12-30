@@ -133,6 +133,7 @@ const VersionEntrySchema = Schema.Struct({
   version: Schema.Int,
   revision: Schema.Int,
   url: Schema.String,
+  ts: Schema.String,
 }).annotate({ identifier: "VersionEntry" });
 
 const PageSourceSchema = Schema.Struct({

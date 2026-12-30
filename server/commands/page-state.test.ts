@@ -1091,8 +1091,11 @@ withPageState("commands/page-state — behavioral contract & CLI", (it) => {
         );
         yield* f.stamp("v1");
         const s1 = yield* f.state();
+        const stampEv = (yield* readEvents(f.pageDir)).find(
+          (e) => e.kind === "version",
+        )!;
         expect(s1.versions).toEqual([
-          { version: 1, revision: 1, url: "versions/v1.html" },
+          { version: 1, revision: 1, url: "versions/v1.html", ts: stampEv.ts },
         ]);
         expect([s1.active!.revision, s1.active!.version]).toEqual([1, 1]);
         expect(

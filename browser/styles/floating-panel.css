@@ -33,7 +33,7 @@
     --lf-ring: var(--lf-fp-ring);
     /* The icon's tile: square, and as tall as a row of one line, so folding and
        unfolding that row move the box's left edge and width and never its top. */
-    --lf-fp-folded: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+    --lf-fp-folded: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
     /* The narrowest the icon or the row's ✕ stands, larger under a finger. */
     --lf-fp-aim: 32px;
     /* A press's face: as tall as a line of answers holding only words, so a press
@@ -66,7 +66,7 @@
     /* Room kept above (or below when flipped) the card for `.lf-fp-peek`, so tall
        expanded or seated panels never clip the pill or overlap `.lf-fp-head`. An
        on-screen keyboard's room belongs to the words being written (below). */
-    --lf-fp-peek-room: calc(var(--lf-line) + 12px);
+    --lf-fp-peek-room: calc(var(--lf-control-height) + 12px);
   }
   /* The panel's motion: container transitions for collapse/expand, Widen panel, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
@@ -225,7 +225,7 @@
   }
   /* The panel's presses wear their roles' faces (controls.css), as every surface's
      do, and the panel sets only their density: a word stands a press tall
-     (`--lf-line`, below, where words stand) and a symbol in a view the same
+     (`--lf-control-height`, below, where words stand) and a symbol in a view the same
      (`--lf-symbol-action-face`, `.lf-fp-opened`). Rejected: the panel's own face for
      every control in it (`lf-fp-face`), a second look for each kind of press beside
      the page's. Questions' cards stand their ring inside their edge, since the panel's
@@ -247,7 +247,7 @@
 
   /* ---------- the row ---------- */
   /* One alignment for the whole row: everything in it, the field's presses
-     included, stands on the row's foot and is a line tall (`--lf-line`), so a field
+     included, stands on the row's foot and is a line tall (`--lf-control-height`), so a field
      grown to several lines keeps them beside its last. The line and the row's padding
      are the theme's, which reserves the row at the window's foot (`--lf-floating-row`).
      Whatever takes the field's place, the editor, page search or the seated comment
@@ -305,7 +305,7 @@
      would cover the ring's corners, and so stands clear of the panel's edge by the
      row's padding less the ring. */
   .lf-fp-icon {
-    --lf-symbol-action-face: var(--lf-line);
+    --lf-symbol-action-face: var(--lf-control-height);
     --lf-ring-at: 0px;
     --lf-motion-icon-pose: 400ms;
     --lf-icon-size: 19px;
@@ -421,7 +421,7 @@
     flex: 1;
     align-items: center;
     min-width: 0;
-    min-height: var(--lf-line);
+    min-height: var(--lf-control-height);
   }
   .lf-floating-panel[data-lf-search] .lf-fp-field {
     border-radius: var(--lf-r);
@@ -437,7 +437,7 @@
     height: auto;
     border: 0;
     background: none;
-    padding: calc((var(--lf-line) - 1lh) / 2) 6px;
+    padding: calc((var(--lf-control-height) - 1lh) / 2) 6px;
     font: var(--lf-font-ui);
     color: var(--lf-ink);
   }
@@ -485,12 +485,12 @@
     display: flex;
     flex: none;
     align-items: center;
-    min-height: var(--lf-line);
+    min-height: var(--lf-control-height);
     margin-inline-end: var(--lf-clear);
     gap: 0;
   }
   .lf-fp-actions .lf-symbol-action {
-    --lf-symbol-action-face: calc(var(--lf-line) - 2 * var(--lf-clear));
+    --lf-symbol-action-face: calc(var(--lf-control-height) - 2 * var(--lf-clear));
   }
   /* Expanding the panel (panel/panel-state.js, `panelExpanded`): in a thread view,
      Expand stands in the head beside Show on page, Resolve and Close (`.lf-fp-head-expand`,
@@ -514,7 +514,7 @@
     .lf-fp-field
     .lf-compose-field
     > leaf-text {
-    min-height: min(6lh + var(--lf-line) - 1lh, 19dvh);
+    min-height: min(6lh + var(--lf-control-height) - 1lh, 19dvh);
     max-height: calc(0.75 * var(--lf-window-shown));
   }
   /* The field holds the page's editor, or the open thread's reply box, which the
@@ -739,7 +739,7 @@
     max-height: none;
   }
   .lf-fp-field .lf-compose-field {
-    --lf-compose-pad-block: calc((var(--lf-line) - var(--lf-field-row)) / 2);
+    --lf-compose-pad-block: calc((var(--lf-control-height) - var(--lf-field-row)) / 2);
     --lf-compose-pad-inline-start: var(--lf-thread-text-inset);
     /* The box round the words, which they stand in by the row's padding at its start,
        ends at the field's own edge. */
@@ -1085,7 +1085,7 @@
      (panel/panel-nav.js, `fieldExit`), a symbol (controls.css) a line tall and the
      icon's width, so its ✕ stands as close to the field's end as the icon does. */
   .lf-fp-row > .lf-fp-exit {
-    --lf-symbol-action-face: var(--lf-line);
+    --lf-symbol-action-face: var(--lf-control-height);
     flex: none;
   }
   /* A view's Close at the end of its head line or its tabs (panel/panel-view.js,
@@ -1294,7 +1294,7 @@
      row's own presses' (`--lf-reach-room`), so a press between the two lands on the
      one the user is nearer. */
   .lf-fp-controls {
-    --lf-line: var(--lf-fp-press);
+    --lf-control-height: var(--lf-fp-press);
     /* The room the line keeps for a press and Close after the tabs (below). */
     --lf-fp-aux-room: calc(2 * var(--lf-fp-press) + 2px);
     --lf-fp-controls-gap: 4px;
@@ -1402,7 +1402,7 @@
      presses beside them do. The strip scrolls, which would clip a reach beyond its box,
      so it keeps the reach's room, or its tabs' focus ring's where that is wider, inside
      its box and takes none in the row. Each tab is a word whose `aria-pressed` the theme
-     draws as selected (controls.css), a tab's line tall (`--lf-line`).
+     draws as selected (controls.css), a tab's line tall (`--lf-control-height`).
 
      A tab's words stand as far inside its frame as the field's words stand inside
      the field (`--lf-thread-text-inset`, surfaces.css), and the strip hangs into the
@@ -1411,7 +1411,7 @@
      so active pills stay symmetric and overflow straight into horizontal scroll. */
   .lf-fp-filters {
     --lf-fp-tab: 26px;
-    --lf-line: var(--lf-fp-tab);
+    --lf-control-height: var(--lf-fp-tab);
     --lf-fp-filter-reach: max(
       var(--lf-focus-ring-room),
       (var(--lf-aim-floor) - var(--lf-fp-tab)) / 2
@@ -1601,7 +1601,7 @@
      Showing stand on one baseline, as a row's name and end do (controls.css,
      `.lf-row`); centred each in its own box, the smaller Showing stood higher. */
   .lf-fp-version {
-    --lf-line: var(--lf-fp-press);
+    --lf-control-height: var(--lf-fp-press);
     align-items: baseline;
   }
   /* The press has no value, key or chevron, so its words take the first column alone,
@@ -1609,14 +1609,29 @@
      does. The name reads over its note in weight and ink. */
   .lf-fp-version > .lf-fp-item {
     grid-row: 1;
-    align-items: center;
+    align-items: baseline;
   }
   .lf-fp-version > .lf-fp-item > .lf-fp-end {
     display: none;
   }
   .lf-fp-version > .lf-fp-item > .lf-fp-label {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 12px;
     font-weight: 500;
     font-variant-numeric: tabular-nums;
+  }
+  .lf-fp-version-main {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .lf-fp-version-date {
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
+    text-align: end;
+    white-space: nowrap;
   }
   /* A row cuts its words to the panel's width, and its hover says them whole. A
      pointer that can't hover never reads that, so under one a row says its words
@@ -1630,11 +1645,24 @@
       display: block;
       margin-inline-start: 0;
     }
+    .lf-fp-version-main {
+      display: contents;
+    }
+    .lf-fp-version-main > .lf-fp-note {
+      grid-column: 1 / -1;
+      display: block;
+      margin-block-start: 2px;
+      margin-inline-start: 0;
+    }
+    .lf-fp-version-date {
+      grid-area: 1 / 2;
+    }
   }
   .lf-fp-version > :is(.lf-fp-compare, .lf-fp-showing) {
     grid-area: 1 / end;
     justify-self: end;
     position: relative;
+    margin-inline-start: 8px;
   }
   /* Showing says which revision the page shows, in the user's ink its row wears as the
      user's location (controls.css); Compare stays a quiet press, a word (controls.css),
@@ -1655,7 +1683,8 @@
     max-height: 8lh;
     overflow-y: auto;
     color: var(--lf-ink);
-    font: var(--lf-font-code);
+    font: var(--lf-font-small);
+    font-family: var(--lf-mono);
     white-space: pre-wrap;
   }
   /* The errors the user has met (panel/errors-list.js, `errorsListView`): each says what
@@ -1688,7 +1717,7 @@
     font: var(--lf-font-small);
   }
   .lf-fp-error {
-    --lf-line: var(--lf-fp-press);
+    --lf-control-height: var(--lf-fp-press);
   }
   .lf-fp-error-press {
     flex: none;
@@ -1943,7 +1972,7 @@
      reaches apart, since each answer's reach stands `--lf-reach-room` past its face
      under a finger (surfaces.css). */
   .lf-fp-answers {
-    --lf-line: var(--lf-fp-press);
+    --lf-control-height: var(--lf-fp-press);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -1955,7 +1984,7 @@
     color: var(--lf-ok-ink);
   }
   /* Discuss and Reply are words in the qualifying size, as Compare is,
-     which stands them the line's height exactly (`--lf-line`, above). */
+     which stands them the line's height exactly (`--lf-control-height`, above). */
   .lf-fp-answers > :is(.lf-fp-discuss, .lf-fp-reply) {
     font: var(--lf-font-small);
   }
@@ -2118,7 +2147,7 @@
   @media (pointer: coarse) {
     .lf-floating-panel {
       --lf-fp-aim: var(--lf-aim-floor);
-      --lf-fp-press: var(--lf-line);
+      --lf-fp-press: var(--lf-control-height);
     }
     /* On a phone an open view covers most of the page, so a swipe past its end would
        move the page out of the user's sight. */
@@ -2267,7 +2296,7 @@
     }
     .lf-fp-row {
       flex-shrink: 1;
-      min-height: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+      min-height: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
     }
     :is(.lf-fp-field, .lf-fp-editors, .lf-fp-box, .lf-fp-reply-outlet),
     .lf-fp-reply-outlet .lf-thread-reply,

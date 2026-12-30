@@ -144,7 +144,7 @@ const PopMark = Mount.make(
           playing?.cancel();
           const pick = checked && mark.checkVisibility() && mark.firstElementChild;
           playing = pick
-            ? motion(pick, CHECK_POP, motionTime("--lf-motion-mark", mark))
+            ? motion(pick, CHECK_POP, motionTime("--lf-motion-disclosure", mark))
             : null;
         }),
       );

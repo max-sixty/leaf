@@ -178,7 +178,7 @@ const testImmediateAndStopped = Effect.fnUntraced(function* ({
   assert.strictEqual(posted["outcome"], "posted");
   const [line] = (yield* readEvents(p1)).filter((e) => e.kind === "reply");
   assert.deepStrictEqual(
-    [line!.id, line!["text"], line!["session"], line!["ephemeral"], line!["parent"]],
+    [line!.id, line!["text"], line!["session"], line!["progress"], line!["parent"]],
     [posted["line"], "checking why the poll is 2 s", "s1", true, asked],
   );
   assert.notProperty(line!, "start");
@@ -216,7 +216,7 @@ const testImmediateAndStopped = Effect.fnUntraced(function* ({
   const again = yield* say(p2, "user", "And why not a watch?", { parent: first.id });
   const line2 = yield* say(p2, "agent", "checking why the poll is 2 s", {
     parent: first.id,
-    ephemeral: true,
+    progress: true,
     ts: DateTime.formatIso(DateTime.add(DateTime.makeUnsafe(again.ts), { minutes: 1 })),
   });
   const { work } = yield* presence.readWork(p2, yield* readEvents(p2));
@@ -297,7 +297,7 @@ const testLineRulesAndRaces = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx
       yield* thread.postReply(
         p,
         { responds: asked.id },
-        { text: "Five.", ephemeral: true },
+        { text: "Five.", progress: true },
       );
     else yield* thread.cmdEdit(p, earlier.id, "Five s.");
     assert.deepStrictEqual(yield* lineAsk("s1", round, []), []);
@@ -415,7 +415,7 @@ const testSummaryForks = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx) {
   yield* thread.postReply(
     pSpoke,
     { responds: newest1.id },
-    { text: "Checking.", ephemeral: true },
+    { text: "Checking.", progress: true },
   );
   yield* Effect.scoped(
     Effect.gen(function* () {
@@ -600,7 +600,7 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
   const pathService = yield* Path.Path;
   const realRoot = yield* pluginRoot();
 
-  // 1. Retracting a settling pick via `restated` relists the thread.
+  // 1. Retracting a settling pick via `invalidated` relists the thread.
   const pRet = yield* initTestPage(dir, "retract", { activate: false });
   const defaultReg = JSON.parse(
     yield* fs.readFileString(
@@ -637,7 +637,7 @@ const testRetractAndFollowerManyPages = Effect.fnUntraced(function* ({
     idxRet,
     (yield* fs.readFileString(idxRet)).replace(
       '<lf-option id="flag-first" label="Flag first" selected>',
-      '<lf-option id="flag-first" label="Flag first" selected restated>',
+      '<lf-option id="flag-first" label="Flag first" selected invalidated>',
     ),
   );
   assert.isNull((yield* activateSource(pRet)).error);

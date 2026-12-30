@@ -343,7 +343,7 @@ describe("worker/server/agent", () => {
                     (e) =>
                       e.kind === "reply" &&
                       e.text === "Updating the plan heading." &&
-                      e.ephemeral === true,
+                      e.progress === true,
                   )
                 ) {
                   commentaryRecorded = true;
@@ -378,20 +378,19 @@ describe("worker/server/agent", () => {
 
               const events = yield* readEvents(pageDir);
               const replies = events.filter((e) => e.kind === "reply");
-              // Contains ephemeral progress + real answer, and NO failure or "Done." reply.
+              // Contains progress progress + real answer, and NO failure or "Done." reply.
               expect(
-                replies.some((r) => r.text === CROWDED && r.ephemeral === true),
+                replies.some((r) => r.text === CROWDED && r.progress === true),
               ).toBe(true);
               expect(
                 replies.some(
-                  (r) =>
-                    r.text === "Updating the plan heading." && r.ephemeral === true,
+                  (r) => r.text === "Updating the plan heading." && r.progress === true,
                 ),
               ).toBe(true);
               expect(replies.some((r) => r.text === "Clarified the plan.")).toBe(true);
               expect(replies.some((r) => r.text === "Done.")).toBe(false);
               expect(replies.some((r) => r.failure !== undefined)).toBe(false);
-              expect(events.some((e) => e.kind === "handover")).toBe(true);
+              expect(events.some((e) => e.kind === "handoff")).toBe(true);
               expect(
                 titleLog["written"],
                 `thread_title_generated=${JSON.stringify(titleLog)}`,
@@ -435,7 +434,7 @@ describe("worker/server/agent", () => {
                     r["completed"] === true,
                 ),
               ).toBe(true);
-              // Ephemeral progress saw both CROWDED and commentary (or at least recorded them before answer).
+              // Progress progress saw both CROWDED and commentary (or at least recorded them before answer).
               expect(CROWDED.length).toBeGreaterThan(0);
 
               // Closing harness scope releases the waiter lease.
@@ -764,7 +763,7 @@ describe("worker/server/agent", () => {
             expect(
               afterFirstRestore.some(
                 (e) =>
-                  e.kind === "pickup" &&
+                  e.kind === "delivery" &&
                   e.phase === "queued" &&
                   e.events?.includes(cRestored.id),
               ),
@@ -1096,7 +1095,7 @@ describe("worker/server/agent", () => {
             ]);
             expect(
               (yield* readEvents(pageDir)).flatMap((event) =>
-                event.kind === "pickup" && event.failure !== undefined
+                event.kind === "delivery" && event.failure !== undefined
                   ? [event.events]
                   : [],
               ),

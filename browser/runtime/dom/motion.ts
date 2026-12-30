@@ -104,7 +104,7 @@ export function playMotion(
   // Hold the last frame until the caller's direct `finished.then(cleanup)` has made
   // that frame true in DOM/CSS, then release the effect. The extra microtask is the
   // ordering: our reaction was registered first, so cancelling in it would expose the
-  // unanimated box before the caller removed, hid or restated it. A presentation offset
+  // unanimated box before the caller removed, hid or invalidated it. A presentation offset
   // such as a FLIP needs no cleanup because its underlying placement already is its last
   // frame; it still leaves no filled animation behind.
   // Cancellation is already the release, and the rejection arm consumes it so an

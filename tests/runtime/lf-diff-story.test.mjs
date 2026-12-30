@@ -400,10 +400,10 @@ test("pressing Comment on a file or line issues ComposeThread with that datum", 
     const line = JSON.stringify(["a.py", "new", "new 0"]);
     const file = JSON.stringify(["b.py", "file"]);
     s.send(DiffMessage.PressedLineComment({ path: "a.py", key: line }))
-      .expectExact(ComposeThread.make({ datum: line }))
+      .expectExact(ComposeThread.make({ item: line }))
       .resolve(ComposeThread, Component.noop);
     s.send(DiffMessage.PressedFileComment({ path: "b.py" }))
-      .expectExact(ComposeThread.make({ datum: file }))
+      .expectExact(ComposeThread.make({ item: file }))
       .resolve(ComposeThread, Component.noop);
   }));
 
@@ -952,7 +952,7 @@ test("a diff rebound to the same text from another source names the new source",
   };
   const named = () => [
     ...new Set(
-      [...host.querySelectorAll("[data-lf-projection][data-lf-datum]")].map(
+      [...host.querySelectorAll("[data-lf-projection][data-lf-item]")].map(
         (row) => /** @type {HTMLElement} */ (row).dataset.lfSource,
       ),
     ),

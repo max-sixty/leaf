@@ -111,7 +111,7 @@ export interface PresenceReading {
   readonly turn_opened?: string | null;
   readonly turn_closed?: string | null;
   readonly ended?: string | null;
-  readonly handover: Readonly<{ readonly ts?: string }>;
+  readonly handoff: Readonly<{ readonly ts?: string }>;
   readonly unanswered_wake: string | null;
   readonly live_turn?: Readonly<{
     readonly state: string | null;
@@ -168,12 +168,12 @@ export type CanonicalActivity = ServedCompactActivity & {
   readonly answers: ReadonlyArray<ServedAnswer>;
 };
 
-export const handover = (
+export const handoff = (
   events: ReadonlyArray<EventRecord>,
 ): Readonly<{ readonly ts?: string }> => {
   for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i]!;
-    if (event.kind === "handover") return { ts: event.ts };
+    if (event.kind === "handoff") return { ts: event.ts };
   }
   return {};
 };
@@ -299,7 +299,7 @@ export const claimantTurn = (
   }
   const renewed = latestMoment([
     opened,
-    parseMoment(present.handover.ts),
+    parseMoment(present.handoff.ts),
     parseMoment(lastStart(events, present.claim_session)),
   ])!;
   return {
@@ -316,13 +316,13 @@ export const takesInput = (present: PresenceReading, turn: Turn): boolean =>
 export const nudgeDue = (present: PresenceReading, turn: Turn): boolean =>
   turn.ended !== null && !takesInput(present, turn);
 
-export const sourceHandedOver = (
+export const sourceHandedOff = (
   present: PresenceReading,
   turn: Turn,
   savedNs: bigint,
 ): boolean => {
   if (!turn.running) return true;
-  const declared = parseMoment(present.handover.ts);
+  const declared = parseMoment(present.handoff.ts);
   if (declared === null) return false;
   return DateTime.toEpochMillis(declared) >= Number(savedNs / 1_000_000n);
 };
@@ -369,7 +369,7 @@ const resolveWorkflowStatuses = (
     const {
       start,
       pickup,
-      pickup_failed,
+      delivery_failed,
       subject: rawSubject,
       revision: rawRevision,
       detail: rawDetail,
@@ -388,9 +388,9 @@ const resolveWorkflowStatuses = (
     let agent = rest.agent;
     let session = rest.session;
 
-    if (pickup_failed) {
+    if (delivery_failed) {
       state = "waiting";
-      reason = "pickup_failed";
+      reason = "delivery_failed";
       takenIn = true;
     } else if (start !== null && held) {
       ts = start.ts;
@@ -449,7 +449,7 @@ const resolveWorkflowStatuses = (
         ? { ...common, subject: rawSubject, revision: rawRevision as number }
         : { ...common, subject: rawSubject, revision: rawRevision };
     if (
-      !pickup_failed &&
+      !delivery_failed &&
       !(start !== null && held) &&
       pickup === "opened" &&
       !handling &&
@@ -558,7 +558,7 @@ export const canonicalActivity = (
   turn: Turn,
   onIt: ReadonlyMap<string, string>,
 ): CanonicalActivity => {
-  const handed = present.handover;
+  const handed = present.handoff;
   const updates = work.updates.all;
   const owing = new Map<string, UpdateTaskRecord>();
   const owed = new Set<string>();
@@ -825,7 +825,7 @@ export const lined = (
     for (const message of thread.msgs) {
       if (
         message.author === "agent" &&
-        message.ephemeral &&
+        message.progress &&
         message.withdrawn === undefined
       ) {
         if (working === null || message.seq > working.seq) working = message;
@@ -1161,7 +1161,7 @@ export const progressEnds = (
   const superseded = progressCompletions(thread);
   const ends = new Map<string, string | null>();
   for (const message of spokenMessages(thread)) {
-    if (!message.ephemeral) continue;
+    if (!message.progress) continue;
     const by = superseded.get(message.id);
     if (by !== undefined) {
       ends.set(message.id, by.no_reply ? null : by.id);
@@ -1231,7 +1231,7 @@ export const viewThreadLeading = (
           quietReactionOnly &&
           record.source.kind === "update" &&
           record.state === "waiting" &&
-          record.reason !== "pickup_failed" &&
+          record.reason !== "delivery_failed" &&
           !widgetUpdates.has(record.id)
         ),
     );

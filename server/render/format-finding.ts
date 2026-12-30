@@ -28,7 +28,7 @@ const GUARANTEES = {
 type FindingKind =
   | { readonly kind: "fails"; readonly keeps: string }
   | { readonly kind: "unread" }
-  | { readonly kind: "advice" };
+  | { readonly kind: "warning" };
 
 interface RenderFindingSpec {
   readonly kind: FindingKind;
@@ -65,7 +65,7 @@ const unread = (say: RenderFindingSpec["say"]): RenderFindingSpec => ({
 });
 
 const advice = (say: RenderFindingSpec["say"]): RenderFindingSpec => ({
-  kind: { kind: "advice" },
+  kind: { kind: "warning" },
   say,
 });
 
@@ -344,7 +344,7 @@ export const formatRenderFinding = (finding: RenderFinding): FormattedRenderFind
 
   return {
     code: finding.code,
-    severity: refuses ? "error" : "advice",
+    severity: refuses ? "error" : "warning",
     refuses,
     unread: isUnread,
     ...(at.length > 0 ? { at } : {}),

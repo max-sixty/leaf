@@ -1,6 +1,6 @@
 /* The papers, each as it would be on paper: what is on the sheet is what is sent, and
  * what is only for the two of them stands beside it. */
-import { datumMarks } from "/runtime/effect-widget.js";
+import { itemMarks } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
 import { PLATES, capital, count, list, longDay, shortDay, tableName } from "./plan.js";
 import {
@@ -86,7 +86,7 @@ function handed(h, Msg, { id, text, reading, did, sendWords, copied, datum = nul
           datum
             ? press(h, "link")
                 .key("comment")
-                .on("click", Msg.Commented({ datum }))
+                .on("click", Msg.Commented({ item: datum }))
                 .children("Comment")
             : null,
           sent
@@ -124,7 +124,7 @@ function kitchenSheet(h, Msg, { scene, model }) {
       .key("sheet")
       .class("sheet")
       .attrs(
-        datumMarks("table:kitchen", null, {
+        itemMarks("table:kitchen", null, {
           identity: "table:kitchen",
           label: "The kitchen’s list",
         }),
@@ -345,13 +345,13 @@ function kitchenSheet(h, Msg, { scene, model }) {
             done: "Sent",
             undo: "Not sent after all",
           },
-          datum: "table:kitchen",
+          item: "table:kitchen",
         }),
         h.div
           .key("cards:table:kitchen")
           .class("thread-cards")
           .children(
-            ThreadCards(h, { key: "cards:kitchen", props: { datum: "table:kitchen" } }),
+            ThreadCards(h, { key: "cards:kitchen", props: { item: "table:kitchen" } }),
           ),
       ),
   ];
@@ -497,7 +497,7 @@ function lettersSheet(h, Msg, { scene, model }) {
         .key(guest.id)
         .class("sheet letter")
         .attrs(
-          datumMarks(datum, null, {
+          itemMarks(datum, null, {
             identity: datum,
             label: `The letter to ${guest.name}`,
           }),
@@ -603,14 +603,17 @@ function lettersSheet(h, Msg, { scene, model }) {
                 .children("Isn’t coming"),
               press(h, "link")
                 .key("comment")
-                .on("click", Msg.Commented({ datum }))
+                .on("click", Msg.Commented({ item: datum }))
                 .children("Comment"),
             ),
           h.div
             .key(`cards:${datum}`)
             .class("thread-cards")
             .children(
-              ThreadCards(h, { key: `cards:letter:${guest.id}`, props: { datum } }),
+              ThreadCards(h, {
+                key: `cards:letter:${guest.id}`,
+                props: { item: datum },
+              }),
             ),
         );
     }),
@@ -623,7 +626,7 @@ function lettersSheet(h, Msg, { scene, model }) {
         .key(id)
         .class("sheet letter")
         .attrs(
-          datumMarks(datum, null, {
+          itemMarks(datum, null, {
             identity: datum,
             label: draft.to,
           }),
@@ -681,14 +684,17 @@ function lettersSheet(h, Msg, { scene, model }) {
                   ],
               press(h, "link")
                 .key("comment")
-                .on("click", Msg.Commented({ datum }))
+                .on("click", Msg.Commented({ item: datum }))
                 .children("Comment"),
             ),
           h.div
             .key(`cards:${id}`)
             .class("thread-cards")
             .children(
-              ThreadCards(h, { key: `cards:draft:${draft.id}`, props: { datum } }),
+              ThreadCards(h, {
+                key: `cards:draft:${draft.id}`,
+                props: { item: datum },
+              }),
             ),
         );
     }),

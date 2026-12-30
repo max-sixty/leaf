@@ -36,7 +36,7 @@ export const MAX_DRAWING_POINTS = FIELDS.strokes.items.maxItems;
 export const DRAWING_COORDINATE_LIMIT = Math.min(
   ...FIELDS.strokes.items.items.prefixItems.map((axis) => axis.maximum),
 );
-export const MAX_DRAWING_SAYS_LENGTH = FIELDS.says.maxLength; // code points
+export const MAX_DRAWING_SUMMARY_LENGTH = FIELDS.summary.maxLength; // code points
 
 // The drawing as a comment carries it.
 export function sentDrawing(drawing: DraftDrawing) {

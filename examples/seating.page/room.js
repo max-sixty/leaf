@@ -1,6 +1,6 @@
 /* Draws the room: the barn, its tables, everybody on a chair, and what is wrong with it.
  * The same drawing is the whole room, the small map on a phone and one table up close. */
-import { datumMarks } from "/runtime/effect-widget.js";
+import { itemMarks } from "/runtime/effect-widget.js";
 import { FLOOR, LABELS, waitingSpot } from "./floor.js";
 import {
   ROOM,
@@ -19,7 +19,7 @@ const at = (x, y, turn = 0) => ({
 });
 export const lead = (guest) => ({
   key: `guest:${guest.id}`,
-  marks: datumMarks(`guest:${guest.id}`, null, {
+  marks: itemMarks(`guest:${guest.id}`, null, {
     identity: `guest:${guest.id}`,
     label: guest.name,
   }),
@@ -357,7 +357,7 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
     ),
     ...(eyedMove
       ? (moved ?? [])
-          .filter((item) => item.id === eyedMove || item.datum === eyedMove)
+          .filter((item) => item.id === eyedMove || item.item === eyedMove)
           .flatMap(({ who }) => who)
       : []),
     ...(eyedMove?.startsWith("guest:") ? [eyedMove.slice(6)] : []),
@@ -459,7 +459,7 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
     const own = out.byTable.get(table.id);
     const marks = map
       ? {}
-      : datumMarks(`table:${table.id}`, null, { identity: `table:${table.id}`, label });
+      : itemMarks(`table:${table.id}`, null, { identity: `table:${table.id}`, label });
     return h.g
       .key(table.id)
       .class(
@@ -694,7 +694,7 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
   const movedArcs = shownMoves.map((item, at) => {
     const active =
       eyedMove === item.id ||
-      eyedMove === item.datum ||
+      eyedMove === item.item ||
       (picked?.guest && item.who.includes(picked.guest)) ||
       (picked?.table && (picked.table === item.from || picked.table === item.to));
     const way = drawnMoved.ways[at];

@@ -7,7 +7,7 @@
  * case titled `Cannot be drawn` makes its view throw, as a widget's code can. */
 import { Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   InputReading,
@@ -80,7 +80,7 @@ const TestReview = Html.component({
               .key(id)
               .class("test-case")
               .attrs(
-                datumMarks(id, origin, {
+                itemMarks(id, origin, {
                   identity: id,
                   label: title,
                 }),
@@ -92,7 +92,7 @@ const TestReview = Html.component({
                 active
                   ? ThreadCards(h, {
                       key: "threads",
-                      props: { datum: id, class: "test-threads lf-ui" },
+                      props: { item: id, class: "test-threads lf-ui" },
                     })
                   : h.div
                       .key("threads-empty")

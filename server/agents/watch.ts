@@ -489,7 +489,7 @@ export const cmdWait = Effect.fn("watch.cmdWait")(function* (
                 if (!claimantMatches(holder?.claim, harness)) return;
                 if ((yield* writeRefusal(txn.pageDir)) !== null) return;
                 yield* txn.appendAdmitted(
-                  { kind: "handover", author: "agent" },
+                  { kind: "handoff", author: "agent" },
                   { voice },
                 );
               }),

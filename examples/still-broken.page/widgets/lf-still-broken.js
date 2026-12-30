@@ -8,7 +8,7 @@
  *
  * What the user settles is a verb's state, one for each issue, so Undo takes back one
  * decision at a time. A note or a few words being typed are this tab's (`Kept`) until the
- * field is left, which records them. `handover` holds the whole lot as it stood, so what
+ * field is left, which records them. `handoff` holds the whole lot as it stood, so what
  * was handed over stays readable whatever is settled later.
  *
  * `../pile.js` works out everything that isn't drawing. */
@@ -25,7 +25,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   drawSource,
@@ -209,8 +209,8 @@ const PileThreads = UiAtom.family(
       const parts = [commentable ? "1" : "0"];
       for (const thread of scoped.threads) {
         const anchor = thread.anchor;
-        if (anchor?.element !== regionId || !anchor.datum || thread.resolved) continue;
-        const n = Number(anchor.datum);
+        if (anchor?.element !== regionId || !anchor.item || thread.resolved) continue;
+        const n = Number(anchor.item);
         if (!Number.isFinite(n)) continue;
         const msgs = (thread.msgs ?? []).filter((m) => m.text);
         const firstUser = msgs.find((m) => m.author === "user")?.text ?? "";
@@ -303,7 +303,7 @@ const PARTS = {
 };
 const LOT = [...new Set(Object.values(PARTS)), "corrected"];
 
-/** Everything settled, as `handover` takes it. */
+/** Everything settled, as `handoff` takes it. */
 function lotOf(props, model, pile) {
   const lot = Object.fromEntries(LOT.map((part) => [part, []]));
   const decided = decidedIn(props);
@@ -341,7 +341,7 @@ const sumOf = (lot) =>
     .map(([part, words]) => `${lot[part].length} ${words}`)
     .join(", ");
 /** Each issue in a lot, with what was decided and a mark that changes with any of it. A
- *  handover carries this for all that stands, so the next one can hold only what differs. */
+ *  handoff carries this for all that stands, so the next one can hold only what differs. */
 function ledgerOf(lot) {
   const ledger = new Map();
   for (const part of LOT)
@@ -359,7 +359,7 @@ function ledgerOf(lot) {
     }
   return ledger;
 }
-/** What differs from the last handover: a lot of only those, and what it takes back. */
+/** What differs from the last handoff: a lot of only those, and what it takes back. */
 function changesSince(sent, lot) {
   const now = ledgerOf(lot);
   const was = new Map((sent?.handed_over ?? []).map((each) => [each.issue, each]));
@@ -633,7 +633,9 @@ const alone = ($, issue) =>
   });
 
 const record = (verb, detail, says) =>
-  RecordAction.make({ verb, detail, ...(says && { says }) }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, ...(says && { summary: says }) }).pipe(
+    Command.asNoop,
+  );
 
 const Widget = Html.component({
   name: "lf-still-broken",
@@ -754,7 +756,7 @@ const Widget = Html.component({
       const pile = pileOf($.props);
       const issue = pile && openIn($.props, $.model, $.reads.threads.discussed);
       if (!issue || !$.reads.threads.commentable) return $;
-      return $.run(ComposeThread.make({ datum: String(issue.n) }));
+      return $.run(ComposeThread.make({ item: String(issue.n) }));
     },
     Stepped: ($, { by }) => {
       const { issues } = queueIn($.props, $.model, $.reads.threads.discussed);
@@ -888,12 +890,12 @@ const Widget = Html.component({
       const sent = sentOf(props);
       const since = changesSince(sent, lot);
       if (!since.changed.length || (!sent && !settledIn(lot))) return $;
-      if (!available(props, "handover")) return $;
+      if (!available(props, "handoff")) return $;
       const many = settledIn(since.lot);
       const before = since.standing.length - (since.changed.length - since.back.length);
       return $.run(
         record(
-          "handover",
+          "handoff",
           {
             summary: [
               many &&
@@ -1482,7 +1484,7 @@ function theCase(h, model, pile, issue, verdict, queue, keys, threads) {
     .key(`case-${n}`)
     .class(`case is-${verdict}${run && run.code.length <= 14 ? " brief" : ""}`)
     .attrs(
-      datumMarks(String(n), null, {
+      itemMarks(String(n), null, {
         identity: String(n),
         label: `#${n} ${issue.title}`,
       }),
@@ -1835,8 +1837,8 @@ function decision(h, props, model, issue, keys) {
         .class("words")
         .attr("type", "text")
         .attr("name", "pile-words")
-        .attr("aria-label", "Note for handover")
-        .attr("placeholder", "Note for handover")
+        .attr("aria-label", "Note for handoff")
+        .attr("placeholder", "Note for handoff")
         .attr("autocomplete", "off")
         .value(wordsOn(props, model, n))
         .on("input", ({ value }) => Msg.Worded({ n, words: value }))
@@ -1895,7 +1897,7 @@ const FOOT = [
 ];
 
 const sentOf = (props) =>
-  props.state?.handover?.action ? props.state.handover.detail : null;
+  props.state?.handoff?.action ? props.state.handoff.detail : null;
 const clock = (iso) => {
   const at = new Date(iso);
   const two = (n) => String(n).padStart(2, "0");

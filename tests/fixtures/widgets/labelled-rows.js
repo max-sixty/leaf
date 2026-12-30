@@ -1,7 +1,7 @@
-/* Compiled from labelled-rows.ts by build/typescript.mjs; edit that file. */ /* Rows named by their labels alone, with no `datumLabel` to name one that has gone. */
+/* Compiled from labelled-rows.ts by build/typescript.mjs; edit that file. */ /* Rows named by their labels alone, with no `itemLabel` to name one that has gone. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   InputReading,
@@ -27,7 +27,7 @@ const Rows = Html.component({
         (h.props.value?.value ?? []).map(({ key, value }) =>
           h.p
             .key(key)
-            .attrs(datumMarks(key, null, { label: `Service ${key}`, identity: key }))
+            .attrs(itemMarks(key, null, { label: `Service ${key}`, identity: key }))
             .children(value),
         ),
       ),

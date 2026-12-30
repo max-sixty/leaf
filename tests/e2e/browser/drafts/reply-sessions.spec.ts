@@ -199,7 +199,7 @@ async function serveDiffReply(
       text: "Can this line return a different value?",
       anchor: {
         element: "patch",
-        datum: lineKey("app.py", "new", 'return "new"'),
+        item: lineKey("app.py", "new", 'return "new"'),
         source: "review-patch",
       },
     })

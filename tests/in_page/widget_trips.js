@@ -22,7 +22,7 @@ export async function askDrawing(
   if (!widget) throw new Error(`no #${id} on the page`);
   const drawn = lines.filter(
     (line) =>
-      widget.querySelectorAll(`[data-line][data-lf-datum="${CSS.escape(line)}"]`)
+      widget.querySelectorAll(`[data-line][data-lf-item="${CSS.escape(line)}"]`)
         .length === 1,
   );
   return { answered, drawn };

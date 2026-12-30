@@ -84,7 +84,7 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
   });
   const host = document.createElement("lf-box");
   host.id = "box";
-  host.innerHTML = '<div data-lf-projection data-lf-datum="row:1">Row 1</div>';
+  host.innerHTML = '<div data-lf-projection data-lf-item="row:1">Row 1</div>';
   seatWidgets([host]);
   document.body.append(host);
 
@@ -125,7 +125,7 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
       await runAction({
         kind: "start",
         text: "On datum",
-        datum: "row:1",
+        item: "row:1",
         attempt: "a0",
       }),
       "admitted",
@@ -170,7 +170,7 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
           "box",
           {
             text: "On datum",
-            anchor: { element: "box", datum: "row:1" },
+            anchor: { element: "box", item: "row:1" },
             attempt: "a0",
           },
         ],
@@ -218,7 +218,7 @@ test("OpenThread and ComposeThread forward exact arguments to the mounted host",
         Effect.flatMap(ComposeThread, (invoke) => invoke({})).pipe(leafServices(host)),
       );
       await Effect.runPromise(
-        Effect.flatMap(ComposeThread, (invoke) => invoke({ datum: "row:3" })).pipe(
+        Effect.flatMap(ComposeThread, (invoke) => invoke({ item: "row:3" })).pipe(
           leafServices(host),
         ),
       );
@@ -239,7 +239,7 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
   const tag = nextTag();
   const Msg = UiSchema.TaggedEnum({
     Swap: {
-      datum: Schema.optional(Schema.String),
+      item: Schema.optional(Schema.String),
       hold: Schema.optional(Schema.String),
     },
     Hide: {},
@@ -249,27 +249,27 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
     props: Schema.Struct(widgetProps),
     model: Schema.Struct({
       show: Schema.Boolean,
-      datum: Schema.optional(Schema.String),
+      item: Schema.optional(Schema.String),
       hold: Schema.optional(Schema.String),
     }),
     message: Msg,
   }).make({
-    init: () => ({ show: true, datum: "line:1", hold: "Send & pause" }),
+    init: () => ({ show: true, item: "line:1", hold: "Send & pause" }),
     update: {
-      Swap: ($, { datum, hold }) => $.evolve({ datum, hold }),
+      Swap: ($, { item, hold }) => $.evolve({ item, hold }),
       Hide: ($) => $.evolve({ show: false }),
     },
     view: (h, model) =>
       drawRoot(h, (root) =>
         root.children(
           h.div.children(
-            h.button.attr("data-swap", "").on("click", Msg.Swap({ datum: "line:2" })),
+            h.button.attr("data-swap", "").on("click", Msg.Swap({ item: "line:2" })),
             h.button.attr("data-hide", "").on("click", Msg.Hide()),
             model.show
               ? ThreadCards(h, {
                   key: "seat",
                   props: {
-                    ...(model.datum !== undefined && { datum: model.datum }),
+                    ...(model.item !== undefined && { item: model.item }),
                     ...(model.hold !== undefined && { hold: model.hold }),
                   },
                 })
@@ -279,9 +279,9 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
       ),
   });
   const offered = () =>
-    [...outletsOf(readAtom, "seat-widget").values()].map(({ outlet, datum, hold }) => [
+    [...outletsOf(readAtom, "seat-widget").values()].map(({ outlet, item, hold }) => [
       document.getElementById(outlet)?.closest(tag) ? "drawn" : outlet,
-      datum,
+      item,
       hold,
     ]);
 
@@ -327,7 +327,7 @@ test("ThreadCards, PrimaryThreadView, and ThreadPart require no services and wor
                 .key("opened")
                 .attr("data-opened", "")
                 .children(model.opened ?? ""),
-              ThreadCards(h, { key: "seat", props: { datum: "d1" } }),
+              ThreadCards(h, { key: "seat", props: { item: "d1" } }),
               ThreadMark(h, { key: "mark", props: {} }),
               h.section
                 .key("reader")

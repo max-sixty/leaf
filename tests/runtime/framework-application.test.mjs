@@ -153,7 +153,7 @@ const state = (taken, events = [], changes = {}) =>
                 spec,
                 scope: "page",
                 value: event.verb,
-                restated: [],
+                invalidated: [],
                 rank: null,
                 in_force: true,
               })),
@@ -1843,7 +1843,7 @@ test("an unsettled report supplies desired widget state", () => {
         spec: valueSpec,
         scope: "page",
         value: "reported",
-        restated: [],
+        invalidated: [],
         rank: null,
         in_force: false,
       },
@@ -2054,7 +2054,7 @@ test("a press answers its question in the publication that draws it, and clearin
     .subscribe(() => {
       if (app.entry("typed")) heard.push([theQuestion(app).state, listedOf(app)]);
     });
-  const typed = app.enqueue({ ...action("typed"), says: "Accept" }, "now");
+  const typed = app.enqueue({ ...action("typed"), summary: "Accept" }, "now");
   stop();
   assert.ok(heard.length > 0);
   for (const reading of heard) assert.deepEqual(reading, ["ended", done]);
@@ -2062,11 +2062,11 @@ test("a press answers its question in the publication that draws it, and clearin
   assert.deepEqual(theQuestion(app).answer, {
     value: { outcome: "accept" },
     event: null,
-    says: "Accept",
+    summary: "Accept",
   });
 
   const clear = app.enqueue(
-    { ...action("clear"), detail: { value: null }, says: "Cleared selection" },
+    { ...action("clear"), detail: { value: null }, summary: "Cleared selection" },
     "now",
   );
   assert.equal(theQuestion(app).state, "waiting");
@@ -2088,7 +2088,7 @@ test("clearing a logged answer asks again at once, and a refusal or an undo rest
   const answer = {
     value: { outcome: "accept" },
     event: accepted,
-    says: "Accept",
+    summary: "Accept",
   };
   const item = { ...wireQuestion("choice", "lf-choice"), ...ANSWERED, answer };
   const app = askedPage(item, [accepted]);

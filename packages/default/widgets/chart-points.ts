@@ -159,7 +159,7 @@ export type Point = {
   series: number;
   n: number;
   said?: string;
-  datum?: string;
+  item?: string;
   shape?: Element | null;
   same?: Point;
 };
@@ -516,7 +516,7 @@ export const shapeOf = (reading: Reading, point: Point) =>
  * the datum's: where two shapes hold it, where the mark drew twice in what reads as one
  * facet, or where a render transform has drawn the mark again since, as Plot's pointer
  * does, replacing what it drew first. A transform may join other data to the shapes it
- * drew, so the shape last found answers only while it holds its datum: Leaf asks for
+ * drew, so the shape last found answers only while it holds its item: Leaf asks for
  * every commented point on each act, which would otherwise search every shape. */
 export function drawnOf({ rendered }: Reading, point: Point): Element | null {
   const { order, i, drawn, shape } = point;
@@ -608,7 +608,7 @@ function names(reading: Reading) {
     if (stands && marks.get(measures)!.size === 1)
       named.set(stands, named.has(stands) ? null : point);
   for (const [point, stands, whole] of each) {
-    point.datum = stands && named.get(stands) ? stands : whole;
+    point.item = stands && named.get(stands) ? stands : whole;
     if (!named.has(whole)) named.set(whole, point);
   }
   return named;
@@ -617,7 +617,7 @@ function names(reading: Reading) {
 /** The token naming a point's datum. */
 export const datumOf = (reading: Reading, point: Point) => (
   names(reading),
-  point.datum!
+  point.item!
 );
 
 /** The point of `reading` holding the datum `datum` names, if it draws it. */

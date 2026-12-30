@@ -58,16 +58,16 @@ export const gatingTasks = Atom.make((get) => {
   const open = new Map                  ();
   const ended = new Map                  ();
   for (const record of all) {
-    if (!("gates" in record)) continue;
+    if (!("blocks" in record)) continue;
     const done = record.state === "ended";
-    const gates = done ? ended : open;
-    for (const id of record.gates ?? []) {
-      const titles = gates.get(id) ?? [];
+    const blocks = done ? ended : open;
+    for (const id of record.blocks ?? []) {
+      const titles = blocks.get(id) ?? [];
       const title = nameOf(get, record);
       titles.push(
         done ? joinInline([endings.get(record.id)?.text, title], " · ") : title,
       );
-      gates.set(id, titles);
+      blocks.set(id, titles);
     }
   }
   return { open, ended };

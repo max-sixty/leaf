@@ -632,7 +632,7 @@ describe("records/markup-checks & records/source-checks", () => {
         );
         expect(mdAdvice.errors).toEqual([]);
         const [litMd] = matchFindings(mdAdvice.notes, "literal-markdown");
-        expect(litMd?.severity).toBe("advice");
+        expect(litMd?.severity).toBe("warning");
         expect(
           (litMd?.values["elements"] as ReadonlyArray<{ tag: string }>).map(
             (e) => e.tag,
@@ -728,7 +728,7 @@ describe("records/markup-checks & records/source-checks", () => {
         const transDir = yield* makeTempPage(
           TEST_PAGE.replace(
             "<h2>Plan</h2>",
-            '<h2>Plan</h2><lf-draft id="d1" restated><pre>Words.</pre></lf-draft>',
+            '<h2>Plan</h2><lf-draft id="d1" invalidated><pre>Words.</pre></lf-draft>',
           ),
         );
         for (const words of ["Words.", "New words."]) {
@@ -736,7 +736,7 @@ describe("records/markup-checks & records/source-checks", () => {
             pathService.join(transDir, "index.html"),
             TEST_PAGE.replace(
               "<h2>Plan</h2>",
-              `<h2>Plan</h2><lf-draft id="d1" restated><pre>${words}</pre></lf-draft>`,
+              `<h2>Plan</h2><lf-draft id="d1" invalidated><pre>${words}</pre></lf-draft>`,
             ),
           );
           expect(
@@ -750,7 +750,7 @@ describe("records/markup-checks & records/source-checks", () => {
           packages: ["default", "./tests/fixtures/packages/work"],
           html: TEST_PAGE.replace(
             "<h2>Plan</h2>",
-            '<h2>Plan</h2><lf-test-tasks id="work"><lf-test-task id="t1" status="active" overruled><strong>T</strong></lf-test-task></lf-test-tasks>',
+            '<h2>Plan</h2><lf-test-tasks id="work"><lf-test-task id="t1" status="active" superseded><strong>T</strong></lf-test-task></lf-test-tasks>',
           ),
         });
         expect((yield* checkSource(taskPage.pageDir, [])).errors).toEqual([]);
@@ -813,7 +813,7 @@ describe("records/markup-checks & records/source-checks", () => {
               resolves: "plan",
             },
           );
-          expect(advice?.severity).toBe("advice");
+          expect(advice?.severity).toBe("warning");
 
           yield* fs.writeFileString(
             pathService.join(dir, "index.html"),

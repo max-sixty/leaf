@@ -6,7 +6,7 @@ import {
   packageLintContext,
   unsetProperties,
 } from "./package-lint";
-import { composeRegistry, declarationAdvice } from "./registry";
+import { composeRegistry, declarationWarnings } from "./registry";
 
 const enc = (text: string) => new TextEncoder().encode(text);
 
@@ -79,7 +79,7 @@ describe("source/package-lint", () => {
     const found = unsetProperties(pkg, composedFiles, runtimeProps);
     assert.strictEqual(found.length, 1);
     assert.strictEqual(found[0]!.code, "unset-property");
-    assert.strictEqual(found[0]!.severity, "advice");
+    assert.strictEqual(found[0]!.severity, "warning");
     assert.deepStrictEqual(found[0]!.values, {
       sheet: "/tmp/demo-pkg/defaults.css",
       property: "--missing-a",
@@ -137,14 +137,14 @@ describe("source/package-lint", () => {
     assert.isTrue(Result.isSuccess(composed));
     const { registry } = Result.getOrThrow(composed);
 
-    const advice = declarationAdvice(pkgDeclarations, registry, "test/registry.json");
+    const advice = declarationWarnings(pkgDeclarations, registry, "test/registry.json");
     assert.deepStrictEqual(
       advice.map((f) => [f.code, f.at, f.severity]),
       [
-        ["undeclared-event-kind", undefined, "advice"],
-        ["undeclared-event-kind", undefined, "advice"],
-        ["position-container", "<lf-board>", "advice"],
-        ["position-container", "<lf-lonely>", "advice"],
+        ["undeclared-event-kind", undefined, "warning"],
+        ["undeclared-event-kind", undefined, "warning"],
+        ["position-container", "<lf-board>", "warning"],
+        ["position-container", "<lf-lonely>", "warning"],
       ],
     );
     assert.strictEqual(advice[0]!.values?.["key"], "handling");

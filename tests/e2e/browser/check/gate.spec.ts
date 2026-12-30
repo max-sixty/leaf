@@ -588,7 +588,7 @@ test("preview controls that move under the user are advised about", async ({
 
   for (const { at, severity, values, text } of shifts) {
     const { px, words = [], ...exact } = SHIFTS[at]!;
-    expect.soft(severity, at).toBe("advice");
+    expect.soft(severity, at).toBe("warning");
     expect.soft(values, at).toMatchObject(exact);
     if (typeof px === "number") expect.soft(values["px"], at).toBe(px);
     else if (px) {
@@ -959,7 +959,7 @@ test("the render check applies every action in force a second time", async ({
           attributes: {
             properties: {
               count: { type: "string", pattern: "^[0-9]+$" },
-              restated: { type: "boolean" },
+              invalidated: { type: "boolean" },
             },
             required: ["id", "count"],
           },

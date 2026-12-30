@@ -55,7 +55,7 @@ import {
   DRAWING_COORDINATE_LIMIT,
   MAX_DRAWING_POINTS,
   MAX_DRAWING_STROKES,
-  MAX_DRAWING_SAYS_LENGTH,
+  MAX_DRAWING_SUMMARY_LENGTH,
 } from "./drawing-record.js";
 import { Errors } from "../../transport/errors.js";
 import {
@@ -296,8 +296,8 @@ function captured(
     }),
   );
   if (!said) return drawing;
-  const says = excerptWords(said, MAX_DRAWING_SAYS_LENGTH);
-  return { ...drawing, says };
+  const summary = excerptWords(said, MAX_DRAWING_SUMMARY_LENGTH);
+  return { ...drawing, summary };
 }
 
 // The draft Draw mode's undo takes a stroke from: the one the last stroke went to while it
@@ -485,7 +485,7 @@ export class Draw extends Context.Service                   ()("leaf/Draw") {
               const strokes = held.strokes.slice(0, -1);
               // Where the element has gone, the words go too, since they spoke for strokes
               // that are no longer all there.
-              const { says, ...unread } = held;
+              const { summary: _summary, ...unread } = held;
               comment.setDrawing(
                 anchor,
                 !strokes.length

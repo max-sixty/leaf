@@ -251,7 +251,7 @@ test(
   async ({ page, serve }) => {
     const comment = userComment("Why the address?", {
       element: "patch",
-      datum: JSON.stringify([
+      item: JSON.stringify([
         "gateway/limits.py",
         "old",
         "        return request.remote_addr",
@@ -790,7 +790,7 @@ for (const colorScheme of ["light", "dark"] as const) {
           commentOn(["snippet", "return"]),
           userComment("Why now?", {
             element: "doc",
-            datum: "document",
+            item: "document",
             identity: "document",
             quote: 'message = "resend now"',
           }),

@@ -296,7 +296,7 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
  * The marker is the runtime's own, not a new one: `offerAttributes` and
  * `selectableAttributes` write data-lf-offer on everything a widget builds to be worked, and three other passes
  * ask it (print, the drag guard, the render check). So the hand, the ground under the
- * aim, and the focus ring are stated once against that attribute rather than restated by
+ * aim, and the focus ring are stated once against that attribute rather than invalidated by
  * each widget's rules — which is what makes them a layer fact. A widget family that
  * joins tomorrow wears all three with its entry and its module, having written no CSS,
  * and a family that wants its own says so in its own theme rules, which come after this

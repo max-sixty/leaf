@@ -25,7 +25,7 @@ const Rating = Html.component({
         RecordAction.make({
           verb: "rate",
           detail: { value },
-          says: `Rated ${value} of 5`,
+          summary: `Rated ${value} of 5`,
         }).pipe(Command.asNoop),
       ),
   },

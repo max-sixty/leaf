@@ -30,7 +30,8 @@ const Work = UiAtom.share(
         title,
         // Only the current answer has words. Earlier updates to the same widget
         // and a pending answer without an event have no attributable value.
-        answer: question?.source.kind === "widget" ? (question.answer?.says ?? "") : "",
+        answer:
+          question?.source.kind === "widget" ? (question.answer?.summary ?? "") : "",
         detail:
           inlineText(summary.detail) === inlineText(title) ? null : summary.detail,
         status: summary.status,

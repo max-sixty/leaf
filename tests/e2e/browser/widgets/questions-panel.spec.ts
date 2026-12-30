@@ -754,9 +754,9 @@ test("questions the agent holds back keep their lines while Questions stands ope
     "page",
     "--title",
     "Redraw the options",
-    "--gates",
+    "--blocks",
     "widget:pick-2",
-    "--gates",
+    "--blocks",
     `message:${asked.id}`,
   ]);
   await told(page);
@@ -1255,7 +1255,7 @@ test("a choice in a thread the page shows stays there with Questions open", asyn
     revision: 1,
     anchor: {
       element: "patch",
-      datum: JSON.stringify(["app.py", "new", 'return "new"']),
+      item: JSON.stringify(["app.py", "new", 'return "new"']),
       source: "review-patch",
     },
     text: SHIP_CHOICE_TEXT,
@@ -1854,7 +1854,7 @@ test("a line in Done that draws late leaves the line the reader scrolled to", as
   await waitUntilReady(page);
   await rendered(page);
   await expect(
-    done.locator("#review .lf-diff-line, #review [data-lf-datum]").first(),
+    done.locator("#review .lf-diff-line, #review [data-lf-item]").first(),
   ).toBeAttached();
   expectNear((await boxOf(read)).y, before, 1);
 });

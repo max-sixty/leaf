@@ -118,7 +118,7 @@ describe("agents/acks", () => {
             assert.strictEqual(yield* ackCursor(p1), second.seq);
           }
           const evs1 = yield* readEvents(p1);
-          const pickups1 = evs1.filter((e) => e.kind === "pickup");
+          const pickups1 = evs1.filter((e) => e.kind === "delivery");
           assert.strictEqual(pickups1.length, 1);
           assert.deepStrictEqual(pickups1[0]!["events"], [first.id, second.id]);
           assert.deepStrictEqual(
@@ -136,7 +136,7 @@ describe("agents/acks", () => {
             const failingTxn: PageTransactionHandle = {
               ...txn,
               appendAdmitted: (ev, opts) =>
-                ev["kind"] === "pickup"
+                ev["kind"] === "delivery"
                   ? Effect.fail(
                       PlatformError.systemError({
                         _tag: "Unknown",
@@ -272,7 +272,9 @@ describe("agents/acks", () => {
             assert.include(outcome.failure.reason, "only a session that holds");
           }
           assert.strictEqual(yield* ackCursor(pageDir), 0);
-          assert.isFalse((yield* readEvents(pageDir)).some((e) => e.kind === "pickup"));
+          assert.isFalse(
+            (yield* readEvents(pageDir)).some((e) => e.kind === "delivery"),
+          );
 
           const directErr = yield* delivery.cmdDeliveryAck(frozen.id).pipe(Effect.flip);
           assert.instanceOf(directErr, DeliveryRefusedError);
@@ -300,7 +302,7 @@ describe("agents/acks", () => {
           assert.deepStrictEqual(waited.findings, [
             {
               code: "wait-active",
-              severity: "advice",
+              severity: "warning",
               refuses: false,
               values: { target: "this session" },
               said: "another `leaf wait` is already active for this session",
@@ -318,7 +320,7 @@ describe("agents/acks", () => {
   );
 
   it.live(
-    "post-ack wait delivers only later input, preserves handover, and reports sole-page transfer",
+    "post-ack wait delivers only later input, preserves handoff, and reports sole-page transfer",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -328,7 +330,7 @@ describe("agents/acks", () => {
         const p2Events = path.join(p2Path, EVENTS_FILE);
         const spy = yield* makeSpyFileLock;
 
-        // 1. Wait after ack in a Codex session delivers only later input and preserves handover.
+        // 1. Wait after ack in a Codex session delivers only later input and preserves handoff.
         yield* Effect.gen(function* () {
           const delivery = yield* Delivery;
           const leases = yield* Leases;
@@ -349,14 +351,14 @@ describe("agents/acks", () => {
           const w1 = yield* Effect.forkChild(cmdWait(undefined));
           while (
             !(yield* leases.leaseSpeaksHere(waitLease)) ||
-            !(yield* readEvents(p1)).some((e) => e.kind === "handover")
+            !(yield* readEvents(p1)).some((e) => e.kind === "handoff")
           ) {
             assert.isUndefined(w1.pollUnsafe(), "wait exited prematurely");
             yield* Effect.sleep(Duration.millis(20));
           }
           assert.strictEqual(yield* ackCursor(p1), first.seq);
           const handoverBefore = (yield* presence.presence(p1, yield* readEvents(p1)))
-            .handover;
+            .handoff;
           assert.isDefined(handoverBefore.ts);
 
           const second = yield* appendComment(p1, "two", "c2");
@@ -377,7 +379,7 @@ describe("agents/acks", () => {
           );
           assert.strictEqual(yield* ackCursor(p1), first.seq);
           assert.deepStrictEqual(
-            (yield* presence.presence(p1, yield* readEvents(p1))).handover,
+            (yield* presence.presence(p1, yield* readEvents(p1))).handoff,
             handoverBefore,
           );
         }).pipe(
@@ -417,7 +419,7 @@ describe("agents/acks", () => {
           assert.deepStrictEqual(out2.findings, [
             {
               code: "not-owned",
-              severity: "advice",
+              severity: "warning",
               refuses: false,
               values: { pages: [p2] },
               said: `not watching ${p2}: this session doesn't hold it; \`leaf page claim ${p2}\` takes it`,

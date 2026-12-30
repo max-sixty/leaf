@@ -99,7 +99,7 @@ watch on CI.
 `--on-hold` says that it waits on anything else, such as another session, a review or a
 person. The task persists under the reply's id even if the user resolves the thread or
 the session ends. Where the answer to a question has to wait for
-the task, such as one whose options it redraws, `--gates <id>` keeps that question out of
+the task, such as one whose options it redraws, `--blocks <id>` keeps that question out of
 Questions until the task ends.
 
 When your work waits on another session's page, `leaf page list` gives the session that

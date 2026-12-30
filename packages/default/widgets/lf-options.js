@@ -565,13 +565,13 @@ const groupKeys = (
 const record = (
   verb                   ,
   { value, words }                                                               ,
-  says        ,
+  summary        ,
   attempt         ,
 ) =>
   RecordAction.make({
     verb,
     detail: words.length ? { value, words } : { value },
-    says,
+    summary,
     ...(attempt && { attempt }),
   }).pipe(Command.asNoop);
 
@@ -983,7 +983,7 @@ export const Options = Html.component({
                             emptyDone
                               ? symbolSvg(
                                   h,
-                                  delivered ? "pickup" : "check",
+                                  delivered ? "delivered" : "check",
                                   "lf-picked",
                                 )
                               : null,

@@ -114,9 +114,9 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
   // How a list is arranged: its lines, shortening, the choosers' symbol.
   all: [path("M3 4h6M3 8h6M3 12h6M12 8v4M10 10h4")],
   // An update's receipt, as a messenger marks a message: one tick once Leaf holds it
-  // (`sent`, Queued), two once the agent has taken it in (`pickup`, Delivered), drawn
+  // (`sent`, Queued), two once the agent has taken it in (`delivered`, Delivered), drawn
   // as Lucide's `check-check`, whose second tick stands lower so the two stay apart.
-  pickup: [path("M12 4 4.67 11.33 1.33 8"), path("m14.67 6.67-5 5-.67-.67")],
+  delivered: [path("M12 4 4.67 11.33 1.33 8"), path("m14.67 6.67-5 5-.67-.67")],
   reaction: [
     circle({ cx: "6.5", cy: "8.25", r: "4.25" }),
     circle({ cx: "5", cy: "7.25", r: ".55", ...SOLID }),

@@ -41,7 +41,7 @@ import {
   Announce,
   AnswerQuestion,
   asReadingRegion,
-  datumMarks,
+  itemMarks,
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
@@ -159,7 +159,7 @@ const WorkStatus = UiAtom.share(
         thread.key,
         {
           name: inlineText(nameOf(get, thread)),
-          about: thread.anchor?.datum ?? null,
+          about: thread.anchor?.item ?? null,
           label: thread.anchor?.shown?.label ?? null,
           quote: thread.anchor?.quote ?? null,
           messages: thread.turns.map(
@@ -410,7 +410,7 @@ export const Summary = Html.component({
       return h.li
         .key(one.key)
         .class("lf-fleet-asks")
-        .attrs(datumMarks(one.key, null, { label: one.label, identity: one.key }))
+        .attrs(itemMarks(one.key, null, { label: one.label, identity: one.key }))
         .attr("data-lf-glide", one.key)
         .attr("tabindex", "-1")
         .children(
@@ -469,7 +469,7 @@ export const Summary = Html.component({
           h.div
             .class("lf-fleet-goal-about")
             .attrs(
-              datumMarks(id, source === null ? null : { source }, {
+              itemMarks(id, source === null ? null : { source }, {
                 label: title,
                 identity: id,
               }),
@@ -565,7 +565,7 @@ export const Summary = Html.component({
                   // What the agent said of its progress stays only while it is the last
                   // thing it said.
                   const kept = turns.filter(
-                    (turn, at) => !turn.ephemeral || !turns[at + 1],
+                    (turn, at) => !turn.progress || !turns[at + 1],
                   );
                   return kept.map((turn, at) => ({
                     key: turn.key,

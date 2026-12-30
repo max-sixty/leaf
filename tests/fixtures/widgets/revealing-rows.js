@@ -2,7 +2,7 @@
  * Leaf asks it to reveal (`WidgetReveal`), reporting the trip it answered. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   widgetProps,
@@ -41,11 +41,11 @@ const Revealing = Html.component({
     drawRoot(h, (root) =>
       root.children(
         h.div.children(
-          h.p.key("a").attrs(datumMarks("a", null)).children("Row a"),
-          h.p.key("first").attrs(datumMarks("dup", null)).children("First copy"),
-          h.p.key("second").attrs(datumMarks("dup", null)).children("Second copy"),
+          h.p.key("a").attrs(itemMarks("a", null)).children("Row a"),
+          h.p.key("first").attrs(itemMarks("dup", null)).children("First copy"),
+          h.p.key("second").attrs(itemMarks("dup", null)).children("Second copy"),
           more.map((key) =>
-            h.p.key(key).attrs(datumMarks(key, null)).children(`Row ${key}`),
+            h.p.key(key).attrs(itemMarks(key, null)).children(`Row ${key}`),
           ),
         ),
       ),

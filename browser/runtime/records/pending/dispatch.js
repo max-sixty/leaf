@@ -134,14 +134,14 @@ export const makeCommandDispatch = Effect.gen(function* () {
       const begun = loadDraft(field)?.text;
       saveDraft(field, [...returned, begun].filter(Boolean).join("\n\n"));
     }
-    const { says, wrote } = command;
+    const { summary, wrote } = command;
     if (wrote) retainGesture(entry.event.attempt, { wrote });
     // A widget's gesture is announced by the name the widget gave it, the name its undo
     // is announced by too. The live region alone says it: the pick is drawn where the
     // user made it.
-    if (says)
+    if (summary)
       void entry.answer.then((admitted) => {
-        if (admitted) notifications.announce(says);
+        if (admitted) notifications.announce(summary);
       });
     return entry.answer;
   };
@@ -167,7 +167,7 @@ export const makeCommandDispatch = Effect.gen(function* () {
       kind: "action",
       verb: action.verb,
       ...(action.detail && { detail: action.detail }),
-      ...(action.says && { says: action.says }),
+      ...(action.summary && { summary: action.summary }),
       ...(action.attempt && { attempt: action.attempt }),
       ...(action.wrote && { wrote: action.wrote }),
     });

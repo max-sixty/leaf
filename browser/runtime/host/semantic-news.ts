@@ -98,7 +98,7 @@ const responseFailures = (workflows: NewsReading["workflows"]) =>
   new Set(
     workflows.flatMap(
       ({ reason, failure }) =>
-        (reason === "pickup_failed" && failure && messageKey(failure)) || [],
+        (reason === "delivery_failed" && failure && messageKey(failure)) || [],
     ),
   );
 

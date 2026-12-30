@@ -64,7 +64,12 @@ export function setToneReceiptStage(stage                                )      
 export function contributeShapeStatus()       {
   stand("entry-outer", "outer", {
     entries: [
-      { key: "shape-status", symbol: "pickup", label: "Delivered", behavior: "status" },
+      {
+        key: "shape-status",
+        symbol: "delivered",
+        label: "Delivered",
+        behavior: "status",
+      },
     ],
   });
 }

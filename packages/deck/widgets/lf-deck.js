@@ -191,7 +191,7 @@ function recapWords(held      , waiting         , agent        ) {
   if (held.some((item) => item.state !== "ended"))
     return { words: `Waiting on ${agent}`, voice: "leaf" }         ;
   const words = joinInline(
-    held.map((item) => item.answer?.says ?? ""),
+    held.map((item) => item.answer?.summary ?? ""),
     "; ",
   );
   return words ? { words } : ({ words: "Answered", voice: "leaf" }         );

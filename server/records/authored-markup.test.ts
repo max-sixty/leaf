@@ -5,7 +5,7 @@
  */
 import { Effect, Layer, type Scope } from "effect";
 import { describe, expect, it } from "vitest";
-import { revisionAdvice } from "../agents/advice";
+import { revisionWarnings } from "../agents/warnings";
 import { Thread } from "../agents/thread";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { type StructuredFinding, toStructuredFinding } from "../platform/refusals";
@@ -108,7 +108,7 @@ const withPage = <A, E>(
       const check = Effect.gen(function* () {
         const events = yield* readEvents(ctx.pageDir);
         const res = yield* checkSource(ctx.pageDir, events);
-        const advice = yield* revisionAdvice(ctx.pageDir, res, {
+        const advice = yield* revisionWarnings(ctx.pageDir, res, {
           events,
           activation: null,
           after: 0,
@@ -329,7 +329,7 @@ describe("Authored markup & sample contracts", () => {
             "page",
           ],
           [
-            '<lf-draft id="change" restated><pre>Text</pre></lf-draft>',
+            '<lf-draft id="change" invalidated><pre>Text</pre></lf-draft>',
             null,
             [],
             "page",
@@ -579,7 +579,7 @@ describe("Authored markup & sample contracts", () => {
         expect(dropCheck.errors).toEqual([]);
         expect(dropCheck.notes.map((f) => [f.code, f.severity])).toContainEqual([
           "css-dropped",
-          "advice",
+          "warning",
         ]);
         expect(
           composeDocument({
@@ -709,7 +709,7 @@ describe("Authored markup & sample contracts", () => {
             }
           ).findings ?? [];
         expect(findings.map((f) => [f.code, f.severity])).toEqual([
-          ["css-dropped", "advice"],
+          ["css-dropped", "warning"],
         ]);
       }),
     );
@@ -779,7 +779,7 @@ describe("Authored markup & sample contracts", () => {
           author: "agent",
           ts: "t",
           text: "Reworded the rule.",
-          restated: ["sug-note"],
+          invalidated: ["sug-note"],
           attention: false,
         },
         4,

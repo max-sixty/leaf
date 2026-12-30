@@ -13,7 +13,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   external: "data-lf-external",
   viewMember: "data-lf-view",
   inQuestion: "data-lf-in-question",
-  restated: "data-lf-restated",
+  invalidated: "data-lf-invalidated",
   retired: "data-lf-retired",
   settlement: "data-lf-state",
   reading: "data-lf-reading",

@@ -1,6 +1,6 @@
 # Page checkpoints and ending
 
-## Pre-handover review
+## Pre-handoff review
 
 `SKILL.md`, "Check and review", says when to review. Start with the browser check, which
 includes the markup check:
@@ -9,8 +9,8 @@ includes the markup check:
 leaf page check <page> --render
 ```
 
-Fix every `error`. `advice` never fails the check, so weigh it for the page's reader.
-Advice that names `widths` counts at the sizes the request names or the reader needs,
+Fix every `error`. A `warning` never fails the check, so weigh it for the page's reader.
+Warnings that name `widths` count at the sizes the request names or the reader needs,
 and at every captured width when it leaves sizes open.
 
 `browser.screens` lists the captures. Those at desktop and phone width stop eight

@@ -311,7 +311,7 @@ export const railChoices =                  (entry              ) =>
 const STATUS_KINDS = new Set      ([
   "question",
   "sent",
-  "pickup",
+  "delivery",
   "waiting",
   "activity",
 ]);

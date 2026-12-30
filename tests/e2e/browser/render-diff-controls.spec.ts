@@ -970,7 +970,7 @@ test("a line reply wraps without ResizeObserver feedback", async ({
     {
       anchor: {
         element: "patch",
-        datum: lineKey(
+        item: lineKey(
           "uploader.py",
           "new",
           '    key = f"upload:{job.tenant_id}:{job.id}"',

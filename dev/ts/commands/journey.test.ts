@@ -808,7 +808,7 @@ describe("steps, comments, forks, and chart", () => {
       const events = [
         { kind: "comment", id: "c1", author: "user", attention: true, ts: at(0) },
         {
-          kind: "pickup",
+          kind: "delivery",
           author: "page",
           id: "p1",
           phase: "opened",
@@ -976,7 +976,7 @@ describe("steps, comments, forks, and chart", () => {
     const events = [
       { kind: "comment", id: "c1", author: "user", attention: true, ts: at(0) },
       {
-        kind: "pickup",
+        kind: "delivery",
         author: "page",
         id: "p1",
         phase: "opened",
@@ -995,7 +995,7 @@ describe("steps, comments, forks, and chart", () => {
       },
       { kind: "comment", id: "c2", author: "user", attention: true, ts: at(10) },
       {
-        kind: "pickup",
+        kind: "delivery",
         author: "page",
         id: "p2",
         phase: "opened",
@@ -1606,7 +1606,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     ].join("\n");
     const dbgRecs: ReadonlyArray<PhaseRecord> = [
       { type: "turn_start", received_at: at(0.5) },
-      use(4, "a", "leaf thread reply c1 --ephemeral"),
+      use(4, "a", "leaf thread reply c1 --progress"),
       responded(4, 200),
       result(4.5, "a"),
       use(7, "b", "Edit"),

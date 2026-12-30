@@ -43,7 +43,7 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
 /* The button whose answer stands wears Done's pressed face, over the page's own, and the
  * mark a picked option wears, on its leading corner, so neither its words nor its
  * neighbours move: one tick, and two once the agent has the answer (lib/symbols.js,
- * `check` and `pickup`). The sheet draws it, since a page script that rewrites the
+ * `check` and `delivered`). The sheet draws it, since a page script that rewrites the
  * button's words would take out an element of the widget's. */
 [data-lf-playground-submit][aria-pressed="true"] {
   --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.65 -2.65 21.3 21.3' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E");

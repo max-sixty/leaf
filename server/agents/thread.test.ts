@@ -300,7 +300,7 @@ describe("agents/thread", () => {
           const { id } = yield* say("Check the schedule.");
           const reference = answerRef(pageDir, id, "worker");
           const progress = (text: string) =>
-            thread.postAnswer(reference, { ephemeral: true, text });
+            thread.postAnswer(reference, { progress: true, text });
           const running = wholeState(pageDir).pipe(
             Effect.map(({ workflows }) =>
               workflows.map((w) => [w.state, w.detail, w.task]),
@@ -334,7 +334,7 @@ describe("agents/thread", () => {
           const later = yield* thread.postReply(
             pageDir,
             { parent: id },
-            { ephemeral: true, text: "The clock drifts.\n\nWatching it." },
+            { progress: true, text: "The clock drifts.\n\nWatching it." },
           );
           assert.isUndefined(startedItem(later));
         }),

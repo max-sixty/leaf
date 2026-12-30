@@ -46,7 +46,7 @@ const AWAITING_USER = {
   reason: "awaiting_user",
   delivered: true,
 };
-const HANDED_BACK = { state: "waiting", reason: "pickup_failed", delivered: true };
+const HANDED_BACK = { state: "waiting", reason: "delivery_failed", delivered: true };
 const stalled = (reason) => ({ state: "stalled", reason, delivered: true });
 
 // A workflow for an input in the thread `root` opened, which serves the task of the
@@ -313,7 +313,7 @@ test("a fork's progress message is the thread's step, live until its update wait
     author: "agent",
     text: "Looking at the build",
     ts: "2026-11-05T10:00:03Z",
-    ephemeral: true,
+    progress: true,
   };
   const step = (standing) => {
     const forked = workflow("root", { ...standing, delivered: false });
@@ -403,13 +403,13 @@ test("an own task whose start stopped keeps its last line on the thread, no long
   // The line is dated by its start, the agent's last word on the task, so a
   // restatement moves both the line and its time; the On it beside it says no age.
   assert.equal(running.timestamp, served.start.ts);
-  const restated = {
+  const invalidated = {
     ...served.start,
     text: "Redrawing the axes",
     ts: "2026-11-05T11:00:00Z",
   };
-  const later = working({ state: "running", reason: null, start: restated });
-  assert.deepEqual([later.words, later.timestamp], [restated.text, restated.ts]);
+  const later = working({ state: "running", reason: null, start: invalidated });
+  assert.deepEqual([later.words, later.timestamp], [invalidated.text, invalidated.ts]);
   const waiting = working({ state: "running", reason: "awaiting_user" });
   assert.deepEqual(
     [waiting.words, waiting.live, waiting.condition],
@@ -501,7 +501,7 @@ test("a thread an open own task holds waits on the agent in the task's words", (
     },
   );
   assert.deepEqual(
-    leading(ownTask({ state: "waiting", reason: "pickup_failed" })).word,
+    leading(ownTask({ state: "waiting", reason: "delivery_failed" })).word,
     {
       text: "Not answered",
       voice: "leaf",
@@ -602,7 +602,7 @@ test("a pending reply shows on its message and leaves whose turn it is to the lo
   const resend = updateTask(failed, {
     next_actor: "user",
     state: "waiting",
-    reason: "pickup_failed",
+    reason: "delivery_failed",
   });
   const thread = servedThread(
     [{ id: "root", kind: "comment", author: "agent", text: "Which one?", ts: "now" }],

@@ -8,14 +8,14 @@
 
    A widget whose tag declares `inputs` gets each input's reading, its value and where
    the value came from (host/data.js, `InputReading`), and draws each item it shows from
-   a value with that item's marks (`datumMarks`), in the same draw as the item's words:
+   a value with that item's marks (`itemMarks`), in the same draw as the item's words:
 
-   - `data-lf-datum`, the key: a non-empty string unique within the widget, which core
+   - `data-lf-item`, the key: a non-empty string unique within the widget, which core
      never interprets;
    - `data-lf-identity`, optional: a durable subject across source replacements,
      independently of its key. Without it a datum a source supplied belongs to the value
      it shows;
-   - `data-lf-datum-label`, optional: the human coordinate thread chrome reads, which
+   - `data-lf-item-label`, optional: the human coordinate thread chrome reads, which
      the item's `aria-description` also says unless the item gives one of its own;
    - `data-lf-source`, the page source the value came from, where one supplied it, with
      what a comment on the item is held to: `data-lf-source-revision`, the revision of
@@ -35,7 +35,7 @@
    This identity contract is experimental and open to change as more producers establish
    what persists through a replacement.
 
-   A selection wholly inside a derived datum captures `{element, datum, quote}`, with a
+   A selection wholly inside a derived datum captures `{element, item, quote}`, with a
    `prefix` and `suffix` read from the datum's own words, never its neighbours', and
    detaches where those can't tell the quote from another copy in the datum. A datum
    projected from a bound input also captures `source`, with `source_revision` or `value`
@@ -63,7 +63,7 @@
    (`{element, quote, detached: true}`): each datum is fenced in the page's reading, so
    no search could find those words together.
 
-   A datum is a node carrying both `data-lf-projection` and `data-lf-datum` (`DATUM`,
+   A datum is a node carrying both `data-lf-projection` and `data-lf-item` (`DATUM`,
    readings/passages.js). `data-lf-projection` keeps projected words out of authored
    `wrote` text (`GENERATED`, base/ui-marks.js) without stamping widget chrome
    (`data-lf-gen`), so theme typography reaches projected content unless the widget wraps
@@ -114,7 +114,7 @@ import { afterArrival } from "../../readings/presentation.js";
  *  optionally the item's `label` and its `identity`. Spread them in the same `.attrs()`
  *  as the item's other attributes, before any `aria-description` the item gives itself,
  *  which takes precedence over the label's. */
-export function datumMarks(
+export function itemMarks(
   key: string,
   origin: (Pick<DataOrigin, "source"> & Partial<DataOrigin>) | null,
   {
@@ -126,9 +126,9 @@ export function datumMarks(
   } = {},
 ): Readonly<Record<string, string | undefined>> {
   return {
-    "data-lf-datum": key,
+    "data-lf-item": key,
     "data-lf-projection": "",
-    "data-lf-datum-label": label,
+    "data-lf-item-label": label,
     "aria-description": label,
     "data-lf-identity": identity,
     [PAGE_PAINT_ATTRIBUTE.source]: origin?.source,

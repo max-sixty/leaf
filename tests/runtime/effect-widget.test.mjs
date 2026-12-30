@@ -205,7 +205,7 @@ function pushWidgetState(updates, questions = []) {
                   spec: DECIDE_SPEC,
                   scope: "page",
                   value,
-                  restated: [],
+                  invalidated: [],
                   rank: null,
                   in_force: latestByWidget.get(widget) === event.id,
                 })),
@@ -269,7 +269,7 @@ const Verdict = Html.component({
         RecordAction.make({
           verb: "decide",
           detail: { value: "ship" },
-          says: "Chose Ship",
+          summary: "Chose Ship",
         }).pipe(Command.map(() => Component.noop)),
       ),
   },
@@ -398,7 +398,7 @@ test("a RecordAction Command calls recordWidgetAction with scoped widget identit
     assert.deepEqual(actions[0].detail, {
       verb: "decide",
       detail: { value: "ship" },
-      says: "Chose Ship",
+      summary: "Chose Ship",
     });
   } finally {
     mountedTree.close();
@@ -3023,7 +3023,7 @@ const ShelfItem = Html.component({
 }).make({
   init: () => ({}),
   update: {},
-  view: (h) => h.input.attr("data-lf-datum", h.props.name),
+  view: (h) => h.input.attr("data-lf-item", h.props.name),
 });
 const Shelves = Html.component({
   name: "Shelves",
@@ -3055,7 +3055,7 @@ const Shelves = Html.component({
     const items = (/** @type {string[]} */ list) =>
       isKept
         ? list.map((name) => h.children.items(name))
-        : list.map((name) => h.input.key(name).attr("data-lf-datum", name));
+        : list.map((name) => h.input.key(name).attr("data-lf-item", name));
     return drawRoot(h, (root) =>
       root.children(
         h.div.children(
@@ -3084,7 +3084,7 @@ async function shelves(/** @type {{shelves: string[][], kept?: boolean}} */ init
   const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
   const item = (/** @type {string} */ name) =>
     /** @type {HTMLInputElement | null} */ (
-      el.querySelector(`[data-lf-datum="${name}"]`)
+      el.querySelector(`[data-lf-item="${name}"]`)
     );
   const setState = async (next) => {
     await pushData({ [src]: next });
@@ -3157,7 +3157,7 @@ test("a bound row a nested widget moves keeps the user while the widget around i
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(outerTag);
     const row = /** @type {HTMLInputElement} */ (
-      el.querySelector('[data-lf-datum="b"]')
+      el.querySelector('[data-lf-item="b"]')
     );
     row.focus();
     // In one task, the nested widget moves the row and the widget around it redraws.
@@ -3166,7 +3166,7 @@ test("a bound row a nested widget moves keeps the user while the widget around i
       [outerSrc]: { label: "after" },
     });
     await whenApplicationPresented();
-    assert.equal(el.querySelector('[data-lf-datum="b"]'), row);
+    assert.equal(el.querySelector('[data-lf-item="b"]'), row);
     assert.equal(document.activeElement, row);
   } finally {
     mountedTree.close();
@@ -3214,7 +3214,7 @@ const Tally = Html.component({
           h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
           /** @type {{items: string[]}} */ (
             h.props.data?.value ?? { items: [] }
-          ).items.map((name) => h.input.key(name).attr("data-lf-datum", name)),
+          ).items.map((name) => h.input.key(name).attr("data-lf-item", name)),
         ),
       ),
     ),
@@ -3235,10 +3235,10 @@ async function tally(/** @type {string[]} */ items) {
   const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
   const item = (/** @type {string} */ name) =>
     /** @type {HTMLInputElement | null} */ (
-      el.querySelector(`[data-lf-datum="${name}"]`)
+      el.querySelector(`[data-lf-item="${name}"]`)
     );
   const drawn = () =>
-    [...el.querySelectorAll("input")].map((input) => input.dataset.lfDatum).join();
+    [...el.querySelectorAll("input")].map((input) => input.dataset.lfItem).join();
   const setItems = (next) => pushData({ [src]: { items: next } });
   return { el, item, drawn, setItems, close: mountedTree.close };
 }
@@ -3282,7 +3282,7 @@ test("a live revision that rebinds a widget's source keeps the user on a bound r
     await whenApplicationPresented();
     const item = (/** @type {string} */ name) =>
       /** @type {HTMLInputElement | null} */ (
-        tree.host.querySelector(`${tag} [data-lf-datum="${name}"]`)
+        tree.host.querySelector(`${tag} [data-lf-item="${name}"]`)
       );
     item("moved")?.focus();
     tree.revise(`<${tag} id="${id}" source="${id}-2"></${tag}>`);
@@ -4395,7 +4395,7 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
     const admitted = runRecord({
       verb: "write",
       detail: { value: "New words" },
-      says: "Wrote plan",
+      summary: "Wrote plan",
       attempt,
     });
     assert.equal(plan.read(), null);
@@ -4404,7 +4404,7 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
       {
         verb: "write",
         detail: { value: "New words" },
-        says: "Wrote plan",
+        summary: "Wrote plan",
         attempt,
         // What its undo gives back.
         wrote: { ctx: "widget:write:plan", text: "New words" },
@@ -4562,7 +4562,7 @@ test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Naviga
         Effect.flatMap(Navigate, (invoke) =>
           invoke({
             to: {
-              datum: "row:1",
+              item: "row:1",
               reference: "for",
               success: "Found",
               missing: "Missing",
@@ -4666,7 +4666,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
       yield* Effect.flatMap(OpenThread, (invoke) =>
         invoke({ thread: "t-open", part: "reply" }),
       );
-      yield* Effect.flatMap(ComposeThread, (invoke) => invoke({ datum: "row:2" }));
+      yield* Effect.flatMap(ComposeThread, (invoke) => invoke({ item: "row:2" }));
       yield* Effect.flatMap(ThreadAction, (invoke) =>
         invoke({ action: { kind: "reply", thread: "t1", text: "ok" } }),
       );

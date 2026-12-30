@@ -106,9 +106,9 @@ export function notePlace()
   {
   const place = capturePlace();
   noted = place;
-  const datum = place?.datum ?? null;
+  const datum = place?.item ?? null;
   return {
-    datum,
+    item: datum,
     quote: place?.quote ?? null,
     datumTop: datum
       ? (document.getElementById(datum)?.getBoundingClientRect().top ?? null)

@@ -399,7 +399,7 @@ export const pageTimings = Effect.fn("logs.pageTimings")(function* (
       getOrInsert(marks, id, () => []).push(...names);
     let replyKind: string | null = null;
     const started = startedItem(event);
-    if (kind === "pickup") {
+    if (kind === "delivery") {
       const phase = event.phase === "failed" ? "failure" : event.phase;
       for (const id of event.events) add(id, [phase]);
     } else if (forkLines.has(identity)) {
@@ -422,7 +422,7 @@ export const pageTimings = Effect.fn("logs.pageTimings")(function* (
         for (const target of targets) add(target, ["failure"]);
       } else if (inCohort) unlinked.push(identity);
     } else if (started !== undefined) {
-      if (kind === "reply" && event.ephemeral) {
+      if (kind === "reply" && event.progress) {
         add(started, ["started", "progress", "first_reply"]);
         replyKind = "progress";
       } else add(started, ["started"]);
@@ -450,7 +450,7 @@ export const pageTimings = Effect.fn("logs.pageTimings")(function* (
       const row = rows.get(inputId);
       if (row === undefined) continue;
       if (
-        kind === "pickup" &&
+        kind === "delivery" &&
         event.phase !== "failed" &&
         ("started" in row.milestones ||
           "answered" in row.milestones ||

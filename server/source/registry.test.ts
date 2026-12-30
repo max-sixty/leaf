@@ -274,7 +274,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       }
     });
 
-    it("stamps $states, retractions (restated/overruled), goals, and lookup grammars", () => {
+    it("stamps $states, retractions (invalidated/superseded), goals, and lookup grammars", () => {
       const named = makeElementDeclaration("lf-named", { upgrade: true });
       const props = (named["attributes"] as RegistryObject)[
         "properties"
@@ -283,7 +283,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       props["source"] = { type: "string" };
       props["shape"] = { type: "string" };
       props["reading"] = { type: "string" };
-      props["restated"] = false;
+      props["invalidated"] = false;
       named["refers"] = { about: {} };
       named["inputs"] = { feed: { contract: "text-document", source: "source" } };
       named["question"] = "submit";
@@ -326,16 +326,16 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.strictEqual(stampedProps["about"]?.["pattern"], undefined);
       assert.strictEqual(stampedProps["source"]?.["pattern"], `^${DATA_SOURCE_NAME}$`);
       assert.strictEqual(stampedProps["shape"]?.["pattern"], `^${DATA_CONTRACT_NAME}$`);
-      assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
-      assert.deepStrictEqual(stampedProps["overruled"], { type: "boolean" });
+      assert.deepStrictEqual(stampedProps["invalidated"], { type: "boolean" });
+      assert.deepStrictEqual(stampedProps["superseded"], { type: "boolean" });
       assert.deepStrictEqual(stampedProps["goal"], { type: "string" });
       assert.deepStrictEqual(stampedProps["settled"], { type: "boolean" });
 
       const boardProps = (
         (composed["lf-board"] as RegistryObject)["attributes"] as RegistryObject
       )["properties"] as RegistryObject;
-      assert.isFalse("restated" in boardProps);
-      assert.isFalse("overruled" in boardProps);
+      assert.isFalse("invalidated" in boardProps);
+      assert.isFalse("superseded" in boardProps);
 
       const states = (composed["$states"] as RegistryObject)[
         "lf-named"
@@ -1162,7 +1162,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       };
       const verbB = {
         unit: "widget",
-        record: { kind: "value", attr: "restated" },
+        record: { kind: "value", attr: "invalidated" },
       };
       for (const verbs of [
         { a: verbA, b: verbB },
@@ -1173,10 +1173,10 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
             layerDeclarations: BASE_LAYER_DECLARATIONS,
             pageDeclarations: {
               "lf-x": {
-                description: "Widget with an author attribute named restated.",
+                description: "Widget with an author attribute named invalidated.",
                 attributes: {
                   type: "object",
-                  properties: { restated: { type: "string" } },
+                  properties: { invalidated: { type: "string" } },
                   required: ["id"],
                   additionalProperties: false,
                 },
@@ -1198,7 +1198,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
         const stampedProps = (
           (composed.registry["lf-x"] as RegistryObject)["attributes"] as RegistryObject
         )["properties"] as RegistryObject;
-        assert.deepStrictEqual(stampedProps["restated"], { type: "boolean" });
+        assert.deepStrictEqual(stampedProps["invalidated"], { type: "boolean" });
       }
     });
 
@@ -1412,8 +1412,8 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
 
           const exempt = new Set([
             "id",
-            "restated",
-            "overruled",
+            "invalidated",
+            "superseded",
             "resolves",
             "goal",
             "settled",

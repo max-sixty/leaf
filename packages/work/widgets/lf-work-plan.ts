@@ -34,7 +34,7 @@ const WorkPlanReading = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
     const { phase, work, unanswered } = readWork(get);
-    const gates = get(gatingTasks);
+    const blocks = get(gatingTasks);
     const tasks = new Map(
       [...work.tasks, ...work.finished].map((row) => [row.record.id, row]),
     );
@@ -49,7 +49,7 @@ const WorkPlanReading = UiAtom.share(
       const next = updates.get(id);
       const name = nameOf(get, item);
       const act = item.next_actor === "user";
-      const needed = gates.open.get(id);
+      const needed = blocks.open.get(id);
       // A goal on no list only waits on a step of its own, which says the rest.
       const waits = !task && source.kind === "task";
       const held = !task && !waits && item.next_actor === "agent";
@@ -58,7 +58,7 @@ const WorkPlanReading = UiAtom.share(
       if (waits) {
         status = null;
       } else if (act) {
-        const ended = gates.ended.get(id);
+        const ended = blocks.ended.get(id);
         detail = ended ? joinInline(ended, " · ") : undefined;
         status = promptAction(source);
       } else if (held) {
@@ -80,7 +80,7 @@ const WorkPlanReading = UiAtom.share(
       } else {
         status =
           outcome === "dropped" ? "Dropped" : item.answered ? "Answered" : "Done";
-        if (item.answered) detail = item.answer?.says ?? "";
+        if (item.answered) detail = item.answer?.summary ?? "";
       }
       return {
         id,

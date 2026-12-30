@@ -157,7 +157,7 @@ test("what the user set is recorded once they pause, and the rest is left to the
     assert.deepEqual(record(s), {
       verb: "tune",
       detail: { values: { title: "Ridge note" } },
-      says: "Changed “Which card?”",
+      summary: "Changed “Which card?”",
     });
     s.props((current) => ({
       ...current,
@@ -314,7 +314,7 @@ test("a press sends the choices and not the scene, after what waits to be record
         says: { act: "Build it", summary: "A loud card." },
       },
       // What Questions then shows as the answer.
-      says: "Build it · A loud card. · title: Field note, tone: loud",
+      summary: "Build it · A loud card. · title: Field note, tone: loud",
     });
   }));
 

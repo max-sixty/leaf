@@ -263,7 +263,7 @@ describe("render/findings", () => {
       JSON.parse(JSON.stringify(findingToJson(formatted, { text: true }))),
       {
         code: "past-column",
-        severity: "advice",
+        severity: "warning",
         at: "<div id=wide>",
         widths: [360, 400],
         values: { place: "#wide", past: 74 },
@@ -383,7 +383,7 @@ describe("render/findings", () => {
       }),
   );
 
-  it.live("continues waitUntilReady across a document replacement mid-handover", () =>
+  it.live("continues waitUntilReady across a document replacement mid-handoff", () =>
     Effect.gen(function* () {
       const readings = ["replaced", "ready"];
       const replacingPage = {

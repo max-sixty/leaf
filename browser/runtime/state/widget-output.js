@@ -1,5 +1,5 @@
 /* Compiled from widget-output.ts by build/typescript.mjs; edit that file. */ /* Producer-scoped widget output atoms (`Output`), widget descriptor metadata
-   (`kept`, `word`, `says`, `datumLabel`), and canonical
+   (`kept`, `word`, `says`, `itemLabel`), and canonical
    `Source` index by id.
 
    A producer's `Output` atom lives in its seat's scope (`outputProducer`), so late
@@ -167,7 +167,7 @@ export function readWidgetOutput(
  *  a suggestion is a rewrite, an insertion or a deletion; the words that name it where
  *  its author gave it no name (`says`), as a suggestion says the change it suggests,
  *  read through the caller's `get`; and, for a key the widget hasn't drawn, what it
- *  calls the item (`datumLabel`), or null, and what its data holds for it
+ *  calls the item (`itemLabel`), or null, and what its data holds for it
  *  (`standIn`). */
 
 

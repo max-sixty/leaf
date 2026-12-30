@@ -395,10 +395,10 @@ test("a covered words finding names the item a widget drew", async ({
     ),
   );
   await openPage(page, served.url);
-  // The mark a widget's `datumMarks` draws on each item.
+  // The mark a widget's `itemMarks` draws on each item.
   await page.locator(".note").evaluateAll((notes) => {
     for (const each of notes)
-      each.setAttribute("data-lf-datum", each.getAttribute("data-key")!);
+      each.setAttribute("data-lf-item", each.getAttribute("data-key")!);
   });
   const covered = await evaluateProbe<{ at: string; under: string }[]>(
     page,

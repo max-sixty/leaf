@@ -191,7 +191,7 @@ test("acknowledged decisions still survive v2 with untouched markup", async ({
   await postDraftEdit(served, "draft-ops", DRAFT_EDITED, 1);
   const before = await served.readEvents();
   await served.appendEvent({
-    kind: "pickup",
+    kind: "delivery",
     author: "page",
     attention: false,
     events: before.map((e) => String(e["id"])),

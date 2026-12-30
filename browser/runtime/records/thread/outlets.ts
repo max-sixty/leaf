@@ -55,7 +55,7 @@ import type { ThreadRecord } from "./workflow.js";
  *  or null for the widget's own, and the hold label a comment box seated in it offers. */
 export const SeatOffer = Schema.Struct({
   outlet: Schema.String,
-  datum: Schema.NullOr(Schema.String),
+  item: Schema.NullOr(Schema.String),
   hold: Schema.NullOr(Schema.String),
 });
 export type SeatOffer = typeof SeatOffer.Type;
@@ -126,7 +126,7 @@ const byDatumAtom = Atom.family((widget: string) =>
   Atom.make((get) => {
     const byDatum = new Map<string | null, SeatOffer>();
     for (const offer of get(outletsAtom(widget)))
-      if (isSeat(offer) && !byDatum.has(offer.datum)) byDatum.set(offer.datum, offer);
+      if (isSeat(offer) && !byDatum.has(offer.item)) byDatum.set(offer.item, offer);
     return byDatum as ReadonlyMap<string | null, SeatOffer>;
   }),
 );
@@ -232,7 +232,7 @@ function seatable(
 ) {
   if (placement?.status !== "exact") return false;
   if (placement.datumElement) return true;
-  return !anchor.datum && seat === anchor.element && placement.kind === "element";
+  return !anchor.item && seat === anchor.element && placement.kind === "element";
 }
 /** The datum `anchor` stands on: the one it names, or the one placement found an agent's
  *  quote in. */
@@ -240,7 +240,7 @@ export const datumOf = (
   anchor: Anchor,
   placement: Partial<ResolvedTarget> | null | undefined,
 ): string | null =>
-  anchor.datum ?? placement?.datumElement?.getAttribute("data-lf-datum") ?? null;
+  anchor.item ?? placement?.datumElement?.getAttribute("data-lf-item") ?? null;
 
 /** The outlet that draws `thread`, read through `get`: the offer for its target, where
  *  placement finds that target exactly. */
@@ -272,7 +272,7 @@ export function anchoredCommentBoxOutlet(
   const anchor = composing?.anchor;
   const widget = anchor?.element;
   if (!anchor || !widget || !get(runtimeAtoms.hostAvailable)) return null;
-  const offer = outletsOf(get, widget).get(anchor.datum ?? null);
+  const offer = outletsOf(get, widget).get(anchor.item ?? null);
   return offer && seatable(anchor, pendingPlacement(get), outletOf(composing))
     ? offer
     : null;
@@ -287,7 +287,7 @@ function markedOffer(
   seat: string | null,
 ): MarkOffer | null {
   const widget = anchor?.element;
-  if (!anchor || !widget || anchor.datum) return null;
+  if (!anchor || !widget || anchor.item) return null;
   if (outletsOf(get, widget).has(null)) return null;
   const offer = markOf(get, widget);
   return offer && seatable(anchor, placement, seat) ? offer : null;

@@ -100,7 +100,7 @@ test("a box and its card stay slim until a message stands taller than wide", asy
   // A short answer and progress steps keep the width, however long an earlier step that
   // folds away.
   await appendAgentReply(served, root, "Checking which runner the plan pins.");
-  const step = { responds: root, ephemeral: true };
+  const step = { responds: root, progress: true };
   await appendAgentReply(
     served,
     root,
@@ -140,7 +140,7 @@ for (const draft of ["", "And the image too"]) {
     const card = page.locator(CARD);
     const root = await newestComment(served);
     const standing = async (step: string) => {
-      await appendAgentReply(served, root, step, { responds: root, ephemeral: true });
+      await appendAgentReply(served, root, step, { responds: root, progress: true });
       await told(page);
       await expect(card.locator(".lf-thread-working-words")).toHaveText(
         step.replace(/\.$/, ""),

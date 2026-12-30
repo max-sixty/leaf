@@ -36,7 +36,7 @@ for (const tag of ["lf-month-items", "lf-month-items-named"])
     await writeField(page.locator(COMMENT_FIELD), "Too early?");
     await send(page);
     const march = await lastComment(served);
-    expect(march.anchor).toMatchObject({ datum: "pear/march" });
+    expect(march.anchor).toMatchObject({ item: "pear/march" });
     await page.keyboard.press("Escape");
     await page.getByLabel("Month").fill("2");
 
@@ -49,7 +49,7 @@ for (const tag of ["lf-month-items", "lf-month-items-named"])
     await page.keyboard.press("c");
     await writeField(page.locator(COMMENT_FIELD), "Is it ripe?");
     await send(page);
-    expect((await lastComment(served)).anchor).toMatchObject({ datum: "pear/august" });
+    expect((await lastComment(served)).anchor).toMatchObject({ item: "pear/august" });
     await page.keyboard.press("Escape");
 
     // From the first thread's own marker, `c` still writes in it.
@@ -80,8 +80,8 @@ test("a passage across two rows keeps its whole name once its last row has gone"
     { key: "worker", value: "Still starting" },
   ]);
   await openPage(page, served.url);
-  const start = await wordBox(page.locator('[data-lf-datum="api"]'), "since");
-  const end = await wordBox(page.locator('[data-lf-datum="worker"]'), "Still");
+  const start = await wordBox(page.locator('[data-lf-item="api"]'), "since");
+  const end = await wordBox(page.locator('[data-lf-item="worker"]'), "Still");
   await select(
     page,
     [start.x + 1, start.y + start.height / 2],
@@ -92,7 +92,7 @@ test("a passage across two rows keeps its whole name once its last row has gone"
   await send(page);
   expect((await lastComment(served)).anchor).toMatchObject({
     from: "api",
-    datum: "worker",
+    item: "worker",
     shown: { label: "Service api – Service worker" },
   });
   const [id] = await commentIds(served);
@@ -102,7 +102,7 @@ test("a passage across two rows keeps its whole name once its last row has gone"
 
   await served.setData("deployments", [api]);
   await told(page);
-  await expect(page.locator('[data-lf-datum="worker"]')).toHaveCount(0);
+  await expect(page.locator('[data-lf-item="worker"]')).toHaveCount(0);
   await expect(await threadHead(page, id!)).toContainText(
     "· Service api – Service worker",
   );

@@ -245,7 +245,7 @@ let arrivals                                   = null;
 export function hearArrivals()       {
   const heard                            = (arrivals = []);
   onLocationChange((node, cause) =>
-    heard.push([node?.matches("[data-lf-datum]") ? "line" : null, cause]),
+    heard.push([node?.matches("[data-lf-item]") ? "line" : null, cause]),
   );
 }
 

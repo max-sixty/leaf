@@ -171,7 +171,7 @@ anything a package declared under those names:
 - The parts of an element's schema that a declaration may leave out: its defaults, the
   `id` every element takes, the values the layer allows for an attribute such as a tone,
   the pattern for an attribute holding a name, an asking widget's `goal`, and the
-  attribute (`restated` for the user's verbs, `overruled` for the agent's) with which a
+  attribute (`invalidated` for the user's verbs, `superseded` for the agent's) with which a
   revision takes back an event that set the whole widget.
 
 `source/registry.ts` writes them. The server and the browser also read some facts

@@ -22,7 +22,7 @@ export function reading(anchor: Anchor) {
     name: name ?? null,
     quote: rest.quote ?? null,
     prefix: rest.prefix ?? null,
-    datum: rest.datum ?? null,
+    item: rest.item ?? null,
     source: rest.source ?? null,
     revision: rest.source_revision ?? null,
     detached: rest.detached ?? false,
@@ -40,7 +40,7 @@ export function resolved(anchor: Anchor): {
   status: "exact" | "fallback" | "outdated";
   exact: boolean;
   element: string | null;
-  datum: string | null;
+  item: string | null;
   words: string | null;
 } | null {
   const target = resolveAnchor(anchor);
@@ -51,7 +51,7 @@ export function resolved(anchor: Anchor): {
     status: target.status,
     exact: target.exact,
     element: element?.id ?? null,
-    datum: element?.getAttribute("data-lf-datum") ?? null,
+    item: element?.getAttribute("data-lf-item") ?? null,
     words: element?.textContent.trim() ?? null,
   };
 }

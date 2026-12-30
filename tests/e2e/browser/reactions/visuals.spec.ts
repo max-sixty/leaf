@@ -301,8 +301,8 @@ test("a visual fallback yields to stable targets inside the picture", async ({
   await page.locator("#projected-source").evaluate((figure) =>
     Object.assign((figure as HTMLElement).dataset, {
       lfProjection: "",
-      lfDatum: "document",
-      lfDatumLabel: "Captured document",
+      lfItem: "document",
+      lfItemLabel: "Captured document",
     }),
   );
 
@@ -327,7 +327,7 @@ test("a visual fallback yields to stable targets inside the picture", async ({
   await expect(page.locator("#figure")).not.toHaveAttribute("data-lf-mark", PENDING);
   await page.keyboard.press("Escape");
 
-  await altClick(page.locator('[data-lf-datum="document"] pre'));
+  await altClick(page.locator('[data-lf-item="document"] pre'));
   const field = page.locator(FIELD);
   await expect(field).toBeFocused();
   await sending(page, "the comment on the projected document", async () => {
@@ -335,7 +335,7 @@ test("a visual fallback yields to stable targets inside the picture", async ({
     await page.keyboard.press("ControlOrMeta+Enter");
   });
   const anchor = (await lastEvent(served))["anchor"] as Record<string, unknown>;
-  expect([anchor["element"], anchor["datum"]]).toEqual(["source", "document"]);
+  expect([anchor["element"], anchor["item"]]).toEqual(["source", "document"]);
 });
 
 test("a picture in a control stays the control's, and any other takes a comment", async ({

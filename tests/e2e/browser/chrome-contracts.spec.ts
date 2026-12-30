@@ -3527,7 +3527,7 @@ for (const [surface, scheme] of [
       );
       anchor = {
         element: "patch",
-        datum: lineKey("app.py", "new", 'return "new"'),
+        item: lineKey("app.py", "new", 'return "new"'),
         source: "review-patch",
       };
     } else {

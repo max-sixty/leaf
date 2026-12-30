@@ -288,7 +288,7 @@ type GestureFields<E> = E extends unknown
         | "base"
         | "verb"
         | "detail"
-        | "says"
+        | "summary"
       >
     >
   : never;
@@ -459,8 +459,7 @@ function writtenIn(
       const { anchor } = event;
       const thread = threadNamed(event.id, threads);
       const stands = thread?.msgs.some(
-        ({ id, withdrawing, ephemeral }) =>
-          id !== event.id && !withdrawing && !ephemeral,
+        ({ id, withdrawing, progress }) => id !== event.id && !withdrawing && !progress,
       );
       const under = thread && !stands ? replyContext(threadKey(thread)) : null;
       const sent = gestureOf(get, event)?.wrote;
@@ -669,7 +668,7 @@ const editOf = (get: AtomRead, { message: id, widget }: Discard): Inline => {
 const said = (get: AtomRead, event: UndoEvent | Discard): Inline => {
   if (event.kind === "discard")
     return joinInline(["discarded an edit of ", editOf(get, event)], "");
-  return event.says ?? gestureWords(get, event);
+  return event.summary ?? gestureWords(get, event);
 };
 // ...and how long ago it was made, as one clause (the header).
 const takes = (get: AtomRead, event: UndoEvent | Discard): Inline =>
@@ -933,7 +932,7 @@ const standingAnswer = (get: AtomRead, widget: string) => {
   const asked = readWork(get).all.find(
     (item) => hasSource(item, "widget") && item.source.id === widget,
   );
-  const words = asked?.answered && asked.answer?.says;
+  const words = asked?.answered && asked.answer?.summary;
   return words ? `. ${capitalized(agentName(get))} still has “${words}”` : "";
 };
 const unsentLayer = Layer.effectDiscard(

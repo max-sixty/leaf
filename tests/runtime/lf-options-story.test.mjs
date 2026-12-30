@@ -82,19 +82,19 @@ const tell = (given, story) =>
 /** @param {string} verb */
 const records =
   (verb) =>
-  /** @param {string[] | null} value @param {string} says @param {string[]} [words]
+  /** @param {string[] | null} value @param {string} summary @param {string[]} [words]
    * @param {string} [attempt] */
-  (value, says, words, attempt) =>
+  (value, summary, words, attempt) =>
     RecordAction.make({
       verb,
       detail: { value, ...(words && { words }) },
-      says,
+      summary,
       ...(attempt && { attempt }),
     });
-// An answer says itself, as Questions then shows it, and a mark what it changed.
+// An answer summarizes itself, as Questions then shows it, and a mark what it changed.
 const chose = records("choose");
 const marks = records("mark");
-const cleared = (says = "Cleared selection") => chose(null, says);
+const cleared = (summary = "Cleared selection") => chose(null, summary);
 
 test("a pick in a group taking one replaces the pick in force", () =>
   tell({ state: reading(["ship"]) }, (s) => {

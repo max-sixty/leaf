@@ -373,7 +373,7 @@ const inlinedIds = (rawOut: string): ReadonlyArray<string> =>
   batchesOf(inlinedOf(hookContext(rawOut)))[0]!.events.map((e) => String(e["id"]));
 
 const hasPickup = (pageDir: string) =>
-  readEvents(pageDir).pipe(Effect.map((evs) => evs.some((e) => e.kind === "pickup")));
+  readEvents(pageDir).pipe(Effect.map((evs) => evs.some((e) => e.kind === "delivery")));
 
 const turnClosed = (pageDir: string) =>
   Presence.use((pr) => pr.presence(pageDir, [])).pipe(Effect.map((r) => r.turn_closed));
@@ -987,7 +987,7 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
   );
 
   it.live(
-    "UserPromptSubmit opens the turn on every page the session holds without moving handover or other sessions",
+    "UserPromptSubmit opens the turn on every page the session holds without moving handoff or other sessions",
     () =>
       withSession("leaf-hc-prompt-open-", ({ at }) =>
         Effect.gen(function* () {
@@ -1004,12 +1004,12 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
           const handoverBefore = (yield* presence.presence(
             claimed,
             yield* readEvents(claimed),
-          )).handover;
+          )).handoff;
           yield* cc("UserPromptSubmit");
           assert.isNull(yield* turnClosed(claimed));
           assert.isNull(yield* turnClosed(sibling));
           assert.deepStrictEqual(
-            (yield* presence.presence(claimed, yield* readEvents(claimed))).handover,
+            (yield* presence.presence(claimed, yield* readEvents(claimed))).handoff,
             handoverBefore,
           );
 
@@ -1039,12 +1039,12 @@ describe("hooks contracts: turn lifecycle, multi-page scope, Stop vs Prompt", ()
           const handoverBefore = (yield* presence.presence(
             page,
             yield* readEvents(page),
-          )).handover;
+          )).handoff;
           const waitRes = yield* cmdWait(page);
           assert.strictEqual(waitRes.exitCode, 0);
           assert.isNotNull(yield* turnClosed(page));
           assert.deepStrictEqual(
-            (yield* presence.presence(page, yield* readEvents(page))).handover,
+            (yield* presence.presence(page, yield* readEvents(page))).handoff,
             handoverBefore,
           );
           assert.strictEqual(yield* ackThrough(page), 0);
@@ -1377,7 +1377,7 @@ describe("hooks contracts: inline/pointer delivery, transfer races, transcript a
             ["stalled", false],
           );
 
-          // Live wait lease changes nothing for prompt handover.
+          // Live wait lease changes nothing for prompt handoff.
           const waitScope = yield* Scope.make();
           yield* leases
             .takeLease(home.sessionLeasePath("s1", "wait"))
@@ -3037,7 +3037,7 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
             const last = pickups[pickups.length - 1]!;
             assert.deepStrictEqual(
               [last.kind, last["events"], last["turn"]],
-              ["pickup", [event.id], currentTurnId],
+              ["delivery", [event.id], currentTurnId],
             );
           }).pipe(inSession(stateHome));
         }),
@@ -3045,7 +3045,7 @@ describe("hooks contracts: concurrency, preemption, and deadlines", () => {
   );
 
   it.live(
-    "hook handover commits its pickup under the session lock before session end",
+    "hook handoff commits its pickup under the session lock before session end",
     () =>
       withTempEnv("leaf-hc-endlock-", ({ at, stateHome }) =>
         Effect.gen(function* () {

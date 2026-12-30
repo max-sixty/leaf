@@ -1,6 +1,6 @@
 /**
  * HTTP request guards, pure IP/loopback classifiers, bounded body reading,
- * loopback proxy-header trust, handover-key cookie authentication, and
+ * loopback proxy-header trust, handoff-key cookie authentication, and
  * delivery headers.
  */
 import { Bytes, Effect, Option, Predicate, Result, Stream } from "effect";
@@ -159,7 +159,7 @@ const namesOwnMachine = (host: string): boolean => {
 };
 
 /**
- * Compute the `Set-Cookie` policies that hold the handover key in a browser.
+ * Compute the `Set-Cookie` policies that hold the handoff key in a browser.
  */
 export const keyCookieSpecs = (
   token: string,

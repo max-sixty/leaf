@@ -628,7 +628,7 @@ test("a datum projected from bound data previews its words, as the page says the
     previewed(`<h2>Slow queries</h2><div id="it" ${attributes}>
       <span data-lf-gen="1">Drawn by a widget</span>
       <span>09:13:31</span><span>s5 replica</span><span>31.0 s</span></div>`).parts;
-  assert.deepEqual(datum(`data-lf-projection="" data-lf-datum="q-1990"`), [
+  assert.deepEqual(datum(`data-lf-projection="" data-lf-item="q-1990"`), [
     ["name", "Slow queries"],
     ["text", "09:13:31"],
     ["text", "s5 replica"],
@@ -636,7 +636,7 @@ test("a datum projected from bound data previews its words, as the page says the
   // A section holding a datum reads it among its parts.
   assert.deepEqual(
     previewed(`<section id="it"><h2>Log</h2>
-      <div data-lf-projection="" data-lf-datum="q"><p>The slowest query.</p></div>
+      <div data-lf-projection="" data-lf-item="q"><p>The slowest query.</p></div>
       </section>`).parts,
     [
       ["name", "Log"],

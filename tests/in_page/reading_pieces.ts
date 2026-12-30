@@ -5,7 +5,7 @@ import { pageMatches, pageText, registry } from "/runtime/check-api.js";
 import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const datum = (id: string, inner: string) =>
-  `<div id="${id}" data-lf-projection="w" data-lf-datum="${id}">${inner}</div>`;
+  `<div id="${id}" data-lf-projection="w" data-lf-item="${id}">${inner}</div>`;
 
 const outro = () => {
   const outro = document.querySelector("#outro");

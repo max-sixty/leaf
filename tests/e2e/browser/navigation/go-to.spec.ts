@@ -1589,7 +1589,7 @@ test("go to skips a diff's line numbers and reaches a seated thread reply field 
 
   await test.step("Go to reaches a seated thread's reply field directly", async () => {
     await appendComment(served, "Check this line.", {
-      anchor: { element: "patch", datum: lineKey("app.py", "new", "new") },
+      anchor: { element: "patch", item: lineKey("app.py", "new", "new") },
     });
     await told(page);
     const reply = page.locator("#patch .lf-thread-reply leaf-text");

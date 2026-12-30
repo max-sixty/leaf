@@ -94,7 +94,7 @@ export const Msg = UiSchema.TaggedEnum({
   Took: { trade: Schema.Number },
   Eyed: { trade: Schema.NullOr(Schema.Number) },
   EyedMove: { id: Schema.NullOr(Str) },
-  Commented: { datum: Str },
+  Commented: { item: Str },
   Dragged: { table: Str, x: Schema.Number, y: Schema.Number },
   Stood: {},
   Nudged: { table: Str, x: Schema.Number, y: Schema.Number },
@@ -795,7 +795,7 @@ const Print = Command.make("lf-seating/Print", {}, () =>
 const keep = ($, name, value) =>
   Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
 const record = (verb, detail) =>
-  RecordAction.make({ verb, detail, says: detail.did }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, summary: detail.did }).pipe(Command.asNoop);
 const say = (words) => Announce.make({ words });
 const focus = (id) => HtmlCommand.focus(Spot.at(id), noop, { preventScroll: true });
 
@@ -891,16 +891,16 @@ const Talked = UiAtom.share(
   Atom.make((get) => {
     const all = readThreads(get).threads;
     const items = all
-      .filter(({ anchor }) => anchor?.datum)
+      .filter(({ anchor }) => anchor?.item)
       .map((thread) => {
-        const msgs = (thread.msgs ?? []).filter((m) => !m.ephemeral && !m.emoji);
+        const msgs = (thread.msgs ?? []).filter((m) => !m.progress && !m.emoji);
         const userMsgs = msgs.filter((m) => m.author === "user");
         const agentMsgs = msgs.filter((m) => m.author === "agent");
         const latestUser = userMsgs.at(-1);
         const latestAgent = agentMsgs.at(-1);
         return {
           id: thread.id,
-          datum: thread.anchor.datum,
+          item: thread.anchor.item,
           title: thread.title ?? "",
           resolved: Boolean(thread.resolved),
           waiting: thread.leading?.next_actor === "user",
@@ -1064,8 +1064,8 @@ const Seating = Html.component({
     },
     Eyed: ($, { trade }) => ($.model.eyed === trade ? $ : $.evolve({ eyed: trade })),
     EyedMove: ($, { id }) => ($.model.eyedMove === id ? $ : $.evolve({ eyedMove: id })),
-    Commented: ($, { datum }) =>
-      $.run(ComposeThread.make({ datum }).pipe(Command.asNoop)),
+    Commented: ($, { item }) =>
+      $.run(ComposeThread.make({ item }).pipe(Command.asNoop)),
     Dragged: ($, { table, x, y }) =>
       $.evolve({
         standing: { table, ...snapped({ x, y }) },
@@ -1358,7 +1358,7 @@ const Seating = Html.component({
         root.children((h.props.children ?? []).map((child) => drawSource(h, child))),
       );
     const threads = h.reads.talked ? JSON.parse(h.reads.talked) : [];
-    const talked = new Set(threads.map(({ datum }) => datum));
+    const talked = new Set(threads.map(({ item }) => item));
     const scene = sceneOf(reading, model, talked, threads);
     const live = scene.reading;
     const refs = Spot;

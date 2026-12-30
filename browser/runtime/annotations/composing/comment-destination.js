@@ -192,7 +192,7 @@ function commentDestination(get          , threads      , now = false)          
       },
     };
   if (here) {
-    const word = here.anchor.datum
+    const word = here.anchor.item
       ? "item"
       : kindWord(elementById(here.anchor.element) ?? here.element);
     return {

@@ -660,7 +660,7 @@ test("an action says what its tab had read, and a refusal names each act before 
     widget: "roof",
     verb: "choose",
     detail: {},
-    says: "set the roof",
+    summary: "set the roof",
     revision: 1,
   };
   const { through_seq } = applicationState.peek().authoritative.browser.basis;

@@ -194,7 +194,7 @@ export const formatUnsetPropertyFinding = (
   rows: ReadonlyArray<number>,
 ): SourceFinding => ({
   code: "unset-property",
-  severity: "advice",
+  severity: "warning",
   values: { sheet, property, rows: [...rows] },
   text:
     `${sheet} reads ${property} with no fallback on line${rows.length > 1 ? "s" : ""} ` +

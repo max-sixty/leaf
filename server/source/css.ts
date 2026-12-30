@@ -37,7 +37,7 @@ export interface CssLocation {
 
 export const CssFindingSchema = Schema.Struct({
   code: Schema.Literals(["css-syntax", "css-dropped"]),
-  severity: Schema.Literals(["error", "advice"]),
+  severity: Schema.Literals(["error", "warning"]),
   values: Schema.Struct({
     sheet: Schema.String,
     row: Schema.Int,
@@ -584,7 +584,7 @@ const formatCssFinding = (
   message: string,
 ): CssFinding => ({
   code,
-  severity: code === "css-syntax" ? "error" : "advice",
+  severity: code === "css-syntax" ? "error" : "warning",
   values: { sheet, row: loc.row, column: loc.column, message },
   text:
     code === "css-dropped"

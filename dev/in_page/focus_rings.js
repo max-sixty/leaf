@@ -3,7 +3,7 @@
    reading of focus, resolved ink, and ring paint. */
 // `ringsDrawn` measures with shownBand, rather than another reading of what a box clips
 // to. Its own comment carries why: page check --render imports it so the band a
-// handover is refused against and the band the page paints to are one reading, and a
+// handoff is refused against and the band the page paints to are one reading, and a
 // copy can go wrong in both of the ways that comment names — asking only about
 // overflow, so paint containment and content-visibility clip a ring away with nothing
 // said, and measuring the padding box with the scrollbar's gutter still in it. These

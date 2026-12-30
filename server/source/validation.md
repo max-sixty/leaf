@@ -92,7 +92,7 @@ page, and draws in Firefox if that is what the reader uses and the host has it, 
 otherwise in Chromium. An agent runs it before first handing over a page's URL. The
 page's server runs it on each revision the agent hands over, and sends the agent a
 `render` event with the findings that the reading before it didn't have
-(`serving/handover.ts`). `renderRevision` (`render/version.ts`) is its one
+(`serving/handoff.ts`). `renderRevision` (`render/version.ts`) is its one
 implementation.
 
 - It fails a page only for a fault that the page's author can fix. A fault in Leaf's own

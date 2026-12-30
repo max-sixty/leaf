@@ -85,7 +85,7 @@ test("each filter counts what a press leaves, and a comment brings its filters b
   const asked = (await served.readEvents()).findLast((e) => e.kind === "comment")!;
   expect(asked["anchor"]).toMatchObject({
     element: "planets",
-    datum: "size=0.8..1.25&light=0.25..1.6",
+    item: "size=0.8..1.25&light=0.25..1.6",
   });
 
   await test.step("an empty result offers the least change that finds a planet", async () => {

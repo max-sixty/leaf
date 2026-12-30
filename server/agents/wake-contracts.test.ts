@@ -109,7 +109,7 @@ describe("agents/wake-contracts — pure state machines", () => {
       turn_closed: null,
       session_began: iso(4),
       live_turn: null,
-      handover: { ts: iso(0) },
+      handoff: { ts: iso(0) },
       unanswered_wake: null,
       ...o,
     });
@@ -173,10 +173,10 @@ describe("agents/wake-contracts — pure state machines", () => {
     );
   });
 
-  it("reminds a session once per running item until status change, handover + new start, or new delivery", () => {
+  it("reminds a session once per running item until status change, handoff + new start, or new delivery", () => {
     const rem = (seq: number, session = "s1") =>
       ev({
-        kind: "pickup",
+        kind: "delivery",
         id: `r${seq}`,
         seq,
         author: "page",
@@ -204,9 +204,9 @@ describe("agents/wake-contracts — pure state machines", () => {
       item: "t",
       state: "later",
     });
-    const hand = ev({ kind: "handover", id: "h4", seq: 4, author: "agent" });
+    const hand = ev({ kind: "handoff", id: "h4", seq: 4, author: "agent" });
     const deliv = ev({
-      kind: "pickup",
+      kind: "delivery",
       id: "p4",
       seq: 4,
       author: "page",
@@ -234,7 +234,7 @@ describe("agents/wake-contracts — pure state machines", () => {
     }
   });
 
-  it("keeps a thread correction owed over a restated start", () => {
+  it("keeps a thread correction owed over a invalidated start", () => {
     const base = DateTime.makeUnsafe("2026-12-12T00:00:00.000Z");
     const at = (m: number) =>
       DateTime.formatIso(DateTime.addDuration(base, Duration.minutes(m)));
@@ -246,7 +246,7 @@ describe("agents/wake-contracts — pure state machines", () => {
       turn_closed: null,
       session_began: at(0),
       live_turn: null,
-      handover: {},
+      handoff: {},
       cursor: 99,
       listening: true,
       unanswered_wake: null,
@@ -264,7 +264,7 @@ describe("agents/wake-contracts — pure state machines", () => {
         ...fields,
       });
     const pu = (seq: number, item: string) =>
-      mk("pickup", seq, {
+      mk("delivery", seq, {
         author: "page",
         events: [item],
         session: "s",
@@ -287,8 +287,8 @@ describe("agents/wake-contracts — pure state machines", () => {
       mk("reply", 6, { author: "user", parent: "e1", text: "Actually cancel it." }),
       pu(7, "e6"),
     ];
-    const restated = [...events, st(8, "e1", "still checking")];
-    for (const log of [events, restated]) {
+    const invalidated = [...events, st(8, "e1", "still checking")];
+    for (const log of [events, invalidated]) {
       const ws = workState(
         "page",
         log,
@@ -307,7 +307,7 @@ describe("agents/wake-contracts — pure state machines", () => {
     }
     const wsStarted = workState(
       "page",
-      [...restated, st(10, "e6", "cancelling")],
+      [...invalidated, st(10, "e6", "cancelling")],
       null,
       null,
       { ...present, turn_closed: at(11) },

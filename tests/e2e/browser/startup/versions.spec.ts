@@ -1,4 +1,4 @@
-/** How the log and a new version's markup combine: restated widgets, user overrides,
+/** How the log and a new version's markup combine: invalidated widgets, user overrides,
  *  what the diff marks, and the decision a thread follows. */
 import type { Page } from "playwright/test";
 import type * as Anchors from "../../../in_page/anchors.ts";
@@ -100,7 +100,7 @@ test("restating a widget is how a version takes the pen back", async ({
 
   await expect(page.locator("#draft-ops .lf-draft-body")).toHaveText(DRAFT_EDITED);
   await expect(page.locator("#draft-ops[data-lf-user-override='1']")).toHaveCount(1);
-  await expect(page.locator("#draft-ops[data-lf-restated]")).toHaveCount(0);
+  await expect(page.locator("#draft-ops[data-lf-invalidated]")).toHaveCount(0);
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+p");
   await expect(page.getByRole("button", { name: /^Show My change/ })).toBeVisible();
@@ -111,12 +111,12 @@ test("restating a widget is how a version takes the pen back", async ({
   const corrected = "Run the migration after deploying — it needs the new column.";
   await served.publish(
     2,
-    draftSays(JOURNEY_V2, corrected, " restated"),
+    draftSays(JOURNEY_V2, corrected, " invalidated"),
     "0041 needs the column; rewrote the draft",
   );
   await waitForRevision(page, 2);
   await expect(page.locator("#draft-ops .lf-draft-body")).toHaveText(corrected);
-  await expect(page.locator("#draft-ops[data-lf-restated='1']")).toHaveCount(1);
+  await expect(page.locator("#draft-ops[data-lf-invalidated='1']")).toHaveCount(1);
   await expect(page.locator("#draft-ops[data-lf-user-override]")).toHaveCount(0);
 
   await page.keyboard.press("g");

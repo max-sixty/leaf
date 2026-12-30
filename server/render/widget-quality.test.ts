@@ -132,7 +132,7 @@ describe("render/widget-quality (`package check --render`)", () => {
       assert.strictEqual(images.size, shows.size);
       assert.deepStrictEqual(
         report.findings.map((f) => [f.code, f.at, f.severity]),
-        [["example", "<lf-bare>", "advice"]],
+        [["example", "<lf-bare>", "warning"]],
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

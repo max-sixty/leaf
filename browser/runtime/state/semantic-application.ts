@@ -244,7 +244,7 @@ const admittedEntry = (
 ) => ({
   coordinate: stateCoordinate(...wire.coordinate),
   e: wire.event,
-  restated: wire.restated,
+  invalidated: wire.invalidated,
   rank: wire.rank,
   inForce: wire.in_force,
   scope: wire.scope,
@@ -303,7 +303,7 @@ function normalizedQuestions(
         answer: {
           value: held.spec.record ? held.value : held.e.detail,
           event: null,
-          ...("says" in held.e && { says: held.e.says }),
+          ...("summary" in held.e && { summary: held.e.summary }),
         },
       };
     return {
@@ -507,7 +507,7 @@ const deliveredAnswers = ({ effective }: SemanticRoot): ReadonlySet<string> => {
     const event = item.answered && hasSource(item, "widget") && item.answer?.event;
     if (!event) continue;
     const workflow = byInput.get(event.id);
-    const taken = workflow?.delivered && workflow.reason !== "pickup_failed";
+    const taken = workflow?.delivered && workflow.reason !== "delivery_failed";
     if (!workflow || taken) delivered.add(item.source.id);
   }
   return delivered;

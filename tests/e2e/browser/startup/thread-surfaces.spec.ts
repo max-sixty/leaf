@@ -68,13 +68,13 @@ const SEAT_EVENTS = [
       [SEAT_ROOTS[1]!, "broken", "second"],
       [SEAT_ROOTS[2]!, "healthy", "first"],
     ] as const
-  ).map(([id, element, datum]) => ({
+  ).map(([id, element, item]) => ({
     id,
     kind: "comment" as const,
     author: "user" as const,
     revision: 1,
-    text: `Discuss ${element} ${datum}`,
-    anchor: { element, datum },
+    text: `Discuss ${element} ${item}`,
+    anchor: { element, item },
   })),
   {
     id: "surface-reply",
@@ -426,7 +426,7 @@ test("moving a datum seat keeps the active anchored comment box focus and caret"
           author: "user",
           revision: 1,
           text: "Widget thread",
-          anchor: { element: "seat", datum: "row" },
+          anchor: { element: "seat", item: "row" },
         },
       ],
     },

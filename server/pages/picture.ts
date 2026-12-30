@@ -1,7 +1,7 @@
 /**
  * Picture a drawing comment as the user saw it: validates the comment and its
  * drawing, captures the revision snapshot frozen through `comment.seq`, serves
- * it over an ephemeral preview `PageServer`, and renders the cropped PNG via
+ * it over an progress preview `PageServer`, and renders the cropped PNG via
  * `PictureBrowser`.
  */
 import {

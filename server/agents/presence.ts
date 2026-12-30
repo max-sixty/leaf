@@ -30,7 +30,7 @@ import {
   type PresenceReading,
   type Turn,
   claimantTurn,
-  handover,
+  handoff,
   nudgeDue,
   takesInput,
 } from "../records/activity";
@@ -216,7 +216,7 @@ export interface LiveFacts {
 }
 
 export interface PagePresence extends Omit<PresenceReading, "live_turn">, LiveFacts {
-  readonly handover: Readonly<{ readonly ts?: string }>;
+  readonly handoff: Readonly<{ readonly ts?: string }>;
   readonly cursor: number;
   readonly user_unacknowledged: number;
   readonly agent: string;
@@ -494,7 +494,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         options?: { readonly process?: boolean | undefined },
       ): Effect.fn.Return<PagePresence, PlatformError.PlatformError> {
         const withProcess = options?.process ?? true;
-        const handed = withProcess ? handover(events) : {};
+        const handed = withProcess ? handoff(events) : {};
         const resolved = withProcess ? yield* claims.read(pageDir) : null;
         const facts = yield* liveFacts(pageDir, resolved, { process: withProcess });
         const active = facts.session_alive === true ? resolved : null;
@@ -524,7 +524,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
             : null;
 
         return {
-          handover: handed,
+          handoff: handed,
           ...facts,
           cursor,
           user_unacknowledged: userUnacknowledged,

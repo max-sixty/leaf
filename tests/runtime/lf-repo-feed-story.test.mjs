@@ -141,7 +141,7 @@ test("discussing a story opens its existing discussion or starts a thread on its
           action: {
             kind: "start",
             text: "How does “Release 2” in owner/repo connect to my work?\n\nhttps://github.com/owner/repo/releases/2",
-            datum: "2",
+            item: "2",
           },
         }),
       )
@@ -197,7 +197,7 @@ test("a feed whose source empties leaves no card its data", async () => {
   // The feed's data: how many cards it draws as data, and the sources and revisions
   // they name.
   const data = () => {
-    const cards = [...feed().querySelectorAll("[data-lf-projection][data-lf-datum]")];
+    const cards = [...feed().querySelectorAll("[data-lf-projection][data-lf-item]")];
     const named = cards.map(
       (card) => `${card.dataset.lfSource}@${card.dataset.lfSourceRevision}`,
     );
@@ -221,7 +221,7 @@ test("a feed whose source empties leaves no card its data", async () => {
     await reads([12, ["discoveries@rev-2"]]);
     await setFeedData(null);
     await reads([0, []]);
-    assert.equal(feed().querySelector("[data-lf-datum]"), null);
+    assert.equal(feed().querySelector("[data-lf-item]"), null);
   } finally {
     tree.close();
     container.remove();

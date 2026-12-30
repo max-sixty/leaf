@@ -47,7 +47,7 @@ export const EMPTY_UNIT_ORIGINS                                = Object.freeze(
   new Set                  (),
 );
 
-// Per-unit origin kinds (`restated`, `user`, `reported`).
+// Per-unit origin kinds (`invalidated`, `user`, `reported`).
 const originsByUnitAtom = Atom.make((get) => {
   const byUnit = new Map                               ();
   for (const { unit, origin } of get(projectionOriginsAtom)) {

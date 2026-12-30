@@ -259,7 +259,7 @@ test("a walk into the panel draws the widget part its thread is on", async ({
     },
   );
   const root = await appendComment(served, "About item b?", {
-    anchor: { element: "items", datum: "b/2" },
+    anchor: { element: "items", item: "b/2" },
   });
   await openPage(page, served.url);
   await resized(page, 1440, 900);

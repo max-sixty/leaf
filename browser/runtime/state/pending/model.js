@@ -98,5 +98,5 @@ export const actionForWidget = (
   verb: command.verb,
   detail: structuredClone(command.detail ?? {}),
   ...(command.attempt && { attempt: command.attempt }),
-  ...(command.says && { says: command.says }),
+  ...(command.summary && { summary: command.summary }),
 });

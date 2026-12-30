@@ -1377,7 +1377,7 @@ test("a user arrives at what they left rather than watching it arrive", async ({
   });
 });
 
-test("a handover waits while arrivals land and ends once they stop", async ({
+test("a handoff waits while arrivals land and ends once they stop", async ({
   page,
   serve,
 }) => {

@@ -20,10 +20,10 @@ const entry = (id, kind, verb, value = null, record = null) => ({
   value,
 });
 
-test("user, reported and restated origins stand separately on one unit", () => {
+test("user, reported and invalidated origins stand separately on one unit", () => {
   const projection = {
     classified: new Map([
-      ["old-user", { e: { id: "old-user" }, restated: ["t-parser"] }],
+      ["old-user", { e: { id: "old-user" }, invalidated: ["t-parser"] }],
     ]),
     desired: new Map([
       [coordinate("status"), entry("user-status", "action", "status")],
@@ -35,7 +35,7 @@ test("user, reported and restated origins stand separately on one unit", () => {
   // No entry declares a record, so none of them has an authored value to be compared
   // against and the snapshots are never read.
   assert.deepEqual(projectionOrigins(new Map(), projection), [
-    { origin: "restated", unit: "t-parser" },
+    { origin: "invalidated", unit: "t-parser" },
     { origin: "user", unit: "t-parser" },
     { origin: "reported", unit: "t-parser" },
   ]);

@@ -948,7 +948,7 @@ test("a card in use survives a bound file edit detaching its anchor", async ({
       const comment = (await served.readEvents())
         .filter((e) => e.kind === "comment")
         .at(-1)!;
-      expect((comment["anchor"] as Record<string, unknown>)["datum"]).toBe("preview");
+      expect((comment["anchor"] as Record<string, unknown>)["item"]).toBe("preview");
       const card = page.locator(".lf-margin-preview");
       await expect(card).toBeVisible();
       await pressVisible(page, textField(card, { name: "Reply", exact: true }));

@@ -2180,7 +2180,7 @@ for (const [label, named] of [
   ["reaction", { author: "user" as const, emoji: "👍" }],
   [
     "progress",
-    { author: "agent" as const, agent: "Claude", text: "Reading.", ephemeral: true },
+    { author: "agent" as const, agent: "Claude", text: "Reading.", progress: true },
   ],
 ] as const) {
   test(`a link naming a message drawn without a row opens its thread (${label})`, async ({

@@ -96,7 +96,7 @@ function activeCommentTarget(get          ) {
         (changeCardOpenAt(get, place) ? aimTargetAt(place) : null)
       );
     const aim = focusTargetAt(held);
-    return aim && (aim.anchor.part || (aim.anchor.datum && held.matches(DATUM)))
+    return aim && (aim.anchor.part || (aim.anchor.item && held.matches(DATUM)))
       ? aim
       : null;
   }
@@ -106,7 +106,7 @@ function activeCommentTarget(get          ) {
   const working = held.matches(QUESTION_CONTROL) ? questionNodeHere(get) : null;
   if (working) return aimTargetAt(working);
   const aim = focusTargetAt(held);
-  if (!aim || aim.anchor.datum || aim.anchor.part || aim.element === held) return aim;
+  if (!aim || aim.anchor.item || aim.anchor.part || aim.element === held) return aim;
   const group = groupHolding(get, held);
   return group ? aimTargetAt(group) : aim;
 }

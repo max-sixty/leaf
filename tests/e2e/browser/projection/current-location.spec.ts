@@ -242,14 +242,14 @@ test("mid-press go-to sequence and focused pick marks survive draft and stamped 
   await roundTrip(page);
 });
 
-test("restated question keeps location on question or control, and withdrawn question returns to body", async ({
+test("invalidated question keeps location on question or control, and withdrawn question returns to body", async ({
   page,
   serve,
 }) => {
   const served = await serve(LIVE_KEYS_V1);
   await openPage(page, served.baseUrl);
 
-  await test.step("restated question preserves focus on the question and updates digits", async () => {
+  await test.step("invalidated question preserves focus on the question and updates digits", async () => {
     const decision = page.locator("#lk-decision");
     await page.keyboard.press("q");
     await expect(decision).toBeFocused();
@@ -263,7 +263,7 @@ test("restated question keeps location on question or control, and withdrawn que
     await expect(page.locator("#lk-three")).toHaveAttribute("selected", "");
   });
 
-  await test.step("restated question preserves focus on the held option control", async () => {
+  await test.step("invalidated question preserves focus on the held option control", async () => {
     const mark = page.locator("#lk-two .lf-pick");
     await mark.focus();
     await expect(mark).toBeFocused();

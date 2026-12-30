@@ -183,7 +183,7 @@ async function agentSays(
     parent?: string;
     responds?: string;
     question?: boolean;
-    ephemeral?: boolean;
+    progress?: boolean;
   }>,
 ) {
   const { parent = LONG_THREAD_ROOT.id, ...rest } = extra ?? {};
@@ -1230,7 +1230,7 @@ test("the answer to a comment sent low in the window shows whole", async ({
     page,
     served,
     "Checking how the sizes were estimated and where the page says so.",
-    { parent: root, ephemeral: true },
+    { parent: root, progress: true },
   );
   await expectShowsWhole("Checking how the sizes");
 
@@ -3471,7 +3471,7 @@ test("a card keeps the message above each later reply", async ({ browser, serve 
       await agentSays(page, served, "Tracing each one first.");
       if (withWorking) {
         await agentSays(page, served, "Reading how each layer closes. ".repeat(14), {
-          ephemeral: true,
+          progress: true,
         });
         await rendered(page);
         expect(await overflowOf(transcript)).toBeGreaterThan(10);
@@ -3640,7 +3640,7 @@ test("agent work leaves a transcript where the user scrolled it", async ({
     await expect(preview).toContainText("On it");
     await rendered(page);
     expectNear(await read(transcript), place, 1);
-    await served.appendEvent({ kind: "handover", author: "agent" });
+    await served.appendEvent({ kind: "handoff", author: "agent" });
     await told(page);
     await rendered(page);
     expectNear(await read(transcript), place, 1);
@@ -3859,7 +3859,7 @@ test("an answer a card followed stays with the turn as its picture outgrows it",
       await sendTurn(page, preview, "And the capture?");
       if (thread === "after progress") {
         await agentSays(page, served, "Checking the release capture. ".repeat(20), {
-          ephemeral: true,
+          progress: true,
         });
         await rendered(page);
       }

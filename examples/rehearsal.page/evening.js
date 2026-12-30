@@ -325,7 +325,7 @@ export const homeWords = (data, book, home) =>
       }).join(". ")
     : "Nothing to take home.";
 
-/** Every letter of the handover, exactly as it would go. */
+/** Every letter of the handoff, exactly as it would go. */
 export function letters(data, book, { items, home, marks, choir }) {
   const { rehearsal } = data;
   const lines = orderLines(data, book, items);

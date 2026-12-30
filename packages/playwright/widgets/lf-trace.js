@@ -30,7 +30,7 @@ import {
   asReadingRegion,
   Busy,
 
-  datumMarks,
+  itemMarks,
   declare,
   defineWidget,
 
@@ -363,7 +363,7 @@ function ticked(reading         , model       , delta        )        {
 function inspected(reading         , model       )        {
   const { pending, displayed } = standOf(reading, model);
   return model.playing && pending && displayed
-    ? goToTarget(reading, model, displayed.datum)
+    ? goToTarget(reading, model, displayed.item)
     : paused(model);
 }
 const fitOf = (
@@ -601,9 +601,9 @@ const ConnectTrace = Mount.makeStream(
               [
                 ...host.querySelectorAll             (`[data-lf-trace-part="${part}"]`),
               ].map((element) => ({
-                id: element.dataset.lfDatum ?? "",
+                id: element.dataset.lfItem ?? "",
                 element,
-                label: element.dataset.lfDatumLabel ?? "",
+                label: element.dataset.lfItemLabel ?? "",
               })),
             ),
           label: (id        ) =>
@@ -733,7 +733,7 @@ const marks = (
   origin                   ,
 ) => ({
   "data-lf-trace-part": part,
-  ...datumMarks(datum, origin, {
+  ...itemMarks(datum, origin, {
     label: reading.targets.get(datum)?.label ?? datum,
     identity: datum,
   }),
@@ -942,7 +942,7 @@ function drawImage({ h, model, reading, stand, readonly, origin }         ) {
                   ? `; --lf-trace-x: ${image.x}; --lf-trace-y: ${image.y}; --lf-trace-w: ${image.width}`
                   : ""),
             })
-            .attrs(marks(reading, "image", displayed.datum, origin)),
+            .attrs(marks(reading, "image", displayed.item, origin)),
         spot?.point &&
           spot.viewport &&
           h.span.class("lf-trace-input-point").style({
@@ -1075,7 +1075,7 @@ function drawDetails({ h, props, model, reading, stand, origin }         ) {
         phase && [
           h.p
             .class("lf-trace-action")
-            .attrs(marks(reading, "point", call.datum, origin))
+            .attrs(marks(reading, "point", call.item, origin))
             .children(call.title),
           h.h3
             .class("lf-trace-phase")

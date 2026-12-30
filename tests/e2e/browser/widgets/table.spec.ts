@@ -1,7 +1,7 @@
 /** A table whose rows each take an answer: Done sends answered and left rows and
  *  closes the question until another answer arrives; Undo takes each back; a row says
  *  whether the agent has its answer; revisions
- *  preserve answers on their rows while `restated` rows ask again; filtered rows count
+ *  preserve answers on their rows while `invalidated` rows ask again; filtered rows count
  *  as they stand; and every answer stays in the window at any width. */
 import type { Page } from "playwright/test";
 import { appendComment, boxOf, saveSource, undo } from "../../harness/actions.ts";
@@ -160,7 +160,7 @@ test("a row's second tick says the agent has its answer", async ({
   await claimPage(served, isolatedSession.env);
   await openPage(page, served.baseUrl);
   const ONE = { drawn: "check", title: null, row: "answered" };
-  const TWO = { drawn: "pickup", title: "Delivered", row: "answered, delivered" };
+  const TWO = { drawn: "delivered", title: "Delivered", row: "answered, delivered" };
   const ticks = (row: string) =>
     page.locator(`#${row}`).evaluate((el) => {
       const mark = el.querySelector("[aria-checked=true]")!;
@@ -461,7 +461,7 @@ test("rows marked restated ask again with the rest kept, and re-answering as bef
   // Restating one row and answering it with the same value still leaves Done unsent.
   await served.publish(
     2,
-    branches(...FOUR).replace('<tr id="csv"', '<tr id="csv" restated'),
+    branches(...FOUR).replace('<tr id="csv"', '<tr id="csv" invalidated'),
     "one to look at again",
   );
   await openPage(page, served.versionUrl(2));
@@ -475,11 +475,11 @@ test("rows marked restated ask again with the rest kept, and re-answering as bef
   await expect(done).toHaveAttribute("aria-pressed", "true");
   await expectQuestions(page, 0);
 
-  // Rewriting one row and replacing another, both restated, keeps the rest and lands
-  // `q` + `Tab` on the first restated row.
+  // Rewriting one row and replacing another, both invalidated, keeps the rest and lands
+  // `q` + `Tab` on the first invalidated row.
   let revised = branches(...FOUR.slice(0, 3), ["late", "Delete"]);
   for (const row of ["nav", "late"]) {
-    revised = revised.replace(`<tr id="${row}"`, `<tr id="${row}" restated`);
+    revised = revised.replace(`<tr id="${row}"`, `<tr id="${row}" invalidated`);
   }
   await served.publish(3, revised, "two to look at");
   await openPage(page, served.baseUrl);

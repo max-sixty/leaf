@@ -31,7 +31,7 @@ import type {
   // `_leaf-recovered` is the mark recovery puts on the one document it asks for, so a
   // document that comes back on the same dead release, or fails to load again from the
   // same server, stops asking and leaves reloading to the user.
-  // `t` is the host key a handover link carries; the server has already answered it
+  // `t` is the host key a handoff link carries; the server has already answered it
   // with the cookie every later request rides on, so what stays in the address bar is
   // a link the user can copy, share, or screen without handing out every page on the
   // machine. All three leave before the user sees them.

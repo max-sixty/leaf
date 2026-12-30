@@ -18,7 +18,7 @@ import {
   Scope,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
-import { stoppedActions } from "../agents/advice";
+import { stoppedActions } from "../agents/warnings";
 import { Claims, claimantMatches } from "../agents/claims";
 import { preparingAdapter } from "../agents/codex-adapter";
 import { Delivery } from "../agents/delivery";
@@ -61,7 +61,7 @@ import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
-import { startHandoverPass } from "../serving/handover";
+import { startHandoffPass } from "../serving/handoff";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
 import {
@@ -715,8 +715,8 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const runtimeInfo = yield* installProvenance({ includePath: true });
 
     yield* judgePage(canonicalDir);
-    // Hold `server.lock`, listening socket, handover pass, and listing publisher in
-    // `serverScope` so `end()` closes them (LIFO: publisher/handover -> socket ->
+    // Hold `server.lock`, listening socket, handoff pass, and listing publisher in
+    // `serverScope` so `end()` closes them (LIFO: publisher/handoff -> socket ->
     // `server.lock`) BEFORE outer `scope` releases any orphan `serving.lock`.
     const serverScope = yield* Scope.fork(scope);
     const requestedPort = serviceOptions.port ?? 0;
@@ -766,7 +766,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       serverId: handle.serverId,
     });
 
-    const handover = yield* startHandoverPass({ pageDir: canonicalDir }).pipe(
+    const handoff = yield* startHandoffPass({ pageDir: canonicalDir }).pipe(
       Scope.provide(serverScope),
     );
     yield* startListingPublisher({
@@ -774,7 +774,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       serverId: handle.serverId,
       url: handle.url,
       readListing: handle.source.pageListing,
-      onMoved: handover.notifyMoved,
+      onMoved: handoff.notifyMoved,
       onFileChange: handle.source.watchChanges,
     }).pipe(Scope.provide(serverScope));
 

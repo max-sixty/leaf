@@ -45,7 +45,7 @@ test("opening a keyed file in a linked tree reveals its datum", () => {
         Navigate.make({
           to: {
             reference: "for",
-            datum: "main",
+            item: "main",
             success: "Opened src/main.py.",
             missing: "src/main.py is no longer available.",
           },

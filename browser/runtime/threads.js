@@ -147,7 +147,7 @@ const NO_THREADS                   = Object.freeze([]);
 const ThreadCardsNoDeps = Html.component({
   name: "leaf/ThreadCards",
   props: Schema.Struct({
-    datum: Schema.optional(Schema.String),
+    item: Schema.optional(Schema.String),
     hold: Schema.optional(Schema.String),
     class: Schema.optional(Schema.String),
   }),
@@ -157,13 +157,13 @@ const ThreadCardsNoDeps = Html.component({
     outlets: {
       provider: ThreadOutlets,
       optional: true,
-      report: (_model, { datum, hold }, id) => ({
+      report: (_model, { item, hold }, id) => ({
         outlet: id("outlet"),
-        datum: datum ?? null,
+        item: item ?? null,
         hold: hold ?? null,
       }),
     },
-    seats: { provider: OutletSeat, select: (_model, { datum }) => datum ?? "" },
+    seats: { provider: OutletSeat, select: (_model, { item }) => item ?? "" },
     comment: CommentSeat,
   },
 }).make({

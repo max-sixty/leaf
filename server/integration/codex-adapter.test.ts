@@ -390,7 +390,7 @@ describe.concurrent("integration/codex-adapter", () => {
         readEvents(task.page).pipe(
           Effect.map((events) => {
             const pickup = events.find(
-              ({ kind, phase }) => kind === "pickup" && phase === "queued",
+              ({ kind, phase }) => kind === "delivery" && phase === "queued",
             );
             return pickup === undefined
               ? undefined
@@ -582,7 +582,7 @@ describe.concurrent("integration/codex-adapter", () => {
             (events) =>
               new Set(
                 events
-                  .filter((ev) => ev.kind === "pickup" && ev.phase === "queued")
+                  .filter((ev) => ev.kind === "delivery" && ev.phase === "queued")
                   .flatMap((ev) => ev.events ?? []),
               ),
           ),
@@ -856,7 +856,7 @@ describe.concurrent("integration/codex-adapter", () => {
           Effect.map((events) =>
             events.some(
               (ev) =>
-                ev.kind === "pickup" &&
+                ev.kind === "delivery" &&
                 ev.phase === "queued" &&
                 ev.events?.includes(liveCommentId),
             )
@@ -876,7 +876,7 @@ describe.concurrent("integration/codex-adapter", () => {
           Effect.map((events) =>
             events.some(
               (ev) =>
-                ev.kind === "pickup" &&
+                ev.kind === "delivery" &&
                 ev.phase === "queued" &&
                 ev.events?.includes(offlineComment.id),
             )
@@ -896,7 +896,7 @@ describe.concurrent("integration/codex-adapter", () => {
       yield* Claims.use((c) => c.remove(offline)).pipe(Effect.provide(task.context));
       yield* eventually(task.noAdapter);
       const offlinePickups = (yield* readEvents(offline)).filter(
-        (ev) => ev.kind === "pickup" && ev.events?.includes(offlineComment.id),
+        (ev) => ev.kind === "delivery" && ev.events?.includes(offlineComment.id),
       );
       assert.strictEqual(offlinePickups.length, 1);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -972,7 +972,7 @@ describe.concurrent("integration/codex-adapter", () => {
           readEvents(task.page).pipe(
             Effect.map((events) =>
               events.some(
-                (ev) => ev.kind === "pickup" && ev.events?.includes(commentId),
+                (ev) => ev.kind === "delivery" && ev.events?.includes(commentId),
               )
                 ? true
                 : undefined,

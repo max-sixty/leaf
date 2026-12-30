@@ -218,7 +218,7 @@ describe("agents/sessions", () => {
           assert.isNotNull(raced);
           assert.strictEqual(raced!.revision, started!.revision);
 
-          // Queue lines + record changes + ephemeral wake/dialog before endSession on a claimed session.
+          // Queue lines + record changes + progress wake/dialog before endSession on a claimed session.
           yield* sessions.queueLines("s1", ["queued-before-end"]);
           yield* sessions.updateChanges("s1", () => ({
             session: "s1",
@@ -240,7 +240,7 @@ describe("agents/sessions", () => {
             ] as const),
           );
 
-          // endSession with a standing claim preserves lifecycle, queuedLines, and changes while clearing ephemeral fields!
+          // endSession with a standing claim preserves lifecycle, queuedLines, and changes while clearing progress fields!
           const pageDir = yield* canonicalPath(dir);
           yield* writeClaim({
             page: pageDir,
@@ -397,7 +397,7 @@ describe("agents/sessions", () => {
           assert.isUndefined(clearedWake?.lastWake);
           assert.isUndefined(clearedWake?.wokenByPage);
 
-          // endHarnessInstance on a persistent job closes turn & clears ephemeral state,
+          // endHarnessInstance on a persistent job closes turn & clears progress state,
           // preserving hookRoot, queuedLines, changes, and endpointAskedPid.
           yield* sessions.ensure("s-job", { kind: "job", dir: "/tmp/job" });
           yield* sessions.endHarnessInstance("s-job");

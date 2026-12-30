@@ -603,8 +603,8 @@ export interface SourceDocument {
   readonly ids: ReadonlySet<string>;
   readonly duplicateIds: ReadonlyArray<string>;
   readonly reservedIds: ReadonlyArray<string>;
-  readonly restated: ReadonlySet<string>;
-  readonly overruled: ReadonlySet<string>;
+  readonly invalidated: ReadonlySet<string>;
+  readonly superseded: ReadonlySet<string>;
   readonly lfElements: ReadonlyArray<LfElementRecord>;
   readonly byId: ReadonlyMap<string, LfElementRecord>;
   readonly holders: ReadonlyMap<string, LfElementRecord | null>;
@@ -892,8 +892,8 @@ export const parseSourceDocument = (
       });
 
   const allIds: Array<string> = [];
-  const restated = new Set<string>();
-  const overruled = new Set<string>();
+  const invalidated = new Set<string>();
+  const superseded = new Set<string>();
   const lfElements: Array<MutableLfElementRecord> = [];
   const byId = new Map<string, LfElementRecord>();
   const holders = new Map<string, LfElementRecord | null>();
@@ -981,8 +981,8 @@ export const parseSourceDocument = (
           allIds.push(identity);
           holders.set(identity, holder);
           if (!elements.has(identity)) elements.set(identity, element);
-          if ("restated" in attrs) {
-            restated.add(identity);
+          if ("invalidated" in attrs) {
+            invalidated.add(identity);
           }
         }
         if (tag.startsWith("lf-")) {
@@ -1007,8 +1007,8 @@ export const parseSourceDocument = (
           if (identity !== undefined && identity.length > 0) {
             holders.set(identity, record);
             byId.set(identity, record);
-            if ("overruled" in attrs) {
-              overruled.add(identity);
+            if ("superseded" in attrs) {
+              superseded.add(identity);
             }
           }
         }
@@ -1327,8 +1327,8 @@ export const parseSourceDocument = (
     ids,
     duplicateIds,
     reservedIds,
-    restated,
-    overruled,
+    invalidated,
+    superseded,
     lfElements,
     byId,
     holders,

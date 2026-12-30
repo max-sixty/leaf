@@ -191,7 +191,7 @@
           "required": ["to", "says", "text", "from"]
         }
       },
-      "handover": {
+      "handoff": {
         "task": true,
         "detail": {
           "properties": {

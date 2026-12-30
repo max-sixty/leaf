@@ -197,7 +197,7 @@ export function serveDrift(serve: ServeFixture, stage: "" | "deep" | "deep bare"
               offset: { type: "string" },
               deep: flag,
               bare: flag,
-              restated: flag,
+              invalidated: flag,
             },
             required: ["id", "offset"],
           },

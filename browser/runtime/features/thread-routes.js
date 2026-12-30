@@ -321,7 +321,7 @@ export function createThreadRoutes(
         const placement = opening.placedAt(readAtom, id);
         return Boolean(
           placement &&
-          (anchor?.datum || anchor?.part) &&
+          (anchor?.item || anchor?.part) &&
           (awaitsDrawing(anchor, placement) || !opening.placeDrawn(readAtom, id)),
         );
       };
@@ -821,7 +821,7 @@ export function createThreadRoutes(
   // another drawn node since stays there.
 
   const sameSeat = (a                       , b                       ) =>
-    a?.outlet === b?.outlet && a?.datum === b?.datum;
+    a?.outlet === b?.outlet && a?.item === b?.item;
 
   const goOn = (thread              , on        , seated         )       =>
     Effect.gen(function* () {

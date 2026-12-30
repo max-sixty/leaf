@@ -1,5 +1,5 @@
 /* Compiled from answer.ts by build/typescript.mjs; edit that file. */ /* The words a question's end is shown in. An answer reads in the words the user saw as
-   they gave it, which its press logged (`answer.says`). */
+   they gave it, which its press logged (`answer.summary`). */
 import { inlineWords, leafSays } from "../../base/voice.js";
 
 
@@ -11,6 +11,8 @@ import { inlineWords, leafSays } from "../../base/voice.js";
    itself is the user's value, in the interface's face. */
 export function questionEnding(item          ) {
   if (item.outcome === "dropped") return leafSays("Dropped");
-  const says = item.answer?.says;
-  return says ? [leafSays("Answered: "), inlineWords(says)] : leafSays("Answered");
+  const summary = item.answer?.summary;
+  return summary
+    ? [leafSays("Answered: "), inlineWords(summary)]
+    : leafSays("Answered");
 }

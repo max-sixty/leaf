@@ -12,7 +12,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   widgetProps,
@@ -62,7 +62,7 @@ const QuoteSubject = Html.component({
           .onMount(AttachShow())
           .children(
             h.p
-              .attrs(datumMarks("plan", null, { identity: "plan", label: model.label }))
+              .attrs(itemMarks("plan", null, { identity: "plan", label: model.label }))
               .children(model.words),
           ),
       ),

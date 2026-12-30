@@ -328,7 +328,7 @@ const fixtureAnchor = (
   const captureResult = captureAnchor(
     document,
     readings.registry,
-    Object.hasOwn(anchor, "datum")
+    Object.hasOwn(anchor, "item")
       ? ""
       : Predicate.isString(anchor["quote"])
         ? anchor["quote"]
@@ -824,7 +824,7 @@ export const revisionMoves = Effect.fn("sourceChecks.revisionMoves")(function* (
       Predicate.isString(anchor.quote) &&
       anchor.quote.length > 0 &&
       !anchor.source &&
-      !anchor.datum &&
+      !anchor.item &&
       !anchor.detached;
 
     let missing: boolean;

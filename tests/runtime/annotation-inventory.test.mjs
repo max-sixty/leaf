@@ -244,7 +244,7 @@ test("a quoted passage is keyed by which copy of its target's words it is", () =
   applicationState.identify(1);
   document.body.innerHTML =
     '<main><p id="other">Other words</p><div id="doc" data-lf-projection ' +
-    'data-lf-datum="doc"><p>Alpha <b>beta</b> gamma <b>beta</b></p></div></main>';
+    'data-lf-item="doc"><p>Alpha <b>beta</b> gamma <b>beta</b></p></div></main>';
   const doc = document.getElementById("doc");
   const second = doc.querySelectorAll("b")[1].firstChild;
   const comment = {
@@ -259,7 +259,7 @@ test("a quoted passage is keyed by which copy of its target's words it is", () =
     content_version: "c1",
   };
   const thread = servedThread([comment], {
-    anchor: { element: "doc", datum: "doc", quote: "beta" },
+    anchor: { element: "doc", item: "doc", quote: "beta" },
   });
   applicationState.adopt(
     servedState({ browser: { views: { 1: { thread: { threads: [thread] } } } } }),
@@ -376,12 +376,12 @@ test("a part's thread is at its picture where focus there stands on the part", (
 test("a passage's thread is at its drawn row while its first one isn't drawn", () => {
   applicationState.identify(1);
   document.body.innerHTML =
-    '<main><div id="diff" data-lf-projection><p id="b" data-lf-datum="b">B</p></div></main>';
+    '<main><div id="diff" data-lf-projection><p id="b" data-lf-item="b">B</p></div></main>';
   const diff = /** @type {Element} */ (document.getElementById("diff"));
   const row = /** @type {Element} */ (document.getElementById("b"));
   const anchors = {
-    run: { element: "diff", datum: "b", from: "a", quote: "A B" },
-    undrawn: { element: "diff", datum: "a" },
+    run: { element: "diff", item: "b", from: "a", quote: "A B" },
+    undrawn: { element: "diff", item: "a" },
   };
   applicationState.adopt(
     servedState({

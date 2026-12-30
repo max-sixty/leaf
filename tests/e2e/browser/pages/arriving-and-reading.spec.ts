@@ -31,7 +31,7 @@ test("the handed-over URL opens the latest version", async ({ page, serve }) => 
   // can't send the tab to the page itself: the server's address, which it can guess,
   // opens the page only for a user who types it.
   const served = await serve(
-    leafPage("Handover", "<h1>Handover</h1>", {
+    leafPage("Handoff", "<h1>Handoff</h1>", {
       head: "<script>sessionStorage.runs = Number(sessionStorage.runs || 0) + 1</script>",
     }),
   );
@@ -43,12 +43,12 @@ test("the handed-over URL opens the latest version", async ({ page, serve }) => 
     route.fulfill({
       contentType: "text/html",
       body:
-        `<!doctype html><a id="handover" href="${served.baseUrl}">the page</a> ` +
+        `<!doctype html><a id="handoff" href="${served.baseUrl}">the page</a> ` +
         `<a id="guess" href="${guess}">a guess</a>`,
     }),
   );
   await page.goto(elsewhere);
-  await page.click("#handover");
+  await page.click("#handoff");
   await page.waitForURL(own);
   await waitUntilReady(page);
   expect(await page.evaluate(() => sessionStorage["runs"] as string)).toBe("1");

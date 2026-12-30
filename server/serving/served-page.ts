@@ -44,7 +44,7 @@ import {
   contentVersion,
   contents,
   eventCoordinate,
-  restatedUnder,
+  invalidatedUnder,
   updatesToAnswer,
 } from "../records/threads";
 import type { StoredData } from "../source/data";
@@ -139,8 +139,8 @@ const browserProjection = (
       spec: spec as ServedVerb,
       value: spec.record !== undefined ? foldedValue(standing, spec) : null,
       scope: options.scope,
-      restated:
-        event.kind === "action" ? restatedUnder(event, options.floors, inside) : [],
+      invalidated:
+        event.kind === "action" ? invalidatedUnder(event, options.floors, inside) : [],
       rank: projection.ranks.get(event.id) ?? null,
       in_force: projection.inForce.has(event.id),
     });

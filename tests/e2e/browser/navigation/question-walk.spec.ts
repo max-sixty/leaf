@@ -2300,7 +2300,7 @@ test("q goes on past a question whose answer the agent dropped", async ({
     detail: { value: ["ship-yes"] },
   });
   await served.appendEvent({
-    kind: "pickup",
+    kind: "delivery",
     author: "page",
     events: [answer.id],
     phase: "failed",

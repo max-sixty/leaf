@@ -170,5 +170,5 @@ export const pageReadCommand = Command.make(
     }).pipe(Effect.provide(LiveServingLayer)),
 ).pipe(
   Command.unlisted,
-  Command.withDescription("Private child process for a page's handover render check."),
+  Command.withDescription("Private child process for a page's handoff render check."),
 );

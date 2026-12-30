@@ -407,7 +407,7 @@ const answer = (
         );
         yield* withPageTransaction(request.pageDir, {}, (txn) =>
           txn.appendAdmitted(
-            { kind: "handover", author: "agent" },
+            { kind: "handoff", author: "agent" },
             { voice: { agent: "Codex", session: "codex-thread" } },
           ),
         );

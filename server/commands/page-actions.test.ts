@@ -125,7 +125,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
   );
 
   it.live(
-    "stamps versions, enforces refusals (including socket stdin), settles absorbed/overruled reports, and reads piped/FIFO stdin",
+    "stamps versions, enforces refusals (including socket stdin), settles absorbed/superseded reports, and reads piped/FIFO stdin",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -265,7 +265,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.strictEqual(v2.revision, 2);
         assert.deepStrictEqual(v2.settles, [repEvent.id]);
 
-        // 5. Overruling a report with `overruled` also settles it.
+        // 5. Overruling a report with `superseded` also settles it.
         const rep2Res = yield* runMainCli(
           ["page", "report", pageDir, "t-parser", "status", "value=done"],
           { env },
@@ -274,7 +274,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const rep2 = JSON.parse(rep2Res.stdout) as { id: string };
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          workerHtml("active", " overruled"),
+          workerHtml("active", " superseded"),
         );
         const v3Res = yield* runMainCli(
           ["page", "stamp", pageDir, "--text", "- Fixed the chart"],

@@ -113,7 +113,7 @@ test("worker report paints live, supersedes, ends at the overruling version, and
   await served.publish(2, v2, "added prose");
   const v3 = v2.replace(
     '<lf-test-task id="t-parser" status="active">',
-    '<lf-test-task id="t-parser" status="active" overruled>',
+    '<lf-test-task id="t-parser" status="active" superseded>',
   );
   await served.publish(3, v3, "not done yet");
   const lastEvent = (await served.readEvents()).at(-1);
@@ -284,10 +284,10 @@ test("worktree identity does not follow the missing evidence placeholder", async
   const seen = await served.setData("atlas-worktrees", { proof: record });
   await openPage(page, served.url);
 
-  const datum = page.locator('#proof [data-lf-datum="proof"]');
+  const datum = page.locator('#proof [data-lf-item="proof"]');
   const anchor = {
     element: "proof",
-    datum: "proof",
+    item: "proof",
     source: "atlas-worktrees",
     source_revision: seen,
     identity: "proof",

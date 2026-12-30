@@ -23,7 +23,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   drawSource,
@@ -110,7 +110,7 @@ const Msg = UiSchema.TaggedEnum({
   Aimed: { id: Schema.NullOr(Schema.String) },
   AimedRule: { id: Schema.NullOr(Schema.String) },
   OpenedThread: { thread: Schema.String },
-  Composed: { datum: Schema.String },
+  Composed: { item: Schema.String },
   Judged: { to: Schema.String, reason: Schema.String, of: Schema.String },
   Agreed: {},
   Asked: { what: Schema.String },
@@ -429,7 +429,7 @@ const act = (verb, detail) =>
   RecordAction.make({
     verb,
     detail: { ...detail, at: new Date().toISOString() },
-    says: detail.says,
+    summary: detail.says,
   }).pipe(Command.asNoop);
 const keep = ($, name, value) =>
   Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
@@ -552,7 +552,7 @@ const Threads = UiAtom.share(
       const agentMsg = thread.msgs.findLast((m) => m.author === "agent") ?? null;
       return {
         id: thread.id,
-        datum: thread.anchor?.datum ?? "",
+        item: thread.anchor?.item ?? "",
         resolved: Boolean(thread.resolved),
         count: thread.msgs.length,
         asking: thread.leading?.next_actor === "user",
@@ -568,13 +568,12 @@ const Threads = UiAtom.share(
   { name: "Screening.threads" },
 );
 
-const threadsForPaper = (threads, id) =>
-  threads.filter((thread) => thread.datum === id);
+const threadsForPaper = (threads, id) => threads.filter((thread) => thread.item === id);
 
 const threadForRule = (threads, rule) =>
   (rule.thread && threads.find((t) => t.id === rule.thread)) ||
-  threads.find((t) => t.datum === rule.from) ||
-  threads.find((t) => t.datum === `criterion-${rule.part}`) ||
+  threads.find((t) => t.item === rule.from) ||
+  threads.find((t) => t.item === `criterion-${rule.part}`) ||
   null;
 
 const Screening = Html.component({
@@ -635,8 +634,7 @@ const Screening = Html.component({
       $.model.aimedRule === id ? $ : $.evolve({ aimedRule: id }),
     OpenedThread: ($, { thread }) =>
       $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
-    Composed: ($, { datum }) =>
-      $.run(ComposeThread.make({ datum }).pipe(Command.asNoop)),
+    Composed: ($, { item }) => $.run(ComposeThread.make({ item }).pipe(Command.asNoop)),
     Asked: ($, { what }) => $.evolve({ asking: what }),
     SoughtTwin: ($, { words }) => $.evolve({ soughtTwin: words }),
     Judged: ($, { to, reason, of }) => settle($, to, reason, of),
@@ -895,7 +893,7 @@ function touches(props, draft) {
 // ---- The picture -----------------------------------------------------------------------
 
 const paperMarks = ({ id, title }) =>
-  datumMarks(id, null, { identity: id, label: title });
+  itemMarks(id, null, { identity: id, label: title });
 
 /** The colour of a mark: what its paper is, or that it wants the reviewer's eye. */
 const tone = ({ settled, flag, lane, proposal }) =>
@@ -906,7 +904,7 @@ function picture(h, model, all) {
   const { narrow } = size;
   const { bank, pitch, tall, small, tallOf, spots, heads } = arrange(size, all.lanes);
   const threads = h.reads.threads ?? [];
-  const discussed = new Set(threads.map(({ datum }) => datum).filter(Boolean));
+  const discussed = new Set(threads.map(({ item }) => item).filter(Boolean));
   const draft = meant(drafted(model));
   const drafting = Object.keys(draft).length > 0;
   const on = current(model, all);
@@ -1148,13 +1146,13 @@ const criteria = (h, model, all) => {
   const drawCriterion = (part) => {
     const partRules = all.standingRules.filter((each) => each.part === part);
     const skipLevers = partRules.flatMap((each) => each.levers ?? []);
-    const criterionThread = threads.find((t) => t.datum === `criterion-${part}`);
+    const criterionThread = threads.find((t) => t.item === `criterion-${part}`);
     const extra = amended(part, all.rules, skipLevers);
     return h.div
       .key(part)
       .class("criterion")
       .attrs(
-        datumMarks(`criterion-${part}`, null, {
+        itemMarks(`criterion-${part}`, null, {
           identity: `criterion-${part}`,
           label: CRITERIA[part].name,
         }),
@@ -1175,7 +1173,7 @@ const criteria = (h, model, all) => {
               "click",
               criterionThread
                 ? Msg.OpenedThread({ thread: criterionThread.id })
-                : Msg.Composed({ datum: `criterion-${part}` }),
+                : Msg.Composed({ item: `criterion-${part}` }),
             )
             .children(criterionThread ? "Thread" : "Ask"),
         ),
@@ -1247,7 +1245,7 @@ const criteria = (h, model, all) => {
             .children(
               h.summary
                 .attrs(
-                  datumMarks("phone-criteria", null, {
+                  itemMarks("phone-criteria", null, {
                     identity: "phone-criteria",
                     label: "Criteria and standing rules",
                   }),
@@ -1405,7 +1403,7 @@ const about = (h, { paper }, threads = []) => {
             .key("ask-paper")
             .class("quiet cite-ask")
             .attr("type", "button")
-            .on("click", Msg.Composed({ datum: paper.id }))
+            .on("click", Msg.Composed({ item: paper.id }))
             .children("Comment"),
     );
 };
@@ -2626,7 +2624,7 @@ const FIND_FILTERS = [
 
 function finding(h, model, all) {
   const threads = h.reads.threads ?? [];
-  const discussed = new Set(threads.map(({ datum }) => datum).filter(Boolean));
+  const discussed = new Set(threads.map(({ item }) => item).filter(Boolean));
   const found = seekFiltered(model.sought, model.findFilter, all, discussed);
   return [
     head(h, model, all, "Find", found ? plural(found.length, "paper") : ""),

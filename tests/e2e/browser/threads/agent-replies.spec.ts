@@ -99,7 +99,7 @@ async function runNewStepInWrittenThread(
   const root = await appendComment(served, "Which job comes first?", {
     anchor: { element: "jobs" },
   });
-  await served.postReply({ responds: root }, "Reading the jobs.", { ephemeral: true });
+  await served.postReply({ responds: root }, "Reading the jobs.", { progress: true });
   await openPage(page, served.url);
   await resized(page, 390, 900);
   const thread = page.locator("#jobs .lf-page-thread");
@@ -116,7 +116,7 @@ async function runNewStepInWrittenThread(
   await served.postReply(
     { responds: root },
     "Comparing the mounts, the bird bath and the camera against the frost dates, and what each one needs before it can start.",
-    { ephemeral: true },
+    { progress: true },
   );
   await told(page);
   await expect(words).toContainText("what each one needs before it can start");
@@ -134,7 +134,7 @@ test("an idle card replaces progress with the answer", async ({ page, serve }) =
     anchor: { element: "h-how" },
   });
   const codexSay = await served.claimForCodex();
-  await codexSay({ responds: root }, "Checking the board", { ephemeral: true });
+  await codexSay({ responds: root }, "Checking the board", { progress: true });
   await openPage(page, served.url);
   const thread = await openMarginCard(page, root, "h-how");
   await expect(thread.locator(".lf-thread-working")).toContainText(
@@ -362,7 +362,7 @@ test.describe("agent replies", () => {
       "Checking the deployment manifest across all three staging clusters and comparing " +
         "every recorded revision hash against the release branch before reporting back " +
         "with a concise single-line summary for the maintainer",
-      { ephemeral: true },
+      { progress: true },
     );
     await openPage(page, served.url);
     await page.emulateMedia({ reducedMotion: "no-preference" });
@@ -451,7 +451,7 @@ test.describe("agent replies", () => {
             sent!,
             "Checking the plan for the countries it covers. ".repeat(3),
             {
-              ephemeral: true,
+              progress: true,
             },
           );
           await expect(view.locator(".lf-thread-working")).toBeInViewport({ ratio: 1 });
@@ -505,7 +505,7 @@ test.describe("agent replies", () => {
     const codexSay = await served.claimForCodex();
     const steps: ServedEvent[] = [];
     for (const text of ["Reading the banner's styles.", "Trying a lighter weight."]) {
-      steps.push(await codexSay({ responds: root }, text, { ephemeral: true }));
+      steps.push(await codexSay({ responds: root }, text, { progress: true }));
     }
     await openPage(page, served.url);
     await openQuestions(page);
@@ -580,7 +580,7 @@ test.describe("agent replies", () => {
         { responds: root },
         "Comparing the lighter weight against every banner the gallery shows, " +
           "at each width the panel takes, before and after the change.",
-        { ephemeral: true },
+        { progress: true },
       ),
     );
     await told(page);
@@ -606,7 +606,7 @@ test.describe("agent replies", () => {
     const proactive = await served.postReply(
       { parent: root },
       "Checking the contrast in the dark theme.",
-      { ephemeral: true, identity: { agent: "Claude", session: "claude-thread" } },
+      { progress: true, identity: { agent: "Claude", session: "claude-thread" } },
     );
     await told(page);
     await expect(line.locator(".lf-thread-working-head b")).toHaveText("Claude");
@@ -673,7 +673,7 @@ test.describe("agent replies", () => {
     await rendered(page);
 
     await served.postReply({ parent: root, responds: root }, "Checking the mounts.", {
-      ephemeral: true,
+      progress: true,
     });
     await told(page);
     await rendered(page);
@@ -745,7 +745,7 @@ test.describe("agent replies", () => {
     await expect(item).toBeInViewport({ ratio: 1 });
 
     await codexSay({ parent: tasked, responds: tasked }, "rebuilding the banner", {
-      ephemeral: true,
+      progress: true,
     });
     await told(page);
     const leaves = page.locator(
@@ -858,7 +858,7 @@ test.describe("agent replies", () => {
       "Widened it to forty.",
     );
     await served.postReply({ responds: unanswered }, "Checking the south pair.", {
-      ephemeral: true,
+      progress: true,
     });
     const receipt = await served.failAnswer(unanswered);
 
@@ -962,7 +962,7 @@ test.describe("agent replies", () => {
     );
     for (const text of ["Reading the jobs.", "Comparing the frost dates."]) {
       await served.postReply({ parent: root, responds: root }, text, {
-        ephemeral: true,
+        progress: true,
       });
     }
     await appendUserReply(served, root, "And the camera?");
@@ -996,7 +996,7 @@ test.describe("agent replies", () => {
     const progress = await served.postReply(
       { responds: newer.id },
       "Checking the new task.",
-      { ephemeral: true },
+      { progress: true },
     );
     const answer = await appendAgentReply(served, root, "First task done.", {
       responds: root,
@@ -1083,7 +1083,7 @@ test("each message and step stands below what was said before it until the answe
   });
   const codexSay = await served.claimForCodex();
   await codexSay({ parent: root, responds: root }, "Checking the board", {
-    ephemeral: true,
+    progress: true,
   });
   await openPage(page, served.url);
   const view = await openPanelThread(page, root);
@@ -1121,7 +1121,7 @@ test("each message and step stands below what was said before it until the answe
     (event) => event.kind === "reply" && event["author"] === "user",
   )!;
   await codexSay({ responds: String(asked.id) }, "Reading the changelog", {
-    ephemeral: true,
+    progress: true,
   });
   await told(page);
   expect(await order()).toEqual([...sent, "working"]);

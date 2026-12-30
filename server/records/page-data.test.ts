@@ -1,7 +1,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
-import { revisionAdvice } from "../agents/advice";
+import { revisionWarnings } from "../agents/warnings";
 import { Thread } from "../agents/thread";
 import { type WholePageState, cmdPageState } from "../commands/page-state";
 import {
@@ -135,7 +135,7 @@ describe("records/page-data — bindings, corruption, reply HTML, schemas, and u
 
           const events = yield* readEvents(pageDir);
           const checked = yield* checkSource(pageDir, events);
-          const advice = yield* revisionAdvice(pageDir, checked, {
+          const advice = yield* revisionWarnings(pageDir, checked, {
             events,
             activation: null,
             after: 0,

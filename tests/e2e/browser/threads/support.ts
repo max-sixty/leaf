@@ -241,7 +241,7 @@ export async function longDiffThread(
   const root = await appendComment(served, "Keep this check beside the changed line.", {
     anchor: {
       element: "patch",
-      datum: JSON.stringify(["app.py", "new", 'return "new"']),
+      item: JSON.stringify(["app.py", "new", 'return "new"']),
       source: "review-patch",
     },
   });

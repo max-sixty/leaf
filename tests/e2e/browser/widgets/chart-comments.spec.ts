@@ -57,7 +57,7 @@ for (const drawn of ["points of a chart", "lines of a patch"] as const)
         }))
       : ["line 5", "line 280"].map((line) => ({
           element: "subject",
-          datum: lineKey("a.py", "new", line),
+          item: lineKey("a.py", "new", line),
         }));
     const served = await serve(
       leafPage(

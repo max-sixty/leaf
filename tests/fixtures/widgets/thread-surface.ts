@@ -11,7 +11,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   widgetProps,
@@ -63,13 +63,13 @@ const TestSurface = Html.component({
             ["first", "second"].map((key) =>
               h.section
                 .key(key)
-                .attrs(datumMarks(key, null))
+                .attrs(itemMarks(key, null))
                 .children(
                   h.p.key("words").children(`${h.props.id ?? ""} ${key} datum`),
                   model.seated
                     ? ThreadCards(h, {
                         key: `cards-${key}`,
-                        props: { datum: key, class: "test-outlet" },
+                        props: { item: key, class: "test-outlet" },
                       })
                     : null,
                 ),

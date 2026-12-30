@@ -128,7 +128,7 @@ export const answerWordless = Effect.fn("answerChoice.answerWordless")(function*
   const over = new Set<string>();
   for (const event of events) {
     if (event.kind === "task_status" && event.state === "done") over.add(event.item);
-    if (event.kind === "pickup" && event.phase === "failed") {
+    if (event.kind === "delivery" && event.phase === "failed") {
       for (const id of event.events) over.add(id);
     }
   }

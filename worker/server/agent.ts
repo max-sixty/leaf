@@ -715,7 +715,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
               yield* sessions.closeTurn(threadId, { turnId, expected: session });
             }
             yield* ctx.tx.appendAdmitted(
-              { kind: "handover", author: "agent" },
+              { kind: "handoff", author: "agent" },
               { voice: { agent: resolved.claim.agent, session: threadId } },
             );
           }
@@ -760,7 +760,7 @@ export const makeWebsiteCodexHarness = Effect.fn("agent.makeWebsiteCodexHarness"
           yield* thread
             .postAnswer(ref, {
               text: line,
-              ephemeral: true,
+              progress: true,
               identity: { agent: WEBSITE_AGENT, session: sessionId },
             })
             .pipe(Effect.ignore);

@@ -37,7 +37,7 @@ const QUIET = "2026-09-19T11:30:00+00:00";
 // grace a start's line stays current for (`WORKING_GRACE`).
 const HELD: PagePresence = {
   ...UNCLAIMED,
-  handover: { ts: NOW },
+  handoff: { ts: NOW },
   listening: true,
   session_alive: true,
   claim_session: "served-records",
@@ -140,7 +140,7 @@ const BOTH_SIDES: ReadonlyArray<Readonly<Record<string, unknown>>> = [
     detail: { value: ["ship-now"] },
   },
   {
-    kind: "pickup",
+    kind: "delivery",
     author: "page",
     events: ["e8"],
     phase: "failed",
@@ -247,7 +247,7 @@ const TAIL_LOG: ReadonlyArray<Readonly<Record<string, unknown>>> = [
     attempt: "tail-attempt-0005",
   },
   {
-    kind: "pickup",
+    kind: "delivery",
     author: "page",
     events: ["e1", "e3", "e4"],
     phase: "opened",
@@ -357,7 +357,7 @@ const build = Effect.gen(function* () {
         Number(rev),
         leafPage(
           "Gesture sequence",
-          `<lf-draft id="draft-ops"${Number(rev) === 2 ? " restated" : ""}><pre>${value}</pre></lf-draft>`,
+          `<lf-draft id="draft-ops"${Number(rev) === 2 ? " invalidated" : ""}><pre>${value}</pre></lf-draft>`,
         ),
       ]),
     ) as Record<number, string>;
@@ -381,7 +381,7 @@ const build = Effect.gen(function* () {
         version: revision - 1,
         revision,
         text: revision === 2 ? "Rewrote the draft" : "Unrelated edit",
-        ...(revision === 2 ? { restated: ["draft-ops"] } : {}),
+        ...(revision === 2 ? { invalidated: ["draft-ops"] } : {}),
       })),
     ];
 

@@ -12,7 +12,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   InputReading,
@@ -82,7 +82,7 @@ const Feed = Html.component({
           h.p
             .key(key)
             .attrs(
-              datumMarks(
+              itemMarks(
                 key,
                 origin ? { source: origin.source, value: valueDigest(words) } : null,
               ),

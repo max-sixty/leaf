@@ -96,7 +96,7 @@ test("a comment on external data outdates on change, and stale event responses s
 }) => {
   const { served, set } = await serveDataProjection(serve);
 
-  // 1. Stale-event response carrying newer data still updates [data-lf-datum="api"] without losing the newer event.
+  // 1. Stale-event response carrying newer data still updates [data-lf-item="api"] without losing the newer event.
   await openPage(page, served.url);
   await startupProjectedData.call("noteServedState", page);
   await served.appendEvent({
@@ -126,7 +126,7 @@ test("a comment on external data outdates on change, and stale event responses s
     { key: "api", value: "Running" },
     { key: "worker", value: "Ready" },
   ]);
-  await expect(page.locator('[data-lf-datum="api"]')).toContainText("Running");
+  await expect(page.locator('[data-lf-item="api"]')).toContainText("Running");
   expect(crossed).toBe(true);
   await expect(
     page.locator(".lf-fp-thread", { hasText: "This event must not disappear" }),
@@ -140,28 +140,28 @@ test("a comment on external data outdates on change, and stale event responses s
   const tab = await browser.newPage();
   await openPage(tab, served.url);
   const lede = tab.locator("#lede");
-  const api = tab.locator('[data-lf-datum="api"]');
+  const api = tab.locator('[data-lf-item="api"]');
   expect({
     prose: [await pageWords.call("says", lede), await pageWords.call("named", lede)],
-    datum: [
+    item: [
       await pageWords.call("says", api),
       await pageWords.call("named", api),
       await api.textContent(),
     ],
   }).toEqual({
     prose: ["Live status follows.", "Live status follows."],
-    datum: ["Ready", "", "ReadyInspect"],
+    item: ["Ready", "", "ReadyInspect"],
   });
   await expect(api).toHaveAttribute("data-lf-source", "deployments");
   await expect(api).toHaveAttribute("data-lf-value", valueDigest("Ready"));
 
-  await commentOnDatum(tab, '[data-lf-datum="api"]', "Which readiness check is this?");
+  await commentOnDatum(tab, '[data-lf-item="api"]', "Which readiness check is this?");
   const comment = (await served.readEvents()).find(
     (e) => e.kind === "comment" && e["text"] === "Which readiness check is this?",
   )!;
   expect(comment["anchor"]).toEqual({
     element: "deployments",
-    datum: "api",
+    item: "api",
     quote: "Ready",
     prefix: "",
     suffix: "",
@@ -175,7 +175,7 @@ test("a comment on external data outdates on change, and stale event responses s
   ]);
   await expect(api).toHaveAttribute("data-lf-value", valueDigest("Running"));
   await expect(api).toContainText("Running");
-  await expectCommentNotes(tab, '[data-lf-datum="api"]', 0);
+  await expectCommentNotes(tab, '[data-lf-item="api"]', 0);
   expect(await tab.evaluate(() => CSS.highlights.get("lf-mark")?.size ?? 0)).toBe(0);
 
   const head = (await openPanelThread(tab, String(comment["id"]))).locator(
@@ -336,16 +336,16 @@ test("comments, reactions and drafts follow a datum's subject across replacement
   await openPage(page, served.url);
   const anchorOf = async (words: string) =>
     (await served.readEvents()).find((e) => e["text"] === words)!["anchor"];
-  const before = page.locator('[data-lf-datum="a-1"]');
+  const before = page.locator('[data-lf-item="a-1"]');
   const box = page.locator(".lf-response-control");
-  const aim = async (datum: Locator) => {
-    await datum.click({ modifiers: ["Alt"] });
+  const aim = async (item: Locator) => {
+    await item.click({ modifiers: ["Alt"] });
     await expect(box).toBeFocused();
   };
 
-  await commentOnDatum(page, '[data-lf-datum="a-1"]', "Check this deployment.");
+  await commentOnDatum(page, '[data-lf-item="a-1"]', "Check this deployment.");
   expect(await anchorOf("Check this deployment.")).toMatchObject({
-    datum: "a-1",
+    item: "a-1",
     source: "deployments",
     identity: "a",
     source_revision: seen,
@@ -363,12 +363,12 @@ test("comments, reactions and drafts follow a datum's subject across replacement
   await before.click({ clickCount: 3 });
   await writeField(box, "Keep this draft with the row.");
   const current = await set(["b", "Alpha", 1], ["a", "Alpha", 2]);
-  const after = page.locator('[data-lf-datum="a-2"]');
+  const after = page.locator('[data-lf-item="a-2"]');
   await expect(after).toHaveAttribute("data-lf-source-revision", current);
   await expect(box).toHaveJSProperty("value", "Keep this draft with the row.");
   await expect(box).toBeFocused();
-  await expectCommentNotes(page, '[data-lf-datum="a-2"]', 1);
-  await expectCommentNotes(page, '[data-lf-datum="b-1"]', 0);
+  await expectCommentNotes(page, '[data-lf-item="a-2"]', 1);
+  await expectCommentNotes(page, '[data-lf-item="b-1"]', 0);
   await sending(page, "the kept draft", () => box.press("ControlOrMeta+Enter"));
   expect(await anchorOf("Keep this draft with the row.")).toMatchObject({
     identity: "a",
@@ -428,7 +428,7 @@ test("a comment on a row stays on it where its widget binds no data, on the page
     },
   });
   await openPage(page, served.baseUrl);
-  const row = (id: string) => `#${id} [data-lf-datum="api"]`;
+  const row = (id: string) => `#${id} [data-lf-item="api"]`;
   for (const id of ["rows", "shown"]) {
     await page.locator(row(id)).click({ modifiers: ["Alt"], position: { x: 2, y: 2 } });
     await writeField(
@@ -442,8 +442,8 @@ test("a comment on a row stays on it where its widget binds no data, on the page
     .filter((event) => event.kind === "comment")
     .map((event) => event["anchor"]);
   expect(anchors).toEqual([
-    expect.objectContaining({ element: "rows", datum: "api" }),
-    expect.objectContaining({ element: "shown", datum: "api" }),
+    expect.objectContaining({ element: "rows", item: "api" }),
+    expect.objectContaining({ element: "shown", item: "api" }),
   ]);
 
   await served.publish(
@@ -483,11 +483,11 @@ test("derived comments follow keys, held readings survive moves, and failing pai
   await openPage(page, served.url);
 
   // 1. Unversioned derived datum comment follows its stable key and marks "Changed" when text changes.
-  await commentOnDatum(page, '[data-lf-datum="api"]', "Which readiness check is this?");
+  await commentOnDatum(page, '[data-lf-item="api"]', "Which readiness check is this?");
   const comment = (await served.readEvents()).find((e) => e.kind === "comment")!;
   expect(comment["anchor"]).toEqual({
     element: "deployments",
-    datum: "api",
+    item: "api",
     quote: "Ready",
     prefix: "",
     suffix: "",
@@ -499,7 +499,7 @@ test("derived comments follow keys, held readings survive moves, and failing pai
       { key: "api", value: "Running" },
     ]),
   );
-  await expectCommentNotes(page, '[data-lf-datum="api"]', 1);
+  await expectCommentNotes(page, '[data-lf-item="api"]', 1);
   expect(await page.evaluate(() => CSS.highlights.get("lf-mark")?.size ?? 0)).toBe(0);
   const head = (await openPanelThread(page, String(comment["id"]))).locator(
     ".lf-thread-quote-head",
@@ -595,7 +595,7 @@ test("a captured text document waits for its text, stays pointable, and pins acr
     draws.every((d) => d.caption === longLabel && d.text.includes("line_18 = 18")),
   ).toBe(true);
 
-  const datum = page.locator('[data-lf-datum="document"]');
+  const datum = page.locator('[data-lf-item="document"]');
   const revOf = (src: string) =>
     startupProjectedData.call("servedSource", page, src).then((r) => r.revision);
   await expect(page.locator("lf-text-document figcaption")).toHaveText(longLabel);
@@ -661,8 +661,8 @@ test("a captured text document waits for its text, stays pointable, and pins acr
 
   const anchor = (await served.readEvents()).find((e) => e.kind === "comment")![
     "anchor"
-  ] as { element?: string; datum?: string };
-  expect([anchor.element, anchor.datum]).toEqual(["skill-source", "document"]);
+  ] as { element?: string; item?: string };
+  expect([anchor.element, anchor.item]).toEqual(["skill-source", "document"]);
 
   await writeSrc("leaf-skill", "Changed again.\n");
   await told(page);
@@ -853,7 +853,7 @@ test("a data widget draws each new value, recovers, and receives writes made dur
     run: string;
   };
   const first = (await page.evaluate(() => (window as DataWindow).publications))![0];
-  const datum = page.locator('[data-lf-datum="api"]');
+  const datum = page.locator('[data-lf-item="api"]');
   const value = (await datum.getAttribute("data-lf-value"))!;
 
   await set(original.value);
@@ -926,7 +926,7 @@ test("a data widget draws each new value, recovers, and receives writes made dur
   await revPage.evaluate(() => (window as DataWindow).__lfReleaseRevisionRegistry?.());
   await waitUntilReady(revPage);
   served.nudge();
-  await expect(revPage.locator('[data-lf-datum="api"]')).toContainText("Running");
+  await expect(revPage.locator('[data-lf-item="api"]')).toContainText("Running");
   await expect(revPage.locator("#lede")).toHaveText("Live status follows now.");
 });
 
@@ -1167,9 +1167,9 @@ async function checkRevealingAndDuplicateRow(page: Page, serve: ServeFixture) {
   await consumeBrowserErrors(page, '<lf-revealing id="revealing"> failed: ');
 
   expect(await startupProjectedData.call("travelToDatum", page, "a")).toBe(true);
-  await expect(page.locator('lf-revealing [data-lf-datum="a"]')).toBeFocused();
+  await expect(page.locator('lf-revealing [data-lf-item="a"]')).toBeFocused();
   expect(await startupProjectedData.call("travelToDatum", page, "c")).toBe(true);
-  await expect(page.locator('lf-revealing [data-lf-datum="c"]')).toBeFocused();
+  await expect(page.locator('lf-revealing [data-lf-item="c"]')).toBeFocused();
 
   await page.getByText("First copy").click({ modifiers: ["Alt"] });
   const field = page.locator(".lf-response-control");
@@ -1180,7 +1180,7 @@ async function checkRevealingAndDuplicateRow(page: Page, serve: ServeFixture) {
   });
   expect((await served.readEvents()).at(-1)!["anchor"]).toEqual({
     element: "revealing",
-    datum: "dup",
+    item: "dup",
     quote: "First copy",
     detached: true,
   });
@@ -1208,7 +1208,7 @@ test("projected external link wears the mark its href earns", async ({
   await expect(links.first()).toHaveAttribute("target", "_self");
   await expect(links.first()).toHaveAttribute("rel", "author");
 
-  const api = page.locator('[data-lf-datum="api"] a');
+  const api = page.locator('[data-lf-item="api"] a');
   await served.setData("deployments", [
     { key: "api", value: "Running" },
     { key: "worker", value: "Ready" },

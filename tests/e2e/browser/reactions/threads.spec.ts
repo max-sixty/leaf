@@ -455,7 +455,7 @@ for (const [scheme, placement] of [
     const root = await appendComment(served, "Why this change?", {
       anchor: {
         element: "patch",
-        datum: lineKey("app.py", "new", "new"),
+        item: lineKey("app.py", "new", "new"),
         source: "patch",
       },
     });

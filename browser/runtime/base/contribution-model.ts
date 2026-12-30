@@ -118,7 +118,7 @@ const ENTRY_OPTIONS = new Set(ENTRY_OPTION_NAMES);
 const kinds = {
   action: { label: "Action", symbol: "dot", priority: -1 },
   change: { label: "Change", symbol: "change", priority: 0 },
-  restated: {
+  invalidated: {
     label: "Rewritten",
     plural: "Rewritten",
     symbol: "change",
@@ -143,10 +143,10 @@ const kinds = {
     indication: true,
     voice: "leaf",
   },
-  pickup: {
+  delivery: {
     label: "Delivered",
     plural: "Delivered updates",
-    symbol: "pickup",
+    symbol: "delivered",
     priority: 3,
     indication: true,
     voice: "leaf",

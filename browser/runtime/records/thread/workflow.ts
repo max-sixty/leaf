@@ -70,7 +70,7 @@ const REASON_WORDS: Record<
   stopped: () => "Stopped",
   quiet: (agent) => `${capitalized(agent)} went quiet`,
   undelivered: (agent) => `Still queued for ${agent}`,
-  pickup_failed: () => NOT_ANSWERED.text,
+  delivery_failed: () => NOT_ANSWERED.text,
 });
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
@@ -100,7 +100,7 @@ export const workflowWord = (workflow: Workflow | null | undefined, agent: strin
       ? (waitingWord ?? leafSays(REASON_WORDS.undelivered(agent)))
       : leafSays(REASON_WORDS[reason ?? "quiet"](agent));
   if (state === "running") return agentSays("On it");
-  if (reason === "pickup_failed") return NOT_ANSWERED;
+  if (reason === "delivery_failed") return NOT_ANSWERED;
   return workflow.delivered
     ? leafSays("Delivered")
     : workflow.launching

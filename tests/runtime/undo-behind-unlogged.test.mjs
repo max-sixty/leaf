@@ -46,7 +46,7 @@ const reading = (events) =>
                 spec,
                 scope: "page",
                 value: "decide",
-                restated: [],
+                invalidated: [],
                 rank: null,
                 in_force: true,
               })),

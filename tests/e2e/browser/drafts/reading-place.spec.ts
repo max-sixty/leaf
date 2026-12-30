@@ -901,7 +901,7 @@ for (const height of [600, 760] as const) {
     });
     await openPage(page, served.url);
     await resized(page, 1366, 768);
-    await chooseCommentTarget(page, 'lf-diff [data-lf-datum=\'["app.py","file"]\']');
+    await chooseCommentTarget(page, 'lf-diff [data-lf-item=\'["app.py","file"]\']');
     const seated = page.locator(`lf-diff .lf-diff-file-thread-outlet ${BOX}`);
     const field = page.locator(BOX);
     await expect(seated).toBeFocused();

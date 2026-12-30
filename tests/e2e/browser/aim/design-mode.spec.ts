@@ -260,7 +260,7 @@ test("Design mode leaves Leaf's surfaces working inside a widget", async ({
     text: "Keep this check beside the changed line.",
     anchor: {
       element: "patch",
-      datum: lineKey("app.py", "new", 'return "new"'),
+      item: lineKey("app.py", "new", 'return "new"'),
       source: "review-patch",
     },
   });

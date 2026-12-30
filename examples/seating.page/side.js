@@ -1,6 +1,6 @@
 /* What stands beside the room: the line over it, who is in hand, and the column that says
  * what is wrong, what came in, what each guest asked for, and one guest or table up close. */
-import { datumMarks } from "/runtime/effect-widget.js";
+import { itemMarks } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
@@ -277,8 +277,8 @@ function directDatumsOf({ picked, threads }) {
   // At rest, any thread waiting on the couple's answer stands open in the column.
   return new Set(
     (threads ?? [])
-      .filter((t) => !t.resolved && t.waiting && t.datum)
-      .map((t) => t.datum),
+      .filter((t) => !t.resolved && t.waiting && t.item)
+      .map((t) => t.item),
   );
 }
 
@@ -295,7 +295,7 @@ function talk(h, { picked, talked }, direct) {
     h.div
       .key(datum)
       .class("thread-cards")
-      .children(ThreadCards(h, { key: `cards:${datum}`, props: { datum } }));
+      .children(ThreadCards(h, { key: `cards:${datum}`, props: { item: datum } }));
   if (!others.length) return null;
   return h.section
     .key("talk")
@@ -382,18 +382,18 @@ function datumSubject(reading, datum) {
 /** Open exchanges on the room: questions waiting on the couple stand live here, and
  *  recent answered ones show what was asked and what changed, one press from the thread. */
 function exchanges(h, Msg, { reading, threads, moved }, direct) {
-  const open = (threads ?? []).filter((t) => !t.resolved && t.datum);
+  const open = (threads ?? []).filter((t) => !t.resolved && t.item);
   if (!open.length) return null;
   const byDatum = new Map();
   for (const t of open) {
-    const group = byDatum.get(t.datum) ?? [];
+    const group = byDatum.get(t.item) ?? [];
     group.push(t);
-    byDatum.set(t.datum, group);
+    byDatum.set(t.item, group);
   }
   const moveFor = (datum) =>
     (moved ?? []).find(
       (m) =>
-        m.datum === datum ||
+        m.item === datum ||
         (datum?.startsWith("guest:") && m.who.includes(datum.slice(6))),
     );
   const items = [...byDatum.entries()]
@@ -443,7 +443,10 @@ function exchanges(h, Msg, { reading, threads, moved }, direct) {
                       .key("cards")
                       .class("thread-cards")
                       .children(
-                        ThreadCards(h, { key: `cards:${datum}`, props: { datum } }),
+                        ThreadCards(h, {
+                          key: `cards:${datum}`,
+                          props: { item: datum },
+                        }),
                       ),
                   ]
                 : press(h, "exchange-row")
@@ -827,7 +830,7 @@ function news(h, Msg, { reading, open }) {
 
 /** What somebody wrote, whole; folded where a rule read from it is private. */
 export function mail(h, reply, closed, quotes = []) {
-  const marks = datumMarks(`reply:${reply.id}`, null, {
+  const marks = itemMarks(`reply:${reply.id}`, null, {
     identity: `reply:${reply.id}`,
     label: `What ${reply.by} wrote`,
   });
@@ -1006,7 +1009,7 @@ export function ruleItem(
     .key(rule.id)
     .class(cls)
     .attrs(
-      datumMarks(`rule:${rule.id}`, null, {
+      itemMarks(`rule:${rule.id}`, null, {
         identity: `rule:${rule.id}`,
         label: hidden ? "A private rule" : words,
       }),
@@ -1274,7 +1277,7 @@ function guestCard(h, Msg, { scene, model, whys, understood, enter, leave, top }
                 ),
               press(h, "link")
                 .key("comment")
-                .on("click", Msg.Commented({ datum: `guest:${guest.id}` }))
+                .on("click", Msg.Commented({ item: `guest:${guest.id}` }))
                 .children("Comment"),
             ),
       h.div
@@ -1283,7 +1286,7 @@ function guestCard(h, Msg, { scene, model, whys, understood, enter, leave, top }
         .children(
           ThreadCards(h, {
             key: `cards:guest:${guest.id}`,
-            props: { datum: `guest:${guest.id}` },
+            props: { item: `guest:${guest.id}` },
           }),
         ),
       best
@@ -1568,7 +1571,7 @@ function tableCard(h, Msg, { scene, model, top }) {
         .children(
           ThreadCards(h, {
             key: `cards:table:${table.id}`,
-            props: { datum: `table:${table.id}` },
+            props: { item: `table:${table.id}` },
           }),
         ),
       wrong.length
@@ -1656,7 +1659,7 @@ function tableCard(h, Msg, { scene, model, top }) {
                 .children("Take away"),
           press(h, "link")
             .key("comment")
-            .on("click", Msg.Commented({ datum: `table:${table.id}` }))
+            .on("click", Msg.Commented({ item: `table:${table.id}` }))
             .children("Comment"),
         ),
     );

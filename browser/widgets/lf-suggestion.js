@@ -564,7 +564,7 @@ export const Suggestion = Html.component({
         RecordAction.make({
           verb: "decide",
           detail: { outcome },
-          says: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested ${label}`,
+          summary: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested ${label}`,
         }).pipe(Command.asNoop),
       );
     },

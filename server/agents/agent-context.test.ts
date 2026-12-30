@@ -538,7 +538,7 @@ describe("agents/agent-context", () => {
           yield* carry(
             {
               ...reply("r0000001", "agent", "Checking the flag rollout config."),
-              ephemeral: true,
+              progress: true,
             },
             reply(
               "r0000002",
@@ -548,7 +548,7 @@ describe("agents/agent-context", () => {
             reply("r0000003", "user", "What about the migration timing?"),
             {
               ...reply("r0000004", "agent", "Drafting the migration timeline."),
-              ephemeral: true,
+              progress: true,
             },
             reply(
               "r0000005",

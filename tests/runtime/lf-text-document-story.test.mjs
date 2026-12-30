@@ -88,7 +88,7 @@ test("a double-click in an editor's preview puts the editor's caret on its line"
         Navigate.make({
           to: {
             reference: "for",
-            datum: "readme:3",
+            item: "readme:3",
             success: "",
             missing: "README.md is no longer available.",
             focus: true,
@@ -141,7 +141,7 @@ test("a new file still drawing leaves the caption, count and marks on the words 
         .toHaveText(/** @type {any} */ (file).name)
         .expect(Locator.tag("pre"))
         .toHaveAttribute("data-lf-identity", `source:${/** @type {any} */ (file).key}`)
-        .expect(Locator.attr("data-lf-datum", "preview"))
+        .expect(Locator.attr("data-lf-item", "preview"))
         .toHaveAttribute("data-lf-identity", `preview:${/** @type {any} */ (file).key}`)
         .expect(Locator.className("lf-text-document-more"))
         .toHaveText(`Show all ${count} lines`)

@@ -94,7 +94,7 @@ export type Moment =
   | "notice"
   | "walk"
   | "error"
-  | "pickup"
+  | "delivery"
   | "version"
   | "reply"
   | "new-question"

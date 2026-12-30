@@ -1691,8 +1691,8 @@ async function openWorkingCard(
   const served = await serve(PANEL_PAGE);
   const root = (await served.appendEvent(commentOn(element, "Make the banner quieter")))
     .id;
-  const says = async (text: string, ephemeral = true) => {
-    await served.postReply({ parent: root, responds: root }, text, { ephemeral });
+  const says = async (text: string, progress = true) => {
+    await served.postReply({ parent: root, responds: root }, text, { progress });
     if (page.url() !== "about:blank") await told(page);
   };
   await says("Reading the banner's styles.");

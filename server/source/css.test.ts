@@ -67,7 +67,7 @@ describe("source/css", () => {
     ).drops;
     assert.strictEqual(dropped.length, 1);
     assert.strictEqual(dropped[0]!.code, "css-dropped");
-    assert.strictEqual(dropped[0]!.severity, "advice");
+    assert.strictEqual(dropped[0]!.severity, "warning");
     assert.strictEqual(dropped[0]!.values.sheet, "index.html:4");
     assert.strictEqual(dropped[0]!.values.row, 1);
     assert.include(dropped[0]!.text, "a declaration or rule a browser drops");

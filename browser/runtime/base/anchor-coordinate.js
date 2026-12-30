@@ -9,7 +9,7 @@
 // `anchorKey` is that identity as one string, the primitive fields in key order, so
 // whatever keys a record by its anchor agrees with `sameAnchor`. Null keys as the empty
 // record.
-const RENDERING = new Set(["source_revision", "datum"]);
+const RENDERING = new Set(["source_revision", "item"]);
 const PRIMITIVE = new Set(["string", "number", "boolean"]);
 
 

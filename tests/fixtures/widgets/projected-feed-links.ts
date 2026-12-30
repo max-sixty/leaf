@@ -3,7 +3,7 @@
  * row says Ready, and an Inspect offer. Every link carries its own target and rel. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   InputReading,
@@ -31,7 +31,7 @@ const FeedLinks = Html.component({
           list.map(({ key, value }) =>
             h.p
               .key(key)
-              .attrs(datumMarks(key, h.props.value?.origin ?? null, { label: key }))
+              .attrs(itemMarks(key, h.props.value?.origin ?? null, { label: key }))
               .children(
                 h.a
                   .attr(

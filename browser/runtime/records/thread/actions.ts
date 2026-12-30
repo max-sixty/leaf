@@ -211,7 +211,7 @@ export class ThreadActions extends Context.Service<
     readThreads: ReadThreads;
     /** Open the comment box on the widget `caller`, or on the datum it draws for
      *  `datum`; false where that isn't drawn. */
-    composeThread: (caller: WidgetIdentity, datum?: string) => boolean;
+    composeThread: (caller: WidgetIdentity, item?: string) => boolean;
     /** Toggle the thread card or resume a put-away draft owned by `widget`'s
      *  `ThreadMark`; false when none stands so the mark can open the comment box. */
     pressMark: (widget: string) => boolean;

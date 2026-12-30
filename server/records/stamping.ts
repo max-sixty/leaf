@@ -104,7 +104,7 @@ const settledReports = (
     const last = entries[entries.length - 1]!;
     const unit = last.coordinate[1];
     const absorbed =
-      reading.document.overruled.has(unit) ||
+      reading.document.superseded.has(unit) ||
       (last.spec.record?.kind !== "position" &&
         Equal.equals(
           markupValue(unit, last.spec, reading.document.byId, marks),
@@ -168,7 +168,7 @@ interface StampOptions {
 
 /**
  * Record the saved source (or an atomically swapped `--replace` candidate) as
- * the page's next stamped version, settling any absorbed or overruled worker
+ * the page's next stamped version, settling any absorbed or superseded worker
  * reports and rolling back refused replacements cleanly.
  */
 export const cmdStamp = Effect.fn("stamping.cmdStamp")(function* (

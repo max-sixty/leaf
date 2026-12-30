@@ -22,7 +22,7 @@ import { drawnReadings, readData } from "../source/data";
 import type { SourceDocument } from "../source/html";
 import { isRunningLeaf } from "../source/layer";
 import { collapse, valueCopies } from "../source/passages";
-import { declarationAdvice } from "../source/registry";
+import { declarationWarnings } from "../source/registry";
 import { type RevisionCache, loadRevision, sheetDrops } from "../source/revisions";
 import { walkDirectoryFiles } from "../storage/files";
 
@@ -105,11 +105,11 @@ const droppedQuotes = Effect.fnUntraced(function* (
   if (registry === null) return [];
   const found: Array<StructuredFinding> = [];
   for (const thread of buildThreads(events, checked.reading).values()) {
-    const { quote, element, source, datum, detached, identity, source_revision } =
+    const { quote, element, source, item, detached, identity, source_revision } =
       thread.anchor ?? {};
     if (
       thread.resolved !== null ||
-      datum === undefined ||
+      item === undefined ||
       detached ||
       !identity ||
       !quote ||
@@ -144,7 +144,7 @@ const droppedQuotes = Effect.fnUntraced(function* (
  * Elements whose text changed since revision `after` under a user's edit that
  * still stands. The page shows the user's text from their first standing edit
  * on, so the change is measured from that edit where it is the later one. `log`
- * holds the event that activates `checked`, whose `restated` may take the edit
+ * holds the event that activates `checked`, whose `invalidated` may take the edit
  * back.
  */
 const coveredRewrites = Effect.fnUntraced(function* (
@@ -178,7 +178,7 @@ const coveredRewrites = Effect.fnUntraced(function* (
       found.push(
         makeCheckFinding("covered-rewrite", "", {
           element,
-          marked: document.restated.has(element),
+          marked: document.invalidated.has(element),
           page: pageDir,
         }),
       );
@@ -246,7 +246,7 @@ const sourceAdvice = Effect.fnUntraced(function* (
     ...(yield* droppedCss(pageDir, document)),
     ...(registry === null
       ? []
-      : declarationAdvice(
+      : declarationWarnings(
           declarations,
           registry,
           pathService.join(pageDir, "page", "registry.json"),
@@ -267,7 +267,7 @@ const sourceAdvice = Effect.fnUntraced(function* (
  * live; `after` is the last revision the author has heard about; `settled` is a
  * thread they are placing or closing in this same write.
  */
-export const revisionAdvice = Effect.fn("advice.revisionAdvice")(function* (
+export const revisionWarnings = Effect.fn("advice.revisionWarnings")(function* (
   pageDir: string,
   checked: SourceCheck,
   {

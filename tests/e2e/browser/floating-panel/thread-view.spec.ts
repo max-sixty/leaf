@@ -398,7 +398,7 @@ test("a resolve notice stands for that resolve alone and withdraws on refusal", 
       (e) => e.kind === "resolve" && e["thread"] === roots[first],
     )!;
     await served.appendEvent({
-      kind: "pickup",
+      kind: "delivery",
       author: "page",
       events: [resolved["id"]],
       phase: "opened",
@@ -993,7 +993,7 @@ test("New reply leads to the reply once one follows work under way", async ({
   };
   const newReply = view.locator(".lf-new-reply");
   await say("Reading the jobs, the mounts and the frost dates. ".repeat(80), {
-    ephemeral: true,
+    progress: true,
   });
   await expect(view.locator(".lf-thread-working")).toBeAttached();
   await settled(page);
@@ -1029,7 +1029,7 @@ test("a thread view hides completed progress and uses Leaf sans font", async ({
     "Can you check that the workshop fits the afternoon?",
   );
   for (const step of ["the total practice time", "the break and closing discussion"]) {
-    await appendAgentReply(served, root, `Checking ${step}.`, { ephemeral: true });
+    await appendAgentReply(served, root, `Checking ${step}.`, { progress: true });
   }
   await appendAgentReply(
     served,
@@ -1045,7 +1045,7 @@ test("a thread view hides completed progress and uses Leaf sans font", async ({
     root,
     "Checking whether the room stays free after five.",
     {
-      ephemeral: true,
+      progress: true,
     },
   );
   await floating(page, served.url);

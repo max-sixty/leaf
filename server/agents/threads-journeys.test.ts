@@ -70,11 +70,11 @@ describe("agents/threads-journeys", () => {
         const indexPath = p.join(page, "index.html");
         const nextHtml = (yield* fs.readFileString(indexPath)).replace(
           '<lf-suggestion id="sug-refill" resolves="c1">',
-          '<lf-suggestion id="sug-refill" resolves="c1" restated>',
+          '<lf-suggestion id="sug-refill" resolves="c1" invalidated>',
         );
         yield* fs.writeFileString(indexPath, nextHtml);
         yield* activateSource(page);
-        const restated = (yield* readEvents(page)).at(-1)!;
+        const invalidated = (yield* readEvents(page)).at(-1)!;
 
         const records = yield* withActivatedPage(page, ({ tx, activeReading }) => {
           const names = threadNames(tx.events);
@@ -95,7 +95,7 @@ describe("agents/threads-journeys", () => {
           accepted.id,
           rejected.id,
           undone.id,
-          restated.id,
+          invalidated.id,
         ]);
         const state = (yield* cmdPageState(page)) as WholePageState;
         assert.isNull(state.threads[0]!.resolved);

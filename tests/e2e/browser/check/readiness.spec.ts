@@ -293,7 +293,7 @@ test("the state wait covers a status that moves neither log nor data", async ({
 }) => {
   const served = await serve(LONG_PAGE);
   await openPage(page, served.url);
-  await served.appendEvent({ kind: "handover", author: "agent" });
+  await served.appendEvent({ kind: "handoff", author: "agent" });
   const release = await served.takeWaitLease();
   try {
     await waitUntilReady(page, await heldState(page));

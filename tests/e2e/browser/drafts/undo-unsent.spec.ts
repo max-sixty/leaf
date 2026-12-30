@@ -811,7 +811,7 @@ for (const [stands, drafts] of [
     const { served, root, thread, reply } = await openThreadOn(page, serve);
     if (stands !== "nothing") {
       await appendAgentReply(served, root, "Reading the policy.", {
-        ephemeral: stands === "the agent's progress",
+        progress: stands === "the agent's progress",
       });
       await expect(thread).toContainText("Reading the policy");
     }
@@ -906,7 +906,7 @@ test(
     await tellOfEdits(served);
     await waitForRevision(
       page,
-      await reviseSource(served, letter("Write to us.", " restated")),
+      await reviseSource(served, letter("Write to us.", " invalidated")),
     );
     await expect(shown("second")).toHaveText("Write to us.");
 

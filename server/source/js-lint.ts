@@ -493,7 +493,7 @@ export const lintJs = (
     const allValues = { file, line, ...values };
     findings.push({
       code,
-      severity: "advice",
+      severity: "warning",
       values: allValues,
       text: formatJsLintText(code, allValues),
     });

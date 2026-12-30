@@ -2070,7 +2070,7 @@ test.describe("the summary", () => {
     await expect(several.getByRole("button")).toHaveText(["Open its page"]);
     const answers = async () =>
       (await asking.readEvents()).flatMap((event) =>
-        event.kind === "action" ? [[event.widget, event.detail, event.says]] : [],
+        event.kind === "action" ? [[event.widget, event.detail, event.summary]] : [],
       );
     const parts = view.locator(".lf-fleet-asks, .lf-answer");
     const stood = await boxes(parts);

@@ -104,7 +104,7 @@ import {
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
 import { tagWord } from "../../lib/element-word.js";
-import { datumLabel } from "../../readings/anchor-resolution.js";
+import { itemLabel } from "../../readings/anchor-resolution.js";
 import { visualPartLabel } from "../../state/visual-parts.js";
 import { warmWidgetModules } from "../widget-loader.js";
 import { draftAtom } from "../drafts.js";
@@ -967,9 +967,9 @@ export function messageReading(
     key: messageKey(message),
     id: message.id,
     thread: message.thread,
-    // The agent's progress message (`ephemeral`): a step of work in hand, which the
+    // The agent's progress message (`progress`): a step of work in hand, which the
     // thread shows as a face, not a message, until something ends it (transcript.js).
-    progress: Boolean(message.ephemeral),
+    progress: Boolean(message.progress),
     // What an answer leaves standing, while it stands: Leaf's "Waiting on me" for the
     // question the user owes words to, the agent's On it or Still to do (`ownTaskWord`)
     // for a task it opened itself and has not ended (thread-card.js), with that task's
@@ -1075,7 +1075,7 @@ function coordinatePlace(
       ? designName(addressable)
       : gone || anchor?.element || "the page";
   }
-  const datum = datumLabel(get, anchor);
+  const datum = itemLabel(get, anchor);
   if (datum) return anchor?.quote ? datum : `§ ${datum}`;
   if (anchor?.quote || !anchor?.element) return "";
   // The section's word and name are what its Source says, in the page or the message
@@ -1138,7 +1138,7 @@ export function goneLabel(thread: Standing & Pick<Thread, "gone_element">) {
   if (!element || !section || addressableAt(section)) return undefined;
   const words = registeredTag(element.tag)
     ? ""
-    : excerptWords(element.says, LABEL_WORDS);
+    : excerptWords(element.summary, LABEL_WORDS);
   return [tagWord(element.tag), element.name || words].filter(Boolean).join(" · ");
 }
 

@@ -56,7 +56,7 @@ import {
   readPackageBytes,
 } from "../source/layer-sheets";
 import {
-  declarationAdvice,
+  declarationWarnings,
   kernelEventKinds,
   parseRegistryDeclarations,
 } from "../source/registry";
@@ -240,7 +240,7 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
     const path = pathService.join(pkg.root, "registry.json");
     const declared = parseRegistryDeclarations(pkg.registryText ?? "{}", path);
     return Result.isSuccess(declared)
-      ? declarationAdvice(declared.success, registry, path).map(toStructuredFinding)
+      ? declarationWarnings(declared.success, registry, path).map(toStructuredFinding)
       : [];
   });
 

@@ -38,10 +38,10 @@ test("the activity feed words a pick in the document it was made in", async ({
         '<lf-activity id="feed"></lf-activity></section>',
     );
 
-  const item = (fast: string, restated: string = "") =>
+  const item = (fast: string, invalidated: string = "") =>
     `<lf-group id="route-ask" label="Which route?"><h2 id="route-ask-h">Which route?</h2>
   <lf-options id="route">
-    <lf-option id="route-fast"${restated}>${fast}</lf-option>
+    <lf-option id="route-fast"${invalidated}>${fast}</lf-option>
     <lf-option id="route-slow">Slow path</lf-option>
   </lf-options>
 </lf-group>`;
@@ -66,7 +66,7 @@ test("the activity feed words a pick in the document it was made in", async ({
 
   await served.publish(
     2,
-    pageWith(item("Quick route", " restated")),
+    pageWith(item("Quick route", " invalidated")),
     "reword the option",
   );
   await waitForRevision(page, 2);

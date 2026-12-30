@@ -18,7 +18,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   drawSource,
@@ -46,7 +46,7 @@ import {
 
 const Msg = UiSchema.TaggedEnum({
   Pointed: { at: Schema.NullOr(Schema.Number) },
-  Asked: { datum: Schema.String },
+  Asked: { item: Schema.String },
   ToggledNote: {},
 });
 
@@ -140,7 +140,7 @@ const Shards = Html.component({
   init: ({ props }) => ({ at: null, noteHidden: props.kept?.noteHidden === true }),
   update: {
     Pointed: ($, { at }) => ($.model.at === at ? $ : $.evolve({ at })),
-    Asked: ($, { datum }) => $.run(ComposeThread.make({ datum })),
+    Asked: ($, { item }) => $.run(ComposeThread.make({ item })),
     ToggledNote: ($) => {
       const noteHidden = !$.model.noteHidden;
       return $.evolve({ noteHidden }).run(
@@ -269,7 +269,7 @@ function shardRow(
     .class(cls.join(" "))
     .attr("id", datum)
     .attr("role", "row")
-    .attrs(datumMarks(datum, origin, { identity: datum, label: `Shard ${s}` }))
+    .attrs(itemMarks(datum, origin, { identity: datum, label: `Shard ${s}` }))
     .children(
       h.span.class("sid").attr("role", "rowheader").children(s),
       h.span
@@ -362,7 +362,7 @@ function shardRow(
                 .on("click", Msg.ToggledNote())
                 .children(icon(h, "i-agent"), h.b.children("!")),
             )
-        : lane(h, { name: `shard ${s}`, ask: Msg.Asked({ datum }), cell: true }),
+        : lane(h, { name: `shard ${s}`, ask: Msg.Asked({ item: datum }), cell: true }),
     );
 }
 

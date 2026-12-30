@@ -157,7 +157,7 @@ test("declared width names the containers that withhold it, as advice", async ({
   });
   const { findings } = await renderRevision(watchedBrowser.unwatched, served.url);
   const advice = findings.filter((f) => f.code === "contained-space");
-  expect(advice.map((f) => f.severity)).toEqual(Array(5).fill("advice"));
+  expect(advice.map((f) => f.severity)).toEqual(Array(5).fill("warning"));
   expect(advice[0]!.text).toContain("as a section, article, details or figure");
   expect(advice[0]!.text).toContain("put data-width on the frame");
 });
@@ -204,7 +204,7 @@ test("a widened wrapper that takes its words off the column is advised about", a
     desktop: { width: 1440, height: 900 },
   });
   const advice = findings.filter((f) => f.code === "words-off-column");
-  expect(advice.map((f) => f.severity)).toEqual(Array(4).fill("advice"));
+  expect(advice.map((f) => f.severity)).toEqual(Array(4).fill("warning"));
   expect(advice[0]!.text).toContain("move data-width to the block inside");
 });
 

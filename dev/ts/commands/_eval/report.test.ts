@@ -484,7 +484,7 @@ describe("an unreviewed report", () => {
     const checked = JSON.parse(await leaf("page", "check", page)) as {
       readonly findings: ReadonlyArray<{ readonly severity: string }>;
     };
-    expect(checked.findings.filter(({ severity }) => severity !== "advice")).toEqual(
+    expect(checked.findings.filter(({ severity }) => severity !== "warning")).toEqual(
       [],
     );
   });

@@ -663,7 +663,7 @@ const recordPark = (entry           , as               ) =>
   RecordAction.make({
     verb: "park",
     detail: { entry: entry.key, as },
-    says: as ? `Parked ${entry.title}` : `Unparked ${entry.title}`,
+    summary: as ? `Parked ${entry.title}` : `Unparked ${entry.title}`,
   }).pipe(Command.asNoop);
 
 function resurfacedWords(entries                      )                {
@@ -2010,7 +2010,7 @@ const Fleet = Html.component({
         RecordAction.make({
           verb,
           detail: { request, asked, ...detail },
-          says,
+          summary: says,
         }).pipe(Command.asNoop),
       ),
     ToggleSweep: ($) => {
@@ -2100,7 +2100,7 @@ const Fleet = Html.component({
         RecordAction.make({
           verb: "launch",
           detail: { request: attempt, asked, prompt },
-          says: "Asked for a new session",
+          summary: "Asked for a new session",
           attempt,
         }).pipe(
           Command.map((outcome) =>

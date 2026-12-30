@@ -39,7 +39,7 @@ const Verdict = Html.component({
             RecordAction.make({
               verb: "decide",
               detail: { value },
-              says: label,
+              summary: label,
             }).pipe(Command.asNoop),
           )
         : $.model,

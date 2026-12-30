@@ -1,4 +1,4 @@
-/* Compiled from draft-subject.ts by build/typescript.mjs; edit that file. */ /* A widget drawing one datum whose words and key can change while it stays (`datumMarks`),
+/* Compiled from draft-subject.ts by build/typescript.mjs; edit that file. */ /* A widget drawing one datum whose words and key can change while it stays (`itemMarks`),
  * under the identity `subject` where its element carries `identified`, and words of
  * its own beside it. `show(words, key)` on its element draws the datum anew, under
  * the key `datum` where none is given. */
@@ -12,7 +12,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   widgetProps,
@@ -29,7 +29,7 @@ const AttachShow = Mount.makeStream("test/DraftSubjectShow", {}, (node          
         const host = node.closest("lf-draft-subject");
         if (host)
           Object.assign(host, {
-            show: (words        , key = "datum") =>
+            show: (words        , key = "item") =>
               Queue.offerUnsafe(queue, Message.Show({ words, key })),
           });
         return host;
@@ -48,7 +48,7 @@ const DraftSubject = Html.component({
   model: Schema.Struct({ words: Schema.String, key: Schema.String }),
   message: Message,
 }).make({
-  init: () => ({ words: "Original datum words.", key: "datum" }),
+  init: () => ({ words: "Original datum words.", key: "item" }),
   update: {
     Show: ($, { words, key }) => $.evolve({ words, key }),
   },
@@ -61,7 +61,7 @@ const DraftSubject = Html.component({
           .children(
             h.p
               .attrs(
-                datumMarks(model.key, null, {
+                itemMarks(model.key, null, {
                   label: "Datum",
                   identity: Object.hasOwn(h.props.attrs ?? {}, "identified")
                     ? "subject"

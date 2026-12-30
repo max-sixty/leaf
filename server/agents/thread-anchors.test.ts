@@ -93,7 +93,7 @@ const DRAFTED = PAGE.replace(
 
 const RESTATED = DRAFTED.replace(
   '<lf-draft id="note"><pre>\nAdds --dry-run to every mutating command.',
-  '<lf-draft id="note" restated><pre>\nOnly purge gets a dry-run; the rest apply live.',
+  '<lf-draft id="note" invalidated><pre>\nOnly purge gets a dry-run; the rest apply live.',
 );
 
 const beforeChoice = (page: string, markup: string): string =>
@@ -281,7 +281,7 @@ const makeTestPage = (options: TestPageOptions = {}) =>
 
     const tellAgent = ({ id }: EventRecord) =>
       user({
-        kind: "pickup",
+        kind: "delivery",
         author: "page",
         events: [id],
         phase: "opened",
@@ -795,7 +795,7 @@ describe("agents/thread: element lookup & loggedId diagnostics", () => {
 
 describe("agents/thread: closed, resolved, and reopened threads", () => {
   pageTest(
-    "answers a user-resolved request, reopens on replies, and stays closed on ephemeral, --no-reply, or --resolve",
+    "answers a user-resolved request, reopens on replies, and stays closed on progress, --no-reply, or --resolve",
     function* () {
       const p = yield* makeTestPage();
       const root = yield* p.user({
@@ -814,7 +814,7 @@ describe("agents/thread: closed, resolved, and reopened threads", () => {
       expect(failureText(misplaced)).not.toContain("resolved the thread");
 
       // Progress stays inside the resolved thread without reopening or settling it.
-      yield* p.answer(ref, { ephemeral: true, text: "Checking now." });
+      yield* p.answer(ref, { progress: true, text: "Checking now." });
       expect((yield* p.state({ includeFinished: true })).threads[0]?.resolved).toBe(
         "user",
       );
@@ -994,7 +994,7 @@ describe("agents/thread: visual parts", () => {
         "`leaf page check <page> --render` draws it",
       );
 
-      const anchor = { element: "sent", datum: "line:2", identity: "second" };
+      const anchor = { element: "sent", item: "line:2", identity: "second" };
       yield* p.leaveDrawing({
         sent: { parts: [], whole: false, items: [{ id: "line:2", label: "", anchor }] },
       });
@@ -1009,7 +1009,7 @@ describe("agents/thread: visual parts", () => {
       expect(failureText(yield* Effect.flip(onNote("row")))).toContain(
         "nothing has drawn #note as the page now stands; `leaf page check <page> --render` draws it",
       );
-      const row = { element: "note", datum: "row" };
+      const row = { element: "note", item: "row" };
       const items = [{ id: "row", label: "", anchor: row }];
       yield* p.leaveDrawing({ note: { parts: [], whole: false, items } });
       expect((yield* onNote("row"))[0].anchor).toEqual(row);
@@ -1302,9 +1302,9 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
       ).toEqual([["rewritten-anchor", "error", { thread: r0.id, element: "wording" }]]);
       expect(yield* p.readLog()).toEqual(before);
 
-      expect(
-        (yield* p.reply(r0.id, { ephemeral: true, text: "Checking." }))[1],
-      ).toEqual([]);
+      expect((yield* p.reply(r0.id, { progress: true, text: "Checking." }))[1]).toEqual(
+        [],
+      );
       expect((yield* p.reply(r0.id, { emoji: "👍" }))[0].emoji).toBe("👍");
 
       expect((yield* p.reply(r0.id, { element: "wording", text: "Here." }))[1]).toEqual(
@@ -1334,7 +1334,7 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
   );
 
   pageTest(
-    "preserves/detaches reopened threads on restatement, reads restated draft bodies, and skips fallbacks on refused stamps",
+    "preserves/detaches reopened threads on restatement, reads invalidated draft bodies, and skips fallbacks on refused stamps",
     function* () {
       const restateReopened = (html: string, expectedAnchor: ServedAnchor | null) =>
         Effect.gen(function* () {
@@ -1356,7 +1356,7 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
               .replace("Alpha", "Beta")
               .replace(
                 '<lf-suggestion id="sug-refill"',
-                '<lf-suggestion restated id="sug-refill"',
+                '<lf-suggestion invalidated id="sug-refill"',
               )
               .replace(
                 "Refill when the camera shows it half-empty.",
@@ -1388,10 +1388,10 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
       yield* p3.writeHtml(
         DRAFTED.replace(
           '<lf-draft id="note">',
-          '<lf-draft id="note" restated>',
+          '<lf-draft id="note" invalidated>',
         ).replace("Adds --dry-run to every mutating command.", "Beta"),
       );
-      yield* p3.stamp("Restated the draft");
+      yield* p3.stamp("Invalidated the draft");
       const read3 = yield* p3.threadState(r3.id);
       expect(read3.thread.anchor).toEqual({ element: "note" });
       expect(
@@ -1578,7 +1578,7 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
   );
 
   pageTest(
-    "retracts an edit on restated draft via stamp, read activation, or reply activation",
+    "retracts an edit on invalidated draft via stamp, read activation, or reply activation",
     function* () {
       const pStamp = yield* makeTestPage({ html: DRAFTED });
       yield* pStamp.tellAgent(
@@ -1651,7 +1651,7 @@ describe("agents/thread: edits, decisions, restatements, and undo in passage rea
           "Refill when the camera shows it two-thirds empty.",
         ).replace(
           '<lf-suggestion id="sug-refill">',
-          '<lf-suggestion id="sug-refill" restated>',
+          '<lf-suggestion id="sug-refill" invalidated>',
         ),
       );
       yield* pRestate.stamp("revised the proposal");

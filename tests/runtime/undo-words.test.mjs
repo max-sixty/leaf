@@ -48,7 +48,7 @@ const undone = async (event, taken) => {
 test("Undo says what the widget called an action, else its verb", async () => {
   assert.match(String((await undone(event, 1)).message), /^Undone: recorded “set” /);
   assert.match(
-    String((await undone({ ...event, says: "Set the level to 7" }, 2)).message),
+    String((await undone({ ...event, summary: "Set the level to 7" }, 2)).message),
     /^Undone: Set the level to 7 /,
   );
 });

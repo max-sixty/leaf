@@ -21,7 +21,7 @@ const ItemLink = Html.component({
       $.run(
         Navigate.make({
           to: {
-            datum: $.props.attrs?.key ?? "",
+            item: $.props.attrs?.key ?? "",
             reference: "for",
             success: "",
             missing: "",

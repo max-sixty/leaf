@@ -14,7 +14,7 @@ import {
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   ShowFailure,
   widgetProps,
@@ -73,7 +73,7 @@ const Feed = Html.component({
     const value = h.props.value?.value ?? null;
     const origin = h.props.value?.origin ?? null;
     const token = tokenFor(value);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.onMount(ShowFeed({ token })).children(
         failed !== null &&
           failed.token === token &&

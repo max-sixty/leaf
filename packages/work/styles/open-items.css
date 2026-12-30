@@ -44,7 +44,7 @@ lf-open-items {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-control-height))
+  gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height))
     var(--lf-sp-1);
   margin-block-end: var(--lf-sp-2);
 }
@@ -53,7 +53,7 @@ lf-open-items .lf-oi-filter {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-block-size: var(--lf-aim-floor);
+  min-block-size: var(--lf-target-min);
   padding-block: 0;
   padding-inline: 6px;
   font: var(--lf-font-small);
@@ -87,7 +87,7 @@ lf-open-items .lf-oi-filter {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--lf-sp-2);
-  min-block-size: var(--lf-aim-floor);
+  min-block-size: var(--lf-target-min);
   padding-block-end: var(--lf-sp-1);
   padding-inline: var(--lf-sp-1);
   font: var(--lf-font-small);
@@ -131,7 +131,7 @@ lf-open-items .lf-oi-filter {
 
 lf-open-items .lf-oi-bulk {
   margin-inline-start: auto;
-  min-block-size: var(--lf-aim-floor);
+  min-block-size: var(--lf-target-min);
   padding-block: 0;
   padding-inline: var(--lf-sp-2);
 }
@@ -334,7 +334,7 @@ lf-open-items [data-lf-tone="failed"] .lf-oi-status {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-control-height))
+  gap: max(var(--lf-sp-1), var(--lf-target-min) - var(--lf-control-height))
     var(--lf-sp-1);
   align-self: start;
 }
@@ -364,7 +364,7 @@ lf-open-items .lf-oi-take {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-block-size: var(--lf-aim-floor);
+  min-block-size: var(--lf-target-min);
   padding-block: 0;
   padding-inline: var(--lf-sp-2);
   font: var(--lf-font-small);

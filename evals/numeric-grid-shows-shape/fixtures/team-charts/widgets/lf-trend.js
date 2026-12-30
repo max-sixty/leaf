@@ -5,8 +5,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -69,7 +69,7 @@ const Trend = Html.component({
     const children = h.props.children ?? [];
     const label = h.props.attrs?.label ?? "";
     const { axisLabels, series } = chartOf(children);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.figure
           .attr("data-lf-gen", "1")
@@ -126,7 +126,7 @@ const Trend = Html.component({
           h.div
             .attr("data-lf-authored", "")
             .style({ display: "contents" })
-            .children(drawSource(h, children)),
+            .children(renderSource(h, children)),
         ),
       ),
     );

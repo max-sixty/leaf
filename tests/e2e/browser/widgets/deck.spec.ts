@@ -682,8 +682,8 @@ test("pips jump between cards, count shows position, and completed recap is soli
     return {
       cardToken: root.getPropertyValue("--lf-card").trim(),
       paperToken: root.getPropertyValue("--lf-paper").trim(),
-      endGround: getComputedStyle(endEl).getPropertyValue("--lf-ground").trim(),
-      barGround: getComputedStyle(barEl).getPropertyValue("--lf-ground").trim(),
+      endGround: getComputedStyle(endEl).getPropertyValue("--lf-surface").trim(),
+      barGround: getComputedStyle(barEl).getPropertyValue("--lf-surface").trim(),
     };
   });
   expect(grounds.endGround).toBe(grounds.cardToken);
@@ -695,7 +695,7 @@ test("pips jump between cards, count shows position, and completed recap is soli
   expect(
     await page
       .locator("#beta-ask")
-      .evaluate((el) => getComputedStyle(el).getPropertyValue("--lf-ground").trim()),
+      .evaluate((el) => getComputedStyle(el).getPropertyValue("--lf-surface").trim()),
   ).toBe(grounds.cardToken);
   await expect(pips.nth(1)).toHaveAttribute("data-lf-state", "done");
   await expect(pips.nth(1)).toHaveAttribute("aria-current", "step");

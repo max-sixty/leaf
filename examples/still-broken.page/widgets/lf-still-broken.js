@@ -27,8 +27,8 @@ import {
   asReadingRegion,
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   RecordAction,
@@ -105,16 +105,6 @@ const Model = Schema.Struct({
   aimed: Schema.NullOr(
     Schema.Struct({ index: Schema.Number, x: Schema.Number, y: Schema.Number }),
   ),
-  show: Schema.String,
-  label: Schema.String,
-  scope: Schema.String,
-  site: Schema.String,
-  find: Schema.String,
-  range: Range,
-  at: Schema.NullOr(Schema.Number),
-  // Words being typed, by issue, until their field is left.
-  notes: Schema.Record(Schema.String, Schema.String),
-  words: Schema.Record(Schema.String, Schema.String),
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
   ),
@@ -167,18 +157,18 @@ const decidedIn = (props) => {
 };
 const settledOn = (props, n) => decidedIn(props).get(n) ?? null;
 /** The note as it stands: being typed, else as edited for this decision, else the first. */
-const noteOn = (props, model, pile, issue) => {
+const noteOn = (props, kept, pile, issue) => {
   const verdict = verdictIn(props)(issue);
   const edit = detailOf(props, "edit", issue.n);
   const edited =
     edit?.goes_with === DOES[notedOn(issue, verdict)]?.label ? edit?.note : null;
-  return model.notes[issue.n] ?? edited ?? noteOf(pile, { ...issue, verdict });
+  return kept.notes[issue.n] ?? edited ?? noteOf(pile, { ...issue, verdict });
 };
 /** The whole comment, as it would be posted. */
-const postOn = (props, model, pile, issue) =>
-  `${noteOn(props, model, pile, issue)}\n\n${evidenceOf(pile, issue)}`;
-const wordsOn = (props, model, n) =>
-  model.words[n] ?? detailOf(props, "settle", n)?.words ?? "";
+const postOn = (props, kept, pile, issue) =>
+  `${noteOn(props, kept, pile, issue)}\n\n${evidenceOf(pile, issue)}`;
+const wordsOn = (props, kept, n) =>
+  kept.words[n] ?? detailOf(props, "settle", n)?.words ?? "";
 
 const EMPTY_THREADS = Object.freeze({
   commentable: false,
@@ -249,9 +239,9 @@ const PileThreads = UiAtom.family(
 
 // The last queue, which an update and the view after it share.
 let held = {};
-const queueIn = (props, model, discussed = null) => {
+const queueIn = (props, kept, discussed = null) => {
   const pile = pileOf(props);
-  const { show, label, scope, range, site, find } = model;
+  const { show, label, scope, range, site, find } = kept;
   const reread = unitsOf(props, "reread");
   const settled = scope === "unsettled" ? decidedIn(props) : null;
   const sig = discussed ? [...discussed].join(",") : "";
@@ -278,14 +268,14 @@ const queueIn = (props, model, discussed = null) => {
       reread,
       settled,
       sig,
-      queue: queueOf(pile, verdictIn(props), model, discussed, settled),
+      queue: queueOf(pile, verdictIn(props), kept, discussed, settled),
     };
   return held.queue;
 };
 /** The issue the case shows: the one opened, else the first the filters pass. */
-const openIn = (props, model, discussed = null) =>
-  pileOf(props).byNumber.get(model.at) ??
-  queueIn(props, model, discussed).issues[0] ??
+const openIn = (props, kept, discussed = null) =>
+  pileOf(props).byNumber.get(kept.at) ??
+  queueIn(props, kept, discussed).issues[0] ??
   null;
 let laid = {};
 const layoutIn = (pile, size) => {
@@ -305,13 +295,13 @@ const PARTS = {
 const LOT = [...new Set(Object.values(PARTS)), "corrected"];
 
 /** Everything settled, as `handover` takes it. */
-function lotOf(props, model, pile) {
+function lotOf(props, kept, pile) {
   const lot = Object.fromEntries(LOT.map((part) => [part, []]));
   const decided = decidedIn(props);
   for (const issue of pile.issues) {
     const { n, title } = issue;
     const does = decided.get(n);
-    const words = wordsOn(props, model, n).trim();
+    const words = wordsOn(props, kept, n).trim();
     const own = detailOf(props, "reread", n)?.verdict;
     if (does)
       lot[PARTS[does]].push({
@@ -319,7 +309,7 @@ function lotOf(props, model, pile) {
         title,
         ...(words && { words }),
         ...(does === notedOn(issue, verdictIn(props)(issue)) && {
-          note: postOn(props, model, pile, issue),
+          note: postOn(props, kept, pile, issue),
         }),
       });
     if (own && own !== VERDICTS[issue.verdict].word)
@@ -573,49 +563,92 @@ const ShowCase = Command.make(
 
 // ---- The widget ----------------------------------------------------------------------
 
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+const STILL_BROKEN_KEPT = {
+  filters: Kept.atom({
+    key: "filters",
+    schema: Schema.UndefinedOr(
+      Schema.Struct({
+        show: Schema.String,
+        label: Schema.String,
+        scope: Schema.String,
+        site: Schema.String,
+        find: Schema.String,
+        range: Range,
+      }),
+    ),
+    defaultValue: () => undefined,
+  }),
+  at: Kept.atom({
+    key: "at",
+    schema: Schema.UndefinedOr(Schema.NullOr(Schema.Number)),
+    defaultValue: () => undefined,
+  }),
+  notes: Kept.atom({
+    key: "notes",
+    schema: Schema.Record(Schema.String, Schema.String),
+    defaultValue: () => ({}),
+  }),
+  words: Kept.atom({
+    key: "words",
+    schema: Schema.Record(Schema.String, Schema.String),
+    defaultValue: () => ({}),
+  }),
+};
+
+const keep = ($, name, value) => STILL_BROKEN_KEPT[name].set($.props, value);
+
+function keptOf(props, reads) {
+  const filters = reads.filters ?? {};
+  const open = Number(props.attrs?.open) || null;
+  const at = typeof reads.at === "number" ? reads.at : open;
+  const openVerdict = open ? pileOf(props)?.byNumber.get(open)?.verdict : null;
+  const show = [...STATES, "all", "new"].includes(filters.show)
+    ? filters.show
+    : openVerdict && STATES.includes(openVerdict)
+      ? openVerdict
+      : "g";
+  return {
+    show,
+    label: typeof filters.label === "string" ? filters.label : "",
+    scope: typeof filters.scope === "string" ? filters.scope : "",
+    site: typeof filters.site === "string" ? filters.site : "",
+    find: typeof filters.find === "string" ? filters.find : "",
+    range: Array.isArray(filters.range) ? filters.range : null,
+    at,
+    notes: reads.notes,
+    words: reads.words,
+  };
+}
 
 // `next` is what the update has worked out so far: it holds no props, which `$` has.
-const opened = ($, n, next = $) =>
-  next
-    .evolve({ at: () => n })
-    .run(keep($, "at", n))
-    .run(ShowRow.make({ n }));
+const opened = ($, n, next = $) => next.run(keep($, "at", n), ShowRow.make({ n }));
 
 /** New filters, and the first issue they pass where the one open doesn't. Words that name
  *  nothing under the tab that is open go to the first tab where they name something. */
 function filtered($, change) {
-  const model = { ...$.model, ...change };
+  const state = { ...keptOf($.props, $.reads), ...change };
   const discussed = $.reads.threads.discussed;
   if (change.find || change.scope === "discussed") {
     const verdictOf = verdictIn($.props);
     const pile = pileOf($.props);
-    const settled = model.scope === "unsettled" ? decidedIn($.props) : null;
-    const near = within(pile, model, discussed, settled);
-    if (!near.some(shows(pile, verdictOf, model.show)))
-      model.show =
-        STATES.find((key) => near.some(shows(pile, verdictOf, key))) ?? model.show;
+    const settled = state.scope === "unsettled" ? decidedIn($.props) : null;
+    const near = within(pile, state, discussed, settled);
+    if (!near.some(shows(pile, verdictOf, state.show)))
+      state.show =
+        STATES.find((key) => near.some(shows(pile, verdictOf, key))) ?? state.show;
   }
-  const next = $.evolve({
-    show: () => model.show,
-    label: () => model.label,
-    scope: () => model.scope,
-    site: () => model.site,
-    find: () => model.find,
-    range: () => model.range,
-  }).run(
+  const next = $.run(
     keep($, "filters", {
-      show: model.show,
-      label: model.label,
-      scope: model.scope,
-      site: model.site,
-      find: model.find,
-      range: model.range,
+      show: state.show,
+      label: state.label,
+      scope: state.scope,
+      site: state.site,
+      find: state.find,
+      range: state.range,
     }),
   );
-  const { issues } = queueIn($.props, model, discussed);
-  if (!issues.length || issues.some(({ n }) => n === model.at)) return next;
+  const { issues } = queueIn($.props, state, discussed);
+  if (!issues.length || issues.some(({ n }) => n === state.at)) return next;
   const first = issues.find(({ n }) => !settledOn($.props, n)) ?? issues[0];
   return opened($, first.n, next);
 }
@@ -639,10 +672,17 @@ const record = (verb, detail, says) =>
 
 const Widget = Html.component({
   name: "lf-still-broken",
-  props: Schema.Struct({ ...widgetProps, runs: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    runs: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
+    filters: { provider: STILL_BROKEN_KEPT.filters, select: (_model, props) => props },
+    at: { provider: STILL_BROKEN_KEPT.at, select: (_model, props) => props },
+    notes: { provider: STILL_BROKEN_KEPT.notes, select: (_model, props) => props },
+    words: { provider: STILL_BROKEN_KEPT.words, select: (_model, props) => props },
     reveal: {
       provider: WidgetReveal,
       optional: true,
@@ -655,33 +695,11 @@ const Widget = Html.component({
     },
   },
 }).make({
-  init: ({ props }) => {
-    const filters = props.kept?.filters ?? {};
-    const at =
-      typeof props.kept?.at === "number"
-        ? props.kept.at
-        : Number(props.attrs?.open) || null;
-    const openVerdict = at ? pileOf(props)?.byNumber.get(at)?.verdict : null;
-    const show = [...STATES, "all", "new"].includes(filters.show)
-      ? filters.show
-      : openVerdict && STATES.includes(openVerdict)
-        ? openVerdict
-        : "g";
-    return {
-      size: { width: 0, height: 0 },
-      aimed: null,
-      show,
-      label: typeof filters.label === "string" ? filters.label : "",
-      scope: typeof filters.scope === "string" ? filters.scope : "",
-      site: typeof filters.site === "string" ? filters.site : "",
-      find: typeof filters.find === "string" ? filters.find : "",
-      range: Array.isArray(filters.range) ? filters.range : null,
-      at,
-      notes: props.kept?.notes ?? {},
-      words: props.kept?.words ?? {},
-      shown: null,
-    };
-  },
+  init: () => ({
+    size: { width: 0, height: 0 },
+    aimed: null,
+    shown: null,
+  }),
   update: {
     Sized: ($, size) => $.evolve({ size: () => size }),
     Pointed: ($, { at }) => {
@@ -695,14 +713,15 @@ const Widget = Html.component({
       const pile = pileOf($.props);
       const layout = layoutIn(pile, $.model.size);
       if (!layout) return $;
+      const kept = keptOf($.props, $.reads);
       const discussed = $.reads.threads.discussed;
       const wanted = touch
-        ? new Set(queueIn($.props, $.model, discussed).issues.map(({ index }) => index))
+        ? new Set(queueIn($.props, kept, discussed).issues.map(({ index }) => index))
         : null;
       const index = layout.near(at.x, at.y, wanted);
       if (index === null) return $;
       const issue = pile.issues[index];
-      const inside = queueIn($.props, $.model, discussed).issues.includes(issue);
+      const inside = queueIn($.props, kept, discussed).issues.includes(issue);
       if (inside) return opened($, issue.n);
       // A line the filters leave out brings its own list with it.
       return opened($, issue.n, alone($, issue));
@@ -714,16 +733,17 @@ const Widget = Html.component({
       const b = layout.near(to.x, to.y);
       if (a === null || b === null) return $;
       const range = [Math.min(a, b), Math.max(a, b)];
-      const now = $.model.range;
+      const now = keptOf($.props, $.reads).range;
       if (now && now[0] === range[0] && now[1] === range[1]) return $;
       return filtered($, { range, site: "" });
     },
     Showed: ($, { show }) => filtered($, { show, site: "" }),
     Labelled: ($, { label }) => filtered($, { label, site: "" }),
     Scoped: ($, { scope }) => filtered($, { scope, site: "" }),
-    Sited: ($, { site }) => filtered($, { site: $.model.site === site ? "" : site }),
+    Sited: ($, { site }) =>
+      filtered($, { site: keptOf($.props, $.reads).site === site ? "" : site }),
     Yeared: ($, { from, to }) => {
-      const now = $.model.range;
+      const now = keptOf($.props, $.reads).range;
       const same = now && now[0] === from && now[1] === to;
       return filtered($, { range: same ? null : [from, to], site: "" });
     },
@@ -732,7 +752,7 @@ const Widget = Html.component({
       const issue = pileOf($.props).byNumber.get(n);
       const inside = queueIn(
         $.props,
-        $.model,
+        keptOf($.props, $.reads),
         $.reads.threads.discussed,
       ).issues.includes(issue);
       return opened($, n, inside ? $ : alone($, issue)).run(ShowCase.make({ n }));
@@ -746,7 +766,11 @@ const Widget = Html.component({
       return opened(
         $,
         n,
-        queueIn($.props, $.model, $.reads.threads.discussed).issues.includes(issue)
+        queueIn(
+          $.props,
+          keptOf($.props, $.reads),
+          $.reads.threads.discussed,
+        ).issues.includes(issue)
           ? $
           : alone($, issue),
       );
@@ -754,23 +778,26 @@ const Widget = Html.component({
     OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread })),
     Commented: ($) => {
       const pile = pileOf($.props);
-      const issue = pile && openIn($.props, $.model, $.reads.threads.discussed);
+      const issue =
+        pile && openIn($.props, keptOf($.props, $.reads), $.reads.threads.discussed);
       if (!issue || !$.reads.threads.commentable) return $;
       return $.run(ComposeThread.make({ item: String(issue.n) }));
     },
     Stepped: ($, { by }) => {
-      const { issues } = queueIn($.props, $.model, $.reads.threads.discussed);
+      const kept = keptOf($.props, $.reads);
+      const { issues } = queueIn($.props, kept, $.reads.threads.discussed);
       if (!issues.length) return $;
-      const at = $.model.at ?? issues[0].n;
+      const at = kept.at ?? issues[0].n;
       const now = issues.findIndex(({ n }) => n === at);
       const to = now < 0 ? 0 : Math.min(issues.length - 1, Math.max(0, now + by));
       return to === now ? $ : opened($, issues[to].n);
     },
     Settled: ($, { does }) => {
-      const { props, model } = $;
+      const { props } = $;
       const pile = pileOf(props);
+      const kept = keptOf(props, $.reads);
       const discussed = $.reads.threads.discussed;
-      const issue = pile && openIn(props, model, discussed);
+      const issue = pile && openIn(props, kept, discussed);
       if (
         !issue ||
         !available(props, "settle") ||
@@ -780,7 +807,7 @@ const Widget = Html.component({
       const unit = String(issue.n);
       if (settledOn(props, issue.n) === does)
         return $.run(UndoAction.make({ verb: "settle", unit }).pipe(Command.asNoop));
-      const words = wordsOn(props, model, issue.n).trim();
+      const words = wordsOn(props, kept, issue.n).trim();
       const next = $.run(
         record(
           "settle",
@@ -789,7 +816,7 @@ const Widget = Html.component({
             title: issue.title,
             decision: DOES[does].label,
             ...(does === notedOn(issue, verdictIn(props)(issue)) && {
-              note: postOn(props, model, pile, issue),
+              note: postOn(props, kept, pile, issue),
             }),
             ...(words && { words }),
           },
@@ -797,7 +824,7 @@ const Widget = Html.component({
         ),
       );
       // On to the next that is still to settle, after this one or else before it.
-      const { issues } = queueIn(props, model, discussed);
+      const { issues } = queueIn(props, kept, discussed);
       const now = issues.indexOf(issue);
       const left = [
         ...issues.slice(now + 1),
@@ -805,17 +832,14 @@ const Widget = Html.component({
       ].find(({ n }) => n !== issue.n && !settledOn(props, n));
       return left ? opened($, left.n, next) : next;
     },
-    Typed: ($, { n, note }) => {
-      const notes = { ...$.model.notes, [n]: note };
-      return $.evolve({ notes: () => notes }).run(keep($, "notes", notes));
-    },
+    Typed: ($, { n, note }) => $.run(keep($, "notes", { ...$.reads.notes, [n]: note })),
     LeftNote: ($, { n }) => {
-      const { [n]: note, ...notes } = $.model.notes;
+      const { [n]: note, ...notes } = $.reads.notes;
       if (note === undefined) return $;
       const pile = pileOf($.props);
       const issue = pile.byNumber.get(n);
-      const was = noteOn($.props, { ...$.model, notes }, pile, issue);
-      const next = $.evolve({ notes: () => notes }).run(keep($, "notes", notes));
+      const was = noteOn($.props, { notes }, pile, issue);
+      const next = $.run(keep($, "notes", notes));
       if (note === was) return next;
       const goes = notedOn(issue, verdictIn($.props)(issue));
       const sent = next.run(
@@ -832,8 +856,8 @@ const Widget = Html.component({
         : sent;
     },
     Reset: ($, { n }) => {
-      const { [n]: _, ...notes } = $.model.notes;
-      const next = $.evolve({ notes: () => notes }).run(keep($, "notes", notes));
+      const { [n]: _, ...notes } = $.reads.notes;
+      const next = $.run(keep($, "notes", notes));
       const pile = pileOf($.props);
       const issue = pile.byNumber.get(n);
       return detailOf($.props, "edit", n)
@@ -846,13 +870,11 @@ const Widget = Html.component({
           )
         : next;
     },
-    Worded: ($, { n, words: value }) => {
-      const words = { ...$.model.words, [n]: value };
-      return $.evolve({ words: () => words }).run(keep($, "words", words));
-    },
+    Worded: ($, { n, words: value }) =>
+      $.run(keep($, "words", { ...$.reads.words, [n]: value })),
     // Words written after the decision join it; before it, they wait for the press.
     LeftWords: ($, { n }) => {
-      const typed = $.model.words[n];
+      const typed = $.reads.words[n];
       const settled = detailOf($.props, "settle", n);
       if (
         typed === undefined ||
@@ -884,9 +906,9 @@ const Widget = Html.component({
       return next;
     },
     Handed: ($) => {
-      const { props, model } = $;
+      const { props } = $;
       const pile = pileOf(props);
-      const lot = lotOf(props, model, pile);
+      const lot = lotOf(props, keptOf(props, $.reads), pile);
       const sent = sentOf(props);
       const since = changesSince(sent, lot);
       if (!since.changed.length || (!sent && !settledIn(lot))) return $;
@@ -923,7 +945,7 @@ const Widget = Html.component({
       if (!issue) return $.evolve({ shown: () => ({ id, at: null }) });
       const inside = queueIn(
         $.props,
-        $.model,
+        keptOf($.props, $.reads),
         $.reads.threads.discussed,
       ).issues.includes(issue);
       const next = inside ? $ : alone($, issue);
@@ -934,13 +956,14 @@ const Widget = Html.component({
     const { props } = h;
     const pile = pileOf(props);
     if (!pile)
-      return drawRoot(h, (root) =>
-        root.children((props.children ?? []).map((child) => drawSource(h, child))),
+      return renderHost(h, (root) =>
+        root.children((props.children ?? []).map((child) => renderSource(h, child))),
       );
+    const kept = keptOf(props, h.reads);
     const threads = h.reads.threads;
     const verdictOf = verdictIn(props);
-    const queue = queueIn(props, model, threads.discussed);
-    const issue = openIn(props, model, threads.discussed);
+    const queue = queueIn(props, kept, threads.discussed);
+    const issue = openIn(props, kept, threads.discussed);
     const does = issue ? offeredOn(props, issue) : [];
     const rows = [
       {
@@ -972,20 +995,20 @@ const Widget = Html.component({
         message: Msg.Settled({ does: each }),
       })),
     ];
-    const lot = lotOf(props, model, pile);
+    const lot = lotOf(props, kept, pile);
     // A press on plain text leaves the focus in the page, where the keys still work.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.attr("tabindex", "-1").children(
         withKeys(h, { title: "Going through the issues", rows, at: "host" }, (keys) => [
-          top(h, model, pile, verdictOf, threads),
-          field(h, model, pile, queue, issue, verdictOf, threads.discussed),
+          top(h, kept, pile, verdictOf, threads),
+          field(h, model, kept, pile, queue, issue, verdictOf, threads.discussed),
           h.section
             .key("case")
             .class("bench")
             .children(
-              list(h, model, queue, issue, pile, threads),
+              list(h, kept, queue, issue, pile, threads),
               issue && queue.issues.length
-                ? theCase(h, model, pile, issue, verdictOf(issue), queue, keys, threads)
+                ? theCase(h, kept, pile, issue, verdictOf(issue), queue, keys, threads)
                 : h.p
                     .key("none")
                     .class("none")
@@ -1031,12 +1054,12 @@ function envSummary(pile) {
   ].join(" · ");
 }
 
-function top(h, model, pile, verdictOf, threads) {
+function top(h, kept, pile, verdictOf, threads) {
   const many = { g: 0, d: 0, s: 0, u: 0, n: 0 };
   for (const issue of pile.issues) many[verdictOf(issue)] += 1;
   // The tabs count what they would list; the heading keeps the whole pile's count.
-  const settled = model.scope === "unsettled" ? decidedIn(h.props) : null;
-  const near = within(pile, model, threads.discussed, settled);
+  const settled = kept.scope === "unsettled" ? decidedIn(h.props) : null;
+  const near = within(pile, kept, threads.discussed, settled);
   const under = (key) => near.filter(shows(pile, verdictOf, key)).length;
   const hasNews = (key) =>
     pile.issues.some(
@@ -1048,7 +1071,7 @@ function top(h, model, pile, verdictOf, threads) {
       .key(key)
       .class(`tab is-${key}`)
       .attr("type", "button")
-      .attr("aria-pressed", String(model.show === key))
+      .attr("aria-pressed", String(kept.show === key))
       .on("click", Msg.Showed({ show: key }))
       .children(
         // Room for the whole pile's count, so a filter moves no tab.
@@ -1061,7 +1084,7 @@ function top(h, model, pile, verdictOf, threads) {
           : null,
       );
   const { since } = pile;
-  const { range } = model;
+  const { range } = kept;
   return h.header
     .key("top")
     .class("top")
@@ -1121,12 +1144,12 @@ function top(h, model, pile, verdictOf, threads) {
             .attr("placeholder", "number or words")
             .attr("autocomplete", "off")
             .attr("spellcheck", "false")
-            .value(model.find)
+            .value(kept.find)
             .on("input", ({ value }) => Msg.Sought({ find: value })),
           h.select
             .attr("name", "pile-scope")
             .attr("aria-label", "Filter")
-            .value(model.scope)
+            .value(kept.scope)
             .on("change", ({ value }) => Msg.Scoped({ scope: value }))
             .children(
               SCOPES.map(([value, label]) =>
@@ -1139,7 +1162,7 @@ function top(h, model, pile, verdictOf, threads) {
           h.select
             .attr("name", "pile-label")
             .attr("aria-label", "Label")
-            .value(model.label)
+            .value(kept.label)
             .on("change", ({ value }) => Msg.Labelled({ label: value }))
             .children(
               h.option.attr("value", "").children("any label"),
@@ -1171,10 +1194,11 @@ function spanOf({ issues }, [from, to]) {
 
 const LOUPE = 4;
 
-function field(h, model, pile, queue, issue, verdictOf, discussed) {
+function field(h, model, kept, pile, queue, issue, verdictOf, discussed) {
   const { props } = h;
   const layout = layoutIn(pile, model.size);
-  const { aimed, range } = model;
+  const { aimed } = model;
+  const { range } = kept;
   return h.div
     .key("field")
     .class("field")
@@ -1328,7 +1352,7 @@ function loupe(h, { aimed, size }, pile, verdictOf) {
 
 // ---- The list ------------------------------------------------------------------------
 
-function list(h, model, queue, issue, pile, threads) {
+function list(h, kept, queue, issue, pile, threads) {
   const { props } = h;
   const settled = decidedIn(props);
   return h.nav
@@ -1339,7 +1363,7 @@ function list(h, model, queue, issue, pile, threads) {
     .children(
       queue.groups
         ? queue.groups.map((group) =>
-            h.lazy(Group, group, issue?.n ?? 0, settled, model.site, threads),
+            h.lazy(Group, group, issue?.n ?? 0, settled, kept.site, threads),
           )
         : h.lazy(Rows, queue.issues, issue?.n ?? 0, settled, pile, threads),
     );
@@ -1469,7 +1493,7 @@ function exchangeBar(h, list) {
     );
 }
 
-function theCase(h, model, pile, issue, verdict, queue, keys, threads) {
+function theCase(h, kept, pile, issue, verdict, queue, keys, threads) {
   const { props } = h;
   const { n, run } = issue;
   const at = queue.issues.indexOf(issue);
@@ -1545,7 +1569,7 @@ function theCase(h, model, pile, issue, verdict, queue, keys, threads) {
                   .children("→"),
               ),
             ),
-          decision(h, props, model, issue, keys),
+          decision(h, props, kept, issue, keys),
           exchangeBar(h, issueThreads),
         ),
       run ? code(h, run) : null,
@@ -1673,7 +1697,7 @@ function theCase(h, model, pile, issue, verdict, queue, keys, threads) {
                               .attr("type", "button")
                               .on("click", Msg.Sited({ site: siteOf(issue) }))
                               .children(
-                                model.site === siteOf(issue)
+                                kept.site === siteOf(issue)
                                   ? "All that still happen"
                                   : `${alike} issues stop at this line`,
                               )
@@ -1695,7 +1719,7 @@ function theCase(h, model, pile, issue, verdict, queue, keys, threads) {
                   told(h, "The issue: ", issue.told),
                 ),
           run && notedOn(issue, verdict)
-            ? noteField(h, props, model, pile, issue, verdict)
+            ? noteField(h, props, kept, pile, issue, verdict)
             : null,
         ),
     );
@@ -1808,7 +1832,7 @@ function track(h, pile, issue) {
   );
 }
 
-function decision(h, props, model, issue, keys) {
+function decision(h, props, kept, issue, keys) {
   const { n } = issue;
   const now = settledOn(props, n);
   const button = (each) =>
@@ -1840,7 +1864,7 @@ function decision(h, props, model, issue, keys) {
         .attr("aria-label", "Note for handover")
         .attr("placeholder", "Note for handover")
         .attr("autocomplete", "off")
-        .value(wordsOn(props, model, n))
+        .value(wordsOn(props, kept, n))
         .on("input", ({ value }) => Msg.Worded({ n, words: value }))
         .on("blur", Msg.LeftWords({ n })),
     );
@@ -1851,9 +1875,9 @@ const NOTES = {
   tell: "The note that says what changed",
   ask: "The note that asks",
 };
-function noteField(h, props, model, pile, issue, verdict) {
+function noteField(h, props, kept, pile, issue, verdict) {
   const { n } = issue;
-  const note = noteOn(props, model, pile, issue);
+  const note = noteOn(props, kept, pile, issue);
   return h.div
     .key("note")
     .class("note")
@@ -2091,6 +2115,4 @@ function about(h, pile) {
     );
 }
 
-export default defineWidget("lf-still-broken", Widget, {
-  kept: ["filters", "at", "notes", "words"],
-});
+export default defineWidget("lf-still-broken", Widget);

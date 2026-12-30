@@ -19,9 +19,9 @@
  * included, and which each entry wears as its widget's answer would (`keys`); a digit
  * presses the answer's margin entry, as a click on it would.
  *
- * Single-tree Effect UI: `Suggestion` draws `<lf-suggestion>` itself (`drawRoot`), with
- * the authored `<lf-old>` / `<lf-new>` slots as its children via `drawSource`, each
- * opening with the word a listener hears while the change is proposed (`quietWord`), sends `RecordAction` / `UndoAction` through
+ * Single-tree Effect UI: `Suggestion` draws `<lf-suggestion>` itself (`renderHost`), with
+ * the authored `<lf-old>` / `<lf-new>` slots as its children via `renderSource`, each
+ * opening with the word a listener hears while the change is proposed (`srOnly`), sends `RecordAction` / `UndoAction` through
  * `update`, reports its answers' keys from the state that offers them, and manages the
  * margin contribution, word-level highlight ranges, and block-fold motion inside
  * `SuggestionMount` on `<lf-suggestion>`, which presses the entry a key asks for
@@ -43,9 +43,9 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
-  quietWord,
+  renderHost,
+  renderSource,
+  srOnly,
   RecordAction,
   type SourceElement,
   type SourceNode,
@@ -597,7 +597,7 @@ export const Suggestion = Html.component({
     // The Mount on `<lf-suggestion>` names the keys that run each answer, so the
     // element is drawn inside the keys' view.
     return withKeys(h, { title: "On a suggested change", rows: answers }, (keys) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root
           .onMount(
             SuggestionMount({
@@ -627,11 +627,11 @@ export const Suggestion = Html.component({
                   : node.tag === "lf-old"
                     ? "proposed deletion"
                     : "proposed insertion";
-                return drawSource(h, node, {
-                  children: [quietWord(h, quiet), ...drawSource(h, node.children)],
+                return renderSource(h, node, {
+                  children: [srOnly(h, quiet), ...renderSource(h, node.children)],
                 });
               }
-              return drawSource(h, node);
+              return renderSource(h, node);
             }),
           ),
       ),

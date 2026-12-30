@@ -3,8 +3,8 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { mountShadowRoot } from "/runtime/widget-api.js";
@@ -28,8 +28,8 @@ const ControllerStage = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
-      root.onMount(StageMount({})).children(drawSource(h, h.props.children ?? [])),
+    renderHost(h, (root) =>
+      root.onMount(StageMount({})).children(renderSource(h, h.props.children ?? [])),
     ),
 });
 

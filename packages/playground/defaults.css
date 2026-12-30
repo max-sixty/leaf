@@ -18,7 +18,7 @@ lf-playground {
  * (`mask-composite: exclude`) so `::after` keeps their 44px touch reach on coarse
  * pointers and an unselected pill never attaches to the previous pill's corner. The
  * submit button uses `::before` + `::after` for its ringed edited face, extending
- * `::after` to the aim floor on touch. */
+ * `::after` to the target minimum on touch. */
 [data-lf-playground-sent] {
   --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.65 -2.65 21.3 21.3' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E");
   --lf-playground-badge: 16px;
@@ -63,7 +63,7 @@ lf-playground {
     z-index: 1;
     inline-size: var(--lf-playground-badge);
     block-size: var(--lf-playground-badge);
-    background: var(--lf-ground);
+    background: var(--lf-surface);
     mask: var(--lf-playground-ticks);
     pointer-events: none;
     forced-color-adjust: none;
@@ -80,7 +80,7 @@ lf-playground {
     box-sizing: border-box;
     border: 1.5px solid var(--lf-ok);
     background: var(--lf-card);
-    box-shadow: 0 0 0 1.5px var(--lf-ground);
+    box-shadow: 0 0 0 1.5px var(--lf-surface);
   }
   &::after {
     background: var(--lf-ok);
@@ -91,8 +91,8 @@ lf-playground {
 }
 @media (pointer: coarse) {
   [data-lf-playground-submit][data-lf-playground-sent]::after {
-    inset-block: -9px min(0px, 9px + 100% - var(--lf-aim-floor));
-    inset-inline: -9px min(0px, 9px + 100% - var(--lf-aim-floor));
+    inset-block: -9px min(0px, 9px + 100% - var(--lf-target-min));
+    inset-inline: -9px min(0px, 9px + 100% - var(--lf-target-min));
     inline-size: auto;
     block-size: auto;
     pointer-events: auto;
@@ -166,7 +166,7 @@ label[data-lf-playground-sent]:where(
     position-anchor: --lf-playground-badge;
     inset: anchor(inside);
     z-index: 1;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
     mask: var(--lf-playground-ticks);
     pointer-events: none;
     forced-color-adjust: none;
@@ -247,7 +247,7 @@ lf-playground[controls] {
     --lf-top: calc(var(--lf-playground-top, 0px) + var(--lf-playground-deck, 0px));
   }
   & > form {
-    --lf-ground: var(--lf-card);
+    --lf-surface: var(--lf-card);
     --lf-holds-edge: 1;
     --lf-radio-group: 1;
     --lf-playground-heading: var(--lf-muted);
@@ -258,7 +258,7 @@ lf-playground[controls] {
     gap: var(--lf-sp-2) 14px;
     padding: var(--lf-sp-3) var(--lf-playground-pad);
     padding-inline-start: calc(var(--lf-playground-pad) + var(--lf-playground-gutter));
-    background: var(--lf-ground);
+    background: var(--lf-surface);
     color: var(--lf-ink);
     font: var(--lf-font-ui);
     accent-color: var(--lf-accent);
@@ -310,10 +310,10 @@ lf-playground[controls] {
 /* The bar, the scene and the preview share a frame. */
 lf-playground[controls="top"] {
   --lf-block-frame: 1;
-  --lf-ground: var(--lf-field);
+  --lf-surface: var(--lf-field);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 
   & > form {
     border-block-end: 1px solid var(--lf-rule);
@@ -323,7 +323,7 @@ lf-playground[controls="top"] {
     border-start-end-radius: calc(var(--lf-r) - 1px);
   }
   & > form:has(button:not([type="button"], [type="reset"], [commandfor])) {
-    --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
+    --lf-surface: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
   }
   & > :not(form) {
     margin: var(--lf-playground-pad);
@@ -339,7 +339,7 @@ lf-playground[controls="rail"] {
     border-radius: var(--lf-r);
   }
   & > form ~ form {
-    --lf-ground: inherit;
+    --lf-surface: inherit;
     /* Room for a focus ring at its edge. */
     --lf-playground-pad: 2px;
     padding-block-start: 2px;
@@ -390,7 +390,7 @@ lf-playground[controls="rail"] {
   }
   :where(fieldset:has(> button)) {
     align-items: center;
-    row-gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-control-height));
+    row-gap: max(var(--lf-sp-2), var(--lf-target-min) - var(--lf-control-height));
   }
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
@@ -408,7 +408,7 @@ lf-playground[controls="rail"] {
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select) {
     inline-size: 100%;
-    min-block-size: max(var(--lf-control-height) + 6px, var(--lf-aim-floor));
+    min-block-size: max(var(--lf-control-height) + 6px, var(--lf-target-min));
   }
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select),
@@ -437,7 +437,7 @@ lf-playground[controls="rail"] {
     :where(input:not([type="checkbox"], [type="radio"])),
     :where(select),
     :where(textarea) {
-      font-size: max(var(--lf-entry-floor), 1em);
+      font-size: max(var(--lf-input-text-min), 1em);
     }
   }
   :where(input[type="color"]) {
@@ -481,7 +481,7 @@ lf-playground[controls="rail"] {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-control-height))
+    gap: max(var(--lf-sp-2), var(--lf-target-min) - var(--lf-control-height))
       var(--lf-sp-2);
     anchor-scope: --lf-playground-more;
 
@@ -841,7 +841,7 @@ lf-playground[controls="rail"] {
       padding: var(--lf-sp-3) var(--lf-playground-pad);
       padding-block-end: calc(var(--lf-sp-3) + var(--lf-playground-foot, 0px));
       border-block-start: 1px solid var(--lf-rule);
-      background: var(--lf-ground);
+      background: var(--lf-surface);
 
       & > [data-lf-playground-submit] {
         flex: 1 1 0;
@@ -859,7 +859,7 @@ lf-playground[controls="rail"] {
       position: absolute;
       inset: auto 0 calc(100% + 1px);
       block-size: var(--lf-sp-5);
-      background: linear-gradient(transparent, var(--lf-ground));
+      background: linear-gradient(transparent, var(--lf-surface));
       pointer-events: none;
     }
   }
@@ -1084,8 +1084,8 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
   overflow: clip;
   border: 2px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  --lf-ground: var(--lf-paper);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
 
   & > iframe {
     position: absolute;

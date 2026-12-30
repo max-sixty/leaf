@@ -22,7 +22,7 @@
  * APART are one outline, and so are moves. */
 
 import { canvas2D } from "/runtime/lib/canvas.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 
 type Rectangle = { x: number; y: number; width: number; height: number };
 type SizedImage = Extract<CanvasImageSource, { width: number; height: number }>;

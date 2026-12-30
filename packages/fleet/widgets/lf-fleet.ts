@@ -122,9 +122,9 @@ import {
   asReadingRegion,
   defineWidget,
   Draft,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Focus,
   InputReading,
   Kept,
@@ -151,7 +151,7 @@ import { onPressOutside } from "/runtime/lib/press-outside.js";
 import { type ParkedMap, readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
-import { counted, signedCount } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/text-format.js";
 import { backgroundFlash, WidgetField } from "/runtime/widget-api.js";
 import {
   addressedPage,
@@ -298,6 +298,30 @@ const SweepSchema = Schema.Struct({
   index: Schema.Number,
 });
 
+const FleetKeptSchema = Schema.Struct({
+  railHidden: Schema.Boolean,
+  railGroup: Schema.NullOr(RailGroupSchema),
+  summaryShows: SummaryShows,
+  quietOpen: Schema.Boolean,
+  strandedOpen: Schema.Boolean,
+  parkedOpen: Schema.Boolean,
+  sessionsOpen: Schema.Boolean,
+});
+type FleetKeptState = typeof FleetKeptSchema.Type;
+export const FleetKept = Kept.atom({
+  key: "fleet",
+  schema: FleetKeptSchema,
+  defaultValue: (): FleetKeptState => ({
+    railHidden: false,
+    railGroup: null,
+    summaryShows: "both",
+    quietOpen: false,
+    strandedOpen: false,
+    parkedOpen: false,
+    sessionsOpen: false,
+  }),
+});
+
 const FleetModel = Schema.Struct({
   // The start of the key the address named on arrival (`addressedPage`).
   addressed: Schema.NullOr(Schema.String),
@@ -308,18 +332,10 @@ const FleetModel = Schema.Struct({
   focusSeq: Schema.Number,
   focusSurface: FocusSurfaceSchema,
   search: Schema.String,
-  // What the user groups the sidebar by, or null until they pick (`groupOf`).
-  railGroup: Schema.NullOr(RailGroupSchema),
-  summaryShows: SummaryShows,
   summaryAt: Schema.Number,
   // What the summary's chat shows (`messages.ts`).
   summaryThread: Schema.String,
-  railHidden: Schema.Boolean,
   railOverlayOpen: Schema.Boolean,
-  quietOpen: Schema.Boolean,
-  strandedOpen: Schema.Boolean,
-  parkedOpen: Schema.Boolean,
-  sessionsOpen: Schema.Boolean,
   // The row whose menu is open, and the section that drew it then.
   popover: Schema.NullOr(Schema.Struct({ key: Schema.String, section: Schema.String })),
   railOrder: Schema.Record(Schema.String, RailSlotSchema),
@@ -596,24 +612,6 @@ const GROUP_ITEMS: readonly { readonly id: RailGroup; readonly label: string }[]
   { id: "repo", label: "Repo" },
 ];
 
-const KEPT_KEYS = [
-  "railHidden",
-  "railGroup",
-  "summaryShows",
-  "quietOpen",
-  "strandedOpen",
-  "parkedOpen",
-  "sessionsOpen",
-] as const;
-
-function keepValue(
-  props: { readonly id?: string | undefined; readonly scope?: string | undefined },
-  name: (typeof KEPT_KEYS)[number],
-  value: unknown,
-) {
-  return Kept.set({ id: props.id ?? "", name, scope: props.scope }, value);
-}
-
 const recordPark = (entry: RailEntry, as: string | null) =>
   RecordAction.make({
     verb: "park",
@@ -642,10 +640,10 @@ function resolveSelectedKey(
 
 /** What the sidebar groups by: what the user picked, or else the agent's goals once it has
  *  given any. */
-const groupOf = (model: FleetModel, goals: readonly Goal[]): RailGroup =>
+const groupOf = (kept: FleetKeptState, goals: readonly Goal[]): RailGroup =>
   goals.length > 0
-    ? (model.railGroup ?? "goal")
-    : model.railGroup === "repo"
+    ? (kept.railGroup ?? "goal")
+    : kept.railGroup === "repo"
       ? "repo"
       : "attention";
 
@@ -658,6 +656,7 @@ type RailReading = {
   readonly reads: {
     readonly pages: readonly FleetPage[] | null;
     readonly threads: ThreadStatuses;
+    readonly kept: FleetKeptState;
   };
 };
 
@@ -690,7 +689,8 @@ function railOf(
   );
   const ranks = held?.order ?? agentOrder(props.order?.value);
   const goals = held?.goals ?? agentGoals(props.order?.value);
-  const group = groupOf(model, goals);
+  const { kept } = reads;
+  const group = groupOf(kept, goals);
   const sectionsBy = (group: RailGroup, search: string) =>
     buildRailSections(entries, {
       group,
@@ -701,12 +701,12 @@ function railOf(
       goals,
       requests,
       heldRequests: held?.requests ?? null,
-      quietOpen: model.quietOpen,
-      strandedOpen: model.strandedOpen,
-      parkedOpen: model.parkedOpen,
+      quietOpen: kept.quietOpen,
+      strandedOpen: kept.strandedOpen,
+      parkedOpen: kept.parkedOpen,
       sessions,
       agent,
-      sessionsOpen: model.sessionsOpen,
+      sessionsOpen: kept.sessionsOpen,
     });
   const sections = sectionsBy(group, model.search);
   const visible = visiblePagesInSections(sections);
@@ -1791,9 +1791,13 @@ const Fleet = Html.component({
     },
     threads: Threads,
     chatNews: ChatNews,
+    kept: {
+      provider: FleetKept,
+      select: (_model, props) => props,
+    },
   },
 }).make({
-  init: ({ props }): FleetModel => ({
+  init: (): FleetModel => ({
     addressed: addressedId(),
     selectedKey: null,
     target: null,
@@ -1801,21 +1805,9 @@ const Fleet = Html.component({
     focusSeq: 0,
     focusSurface: "hub",
     search: "",
-    railGroup: Option.getOrNull(
-      Schema.decodeUnknownOption(RailGroupSchema)(props.kept?.railGroup),
-    ),
-    summaryShows: Option.getOrElse(
-      Schema.decodeUnknownOption(SummaryShows)(props.kept?.summaryShows),
-      () => "both" as const,
-    ),
     summaryAt: 0,
     summaryThread: LIST,
-    railHidden: props.kept?.railHidden === true,
     railOverlayOpen: false,
-    quietOpen: props.kept?.quietOpen === true,
-    strandedOpen: props.kept?.strandedOpen === true,
-    parkedOpen: props.kept?.parkedOpen === true,
-    sessionsOpen: props.kept?.sessionsOpen === true,
     popover: null,
     railOrder: {},
     railSeq: 0,
@@ -1902,11 +1894,11 @@ const Fleet = Html.component({
       );
     },
     SetGroup: ($, { group }) =>
-      $.evolve({ railGroup: group, popover: null }).run(
-        keepValue($.props, "railGroup", group),
+      $.evolve({ popover: null }).run(
+        FleetKept.set($.props, { ...$.reads.kept, railGroup: group }),
       ),
     SetSummaryShows: ($, { shows }) =>
-      $.evolve({ summaryShows: shows }).run(keepValue($.props, "summaryShows", shows)),
+      $.run(FleetKept.set($.props, { ...$.reads.kept, summaryShows: shows })),
     SummaryStood: ($, { at }) => $.evolve({ summaryAt: at }),
     SummaryThread: ($, { shown }) => $.evolve({ summaryThread: shown }),
     SetSearch: ($, { query }) => $.evolve({ search: query, popover: null }),
@@ -1920,16 +1912,15 @@ const Fleet = Html.component({
             glide: glide ? $.model.glide + 1 : $.model.glide,
           }),
     ToggleRailHidden: ($) => {
-      const railHidden = !$.model.railHidden;
+      const railHidden = !$.reads.kept.railHidden;
       // Focus goes to the control that undoes the toggle, so Fleet's keys go on
       // working where the rail took away the control or row the user was on.
       return $.evolve({
-        railHidden,
         railOverlayOpen: false,
         popover: null,
       }).run(
         HtmlCommand.focus(railHidden ? ShowRailRef : HideRailRef, noop),
-        keepValue($.props, "railHidden", railHidden),
+        FleetKept.set($.props, { ...$.reads.kept, railHidden }),
       );
     },
     // The empty list's Clear search goes away as the rows come back, so the user lands
@@ -1945,9 +1936,9 @@ const Fleet = Html.component({
       }),
     ToggleSection: ($, { section }) => {
       const name = `${section}Open` as const;
-      const open = !$.model[name];
-      return $.evolve({ [name]: open, popover: null }).run(
-        keepValue($.props, name, open),
+      const open = !$.reads.kept[name];
+      return $.evolve({ popover: null }).run(
+        FleetKept.set($.props, { ...$.reads.kept, [name]: open }),
       );
     },
     PopoverToggled: ($, { key, open }) => {
@@ -2157,7 +2148,7 @@ const Fleet = Html.component({
     // Fleet's stepping keys don't reach into a framed page, nor into the summary, where
     // the arrows scroll.
     const inSummary = onSummary && model.focusSurface === "page";
-    const fleetKeys: DrawnKeys<FleetMessage> = {
+    const fleetKeys: RenderedKeys<FleetMessage> = {
       title: "In Fleet",
       at: "host",
       rows: [
@@ -2181,7 +2172,7 @@ const Fleet = Html.component({
         },
         {
           id: "fleet.sidebar",
-          title: model.railHidden ? "Show sidebar" : "Hide sidebar",
+          title: h.reads.kept.railHidden ? "Show sidebar" : "Hide sidebar",
           keys: ["f"],
           when: true,
           message: FleetMessage.ToggleRailHidden(),
@@ -2230,7 +2221,7 @@ const Fleet = Html.component({
 
     // On a row, ArrowDown and ArrowUp move focus along the rail as `j` and `k` do, but
     // open no page, and ArrowRight on the shown page's row steps into the page.
-    const listKeys: DrawnKeys<FleetMessage> = {
+    const listKeys: RenderedKeys<FleetMessage> = {
       title: "In Fleet’s list",
       rows: [
         {
@@ -2253,7 +2244,7 @@ const Fleet = Html.component({
     };
     // The shown page's row carries a scope of its own, drawn around the whole list so
     // the row keeps its node as the shown page changes.
-    const shownRowKeys: DrawnKeys<FleetMessage> = {
+    const shownRowKeys: RenderedKeys<FleetMessage> = {
       title: "On the shown page’s row",
       rows: [
         {
@@ -2269,7 +2260,7 @@ const Fleet = Html.component({
 
     // The filter's keys stand on its field, where Enter and the arrows come before the
     // keys its text claims, and on its box, so Escape there leaves the filter too.
-    const filterKeys: DrawnKeys<FleetMessage> = {
+    const filterKeys: RenderedKeys<FleetMessage> = {
       title: "In Fleet’s search",
       rows: [
         {
@@ -2585,7 +2576,7 @@ const Fleet = Html.component({
         );
 
     return withKeys(h, fleetKeys, (keys) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root
           .ref(HostRef)
           .attr("tabindex", "-1")
@@ -2594,7 +2585,7 @@ const Fleet = Html.component({
           .attr("autofocus", readonly ? undefined : "")
           .attr("data-lf-focus-surface", model.focusSurface)
           .attr("data-lf-has-seat", hasSeat ? "1" : undefined)
-          .attr("data-lf-rail-hidden", model.railHidden ? "1" : "0")
+          .attr("data-lf-rail-hidden", h.reads.kept.railHidden ? "1" : "0")
           .attr("data-lf-rail-overlay", model.railOverlayOpen ? "1" : "0")
           .children(
             h.div
@@ -2605,7 +2596,7 @@ const Fleet = Html.component({
                   ? h.div
                       .class("lf-fleet-seat")
                       .attr("data-lf-authored", "")
-                      .children(drawSource(h, iconNodes))
+                      .children(renderSource(h, iconNodes))
                   : null,
                 h.div
                   .class("lf-fleet-backdrop")
@@ -2734,7 +2725,7 @@ const Fleet = Html.component({
                                   widget: h.props.id,
                                   source: h.props.order?.origin?.source ?? null,
                                   goals: loading ? null : summary(),
-                                  shows: model.summaryShows,
+                                  shows: h.reads.kept.summaryShows,
                                   at: model.summaryAt,
                                   thread: model.summaryThread,
                                   held: inEntries(model),
@@ -2771,4 +2762,4 @@ const Fleet = Html.component({
   },
 });
 
-export default defineWidget("lf-fleet", Fleet, { kept: [...KEPT_KEYS] });
+export default defineWidget("lf-fleet", Fleet);

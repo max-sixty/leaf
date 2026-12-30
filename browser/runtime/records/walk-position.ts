@@ -31,7 +31,7 @@ import {
   Stream,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import { alreadyShown, scrollIntoView } from "../readings/landing-scroll.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
 import type { KeyRow } from "../dom/keyboard/key-reading.js";

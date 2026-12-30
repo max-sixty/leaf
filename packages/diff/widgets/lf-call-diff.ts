@@ -32,7 +32,7 @@ import {
   asReadingRegion,
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   Kept,
   Navigate,
@@ -43,7 +43,7 @@ import { valueDigest } from "/runtime/lib/digest.js";
 import { objectRef } from "/runtime/lib/effect-helpers.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { codePieces } from "/runtime/lib/syntax-tokens.js";
-import { counted, signedCount } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/text-format.js";
 import type {
   DataCalldiff,
   DataCalldiffNode,
@@ -279,19 +279,14 @@ const captured = ({ value, patch }: CallDiffProps) =>
   value?.value ? captureOf(value.value, patch) : null;
 
 const Keys = Schema.Array(Schema.String);
-const decodeKeys = Schema.decodeUnknownOption(Keys);
-const keptClosed = ({ kept }: CallDiffProps) =>
-  Option.getOrElse(decodeKeys(kept?.closed), () => []);
-const keepClosed = (props: CallDiffProps, closed: readonly string[]) =>
-  Kept.set(
-    { id: props.id ?? props.attrs?.id ?? "", name: "closed", scope: props.scope },
-    closed,
-  );
+export const CallDiffClosed = Kept.atom({
+  key: "closed",
+  schema: Keys,
+  defaultValue: () => [],
+});
 
 const CallDiffModel = Schema.Struct({
   capture: CaptureRef,
-  // The keys of the roots the user closed, which the tab keeps (`Kept`).
-  closed: Keys,
 });
 
 export const CallDiffMessage = UiSchema.TaggedEnum({
@@ -328,6 +323,12 @@ export const CallDiff = Html.component({
   props: CallDiffProps,
   model: CallDiffModel,
   message: CallDiffMessage,
+  reads: {
+    closed: {
+      provider: CallDiffClosed,
+      select: (_model, props) => props,
+    },
+  },
   children: ({ model, props }) => {
     const calls = new Map(
       model.capture?.groups.flatMap(({ children }) =>
@@ -352,7 +353,6 @@ export const CallDiff = Html.component({
 }).make({
   init: ({ props }) => ({
     capture: captured(props),
-    closed: keptClosed(props),
   }),
   onPropsChange: (props, previous) =>
     props.value === previous.value && props.patch === previous.patch
@@ -365,7 +365,7 @@ export const CallDiff = Html.component({
         : $.run(ReadFocusedRow.make()),
     AppliedCapture: ($, { focused }) => {
       const capture = captured($.props);
-      let closed = $.model.closed;
+      let closed = $.reads.closed;
       if (capture && focused !== null) {
         const owner = capture.groups.find(
           ({ root, children }) =>
@@ -374,30 +374,32 @@ export const CallDiff = Html.component({
         );
         if (owner) closed = closed.filter((key) => key !== owner.root.key);
       }
-      const next = $.evolve({ capture: () => capture, closed });
-      return closed === $.model.closed ? next : next.run(keepClosed($.props, closed));
+      const next = $.evolve({ capture: () => capture });
+      return closed === $.reads.closed
+        ? next
+        : next.run(CallDiffClosed.set($.props, closed));
     },
     ClickedToggleAll: ($) => {
       const roots = $.model.capture?.groups.map(({ root }) => root.key) ?? [];
-      const open = roots.some((key) => $.model.closed.includes(key));
+      const open = roots.some((key) => $.reads.closed.includes(key));
       const rootSet = new Set(roots);
       const closed = open
-        ? $.model.closed.filter((key) => !rootSet.has(key))
-        : [...new Set([...$.model.closed, ...roots])];
-      return $.evolve({ closed }).run(
+        ? $.reads.closed.filter((key) => !rootSet.has(key))
+        : [...new Set([...$.reads.closed, ...roots])];
+      return $.run(
         Announce.make({
           words: `${open ? "Expanded" : "Collapsed"} all call trees`,
         }),
-        keepClosed($.props, closed),
+        CallDiffClosed.set($.props, closed),
       );
     },
     ToggledGroup: ($, { key, open }) => {
-      const isClosed = $.model.closed.includes(key);
+      const isClosed = $.reads.closed.includes(key);
       if (open === !isClosed) return $;
       const closed = open
-        ? $.model.closed.filter((item) => item !== key)
-        : [...$.model.closed, key];
-      return $.evolve({ closed }).run(keepClosed($.props, closed));
+        ? $.reads.closed.filter((item) => item !== key)
+        : [...$.reads.closed, key];
+      return $.run(CallDiffClosed.set($.props, closed));
     },
     ClickedLocation: ($, { key, text }) =>
       $.run(
@@ -415,7 +417,7 @@ export const CallDiff = Html.component({
   view: (h, model) => {
     const { capture } = model;
     if (!capture)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           h.div
             .class("lf-call-line lf-call-missing")
@@ -429,9 +431,9 @@ export const CallDiff = Html.component({
     const { meta, groups } = capture;
     const rows = groups.flatMap(({ root, children }) => [root, ...children]);
     const roots = groups.length;
-    const closedSet = new Set(model.closed);
+    const closedSet = new Set(h.reads.closed);
     const expand = groups.some(({ root }) => closedSet.has(root.key));
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.ref(HostRef).children(
         h.div
           .key("tools")
@@ -509,7 +511,6 @@ export const CallDiff = Html.component({
 });
 
 export default defineWidget("lf-call-diff", CallDiff, {
-  kept: ["closed"],
   // Every call of a capture is drawn, so one that isn't has gone from it.
   standIn: (key, { value }: CallDiffProps) => (value?.value ? [] : [key]),
 });

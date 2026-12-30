@@ -3,7 +3,7 @@
  * each through Leaf's `ThreadAction` service. The element says whether the thread is
  * resolved and reacted to, and what the last action's delivery was. */
 import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { ThreadAction, readThreads } from "/runtime/threads.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -71,7 +71,7 @@ const ThreadActions = Html.component({
     Delivered: ($, { delivery }) => $.evolve({ delivery }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root
         .prop("thread", h.reads.reading.thread)
         .attr("data-lf-resolved", String(h.reads.reading.resolved))

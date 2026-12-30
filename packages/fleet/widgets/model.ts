@@ -54,7 +54,7 @@
  * (`rowSubtitle`), since it says what the session needs now.
  *
  * The standing words are Fleet Hub's, which match the floating panel's status
- * (`runtime/state/activity-words.ts`) for a silence ("Claude went quiet", "Stopped"),
+ * (`runtime/state/status-copy.ts`) for a silence ("Claude went quiet", "Stopped"),
  * where the age that follows them is a live `<lf-age>` the view draws (`dated`). The
  * band of unclaimed pages says "no agent", as the panel does, and stays folded until
  * opened (the maintainer's pick on the package's decision page, over opening it when
@@ -89,7 +89,7 @@
  * the sidebar, those there are the ones that stood there as they entered
  * (`requestJoins`). */
 import type { ParkedMap } from "/runtime/lib/parked.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import {
   buildPageTargetUrl,
   rewriteSameHostUrl,

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
-import { drawRoot } from "/runtime/effect-widget.js";
+import { renderHost } from "/runtime/effect-widget.js";
 import "./page-inputs.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
@@ -1130,7 +1130,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
           ),
       },
       view: (h, model) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div
               .attr("data-shown", model.shown)

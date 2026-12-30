@@ -14,7 +14,7 @@
  *   `hidden="until-found"`, key badge, mark (`OptionMark`), and § reference, and
  *   `OwnAnswer` draws the user's words as a picked one.
  * - `choice` output is reported to `WidgetOutput` (which `Seat` publishes to `Output`),
- *   and `settledOpen` is kept in `Kept`.
+ *   and `settledOpen` is kept in `OptionsKept`.
  * - `ShowChoice`, the Mount on `<lf-options>`, hears there what its view's handlers
  *   can't: a click on an option's body, which `aimedAt` tells from one on something
  *   working inside it, the invoker command `--choose`, which Effect UI's events don't
@@ -49,9 +49,9 @@ import {
 import {
   defineWidget,
   Draft,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Focus,
   Kept,
   RecordAction,
@@ -70,7 +70,7 @@ import {
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { addressableWord } from "/runtime/lib/element-word.js";
+import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   inlineFromHtml,
   inlineText,
@@ -246,9 +246,13 @@ const OptionsProps = Schema.Struct({
 });
 type OptionsProps = typeof OptionsProps.Type;
 
+export const OptionsKept = Kept.atom({
+  key: "settledOpen",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+
 const OptionsModel = Schema.Struct({
-  // Whether a settled group stands open, persisted in `Kept`.
-  open: Schema.Boolean,
   // Whether the last pick took back the answer Done sent.
   reopened: Schema.Boolean,
 });
@@ -477,7 +481,7 @@ const groupKeys = (
   config: GroupConfig,
   props: OptionsProps,
   drawnOptions: readonly DrawnOption[],
-): DrawnKeys<OptionsMessage> => {
+): RenderedKeys<OptionsMessage> => {
   const { offered, multiple, choosable } = config;
   const choosing = available(props.state);
   if (!choosable) return { title: SECTION, rows: [] };
@@ -623,7 +627,7 @@ const renderGroupChildren = (
           offered,
           collapsed,
         })
-      : drawSource(h, child);
+      : renderSource(h, child);
   });
 };
 
@@ -633,6 +637,10 @@ export const Options = Html.component({
   model: OptionsModel,
   message: OptionsMessage,
   reads: {
+    settledOpen: {
+      provider: OptionsKept,
+      select: (_model, props) => props,
+    },
     facts: {
       provider: GroupPageFacts,
       select: (_model, props) => factsKeyFor(props),
@@ -648,7 +656,7 @@ export const Options = Html.component({
     },
   },
 }).make({
-  init: ($) => ({ open: $.props.kept?.settledOpen === true, reopened: false }),
+  init: () => ({ reopened: false }),
   update: {
     ReachedField: ($) => (available($.props.state) ? $.run(...reachField()) : $.model),
     Sent: ($) => {
@@ -748,24 +756,15 @@ export const Options = Html.component({
         record("choose", picks, namesOf(options, picks)),
       );
     },
-    ToggledSettled: ($) => {
-      const open = !$.model.open;
-      const id = groupConfig($.props).id;
-      return $.evolve({ open }).run(
-        Kept.set({ id, name: "settledOpen", scope: $.props.scope }, open),
-      );
-    },
+    ToggledSettled: ($) => $.run(OptionsKept.set($.props, !$.reads.settledOpen)),
     // Find in page or Resume writing reaching what a settled group folds opens it, and so
     // do words the user has yet to send.
-    Revealed: ($) => {
-      if ($.model.open || !groupConfig($.props).settled) return $.model;
-      const id = groupConfig($.props).id;
-      return $.evolve({ open: true }).run(
-        Kept.set({ id, name: "settledOpen", scope: $.props.scope }, true),
-      );
-    },
+    Revealed: ($) =>
+      $.reads.settledOpen || !groupConfig($.props).settled
+        ? $.model
+        : $.run(OptionsKept.set($.props, true)),
   },
-  view: (h, model) => {
+  view: (h) => {
     const props = h.props;
     const config = groupConfig(props);
     const { state } = props;
@@ -779,7 +778,7 @@ export const Options = Html.component({
     const optionIds = options.map((option) => option.id);
     const picked = new Set(pickedIds(props, options));
     const own = ownWords(props).map((words) => ({ words, name: ownName(words) }));
-    const { open } = model;
+    const open = h.reads.settledOpen;
     const collapsed = settled && !open;
     const done = doneStands(props, h.reads.facts);
     const canChoose = available(state);
@@ -806,7 +805,7 @@ export const Options = Html.component({
       };
     });
 
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(OptionsRoot)
         .onMount(
@@ -1038,6 +1037,4 @@ const ShowChoice = Mount.makeStream(
     }),
 );
 
-export default defineWidget("lf-options", Options, {
-  kept: ["settledOpen"],
-});
+export default defineWidget("lf-options", Options);

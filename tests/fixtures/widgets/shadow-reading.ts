@@ -3,7 +3,7 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -32,7 +32,7 @@ const ShadowReading = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.onMount(
           StageReading({

@@ -94,7 +94,7 @@
  * `peekProps`). */
 import {
   inlineWords,
-  leafSays,
+  leafText,
   saidBy,
   wordsText,
   COMMENT_HINT,
@@ -194,7 +194,7 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
     claims: (f) =>
       f.error &&
       (f.writing || (f.selected === null && !(f.notice?.owned && !f.notice.news)))
-        ? leafSays(f.error.message)
+        ? leafText(f.error.message)
         : null,
     press: (f) => f.error?.press ?? null,
     end: "key",

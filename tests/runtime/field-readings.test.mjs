@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { passingWords, readField } from "/runtime/panel/field-readings.js";
-import { leafSays, wordsText } from "/runtime/base/voice.js";
+import { leafText, wordsText } from "/runtime/base/voice.js";
 
 /** A press one of whose keys would make it from where focus sits.
  *  @param {string} word */
@@ -27,8 +27,8 @@ const facts = (over = {}) => ({
   goTo: null,
   still: false,
   standing: () => [],
-  destination: () => leafSays(over.thread ? "Reply…" : "Comment…"),
-  status: () => [leafSays("Running the browser suite")],
+  destination: () => leafText(over.thread ? "Reply…" : "Comment…"),
+  status: () => [leafText("Running the browser suite")],
   close: () => null,
   walkPress: () => null,
   pagePress: () => null,
@@ -42,12 +42,12 @@ const everything = {
   writing: true,
   selected: "“the queue fills”",
   notice: { message: "Updated to v4", press: null, owned: false },
-  standing: () => [leafSays("v1 of 2")],
+  standing: () => [leafText("v1 of 2")],
 };
 
 test("the status is the page field's own words, after where the user stands", () => {
   const reading = readField(
-    facts({ standing: () => [leafSays("v1 of 2")], pagePress: () => NEXT_QUESTION }),
+    facts({ standing: () => [leafText("v1 of 2")], pagePress: () => NEXT_QUESTION }),
   );
   assert.equal(reading.says, "status");
   assert.equal(wordsText(reading.words), "v1 of 2 · Running the browser suite");
@@ -79,7 +79,7 @@ test("a press stands at the end where a key of its runs, or where it acts from a
 // newer version waits and the status with it, which the field draws from the lead,
 // and one before words selected on the page.
 test("the field's standing words end where nothing follows them", () => {
-  const ready = { standing: () => [leafSays("v4 is ready")], status: () => [] };
+  const ready = { standing: () => [leafText("v4 is ready")], status: () => [] };
   assert.equal(said(facts(ready)), "v4 is ready");
   assert.equal(wordsText(readField(facts(ready)).lead), "v4 is ready");
   assert.equal(
@@ -131,7 +131,7 @@ test("a thread keeps Reply beside its turn and Go-to word", () => {
   const resolved = readField(
     facts({
       thread: true,
-      destination: () => leafSays("Reply to reopen…"),
+      destination: () => leafText("Reply to reopen…"),
       threadPress: () => REOPEN,
     }),
   );
@@ -140,7 +140,7 @@ test("a thread keeps Reply beside its turn and Go-to word", () => {
     ["turn", "", REOPEN, false],
   );
   const resolvedFallback = readField(
-    facts({ thread: true, destination: () => leafSays("Reply to reopen…") }),
+    facts({ thread: true, destination: () => leafText("Reply to reopen…") }),
   );
   assert.deepEqual(
     [
@@ -157,7 +157,7 @@ test("to a finger a thread's field says at rest what it says once tapped", () =>
   const finger = {
     thread: true,
     keys: false,
-    destination: () => leafSays("Reply to reopen…"),
+    destination: () => leafText("Reply to reopen…"),
   };
   const rest = readField(facts(finger));
   assert.deepEqual(

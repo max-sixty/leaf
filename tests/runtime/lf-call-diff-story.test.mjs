@@ -7,14 +7,18 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Announce, Kept, Navigate } from "/runtime/effect-widget.js";
+import { Announce, Navigate } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { CallDiff, CallDiffMessage } from "../../packages/diff/widgets/lf-call-diff.js";
+import {
+  CallDiff,
+  CallDiffClosed,
+  CallDiffMessage,
+} from "../../packages/diff/widgets/lf-call-diff.js";
 
 /** @param {string} label @param {number} line */
 const root = (label, line) => ({
@@ -27,16 +31,17 @@ const value = {
   to: "feature",
   trees: [root("first()", 1), root("second()", 2)],
 };
+const storyProps = {
+  id: "calls",
+  attrs: { diff: "patch" },
+  value: { value, origin: null },
+};
 /** @param {(s: any) => void} body */
 const story = (body) =>
   Effect.gen(function* () {
-    body(
-      yield* Story.make(CallDiff, {
-        id: "calls",
-        attrs: { diff: "patch" },
-        value: { value, origin: null },
-      }),
-    );
+    const s = yield* Story.make(CallDiff, storyProps);
+    s.shared(CallDiffClosed, []);
+    body(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
 let dataSeq = 0;
@@ -88,15 +93,14 @@ const mountCallDiff = (id, source) => {
 
 test("the fold Expand all or Collapse all made is announced and kept", () => {
   story((s) => {
-    const allClosed = Kept.set(
-      { id: "calls", name: "closed", scope: undefined },
-      s.model.capture.groups.map(({ root }) => root.key),
-    );
-    const allOpen = Kept.set({ id: "calls", name: "closed", scope: undefined }, []);
+    const roots = s.model.capture.groups.map(({ root }) => root.key);
+    const allClosed = CallDiffClosed.set(storyProps, roots);
+    const allOpen = CallDiffClosed.set(storyProps, []);
     s.send(CallDiffMessage.ClickedToggleAll())
       .expectExact(Announce.make({ words: "Collapsed all call trees" }), allClosed)
       .resolve(Announce, Component.noop)
       .resolve(allClosed, Component.noop);
+    s.shared(CallDiffClosed, roots);
     s.send(CallDiffMessage.ClickedToggleAll())
       .expectExact(Announce.make({ words: "Expanded all call trees" }), allOpen)
       .resolve(Announce, Component.noop)

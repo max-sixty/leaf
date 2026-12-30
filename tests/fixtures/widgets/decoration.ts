@@ -1,7 +1,7 @@
 /* A widget whose own code writes generated markup into the page: a caption and a
  * graphic with an id of its own, each marked `data-lf-gen`. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 
 const FillDecoration = Mount.make(
   "test/DecorationFill",
@@ -25,7 +25,7 @@ const Decoration = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(h.div.style({ display: "contents" }).onMount(FillDecoration({}))),
     ),
 });

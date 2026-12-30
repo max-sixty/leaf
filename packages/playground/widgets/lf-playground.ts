@@ -43,9 +43,9 @@ import {
 import {
   AgentName,
   defineWidget,
-  type DrawnRow,
-  drawRoot,
-  drawSource,
+  type RenderedRow,
+  renderHost,
+  renderSource,
   Kept,
   RecordAction,
   ScrollIntoView,
@@ -71,7 +71,7 @@ import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
-import { drawInline } from "/runtime/lib/inline.js";
+import { renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
@@ -1505,20 +1505,32 @@ const valuesOf = (fields: readonly Field[]): Values =>
 const holds = (values: Values, part: Values) =>
   Object.entries(part).every(([name, value]) => same(values[name], value));
 
-const HELD = ["mine", "logged"] as const;
+export const PlaygroundMine = Kept.atom({
+  key: "mine",
+  schema: Schema.UndefinedOr(Settings),
+  defaultValue: () => undefined,
+});
+export const PlaygroundLogged = Kept.atom({
+  key: "logged",
+  schema: Schema.UndefinedOr(Settings),
+  defaultValue: () => undefined,
+});
+
 /** Keep settings the log has yet to have, with what it held as they were set: each by
  *  itself, so that where the tab's store has no room for both, the user's own are kept. */
-const hold = (props: Props, held: Pick<Model, "mine" | "logged"> | undefined) => {
-  const { id, scope, readonly } = props;
-  return readonly || !id
+const hold = (props: Props, held: Pick<Model, "mine" | "logged"> | undefined) =>
+  props.readonly || !props.id
     ? []
-    : HELD.map((name) => Kept.set({ id, name, scope }, held?.[name]));
-};
+    : [
+        PlaygroundMine.set(props, held?.mine),
+        PlaygroundLogged.set(props, held?.logged),
+      ];
 
-const heldIn = ({ kept }: Props) =>
-  isRecord(kept?.mine) && isRecord(kept.logged)
-    ? { mine: kept.mine as Settings, logged: kept.logged as Settings }
-    : null;
+const heldIn = (props: Props) => {
+  const mine = PlaygroundMine.read(props);
+  const logged = PlaygroundLogged.read(props);
+  return mine !== undefined && logged !== undefined ? { mine, logged } : null;
+};
 
 /** The model with `mine` as the user's own, to be recorded once they pause. */
 const set = (props: Props, model: Model, mine: Settings) =>
@@ -1612,7 +1624,7 @@ const saidBeside = (button: HTMLButtonElement) =>
   button.closest("[popover]")!.querySelector("output")!.innerText;
 
 /** An author's button as drawn, which may still take events. */
-const asButton = (drawn: ReturnType<typeof drawSource<Msg>>) =>
+const asButton = (drawn: ReturnType<typeof renderSource<Msg>>) =>
   drawn as PressButton<Msg>;
 
 // Each value reaches the live samples of the preview as it reaches the tag.
@@ -1932,13 +1944,13 @@ export const Playground = Html.component({
     });
 
     const drawControl = (node: SourceElement) =>
-      drawSource(h, node, {
+      renderSource(h, node, {
         attrs: { ...(!interactive && { disabled: true }), ...fades(node) },
       });
     const drawSubmit = (node: SourceElement) => {
       const state =
         node === sender && marked ? (matchesSubmitted ? "chosen" : "edited") : "";
-      return drawSource(h, node, {
+      return renderSource(h, node, {
         attrs: {
           [SUBMIT_ATTR]: state,
           "aria-pressed": String(state === "chosen"),
@@ -1958,7 +1970,7 @@ export const Playground = Html.component({
     const drawReset = (node: SourceElement) => {
       const name = sourceText(node).trim() || "Reset";
       const button = asButton(
-        drawSource(h, node, {
+        renderSource(h, node, {
           attrs: {
             class: buttonFace("symbol", node.attrs.class),
             "aria-label": name,
@@ -2013,7 +2025,7 @@ export const Playground = Html.component({
                     press.attrs({ popovertarget: id, popovertargetaction: "hide" }),
                 ),
               ),
-              drawSource(h, node, { attrs: { "data-lf-authored": "" } }),
+              renderSource(h, node, { attrs: { "data-lf-authored": "" } }),
               h.p
                 .class("lf-playground-said-with")
                 .attr("data-lf-gen", "1")
@@ -2040,7 +2052,7 @@ export const Playground = Html.component({
       const sets = settingsOf(query, model.fields);
       const keys = Object.keys(sets);
       const button = asButton(
-        drawSource(h, node, {
+        renderSource(h, node, {
           attrs: {
             // In a form, the browser leaves a button that names a command and no type idle.
             type: "button",
@@ -2096,7 +2108,7 @@ export const Playground = Html.component({
               .children(
                 h.div.class("lf-playground-picture"),
                 h.b.children(
-                  drawInline(
+                  renderInline(
                     h,
                     sourceInline({
                       ...node,
@@ -2104,7 +2116,7 @@ export const Playground = Html.component({
                     }),
                   ),
                 ),
-                small && drawInline(h, sourceInline(small)),
+                small && renderInline(h, sourceInline(small)),
               ),
           ),
           selectedAt < 0 &&
@@ -2126,8 +2138,8 @@ export const Playground = Html.component({
           : previews.length === 1 && node === previews[0]
             ? "preview"
             : undefined;
-    const draw = (node: SourceNode): ReturnType<typeof drawSource<Msg>> => {
-      if (typeof node === "string") return drawSource(h, node);
+    const draw = (node: SourceNode): ReturnType<typeof renderSource<Msg>> => {
+      if (typeof node === "string") return renderSource(h, node);
       const radio = picks.get(node)?.attrs;
       const attrs = {
         ...(radio && {
@@ -2138,17 +2150,17 @@ export const Playground = Html.component({
         ...fades(node),
         ...(named.has(node) && { "aria-label": named.get(node) }),
       };
-      if (!drawn.has(node)) return drawSource(h, node, { attrs });
+      if (!drawn.has(node)) return renderSource(h, node, { attrs });
       if (submits.includes(node) && interactive) return drawSubmit(node);
       if (laidOut && node.tag === "button" && attrOf(node, "type") === "reset")
         return drawReset(node);
       if (isPreset(node, props.id) && interactive) return drawPreset(node);
       if (isControl(node)) return drawControl(node);
       if (said.includes(node))
-        return laidOut ? drawSaid(node) : drawSource(h, node, { attrs });
+        return laidOut ? drawSaid(node) : renderSource(h, node, { attrs });
       if (node.tag === "button")
-        return drawSource(h, node, { attrs: interactive ? {} : { disabled: true } });
-      return drawSource(h, node, {
+        return renderSource(h, node, { attrs: interactive ? {} : { disabled: true } });
+      return renderSource(h, node, {
         attrs,
         children: node.children.map((each) =>
           typeof each === "string" ? each : draw(each),
@@ -2167,7 +2179,7 @@ export const Playground = Html.component({
       !model.needs &&
       own.every(({ start }) => !words(start === false ? null : start).trim());
     const offered = submits.every(({ attrs }) => (attrs.name ? empty : !own.length));
-    const rows: DrawnRow<Msg>[] = submits.map((node, button): DrawnRow<Msg> => {
+    const rows: RenderedRow<Msg>[] = submits.map((node, button): RenderedRow<Msg> => {
       const { says = sourceText(node).trim(), shut = false } =
         model.buttons[button] ?? {};
       return {
@@ -2208,7 +2220,7 @@ export const Playground = Html.component({
       pointed,
       selectedAt,
     };
-    return drawRoot(h, (root) => {
+    return renderHost(h, (root) => {
       const box = root
         .ref(Root)
         .attrs({
@@ -2245,7 +2257,7 @@ export const Playground = Html.component({
                     })`,
                     side: "bottom",
                     hoverable: true,
-                    detail: [drawInline(h, sourceInline(small))],
+                    detail: [renderInline(h, sourceInline(small))],
                     dismissed: Message.PutAway({ below: Infinity }),
                   }),
               ]),
@@ -2278,6 +2290,4 @@ const leaving = Subscription.make(
   ),
 );
 
-export default defineWidget("lf-playground", Playground, {
-  kept: [...HELD],
-});
+export default defineWidget("lf-playground", Playground);

@@ -12,7 +12,7 @@ import {
 import {
   defineWidget,
   Draft,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -63,7 +63,7 @@ const Note = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.p.class("note-saved").children(String(h.props.state?.write?.value ?? "")),

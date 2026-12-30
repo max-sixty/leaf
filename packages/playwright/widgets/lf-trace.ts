@@ -33,8 +33,8 @@ import {
   itemMarks,
   declare,
   defineWidget,
-  type DrawnRow,
-  drawRoot,
+  type RenderedRow,
+  renderHost,
   InputReading,
   Kept,
   ScrollIntoView,
@@ -137,7 +137,12 @@ const KeptView = Schema.Struct({
   pace: Pace,
 });
 type KeptView = typeof KeptView.Type;
-const readKept = Schema.decodeUnknownOption(KeptView);
+
+export const TraceView = Kept.atom({
+  key: "view",
+  schema: Schema.UndefinedOr(KeptView),
+  defaultValue: () => undefined,
+});
 
 const Model = Schema.Struct({
   ...KeptView.fields,
@@ -455,7 +460,7 @@ function commit(
     id &&
     !next.playing &&
     ($.model.playing || KEPT.some((field) => next[field] !== $.model[field]))
-      ? [Kept.set({ id, name: "view", scope: $.props.scope }, keptOf(next))]
+      ? [TraceView.set({ id, scope: $.props.scope, root: $.props.root }, keptOf(next))]
       : [];
   const open = row !== null || (next.treeOpen && !$.model.treeOpen);
   const shows = open || travel ? [ShowEvidence.make({ open, row, travel })] : [];
@@ -658,7 +663,7 @@ const keyed = (
   title: string,
   message: Msg | null,
   travels = false,
-): DrawnRow<Msg> => ({
+): RenderedRow<Msg> => ({
   id: `trace.${id}`,
   keys: [keys],
   title,
@@ -1214,7 +1219,7 @@ export const Trace = Html.component({
       places: {},
       image: null,
       pace: "recorded",
-      ...Option.getOrNull(readKept(props.kept?.view)),
+      ...TraceView.read(props),
       playing: false,
       treeOpen: false,
       width: null,
@@ -1404,7 +1409,7 @@ export const Trace = Html.component({
       model.canvas,
     ]);
     const label = props.attrs?.["aria-label"]?.trim() || props.attrs?.label?.trim();
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .attrs(
           label
@@ -1430,4 +1435,4 @@ export const Trace = Html.component({
   },
 });
 
-export default defineWidget("lf-trace", Trace, { kept: ["view"] });
+export default defineWidget("lf-trace", Trace);

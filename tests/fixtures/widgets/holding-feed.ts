@@ -2,7 +2,7 @@
  * until `/feed-hold` answers, so the data's delivery, and with it the application of
  * the reading that brings the value, waits on it (effect-widget.js, `Busy`). */
 import { Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { Busy, defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { Busy, defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 
 const Fetch = Mount.make("test/HoldFeed", { args: { value: Schema.String } }, () =>
   Effect.promise(() => fetch("/feed-hold")),
@@ -19,7 +19,7 @@ const Feed = Html.component({
   view: (h, model) => {
     const value = JSON.stringify(h.props.value ?? null);
     const waiting = value !== model.drawn;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.output.children(model.drawn),
         waiting

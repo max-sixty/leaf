@@ -56,8 +56,8 @@ import {
   Announce,
   asReadingRegion,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Focus,
   RecordAction,
   type SourceElement,
@@ -463,7 +463,7 @@ const BoardCardSlot = Html.component({
   view: (h) => {
     const { cardId, node, face, wears, hand } = h.props;
     return wrapBoardCardScope(h, cardId, face, () =>
-      drawSource(h, node, {
+      renderSource(h, node, {
         attrs: {
           role: "listitem",
           class: [node.attrs.class, wears].filter(Boolean).join(" ") || false,
@@ -777,7 +777,7 @@ export const Board = Html.component({
       const order = placement
         ? (placement[column.id] ?? []).filter((id) => cardIds.has(id))
         : cards.filter((card) => card.column === column.id).map((card) => card.id);
-      return drawSource(h, column.node, {
+      return renderSource(h, column.node, {
         attrs: {
           role: "list",
           "aria-label": column.label,
@@ -807,7 +807,7 @@ export const Board = Html.component({
     });
 
     // The board's columns scroll sideways in its own `<lf-board>`.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .pipe(asReadingRegion({ name: "" }))
         .ref(BoardRoot)

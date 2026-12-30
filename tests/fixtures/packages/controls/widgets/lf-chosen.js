@@ -4,7 +4,7 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -22,7 +22,7 @@ const Chosen = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.props.value?.value ?? "")),
+  view: (h) => renderHost(h, (root) => root.children(h.props.value?.value ?? "")),
 });
 
 export default defineWidget("lf-chosen", Chosen);

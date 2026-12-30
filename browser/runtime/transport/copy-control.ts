@@ -8,7 +8,7 @@
  * notice rather than standing as an error. */
 import { actionSymbol, setSymbol } from "../lib/symbols.js";
 import { keeps } from "../lib/keeps.js";
-import { capitalized } from "../lib/words.js";
+import { capitalized } from "../lib/text-format.js";
 import { Notifications, type NotificationsService } from "./notifications.js";
 import { focused, focusDestination } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";

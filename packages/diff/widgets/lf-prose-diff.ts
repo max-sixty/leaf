@@ -12,7 +12,7 @@
  * (`diffProse`) and folds long unchanged stretches (`foldProse`), again only when a
  * reading changes (`h.lazy`).
  * `FoldedProse` draws its toolbar and, beneath it, the result as the page draws Source
- * (`drawSource`), which dresses whole code blocks and formulas. Both stand directly in
+ * (`renderSource`), which dresses whole code blocks and formulas. Both stand directly in
  * the element, marked generated (`data-lf-gen`), since their words are the texts' and
  * not the page's. It owns which folds stand open: the reader's toggles and Expand all
  * or Collapse all, which sets the folds it shows. A fold keeps its state by its name as the texts change elsewhere, and one a
@@ -22,8 +22,8 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   Announce,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   markdownSource,
   type SourceElement,
@@ -35,7 +35,7 @@ import { actionPress } from "/runtime/lib/controls.js";
 import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { contents, objectRef, strictRef } from "/runtime/lib/effect-helpers.js";
 import { markdownFileFragment } from "/widgets/markdown-file.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import type { DataTextDocument } from "../../../browser/types/contract.js";
 import { diffProse, foldProse, type ProseFold } from "./prose-diff.js";
 
@@ -90,9 +90,9 @@ const drawPart = (h: Html.H<FoldedProseMessage>, part: ProsePart, open: boolean)
           h.summary
             .class("lf-prose-diff-fold-summary lf-disclosure-marker")
             .children(counted(part.count, "unchanged section")),
-          h.div.class("lf-prose-diff-fold-body").children(drawSource(h, part.nodes)),
+          h.div.class("lf-prose-diff-fold-body").children(renderSource(h, part.nodes)),
         )
-    : drawSource(h, part);
+    : renderSource(h, part);
 
 /** The diff's toolbar and body, given what the texts' comparison made of them, with
  * which folds stand open (`open`, by name). */
@@ -247,7 +247,7 @@ export const ProseDiff = Html.component({
       }),
   },
   view: (h, { before, after }) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(h.lazy(drawProseDiff, before, after, h.props.attrs?.label ?? null)),
     ),
 });

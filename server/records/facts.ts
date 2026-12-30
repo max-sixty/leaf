@@ -7,7 +7,7 @@
 import { diffArrays } from "diff";
 import { Predicate } from "effect";
 import { isQuiet } from "../../browser/runtime/shared/question";
-import { excerptWords } from "../../browser/runtime/lib/words";
+import { excerptWords } from "../../browser/runtime/lib/text-format";
 import type { AuthoringElement, AuthoringNode } from "../source/html";
 import { type Passages, elementName } from "../source/passages";
 import type { SourceReading } from "../source/reading";

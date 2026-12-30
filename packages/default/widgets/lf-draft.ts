@@ -88,9 +88,9 @@ import {
   Announce,
   defineWidget,
   Draft as LeafDraft,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Focus,
   markdownSource,
   RecordAction,
@@ -114,7 +114,7 @@ import {
   pressCopy,
 } from "./copy-mark.js";
 import { MAC, plainPress } from "/runtime/lib/keys.js";
-import { addressableWord } from "/runtime/lib/element-word.js";
+import { addressableWord } from "/runtime/lib/element-label.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { restArming } from "/runtime/lib/rest-arming.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
@@ -373,7 +373,7 @@ const drawBody = (h: Html.H<DraftMsg>, { saved, nodes }: typeof DrawnWords.Type)
     .attr("data-lf-authored", "")
     .attr("data-lf-source-words", saved)
     .class("lf-draft-body lf-markdown-body")
-    .children(drawSource(h, nodes));
+    .children(renderSource(h, nodes));
 
 // The draft's own element: one cohesive host Mount owning its DOM listeners, draft-store
 // watch, local editor undo history, and pointer-discard fold.
@@ -927,7 +927,7 @@ const draftKeys = (
     wrote: string | null;
   },
   available: boolean,
-): DrawnKeys<DraftMsg> => ({
+): RenderedKeys<DraftMsg> => ({
   title: "On a draft",
   at: "host",
   rows: [
@@ -955,7 +955,7 @@ const draftKeys = (
 // Markdown as Copy does, under the name a code block's Enter goes by; a code block in its
 // words keeps its own Enter. The open editor keeps Enter for its lines, so the row stands
 // only while the draft is closed.
-const copyKeys = (editing: boolean): DrawnKeys<DraftMsg> => ({
+const copyKeys = (editing: boolean): RenderedKeys<DraftMsg> => ({
   title: CODE_BLOCK_KEYS,
   at: "host",
   rows: editing ? [] : [copyRow("draft", DraftMessage.PressedCopy())],
@@ -1213,13 +1213,13 @@ export const Draft = Html.component({
     // A quoted draft is an exhibit: the same formatted text, none of the doors: no
     // controls, box press or editing shortcuts. Quoting gates the action channel, not
     // presentation.
-    if (h.props.readonly) return drawRoot(h, (root) => root.children(body));
+    if (h.props.readonly) return renderHost(h, (root) => root.children(body));
     const { editing, opened, submitted, failed, confirming, typing, armed, fold } =
       model;
     const id = h.props.id ?? "";
     return withKeys(h, draftKeys(model, available), (keys) =>
       withKeys(h, copyKeys(editing), (copying) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           // A save in flight is the draft's own business, which it says on its element
           // as Leaf says its loading there.
           copying

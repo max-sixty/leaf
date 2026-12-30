@@ -7,7 +7,7 @@
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   RecordAction,
   widgetProps,
@@ -51,7 +51,7 @@ const Verdict = Html.component({
   view: (h) => {
     const decide = h.props.state?.decide;
     const notes = h.props.notes?.value ?? null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         CHOICES.map(([value, label]) =>
           h.button

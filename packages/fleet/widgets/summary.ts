@@ -38,7 +38,7 @@ import {
 import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { GlideRows } from "./glide.js";
 import { threadsForYou } from "./marks.js";
 import { ChatNews, Messages } from "./messages.js";

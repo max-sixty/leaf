@@ -84,8 +84,7 @@
    - `response`: a choice of the comment box, which Leaf builds: Comment, Suggest or
      a reaction, which floats over the page and so wears the field's frame, height and lift
      (annotations/composing/box-view.js, `responsePress`); a reaction among them is a toggle
-     (`aria-pressed`) and wears a reaction's states. The comment box's face while the
-     box rests (`data-lf-rest` on its bar) wears the corner of the card it becomes.
+     (`aria-pressed`) and wears a reaction's states.
    - `gutter`: a line's number in a code view's gutter, which takes a comment on its
      line, as a diff's do: the number in the code's muted ink, a + before it under
      the keys. The keys reach its line through Select mode, so Go-to gives it

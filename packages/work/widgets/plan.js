@@ -1,13 +1,68 @@
 /* Compiled from plan.ts by build/typescript.mjs; edit that file. */ /* The goals the agent's tasks and questions opened under, and the tasks each question
  * waits behind, which the work widgets share. */
 import { Atom } from "/vendor/effect-ui.js";
-import { joinInline,             } from "/runtime/lib/inline.js";
-import { nameOf, readWork } from "/runtime/widget-api.js";
+import { inlineText, joinInline,             } from "/runtime/lib/inline.js";
+import { stepStatus,                 } from "/runtime/lib/status-mark.js";
+import { nameOf, readWork, sourceById } from "/runtime/widget-api.js";
 
 
 
 
 
+
+
+
+/** Secondary context label for a question prompt (widget label, goal, or thread title). */
+export function questionContext(
+  get         ,
+  item      ,
+  goals                             ,
+  topics                                    ,
+)                {
+  const namePlain = inlineText(nameOf(get, item));
+  const label = item.source.kind === "widget" ? nameOf(get, item.source.id) : "";
+  const context                =
+    (inlineText(label) !== namePlain && label) ||
+    goals.get(item.id) ||
+    (item.thread ? (topics.get(item.thread) ?? null) : null) ||
+    null;
+  return context && inlineText(context) !== namePlain ? context : null;
+}
+
+/** Shared view model for a task row in `lf-agent-work` and `lf-open-items`. */
+export function describeTaskRow(get         , row         ) {
+  const { record: item, question, status } = row;
+  const { id, thread, source, state, outcome, reason } = item;
+  const subject = "subject" in source ? source.subject : source;
+  const title = nameOf(get, item);
+  const running = state === "running" && reason === null;
+  const summary = taskSummary(row);
+  const standing             = stepStatus({ outcome, lead: item });
+  return {
+    id,
+    title,
+    // Only the current answer has words. Earlier updates to the same widget
+    // and a pending answer without an event have no attributable value.
+    answer: question?.source.kind === "widget" ? (question.answer?.says ?? "") : "",
+    detail: inlineText(summary.detail) === inlineText(title) ? null : summary.detail,
+    status: summary.status,
+    voice: status?.voice,
+    standing,
+    tone: running
+      ? ("active"         )
+      : outcome === "failed"
+        ? ("failed"         )
+        : reason || state === "stalled" || state === "on_hold"
+          ? ("held"         )
+          : undefined,
+    time: running ? item.start?.ts : (item.end ?? item.answer)?.event?.ts,
+    thread,
+    message: item.answer?.event?.id ?? item.message,
+    linked:
+      thread !== null ||
+      (subject.kind !== "page" && Boolean(sourceById(get, subject.id))),
+  };
+}
 
 /** Action label for a prompt waiting on the user. */
 export const promptAction = (source                           ) =>

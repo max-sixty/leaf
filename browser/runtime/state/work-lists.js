@@ -58,7 +58,7 @@ export const itemNoun = (item                                ) =>
 // else on the user's list ended (base/voice.js).
 const OUTCOMES = Object.freeze({ done: "Done", failed: "Failed", dropped: "Dropped" });
 export const itemOutcome = (item                                ) =>
-  item.record.source.kind === "update"
+  item.record.source.kind === "update" && item.record.thread !== null
     ? agentSays("Answered")
     : saidBy(
         item.owner === "agent" ? "agent" : "leaf",

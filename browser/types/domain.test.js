@@ -145,12 +145,15 @@ function widgetPropsBoundary(Schema, Html, props) {
       const added = state?.add;
       const unitText =
         added && "units" in added ? added.units["opt-1"]?.detail.text : null;
+      /** @type {string | undefined} */
+      const unitEvent =
+        added && "units" in added ? added.units["opt-1"]?.event : undefined;
       const answer = state?.answer;
       /** @type {boolean} */
       const undoable = Boolean(answer && "action" in answer && answer.undoable);
       // @ts-expect-error VerbState must be narrowed before reading positional ranks.
       void state?.move?.ranks;
-      return h.span.children(String([available, ranks, unitText, undoable]));
+      return h.span.children(String([available, ranks, unitText, unitEvent, undoable]));
     },
   });
 

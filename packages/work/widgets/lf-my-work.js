@@ -9,12 +9,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
-import {
-  drawInline,
-  inlineText,
-  joinInline,
-
-} from "/runtime/lib/inline.js";
+import { drawInline, inlineText, joinInline } from "/runtime/lib/inline.js";
 import { readThreads } from "/runtime/threads.js";
 import { agentName, nameOf, readWork } from "/runtime/widget-api.js";
 import {
@@ -22,6 +17,7 @@ import {
   goalNames,
   isWaitingWidget,
   promptAction,
+  questionContext,
 
 } from "./plan.js";
 
@@ -32,24 +28,13 @@ const MyWorkReading = UiAtom.share(
     const topics = new Map(
       readThreads(get).threads.map((thread) => [thread.id, thread.title]),
     );
-    const prompt = (item      , related         ) => {
-      const { id, source, thread } = item;
-      const name = nameOf(get, item);
-      const namePlain = inlineText(name);
-      const label = source.kind === "widget" ? nameOf(get, source.id) : "";
-      const context                =
-        (inlineText(label) !== namePlain && label) ||
-        goals.get(id) ||
-        (thread && topics.get(thread)) ||
-        null;
-      return {
-        id,
-        name,
-        context: context && inlineText(context) !== namePlain ? context : null,
-        related,
-        action: promptAction(source),
-      };
-    };
+    const prompt = (item      , related         ) => ({
+      id: item.id,
+      name: nameOf(get, item),
+      context: questionContext(get, item, goals, topics),
+      related,
+      action: promptAction(item.source),
+    });
     const requests = work.questions.flatMap((group) =>
       group.map((item, i) => prompt(item, i > 0)),
     );

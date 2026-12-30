@@ -1188,7 +1188,12 @@ const taskError = (
   }
 
   const target = event.kind === "task_status" ? event.state : "running";
-  if (work.updates.all.some(({ id, thread }) => id === identity && thread === null)) {
+  if (
+    work.updates.all.some(
+      ({ id, thread, next_actor }) =>
+        id === identity && thread === null && next_actor !== null,
+    )
+  ) {
     if (target === "done") return null;
     return makeFinding("update-status", { item: identity, press: true });
   }

@@ -1,7 +1,7 @@
 /* Compiled from lf-agent-work.ts by build/typescript.mjs; edit that file. */ /* The work reading puts active tasks first. Keep its order, including
  * replies and tasks outside the plan. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { agentName, nameOf, readWork, sourceById } from "/runtime/widget-api.js";
+import { agentName, readWork } from "/runtime/widget-api.js";
 import {
   defineWidget,
   drawRoot,
@@ -10,45 +10,14 @@ import {
 } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
-import { drawInline, inlineText } from "/runtime/lib/inline.js";
-import { taskSummary,              } from "./plan.js";
+import { drawInline } from "/runtime/lib/inline.js";
+import { describeTaskRow,              } from "./plan.js";
 
 const Work = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
     const { phase, work } = readWork(get);
-    const describe = (row         ) => {
-      const { record: item, question, status } = row;
-      const { id, thread, source } = item;
-      const subject = "subject" in source ? source.subject : source;
-      const { state, outcome, reason } = item;
-      const title = nameOf(get, item);
-      const running = state === "running" && reason === null;
-      const summary = taskSummary(row);
-      return {
-        id,
-        title,
-        // Only the current answer has words. Earlier updates to the same widget
-        // and a pending answer without an event have no attributable value.
-        answer: question?.source.kind === "widget" ? (question.answer?.says ?? "") : "",
-        detail:
-          inlineText(summary.detail) === inlineText(title) ? null : summary.detail,
-        status: summary.status,
-        voice: status?.voice,
-        tone: running
-          ? "active"
-          : outcome === "failed"
-            ? "failed"
-            : reason || state === "stalled" || state === "on_hold"
-              ? "held"
-              : undefined,
-        time: running ? item.start?.ts : (item.end ?? item.answer)?.event?.ts,
-        thread,
-        message: item.answer?.event?.id ?? item.message,
-        linked:
-          thread !== null || (subject.kind !== "page" && !!sourceById(get, subject.id)),
-      };
-    };
+    const describe = (row         ) => describeTaskRow(get, row);
     const open = work.tasks.map(describe);
     const results = work.finished.map(describe);
     return { agent, phase, open, results };

@@ -43,25 +43,40 @@ const widgetState = ({ state, actions }: WidgetReading): WidgetState =>
     Object.fromEntries(
       Object.entries(state).map(([verb, held]) => {
         const undoable = undoCandidates(actions[verb]);
+        const standing = new Map(
+          actions[verb]?.inForce.map(({ unit, event }) => [unit, event.id]),
+        );
         const offered = {
           available: actions[verb]?.available ?? false,
         };
+        const only =
+          actions[verb]?.inForce.length === 1
+            ? actions[verb].inForce[0]!.event.id
+            : null;
         return [
           verb,
           "units" in held
             ? {
                 ...held,
                 units: Object.fromEntries(
-                  Object.entries(held.units).map(([unit, at]) => [
-                    unit,
-                    { ...at, undoable: undoable.has(unit) },
-                  ]),
+                  Object.entries(held.units).map(([unit, at]) => {
+                    const event = standing.get(unit);
+                    return [
+                      unit,
+                      {
+                        ...at,
+                        undoable: undoable.has(unit),
+                        ...(event !== undefined ? { event } : {}),
+                      },
+                    ];
+                  }),
                 ),
                 ...offered,
               }
             : {
                 ...held,
                 undoable: undoable.size > 0,
+                ...(only !== null ? { event: only } : {}),
                 delivered: actions[verb]?.delivered ?? false,
                 ...offered,
               },

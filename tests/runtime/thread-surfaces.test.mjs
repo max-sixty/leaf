@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { seatWidgets } from "./test-widgets.mjs";
 import test from "node:test";
+import * as TestClock from "effect/testing/TestClock";
 import { placeThreads } from "./boot.mjs";
 import {
   boxesOnScreen,
@@ -9,9 +10,10 @@ import {
   servedThreadAbout,
   serveThreads,
 } from "./seated-threads.mjs";
+import { effectTest } from "./effect-test.mjs";
 import { turns } from "./timing.mjs";
 
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createThreadDestinations } from "/runtime/records/thread/destination.js";
 import { composeThread } from "/runtime/records/thread/surfaces.js";
@@ -28,7 +30,6 @@ import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
 import { showHeld } from "/runtime/records/thread/held-news.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { ServerClock } from "/runtime/state/clock.js";
-import { getService } from "/runtime/base/document-context.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
@@ -340,44 +341,50 @@ test("held news survives an incidental focus return, and shows on an arrival", a
 
 // A held reply that shows says how long ago it was said, and keeps saying so as the
 // clock moves.
-test("a held reply a seat shows says its age as time passes", async (t) => {
-  const realNow = Date.now;
-  let now = realNow();
-  Date.now = () => now;
-  boxesOnScreen(t);
-  const seat = await mountSeat("held-owner", surfaceCommands());
-  const owner = seat.owner;
-  const first = said("m1", owner.id, {
-    ts: new Date(now - 3 * 3600_000).toISOString(),
-  });
-  serveThreads(owner.id, [{ messages: [first] }]);
-  const time = () =>
-    owner.querySelector('[data-lf-message="m2"] .lf-msg-meta time')?.textContent ??
-    null;
-  try {
-    await turns();
-    const reply = said("m2", owner.id, {
-      author: "agent",
-      seq: 2,
-      ts: new Date(now).toISOString(),
-    });
-    serveThreads(owner.id, [{ messages: [first, reply] }]);
-    await turns();
-    assert.equal(time(), null, "the seat holds the reply back");
-    showHeld(first.id);
-    await turns();
-    assert.equal(time(), "just now");
-    now += 2 * 60_000;
-    await getService(ServerClock).tickClock((message) => {
-      throw new Error(message);
-    });
-    await turns();
-    assert.equal(time(), "2m ago");
-  } finally {
-    seat.end();
-    Date.now = realNow;
-  }
-});
+effectTest(
+  "a held reply a seat shows says its age as time passes",
+  (t) =>
+    Effect.gen(function* () {
+      const serverClock = yield* ServerClock;
+      const now = Date.parse("2026-12-01T12:00:00Z");
+      yield* TestClock.setTime(now);
+      serverClock.tickClock((message) => {
+        throw new Error(String(message));
+      });
+      boxesOnScreen(t);
+      const seat = yield* Effect.promise(() =>
+        mountSeat("held-owner", surfaceCommands()),
+      );
+      t.after(() => seat.end());
+      const owner = seat.owner;
+      const first = said("m1", owner.id, {
+        ts: new Date(now - 3 * 3600_000).toISOString(),
+      });
+      serveThreads(owner.id, [{ messages: [first] }]);
+      const time = () =>
+        owner.querySelector('[data-lf-message="m2"] .lf-msg-meta time')?.textContent ??
+        null;
+      yield* Effect.promise(() => turns());
+      const reply = said("m2", owner.id, {
+        author: "agent",
+        seq: 2,
+        ts: new Date(now).toISOString(),
+      });
+      serveThreads(owner.id, [{ messages: [first, reply] }]);
+      yield* Effect.promise(() => turns());
+      assert.equal(time(), null, "the seat holds the reply back");
+      showHeld(first.id);
+      yield* Effect.promise(() => turns());
+      assert.equal(time(), "just now");
+      yield* TestClock.adjust(2 * 60_000);
+      serverClock.tickClock((message) => {
+        throw new Error(String(message));
+      });
+      yield* Effect.promise(() => turns());
+      assert.equal(time(), "2m ago");
+    }),
+  { layer: ServerClock.layer },
+);
 
 // What a seat held and then shows is the thread as it stands then, not as it was held.
 test("a held reply shown after its words changed shows them as they now stand", async (t) => {

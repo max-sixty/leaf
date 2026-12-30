@@ -1,11 +1,10 @@
 /* The page's own reading of its threads (threads.ts, `readThreads`). */
-import { readAtom } from "/runtime/check-api.js";
-import { threadCounts } from "/runtime/lib/thread-readings.js";
+import { readAtom, threadCounts } from "/runtime/check-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { reading, type AnchorReading } from "./anchors.js";
 
 /** How many open threads the page's reading holds, the number the Threads tab says
- *  (lib/thread-readings.ts, `threadCounts`): those not resolved; null until the saved
+ *  (shared/thread-readings.ts, `threadCounts`): those not resolved; null until the saved
  *  inventory has arrived. */
 export function openThreadCount(): number | null {
   const reading = readThreads(readAtom);

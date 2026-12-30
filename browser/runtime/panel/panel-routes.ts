@@ -13,7 +13,7 @@ export const GROUPS = Object.freeze([
   { name: "annotate", label: "Annotations" },
 ] as const);
 
-export type MenuGroup = (typeof GROUPS)[number];
+type MenuGroup = (typeof GROUPS)[number];
 
 // The tabbed view's tabs, in their strip's order (`tabsProps`), which ← and → turn
 // (`SteppedTab`, `panel-view.ts`), and the Go-to door to each list

@@ -29,12 +29,18 @@ import {
 } from "../source/registry";
 import { type RevisionCache, loadRevision } from "../source/revisions";
 import { servedEvent } from "./served-page";
+import type {
+  ServedEventResponse,
+  ServedFinding,
+  ServedState,
+  ServedStateOrDelta,
+} from "./served-state";
 import { WakeNotifier } from "./services";
 
 export interface EventRejectionBody {
   readonly ok: false;
   readonly error: string;
-  readonly findings: ReadonlyArray<ReturnType<typeof findingToJson>>;
+  readonly findings: ReadonlyArray<ServedFinding>;
   readonly final: true;
   readonly attempt?: unknown;
 }
@@ -104,18 +110,14 @@ export const eventFault = (
  */
 export const withState = (
   answer: EventAcceptedBody | EventRejectionBody,
-  wholeState: Readonly<Record<string, unknown>>,
-  sentState: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> => {
+  wholeState: ServedState,
+  sentState: ServedStateOrDelta,
+): ServedEventResponse => {
   if (answer.ok) {
-    const activity = wholeState["activity"];
-    const answers =
-      Predicate.isObject(activity) && Array.isArray(activity["answers"])
-        ? activity["answers"]
-        : [];
     return {
       ...answer,
-      needs_reply: answer.needs_reply || answers.includes(answer.event.id),
+      needs_reply:
+        answer.needs_reply || wholeState.activity.answers.includes(answer.event.id),
       state: sentState,
     };
   }

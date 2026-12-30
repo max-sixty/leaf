@@ -8,9 +8,9 @@
  */
 import { Predicate, Result } from "effect";
 import { Base64 } from "effect/encoding";
-import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
-import { layoutNames } from "../../browser/runtime/lib/layout-names";
-import { isExecutableScript } from "../../browser/runtime/lib/script-kind";
+import { bodyIsData } from "../../browser/runtime/shared/declared-fact";
+import { layoutNames } from "../../browser/runtime/shared/layout-names";
+import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { extractCssUrlSpans } from "../source/css";
 import {
   attributeReferenceSpans,

@@ -429,7 +429,7 @@ type FieldEditor = typeof import("./field-editor.js");
 /** The words, selection and undo history a field holds, as data another field takes up
  *  (`LeafText.held`, `adopt`): a draft before the field has built its editor, else the
  *  editor's state and how far the field was scrolled through its words. */
-export type FieldHeld =
+type FieldHeld =
   | { readonly kind: "draft"; readonly text: string; readonly draft: Draft }
   | {
       readonly kind: "state";
@@ -480,6 +480,7 @@ class Draft {
 
 /** For its tag (`runtime-globals.ts`). */
 export type LeafTextElement = LeafText;
+
 type FieldView = InstanceType<FieldEditor["LeafEditorView"]>;
 
 /** The event with which a field says it is about to take an edit of its own, from the

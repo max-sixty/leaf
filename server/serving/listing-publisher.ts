@@ -26,7 +26,7 @@ import type {
   ServedActivity,
   ServedCompactActivity,
 } from "../records/served-readings";
-import { isNews } from "../../browser/runtime/lib/thread-readings";
+import { isNews } from "../../browser/runtime/shared/thread-readings";
 import { askedAs, offerOf } from "../records/choices";
 import type { WorkReading } from "../records/workflows";
 import { Claims } from "../agents/claims";

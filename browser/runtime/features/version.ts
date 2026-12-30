@@ -793,7 +793,7 @@ type Install = Readonly<{
 
 /** The answer a state's admission gives at the commit: the revision an install leaves
  *  showing and the install, or null while the move waits. */
-export type Admission = () => Readonly<{
+type Admission = () => Readonly<{
   revision: number;
   install: Effect.Effect<Install>;
 }> | null;

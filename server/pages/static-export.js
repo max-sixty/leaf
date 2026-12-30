@@ -27,7 +27,7 @@
    Leaf's chrome, every script and inline handler, the key shortcuts elements name, and
    noscript fallbacks, which would draw beside the page with scripts off. A button or
    field that only a script would answer stays, shut and saying why
-   (`lib/copied-controls.ts`). Every recording gets the browser's controls, since no
+   (`shared/copied-controls.ts`). Every recording gets the browser's controls, since no
    script is left to play it, and a canvas becomes an image of the pixels a script drew
    on it. Each embedded body's URL, and each object URL a script made, becomes a data
    URL of its bytes, so images, fonts and recordings show wherever the markup and its
@@ -236,7 +236,7 @@
   async function staticDocument() {
     // The page's runtime modules, by the names the export's import map gives them.
     const { clockTime } = await import("leaf:/runtime/lib/clock-time.js");
-    const { shutControls } = await import("leaf:/runtime/lib/copied-controls.js");
+    const { shutControls } = await import("leaf:/runtime/shared/copied-controls.js");
     // The name of the page file behind each embedded URL, from the document's own table,
     // which leaves out scripts and stylesheets.
     const bundled = document.querySelector("script[data-lf-offline]");

@@ -24,7 +24,7 @@
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { counted } from "/runtime/lib/words.js";
 
-export type Rectangle = { x: number; y: number; width: number; height: number };
+type Rectangle = { x: number; y: number; width: number; height: number };
 type SizedImage = Extract<CanvasImageSource, { width: number; height: number }>;
 type PixelImage = {
   width: number;

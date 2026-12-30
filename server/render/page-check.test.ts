@@ -10,7 +10,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { writeFiles } from "../platform/fs-test-helpers";
-import { WIDGET_FIXTURES } from "../source/journey-test-helpers";
+import { readWidgetFixture } from "../source/journey-test-helpers";
 import { canonicalPath, KERNEL_PROTOCOL } from "../storage/files";
 import { collectPageErrors } from "./console";
 import type { RenderFinding } from "./findings";
@@ -106,9 +106,6 @@ const ownWidget = (tag: string) => ({
   content: "empty",
   example: `<${tag} id="example"></${tag}>`,
 });
-
-const fixture = (name: string) =>
-  Effect.promise(() => Bun.file(`${WIDGET_FIXTURES}/${name}`).text());
 
 /** A question a playground asks, whose Open preset sets `preset`. */
 const playground = (
@@ -284,7 +281,7 @@ describe("`leaf page check` in a real browser", () => {
 
   it.live("a check runs the code a page authored and names the line that threw", () =>
     Effect.gen(function* () {
-      const rejecting = yield* fixture("rejecting-loader.js");
+      const rejecting = yield* readWidgetFixture("rejecting-loader");
       const rejectedAt =
         rejecting
           .split("\n")
@@ -296,7 +293,7 @@ describe("`leaf page check` in a real browser", () => {
         }),
         "page/film.js":
           "export const paint = (el, step) =>\n  (el.textContent = (step.cmp ?? []).map(String).join());\n",
-        "page/widgets/lf-film.js": yield* fixture("painted-film.js"),
+        "page/widgets/lf-film.js": yield* readWidgetFixture("painted-film"),
         "page/widgets/lf-loader.js": rejecting,
       });
       const html = htmlPage(
@@ -346,7 +343,7 @@ describe("`leaf page check` in a real browser", () => {
 
       yield* writeFiles(pageDir, {
         "page/film.js": "export const paint = (el) => (el.textContent = 'painted');\n",
-        "page/widgets/lf-loader.js": yield* fixture("clean-loader.js"),
+        "page/widgets/lf-loader.js": yield* readWidgetFixture("clean-loader"),
       });
       const clean = yield* check(html);
       assert.deepStrictEqual(errorsIn(clean), []);
@@ -363,7 +360,7 @@ describe("`leaf page check` in a real browser", () => {
           "page/registry.json": JSON.stringify({ "lf-film": ownWidget("lf-film") }),
           "page/film.js":
             'const { label } = await import(["./helper", "js"].join("."));\nexport const paint = (el) => (el.textContent = label);\n',
-          "page/widgets/lf-film.js": yield* fixture("painted-film.js"),
+          "page/widgets/lf-film.js": yield* readWidgetFixture("painted-film"),
         });
         const html = htmlPage(
           `<lf-film id="film"></lf-film><img id="pic" alt="A picture" width="20" height="20">
@@ -406,7 +403,7 @@ describe("`leaf page check` in a real browser", () => {
         "page/registry.json": JSON.stringify({
           "lf-touch-only": ownWidget("lf-touch-only"),
         }),
-        "page/widgets/lf-touch-only.js": yield* fixture("touch-refusing.js"),
+        "page/widgets/lf-touch-only.js": yield* readWidgetFixture("touch-refusing"),
       });
       const seat = '<lf-touch-only id="touch-only"></lf-touch-only>';
       for (const [script, before] of [

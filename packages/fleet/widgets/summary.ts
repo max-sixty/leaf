@@ -153,10 +153,10 @@ export const Summary = Html.component({
     shows: SummaryShows,
     // What the chat shows (`messages.ts`).
     thread: Schema.String,
-    // The threads that hold the answers to requests made in the sidebar.
-    receipts: Schema.Array(Schema.String),
     // How far the goals are scrolled.
     at: Schema.Number,
+    // Whether the reader is among Fleet's rows, which hold their places meanwhile.
+    held: Schema.Boolean,
     // Counts each time the rows held under the reader settle (`GlideRows`).
     glide: Schema.Number,
   }),
@@ -410,12 +410,13 @@ export const Summary = Html.component({
                 widget,
                 shown: h.props.thread,
                 asks: model.asks,
+                held: h.props.held,
                 glide: h.props.glide,
-                receipts: h.props.receipts,
                 linked:
                   shows === "both"
                     ? [...goals.map(({ id }) => id), ...asked.map(({ key }) => key)]
                     : [],
+                hidden: shows === "goals",
               },
               onEmit: {
                 Showed: ({ shown }) => Message.ShowedThread({ shown }),

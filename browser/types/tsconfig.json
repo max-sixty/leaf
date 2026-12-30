@@ -58,7 +58,7 @@
   "include": [
     "*.ts",
     "domain.test.js",
-    "../runtime/lib/syntax-languages.js",
+    "../runtime/shared/syntax-languages.js",
     "../**/*.ts",
     "../../packages/*/**/*.ts",
     "../../server/render/render-probes/*.ts",
@@ -66,7 +66,7 @@
     "../../build/entries/**/*.mjs",
     "../../tests/in_page/*.ts",
     "../../tests/fixtures/widgets/*.ts",
-    "../../tests/fixtures/packages/*/widgets/*.ts",
+    "../../tests/fixtures/packages/*/widgets/*.js",
     "../../dev/in_page/*.ts"
   ],
   "exclude": ["../../packages/*/scripts"]

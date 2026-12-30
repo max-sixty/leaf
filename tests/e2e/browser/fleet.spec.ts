@@ -1175,6 +1175,9 @@ test(
     await page.evaluate(() => history.forward());
     await expect(shown).toHaveAttribute("title", "Fit the baffles");
     await expect(shown).toBeFocused();
+    // Fleet puts the user on the page once more as the step finishes.
+    await page.evaluate(() => window.navigation?.transition?.finished);
+    await rendered(page);
 
     // A user stepping through the rows stays on them.
     const row = shownRow(page).last();

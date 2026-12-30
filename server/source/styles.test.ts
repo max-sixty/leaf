@@ -3,7 +3,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import browserRegistry from "../../browser/registry.json";
 import { readShipped } from "../platform/shipped-js";
-import { isShippedAssetPath, isShippedTsPath, servedNames } from "../platform/ts-names";
+import { isShippedAssetPath, servedNames } from "../platform/ts-names";
 import { pluginRoot } from "../storage/files";
 import {
   collectSetProperties,
@@ -36,11 +36,7 @@ describe("source/styles", () => {
           const isPackages = dir === "packages";
           const rawRels = yield* fs.glob("**/*.{css,js,ts}", { root: base });
           const rels = servedNames(
-            rawRels.filter((rel) =>
-              rel.endsWith(".ts")
-                ? isShippedTsPath(`${dir}/${rel}`)
-                : isShippedAssetPath(`${dir}/${rel}`),
-            ),
+            rawRels.filter((rel) => isShippedAssetPath(`${dir}/${rel}`)),
           ).sort();
           for (const rel of rels) {
             const fullPath = pathService.join(base, rel);

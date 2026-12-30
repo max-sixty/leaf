@@ -12,7 +12,7 @@ import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { readShippedBrowserFacts } from "../../../server/pages/packages.ts";
 import type { SourceFinding } from "../../../server/platform/refusals.ts";
-import { isShippedTsPath } from "../../../server/platform/ts-names.ts";
+import { isShippedAssetPath } from "../../../server/platform/ts-names.ts";
 import { analyzeCss } from "../../../server/source/css.ts";
 import { lintCss } from "../../../server/source/css-lint.ts";
 import {
@@ -72,8 +72,8 @@ const ALLOW_RENDERING_GLOBALS = new Set([
   "browser/runtime/prepaint.ts",
 ]);
 const isBrowserTs = (rel: string): boolean =>
-  isShippedTsPath(rel) ||
-  /^(?:tests\/in_page|dev\/in_page|tests\/fixtures\/widgets)\/.*\.ts$/.test(rel);
+  isShippedAssetPath(rel) ||
+  /^(?:tests\/in_page|dev\/in_page|tests\/fixtures\/widgets)\//.test(rel);
 const BROWSER_PAGE_SIDE_ENTRIES = [
   "base.css",
   "shadow.css",

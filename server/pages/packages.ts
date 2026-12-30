@@ -20,7 +20,7 @@ import {
   SourceFindingSchema,
 } from "../platform/refusals";
 import { readShipped } from "../platform/shipped-js";
-import { isShippedAssetPath, isShippedTsPath, servedNames } from "../platform/ts-names";
+import { isShippedAssetPath, servedNames } from "../platform/ts-names";
 import { readEnv } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
@@ -178,11 +178,7 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
     const assetsDir = pathService.join(yield* pluginRoot(), "browser");
     const rawRels = yield* fs.glob("**/*.{css,js,ts}", { root: assetsDir });
     const rels = servedNames(
-      rawRels.filter((rel) =>
-        rel.endsWith(".ts")
-          ? isShippedTsPath(`browser/${rel}`)
-          : isShippedAssetPath(`browser/${rel}`),
-      ),
+      rawRels.filter((rel) => isShippedAssetPath(`browser/${rel}`)),
     ).sort();
 
     const entries = yield* Effect.forEach(

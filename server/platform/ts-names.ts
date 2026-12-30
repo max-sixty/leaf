@@ -25,9 +25,3 @@ export const servedNames = (names: ReadonlyArray<string>): Array<string> => [
 export const isShippedAssetPath = (repoRel: string): boolean =>
   (repoRel.startsWith("browser/") && !repoRel.startsWith("browser/types/")) ||
   /^packages\/[^/]+\/(?!scripts\/)/.test(repoRel);
-
-/** Whether a repo-relative path (`browser/…` or `packages/…`) is a shipped TypeScript module. */
-export const isShippedTsPath = (repoRel: string): boolean =>
-  tsToJsName(repoRel) !== undefined &&
-  isShippedAssetPath(repoRel) &&
-  !repoRel.split("/").includes("vendor");

@@ -859,7 +859,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await page.keyboard.press("c");
     await expect(page.locator(".lf-response-control")).toHaveAttribute(
       "aria-label",
-      "Comment on a · Read the destination",
+      "Comment on link · Read the destination",
     );
   });
 

@@ -25,6 +25,7 @@ import {
   resized,
   roundTrip,
   sending,
+  tabOnto,
   told,
   waitForRevision,
   waitUntilReady,
@@ -793,9 +794,9 @@ test(
         if (start === "accept") {
           await row.locator("[data-lf-margin-entry-key=accept]").focus();
         } else {
-          // By key, so focus on the options shows, which `e` follows.
-          await row.locator(":scope > .lf-margin-more").focus();
-          await page.keyboard.press("Enter");
+          await row.locator(":scope > .lf-margin-more").click();
+          // By key, so focus on the option shows, which `e` follows.
+          await tabOnto(row.locator("[data-lf-margin-entry-key=reject]"));
         }
         const reactions = row.locator('[data-lf-margin-entry-owner="responses"]');
         // None is chosen as they open, so the press that would have taken the action

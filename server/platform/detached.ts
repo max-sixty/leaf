@@ -304,6 +304,7 @@ export const spawnDetachedQuiet = (
   args: ReadonlyArray<string>,
   options?: {
     readonly env?: Readonly<Record<string, string | undefined>> | undefined;
+    readonly cwd?: string | undefined;
   },
 ): Effect.Effect<boolean, never, ChildProcessSpawner.ChildProcessSpawner> =>
   Effect.scoped(
@@ -311,6 +312,7 @@ export const spawnDetachedQuiet = (
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const handle = yield* spawner.spawn(
         ChildProcess.make(command, args, {
+          ...(options?.cwd !== undefined ? { cwd: options.cwd } : {}),
           env: options?.env,
           extendEnv: true,
           detached: true,

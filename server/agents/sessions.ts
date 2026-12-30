@@ -53,6 +53,7 @@ import {
   type SessionState,
   STATE_SUFFIX,
   type TurnState,
+  terminalPid,
 } from "./schemas";
 
 /** Whether `record` names a session that has not ended. */
@@ -780,9 +781,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             }
             // Another process has resumed the session, as in a second terminal.
             if (
-              options?.owner?.kind === "pid" &&
-              record?.owner.kind === "pid" &&
-              record.owner.pid !== options.owner.pid
+              terminalPid(options?.owner) !== undefined &&
+              terminalPid(record?.owner) !== undefined &&
+              terminalPid(record?.owner) !== terminalPid(options?.owner)
             ) {
               return;
             }

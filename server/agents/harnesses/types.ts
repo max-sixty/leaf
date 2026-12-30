@@ -127,6 +127,8 @@ export interface HarnessInstance {
   readonly session: string;
   readonly agent: string;
   readonly job?: string | undefined;
+  /** The saved conversation that can be reopened once no process runs it. */
+  readonly conversation?: { readonly cwd: string } | undefined;
   readonly appServerPid?: number | undefined;
 }
 
@@ -176,6 +178,8 @@ export interface HarnessRuntime {
     harness: HarnessInstance,
   ) => Effect.Effect<string | null, RefusedError>;
   readonly inputWakes?: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  /** Whether a process has the session open now, for one that can outlive its process. */
+  readonly sessionOpen?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly normalizeHookPayload?: (
     payload: HookPayload,
   ) => Effect.Effect<HookPayload, PlatformError.PlatformError>;

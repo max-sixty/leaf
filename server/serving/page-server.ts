@@ -15,6 +15,7 @@ import {
   FileSystem,
   Path,
   Predicate,
+  Ref,
   Result,
   Scope,
 } from "effect";
@@ -460,6 +461,7 @@ export type StartPageServerOptions = StartPageServerCommonOptions &
 
 export interface PageServerHandle {
   readonly pageDir: string;
+  readonly openTabs: Effect.Effect<number>;
   readonly host: string;
   readonly bindHost: string;
   readonly port: number;
@@ -516,6 +518,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
   const basePageRoot = computePageRoot(canonicalDir, token);
   const pageScope = computePageScope(canonicalDir);
   const shutdownSignal = yield* Deferred.make<void>();
+  const openTabs = yield* Ref.make(0);
   const liveSamples = yield* makeSampleRegistry((childDir) =>
     makeLivePageSource(childDir).pipe(Effect.provideContext(routeContext)),
   );
@@ -660,6 +663,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         serverId,
         token,
         shutdownSignal,
+        openTabs,
         noteEventFindings: (codes) => {
           if (codes.length > 0) eventFindingCodes = codes;
         },
@@ -721,6 +725,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
     source,
     app,
     shutdownSignal,
+    openTabs: Ref.get(openTabs),
     notifyChanged: source.notifyChanged,
     shutdown: Deferred.succeed(shutdownSignal, undefined).pipe(Effect.asVoid),
     awaitShutdown: Deferred.await(shutdownSignal),

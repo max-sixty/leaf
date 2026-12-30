@@ -767,7 +767,15 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
 
     const waitUntilEnded: Effect.Effect<string> = Effect.raceFirst(
       handle.awaitShutdown.pipe(Effect.as("shutdown")),
-      watchServiceLifetime(canonicalDir, handle.serverId),
+      watchServiceLifetime(canonicalDir, handle.serverId, {
+        attended: ({ claim, session }) =>
+          Effect.gen(function* () {
+            if (session?.owner.kind !== "conversation") return true;
+            if ((yield* handle.openTabs) > 0) return true;
+            const harness = harnesses.fromClaim(claim, session);
+            return harness !== null && (yield* harnesses.sessionOpen(harness));
+          }),
+      }),
     ).pipe(
       Effect.tap((reason) => end(0, reason)),
       Effect.onInterrupt(() =>

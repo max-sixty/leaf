@@ -37,6 +37,7 @@ import {
   linesHolding,
   processRunsByPid,
   readIntEnv,
+  SCRUBBED_IDENTITY_OVERLAY,
 } from "./types";
 
 const QUESTION_MARK = "🍃";
@@ -303,6 +304,9 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         session: claim.id,
         agent: claim.agent,
         ...(job !== undefined ? { job } : {}),
+        ...(session?.owner.kind === "conversation"
+          ? { conversation: { cwd: claim.cwd } }
+          : {}),
       };
     };
 
@@ -355,11 +359,21 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
             "from the session's shell, or unset CLAUDE_CODE_SESSION_ID",
         });
       }
-      return { kind: "pid", pid };
+      // A `--print` run is over once it exits, so nothing reopens it.
+      return { kind: (yield* watchesBetweenTurns()) ? "conversation" : "pid", pid };
     });
 
     const jobLives = (jobDir: string): Effect.Effect<boolean> =>
       isRegularFile(fs, pathService.join(jobDir, "state.json"));
+
+    const conversationLives = (
+      sessionId: string,
+      pid: number,
+    ): Effect.Effect<boolean> =>
+      Effect.gen(function* () {
+        if (yield* proc.pidAlive(pid)) return true;
+        return (yield* transcriptPath(sessionId)) !== undefined;
+      });
 
     const appLives = (sessionId: string, recordPath: string): Effect.Effect<boolean> =>
       fs.readFileString(recordPath).pipe(
@@ -561,17 +575,20 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         return false;
       });
 
-    const resumeJob = (sessionId: string, text: string): Effect.Effect<boolean> =>
+    /** Continue the saved conversation in a background session, which a terminal can join
+     *  with `claude --resume`. */
+    const reopen = (
+      sessionId: string,
+      text: string,
+      cwd?: string,
+    ): Effect.Effect<boolean> =>
       Effect.gen(function* () {
         if (yield* workerRuns(sessionId)) return false;
-        return yield* spawnDetachedQuiet("claude", [
-          "--bg",
-          "--resume",
-          sessionId,
-          text,
-        ]).pipe(
-          Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-        );
+        return yield* spawnDetachedQuiet(
+          "claude",
+          ["--bg", "--resume", sessionId, text],
+          { cwd, env: SCRUBBED_IDENTITY_OVERLAY },
+        ).pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner));
       });
 
     const nudge = (
@@ -581,10 +598,9 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       Effect.gen(function* () {
         const text = line();
         if (yield* messageSession(harness.session, text)) return true;
-        if (harness.job !== undefined) {
-          return yield* resumeJob(harness.session, text);
-        }
-        return false;
+        if (harness.job === undefined && harness.conversation === undefined)
+          return false;
+        return yield* reopen(harness.session, text, harness.conversation?.cwd);
       });
 
     const inputWakes = (harness: HarnessInstance): Effect.Effect<boolean> =>
@@ -601,7 +617,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
           }
           return false;
         }
-        return harness.job !== undefined;
+        return harness.job !== undefined || harness.conversation !== undefined;
       });
 
     const transcriptPath = (sessionId: string): Effect.Effect<string | undefined> =>
@@ -723,6 +739,7 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       movedFrom,
       nudge,
       inputWakes,
+      sessionOpen: (harness) => workerRuns(harness.session),
       transcriptPath,
       normalizeHookPayload,
       reconcileTurn,
@@ -734,5 +751,5 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
       retitle,
     };
 
-    return { runtime, jobLives, appLives };
+    return { runtime, jobLives, conversationLives, appLives };
   });

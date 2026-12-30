@@ -39,7 +39,7 @@ import type { DeliveryWriteError } from "./delivery";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { HOOK_TIMEOUT_SECONDS } from "./harnesses/types";
 import { agentFindings } from "./page-ops";
-import type { PageClaim, ResolvedClaim } from "./schemas";
+import { type PageClaim, type ResolvedClaim, terminalPid } from "./schemas";
 import { ServerControl } from "./server-control";
 import { Sessions, isSessionLive } from "./sessions";
 
@@ -380,9 +380,9 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             : null;
         const elsewhere =
           isSessionLive(over) &&
-          over.owner.kind === "pid" &&
-          owner?.kind === "pid" &&
-          over.owner.pid !== owner.pid;
+          terminalPid(over.owner) !== undefined &&
+          terminalPid(owner) !== undefined &&
+          terminalPid(over.owner) !== terminalPid(owner);
         if (over !== null && owner !== undefined && !elsewhere) {
           moved = (yield* claims.list(over.id)).map(({ claim }) => claim.page);
           yield* sessions.endSession(over.id);

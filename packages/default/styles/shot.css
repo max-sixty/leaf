@@ -462,7 +462,8 @@ lf-shot {
   /* Each window is its share of the slider, so a comment's brackets on one picture close
      on what shows of it. The picture inside keeps the slider's width, held at its own
      edge. The windows meet at the divider, where the other picture would cover a bracket
-     that stood outside, so the brackets stand inside, over their own picture. */
+     that stood outside, so the brackets stand inside, over their own picture and clear of
+     the divider's line. */
   .lf-shotcomparison {
     grid-template-columns: var(--lf-shot-position, 50%) minmax(0, 1fr);
   }
@@ -476,7 +477,7 @@ lf-shot {
     block-size: 100%;
     aspect-ratio: auto;
     isolation: isolate;
-    --lf-ring-at: var(--lf-focus-ring-inset);
+    --lf-ring-at: calc(var(--lf-focus-ring-inset) - var(--lf-sp-1));
   }
   .lf-shotcomparison .lf-shotframe[data-lf-state="after"] .lf-shotviewport {
     justify-content: flex-end;

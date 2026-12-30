@@ -33,12 +33,14 @@ import {
   readPackage,
   requireLayerRecord,
   selectablePackages,
+  servedModules,
   utf8Text,
 } from "../source/layer";
 import {
   checkPackageLayer,
   composeLayerRegistry,
   type PackageBytes,
+  readModuleJs,
   readPackageBytes,
 } from "../source/layer-sheets";
 import {
@@ -651,7 +653,7 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
 
 /**
  * Lint local package copies selected by `pageDir` and page-local
- * `page/widgets/*.js` modules, leaving ordinary authored page scripts and
+ * `page/widgets/*.{js,ts}` modules, leaving ordinary authored page scripts and
  * styles outside `widgets/` untouched.
  */
 export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(function* (
@@ -692,19 +694,43 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
     pageBytes.set("registry.json", yield* fs.readFile(regPath));
   }
   const widgetsDir = pathService.join(pageOwnRoot, "widgets");
-  const widgetFiles = yield* fs
-    .glob("**/*.js", { root: widgetsDir })
+  const widgetEntries = yield* fs
+    .glob("**/*.{js,ts}", { root: widgetsDir })
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-  for (const rel of [...widgetFiles].sort()) {
-    const full = pathService.join(widgetsDir, rel);
-    if ((yield* statIfExists(full))?.type === "File") {
-      pageBytes.set(`widgets/${rel}`, yield* fs.readFile(full));
+  const widgetFiles: Array<string> = [];
+  for (const rel of widgetEntries) {
+    if ((yield* statIfExists(pathService.join(widgetsDir, rel)))?.type === "File") {
+      widgetFiles.push(rel);
+    }
+  }
+  const widgetModules = yield* servedModules(widgetsDir, widgetFiles).pipe(
+    Effect.catchTag("RefusedError", (err) => {
+      findings.push(...refusedFindings(err));
+      return Effect.succeed(new Map<string, string>());
+    }),
+  );
+  const pageSources = new Map<string, string>();
+  for (const [served, disk] of widgetModules) {
+    const full = pathService.join(widgetsDir, disk);
+    const bytes = yield* readModuleJs(full).pipe(
+      Effect.catchTag("RefusedError", (err) => {
+        findings.push(...refusedFindings(err));
+        return Effect.undefined;
+      }),
+    );
+    if (bytes !== undefined) {
+      pageBytes.set(`widgets/${served}`, bytes);
+      if (disk !== served) pageSources.set(`widgets/${served}`, `widgets/${disk}`);
     }
   }
   if (pageBytes.size > 0) {
     findings.push(
       ...lintPackage(
-        { root: pageOwnRoot, bytes: pageBytes },
+        {
+          root: pageOwnRoot,
+          bytes: pageBytes,
+          ...(pageSources.size > 0 ? { sources: pageSources } : {}),
+        },
         yield* readShippedBrowserFacts(),
       ),
     );

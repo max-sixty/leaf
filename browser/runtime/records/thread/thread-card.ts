@@ -461,7 +461,7 @@ export const threadRecordAtom = Atom.family((key: string) =>
 /** The reading every place drawing the thread `key` names draws from, read once as its
  *  record or the page's agent changes, or null once the thread has left the page. It
  *  stays one value while it reads the same, whether or not a card reads it: the
- *  thread's places tell a reading they decided on by it (held-news.ts, `decide`), and a
+ *  thread's places tell a reading they decided on by it (deferred-updates.ts, `decide`), and a
  *  card's reader keeps a shared value while a new one equals it, as `Equal.equals`
  *  compares them. */
 export const threadReadingAtom = Atom.family((key: string) =>

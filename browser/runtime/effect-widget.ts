@@ -37,7 +37,7 @@ import type { ThreadCards } from "./threads.js";
 import { describeFailure } from "./lib/exception.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { layoutChanged } from "./lib/widget-events.js";
-import { growthMovesReading } from "./records/thread/held-news.js";
+import { growthMovesReading } from "./records/thread/deferred-updates.js";
 import { growthIsSeen, whenChanges } from "./dom/geometry.js";
 import { runtimeAtoms } from "./state/context.js";
 import { viewMembers } from "./records/views.js";

@@ -8,7 +8,11 @@ import { ScopeBindings } from "../../dom/keyboard/shown-keys.js";
 import { actionPress } from "../../lib/controls.js";
 import { symbolSvg } from "../../lib/symbols.js";
 import { PRESS } from "../../lib/keys.js";
-import { newsNoticeView, type NewsNotice } from "./held-news.js";
+import {
+  heldNoticeView,
+  HeldNoticeSchema,
+  type HeldNotice,
+} from "./deferred-updates.js";
 
 // Resolve and Reopen are one toggle, so every surface draws it as one check, drawn
 // done on a resolved thread (browser/AGENTS.md, "Controls are few and quiet"), in one
@@ -23,20 +27,19 @@ const ResolutionProps = Schema.Struct({
 });
 export type ResolutionProps = (typeof ResolutionProps)["Type"];
 
-const NewsNoticeSchema = Schema.Struct({ text: Schema.String, label: Schema.String });
 export const headControls = {
-  news: Schema.NullOr(NewsNoticeSchema),
+  news: Schema.NullOr(HeldNoticeSchema),
   resolution: Schema.NullOr(ResolutionProps),
   // null before this opening offers one; true while unread; false once read (hidden via
   // data-lf-unoffered).
   unread: Schema.NullOr(Schema.Boolean),
 };
-export const headNewsView = <M>(
+export const headNoticeView = <M>(
   h: Html.H<M>,
-  news: NewsNotice,
+  news: HeldNotice,
   pressed: M,
   { key = "news", lands = true }: { key?: string; lands?: boolean } = {},
-) => newsNoticeView(h, { news, pressed, primary: false, reflows: false, key, lands });
+) => heldNoticeView(h, { news, pressed, primary: false, reflows: false, key, lands });
 
 const ResolutionEvents = UiSchema.TaggedEnum({ Pressed: {} });
 /** Resolve or Reopen, wherever a thread's drawing places it. Its key is the drawing's to

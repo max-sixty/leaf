@@ -38,7 +38,7 @@
    What already shows a piece of news decides which surfaces say it in words:
    - News the icon goes on showing is no notice: an agent's message is the icon's dot,
      and something new in Questions, a failed answer included, is its count
-     (host/semantic-news.js).
+     (host/live-announcements.js).
    - News a surface may already show names its fact (`about`), and each surface leaves out
      the facts it shows (panel/field.ts, `passingFacts`). The page field's
      words say where the user stands, so it leaves "Annotations hidden" to them, unless

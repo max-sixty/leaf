@@ -41,7 +41,7 @@ import {
 import { History } from "../records/history.js";
 import { questionEnding } from "../records/questions/answer.js";
 import { QUESTION_CARD } from "../records/questions/view-elements.js";
-import { showHeld } from "../records/thread/held-news.js";
+import { showHeld } from "../records/thread/deferred-updates.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import type { StopMark } from "../records/walk-pips.js";
 import { retireWalk } from "../records/walk-position.js";

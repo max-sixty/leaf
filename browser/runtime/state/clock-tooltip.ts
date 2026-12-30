@@ -21,8 +21,8 @@ const aimedAt = (node: Element) => {
   return root instanceof ShadowRoot ? root.host : node;
 };
 /** Hears the aim on the time, and describes it by `says` to a listener while that shows. */
-const HearAim = Mount.makeStream(
-  "ClockTooltip.hearAim",
+const ObserveHoverFocus = Mount.makeStream(
+  "ClockTooltip.observeHoverFocus",
   { args: { says: Schema.NullOr(Schema.String) } },
   (node: Element, _args, changes) => {
     const at = aimedAt(node);
@@ -66,7 +66,7 @@ const ClockTime = Html.component({
         .attr("datetime", datetime ?? undefined)
         .attr("dir", "auto")
         .attr("data-lf-clock", id)
-        .onMount(HearAim({ says: says || null }))
+        .onMount(ObserveHoverFocus({ says: says || null }))
         .children(h.slots.words),
       says
         ? placedTip(h, {

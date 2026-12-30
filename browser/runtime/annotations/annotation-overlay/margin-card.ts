@@ -88,7 +88,8 @@
    would move what the user has in hand, and shows once they let go (`endNewsMoves`;
    records/editor-sessions.js, `inHandAtom`): a press, an open list, or a box they write
    in, unless the line kept is that box's own. Held by its foot, the card also keeps
-   still what they read above it. Otherwise news shows at once. A pointer resting on
+   still what they read above it, unless they stand on a control there, such as the
+   answer they pressed. Otherwise news shows at once. A pointer resting on
    Resolve or a message's control has nothing in hand, so that news may carry the
    control from under it, as the floating panel's growth does (panel/panel.js, the
    user's choice).
@@ -678,6 +679,10 @@ export function createMarginCard({
     // and widens for a long one, so either moves what the user has in hand.
     if (line === "top") return Boolean(hand && under(hand, card));
     const at = active && under(active, card) ? focusInSight() : null;
+    // On a control in a message, as a press on an answer leaves them, nothing is in hand,
+    // and they wait for what comes back, as on the thread a send leaves them on.
+    const message = at && closestAcross(at, ".lf-msg");
+    if (message && message !== at && !hand) return false;
     const on = at && standingAt(at);
     return !(on && (on.matches(THREAD) || closestAcross(on, ".lf-thread-reply")));
   }

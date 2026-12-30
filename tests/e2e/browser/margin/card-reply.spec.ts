@@ -1028,6 +1028,46 @@ test("replies after Next question follow the card's end", async ({ page, serve }
   expect(at.y + at.height).toBeLessThanOrEqual(box.y + box.height + 1);
 });
 
+test("the answer to a press shows in a card over its words", async ({ page, serve }) => {
+  const question = {
+    ...LONG_THREAD[1],
+    text:
+      "Which layer first?\n\n" +
+      '<lf-options id="first">' +
+      '<lf-option id="first-menu" label="The menu">The menu</lf-option>' +
+      '<lf-option id="first-dialog" label="The dialog">The dialog</lf-option>' +
+      "</lf-options>",
+  };
+  const served = await serve(LOW_PASSAGE_PAGE, {
+    events: [LONG_THREAD_ROOT, question],
+  });
+  await openPage(page, served.url);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await resized(page, 1000, 900);
+  await page
+    .locator("#open")
+    .evaluate((el) =>
+      scrollTo(0, el.getBoundingClientRect().top + scrollY - innerHeight * 0.85),
+    );
+  await rendered(page);
+  await page.keyboard.press("q");
+  const card = page.locator(".lf-margin-preview");
+  await expect(card.locator("lf-options#first")).toBeFocused();
+  await expect(card).toHaveAttribute("data-lf-thread-placement", "above");
+  const news = card.locator(".lf-thread-news");
+
+  await sending(page, "the pick", () => card.locator("#first-menu").click());
+  await appendAgentReply(served, LONG_THREAD_ROOT.id, "The menu goes first, then.");
+  await told(page);
+  await expect(card.locator(".lf-msg", { hasText: "goes first, then" })).toBeVisible();
+  await expect(news).toHaveCount(0);
+
+  // A message the user clicks into stays where they read it.
+  await card.getByText("goes first, then").click();
+  await appendAgentReply(served, LONG_THREAD_ROOT.id, "The dialog follows it.");
+  await expect(news).toHaveText("1 new");
+});
+
 test("Next question brings options in a card's answer into view", async ({
   page,
   serve,

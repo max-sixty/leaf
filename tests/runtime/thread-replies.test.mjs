@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Layer } from "/vendor/effect-ui.js";
 import "./boot.mjs";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { CommandDispatch } from "/runtime/records/app-services.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -185,26 +184,22 @@ test("a Done press already in flight ignores a duplicate click, and resolving a 
   });
 
   const recorded = [];
-  const restoreDispatch = provideDocumentLayer(
-    document,
-    Layer.succeed(CommandDispatch, {
-      recordWidgetAction: (target, payload) => {
-        recorded.push([target.id, payload.verb, payload.detail]);
-        applicationState.enqueue({
-          kind: "action",
-          author: "user",
-          revision: page.doc.revision,
-          widget: target.id,
-          verb: payload.verb,
-          detail: payload.detail,
-          attempt: `att-done-${recorded.length}`,
-        });
-      },
-      takeBackWidgetAction: () => {},
-    }),
-  );
+  const dispatchLayer = Layer.succeed(CommandDispatch, {
+    recordWidgetAction: (target, payload) => {
+      recorded.push([target.id, payload.verb, payload.detail]);
+      applicationState.enqueue({
+        kind: "action",
+        author: "user",
+        revision: page.doc.revision,
+        widget: target.id,
+        verb: payload.verb,
+        detail: payload.detail,
+        attempt: `att-done-${recorded.length}`,
+      });
+    },
+    takeBackWidgetAction: () => {},
+  });
   t.after(() => {
-    restoreDispatch();
     for (const entry of applicationState.peek().unresolved)
       applicationState.refuse(entry.event.attempt);
   });
@@ -216,10 +211,12 @@ test("a Done press already in flight ignores a duplicate click, and resolving a 
 
   const host = document.createElement("div");
   document.body.append(host);
-  const multiTree = mountTree(host, prepMulti.sourceNodes);
+  const multiTree = mountTree(host, prepMulti.sourceNodes, { layer: dispatchLayer });
   const singleHost = document.createElement("div");
   document.body.append(singleHost);
-  const singleTree = mountTree(singleHost, prepSingle.sourceNodes);
+  const singleTree = mountTree(singleHost, prepSingle.sourceNodes, {
+    layer: dispatchLayer,
+  });
   t.after(() => {
     multiTree.close();
     singleTree.close();

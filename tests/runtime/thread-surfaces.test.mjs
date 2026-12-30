@@ -11,7 +11,6 @@ import {
   serveThreads,
 } from "./seated-threads.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { CommandDispatch } from "/runtime/records/app-services.js";
 import { Options } from "../../packages/default/widgets/lf-options.js";
 import {
@@ -449,36 +448,146 @@ test("a thread in a margin card and in a widget seat draws live message widgets 
   defineTestWidget("lf-options", Options, { kept: ["settledOpen"] });
   /** @type {Array<{ identity: any, detail: any }>} */
   const actions = [];
-  const restoreDispatch = provideDocumentLayer(
-    document,
-    Layer.succeed(
-      CommandDispatch,
-      /** @type {any} */ ({
-        recordWidgetAction: (identity, detail) => {
-          actions.push({ identity, detail });
-          return Promise.resolve({ id: "msg-act-1" });
-        },
-      }),
-    ),
+  const dispatchLayer = Layer.succeed(
+    CommandDispatch,
+    /** @type {any} */ ({
+      recordWidgetAction: (identity, detail) => {
+        actions.push({ identity, detail });
+        return Promise.resolve({ id: "msg-act-1" });
+      },
+    }),
   );
   const replyText =
     "Choose a channel.\n\n" +
     '<lf-options id="native-channel"><lf-option id="native-email">Email</lf-option></lf-options>';
 
+  // 1. Margin card
+  const marginRoot = said("margin-t", "margin-notes", { text: "Which channel?" });
+  const marginReply = {
+    ...said("margin-m", "margin-notes", {
+      author: "agent",
+      seq: 2,
+      text: replyText,
+    }),
+    html: true,
+  };
+  const preparedMargin = prepareAuthoredMessage(marginReply, "margin-t");
+  authoredChange([{ message: marginReply, prepared: preparedMargin }]).commit();
+  applicationState.identify(1);
+  assert.ok(
+    applicationState.adopt(
+      servedState({
+        browser: {
+          views: {
+            1: {
+              thread: {
+                threads: [servedThreadAbout("margin-notes", [marginRoot, marginReply])],
+              },
+            },
+          },
+        },
+      }),
+      {
+        ...applicationState.peek().document,
+        registry: optionsRegistry,
+        authored: stageAuthoredStates(preparedMargin.sourceBox),
+        descriptors: stageWidgetDescriptors(preparedMargin.sourceBox, {
+          kind: "thread",
+          thread: "margin-t",
+          message: "margin-m",
+          revision: 1,
+        }),
+        messageBodies: new Map([
+          ["margin-t", new Map([[marginReply.id, preparedMargin.body]])],
+        ]),
+      },
+    ),
+  );
+  const SeatedCard = Component.provide(
+    Html.component({
+      name: "SeatedCardHost",
+      props: Schema.Struct({ thread: Schema.String }),
+      model: Schema.Null,
+      message: Schema.Never,
+    }).make({
+      init: () => null,
+      update: {},
+      view: (h) =>
+        h.div.children(
+          ThreadCard(h, {
+            key: h.props.thread,
+            props: { thread: h.props.thread, surface: "margin", folded: false },
+          }),
+        ),
+    }),
+    widgetHostLayer,
+  );
+  const cardCommandsLayer = Layer.succeed(ThreadActions, {
+    ...getService(ThreadActions),
+    commands: surfaceCommands(),
+  });
+  const cardHost = document.createElement("div");
+  document.body.append(cardHost);
+  const cardView = mountChrome(
+    SeatedCard,
+    cardHost,
+    Atom.make({ thread: "margin-t" }),
+    {
+      layer: Layer.merge(dispatchLayer, cardCommandsLayer),
+    },
+  );
   try {
-    // 1. Margin card
-    const marginRoot = said("margin-t", "margin-notes", { text: "Which channel?" });
-    const marginReply = {
-      ...said("margin-m", "margin-notes", {
+    await turns();
+    const email = /** @type {HTMLElement | null} */ (
+      cardHost.querySelector(
+        '.lf-msg[data-lf-message="margin-m"] #native-email .lf-pick',
+      )
+    );
+    assert.ok(email, "margin card renders embedded lf-options pick");
+    email.click();
+    await turns();
+    assert.equal(actions.length, 1);
+    assert.deepEqual(actions[0].identity.scope, {
+      kind: "message",
+      thread: "margin-t",
+      message: "margin-m",
+      drawing: actions[0].identity.scope.drawing,
+    });
+    assert.equal(actions[0].detail.verb, "choose");
+    assert.deepEqual(actions[0].detail.detail.value, ["native-email"]);
+  } finally {
+    cardView.close();
+    cardHost.remove();
+    authoredChange([{ message: marginReply, prepared: null }]).commit();
+  }
+
+  // 2. Seated outlet
+  actions.length = 0;
+  const seat = await mountSeat("seated-native-jobs", surfaceCommands(), {
+    layer: dispatchLayer,
+  });
+  try {
+    const seatTag = seat.owner.localName;
+    const mergedRegistry = {
+      ...optionsRegistry,
+      [seatTag]: {},
+      $modules: {
+        ...optionsRegistry.$modules,
+        [seatTag]: `widgets/${seatTag}.js`,
+      },
+    };
+    adoptRegistry(mergedRegistry);
+    const seatRoot = said("seat-t", seat.owner.id, { text: "Which channel?" });
+    const seatReply = {
+      ...said("seat-m", seat.owner.id, {
         author: "agent",
         seq: 2,
         text: replyText,
       }),
       html: true,
     };
-    const preparedMargin = prepareAuthoredMessage(marginReply, "margin-t");
-    authoredChange([{ message: marginReply, prepared: preparedMargin }]).commit();
-    applicationState.identify(1);
+    const preparedSeat = prepareAuthoredMessage(seatReply, "seat-t");
+    authoredChange([{ message: seatReply, prepared: preparedSeat }]).commit();
     assert.ok(
       applicationState.adopt(
         servedState({
@@ -486,9 +595,7 @@ test("a thread in a margin card and in a widget seat draws live message widgets 
             views: {
               1: {
                 thread: {
-                  threads: [
-                    servedThreadAbout("margin-notes", [marginRoot, marginReply]),
-                  ],
+                  threads: [servedThreadAbout(seat.owner.id, [seatRoot, seatReply])],
                 },
               },
             },
@@ -496,170 +603,54 @@ test("a thread in a margin card and in a widget seat draws live message widgets 
         }),
         {
           ...applicationState.peek().document,
-          registry: optionsRegistry,
-          authored: stageAuthoredStates(preparedMargin.sourceBox),
-          descriptors: stageWidgetDescriptors(preparedMargin.sourceBox, {
+          registry: mergedRegistry,
+          authored: stageAuthoredStates(preparedSeat.sourceBox),
+          descriptors: stageWidgetDescriptors(preparedSeat.sourceBox, {
             kind: "thread",
-            thread: "margin-t",
-            message: "margin-m",
+            thread: "seat-t",
+            message: "seat-m",
             revision: 1,
           }),
           messageBodies: new Map([
-            ["margin-t", new Map([[marginReply.id, preparedMargin.body]])],
+            ["seat-t", new Map([[seatReply.id, preparedSeat.body]])],
           ]),
         },
       ),
     );
-    const SeatedCard = Component.provide(
-      Html.component({
-        name: "SeatedCardHost",
-        props: Schema.Struct({ thread: Schema.String }),
-        model: Schema.Null,
-        message: Schema.Never,
-      }).make({
-        init: () => null,
-        update: {},
-        view: (h) =>
-          h.div.children(
-            ThreadCard(h, {
-              key: h.props.thread,
-              props: { thread: h.props.thread, surface: "margin", folded: false },
-            }),
-          ),
-      }),
-      widgetHostLayer,
-    );
-    const restoreCardCommands = provideDocumentLayer(
-      document,
-      Layer.succeed(ThreadActions, {
-        ...getService(ThreadActions),
-        commands: surfaceCommands(),
-      }),
-    );
-    const cardHost = document.createElement("div");
-    document.body.append(cardHost);
-    const cardView = mountChrome(
-      SeatedCard,
-      cardHost,
-      Atom.make({ thread: "margin-t" }),
-    );
-    try {
-      await turns();
-      const email = /** @type {HTMLElement | null} */ (
-        cardHost.querySelector(
-          '.lf-msg[data-lf-message="margin-m"] #native-email .lf-pick',
-        )
-      );
-      assert.ok(email, "margin card renders embedded lf-options pick");
-      email.click();
-      await turns();
-      assert.equal(actions.length, 1);
-      assert.deepEqual(actions[0].identity.scope, {
-        kind: "message",
-        thread: "margin-t",
-        message: "margin-m",
-        drawing: actions[0].identity.scope.drawing,
-      });
-      assert.equal(actions[0].detail.verb, "choose");
-      assert.deepEqual(actions[0].detail.detail.value, ["native-email"]);
-    } finally {
-      cardView.close();
-      cardHost.remove();
-      restoreCardCommands();
-      authoredChange([{ message: marginReply, prepared: null }]).commit();
-    }
-
-    // 2. Seated outlet
-    actions.length = 0;
-    const seat = await mountSeat("seated-native-jobs", surfaceCommands());
-    try {
-      const seatTag = seat.owner.localName;
-      const mergedRegistry = {
-        ...optionsRegistry,
-        [seatTag]: {},
-        $modules: {
-          ...optionsRegistry.$modules,
-          [seatTag]: `widgets/${seatTag}.js`,
+    pageScriptsRan.set(true);
+    placeThreads({
+      threads: readThreadRecords(
+        [servedThreadAbout(seat.owner.id, [seatRoot, seatReply])],
+        {
+          registry: mergedRegistry,
+          descriptors: new Map(),
+          messageBodies: new Map([
+            ["seat-t", new Map([[seatReply.id, preparedSeat.body]])],
+          ]),
         },
-      };
-      adoptRegistry(mergedRegistry);
-      const seatRoot = said("seat-t", seat.owner.id, { text: "Which channel?" });
-      const seatReply = {
-        ...said("seat-m", seat.owner.id, {
-          author: "agent",
-          seq: 2,
-          text: replyText,
-        }),
-        html: true,
-      };
-      const preparedSeat = prepareAuthoredMessage(seatReply, "seat-t");
-      authoredChange([{ message: seatReply, prepared: preparedSeat }]).commit();
-      assert.ok(
-        applicationState.adopt(
-          servedState({
-            browser: {
-              views: {
-                1: {
-                  thread: {
-                    threads: [servedThreadAbout(seat.owner.id, [seatRoot, seatReply])],
-                  },
-                },
-              },
-            },
-          }),
-          {
-            ...applicationState.peek().document,
-            registry: mergedRegistry,
-            authored: stageAuthoredStates(preparedSeat.sourceBox),
-            descriptors: stageWidgetDescriptors(preparedSeat.sourceBox, {
-              kind: "thread",
-              thread: "seat-t",
-              message: "seat-m",
-              revision: 1,
-            }),
-            messageBodies: new Map([
-              ["seat-t", new Map([[seatReply.id, preparedSeat.body]])],
-            ]),
-          },
-        ),
-      );
-      pageScriptsRan.set(true);
-      placeThreads({
-        threads: readThreadRecords(
-          [servedThreadAbout(seat.owner.id, [seatRoot, seatReply])],
-          {
-            registry: mergedRegistry,
-            descriptors: new Map(),
-            messageBodies: new Map([
-              ["seat-t", new Map([[seatReply.id, preparedSeat.body]])],
-            ]),
-          },
-          new Map(),
-          [],
-        ),
-        pending: null,
-        saved: [],
-      });
-      await turns();
-      const email = /** @type {HTMLElement | null} */ (
-        seat.owner.querySelector(
-          '.lf-msg[data-lf-message="seat-m"] #native-email .lf-pick',
-        )
-      );
-      assert.ok(email, "widget seat renders embedded lf-options pick");
-      email.click();
-      await turns();
-      assert.equal(actions.length, 1);
-      assert.equal(actions[0].identity.scope.kind, "message");
-      assert.equal(actions[0].identity.scope.thread, "seat-t");
-      assert.equal(actions[0].identity.scope.message, "seat-m");
-      assert.equal(actions[0].detail.verb, "choose");
-    } finally {
-      seat.end();
-      authoredChange([{ message: { id: "seat-m" }, prepared: null }]).commit();
-    }
+        new Map(),
+        [],
+      ),
+      pending: null,
+      saved: [],
+    });
+    await turns();
+    const email = /** @type {HTMLElement | null} */ (
+      seat.owner.querySelector(
+        '.lf-msg[data-lf-message="seat-m"] #native-email .lf-pick',
+      )
+    );
+    assert.ok(email, "widget seat renders embedded lf-options pick");
+    email.click();
+    await turns();
+    assert.equal(actions.length, 1);
+    assert.equal(actions[0].identity.scope.kind, "message");
+    assert.equal(actions[0].identity.scope.thread, "seat-t");
+    assert.equal(actions[0].identity.scope.message, "seat-m");
+    assert.equal(actions[0].detail.verb, "choose");
   } finally {
-    restoreDispatch();
+    seat.end();
+    authoredChange([{ message: { id: "seat-m" }, prepared: null }]).commit();
   }
 });
 

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Locator } from "effect/ui/testing";
-import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, Context, Effect, Layer } from "/vendor/effect-ui.js";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -33,7 +33,6 @@ globalThis.matchMedia = window.matchMedia = (query) => {
 
 await import("./boot.mjs");
 const { RecordAction, UndoAction } = await import("/runtime/effect-widget.js");
-const { getService } = await import("/runtime/base/document-context.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { pageControls } = await import("/runtime/base/page-controls.js");
@@ -61,9 +60,8 @@ const { AdvertisesKeys } = await import("/runtime/dom/keyboard/shown-keys.js");
 const { KEY_SCOPE } = await import("/runtime/dom/keyboard/key-location.js");
 const { Suggestion, default: SuggestionWidget } =
   await import("../../browser/widgets/lf-suggestion.js");
-const { acts, answering } = await import("./acts.mjs");
-const { effectTest, playTest, provideDocumentTestLayer, storyTest } =
-  await import("./effect-test.mjs");
+const { acts } = await import("./acts.mjs");
+const { effectTest, playTest, storyTest } = await import("./effect-test.mjs");
 const { createPageServer, documentServicesLayer } =
   await import("./in-process-page.mjs");
 const { drawSettled, mountTree } = await import("./mount-tree.mjs");
@@ -564,22 +562,26 @@ effectTest(
         Layer.provideMerge(appLayer),
         Layer.provideMerge(documentServicesLayer(server, http.client)),
       );
-      yield* provideDocumentTestLayer(fullDelivery);
+      const deliveryCtx = yield* Layer.build(fullDelivery);
 
-      const sending = getService(Sending);
-      const undoService = answering(makeUndo, {
-        send: sending.send,
-        post: sending.post,
-      });
+      const sending = Context.get(deliveryCtx, Sending);
+      const undoService = Effect.runSync(
+        makeUndo.pipe(
+          Effect.provide(
+            Layer.merge(
+              acts({ send: sending.send, post: sending.post }),
+              Layer.succeedContext(deliveryCtx),
+            ),
+          ),
+        ),
+      );
 
       const dispatchLayer = commandDispatchLayer.pipe(
-        Layer.provide(
-          Layer.merge(
+        Layer.provideMerge(
+          Layer.mergeAll(
             acts({}),
-            Layer.mergeAll(
-              Layer.succeed(Sending, sending),
-              Layer.succeed(Undo, undoService),
-            ),
+            Layer.succeedContext(deliveryCtx),
+            Layer.succeed(Undo, undoService),
           ),
         ),
       );

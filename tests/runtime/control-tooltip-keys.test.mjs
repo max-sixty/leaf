@@ -1,14 +1,18 @@
 /* The keys a control's tooltip names (document-root.js, `TooltipReading`): those that run
    the command it names where the user is now, read from the keyboard's reading. */
 import assert from "node:assert/strict";
-import test from "node:test";
-import "./boot.mjs";
+import test, { after } from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
-import { getService } from "/runtime/base/document-context.js";
+import { openLayer } from "./open-layer.mjs";
+import { coreServicesLayer } from "/runtime/document-root.js";
 import { spell } from "/runtime/dom/keyboard/bindings.js";
 import { TooltipReading } from "/runtime/lib/tooltip.js";
 import { hostKeyboard, offerKeys, scopeOn } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
+
+const tooltipScope = openLayer(coreServicesLayer);
+const { keys } = tooltipScope.get(TooltipReading);
+after(() => tooltipScope.close());
 
 test("a control's tooltip shows the keys that reach it: its own drawing's and the page's", async (t) => {
   await hostKeyboard(t);
@@ -51,7 +55,6 @@ test("a control's tooltip shows the keys that reach it: its own drawing's and th
   const other = drawing("test:other");
   here.resolve.focus();
   await settled();
-  const { keys } = getService(TooltipReading);
   assert.deepEqual(keys(here.resolve), [[spell("r")]]);
   assert.deepEqual(keys(other.resolve), []);
   assert.deepEqual(keys(other.fold), [[spell(".")]]);
@@ -97,6 +100,5 @@ test("a tooltip names each key once, and leaves out the one the control's face d
   });
   save.focus();
   await settled();
-  const { keys } = getService(TooltipReading);
   assert.deepEqual(keys(save), [[spell("s")], [spell("x")]]);
 });

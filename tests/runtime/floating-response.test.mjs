@@ -2,21 +2,24 @@
    (annotations/annotation-overlay/composing/floating-response.js) over happy-dom, which
    lays nothing out: an open box on no passage stands at the window's corner. */
 import assert from "node:assert/strict";
-import test from "node:test";
-import "./boot.mjs";
+import test, { after } from "node:test";
 import { settled } from "./timing.mjs";
 
 const { placeComment } =
   await import("/runtime/annotations/annotation-overlay/composing/floating-response.js");
 const { CommentBox, placement } = await import("/runtime/annotations/composing/box.js");
 const { pageGeometryLayer } = await import("/runtime/annotations/page-geometry.js");
-const { documentContextFor, getService } =
-  await import("/runtime/base/document-context.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { LAYOUT } = await import("/runtime/lib/widget-events.js");
 const { nextRender } = await import("/runtime/lib/frame-pass.js");
-const { Effect, Exit, Layer, Scope } = await import("/vendor/effect-ui.js");
+const { Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
+const { openLayer } = await import("./open-layer.mjs");
+
+const boxScope = openLayer(coreServicesLayer);
+const commentBox = boxScope.get(CommentBox);
+after(() => boxScope.close());
 
 // happy-dom gives the window no size of its own for the box to stand in.
 for (const [side, size] of [
@@ -50,7 +53,7 @@ const floating = () => {
 };
 
 test("a placement that ends leaves nothing of its own in the registry", async () => {
-  getService(CommentBox).open(null, { focus: false });
+  commentBox.open(null, { focus: false });
   const cycle = async () => {
     const { stand, go } = floating();
     stand("comment");
@@ -61,11 +64,11 @@ test("a placement that ends leaves nothing of its own in the registry", async ()
   };
   const once = await cycle();
   assert.equal(await cycle(), once);
-  getService(CommentBox).putAway();
+  commentBox.putAway();
 });
 
 test("the box shows by the time anything hears that it stands", async () => {
-  getService(CommentBox).open(null, { focus: false });
+  commentBox.open(null, { focus: false });
   const { element, stand, go } = floating();
   const heard = [];
   const { placed } = readAtom(placement.atom);
@@ -79,17 +82,12 @@ test("the box shows by the time anything hears that it stands", async () => {
   assert.equal(heard[0][1], heard[0][0].at);
   stop();
   go();
-  getService(CommentBox).putAway();
+  commentBox.putAway();
 });
 
 test("a resize places the box at once, and a move in the next frame", async () => {
-  const doors = Scope.makeUnsafe();
-  Effect.runSync(
-    Layer.buildWithScope(pageGeometryLayer, doors).pipe(
-      Effect.provideContext(documentContextFor(document)),
-    ),
-  );
-  getService(CommentBox).open(null, { focus: false });
+  const doors = openLayer(pageGeometryLayer, boxScope.context);
+  commentBox.open(null, { focus: false });
   const { element, stand, go } = floating();
   stand("comment");
   await settled();
@@ -113,6 +111,6 @@ test("a resize places the box at once, and a move in the next frame", async () =
   await thisTask();
   assert.equal(placedAgain(), true);
   go();
-  getService(CommentBox).putAway();
-  Effect.runSync(Scope.close(doors, Exit.void));
+  commentBox.putAway();
+  await doors.close();
 });

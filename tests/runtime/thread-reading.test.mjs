@@ -9,6 +9,7 @@ const { foldThreads, moved, readThreadRecords } =
   await import("/runtime/state/thread/model.js");
 const { AtomRegistry, Context, Effect, Equal, Exit, Layer, Scope } =
   await import("/vendor/effect-ui.js");
+const { openLayer } = await import("./open-layer.mjs");
 const { threadLeading } = await import("/runtime/records/thread/workflow.js");
 const {
   threadName,
@@ -21,7 +22,8 @@ const {
 const { pageClaimedAtom, reachAtom } = await import("/runtime/state/semantic-state.js");
 const { inlineText } = await import("/runtime/lib/inline.js");
 const { createStateAtom, readAtom } = await import("/runtime/base/state-atom.js");
-const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+const { documentContextFor, provideDocumentLayer } =
+  await import("/runtime/base/document-context.js");
 const { createThreadDestinations } =
   await import("/runtime/records/thread/destination.js");
 const { AnchorTravel, ThreadDestinations } =
@@ -604,7 +606,8 @@ async function placingRouter({
     control: () => null,
     stands: (get) => get(stands.atom),
   });
-  const stop = provideDocumentLayer(document, router.layer);
+  const routerScope = openLayer(router.layer, documentContextFor(document));
+  const stop = () => routerScope.close();
   // The host service's stream starts in a task after the layer is provided.
   await afterTask();
   const drawn = () => router.drawn(readAtom);
@@ -1048,8 +1051,6 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const { adoptRegistry } = await import("/runtime/state/registry.js");
   const { ThreadAction } = await import("/runtime/threads.js");
   const { ThreadActions } = await import("/runtime/records/thread/actions.js");
-  const { documentContextFor, provideDocumentLayer } =
-    await import("/runtime/base/document-context.js");
   const { Context, Layer, Option } = await import("/vendor/effect-ui.js");
 
   const previousThreads = Option.getOrUndefined(
@@ -1061,20 +1062,17 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
     name: "TestHoldReadingValue",
     schema: Schema.String,
   });
-  const restoreThreads = provideDocumentLayer(
-    document,
-    Layer.succeed(
-      ThreadActions,
-      /** @type {any} */ ({
-        ...previousThreads,
-        threadActions: {
-          reply: (_thread, text) => {
-            value.set(text);
-            return Promise.resolve({ id: "ok" });
-          },
+  const threadActionsLayer = Layer.succeed(
+    ThreadActions,
+    /** @type {any} */ ({
+      ...previousThreads,
+      threadActions: {
+        reply: (_thread, text) => {
+          value.set(text);
+          return Promise.resolve({ id: "ok" });
         },
-      }),
-    ),
+      },
+    }),
   );
 
   const Tag = "lf-test-hold-reading-release";
@@ -1172,7 +1170,9 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const container = document.body.appendChild(document.createElement("div"));
   const template = document.createElement("template");
   template.innerHTML = `<${Tag} id="hold-host"></${Tag}>`;
-  const tree = mountTree(container, walkSource(template.content));
+  const tree = mountTree(container, walkSource(template.content), {
+    layer: threadActionsLayer,
+  });
   try {
     await afterTask();
     const host = container.querySelector(Tag);
@@ -1234,7 +1234,6 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   } finally {
     tree.close();
     container.remove();
-    restoreThreads();
   }
 });
 

@@ -3,7 +3,6 @@ import process from "node:process";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Effect } from "/vendor/effect-ui.js";
-import "./boot.mjs";
 import {
   Clock,
   ServerClock,

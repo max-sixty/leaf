@@ -4,7 +4,6 @@
    lands as a row goes are the panel's (tests/e2e/browser/floating-panel/status-errors-walks.spec.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
 import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
 import { Atom, Effect, Html, Schema } from "/vendor/effect-ui.js";
@@ -12,6 +11,7 @@ import { errorsListView } from "/runtime/panel/errors-list.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { PresentCopy } from "/runtime/transport/copy-control.js";
+import { Notifications } from "/runtime/transport/notifications.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { settled } from "./timing.mjs";
 
@@ -93,6 +93,7 @@ test("each error's Copy control produces 5-line page details for that error alon
       rows: [row(3, { press: { action: "retry" }, stands: true }), row(2)],
       copies: true,
     }),
+    { layer: Notifications.layer(() => false) },
   );
   t.after(() => {
     view.close();

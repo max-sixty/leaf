@@ -313,7 +313,7 @@ test("a draft builds from empty with truthful caret, focus, and box parity", asy
   await expect(editor).toBeFocused();
   await rendered(page);
 
-  // Build heading, paragraph with bold + hard break, bullet list (then exit onto blank
+  // Build heading, paragraph with bold + hard break, bullet list (then exit onto a blank
   // line), and a blockquote (then exit the same way), asserting caret truthfulness.
   await page.keyboard.type("# Plan");
   await page.keyboard.press("Enter");
@@ -332,11 +332,13 @@ test("a draft builds from empty with truthful caret, focus, and box parity", asy
   await page.keyboard.type("second");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
   await rendered(page);
   // Blank line after exiting a list stands at the plain margin with a truthful caret.
   expect(await caretTruthfulProbe(page, draft)).toBeNull();
 
   await page.keyboard.type("> quoted");
+  await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await page.keyboard.type("more");

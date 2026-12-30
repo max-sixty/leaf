@@ -1,9 +1,9 @@
 # Find what recent changes broke
 
-Do the same things in an older Leaf and in today's, and look for what fails in the newer
-one, or fails there more often. This finds faults that tests and reviews miss, most of
-which appear only when someone does two things in a row, such as pressing Accept just
-before a new version arrives.
+Do the same things in an older Leaf and in the current one, and look for what fails in
+the newer one, or fails there more often. This finds faults that tests and reviews miss,
+most of which appear only when someone does two things in a row, such as pressing Accept
+just before a new version arrives.
 
 ## Share out the work
 

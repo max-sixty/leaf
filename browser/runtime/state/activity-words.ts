@@ -467,12 +467,12 @@ function workListWords({ questions, tasks }: WorkLists, agent: string) {
           leafSays("."),
         ]
       : [];
-  const onUser = named(questions, "me");
-  const onAgent = named(tasks, agent);
+  const userWords = named(questions, "me");
+  const agentWords = named(tasks, agent);
   return Object.freeze([
-    ...onUser,
-    ...(onUser.length && onAgent.length ? [leafSays(" ")] : []),
-    ...onAgent,
+    ...userWords,
+    ...(userWords.length && agentWords.length ? [leafSays(" ")] : []),
+    ...agentWords,
   ]);
 }
 const WITHOUT_WORK_LISTS = new Set(["broken", "refused", "faulted", "unreachable"]);

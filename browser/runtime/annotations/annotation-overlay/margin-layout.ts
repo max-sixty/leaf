@@ -103,7 +103,7 @@ import {
   renderedParent,
   renderedUnder,
   closestAcross,
-} from "../../lib/shadow-tree.js";
+} from "../../shared/shadow-tree.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import {
   readingRegionFor,
@@ -113,7 +113,6 @@ import {
 import { marks } from "../../state/kernel-facts.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { pagePresented } from "../../base/page-paint.js";
-import { marginLaidOut } from "../page-geometry.js";
 import { hearScrollsIn, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
 import { layoutBox, movesOnlyLeaf } from "../../readings/passages.js";
 import {
@@ -140,7 +139,7 @@ import { registry } from "../../state/registry.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { scrollMisplacesAnchors } from "../../dom/css-anchors.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { standMount } from "../../readings/target-paint-geometry.js";
+import { marginLaidOut, standMount } from "../../readings/target-paint-geometry.js";
 import { SURFACES, passFolds, pinSeating, seatEntry } from "./pin-seating.js";
 import { ROOT_LANE, createCarriers, targetBox } from "./margin-carriers.js";
 
@@ -513,7 +512,7 @@ function reach(
 }
 
 // Whether a row stands where the page doesn't show its target until the target is drawn
-// (`skippedUntilDrawn`) or the closed box round it opens (lib/shadow-tree.js,
+// (`skippedUntilDrawn`) or the closed box round it opens (shared/shadow-tree.js,
 // `closedOver`), which a stylesheet may lay out unseen. Opening the box changes its
 // `hidden` or `open`, which the page's observer hears (`heardPage`). A row's pointed
 // line or quoted words can also sit inside a closed box while its anchor target itself

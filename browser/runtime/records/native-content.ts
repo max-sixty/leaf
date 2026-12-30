@@ -9,7 +9,7 @@ import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { readAtom, stateOf } from "../base/state-atom.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
-import { renderedUnder } from "../lib/shadow-tree.js";
+import { renderedUnder } from "../shared/shadow-tree.js";
 import { tabValue } from "../state/storage.js";
 import { widgetKey } from "../state/tab-store.js";
 

@@ -45,7 +45,7 @@ import {
 import { coarsePointer } from "../../base/pointer.js";
 import { TEXT_FIELD, WORD_FIELD } from "../../dom/control-selectors.js";
 import { takesWords } from "../../dom/focus-targets.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
 import { PageModes, isPageModeActive, type PageMode } from "../../dom/page-modes.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";

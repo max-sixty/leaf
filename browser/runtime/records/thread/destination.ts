@@ -99,7 +99,7 @@ import { seatedThreadsAtom, type SeatOffer } from "./outlets.js";
 import { replyIsEditing } from "./replies.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
-import { renderedUnder } from "../../lib/shadow-tree.js";
+import { renderedUnder } from "../../shared/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { placeUnread } from "./anchor-placement.js";

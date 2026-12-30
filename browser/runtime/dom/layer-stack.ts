@@ -41,7 +41,7 @@
    nothing a modal admits and expands no control, and its closing hands nobody back.
 
    Whether a node is one of these layers, or stands in one as rendered, is asked of
-   `lib/shadow-tree.js` (`nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding`), so
+   `shared/shadow-tree.js` (`nativeLayerKind`, `isNativeLayer`, `nativeLayerHolding`), so
    focus and inertness ask it too. Every reader that treats the top layer differently
    asks there: an anchor cannot reach out of it, it paints over every page level, and a
    cluster keeps its options open while the user visits one.
@@ -69,7 +69,7 @@ import {
   nativeLayerKind,
   popoverOpener,
   renderedUnder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { isAuthoredNode } from "../base/ui-marks.js";
 import { registered } from "../lib/effect-helpers.js";
 import { keeps } from "../lib/keeps.js";

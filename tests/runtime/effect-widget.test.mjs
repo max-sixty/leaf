@@ -4479,11 +4479,9 @@ test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Naviga
       Layer.succeed(
         ThreadActions,
         /** @type {any} */ ({
-          threadActions: {
-            reply: (...args) => {
-              calls.push(["reply", args]);
-              return Promise.resolve({ id: "r1" });
-            },
+          replyFrom: (...args) => {
+            calls.push(["reply", ...args]);
+            return Promise.resolve({ id: "r1" });
           },
         }),
       ),
@@ -4576,7 +4574,7 @@ test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Naviga
     assert.deepEqual(calls, [
       ["record", identity, { verb: "choose", detail: { value: "a" } }],
       ["takeBack", identity, { verb: "choose" }],
-      ["reply", ["t1", "ok", {}]],
+      ["reply", identity, { thread: "t1", text: "ok" }],
       ["goTo", "work-1", identity],
       ["nextWithin", queue],
       [

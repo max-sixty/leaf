@@ -39,7 +39,7 @@ import { userScrollport } from "../../lib/scroll-range.js";
 import { clamp } from "../../lib/rect.js";
 import { scrollerFor } from "../../readings/reading-regions.js";
 import { edgeAt, returnTo } from "../../readings/scroll-containers.js";
-import { under } from "../../lib/shadow-tree.js";
+import { under } from "../../lib/composed-tree.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { standsAt } from "../../readings/user-place.js";

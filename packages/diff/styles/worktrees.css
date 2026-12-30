@@ -93,7 +93,7 @@ lf-worktree-diffs lf-worktree + lf-worktree {
      square where the evidence follows it (above). It stands its ring, and every mark
      on it, inside its edge (tokens.css, "Where it stands"), as a row padded inside a
      frame it fills does. */
-  border-radius: var(--lf-r-in);
+  border-radius: calc(var(--lf-r) - 1px);
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 
@@ -137,7 +137,7 @@ lf-worktree[inert][aria-busy] {
 
 @media (hover: hover) {
   .lf-worktree-summary:hover {
-    box-shadow: var(--lf-offer-hover-shadow);
+    box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--lf-ink) 7%, transparent);
   }
 }
 

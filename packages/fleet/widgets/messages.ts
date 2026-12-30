@@ -18,8 +18,8 @@
  * then the rest, each by its latest message. A thread that waits on them stays marked
  * until they answer it. The order is taken as the list comes into view and as the reader
  * leaves Fleet's rows, and holds while they are among them (`held`), where a thread that
- * joins stands last. A resolved thread stands among the resolved ones, by day, once the
- * user has read it, or at once where they resolved it or never wrote in it.
+ * joins stands last. A resolved thread stands among the resolved ones, the latest first,
+ * once the user has read it, or at once where they resolved it or never wrote in it.
  *
  * The threads are the Fleet page's own. Main is the latest one about `MAIN_DATUM`, so the
  * log says which thread it is. Leaf draws the open thread as it draws any thread
@@ -604,7 +604,7 @@ export const Messages = Html.component({
             .children(
               h.span.class("lf-row-lead").children(
                 h.span
-                  .class("lf-unread-dot")
+                  .class("lf-fleet-unread")
                   .attr("data-lf-turn", yours ? "user" : undefined)
                   .attr("role", talk?.unread ? "img" : undefined)
                   .attr("aria-label", talk?.unread ? "Unread" : undefined),

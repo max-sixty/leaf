@@ -45,6 +45,7 @@ import {
   captureCandidateArtifact,
   latestRevision,
   loadRevision,
+  pageDocument,
   readRevisionManifestDigest,
   sheetDrops,
   unansweredMedia,
@@ -974,7 +975,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     return yield* candidateResult.failure;
   }
 
-  const document = parseSourceDocument(html);
+  const document = pageDocument(html);
   const reading = createSourceReading(document, registry ?? EMPTY_COMPOSED_REGISTRY);
   const supplied = yield* suppliedSources(pageDir);
 

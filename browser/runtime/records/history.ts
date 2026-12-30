@@ -106,14 +106,16 @@
  * to a since-hidden `#tabbed` left it 471px down in Firefox, where Chromium landed it
  * at 59px. So once the browser has applied the traversal (`traversalApplied`), and once
  * more a frame later, the page scrolls back by however far the first block on screen
- * moved since the placement. Focus the browser moved as it applied the traversal, as
- * Firefox drops it to the body and WebKit gives it to the element the fragment names,
- * goes back to where the return put it, while focus the page's own listeners moved stays
- * (browser/browser-support.md, "Scrolling, history and frames"). Scroll anchoring holds
+ * moved since the placement. Scroll anchoring holds
  * that block still through a change above it, but a change inside it in that frame moves
  * it as the browser does, and a pinned block stays put while the browser scrolls. The
  * view's reveal and travel read the page before the browser applies the traversal, while
- * it still hides what the user hid since.
+ * it still hides what the user hid since. The thread the entry names opens, and the user
+ * goes back to where they were, only once the browser has applied the traversal. By then a
+ * widget that draws a view for each address on `popstate`, as Fleet does its Summary, has
+ * drawn the entry's view, and the browser has moved focus, as Firefox drops it to the body
+ * and WebKit gives it to the element the fragment names (browser/browser-support.md,
+ * "Scrolling, history and frames").
  * Rejected: placing only after the browser applies the traversal, which let Firefox
  * and WebKit reveal a root view's target before travel read the page, and let a quick
  * second Back save the entry between before it was placed; putting back the
@@ -845,30 +847,24 @@ export type Restoration = {
 // (`beginArrival`), or a traversal within the document (`mountHistory`). Each
 // is one ordered operation under one intent, which its every step and every route it
 // starts runs under: a newer restoration, or any navigation but this document's own
-// rename, aborts it, as the platform aborts a traversal's own (`NavigateEvent.signal`),
-// and the user's own input within the entry ends it, for a route that moves no focus
-// as for one that does (`stands`; dom/user-inputs.js, `entryInputCount`), and the intent it runs
-// under counts that input alone. A step Back or Forward is no such input: every
-// restoration begins once the document handles its traversals (`mountHistory`), so a
-// later step is a navigation, which aborts it, and an earlier one brought the user to
-// the entry it returns to. Nor is leaving the window, from which the user comes back
-// to the same place. Until it settles, a departure, a reload Leaf asks for among them,
-// or the hidden page's checkpoint writes the record it owes, rather than a reading of
-// the page it is still putting back (`owes`, `readRecord`), the step that leaves the
-// entry among them. It settles once every piece of work it runs has
-// (`run`), its fresh thread arrival and last fragment landing among them (leaf.js), so
-// a navigation finds it to abort until the last has run.
+// rename, aborts it, and the user's own input within the entry ends it, for a route that
+// moves no focus as for one that does (`stands`; dom/user-inputs.js, `entryInputCount`),
+// and the intent it runs under counts that input alone. A step Back or Forward is no such
+// input: every restoration begins once the document handles its traversals
+// (`mountHistory`), so a later step is a navigation, which aborts it, and an earlier one
+// brought the user to the entry it returns to. Nor is leaving the window, from which the
+// user comes back to the same place. A traversal's own signal (`NavigateEvent.signal`)
+// doesn't end it either: a page's own handler that fails aborts that signal, though the
+// user has reached the entry. Until it settles, a departure, a reload Leaf asks for
+// among them, or the hidden page's checkpoint writes the record it owes, rather than a
+// reading of the page it is still putting back (`owes`, `readRecord`), the step that
+// leaves the entry among them. It settles once every piece of work it runs has (`run`),
+// its fresh thread arrival and last fragment landing among them (leaf.js), so a
+// navigation finds it to abort until the last has run.
 let restoring: Restoration | null = null;
-function beginRestoration(
-  record: EntryRecord | null,
-  ended: AbortSignal | null,
-  since: number,
-): Restoration {
+function beginRestoration(record: EntryRecord | null, since: number): Restoration {
   restoring?.abort();
-  const controller = new AbortController();
-  const signal = ended
-    ? AbortSignal.any([ended, controller.signal])
-    : controller.signal;
+  let ended = false;
   // One count of the user's inputs within the entry, from `since`, or from a later moment
   // where what came before had nothing to act on (`countFromNow`), which the intent and
   // what the restoration owes both read.
@@ -876,13 +872,13 @@ function beginRestoration(
   const count = () => entryInputCount() - idle;
   const intent = retainUserIntent({ count, since });
   const moved = () => count() !== since;
-  const stands = () => !signal.aborted && !moved();
+  const stands = () => !ended && !moved();
   const settled: PromiseWithResolvers<void> = Promise.withResolvers();
   const restoration: Restoration = {
     record,
     intent: restrictUserIntent(intent, stands),
     abort: () => {
-      controller.abort();
+      ended = true;
       settle();
     },
     run: async (work) => {
@@ -933,7 +929,7 @@ export function beginArrival(navigation: NavigationKind = readNavigationKind()) 
     isRestoredNavigation(navigation) && kept
       ? ((currentEntry?.getState() as EntryRecord | null | undefined) ?? null)
       : null;
-  return beginRestoration(record, null, 0);
+  return beginRestoration(record, 0);
 }
 // The restoration under way, whose record a departure writes while it owes it.
 export const pendingRestoration = () => restoring;
@@ -951,17 +947,19 @@ export const arrivedControls = (navigation: NavigationKind) =>
 // Return to an arrival's record once the page has presented, as a traversal within the
 // document returns to its destination's: the page and its reading regions placed by its
 // record (features/version-continuity.js, `restoreView`), the thread or
-// list the entry shows opened by the URL's claim (thread/address.js), then where the user
-// was in it (`returnTo`).
+// list the entry shows opened by the claim of the `url` the document arrived at
+// (thread/address.js), then where the user was in it (`returnTo`). A widget may have
+// renamed the entry since, when no thread stood open to name.
 export async function returnToRecord(
   { record, intent }: Restoration,
+  url: URL,
   restoreView: (view: CapturedView, intent: UserIntent) => void,
 ) {
   await afterPresentation(() => undefined);
   if (!record || !intent()) return;
   if ((record.focus || record.list) && !record.shown) resumePress();
   restoreView(record, intent);
-  await claimAndReturn(new URL(location.href), record, intent);
+  await claimAndReturn(url, record, intent);
 }
 // The thread view `url` names opened or put away by its claim (thread/address.js), then
 // the user put back where `record` says they were (`returnTo`), under `intent`.
@@ -1076,7 +1074,7 @@ export function mountHistory({
         const record = (event.destination.getState() ??
           window.navigation.currentEntry?.getState() ??
           null) as EntryRecord | null;
-        const restoration = beginRestoration(record, event.signal, entryInputCount());
+        const restoration = beginRestoration(record, entryInputCount());
         return returnUnder(restoration.intent, () =>
           restoration.run(traverse(restoration)),
         );
@@ -1102,10 +1100,9 @@ export function mountHistory({
           restorePlace(record.page, null, mayReturn);
         else if (place && (record || work)) landTarget(place, { block: "start" });
         else event.scroll();
-        // Firefox and WebKit may apply the traversal after this placement and move
-        // the page as they do (above), even while the thread view below is still
-        // opening, which moves no scroller. Once they have, the first block on screen
-        // goes back to where the placement stood it.
+        // Firefox and WebKit apply the traversal after this placement and move the page
+        // as they do (above). Once they have, the first block on screen goes back to where
+        // the placement stood it.
         const mark = readingBlock() ?? document.documentElement;
         const stood = mark.getBoundingClientRect().top;
         const holdPlace = () => {
@@ -1115,33 +1112,17 @@ export function mountHistory({
               setScroll(pageScroller, { top: pageScroller.scrollTop + moved }),
             );
         };
-        // The thread view opens or goes once the page stands where the entry left it,
-        // so a card takes its side against the page the user returns to: opened
-        // against the page they leave, it stood below its words and over them once
-        // the page moved back. What it does is decided then too, from the views the
-        // earlier steps left open: revealing the fragment can put away the panel's
-        // view of the very thread the entry names.
-        await claimAndReturn(url, record, mayReturn);
-        if (!mayReturn() || !record) return;
-        // Firefox also drops focus to the body as it applies the traversal (Firefox
-        // 160), and collapses the page's selection, and WebKit focuses the element the
-        // fragment names, as a tab's panel (WebKit 27.2), so the node the return put the
-        // user on takes focus back, with its caret or the words the return selected.
-        const returned = deepFocus();
-        const caret = readCaret(returned);
-        const selection = getSelection();
-        const selected =
-          returned && !caret && selection && !selection.isCollapsed
-            ? drawnEnds(selection)
-            : null;
-        const given = await applied;
-        const at = deepFocus();
-        if (returned?.isConnected && at === given && restoration.owes()) {
-          if (at !== returned) focusDestination(returned, "return", { caret });
-          if (selected && selection?.isCollapsed) selectEnds(...selected);
-        }
+        await applied;
         if (!mayReturn()) return;
         holdPlace();
+        // The thread view opens or goes once the page stands where the entry left it, so a
+        // card takes its side against the page the user returns to: opened against the page
+        // they leave, it stood below its words and over them once the page moved back.
+        // What it does is decided then too, from the views the earlier steps left open:
+        // revealing the fragment can put away the panel's view of the very thread the
+        // entry names.
+        await claimAndReturn(url, record, mayReturn);
+        if (!mayReturn() || !record) return;
         // WebKit scrolls to the element once more, in a task the placement above queued
         // (WebKit 27.2), so the frame that undoes it comes after a later task.
         await new Promise<void>((resolve) =>
@@ -1186,17 +1167,16 @@ export function mountHistory({
 // engine fires as it applies a same-document traversal, or when the traversal is
 // aborted. Firefox restores the entry's saved offset just after that `popstate`, in
 // the same task, so the rendering update is the first point past it that comes
-// before the next paint. It resolves with what the browser left focus on, read as
-// `popstate` captures, before the page's own listeners can move it.
-function traversalApplied(signal: AbortSignal): Promise<Element | null | void> {
-  const applied = new Promise<Element | null>((resolve) =>
+// before the next paint.
+function traversalApplied(signal: AbortSignal): Promise<void> {
+  const applied = new Promise<void>((resolve) =>
     addEventListener(
       "popstate",
       () => {
         const given = deepFocus();
         // The browser's move, not the user's, so a return still under way goes on.
         if (given) passOn(document.body, given);
-        nextRender(() => resolve(given));
+        nextRender(() => resolve());
       },
       { capture: true, once: true, signal },
     ),

@@ -11,6 +11,10 @@ import {
   semanticNewsReading,
   semanticNewsWords as said,
 } from "/runtime/host/semantic-news.js";
+import { getService } from "/runtime/base/document-context.js";
+import { readAtom } from "/runtime/base/state-atom.js";
+import { Errors } from "/runtime/transport/errors.js";
+import { Notifications, gestureAtom } from "/runtime/transport/notifications.js";
 import { servedThread, servedWorkflow } from "../served.mjs";
 
 // `unread: false` leaves a message out of its thread's server `unread` reading: read
@@ -442,18 +446,6 @@ effectTest(
   "a notice of the user's own command, and an error about no field, each give the icon a moment",
   () =>
     Effect.gen(function* () {
-      const { getService } = yield* Effect.promise(
-        () => import("/runtime/base/document-context.js"),
-      );
-      const { Notifications, gestureAtom } = yield* Effect.promise(
-        () => import("/runtime/transport/notifications.js"),
-      );
-      const { readAtom } = yield* Effect.promise(
-        () => import("/runtime/base/state-atom.js"),
-      );
-      const { Errors } = yield* Effect.promise(
-        () => import("/runtime/transport/errors.js"),
-      );
       yield* provideDocumentTestLayer(
         Errors.layer.pipe(Layer.provideMerge(Notifications.layer(() => false))),
       );

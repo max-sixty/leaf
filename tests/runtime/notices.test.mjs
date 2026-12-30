@@ -471,16 +471,14 @@ noticeTest(
       announce("First");
       yield* TestClock.adjust(10);
       announce("Second");
-      yield* TestClock.adjust(20);
-      yield* TestClock.adjust(10);
+      yield* TestClock.adjust(30);
       assert.deepEqual(spoken, ["First", "Second"]);
 
       spoken.length = 0;
       announce("Same update");
       yield* TestClock.adjust(10);
       announce("Same update");
-      yield* TestClock.adjust(20);
-      yield* TestClock.adjust(10);
+      yield* TestClock.adjust(30);
       assert.deepEqual(spoken, ["Same update", "Same update"]);
     }),
 );

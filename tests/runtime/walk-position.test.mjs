@@ -11,17 +11,7 @@ import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 
 import "./boot.mjs";
-import {
-  AtomRegistry,
-  Effect,
-  Fiber,
-  Layer,
-  Mount,
-  Queue,
-  Stream,
-} from "/vendor/effect-ui.js";
-import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { Effect, Fiber, Mount, Queue, Stream } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { NOTICE_MS, Notifications } from "/runtime/transport/notifications.js";
@@ -69,7 +59,7 @@ const stand = (stop, place) =>
           Queue.offerUnsafe(places, next);
           yield* Effect.yieldNow;
         }),
-      away: () => Fiber.interrupt(fiber).pipe(Effect.andThen(Effect.yieldNow)),
+      away: () => Fiber.interrupt(fiber),
     };
   });
 
@@ -266,16 +256,7 @@ effectTest(
     Effect.gen(function* () {
       yield* row(t);
       t.after(retireWalk);
-      t.after(
-        provideDocumentLayer(
-          document,
-          walkPublication.pipe(
-            Layer.provide(
-              Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
-            ),
-          ),
-        ),
-      );
+      yield* provideDocumentTestLayer(walkPublication);
       const stops = createStateAtom({
         stops: ["a", "b"],
         current: /** @type {string | null} */ ("a"),

@@ -623,8 +623,6 @@ effectTest(
       queueMicrotask(() => {
         windowFocused = true;
       });
-      yield* Effect.promise(() => Promise.resolve());
-      yield* Effect.promise(() => Promise.resolve());
       yield* Effect.yieldNow;
       assert.deepEqual(seenMarks, []);
       assert.equal(documentRuntime.registry.get(handedOn), undefined);

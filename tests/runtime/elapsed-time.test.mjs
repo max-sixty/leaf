@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import process from "node:process";
 import test from "node:test";
-import * as ClockService from "effect/Clock";
 import * as TestClock from "effect/testing/TestClock";
 import { Effect } from "/vendor/effect-ui.js";
 import "./boot.mjs";
@@ -209,7 +208,7 @@ clockTest(
       assert.equal(seen.at(-1), base + 6 * MINUTE);
 
       // Skew readings that jitter across a rounding boundary wake no atom reader.
-      const now = yield* ClockService.currentTimeMillis;
+      const now = base + MINUTE;
       const skewed = (ms) =>
         serverClock.observeServerNow(
           new Date(now + 5 * MINUTE + ms).toISOString(),

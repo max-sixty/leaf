@@ -14,7 +14,7 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 // The log's door answers every report; only what reaches the console is read here.
 globalThis.fetch = async () => new Response(null, { status: 204 });
-import { Cause, Effect, Latch, Layer } from "/vendor/effect-ui.js";
+import { Cause, Effect, Layer } from "/vendor/effect-ui.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { getService } from "/runtime/base/document-context.js";
@@ -27,9 +27,15 @@ import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 import { settled } from "./timing.mjs";
 const { reportFailure } = await import("/runtime/lib/failure.js");
 
-// `window.lfDocumentLifetime.whenActive` (`prepaint.ts`) runs before ES modules load and
-// defers its check with a 0 ms `setTimeout`, flushed here without mocking `setTimeout`.
+// Runs the 0 ms timer each report waits on (`whenActive`, prepaint.ts).
 const flushReports = Effect.promise(settled);
+// The same until `met`, and once more for a report too many, or until twenty flushes
+// leave the assertion to say what is missing.
+const flushUntil = (met) =>
+  flushReports.pipe(
+    Effect.repeat({ until: met, times: 20 }),
+    Effect.andThen(flushReports),
+  );
 
 const reportTest = (name, body) =>
   effectTest(name, (t) =>
@@ -91,14 +97,10 @@ reportTest(
       const hear = (event) => heard.push(event);
       window.addEventListener("error", hear);
       const lines = [];
-      const both = yield* Latch.make(false);
       const original = console.error;
       console.error = (line) => {
         const first = String(line).split("\n")[0];
-        if (first.startsWith("leaf:")) {
-          lines.push(first);
-          if (lines.length === 2) both.openUnsafe();
-        }
+        if (first.startsWith("leaf:")) lines.push(first);
       };
       try {
         // Leaf's code logs the fault it meets, twice here as two carriers of one would.
@@ -108,8 +110,7 @@ reportTest(
         report(Effect.logError("Presentation failed", Cause.die(painted)));
         report(Effect.ignoreCause(Effect.die(crashed), { log: "Unhandled" }));
         // The logger waits a task, and ServerClient takes each fault from the queue.
-        yield* both.await;
-        yield* flushReports;
+        yield* flushUntil(() => lines.length === 2);
       } finally {
         console.error = original;
         window.removeEventListener("error", hear);
@@ -198,14 +199,10 @@ reportTest(
   (client, t) =>
     Effect.gen(function* () {
       const posted = [];
-      const both = yield* Latch.make(false);
       const fetched = globalThis.fetch;
       globalThis.fetch = async (url, init) => {
         const body = String(init?.body ?? "");
-        if (body.includes('"kind":"error"')) {
-          posted.push(JSON.parse(body).text);
-          if (posted.length === 2) both.openUnsafe();
-        }
+        if (body.includes('"kind":"error"')) posted.push(JSON.parse(body).text);
         return new Response(null, { status: 204 });
       };
       t.after(() => (globalThis.fetch = fetched));
@@ -230,8 +227,7 @@ reportTest(
       for (const links of [1, 2, 3])
         client.reportPageError(tick(links), "Clock failed");
       client.reportPageError(elsewhere, "Clock failed");
-      yield* both.await;
-      yield* flushReports;
+      yield* flushUntil(() => posted.length === 2);
       assert.equal(posted.length, 2);
       assert.match(posted[0], /paint@/);
       assert.match(posted[1], /draw@/);
@@ -243,13 +239,9 @@ reportTest(
   (_outerClient, t) =>
     Effect.gen(function* () {
       const sent = [];
-      const posted = yield* Latch.make(false);
       const fetched = globalThis.fetch;
       globalThis.fetch = (url, init) => {
-        if (String(init?.body ?? "").includes('"kind":"error"')) {
-          sent.push(init.signal);
-          posted.openUnsafe();
-        }
+        if (String(init?.body ?? "").includes('"kind":"error"')) sent.push(init.signal);
         return new Promise(() => {});
       };
       t.after(() => (globalThis.fetch = fetched));
@@ -260,7 +252,7 @@ reportTest(
         }),
       );
       yield* reported(() => client.reportPageError(new Error("startup broke")));
-      yield* posted.await;
+      yield* flushUntil(() => sent.length === 1);
       assert.deepEqual(
         sent.map(({ aborted }) => aborted),
         [false],
@@ -453,14 +445,10 @@ reportTest(
     Effect.gen(function* () {
       const fault = new Error("announce boom");
       const lines = [];
-      const gotLine = yield* Latch.make(false);
       const originalError = console.error;
       console.error = (line) => {
         const first = String(line).split("\n")[0];
-        if (first.startsWith("leaf:")) {
-          lines.push(first);
-          gotLine.openUnsafe();
-        }
+        if (first.startsWith("leaf:")) lines.push(first);
       };
       t.after(() => {
         console.error = originalError;
@@ -470,7 +458,7 @@ reportTest(
         throw fault;
       });
       yield* TestClock.adjust(30);
-      yield* gotLine.await;
+      yield* flushUntil(() => lines.length === 1);
       assert.deepEqual(lines, ["leaf: runtime fiber failed: announce boom"]);
     }),
 );
@@ -491,12 +479,10 @@ reportTest(
       );
       const priorFetch = globalThis.fetch;
       const keepalives = [];
-      const firstKeepalive = yield* Latch.make(false);
       globalThis.fetch = (url, init = {}) => {
         if (String(url).endsWith("/api/interaction") && init.keepalive) {
           const pending = Promise.withResolvers();
           keepalives.push({ signal: init.signal, resolve: pending.resolve });
-          firstKeepalive.openUnsafe();
           return pending.promise;
         }
         return Promise.resolve(new Response(null, { status: 204 }));
@@ -508,7 +494,7 @@ reportTest(
 
       getService(InteractionLog).record("click", {});
       window.dispatchEvent(new Event("pagehide"));
-      yield* firstKeepalive.await;
+      yield* Effect.yieldNow;
       assert.equal(keepalives.length, 1);
       assert.equal(keepalives[0].signal?.aborted, false);
 

@@ -101,9 +101,7 @@ test("a walk's pips draw a mark per stop, named by the walk's words", () => {
     {},
     (s) => {
       const strip = s.get(Locator.className("lf-stops"));
-      const stops = strip.children.filter((node) =>
-        (node.attrs?.class ?? "").split(/\s+/).includes("lf-stop"),
-      );
+      const stops = Locator.all(strip, Locator.className("lf-stop"));
       assert.deepEqual(
         stops.map((stop) => stop.attrs["data-lf-stop"]),
         ["user", "thread", "draft"],
@@ -133,9 +131,10 @@ test("inline key sequences draw as standard keycaps in panel status seats withou
     (s) => {
       const group = s.get(Locator.className("lf-binding-sequence"));
       assert.deepEqual(
-        Locator.all(group, Locator.className("lf-key-badge")).map((cap) =>
-          Locator.textOf(cap),
-        ),
+        Locator.all(
+          group,
+          Locator.and(Locator.tag("kbd"), Locator.className("lf-key-badge")),
+        ).map((cap) => Locator.textOf(cap)),
         ["g", "z"],
       );
     },

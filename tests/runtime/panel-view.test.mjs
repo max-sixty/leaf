@@ -9,7 +9,6 @@ import test from "node:test";
 import "./boot.mjs";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { HtmlLocator, HtmlPlay, HtmlScene } from "effect/ui/html/testing";
-import * as TestClock from "effect/testing/TestClock";
 import {
   Atom,
   AtomRegistry,
@@ -27,7 +26,7 @@ import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { EditorSessions } from "/runtime/records/editor-sessions.js";
 import { mountChrome } from "./chrome-root.mjs";
-import { playTest } from "./effect-test.mjs";
+import { effectTest, playTest } from "./effect-test.mjs";
 import { activeView } from "/runtime/panel/panel-nodes.js";
 import {
   ActiveIcon,
@@ -99,15 +98,11 @@ const fieldServices = () =>
   );
 
 /** Run an `HtmlPlay` over `FloatingPanelView` with reactive `setProps` updates. */
-const playPanel = (
-  initial,
-  body,
-  { presses = pressesOn(noParts), layer = Layer.empty } = {},
-) => {
+const playPanel = (initial, body, { presses = pressesOn(noParts) } = {}) => {
   const propsAtom = Atom.make(initial);
   const view = Component.provide(
     FloatingPanelView(share(propsAtom), shownAnew(propsAtom)),
-    Layer.mergeAll(channels, presses, fieldServices(), layer),
+    Layer.mergeAll(channels, presses, fieldServices()),
   );
   return playTest(view, {}, (play) =>
     Effect.gen(function* () {
@@ -1408,52 +1403,62 @@ test("drawn data-lf-walk-key markers match panelWalkModel across every view kind
 });
 
 // The box measures its view and holds the height it stood at (box-motion.js, `heldHeight`),
-// which is state the view draws: nothing else writes it on the node.
-test("the open view stands at the height the box holds, and at what it fits once let go", () => {
+// which is state the view draws: nothing else writes it on the node. Runs on `mountChrome`
+// so `PresentView`'s Mount also executes and would be caught if it touched `style.height`.
+test("the open view stands at the height the box holds, and at what it fits once let go", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
   const stage = (room) => ({ ...threadsStage("1:", [["t-1", "First"]]), room });
-  return playPanel(baseProps({ stage: stage(null) }), (play, setProps) =>
-    Effect.gen(function* () {
-      const view = Locator.className("lf-fp-view");
-      const drawn = play.root.get(view);
-      yield* play.expect(view).toHaveStyle({ height: false });
-      yield* setProps(baseProps({ stage: stage(240) }));
-      yield* play.expect(view).toHaveStyle({ height: "240px" });
-      yield* setProps(baseProps({ stage: stage(null) }));
-      yield* play.expect(view).toHaveStyle({ height: false });
-      // The same node throughout, so the reader's place in it stands.
-      assert.equal(play.root.get(view), drawn);
-    }),
-  );
+  const props = createStateAtom(baseProps({ stage: stage(null) }));
+  const root = mountChrome(PanelViewHere(props.atom), host, Atom.make({}));
+  const view = () => host.querySelector(".lf-fp-view");
+  try {
+    await settled();
+    const drawn = view();
+    assert.equal(drawn.style.height, "");
+    props.set(baseProps({ stage: stage(240) }));
+    await settled();
+    assert.equal(view().style.height, "240px");
+    props.set(baseProps({ stage: stage(null) }));
+    await settled();
+    assert.equal(view().style.height, "");
+    // The same node throughout, so the reader's place in it stands.
+    assert.equal(view(), drawn);
+  } finally {
+    root.close();
+    props.dispose();
+    host.remove();
+  }
 });
 
-test("the page's search takes the field afresh and lands once, and a view drawn again lands no one", () => {
-  const searching = (/** @type {"menu" | "page"} */ scope, query = "") =>
-    baseProps({ searchMode: scope, query, mode: { kind: "search", scope } });
-  const propsAtom = Atom.make(searching("menu", "alpha"));
-  const view = PanelViewHere(propsAtom);
-  const search = Locator.className("lf-fp-search");
-  const base = AtomRegistry.layer.pipe(
-    Layer.provideMerge(TestHost.layer()),
-    Layer.provideMerge(TestClock.layer()),
-  );
-  return Effect.gen(function* () {
-    const registry = yield* AtomRegistry.AtomRegistry;
-    const firstScope = yield* Scope.make();
-    const first = yield* HtmlPlay.make(view, {}).pipe(Scope.provide(firstScope));
-    yield* first.expect(search).toHaveValue("alpha");
-    yield* first.expect(search).toBeFocused(false);
-    registry.set(propsAtom, searching("page"));
-    yield* TestHost.settle;
-    yield* first.expect(search).toBeFocused();
-    // `ClearSearch` clears the DOM input's `.value` property on `SearchRef`.
-    assert.equal(first.root.get(search).value, "");
-    yield* first.blur(search);
-    yield* Scope.close(firstScope, Exit.void);
+effectTest(
+  "the page's search takes the field afresh and lands once, and a view drawn again lands no one",
+  () => {
+    const searching = (/** @type {"menu" | "page"} */ scope, query = "") =>
+      baseProps({ searchMode: scope, query, mode: { kind: "search", scope } });
+    const propsAtom = Atom.make(searching("menu", "alpha"));
+    const view = PanelViewHere(propsAtom);
+    const search = Locator.className("lf-fp-search");
+    return Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const firstScope = yield* Scope.make();
+      const first = yield* HtmlPlay.make(view, {}).pipe(Scope.provide(firstScope));
+      yield* first.expect(search).toHaveValue("alpha");
+      yield* first.expect(search).toBeFocused(false);
+      registry.set(propsAtom, searching("page"));
+      yield* TestHost.settle;
+      yield* first.expect(search).toBeFocused();
+      // `ClearSearch` clears the DOM input's `.value` property on `SearchRef`.
+      assert.equal(first.root.get(search).value, "");
+      yield* first.blur(search);
+      yield* Scope.close(firstScope, Exit.void);
 
-    const second = yield* HtmlPlay.make(view, {});
-    yield* second.expect(search).toBeFocused(false);
-  }).pipe(Effect.scoped, Effect.provide(base), Effect.runPromise);
-});
+      const second = yield* HtmlPlay.make(view, {});
+      yield* second.expect(search).toBeFocused(false);
+    });
+  },
+  { layer: AtomRegistry.layer.pipe(Layer.provideMerge(TestHost.layer())) },
+);
 
 // A press of Threads' notice settles the list through the view's `SettleThreads`
 // alone (panel.js), and the view lands on the first row the notice named once the draw

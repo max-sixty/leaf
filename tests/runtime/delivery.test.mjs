@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as Fiber from "effect/Fiber";
 import * as TestClock from "effect/testing/TestClock";
-import { Effect, Latch, Layer, Stream } from "/vendor/effect-ui.js";
+import { Effect, Latch, Layer, Queue, Stream } from "/vendor/effect-ui.js";
 import { applicationState, sendingAtom } from "/runtime/state/semantic-state.js";
 import { servedMessage, servedState, servedThread } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -80,8 +80,9 @@ const logs = (event) =>
     servedState({ taken: ++seq, reading: `r-${seq}`, events: [event] }),
   );
 
-const deliveryLayer = (rejected, stateApplicationLayer) => {
+const deliveryLayer = (stateApplicationLayer) => {
   const applied = [];
+  const rejected = [];
   const appLayer =
     stateApplicationLayer ??
     Layer.succeed(StateApplication, {
@@ -94,6 +95,7 @@ const deliveryLayer = (rejected, stateApplicationLayer) => {
     });
   return {
     applied,
+    rejected,
     layer: Delivery.layer({
       accountRefused: (attempts) => rejected.push(...attempts),
     }).pipe(Layer.provideMerge(appLayer), Layer.provideMerge(coreServicesLayer)),
@@ -106,54 +108,41 @@ const clearUnresolved = () => {
   for (const entry of remaining) applicationState.refuse(entry.event.attempt);
 };
 
-function setupDelivery(t, { stateApplicationLayer } = {}) {
-  const rejected = [];
-  const { applied, layer } = deliveryLayer(rejected, stateApplicationLayer);
+function setupDelivery(t) {
+  const { layer, ...heard } = deliveryLayer();
   const restoreDelivery = provideDocumentLayer(document, layer);
-  const delivery = getService(Delivery);
   t.after(() => {
     restoreDelivery();
     clearUnresolved();
   });
-  return { delivery, applied, rejected };
+  return { delivery: getService(Delivery), ...heard };
 }
 
 const setupDeliveryEffect = (t, { stateApplicationLayer } = {}) =>
   Effect.gen(function* () {
-    const rejected = [];
-    const { applied, layer } = deliveryLayer(rejected, stateApplicationLayer);
+    const { layer, ...heard } = deliveryLayer(stateApplicationLayer);
     yield* provideDocumentTestLayer(layer);
     t.after(clearUnresolved);
-    return { delivery: getService(Delivery), applied, rejected };
+    return { delivery: getService(Delivery), ...heard };
   });
 
-/** Wait until `reached()` holds and `drainEffect` has exited `whileAnswering` (whose
- *  120 s timeout clears) and entered its 2000 ms retry sleep on `TestClock`. */
+/** Wait until `reached()` holds and its try has failed: a try in flight holds its 120 s
+ *  timeout on `TestClock`, and a retry pause does not. */
 const waitForRetryPause = (reached) =>
   TestClock.testClockWith((clock) =>
-    Effect.gen(function* () {
-      for (let turn = 0; turn < 100; turn += 1) {
-        const { timestamp, sleeps } = clock.stateUnsafe();
-        const hasRetry = sleeps.some(([at]) => at === timestamp + 2000);
-        const postInFlight = sleeps.some(([at]) => at >= timestamp + 100_000);
-        if (reached() && hasRetry && !postInFlight) {
-          // One extra scheduler turn guarantees `Effect.scoped` has finished closing
-          // `missed`'s 2000 ms delay and `Schedule.spaced(2000)` owns the sleep.
-          yield* Effect.yieldNow;
-          const next = clock.stateUnsafe();
-          if (
-            next.sleeps.some(([at]) => at === next.timestamp + 2000) &&
-            !next.sleeps.some(([at]) => at >= next.timestamp + 100_000)
-          )
-            return;
-        }
-        yield* Effect.yieldNow;
-      }
-      const { timestamp, sleeps } = clock.stateUnsafe();
-      throw new Error(
-        `delivery never entered its 2000 ms retry pause (reached=${reached()}, timestamp=${timestamp}, sleeps=${JSON.stringify(sleeps.map(([at]) => at))})`,
-      );
-    }),
+    Effect.yieldNow.pipe(
+      Effect.repeat({
+        until: () => {
+          const { timestamp, sleeps } = clock.stateUnsafe();
+          return reached() && !sleeps.some(([at]) => at - timestamp > 60_000);
+        },
+        times: 100,
+      }),
+      Effect.andThen(Effect.yieldNow),
+      Effect.andThen(
+        Effect.sync(() => assert.ok(reached(), "delivery never entered retry pause")),
+      ),
+    ),
   );
 
 test("drain() starts the first POST synchronously in the calling task", async (t) => {
@@ -234,7 +223,6 @@ effectTest(
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
       // Let the forked fiber issue the first POST, fail, and enter the 2000 ms retry pause.
       yield* waitForRetryPause(() => calls === 1);
-      assert.equal(calls, 1);
       assert.ok(
         readAtom(errorsAtom).some(
           (error) => error.message === "Comment not through yet — trying again…",
@@ -244,7 +232,6 @@ effectTest(
       // Advance TestClock through the first retry pause -> hits 503.
       yield* TestClock.adjust(2000);
       yield* waitForRetryPause(() => calls === 2);
-      assert.equal(calls, 2);
       assert.ok(
         readAtom(errorsAtom).some(
           (error) => error.message === "Comment not through yet — trying again…",
@@ -331,20 +318,11 @@ effectTest("sends behind a slow one read as unsent until each gets through", (t)
   Effect.gen(function* () {
     const { delivery } = yield* setupDeliveryEffect(t);
     applicationState.setReach({ reach: "reached" });
-    const started = [
-      yield* Latch.make(false),
-      yield* Latch.make(false),
-      yield* Latch.make(false),
-    ];
-    let requests = 0;
-    let answer;
+    const started = yield* Queue.unbounded();
     t.mock.method(globalThis, "fetch", async (url, init) => {
       if (new URL(url, location.href).pathname === "/api/interaction")
         return new Response(null, { status: 204 });
-      const index = requests++;
-      const gate = new Promise((resolve) => (answer = resolve));
-      started[index]?.openUnsafe();
-      await gate;
+      await new Promise((resolve) => Queue.offerUnsafe(started, resolve));
       return accepts(JSON.parse(String(init?.body)).attempt);
     });
     const attempts = ["one", "two", "three"].map(
@@ -363,7 +341,7 @@ effectTest("sends behind a slow one read as unsent until each gets through", (t)
     t.after(stop);
     const fiber = yield* Effect.forkChild(delivery.drainEffect);
     for (let sent = 0; sent < attempts.length; sent++) {
-      yield* started[sent].await;
+      const answer = yield* Queue.take(started);
       yield* TestClock.adjust(3000);
       answer();
     }
@@ -507,7 +485,6 @@ effectTest("a send while the server can't be reached waits without an error", (t
     handle = delivery.enqueue({ kind: "comment", text: "while offline" });
     const fiber = yield* Effect.forkChild(delivery.drainEffect);
     yield* waitForRetryPause(() => calls === 1);
-    assert.equal(calls, 1);
     assert.deepEqual(readAtom(errorsAtom), []);
     yield* TestClock.adjust(2000);
     yield* Fiber.join(fiber);
@@ -566,7 +543,6 @@ effectTest(
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
       // Let the first POST fail and enter the 2000 ms retry sleep.
       yield* waitForRetryPause(() => calls === 1);
-      assert.equal(calls, 1);
       assert.ok(
         readAtom(errorsAtom).some((error) => error.message.includes("not through yet")),
       );

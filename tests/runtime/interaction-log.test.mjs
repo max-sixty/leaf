@@ -45,8 +45,6 @@ const until = (reached) =>
   Effect.gen(function* () {
     for (let tick = 0; !reached() && tick < 100; tick += 1) {
       yield* TestClock.adjust(250);
-      // Let mocked `fetch` Promise settle so retries schedule their next sleep.
-      yield* Effect.promise(() => Promise.resolve());
     }
     assert.ok(reached(), "interaction log never reached the expected state");
   });

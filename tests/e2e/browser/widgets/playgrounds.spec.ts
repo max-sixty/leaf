@@ -3483,7 +3483,7 @@ test("settings that reach the server late leave the words typed on another devic
 
   await phone.route("**/api/event", refuse);
   for (const name of ["Lit", "Wide"]) {
-    await phone.getByLabel(name).check();
+    await phone.getByLabel(name, { exact: true }).check();
     await expect
       .poll(async () => (await readTraffic(phone)).sends, {
         message: `${name} was never sent`,
@@ -3492,7 +3492,9 @@ test("settings that reach the server late leave the words typed on another devic
   }
   await sending(page, "the note", () => note.fill("Side door"));
   await reloadReady(phone);
-  await expect(phone.getByLabel("Wide")).toBeChecked({ checked: true });
+  await expect(phone.getByLabel("Wide", { exact: true })).toBeChecked({
+    checked: true,
+  });
   await phone.unroute("**/api/event", refuse);
 
   const all = { lit: true, wide: true, note: "Side door" };
@@ -3500,7 +3502,9 @@ test("settings that reach the server late leave the words typed on another devic
   for (const device of [page, phone]) {
     await expect(device.getByLabel("Note")).toHaveValue("Side door");
     await expect(device.getByLabel("Lit")).toBeChecked();
-    await expect(device.getByLabel("Wide")).toBeChecked({ checked: true });
+    await expect(device.getByLabel("Wide", { exact: true })).toBeChecked({
+      checked: true,
+    });
   }
 });
 
@@ -3549,7 +3553,7 @@ test("marks made without a signal last as the tab closes (undoes=true)", async (
 });
 
 const setTo = (label: string, value: string | boolean) => async (page: Page) => {
-  const field = page.getByLabel(label);
+  const field = page.getByLabel(label, { exact: true });
   if (typeof value === "boolean") return field.setChecked(value);
   await field.fill(value);
   await field.blur();
@@ -3627,7 +3631,7 @@ test(
       await sending(page, "the other device's change", () => setTo("Note", "Bo")(page));
       await told(phone);
       await phone.keyboard.press("ControlOrMeta+z");
-      await expect(phone.getByLabel("Wide")).not.toBeChecked();
+      await expect(phone.getByLabel("Wide", { exact: true })).not.toBeChecked();
       await expect(phone.getByLabel("Note")).toHaveValue("Al");
       await phone.reload({ waitUntil: "commit" });
     });

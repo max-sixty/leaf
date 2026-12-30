@@ -165,8 +165,8 @@ const oneRow = line("lf-md-one-row");
 // that equals it, so each names its level, and a container is ranked outside its
 // contents.
 const BULLETS = ["lf-md-disc", "lf-md-circle", "lf-md-square"];
-// A line that holds nothing yet but an indent and the start of an item's marker.
-const STARTED = /^[ \t]*(?:[-+*]|\d{1,9}[.)]?)?$/;
+// A line that holds nothing yet but the start of an item's marker, and its indent.
+const STARTED = /^[ \t]*(?:[-+*]|\d{1,9}[.)]?)$/;
 const box = (
   from        ,
   to        ,

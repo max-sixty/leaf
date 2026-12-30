@@ -1039,11 +1039,12 @@ test("a list's inset shows only with its bullet or number", async () => {
       });
     }
   }
-  // Typed below an item, a nested one stands as typed until its marker's space.
+  // Typed below an item, a line indented to go on with it stands in its inset, and a
+  // nested item's as typed from its marker's start until the marker's space.
   const field = await draftField("- milk\n");
   for (const [ch, items] of /** @type {const} */ ([
     [" ", 0],
-    [" ", 0],
+    [" ", 1],
     ["-", 0],
     [" ", 2],
     ["o", 2],
@@ -1068,8 +1069,8 @@ test("a list's inset shows only with its bullet or number", async () => {
     selection: { anchor: begun.length, head: begun.length - 1 },
   });
   assert.deepEqual(previewInfo(selecting.view.state).boxes, boxes);
-  // A blank line of an item's code stays in the code's frame.
-  const code = "- ```\n  a\n  \n  ```";
+  // A dash in an item's code stays in the code's frame.
+  const code = "- ```\n  a\n  -\n  ```";
   const fence = await draftField(code, code.indexOf("\n  ```"), true);
   assert.equal(
     previewInfo(fence.view.state).boxes.filter((b) => /\blf-md-item\b/.test(b.cls))

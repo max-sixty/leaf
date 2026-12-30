@@ -50,18 +50,17 @@
  * whether that stop has left the queue since.
  *
  * New session is one box for the user's words, with no field for a repository, harness,
- * branch or model: Fleet's agent reads those from the words, and decides what they leave
- * out. A launch the user is writing there is Leaf's draft for the `launch` verb, so
+ * branch or model: the session it starts reads those from the words. A launch the user is writing there is Leaf's draft for the `launch` verb, so
  * Escape, a press outside the box, a reload and a revision all keep it. Sending records
  * the `launch` action as that draft's generation, which empties the box once the log
  * takes it and gives the words back if it refuses them. Images pasted into the prompt upload as the
  * page's media, as in a comment, and the launcher gives the session each file's path
- * (`scripts/launch.ts`). The verb asks for the agent's attention:
- * Fleet's agent starts the session and answers in a thread on the page
- * (`instructions/author.md`). End session, beside Park in a session's `···`, saying how
+ * (`scripts/launch.ts`). The verb `runs` `scripts/new-session.ts`, so the session starts
+ * on the press, whatever Fleet's agent is doing, and the request's row stands for it until
+ * its own page takes its place (`fleetRequests`). End session, beside Park in a session's `···`, saying how
  * many pages it takes where the session holds several, records the `end` action
- * naming one of the session's pages, which asks for the agent's attention the same
- * way: Fleet's agent ends that session in its harness, or asks the user first where
+ * naming one of the session's pages, which gives Fleet's agent a task
+ * (`instructions/author.md`): it ends that session in its harness, or asks the user first where
  * ending it would lose work. Close page, in the `···` of each page beneath its
  * session's row, records the `close` action naming that page: Fleet's agent asks the
  * session holding it to close it. No confirmation precedes either press, since the
@@ -193,6 +192,7 @@ import {
   sweepStopLeft,
   sessionKey,
   sessionPlace,
+  sessionsWithoutPage,
   steppingOrder,
   SUMMARY,
   heldGoals,
@@ -716,8 +716,15 @@ function railOf(
   parked            = readParked(props.state),
 ) {
   const pages = reads.pages ?? NO_PAGES;
-  const requests = fleetRequests(props.state, props.answers?.value, reads.threads);
   const entries = railEntries(pages);
+  const sessions = reads.pages ? runningSessions(props) : [];
+  const agent = props.sessions?.value?.agent ?? null;
+  const requests = fleetRequests(
+    props.state,
+    props.answers?.value,
+    reads.threads,
+    sessionsWithoutPage(sessions, [agent, ...entries.map(({ session }) => session)]),
+  );
   const held = heldFor(model);
   const synced = syncRailOrder(
     entries,
@@ -742,8 +749,8 @@ function railOf(
       quietOpen: model.quietOpen,
       strandedOpen: model.strandedOpen,
       parkedOpen: model.parkedOpen,
-      sessions: reads.pages ? runningSessions(props) : [],
-      agent: props.sessions?.value?.agent ?? null,
+      sessions,
+      agent,
       sessionsOpen: model.sessionsOpen,
     });
   const sections = sectionsBy(group, model.search);

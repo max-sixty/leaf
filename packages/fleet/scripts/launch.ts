@@ -1,7 +1,9 @@
 /**
- * Start an agent session for a launch request from Fleet's New session dialog.
+ * Start an agent session for Fleet: `new-session.ts` starts one for each launch request
+ * from the New session dialog, and an agent one in the repository, harness or model it
+ * settles on.
  *
- * Run as `leaf package run fleet launch.ts PAGE`, where PAGE is the Fleet page's
+ * Run as `leaf package run fleet launch.ts PAGE [ACTION]`, where PAGE is the Fleet page's
  * directory, with one JSON request on stdin:
  *
  *     {"prompt": "Fix the flaky bench test", "repo": "~/workspace/worktrunk",
@@ -15,7 +17,8 @@
  *
  * Once the harness holds the session, the script prints
  * `{"ok": true, "harness", "session_id", "cwd"}`. Otherwise it prints
- * `{"ok": false, "harness", "error"}` and exits 1. `session_id` is Codex's chat id,
+ * `{"ok": false, "harness", "error"}` and exits 1. Given ACTION, the id of the launch
+ * request the session answers, it also says on that request's row that it started. `session_id` is Codex's chat id,
  * Antigravity's conversation id, or Claude Code's background job id, which is not the
  * `sessionId` that `claude agents` lists.
  *
@@ -23,6 +26,7 @@
  * jobs `claude agents` lists, in the Codex app, or in the Antigravity app.
  */
 import { basename, dirname, join } from "node:path";
+import { answerStarted, askedBy } from "./lib/answers.ts";
 import {
   canonical,
   expandHome,
@@ -103,11 +107,16 @@ type Start = (
   prompt: string,
   model: string | null,
   env: Environment,
+  note: string | null,
 ) => Promise<string | null>;
 
-const startClaudeCode: Start = async (cwd, prompt, model, env) => {
+const startClaudeCode: Start = async (cwd, prompt, model, env, note) => {
+  const options = [
+    ...(model ? ["--model", model] : []),
+    ...(note ? ["--append-system-prompt", note] : []),
+  ];
   const started = run(
-    ["claude", "--bg", ...(model ? ["--model", model] : []), "--", prompt],
+    ["claude", "--bg", ...options, "--", prompt],
     // A background job would otherwise move into a worktree of its own wherever its
     // directory isn't one Claude Code made.
     { ...env, CLAUDE_BG_ISOLATION: "none" },
@@ -118,7 +127,7 @@ const startClaudeCode: Start = async (cwd, prompt, model, env) => {
   return /\bclaude attach (\S+)/.exec(stdout)?.[1] ?? null;
 };
 
-const startCodex: Start = async (cwd, prompt, model, env) => {
+const startCodex: Start = async (cwd, prompt, model, env, note) => {
   // The App Server has to exit before the app opens the chat, since Codex lets one
   // process write a chat.
   const thread: string = await withCodex(cwd, env, async (request) => {
@@ -139,8 +148,9 @@ const startCodex: Start = async (cwd, prompt, model, env) => {
             {
               type: "input_text",
               text:
+                note ??
                 "This chat was started from Leaf's Fleet. " +
-                "The first user message carries its request.",
+                  "The first user message carries its request.",
             },
           ],
         },
@@ -161,7 +171,7 @@ const startCodex: Start = async (cwd, prompt, model, env) => {
   return thread;
 };
 
-const startAntigravity: Start = async (cwd, prompt, model, env) => {
+const startAntigravity: Start = async (cwd, prompt, model, env, note) => {
   const endpoint = await antigravityEndpoint();
   const here = canonical(cwd);
   const main = canonical(worktrees(cwd, env)[0]?.path ?? cwd);
@@ -169,8 +179,9 @@ const startAntigravity: Start = async (cwd, prompt, model, env) => {
   const project = [...antigravityFolders()].find(([, folders]) =>
     folders.includes(main),
   )?.[0];
-  const text =
-    project && here === main
+  const text = note
+    ? `${prompt}\n\n---\n\n${note}`
+    : project && here === main
       ? prompt
       : // The conversation opens in its project, not in a directory of its own.
         `Work in \`${cwd}\`: this conversation doesn't open there, so run every ` +
@@ -212,7 +223,7 @@ function textField(request: Readonly<Record<string, unknown>>, name: string) {
   return value.trim() || null;
 }
 
-async function start(request: unknown, page: string) {
+async function start(request: unknown, page: string, note: string | null) {
   if (typeof request !== "object" || request === null || Array.isArray(request))
     throw new FleetError("the request must be a JSON object");
   const field = (name: string) => textField(request as Record<string, unknown>, name);
@@ -234,22 +245,28 @@ async function start(request: unknown, page: string) {
   let cwd = canonical(expandHome(repo));
   if (!isDirectory(cwd)) throw new FleetError(`${cwd} is not a directory`);
   if (branch) cwd = worktree(cwd, branch, env);
-  return { session_id: await begin(cwd, words, model, env), cwd };
+  return { session_id: await begin(cwd, words, model, env, note), cwd };
 }
 
-/** The result of starting a session for `request`, from the Fleet page at `page`. */
-export async function launchSession(request: unknown, page: string) {
+/** The result of starting a session for `request`, from the Fleet page at `page`. `note`
+ *  reaches the session beside the prompt, which stays first and as the user wrote it, so
+ *  that a slash command opening it still runs. */
+export async function launchSession(
+  request: unknown,
+  page: string,
+  note: string | null = null,
+) {
   const harness = (request as { harness?: unknown } | null)?.harness ?? null;
   try {
-    return { ok: true, harness, ...(await start(request, page)) };
+    return { ok: true as const, harness, ...(await start(request, page, note)) };
   } catch (error) {
     if (!(error instanceof FleetError)) throw error;
-    return { ok: false, harness, error: error.message };
+    return { ok: false as const, harness, error: error.message };
   }
 }
 
-/** Start the session standard input asks for, from the Fleet page the one argument names,
- *  and print how that went. */
+/** Start the session standard input asks for, from the Fleet page the first argument
+ *  names, and print how that went. */
 export async function main(args: readonly string[]): Promise<number> {
   const words = await Bun.stdin.text();
   let request: unknown;
@@ -266,15 +283,23 @@ export async function main(args: readonly string[]): Promise<number> {
     );
     return 1;
   }
-  const result =
-    args.length === 1
-      ? await launchSession(request, canonical(expandHome(args[0]!)))
-      : {
-          ok: false,
-          harness: null,
-          error: "run it as `launch.ts PAGE`, PAGE Fleet's page directory",
-        };
+  const [directory, action] = args;
+  const page = canonical(expandHome(directory ?? ""));
+  const asked = action === undefined ? undefined : askedBy(page, action);
+  const usable = args.length === 1 || (args.length === 2 && asked?.verb === "launch");
+  const result = usable
+    ? await launchSession(request, page)
+    : {
+        ok: false as const,
+        harness: null,
+        error:
+          "run it as `launch.ts PAGE [ACTION]`, PAGE Fleet's page directory and ACTION a launch request's id",
+      };
   console.log(JSON.stringify(result));
+  if (result.ok && asked) {
+    const { harness, session_id, cwd } = result;
+    await answerStarted(page, asked, { harness: String(harness), session_id, cwd });
+  }
   return result.ok ? 0 : 1;
 }
 

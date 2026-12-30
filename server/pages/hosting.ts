@@ -57,10 +57,12 @@ import { withActivatedPage } from "../records/activation";
 import { answerCommand, blockingAnswers, workLists } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import type { ServedReading } from "../serving/served-state";
+import { runPressScript } from "./packages";
 import { renewForCommand } from "./renewal";
 import { acknowledged, readEvents, unacknowledged } from "../records/events";
 import { expireObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
+import { acceptEvent, type RunScript } from "../serving/event-endpoint";
 import { startHandoverPass } from "../serving/handover";
 import { recordServerExit, watchServiceLifetime } from "../serving/lifetime";
 import { startListingPublisher } from "../serving/listing-publisher";
@@ -714,6 +716,30 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     const token = yield* pageServices.hostKey;
     const runtimeInfo = yield* installProvenance({ includePath: true });
 
+    // The agent hears of a script that failed as it does of the page's other faults, and
+    // sees to the press itself.
+    const pressDeps = yield* Effect.context<
+      | FileSystem.FileSystem
+      | Path.Path
+      | FileLock
+      | RevisionCache
+      | WakeNotifier
+      | ChildProcessSpawner.ChildProcessSpawner
+    >();
+    const runScript: RunScript = (run, id) =>
+      runPressScript(canonicalDir, run, id).pipe(
+        Effect.catch((error) => Effect.succeed(errorMessage(error))),
+        Effect.flatMap((failed) => {
+          const text = `<${run.tag}> ran ${run.script} for the user's press ${id}, and ${failed}`;
+          return failed === null
+            ? Effect.void
+            : acceptEvent(canonicalDir, { kind: "error", text });
+        }),
+        Effect.provideContext(pressDeps),
+        Effect.forkIn(scope),
+        Effect.asVoid,
+      );
+
     yield* judgePage(canonicalDir);
     // Hold `server.lock`, listening socket, handover pass, and listing publisher in
     // `serverScope` so `end()` closes them (LIFO: publisher/handover -> socket ->
@@ -734,6 +760,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       bindHost: serviceOptions.bind,
       port: requestedPort,
       token,
+      runScript,
     }).pipe(
       Scope.provide(listening),
       Effect.mapError((err) =>

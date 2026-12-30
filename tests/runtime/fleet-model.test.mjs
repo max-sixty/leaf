@@ -34,6 +34,7 @@ import {
   railEntries,
   rowTooltipDetail,
   rowSubtitle,
+  sessionsWithoutPage,
   steppingOrder,
   heldGoals,
   stillGiven,
@@ -1072,6 +1073,26 @@ test("a request stands from its press until the thread answering it is resolved"
       ["Fix the flake", "Couldn’t start: not trusted", "t1"],
     ],
   );
+
+  // A launch that started a session stands for it, its thread resolved, until the session
+  // holds a page Fleet lists or runs no more, and the session has no second row.
+  data.answers.r3.session = "importer";
+  const running = [
+    { harness: "claude-code", session: "importer", name: "", cwd: null },
+  ];
+  const started = (unpaged) =>
+    fleetRequests(state, data, threads, unpaged).filter(({ id }) => id === "r3");
+  assert.deepEqual(
+    started(running).map(({ title, line, thread: opens }) => [title, line, opens]),
+    [["Port the importer", "Started · Claude Code in leaf", "t3"]],
+  );
+  assert.deepEqual(started(sessionsWithoutPage(running, ["importer"])), []);
+  assert.deepEqual(started([]), []);
+  const foot = (requests) =>
+    buildRailSections([], { ...OPTIONS, requests, sessions: running }).flatMap(
+      ({ sessions }) => sessions,
+    );
+  assert.deepEqual([foot([]).length, foot(started(running)).length], [1, 0]);
 
   const pages = normalizePages(
     [

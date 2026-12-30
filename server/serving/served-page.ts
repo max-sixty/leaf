@@ -51,7 +51,12 @@ import type { StoredData } from "../source/data";
 import type { GrantedFileEntry } from "../source/file-bindings";
 import { elementMarkup } from "../source/html";
 import type { SourceReading } from "../source/reading";
-import { kindsDeclaring, verbWriters } from "../source/registry";
+import {
+  type ComposedRegistry,
+  kindsDeclaring,
+  scriptRun,
+  verbWriters,
+} from "../source/registry";
 import {
   type LoadedRevision,
   revisionDescriptor,
@@ -182,6 +187,7 @@ export const servedView = (
  */
 const browserUndoCandidates = (
   events: ReadonlyArray<EventRecord>,
+  registry: ComposedRegistry,
   document: DocumentReading,
   threadProjection: StateProjection,
   undoReading: UndoReading,
@@ -215,6 +221,8 @@ const browserUndoCandidates = (
       continue;
     }
     if (undoReading.error({ undoes: event.id }) !== null) continue;
+    // An undo doesn't take back what a press's script did.
+    if (scriptRun(registry, event) !== null) continue;
     if (
       messageKinds.has(event.kind) &&
       event.emoji === undefined &&
@@ -458,6 +466,7 @@ export const buildBrowserState = (
       tasks,
       undo: browserUndoCandidates(
         events,
+        activePage.reading.registry,
         docReading,
         viewed.thread.projection,
         undoReading,

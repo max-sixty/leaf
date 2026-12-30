@@ -221,6 +221,7 @@ export interface PagePresence extends Omit<PresenceReading, "live_turn">, LiveFa
   readonly user_unacknowledged: number;
   readonly agent: string;
   readonly claim_session: string | null;
+  readonly harness: string | null;
   readonly turn: string | null;
   readonly turn_closed: string | null;
   readonly turn_opened: string | null;
@@ -530,6 +531,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           user_unacknowledged: userUnacknowledged,
           agent: pageAgent(resolved, events),
           claim_session: resolved?.claim.id ?? null,
+          harness: resolved?.claim.harness ?? null,
           turn,
           turn_closed: turnClosed,
           turn_opened: turnOpened,

@@ -10,7 +10,6 @@ import {
   pastePngFromClipboard,
   storedDrafts,
   textField,
-  undo,
   writeField,
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
@@ -203,7 +202,8 @@ async function requested(
   verb: string,
 ): Promise<Record<string, unknown>[]> {
   const asked = (await served.readEvents()).filter((event) => event["verb"] === verb);
-  for (const event of asked) expect(event["attention"]).toBe(true);
+  // A launch wakes no agent: the server starts it.
+  for (const event of asked) expect(event["attention"]).toBe(verb !== "launch");
   return asked.map((event) => event["detail"] as Record<string, unknown>);
 }
 
@@ -650,13 +650,12 @@ test("a launch request stands in the list until its answer is resolved", async (
   ]);
   const asked = page.getByRole("button", { name: new RegExp(PROMPT) });
   await expect(asked).toHaveCount(0);
-  const empty = page.locator(".lf-fleet-list-empty");
-  await expect(empty).toHaveCount(0);
+  await expect(page.locator(".lf-fleet-list-empty")).toHaveCount(0);
 
-  await undo(page);
-  await expect(page.locator(".lf-fleet-band .lf-fleet-row")).toHaveText(
-    new RegExp(`^${PROMPT}`),
-  );
+  // ⌘Z takes back no launch, whose session it wouldn't stop.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(page.getByText("Undo failed")).toBeVisible();
+  await expect(page.locator(".lf-fleet-band .lf-fleet-row")).toHaveCount(2);
 
   await page.mouse.move(900, 400);
   await page.getByRole("button", { name: "New session" }).blur();
@@ -686,7 +685,55 @@ test("a launch request stands in the list until its answer is resolved", async (
       .click(),
   );
   await expect(row).toHaveCount(0);
-  await expect(empty).toHaveText("No other live pages.");
+});
+
+test("a launch's row stands for its session until the session's page takes its place", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(FLEET, ON_FLEET);
+  const pages: Record<string, unknown>[] = [];
+  await listPages(page, pages);
+  await openPage(page, served.url);
+  await page.getByRole("button", { name: "New session" }).click();
+  const dialog = page.getByRole("dialog", { name: "New session" });
+  await writeField(textField(dialog, { name: "Prompt", exact: true }), PROMPT);
+  await sending(page, "the launch", () => page.keyboard.press("Enter"));
+
+  // As `new-session.ts` answers it.
+  const { env } = isolatedSession;
+  const text = "Open it with `claude attach 1a2b3c4d`.";
+  const { id } = await served.leafJson<{ id: string }>(
+    ["thread", "create", served.pageDir, "--title", PROMPT, "--text", text],
+    { env },
+  );
+  const request = (await requested(served, "launch"))[0]!["request"] as string;
+  const answered = { thread: id, line: "Started · Claude Code", failed: false };
+  const set = (source: string, value: unknown) =>
+    served.run(
+      ["data", "set", served.pageDir, source, "--text", JSON.stringify(value)],
+      { env },
+    );
+  await set("fleet-answers", {
+    answers: { [request]: { ...answered, session: "flake" } },
+  });
+  await set("fleet-sessions", { agent: null, sessions: [running("flake", PROMPT)] });
+  await served.run(["thread", "resolve", served.pageDir, id], { env });
+
+  const row = page.locator(".lf-fleet-band .lf-fleet-row", { hasText: PROMPT });
+  await expect(row).toHaveText(/Started · Claude Code/);
+  await expect(page.getByText("Sessions without a page")).toHaveCount(0);
+  await row.click();
+  await expect(
+    page.getByText("claude attach 1a2b3c4d").locator("visible=true").first(),
+  ).toBeVisible();
+
+  pages.push(listed("flake-page", "Bench flake", { session: "flake", name: PROMPT }));
+  await expect(row).toHaveCount(0);
+  await expect(page.locator(".lf-fleet-row", { hasText: "Bench flake" })).toHaveCount(
+    1,
+  );
 });
 
 test("new session takes back a send waiting for its pasted picture", async ({

@@ -445,6 +445,7 @@ interface StartPageServerCommonOptions {
   readonly serverId?: string | undefined;
   readonly extraHead?: string | undefined;
   readonly extraResources?: ReadonlyMap<string, ServingResource> | undefined;
+  readonly runScript?: PageRequestContext["runScript"] | undefined;
 }
 
 export type StartPageServerOptions = StartPageServerCommonOptions &
@@ -660,6 +661,7 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
         serverId,
         token,
         shutdownSignal,
+        runScript: options.runScript,
         noteEventFindings: (codes) => {
           if (codes.length > 0) eventFindingCodes = codes;
         },

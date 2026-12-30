@@ -12,9 +12,9 @@ import { DateTime } from "effect";
 // starts on its own name the code that starts them (`Traffic`).
 const ALONE_S = 2;
 
-// The runtime's one HTTP transport (browser/runtime/transport/http.ts), whose fetch is the
-// top frame of every request the runtime sends.
-const TRANSPORT = "http.js";
+// The runtime's HTTP transport (`FetchHttpClient` inside `/vendor/effect-ui.js`), whose
+// fetch is the top frame of every request the runtime sends.
+const TRANSPORT = "effect-ui.js";
 
 export interface CdpRequestWillBeSentEvent {
   readonly requestId: string;

@@ -82,7 +82,7 @@ const sent = (
         callFrames: [
           {
             functionName: "",
-            url: "http://127.0.0.1:1/runtime/transport/http.js",
+            url: "http://127.0.0.1:1/vendor/effect-ui.js",
             lineNumber: 22,
             columnNumber: 4,
           },

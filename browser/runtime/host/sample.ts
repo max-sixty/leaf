@@ -99,6 +99,7 @@ import {
   Context,
   Effect,
   Exit,
+  FetchHttpClient,
   FiberSet,
   Latch,
   Layer,
@@ -107,8 +108,7 @@ import {
 } from "/vendor/effect-ui.js";
 import type { DocumentEntry } from "../base/document-context.js";
 import type { Traffic } from "../transport/traffic.js";
-import { DocumentConfig, runtimeAtoms } from "../state/context.js";
-import { executeHttp } from "../transport/http.js";
+import { runtimeAtoms } from "../state/context.js";
 import { ServerClient, RequestError } from "../transport/server-client.js";
 import { drawnDescriptor } from "../records/widget-descriptors.js";
 import {
@@ -150,7 +150,6 @@ import {
   type SampleResult,
   type SampleRuntimeService,
 } from "../base/sample-protocol.js";
-import type { ServedSampleResponse } from "../../types/contract.js";
 type SampleRecordDetail = {
   reloading?: boolean;
   operation?: "release";
@@ -235,7 +234,6 @@ export class SampleRuntime extends Context.Service<
   static readonly layer = Layer.effect(
     SampleRuntime,
     Effect.gen(function* () {
-      const config = yield* DocumentConfig;
       const registry = yield* AtomRegistry.AtomRegistry;
       const serverClient = yield* ServerClient;
       const interactionLog = yield* InteractionLog;
@@ -243,22 +241,6 @@ export class SampleRuntime extends Context.Service<
       const runFork = yield* FiberSet.makeRuntime();
       const runPromise = yield* FiberSet.makeRuntimePromise();
       let nextHost = 0;
-
-      const request = <T>(
-        url: string | URL,
-        body: object,
-        headers: Record<string, string> = {},
-      ) =>
-        serverClient.requestJson<T>(
-          String(url),
-          {
-            method: "POST",
-            headers: { "Content-Type": "application/json", ...headers },
-            body: JSON.stringify(body),
-            keepalive: true,
-          },
-          "sample",
-        );
 
       // `landed` is given where the reader saw the frame as its host mounted it, and is called
       // once what showed it to them need wait no longer (header).
@@ -731,17 +713,23 @@ export class SampleRuntime extends Context.Service<
 
         function releaseSample(alloc: Allocation, document = activeNonce(alloc)) {
           const release = runPromise(
-            request(new URL("api/release", alloc.url!), {}).pipe(
-              Effect.catchIf(
-                (error) => error instanceof RequestError && error.status === 404,
-                () => Effect.void,
-              ),
-              Effect.tapError((error) =>
-                Effect.sync(() =>
-                  recordFailure(error, { operation: "release", document }, alloc),
+            serverClient
+              .requestJson("POST /api/samples/:segment/api/release", {
+                url: new URL("api/release", alloc.url!).href,
+                init: { keepalive: true },
+                what: "sample",
+              })
+              .pipe(
+                Effect.catchIf(
+                  (error) => error instanceof RequestError && error.status === 404,
+                  () => Effect.void,
+                ),
+                Effect.tapError((error) =>
+                  Effect.sync(() =>
+                    recordFailure(error, { operation: "release", document }, alloc),
+                  ),
                 ),
               ),
-            ),
           );
           trackRelease(release);
           return release;
@@ -778,11 +766,17 @@ export class SampleRuntime extends Context.Service<
         const allocate = (alloc: Allocation) =>
           Effect.gen(function* () {
             record("allocating", {}, alloc);
-            const { url, page } = yield* request<ServedSampleResponse>(
-              config.pageUrl("api/samples"),
-              { template, source, message },
-              revision ? { "Leaf-View-Revision": String(revision) } : {},
-            );
+            const { url, page } = yield* serverClient.requestJson("POST /api/samples", {
+              body:
+                template != null
+                  ? { template, ...(message !== undefined && { message }) }
+                  : { source: source! },
+              ...(revision
+                ? { headers: { "Leaf-View-Revision": String(revision) } }
+                : {}),
+              init: { keepalive: true },
+              what: "sample",
+            });
             alloc.url = new URL(url, location.href).href;
             alloc.page = page;
             record("allocated", {}, alloc);
@@ -793,18 +787,20 @@ export class SampleRuntime extends Context.Service<
         // navigation; later authored destinations remain native.
         const admit = (alloc: Allocation, url: string) =>
           Effect.gen(function* () {
-            const { ok, status, leafDocument } = yield* executeHttp(
-              url,
-              { method: "HEAD", credentials: "omit" },
-              (response) =>
-                Effect.succeed({
-                  ok: response.ok,
-                  status: response.status,
-                  leafDocument: response.headers.get("Leaf-Document"),
+            const response = yield* Effect.scoped(
+              serverClient.http.head(url).pipe(
+                Effect.provideService(FetchHttpClient.RequestInit, {
+                  credentials: "omit",
                 }),
-            ).pipe(Effect.mapError(({ cause }) => cause));
-            record("admission", { status, leafDocument }, alloc);
-            if (!ok || leafDocument === null)
+              ),
+            ).pipe(Effect.mapError((error) => error.cause ?? error));
+            const leafDocument = response.headers["leaf-document"] ?? null;
+            record("admission", { status: response.status, leafDocument }, alloc);
+            if (
+              response.status < 200 ||
+              response.status >= 300 ||
+              leafDocument === null
+            )
               return yield* new SampleNotStarted({
                 message: "The sample document did not start Leaf",
               });
@@ -1022,11 +1018,7 @@ export function ensureSampleRuntime(
       Layer.buildWithScope(SampleRuntime.layer, entry.scope).pipe(
         Effect.provide(
           entry.context as Context.Context<
-            | AtomRegistry.AtomRegistry
-            | DocumentConfig
-            | InteractionLog
-            | ServerClient
-            | Traffic
+            AtomRegistry.AtomRegistry | InteractionLog | ServerClient | Traffic
           >,
         ),
         Effect.map((ctx) => Context.get(ctx, SampleRuntime)),

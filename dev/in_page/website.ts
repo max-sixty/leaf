@@ -246,12 +246,16 @@ type Shown = {
     async activateSession(activation: string) {
       const client = await serverClient();
       const response = await fetch(activation, {
-        headers: client.documentHeaders(),
         signal: window.AbortSignal.timeout(30_000),
       });
       if (!response.ok || response.headers.get("Leaf-Session") !== "active")
         throw new Error(`Session activation returned HTTP ${response.status}`);
-      if (!client.admitResponse(response))
+      if (
+        !client.admitResponse({
+          status: response.status,
+          headers: Object.fromEntries(response.headers),
+        })
+      )
         throw new Error("Session activation belongs to another delivery");
       return response.json();
     },

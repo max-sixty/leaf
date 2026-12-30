@@ -87,7 +87,8 @@ lf-sample:not(:where(:has(> template[data-sample]), :has(> .lf-sample-view)))::b
   content: "quoted";
   display: table-caption;
   margin-bottom: var(--lf-sp-1);
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--lf-muted);

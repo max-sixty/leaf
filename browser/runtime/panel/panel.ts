@@ -100,9 +100,8 @@
  *   only for what Threads holds while it is read (`threadsListing`), and its Close ends
  *   its tabs, on the row, which its growing view never moves, so a
  *   tab, filter, search or Close the user presses stays under the pointer as the list
- *   fits what it shows; a line for ✕ alone read as a missing name (browser/AGENTS.md,
- *   "A control takes only its own room"). The maintainer kept this split for Close as a
- *   stopgap and wants a better design. Putting Close at the top-right of headered views
+ *   fits what it shows; a line for ✕ alone read as a missing name. The maintainer kept
+ *   this split for Close as a stopgap and wants a better design. Putting Close at the top-right of headered views
  *   and at the bottom-right of the tabbed view's tabs makes ✕ jump corners as the user
  *   moves between a list and a thread, so the panel has no single place for closing an
  *   open view. Replacing inline ✕ with a hover corner mark would clash with Resolve on a

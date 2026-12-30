@@ -79,7 +79,13 @@ test("a shared link carries the page's access with the view and passage the user
 });
 
 test("an error's words lose links, paths and the page's names, and keep the rest", () => {
-  const names = ["bakery.local", "Spring prices", "Spring prices / rye", ""];
+  const names = [
+    "bakery.local",
+    "Spring prices",
+    "Spring prices / rye",
+    "Rye  costs",
+    "",
+  ];
   for (const [message, left] of [
     ["Image not added — Failed to fetch", null],
     ["Only image/png and image/jpeg pictures", null],
@@ -103,6 +109,7 @@ test("an error's words lose links, paths and the page's names, and keep the rest
     ["Save / discard", null],
     ["“Spring prices” left bakery.local:8000", "“(removed)” left (removed):8000"],
     ["“Spring prices / rye” wasn’t sent", "“(removed)” wasn’t sent"],
+    ["Nothing reached Rye  costs", "Nothing reached (removed)"],
     ["Two\n  lines", "Two lines"],
   ])
     assert.equal(redacted(/** @type {string} */ (message), names), left ?? message);
@@ -139,7 +146,7 @@ test("the longest details still fit the address GitHub opens", () =>
     assert.ok(String(link.attrs.href).length < 7_600, String(link.attrs.href).length);
   }).pipe(Effect.scoped, Effect.runSync));
 
-test("a clean page produces four details lines, toggles Details, wires Copy and issue link, and dismisses", () => {
+test("a clean page folds four details lines, wires Copy and issue link, and dismisses", () => {
   const cleanGet = /** @type {any} */ (
     (atom) => {
       if (atom === runtimeAtoms.state)
@@ -170,22 +177,9 @@ test("a clean page produces four details lines, toggles Details, wires Copy and 
     s.expectMount(KeepPlace({ key: 1 }));
     s.expectMount(PresentCopy({ value: copied, noun: "details" }));
 
-    const detailsButton = HtmlLocator.role("button", { name: "Details" });
-    assert.equal(s.get(detailsButton).attrs["aria-expanded"], "false");
-    assert.equal(s.all(Locator.tag("dl")).length, 0);
-
-    // Clicking Details unfolds the 4 facts; clicking again collapses them.
-    s.click(detailsButton);
-    s.expectMount(KeepPlace({ key: 1 }));
-    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
-    assert.equal(s.get(detailsButton).attrs["aria-expanded"], "true");
+    // The four facts stand folded; opening the fold is the browser's.
+    assert.equal(s.get(Locator.tag("details")).attrs.open, undefined);
     assert.equal(s.all(Locator.tag("dt")).length, 4);
-
-    s.click(detailsButton);
-    s.expectMount(KeepPlace({ key: 1 }));
-    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
-    assert.equal(s.get(detailsButton).attrs["aria-expanded"], "false");
-    assert.equal(s.all(Locator.tag("dl")).length, 0);
 
     // Open an issue link carries target, rel, and the exact fenced details body.
     const link = s.get(HtmlLocator.role("link", { name: "Open an issue" }));
@@ -211,7 +205,7 @@ test("a clean page produces four details lines, toggles Details, wires Copy and 
     s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
   });
 
-  // Escape (`cancel` on the dialog) also triggers Dismissed -> About.dismiss (not Folded).
+  // Escape (`cancel` on the dialog) also triggers Dismissed -> About.dismiss.
   sceneTest(AboutPage, { opening: { key: 2, details, rows: [], place: null } }, (s) => {
     s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
     s.expectMount(KeepPlace({ key: 2 }));
@@ -219,7 +213,6 @@ test("a clean page produces four details lines, toggles Details, wires Copy and 
     s.fire(Locator.tag("dialog"), "cancel");
     assert.equal(s.pending.length, 1);
     assert.equal(s.pending[0].command.name, "About.dismiss");
-    assert.equal(s.all(Locator.tag("dl")).length, 0);
     s.resolve(s.pending[0].command, Component.noop);
     s.expectMount(KeepPlace({ key: 2 }));
     s.expectMount(PresentCopy({ value: copied, noun: "details" }));

@@ -102,8 +102,8 @@ import { pageLinks } from "../page-markdown.js";
 import { facePlaces, foldsAtom, type Folds, summaryRanges } from "./summary-ranges.js";
 import { revealEditor, scrollThreadIntoView } from "./reply-landing.js";
 import { voicedNodes } from "../../base/voice.js";
-import { clockWords } from "../../state/clock-words.js";
-import { Said, namesMoment } from "../../state/clock.js";
+import { SaidTime } from "../../state/clock-words.js";
+import { namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { Errors } from "../../transport/errors.js";
 import { Notifications } from "../../transport/notifications.js";
@@ -355,30 +355,6 @@ export const transcriptRowKey = (row: TranscriptRow) =>
 // ---------------------------------------------------------------------------
 // Shared view helpers and Mounts
 // ---------------------------------------------------------------------------
-
-// When a message or a step's face was said, at `ts` (state/clock.js, `Said`): its
-// day, then its time, whose tooltip is its clock time (state/clock-words.js). Each reads the words
-// of its own moment, so a tick redraws the time of each message whose words it changes,
-// and nothing else of its thread.
-const SaidTime = Html.component({
-  name: "SaidTime",
-  props: Schema.Struct({ ts: Schema.String }),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    said: { provider: Said, select: (_model: null, props: { ts: string }) => props.ts },
-  },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const { day, time } = h.reads.said;
-    return clockWords(h, {
-      datetime: h.props.ts,
-      words: [...(day ? [h.span.children(day), " "] : []), h.span.children(time)],
-    });
-  },
-});
 
 const saidTime = <Msg>(h: Html.H<Msg>, ts: string | null | undefined, key: string) =>
   namesMoment(ts) ? SaidTime(h, { key: `said:${key}`, props: { ts } }) : null;

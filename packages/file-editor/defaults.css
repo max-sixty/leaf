@@ -67,7 +67,9 @@ lf-file-editor {
     flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
-    font: var(--lf-font-file-title);
+    font: var(--lf-font-small);
+    font-weight: 600;
+    font-family: var(--lf-mono);
   }
   :scope .lf-file-editor-folders {
     color: var(--lf-muted);

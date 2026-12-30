@@ -2,7 +2,8 @@
   display: block;
   margin-top: 2px;
   color: var(--lf-muted);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
 }
 /* A seat's resolved threads stand under one disclosure (records/thread/inline.js), whose
    threads are page threads like any other. Its summary is one line at the aim floor,
@@ -69,7 +70,8 @@
   white-space: nowrap;
   border: 1px solid transparent;
   border-radius: var(--lf-r-s);
-  font: var(--lf-font-chip);
+  font: var(--lf-font-small);
+  line-height: var(--lf-chip-lh);
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 
@@ -768,12 +770,13 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-disclosure-marker::before {
   content: "";
   float: inline-start;
-  inline-size: 0.5em;
+  /* Square box so rotating 90deg keeps the same horizontal bounds. */
+  inline-size: 0.8em;
   block-size: 0.8em;
   margin-block: calc((1lh - 0.8em) / 2);
-  margin-inline-end: 0.4em;
+  margin-inline-end: 0.25em;
   background-color: currentColor;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='4.5 2 7.5 12' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3.5 4.5 4.5L6 12.5'/%3E%3C/svg%3E")
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='2 2 12 12' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 3.5 4.5 4.5L6 12.5'/%3E%3C/svg%3E")
     center / contain no-repeat;
   forced-color-adjust: none;
 }
@@ -807,7 +810,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * across document and shadow trees, and is drawn only here: a press's ink, ground,
  * frame and lift, keyed by its role's class and the attributes it declares, its states
  * and the variants control-faces.js names. A package places a control and may set its
- * type and density, the line a word or an answer stands (`--lf-line`) and a symbol's
+ * type and density, the line a word or an answer stands (`--lf-control-height`) and a symbol's
  * face (`--lf-symbol-action-face`), but restates none of its face, so a surface's own
  * presses, the floating panel's included, stand beside its neighbours' alike
  * (`test_a_press_wears_its_role_s_face_alone`). The response face wears the response
@@ -838,7 +841,7 @@ input[data-lf-voice="leaf"]::placeholder {
  * library's stands one line tall and the browser centres a button's lines. A commit
  * keeps the centred label, and a control that needs one line or centres a short label
  * in reserved width declares it locally. The block
- * padding stands one line of words a line tall (`--lf-line`), less the 1px border, and
+ * padding stands one line of words a line tall (`--lf-control-height`), less the 1px border, and
  * a finger's floor is the button's reach (surfaces.css), so a rule restating the
  * padding restates the line with it. A
  * finger leaves the last control it tapped matching :hover until the next tap
@@ -866,8 +869,8 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 :where(.lf-btn) {
   display: inline-block;
-  padding-block-start: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
-  padding-block-end: max(4px, (var(--lf-line) - 1lh) / 2 - 1px);
+  padding-block-start: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
+  padding-block-end: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
   padding-inline-start: var(--lf-control-pad);
   padding-inline-end: var(--lf-control-pad);
   white-space: inherit;
@@ -1316,13 +1319,13 @@ input[data-lf-voice="leaf"]::placeholder {
    and the chosen one wears the user's green wash and edge, as the page marks its chosen
    option (lf-options), with a green check before its words, or the widget's `.lf-picked`
    mark when it draws one. It stands exactly a line tall
-   (`--lf-line`), so the words an answer leaves in its place move nothing beside it, and
+   (`--lf-control-height`), so the words an answer leaves in its place move nothing beside it, and
    at least as wide as the floor, so the reach of an answer as short as "A" lies over no
    answer beside it. Its words wrap rather than running past their surface's edge. */
 :where(.lf-answer) {
   box-sizing: border-box;
   min-width: var(--lf-aim-floor);
-  padding: max(0px, (var(--lf-line) - 1lh) / 2 - 1px) 11px;
+  padding: max(0px, (var(--lf-control-height) - 1lh) / 2 - 1px) 11px;
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
   background: transparent;
@@ -1550,7 +1553,8 @@ input[data-lf-voice="leaf"]::placeholder {
   align-items: center;
   justify-content: center;
   gap: 0;
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
   scroll-margin-block-start: var(--lf-focus-ring-landing);
@@ -1839,7 +1843,7 @@ input[data-lf-voice="leaf"]::placeholder {
    picker without replacing or moving the field. */
 .lf-response-face {
   box-sizing: border-box;
-  min-height: var(--lf-line);
+  min-height: var(--lf-control-height);
   color: var(--lf-ink-2);
   font-weight: 400;
   line-height: inherit;
@@ -2009,7 +2013,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 /* A single-line field or select a widget offers is Web Awesome's native text field or
    select design (3.16), drawn in Leaf's tokens: the field's frame a line tall
-   (`--lf-line`), so a row of them beside .lf-btn reads as one set of controls. It
+   (`--lf-control-height`), so a row of them beside .lf-btn reads as one set of controls. It
    stands on the card ground Leaf's search fields take, at its own width (a select's
    widest option, a text field's `size`), since it sits in a row beside presses, where
    the library's fills its form's width, and a line tall wherever a surface sets its
@@ -2034,7 +2038,7 @@ input[data-lf-voice="leaf"]::placeholder {
 ),
 :where(select.lf-ui:is([multiple], :not([size]), [size="0"], [size="1"])),
 :where(textarea.lf-ui) {
-  height: var(--lf-line);
+  height: var(--lf-control-height);
   padding: 0 var(--lf-control-pad);
   border: 1px solid var(--lf-border);
   border-radius: var(--lf-r);
@@ -2192,14 +2196,14 @@ input[data-lf-voice="leaf"]::placeholder {
 /* Leaf's search field: a light-DOM frame holding a native `<input type="search">`, a
    Clear mark when non-empty, and any trailing reading such as a match count. The frame
    wears the field's border, ground and focus band (`data-lf-focus-face`, element-marks.css)
-   so the editor and its trailing controls share one line (`--lf-line`) and one ring. */
+   so the editor and its trailing controls share one line (`--lf-control-height`) and one ring. */
 .lf-search-field {
   display: flex;
   align-items: center;
   box-sizing: border-box;
   inline-size: 100%;
   min-inline-size: 0;
-  min-block-size: var(--lf-line);
+  min-block-size: var(--lf-control-height);
   padding-inline-start: var(--lf-control-pad);
   padding-inline-end: var(--lf-control-pad);
   gap: var(--lf-sp-1);
@@ -2213,7 +2217,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-search-field > .lf-search-input {
   flex: 1 1 auto;
   min-inline-size: 0;
-  min-block-size: calc(var(--lf-line) - 2px);
+  min-block-size: calc(var(--lf-control-height) - 2px);
   padding: 0;
   margin: 0;
   border: 0;
@@ -2303,7 +2307,8 @@ input[data-lf-voice="leaf"]::placeholder {
     margin: 0 -3px 3px;
     padding: 0;
     color: var(--lf-ink-2);
-    font: var(--lf-font-status);
+    font: var(--lf-font-small);
+    font-weight: 500;
   }
   /* The track under every option. It ends with the last one, however long the legend is,
      so each option brings the ground around it too, for one past that end on a fuller
@@ -2329,7 +2334,7 @@ input[data-lf-voice="leaf"]::placeholder {
     justify-content: center;
     gap: var(--lf-sp-1);
     min-inline-size: var(--lf-aim-floor);
-    min-block-size: var(--lf-line);
+    min-block-size: var(--lf-control-height);
     padding: 4px var(--lf-control-pad);
     border: 1px solid transparent;
     background: var(--lf-radio-track);
@@ -2474,7 +2479,8 @@ input[data-lf-voice="leaf"]::placeholder {
   border-radius: var(--lf-r-s);
   background-color: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   color: var(--lf-ink);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
 }
 .lf-inline-action[data-lf-control]:has(> .lf-binding-sequence) {
   padding-inline: 7px 3px;
@@ -2561,8 +2567,8 @@ input[data-lf-voice="leaf"]::placeholder {
    edge to edge leave no room outside one for its ring, so the ring stands inside its
    edge (tokens.css, "Where it stands"). */
 .lf-row {
+  position: relative;
   border: 0;
-  border-inline-start: 2px solid transparent;
   border-radius: 0;
   background-color: transparent;
   color: var(--lf-ink);
@@ -2570,13 +2576,6 @@ input[data-lf-voice="leaf"]::placeholder {
   text-align: start;
   text-decoration: none;
   --lf-ring-at: var(--lf-focus-ring-inset);
-}
-/* Forced colours paint a transparent border in the text colour, which would
-   mark every row as current. Keep the unused stripe on the canvas. */
-@media (forced-colors: active) {
-  .lf-row {
-    border-inline-start-color: Canvas;
-  }
 }
 /* It declines the shadow every generated press takes under the pointer (surfaces.css),
    which, inset, would leave the stripe's room unwashed. */
@@ -2613,19 +2612,46 @@ input[data-lf-voice="leaf"]::placeholder {
        stronger fill, so what qualifies the open tab, such as its summary, steps up. */
     --lf-muted: var(--lf-ink-2);
     @media (forced-colors: active) {
-      border-inline-start-color: CanvasText;
+      &::after {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: 0;
+        inline-size: 2px;
+        background-color: CanvasText;
+        pointer-events: none;
+      }
     }
   }
 }
+/* Draw the current-row stripe out of flow so `.lf-row` and open `.lf-rows-head` share
+   one padding box without 2px border math. */
 .lf-row[aria-current]:not([aria-current="false"]) {
-  border-inline-start-color: var(--lf-accent);
   background-color: var(--lf-accent-tint);
   color: var(--lf-ink);
   /* A row that is where the user is (`aria-current="location"`), as the revision the
      page shows is in Versions, wears the user's ink. */
   &[aria-current="location"] {
-    border-inline-start-color: var(--lf-ok);
     background-color: color-mix(in srgb, var(--lf-ok) 12%, transparent);
+  }
+}
+.lf-row:not([data-lf-pill])[aria-current]:not([aria-current="false"])::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 2px;
+  background-color: var(--lf-accent);
+  pointer-events: none;
+}
+.lf-row:not([data-lf-pill])[aria-current="location"]:not(
+    [aria-current="false"]
+  )::after {
+  background-color: var(--lf-ok);
+}
+@media (forced-colors: active) {
+  .lf-row:not([data-lf-pill])[aria-current]:not([aria-current="false"])::after {
+    background-color: Highlight;
   }
 }
 /* An inset pill row (`data-lf-pill`), as in a navigation sidebar beside coloured status
@@ -2634,7 +2660,6 @@ input[data-lf-voice="leaf"]::placeholder {
    press, so status dots and badges carry all colour without competing against an accent
    stripe or wash. */
 .lf-row[data-lf-pill] {
-  border-inline-start: 0;
   border-radius: var(--lf-r);
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
 }
@@ -2694,11 +2719,8 @@ input[data-lf-voice="leaf"]::placeholder {
   box-sizing: border-box;
   width: 100%;
   min-height: max(30px, var(--lf-aim-floor));
-  padding: 5px 8px 5px 6px;
+  padding: 5px 8px;
   line-height: var(--lf-ui-lh);
-}
-.lf-row-plain {
-  border-inline-start: 2px solid transparent;
 }
 /* The list and each row's wrapper size their rows through min-content, as tall as their
    content, because a row sets a minimum height (`browser/browser-support.md`, "A grid
@@ -2777,7 +2799,8 @@ input[data-lf-voice="leaf"]::placeholder {
   justify-content: space-between;
   margin: 0;
   padding: 5px 8px 1px;
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   color: var(--lf-muted);
 }
 /* A group's heading is its band (`.lf-rows-head` in a `.lf-rows-group`): across the
@@ -2869,7 +2892,7 @@ input[data-lf-voice="leaf"]::placeholder {
   position: sticky;
   top: var(--lf-rows-slot);
   z-index: 2;
-  align-self: start;
+  align-self: stretch;
   align-items: center;
   box-sizing: border-box;
   block-size: var(--lf-rows-band);
@@ -2895,14 +2918,11 @@ input[data-lf-voice="leaf"]::placeholder {
   padding: 0;
 }
 .lf-rows-group > .lf-rows-head > .lf-row {
-  position: relative;
   display: flex;
   align-items: center;
   min-height: 0;
   block-size: 100%;
-  /* The row face's stripe room (`.lf-row`, above) takes 2px of the start. */
-  padding: 0 calc(var(--lf-rows-bleed, 0px) + 8px) 0
-    calc(var(--lf-rows-bleed, 0px) + 6px);
+  padding: 0 calc(var(--lf-rows-bleed, 0px) + 8px);
 }
 .lf-rows-group > .lf-rows-head > .lf-row::before {
   position: absolute;

@@ -11,7 +11,7 @@ lf-worktree-diffs {
   min-width: 0;
   max-width: 100%;
   margin: var(--lf-block-gap) 0;
-  font: var(--lf-font-widget);
+  font: var(--lf-font-ui);
   container-type: inline-size;
 }
 
@@ -32,7 +32,7 @@ lf-worktree {
   border-radius: var(--lf-r);
   background: var(--lf-ground);
   color: var(--lf-ink);
-  font: var(--lf-font-widget);
+  font: var(--lf-font-ui);
 }
 
 lf-worktree-diffs lf-worktree + lf-worktree {
@@ -52,7 +52,8 @@ lf-worktree-diffs lf-worktree + lf-worktree {
 
 .lf-worktree-total {
   color: var(--lf-ink);
-  font: var(--lf-font-title);
+  font: var(--lf-font-ui);
+  font-weight: 600;
 }
 
 /* The disclosure trims no margin, since the path stands above the author's first block
@@ -110,7 +111,8 @@ lf-worktree-diffs[inert][aria-busy]::before {
   content: "";
   block-size: 1lh;
   padding-block-end: var(--lf-sp-3);
-  font: var(--lf-font-title);
+  font: var(--lf-font-ui);
+  font-weight: 600;
 }
 lf-worktree[inert][aria-busy] {
   &::before {
@@ -153,7 +155,8 @@ lf-worktree[inert][aria-busy] {
 }
 
 .lf-worktree-ref {
-  font: var(--lf-font-code);
+  font: var(--lf-font-small);
+  font-family: var(--lf-mono);
   color: var(--lf-muted);
   overflow-wrap: anywhere;
 }

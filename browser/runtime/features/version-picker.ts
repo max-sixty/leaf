@@ -43,6 +43,7 @@ type VersionRow = {
   version: number | null;
   name: string;
   note: string | null;
+  ts: string | null;
   current: boolean;
   active: boolean;
   comparable: boolean;
@@ -178,16 +179,20 @@ function menuRows(
       entry.revision === seen?.revision && "last seen",
     ])}`,
     note: notes[entry.version] ?? null,
+    ts: entry.ts,
     current: entry.version === currentStamp,
     active: entry.revision === active.revision,
     comparable: comparableAt(entry.revision, currentRevision),
   }));
+  // A last-visit row records when the user saw the revision, not when it went live
+  // (`activated_at`), so leave its timestamp blank rather than showing the wrong date.
   if (seen?.visit)
     entries.push({
       revision: seen.revision,
       version: null,
       name: capitalized(seen.visit),
       note: null,
+      ts: null,
       current: false,
       active: false,
       comparable: true,
@@ -203,6 +208,7 @@ function menuRows(
           : active.label
       }`,
       note: null,
+      ts: isActive ? active.activated_at : null,
       current: revision === currentRevision,
       active: isActive,
       comparable: false,

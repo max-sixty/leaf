@@ -381,7 +381,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
        (response.css). The editor's frame reserves the last message's half-gap and this
        row beneath the words, so a box that fills the window becomes a card of the same
        height. */
-    --lf-comment-reply-row: calc(var(--lf-line) + 2 * var(--lf-thread-pad));
+    --lf-comment-reply-row: calc(var(--lf-control-height) + 2 * var(--lf-thread-pad));
     --lf-comment-frame-bottom: calc(
       var(--lf-msg-gap) / 2 + var(--lf-comment-reply-row) - var(--lf-thread-pad)
     );
@@ -547,7 +547,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     color: var(--lf-muted);
   }
   .lf-media-viewer-title {
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     color: var(--lf-ink);
   }
   .lf-media-viewer-sep {
@@ -608,7 +609,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-media-viewer-details-caption > strong {
     display: block;
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
     color: var(--lf-ink);
   }
   .lf-media-viewer-details-caption > p {
@@ -640,7 +642,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     border-block-start: 1px solid var(--lf-rule);
   }
   .lf-media-viewer-format {
-    font: var(--lf-font-code);
+    font: var(--lf-font-small);
+    font-family: var(--lf-mono);
     color: var(--lf-muted);
   }
   /* The stage's content box is the image's fit area, which PhotoSwipe's padding reads
@@ -789,7 +792,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      (command-reference.js), so a press anywhere on it runs the command, and the row
      face (controls.css, `.lf-row`) draws its wash and its ring inside it. */
   .lf-command-reference-row:not([hidden]) {
-    position: relative;
     box-sizing: border-box;
     width: 100%;
     display: grid;
@@ -799,8 +801,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     align-content: center;
     column-gap: 10px;
     min-height: var(--lf-aim-floor);
-    /* The row face's stripe room (controls.css, `.lf-row`) takes 2px of the start. */
-    padding-inline: 6px 8px;
+    padding-inline: 8px;
   }
   .lf-command-reference-row > * {
     min-width: 0;
@@ -875,7 +876,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-dialog-title {
     flex: 1;
-    font: var(--lf-font-title);
+    font: var(--lf-font-ui);
+    font-weight: 600;
   }
   /* A symbol's face hangs above and below the title's line, which alone sets the head's
      height, so the title stands as far from the dialog's top as from its side. Close's ✕,
@@ -886,6 +888,26 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-dialog-head > .lf-symbol-action:nth-last-child(1 of .lf-symbol-action) {
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
+  }
+  /* A dialog's foot holds what is done with what the dialog shows, at its end below the
+     scroller. The presses' words, rather than their boxes, end where the dialog's do. */
+  .lf-dialog-foot {
+    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    margin-block: var(--lf-sp-2) calc((1lh - var(--lf-line)) / 2);
+    margin-inline-end: calc(-1 * var(--lf-control-pad));
+  }
+  .lf-dialog-foot > * {
+    display: inline-flex;
+    gap: var(--lf-sp-1);
+    min-height: var(--lf-aim-floor);
+  }
+  /* A link's mark stands in its row, where the reach a pressable word gives this
+     pseudo-element (styles/components/surfaces.css) would lift it out. */
+  .lf-dialog-foot > a::after {
+    position: static;
   }
   /* A press here is a row (controls.css, `.lf-row`), and a status beside it lays out
      as one (`.lf-row-plain`), so their words share one edge. A row on the user's turn
@@ -920,39 +942,21 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-about-body {
     display: flex;
     flex-direction: column;
-    gap: var(--lf-sp-3);
+    gap: var(--lf-sp-2);
     overflow: auto;
     min-height: 0;
     margin-inline: calc(-1 * var(--lf-dialog-inset));
-    padding: 10px var(--lf-dialog-inset) 0;
+    /* Under a finger, Close and the first row's Copy stand far enough apart that
+       neither's reach covers the other. */
+    padding: max(10px, (var(--lf-aim-floor) - 1lh) / 2) var(--lf-dialog-inset) 0;
     font: var(--lf-font-compact);
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
   }
-  /* The details' fold and what is done with them share one line, which stands still as
-     the details unfold below it. */
-  .lf-about-acts {
-    display: flex;
-    gap: var(--lf-sp-1);
-  }
-  .lf-about-acts > .lf-fold {
-    flex: 1;
-  }
-  .lf-about-details > .lf-facts {
-    padding-top: var(--lf-sp-2);
-  }
-  .lf-about-acts > :not(.lf-fold) {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--lf-sp-1);
-    min-height: var(--lf-aim-floor);
-  }
-  /* The link's mark stands in its row, where the reach a pressable word gives this
-     pseudo-element (styles/components/surfaces.css) would lift it out. */
-  .lf-about-acts a::after {
-    position: static;
-  }
+  /* The page's facts and its details start their values on one edge, whichever labels
+     each list holds and whether or not the details are shown. */
   .lf-about-body dl.lf-facts {
+    grid-template-columns: 7em minmax(0, 1fr);
     margin: 0;
   }
   .lf-about-body dd {
@@ -960,7 +964,37 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
   }
+  /* The link stands on one line, cut short where its access key runs past the dialog,
+     and takes a press on its words alone. */
+  .lf-about-body dd > a {
+    justify-self: start;
+    align-content: center;
+    max-width: 100%;
+    color: var(--lf-accent);
+    text-decoration-color: var(--lf-link-underline);
+    text-underline-offset: var(--lf-link-underline-offset);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .lf-about-body summary {
+    font: inherit;
+  }
+  /* The link's underline and the arrow say these take a press, so a pointer lays no
+     wash under them (styles/components/surfaces.css). */
+  .lf-about-body :is(a, summary):hover {
+    box-shadow: none;
+  }
+  @media (hover: hover) {
+    .lf-about-body a:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+  .lf-about-body details > .lf-facts {
+    padding-top: var(--lf-sp-1);
+  }
   .lf-about-body dd > .lf-symbol-action {
+    margin-block: calc(-1 * var(--lf-symbol-inset));
     margin-inline-end: calc(-1 * var(--lf-symbol-inset));
   }
   .lf-about-body dd > small {
@@ -1163,7 +1197,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     background: var(--lf-card);
     color: var(--lf-ink);
     box-shadow: var(--lf-raise-2);
-    font: var(--lf-font-widget);
+    font: var(--lf-font-ui);
     pointer-events: auto;
     & p {
       margin: 0;

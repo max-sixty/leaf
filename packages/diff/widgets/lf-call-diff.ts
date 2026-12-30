@@ -40,7 +40,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { objectRef } from "/runtime/lib/effect-helpers.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { codePieces } from "/runtime/lib/syntax-tokens.js";
 import { counted, signedCount } from "/runtime/lib/words.js";
@@ -214,9 +214,7 @@ function locationLink<Msg>(
     .children(breakable(h, text, record.rail));
 }
 
-const RecordRef = strictRef(
-  (value: unknown): value is CallRecord => typeof value === "object" && value !== null,
-);
+const RecordRef = objectRef<CallRecord>();
 
 const CallRowMessage = UiSchema.TaggedEnum({
   ClickedLocation: { key: Schema.String, text: Schema.String },
@@ -267,11 +265,7 @@ const CallRow = Html.component({
   },
 });
 
-const CaptureRef = Schema.NullOr(
-  strictRef(
-    (value: unknown): value is Capture => typeof value === "object" && value !== null,
-  ),
-);
+const CaptureRef = Schema.NullOr(objectRef<Capture>());
 
 const CallDiffProps = Schema.Struct({
   ...widgetProps,

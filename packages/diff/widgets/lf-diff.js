@@ -161,7 +161,8 @@ import {
   contents,
   listenEvents,
   noop,
-  strictRef,
+  objectRef,
+  objectSchema,
 } from "/runtime/lib/effect-helpers.js";
 import { keeps, layoutPx } from "/runtime/lib/keeps.js";
 import { clamp } from "/runtime/lib/rect.js";
@@ -1237,9 +1238,7 @@ async function renderFile(
 // The component's data
 // ---------------------------------------------------------------------------
 
-const isObject = (value         )                  =>
-  typeof value === "object" && value !== null;
-const RenderingSchema = strictRef((value)                     => isObject(value));
+const RenderingSchema = objectRef           ();
 
 const DiffProps = Schema.Struct({
   ...widgetProps,
@@ -2740,7 +2739,7 @@ const FileProps = Schema.Struct({
   // The file's id, while it bounds the files a walk stop's place names.
   id: Schema.NullOr(Schema.String),
   walk: Schema.NullOr(FileWalk),
-  source: Schema.declare((value)                      => isObject(value)),
+  source: objectSchema            (),
   rendering: Schema.NullOr(RenderingSchema),
   // The page source each text came from.
   before: Schema.NullOr(Schema.String),

@@ -1062,7 +1062,6 @@ await watchExited;
               const leases = yield* Leases;
               const home = yield* StateHome;
               const pageServices = yield* PageServices;
-              const fileLock = yield* FileLock;
 
               yield* eventually(
                 leases
@@ -1098,10 +1097,11 @@ await watchExited;
                   restarted,
                 );
               } else {
+                // A server lets its lock go before it records its end.
                 yield* eventually(
-                  fileLock
-                    .probeHeld(p.join(pWatch, SERVER_LOCK))
-                    .pipe(Effect.map((held) => (held ? undefined : true))),
+                  readObservations(pWatch, { types: ["server_exit"] }).pipe(
+                    Effect.map((exits) => (exits.length > 1 ? true : undefined)),
+                  ),
                 );
               }
 

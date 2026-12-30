@@ -292,6 +292,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     /** What Leaf knows of how to reach the process `pid`, or undefined once it has gone. */
     const readEndpointByPid = (
       pid: number,
+      findApp = appEndpoint,
     ): Effect.Effect<AntigravityEndpoint | undefined> =>
       Effect.gen(function* () {
         if (!(yield* proc.pidAlive(pid))) return undefined;
@@ -304,7 +305,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         );
         const record = read?.pid === pid ? read : { pid };
         if (hasAddress(record)) return record;
-        const app = yield* appEndpoint;
+        const app = yield* findApp;
         return app?.pid === pid ? { ...app, ...record } : record;
       });
 
@@ -325,7 +326,9 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
         const pid = yield* ownerPid(sessionId);
         if (pid === undefined) return undefined;
         const app = (yield* appKeeps(sessionId)) ? yield* appEndpoint : undefined;
-        return yield* readEndpointByPid(app?.pid ?? pid);
+        return app === undefined
+          ? yield* readEndpointByPid(pid)
+          : yield* readEndpointByPid(app.pid, Effect.succeed(app));
       });
 
     const fetchConversation = (

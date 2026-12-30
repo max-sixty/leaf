@@ -65,7 +65,7 @@ const commentMarker = (p: Page) =>
 
 async function letGoWithNothingInCardPlace(page: Page): Promise<void> {
   await page.waitForFunction(() => document.activeElement === document.body);
-  await expect(page.locator(".lf-anchored-comment-box[data-lf-rest]")).toHaveCount(0);
+  await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
 }
 
 const isFocusIn = (loc: Locator) =>

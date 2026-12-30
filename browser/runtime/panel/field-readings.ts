@@ -43,7 +43,9 @@
  *   else the page's own press, Open latest on an older revision, or Next question while
  *   its walk would take the user anywhere (to a stop where they are on none, or to
  *   another, since on a walk's only stop its press leaves them where they are; field.ts,
- *   `pagePress`); else Comment… and its key. The user chose Questions alone at rest over
+ *   `pagePress`); else a quiet `commentPress` hint naming the ringed target `c` would
+ *   open a box on (`Comment on <target>… c` / `Reply… c`, `targetCommentHint`) when keys
+ *   are advertised; else Comment… and its key. The user chose Questions alone at rest over
  *   Next thread, which an active `t` walk and a Resolve's notice still offer. In a
  *   thread, in a mode its Close; else the thread's own press (Reopen and R on a resolved
  *   thread), else Reply… and its key, after whose turn it is or a notice's words;
@@ -157,6 +159,8 @@ export type FieldFacts = {
   walkPress: () => BoxPress | null;
   /** the page's own press */
   pagePress: () => BoxPress | null;
+  /** a quiet hint press naming the target `c` acts on when no box already stands there */
+  commentPress?: (() => BoxPress | null) | undefined;
   /** the thread's own press (Reopen on a resolved thread) */
   threadPress?: (() => BoxPress | null) | undefined;
 };
@@ -350,7 +354,11 @@ function endOf(
   }
   // A notice passes in a moment, and under a finger keeps the whole line.
   const says = wordsText(words) && (f.keys || reading.says === "status");
-  return (!f.still && stands(f.pagePress())) || (says ? COMMENT_HINT : "");
+  return (
+    (!f.still && stands(f.pagePress())) ||
+    (!f.still && stands(f.commentPress?.())) ||
+    (says ? COMMENT_HINT : "")
+  );
 }
 
 /** A press that stands at the field's end (the header): one a key of its would make from

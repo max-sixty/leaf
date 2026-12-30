@@ -1640,13 +1640,6 @@ input[data-lf-voice="leaf"]::placeholder {
     color: var(--lf-entry-ink, var(--lf-ink));
   }
 }
-/* The entry of the reading the user stands in and its compact Page Map projection
-   share the user's ink (`--lf-ok`), as the focus ring round that reading does.
-   Reuse the entry's existing contour: category still owns its weight, and focus can
-   add the one outer ring that says where input will land. */
-.lf-margin-face[data-lf-target-selected] {
-  border-color: var(--lf-ok);
-}
 .lf-margin-face[aria-disabled="true"] {
   cursor: default;
 }
@@ -1777,7 +1770,7 @@ input[data-lf-voice="leaf"]::placeholder {
   .lf-margin-face:not([data-lf-behavior="status"], [aria-pressed="true"]):is(
     button,
     [role="button"]
-  ):is(:focus, [aria-expanded="true"], [data-lf-target-selected]) {
+  ):is(:focus, [aria-expanded="true"]) {
   border-color: var(--lf-border);
 }
 @media (hover: hover) {
@@ -1880,12 +1873,6 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-response-face[aria-pressed]:where(:not([aria-pressed="true"])) {
   background: var(--lf-card);
-}
-/* The comment box's face while the box rests (`data-lf-rest`; annotations/composing/comment-destination.js,
-   `letBoxRest`) wears the corner of the card the box becomes, as the open box's field
-   does (annotation-chrome.css). */
-[data-lf-rest] > .lf-response-face {
-  border-radius: var(--lf-r-l);
 }
 /* The mark face: a small symbol press seated on the thing it acts on. It rides a corner of that
    thing (`data-lf-corner`, below), as the floating panel's fold, an attachment's

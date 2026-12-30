@@ -273,7 +273,7 @@ page's own boxes.
 | **Comment box** | The box where the user writes a comment, reply or rewrite, wherever it stands | |
 | **Comment field** | The editor in every comment box, with its frame, shelf and Send | `CommentField` |
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |
-| **Anchored comment box** | The comment box beside selected words or the focused target; before the user writes, it **rests** there empty | `CommentBox`, `boxAnchor` in its own modules |
+| **Anchored comment box** | The comment box beside selected words or an addressed target | `CommentBox`, `boxAnchor` in its own modules |
 | **Thread card** | A thread open beside its words | “Open in panel”, “Show on page” |
 | **Writing beacon** | The pill at the window's edge pointing to a comment box scrolled out of view | `writing-beacon.ts` |
 | **Details host** | The chrome container for the notes an element names through `aria-details` | `aria-details-host.ts` |

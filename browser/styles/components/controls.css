@@ -113,20 +113,20 @@
   }
 }
 /* A reaction the user added is an answer they gave, so it wears the user's green
-   wash and edge, as a chosen answer and a picked option do (tokens.css, `--lf-ok`),
+   tint and edge, as a chosen answer and a picked option do (tokens.css, `--lf-ok`),
    and its border reads as given even alone in the closed strip. Its ground deepens one
-   step to `--lf-ok-tint` under the pointer or focus. */
+   step toward `--lf-ok` under the pointer or focus. */
 :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"] {
   color: var(--lf-ink);
   border-color: var(--lf-ok);
-  background: var(--lf-ok-wash);
+  background: var(--lf-ok-tint);
 }
 :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"]:focus-visible {
-  background: var(--lf-ok-tint);
+  background: color-mix(in oklab, var(--lf-ok-tint) 82%, var(--lf-ok));
 }
 @media (hover: hover) {
   :is(.lf-reaction, .lf-response-face[aria-pressed])[aria-pressed="true"]:hover {
-    background: var(--lf-ok-tint);
+    background: color-mix(in oklab, var(--lf-ok-tint) 82%, var(--lf-ok));
   }
 }
 /* A reaction surface offers one quiet trigger. A reaction in force remains visible
@@ -1290,7 +1290,7 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-accent);
 }
 .lf-symbol-action[data-lf-disc][data-lf-tone="user"] {
-  --lf-disc-tint: var(--lf-ok-wash);
+  --lf-disc-tint: var(--lf-ok-tint);
 }
 .lf-symbol-action[data-lf-disc][data-lf-tone="ink"] {
   --lf-disc-tint: var(--lf-chip);
@@ -1346,7 +1346,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-answer[aria-pressed="true"] {
   border-color: var(--lf-ok);
-  background: var(--lf-ok-wash);
+  background: var(--lf-ok-tint);
   color: var(--lf-ink);
 }
 .lf-answer > .lf-picked {
@@ -1705,7 +1705,7 @@ input[data-lf-voice="leaf"]::placeholder {
   color: var(--lf-ok-ink);
 }
 .lf-margin-face[data-lf-turn="user"] {
-  --lf-entry-tint: var(--lf-ok-wash);
+  --lf-entry-tint: var(--lf-ok-tint);
 }
 :is(.lf-margin-face, .lf-page-map-action)[data-lf-agent-arrival] {
   animation: lf-runtime-4f3c2a8d-agent-work-arrival var(--lf-motion-agent-arrival)
@@ -1798,7 +1798,7 @@ input[data-lf-voice="leaf"]::placeholder {
    `--lf-entry-tint` carries the wash through hover without fighting its selector. */
 .lf-margin-face[aria-pressed="true"] {
   border-color: var(--lf-ok);
-  --lf-entry-tint: var(--lf-ok-wash);
+  --lf-entry-tint: var(--lf-ok-tint);
 }
 /* A field that draws its own frame (`data-lf-focus-face`, records/field-frame.js), on
    its edge or, where it meets a card's edge, over it, and the anchored comment box's

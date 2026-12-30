@@ -214,7 +214,7 @@
      their turn, the bar beside a question, an unread dot on what waits on them, the count
      of what waits on them, a text box's Send, a rewrite's Save, and a user's given answer
      (a picked lf-option, a chosen panel answer, a pressed Done, or a reaction in force),
-     with --lf-ok-ink for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the
+     with --lf-ok-ink for words and --lf-ok-tint for a ground. Blue (--lf-accent) is the
      agent's and the interface's own state: an answer the agent recommends, a thread's
      marker, the agent at work on the icon and in the bar beside a block, a plan's
      progress, an unread dot for other agent news, and active UI toggles and current rows
@@ -512,14 +512,15 @@
   /* A code block stands on the page's own surfaces and has no colours of its own: a
      card for its canvas, the paper for its gutter and head, the line for its edges, and
      the page's two inks for its words and its line numbers. Each code surface's own
-     sheet sets `color-scheme: var(--lf-code-scheme, inherit)`, so a theme or page that
-     sets --lf-code-scheme to `dark` or `light` draws its code in that scheme whatever
-     the page's is: every light-dark() token inside the block, those surfaces, the syntax
-     colours, the status inks and the paper a thread among the code's rows stands on,
-     takes that scheme's branch. Unset, the block inherits the scheme of whatever holds
-     it, which a page may set on any part of itself, so the token has no value here: one
-     naming the root's scheme would draw light code in a page's dark panel. Chromium,
-     Firefox and WebKit all read `inherit` as a var() fallback. */
+     sheet sets `color-scheme: var(--lf-code-scheme, inherit)`, so a theme or page whose
+     `--lf-paper` and `--lf-ink` are `light-dark()` pairs can set `--lf-code-scheme` to
+     `dark` or `light` and draw its code in that scheme regardless of the page's own: every
+     `light-dark()` token inside the block, those surfaces, the syntax colours, the status
+     inks and the paper a thread among the code's rows stands on, takes that scheme's
+     branch. Unset, the block inherits the scheme of whatever holds it, which a page may
+     set on any part of itself, so the token has no value here: one naming the root's
+     scheme would draw light code in a page's dark panel. Chromium, Firefox and WebKit all
+     read `inherit` as a var() fallback. */
   /* Comments use violet so their marks remain distinct from links, focus, and the
      semantic status colors. One hue at two strengths says a comment's words are at
      rest or lit, as they are while the user points at the comment or is in its thread,
@@ -822,15 +823,6 @@
       oklch(from var(--lf-ok) 0.82 0.072 calc(h + 3)),
       oklch(from var(--lf-ok) 0.44 0.163 calc(h + 3))
     )
-  );
-  /* The lighter green ground behind the user's marks and given answers (a picked
-     lf-option, a chosen panel answer, a pressed Done, a reaction in force, and a
-     user-turn margin entry): blended toward achromatic paper lightness in light so it
-     stays lighter than --lf-chip, and lifted from achromatic card lightness in dark so it
-     stands clearly above cards and the panel while staying green on chromatic surfaces. */
-  --lf-ok-wash: light-dark(
-    color-mix(in srgb, var(--lf-ok-tint) 52%, oklab(from var(--lf-paper) l 0 0)),
-    color-mix(in oklab, oklab(from var(--lf-card) l 0 0) 86%, var(--lf-ok))
   );
   --lf-warn-tint: color-mix(
     in oklab,

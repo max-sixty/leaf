@@ -92,7 +92,8 @@ the schemes that `leaf page check --render` draws:
   paper.
 - **Code** stands on the page's surfaces (`--lf-card`, `--lf-paper`, `--lf-rule`,
   `--lf-ink`, `--lf-muted`) and takes the `--lf-syn-*` syntax tokens.
-  `--lf-code-scheme: dark` keeps it dark on a light page.
+  `--lf-code-scheme: dark` keeps it dark on a light page when `--lf-paper` and
+  `--lf-ink` are set as `light-dark()` pairs.
 
 Otherwise use only tokens that `$public-styling` lists, since no check names the others.
 

@@ -236,7 +236,7 @@
   }
   .lf-fp-work-item[data-lf-walked] {
     border-radius: var(--lf-r);
-    background: var(--lf-ok-wash);
+    background: var(--lf-ok-tint);
   }
   @media (forced-colors: active) {
     .lf-fp-work-item[data-lf-walked] {
@@ -797,7 +797,7 @@
     }
   }
   .lf-fp-field leaf-text[data-lf-says="notice"] .lf-compose-placeholder-words {
-    color: var(--lf-muted);
+    color: var(--lf-ink);
   }
   /* An error the field says stands in its status's place, in the danger's ink, until
      the user's first edit (transport/errors.js). One about the field's editor covers it as at any
@@ -1145,7 +1145,7 @@
     /* When folded, the card itself is the icon's tile, so the brief cleared confirmation
        washes the tile rather than drawing a second frame inside it. */
     &[data-lf-cleared] .lf-fp-card {
-      background: var(--lf-ok-wash);
+      background: var(--lf-ok-tint);
       --lf-fp-ring: var(--lf-ok);
     }
     .lf-fp-row {
@@ -2145,7 +2145,7 @@
     transition: background-color var(--lf-motion-disclosure);
   }
   &.lf-fp-seat[data-lf-cleared] {
-    background: var(--lf-ok-wash);
+    background: var(--lf-ok-tint);
   }
   .lf-fp-icon[data-lf-seated] {
     position: relative;
@@ -2159,7 +2159,7 @@
     transition: opacity var(--lf-motion-disclosure);
   }
   .lf-fp-icon[data-lf-seated][data-lf-cleared] > .lf-badges > .lf-fp-badge {
-    box-shadow: 0 0 0 2px var(--lf-ok-wash);
+    box-shadow: 0 0 0 2px var(--lf-ok-tint);
   }
   .lf-fp-icon[data-lf-seated][data-lf-unfocused] {
     opacity: 0.55;

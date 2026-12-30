@@ -496,7 +496,7 @@ for (const [scheme, target] of [
       icon: await tokenColour(page, "--lf-accent"),
     };
     const asking = {
-      background: await tokenColour(page, "--lf-ok-wash"),
+      background: await tokenColour(page, "--lf-ok-tint"),
       icon: await tokenColour(page, "--lf-ok-ink"),
     };
     const says = (author: "user" | "agent", parent: string, text: string) =>

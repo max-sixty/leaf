@@ -1,6 +1,6 @@
 Use `lf-playground` for a form, an interactive comparison or a live preview. Put it
 round an ordinary `<form>` and whatever follows its values, in the page's own layout and
-with its own script. `lf-options` suits a single choice the reader can judge from all
+with its own script. `lf-options` suits one question the reader can judge from all
 options shown together as still pictures, drawings or words.
 
 ## Choices and scene

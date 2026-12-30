@@ -24,7 +24,6 @@ import {
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { compiledFolder } from "../platform/compiled";
-import { OVERLAY } from "../platform/runtime-entries";
 import { RefusedError } from "../platform/refusals";
 import { hashKernelInputsFromFs, readShipped } from "../platform/shipped-js";
 import { servedNames } from "../platform/ts-names";
@@ -298,19 +297,8 @@ const KernelBuildManifestSchema = Schema.fromJsonString(
   Schema.Struct({
     inputs: Schema.Record(Schema.String, Schema.String),
     replaces: Schema.Array(Schema.String),
-    preloads: Schema.Record(Schema.String, Schema.Array(Schema.String)),
   }),
 );
-
-export interface RuntimePreloads {
-  readonly entry: ReadonlyArray<string>;
-  readonly overlay: ReadonlyArray<string>;
-}
-
-const EMPTY_PRELOADS: RuntimePreloads = {
-  entry: [RUNTIME_ENTRY],
-  overlay: [OVERLAY],
-};
 
 const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(function* (
   rootDir: string,
@@ -319,7 +307,6 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
   {
     readonly kernel: ReadonlyMap<string, ServingResource> | undefined;
     readonly replaces: ReadonlySet<string>;
-    readonly preloads: RuntimePreloads;
   },
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
@@ -338,21 +325,17 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
   const text = yield* fs
     .readFileString(pathService.join(kernelDir, "kernel.json"))
     .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-  if (text === undefined) {
-    return { kernel: undefined, replaces: new Set(), preloads: EMPTY_PRELOADS };
-  }
+  if (text === undefined) return { kernel: undefined, replaces: new Set() };
   const decoded = Schema.decodeResult(KernelBuildManifestSchema)(text);
   if (Result.isFailure(decoded)) {
-    return { kernel: undefined, replaces: new Set(), preloads: EMPTY_PRELOADS };
+    return { kernel: undefined, replaces: new Set() };
   }
   const built = decoded.success;
 
   const currentInputs = yield* hashKernelInputsFromFs(assetsDir).pipe(
     Effect.orElseSucceed(() => undefined),
   );
-  if (currentInputs === undefined) {
-    return { kernel: undefined, replaces: new Set(), preloads: EMPTY_PRELOADS };
-  }
+  if (currentInputs === undefined) return { kernel: undefined, replaces: new Set() };
   const builtKeys = Object.keys(built.inputs).sort();
   const currentKeys = Object.keys(currentInputs).sort();
   if (
@@ -362,18 +345,11 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
         key !== currentKeys[idx] || built.inputs[key] !== currentInputs[key],
     )
   ) {
-    return { kernel: undefined, replaces: new Set(), preloads: EMPTY_PRELOADS };
+    return { kernel: undefined, replaces: new Set() };
   }
 
   const kernel = yield* readServedTree(kernelDir, [RUNTIME_ENTRY], ["runtime"]);
-  return {
-    kernel,
-    replaces: new Set(built.replaces.map((rel) => `/${rel}`)),
-    preloads: {
-      entry: [RUNTIME_ENTRY, ...(built.preloads[RUNTIME_ENTRY] ?? [])],
-      overlay: [OVERLAY, ...(built.preloads[OVERLAY] ?? [])],
-    },
-  };
+  return { kernel, replaces: new Set(built.replaces.map((rel) => `/${rel}`)) };
 });
 
 const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageCopies")(
@@ -462,7 +438,6 @@ export interface ServingRuntimeService {
   /** Where this copy of Leaf came from, read once: a checkout asks Git three times. */
   readonly producer: Effect.Effect<PayloadProvenance>;
   readonly source: ReadonlyMap<string, ServingResource>;
-  readonly preloads: RuntimePreloads;
   readonly probes: ReadonlyMap<string, Uint8Array>;
   readonly executing: (
     artifact: RevisionArtifact,
@@ -494,7 +469,7 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
 
   // Check compiled kernel freshness from raw source hashes first so installed
   // copies skip reading and stripping replaced kernel `.ts` modules.
-  const { kernel, replaces, preloads } = yield* readKernelIfCurrent(rootDir, assetsDir);
+  const { kernel, replaces } = yield* readKernelIfCurrent(rootDir, assetsDir);
   const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS, {
     shipped: true,
     skip: kernel !== undefined ? replaces : undefined,
@@ -558,14 +533,13 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
     }
   }
   const identity = filesIdentity(identityInputs).slice(7, 23);
-  return { rootDir, source, kernel, replaces, preloads, identity };
+  return { rootDir, source, kernel, replaces, identity };
 });
 
 export interface RuntimeSnapshot {
   readonly source: ReadonlyMap<string, ServingResource>;
   readonly kernel: ReadonlyMap<string, ServingResource> | undefined;
   readonly replaces: ReadonlySet<string>;
-  readonly preloads: RuntimePreloads;
   readonly identity: string;
   readonly probes: ReadonlyMap<string, Uint8Array>;
   readonly producer: Effect.Effect<PayloadProvenance>;
@@ -846,7 +820,6 @@ export class ServingRuntime extends Context.Service<
         identity: runtimeIdentity,
         producer: snapshot.producer,
         source,
-        preloads: snapshot.preloads,
         probes,
         resources: selectResources,
         executing,

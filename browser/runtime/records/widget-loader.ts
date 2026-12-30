@@ -83,11 +83,12 @@ export type InitialSource = {
 export const prepareDocument = (captured: InitialSource) =>
   Effect.gen(function* () {
     const config = yield* DocumentConfig;
-    const prefetched = window.lfRegistryRead;
-    delete window.lfRegistryRead;
+    const prefetched = window.lfPreloadReads?.find(
+      ([kind]) => kind === "registry",
+    )?.[1];
     adoptRegistry(
       yield* prefetched
-        ? received(() => prefetched as Promise<typeof registry>)
+        ? received(() => prefetched.then((text) => JSON.parse(text) as typeof registry))
         : readServed(
             config.runtimeResource("/registry.json"),
             (response): Promise<typeof registry> => response.json(),

@@ -25,7 +25,7 @@ import {
   type SourceDocument,
 } from "../source/html";
 import { DOCUMENT_LAYER_ORDER } from "../source/layer-sheets";
-import { type RegistryObject, elementDeclaration } from "../source/registry";
+import { type RegistryObject, elementDeclaration, upgraded } from "../source/registry";
 import { extractJsImportSpans } from "../source/scripts";
 import {
   decodeUtf8Strict,
@@ -45,7 +45,6 @@ import {
   type ExecutingArtifact,
   LAYER_TOP_FILES,
   RENDER_PROBES_DIR,
-  type RuntimePreloads,
   type ServingResource,
 } from "./runtime";
 
@@ -605,18 +604,50 @@ const scanDocument = (
   };
 };
 
-const deliverySheetUrls = (
+const staticImportPaths = new WeakMap<Uint8Array, ReadonlyArray<string>>();
+
+/** Static JS imports of a served module, resolved against its logical path and cached
+ *  for as long as the resource bytes are held. */
+const staticModuleImports = (
+  { data, mime }: ServingResource,
+  base: string,
+): ReadonlyArray<string> => {
+  if (mime !== "application/javascript") return [];
+  let cached = staticImportPaths.get(data);
+  if (cached === undefined) {
+    const decoded = decodeUtf8Strict(data);
+    if (Result.isFailure(decoded)) {
+      cached = [];
+    } else {
+      const source = decoded.success;
+      const out: Array<string> = [];
+      for (const [start, end] of extractJsImportSpans(source, false)) {
+        const raw = source.slice(start + 1, end - 1);
+        if (!raw.startsWith("/") && !raw.startsWith("./") && !raw.startsWith("../")) {
+          continue;
+        }
+        const located = pagePath(raw, base);
+        if (located !== null) out.push(located[0]);
+      }
+      cached = out;
+    }
+    staticImportPaths.set(data, cached);
+  }
+  return cached;
+};
+
+const deliveryPreloadUrls = (
   resources: ReadonlyMap<string, ServingResource>,
   address: Address,
   mode: string,
   registryUrl: string | undefined,
 ): string => {
   const entries: Array<readonly [string, string]> = [];
-  const add = (sheet: "chrome" | "marks" | "annotations", logicalPath: string) => {
+  const add = (kind: "chrome" | "marks" | "annotations", logicalPath: string) => {
     const resource = resources.get(logicalPath);
     if (resource === undefined || resource.data.byteLength === 0) return;
     const href = address(logicalPath);
-    if (href !== undefined) entries.push([sheet, href]);
+    if (href !== undefined) entries.push([kind, href]);
   };
   add("chrome", "/runtime/chrome.css");
   add("chrome", "/chrome.css");
@@ -624,16 +655,15 @@ const deliverySheetUrls = (
   if (mode === "overlay") {
     add("annotations", "/runtime/annotations/annotation-overlay/annotation-chrome.css");
   }
+  if (registryUrl !== undefined) entries.push(["registry", registryUrl]);
   return runtimeElement(
     "script",
-    {
-      type: "application/json",
-      "data-lf-sheet-urls": true,
-      "data-lf-registry-url": registryUrl,
-    },
+    { type: "application/json", "data-lf-preload-urls": true },
     jsonScript(entries),
   );
 };
+
+const OVERLAY_MODULE = "/runtime/annotations/annotation-overlay/index.js";
 
 const deliveryModulePreloads = (
   resources: ReadonlyMap<string, ServingResource>,
@@ -641,22 +671,22 @@ const deliveryModulePreloads = (
   bodyTags: ReadonlySet<string>,
   address: Address,
   mode: string,
-  preloads: RuntimePreloads,
 ): string => {
   const logical = new Set<string>();
-  const add = (rel: string) => {
-    const path = `/${rel}`;
-    if (resources.has(path)) logical.add(path);
-  };
-  for (const rel of preloads.entry) add(rel);
-  if (mode === "overlay") {
-    for (const rel of preloads.overlay) add(rel);
-  }
-  const modules = registry["$modules"];
-  if (Predicate.isObject(modules)) {
-    for (const tag of bodyTags) {
-      if (Object.hasOwn(modules, tag)) add(`widgets/${tag}.js`);
+  const queue = ["/leaf.js", ...(mode === "overlay" ? [OVERLAY_MODULE] : [])];
+  while (queue.length > 0) {
+    const path = queue.shift()!;
+    if (logical.has(path) || path.startsWith("/widgets/")) continue;
+    const resource = resources.get(path);
+    if (resource?.mime !== "application/javascript") continue;
+    logical.add(path);
+    for (const next of staticModuleImports(resource, path)) {
+      if (!logical.has(next)) queue.push(next);
     }
+  }
+  // Emit page-owned widget aliases too; `deliveredResource` answers `/widgets/<tag>.js`.
+  for (const tag of bodyTags) {
+    if (upgraded(registry, tag)) logical.add(`/widgets/${tag}.js`);
   }
   let out = "";
   for (const path of logical) {
@@ -687,7 +717,7 @@ export interface Delivery {
   readonly holdsPreviousPage?: boolean | undefined;
   readonly htmlAttributes?: Readonly<Record<string, string>> | undefined;
   readonly inlineStylesheet?: ((path: string) => string | undefined) | undefined;
-  readonly preloads?: RuntimePreloads | undefined;
+  readonly preloadModules?: boolean | undefined;
 }
 
 export const pageDelivery = (
@@ -703,7 +733,7 @@ export const pageDelivery = (
     readonly runtimeIdentity?: string | undefined;
     readonly interactionLog?: boolean | undefined;
     readonly marks?: Readonly<Record<string, string>> | undefined;
-    readonly preloads?: RuntimePreloads | undefined;
+    readonly preloadModules?: boolean | undefined;
   },
 ): Delivery => {
   const address = deliveryAddress(
@@ -735,7 +765,7 @@ export const pageDelivery = (
     runtime,
     pageRoot: options.pageRoot,
     htmlAttributes: { "data-lf-live": "" },
-    preloads: options.preloads,
+    preloadModules: options.preloadModules,
   };
 };
 
@@ -857,14 +887,13 @@ export const composeDocument = (options: {
     (delivery.importMap !== undefined
       ? runtimeElement("script", { type: "importmap" }, jsonScript(delivery.importMap))
       : "") +
-    (hasRuntime && delivery.preloads !== undefined
+    (hasRuntime && delivery.preloadModules
       ? deliveryModulePreloads(
           resources,
           registry,
           scan.bodyTags,
           delivery.address,
           mode,
-          delivery.preloads,
         )
       : "") +
     (delivery.pageRoot !== undefined
@@ -874,13 +903,11 @@ export const composeDocument = (options: {
         })
       : "") +
     (hasRuntime
-      ? deliverySheetUrls(
+      ? deliveryPreloadUrls(
           resources,
           delivery.address,
           mode,
-          delivery.preloads !== undefined
-            ? delivery.address("/registry.json")
-            : undefined,
+          delivery.preloadModules ? delivery.address("/registry.json") : undefined,
         )
       : "") +
     prepaintScript +

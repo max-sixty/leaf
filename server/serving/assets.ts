@@ -229,7 +229,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
       // captures still post to leaf.page's edge (`worker/src/index.ts`).
       interactionLog: ctx.ownerSource.writable || ctx.release !== null,
       marks: artifact.marks,
-      preloads: ctx.runtime.preloads,
+      preloadModules: true,
     });
 
     const drafts = yield* ctx.source.drafts;

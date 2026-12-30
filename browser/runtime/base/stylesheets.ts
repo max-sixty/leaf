@@ -3,12 +3,12 @@
    chrome; the document and every shadow stage adopt the marks.
 
    Delivery lists each non-empty immutable sheet (or blob URL in an offline export) in
-   `script[data-lf-runtime][data-lf-sheet-urls]` (`deliverySheetUrls` in
+   `script[data-lf-runtime][data-lf-preload-urls]` (`deliveryPreloadUrls` in
    server/serving/delivery.ts), and `prepaint.js` starts fetching them at parse time so
    every engine downloads each sheet once without CSSOM round-tripping (WebKit never
    matches `rel="preload" as="fetch"` with `fetch()`). The sheet objects exist
    synchronously so shadow stages and text fields can adopt `marksSheet`;
-   `loadSheets()` fills them from `window.lfSheetReads` before boot adopts them. */
+   `loadSheets()` fills them from `window.lfPreloadReads` before boot adopts them. */
 export const chromeSheet = new CSSStyleSheet();
 
 // The chrome sheet's shared vocabulary: every class a rule outside its `:where(.lf-chrome)`
@@ -24,7 +24,7 @@ export const marksSheet = new CSSStyleSheet();
 export const annotationSheet = new CSSStyleSheet();
 
 export async function loadSheets(): Promise<void> {
-  const reads = window.lfSheetReads ?? [];
+  const reads = (window.lfPreloadReads ?? []).filter(([kind]) => kind !== "registry");
   const texts = await Promise.all(reads.map(([, read]) => read));
   const sheets = {
     chrome: chromeSheet,

@@ -100,13 +100,10 @@ export {
   findQuote,
   segmentsIn,
   spanIn,
-  settledAway,
   textNodesUnder,
 } from "./readings/passages.js";
 export { pageMatches } from "./readings/passage-search.js";
 export { shallowSigs } from "./records/projection/presentation.js";
-export { addressableLabel } from "./readings/addressable-names.js";
-export { adoptRegistry } from "./state/registry.js";
 export { keyReading } from "./dom/keyboard/shown-keys.js";
 // A key binding as the keys Leaf shows spell it on this platform.
 export { spell } from "./dom/keyboard/bindings.js";
@@ -253,7 +250,7 @@ export { pageRange } from "./dom/native-selection.js";
 // The mounted application's Effect services, with every option they take: the render
 // check opens each thread that holds markup without moving focus or the page.
 export { leafServices } from "./host/leaf-services.js";
-export { CommandDispatch, PageNavigation } from "./records/app-services.js";
+export { PageNavigation } from "./records/app-services.js";
 export { ThreadActions } from "./records/thread/actions.js";
 export { heldThreadsAtom } from "./records/thread/primary-reader.js";
 // The errors service whole, for an error a tool raises and then passes (`passErrors`).

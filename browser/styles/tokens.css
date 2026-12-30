@@ -975,6 +975,9 @@
      and their tracking). */
   --lf-font-heading: 600 var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
   --lf-font-title: 600 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a dialog's or pane's */
+  /* A file's name over its contents, one face in every widget that shows a file, as the
+     user chose: a diff's, a captured file's, a file editor's, a prose diff's. */
+  --lf-font-file-title: 600 var(--lf-t-6) / var(--lf-ui-lh) var(--lf-mono);
   /* An error Leaf reports, in the italic of all it says (base/voice.js). */
   --lf-font-error: italic 500 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans);
   /* A tooltip's words, a weight up from the page's, as the user chose, with lines 1.4

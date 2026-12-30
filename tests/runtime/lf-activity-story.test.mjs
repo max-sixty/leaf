@@ -1,4 +1,4 @@
-/* The activity feed's update as a story (`Story`, effect/ui/testing): what its notice
+/* The activity feed's update as a story (`Story`, effect/ui/testing): what its presses
    and a thread's row ask of Leaf, and what the feed remembers, with no page, element or
    Leaf behind it. The drawing on a page, held arrivals included, is the browser suite's. */
 import assert from "node:assert/strict";
@@ -13,6 +13,7 @@ import {
   ActivityHistory,
   Standing,
 } from "../../packages/default/widgets/lf-activity.js";
+import { settleHtmlCommands } from "./story-commands.mjs";
 
 /** @param {string} id */
 const row = (id) => ({
@@ -48,47 +49,43 @@ const story = (steps, given = {}) =>
     steps(yield* Story.make(Activity, { ...props, ...given }));
   }).pipe(Effect.scoped, Effect.runSync);
 
-test("the notice opens a shut feed onto the latest rows", () =>
+test("the fold opens a shut feed onto the latest rows", () =>
   story((s) => {
-    const keep = keepCommand(true, first);
-    s.send({ _tag: "ClickedNotice", ready: true, current: first })
+    const arrived = [row("b"), ...first];
+    const keep = keepCommand(true, arrived);
+    s.send({ _tag: "ClickedToggle", ready: true, current: arrived })
       .expectExact(keep)
       .resolve(keep, Component.noop);
-    assert.equal(s.model.open, true);
+    assert.deepEqual(s.model, { open: true, shown: arrived, printing: false });
   }));
 
-test("closing an open feed remembers the rows it showed, to count arrivals against", () =>
+test("closing an open feed keeps the rows it showed, to count arrivals against", () =>
   story(
     (s) => {
       const keep = keepCommand(false, first);
-      s.send({ _tag: "ClickedNotice", ready: true, current: first })
+      s.send({ _tag: "ClickedToggle", ready: true, current: [row("b"), ...first] })
         .expectExact(keep)
         .resolve(keep, Component.noop);
-      assert.deepEqual(s.model, {
-        open: false,
-        shown: first,
-        printing: false,
-      });
+      assert.deepEqual(s.model, { open: false, shown: first, printing: false });
     },
     { kept: kept(true) },
   ));
 
-test("a notice announcing held news opens onto it rather than closing", () =>
-  story(
-    (s) => {
-      const arrived = [row("b"), ...first];
-      const keep = keepCommand(true, arrived);
-      s.send({ _tag: "ClickedNotice", ready: true, current: arrived })
-        .expectExact(keep)
-        .resolve(keep, Component.noop);
-      assert.deepEqual(s.model, {
-        open: true,
-        shown: arrived,
-        printing: false,
-      });
-    },
-    { kept: kept(true) },
-  ));
+for (const open of [false, true])
+  test(`the press announcing held news shows it, from ${open ? "an open" : "a shut"} feed`, () =>
+    story(
+      (s) => {
+        const arrived = [row("b"), ...first];
+        const keep = keepCommand(true, arrived);
+        s.send({ _tag: "ClickedNews", current: arrived });
+        assert.deepEqual(settleHtmlCommands(s), [
+          ["HtmlCommand.focus", "Activity.toggle"],
+        ]);
+        s.expectExact(keep).resolve(keep, Component.noop);
+        assert.deepEqual(s.model, { open: true, shown: arrived, printing: false });
+      },
+      { kept: kept(open) },
+    ));
 
 test("the tab keeps the presentation on transitions, and leaves it alone while printing", () => {
   const served = [row("b"), ...first];
@@ -100,7 +97,7 @@ test("the tab keeps the presentation on transitions, and leaves it alone while p
       .resolve(keep, Component.noop);
     s.send({ _tag: "ChangedPrinting", printing: true });
     s.send({ _tag: "ShowCurrent", current: first });
-    s.send({ _tag: "ClickedNotice", ready: true, current: served });
+    s.send({ _tag: "ClickedToggle", ready: true, current: served });
     assert.equal(s.model.printing, true);
   }, given);
 });

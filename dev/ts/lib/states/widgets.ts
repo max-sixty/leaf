@@ -933,6 +933,12 @@ export async function playgroundOptionTip(page: Playwright.Page): Promise<void> 
   await restPastDwell(page);
 }
 
+/** The pointer on a preset that turns some options on and leaves one that is on already. */
+export async function playgroundPresetAimed(page: Playwright.Page): Promise<void> {
+  await page.locator("#preset-contrast").hover();
+  await restPastDwell(page);
+}
+
 /** A playground's form sent, its button and instruction in the look of a choice,
  *  and the server's count of questions on Leaf's icon.
  *  The mouse presses the button where it stands: Playwright's own click first scrolls

@@ -433,6 +433,10 @@ test("a playground its author got wrong says what to change", async () => {
       `<select name="size"><option>S</option><option>L</option></select>${preset("size", "M")}${output}`,
       "preset Strict sets size to M, which it can't hold",
     ],
+    [
+      `<input type="radio" name="glaze" value="matt"><input type="radio" name="glaze" value="gloss">${preset("glaze", "")}${output}`,
+      "preset Strict sets glaze to nothing, which it can't hold",
+    ],
   ])
     assert.ok(
       (

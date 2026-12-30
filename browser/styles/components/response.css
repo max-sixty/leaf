@@ -410,6 +410,9 @@ leaf-composition-field,
   gap: var(--lf-media-room);
   min-width: 0;
   overflow-x: auto;
+  /* A picture cut at the edge says there are more, so none fades there (controls.css,
+     `data-lf-more-after`), which would fade the removal mark on its corner too. */
+  --lf-more-mask: none;
   padding: var(--lf-media-room);
   /* In flow, the pictures stand far enough into their row to keep the corner mark
      inside it, and their gap clear of the field that follows. */

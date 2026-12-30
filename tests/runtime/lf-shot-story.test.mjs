@@ -371,7 +371,7 @@ test("lf-shot seats ThreadMark in its toolbar when live on the page", () => {
   );
 
   // Omitted inside an exhibit or in a thread message.
-  assert.equal(Scene.children(start({ exhibit: true }).view, ThreadMark).length, 0);
+  assert.equal(Scene.children(start({ readonly: true }).view, ThreadMark).length, 0);
   assert.equal(
     Scene.children(start({ surface: "message" }).view, ThreadMark).length,
     0,

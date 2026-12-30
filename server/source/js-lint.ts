@@ -396,7 +396,7 @@ const formatJsLintText = (
       if (kind === "missing-behavior") {
         return `${file}:${line}: pass an explicit \`behavior\` option to \`${name}()\` (such as \`behavior: "instant"\`) so a page's \`scroll-behavior: smooth\` does not override it`;
       }
-      return `${file}:${line}: widgets declaring \`"bound": "end"\` follow new entries automatically; omit manual \`${name}()\` scrolling`;
+      return `${file}:${line}: widgets declaring \`"scrollable": "end"\` follow new entries automatically; omit manual \`${name}()\` scrolling`;
     }
     case "js-rendering-global":
       return `${file}:${line}: use \`nextRender\`, \`nextFrame\`, \`cancelRender\`, or \`sizeObserver\` (\`/runtime/lib/frame-pass.js\`) instead of \`${String(v["name"])}\` so Leaf's settled reading tracks rendering work`;
@@ -651,7 +651,7 @@ export const lintJs = (
       // Every `scrollTo`/`scroll`/`scrollBy` says how it moves the box (`behavior`);
       // left out, the box's own `scroll-behavior` decides, which a page may set to
       // smooth so a writer reading layout right after reads before the glide ends.
-      // Widgets declaring `"bound": "end"` follow new entries automatically.
+      // Widgets declaring `"scrollable": "end"` follow new entries automatically.
       const called = fnIdent ?? propName;
       if (called === "scrollTo" || called === "scroll" || called === "scrollBy") {
         const firstArg = args[0];

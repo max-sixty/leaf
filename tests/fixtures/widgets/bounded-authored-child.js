@@ -1,5 +1,5 @@
 /* Compiled from bounded-authored-child.ts by build/typescript.mjs; edit that file. */ /* A widget that bounds each authored child through `drawSource`'s overrides, marking it
- * `data-lf-bound="end"`. */
+ * `data-lf-scrollable="end"`. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
@@ -28,7 +28,7 @@ export default defineWidget(
               (h.props.children ?? []).map((child) =>
                 typeof child === "string"
                   ? child
-                  : drawSource(h, child, { attrs: { "data-lf-bound": "end" } }),
+                  : drawSource(h, child, { attrs: { "data-lf-scrollable": "end" } }),
               ),
             ),
         ),

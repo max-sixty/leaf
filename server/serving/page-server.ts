@@ -17,6 +17,7 @@ import {
   Predicate,
   Result,
   Scope,
+  Tracer,
 } from "effect";
 import {
   type Headers,
@@ -424,7 +425,15 @@ export const serveBunHttpApp = Effect.fn("pageServer.serveBunHttpApp")(
       ),
     );
     const port = server.address._tag === "UnixPathAddress" ? 0 : server.address.port;
-    yield* server.serve(options.app).pipe(Effect.provide(BunHttpPlatform.layer));
+    // Omit startup's `ParentSpan` before `server.serve` snapshots the fiber context
+    // so each incoming HTTP request starts its own trace instead of parenting to it.
+    yield* server.serve(options.app).pipe(
+      Effect.updateContext(
+        (ctx: Context.Context<Scope.Scope | HttpPlatform.HttpPlatform>) =>
+          Context.omit(Tracer.ParentSpan)(ctx),
+      ),
+      Effect.provide(BunHttpPlatform.layer),
+    );
     // Register AFTER `server.serve` so LIFO teardown ends open SSE streams with a
     // clean EOF before `bunServer.stop()` drains sockets.
     yield* Scope.addFinalizer(
@@ -493,9 +502,10 @@ export const makePageHttpApp = Effect.fn("pageServer.makePageHttpApp")(function*
 ) {
   const runtime = yield* ServingRuntime;
   const pageServices = yield* PageServices;
-  const routeContext = Context.omit(Scope.Scope)(
-    yield* Effect.context<SourceServices | PageRouteServices | Scope.Scope>(),
-  );
+  const routeContext = Context.omit(
+    Scope.Scope,
+    Tracer.ParentSpan,
+  )(yield* Effect.context<SourceServices | PageRouteServices | Scope.Scope>());
 
   let source: PageSource;
   let canonicalDir: string;

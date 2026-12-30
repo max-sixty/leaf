@@ -668,7 +668,7 @@ export const Summary = Html.component({
                   .children(
                     h.div
                       .class("lf-fleet-log")
-                      .pipe(asReadingRegion({ name: "fleet-chat", bound: "end" }))
+                      .pipe(asReadingRegion({ name: "fleet-chat", scrollable: "end" }))
                       .children(
                         h.div.children(
                           chat.length < model.chat.length

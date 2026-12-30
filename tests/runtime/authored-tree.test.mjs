@@ -334,12 +334,12 @@ test("walkSource lets SVG href win over xlink:href regardless of attribute order
   assert.equal(byId.get("xlink-only")?.attrs.href, "#legacy");
 });
 
-test("reviseSource tracks inExhibit, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, uncrossed duplicate pairing, and what a changed element keeps", () => {
+test("reviseSource tracks inReadonly, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, uncrossed duplicate pairing, and what a changed element keeps", () => {
   const declarations = {
-    "lf-sample": { exhibit: true },
+    "lf-sample": { demo: true },
     "lf-options": {},
   };
-  // 1. Inherited `inExhibit` change must not reuse the old child.
+  // 1. Inherited `inReadonly` change must not reuse the old child.
   const exBefore = parseNodes(
     '<lf-sample id="s" interactive><lf-options id="q"></lf-options></lf-sample>',
     { declarations },
@@ -349,7 +349,7 @@ test("reviseSource tracks inExhibit, shadow changes, literal percent values, mul
     { declarations },
   );
   const exRev = reviseSource(exBefore, exAfter, { held: "/r1", arriving: "/r2" });
-  assert.equal(exRev[0].children[0].inExhibit, true);
+  assert.equal(exRev[0].children[0].inReadonly, true);
 
   // 2. Removing a declarative shadow root allocates a fresh key so the old shadow host is replaced.
   const shBefore = parseNodes(

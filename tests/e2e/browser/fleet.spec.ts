@@ -641,6 +641,18 @@ test("a launch request stands in the list until its answer is resolved", async (
   };
 
   await launch(PROMPT);
+  const flashes = page
+    .locator(".lf-fleet-request", { hasText: PROMPT })
+    .evaluate((shell) =>
+      shell
+        .getAnimations()
+        .some(({ effect }) =>
+          (effect as KeyframeEffect)
+            .getKeyframes()
+            .some((frame) => "backgroundColor" in frame),
+        ),
+    );
+  expect(await flashes).toBe(true);
   await page.getByRole("searchbox", { name: "Find a page" }).fill("no such page");
   await launch("Reword the docs");
 

@@ -569,7 +569,7 @@ function buildFaces(
   placement: Placement | null,
 ): Record<string, CardFace> {
   const faces: Record<string, CardFace> = {};
-  if (props.exhibit || !placement) return faces;
+  if (props.readonly || !placement) return faces;
   const standing = new Map(
     Object.entries(placement).flatMap(([column, list]) =>
       list.map((card) => [card, column] as const),

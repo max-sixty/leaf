@@ -5,7 +5,8 @@
  * When a `.js` file exists on disk (such as plain-JS `syntax-languages.js` or
  * a vendored bundle), `readShipped` returns it verbatim. Otherwise, for a
  * `.js` path (excluding `.d.js`), it lazily strips the sibling `.ts` source
- * with `Bun.Transpiler` and caches the stripped bytes by source text.
+ * with 1:1 line numbers and preserved comments (`stripTypeScript`) and caches
+ * the stripped bytes by source text.
  */
 import { Effect, FileSystem, Path, PlatformError } from "effect";
 import {

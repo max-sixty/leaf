@@ -69,7 +69,17 @@ describe("platform/shipped-js", () => {
         ).toEqual(["base.css", "both.js", "keeps.js", "syntax-languages.js"]);
 
         yield* writeTree(root, {
-          "keeps.ts": "export const double = (n: number): number => n * 2;\n",
+          "keeps.ts": [
+            "// Header comment stays on line 1.",
+            'import type { Path } from "effect";',
+            "interface Box {",
+            "  readonly value: number;",
+            "}",
+            "/* Block comment stays on line 6. */",
+            "export const double = (n: number): number => n * 2;",
+            "export type Used = Box | Path.Path;",
+            "",
+          ].join("\n"),
           "both.ts": "export const fromTs: number = 1;\n",
           "both.js": "export const fromRealJs = 2;\n",
           "ambient.d.ts": "export declare const ambient: string;\n",
@@ -91,9 +101,16 @@ describe("platform/shipped-js", () => {
           ),
         ).toBe(true);
 
-        // Identical source hits the stripped-bytes cache; an edit strips afresh.
+        // Identical source hits the stripped-bytes cache, preserves 1:1 line numbers
+        // and comments, and an edit strips afresh.
         const first = yield* readShipped(keepsJs);
-        expect(textDecoder.decode(first)).toContain("n * 2");
+        const firstText = textDecoder.decode(first);
+        const firstLines = firstText.split("\n");
+        expect(firstLines).toHaveLength(9);
+        expect(firstLines[0]).toBe("// Header comment stays on line 1.");
+        expect(firstLines[5]).toBe("/* Block comment stays on line 6. */");
+        expect(firstLines[6]).toContain("export const double =");
+        expect(firstLines[6]).toContain("n * 2;");
         expect(yield* readShipped(keepsJs)).toBe(first);
 
         yield* fs.writeFileString(

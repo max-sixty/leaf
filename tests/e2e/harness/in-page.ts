@@ -7,8 +7,8 @@
  * directly against the `.ts` source with zero codegen and zero `any`. */
 import fs from "node:fs";
 import path from "node:path";
-import { transformSync } from "amaro";
 import type { Frame, JSHandle, Locator, Page, Route } from "playwright/test";
+import { stripTypeScript } from "../../../server/platform/render-host.ts";
 import { REPO_ROOT, SERVED_TIMEOUT_MS } from "./session.ts";
 
 const IN_PAGE_PATH = "/__lf_in_page/";
@@ -19,18 +19,14 @@ const ARM_PROBE_PATTERN = /\/favicon\.ico\?lf-interception-armed=\d+$/;
 /** Stripped TypeScript keyed by source text, preserving 1:1 line numbers across Node and Bun. */
 const strippedTsCache = new Map<string, string>();
 
-/** Strip TypeScript types from `source`, preserving 1:1 line numbers. */
-export function stripTs(source: string): string {
-  const cached = strippedTsCache.get(source);
-  if (cached !== undefined) return cached;
-  const code = transformSync(source, { mode: "strip-only" }).code;
-  strippedTsCache.set(source, code);
-  return code;
-}
-
 /** Read a `.ts` module from disk and strip its types on demand (cached by source text). */
 export function readStrippedTs(tsPath: string): string {
-  return stripTs(fs.readFileSync(tsPath, "utf8"));
+  const source = fs.readFileSync(tsPath, "utf8");
+  const cached = strippedTsCache.get(source);
+  if (cached !== undefined) return cached;
+  const code = stripTypeScript(source);
+  strippedTsCache.set(source, code);
+  return code;
 }
 
 const routedPages = new WeakSet<Page>();

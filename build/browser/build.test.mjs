@@ -241,10 +241,14 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
     pwNotices.includes("===== playwright-core: lib/utilsBundle.js.LICENSE ====="),
   );
   assert.ok(pwNotices.includes("===== playwright-core: lib/webp_codec.LICENSE ====="));
+  const amaroNotices = first.get("server/vendor/amaro.LICENSES.txt").toString();
+  assert.ok(amaroNotices.includes("===== amaro "));
+  assert.ok(amaroNotices.includes("===== amaro: dist/LICENSE ====="));
   const tsconfig = JSON.parse(first.get("server/vendor/tsconfig.json").toString());
   assert.deepEqual(tsconfig.compilerOptions.paths["playwright-core"], [
     "./playwright-core.js",
   ]);
+  assert.deepEqual(tsconfig.compilerOptions.paths["amaro"], ["./amaro.js"]);
   // A second bundle of Effect's own modules would be a second copy of them.
   assert.deepEqual(tsconfig.compilerOptions.paths["effect/Schema"], [
     "./effect-Schema.cjs",
@@ -284,6 +288,16 @@ test("server vendor gate allows literal relative and approved vendor dynamic imp
       'export const load = () => import("playwright-" + "core");\n',
       /forbids non-literal dynamic import/,
     ],
+    [
+      "other package require",
+      'export const load = () => require("other-pkg");\n',
+      /only approved vendor specifiers are allowed/,
+    ],
+    [
+      "computed require",
+      "export const load = (spec: string) => require(spec);\n",
+      /forbids non-literal require/,
+    ],
   ];
   for (const [label, source, pattern] of refusedCases) {
     await writeFile(path.join(scratch, "server/main.ts"), source);
@@ -295,13 +309,13 @@ test("server vendor gate allows literal relative and approved vendor dynamic imp
   }
 });
 
-test("server/main.ts --root does not load server/vendor/playwright-core.js", async (context) => {
-  const scratch = await mkdtemp(path.join(tmpdir(), "leaf-lazy-playwright-"));
+test("server/main.ts --root does not load server/vendor/playwright-core.js or amaro.js", async (context) => {
+  const scratch = await mkdtemp(path.join(tmpdir(), "leaf-lazy-vendor-"));
   context.after(() => rm(scratch, { recursive: true, force: true }));
-  const sentinel = path.join(scratch, "playwright-sentinel.js");
+  const sentinel = path.join(scratch, "lazy-vendor-sentinel.js");
   await writeFile(
     sentinel,
-    'throw new Error("playwright-core must not be loaded by --root");\n',
+    'throw new Error("lazy server vendor bundle must not be loaded by --root");\n',
   );
   const vendorConfig = JSON.parse(
     await readFile(path.join(root, "server/vendor/tsconfig.json"), "utf8"),
@@ -309,7 +323,7 @@ test("server/main.ts --root does not load server/vendor/playwright-core.js", asy
   const paths = Object.fromEntries(
     Object.entries(vendorConfig.compilerOptions.paths).map(([spec, targets]) => [
       spec,
-      spec === "playwright-core"
+      spec === "playwright-core" || spec === "amaro"
         ? [sentinel]
         : targets.map((target) => path.resolve(root, "server/vendor", target)),
     ]),

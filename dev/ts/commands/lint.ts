@@ -12,6 +12,7 @@ import { Console, Effect } from "effect";
 import { Argument, Command } from "effect/cli";
 import { readShippedBrowserFacts } from "../../../server/pages/packages.ts";
 import type { SourceFinding } from "../../../server/platform/refusals.ts";
+import { stripTypeScript } from "../../../server/platform/render-host.ts";
 import { isShippedAssetPath } from "../../../server/platform/ts-names.ts";
 import { analyzeCss } from "../../../server/source/css.ts";
 import { lintCss } from "../../../server/source/css-lint.ts";
@@ -28,7 +29,6 @@ import {
   packageJsOptions,
   packageLintContext,
 } from "../../../server/source/package-lint.ts";
-import { stripTs } from "../../../tests/e2e/harness/in-page.ts";
 import { asUserError } from "../lib/cli.ts";
 import { isDir, isFile } from "../lib/fixtures.ts";
 import { toPosix } from "../lib/paths.ts";
@@ -234,7 +234,7 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
       if (parts.includes("vendor")) continue;
       if (ext === ".ts" && !isBrowserTs(rel)) continue;
       const raw = readFileSync(full, "utf8");
-      const js = ext === ".ts" ? stripTs(raw) : raw;
+      const js = ext === ".ts" ? stripTypeScript(raw) : raw;
       if (rel.startsWith("browser/")) {
         findings.push(
           ...lintJs(js, rel, {

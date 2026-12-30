@@ -2458,6 +2458,8 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         (goal: number) => Math.abs(document.scrollingElement!.scrollTop - goal) <= 2,
         top,
       );
+      // The page is placed a frame before the user is put back in it.
+      await waitNavIdle(page);
     };
 
     const card = page.locator(".lf-margin-thread .lf-page-thread");

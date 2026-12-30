@@ -17,7 +17,7 @@ import { registry } from "../state/registry.js";
 // to ask about. A root is found under `root` as a selector would find its host: `root`
 // itself or an element in `root`'s own tree, not one inside another root.
 //
-// A declared root is the stage a `shadow` widget built through `shadowStage`, and its
+// A declared root is the stage a `shadow` widget built through `mountShadowRoot`, and its
 // host an element of `root`'s tree that `declaredRoot` answers for. Each question asks
 // whichever source costs less. Asked of the document, whose tree holds every stage not
 // nested in another, the stages' registry answers (`liveStages`, arrivals.js), at the
@@ -70,7 +70,7 @@ export const queryAllUnder =                              (
 // followed by semantic state.css (`composeLayerSheets` in
 // server/source/layer-sheets.ts). Read from the layer rather than written here so a
 // project override travels with the widget, and fetched with the widget module so
-// shadowStage stays synchronous.
+// mountShadowRoot stays synchronous.
 export let shadowRules = "";
 // The first widget that needs the sheet starts it. Others share the same read.
 let loading                       = null;

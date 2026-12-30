@@ -17,7 +17,12 @@
 
    The parser loads with this module, so every reading is a function of its source,
    ready the first time a view draws it. */
-import { admittedUrl, createMarkdownDialect, parserItem } from "./markdown-dialect.js";
+import {
+  admittedUrl,
+  createMarkdownDialect,
+  parserItem,
+  type YamlParser,
+} from "./markdown-dialect.js";
 import { alignText } from "./text-alignment.js";
 import { MarkdownIt as Parser, taskLists } from "/vendor/markdown-it.esm.js";
 import type { MarkdownIt, StateInline, Token } from "markdown-it";
@@ -71,8 +76,8 @@ export type TokenSource = {
 // its words, as in `C:\temp\`, since the line breaks without it (`line_backslash`).
 // A Markdown file (`/widgets/markdown-file.js`) reads as CommonMark and GitHub render
 // one: a soft line break is a space, since a file's lines wrap for its editor rather than
-// its reader, four spaces after a blank line open code, and a line of `=` or `-`
-// underlines a heading.
+// its reader, four spaces after a blank line open code, a line of `=` or `-` underlines a
+// heading, and the YAML front matter it opens with is a table (`frontMatter`).
 export const renderMarkdown = (
   text: string,
   links: MarkdownLinks,
@@ -245,12 +250,9 @@ export const isBlockPlacement = <K extends keyof BlockPlacement>(
 ): placed is PlacedToken & BlockPlacement[K] & { token: NativeToken & { type: K } } =>
   placed.token.type === type;
 
-/** @param file whether the source reads as a Markdown file with its HTML
+/** @param file the YAML parser of a source that reads as a Markdown file with its HTML
  *   (`markdownFileFragment`) */
-export function placedMarkdownTokens(
-  source: string,
-  file: boolean = false,
-): PlacedToken[] {
+export function placedMarkdownTokens(source: string, file?: YamlParser): PlacedToken[] {
   const tokens = markdownTokens(source, file);
   const starts = [0];
   for (let at = 0; at < source.length; at++) {
@@ -385,16 +387,16 @@ export function placedMarkdownTokens(
 // is unsuitable here: its deliberate coarse replacement must never send a caret to
 // the end of a long formatted document. Token placement gives an ordered source span;
 // the local exact alignment handles omitted delimiters, entities and escapes. `body`
-// holds the rendering of `source`, and `file` says whether that is a Markdown file's
-// (`markdownFileFragment`) or a body's (`renderMarkdown`). Placement parses the source
-// as that rendering did, so a file's HTML's words, and the Markdown it wraps, stand in
-// the order drawn.
+// holds the rendering of `source`: a body's (`renderMarkdown`), or with `file`, the YAML
+// parser it was read with, a Markdown file's (`markdownFileFragment`). Placement parses
+// the source as that rendering did, so a file's HTML's words, and the Markdown it wraps,
+// stand in the order drawn.
 export function markdownSourceOffset(
   body: HTMLElement,
   source: string,
   node: Node,
   offset: number,
-  file: boolean = false,
+  file?: YamlParser,
 ) {
   if (!body.contains(node)) return null;
   const range = document.createRange();
@@ -493,18 +495,34 @@ function spelledText(
   return { text, starts, ends };
 }
 
-// How a span of HTML source reads: markup, which draws no words (a comment, a tag, whose
-// quoted attributes may hold a `>`, a declaration or processing instruction, and a
-// script or style with what it holds), a character reference, or a line ending.
-const HTML_READING =
-  /(<!--[\s\S]*?(?:-->|$)|<(script|style)\b[\s\S]*?(?:<\/\2\s*>|$)|<(?:\/?[a-z](?:[^>"']|"[^"]*"|'[^']*')*|[!?][^>]*)>?)|&(?:#\d+|#x[\da-f]+|[a-z][a-z\d]*);?|\r\n?/gi;
+// The pieces HTML's tokenizer reads, each at the scan's place: a comment, declaration or
+// stray `</`; a tag up to its attributes; one attribute, whose value alone opens a quote;
+// and a character, reference or line ending.
+const COMMENT = /<!--(?:-?>|[^]*?(?:--!?>|$))|<(?:[!?]|\/(?=[^a-zA-Z]))[^>]*>?/y;
+const TAG = /<(\/?)([a-zA-Z][^\t\n\f\r />]*)/y;
+const ATTRIBUTE =
+  /[\t\n\f\r /]+|=?[^\t\n\f\r />=]*(?:[\t\n\f\r ]*=[\t\n\f\r ]*(?:"[^"]*"?|'[^']*'?|[^\t\n\f\r >]*))?/y;
+const TEXT = /&(?:#\d+|#[xX][\da-fA-F]+|[a-zA-Z][a-zA-Z\d]*);?|\r\n?|[^]/y;
+// Rawtext and non-rendered RCDATA elements whose bodies draw no visible words.
+const HIDES = new Set([
+  "script",
+  "style",
+  "title",
+  "xmp",
+  "iframe",
+  "noembed",
+  "noframes",
+  "noscript",
+]);
 
 // The words a span of HTML source draws, as a rendering's words read them
 // (`fragmentWords`): its text outside markup, each character reference as what the
 // browser reads it as, each line ending as a newline, and a `<br>`, which a browser
-// also reads `</br>` as, as a line break. For each character of `text`, `starts` holds
-// where in the span it starts and `ends` where it ends, so a caret between two
-// characters can stand on either one's line, wherever markup puts the other.
+// also reads `</br>` as, as a line break. Non-rendered rawtext/RCDATA bodies (`HIDES`)
+// are skipped, and `<textarea>` decodes entities without parsing child tags. For each
+// character of `text`, `starts` holds where in the span it starts and `ends` where it
+// ends, so a caret between two characters can stand on either one's line, wherever markup
+// puts the other.
 function htmlText(span: string): { text: string; starts: number[]; ends: number[] } {
   let text = "";
   const starts: number[] = [];
@@ -516,17 +534,41 @@ function htmlText(span: string): { text: string; starts: number[]; ends: number[
       ends.push(end);
     }
   };
-  let from = 0;
-  for (const { index, 0: found, 1: markup } of span.matchAll(HTML_READING)) {
-    for (let at = from; at < index; at++) read(span.charAt(at), at, at + 1);
-    const end = index + found.length;
-    if (markup === undefined) {
+  let at = 0;
+  const next = (piece: RegExp) => {
+    piece.lastIndex = at;
+    const found = piece.exec(span);
+    if (found) at = piece.lastIndex;
+    return found;
+  };
+  // The element whose content the scan is in, which only its own end tag ends.
+  let within = "";
+  while (at < span.length) {
+    const start = at;
+    if (!within && next(COMMENT)) continue;
+    const [, closing, name = ""] = next(TAG) ?? [];
+    const tag = name.toLowerCase();
+    if (tag && (!within || (closing && tag === within && at < span.length))) {
+      while (at < span.length && span[at] !== ">") next(ATTRIBUTE);
+      const closed = at++ < span.length;
+      if (within) within = "";
+      else if (closed && tag === "br") read("\n", start, at);
+      else if (closed && !closing && (HIDES.has(tag) || tag === "textarea"))
+        within = tag;
+      continue;
+    }
+    at = start;
+    if (HIDES.has(within)) {
+      const lt = span.indexOf("<", at + 1);
+      at = lt < 0 ? span.length : lt;
+      continue;
+    }
+    const found = next(TEXT)![0];
+    if (found.length > 1 && found.startsWith("&")) {
       probe.innerHTML = found;
-      read(found.startsWith("&") ? probe.content.textContent : "\n", index, end);
-    } else if (/^<\/?br\b/i.test(markup)) read("\n", index, end);
-    from = end;
+      read(probe.content.textContent, start, at);
+    } else read(found.startsWith("\r") ? "\n" : found, start, at);
   }
-  for (let at = from; at < span.length; at++) read(span.charAt(at), at, at + 1);
   return { text, starts, ends };
 }
 
@@ -541,11 +583,11 @@ function renderedElement(markup: string, tag: string) {
 
 // Native Markdown tokens are the editor's reading, too. Link admission annotates the
 // opening token before it reaches either renderer, so both draw the same safe label.
-const positioned: Map<boolean, MarkdownIt> = new Map();
-function markdownTokens(text: string, file: boolean) {
+const positioned: Map<YamlParser | undefined, MarkdownIt> = new Map();
+function markdownTokens(text: string, file: YamlParser | undefined) {
   let parser = positioned.get(file);
   if (!parser) {
-    parser = makeMarkdown({ file, html: file });
+    parser = makeMarkdown({ file });
     // The field reads the lines a link's definition stands on from the block the
     // parser reads it as, before it drops the definitions from its tokens.
     parser.core.ruler.disable("strip_references");
@@ -807,7 +849,10 @@ const linksOf = (env: unknown): MarkdownLinks | undefined =>
 
 // The parser for a reading (`renderMarkdown`, `renderAuthoredMarkdown`, and a Markdown
 // `file`'s, `markdownFileFragment`), configured by the shared dialect (`markdown-dialect.js`).
-export function makeMarkdown({ file = false, html = false } = {}) {
+export function makeMarkdown({
+  file,
+  html,
+}: { file?: YamlParser | undefined; html?: boolean } = {}) {
   return createMarkdownDialect({
     Parser,
     taskLists,

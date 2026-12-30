@@ -1,8 +1,8 @@
 /**
  * Flat page-claim authority (`Claims` service).
  *
- * Claims live flat at `claims/<page-key>@68.json`, and each session keeps a symlink
- * to every page it holds at `claims/<session-key>/<page-key>@68.json`, by which any
+ * Claims live flat at `claims/<page-key>.json`, and each session keeps a symlink
+ * to every page it holds at `claims/<session-key>/<page-key>.json`, by which any
  * Leaf on the machine finds the session's pages. `PageClaim` is immutable after publication,
  * `ResolvedClaim` pairs `{ claim, session }`, and `claims.lock` is taken only by
  * `publish`, `remove`, and gone-claim retirement inside `list` (strictly after
@@ -21,7 +21,7 @@ import {
 import { FileLock } from "../platform/file-lock";
 import { sandboxRemedy } from "../platform/sandbox";
 import { randomHex, shellQuote } from "../platform/util";
-import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { PageServices } from "../serving/service-record";
 import {
   canonicalPath,
@@ -30,7 +30,7 @@ import {
   isPermissionDenied,
   launcher,
 } from "../storage/files";
-import { type LockedRecordError, pageStands } from "../storage/records";
+import { type LockedRecordError, pageExists } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { PAGE_CLAIM, type PageClaim, type ResolvedClaim } from "./schemas";
@@ -65,10 +65,7 @@ export interface ClaimsService {
   readonly remove: (pageDir: string) => Effect.Effect<void, LockedRecordError>;
   readonly read: (
     pageDir: string,
-  ) => Effect.Effect<
-    ResolvedClaim | null,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<ResolvedClaim | null, PlatformError.PlatformError>;
   /**
    * Every claim on a page still here, or those that name `sessionId`, including one its
    * session no longer holds by.
@@ -86,31 +83,22 @@ export interface ClaimsService {
   readonly namesSession: (
     claim: PageClaim | null | undefined,
     sessionId: string,
-  ) => Effect.Effect<boolean, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<boolean, PlatformError.PlatformError>;
   readonly holder: (
     pageDir: string,
-  ) => Effect.Effect<
-    ResolvedClaim | null,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<ResolvedClaim | null, PlatformError.PlatformError>;
   readonly mayReceive: (
     pageDir: string,
     sessionId?: string | null,
-  ) => Effect.Effect<boolean, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<boolean, PlatformError.PlatformError>;
   readonly refuseHeld: (
     pageDir: string,
     harness: Pick<HarnessInstance, "name" | "session"> | null,
-  ) => Effect.Effect<
-    void,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<void, RefusedError | PlatformError.PlatformError>;
   readonly refusePastHooks: (
     pageDir: string,
     harness: Pick<HarnessInstance, "session">,
-  ) => Effect.Effect<
-    void,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<void, RefusedError | PlatformError.PlatformError>;
 }
 
 export class Claims extends Context.Service<Claims, ClaimsService>()(
@@ -144,7 +132,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       const locatorPath = (sessionId: string, payloadPath: string): string =>
         pathService.join(
           home.sessionClaims(sessionId),
-          pathService.basename(PAGE_CLAIM.file(payloadPath, pathService)),
+          pathService.basename(payloadPath),
         );
 
       const dropLocator = Effect.fnUntraced(function* (
@@ -179,10 +167,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       const refusePastHooks = Effect.fn("Claims.refusePastHooks")(function* (
         pageDir: string,
         harness: Pick<HarnessInstance, "session">,
-      ): Effect.fn.Return<
-        void,
-        RefusedError | RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<void, RefusedError | PlatformError.PlatformError> {
         if (yield* pageServices.isPreview(pageDir)) return;
         const behindRoot = yield* sessions.hooksBehind(harness.session);
         if (behindRoot === undefined) return;
@@ -209,6 +194,9 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         yield* refusePastHooks(canonical, harness);
         const owner = yield* harnesses.owner(harness);
         const session = yield* sessions.ensure(harness.session, owner);
+        if (harnesses.specFor(harness.name).deliveryAck === "none") {
+          yield* harnesses.reconcileTurn(harness, {}, session);
+        }
         const ts = yield* DateTime.now;
         return {
           page: canonical,
@@ -288,7 +276,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         yield* fileLock.withLock(home.claimsLockPath, () =>
           Effect.gen(function* () {
             const stored = yield* withFsPath(PAGE_CLAIM.read(payloadPath));
-            yield* withFsPath(PAGE_CLAIM.removeAll(payloadPath));
+            yield* withFsPath(PAGE_CLAIM.remove(payloadPath));
             if (stored !== undefined) yield* dropLocator(stored.id, payloadPath);
           }),
         );
@@ -296,10 +284,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
 
       const read = Effect.fn("Claims.read")(function* (
         pageDir: string,
-      ): Effect.fn.Return<
-        ResolvedClaim | null,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<ResolvedClaim | null, PlatformError.PlatformError> {
         const canonical = yield* resolveCanonical(pageDir);
         const claim = yield* withFsPath(PAGE_CLAIM.read(home.claimPath(canonical)));
         if (claim === undefined) return null;
@@ -315,7 +300,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         for (const { claim, payloadPath } of yield* withFsPath(
           readClaims(home, sessionId),
         )) {
-          if (!(yield* withFsPath(pageStands(claim.page)))) {
+          if (!(yield* withFsPath(pageExists(claim.page)))) {
             yield* retireClaim(payloadPath, claim);
             continue;
           }
@@ -330,12 +315,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
 
           let session = lifecycles.get(claim.id);
           if (session === undefined) {
-            const readSession = sessions.readLifecycle(claim.id);
-            session = yield* sessionId === undefined
-              ? readSession.pipe(
-                  Effect.catchTag("RecordCorruptError", () => Effect.succeed(null)),
-                )
-              : readSession;
+            session = yield* sessions.readLifecycle(claim.id);
             lifecycles.set(claim.id, session);
           }
           resolved.push({ claim, session });
@@ -365,7 +345,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       const namesSession = Effect.fn("Claims.namesSession")(function* (
         claim: PageClaim | null | undefined,
         sessionId: string,
-      ): Effect.fn.Return<boolean, RecordCorruptError | PlatformError.PlatformError> {
+      ): Effect.fn.Return<boolean, PlatformError.PlatformError> {
         if (claim === null || claim === undefined || claim.id !== sessionId) {
           return false;
         }
@@ -374,10 +354,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
 
       const holder = Effect.fn("Claims.holder")(function* (
         pageDir: string,
-      ): Effect.fn.Return<
-        ResolvedClaim | null,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<ResolvedClaim | null, PlatformError.PlatformError> {
         const resolved = yield* read(pageDir);
         return resolved !== null && (yield* isActive(resolved)) ? resolved : null;
       });
@@ -385,7 +362,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       const mayReceive = Effect.fn("Claims.mayReceive")(function* (
         pageDir: string,
         sessionId: string | null = null,
-      ): Effect.fn.Return<boolean, RecordCorruptError | PlatformError.PlatformError> {
+      ): Effect.fn.Return<boolean, PlatformError.PlatformError> {
         if (sessionId === null || sessionId.length === 0) {
           return (yield* holder(pageDir)) === null;
         }
@@ -396,10 +373,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
       const refuseHeld = Effect.fn("Claims.refuseHeld")(function* (
         pageDir: string,
         harness: Pick<HarnessInstance, "name" | "session"> | null,
-      ): Effect.fn.Return<
-        void,
-        RefusedError | RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<void, RefusedError | PlatformError.PlatformError> {
         const current = yield* holder(pageDir);
         if (current === null || claimantMatches(current.claim, harness)) return;
         return yield* new RefusedError({

@@ -5,7 +5,8 @@ import {
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 
 const CHOICES = [
   ["ship", "Ship"],
@@ -30,7 +31,7 @@ const Verdict = Html.component({
             RecordAction.make({
               verb: "decide",
               detail: { value },
-              says: `Chose “${label}”`,
+              says: label,
             }).pipe(Command.asNoop),
           ),
   },
@@ -38,15 +39,22 @@ const Verdict = Html.component({
     const decide = h.props.state?.decide;
     return drawRoot(h, (root) =>
       root.children(
-        CHOICES.map(([value, label]) =>
-          h.button
-            .attrs(pressAttributes("answer"))
+        CHOICES.map(([value, label]) => {
+          const pressed = decide?.value === value;
+          return h.button
+            .attrs(buttonAttributes("answer"))
             .attr("data-lf-part", `choice:${value}`)
-            .attr("aria-pressed", String(decide?.value === value))
+            .attr("aria-pressed", String(pressed))
             .attr("aria-disabled", String(!decide?.available))
+            .attr("title", pressed && decide?.delivered ? "Delivered" : undefined)
             .on("click", Message.Chose({ value, label }))
-            .children(label),
-        ),
+            .children(
+              pressed
+                ? symbolSvg(h, decide?.delivered ? "pickup" : "check", "lf-picked")
+                : null,
+              label,
+            );
+        }),
       ),
     );
   },

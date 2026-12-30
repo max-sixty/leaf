@@ -31,10 +31,10 @@
    card the user is writing a reply in, which focus moving leaves standing
    (`followCurrentLocation`). Escape inside closes it beside the target; Send keeps focus
    on its thread. The card shows the threads of the innermost target holding the user's
-   place that has any (its own, else an enclosing one's), never those of a target inside
-   it: a thread on a question's options shows from the options, not from the question
-   (`arrivedEntry`). No card accompanies a user in the widget that draws the page's
-   threads itself, who reads the thread there.
+   place that has any, up to `questionBound` (records/current-target.js), and never those
+   of a target inside it: a thread on a question's options shows from the options, not
+   from the question (`arrivedEntry`). No card accompanies a user in the widget that draws
+   the page's threads itself, who reads the thread there.
 
    The card stands on windows wider than a phone's 40rem breakpoint
    (readings/content-layout.js, `windowHoldsCard`), whether or not the margin rail stands,
@@ -129,10 +129,10 @@ import {
 import { seenRect } from "../../dom/geometry.js";
 import {
   focusDestination,
-  onCurrentLocation,
+  onLocationChange,
   pressLed,
   focused,
-  currentLocationIn,
+  isLocationWithin,
 } from "../../dom/focus.js";
 import { onMenuPressAway, onPressAway } from "../../dom/press.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
@@ -199,7 +199,7 @@ import {
   standingReactions,
 } from "../margin-reactions.js";
 import { pointerModeStands } from "../composing/aim.js";
-import { designStands } from "../design-mode.js";
+import { isDesignModeActive } from "../design-mode.js";
 import { putAwayReactions } from "../reactions.js";
 import { inChrome } from "../../base/ui-marks.js";
 
@@ -987,7 +987,11 @@ export function createMarginProjection({
 
       = {},
   ) {
-    if (designStands() || !windowHoldsCard() || (threadsInPanel(readAtom) && !asked))
+    if (
+      isDesignModeActive() ||
+      !windowHoldsCard() ||
+      (threadsInPanel(readAtom) && !asked)
+    )
       return null;
     const previous = card.intent();
     const markOwned = entryMarkOutlet(entry) !== null;
@@ -1027,7 +1031,7 @@ export function createMarginProjection({
   // A press on a marker puts away the card it already shows beside it, or opens the
   // thread there through the shared destination owner (records/thread/destination.js).
   // Where a card can stand under the user's current choice, `reader: "card"` opens the
-  // card directly (so a page-embedded primary reader such as Feed does not hijack a
+  // card directly (so a page-embedded primary thread view such as Feed does not hijack a
   // press on a margin marker) while synchronously dismissing any standing primary
   // thread view and preserving last-resort fallback; otherwise the thread opens through
   // the panel route. A card the press opened registers its thread's landing, so a card
@@ -1056,7 +1060,7 @@ export function createMarginProjection({
       void openPageThread(id);
       return;
     }
-    if (designStands() || !windowHoldsCard() || threadsInPanel(readAtom)) {
+    if (isDesignModeActive() || !windowHoldsCard() || threadsInPanel(readAtom)) {
       void openPageThread(id, { travel: false });
       return;
     }
@@ -1086,7 +1090,7 @@ export function createMarginProjection({
 
       = {},
   ) {
-    const held = always || currentLocationIn(readAtom, preview());
+    const held = always || isLocationWithin(readAtom, preview());
     const intent = retainUserIntent();
     // A row the rail hasn't drawn has no control to hand back to; a ThreadMark owns its
     // own button outside the rail, so a Close hands focus straight back to it.
@@ -1155,7 +1159,7 @@ export function createMarginProjection({
   // The target a close from inside the card lands beside, where it is still drawn.
   const besideTarget = () => {
     const target = card.subjectNow()?.target;
-    return currentLocationIn(readAtom, preview()) &&
+    return isLocationWithin(readAtom, preview()) &&
       target?.isConnected &&
       target.checkVisibility()
       ? target
@@ -1329,7 +1333,7 @@ export function createMarginProjection({
   // reading of where the open thread is drawn reads it through `get`
   // (records/thread/destination.js, `drawnAtom`).
   const standsCard = (get          , key        ) => {
-    if (!windowHoldsCardWith(get) || designStands(get)) return false;
+    if (!windowHoldsCardWith(get) || isDesignModeActive(get)) return false;
     // The card holding its place for the thread stands it as the inventory moves, until
     // the margin's pass decides where it goes (`followCard`), but only while its passage
     // is drawn: a revision that hides the passage, as in a tab it closes, leaves the
@@ -1373,7 +1377,7 @@ export function createMarginProjection({
       = {},
   ) {
     const found = findThreadEntry(pageInventory(), resolvedThreadId(id));
-    if (!found || designStands()) return null;
+    if (!found || isDesignModeActive()) return null;
     const { entry, choice, item } = found;
     if (!unfold && !shownEntryControl(entry) && !shown(rowNamed(entry.key)?.element))
       return null;
@@ -1436,16 +1440,17 @@ export function createMarginProjection({
     return reading?.kind === "comment" ? threadIdOf(reading) : null;
   };
   // Only a widget's own placement takes the thread's page position. The same card DOM
-  // drawn in the margin or by a primary reader leaves that position and its margin
+  // drawn in the margin or by a primary thread view leaves that position and its margin
   // preview available.
   const seatedOnPage = (id        ) => readAtom(seatedThreadsAtom).has(id);
   // The innermost target holding the node whose threads the card would show. A thread is
-  // about exactly its anchor's target (header), reached from anywhere
-  // inside it and never from outside: after `q` the user is on the question element, so
-  // the card shows a thread on the question but not one on its options or a phrase in its
-  // heading. Treating a question as one target for its threads is a possible refinement. It
-  // belongs where a thread's target is decided (anchor-placement), so every
-  // reader keeps one definition, not in this or any other single reader.
+  // about its anchor's target (header), reached from inside it up to `questionBound`
+  // (records/current-target.js) and never from outside: after `q` the user is on the
+  // question element, so the card shows a thread on the question but not one on its
+  // options or a phrase in its heading. Treating a question as one target for its threads
+  // is a possible refinement. It belongs where a thread's target is decided
+  // (anchor-placement), so every reader keeps one definition, not in this or any other
+  // single reader.
   // Read the page target represented by the node (records/current-target.js), so chrome that shows a page
   // target, such as a comment note, arrives at that target as its own content does.
   // A target with pointed threads or quoted passages (groupFor) has a row for each:
@@ -1507,7 +1512,7 @@ export function createMarginProjection({
     awaitingRow = null;
     const choice = threadReading(entry);
     // A card accompanying the target opens for no route: it records itself as the
-    // card the opening asks for, so a package's primary reader doesn't take it.
+    // card the opening asks for, so a package's primary thread view doesn't take it.
     if (
       choice &&
       openInlineThread(threadIdOf(choice), { unfold: false, reader: "card" })
@@ -1525,7 +1530,7 @@ export function createMarginProjection({
       focused(readAtom) !== node ||
       previewOpen() ||
       annotationsHidden() ||
-      designStands()
+      isDesignModeActive()
     )
       return;
     const entry = arrivedEntry(readAtom, node);
@@ -1534,7 +1539,7 @@ export function createMarginProjection({
   // A control a draw took away while it held focus, as a card's Edit gives way to the
   // rewrite it opens, is no place the user went: Firefox and WebKit leave it focused
   // without a word, and where the user went is read once focus lands, or as a drop a
-  // task later (dom/focus.js, `onCurrentLocation`).
+  // task later (dom/focus.js, `onLocationChange`).
   //
   // A card holding the reply the user is writing stays wherever focus goes: Tab walks
   // the page without ending that writing (records/thread/replies.js, `replyIsEditing`),
@@ -1552,7 +1557,7 @@ export function createMarginProjection({
       active === document.body ||
       !active.isConnected ||
       renderedUnder(active, preview()) ||
-      designStands() ||
+      isDesignModeActive() ||
       (previewOpen() && selected && replyIsEditing(readAtom, selected.intent.threadKey))
     )
       return;
@@ -1586,7 +1591,7 @@ export function createMarginProjection({
     // comment, so only a press inside the card retains its current location.
     const selected = card.selection(readAtom);
     const currentTargets =
-      designStands() || pointerModeStands(readAtom)
+      isDesignModeActive() || pointerModeStands(readAtom)
         ? [preview()]
         : [
             preview(),
@@ -1709,7 +1714,7 @@ export function createMarginProjection({
         const prevTarget =
           card.subjectNow()?.target ?? layout?.row(prevIntent.entryKey)?.target ?? null;
         const prevControl = openerNode(lastOpener);
-        const prevPosture               = currentLocationIn(readAtom, preview())
+        const prevPosture               = isLocationWithin(readAtom, preview())
           ? "in-card"
           : prevControl !== null && focused(readAtom) === prevControl
             ? "on-opener"
@@ -1967,7 +1972,7 @@ export function createMarginProjection({
         );
         // A drop is the change's own to put right: the margin follows where the user is.
         yield* registered(() =>
-          onCurrentLocation((_node, cause, left) => {
+          onLocationChange((_node, cause, left) => {
             if (cause !== "drop") followCurrentLocation(cause, left);
           }),
         );

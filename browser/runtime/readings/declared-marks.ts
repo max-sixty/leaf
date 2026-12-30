@@ -5,9 +5,10 @@
    are not authored markup. */
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
-import { holdsFor } from "../lib/declared-fact.js";
+import { authoredInert, holdsFor } from "../lib/declared-fact.js";
 import { openingTitle, titleWords } from "../lib/element-title.js";
 import { layoutNames } from "../lib/layout-names.js";
+import { isViewElement } from "../lib/source-nodes.js";
 import { labelWords } from "../lib/words.js";
 import { isElementName } from "../state/registry-contract.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
@@ -57,18 +58,6 @@ const roleAriaLabel = (node: MarkableElement, roleValue: string): string => {
   if (roleValue !== "group") return "";
   const heading = openingTitle(MARKABLE, node, true);
   return heading ? labelWords(titleWords(MARKABLE, heading)) : "";
-};
-
-// Why an authored override means nothing on its element, or null where it holds
-// (`registry.contract.authored_inert`).
-const authoredInert = (
-  key: string,
-  declaration: WidgetDeclaration | undefined,
-  attrs: Readonly<Record<string, string>>,
-  content: boolean,
-): "flow" | "content" | null => {
-  if (key === "space" && holdsFor(attrs, declaration?.flow)) return "flow";
-  return content ? null : "content";
 };
 
 const ownMarks = (
@@ -121,8 +110,8 @@ const ownMarks = (
   return painted;
 };
 
-/** Compute declared registry marks (`$marks`, `data-lf-reach`, `data-lf-panes`,
- *  `data-lf-layout-box`, `data-lf-layout-shell`, and Layout scroll regions
+/** Compute declared registry marks (`$marks`, `data-lf-panes`, `data-lf-layout-box`,
+ *  `data-lf-layout-shell`, and Layout scroll regions
  *  `data-lf-scroll="layout"`) for every element in `nodes` (skipping inert
  *  `<template>` contents). */
 export function computeDeclaredMarks(
@@ -141,24 +130,6 @@ export function computeDeclaredMarks(
       if (typeof child === "string") continue;
       visit(child);
       childElements.push(child);
-    }
-    // Bottom-up reach on flows (`data-lf-reach`).
-    if (Object.hasOwn(painted, KERNEL_MARKS.flow.attribute)) {
-      const found = new Set<string>();
-      for (const child of childElements) {
-        const childMarks = result.get(child);
-        if (!childMarks) continue;
-        // A block sized by its content, as a code block or table that states no width
-        // is, grows up to the wide room (layouts.css).
-        const space =
-          childMarks[KERNEL_MARKS.space.attribute] ??
-          (child.tag === "pre" || child.tag === "table" ? "content" : undefined);
-        if (space) found.add(space);
-        else if (Object.hasOwn(childMarks, PAGE_PAINT_ATTRIBUTE.reach))
-          found.add(childMarks[PAGE_PAINT_ATTRIBUTE.reach]!);
-      }
-      if (found.has("available")) painted[PAGE_PAINT_ATTRIBUTE.reach] = "available";
-      else if (found.size > 0) painted[PAGE_PAINT_ATTRIBUTE.reach] = "wide";
     }
     // Bottom-up panes classification (`data-lf-panes`).
     if (surface === "page") {
@@ -220,7 +191,7 @@ export function computeDeclaredMarks(
           if (Object.hasOwn(childMarks, KERNEL_MARKS.views.attribute)) {
             const viewLayouts: [MarkableElement, MarkableElement][] = [];
             for (const view of child.children) {
-              if (typeof view === "string" || !view.view) continue;
+              if (!isViewElement(view)) continue;
               for (const box of view.children) {
                 if (typeof box === "string") continue;
                 if (layoutNames(box.attrs.class).length > 0)

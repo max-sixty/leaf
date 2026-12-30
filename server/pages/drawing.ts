@@ -5,6 +5,8 @@
  * they have a message to draw.
  */
 import { Effect, Layer } from "effect";
+import { bodyIsData } from "../../browser/runtime/lib/declared-fact";
+import { scriptKind } from "../../browser/runtime/lib/script-kind";
 import { refusedFromFindings } from "../agents/page-ops";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";
@@ -31,15 +33,10 @@ import {
   elementAttrs,
   htmlElements,
   parseSourceDocument,
-  scriptKind,
 } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import { drawnMarkup } from "../source/passages";
-import {
-  type ComposedRegistry,
-  bodyIsData,
-  elementDeclaration,
-} from "../source/registry";
+import { type ComposedRegistry, elementDeclaration } from "../source/registry";
 import {
   captureCandidateArtifact,
   latestRevision,

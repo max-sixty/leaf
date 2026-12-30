@@ -15,6 +15,7 @@ import {
   type Page,
 } from "playwright/test";
 import type * as FocusRings from "../../../dev/in_page/focus_rings.ts";
+import { readRenderProbe } from "../../../server/platform/render-host.ts";
 import type * as Aims from "../../in_page/aims.ts";
 import type * as Focus from "../../in_page/focus.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
@@ -75,13 +76,6 @@ const threadReadingInPage = inPage<typeof ThreadReading>(
 const widgetAudit = inPage<typeof WidgetAudit>("tests/in_page/widget_audit.js");
 
 const RENDER_VIEWPORT = { width: 1280, height: 720 };
-const WINDOW_ERRORS_SOURCE = path.join(
-  REPO_ROOT,
-  "server",
-  "render",
-  "render-probes",
-  "init.js",
-);
 
 /** From the widest window the corpus is read at down to a phone's, crossing every
  *  breakpoint between them. */
@@ -1418,7 +1412,7 @@ export async function arrivalFindings(
         else errors.push(error.text);
       },
     );
-    await page.addInitScript({ path: WINDOW_ERRORS_SOURCE });
+    await page.addInitScript(readRenderProbe("init.ts"));
 
     try {
       await page.goto(url, { waitUntil: "load" });

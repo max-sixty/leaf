@@ -5,6 +5,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Layer, Path, type PlatformError } from "effect";
+import { SCRUBBED_IDENTITY_OVERLAY } from "../agents/harnesses/types";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState } from "../commands/page-state";
 import { cmdInit, renewPage } from "../pages/vendoring";
@@ -16,29 +17,20 @@ import {
   makePageRunner,
   makeTestAgentsLayer,
 } from "../records/contract-test-helpers";
-import { FILE_BINDINGS_RECORD, bindFile } from "../source/file-bindings";
+import { bindFile } from "../source/file-bindings";
 import {
   RevisionCache,
   loadRevision,
   manifestPath,
   revisionEvents,
 } from "../source/revisions";
-import {
-  EVENTS_FILE,
-  FILE_BINDINGS_FILE,
-  REVISIONS_DIR,
-  resolvePageDir,
-} from "../storage/files";
+import { EVENTS_FILE, REVISIONS_DIR, resolvePageDir } from "../storage/files";
 
 const inPage = makePageRunner({ layer: makeTestAgentsLayer });
 
 const cliEnv = (stateHome: string): Record<string, string | undefined> => ({
+  ...SCRUBBED_IDENTITY_OVERLAY,
   XDG_STATE_HOME: stateHome,
-  CLAUDE_CODE_SESSION_ID: undefined,
-  CODEX_THREAD_ID: undefined,
-  PI_SESSION_ID: undefined,
-  ANTIGRAVITY_CONVERSATION_ID: undefined,
-  LEAF_SESSION_ID: undefined,
 });
 
 const snapshotDir = Effect.fnUntraced(function* (directory: string) {
@@ -95,13 +87,7 @@ describe("storage/page-directory-bounds", () => {
             const outside = pathService.join(dir, "outside");
             yield* fs.makeDirectory(outside, { recursive: true });
 
-            const link =
-              name === "files.json"
-                ? FILE_BINDINGS_RECORD.file(
-                    pathService.join(pageDir, FILE_BINDINGS_FILE),
-                    pathService,
-                  )
-                : pathService.join(pageDir, name);
+            const link = pathService.join(pageDir, name);
             const moved = pathService.join(outside, pathService.basename(link));
             yield* fs.rename(link, moved);
             yield* fs.symlink(moved, link);

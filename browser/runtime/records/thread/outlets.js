@@ -17,7 +17,7 @@
 
    A thread is seated where an outlet offers its target and placement finds that target
    exactly: the widget itself, for a thread anchored to the widget's element and nothing
-   inside it (state/thread/model.js, `outletOf`), or a datum the widget projects, which an
+   inside it (lib/thread-readings.js, `outletOf`), or a datum the widget projects, which an
    agent's quote can name by its words alone (readings/anchor-resolution.js,
    `quoteInData`). Any other quote and a visual part of a widget stay the margin's. The comment box being written on such a
    target stands in the same outlet (`anchoredCommentBoxOutlet`).
@@ -41,8 +41,9 @@ import {
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { followKeys, invalidateKeys,               } from "../../base/state-atom.js";
 import { contents } from "../../lib/effect-helpers.js";
-import { offlineInteractive } from "../../state/context.js";
-import { outletOf, threadOutlet } from "../../state/thread/model.js";
+import { outletOf } from "../../lib/thread-readings.js";
+import { HostAvailable, runtimeAtoms } from "../../state/context.js";
+import { threadOutlet } from "../../state/thread/model.js";
 import { draftAnchor, draftsAtom } from "../drafts.js";
 import { placedThread, pendingPlacement, savedDraftPlace } from "./anchor-placement.js";
 import { threadCollectionAtom } from "./state.js";
@@ -58,7 +59,7 @@ export const SeatOffer = Schema.Struct({
   hold: Schema.NullOr(Schema.String),
 });
 
-/** What a primary reader's part offers (threads.js, `ThreadPart`; primary-reader.js):
+/** What a primary thread view's part offers (threads.js, `ThreadPart`; primary-reader.js):
  *  an id of its own, and the part of a thread, by the thread's key, it draws: the whole
  *  thread, one message of it, by the message's key, or its reply box. */
 const PartOffer = Schema.Struct({
@@ -139,7 +140,7 @@ const markAtom = Atom.family((widget        ) =>
  *  each by its datum, null for the widget's own, read through `get`. */
 export const outletsOf = (get          , widget        ) => get(byDatumAtom(widget));
 /** The outlets of parts of threads the page widget with id `widget` draws now, read
- *  through `get`, which say what its primary reader draws. */
+ *  through `get`, which say what its primary thread view draws. */
 export const partsOf = (get          , widget        ) => get(partsAtom(widget));
 /** The `<ThreadMark />` outlet the page widget with id `widget` offers now, or null. */
 export const markOf = (get          , widget        ) => get(markAtom(widget));
@@ -163,6 +164,7 @@ export const SeatOutlets = Html.component({
   model: Schema.Struct({ unnamed: Schema.Boolean }),
   message: OutletsMessage,
   events: OutletsEvents,
+  reads: { hostAvailable: HostAvailable },
   shares: {
     key: ThreadOutlets,
     value: ({ props: { widget } }) => widget,
@@ -174,7 +176,7 @@ export const SeatOutlets = Html.component({
   update: {
     Reported: ($) => {
       const { widget, seat } = $.props;
-      if (widget === null || offlineInteractive) return $.model;
+      if (widget === null || !$.reads.hostAvailable) return $.model;
       if (widget === "")
         return $.collected.length && !$.model.unnamed
           ? $.set({ unnamed: true }).emit(OutletsEvents.Unnamed())
@@ -245,7 +247,7 @@ export const datumOf = (
 export function seatedIn(get          , thread              )                   {
   const anchor = thread.anchor;
   const widget = anchor?.element;
-  if (!anchor || !widget || offlineInteractive) return null;
+  if (!anchor || !widget || !get(runtimeAtoms.hostAvailable)) return null;
   const placement = placedThread(get, thread.id);
   const offer = outletsOf(get, widget).get(datumOf(anchor, placement));
   return offer && seatable(anchor, placement, threadOutlet(thread)) ? offer : null;
@@ -269,7 +271,7 @@ export function anchoredCommentBoxOutlet(
 )                   {
   const anchor = composing?.anchor;
   const widget = anchor?.element;
-  if (!anchor || !widget || offlineInteractive) return null;
+  if (!anchor || !widget || !get(runtimeAtoms.hostAvailable)) return null;
   const offer = outletsOf(get, widget).get(anchor.datum ?? null);
   return offer && seatable(anchor, pendingPlacement(get), outletOf(composing))
     ? offer
@@ -298,7 +300,7 @@ export const THREAD_CARD = "lf-margin-preview";
 /** The `<ThreadMark />` outlet owning each widget-marked thread, by thread id. */
 export const markedThreadsAtom = Atom.make((get) => {
   const marked = new Map                   ();
-  if (offlineInteractive) return marked                                  ;
+  if (!get(runtimeAtoms.hostAvailable)) return marked                                  ;
   const seated = get(seatedThreadsAtom);
   for (const thread of get(threadCollectionAtom).threads) {
     if (seated.has(thread.id)) continue;
@@ -317,7 +319,7 @@ export const markedThreadsAtom = Atom.make((get) => {
  *  by draft context. */
 export const markedDraftsAtom = Atom.make((get) => {
   const marked = new Map                   ();
-  if (offlineInteractive) return marked                                  ;
+  if (!get(runtimeAtoms.hostAvailable)) return marked                                  ;
   for (const draft of get(draftsAtom)) {
     const anchor = draftAnchor(draft);
     const offer = markedOffer(

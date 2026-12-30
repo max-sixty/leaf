@@ -49,6 +49,9 @@
       "effect/socket": [
         "./effect.js"
       ],
+      "js-yaml": [
+        "./effect.js"
+      ],
       "markdown-it": [
         "./markdown-it.js"
       ],

@@ -9,7 +9,7 @@
    the same contract can replace this code. */
 import { registerSampleCommand, onSampleNotice } from "./runtime/host/sample-child.js";
 import { inSample } from "./runtime/base/sample-port.js";
-import { offlineInteractive, annotationMode } from "./runtime/state/context.js";
+import { DocumentConfig } from "./runtime/state/context.js";
 import { initializeServedDocument } from "./runtime/state/document-identity.js";
 import {
   acquireEnvironment,
@@ -42,7 +42,7 @@ import { observeQueuedWork } from "./runtime/lib/queued-work.js";
 import { applicationLayer } from "./runtime/application.js";
 import { AnchorTravel } from "./runtime/records/app-services.js";
 import { documentRead, StateFeed } from "./runtime/host/state-feed.js";
-import { presentationStanding } from "./runtime/state/semantic-state.js";
+import { renderReadiness } from "./runtime/state/semantic-state.js";
 import {
   AtomRegistry,
   Cause,
@@ -109,7 +109,6 @@ const answerThreadCommand = Effect.gen(function* () {
 // an incomplete startup through the same boundary, wherever boot stopped.
 async function boot() {
   if (document.documentElement.hasAttribute("data-lf-outdated")) return;
-  initializeServedDocument();
   const entryScope = Scope.makeUnsafe();
   const memoMap = Layer.makeMemoMapUnsafe();
   const coreContext = buildDocumentBaseLayer(
@@ -118,6 +117,8 @@ async function boot() {
     entryScope,
     memoMap,
   );
+  const config = Context.get(coreContext, DocumentConfig);
+  initializeServedDocument(config);
   const serverClient = Context.get(coreContext, ServerClient);
   try {
     const initialDocument = captureInitialDocument();
@@ -133,7 +134,7 @@ async function boot() {
     // (`pageReadiness`), how many arrivals it has yet to land (`arrivalsOutstanding`),
     // whether its counted queue or complete finite preparation has
     // settled (`renderingState`), which elements' paints it still owes (`paintsAsked`),
-    // which presentation regions it has yet to present (`presentationStanding`),
+    // which presentation regions it has yet to present (`renderReadiness`),
     // and which native layers expose reading and controls.
     // Job lifecycle tracing binds at enqueue without replacing any rendering callback, and
     // widget preparation tracing at each declaration and its settlement.
@@ -145,7 +146,7 @@ async function boot() {
       validationEntry.lfArrivalsOutstanding = arrivalsOutstanding;
       validationEntry.lfRenderingState = renderingState;
       validationEntry.lfPaintsAsked = paintsAsked;
-      validationEntry.lfPresentationStanding = presentationStanding;
+      validationEntry.lfRenderReadiness = renderReadiness;
       validationEntry.lfObserveQueuedWork = observeQueuedWork;
       validationEntry.lfObserveWidgetPreparations = observePreparations;
       validationEntry.lfNativeLayers = nativeLayers;
@@ -158,7 +159,7 @@ async function boot() {
     // This declaration belongs to the executable document lifetime. The revision capture
     // includes it in executable identity, so selecting another presentation retires this
     // module graph through the ordinary document replacement and draft carry owners.
-    const overlaySelected = annotationMode === "overlay";
+    const overlaySelected = config.annotationMode === "overlay";
     let annotationRenderer:
       | typeof import("./runtime/annotations/annotation-overlay/index.js")
       | null = null;
@@ -217,7 +218,7 @@ async function boot() {
 
     document.adoptedStyleSheets = [
       ...document.adoptedStyleSheets,
-      ...(offlineInteractive ? [] : [chromeSheet, ...annotationSheets]),
+      ...(config.offlineInteractive ? [] : [chromeSheet, ...annotationSheets]),
       marksSheet,
     ];
 
@@ -234,7 +235,7 @@ async function boot() {
       authored: deliveredRoot,
       connection: await window.lfSampleConnection,
     };
-    if (!offlineInteractive) defineIcon();
+    if (!config.offlineInteractive) defineIcon();
     else document.adoptedStyleSheets = [...document.adoptedStyleSheets, chromeSheet];
     // One root on `<body>` draws the page and, after it, the chrome (document-root.js),
     // within the scope that holds what the application's owners hear, once the state

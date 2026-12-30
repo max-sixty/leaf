@@ -307,13 +307,13 @@ test("words joined from both copies keep this document's payload, else the other
 });
 
 test("a widget's draft joined from two copies keeps what either says beside its words", async () => {
-  const ctx = "widget:launch:fleet";
-  writtenElsewhere(ctx, "Theirs.", { repo: "leaf", branch: "theirs" });
+  const ctx = "widget:edit:letter";
+  writtenElsewhere(ctx, "Theirs.", { base: "First.", tone: "theirs" });
   const joined = told(ctx);
-  saveDraft(ctx, "Mine.", { model: "small", branch: "mine" });
+  saveDraft(ctx, "Mine.", { length: "short", tone: "mine" });
   assert.deepEqual(await joined, {
     value: "Theirs.\n\nMine.",
-    payload: { repo: "leaf", model: "small", branch: "mine" },
+    payload: { base: "First.", length: "short", tone: "mine" },
   });
 
   // The other copy holds the same words, but not what stands beside them.
@@ -441,6 +441,54 @@ test("a refused save comes back beside words that never held it, not over ones t
     await refuse();
     assert.equal(loadDraft(ctx)?.text, left);
   }
+});
+
+test("refusing a sending message carries its queued or unsent rewrite into its own box", async () => {
+  await writesSettled();
+  const payload = { anchor: { element: "p1" } };
+
+  // 1. Queued rewrite behind a refused message replaces the stale original in its box.
+  saveDraft("comment:p1", "Original words.", payload);
+  const first = sendMessage(
+    "comment:p1",
+    () => true,
+    () => Promise.resolve(null),
+  );
+  assert.ok(first);
+  const rewriteCtx = `rewrite:${first.attempt}`;
+  saveDraft(rewriteCtx, "Revised words.", { over: first.id });
+  let queuedAttempt = "";
+  sendDraft(
+    rewriteCtx,
+    () => true,
+    (att) => {
+      queuedAttempt = att;
+      return Promise.resolve(null);
+    },
+    { apart: false },
+  );
+  assert.equal(loadDraft(rewriteCtx), null);
+  keepRefusedWords([first.attempt, queuedAttempt]);
+  assert.equal(loadDraft("comment:p1")?.text, "Revised words.");
+  assert.deepEqual(loadDraft("comment:p1")?.payload, payload);
+  assert.equal(loadDraft(rewriteCtx), null);
+  clearDraft("comment:p1");
+
+  // 2. Unsent open rewrite behind a refused reply where newer words were typed since.
+  saveDraft("reply:t1", "Original reply.");
+  const second = sendMessage(
+    "reply:t1",
+    () => true,
+    () => Promise.resolve(null),
+  );
+  assert.ok(second);
+  saveDraft("reply:t1", "Later reply.");
+  saveDraft(`rewrite:${second.attempt}`, "Edited reply.", { over: second.id });
+  keepRefusedWords([second.attempt]);
+  assert.equal(loadDraft("reply:t1")?.text, "Edited reply.\n\nLater reply.");
+  assert.equal(loadDraft(`rewrite:${second.attempt}`), null);
+  clearDraft("reply:t1");
+  await writesSettled();
 });
 
 /** What the browser keeps of this page's drafts, each entry's record by its draft.

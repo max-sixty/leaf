@@ -1,7 +1,7 @@
 /**
  * Contract tests for page & thread question inventories, canonical values,
- * revision/restatement survival, task gates, discussion attribution, listing
- * rows, and form-submitting widget questions (`server/records/questions.ts`,
+ * revision/restatement survival, task gates, discussion attribution, and listing
+ * rows (`server/records/questions.ts`,
  * `server/serving/served-page.ts`, `server/serving/listing-publisher.ts`,
  * `server/source/reading.ts`).
  */
@@ -20,18 +20,17 @@ import {
   createSourceReading,
   questionSources,
 } from "../source/reading";
-import {
-  type ComposedRegistry,
-  EMPTY_COMPOSED_REGISTRY,
-  type RegistryObject,
-} from "../source/registry";
+import { type ComposedRegistry } from "../source/registry";
 import { workState } from "./activity";
 import { admitEvent, createMemoryPageView } from "./admission";
+import { answerAction, offerOf } from "./choices";
 import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
 import type { ServedQuestion } from "./served-readings";
-import { answered, collection } from "./standing";
+import { collection } from "../../browser/runtime/lib/work-status";
+import { answered } from "./work-status";
 import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
+import { pageWork } from "./workflows";
 
 type Command = Readonly<Record<string, unknown>>;
 
@@ -54,18 +53,16 @@ const optionsPage = (attrs = "", context?: string): string => {
   return leafPage("Questions", content);
 };
 
-const choose = (
-  value: ReadonlyArray<string>,
-  isAnswered = true,
-  extra: Command = {},
-): Command => ({
+const choose = (value: ReadonlyArray<string> | null, extra: Command = {}): Command => ({
   kind: "action",
   widget: "choice",
   verb: "choose",
   detail: { value },
-  answered: isAnswered,
   ...extra,
 });
+
+/** A pick in a group of several, before its Done. */
+const mark = (value: ReadonlyArray<string>): Command => choose(value, { verb: "mark" });
 
 const foldEvents = (
   documents: string | Readonly<Record<number, string>>,
@@ -153,6 +150,19 @@ const foldEvents = (
     sortedRevs.map((rev) => [rev, createSourceReading(parsed.get(rev)!, fullRegistry)]),
   );
   return { events: log, readings, activeRevision };
+};
+
+const workOf = (
+  documents: string | Readonly<Record<number, string>>,
+  commands: ReadonlyArray<Command> = [],
+  registry?: ComposedRegistry,
+) => {
+  const { events, readings, activeRevision } = foldEvents(
+    documents,
+    commands,
+    registry,
+  );
+  return pageWork(events, readings.get(activeRevision)!, activeRevision);
 };
 
 const foldReading = (
@@ -274,8 +284,9 @@ const signoffRegistry = (): ComposedRegistry => ({
           additionalProperties: false,
         },
       },
+      sign: { unit: "widget", detail: { type: "object", additionalProperties: false } },
     },
-    question: { answer: "decide" },
+    question: "sign",
   },
   "lf-signoff-step": {
     attributes: { required: ["id"] },
@@ -300,17 +311,28 @@ const signoffPage = (
       "</lf-signoff>",
   );
 
-const decided = (
-  step: string,
-  isAnswered: boolean,
-  outcome: "signed" | "returned" = "signed",
-): Command => ({
+const decided = (step: string): Command => ({
   kind: "action",
   widget: "release",
   verb: "decide",
-  detail: { step, outcome },
-  answered: isAnswered,
+  detail: { step, outcome: "signed" },
 });
+
+const signed: Command = {
+  kind: "action",
+  widget: "release",
+  verb: "sign",
+  detail: {},
+};
+
+/** The default layer, with options whose answer can close a thread. */
+const resolvingRegistry = (): ComposedRegistry => {
+  const reg = structuredClone(defaultLayer) as Record<string, unknown>;
+  (
+    reg["lf-options"] as { attributes: { properties: Record<string, unknown> } }
+  ).attributes.properties["resolves"] = { type: "string" };
+  return reg as ComposedRegistry;
+};
 
 const valueAskRegistry = (
   attr: string,
@@ -320,14 +342,13 @@ const valueAskRegistry = (
   "lf-value-ask": {
     attributes: {
       properties: {
-        active: { type: "boolean" },
         value: { type: valueType },
         chosen: { type: "boolean" },
       },
       required: ["id"],
     },
     content: "none",
-    question: { when: { active: [true] }, answer: "set" },
+    question: "set",
     verbs: { set: { unit: "widget", record: { kind: "value", attr } } },
   },
 });
@@ -349,7 +370,7 @@ describe("records/questions", () => {
       '<lf-options id="permit"><lf-option id="publish">Publish</lf-option>' +
       '<lf-option id="hold">Keep it private</lf-option></lf-options>';
     const doc = leafPage("Permission", permit + optionsMarkup());
-    const approved = choose(["publish"], true, { id: "approval", widget: "permit" });
+    const approved = choose(["publish"], { id: "approval", widget: "permit" });
 
     const initial = foldReading(doc, [approved]);
     const initialItems = new Map(pageQuestions(initial).all.map((q) => [q.id, q]));
@@ -385,10 +406,7 @@ describe("records/questions", () => {
     assert.deepStrictEqual(viewOf(doneState, 2).work_lists.tasks, []);
 
     // Undo reopens the decision.
-    const undone = foldReading(doc, [
-      approved,
-      { kind: "undo", undoes: "approval", answered: false },
-    ]);
+    const undone = foldReading(doc, [approved, { kind: "undo", undoes: "approval" }]);
     assert.strictEqual(
       pageQuestions(undone).all.find((q) => q.id === "widget:permit")?.state,
       "waiting",
@@ -486,29 +504,43 @@ describe("records/questions", () => {
     );
   });
 
-  test("partial and completed empty values are distinct from no answer and undo reopens", () => {
+  test("Done answers with nothing ticked, undo reopens, and later picks wait for the next Done", () => {
     const doc = optionsPage("multiple");
-    assert.isNull(pageQuestions(foldReading(doc)).all[0]!.answer);
+    const read = (...events: ReadonlyArray<Command>) => {
+      const [item] = pageQuestions(foldReading(doc, events)).all;
+      return [item!.state, item!.answer?.value, item!.answer?.event?.id];
+    };
+    const asking = ["waiting", undefined, undefined];
+    assert.deepStrictEqual(read(mark([])), asking);
+    assert.deepStrictEqual(read(mark([]), choose([])), ["ended", [], "e2"]);
+    assert.deepStrictEqual(
+      read(mark([]), choose([]), { kind: "undo", undoes: "e2" }),
+      asking,
+    );
 
-    const events: Array<Command> = [choose([], false)];
-    const [partial] = pageQuestions(foldReading(doc, events)).all;
-    assert.deepStrictEqual([partial!.state, partial!.answer?.value], ["waiting", []]);
+    const done = [mark(["a"]), choose(["a"])];
+    assert.deepStrictEqual(read(...done, mark(["b"])), ["ended", ["a"], "e2"]);
+    assert.deepStrictEqual(read(...done, mark(["b"]), choose(["b"])), [
+      "ended",
+      ["b"],
+      "e4",
+    ]);
+  });
 
-    events.push({
-      kind: "action",
-      widget: "choice",
-      verb: "answer",
-      detail: {},
-      answered: true,
-    });
-    const [completed] = pageQuestions(foldReading(doc, events)).all;
-    assert.isTrue(answered(completed!));
-    assert.deepStrictEqual(completed!.answer?.value, []);
-    assert.strictEqual(completed!.answer?.event?.id, "e2");
-
-    events.push({ kind: "undo", undoes: "e2", answered: false });
-    const [reopened] = pageQuestions(foldReading(doc, events)).all;
-    assert.deepStrictEqual([reopened!.state, reopened!.answer?.value], ["waiting", []]);
+  test("clearing the answer asks again, and undoing the clear restores the last answer", () => {
+    const events = [choose(["a"]), choose(["b"]), choose(null)];
+    const [cleared] = pageQuestions(foldReading(optionsPage(), events)).all;
+    assert.deepStrictEqual(
+      [cleared!.state, cleared!.next_actor, cleared!.answer],
+      ["waiting", "user", null],
+    );
+    const [restored] = pageQuestions(
+      foldReading(optionsPage(), [...events, { kind: "undo", undoes: "e3" }]),
+    ).all;
+    assert.deepStrictEqual(
+      [restored!.state, restored!.answer?.value, restored!.answer?.event?.id],
+      ["ended", ["b"], "e2"],
+    );
   });
 
   test("a widget never asked is absent, one that stops asking withdraws, and an earlier exhibit never asked", () => {
@@ -588,7 +620,7 @@ describe("records/questions", () => {
       tasks: ["pick"],
     };
 
-    const pick = choose(["b"], true, { id: "pick" });
+    const pick = choose(["b"], { id: "pick" });
     assert.deepStrictEqual(heard(optionsPage("settled"), 1, pick), picked);
     const restating: Command = {
       kind: "version",
@@ -609,19 +641,18 @@ describe("records/questions", () => {
     // A tick that isn't an answer yet, and a pick in an interactive sample.
     const silent = { attention: false, questions: [], tasks: [] };
     assert.deepStrictEqual(
-      heard(optionsPage("settled multiple"), 1, choose(["b"], false)),
+      heard(optionsPage("settled multiple"), 1, mark(["b"])),
       silent,
     );
     const exhibit = `<lf-sample id="kit" label="Kit" interactive>${optionsMarkup("settled")}</lf-sample>`;
     assert.deepStrictEqual(heard(leafPage("Kit", exhibit), 1, pick), silent);
-    // A widget that asks only where its author says so was offered, not asked.
+    // An edit of a draft, which asks nothing.
     assert.deepStrictEqual(
       heard(leafPage("Note", '<lf-draft id="note"><pre>Hi.</pre></lf-draft>'), 1, {
         kind: "action",
         widget: "note",
         verb: "edit",
         detail: { value: "Hello." },
-        answered: true,
       }),
       silent,
     );
@@ -683,14 +714,13 @@ describe("records/questions", () => {
         {
           kind: "comment",
           author: "agent",
-          text: 'Ship it?\n\n<lf-value-ask id="typed" active></lf-value-ask>',
+          text: 'Ship it?\n\n<lf-value-ask id="typed"></lf-value-ask>',
         },
         {
           kind: "action",
           widget: "typed",
           verb: "set",
           detail: { value: true },
-          answered: true,
         },
       ],
       later,
@@ -744,7 +774,7 @@ describe("records/questions", () => {
 
   test("false and 0 are typed answers", () => {
     const registry = valueAskRegistry("value", ["boolean", "integer"]);
-    const doc = leafPage("Value", '<lf-value-ask id="typed" active></lf-value-ask>');
+    const doc = leafPage("Value", '<lf-value-ask id="typed"></lf-value-ask>');
     for (const value of [false, 0] as const) {
       const [item] = pageQuestions(
         foldReading(
@@ -755,7 +785,6 @@ describe("records/questions", () => {
               widget: "typed",
               verb: "set",
               detail: { value },
-              answered: true,
             },
           ],
           { registry },
@@ -764,24 +793,6 @@ describe("records/questions", () => {
       assert.isTrue(answered(item!));
       assert.strictEqual(item!.answer?.value, value);
     }
-  });
-
-  test("changed value does not reuse an earlier completion event", () => {
-    const [item] = pageQuestions(
-      foldReading(optionsPage("multiple"), [
-        choose(["a"], false),
-        {
-          kind: "action",
-          widget: "choice",
-          verb: "answer",
-          detail: {},
-          answered: true,
-        },
-        choose(["b"]),
-      ]),
-    ).all;
-    assert.deepStrictEqual(item!.answer?.value, ["b"]);
-    assert.strictEqual(item!.answer?.event?.id, "e3");
   });
 
   test("a question in a reply waits on the user until their next message", () => {
@@ -986,7 +997,10 @@ describe("records/questions", () => {
     const listingFor = (doc: string, events: ReadonlyArray<Command>) => {
       const view = viewOf(foldReading(doc, events));
       return {
-        questions: listingQuestionRows(view),
+        questions: listingQuestionRows(view, workOf(doc, events)).map((row) => ({
+          ...row,
+          offer: row.offer && row.offer.choices.map(({ name }) => name),
+        })),
         unread: unreadThreadHeaders(view.thread.threads),
       };
     };
@@ -1005,8 +1019,16 @@ describe("records/questions", () => {
               title: "Which route?",
               target: "route",
               thread: null,
+              offer: ["A", "B"],
             },
-            { id: "message:r1", kind: "message", title, target: null, thread: "t" },
+            {
+              id: "message:r1",
+              kind: "message",
+              title,
+              target: null,
+              thread: "t",
+              offer: null,
+            },
           ],
           unread: [{ id: "t", title, last_unread: "r1" }],
         },
@@ -1052,6 +1074,125 @@ describe("records/questions", () => {
     assert.deepStrictEqual(longListing.unread, []);
   });
 
+  const offered = (
+    documents: string | Readonly<Record<number, string>>,
+    commands: ReadonlyArray<Command> = [],
+    registry?: ComposedRegistry,
+  ) => {
+    const work = workOf(documents, commands, registry);
+    return Object.fromEntries(
+      work.questions.all.map((question) => [
+        question.id,
+        offerOf(work, question)?.choices.map(({ name, recommended }) =>
+          recommended ? `${name}*` : name,
+        ) ?? null,
+      ]),
+    );
+  };
+
+  test("a question offers the answers one press gives whole", () => {
+    const cards =
+      '<lf-options id="choice">' +
+      '<lf-option id="a" label="Take  the 2 pm"><strong class="lf-recommended">The 2 pm</strong><p id="why">Calm.</p></lf-option>' +
+      '<lf-option id="b"><em>The 5:30</em> boat</lf-option></lf-options>';
+    const group = (inside: string) =>
+      leafPage(
+        "Boats",
+        `<lf-group id="boat"><h2 id="h">Which boat?</h2>${inside}</lf-group>`,
+      );
+    assert.deepStrictEqual(offered(group(cards)), {
+      "widget:choice": ["Take the 2 pm*", "The 5:30 boat"],
+    });
+    // Its members are those a press may name, however deep the markup holds them.
+    const deep = cards
+      .replace(
+        '<lf-option id="a"',
+        '<lf-tabs id="when"><lf-tab id="day" label="Day"><lf-option id="a"',
+      )
+      .replace(/<\/lf-options>$/, "</lf-tab></lf-tabs></lf-options>");
+    assert.deepStrictEqual(offered(group(deep)), offered(group(cards)));
+    assert.deepStrictEqual(offered(optionsPage("multiple", "boat")), {
+      "widget:choice": null,
+    });
+    const form =
+      '<lf-playground id="lamp" label="Lamp"><form><fieldset><input name="drop" type="range"></fieldset>' +
+      '<footer><button id="hang">Hang it</button></footer></form></lf-playground>';
+    assert.deepStrictEqual(offered(group(form), [], playgroundLayer), {
+      "widget:lamp": null,
+    });
+  });
+
+  test("a question asked in a thread offers its answers only under a name of its own", () => {
+    const opens = (text: string): Command => ({
+      kind: "comment",
+      id: "t",
+      author: "agent",
+      title: "Send the reply?",
+      text,
+    });
+    const then = (text: string): Command => ({
+      kind: "reply",
+      id: "r",
+      author: "agent",
+      parent: "t",
+      text,
+    });
+    const page = leafPage("Mail", '<p id="intro">Context.</p>');
+    const asked = `It is ready.\n\n${optionsMarkup()}`;
+    const named = `<lf-group id="g" label="Send it now?">${optionsMarkup()}</lf-group>`;
+    assert.deepStrictEqual(offered(page, [opens(asked)]), {
+      "widget:choice": ["A", "B"],
+    });
+    assert.deepStrictEqual(offered(page, [opens("Ready."), then(asked)]), {
+      "widget:choice": null,
+    });
+    const events = [opens("Ready."), then(named)];
+    assert.deepStrictEqual(offered(page, events), { "widget:choice": ["A", "B"] });
+    const [row] = listingQuestionRows(
+      viewOf(foldReading(page, events)),
+      workOf(page, events),
+    );
+    assert.strictEqual(row!.title, "Send it now?");
+  });
+
+  test("an answer from another page is the act its widget would send", () => {
+    const page = optionsPage("", "route");
+    /** The act that answers the question as `listed` lists it, on the page as `asks`. */
+    const answer = (choice: string | null, listed = workOf(page), asks = listed) => {
+      const question = listed.questions.all[0]!;
+      return answerAction(asks, {
+        question: question.id,
+        choice,
+        reading: offerOf(listed, question)?.reading ?? "",
+      });
+    };
+    assert.deepStrictEqual<unknown>(answer("b"), { ...choose(["b"]), says: "B" });
+
+    const picked = workOf(page, [answer("b")!]);
+    assert.strictEqual(picked.questions.all[0]!.answer?.says, "B");
+    const changed = workOf(page, [answer("b")!, answer("a", picked)!]);
+    assert.strictEqual(changed.questions.all[0]!.answer?.says, "A");
+    const cleared = workOf(page, [answer("b")!, answer(null, picked)!]);
+    assert.isNull(cleared.questions.all[0]!.answer);
+
+    // Refused: what the list never offered, and a question the page has since reworded,
+    // ended or given to its agent.
+    const refused = (asks: string, commands: ReadonlyArray<Command> = []) =>
+      assert.isUndefined(answer("b", workOf(page), workOf(asks, commands)), asks);
+    assert.isUndefined(answer("c"));
+    assert.isUndefined(answer(null));
+    refused(page.replace(">B<", ">C<"));
+    refused(page.replaceAll("Which route?", "Which road?"));
+    refused(optionsPage("multiple", "route"));
+    refused(optionsPage("settled", "route"));
+    refused(page, [{ kind: "comment", text: "Why?", anchor: { element: "choice" } }]);
+
+    // An answered question that its agent has since ended or reworded keeps its answer.
+    for (const asks of [optionsPage("settled", "route"), page.replace(">B<", ">C<")])
+      for (const choice of ["a", null])
+        assert.isUndefined(answer(choice, picked, workOf(asks, [answer("b")!])));
+  });
+
   test("a comment on a question hands it to the agent by anchor specificity until reply or gate end", () => {
     const cases: ReadonlyArray<readonly [string, Command, ReadonlyArray<string>]> = [
       ["option", { element: "a", quote: "A" }, ["widget:choice"]],
@@ -1087,7 +1228,7 @@ describe("records/questions", () => {
       task: {
         title: "Audit first route",
         state: "on_hold",
-        waiting_on: "subagent audit",
+        detail: "subagent audit",
         gates: ["widget:choice"],
       },
     };
@@ -1153,7 +1294,7 @@ describe("records/questions", () => {
       subject: { kind: "page" },
       title: "Audit first route",
       state: "on_hold",
-      waiting_on: "subagent",
+      detail: "subagent",
       gates: ["widget:choice"],
     };
     assert.deepStrictEqual(lists(foldReading(FRAMED, [ownTask])), [
@@ -1162,14 +1303,14 @@ describe("records/questions", () => {
       ["widget:choice"],
     ]);
 
-    const pick = choose(["a"], true, { id: "a1" });
+    const pick = choose(["a"], { id: "a1" });
     const early = viewOf(foldReading(FRAMED, [ownTask, pick]));
     const choiceQ = early.questions.find((q) => q.id === "widget:choice")!;
     assert.strictEqual(choiceQ.state, "ended");
     assert.isNull(choiceQ.next_actor);
     assert.notStrictEqual(early.tasks.find((t) => t.id === "t1")!.state, "ended");
 
-    const undo: Command = { kind: "undo", id: "u1", undoes: "a1", answered: false };
+    const undo: Command = { kind: "undo", id: "u1", undoes: "a1" };
     assert.deepStrictEqual(lists(foldReading(FRAMED, [ownTask, pick, undo])), [
       ["widget:y-choice"],
       ["t1"],
@@ -1187,6 +1328,34 @@ describe("records/questions", () => {
         [["widget:choice", "widget:y-choice"], [], []],
       );
     }
+  });
+
+  test("a task holds a question asked in words until it ends", () => {
+    const asked: Command = {
+      kind: "comment",
+      id: "q",
+      author: "agent",
+      text: "Which hours count as away?",
+      question: true,
+    };
+    const ownTask: Command = {
+      kind: "task",
+      id: "t1",
+      author: "agent",
+      subject: { kind: "page" },
+      title: "Read the hours off the sessions",
+      gates: ["message:q"],
+    };
+    const end: Command = {
+      kind: "task_status",
+      author: "agent",
+      item: "t1",
+      state: "done",
+    };
+    const [held, tasks] = lists(foldReading(FRAMED, [asked, ownTask]));
+    assert.notInclude(held!, "message:q");
+    assert.deepStrictEqual(tasks, ["t1"]);
+    assert.include(lists(foldReading(FRAMED, [asked, ownTask, end]))[0]!, "message:q");
   });
 
   test("a reply after a thread question is the agent's turn until the agent replies or a gate ends", () => {
@@ -1261,7 +1430,7 @@ describe("records/questions", () => {
     const [item] = pageQuestions(
       foldReading({ 1: optionsPage(), 2: optionsPage("settled") }, [
         choose(["a"]),
-        choose(["b"], true, { revision: 2 }),
+        choose(["b"], { revision: 2 }),
       ]),
       2,
     ).all;
@@ -1270,11 +1439,7 @@ describe("records/questions", () => {
     assert.strictEqual(item!.answer?.event?.id, "e2");
 
     // Repicking a withdrawn `resolves` request records provenance without reclosing a reopened thread.
-    const reg = structuredClone(defaultLayer) as Record<string, unknown>;
-    (
-      reg["lf-options"] as { attributes: { properties: Record<string, unknown> } }
-    ).attributes.properties["resolves"] = { type: "string" };
-    const registry = reg as ComposedRegistry;
+    const registry = resolvingRegistry();
     const docs = {
       1: optionsPage('resolves="thread"'),
       2: optionsPage('settled resolves="thread"'),
@@ -1287,10 +1452,7 @@ describe("records/questions", () => {
       threadsById(foldReading(docs, events, { registry })).get("thread")?.resolved,
     );
 
-    events.push(
-      { kind: "reopen", thread: "thread" },
-      choose(["b"], true, { revision: 2 }),
-    );
+    events.push({ kind: "reopen", thread: "thread" }, choose(["b"], { revision: 2 }));
     const reopened = foldReading(docs, events, { registry });
     assert.isNull(threadsById(reopened).get("thread")?.resolved);
     const answer = pageQuestions(reopened, 2).all[0]?.answer;
@@ -1298,7 +1460,7 @@ describe("records/questions", () => {
     assert.strictEqual(answer?.event?.id, "e4");
   });
 
-  test("the widget's word on each gesture answers or reopens, and restating any decided step asks again", () => {
+  test("a sign-off answers until undone or any step in it is restated", () => {
     const registry = signoffRegistry();
     const two = signoffPage(["notes", "rollback"]);
     const isAnswered = (
@@ -1307,17 +1469,13 @@ describe("records/questions", () => {
       rev = 1,
     ) => answered(pageQuestions(foldReading(docs, events, { registry }), rev).all[0]!);
 
-    assert.isFalse(isAnswered(two, [decided("notes", false)]));
-    const both = [decided("notes", false), decided("rollback", true)];
-    assert.isTrue(isAnswered(two, both));
-    assert.isFalse(
-      isAnswered(two, [...both, { kind: "undo", undoes: "e2", answered: false }]),
-    );
+    const steps = [decided("notes"), decided("rollback")];
+    assert.isFalse(isAnswered(two, steps));
+    const all = [...steps, signed];
+    assert.isTrue(isAnswered(two, all));
+    assert.isFalse(isAnswered(two, [...all, { kind: "undo", undoes: "e3" }]));
     // An undo that leaves an answer standing keeps it answered.
-    const third = [...both, decided("notes", true, "returned")];
-    assert.isTrue(
-      isAnswered(two, [...third, { kind: "undo", undoes: "e3", answered: true }]),
-    );
+    assert.isTrue(isAnswered(two, [...all, signed, { kind: "undo", undoes: "e4" }]));
 
     const restatedDocs = {
       1: two,
@@ -1331,19 +1489,48 @@ describe("records/questions", () => {
       text: "Rewrote the rollback step.",
       restated: ["rollback"],
     };
-    assert.isFalse(isAnswered(restatedDocs, [...both, stamp], 2));
-
-    // Restating a step decided before the last gesture also asks again until re-decided.
-    const reverseOrder = [decided("rollback", false), decided("notes", true)];
-    assert.isTrue(isAnswered(restatedDocs, reverseOrder, 2));
-    assert.isFalse(isAnswered(restatedDocs, [...reverseOrder, stamp], 2));
+    assert.isTrue(isAnswered(restatedDocs, all, 2));
+    assert.isFalse(isAnswered(restatedDocs, [...all, stamp], 2));
     assert.isTrue(
-      isAnswered(
-        restatedDocs,
-        [...reverseOrder, stamp, { ...decided("rollback", true), revision: 2 }],
-        2,
-      ),
+      isAnswered(restatedDocs, [...all, stamp, { ...signed, revision: 2 }], 2),
     );
+  });
+
+  test("restating an option the user didn't pick asks again and reopens the thread the answer closed", () => {
+    const registry = resolvingRegistry();
+    const options = optionsPage('resolves="thread"');
+    const docs = {
+      1: options,
+      2: options.replace('id="b"', 'id="b" restated'),
+    };
+    const answer = [
+      { kind: "comment", id: "thread", text: "Which choice resolves this?" },
+      choose(["a"]),
+    ];
+    const stamp: Command = {
+      kind: "version",
+      author: "agent",
+      version: 1,
+      revision: 2,
+      text: "Rewrote B.",
+      restated: ["b"],
+    };
+    const read = (...events: ReadonlyArray<Command>) => {
+      const browser = foldReading(docs, events, { registry });
+      const [item] = pageQuestions(browser, 2).all;
+      return [
+        item!.state,
+        item!.answer?.value,
+        threadsById(browser).get("thread")!.resolved !== null,
+      ];
+    };
+    assert.deepStrictEqual(read(...answer), ["ended", ["a"], true]);
+    assert.deepStrictEqual(read(...answer, stamp), ["waiting", undefined, false]);
+    assert.deepStrictEqual(read(...answer, stamp, choose(["a"], { revision: 2 })), [
+      "ended",
+      ["a"],
+      true,
+    ]);
   });
 
   test("a view of an earlier version reads no later restatement and markup alone answers nothing", () => {
@@ -1356,9 +1543,9 @@ describe("records/questions", () => {
       ...extra,
     });
     const events = [
-      choose(["a"], true, { revision: 1 }),
+      choose(["a"], { revision: 1 }),
       note(1, 2),
-      choose(["b"], true, { revision: 2 }),
+      choose(["b"], { revision: 2 }),
       note(2, 3, { restated: ["choice"] }),
     ];
     const docs = { 1: optionsPage(), 2: optionsPage(), 3: optionsPage("restated") };
@@ -1381,57 +1568,23 @@ describe("records/questions", () => {
     assert.strictEqual(item!.next_actor, "user");
   });
 
-  test("a widget that submits asks while its own form can be sent, and settled ends it", () => {
-    const submitReg: ComposedRegistry = {
-      ...EMPTY_COMPOSED_REGISTRY,
-      "lf-playground": { question: { answer: "choose", submits: true } },
-      "lf-sample": { exhibit: true } as RegistryObject,
-    };
-    const cases: ReadonlyArray<readonly [string, boolean]> = [
-      ["<form><button>Send</button></form>", true],
-      ["<form id=f></form><input type=submit form=f>", true],
-      ['<form method="dialog"><button formmethod="post">Send</button></form>', true],
-      [
-        "<form><button type=button>Try</button><button type=reset>R</button></form>",
-        false,
-      ],
-      ['<form method="dialog"><button>Close</button></form>', false],
-      ['<form><button commandfor="d" command="show-modal">More</button></form>', false],
-      ["<button>No form</button>", false],
-      ["<lf-sample id=s><form><button>Send</button></form></lf-sample>", false],
-      [
-        "<form></form><lf-playground id=in><form><button>S</button></form></lf-playground>",
-        false,
-      ],
-      [
-        "<form id=f></form><lf-playground id=in><button form=f>S</button></lf-playground>",
-        false,
-      ],
-      ["<template><form><button>Send</button></form></template>", false],
-    ];
-    for (const [markup, shouldAsk] of cases) {
-      const doc = parseSourceDocument(
-        `<button form=f>Outside</button><lf-playground id=p>${markup}</lf-playground>`,
-      );
-      assert.strictEqual(
-        askingIds(questionSources(doc, submitReg), submitReg).has("p"),
-        shouldAsk,
-        markup,
-      );
-    }
-
-    for (const [attrs, shouldAsk] of [
-      ["", true],
-      [" settled", false],
-    ] as const) {
-      const doc = parseSourceDocument(
-        `<lf-playground id=p${attrs}><form><button>Send</button></form></lf-playground>`,
-      );
-      assert.strictEqual(
-        askingIds(questionSources(doc, playgroundLayer), playgroundLayer).has("p"),
-        shouldAsk,
-        `attrs=${attrs}`,
-      );
+  test("settled ends the asking of every tag that asks", () => {
+    const tags = Object.entries(playgroundLayer).flatMap(([tag, entry]) =>
+      tag.startsWith("lf-") && (entry as { question?: string }).question !== undefined
+        ? [tag]
+        : [],
+    );
+    assert.includeMembers(tags, ["lf-options", "lf-playground", "lf-suggestion"]);
+    for (const tag of tags) {
+      const asking = (attrs: string) =>
+        askingIds(
+          questionSources(
+            parseSourceDocument(`<${tag} id="p"${attrs}></${tag}>`),
+            playgroundLayer,
+          ),
+          playgroundLayer,
+        ).has("p");
+      assert.deepStrictEqual([asking(""), asking(" settled")], [true, false], tag);
     }
   });
 });

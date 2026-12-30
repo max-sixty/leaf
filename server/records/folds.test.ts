@@ -1,21 +1,32 @@
 /**
  * Behavioral unit tests for pure domain folds under `server/records/`:
- * - `standing.ts`: standing helpers & `leading` tie-breaking
+ * - `work-status.ts`: status helpers & `leading` tie-breaking
  * - `threads.ts`: `InForce`, undo/reopen/resolve/restated/overruled, `ClosureHistory`,
  *   `activeSummaries`, `progressCompletions`, `settle`, `idSubject`, `sampleEvents`,
- *   `threadOutlet`, all-digit ID order preservation
+ *   all-digit ID order preservation
  * - `projection.ts`: `translatedRanks` across revisions, numeric card/column ID order,
  *   `id="constructor"` safety, `canonicalReports`, `onceAsked`, `replacedBindings`
  * - `questions.ts`: `discussedBy`, `heldBy`
  * - `tasks.ts`, `goals.ts`, `read-state.ts`, `workflows.ts`: `TaskReading`, `goalSteps`, `goalLeads`,
- *   `waitsOnStep`, `answerRef`, `ownTaskIds`, `WorkReading.viewing`
+ *   `answerRef`, `ownTaskIds`, `WorkReading.viewing`
  * - `activity.ts`: `claimantTurn`, `takesInput`, `nudgeDue`, `sourceHandedOver`,
  *   `canonicalActivity`, `workLists`, `viewThreadLeading`, `progressEnds`, `goneElement`
  * - `facts.ts`: `widgetFacts` (`diffArrays` + `\x1c`–`\x1f` whitespace), `actionSummary`,
  *   `anchorContext`
  */
-import { Result } from "effect";
+import { Option, Result } from "effect";
 import { describe, expect, test } from "vitest";
+import { foldedRecordValue } from "../../browser/runtime/lib/question";
+import { isReactionChip, outletOf } from "../../browser/runtime/lib/thread-readings";
+import {
+  collection,
+  ended,
+  isTask,
+  on,
+  rowList,
+  waitsOnStep,
+} from "../../browser/runtime/lib/work-status";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { parseSourceDocument } from "../source/html";
 import {
   askingIds,
@@ -37,21 +48,16 @@ import {
   versionRevisions,
 } from "../source/revisions";
 import {
-  BACKGROUND_DETAIL,
   type PresenceReading,
-  TERMINAL,
-  WORKING,
+  AWAITING_USER,
   answerCommand,
   canonicalActivity,
   claimantTurn,
-  formatMomentIso,
   goneElement,
   handover,
   lined,
   nudgeDue,
-  parseMoment,
   progressEnds,
-  rowList,
   servedWorkflows,
   sessionPhase,
   sourceHandedOver,
@@ -92,16 +98,12 @@ import { discussedBy, heldBy, threadQuestionReadings } from "./questions";
 import {
   type WorkRecord,
   answered,
-  collection,
-  ended,
   eventReference,
   isOpen,
-  isTask,
   leading,
-  on,
   strength,
-} from "./standing";
-import { goalLeads, goalSteps, waitsOnStep } from "./goals";
+} from "./work-status";
+import { goalLeads, goalSteps } from "./goals";
 import { unreadContent } from "./read-state";
 import { TaskReading, answerRef, ownTaskIds } from "./tasks";
 import { WorkReading, pageWork } from "./workflows";
@@ -115,7 +117,6 @@ import {
   sampleEvents,
   settle,
   threadNames,
-  threadOutlet,
   threadStructure,
 } from "./threads";
 
@@ -178,7 +179,7 @@ const BOARD_AND_DRAFT_REG: ComposedRegistry = {
   "lf-options": {
     content: "members",
     attributes: { type: "object", properties: { id: { type: "string" } } },
-    question: { answer: "choose" },
+    question: "choose",
     verbs: {
       choose: {
         unit: "widget",
@@ -423,7 +424,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     ]);
   });
 
-  test("progressCompletions, settle, threadOutlet, idSubject, sampleEvents", () => {
+  test("progressCompletions, settle, outletOf, idSubject, sampleEvents", () => {
     const events: Array<EventRecord> = [
       ev({
         kind: "comment",
@@ -463,7 +464,7 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     const t = threads.get("c1")!;
     expect(progressCompletions(t).get("p1")?.id).toBe("a1");
     expect(settle(t).waiting).toHaveLength(0);
-    expect(threadOutlet(t)).toBe("w1");
+    expect(outletOf({ anchor: t.anchor, about: t.root.about })).toBe("w1");
     expect(idSubject(events, new Set(["w1"]), new Map(), new Map(), "c1")).toEqual({
       kind: "thread",
       id: "c1",
@@ -472,6 +473,21 @@ describe("threads: summaries, progress completions, settle, outlets, sampleEvent
     expect(
       sampleEvents(sampleDoc, events, new Set(["c1"])).map((e) => e["id"]),
     ).toEqual(["c1", "p1", "a1"]);
+  });
+
+  test("shared cross-runtime predicates: isReactionChip, outletOf, foldedRecordValue", () => {
+    expect(isReactionChip({ kind: "comment", author: "user", emoji: "👍" })).toBe(
+      false,
+    );
+    expect(isReactionChip({ kind: "reply", author: "agent", emoji: "👍" })).toBe(false);
+    expect(outletOf({ anchor: { element: "w1" }, about: "design" })).toBeNull();
+    expect(
+      outletOf({ anchor: { element: "w1", quote: "hi" }, about: null }),
+    ).toBeNull();
+    expect(foldedRecordValue({ value: ["b", "a"] }, { kind: "attribute" })).toEqual([
+      "a",
+      "b",
+    ]);
   });
 });
 
@@ -544,7 +560,7 @@ describe("a comment the agent posted a progress line under", () => {
   });
 
   test("an update under the line waits on a dialog the claimant's terminal shows", () => {
-    const standing = (state: "busy" | "terminal") =>
+    const standing = (state: "busy" | "awaiting_user") =>
       workState(
         "/tmp/p",
         [comment, pickup, line],
@@ -554,7 +570,7 @@ describe("a comment the agent posted a progress line under", () => {
         NOW,
       ).workflows.map((item) => [item.state, item.reason]);
     expect(standing("busy")).toEqual([["running", null]]);
-    expect(standing("terminal")).toEqual([["running", "terminal"]]);
+    expect(standing("awaiting_user")).toEqual([["running", "awaiting_user"]]);
   });
 
   test("a real reply holds the thread, and so does the user's reply to the line", () => {
@@ -646,7 +662,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     expect(tr.get("mv1")).not.toBe("0i");
   });
 
-  test("canonicalReports classifies effective, outranked, and settled", () => {
+  test("canonicalReports classifies effective, superseded, and settled", () => {
     const doc = parseSourceDocument(`<main><lf-board id="b"></lf-board></main>`);
     const reading = createSourceReading(doc, BOARD_AND_DRAFT_REG);
     const syncSpec = (
@@ -702,7 +718,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     );
     const reports = canonicalReports(proj);
     expect(reports.map((r) => [r.id, r.disposition])).toEqual([
-      ["rep1", "outranked"],
+      ["rep1", "superseded"],
       ["rep2", "effective"],
     ]);
   });
@@ -756,13 +772,14 @@ describe("tasks, goals, workflows, activity, and facts", () => {
         parent_task: "12345678",
       }),
       ev({
-        kind: "start",
+        kind: "task_status",
         id: "st1",
         seq: 3,
         ts: NOW,
         author: "agent",
         item: "abcd1234",
-        text: "Building",
+        state: "running",
+        detail: "Building",
         session: "s1",
         turn: "t1",
       }),
@@ -780,8 +797,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
   });
 
   test("claimantTurn, sourceHandedOver, canonicalActivity interventions, workLists, and viewThreadLeading", () => {
-    const now = parseMoment(NOW)!;
-    expect(formatMomentIso(now)).toBe("2026-12-24T12:00:00.000+00:00");
+    const now = Option.getOrThrow(parseRfc3339DateTime(NOW));
 
     const terminalPresent: PresenceReading = {
       session_alive: true,
@@ -796,15 +812,20 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       turn_closed: null,
       handover: {},
       unanswered_wake: null,
-      live_turn: { state: TERMINAL, since: "2026-12-24T11:58:00.000+00:00" },
+      live_turn: { state: AWAITING_USER, since: "2026-12-24T11:58:00.000+00:00" },
       cursor: 10,
     };
     const termTurn = claimantTurn(terminalPresent, [], now);
     expect(termTurn.running).toBe(true);
-    expect(termTurn.step).toBe(TERMINAL);
+    expect(termTurn.step?.kind).toBe("awaiting_user");
     expect(takesInput(terminalPresent, termTurn)).toBe(true);
     expect(nudgeDue(terminalPresent, termTurn)).toBe(false);
     expect(turnOpen(terminalPresent, "t1")).toBe(true);
+
+    // Rolled-over calendar dates are rejected rather than rolling to March 3.
+    expect(() =>
+      workState("/page", [], null, null, terminalPresent, "2026-02-31T00:00:00Z"),
+    ).toThrow("Invalid RFC 3339 timestamp: 2026-02-31T00:00:00Z");
 
     const bgPresent: PresenceReading = {
       ...terminalPresent,
@@ -813,7 +834,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     };
     const bgTurn = claimantTurn(bgPresent, [], now);
     expect(bgTurn.running).toBe(false);
-    expect(bgTurn.step).toBe(WORKING);
+    expect(bgTurn.step?.kind).toBe("background");
     expect(nudgeDue(bgPresent, bgTurn)).toBe(true);
     expect(
       sourceHandedOver(
@@ -875,11 +896,95 @@ describe("tasks, goals, workflows, activity, and facts", () => {
 
     const work = pageWork(events, reading, 1);
     const bgAct = canonicalActivity("/tmp/p", bgPresent, work, now, bgTurn, new Map());
-    expect(bgAct.state).toBe("running");
-    expect(bgAct.observed).toBe(BACKGROUND_DETAIL);
+    expect(bgAct.state).toBe("waiting");
+    expect(bgAct.step?.kind).toBe("background");
+
+    // A hookless or first-turn session (turn_takes_input: false) that wakes once
+    // its active turn ends (input_wakes: true, e.g. T3 Code or first-turn Antigravity)
+    // stays `here` mid-turn rather than stalling a fresh comment at t = 0.
+    const freshAdmitted = admitEvents(
+      view,
+      [],
+      [
+        {
+          kind: "comment",
+          id: "cFresh",
+          author: "user",
+          revision: 1,
+          text: "Mid-turn note",
+          anchor: { element: "q" },
+        },
+      ],
+      { now: "2026-12-24T11:59:30.000+00:00" },
+    );
+    expect(Result.isSuccess(freshAdmitted)).toBe(true);
+    const freshEvents = Result.isSuccess(freshAdmitted) ? freshAdmitted.success : [];
+    const freshWork = pageWork(freshEvents, reading, 1);
+    const hooklessWorkingPresent: PresenceReading = {
+      ...terminalPresent,
+      listening: false,
+      turn_takes_input: false,
+      input_wakes: true,
+      live_turn: { state: "busy", since: "2026-12-24T11:55:00.000+00:00" },
+    };
+    const hooklessWorkingTurn = claimantTurn(hooklessWorkingPresent, freshEvents, now);
+    const hooklessAct = canonicalActivity(
+      "/tmp/p",
+      hooklessWorkingPresent,
+      freshWork,
+      now,
+      hooklessWorkingTurn,
+      new Map(),
+    );
+    expect(hooklessAct.presence).toBe("here");
+    expect(hooklessAct.state).toBe("waiting");
+    expect(hooklessAct.reason).toBeNull();
+    expect(hooklessAct.intervention).toBeNull();
+    expect(hooklessAct.workflows[0]!.state).toBe("waiting");
+    expect(hooklessAct.workflows[0]!.reason).toBeNull();
+
+    // Same hookless busy turn past WORKING_GRACE still stays `here` while live_turn is busy.
+    const longBusyPresent: PresenceReading = {
+      ...hooklessWorkingPresent,
+      turn_opened: "2026-12-24T11:30:00.000+00:00",
+      live_turn: { state: "busy", since: "2026-12-24T11:30:00.000+00:00" },
+    };
+    const longBusyTurn = claimantTurn(longBusyPresent, freshEvents, now);
+    const longBusyAct = canonicalActivity(
+      "/tmp/p",
+      longBusyPresent,
+      freshWork,
+      now,
+      longBusyTurn,
+      new Map(),
+    );
+    expect(longBusyAct.presence).toBe("here");
+    expect(longBusyAct.state).toBe("waiting");
+    expect(longBusyAct.intervention).toBeNull();
+
+    // Once that session ends without input_wakes, the unpicked comment stalls immediately.
+    const endedUnwakingPresent: PresenceReading = {
+      ...hooklessWorkingPresent,
+      input_wakes: false,
+      turn_closed: "2026-12-24T11:59:00.000+00:00",
+      live_turn: { state: "idle", since: "2026-12-24T11:59:00.000+00:00" },
+    };
+    const endedUnwakingTurn = claimantTurn(endedUnwakingPresent, freshEvents, now);
+    const endedUnwakingAct = canonicalActivity(
+      "/tmp/p",
+      endedUnwakingPresent,
+      freshWork,
+      now,
+      endedUnwakingTurn,
+      new Map(),
+    );
+    expect(endedUnwakingAct.presence).toBe("away");
+    expect(endedUnwakingAct.state).toBe("stalled");
+    expect(endedUnwakingAct.reason).toBe("undelivered");
+    expect(endedUnwakingAct.intervention).toBe("nudge");
 
     const termWs = workState("/tmp/p", events, reading, 1, terminalPresent, NOW);
-    expect(termWs.activity.intervention).toBe("terminal");
+    expect(termWs.activity.step?.kind).toBe("awaiting_user");
     expect(termWs.replyOwed("c1")?.kind).toBe("reply");
     expect(answerCommand(termWs.answers[0]!.answer, "/tmp/p", true)).toContain(
       "leaf thread reply",
@@ -1065,237 +1170,55 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(startHolds({ ts: NOW, turn: "t1" }, livePresent)).toBe(true);
     expect(lined(new Map())).toEqual(new Map());
     expect(servedWorkflows([], () => null, { all: [] })).toEqual([]);
-    expect(
-      rowList({
-        id: "r1",
-        source: { kind: "widget", id: "w1" },
-        thread: null,
-        message: null,
-        prompt: { text: null, target: null },
-        answer: null,
-        end: null,
-        ...on("user"),
-      }),
-    ).toBe("questions");
+    expect(rowList({ source: { kind: "widget" }, ...on("user") })).toBe("questions");
   });
 
-  test("reconciled main behaviors: unsent tracks only changes since last whole-widget send (#11299), and eventFacts carries withdrawn + empty picked (#11309)", () => {
+  test("an undo names the act it took back, and says where the user had not sent it", () => {
+    const detail = { type: "object", additionalProperties: false } as const;
     const reg: ComposedRegistry = {
       ...EMPTY_COMPOSED_REGISTRY,
-      "lf-playground": {
-        content: "members",
+      "lf-form": {
+        content: "empty",
         attributes: { type: "object", properties: { id: { type: "string" } } },
-        verbs: {
-          tune: {
-            unit: "widget",
-            unsent: true,
-            detail: {
-              type: "object",
-              properties: {
-                values: {
-                  type: "object",
-                  propertyNames: { type: "string" },
-                  additionalProperties: { type: "number" },
-                },
-              },
-              required: ["values"],
-              additionalProperties: false,
-            },
-          },
-          send: {
-            unit: "widget",
-            detail: {
-              type: "object",
-              properties: {
-                values: {
-                  type: "object",
-                  propertyNames: { type: "string" },
-                  additionalProperties: { type: "number" },
-                },
-              },
-              required: ["values"],
-              additionalProperties: false,
-            },
-          },
-          launch: {
-            unit: "unit",
-            detail: {
-              type: "object",
-              properties: { unit: { type: "string" } },
-              required: ["unit"],
-              additionalProperties: false,
-            },
-          },
-        },
-      },
-      "lf-slot": {
-        owners: ["lf-playground"],
-        content: "prose",
-        attributes: { type: "object", properties: { id: { type: "string" } } },
-      },
-      "lf-checklist": {
-        content: "members",
-        attributes: { type: "object", properties: { id: { type: "string" } } },
-        question: { answer: "choose", all: "done" },
-        verbs: {
-          choose: {
-            unit: "widget",
-            unsent: true,
-            record: { kind: "attribute", attr: "selected" },
-            detail: {
-              type: "object",
-              properties: { value: { type: "array", items: { type: "string" } } },
-              required: ["value"],
-              additionalProperties: false,
-            },
-          },
-          done: {
-            unit: "widget",
-            detail: { type: "object", properties: {}, additionalProperties: false },
-          },
-        },
-      },
-      "lf-check-item": {
-        owners: ["lf-checklist"],
-        content: "prose",
-        attributes: { type: "object", properties: { id: { type: "string" } } },
+        question: "send",
+        verbs: { tune: { unit: "widget", detail }, send: { unit: "widget", detail } },
       },
     };
-    const doc = parseSourceDocument(
-      `<main>` +
-        `<lf-playground id="pg"><lf-slot id="s1">Slot 1</lf-slot></lf-playground>` +
-        `<lf-checklist id="cl"><lf-check-item id="i1">Item 1</lf-check-item></lf-checklist>` +
-        `</main>`,
+    const doc = parseSourceDocument('<main><lf-form id="form"></lf-form></main>');
+    const act = (id: string, verb: string) => ({
+      kind: "action",
+      id,
+      author: "user",
+      revision: 1,
+      widget: "form",
+      verb,
+      detail: {},
+    });
+    const events = Result.getOrThrow(
+      admitEvents(
+        createMemoryPageView({ document: doc, registry: reg }),
+        [],
+        [
+          act("tuned", "tune"),
+          { kind: "undo", id: "untuned", author: "user", undoes: "tuned" },
+          act("sent", "send"),
+          { kind: "undo", id: "unsent", author: "user", undoes: "sent" },
+        ],
+        { now: NOW },
+      ),
     );
-    const reading = createSourceReading(doc, reg);
-    const view = createMemoryPageView({ document: doc, registry: reg });
-
-    const res = admitEvents(
-      view,
-      [],
-      [
-        {
-          kind: "action",
-          id: "t1",
-          author: "user",
-          revision: 1,
-          widget: "pg",
-          verb: "tune",
-          detail: { values: { a: 1, b: 2 } },
-        },
-        // Single-unit act is NOT a whole-widget send, so `t1` stays unsent
-        {
-          kind: "action",
-          id: "l1",
-          author: "user",
-          revision: 1,
-          widget: "pg",
-          verb: "launch",
-          detail: { unit: "s1" },
-        },
-        {
-          kind: "comment",
-          id: "c-before-send",
-          author: "user",
-          revision: 1,
-          text: "Before send",
-          anchor: { element: "pg" },
-        },
-        // Whole-widget send clears unsent work
-        {
-          kind: "action",
-          id: "send1",
-          author: "user",
-          revision: 1,
-          widget: "pg",
-          verb: "send",
-          detail: { values: { a: 1, b: 2 } },
-        },
-        {
-          kind: "comment",
-          id: "c-after-send",
-          author: "user",
-          revision: 1,
-          text: "After send",
-          anchor: { element: "pg" },
-        },
-        // One more tune after send keeps only the changed key `b`
-        {
-          kind: "action",
-          id: "t2",
-          author: "user",
-          revision: 1,
-          widget: "pg",
-          verb: "tune",
-          detail: { values: { a: 1, b: 9 } },
-        },
-        {
-          kind: "comment",
-          id: "c-after-tune2",
-          author: "user",
-          revision: 1,
-          text: "After tune2",
-          anchor: { element: "pg" },
-        },
-        // Undoing `send1` restores the full `t2` values as unsent
-        { kind: "undo", id: "u-send", author: "user", undoes: "send1" },
-        {
-          kind: "comment",
-          id: "c-after-undo",
-          author: "user",
-          revision: 1,
-          text: "After undo send",
-          anchor: { element: "pg" },
-        },
-        // Done with nothing picked records `picked: []` and its undo preserves both `picked: []` & `withdrawn`
-        {
-          kind: "action",
-          id: "done-empty",
-          author: "user",
-          revision: 1,
-          widget: "cl",
-          verb: "done",
-          detail: {},
-          answered: true,
-          says: "Marked answered",
-        },
-        {
-          kind: "undo",
-          id: "u-done",
-          author: "user",
-          undoes: "done-empty",
-          answered: false,
-        },
-      ],
-      { now: NOW },
+    const facts = eventFacts(
+      pageWork(events, createSourceReading(doc, reg), 1),
+      events,
     );
-    expect(Result.isSuccess(res)).toBe(true);
-    const events = Result.isSuccess(res) ? res.success : [];
-    const byId = new Map(events.map((e) => [e.id, e]));
-
-    expect(byId.get("c-before-send")?.facts?.unsent).toEqual([
-      expect.objectContaining({ id: "t1", detail: { values: { a: 1, b: 2 } } }),
-    ]);
-    expect(byId.get("c-after-send")?.facts?.unsent).toBeUndefined();
-    expect(byId.get("c-after-tune2")?.facts?.unsent).toEqual([
-      expect.objectContaining({ id: "t2", detail: { values: { b: 9 } } }),
-    ]);
-    expect(byId.get("c-after-undo")?.facts?.unsent).toEqual([
-      expect.objectContaining({ id: "t2", detail: { values: { a: 1, b: 9 } } }),
-    ]);
-
-    const work = pageWork(events, reading, 1);
-    const facts = eventFacts(work, events);
-    expect(facts.get("done-empty")?.["picked"]).toEqual([]);
-    const undoDoneFacts = facts.get("u-done");
-    expect(undoDoneFacts?.["picked"]).toEqual([]);
-    const withdrawn = undoDoneFacts?.["withdrawn"] as Record<string, unknown>;
-    expect(withdrawn["id"]).toBe("done-empty");
-    expect(withdrawn["kind"]).toBe("action");
-    expect(withdrawn["widget"]).toBe("cl");
-    for (const kept of ["attempt", "attention", "facts", "meaning", "says"]) {
-      expect(Object.hasOwn(withdrawn, kept)).toBe(false);
-    }
+    expect(facts.get("untuned")?.["sent"]).toBe(false);
+    expect(facts.get("unsent")).not.toHaveProperty("sent");
+    const { ts, seq, ...withdrawn } = facts.get("unsent")?.["withdrawn"] as Record<
+      string,
+      unknown
+    >;
+    expect([ts, seq]).toEqual([NOW, 3]);
+    expect(withdrawn).toEqual(act("sent", "send"));
   });
 
   test("renaming an answer's value leaves the coordinate empty instead of reviving an earlier replaced answer (#11377)", () => {
@@ -1310,7 +1233,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
             picked: { type: "string", enum: [...allowed] },
           },
         },
-        question: { answer: "pick" },
+        question: "pick",
         verbs: {
           pick: {
             unit: "widget",
@@ -1342,7 +1265,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           widget: "q1",
           verb: "pick",
           detail: { value: "a" },
-          answered: true,
         },
         {
           kind: "action",
@@ -1352,7 +1274,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           widget: "q1",
           verb: "pick",
           detail: { value: "b" },
-          answered: true,
         },
       ],
       { now: NOW },
@@ -1383,7 +1304,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
             picked: { type: "string", enum: ["now", "wait"] },
           },
         },
-        question: { answer: "pick" },
+        question: "pick",
         verbs: {
           pick: {
             unit: "widget",
@@ -1413,7 +1334,6 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           widget: "q1",
           verb: "pick",
           detail: { value: "now" },
-          answered: true,
         },
         {
           kind: "action",
@@ -1423,14 +1343,12 @@ describe("tasks, goals, workflows, activity, and facts", () => {
           widget: "q1",
           verb: "pick",
           detail: { value: "wait" },
-          answered: true,
         },
         {
           kind: "undo",
           id: "u1",
           author: "user",
           undoes: "a2",
-          answered: false,
         },
       ],
       { now: NOW },
@@ -1461,52 +1379,6 @@ describe("pageWork", () => {
   });
 });
 
-describe("a question answered unit by unit", () => {
-  test("keeps the answer on a unit named __proto__", () => {
-    const registry: ComposedRegistry = {
-      ...EMPTY_COMPOSED_REGISTRY,
-      "lf-checklist": {
-        content: "empty",
-        attributes: { type: "object", properties: { id: { type: "string" } } },
-        question: { answer: "check" },
-        verbs: {
-          check: {
-            unit: "step",
-            detail: {
-              type: "object",
-              properties: { step: { type: "string" }, ok: { type: "boolean" } },
-              required: ["step", "ok"],
-              additionalProperties: false,
-            },
-          },
-        },
-      },
-    };
-    const reading = createSourceReading(
-      parseSourceDocument('<main><lf-checklist id="chk"></lf-checklist></main>'),
-      registry,
-    );
-    const detail = { step: "__proto__", ok: true };
-    const check = {
-      kind: "action",
-      id: "a1",
-      author: "user",
-      revision: 1,
-      widget: "chk",
-      verb: "check",
-      detail,
-      answered: true,
-      attempt: "attempt-000000000001",
-    };
-    const view = createMemoryPageView({ revisions: new Map([[1, reading]]) });
-    const admitted = Result.getOrThrow(admitEvents(view, [], [check], { now: NOW }));
-    const [question] = pageWork(admitted, reading, 1).questions.all;
-    expect(Object.entries(question?.answer?.value ?? {})).toEqual([
-      ["__proto__", detail],
-    ]);
-  });
-});
-
 describe("questions a thread holds", () => {
   const within = new Map([
     ["tabs", ["tabs"]],
@@ -1529,7 +1401,7 @@ describe("questions a thread holds", () => {
   // Each row of a table has an answer of its own, and the options of a choice share one.
   const registry = {
     "lf-options": { verbs: { choose: { unit: "widget" } } },
-    "lf-table": { verbs: { answer: { unit: "row" }, done: { unit: "widget" } } },
+    "lf-table": { verbs: { mark: { unit: "row" }, done: { unit: "widget" } } },
   } as unknown as Parameters<typeof heldBy>[2];
 
   test.each([

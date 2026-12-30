@@ -9,8 +9,8 @@ import { Effect, Result } from "effect";
 import { beforeAll, describe, expect, test } from "vitest";
 import type { PagePresence } from "../agents/presence";
 import { buildServedReading } from "../serving/served-page";
-import type { ServedReading, ServedTail, ServedThread } from "../serving/served-state";
-import { REMEMBERED, type TailPatchOp, makeTailStore } from "../serving/tail";
+import type { ServedReading, ServedDelta, ServedThread } from "../serving/served-state";
+import { REMEMBERED, type DeltaPatchOp, makeDeltaStore } from "../serving/delta";
 import { type StoredData, dataVersion, valueRevision } from "../source/data";
 import { parseSourceDocument } from "../source/html";
 import { createSourceReading } from "../source/reading";
@@ -25,7 +25,7 @@ import { admitEvent, createMemoryPageView } from "./admission";
 import { type EventRecord, toEventRecord, withdrawnIds } from "./events";
 import type { RefusedError } from "../platform/refusals";
 import { pageReading, replaced } from "./projection";
-import { answered } from "./standing";
+import { answered } from "./work-status";
 import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
 
 type Cmd = Record<string, unknown>;
@@ -220,7 +220,7 @@ const foldResult = (
         name: `r${n}-${"0".repeat(16)}`,
         activatedAt: NOW,
         htmlRelPath: `revisions/r${n}.html`,
-        executable: "0".repeat(64),
+        reloadDigest: "0".repeat(64),
         artifact: {
           html: enc.encode(docMap[n]!),
           resources: new Map(),
@@ -341,11 +341,10 @@ describe("summaries, withdrawals, and settled turns", () => {
       a("e1", "Done.", { responds: "e1" }),
       { kind: "resolve", thread: "e1" },
       r("e2", "One more thing."),
-      a("e4", "Noted.", { unannounced: true }),
       un("e4"),
     ]);
     const thread = threadsOf(resolved)["e1"]!;
-    expect(thread.msgs.map((m) => m.id)).toEqual(["e1", "e2", "e4", "e5"]);
+    expect(thread.msgs.map((m) => m.id)).toEqual(["e1", "e2"]);
     expect(thread.resolved?.id).toBe("e3");
     expect(resolved.workflows).toEqual([]);
   });
@@ -498,7 +497,7 @@ describe("ephemeral progress completions and unread tracking", () => {
 
     const pick = [
       c(ROUTES_MSG, CLAUDE),
-      act("routes", "choose", { value: ["route-a"] }, { answered: true }),
+      act("routes", "choose", { value: ["route-a"] }),
       cl("e1", "Recording.", {
         ephemeral: true,
         start: { item: "e2" },
@@ -600,7 +599,6 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
     ]);
     expect(moved.workflows.map((w) => [w.id, w.thread, w.task])).toEqual([
       ["e4", "e4", "e4"],
-      ["e3", "e1", null],
     ]);
     expect(threadsOf(moved)["e1"]!.leading).toBe("message:e2");
     expect(threadsOf(moved)["e4"]!.leading).toBe("e4");
@@ -615,9 +613,8 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
       ),
       3: leafPage("G", '<lf-draft id="draft-ops"><pre>Rewritten.</pre></lf-draft>'),
     };
-    const de = (value: string) =>
-      act("draft-ops", "edit", { value }, { answered: true });
-    const undoE3 = un("e3", { answered: true });
+    const de = (value: string) => act("draft-ops", "edit", { value });
+    const undoE3 = un("e3");
     const cmds: ReadonlyArray<Cmd> = [
       de("First."),
       de("Second."),
@@ -761,7 +758,7 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
 
     const picked = fold(HUB, [
       ...wLog,
-      act("routes", "choose", { value: ["route-a"] }, { answered: true }),
+      act("routes", "choose", { value: ["route-a"] }),
     ]);
     expect(ownTasks(picked)).toEqual([]);
     expect(answered(viewOf(picked).questions[0]!)).toBe(true);
@@ -774,11 +771,11 @@ describe("served-state tail patches and per-page memory isolation", () => {
     (d["browser"] as { readonly basis: { readonly key: string } }).basis.key;
   const tailBetween = (before: ServedReading, after: ServedReading) =>
     Effect.gen(function* () {
-      const store = makeTailStore();
-      const heldBasis = keyOf(store.formatDelivery(before as unknown as Cmd));
+      const store = makeDeltaStore();
+      const stateKey = keyOf(store.formatDelivery(before as unknown as Cmd));
       return store.formatDelivery(after as unknown as Cmd, {
-        heldBasis,
-      }) as unknown as ServedTail;
+        stateKey,
+      }) as unknown as ServedDelta;
     });
 
   test("widget pick, thread reply, and per-source data write send only what changed regardless of size", () =>
@@ -793,7 +790,7 @@ describe("served-state tail patches and per-page memory isolation", () => {
           "pick",
           "choose",
           { value: ["one"] },
-          { answered: true, attempt: "tail-pick-attempt-01" },
+          { attempt: "tail-pick-attempt-01" },
         );
         const pickTail = (n: number) => {
           const log = Array.from({ length: n }, (_, i) => [
@@ -870,7 +867,7 @@ describe("served-state tail patches and per-page memory isolation", () => {
             ),
             (tail) =>
               new Map(
-                (tail.patch as ReadonlyArray<TailPatchOp>).map((op) => [
+                (tail.patch as ReadonlyArray<DeltaPatchOp>).map((op) => [
                   op.at.join("."),
                   "value" in op ? op.value : undefined,
                 ]),
@@ -905,8 +902,8 @@ describe("served-state tail patches and per-page memory isolation", () => {
           c("Why?", { attempt: "why-was-this-asked" }),
           c("And?"),
         ]) as unknown as Cmd;
-        const pageStore = makeTailStore();
-        const sampleStore = makeTailStore();
+        const pageStore = makeDeltaStore();
+        const sampleStore = makeDeltaStore();
         const held = keyOf(pageStore.formatDelivery(first));
 
         for (let i = 0; i < REMEMBERED + 2; i++) {
@@ -914,21 +911,21 @@ describe("served-state tail patches and per-page memory isolation", () => {
             fold(plain, [c(`Sample ${i}?`)]) as unknown as Cmd,
           );
         }
-        expect("since" in pageStore.formatDelivery(later, { heldBasis: held })).toBe(
+        expect("since" in pageStore.formatDelivery(later, { stateKey: held })).toBe(
           true,
         );
 
-        const freshStore = makeTailStore();
-        const whole = freshStore.formatDelivery(first, { heldBasis: held });
+        const freshStore = makeDeltaStore();
+        const whole = freshStore.formatDelivery(first, { stateKey: held });
         expect("since" in whole).toBe(false);
         expect(
           (whole["events"] as ReadonlyArray<{ id: string }>).map((e) => e.id),
         ).toEqual(["e1"]);
         expect(
-          "since" in freshStore.formatDelivery(later, { heldBasis: keyOf(whole) }),
+          "since" in freshStore.formatDelivery(later, { stateKey: keyOf(whole) }),
         ).toBe(true);
         expect(
-          "since" in pageStore.formatDelivery(first, { heldBasis: "not a key" }),
+          "since" in pageStore.formatDelivery(first, { stateKey: "not a key" }),
         ).toBe(false);
       }),
     ));

@@ -8,7 +8,7 @@ import { type OwedAnswerError, Thread } from "../agents/thread";
 import { writablePageDir } from "../pages/renewal";
 import { resultCommand } from "../platform/command-result";
 import type { FileLockError, LockTimeoutError } from "../platform/file-lock";
-import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { EventRecord } from "../records/events";
 import { collapse, drawnMarkup } from "../source/passages";
 import { readBodyInput } from "./body-input";
@@ -17,7 +17,6 @@ type ThreadResultError =
   | RefusedError
   | DeliveryRefusedError
   | OwedAnswerError
-  | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
@@ -26,11 +25,7 @@ const mapThreadErrors = <A, R>(
   eff: Effect.Effect<A, ThreadResultError, R>,
 ): Effect.Effect<
   A,
-  | RefusedError
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError,
+  RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   R
 > =>
   eff.pipe(
@@ -236,31 +231,31 @@ const threadReplyCommand = resultCommand(
         ),
       ),
     ),
-    running: Flag.optional(
-      Flag.String("running").pipe(
-        Flag.withMetavar("LINE"),
-        Flag.withDescription(
-          "with --task: you are on it now; LINE says what you are doing",
-        ),
+    running: Flag.String("running").pipe(
+      Flag.withOptionalValue(""),
+      Flag.optional,
+      Flag.withMetavar("LINE"),
+      Flag.withDescription(
+        "with --task: you are on it now; optional LINE says what you are doing (write after arguments, or attach with =, or it takes the next one as LINE)",
       ),
     ),
     later: Flag.Boolean("later").pipe(
       Flag.withDefault(false),
       Flag.withDescription("with --task: put it off, with no reminders"),
     ),
-    onHold: Flag.optional(
-      Flag.String("on-hold").pipe(
-        Flag.withMetavar("WHAT"),
-        Flag.withDescription(
-          "with --task: it waits on WHAT, which you don't control, with no reminders",
-        ),
+    onHold: Flag.String("on-hold").pipe(
+      Flag.withOptionalValue(""),
+      Flag.optional,
+      Flag.withMetavar("WHAT"),
+      Flag.withDescription(
+        "with --task: it waits on something you don't control, with no reminders; optional WHAT names it (write after arguments, or attach with =, or it takes the next one as WHAT)",
       ),
     ),
     gates: Flag.String("gates").pipe(
-      Flag.withMetavar("widget:ID"),
+      Flag.withMetavar("ID"),
       Flag.atLeast(0),
       Flag.withDescription(
-        "with --task: keep widget ID's question out of Questions until the task ends; repeat for more",
+        "with --task: keep question ID out of Questions until the task ends; repeat for more",
       ),
     ),
     ephemeral: Flag.Boolean("ephemeral").pipe(
@@ -354,14 +349,21 @@ const threadReplyCommand = resultCommand(
         });
       }
 
+      const taskState = Option.isSome(args.running)
+        ? "running"
+        : args.later
+          ? "later"
+          : Option.isSome(args.onHold)
+            ? "on_hold"
+            : undefined;
+      const taskText =
+        (Option.isSome(args.running)
+          ? args.running.value
+          : Option.getOrUndefined(args.onHold)) || undefined;
       const taskObj = Option.isSome(args.task)
         ? {
             title: collapse(args.task.value),
-            ...taskFields(
-              args.later ? "later" : Option.isSome(args.onHold) ? "on_hold" : undefined,
-              Option.getOrUndefined(args.onHold),
-              args.gates,
-            ),
+            ...taskFields(taskState, taskText, args.gates),
           }
         : undefined;
 
@@ -375,7 +377,6 @@ const threadReplyCommand = resultCommand(
         ephemeral: args.ephemeral,
         question: questionOpt,
         task: taskObj,
-        running: Option.getOrUndefined(args.running),
         parentTask: Option.getOrUndefined(args.parentTask),
         resolve: args.resolve,
         quote: Option.getOrUndefined(args.quote),
@@ -429,7 +430,7 @@ const threadReplyCommand = resultCommand(
       "leaf thread reply PAGE MESSAGE ...  adds to MESSAGE's thread, and answers nothing\n\n" +
       "An answer needs exactly one of --done, --no-reply, --task and --question, which say who acts next. PAGE MESSAGE needs none of them, takes --done only where the thread owes no answer, and refuses --no-reply.\n\n" +
       "The text is Markdown. HTML in it draws, and is checked before the reply posts. Any reply but --ephemeral activates the saved source, and is refused while that is invalid.\n\n" +
-      "A message reopens a thread you resolved, unless --resolve closes it again. One the user resolved stays resolved unless the reply asks something or you run `leaf thread reopen`. Only the reply's own record is printed.",
+      "A reply reopens a resolved thread unless --resolve closes it again; --no-reply and --ephemeral leave it closed. Only the reply's own record is printed.",
   ),
   Command.withShortDescription("Answer an update, or add a message to a thread."),
 );
@@ -582,7 +583,7 @@ const threadReopenCommand = resultCommand(
     }).pipe(Effect.provide(LiveAgentsLayer)),
 ).pipe(
   Command.withDescription(
-    "Reopen the thread MESSAGE is in, which puts one the user resolved back in their list. It brings back the questions your resolving ended, but not those the user's resolving ended. The Leaf skill's references/threads.md, \"Keeping a thread current\", says when to.",
+    "Reopen the thread MESSAGE is in without posting a message. It brings back the questions your resolving ended, but not those the user's resolving ended.",
   ),
   Command.withShortDescription("Reopen a resolved thread as the agent."),
 );

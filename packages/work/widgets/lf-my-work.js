@@ -8,7 +8,7 @@ import {
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import {
   drawInline,
   inlineText,
@@ -16,11 +16,14 @@ import {
 
 } from "/runtime/lib/inline.js";
 import { readThreads } from "/runtime/threads.js";
-import { agentName, answerWords, nameOf, readWork } from "/runtime/widget-api.js";
-import { gatingTasks, goalNames } from "./plan.js";
+import { agentName, nameOf, readWork } from "/runtime/widget-api.js";
+import {
+  gatingTasks,
+  goalNames,
+  isWaitingWidget,
+  promptAction,
 
-// What waits on the user: a question, or a task handed back to send again.
-
+} from "./plan.js";
 
 const MyWorkReading = UiAtom.share(
   Atom.make((get) => {
@@ -44,12 +47,7 @@ const MyWorkReading = UiAtom.share(
         name,
         context: context && inlineText(context) !== namePlain ? context : null,
         related,
-        action:
-          source.kind === "message"
-            ? "Reply"
-            : source.kind === "update"
-              ? "Send it again"
-              : "Answer",
+        action: promptAction(source),
       };
     };
     const requests = work.questions.flatMap((group) =>
@@ -58,12 +56,12 @@ const MyWorkReading = UiAtom.share(
 
     const gates = get(gatingTasks);
     const waiting = unanswered
-      .filter((q) => q.source.kind === "widget" && q.next_actor === "agent")
+      .filter(isWaitingWidget)
       .map((q) => ({ id: q.id, name: nameOf(get, q), tasks: gates.open.get(q.id) }));
     const finished = work.answered.map((question) => ({
       id: question.id,
       name: nameOf(get, question),
-      answer: answerWords(get, question),
+      answer: question.answer?.says ?? "",
       dropped: question.outcome === "dropped",
     }));
     return {
@@ -96,7 +94,7 @@ const MyWork = Html.component({
       const empty = (text        ) => h.p.class("lf-rows-empty").children(text);
       const body = root.attr("role", "region").attr("aria-label", "Questions");
       if (phase !== "ready")
-        return body.children(empty("Questions couldn't be loaded"));
+        return body.children(empty("Questions couldn’t be loaded."));
       return body.children(
         h.div
           .class("lf-work-heading")
@@ -114,7 +112,7 @@ const MyWork = Html.component({
               requests.map(({ id, name, action, context, related }, index) =>
                 h.button
                   .key(id)
-                  .attrs(pressAttributes("row", "lf-my-work-request"))
+                  .attrs(buttonAttributes("row", "lf-my-work-request"))
                   .attr("data-lf-echo", "")
                   .attr("data-lf-related", related ? "" : undefined)
                   .attr("disabled", h.props.exhibit ? "" : undefined)
@@ -136,7 +134,7 @@ const MyWork = Html.component({
                   ),
               ),
             )
-          : empty("No questions"),
+          : empty("No questions."),
         waiting.length
           ? h.details
               .key("waiting")

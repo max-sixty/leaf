@@ -1,7 +1,13 @@
 /** What answers a question: its digits, its Done, the set a pick states, and a question
  *  inside another's option. */
 import type { Page } from "playwright/test";
-import { boxOf, textField, writeField } from "../../harness/actions.ts";
+import {
+  boxOf,
+  openQuestions,
+  textField,
+  undo,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { QUESTION_PAGE, SETTLED_QUESTION_PAGE } from "../../harness/pages.ts";
 import { leafPage } from "../../harness/serve.ts";
@@ -70,9 +76,11 @@ for (const [form, one, two] of [
     await page.keyboard.press("4");
     await roundTrip(page);
     await expect(done).toHaveAttribute("aria-pressed", "true");
+    await undo(page);
+    await expect(done).toHaveAttribute("aria-pressed", "false");
     await done.locator(".lf-key-badge").click();
     await roundTrip(page);
-    await expect(done).toHaveAttribute("aria-pressed", "false");
+    await expect(done).toHaveAttribute("aria-pressed", "true");
     const seats = await down();
     expect(seats.map((hint) => hint.face)).toEqual(["1", "2", "3", "4"]);
     const xs = seats.map((hint) => hint.x);
@@ -164,7 +172,6 @@ test("a nested question's pick is not part of its outer's record", async ({
     widget: "outer",
     verb: "choose",
     detail: { value: ["out-drill"] },
-    answered: false,
   });
   await openPage(page, served.url);
   for (const group of ["#outer", "#inner"]) {
@@ -215,7 +222,7 @@ test("an authored pick among several still waits for Done", async ({ page, serve
   await expectQuestionsAnswered(page, "1/3");
 });
 
-test("Done after a changed pick sends it, and one more press takes it back", async ({
+test("Done after a changed pick sends it, and pressed again it stands", async ({
   page,
   serve,
 }) => {
@@ -238,43 +245,94 @@ test("Done after a changed pick sends it, and one more press takes it back", asy
   expect(events.filter((event) => event.kind === "undo")).toEqual([]);
   expect(
     (await loggedActions(served))
-      .filter((action) => action.verb === "answer")
-      .map((action) => [...action.detail.value].sort()),
-  ).toEqual([["job-mounts"], ["job-camera", "job-mounts"]]);
+      .filter((action) => action.verb === "choose")
+      .map((action) => action.detail.value?.toSorted() ?? null),
+  ).toEqual([["job-mounts"], null, ["job-camera", "job-mounts"]]);
 
-  // Going back to the picks Done sent leaves nothing for it to send.
-  await sending(page, "the second pick dropped", () => camera.click());
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await sending(page, "the second pick again", () => camera.click());
+  await done.click();
+  await roundTrip(page);
   await expect(done).toHaveAttribute("aria-pressed", "true");
-  await expectQuestionsAnswered(page, "1/3");
-
-  await sending(page, "the answer taken back", () => done.click());
-  await expect(done).toHaveAttribute("aria-pressed", "false");
-  await expectQuestionsAnswered(page, "0/3");
+  expect(await served.readEvents()).toHaveLength(events.length);
 });
 
-test("Done can be taken back after an empty answer", async ({ page, serve }) => {
+test("an undo of a pick changed after Done leaves the picks and the answer agreeing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.url);
+  const done = jobsDone(page);
+  const camera = page.locator("#job-camera");
+  await sending(page, "the first pick", () => page.locator("#job-mounts").click());
+  await sending(page, "Done", () => done.click());
+  await sending(page, "a second pick", () => camera.click());
+
+  await undo(page);
+  await expect(camera).not.toHaveAttribute("selected", "");
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestionsAnswered(page, "0/3");
+  await undo(page);
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expectQuestionsAnswered(page, "1/3");
+});
+
+test("a settled question names what the user picked, and Done still sends a pick changed since", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.baseUrl);
+  const done = jobsDone(page);
+  await sending(page, "the first pick", () => page.locator("#job-mounts").click());
+  await sending(page, "Done", () => done.click());
+  await sending(page, "a pick not sent", () => page.locator("#job-camera").click());
+  const [mounts, camera] = ["Replace the M8 mounts", "Neither — the camera first"];
+
+  const settled = QUESTION_PAGE.replace('id="jobs"', 'id="jobs" settled');
+  await served.publish(2, settled, "Settle the jobs");
+  await waitForRevision(page, 2);
+  const row = page.locator("#jobs .lf-settled");
+  await expect(row).toHaveText(`Settled: ${mounts}, ${camera}`);
+
+  await row.click();
+  await expect(page.locator("#job-camera")).toHaveAttribute("selected", "");
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await sending(page, "Done again", () => done.click());
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a group that comes to take one answer shows the one the user gives it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.baseUrl);
+  await sending(page, "a pick", () => page.locator("#job-mounts").click());
+  await sending(page, "Done", () => jobsDone(page).click());
+
+  const single = QUESTION_PAGE.replace(/(<lf-options id="jobs"[^>]*?) multiple/, "$1");
+  expect(single).not.toBe(QUESTION_PAGE);
+  await served.publish(2, single, "Take one job");
+  await waitForRevision(page, 2);
+  await sending(page, "the one pick", () => page.locator("#job-camera").click());
+  await expect(page.locator("#jobs lf-option[selected]")).toHaveId("job-camera");
+});
+
+test("Undo takes back an empty answer", async ({ page, serve }) => {
   const served = await serve(QUESTION_PAGE);
   await openPage(page, served.url);
   const done = jobsDone(page);
   await done.focus();
-  for (const [key, pressed, answered] of [
-    ["Space", "true", "1/3"],
-    ["Enter", "false", "0/3"],
-  ] as const) {
-    await page.keyboard.press(key);
-    await roundTrip(page);
-    await expect(done).toHaveAttribute("aria-pressed", pressed);
-    await expect(done).toHaveAccessibleName("Done");
-    await expectQuestionsAnswered(page, answered);
-  }
+  await sending(page, "Done", () => page.keyboard.press("Space"));
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expect(done).toHaveAccessibleName("Done");
+  await expectQuestionsAnswered(page, "1/3");
+  await undo(page);
+  await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestionsAnswered(page, "0/3");
   const events = await served.readEvents();
-  const answers = events.filter((event) => event["verb"] === "answer");
-  expect(answers.map((event) => event["detail"])).toEqual([{ value: [], words: [] }]);
-  expect(
-    events.filter((event) => event.kind === "undo").map((event) => event["undoes"]),
-  ).toEqual([answers[0]!["id"]]);
+  const answers = events.filter((event) => event["verb"] === "choose");
+  expect(answers.map((event) => event["detail"])).toEqual([{ value: [] }]);
 
   await page.locator("#job-mounts").click();
   await roundTrip(page);
@@ -306,7 +364,7 @@ test("a pick states the whole set", async ({ page, serve }) => {
   await roundTrip(page);
   const actions = await loggedActions(served);
   expect(actions.map(({ verb, widget }) => [verb, widget])).toEqual([
-    ...Array.from({ length: 3 }, () => ["choose", "jobs"]),
+    ...Array.from({ length: 3 }, () => ["mark", "jobs"]),
     ...Array.from({ length: 3 }, () => ["choose", "bracket"]),
   ]);
   expect(await loggedValues(served)).toEqual([
@@ -315,11 +373,58 @@ test("a pick states the whole set", async ({ page, serve }) => {
     ["job-camera"],
     ["br-steel"],
     ["br-cedar"],
-    [],
+    null,
   ]);
   await expect(
     page.locator('[data-lf-margin-for="bracket-decision"] .lf-margin-marker'),
   ).toHaveAttribute("data-lf-kinds", "question");
+});
+
+test("clearing an answer asks again, and undoing the clear answers it", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.url);
+  const cedar = page.locator("#br-cedar");
+  await sending(page, "a first answer", () => page.locator("#br-steel").click());
+  await sending(page, "another answer", () => cedar.click());
+  await expectQuestionsAnswered(page, "1/3");
+
+  await sending(page, "the answer cleared", () => cedar.click());
+  await expect(page.locator("#bracket lf-option[selected]")).toHaveCount(0);
+  await expectQuestionsAnswered(page, "0/3");
+  const asked = async () =>
+    (await openQuestions(page)).locator(
+      '.lf-fp-work-item[data-lf-key="widget:bracket"][data-lf-list="user"]',
+    );
+  await expect(await asked()).toHaveCount(1);
+  await page.keyboard.press("Escape");
+
+  await undo(page);
+  await expect(cedar).toHaveAttribute("selected", "");
+  await expect(page.locator("#br-steel")).not.toHaveAttribute("selected", "");
+  await expectQuestionsAnswered(page, "1/3");
+  await expect(await asked()).toHaveCount(0);
+});
+
+test("a digit answers a question from the group round it", async ({ page, serve }) => {
+  const served = await serve(QUESTION_PAGE);
+  await openPage(page, served.url);
+  const group = page.locator("#bracket-decision");
+  // Question by question, the walk arrives at the group.
+  for (let step = 0; step < 3; step += 1) {
+    await page.keyboard.press("q");
+    if (await group.evaluate((el) => el === document.activeElement)) break;
+  }
+  await expect(group).toBeFocused();
+  const badges = page.locator("#bracket lf-option > .lf-key-badge");
+  const second = page.locator("#bracket lf-option").nth(1);
+  await expect(badges.nth(1)).toHaveAttribute("data-lf-key-face", "2");
+  await sending(page, "the second answer", () => page.keyboard.press("2"));
+  await expect(second).toHaveAttribute("selected", "");
+  await expectQuestionsAnswered(page, "1/3");
+  expect(await loggedValues(served)).toEqual([[await second.getAttribute("id")]]);
 });
 
 const WITHOUT_MOUNTS = QUESTION_PAGE.replace(/ *<lf-option id="job-mounts".*\n/, "");
@@ -351,14 +456,15 @@ test("a question goes on taking answers once a version removes a picked option",
   await sending(page, "another pick", () => page.locator("#job-heater").click());
   await expect(picked).toHaveCount(3);
   await expect(done).toHaveAttribute("aria-pressed", "false");
+  await expectQuestionsAnswered(page, "0/3");
   await sending(page, "Done again", () => done.click());
   await expectQuestionsAnswered(page, "1/3");
   const sent = { value: ["job-camera", "job-heater"], words: ["Oil the gate"] };
   expect(
     (await loggedActions(served)).slice(-2).map(({ verb, detail }) => [verb, detail]),
   ).toEqual([
+    ["mark", sent],
     ["choose", sent],
-    ["answer", sent],
   ]);
 });
 

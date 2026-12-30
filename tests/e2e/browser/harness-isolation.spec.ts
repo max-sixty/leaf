@@ -100,7 +100,7 @@ test("Leaf names a thread by itself on a page the host serves", async ({ openAs 
   const asked = () =>
     fs
       .readdirSync(sessions)
-      .flatMap((name) => /\.completion@\d+\.(\w+)$/.exec(name)?.[1] ?? []);
+      .flatMap((name) => /\.completion\.(\w+)$/.exec(name)?.[1] ?? []);
   await expect.poll(asked).toHaveLength(1);
   await runLeaf(["hook", "--harness", "claude-code", "--fork"], session.env, {
     input: JSON.stringify({
@@ -188,7 +188,11 @@ test("warm host commands and locked log appends stay isolated across sessions", 
 
   const firstEvents = await first.served.readEvents();
   expect(firstEvents.some((event) => event.kind === "task")).toBe(true);
-  expect(firstEvents.some((event) => event.kind === "start")).toBe(true);
+  expect(
+    firstEvents.some(
+      (event) => event.kind === "task_status" && event.state === "running",
+    ),
+  ).toBe(true);
   expect(firstEvents.some((event) => event.kind === "ack")).toBe(true);
   expect((await second.served.readEvents()).map((event) => event.kind)).toEqual([
     "version",

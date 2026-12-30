@@ -29,7 +29,7 @@ test.use({ watchShifts: false });
 const VERDICT_PAGE = leafPage(
   "Inline rollback",
   '<h1>Review</h1><lf-group id="proposal-q" label="Ship it?">' +
-    '<lf-verdict id="proposal" asks>Ship it?</lf-verdict></lf-group>',
+    '<lf-verdict id="proposal">Ship it?</lf-verdict></lf-group>',
 );
 
 interface WireState {
@@ -59,7 +59,7 @@ async function rejectState(
   await page.route(reads, async (route: Route) => {
     if (broken) return refuse(route);
     broken = true;
-    const { "leaf-held-basis": _held, ...headers } = route.request().headers();
+    const { "leaf-state-key": _held, ...headers } = route.request().headers();
     const response = await route.fetch({ headers });
     const state = (await response.json()) as WireState;
     spoil?.(state);

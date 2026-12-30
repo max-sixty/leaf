@@ -23,7 +23,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import { launchBrowser } from "../platform/playwright";
-import { RefusedError, type RecordCorruptError } from "../platform/refusals";
+import { RefusedError } from "../platform/refusals";
 import { readEvents } from "../records/events";
 import { capturePicture } from "../render/picture";
 import { startPageServer } from "../serving/page-server";
@@ -125,7 +125,6 @@ export const cmdPicture = Effect.fn("picture.cmdPicture")(function* (
 ): Effect.fn.Return<
   PictureResult,
   | RefusedError
-  | RecordCorruptError
   | FileLockError
   | LockTimeoutError
   | HttpServerError.ServeError

@@ -14,9 +14,9 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { FinishDrawing } from "/runtime/readings/code-dressing.js";
+import { FinishDrawing } from "/runtime/readings/code-highlighting.js";
 import { Busy, drawRoot, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
@@ -133,7 +133,7 @@ function makeFeedWidget(draw) {
 
 test("a widget reads its authored source binding, and ignores live DOM attribute rewrites", async () => {
   await scene();
-  const { runtime } = await import("/runtime/state/context.js");
+  const { runtimeAtoms } = await import("/runtime/state/context.js");
   const seen = new Map();
   const tag = makeFeedWidget((id, value) => {
     seen.set(id, [...(seen.get(id) ?? []), value]);
@@ -156,7 +156,7 @@ test("a widget reads its authored source binding, and ignores live DOM attribute
 
     // Mutating the DOM attribute directly does not rebind the Seat.
     host.querySelector("#absent").setAttribute("source", "deployments");
-    const next = structuredClone(runtime.data);
+    const next = structuredClone(readAtom(runtimeAtoms.data));
     next.version = `next-${++fixtureSequence}`;
     next.sources.deployments.revision = `rev-${fixtureSequence}`;
     next.sources.deployments.value = [{ key: "api", value: "Updated" }];
@@ -170,7 +170,7 @@ test("a widget reads its authored source binding, and ignores live DOM attribute
     const countBeforeUnmount = seen.get("bound").length;
     tree.revise([]);
     await settle();
-    const whileAway = structuredClone(runtime.data);
+    const whileAway = structuredClone(readAtom(runtimeAtoms.data));
     whileAway.version = `away-${++fixtureSequence}`;
     whileAway.sources.deployments.revision = `rev-${fixtureSequence}`;
     whileAway.sources.deployments.value = [{ key: "api", value: "WhileAway" }];
@@ -190,7 +190,7 @@ test("a widget reads its authored source binding, and ignores live DOM attribute
 
 test("an unchanged source waits for its inflight drawing", async () => {
   await scene();
-  const { runtime } = await import("/runtime/state/context.js");
+  const { runtimeAtoms } = await import("/runtime/state/context.js");
   let release;
   let calls = 0;
   const tag = makeFeedWidget(() => {
@@ -207,7 +207,7 @@ test("an unchanged source waits for its inflight drawing", async () => {
   );
   try {
     await settle();
-    const next = structuredClone(runtime.data);
+    const next = structuredClone(readAtom(runtimeAtoms.data));
     next.version = `next-${++fixtureSequence}`;
     next.sources.deployments.revision = `rev-${fixtureSequence}`;
     next.sources.deployments.value = [{ key: "api", value: "Updated" }];
@@ -231,7 +231,7 @@ test("an unchanged source waits for its inflight drawing", async () => {
 
 test("a delivery that leaves a source as its widget shows it leaves the page presented", async () => {
   await scene();
-  const { runtime } = await import("/runtime/state/context.js");
+  const { runtimeAtoms } = await import("/runtime/state/context.js");
   const drawn = [];
   const tag = makeFeedWidget((_el, value) => {
     drawn.push(value);
@@ -242,7 +242,7 @@ test("a delivery that leaves a source as its widget shows it leaves the page pre
   try {
     await settle();
     const accepted = (version, sources) => acceptData({ version, sources }, 1);
-    const { sources } = runtime.data;
+    const { sources } = readAtom(runtimeAtoms.data);
     accepted("absent-brought", {
       ...sources,
       absent: {
@@ -336,8 +336,8 @@ const defineWidgets = (...widgets) => {
 // Delivers the deployments source with `value` as its one row, and says once the page has
 // drawn what it can, while a widget may still hold it, whether the page stands presented.
 async function deliverRow(value) {
-  const { runtime } = await import("/runtime/state/context.js");
-  const next = structuredClone(runtime.data);
+  const { runtimeAtoms } = await import("/runtime/state/context.js");
+  const next = structuredClone(readAtom(runtimeAtoms.data));
   next.version = `row-${++fixtureSequence}`;
   next.sources.deployments.revision = `rev-${fixtureSequence}`;
   next.sources.deployments.value = [{ key: "api", value }];

@@ -51,7 +51,11 @@ import {
   viewThreadLeading,
   workLists,
 } from "../records/activity";
-import { ActivityCounts, ActivityDetailSource } from "../records/served-readings";
+import {
+  ActivityCounts,
+  ActivityDetailSource,
+  ServedStep,
+} from "../records/served-readings";
 import { makeCheckFinding } from "../records/findings";
 import type { EventRecord } from "../records/events";
 import { unacknowledged } from "../records/events";
@@ -70,7 +74,7 @@ import {
   type DrawnVisualPart,
   drawnVisuals,
 } from "../records/render-reading";
-import { type WorkRecord, answered, isOpen } from "../records/standing";
+import { type WorkRecord, answered, isOpen } from "../records/work-status";
 import { seenRevision, unreadContent } from "../records/read-state";
 import {
   activeSummaries,
@@ -118,7 +122,7 @@ const ActiveRevisionSchema = Schema.Struct({
   version: Schema.NullOr(Schema.Int),
   url: Schema.String,
   label: Schema.String,
-  executable: Schema.String,
+  reload_digest: Schema.String,
   activated_at: Schema.String,
   file: Schema.String.annotateKey({
     description: "captured HTML path below the page directory",
@@ -214,7 +218,7 @@ const WidgetReportSchema = Schema.Struct({
   seq: Schema.Int,
   agent: Schema.NullOr(Schema.String),
   session: Schema.NullOr(Schema.String),
-  disposition: Schema.Literals(["effective", "outranked", "settled"]),
+  disposition: Schema.Literals(["effective", "superseded", "settled"]),
 }).annotate({ identifier: "WidgetReport" });
 
 const GrantedFileEntrySchema = Schema.Struct({
@@ -270,7 +274,7 @@ const WorkflowSchema = Schema.StructWithRest(
     task: Schema.NullOr(Schema.String),
     state: Schema.String,
     reason: Schema.NullOr(Schema.String),
-    taken_in: Schema.Boolean,
+    delivered: Schema.Boolean,
     subject: AnyRecord,
     thread: Schema.optionalKey(Schema.NullOr(Schema.String)),
   }),
@@ -315,14 +319,16 @@ const ActivitySummarySchema = Schema.Struct({
   presence: Schema.Literals(["here", "away", "gone"]),
   state: Schema.Literals(["running", "stalled", "waiting", "idle"]),
   reason: Schema.NullOr(Schema.String),
-  intervention: Schema.NullOr(Schema.Literals(["terminal", "nudge", "reclaim"])),
+  intervention: Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
   detail: Schema.String,
   detail_source: ActivityDetailSource,
-  observed: Schema.String,
-  observed_kind: Schema.NullOr(Schema.String),
   counts: ActivityCounts,
   ts: Schema.NullOr(Schema.String),
   next_transition_at: Schema.NullOr(Schema.String),
+  step: Schema.NullOr(ServedStep).annotateKey({
+    description:
+      "what the session holding the page is doing now, on whichever page, or null",
+  }),
   answers: Schema.Array(OwedAnswerSchema).annotateKey({
     description: "answers the agent owes, each with its task id and answer ref",
   }),
@@ -1114,7 +1120,7 @@ export interface CmdPageStateOptions {
   readonly nowIso?: string | undefined;
   /**
    * Optional out-of-lock drawer invoked when targeting a visual widget whose
-   * parts are not yet cached in `render-reading@58` or `drawn-visuals@75`.
+   * parts are not yet cached in `render-reading` or `drawn-visuals`.
    */
   readonly drawVisuals?: VisualsDrawer | undefined;
 }

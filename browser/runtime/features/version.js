@@ -26,9 +26,9 @@
  * again once the root has drawn the revision, or once a widget's state moves, and its
  * bars stand until the new reading replaces them.
  *
- * Executable identity (`executableIdentity` in server/source/revisions.ts) selects the
+ * Reload digest (`reloadDigest` in server/source/revisions.ts) selects the
  * install. An unchanged package selection, page declarations, module graph and script
- * elements permit an in-place revision, which Leaf's root draws; changed executable
+ * elements permit an in-place revision, which Leaf's root draws; changed reload-digest
  * inputs require a fresh document. Prose, styles, and media can change without
  * reloading.
  *
@@ -131,11 +131,10 @@ import {
   PAGE_ROOT,
   layerRoot,
   pageUrl,
-  runtime,
   runtimeAtoms,
 } from "../state/context.js";
 import { Clock } from "../state/clock.js";
-import { servedExecutable } from "../state/document-identity.js";
+import { servedReloadDigest } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
 import {
   applicationState,
@@ -240,15 +239,6 @@ export function captureInitialDocument() {
   };
 }
 
-const SOURCE_TEMPLATE_OPEN =
-  /<template\b[^>]*\bid=(?:"lf-source"|'lf-source'|lf-source(?=[\s/>]))[^>]*>/i;
-
-function rawSourceTemplate(html        )                {
-  const open = SOURCE_TEMPLATE_OPEN.exec(html);
-  if (!open) return null;
-  return html.slice(open.index + open[0].length, html.lastIndexOf("</template>"));
-}
-
 /** Fetch an inert revision/comparison document, unwrapping `<template id="lf-source">`
  *  through a live-document `<template>` so `<noscript>` stays text, declarative shadow
  *  templates (including `shadowrootmode="closed"`) stay readable as `<template>` children,
@@ -264,15 +254,13 @@ async function authoredDocument(url        , signal              ) {
   const html = await response.text();
   const parsed = new DOMParser().parseFromString(html, "text/html");
   if (!parsed.body) throw new Error(`${url} holds no authored document`);
-  const tpl = parsed.body.querySelector                     (
-    ":scope > template#lf-source",
-  );
+  // The browser's own parse of the whole document finds the template, in the live document.
+  const live = document.createElement("template");
+  live.innerHTML = html;
+  const tpl = live.content.querySelector                     ("template#lf-source");
   if (tpl) {
-    const raw = rawSourceTemplate(html) ?? tpl.innerHTML;
-    const parser = document.createElement("template");
-    parser.innerHTML = raw;
     const holder = parsed.createElement("body");
-    holder.append(parsed.importNode(parser.content, true));
+    holder.append(parsed.importNode(tpl.content, true));
     for (const { name, value } of parsed.body.attributes)
       holder.setAttribute(name, value);
     parsed.body.replaceWith(holder);
@@ -417,7 +405,9 @@ export const sawLast = (base                     ) => {
 // A row of Versions older than the one shown, by its revision: the one last seen as the
 // user's arrival found it.
 const listed = (revision        ) =>
-  [lastSeen.peek(), ...runtime.versions].find((entry) => entry?.revision === revision);
+  [lastSeen.peek(), ...readAtom(runtimeAtoms.versions)].find(
+    (entry) => entry?.revision === revision,
+  );
 
 /** The one token that names a revision shown: its version, or Draft where none is
  *  stamped (version-picker.js says why the picker's closed control holds to it). */
@@ -642,9 +632,9 @@ export function showComparison(base                ) {
 export function changesSince(base                ) {
   return Effect.gen(function* () {
     while (true) {
-      const revision = runtime.currentRevision;
+      const revision = yield* Atom.get(runtimeAtoms.revision);
       const loaded = yield* loadBase(base, authoredDocumentEffect);
-      if (runtime.currentRevision === revision)
+      if ((yield* Atom.get(runtimeAtoms.revision)) === revision)
         return diffWith(
           loaded.doc,
           loaded.baseAuthored,
@@ -719,10 +709,13 @@ const latestAsked = createStateAtom(false);
 /** Show the live latest revision: on the live page, install it over what the user is
  *  doing; from a pinned one, go to the live page. */
 export function showLatest() {
-  if (!runtime.active) return;
+  if (!readAtom(runtimeAtoms.active)) return;
   if (!LIVE_ROOT) location.href = PAGE_ROOT ?? "/";
   // A reload onto a new Leaf that waits for the user brings the latest page with it.
-  else if (!getService(ServerClient).takeReload() && !runtime.showsActive)
+  else if (
+    !getService(ServerClient).takeReload() &&
+    !readAtom(runtimeAtoms.showsActive)
+  )
     latestAsked.set(true);
 }
 
@@ -1088,7 +1081,7 @@ export class Versions extends Context.Service                           ()(
           };
         }
 
-        // Changed executable identity requires a fresh document.
+        // A changed reload digest requires a fresh document.
         const reloadInto = (target                )                       =>
           Effect.sync(() => {
             latestAsked.set(false);
@@ -1111,7 +1104,7 @@ export class Versions extends Context.Service                           ()(
         // Null where there is nothing to follow — no newer revision, or a document that
         // failed to load, which is reported; the commit's own render then lights the
         // chip as the way to try again. A new package selection arrives here as a
-        // revision whose executable changed, since the server answers this tab in its
+        // revision whose reload_digest changed, since the server answers this tab in its
         // revision's layer (`resolveNamedLayer` in server/serving/page-server.ts).
         // Where a package of that layer was installed or copied anew, this page can't
         // read the answer, and the probe of the document source has it reload
@@ -1125,12 +1118,8 @@ export class Versions extends Context.Service                           ()(
         const undrawn = Atom.make((get) => get(pageSourceDrawn.atom) === null);
         const prepareActivation = Effect.fn(function* (state                ) {
           const target = state.active;
-          if (
-            !LIVE_ROOT ||
-            !target ||
-            runtime.currentRevision === null ||
-            target.revision <= runtime.currentRevision
-          ) {
+          const current = registry.get(runtimeAtoms.revision);
+          if (!LIVE_ROOT || !target || current === null || target.revision <= current) {
             registry.set(heldBy, null);
             return null;
           }
@@ -1147,9 +1136,10 @@ export class Versions extends Context.Service                           ()(
               install                        ,
             ) =>
             () => {
+              const shown = registry.get(runtimeAtoms.revision);
               if (
-                runtime.currentRevision === null ||
-                target.revision <= runtime.currentRevision ||
+                shown === null ||
+                target.revision <= shown ||
                 applicationState.overtaken(state)
               )
                 return null;
@@ -1162,7 +1152,7 @@ export class Versions extends Context.Service                           ()(
               registry.set(heldBy, holds ? hold : null);
               return holds ? null : { revision: target.revision, install };
             };
-          if (!servedExecutable || target.executable !== servedExecutable)
+          if (!servedReloadDigest || target.reload_digest !== servedReloadDigest)
             return admitted(
               (get) => host.midComposition(get) || typesText(focused(get)),
               midUse,
@@ -1219,7 +1209,7 @@ export class Versions extends Context.Service                           ()(
         // clock by it (host/state-application.js), and the answer in hand is as old as
         // the hold. The hold is read as each move of it is delivered, once the script
         // that moved it has ended, so focus a script passes through on its way to
-        // another editor ends none (dom/focus.js, `onCurrentLocation`).
+        // another editor ends none (dom/focus.js, `onLocationChange`).
         const rereads = Atom.toStream(heldBy).pipe(
           Stream.switchMap((hold) =>
             hold === null

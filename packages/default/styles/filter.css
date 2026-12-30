@@ -1,5 +1,6 @@
 lf-filter {
   display: block;
+  margin: var(--lf-block-gap) 0;
 }
 .lf-filter-tools {
   position: relative;
@@ -48,16 +49,9 @@ lf-filter {
   font: var(--lf-font-ui);
 }
 .lf-filter-menu-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: var(--lf-sp-2);
   padding-block: var(--lf-sp-1);
   padding-inline: var(--lf-sp-3) var(--lf-sp-2);
-  font: var(--lf-font-heading);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--lf-muted);
 }
 .lf-filter-menu-title {
   overflow-wrap: anywhere;
@@ -65,8 +59,6 @@ lf-filter {
 .lf-filter-menu-clear {
   flex: none;
   font: var(--lf-font-small);
-  text-transform: none;
-  letter-spacing: 0;
 }
 .lf-filter-menu-list {
   display: flex;

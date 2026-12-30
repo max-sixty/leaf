@@ -21,7 +21,7 @@ import {
 } from "/runtime/readings/anchor-resolution.js";
 import { findQuote, pageText, readingParts } from "/runtime/readings/passages.js";
 import { registry } from "/runtime/state/registry.js";
-import { shadowStage } from "/runtime/shadow-stage.js";
+import { mountShadowRoot } from "/runtime/shadow-root.js";
 
 Object.assign(registry, {
   "lf-w": { inputs: { text: { contract: "text-document", source: "source" } } },
@@ -123,12 +123,12 @@ test("a quote naming no datum stands in the one datum its section shows", () => 
   assert.equal(twice.status, "fallback");
 });
 
-// A widget's generated view holder (`[data-lf-gen][data-lf-views]`, as a Markdown
+// A widget's generated view switcher (`[data-lf-gen][data-lf-views]`, as a Markdown
 // document's Preview and Source tabs) draws one text twice. A quote naming no datum
 // resolves in the holder's first view even when an outer tab hides the document or Source
 // is open, falls back to the section for text only Source shows, and leaves an explicit
 // `datum: "source"` anchor intact.
-test("a quote naming no datum in a generated view holder stays on its first view", () => {
+test("a quote naming no datum in a generated view switcher stays on its first view", () => {
   Object.assign(registry, { $layer: { identity: "datum-quote-generated-views" } });
   document.body.innerHTML =
     '<main><lf-tabs id="parts" data-lf-views="">' +
@@ -433,7 +433,7 @@ test("a datum's quote counts no copy among the words its slot shows from outside
   tree.innerHTML =
     '<div data-lf-projection data-lf-datum="doc"><p>MARK one</p><slot></slot></div>';
   const light = host.innerHTML;
-  shadowStage(host, [...tree.content.childNodes]);
+  mountShadowRoot(host, [...tree.content.childNodes]);
   host.innerHTML = light;
   const datum = /** @type {Element} */ (
     host.shadowRoot?.querySelector("[data-lf-datum]")

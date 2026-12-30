@@ -170,7 +170,7 @@ test("Seat renders authored children beside Leaf's error box when a component th
 });
 
 test("data-lf-authored marks authored content and distinguishes it from widget-drawn blocks", async () => {
-  const { authorWrote } = await import("/runtime/base/ui-marks.js");
+  const { isAuthoredNode } = await import("/runtime/base/ui-marks.js");
   const Listing = Html.component({
     name: "TreeListing",
     props: Schema.Struct({ ...widgetProps }),
@@ -208,9 +208,9 @@ test("data-lf-authored marks authored content and distinguishes it from widget-d
   );
   try {
     await settled();
-    assert.equal(authorWrote(body.querySelector("#page")), true);
-    assert.equal(authorWrote(body.querySelector("#placed")), true);
-    assert.equal(authorWrote(body.querySelector("pre.drawn")), false);
+    assert.equal(isAuthoredNode(body.querySelector("#page")), true);
+    assert.equal(isAuthoredNode(body.querySelector("#placed")), true);
+    assert.equal(isAuthoredNode(body.querySelector("pre.drawn")), false);
   } finally {
     tree.close();
     body.remove();

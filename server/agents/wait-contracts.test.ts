@@ -32,7 +32,7 @@ import { appendComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, type ServiceRecord } from "../serving/service-record";
 import { EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
-import { writeJsonFile as writeJson } from "../platform/fs-test-helpers";
+import { renameSync, writeJsonFile as writeJson } from "../platform/fs-test-helpers";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import {
@@ -155,25 +155,18 @@ const awaitUntil = <A, E, PE, PR>(
 
 const startTask = (pageDir: string, title: string, text: string) =>
   withPageTransaction(pageDir, {}, (txn) =>
-    Effect.gen(function* () {
-      const { record: t } = yield* txn.appendAdmitted({
+    txn
+      .appendAdmitted({
         kind: "task",
         author: "agent",
         agent: "Claude",
         session: "s1",
         subject: { kind: "page" },
         title,
-      });
-      yield* txn.appendAdmitted({
-        kind: "start",
-        author: "agent",
-        agent: "Claude",
-        session: "s1",
-        item: t.id,
-        text,
-      });
-      return t;
-    }),
+        state: "running",
+        detail: text,
+      })
+      .pipe(Effect.map(({ record }) => record)),
   );
 
 describe("agents/wait contracts", () => {
@@ -198,7 +191,6 @@ describe("agents/wait contracts", () => {
               revision: 1,
               widget: "choice",
               verb: "choose",
-              answered: true,
               detail: { value: ["opt-a"] },
             })
             .pipe(Effect.map((r) => r.record)),
@@ -827,10 +819,7 @@ describe("agents/wait contracts", () => {
             flock: (fd, op) => {
               if (op === (LOCK_SH | LOCK_NB) && !handedOff) {
                 handedOff = true;
-                assert.strictEqual(
-                  Bun.spawnSync(["mv", "-f", stagedPath, leasePath]).exitCode,
-                  0,
-                );
+                renameSync(stagedPath, leasePath);
                 assert.strictEqual(
                   realPosix.flock(
                     Option.getOrThrow(newerEnds ? repl : disp).fd,

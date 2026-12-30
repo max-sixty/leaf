@@ -21,7 +21,15 @@ const messages = Atom.make(
 // A reply and its thread have different jobs in a list. The thread names the
 // work, the message tells the reader what came of it.
 export function workResult(get          , item                     ) {
-  const { thread, answer, end, source } = item.record;
+  const { record } = item;
+  if (record.state !== "ended") {
+    return record.source.kind === "task" &&
+      record.state !== "on_hold" &&
+      "detail" in record
+      ? record.detail
+      : null;
+  }
+  const { thread, answer, end, source } = record;
   if (source.kind !== "update" || !thread || !answer?.event) return end?.detail ?? null;
   const sent = get(messages).get(answer.event.id);
   return sent ? messageWords(sent) : null;
@@ -62,16 +70,3 @@ export const deliveryFor = (get          , id        ) =>
   get(deliveries).handoffs.get(id);
 export const questionFor = (get          , id        ) =>
   get(deliveries).questions.get(id);
-
-// The plan supplies context. The work list leads with what the agent has in
-// hand and preserves Tasks' order among items in the same state.
-export function workGroups                               (rows              ) {
-  const groups = Map.groupBy(rows, (row) => row.record.state);
-  return [
-    { key: "running", title: "Running", items: groups.get("running") ?? [] },
-    { key: "stalled", title: "Stalled", items: groups.get("stalled") ?? [] },
-    { key: "up-next", title: "Up next", items: groups.get("waiting") ?? [] },
-    { key: "later", title: "Later", items: groups.get("later") ?? [] },
-    { key: "on-hold", title: "On hold", items: groups.get("on_hold") ?? [] },
-  ].filter((group) => group.items.length);
-}

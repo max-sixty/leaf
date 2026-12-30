@@ -57,8 +57,11 @@
  * How the agent hears what a call did is in `agent-queue.ts`.
  */
 import { Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
+import MarkdownIt from "markdown-it";
 import { RefusedError } from "../platform/refusals";
 import { pluginRoot } from "../storage/files";
+
+const md = new MarkdownIt();
 
 export type ForkInstruction =
   | {
@@ -162,6 +165,48 @@ export const readAnswer = <A, I>(
 };
 
 /**
+ * Extract one top-level Markdown paragraph opening with `opening`, together with
+ * any fenced code blocks (` ``` `, ` ```` `, `~~~`) immediately following it.
+ */
+export const extractReferenceParagraph = (
+  text: string,
+  opening: string,
+): string | undefined => {
+  const lines = text.split(/\r?\n/);
+  const tokens = md.parse(text, {});
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]!;
+    if (token.type !== "paragraph_open" || token.level !== 0 || token.map === null) {
+      continue;
+    }
+    const [pStart, pEnd] = token.map;
+    if (!lines.slice(pStart, pEnd).join("\n").startsWith(opening)) continue;
+
+    let j = i + 1;
+    while (
+      j < tokens.length &&
+      !(tokens[j]!.type === "paragraph_close" && tokens[j]!.level === 0)
+    ) {
+      j++;
+    }
+    j++;
+
+    let endLine = pEnd;
+    while (
+      j < tokens.length &&
+      tokens[j]!.type === "fence" &&
+      tokens[j]!.level === 0 &&
+      tokens[j]!.map !== null
+    ) {
+      endLine = tokens[j]!.map![1]!;
+      j++;
+    }
+    return lines.slice(pStart, endLine).join("\n").replace(/\n+$/, "");
+  }
+  return undefined;
+};
+
+/**
  * Extract one paragraph (plus any fenced code block immediately after it) from
  * `skills/leaf/references/<name>` opening with `opening`.
  */
@@ -179,25 +224,13 @@ export const referenceParagraph = Effect.fn("instructions.referenceParagraph")(
     const root = yield* pluginRoot();
     const refPath = pathService.join(root, "skills", "leaf", "references", name);
     const text = yield* fs.readFileString(refPath);
-    const needle = `\n\n${opening}`;
-    const idx = text.indexOf(needle);
-    if (idx < 0) {
+    const found = extractReferenceParagraph(text, opening);
+    if (found === undefined) {
       return yield* new RefusedError({
         reason: `${name} has no paragraph opening ${JSON.stringify(opening)}`,
       });
     }
-    const start = idx + 2;
-    let end = text.indexOf("\n\n", start);
-    while (end >= 0 && text.startsWith("```", end + 2)) {
-      const fenceLineEnd = text.indexOf("\n", end + 2);
-      const closed = text.indexOf("\n```", fenceLineEnd);
-      if (closed < 0) {
-        end = -1;
-        break;
-      }
-      end = text.indexOf("\n\n", closed + 4);
-    }
-    return end < 0 ? text.slice(start) : text.slice(start, end);
+    return found;
   },
 );
 

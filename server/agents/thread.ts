@@ -19,18 +19,14 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import {
-  RefusedError,
-  type StructuredFinding,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import {
   activateCheckedEvent,
   withActivatedPage,
   withCheckedSource,
 } from "../records/activation";
 import type { WorkState } from "../records/activity";
-import { type EventRecord, newEventId, withdrawnIds } from "../records/events";
+import { type EventRecord, withdrawnIds } from "../records/events";
 import { elementAt } from "../records/findings";
 import { questionsInWords } from "../records/questions";
 import { type SourceCheck, checkedText } from "../records/source-checks";
@@ -38,6 +34,7 @@ import { answerRef } from "../records/tasks";
 import {
   activeSummaries,
   isAnswer,
+  settle,
   threadNames,
   threadStructure,
 } from "../records/threads";
@@ -68,11 +65,9 @@ import {
   checkMessageMarkup,
   loadActiveRevision,
   loggedHere,
-  newestInputPlace,
   pageSubject,
   parseAnswerRef,
   refusedFromFindings,
-  startEvent,
   threadMessage,
   widgetAsks,
 } from "./page-ops";
@@ -127,7 +122,6 @@ type ThreadError =
   | RefusedError
   | DeliveryRefusedError
   | OwedAnswerError
-  | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
@@ -149,7 +143,7 @@ export interface ThreadService {
     },
   ) => Effect.Effect<
     readonly [EventRecord, ReadonlyArray<StructuredFinding>],
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
+    RefusedError | PlatformError.PlatformError
   >;
   readonly cmdComment: (
     pageDir: string,
@@ -389,20 +383,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
         if (
           thread !== undefined &&
           !event["ephemeral"] &&
-          event["failure"] === undefined
+          event["failure"] === undefined &&
+          thread.title === null
         ) {
-          if (
-            thread.closed_by_user &&
-            !hasAskingWidget &&
-            event["question"] === undefined &&
-            !event["no_reply"]
-          ) {
-            event["unannounced"] = true;
-          }
-          if (thread.title === null) {
-            const fallback = fallbackTitle(thread);
-            if (fallback !== null) event["title"] = fallback;
-          }
+          const fallback = fallbackTitle(thread);
+          if (fallback !== null) event["title"] = fallback;
         }
 
         if (options?.checked !== undefined && options?.checked !== null) {
@@ -616,10 +601,11 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               if (respondsTarget !== undefined) {
                 const source = txn.events.find((e) => e.id === respondsTarget);
                 if (source !== undefined) named = turnMessage(source);
-                const { places, newest } =
+                const places =
                   thread !== undefined
-                    ? newestInputPlace(work, thread)
-                    : { places: new Map<string, number>(), newest: undefined };
+                    ? settle(thread).places
+                    : new Map<string, number>();
+                const newest = work.durable.newestInputs.get(threadId);
                 const place = places.get(respondsTarget);
                 if (
                   thread === undefined ||
@@ -788,12 +774,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
               }
 
               const follow: Array<Readonly<Record<string, unknown>>> = [];
-              if (options?.running !== undefined) {
-                const replyId = newEventId(txn.events);
-                eventFields["id"] = replyId;
-                const turn = yield* sessions.actingTurn(identity?.session);
-                follow.push(startEvent(replyId, options.running, identity, turn));
-              }
               if (options?.resolve) {
                 follow.push({
                   kind: "resolve",
@@ -828,14 +808,6 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
 
           if (!outcome.repeated) {
             const notes: Array<StructuredFinding> = [...outcome.findings];
-            if (outcome.record["unannounced"] && !options?.resolve) {
-              notes.push(
-                agentFindings.staysClosed(
-                  outcome.threadId,
-                  `leaf thread reopen ${outcome.canonicalDir} ${outcome.record.id}`,
-                ),
-              );
-            }
             if (outcome.checked !== null) {
               let last = 0;
               for (const ev of outcome.beforeEvents) {

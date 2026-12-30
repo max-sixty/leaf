@@ -46,12 +46,8 @@ leaf-text:not([body]) {
   --lf-quote-inset: 10px;
   --lf-pre-inset: 10px;
 }
-leaf-text.lf-response-control,
 .lf-msg-body {
   font: var(--lf-font-message);
-  color: var(--lf-ink);
-}
-.lf-msg-body {
   color: var(--lf-msg-ink, var(--lf-ink));
 }
 /* A message runs to the width of the box that holds it, a card, a seat or the
@@ -233,7 +229,7 @@ leaf-text.lf-response-control,
  * presentation without a tag list. */
 :where([data-lf-content="data"]:not([data-lf-verbatim])) {
   display: block;
-  margin: 14px 0;
+  margin: var(--lf-block-gap) 0;
 }
 :where(
   [data-lf-content="data"]:not([data-lf-verbatim]):is(
@@ -267,6 +263,12 @@ leaf-text.lf-response-control,
   /* Visible overflow releases the formatting context pre's scrolling establishes.
      Keep its scrollbar-clearance float inside the source's own box. */
   display: flow-root;
+}
+/* A caption stands close to the block it names, and the figure keeps the block gap. The
+ * margin is the block's alone, so a document in a figure keeps the gap inside it. */
+figure > :is([data-lf-content], pre, table, blockquote):has(+ figcaption),
+figure > figcaption:first-child + :is([data-lf-content], pre, table, blockquote) {
+  margin: var(--lf-sp-2) 0;
 }
 /* The trim of block-flow frames (`base.css`). A block beside a part Leaf draws in the
  * same box keeps its margin there, since that part may stand in the flow, as a line a

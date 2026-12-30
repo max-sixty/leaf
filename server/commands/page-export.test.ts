@@ -9,18 +9,9 @@ import { makeServingTestLayer } from "../records/contract-test-helpers";
 import { readEvents } from "../records/events";
 import { appendRawRecord, leafPage } from "../records/test-helpers";
 import { startPageServer } from "../serving/page-server";
-import { SERVICE } from "../serving/service-record";
-import { DRAFTS_RECORD } from "../serving/drafts";
-import { FILE_BINDINGS_RECORD } from "../source/file-bindings";
 import { apiReq } from "../source/journey-test-helpers";
 import { versionRevisions } from "../source/revisions";
-import {
-  DRAFTS_FILE,
-  FILE_BINDINGS_FILE,
-  KERNEL_PROTOCOL,
-  canonicalPath,
-} from "../storage/files";
-import { shapedPath } from "../storage/records";
+import { KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import {
   relPkg,
   runMainCli,
@@ -78,13 +69,14 @@ describe("commands/page-export (page init, media and export)", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("a record that isn't JSON is refused by its path", () =>
+  it.live("a strict record that isn't JSON is refused by its path", () =>
     Effect.gen(function* () {
       const { at, fs, leaf } = yield* workspace;
       yield* leaf("page", "init", at("p"));
-      const record = SERVICE.file(at("p/service.json"), yield* Path.Path);
+      const record = at("state/leaf/access.json");
+      yield* fs.makeDirectory(at("state/leaf"), { recursive: true });
       yield* fs.writeFileString(record, "{");
-      const { answer, exitCode } = yield* leaf("server", "stop", at("p"));
+      const { answer, exitCode } = yield* leaf("server", "start", at("p"));
       assert.strictEqual(exitCode, 1);
       assert.include(answer.error, `${record} is not a JSON record`);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
@@ -207,7 +199,7 @@ describe("commands/page-export (page init, media and export)", () => {
       yield* leaf("page", "init", at("p"), "--package", relPkg(yield* Path.Path, kit));
       yield* fs.writeFileString(
         at("p/index.html"),
-        '<!doctype html><html lang="en"><head><title>P</title></head><body><main><lf-far id="far"></lf-far></main></body></html>',
+        '<!doctype html><html lang="en"><head><title>P</title></head><body><main><lf-group id="ask" label="Go ahead?"><lf-far id="far"></lf-far></lf-group></main></body></html>',
       );
       const { answer, exitCode } = yield* leaf(
         "page",
@@ -412,63 +404,6 @@ describe("commands/page-export (page init, media and export)", () => {
         assert.include(rendered, "index.html will not activate until");
         assert.include(rendered, "duplicate id");
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live(
-    "`page check` names a drafts store another Leaf version kept",
-    () =>
-      Effect.gen(function* () {
-        const { at, fs, leaf } = yield* workspace;
-        const pageDir = at("p");
-        yield* leaf("page", "init", pageDir);
-        yield* fs.writeFileString(
-          at("p/index.html"),
-          '<!doctype html><html lang="en"><head><title>Notes</title></head>' +
-            '<body><main><h1 id="t">Notes</h1><p>Ship Tuesday.</p></main></body></html>',
-        );
-        yield* DRAFTS_RECORD.write(at(`p/${DRAFTS_FILE}`), {
-          store: "s",
-          version: 0,
-          drafts: {},
-          cancelled: {},
-        });
-        const pathService = yield* Path.Path;
-        yield* fs.writeFileString(
-          shapedPath(at(`p/${FILE_BINDINGS_FILE}`), 999, pathService),
-          JSON.stringify({
-            format: `leaf-${FILE_BINDINGS_RECORD.kind}/999`,
-            bindings: {},
-          }),
-        );
-
-        const advised = () =>
-          leaf("page", "check", pageDir).pipe(
-            Effect.map(({ answer, exitCode }) => {
-              assert.strictEqual(exitCode, 0);
-              return (
-                answer.findings as ReadonlyArray<{
-                  readonly code: string;
-                  readonly text: string;
-                }>
-              )
-                .filter((f) => f.code === "other-version-drafts")
-                .map((f) => f.text);
-            }),
-          );
-
-        assert.deepStrictEqual(yield* advised(), []);
-
-        const otherDrafts = shapedPath(at(`p/${DRAFTS_FILE}`), 999, pathService);
-        yield* fs.writeFileString(
-          otherDrafts,
-          JSON.stringify({ format: `leaf-${DRAFTS_RECORD.kind}/999`, store: "s" }),
-        );
-        const notes = yield* advised();
-        assert.strictEqual(notes.length, 1);
-        assert.include(notes[0]!, otherDrafts);
-        assert.include(notes[0]!, "tell the user where they are");
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-    { tags: ["integration"] },
   );
 
   it.live(
@@ -709,7 +644,6 @@ describe("commands/page-export (page init, media and export)", () => {
           author: "user",
           revision: 1,
           verb: "choose",
-          answered: true,
         };
         const chosen = yield* post({
           ...choice,
@@ -725,7 +659,6 @@ describe("commands/page-export (page init, media and export)", () => {
           kind: "undo",
           author: "user",
           undoes: withdrawal.id,
-          answered: false,
         });
         const comment = yield* post({
           kind: "comment",
@@ -776,19 +709,14 @@ describe("commands/page-export (page init, media and export)", () => {
           thread: comment.id,
           title: "TITLEWORD",
         });
-        const ownTask = yield* appendRawRecord(canonDir, {
+        yield* appendRawRecord(canonDir, {
           kind: "task",
           author: "agent",
           attention: false,
           subject: { kind: "page" },
           title: "TODOWORD",
-        });
-        yield* appendRawRecord(canonDir, {
-          kind: "start",
-          author: "agent",
-          attention: false,
-          item: ownTask.id,
-          text: "STATUSWORD",
+          state: "running",
+          detail: "STATUSWORD",
         });
 
         yield* fs.writeFileString(

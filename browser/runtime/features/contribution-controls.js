@@ -45,7 +45,7 @@ import { symbolSvg } from "../lib/symbols.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
 import { keeps, inlineStyle } from "../lib/keeps.js";
-import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
+import { isLocationWithin, focusDestination, focused } from "../dom/focus.js";
 import { holdFocus } from "../dom/focus-holds.js";
 import { retainUserIntent,                 } from "../dom/user-intent.js";
 import { inChrome } from "../base/ui-marks.js";
@@ -78,7 +78,7 @@ import {
 
 
 } from "/vendor/effect-ui.js";
-import { offerAttributes, pressAttributes } from "../lib/controls.js";
+import { offerAttributes, buttonAttributes } from "../lib/controls.js";
 import { actionClass } from "../lib/control-faces.js";
 import { objectSchema } from "../lib/effect-helpers.js";
 
@@ -670,7 +670,7 @@ export function contributedControl     (
   const button = h.button
     .key(id)
     .ref(ref)
-    .attrs(pressAttributes("entry", "lf-margin-entry"))
+    .attrs(buttonAttributes("entry", "lf-margin-entry"))
     .attrs(marks);
   return (focusin === undefined ? button : button.on("focusin", focusin))
     .on("click", pressed)
@@ -708,7 +708,7 @@ const presentedControls = (offered                    ) =>
 
 /** The registration spans each of its controls, whichever surface presents them. */
 export const contributionHasCurrentLocation = (offered                    ) =>
-  presentedControls(offered).some((control) => currentLocationIn(readAtom, control));
+  presentedControls(offered).some((control) => isLocationWithin(readAtom, control));
 
 /** Lets go of every control a contribution that leaves stood for, and of a focus asked
  *  for one. */

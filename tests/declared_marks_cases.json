@@ -14,7 +14,7 @@
         },
         "lf-tab": { "flow": true },
         "lf-sample": { "exhibit": { "when": { "interactive": [false] } } },
-        "lf-source": { "content": "data", "question": { "answer": "choose" } },
+        "lf-source": { "content": "data", "question": "choose" },
         "lf-literal": { "content": "data", "verbatim": true }
       },
       "html": "<header id=\"banner\" data-width=\"wide\">Banner</header><main data-width=\"available\" data-bound=\"end\"><aside id=\"note\">Paused.</aside><aside id=\"chart-note\" data-width=\"wide\">Chart.</aside><lf-zone id=\"queue\" label=\"Queue\"><div><lf-label id=\"lbl\">new</lf-label></div></lf-zone><lf-set id=\"kit\" label=\"Kit\" aria-label=\"Field kit\"><p>Maps.</p></lf-set><lf-set id=\"headed\"><hgroup><p>Step 1</p><h3>Cache choice</h3></hgroup><p>Redis.</p></lf-set><lf-set id=\"bare\"><p>No heading.</p></lf-set><lf-board id=\"board\" data-width=\"available\"></lf-board><lf-feed id=\"feed\"></lf-feed><section id=\"wide\" data-width=\"wide\"></section><table id=\"table\" data-width=\"wide\"><tr><td>A</td></tr></table><lf-sample id=\"quote\"></lf-sample><lf-sample id=\"working\" interactive></lf-sample><lf-source id=\"src\"><pre>x</pre></lf-source><lf-literal id=\"lit\">y</lf-literal><lf-tabs id=\"tabs\"><lf-tab id=\"t1\"><div data-width=\"wide\"></div></lf-tab></lf-tabs><template><lf-zone id=\"later\" label=\"Later\"><p>x</p></lf-zone></template></main>",
@@ -44,11 +44,11 @@
         "src": { "data-lf-content": "data", "data-lf-question": "" },
         "lit": { "data-lf-content": "data", "data-lf-verbatim": "" },
         "tabs": { "data-lf-views": "", "data-lf-view-members": "lf-tab" },
-        "t1": { "data-lf-flow": "", "data-lf-reach": "wide" }
+        "t1": { "data-lf-flow": "" }
       }
     },
     {
-      "name": "native flows, reach propagation, and pane grouping",
+      "name": "native flows and pane grouping",
       "registry": {
         "lf-pane": { "reading-role": "pane" },
         "lf-tabs": { "flow": { "when": { "flow": ["page"] } } },
@@ -57,22 +57,22 @@
       },
       "html": "<main class=\"layout-column\"><section id=\"listed\"><lf-listing id=\"listing\"></lf-listing></section><section id=\"own\"><p>A</p><table data-width=\"wide\"></table></section><section id=\"outer\"><details id=\"inner\"><div data-width=\"available\"></div></details></section><section id=\"both\"><div data-width=\"wide\"></div><div data-width=\"available\"></div></section><section id=\"laid\" class=\"layout-column\"><div data-width=\"wide\"></div></section><section id=\"wrapped\"><div><section id=\"kept\"><div data-width=\"wide\"></div></section></div></section><section id=\"pictured\"><figure id=\"figure\"><div data-width=\"wide\"></div><figcaption id=\"caption\">c</figcaption></figure></section><section id=\"coded\"><pre>a</pre></section><section id=\"tabled\"><table><tr><td>a</td></tr></table></section><section id=\"boxed\"><lf-tabs><lf-tab id=\"tab\"><div data-width=\"wide\"></div></lf-tab></lf-tabs></section><div id=\"grid\"><lf-pane id=\"p1\" label=\"A\"><p>A</p></lf-pane><lf-pane id=\"p2\" label=\"B\"><p>B</p></lf-pane><script></script></div><div id=\"mixed\"><lf-pane id=\"p3\" label=\"C\"><p>C</p></lf-pane><div id=\"row\"><lf-pane id=\"p4\" label=\"D\"><p>D</p></lf-pane></div></div></main>",
       "expected": {
-        "listed": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "listed": { "data-lf-flow": "" },
         "listing": { "data-lf-space": "content" },
-        "own": { "data-lf-flow": "", "data-lf-reach": "wide" },
-        "outer": { "data-lf-flow": "", "data-lf-reach": "available" },
-        "inner": { "data-lf-flow": "", "data-lf-reach": "available" },
-        "both": { "data-lf-flow": "", "data-lf-reach": "available" },
+        "own": { "data-lf-flow": "" },
+        "outer": { "data-lf-flow": "" },
+        "inner": { "data-lf-flow": "" },
+        "both": { "data-lf-flow": "" },
         "laid": {},
         "wrapped": { "data-lf-flow": "" },
-        "kept": { "data-lf-flow": "", "data-lf-reach": "wide" },
-        "pictured": { "data-lf-flow": "", "data-lf-reach": "wide" },
-        "figure": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "kept": { "data-lf-flow": "" },
+        "pictured": { "data-lf-flow": "" },
+        "figure": { "data-lf-flow": "" },
         "caption": {},
-        "coded": { "data-lf-flow": "", "data-lf-reach": "wide" },
-        "tabled": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "coded": { "data-lf-flow": "" },
+        "tabled": { "data-lf-flow": "" },
         "boxed": { "data-lf-flow": "" },
-        "tab": { "data-lf-flow": "", "data-lf-reach": "wide" },
+        "tab": { "data-lf-flow": "" },
         "grid": { "data-lf-panes": "only" },
         "mixed": { "data-lf-panes": "some" },
         "row": { "data-lf-panes": "only" }

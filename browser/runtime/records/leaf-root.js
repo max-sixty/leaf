@@ -28,12 +28,13 @@ import {
 
 
 } from "../state/page-source.js";
-import { matchesWhen } from "../lib/declared-fact.js";
+import { stillAsks } from "../lib/question.js";
 import { declarationFor, registry } from "../state/registry.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
+import { scriptKind } from "../lib/script-kind.js";
 import { composedParentNode } from "../lib/shadow-tree.js";
 import { markdownSource, pageLinks } from "./page-markdown.js";
 import { reviseSource,            } from "./source-revision.js";
@@ -93,15 +94,13 @@ export function planRevision(
     return drawn.at === element ? next !== undefined : next === drawn.src;
   };
   // Whether the revision settles a question `node` stands in: a widget over it asks
-  // (`question.when`), and won't as the revision writes it. Settled, a widget drops the
+  // and won't as the revision writes it. Settled, a widget drops the
   // fields that took its answer.
   const settles = (node      ) => {
     for (let at              = node; at; at = composedParentNode(at)) {
       const src = drawnFrom(at);
-      const when = src && registry[src.tag]?.question?.when;
-      const next = when && drawnByKey.get(src.key);
-      if (!next || !matchesWhen(src.attrs, when)) continue;
-      if (!matchesWhen(next.attrs, when)) return true;
+      const next = src && registry[src.tag]?.question && drawnByKey.get(src.key);
+      if (next && stillAsks(src.attrs) && !stillAsks(next.attrs)) return true;
     }
     return false;
   };
@@ -161,7 +160,7 @@ const INLINE_SCRIPT_MARK = "leaf.headScript";
  *  each script has started and completed its synchronous prefix, without deadlocking on
  *  a module's top-level `await` for a later script; then say the page's scripts have run
  *  (state/page-source.js, `pageScriptsRan`). A seat's region presents only once the draw
- *  that shows its widget has committed (host/widget-seat.js, `StandDrawn`), and a script
+ *  that shows its widget has committed (host/widget-seat.js, `MarkRendered`), and a script
  *  runs in a task after the one that adds it, so the first script reads the page as that
  *  draw left it. The document has said `DOMContentLoaded` and `load` by then, and much
  *  page code starts on one of them, so both are said again once every script has run. */
@@ -187,7 +186,7 @@ async function runOneScript(spec                 , number        ) {
     live.setAttribute(name, value);
   }
   live.async = false;
-  const isModule = (spec.attrs.type ?? "").trim().toLowerCase() === "module";
+  const isModule = scriptKind(spec.attrs) === "module";
   const inlineModule = isModule && !live.src;
   // Load an inline classic script from a blob URL so the browser raises its
   // ignore-destructive-writes counter and `document.write()` stays a no-op

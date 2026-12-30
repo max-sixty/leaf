@@ -4,18 +4,20 @@
    is a turn the agent answers (events.md, `edit`). Two facts make up a rewrite, each
    with the owner its kind has elsewhere:
 
-   - Its words are a draft under `rewrite:<message id>` (records/drafts.js), once the user
-     changes them, so they survive a reload, reach every tab, and come back on a
-     refusal. Discard and Save settle them; words left by Escape, Back, a reload, or a
-     refusal the user has acted since wait in the draft, the message saying it holds
-     them (`KeptRewrite`), and opening the rewrite again finds them. An edit that leaves
-     the words exactly as the message says them clears the draft, even while the box
-     stands open. Those words, and no words at all, are no rewrite to keep: neither is
-     kept, and a box with no draft holds the message's own words, in this tab and in
-     every other. A box the user is in keeps its words as another device saves or
-     discards them, and Save, Escape and Discard act on what it shows (`holdShown`).
+   - Its words are a draft under `rewrite:<message key>` (records/drafts.js), once the
+     user changes them, so they survive a reload, reach every tab, and come back on a
+     refusal. The key (`messageKey`) stays as the log names the message, so an edit begun
+     while the message is sending goes on once it is sent. Discard and Save settle them;
+     words left by Escape, Back, a reload, or a refusal the user has acted since wait in
+     the draft, the message saying it holds them (`KeptRewrite`), and opening the
+     rewrite again finds them. An edit that leaves the words exactly as the message says
+     them clears the draft, even while the box stands open. Those words, and no words at
+     all, are no rewrite to keep: neither is kept, and a box with no draft holds the
+     message's own words, in this tab and in every other. A box the user is in keeps its
+     words as another device saves or discards them, and Save, Escape and Discard act on
+     what it shows (`holdShown`).
    - That an editor stands open is disclosure, this document's mechanical state, held
-     here by message id (`openRewrites`), with the drawing of the thread it stands in
+     here by message key (`openRewrites`), with the drawing of the thread it stands in
      and whether it has yet to take the user, which every way of opening one writes
      (`openRewrite`). One view of the message draws it: the one it was opened in, or,
      once that view starts to go while the editor holds changed words or the user
@@ -61,7 +63,7 @@
    takes no Tab stop in every thread the user opened. A resolved card shows no reply
    box; Enter on it reopens it into that box, as replying there starts, since a saved
    rewrite reopens it anyway, and ↑ goes on from there. Every reader that draws a
-   message offers its rewrite, a package's primary reader drawing it on its own as Feed
+   message offers its rewrite, a package's primary thread view drawing it on its own as Feed
    mode does among them: one owner per thread (`threadRewrites`) gives each the same
    ↑, landing and putting aside, over the views that reader draws. Resume writing
    (`g i`) opens a rewrite whose words were kept on the message where a message part
@@ -164,7 +166,7 @@ import { sessionAt } from "../editor-sessions.js";
 
 
 
-// The open rewrites, each by its message's id.
+// The open rewrites, each by its message's key.
 const openRewrites = Atom.make                                  (new Map()).pipe(
   Atom.keepAlive,
 );
@@ -262,18 +264,18 @@ export function openRewrite(
   });
 }
 
-/** Open the rewrite of the message `id` of thread `thread` where a route landed on it,
+/** Open the rewrite of the message `key` of thread `thread` where a route landed on it,
  *  at `landed`, and answer the box its words are in once its editor has taken the user:
  *  none where `landed` draws another message, or one the user may not rewrite. */
-export async function openRewriteAt(landed         , id        , thread        ) {
+export async function openRewriteAt(landed         , key        , thread        ) {
   const drawn = messageAround(landed);
-  if (drawn?.id !== id) return null;
-  openRewrite(id, drawn.scope, thread);
+  if (drawn?.key !== key) return null;
+  openRewrite(key, drawn.scope, thread);
   const { field } = await until((get) => {
-    const open = get(rewriteOwnerAtom(id));
+    const open = get(rewriteOwnerAtom(key));
     return open?.entering
       ? null
-      : { field: open && firstEditorForContext(rewriteContext(id))?.input };
+      : { field: open && firstEditorForContext(rewriteContext(key))?.input };
   });
   return field ?? null;
 }
@@ -300,11 +302,11 @@ export function threadRewrites({
  ) {
   // The user's latest words the reader draws before message `before`, which ↑ opens
   // from the start of a rewrite already open. A message with no words, such as a bare
-  // drawing, is passed over; none while the words found cannot be rewritten, such as a
-  // message still sending, rather than older words.
+  // drawing, is passed over; none while the words found cannot be rewritten (such as a
+  // message being withdrawn) rather than older words.
   const lastEditable = (before        ) => {
     const all = messages();
-    const end = all.findIndex(({ id }) => id === before);
+    const end = all.findIndex(({ key }) => key === before);
     const message = all
       .slice(0, Math.max(end, 0))
       .findLast(
@@ -317,7 +319,7 @@ export function threadRewrites({
   };
   const walk = (message                                   ) => {
     const at = message && drawing(message);
-    if (at) openRewrite(message.id, at, message.thread, { walked: true });
+    if (at) openRewrite(message.key, at, message.thread, { walked: true });
   };
   return {
     edit: {
@@ -332,11 +334,11 @@ export function threadRewrites({
       },
       // A save lands on the thread, as every send does.
       saved: (message         ) => landSent(home(message)),
-      // Whether the user has words before message `id` that ↑ from its rewrite opens.
-      hasPrevious: (id        ) => lastEditable(id) !== null,
-      previous: (id        ) => walk(lastEditable(id)),
-      // Opens message `id` as ↑ from the thread's empty reply box does.
-      walk: (id        ) => walk(messages().find((message) => message.id === id)),
+      // Whether the user has words before message `key` that ↑ from its rewrite opens.
+      hasPrevious: (key        ) => lastEditable(key) !== null,
+      previous: (key        ) => walk(lastEditable(key)),
+      // Opens message `key` as ↑ from the thread's empty reply box does.
+      walk: (key        ) => walk(messages().find((message) => message.key === key)),
       reveal: (message         , caretLine         ) =>
         revealEditor(message, caretLine),
     },

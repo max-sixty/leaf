@@ -54,34 +54,33 @@ over.
 
 ## Page protocol
 
-Leaf stores two kinds of thing that another Leaf may read later: events in a page's log,
-and records beside it. When you change the shape or the meaning of one, a number moves
-so that a Leaf which would misread it doesn't try.
+Leaf stores two kinds of thing that another Leaf may read later: events in a page's log
+(with `layer.json` and `drafts.json` beside them), and operational JSON records outside
+the log.
 
-- **An event.** Raise `$events.protocol` (`browser/runtime/kernel-registry.json`) when
-  you change a logged event's schema, add or drop an event kind, or read an existing
-  logged value another way, such as whether a reaction is owed an answer, even though no
-  schema moved. A new kind counts because a reader silently skips any kind it doesn't
-  know. So does a field that Leaf adds to the `detail` of a record kind
+- **An event, `layer.json`, or `drafts.json`.** Raise `$events.protocol`
+  (`browser/runtime/kernel-registry.json`) when you change a logged event's,
+  `layer.json`'s, or `drafts.json`'s schema, add or drop an event kind, or read an
+  existing logged value another way, such as whether a reaction is owed an answer, even
+  though no schema moved. A new kind counts because a reader silently skips any kind it
+  doesn't know. So does a field that Leaf adds to the `detail` of a record kind
   (`detailSchema`), which the build doesn't compare: a reader sets aside an action whose
   detail its own schema refuses, and the user's edit with it.
-- **A record outside the log**, which is a `defineRecord` record (`storage/records.ts`),
-  `layer.json`, or the comment box's draft (`$events.draft`). Raise that record's own
-  `since` by one when its schema changes or a value in it takes another meaning. A new
-  kind of record starts at `1`. Raising the protocol moves no `since` but
-  `layer.json`'s, which is the protocol.
-- **A page's listing** (`readPageListing`), which every Leaf writes to the same file. No
-  number moves, because a reader takes the fields it can and shows a default for each
-  other one.
+- **Records outside the log** — `defineRecord` records (`storage/records.ts`), page
+  listings (`readPageListing`), and the comment box's draft payload (`$events.draft`).
+  None carries a version number. A reader ignores fields it doesn't know, and a record
+  that doesn't fit its schema reads as absent. Drafts, the host key and connection
+  grants fail instead (`readStrict`), because writing over them would lose the user's
+  words, links or credentials.
 - **What the serving Leaf supplies**: how messages draw, how quotes resolve, the served
-  state, the verbs a package declares. Neither number moves, because no older reader
-  meets it. Public package APIs don't move one either while Leaf is in alpha, even where
-  a change breaks a package's modules (`page check --render` and
-  `package check --render` report that). Once Leaf is released, only a protocol bump may
-  break an existing page.
+  state, the verbs a package declares. No number moves, because no older reader meets
+  it. Public package APIs don't move one either while Leaf is in alpha, even where a
+  change breaks a package's modules (`page check --render` and `package check --render`
+  report that). Once Leaf is released, only a protocol bump may break an existing page.
 
-The build compares every schema with `build/browser/protocol-baseline.json` and refuses
-a change that moved no number, unless it touches only words such as a `description`
+The build compares every event schema, `layer.json`, and `drafts.json` with
+`build/browser/protocol-baseline.json` and refuses a change that moved no protocol
+number, unless it touches only words such as a `description`
 (`build/browser/protocol.mjs`). It can't see a change of meaning, so that one is yours
 to notice.
 
@@ -100,37 +99,23 @@ checks it before reading anything else in the record (`readLayerRecord`).
   refuses the page and names `page init` as the repair.
 
 Renewal keeps the log and the selection. It refuses a log with an event kind it doesn't
-know, since every reading would otherwise skip that event, and a page that lacks the
-files of a revision its log names. It decides both with the page still served, so the
-user's tab keeps the server it has, and what they send there lands in the log. The
-session's hooks and watch then skip the page, and the prompt hook names it to the agent,
-which moves the directory aside and makes the page again in its place, on its port, so
-the user's tab, unsent words and links carry over. Besides `format`, `packages` is the
+know, since every reading would otherwise skip that event, a page that lacks the files of
+a revision its log names, and an unreadable `drafts.json`. It decides all three with the
+page still served, so the user's tab keeps the server it has, and what they send there
+lands in the log. The session's hooks and watch then skip the page, and the prompt hook
+names it to the agent, which moves the directory aside and makes the page again in its
+place, on its port, so the user's tab, unsent words and links carry over. Besides `format`, `packages` is the
 only field a Leaf reads from a layer record at another protocol, so both keep their
 names and meanings through any change to that record.
 
 [session-lifetime.md](../agents/session-lifetime.md), "Which Leaf runs a session", says
 what a Leaf may do to a page held by a session that runs a different one.
 
-### A record at another shape
+### Unversioned records
 
-Each shape of a record has a file of its own, with `@<since>` before the suffix, and a
-Leaf reads and replaces only the files of its own shapes. So two versions of Leaf can
-run side by side. What a file of another shape means depends on the record:
-
-- **A page's service.** A stop or a start removes the page's service record at every
-  other shape, which ends the server that wrote it. A start then serves the page at a
-  new address.
-- **Grants** of local files and authenticated reads (`source/file-bindings.ts`,
-  `serving/connections.ts`). Withdrawing one removes the page's grants of that kind at
-  every other shape, since this Leaf can't read which of them hold it.
-- **Drafts** hold words the user hasn't sent, so `page check` tells the agent about a
-  drafts file of another shape.
-- **`layer.json`** is a single file, with no `@<since>` in its name. Its `since` is the
-  page protocol.
-- **Every other record** of another shape is ignored, as if there were none. For a
-  page's claim or its session's lifecycle, that leaves the page with no holder
-  ([session-lifetime.md](../agents/session-lifetime.md), "When a record's shape moved").
+A page server whose `service.json` disappears or becomes unreadable exits, and a stop or
+start removes an unreadable `service.json` so a running server exits. `layer.json` is
+the one single file carrying `format: "leaf-layer/<protocol>"`.
 
 ## Layer identity
 
@@ -175,14 +160,12 @@ the user did has an answer and they have stopped typing.
 ## Composition stamps
 
 Composition adds these facts to the vocabulary, so that validation and every later
-reader see one complete version instead of each deriving them. The first three replace
+reader see one complete version instead of each deriving them. The first two replace
 anything a package declared under those names:
 
 - `$modules`: the module that draws each element. Having one is what makes a tag a
   widget that its module draws, rather than one drawn by CSS alone. A page's own
   `page/widgets/<tag>.js` comes before a package's.
-- `$decisions`: for each widget that asks for a decision, the verb that records it, and
-  the tags inside the widget that each outcome takes off the page.
 - `$states`: for each verb, whether the user or the agent writes it, and the operation
   that an admitted event records in `meaning.state`.
 - The parts of an element's schema that a declaration may leave out: its defaults, the

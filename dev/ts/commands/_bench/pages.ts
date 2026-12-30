@@ -154,7 +154,7 @@ const draftSections = (n: number): string =>
       "Draft",
       (g) =>
         `<lf-group id="q${g}" label="Edit release note ${g}?">` +
-        `<lf-draft id="d${g}" required><pre>\n` +
+        `<lf-draft id="d${g}"><pre>\n` +
         `Release note ${g}: adds \`--dry-run\` to every mutating command.\n\n` +
         `- Prints each change step ${g} would make.\n` +
         "- Writes nothing.\n\n" +
@@ -426,7 +426,7 @@ const sideAsks = (n: number): string => {
 
 const viewHolders = (n: number): string =>
   page(
-    "View holders",
+    "View switchers",
     repeat(1, n, (g) => {
       const tabs = repeat(
         1,
@@ -491,7 +491,6 @@ const pick = (g: number, options: ReadonlyArray<number>, revision = 1): LogEvent
   widget: `o${g}`,
   verb: "choose",
   detail: { value: options.map((i) => `o${g}-${i}`) },
-  answered: false,
 });
 
 const move = (b: number, j: number, k: number): LogEvent => ({

@@ -40,10 +40,10 @@ import {
 } from "/runtime/effect-widget.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
-import { strictRef } from "/runtime/lib/effect-helpers.js";
+import { objectRef } from "/runtime/lib/effect-helpers.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { codePieces } from "/runtime/lib/syntax-tokens.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/words.js";
 
 
 
@@ -159,9 +159,9 @@ function groupStat     (h             , records              ) {
     .children(
       added || removed
         ? [
-            added ? h.span.class("lf-diff-additions").children(`+${added}`) : null,
-            added && removed ? " " : null,
-            removed ? h.span.class("lf-diff-deletions").children(`−${removed}`) : null,
+            h.span.class("lf-diff-additions").children(signedCount("+", added)),
+            " ",
+            h.span.class("lf-diff-deletions").children(signedCount("−", removed)),
           ]
         : `${unchanged} unchanged`,
     );
@@ -214,9 +214,7 @@ function locationLink     (
     .children(breakable(h, text, record.rail));
 }
 
-const RecordRef = strictRef(
-  (value         )                      => typeof value === "object" && value !== null,
-);
+const RecordRef = objectRef            ();
 
 const CallRowMessage = UiSchema.TaggedEnum({
   ClickedLocation: { key: Schema.String, text: Schema.String },
@@ -267,11 +265,7 @@ const CallRow = Html.component({
   },
 });
 
-const CaptureRef = Schema.NullOr(
-  strictRef(
-    (value         )                   => typeof value === "object" && value !== null,
-  ),
-);
+const CaptureRef = Schema.NullOr(objectRef         ());
 
 const CallDiffProps = Schema.Struct({
   ...widgetProps,
@@ -449,7 +443,8 @@ export const CallDiff = Html.component({
               .class("lf-call-summary")
               .attr("data-lf-gen", "1")
               .children(
-                `${counted(roots, "call tree")} · ${countByStatus(rows, "added")} added · ${countByStatus(rows, "removed")} removed`,
+                `${counted(roots, "call tree")} `,
+                roots > 0 ? groupStat(h, rows) : null,
               ),
             roots > 0
               ? actionPress(

@@ -130,10 +130,11 @@ for (const readElsewhere of [false, true] as const) {
     // A start record from an hour before the hosted session changes "On it" to "Stopped".
     const renewed = new Date(Date.now() - 3_600_000).toISOString();
     await served.appendEvent({
-      kind: "start",
+      kind: "task_status",
       author: "agent",
       item: commentId,
-      text: "Looking at the page.",
+      state: "running",
+      detail: "Looking at the page.",
       ts: renewed,
     });
     await told(page);
@@ -270,7 +271,6 @@ test("a hosted page shows a file its agent changed while keeping sibling frame i
   const manifest = {
     release,
     scope: "1.1",
-    drafts_format: "drafts",
     routes: { layer: [], session: [], files: [] },
     pages: {
       "/examples/designs": {

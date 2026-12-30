@@ -84,9 +84,9 @@ import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
-import { authorWrote, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
+import { isAuthoredNode, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
-import { onCurrentLocation } from "/runtime/dom/focus.js";
+import { onLocationChange } from "/runtime/dom/focus.js";
 import {
   authored,
   pageText,
@@ -98,8 +98,7 @@ import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
-import { choicesOf, pressAnswer } from "/runtime/records/questions/offered.js";
-import { servedState } from "../served.mjs";
+import { servedReading, servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
 import "./first-answer.mjs";
 
@@ -108,7 +107,6 @@ let tags = 0;
 // Accumulated registry and WidgetState store so multiple seated widgets coexist cleanly.
 const registrySnapshot = {
   $layer: { identity: "effect-widget" },
-  $decisions: {},
   $modules: /** @type {Record<string, string>} */ ({}),
   $states: /** @type {Record<string, unknown>} */ ({}),
   "lf-sample": { exhibit: true },
@@ -127,7 +125,6 @@ const shared = (state, name = `atom-${++shareNames}`) =>
 const snapshotRegistry = () => ({
   ...registrySnapshot,
   $layer: { ...registrySnapshot.$layer },
-  $decisions: { ...registrySnapshot.$decisions },
   $modules: { ...registrySnapshot.$modules },
   $states: { ...registrySnapshot.$states },
 });
@@ -161,8 +158,8 @@ function registerWidget(tag, component, { decl = {}, options = {} } = {}) {
 }
 
 /** Update `WidgetState` (`props.state.decide.value`, and the outcome of a decision) for
- *  one or more widget ids synchronously. */
-function pushWidgetState(updates) {
+ *  one or more widget ids synchronously, on a page that asks `questions`. */
+function pushWidgetState(updates, questions = []) {
   for (const [id, value] of Object.entries(updates)) {
     if (!authoredWidgets.has(id)) {
       authoredWidgets.set(id, {
@@ -199,6 +196,7 @@ function pushWidgetState(updates) {
           1: {
             basis: { through_seq: events.length },
             undo: [],
+            questions,
             document: {
               projection: {
                 entries: stateEntries.map(({ event, widget, value }) => ({
@@ -662,14 +660,11 @@ test("a producer a decision took off the page publishes nothing until the decisi
   });
   const decides = { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } };
   const outputs = { decision: { contract: "decision/v1" } };
-  const holder = registerWidget(`lf-effect-${++tags}`, Holder, {
+  const holder = registerWidget("lf-suggestion", Holder, {
     decl: { ...decides, outputs },
   });
   const producer = registerWidget(`lf-effect-${++tags}`, Holder, { decl: { outputs } });
   Object.assign(registrySnapshot, { "lf-old": {}, "lf-new": {} });
-  registrySnapshot.$decisions = {
-    [holder]: { verb: "decide", retires: { accept: ["lf-old"], reject: ["lf-new"] } },
-  };
   adoptRegistry(snapshotRegistry());
   const [change, kept, offered, alone] = ["change", "kept", "offered", "alone"].map(
     (name) => `${name}-${tags}`,
@@ -709,7 +704,6 @@ test("a producer a decision took off the page publishes nothing until the decisi
     tree.close();
     host.remove();
     documentRuntime.registry.set(pageSourceAtom, source);
-    registrySnapshot.$decisions = {};
     adoptRegistry(snapshotRegistry());
   }
 });
@@ -2538,9 +2532,9 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     const repAuth = repEl.querySelector('[data-lf-authored="text"]')?.firstChild;
     assert.ok(repGen && repAuth);
     assert.equal(authored(repEl)(repGen), false);
-    assert.equal(authorWrote(repGen), false);
+    assert.equal(isAuthoredNode(repGen), false);
     assert.equal(authored(repEl)(repAuth), true);
-    assert.equal(authorWrote(repAuth), true);
+    assert.equal(isAuthoredNode(repAuth), true);
     assert.equal(quoteFrom(textNodesUnder(repEl, "wrote")), "Draft");
 
     // Adjacent widget prefix directly before authored text: does not coalesce, and only
@@ -2551,9 +2545,9 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     const adjAuth = adjEl.querySelector('[data-lf-authored="text"]')?.firstChild;
     assert.ok(adjGen && adjAuth);
     assert.equal(authored(adjEl)(adjGen), false);
-    assert.equal(authorWrote(adjGen), false);
+    assert.equal(isAuthoredNode(adjGen), false);
     assert.equal(authored(adjEl)(adjAuth), true);
-    assert.equal(authorWrote(adjAuth), true);
+    assert.equal(isAuthoredNode(adjAuth), true);
     assert.equal(quoteFrom(textNodesUnder(adjEl, "wrote")), "Draft");
 
     const reading = pageText(mountedTree.host);
@@ -2629,8 +2623,8 @@ test("withKeys names its scope on <tag> where its keys stand at the host, and on
 });
 
 const Answering = UiSchema.TaggedEnum({ Picked: { id: Schema.String } });
-// A widget asking a question: two answers, the first the page advises and the second the
-// user gave, and a commit, which waits on a pick.
+// A widget asking a question: two answers, the second given, and a Done, which waits on
+// the first.
 const Asking = Html.component({
   name: "Asking",
   props: Schema.Struct({ ...widgetProps }),
@@ -2651,15 +2645,12 @@ const Asking = Html.component({
                 id: `ask.${id}`,
                 title: id,
                 answer: true,
-                recommended: id === "yes",
-                chosen: picked.includes(id),
                 message: Answering.Picked({ id }),
               })),
               {
                 id: "ask.done",
                 title: "Done",
                 answer: true,
-                commits: true,
                 when: picked.includes("yes"),
                 message: Answering.Picked({ id: "done" }),
               },
@@ -2671,66 +2662,60 @@ const Asking = Html.component({
     ),
 });
 
-test("a widget offers its question's answers wherever the user is, and their digits to a user in the question", async () => {
+/** The page asks the question of the widget `id`, whose context is `target`. */
+function askQuestion(id, target) {
+  const { questions } = servedReading("work lists on both sides").browser.views["1"];
+  const asked = questions.find(({ source }) => source.kind === "widget");
+  pushWidgetState({}, [
+    {
+      ...asked,
+      id: `widget:${id}`,
+      source: { ...asked.source, id },
+      prompt: { text: null, target },
+    },
+  ]);
+}
+
+const press = async (/** @type {Element} */ on, /** @type {string} */ key) => {
+  on.dispatchEvent(
+    new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+  );
+  await settled();
+};
+
+test("a digit answers a widget's question while the user is on the group round it, and nowhere outside", async () => {
   const tag = registerWidget(`lf-asking-${++tags}`, Asking);
   const id = `asking-${tags}`;
-  const item = /** @type {any} */ ({ id: `widget:${id}` });
-  const offered = () =>
-    choicesOf(readAtom, item)?.map(({ id, recommended, chosen, commits }) => ({
-      id,
-      recommended,
-      chosen,
-      commits,
-    }));
-  const question = `question:widget:${id}`;
-  // The keys the question offers, as the keyboard beside the tree reads them.
-  const keyed = () =>
-    keyReading(readAtom)
-      .input.scopes.find(({ scope }) => scope === question)
-      ?.rows.map(({ command, keys }) => [command, keys]);
-  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { keys: true });
+  const mountedTree = mountMarkup(
+    `<p id="${id}-aside" tabindex="-1">Aside</p>` +
+      `<section id="${id}-group" data-lf-reading-role="group" tabindex="-1">` +
+      `<p>What the answer rests on.</p><${tag} id="${id}"></${tag}></section>`,
+    { keys: true },
+  );
   try {
+    askQuestion(id, `${id}-group`);
     await whenApplicationPresented();
     await settled();
-    const el = /** @type {HTMLElement} */ (mountedTree.host.querySelector(tag));
-    assert.deepEqual(el.getAttribute("data-lf-key-scope")?.split(" "), [question]);
-    // Offered though the user is nowhere in the question, less the Done that can't be
-    // given yet, and its digits answer nothing from there.
-    assert.deepEqual(offered(), [
-      { id: "ask.yes", recommended: true, chosen: false, commits: false },
-      { id: "ask.no", recommended: false, chosen: true, commits: false },
-    ]);
-    assert.equal(keyed(), undefined);
-    // An answer pressed from away is the widget's own, says it ran as a key's answer
-    // does, and what it changed is offered.
-    const ran = /** @type {string[]} */ ([]);
-    const said = (/** @type {any} */ event) => ran.push(event.detail.id);
-    document.addEventListener("lf-command-invoked", said);
-    const yes = choicesOf(readAtom, item)?.find((choice) => choice.id === "ask.yes");
-    pressAnswer(/** @type {any} */ (yes).to);
+    const said = () => mountedTree.host.querySelector("output")?.textContent;
+    const at = (/** @type {string} */ name) =>
+      /** @type {HTMLElement} */ (mountedTree.host.querySelector(`#${name}`));
+    at(`${id}-aside`).focus();
     await settled();
-    document.removeEventListener("lf-command-invoked", said);
-    assert.equal(el.querySelector("output")?.textContent, "no yes");
-    assert.deepEqual(ran, ["ask.yes"]);
-    assert.deepEqual(offered(), [
-      { id: "ask.yes", recommended: true, chosen: true, commits: false },
-      { id: "ask.no", recommended: false, chosen: true, commits: false },
-      { id: "ask.done", recommended: false, chosen: false, commits: true },
-    ]);
-    // In the question, its digits answer it.
-    el.tabIndex = -1;
-    el.focus();
+    await press(at(`${id}-aside`), "1");
+    assert.equal(said(), "no");
+    at(`${id}-group`).focus();
     await settled();
-    assert.deepEqual(keyed(), [
-      ["ask.yes", ["1"]],
-      ["ask.no", ["2"]],
-      ["ask.done", ["3"]],
-    ]);
+    // Done has its digit, and answers nothing until there is an answer to give.
+    await press(at(`${id}-group`), "3");
+    assert.equal(said(), "no");
+    await press(at(`${id}-group`), "1");
+    assert.equal(said(), "no yes");
+    await press(at(`${id}-group`), "3");
+    assert.equal(said(), "no yes done");
   } finally {
     mountedTree.close();
+    pushWidgetState({});
   }
-  await settled();
-  assert.equal(choicesOf(readAtom, item), null);
 });
 
 const listed = Atom.make(/** @type {readonly string[]} */ ([]));
@@ -2810,137 +2795,6 @@ test("an answer keeps its digit as others come and go, and one that arrives take
   } finally {
     mountedTree.close();
   }
-});
-
-test("a question drawn twice is answered away from its widget through the drawing that offered first", async () => {
-  const tag = registerWidget(`lf-asking-${++tags}`, Asking);
-  const id = `asking-${tags}`;
-  const item = /** @type {any} */ ({ id: `widget:${id}` });
-  const first = () => choicesOf(readAtom, item)?.[0]?.to.of;
-  const page = mountMarkup(`<${tag} id="${id}"></${tag}>`);
-  try {
-    await whenApplicationPresented();
-    await settled();
-    const offering = first();
-    const copy = mountMarkup(`<${tag} id="${id}"></${tag}>`);
-    try {
-      await settled();
-      assert.equal(first(), offering);
-      // The first drawing's answer changes what it offers, and it stays first.
-      const yes = choicesOf(readAtom, item)?.find((choice) => choice.id === "ask.yes");
-      pressAnswer(/** @type {any} */ (yes).to);
-      await settled();
-      assert.equal(
-        choicesOf(readAtom, item)?.find((choice) => choice.id === "ask.yes")?.chosen,
-        true,
-      );
-      assert.equal(first(), offering);
-    } finally {
-      copy.close();
-    }
-  } finally {
-    page.close();
-  }
-});
-
-// `Asking` with the answer the page advises given by its view, as a widget's state gives
-// it.
-const Advised = Html.component({
-  name: "Advised",
-  props: Schema.Struct({ ...widgetProps, advised: Schema.String }),
-  model: Schema.Array(Schema.String),
-  message: Answering,
-}).make({
-  init: () => [],
-  update: { Picked: ($, { id }) => [...$.model, id] },
-  view: (h, picked) =>
-    drawRoot(h, (root) =>
-      root.children(
-        withKeys(
-          h,
-          {
-            title: "In the question",
-            rows: ["yes", "no"].map((id) => ({
-              id: `ask.${id}`,
-              title: id,
-              answer: true,
-              recommended: id === h.props.advised,
-              message: Answering.Picked({ id }),
-            })),
-          },
-          () => h.output.children(picked.join(" ")),
-        ),
-      ),
-    ),
-});
-
-test("a question's drawing that goes in the task that drew it offers nothing, and the one that stands offers its answers as they stand", async (t) => {
-  // As a widget's loading view gives way to the widget's own drawing when its code
-  // arrives: the question's first drawing goes before its task ends, and the drawing that
-  // stands changes what it offers in that task too.
-  const id = `asking-${++tags}`;
-  const item = /** @type {any} */ ({ id: `widget:${id}` });
-  const place = Atom.make(/** @type {string | null} */ (null));
-  const advice = Atom.make("yes");
-  const Place = UiAtom.share(place, { name: "Place" });
-  const Advice = UiAtom.share(advice, { name: "Advice" });
-  const Page = Html.component({
-    name: "Page",
-    model: Schema.Null,
-    message: Schema.Never,
-    reads: { place: Place, advice: Advice },
-  }).make({
-    init: () => null,
-    update: {},
-    view: (h) =>
-      contents(h, [
-        h.reads.place
-          ? Advised(h, { key: h.reads.place, props: { id, advised: h.reads.advice } })
-          : null,
-      ]),
-  });
-  const at = document.createElement("div");
-  document.body.append(at);
-  const root = Effect.runFork(
-    Layer.launch(BrowserHost.mount(Page, {}, at)).pipe(
-      Effect.provide(documentRuntime.layer),
-    ),
-  );
-  t.after(async () => {
-    await Effect.runPromise(Fiber.interrupt(root));
-    at.remove();
-  });
-  // The question's next drawing, heard as it commits, in the task that drew it.
-  const nextDrawing = (/** @type {Element | null} */ was) =>
-    new Promise((resolve) => {
-      const watch = new MutationObserver(() => {
-        const output = at.querySelector("output");
-        if (!output || output === was) return;
-        watch.disconnect();
-        resolve(output);
-      });
-      watch.observe(at, { childList: true, subtree: true });
-    });
-  await settled();
-  documentRuntime.registry.set(place, "loading");
-  const loading = await nextDrawing(null);
-  documentRuntime.registry.set(place, "drawn");
-  await nextDrawing(/** @type {Element} */ (loading));
-  documentRuntime.registry.set(advice, "no");
-  await settled();
-  const offered = choicesOf(readAtom, item);
-  assert.ok(offered);
-  assert.deepEqual(
-    offered.map(({ id, recommended }) => [id, recommended]),
-    [
-      ["ask.yes", false],
-      ["ask.no", true],
-    ],
-  );
-  // An answer given away from the widget reaches the drawing that stands.
-  pressAnswer(/** @type {any} */ (offered[0]).to);
-  await settled();
-  assert.equal(at.querySelector("output")?.textContent, "yes");
 });
 
 test("a key pressed away from a page's questions and with no tooltip standing reaches none of them", async (t) => {
@@ -3695,7 +3549,7 @@ test("a row its own message takes away leaves the user where its update's HtmlCo
   const { row, close } = await mountRows();
   /** @type {[Element | null, string][]} */
   const heard = [];
-  const stop = onCurrentLocation((node, cause) => heard.push([node, cause]));
+  const stop = onLocationChange((node, cause) => heard.push([node, cause]));
   const { focus } = HTMLElement.prototype;
   /** @type {[HTMLElement, FocusOptions | undefined][]} */
   const asked = [];
@@ -3899,7 +3753,7 @@ test("a views widget's activeView names no member until one is shown, and keeps 
 test("a page's views widget that shows another member once a revision takes its own away adds no step for Back", async () => {
   const { el, id, close } = await viewer();
   const before = location.href;
-  el.setAttribute("data-lf-page-views", "");
+  el.setAttribute("data-lf-top-level-views", "");
   const [a, b] = el.querySelectorAll("section");
   try {
     Effect.runSync(viewsOf(el).show(b));
@@ -3958,7 +3812,7 @@ test("a views widget's own redraw after it shows the view it opened on never len
 
 const GeneratedMessage = UiSchema.TaggedEnum({ Bumped: {} });
 
-// A widget that draws a view holder of its own (`data-lf-gen`, `data-lf-views`) with no
+// A widget that draws a view switcher of its own (`data-lf-gen`, `data-lf-views`) with no
 // `id`, and a button that draws it again.
 const GeneratedViews = Html.component({
   name: "GeneratedViews",
@@ -3987,7 +3841,7 @@ const GeneratedViews = Html.component({
     ),
 });
 
-test("a view holder a widget draws with no id shows the member asked for, reveals one travel reaches, and keeps it through a redraw", async () => {
+test("a view switcher a widget draws with no id shows the member asked for, reveals one travel reaches, and keeps it through a redraw", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, GeneratedViews);
   const id = `generated-${tags}`;
   const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
@@ -4592,8 +4446,8 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   }
 });
 
-test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate from the widget's identity", async () => {
-  const { leafServicesLayer, Navigate, TakeBack, ThreadAction } =
+test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Navigate from the widget's identity", async () => {
+  const { leafServicesLayer, Navigate, UndoAction, ThreadAction } =
     await import("/runtime/host/leaf-services.js");
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
@@ -4670,7 +4524,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     assert.equal(
       await Effect.runPromise(
         Effect.provide(
-          Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" })),
+          Effect.flatMap(UndoAction, (invoke) => invoke({ verb: "choose" })),
           serviceLayer,
         ),
       ),
@@ -4745,9 +4599,10 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     ComposeThread,
     Navigate,
     OpenThread,
-    TakeBack,
+    UndoAction,
     ThreadAction,
   } = await import("/runtime/host/leaf-services.js");
+  const { DocumentConfig } = await import("/runtime/state/context.js");
   const { Notifications } = await import("/runtime/transport/notifications.js");
   const { ServerClient } = await import("/runtime/transport/server-client.js");
   /** @type {Array<[string, ...unknown[]]>} */
@@ -4803,6 +4658,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
       }),
     ),
     Layer.succeed(ServerClient, /** @type {any} */ ({})),
+    DocumentConfig.layer,
   );
   const serviceLayer = leafServicesLayer(identity).pipe(Layer.provide(deps));
   await Effect.runPromise(
@@ -4817,7 +4673,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
       yield* Effect.flatMap(RecordAction, (invoke) =>
         invoke({ verb: "choose", detail: { value: "a" } }),
       );
-      yield* Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" }));
+      yield* Effect.flatMap(UndoAction, (invoke) => invoke({ verb: "choose" }));
       yield* Effect.flatMap(Navigate, (invoke) => invoke({ to: { work: "work-2" } }));
     }).pipe(Effect.provide(serviceLayer)),
   );
@@ -5074,7 +4930,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
       false,
     );
 
-    // Rebuilding from an open hold to an unheld Seat presents without inheriting the
+    // Rebuilding from an open hold to an unclaimed Seat presents without inheriting the
     // discarded layer's hold.
     tree.revise([makeNode("held-next", true)]);
     await settled();
@@ -5112,7 +4968,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
 
 test("the render check's replay draws every widget's state again and waits for what they draw", async () => {
   const { replayStates, replayDrawn, relativeReplays } =
-    await import("../../server/render/render-probes/replay.js");
+    await import("../../server/render/render-probes/replay.ts");
   // Draws its state anew each time it is handed one, holding the page meanwhile.
   /** @type {PromiseWithResolvers<void>[]} */
   const drawings = [];
@@ -5176,7 +5032,7 @@ test("the render check's replay draws every widget's state again and waits for w
 for (const count of [1, 60])
   test(`the render check's replay waits for each of ${count} widgets that hold the page a flush after its copy arrives`, async () => {
     const { replayStates, replayDrawn } =
-      await import("../../server/render/render-probes/replay.js");
+      await import("../../server/render/render-probes/replay.ts");
     /** @type {PromiseWithResolvers<void>[]} */
     const drawings = [];
     const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });

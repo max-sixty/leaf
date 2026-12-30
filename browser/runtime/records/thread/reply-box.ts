@@ -29,11 +29,7 @@ import { editable } from "../../state/thread/model.js";
 import { EditorSessions, sessionAtom } from "../editor-sessions.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { ThreadActions } from "./actions.js";
-import {
-  CommentField,
-  RestPressSchema,
-  type CommentFieldProps,
-} from "../comment-field.js";
+import { CommentField, RestPressSchema, CommentFieldProps } from "../comment-field.js";
 import { HintWordsSchema } from "../field-frame.js";
 import { WalkStopsSchema } from "../walk-pips.js";
 import { landInThread, landSent } from "./landing.js";
@@ -43,15 +39,16 @@ import { landInThread, landSent } from "./landing.js";
 // ---------------------------------------------------------------------------
 
 // The user's own last words in the thread `key` names, which ↑ from its empty reply box
-// rewrites: their latest message with words, none where the words found cannot be
-// rewritten, as a message still sending can't, rather than older words.
+// rewrites: their latest message with words, by its stable key (`messageKey`), none
+// where the words found cannot be rewritten (such as a message being withdrawn) rather
+// than older words.
 const lastEditable = Atom.family((key: string) =>
   Atom.make((get) => {
     const thread = threadNamed(key, get(threadStateAtom));
     const last = thread?.msgs.findLast(
       (message) => message.author === "user" && !message.emoji && Boolean(message.text),
     );
-    return last && editable(last) ? last.id : null;
+    return last && editable(last) ? last.key : null;
   }),
 );
 const LastEditable = UiAtom.family(lastEditable, { name: "ReplyBox.lastEditable" });
@@ -109,7 +106,7 @@ class SendReply extends Command.Service<SendReply>()("ReplyBox.send", {
 }) {}
 const sendLayer = SendReply.toLayer(
   Effect.gen(function* () {
-    const { commands } = yield* ThreadActions;
+    const { commands, keepsWriter } = yield* ThreadActions;
     const sessions = yield* EditorSessions;
     return ({ thread, raw, lands }) =>
       Effect.gen(function* () {
@@ -138,7 +135,7 @@ const sendLayer = SendReply.toLayer(
           return null;
         }
         if (!lands) return null;
-        landSent(input);
+        if (!keepsWriter(input)) landSent(input);
         return { foot };
       });
   }),
@@ -165,9 +162,8 @@ const ReplyBoxProps = Schema.Struct({
   // Whether the surface lets the thread go on elsewhere as it stops drawing the box, as
   // a seat a widget stops drawing does (the header).
   releases: Schema.optional(Schema.Boolean),
-  // What draws the box's focus ring (records/comment-field.js, `ring`): the box's own frame, or a
-  // surface around it, as the floating panel's field.
-  ring: Schema.optional(Schema.Literals(["box", "surface"])),
+  // What draws the box's focus ring (records/comment-field.js, `ring`).
+  ring: CommentFieldProps.fields.ring,
 });
 const ReplyBoxMessage = UiSchema.TaggedEnum({
   Edited: { value: Schema.String },

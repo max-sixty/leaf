@@ -16,6 +16,7 @@ import {
   Result,
   Schema,
 } from "effect";
+import { isExecutableScript } from "../../browser/runtime/lib/script-kind";
 import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
   RefusedError,
@@ -23,9 +24,11 @@ import {
   formatFindingText,
   toStructuredFinding,
 } from "../platform/refusals";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import { type EventRecord, parseEvents } from "../records/events";
 import type { ServedRevision } from "../records/served-readings";
 import {
+  DRAFTS_FILE,
   EVENTS_FILE,
   REVISIONS_DIR,
   atomicReplaceFiles,
@@ -43,7 +46,6 @@ import {
   isPlainTextScriptAttrs,
   linksWithRel,
   parseSourceDocument,
-  scriptKind,
   sha256Digest,
 } from "./html";
 import {
@@ -115,7 +117,7 @@ export interface LoadedRevision {
   readonly name: string;
   readonly activatedAt: string;
   readonly htmlRelPath: string;
-  readonly executable: string;
+  readonly reloadDigest: string;
   readonly artifact: RevisionArtifact;
   readonly reading: SourceReading;
 }
@@ -258,31 +260,55 @@ const cssSyntaxRefusal = (err: CssFinding): StructuredFinding => ({
   text: formatFindingText(err.text, CAPTURED_KEEPS),
 });
 
-export const pageUnreadable = (
+const hasUnreadableDrafts = Effect.fnUntraced(function* (
+  pageDir: string,
+): Effect.fn.Return<boolean, never, FileSystem.FileSystem | Path.Path> {
+  const pathService = yield* Path.Path;
+  return yield* DRAFTS_RECORD.readStrict(pathService.join(pageDir, DRAFTS_FILE)).pipe(
+    Effect.as(false),
+    Effect.orElseSucceed(() => true),
+  );
+});
+
+export const pageUnreadable = Effect.fn("revisions.pageUnreadable")(function* (
   reason: string,
   pageDir: string,
-  options?: { readonly damaged?: boolean | undefined },
-): RefusedError => {
-  const repair = options?.damaged
-    ? "The next hook after the repair hands over what the user said there."
-    : "If an earlier Leaf wrote the page, make it again at the address the " +
+  options?: {
+    readonly damaged?: boolean | undefined;
+    readonly unreadableDrafts?: boolean | undefined;
+  },
+): Effect.fn.Return<never, RefusedError, FileSystem.FileSystem | Path.Path> {
+  let repair: string;
+  if (options?.damaged) {
+    repair = "The next hook after the repair hands over what the user said there.";
+  } else {
+    const unreadableDrafts =
+      options?.unreadableDrafts ?? (yield* hasUnreadableDrafts(pageDir));
+    const draftsStep = unreadableDrafts
+      ? "leaving the old `drafts.json` in the moved directory rather than copying it in. " +
+        "It holds words the user hasn't sent, so tell them where it is rather than " +
+        "reading it or putting those words in the page or your messages. Then "
+      : "with the old `drafts.json` copied in. It holds words the user hasn't sent, so " +
+        "leave them out of the page and your messages. Then ";
+    repair =
+      "If an earlier Leaf wrote the page, make it again at the address the " +
       "user has, carrying over what they decided and what is still open. Its " +
       "new log holds no answers, so a question they answered asks them again, " +
       "whatever pick the page shows, until you retire it " +
       "(`references/authoring-questions.md`). Start no thread for one they " +
       `resolved. Move ${pageDir} to an unused name, which ends its server. Run ` +
-      `\`leaf page init ${pageDir}\` and write the page there, with the old ` +
-      "`drafts@*.json` copied in. It holds words the user hasn't sent, so leave " +
-      "them out of the page and your messages. Then " +
+      `\`leaf page init ${pageDir}\` and write the page there, ` +
+      draftsStep +
       `run \`leaf server start ${pageDir} --port PORT\`, with the port in the old ` +
-      "`service@*.json`, and check that `leaf page state` lists under " +
+      "`service.json`, and check that `leaf page state` lists under " +
       "`questions` only what is still open.";
-  return new RefusedError({
+  }
+  return yield* new RefusedError({
     reason:
       `Leaf can't read the page: ${reason}. ` +
       `\`leaf page events ${pageDir}\` still prints its log. ${repair}`,
   });
-};
+});
 
 const dedupFindings = (
   findings: ReadonlyArray<StructuredFinding>,
@@ -451,8 +477,7 @@ const scriptModules = (
 ): Array<string> => {
   const named: Array<string> = [];
   for (const script of document.inlineScripts) {
-    const kind = scriptKind(script.attrs);
-    if (kind === "module" || kind === "classic") {
+    if (isExecutableScript(script.attrs)) {
       const result = authoredImports(
         textEncoder.encode(script.body),
         "/index.html",
@@ -463,8 +488,7 @@ const scriptModules = (
     }
   }
   for (const script of document.externalScripts) {
-    const kind = scriptKind(script.attrs);
-    if (kind === "module" || kind === "classic") {
+    if (isExecutableScript(script.attrs)) {
       const resolved = resolveDependency(
         script.attrs.src ?? "",
         "/index.html",
@@ -646,12 +670,12 @@ const DRAWN_TYPES = [
  * script, each file the script may read, such as JSON or CSV, since nothing tells it to
  * read the file again.
  */
-export const executableIdentity = (
+export const reloadDigest = (
   document: SourceDocument,
   artifact: Pick<RevisionArtifact, "packages" | "hasLayerPackages" | "resources">,
 ): string => {
   const scripted = [...document.inlineScripts, ...document.externalScripts].some(
-    ({ attrs }) => ["module", "classic"].includes(scriptKind(attrs)),
+    ({ attrs }) => isExecutableScript(attrs),
   );
   const modules: Record<string, string> = {};
   for (const [logical, resource] of artifact.resources) {
@@ -1019,17 +1043,17 @@ export const revisionDescriptor = (
   version: stampedVersion(events, loaded.revision),
   url: `/${revisionDocument(loaded.name)}`,
   label: revisionLabels(events, [loaded.revision])[loaded.revision]!,
-  executable: loaded.executable,
+  reload_digest: loaded.reloadDigest,
   activated_at: loaded.activatedAt,
 });
 
 /** Build a `LoadedRevision` from an already-parsed `SourceReading` and `RevisionArtifact`. */
 export const buildLoadedRevision = (
-  params: Omit<LoadedRevision, "htmlRelPath" | "executable">,
+  params: Omit<LoadedRevision, "htmlRelPath" | "reloadDigest">,
 ): LoadedRevision => ({
   ...params,
   htmlRelPath: `${REVISIONS_DIR}/${params.reading.document.digest.slice("sha256:".length)}.html`,
-  executable: executableIdentity(params.reading.document, params.artifact),
+  reloadDigest: reloadDigest(params.reading.document, params.artifact),
 });
 
 const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")(
@@ -1073,7 +1097,8 @@ export const artifactVocabularyInputs = (
     readonly declarations: string | undefined;
     readonly widgets: ReadonlyArray<string>;
   },
-  RefusedError
+  RefusedError,
+  FileSystem.FileSystem | Path.Path
 > =>
   Effect.gen(function* () {
     const declared = artifact.resources.get(PAGE_DECLARATIONS)?.data;

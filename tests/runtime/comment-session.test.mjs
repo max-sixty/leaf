@@ -17,7 +17,7 @@ const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
 await import("./page-inputs.mjs");
-const { boxField, boxStands, CommentBox, placedBy, takingFocus } =
+const { boxField, isBoxOpen, CommentBox, placedBy, takingFocus } =
   await import("/runtime/annotations/composing/box.js");
 const { anchoredCommentBoxCtx } = await import("/runtime/records/drafts.js");
 const { registerDraftEditor } = await import("/runtime/records/draft-editors.js");
@@ -95,15 +95,15 @@ test("the box can take the user by its own field, not another editor of its draf
   const elsewhere = bar();
   const own = bar();
   placed.set({ ...PLACED, by: anchoredCommentBoxCtx({ element: "last" }) });
-  assert.equal(readAtom(boxStands), false, "the last box's place isn't this one's");
+  assert.equal(readAtom(isBoxOpen), false, "the last box's place isn't this one's");
   placed.set(PLACED);
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(readAtom(boxField), own.input);
-  assert.equal(readAtom(boxStands), true);
+  assert.equal(readAtom(isBoxOpen), true);
   own.input.style.display = "none";
   elsewhere.input.dispatchEvent(new Event("toggle", { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve));
-  assert.equal(readAtom(boxStands), false);
+  assert.equal(readAtom(isBoxOpen), false);
   own.go();
   elsewhere.go();
   getService(CommentBox).putAway();

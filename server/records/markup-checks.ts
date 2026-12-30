@@ -2,22 +2,14 @@
  * Structural, authored-markup, and registry-declared instance validation rules,
  * plus message-HTML checks (`splitPreformatted`, `messageScriptBodies`).
  *
- * Pure functions over `SourceDocument` and `ComposedRegistry`; selectable package
- * discovery is passed in by callers via `loadSelectableWidgetPackages`.
+ * Pure functions over `SourceDocument` and `ComposedRegistry`.
  */
-import {
-  Effect,
-  FileSystem,
-  Path,
-  type PlatformError,
-  Predicate,
-  Result,
-} from "effect";
+import { Predicate } from "effect";
 import * as parse5 from "parse5";
-import { holdsFor } from "../../browser/runtime/lib/declared-fact";
+import { authoredInert, bodyIsData } from "../../browser/runtime/lib/declared-fact";
 import { HEADING_TAGS, SECTION_TAGS } from "../../browser/runtime/lib/element-title";
+import { SLOTS, SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { elementAt, formatQuoted } from "../platform/refusals";
-import { getOrInsert } from "../platform/util";
 import { declaredDataBindings } from "../source/data";
 import {
   AUTHORED_ALLOCATIONS,
@@ -35,7 +27,6 @@ import {
   linksWithRel,
   shownIn,
 } from "../source/html";
-import { selectablePackages } from "../source/layer";
 import { JOINS_WORDS_TAGS, elementName, parseInlineMarkdown } from "../source/passages";
 import { asks, groupTags, widgetGroups } from "../source/reading";
 import {
@@ -43,12 +34,8 @@ import {
   type ElementDeclaration,
   GOAL_ATTRIBUTE,
   INPUT_BINDINGS,
-  bodyIsData,
   elementDeclaration,
   elementMembers,
-  isElementName,
-  parseRegistryDeclarations,
-  retirementSlots,
   stateSpecs,
 } from "../source/registry";
 import {
@@ -57,7 +44,6 @@ import {
   jsonValidationErrors,
   schemaReading,
 } from "../source/schema";
-import { isAbsentError } from "../storage/files";
 import {
   type CheckFinding,
   conflictToCheckFinding,
@@ -65,7 +51,6 @@ import {
 } from "./findings";
 import { recordedOwner } from "./projection";
 
-const DEFAULT_PACKAGE_NAME = "default";
 const EXAMPLE_LIMIT = 280;
 
 const NATIVE_COMMANDS: ReadonlySet<string> = new Set([
@@ -184,12 +169,11 @@ export const inertAllocationAdvice = (
   document.authoring.authoredAllocations.flatMap((item) => {
     const { tag, id, line, attr, value, attrs, inTemplate, content } = item;
     const { space, bound } = registry.$marks;
-    if (inTemplate || (attr !== space.authored && attr !== bound.authored)) return [];
-    const flows =
-      attr === space.authored &&
-      holdsFor(attrs, elementDeclaration(registry, tag)?.flow);
-    if (content && !flows) return [];
-    const holds = flows ? "flow" : "content";
+    const key =
+      attr === space.authored ? "space" : attr === bound.authored ? "bound" : null;
+    if (inTemplate || key === null) return [];
+    const holds = authoredInert(key, elementDeclaration(registry, tag), attrs, content);
+    if (holds === null) return [];
     return [
       makeCheckFinding("inert-allocation", elementAt(tag, id), {
         line,
@@ -438,40 +422,6 @@ const outsideSchema = (name: string): boolean =>
   name !== "hidden" &&
   name !== "inert" &&
   !name.startsWith("data-lf-");
-
-/**
- * Map each widget tag declared by a selectable package (excluding `default`)
- * to the names of the packages declaring it (`_selectable_widget_packages`).
- */
-export const loadSelectableWidgetPackages = Effect.fn(
-  "markupChecks.loadSelectableWidgetPackages",
-)(function* (): Effect.fn.Return<
-  ReadonlyMap<string, ReadonlyArray<string>>,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const available = yield* selectablePackages();
-  const providers = new Map<string, Array<string>>();
-
-  for (const { name, root } of available) {
-    if (name === DEFAULT_PACKAGE_NAME) continue;
-    const registryPath = pathService.join(root, "registry.json");
-    const raw = yield* fs
-      .readFileString(registryPath)
-      .pipe(Effect.catchIf(isAbsentError, () => Effect.undefined));
-    if (raw === undefined) continue;
-    const parsed = parseRegistryDeclarations(raw, registryPath);
-    if (Result.isFailure(parsed)) continue;
-    for (const key of Object.keys(parsed.success)) {
-      if (isElementName(key)) {
-        getOrInsert(providers, key, () => []).push(name);
-      }
-    }
-  }
-  return providers;
-});
 
 const wrapOpening = (
   tag: string,
@@ -860,16 +810,10 @@ export const invokerErrors = (
 
 export const suggestionErrors = (
   lfElements: ReadonlyArray<LfElementRecord>,
-  registry: ComposedRegistry,
 ): Array<CheckFinding> => {
-  const slots = new Set<string>();
-  const suggestionSlots = retirementSlots(registry)["lf-suggestion"] ?? {};
-  for (const tags of Object.values(suggestionSlots)) {
-    for (const tag of tags) slots.add(tag);
-  }
   return lfElements
     .filter(
-      (rec) => rec.tag === "lf-suggestion" && !rec.children.some((c) => slots.has(c)),
+      (rec) => rec.tag === SUGGESTION && !rec.children.some((c) => SLOTS.includes(c)),
     )
     .map((rec) =>
       makeCheckFinding("empty-suggestion", elementAt(rec.tag, rec.attrs.id ?? ""), {

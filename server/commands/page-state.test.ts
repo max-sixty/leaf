@@ -323,7 +323,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
                 widget: "pick",
                 verb: "choose",
                 revision: 1,
-                answered: true,
                 detail: { value: ["o1"] },
               });
               const { record: tResolved } = yield* tx.appendAdmitted({
@@ -464,7 +463,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("lists cached drawn-visuals@75 parts and items and calls the drawVisuals seam when uncached", async () => {
+  it("lists cached drawn-visuals parts and items and calls the drawVisuals seam when uncached", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -616,7 +615,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("reports a terminal failure workflow's exact reply source and handed_back state", async () => {
+  it("reports a terminal failure workflow's exact reply source and pickup_failed state", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -657,7 +656,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             const [workflow] = state.workflows;
             expect([workflow!.state, workflow!.reason]).toEqual([
               "waiting",
-              "handed_back",
+              "pickup_failed",
             ]);
             expect(workflow!.failure).toEqual({
               id: failure!.id,
@@ -791,7 +790,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         widget: string,
         verb: string,
         detail: Readonly<Record<string, unknown>>,
-        answered?: boolean,
         revision = 1,
       ) =>
         post({
@@ -801,7 +799,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           widget,
           verb,
           detail,
-          ...(answered === undefined ? {} : { answered }),
         });
       const stamp = (text = "v1") => provide(cmdStamp(pageDir, text));
       const cli = (...args: ReadonlyArray<string>) => runMainCli(args, { env });
@@ -848,17 +845,16 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         const p = yield* openPage(markup);
         yield* p.stamp("v1");
         const actions = [
-          ["g1", "choose", { value: [], words: ["Try a canary."] }, true],
+          ["g1", "choose", { value: [], words: ["Try a canary."] }],
           [
             "summary",
             "edit",
             { value: "  Ship after migration.\n\nKeep  two spaces.\n" },
-            true,
           ],
-          ["b1", "move", { unit: "card-y", value: "c-done", rank: "i" }, undefined],
-          ["b1", "move", { unit: "card-x", value: "c-done", rank: "9" }, undefined],
+          ["b1", "move", { unit: "card-y", value: "c-done", rank: "i" }],
+          ["b1", "move", { unit: "card-x", value: "c-done", rank: "9" }],
         ] as const;
-        for (const [w, v, d, ans] of actions) yield* p.act(w, v, d, ans);
+        for (const [w, v, d] of actions) yield* p.act(w, v, d);
         const s1 = yield* p.state();
         expect("content" in s1).toBe(false);
         expect(
@@ -980,7 +976,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             revision: 1,
             text: 'Choose a route.\n\n<lf-options id="route"><lf-option id="first">First</lf-option><lf-option id="second">Second</lf-option></lf-options>',
           });
-          yield* p.act("route", "choose", { value: ["second"] }, true);
+          yield* p.act("route", "choose", { value: ["second"] });
           const drawing = {
             strokes: [
               [
@@ -1000,7 +996,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             anchor: { element: "plan-choice-decision" },
             drawing,
           });
-          const pick = yield* p.act("g1", "choose", { value: ["o-shim"] }, true);
+          const pick = yield* p.act("g1", "choose", { value: ["o-shim"] });
 
           const readRoute = yield* p.state<ThreadPageState>(root.id);
           expect(readRoute.thread.id).toBe(root.id);
@@ -1074,17 +1070,11 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             "--title",
             "Store",
           )).records[0]!;
-          const picked = yield* p.act(
-            "t-store",
-            "choose",
-            { value: ["t-sqlite"] },
-            true,
-          );
+          const picked = yield* p.act("t-store", "choose", { value: ["t-sqlite"] });
           const undone = yield* p.post({
             kind: "undo",
             author: "user",
             undoes: picked.id,
-            answered: false,
           });
           for (const name of ["t-store", opened.id, renamed.id, picked.id, undone.id]) {
             expect((yield* p.state<ThreadPageState>(name)).thread.id).toBe(opened.id);
@@ -1202,7 +1192,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         );
         expect(s1.state).toEqual([]);
 
-        yield* f.act("g1", "choose", { value: ["o-shim"] }, true);
+        yield* f.act("g1", "choose", { value: ["o-shim"] });
         const s2 = yield* f.state();
         expect(userQuestions(s2)).toEqual([]);
         expect(s2.state).toEqual([
@@ -1222,10 +1212,10 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         ]);
         expect([s2.user_unacknowledged, s2.unacknowledged]).toEqual([1, 1]);
 
-        yield* f.act("g1", "answer", {}, true);
+        yield* f.act("g1", "mark", { value: ["o-stage"] });
         expect((yield* f.state()).state.map((item) => item.verb)).toEqual([
-          "answer",
           "choose",
+          "mark",
         ]);
 
         // Question region wrapper keeps answer state on the nested widget, and markup `selected` still asks until `settled`
@@ -1240,7 +1230,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         );
         yield* reg.stamp("v1");
         expect(userQuestions(yield* reg.state())).toEqual([qEntry("g1")]);
-        yield* reg.act("g1", "choose", { value: ["o-shim"] }, true);
+        yield* reg.act("g1", "choose", { value: ["o-shim"] });
         const regAnswered = yield* reg.state();
         expect(userQuestions(regAnswered)).toEqual([]);
         expect(regAnswered.state[0]?.widget).toBe("g1");
@@ -1331,9 +1321,9 @@ describe("commands/page-state — behavioral contract & CLI", () => {
 
         const wantMultQ = [qEntry("gm", "lf-options", multRoot.id)];
         expect(userQuestions(tWhole)).toEqual(wantMultQ);
-        yield* th.act("gm", "choose", { value: ["m-cap"] }, false);
+        yield* th.act("gm", "mark", { value: ["m-cap"] });
         expect(userQuestions(yield* th.state())).toEqual(wantMultQ);
-        yield* th.act("gm", "answer", {}, true);
+        yield* th.act("gm", "choose", { value: ["m-cap"] });
         expect(userQuestions(yield* th.state())).toEqual([]);
 
         // Interactive sample records pick with attention: false and never asks
@@ -1348,19 +1338,16 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         );
         yield* sample.stamp("v1");
         expect((yield* sample.state()).questions).toEqual([]);
-        const samplePick = yield* sample.act(
-          "practice-policy",
-          "choose",
-          { value: ["practice-a"] },
-          true,
-        );
+        const samplePick = yield* sample.act("practice-policy", "choose", {
+          value: ["practice-a"],
+        });
         expect(samplePick.attention).toBe(false);
         expect((yield* sample.state()).questions).toEqual([]);
       }),
     );
   });
 
-  it("handles work-fixture task rollups, report settlement & clock-tie ordering, quoted samples, and conditional draft edits", async () => {
+  it("handles work-fixture task rollups, report settlement & clock-tie ordering, and quoted samples", async () => {
     await runScoped(
       Effect.gen(function* () {
         const workPkgs = ["default", "./tests/fixtures/packages/work"];
@@ -1458,29 +1445,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         );
         yield* quoted.stamp("v1");
         expect(userQuestions(yield* quoted.state())).toEqual([qEntry("real")]);
-
-        // 4. Conditional edit decision on `<lf-draft required>`
-        const draftGoal = (required: boolean, body: string) =>
-          '<lf-test-plan id="hub"><lf-test-task id="goal" status="active"><strong>Import</strong>' +
-          `<lf-draft id="cargo"${required ? " required" : ""}><pre>\n${body}\n</pre></lf-draft></lf-test-task></lf-test-plan>`;
-        const cond = yield* openPage(
-          TEST_PAGE.replace("</section>", draftGoal(true, "paste") + "</section>"),
-          { packages: workPkgs },
-        );
-        yield* cond.stamp("v1");
-        expect(userQuestions(yield* cond.state())).toEqual([
-          qEntry("cargo", "lf-draft"),
-        ]);
-        yield* cond.act("cargo", "edit", { value: "ledger_id,amount\n7,42" }, true);
-        expect(userQuestions(yield* cond.state())).toEqual([]);
-        yield* cond.write(
-          TEST_PAGE.replace(
-            "</section>",
-            draftGoal(false, "ledger_id,amount\n7,42") + "</section>",
-          ),
-        );
-        yield* cond.stamp("v2");
-        expect(userQuestions(yield* cond.state())).toEqual([]);
       }),
     );
   });
@@ -1530,12 +1494,8 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         const act1 = yield* gone.provide(activateSource(gone.pageDir));
         expect([act1.error, act1.revision]).toEqual([null, 1]);
         const own = `My *own* step, ${longText}`;
-        yield* gone.act(
-          "steps",
-          "choose",
-          { value: ["flag", "long"], words: [own] },
-          false,
-        );
+        const steps = { value: ["flag", "long"], words: [own] };
+        yield* gone.act("steps", "mark", steps);
         const commentEv = yield* gone.post({
           kind: "comment",
           author: "user",
@@ -1543,7 +1503,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           text: "Why this one?",
           anchor: { element: "flag" },
         });
-        const doneEv = yield* gone.act("steps", "answer", {}, true);
+        const doneEv = yield* gone.act("steps", "choose", steps);
         yield* gone.write(
           wrapHtml(
             "Second",
@@ -1587,17 +1547,17 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         expect([
           deliveredDone["says"],
           deliveredDone["names"],
-          deliveredDone["words"],
-        ]).toEqual([words, { ...words, flag: "Flag first" }, [own]]);
-        const expectedAnswer = { form: "answer", chosen: ["Flag first", excerpt, own] };
+          deliveredDone["detail"],
+        ]).toEqual([words, { ...words, flag: "Flag first" }, steps]);
+        const expectedAnswer = { form: "choice", chosen: ["Flag first", excerpt, own] };
         expect(before.history[0]!.action).toEqual(expectedAnswer);
         expect(
           Object.fromEntries(
             before.state.map((e) => [e.verb, [e.says, e.words ?? null, e.detail]]),
           ),
         ).toEqual({
-          choose: [words, null, { value: ["flag", "long"], words: [own] }],
-          answer: [words, [own], {}],
+          choose: [words, null, steps],
+          mark: [words, null, steps],
         });
 
         const evs = yield* readEvents(gone.pageDir);
@@ -1624,7 +1584,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             );
           yield* writePre("Original.");
           yield* ws.stamp("v1");
-          yield* ws.act("exact", "edit", { value: wsSource }, Boolean(wsSource));
+          yield* ws.act("exact", "edit", { value: wsSource });
           yield* writePre(wsSource);
           expect(
             (yield* ws.provide(checkSource(ws.pageDir, yield* readEvents(ws.pageDir))))
@@ -1644,7 +1604,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           TEST_PAGE.replace("<h2>Plan</h2>", "<h2>Plan</h2>" + live),
         );
         yield* rev.stamp("v1");
-        const picked = yield* rev.act("g1", "choose", { value: ["o-shim"] }, true);
+        const picked = yield* rev.act("g1", "choose", { value: ["o-shim"] });
         yield* rev.write(
           TEST_PAGE.replace(
             "<h2>Plan</h2>",
@@ -1699,25 +1659,16 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         const waiting = () => d.state().pipe(Effect.map((s) => s.unacknowledged));
         yield* writeDraft("Ship the flag dark, then backfill.");
         yield* d.stamp("v1");
-        const cut = yield* d.act(
-          "d1",
-          "edit",
-          { value: "Cut the flag; backfill first." },
-          true,
-        );
+        const cut = yield* d.act("d1", "edit", {
+          value: "Cut the flag; backfill first.",
+        });
         yield* tell(cut.id);
         yield* writeDraft("A new authored draft.");
         yield* d.stamp("revise draft");
         expect(yield* draftEdits()).toEqual(["Cut the flag; backfill first."]);
         yield* writeDraft("Ship it to everyone.", " restated");
         expect(yield* draftEdits()).toEqual([]);
-        const monday = yield* d.act(
-          "d1",
-          "edit",
-          { value: "Ship it on Monday." },
-          true,
-          3,
-        );
+        const monday = yield* d.act("d1", "edit", { value: "Ship it on Monday." }, 3);
         yield* tell(monday.id);
         for (const [words, attrs, standing] of [
           ["Ship it to a tenth.", " restated", ["Ship it on Monday."]],
@@ -1737,7 +1688,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           yield* writeDraft(`${words} Then rest.`);
           const { revision } = (yield* d.state()).active!;
           const value = `${words} My own.`;
-          const saved = yield* d.act("d1", "edit", { value }, true, revision);
+          const saved = yield* d.act("d1", "edit", { value }, revision);
           expect(yield* waiting()).toBe(0);
           yield* writeDraft(`${words} Rest then.`, mark);
           yield* writeDraft(`${words} Rest, then.`, " restated");
@@ -1753,13 +1704,12 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         // undo it, which brings back the one it hasn't been told of.
         yield* writeDraft("Ship it in August.");
         const august = (yield* d.state()).active!.revision;
-        yield* d.act("d1", "edit", { value: "Ship it in August, late." }, true, august);
+        yield* d.act("d1", "edit", { value: "Ship it in August, late." }, august);
         yield* writeDraft("Ship it by the end of August.", " restated");
         const again = yield* d.act(
           "d1",
           "edit",
           { value: "Ship it in August, early." },
-          true,
           (yield* d.state()).active!.revision,
         );
         expect(yield* waiting()).toBe(1);
@@ -1769,7 +1719,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           kind: "undo",
           author: "user",
           undoes: again.id,
-          answered: false,
         });
         expect(yield* draftEdits()).toEqual(["Ship it in August, late."]);
         expect(yield* waiting()).toBe(1);
@@ -1778,7 +1727,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         // that the agent had been told of and wrote over, and the agent hears of the undo.
         yield* writeDraft("Ship it in May, late.");
         const { revision } = (yield* d.state()).active!;
-        const edit = (value: string) => d.act("d1", "edit", { value }, true, revision);
+        const edit = (value: string) => d.act("d1", "edit", { value }, revision);
         yield* tell((yield* edit("Ship it in May.")).id);
         const late = yield* edit("Ship it in May, early.");
         yield* writeDraft("Ship it by the end of May.", " restated");
@@ -1787,7 +1736,6 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           kind: "undo",
           author: "user",
           undoes: late.id,
-          answered: false,
         });
         expect(yield* draftEdits()).toEqual([]);
         expect(yield* waiting()).toBe(1);

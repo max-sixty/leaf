@@ -15,7 +15,7 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { FileLock, LockTimeoutError } from "./file-lock";
+import { FileLock, FileLockError, LockTimeoutError } from "./file-lock";
 import { writeAllSync } from "./fs-ops";
 import { LOCK_EX, LOCK_NB } from "./flock";
 import { Posix } from "./posix";
@@ -456,7 +456,7 @@ describe("FileLock", () => {
   );
 
   it.live(
-    "takeLease with prepare keeps probeHeld false during preparation and true after promotion",
+    "takeLease with prepare runs exclusively without deadlocking concurrent callers, rechecks inode after prepare, and releases on prepare failure",
     () =>
       Effect.gen(function* () {
         const locks = yield* FileLock;
@@ -464,25 +464,70 @@ describe("FileLock", () => {
         const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-prep-" });
         const leasePath = path.join(dir, "adapter");
 
-        let seenDuringPrepare = true;
-        const leaseScope = yield* Scope.make();
-        const maybeLease = yield* locks
-          .takeLease(leasePath, {
-            prepare: (fd) =>
-              Effect.gen(function* () {
-                seenDuringPrepare = yield* locks.probeHeld(leasePath);
-                fs.ftruncateSync(fd, 0);
-                fs.writeSync(fd, new TextEncoder().encode("ready"));
-              }),
-          })
-          .pipe(Scope.provide(leaseScope));
+        // Two concurrent callers with an async `prepare` (yielding while preparing,
+        // as real `fsync` does) must not deadlock on LOCK_SH -> LOCK_EX; exactly one
+        // wins and runs `prepare` exclusively.
+        let prepareCalls = 0;
+        const prepareLease = (fd: number) =>
+          Effect.gen(function* () {
+            prepareCalls += 1;
+            yield* Effect.yieldNow;
+            fs.ftruncateSync(fd, 0);
+            fs.writeSync(fd, new TextEncoder().encode("ready"));
+          });
+        const scopeA = yield* Scope.make();
+        const scopeB = yield* Scope.make();
+        const [a, b] = yield* Effect.all(
+          [
+            locks
+              .takeLease(leasePath, { prepare: prepareLease })
+              .pipe(Scope.provide(scopeA)),
+            locks
+              .takeLease(leasePath, { prepare: prepareLease })
+              .pipe(Scope.provide(scopeB)),
+          ],
+          { concurrency: "unbounded" },
+        );
 
-        assert.isTrue(Option.isSome(maybeLease));
-        assert.isFalse(seenDuringPrepare);
+        assert.strictEqual(Number(Option.isSome(a)) + Number(Option.isSome(b)), 1);
+        assert.strictEqual(prepareCalls, 1);
         assert.isTrue(yield* locks.probeHeld(leasePath));
         assert.strictEqual(fs.readFileSync(leasePath, "utf8"), "ready");
 
-        yield* Scope.close(leaseScope, Exit.void);
+        yield* Scope.close(scopeA, Exit.void);
+        yield* Scope.close(scopeB, Exit.void);
+        assert.isFalse(yield* locks.probeHeld(leasePath));
+
+        // If another caller supersedes the lease during async `prepare`, takeLease
+        // notices the replaced inode and returns None instead of an unnamed lease.
+        const supScope = yield* Scope.make();
+        const supersededOutcome = yield* locks
+          .takeLease(leasePath, {
+            prepare: () =>
+              locks
+                .supersede(leasePath, "winner")
+                .pipe(Scope.provide(supScope), Effect.asVoid),
+          })
+          .pipe(Effect.scoped);
+        assert.isTrue(Option.isNone(supersededOutcome));
+        assert.strictEqual(fs.readFileSync(leasePath, "utf8"), "winner");
+        yield* Scope.close(supScope, Exit.void);
+        assert.isFalse(yield* locks.probeHeld(leasePath));
+
+        // If `prepare` fails, the exclusive lock is released cleanly.
+        const err = yield* locks
+          .takeLease(leasePath, {
+            prepare: () =>
+              Effect.fail(
+                new FileLockError({
+                  path: leasePath,
+                  operation: "prepare",
+                  message: "boom",
+                }),
+              ),
+          })
+          .pipe(Effect.scoped, Effect.flip);
+        assert.instanceOf(err, FileLockError);
         assert.isFalse(yield* locks.probeHeld(leasePath));
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
@@ -563,91 +608,6 @@ describe("FileLock", () => {
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
-  it.live(
-    "interoperates bidirectionally with Python fcntl.flock across processes",
-    () =>
-      Effect.gen(function* () {
-        const locks = yield* FileLock;
-        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-        const efs = yield* FileSystem.FileSystem;
-        const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-py-" });
-        const lockPath = path.join(dir, "cross.lock");
-
-        // Direction 1: Python holds fcntl.flock(LOCK_EX); Bun probes, times out, then acquires on release.
-        const pyHolderCode = [
-          "import fcntl, sys",
-          `f = open(${JSON.stringify(lockPath)}, "a+b")`,
-          "fcntl.flock(f, fcntl.LOCK_EX)",
-          'sys.stdout.write("LOCKED\\n"); sys.stdout.flush()',
-          "sys.stdin.readline()",
-          "fcntl.flock(f, fcntl.LOCK_UN)",
-          "f.close()",
-        ].join("\n");
-
-        const releasePy = yield* Deferred.make<void>();
-        const pyChild = yield* spawner.spawn(
-          ChildProcess.make("python3", ["-c", pyHolderCode], {
-            stdin: {
-              stream: Stream.fromEffect(
-                Deferred.await(releasePy).pipe(
-                  Effect.as(new TextEncoder().encode("go\n")),
-                ),
-              ),
-            },
-          }),
-        );
-
-        const firstLine = yield* pyChild.stdout.pipe(
-          Stream.decodeText(),
-          Stream.splitLines,
-          Stream.runHead,
-        );
-        if (Option.isNone(firstLine)) assert.fail("expected LOCKED line from Python");
-        assert.strictEqual(firstLine.value.trim(), "LOCKED");
-
-        assert.isTrue(yield* locks.probeHeld(lockPath));
-        assert.isTrue(Option.isNone(yield* locks.takeLease(lockPath)));
-        const timeoutErr = yield* locks
-          .withLock(lockPath, () => Effect.void, {
-            deadline: "40 millis",
-          })
-          .pipe(Effect.flip);
-        assert.instanceOf(timeoutErr, LockTimeoutError);
-
-        // Tell Python to unlock and exit; Bun must acquire immediately.
-        yield* Deferred.succeed(releasePy, undefined);
-        yield* pyChild.exitCode;
-        const bunAcquired = yield* locks.withLock(lockPath, () =>
-          Effect.succeed("acquired"),
-        );
-        assert.strictEqual(bunAcquired, "acquired");
-
-        // Direction 2: Bun holds FileLock; Python fcntl.flock(LOCK_EX | LOCK_NB) gets BlockingIOError.
-        const pyProbeCode = [
-          "import fcntl, sys",
-          `f = open(${JSON.stringify(lockPath)}, "a+b")`,
-          "try:",
-          "    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)",
-          '    print("FREE")',
-          "    fcntl.flock(f, fcntl.LOCK_UN)",
-          "except BlockingIOError:",
-          '    print("BLOCKED")',
-          "finally:",
-          "    f.close()",
-        ].join("\n");
-
-        const whileLocked = yield* locks.withLock(lockPath, () =>
-          spawner.string(ChildProcess.make("python3", ["-c", pyProbeCode])),
-        );
-        assert.strictEqual(whileLocked.trim(), "BLOCKED");
-
-        const afterUnlock = yield* spawner.string(
-          ChildProcess.make("python3", ["-c", pyProbeCode]),
-        );
-        assert.strictEqual(afterUnlock.trim(), "FREE");
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
-  );
-
   it.live("waits for a held lock once its copy of Leaf is gone", () => {
     const RealWorker = globalThis.Worker;
     return Effect.gen(function* () {
@@ -688,18 +648,25 @@ describe("FileLock", () => {
       const efs = yield* FileSystem.FileSystem;
       const dir = yield* efs.makeTempDirectoryScoped({ prefix: "leaf-lock-turn-" });
       const lockPath = path.join(dir, "busy.lock");
+      const flockModule = path.resolve(import.meta.dirname, "flock.ts");
       const taker = [
-        "import fcntl, time",
-        `f = open(${JSON.stringify(lockPath)}, "a+b")`,
-        "for turn in range(20):",
-        "    fcntl.flock(f, fcntl.LOCK_EX)",
-        '    if turn == 2: print("BUSY", flush=True)',
-        "    time.sleep(0.05)",
-        "    fcntl.flock(f, fcntl.LOCK_UN)",
-        "    time.sleep(0.005)",
+        'import * as fs from "node:fs";',
+        `import { LOCK_EX, LOCK_UN, openFlock } from ${JSON.stringify(flockModule)};`,
+        'const { flock } = openFlock(process.platform === "darwin" ? "darwin" : "linux");',
+        `const fd = fs.openSync(${JSON.stringify(lockPath)}, "a+");`,
+        "for (let turn = 0; turn < 20; turn++) {",
+        "  if (flock(fd, LOCK_EX) !== 0) process.exit(2);",
+        '  if (turn === 2) console.log("BUSY");',
+        "  await Bun.sleep(50);",
+        "  flock(fd, LOCK_UN);",
+        "  await Bun.sleep(5);",
+        "}",
+        "fs.closeSync(fd);",
       ].join("\n");
       const takers = yield* Effect.forEach([0, 1, 2], () =>
-        spawner.spawn(ChildProcess.make("python3", ["-c", taker])),
+        spawner.spawn(
+          ChildProcess.make(process.execPath, ["--no-install", "-e", taker]),
+        ),
       );
       for (const child of takers) {
         yield* child.stdout.pipe(

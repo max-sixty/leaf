@@ -1,5 +1,6 @@
 /** What waits on the user: the `q` walk, the panel's Questions count and tabbed view,
  *  section placement updates, `<lf-tally>`, and icon gestures. */
+import { openLine } from "../../harness/panel.ts";
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
@@ -7,7 +8,7 @@ import type * as Revealing from "../../../in_page/revealing.ts";
 import {
   openQuestions,
   saveSource,
-  showDone,
+  showTasks,
   userComment,
   writeField,
 } from "../../harness/actions.ts";
@@ -15,6 +16,7 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
+import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   expectPanelSays,
   holdMatching,
@@ -24,6 +26,7 @@ import {
   panelSettled,
   panelView,
   PREVIEW,
+  readTraffic,
   rendered,
   resized,
   roundTrip,
@@ -47,6 +50,10 @@ interface QuestionsWindow extends Window {
   focusAtFirstFrame?: string;
   __lfLeaf?: string[];
   __lfSpoken?: string[];
+  lfWatchPlatform?: {
+    frame: (callback: FrameRequestCallback) => number;
+    later: (callback: () => void) => number;
+  };
 }
 
 const QUEUE_PAGE = leafPage(
@@ -90,11 +97,6 @@ const BOUNDED_FOOT_PAGE = leafPage(
     ).join("") +
     '<lf-group id="bound-ask" label="Ship notes with it?"><h2 id="bound-ask-h">Ship notes with it?</h2>' +
     '<lf-options id="bound"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option></lf-options></lf-group></section><p id="end">The end.</p>',
-);
-
-const FOOT_DRAFT_PAGE = UNDER_PANEL_PAGE.replace(
-  "</main>",
-  '<lf-group id="mail-ask" label="Right words?"><h2 id="mail-ask-h">Right words?</h2><lf-draft id="mail" required><pre>The build is out.</pre></lf-draft></lf-group></main>',
 );
 
 const NO_FOOT_PAGE = UNDER_PANEL_PAGE.replace(
@@ -150,6 +152,8 @@ async function openQuestionsByKeys(page: Page): Promise<void> {
   await panelSettled(page, true, "work-list");
 }
 
+// Pause the page's timers before the event's reading applies, so the cleared pulse it
+// starts stands until the test runs the clock on.
 async function pauseAfterEvent(page: Page, act: () => Promise<void>): Promise<void> {
   await holdRoutes(page, "**/api/event", async (held) => {
     await act();
@@ -157,7 +161,23 @@ async function pauseAfterEvent(page: Page, act: () => Promise<void>): Promise<vo
     await rendered(page);
     await page.clock.pauseAt(new Date(Date.now() + 1_000));
   });
-  await roundTrip(page);
+  // A reading that arrives while a frame is owed applies from a zero-delay timer queued
+  // once that frame paints (base/rendering.ts, `afterOwedFrame`), which the paused clock
+  // holds. Let each native frame paint, then run the timers due now, until the round trip
+  // ends; the pulse's timers wait longer and stay held.
+  const deadline = Date.now() + SERVED_TIMEOUT_MS;
+  while (!(await readTraffic(page)).heardBack) {
+    if (Date.now() > deadline)
+      throw new Error("the page never applied the event's reading");
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const native = (window as QuestionsWindow).lfWatchPlatform!;
+          native.frame(() => native.later(done));
+        }),
+    );
+    await page.clock.runFor(0);
+  }
 }
 
 test("q keeps its position at a chrome stop without a page target", async ({
@@ -472,11 +492,11 @@ test("Resolve goes on in the question walk from a card's Show, and by its tick o
   const strip = page.locator(".lf-fp-field .lf-stops");
   await expectQuestions(page, 6);
   await openQuestions(page);
-  await page
-    .locator(`${panelView("work-list")} .lf-fp-work-item`, { hasText: "Fix this cue?" })
-    .first()
-    .locator(".lf-fp-show")
-    .click();
+  const cue = page
+    .locator(`${panelView("work-list")} .lf-fp-work-item`, { hasText: "Look here." })
+    .first();
+  await openLine(cue);
+  await cue.locator(".lf-fp-show").click();
   await expect(strip).toHaveAttribute("aria-label", /^Question \d of 6$/);
   await sending(page, "the resolve", () => page.keyboard.press("r"));
   await expect(strip).toHaveAttribute("aria-label", /^Question \d of 5$/);
@@ -763,7 +783,10 @@ test("travel reads the landing through every region it scrolls", async ({
   await expectWhole(page.locator("#bound-ask"));
 });
 
-test("Questions stays over only the items it lists", async ({ page, serve }) => {
+test("Questions gives way over an item it lists where it would hide it", async ({
+  page,
+  serve,
+}) => {
   await openPage(
     page,
     (
@@ -780,7 +803,10 @@ test("Questions stays over only the items it lists", async ({ page, serve }) => 
   await page.keyboard.press("q");
   await expectWalkPosition(page, "Question 2 of 2");
   await expect(page.locator("#foot-ask")).toBeFocused();
-  await expect(page.locator(panelView("work-list"))).toHaveCount(1);
+  await panelSettled(page, false);
+  await scrollSettled(page);
+  await expectWhole(page.locator("#foot-ask"));
+  await openQuestionsByKeys(page);
   await page.keyboard.press("t");
   await expect(page.locator(".lf-margin-preview .lf-page-thread")).toBeFocused();
   await panelSettled(page, false);
@@ -788,10 +814,9 @@ test("Questions stays over only the items it lists", async ({ page, serve }) => 
   await expectWhole(page.locator("#tail"));
 });
 
-for (const [label, html, offer, field, walked, phone] of [
-  ["computer", UNDER_PANEL_PAGE, "Something else", "#notes leaf-text", false, false],
-  ["phone", NO_FOOT_PAGE, "Something else", "#notes leaf-text", true, true],
-  ["draft", FOOT_DRAFT_PAGE, "Edit", "#mail leaf-text", true, false],
+for (const [label, html, walked, phone] of [
+  ["computer", UNDER_PANEL_PAGE, false, false],
+  ["phone", NO_FOOT_PAGE, true, true],
 ] as const) {
   test(
     `words typed from Questions are never under its list (${label})`,
@@ -819,19 +844,21 @@ for (const [label, html, offer, field, walked, phone] of [
           await expectWalkPosition(page, `Question ${at + 1} of ${total}`);
         }
         await scrollSettled(page);
-        await panelSettled(page, true, "work-list");
+      } else {
+        await items.last().locator(".lf-fp-work-line").press("Enter");
+        await expect(page.locator("#foot-ask")).toBeFocused();
       }
-      const button = items.last().getByRole("button", { name: offer, exact: true });
-      if (phone) await button.tap();
-      else await button.click();
-      await expect(page.locator(field)).toBeFocused();
+      // The last question's third answer is its field for other words.
+      await page.keyboard.press("3");
+      const field = page.locator("#notes leaf-text");
+      await expect(field).toBeFocused();
       await page.keyboard.type("Ask again");
       await panelSettled(page, false);
       await scrollSettled(page);
       if (html === NO_FOOT_PAGE) {
         await expect(page.locator(PANEL)).toHaveAttribute("data-lf-rest", "mark");
       } else {
-        await expectWhole(page.locator(field));
+        await expectWhole(field);
       }
     },
   );
@@ -1304,7 +1331,7 @@ test("going to a question by name says its place in Questions", async ({
   await expectWalkPosition(page, null);
 });
 
-test("Show on an answered question leaves the walk standing", async ({
+test("going to an answered question from Tasks leaves the walk standing", async ({
   page,
   serve,
 }) => {
@@ -1326,11 +1353,11 @@ test("Show on an answered question leaves the walk standing", async ({
   await expect(page.locator("#ask-2")).toBeFocused();
   await expectWalkPosition(page, "Question 1 of 2");
 
-  const view = await openQuestions(page);
-  await showDone(page);
-  const done = view.locator('.lf-fp-work-item[data-lf-list="done"]');
-  await done.locator("button").first().click();
-  await done.locator(".lf-fp-show").click();
+  await openQuestions(page);
+  await showTasks(page);
+  await page
+    .locator('.lf-fp-work-item[data-lf-key="widget:pick-1"] .lf-fp-work-line')
+    .click();
   await expect(page.locator("#ask-1")).toBeFocused();
   await expectWalkPosition(page, "2 questions");
 });
@@ -1574,7 +1601,7 @@ test("q lands what it reaches above the open Questions view", async ({
 });
 
 test(
-  "a digit answers the question an undo went back to under the list",
+  "a digit answers the question an undo went back to",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     const ask = (id: string, ...options: string[]) =>
@@ -1594,9 +1621,10 @@ test(
     await page.keyboard.press("Shift+Q");
     await panelSettled(page, true, "work-list");
     await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#cook-ask")).toBeFocused();
     await sending(page, "the answer", () => page.keyboard.press("1"));
     await sending(page, "its undo", () => page.keyboard.press("ControlOrMeta+z"));
-    await expect(page.locator("#cook")).toBeFocused();
     await scrollSettled(page);
     await sending(page, "another answer", () => page.keyboard.press("2"));
     const answers = (await served.readEvents()).filter(({ kind }) => kind === "action");

@@ -64,6 +64,8 @@ import { draftAnchor, draftSends, draftsAtom } from "../records/drafts.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import { projectionOriginsAtom } from "../records/projection/authored.js";
 import { currentProjectionAtom } from "../records/projection/state.js";
+import { answers } from "../state/projection/model.js";
+import { declarationFor } from "../state/registry.js";
 import { Notifications } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
@@ -90,10 +92,9 @@ import {
   shadowHost,
   under,
 } from "../lib/shadow-tree.js";
-import { placeOf } from "../records/current-target.js";
-import { declarationFor } from "../state/registry.js";
+import { placeOf, questionBound } from "../records/current-target.js";
 import { questionPlace, workAtom } from "../records/work/place.js";
-import { isTask } from "../state/work/source.js";
+import { hasSource } from "../state/work/source.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import {
   changeAccount,
@@ -487,7 +488,7 @@ export function createAnnotationInventory({
           ? "waiting"
           : receipt.state === "running"
             ? "activity"
-            : receipt.taken_in
+            : receipt.delivered
               ? "pickup"
               : "sent",
       word,
@@ -552,17 +553,20 @@ export function createAnnotationInventory({
     return byPlace;
   }).pipe(Atom.keepAlive);
   // `chrome` is whether the reader is Leaf's own, as a node of its chrome is, or the card
-  // asking what else stands on the target it hangs from.
+  // asking what else stands on the target it hangs from. Stops at `questionBound`
+  // (records/current-target.js).
   function threadIdsAt(get: AtomRead, node: Node | null, chrome = inChrome(node)) {
     const place = placeOf(get, node);
     // A node at no place on the page, as a field in the chrome, has no thread there.
     if (!place) return [];
+    const bound = questionBound(get, place);
     const byPlace = get(threadsByPlace);
     for (let at: Node | null = place; at; at = composedParentNode(at)) {
       if (!isElement(at)) continue;
       const filed = byPlace.get(at);
       const ids = filed ? threadsAt(place, at, filed, chrome) : [];
       if (ids.length) return ids;
+      if (at === bound) break;
     }
     return [];
   }
@@ -780,10 +784,13 @@ export function createAnnotationInventory({
       });
     }
 
-    const contributedTargets = new Set<Element>();
+    const contributedTarget = new Map<Element, Element>();
     for (const offered of contributionEntries()) {
       const node = offered.target();
-      if (node?.isConnected && !inChrome(node)) contributedTargets.add(node);
+      if (!node?.isConnected || inChrome(node)) continue;
+      const source = offered.source();
+      if (source) contributedTarget.set(source, node);
+      if (!contributedTarget.has(node)) contributedTarget.set(node, node);
     }
     const { projection } = reading;
     const activityAlreadyShown = new Set();
@@ -795,9 +802,9 @@ export function createAnnotationInventory({
         ? reading.work.byId.get(`widget:${entry.unit}`)
         : null;
       const target =
-        (question && (!widgetTarget || !contributedTargets.has(widgetTarget))
-          ? questionPlace(question, reading.work, null, get).node
-          : null) ?? widgetTarget;
+        (widgetTarget ? contributedTarget.get(widgetTarget) : null) ??
+        (question ? questionPlace(question, reading.work, null, get).node : null) ??
+        widgetTarget;
       if (!target) continue;
       const receipt = receiptByCoordinate.get(coordinate);
       if (!receipt) continue;
@@ -815,13 +822,13 @@ export function createAnnotationInventory({
         activityAlreadyShown.add(`widget:${receipt.subject.id}`);
       acknowledged.add(target);
       if (widgetTarget) acknowledged.add(widgetTarget);
-      const answer = reading.work.byId.get(`widget:${entry.e.widget}`)?.answer;
-      // Shown on what the answer picked, so one that picks nothing keeps its marker.
+      // The margin leaves an answer's Queued and Delivered to the widget that asked
+      // (`delivered`).
       const drawn =
         ["sent", "pickup"].includes(face.kind) &&
-        !receipt.unheld &&
-        [answer?.value ?? []].flat().length > 0 &&
-        declarationFor(byId(entry.e.widget))?.question?.receipt;
+        !receipt.unclaimed &&
+        declarationFor(byId(entry.e.widget))?.question === entry.e.verb &&
+        answers(entry);
       add(collecting, target, {
         kind: face.kind,
         id: `acknowledgment:${receipt.id}`,
@@ -924,7 +931,7 @@ export function createAnnotationInventory({
     // A thread's task is its thread's attention (above); the page's is the floating
     // panel's.
     for (const task of reading.work.all) {
-      if (!isTask(task) || task.source.kind !== "task") continue;
+      if (!hasSource(task, "task")) continue;
       if (task.state === "ended") continue;
       const { subject } = task.source;
       if (
@@ -933,12 +940,14 @@ export function createAnnotationInventory({
       )
         continue;
       if (activityAlreadyShown.has(`widget:${subject.id}`)) continue;
-      const target = byId(subject.id);
+      const subjectTarget = byId(subject.id);
+      const target =
+        (subjectTarget ? contributedTarget.get(subjectTarget) : null) ?? subjectTarget;
       // The start on it, standing or stopped.
-      const line = task.start ?? null;
+      const lineText = task.start?.text ?? null;
       const title = task.prompt.text ?? "";
       const word = ownTaskWord(task, reading.agent);
-      const account = [task.agent, line?.text ?? title].filter(Boolean).join(" · ");
+      const account = [task.agent, lineText ?? title].filter(Boolean).join(" · ");
       add(collecting, target, {
         kind: "activity",
         id: `task:${task.id}`,
@@ -949,14 +958,14 @@ export function createAnnotationInventory({
         subject: labelWords(account),
         words: [
           ...(task.agent ? [`${task.agent} · `] : []),
-          agentSays(labelWords(line?.text ?? title)),
+          agentSays(labelWords(lineText ?? title)),
         ],
         workflowFace: Object.freeze({
           ...KINDS.activity,
           label: word.text,
           voice: word.voice,
         }),
-        context: line ? agentSays(title) : null,
+        context: lineText ? agentSays(title) : null,
         act: { kind: "reveal", account },
       });
     }

@@ -13,7 +13,7 @@ import {
   Schema,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { SHARE_ROOT, runtime, runtimeAtoms, shareUrl } from "../state/context.js";
+import { SHARE_ROOT, runtimeAtoms, shareUrl } from "../state/context.js";
 import { shownScheme } from "../base/color-scheme.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { documentRuntime } from "../base/effect-runtime.js";
@@ -24,7 +24,7 @@ import { handBack } from "../readings/let-go.js";
 import { layoutWindow } from "../dom/geometry.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
-import { actionPress, offerAttributes, pressAttributes } from "../lib/controls.js";
+import { actionPress, offerAttributes, buttonAttributes } from "../lib/controls.js";
 import { actionClass } from "../lib/control-faces.js";
 import { elementRef, noop } from "../lib/effect-helpers.js";
 import { actionSvg } from "../lib/symbols.js";
@@ -32,6 +32,7 @@ import { counted } from "../lib/words.js";
 import {
   DialogEvents,
   EntryPlaceSchema,
+  dialogHead,
   dialogSlot,
   handOn,
   keepPlace,
@@ -42,6 +43,7 @@ import { PAGE_PROTOCOL } from "../state/kernel-facts.js";
 import { authoredTitleAtom } from "../state/page-source.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { errorsAtom, type RaisedError } from "../transport/errors.js";
+import { sessionReferenceAtom } from "../transport/server-client.js";
 
 const NEW_ISSUE = "https://github.com/max-sixty/leaf/issues/new";
 // GitHub refuses an address past 8 KB. Five errors of 150 characters stay inside it
@@ -170,7 +172,7 @@ const aboutRows = (get: AtomRead) => {
     rows.push({
       label: "Link",
       value: shareUrl(SHARE_ROOT),
-      copies: true,
+      copies: "copy-link",
       note: LINK_GRANTS,
     });
   if (state?.claim_session)
@@ -186,11 +188,12 @@ const aboutRows = (get: AtomRead) => {
     const { example, checkout, interaction } = state.preview;
     rows.push({ label: "Preview", value: said(example, checkout, interaction) });
   }
-  if (runtime.sessionReference)
+  const sessionReference = get(sessionReferenceAtom);
+  if (sessionReference)
     rows.push({
       label: "Session reference",
-      value: runtime.sessionReference,
-      copies: true,
+      value: sessionReference,
+      copies: "copy",
     });
   return rows;
 };
@@ -198,7 +201,8 @@ const LINK_GRANTS = "Grants access to all Leaf pages on this machine.";
 const AboutRow = Schema.Struct({
   label: Schema.String,
   value: Schema.String,
-  copies: Schema.optional(Schema.Boolean),
+  /** The action its button shows, where it can be copied. */
+  copies: Schema.optional(Schema.Literals(["copy", "copy-link"])),
   note: Schema.optional(Schema.String),
 });
 
@@ -280,13 +284,6 @@ const DismissAbout = Command.make(
     ),
 );
 
-const copying = (value: string, name: string) =>
-  PresentCopy({
-    value,
-    success: `${name} copied`,
-    error: `${name} not copied · select the text to copy`,
-  });
-
 const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
   h.div
     .key(label)
@@ -299,9 +296,10 @@ const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
               h,
               "symbol",
               "",
-              `Copy ${label}`,
-              { key: `copy:${label}`, action: "copy" },
-              (press) => press.onMount(copying(value, label)),
+              `Copy ${label.toLowerCase()}`,
+              { key: `copy:${label}`, action: copies },
+              (press) =>
+                press.onMount(PresentCopy({ value, noun: label, action: copies })),
             )
           : null,
         note ? h.small.children(note) : null,
@@ -341,23 +339,15 @@ export const AboutPage = Html.component({
         props: { scope: ABOUT_SCOPE },
         onEmit: { Pressed: () => AboutMessage.Dismissed() },
       }),
-      h.div.class("lf-dialog-head").children(
-        h.strong.class("lf-dialog-title").children("About this page"),
-        actionPress(
-          h,
-          "symbol",
-          "",
-          "Close About this page",
-          { key: "close", action: "close" },
-          (press) => press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
-        ),
+      dialogHead(h, "About this page", (press) =>
+        press.ref(CloseRef).on("click", AboutMessage.Dismissed()),
       ),
       h.div.class("lf-about-body").children(
         h.pre.class("lf-about-report").children(h.props.opening.report),
         h.div.class("lf-about-acts").children(
           h.button
-            .attrs(pressAttributes("commit"))
-            .onMount(copying(h.props.opening.report, "Report"))
+            .attrs(buttonAttributes("commit"))
+            .onMount(PresentCopy({ value: h.props.opening.report, noun: "report" }))
             .children(actionSvg(h, "copy", "lf-action-symbol"), "Copy report"),
           h.a
             .attrs(offerAttributes("a", actionClass("word"), { pressable: true }))

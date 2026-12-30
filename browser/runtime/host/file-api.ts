@@ -23,12 +23,12 @@ export function fileRequestError(error: unknown): Error {
   if (error instanceof LayerRefused)
     return new Error("Leaf changed while accessing the file.", { cause: error });
   if (!(error instanceof RequestError))
-    return new Error("The page's server did not answer.", { cause: error });
+    return new Error("The page’s server did not answer.", { cause: error });
   if (error.said === undefined)
     return new Error(
       error.status < 400
-        ? "The page's server answered in a form the page cannot read."
-        : `The page's server answered HTTP ${error.status}.`,
+        ? "The page’s server answered in a form the page cannot read."
+        : `The page’s server answered HTTP ${error.status}.`,
       { cause: error },
     );
   return error;
@@ -76,7 +76,7 @@ export function boundFile(get: AtomRead, binding: string) {
     beside: (path: string) =>
       serverReachable(get)
         ? pageUrl(
-            `api/files/${encodeURIComponent(binding)}/beside?path=${encodeURIComponent(path)}`,
+            `api/files/${encodeURIComponent(binding)}/relative?path=${encodeURIComponent(path)}`,
           )
         : null,
   };

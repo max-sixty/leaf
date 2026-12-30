@@ -1,15 +1,7 @@
 /* What tests/e2e/journeys/pressed-controls-helper.ts reads inside the page. */
-import { declarationFor, readApplication } from "/runtime/check-api.js";
+import { readApplication } from "/runtime/check-api.js";
 
-/** The tab's unresolved gestures, each by its attempt and kind and whether it records
- *  only what the user hasn't sent (`$verbs.unsent`), as a playground's settings: a
- *  press that set them, pressed again while they stand, has nothing new to record. */
-export function unresolvedGestures(): [string | undefined, string, boolean][] {
-  return readApplication().unresolved.map(({ event }) => [
-    event.attempt,
-    event.kind,
-    event.kind === "action" &&
-      declarationFor(document.getElementById(event.widget))?.verbs?.[event.verb]
-        ?.unsent === true,
-  ]);
+/** The tab's unresolved gestures, each by its attempt and kind. */
+export function unresolvedGestures(): [string | undefined, string][] {
+  return readApplication().unresolved.map(({ event }) => [event.attempt, event.kind]);
 }

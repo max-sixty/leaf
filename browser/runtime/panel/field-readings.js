@@ -43,7 +43,9 @@
  *   else the page's own press, Open latest on an older revision, or Next question while
  *   its walk would take the user anywhere (to a stop where they are on none, or to
  *   another, since on a walk's only stop its press leaves them where they are; field.ts,
- *   `pagePress`); else Comment… and its key. The user chose Questions alone at rest over
+ *   `pagePress`); else a quiet `commentPress` hint naming the ringed target `c` would
+ *   open a box on (`Comment on <target>… c` / `Reply… c`, `targetCommentHint`) when keys
+ *   are advertised; else Comment… and its key. The user chose Questions alone at rest over
  *   Next thread, which an active `t` walk and a Resolve's notice still offer. In a
  *   thread, in a mode its Close; else the thread's own press (Reopen and R on a resolved
  *   thread), else Reply… and its key, after whose turn it is or a notice's words;
@@ -172,6 +174,8 @@ import { noticeWords } from "../transport/notifications.js";
 
 
 
+
+
 /** The readings in the order they claim the field; each names how long it stands. */
 const FIELD_READINGS                          = Object.freeze([
   // An error about no particular box, until the user's first edit (field.js,
@@ -212,7 +216,8 @@ const FIELD_READINGS                          = Object.freeze([
   // addresses selected words whenever they stand. Its end says Comment… and c, as at
   // rest, which the user chose over c alone after the quote. Where the page shows no
   // keys, as to a finger, that end is blank, so the words say Comment themselves. Under
-  // a draft the mode chip names them.
+  // a draft the mode chip names them. What a finger held that has no words under it
+  // (annotations/composing/long-press.ts) is offered the same way.
   {
     says: "selection",
     claims: (f) =>
@@ -223,7 +228,7 @@ const FIELD_READINGS                          = Object.freeze([
               [
                 f.goTo && `${f.goTo} · `,
                 !f.keys && "Comment on ",
-                [{ tag: "bdi", children: [`“${f.selected}”`] }],
+                [{ tag: "bdi", children: [f.selected] }],
               ],
               "",
             ),
@@ -349,7 +354,11 @@ function endOf(
   }
   // A notice passes in a moment, and under a finger keeps the whole line.
   const says = wordsText(words) && (f.keys || reading.says === "status");
-  return (!f.still && stands(f.pagePress())) || (says ? COMMENT_HINT : "");
+  return (
+    (!f.still && stands(f.pagePress())) ||
+    (!f.still && stands(f.commentPress?.())) ||
+    (says ? COMMENT_HINT : "")
+  );
 }
 
 /** A press that stands at the field's end (the header): one a key of its would make from

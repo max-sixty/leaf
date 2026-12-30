@@ -43,11 +43,11 @@ import { afterOwedFrame } from "../../base/rendering.js";
 import { eventInvalidation } from "../../base/state-atom.js";
 import { layoutWindow } from "../../dom/geometry.js";
 import { focused } from "../../dom/focus.js";
-import { PageModes, pageModeStands,               } from "../../dom/page-modes.js";
+import { PageModes, isPageModeActive,               } from "../../dom/page-modes.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { pageImage } from "../../host/page-image.js";
 import { anchoringIsReady, captured } from "../../readings/anchor-resolution.js";
-import { offlineInteractive } from "../../state/context.js";
+import { runtimeAtoms } from "../../state/context.js";
 import { Notifications } from "../../transport/notifications.js";
 import { PointerClaim } from "./pointer-claim.js";
 import { runsIf,                            } from "../../dom/keyboard/key-reading.js";
@@ -62,11 +62,11 @@ const firstKey = (command        ) =>
 
 const captureMode           = { id: "capture-area", nestsIn: ["design"] };
 const Stands = UiAtom.share(
-  Atom.make((get) => pageModeStands(get, "capture-area")),
+  Atom.make((get) => isPageModeActive(get, "capture-area")),
   { name: "CaptureArea.stands" },
 );
 const Openable = UiAtom.share(
-  Atom.make((get) => anchoringIsReady(get) && !offlineInteractive),
+  Atom.make((get) => anchoringIsReady(get) && get(runtimeAtoms.hostAvailable)),
   { name: "CaptureArea.openable" },
 );
 const resized = eventInvalidation(window, "resize");

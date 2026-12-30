@@ -7,13 +7,13 @@
 import {
   Effect,
   FileSystem,
-  Option,
   Path,
   type PlatformError,
   Predicate,
   Result,
 } from "effect";
 import { RefusedError, localNowIso, toStructuredFinding } from "../platform/refusals";
+import { isRfc3339 } from "../platform/rfc3339";
 import { NO_BODY } from "../platform/util";
 import {
   type AnchorCaptureError,
@@ -26,7 +26,7 @@ import {
   parseSourceDocument,
   readIndexHtml,
 } from "../source/html";
-import { readPageCandidate } from "../source/layer";
+import { loadSelectableWidgetPackages, readPageCandidate } from "../source/layer";
 import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
@@ -73,7 +73,6 @@ import {
   loggedIds,
   toEventRecord,
 } from "./events";
-import { parseAwareInstant } from "./observations";
 import { loggedWords, pageReading } from "./projection";
 import { ownTaskIds } from "./tasks";
 import {
@@ -89,7 +88,6 @@ import {
   fragmentStyleErrors,
   inertAllocationAdvice,
   invokerErrors,
-  loadSelectableWidgetPackages,
   markupFindings,
   messageScriptBodies,
   pageBoundaryErrors,
@@ -160,7 +158,7 @@ const pageErrors = (
     }),
   );
   errors.push(...invokerErrors(document, document.ids));
-  errors.push(...suggestionErrors(document.lfElements, registry));
+  errors.push(...suggestionErrors(document.lfElements));
   errors.push(...inertAllocationAdvice(document, registry));
 
   const holders = threadStructure(events).holders;
@@ -481,10 +479,7 @@ export const initialSampleEvents = Effect.fn("sourceChecks.initialSampleEvents")
           cmdErr,
         ]);
       }
-      if (
-        !Predicate.isString(event["ts"]) ||
-        Option.isNone(parseAwareInstant(event["ts"]))
-      ) {
+      if (!Predicate.isString(event["ts"]) || !isRfc3339(event["ts"])) {
         return yield* fixtureRefused("fixture-ts", { reference, event: seq });
       }
       if (events.some((logged) => logged.id === event["id"])) {
@@ -958,7 +953,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   } else if (candidateResult.failure._tag === "RefusedError") {
     const typed = refusedErrorToFindings(candidateResult.failure, "layer-unavailable");
     const incompatible = typed.some(
-      (f) => f.code === "foreign-layer" || f.code === "newer-layer",
+      (f) => f.code === "older-protocol" || f.code === "newer-protocol",
     );
     if (incompatible) {
       return {

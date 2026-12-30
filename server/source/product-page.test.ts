@@ -540,7 +540,6 @@ describe("source/product-page contracts", () => {
           "verb",
           "detail",
           "says",
-          "answered",
           "attempt",
         ] as const;
         const ids = new Map<string, string>();
@@ -643,11 +642,8 @@ describe("source/product-page contracts", () => {
           '"choose": ',
           '"record": ',
           '"words": ',
-          '"answer": ',
+          '"mark": ',
           '"question": ',
-          '"answer": ',
-          '"when": ',
-          '"receipt": ',
         ];
         assert.strictEqual(noted.length, explained.length);
         assert.deepStrictEqual(

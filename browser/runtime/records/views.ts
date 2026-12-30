@@ -1,5 +1,5 @@
 /* Atom-backed view owner (`Views`, base/views.js): which member a widget (`views`)
-   shows, its name in the URL fragment (`data-lf-page-views`), and the user's reading
+   shows, its name in the URL fragment (`data-lf-top-level-views`), and the user's reading
    place per member.
 
    A views widget opens on the member it last showed on this page, else the one the URL
@@ -38,6 +38,7 @@ import { setScroll } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
 import { under } from "../lib/shadow-tree.js";
+import { viewChildren } from "../lib/source-nodes.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import {
@@ -63,7 +64,7 @@ import {
 import { readNavigationKind } from "./document-arrival.js";
 import { pushEntry, replaceEntry } from "./history.js";
 
-const PAGE_VIEWS = "data-lf-page-views";
+const PAGE_VIEWS = "data-lf-top-level-views";
 
 // What the tab keeps of each holder by its `id`: the member it showed, and where in each
 // member the reader was. This module writes both and reads them with `peek`, as the
@@ -168,11 +169,7 @@ export function activeViewId(
   holderId: string,
   children: readonly SourceNode[],
 ): string | null {
-  const members = children
-    .filter(
-      (child): child is SourceElement => typeof child !== "string" && !!child.view,
-    )
-    .map((entry) => indexSource([entry]).byId);
+  const members = viewChildren(children).map((entry) => indexSource([entry]).byId);
   const last = holderId ? get(lastShownAtom(holderId)) : null;
   const saved = holderId ? get(openedIn(holderId)) : undefined;
   const member = openingOf(last, saved, members, (ids, id) => ids.has(id));

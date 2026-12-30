@@ -37,7 +37,7 @@ import { inSample } from "../base/sample-port.js";
 import { eventInvalidation, firstReading } from "../base/state-atom.js";
 import { Traffic } from "../transport/traffic.js";
 import { ServerClock } from "../state/clock.js";
-import { DocumentConfig, runtime } from "../state/context.js";
+import { DocumentConfig, runtimeAtoms } from "../state/context.js";
 import {
   applicationState,
   reachAtom,
@@ -51,7 +51,6 @@ import { Drafts } from "../records/drafts.js";
 import {
   completeState,
   heldHeaders,
-  heldReading,
   LayerRefused,
   ServerClient,
 } from "../transport/server-client.js";
@@ -70,11 +69,11 @@ class NewsError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-/** The page's first answer brought a reading that the page didn't adopt. */
-class FirstAnswerRefused extends Schema.TaggedError<
-  FirstAnswerRefused,
+/** The page's initial state brought a reading that the page didn't adopt. */
+class InitialStateRefused extends Schema.TaggedError<
+  InitialStateRefused,
   { readonly brand: unique symbol }
->()("FirstAnswerRefused", {
+>()("InitialStateRefused", {
   message: Schema.String,
 }) {}
 
@@ -86,7 +85,7 @@ export type StateRead = Readonly<{
 export type StateFeedService = Readonly<{
   startFeed: (
     firstRead: StateRead,
-  ) => Effect.Effect<void, ViewMissing | FirstAnswerRefused>;
+  ) => Effect.Effect<void, ViewMissing | InitialStateRefused>;
   onClockTick: (listener: () => void) => () => void;
 }>;
 
@@ -111,7 +110,7 @@ export const readState: Effect.Effect<
   return yield* Effect.sync(() => traffic.count("asked")).pipe(
     Effect.andThen(
       Effect.gen(function* () {
-        const held = heldReading();
+        const held = serverClient.heldReading();
         // Coalescing bounds concurrency; this bounds its other dimension. A server that
         // stops answering cannot own the page's single read slot. Network absence is a
         // completed answer so the offline authored page stays honest; malformed JSON or
@@ -132,7 +131,7 @@ export const readState: Effect.Effect<
               // A refusal is not state: the server answers a missing key with error-shaped JSON
               // at 401. A live server refusing the key and a dead one both leave the page
               // unreachable from here; the page status says which, since only the refused key has a
-              // recourse the user takes (`runtime.keyRefused`). A gateway answering for a server
+              // recourse the user takes (`serverClient.keyRefused()`). A gateway answering for a server
               // behind it that isn't there, such as the website's edge while a container starts,
               // is no answer either. Any other failure is the live server's own, which names
               // itself (server/serving/page-server.ts): the page says that fault rather
@@ -178,7 +177,7 @@ const fromStore = (load: PerformanceNavigationTiming) =>
 
 // The page's first answer: the state answer the document carries, a reading or the
 // fault the server met taking one, which the server that served it wrote as it served it
-// (`data-lf-first-answer`), or an export's reading.
+// (`data-lf-initial-state`), or an export's reading.
 // It goes through the gate every answer passes (`admitResponse`) and completes as a
 // fetched answer would. The element goes once read, so the page holds the reading once.
 //
@@ -197,7 +196,7 @@ export const documentRead: Effect.Effect<
   const config = yield* DocumentConfig;
   if (config.offlineInteractive) return { state: config.offlineState, fault: null };
   const carried = document.querySelector<HTMLScriptElement>(
-    'script[type="application/json"][data-lf-runtime][data-lf-first-answer]',
+    'script[type="application/json"][data-lf-runtime][data-lf-initial-state]',
   );
   if (!carried) throw new Error("the page's document carries no state answer");
   carried.remove();
@@ -215,7 +214,7 @@ export const documentRead: Effect.Effect<
   if (!serverClient.admitResponse(answer)) return NOTHING;
   if (!answer.ok) return { state: null, fault: body.error };
   return {
-    state: completeState(body as StateResponse, heldReading()),
+    state: completeState(body as StateResponse, serverClient.heldReading()),
     fault: null,
   };
 });
@@ -311,7 +310,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         if (fault !== null) applicationState.setReach({ reach: "faulted", fault });
         else
           applicationState.setReach({
-            reach: runtime.keyRefused ? "refused" : "unreachable",
+            reach: serverClient.keyRefused() ? "refused" : "unreachable",
           });
         tick();
       }
@@ -425,7 +424,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             if (isNew && named !== held) ask(named);
             // There is no newer state to ask for: what this tab held before the
             // absence is the page's latest, and its new baseline is protected again.
-            else if (named === runtime.reading && feedQuiet())
+            else if (named === registry.get(runtimeAtoms.reading) && feedQuiet())
               completeReadingReturn(readingReturn());
           },
           catch: (cause) => new NewsError({ message: describeFailure(cause) }),
@@ -497,7 +496,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         // A return the news found current while a read was still out, which
         // dropped the read the news asked for, closes here, since no later news
         // may come to close it.
-        if (news && news.named === runtime.reading && feedQuiet())
+        if (news && news.named === registry.get(runtimeAtoms.reading) && feedQuiet())
           completeReadingReturn(readingReturn());
       }).pipe(
         Effect.catchCause((cause) =>
@@ -535,8 +534,8 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           if (state) {
             yield* stateApplication.receiveState(state);
             if (!stateApplication.stateInHand())
-              return yield* new FirstAnswerRefused({
-                message: "the page's first state answer was not adopted",
+              return yield* new InitialStateRefused({
+                message: "the page's initial state was not adopted",
               });
           } else readNothing(fault);
           if (config.offlineInteractive) return;

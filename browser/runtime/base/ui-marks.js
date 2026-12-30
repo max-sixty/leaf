@@ -230,7 +230,7 @@ export const generatedNode = (
  *  a widget drawing it. Every widget draws in the page's document, beside what the
  *  author wrote, so a reader that takes the page's own blocks, headings or disclosures
  *  from the document asks this of each. */
-export const authorWrote = (node      ) => {
+export const isAuthoredNode = (node      ) => {
   const el = holdingElement(node);
   return el !== null && !generatedNode(node, frameOf(el));
 };

@@ -9,7 +9,6 @@ import {
   type RefusedError,
   type StructuredFinding,
   toStructuredFinding,
-  type RecordCorruptError,
 } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
 import { type EventMap, type EventRecord, type ServedAnchor } from "../records/events";
@@ -284,7 +283,7 @@ export const revisionAdvice = Effect.fn("advice.revisionAdvice")(function* (
   },
 ): Effect.fn.Return<
   ReadonlyArray<StructuredFinding>,
-  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache | PageServices
 > {
   const fresh = checked.revision.candidate > after;

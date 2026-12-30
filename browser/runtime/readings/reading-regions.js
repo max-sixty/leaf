@@ -68,7 +68,7 @@
    `onReadingInput` tells a reader where the user explicitly clicked. It includes
    unfocusable words, which update the reading region without a focus arrival, and a
    control already holding focus, where the browser announces none. A step by Tab is
-   an arrival, which a reader hears from `onCurrentLocation` (dom/focus.js) as it hears
+   an arrival, which a reader hears from `onLocationChange` (dom/focus.js) as it hears
    every other. Mechanical returns, programmatic arrivals and scrolling are not
    choices of another passage. Each consumer interprets that target in its own
    domain. */
@@ -95,7 +95,7 @@ import { holdBound } from "./bounds.js";
 import { marks } from "../state/kernel-facts.js";
 import { authoredScope, focusInPage, inPage, pageDocument } from "./passages.js";
 import { deepFocus } from "../dom/focus-targets.js";
-import { onCurrentLocation } from "../dom/focus.js";
+import { onLocationChange } from "../dom/focus.js";
 import { onLanding, onLetGo } from "../dom/focus-layers.js";
 
 
@@ -288,7 +288,7 @@ export const readingRegionFor = (node                         ) => {
 // (`releaseFocus`) or a press on nothing puts the user. Anything in the chrome names
 // nothing new, so opening a menu leaves the pane the user was reading as the answer.
 // A key press is not among them: its target is where focus already stands, which
-// arrived as a change where the user is (dom/focus.js, `onCurrentLocation`), or the body,
+// arrived as a change where the user is (dom/focus.js, `onLocationChange`), or the body,
 // which is where a click on words leaves it.
 //
 // The page's own answer is kept apart from a surface's. A region in the chrome, such as
@@ -339,7 +339,7 @@ for (const type of ["pointerdown", "wheel", "touchstart", "click"])
     { capture: true, passive: true },
   );
 // An arrival, by whatever route, a move inside a widget's shadow tree included.
-onCurrentLocation((node) => {
+onLocationChange((node) => {
   if (node) actedAt(node);
 });
 // A landing in the document, which leaves the user at nothing (`landAtReading`,

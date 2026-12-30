@@ -51,9 +51,9 @@ import parser from "@babel/eslint-parser";
 import { Config, Console, Effect, FileSystem } from "effect";
 import { Command, Flag } from "effect/cli";
 import type { Scope } from "eslint";
-import { asUserError, userError } from "../lib/cli.ts";
+import { asUserError, tryAsync, userError } from "../lib/cli.ts";
 import { toPosix } from "../lib/paths.ts";
-import { mergeBase, runChecked, runCheckedBytes } from "../lib/process.ts";
+import { mergeBase, runCheckedBytes } from "../lib/process.ts";
 import { REPO_ROOT } from "../lib/repo.ts";
 
 const options = {
@@ -178,6 +178,9 @@ function declaration(statement: Node, node: Node): string {
   return statement.type === "ExportDefaultDeclaration" ? "default" : "<module>";
 }
 
+// Each module's latest parse, which `--check` reuses for the modules its two trees share.
+const parsed = new Map<string, Parsed>();
+
 /** Counts sites under `root` by `class, file, declaration`, joined by tabs and sorted. */
 export const census = (root: string): ReadonlyMap<string, number> => {
   const modules = globSync(["browser/**/*.ts", "packages/*/widgets/**/*.ts"], {
@@ -187,11 +190,10 @@ export const census = (root: string): ReadonlyMap<string, number> => {
     .filter((file) => !file.endsWith(".d.ts"))
     .sort();
 
-  const parsed = new Map<string, Parsed>();
   const parse = (file: string): Parsed => {
-    const known = parsed.get(file);
-    if (known) return known;
     const source = readFileSync(path.join(root, file), "utf8");
+    const known = parsed.get(file);
+    if (known?.source === source) return known;
     const { ast, scopeManager } = parser.parseForESLint(source, {
       ...options,
       filePath: file,
@@ -247,15 +249,21 @@ export const census = (root: string): ReadonlyMap<string, number> => {
   const counts = new Map<string, number>();
   // Names a module binds to a state's `peek` method itself, such as `readApplication =
   // applicationState.peek`, whose every reference reads the state as a `peek()` does.
-  const peekNames = new Set(
-    modules.flatMap((file) =>
-      [
-        ...readFileSync(path.join(root, file), "utf8").matchAll(
-          /\bconst\s+([\w$]+)\s*=\s*[\w$.]+\.peek\s*;/g,
-        ),
-      ].map((match) => match[1]!),
-    ),
-  );
+  const peekNames = new Set<string>();
+  for (const file of modules) {
+    walk(parse(file).program, (node) => {
+      if (
+        node.type === "VariableDeclarator" &&
+        node.id.type === "Identifier" &&
+        node.init?.type === "MemberExpression" &&
+        !node.init.computed &&
+        node.init.property.type === "Identifier" &&
+        node.init.property.name === "peek"
+      ) {
+        peekNames.add(node.id.name);
+      }
+    });
+  }
 
   for (const file of modules) {
     const { source, program, scopeManager } = parse(file);
@@ -492,7 +500,7 @@ const censusAt = (root: string, revision: string) =>
         ["-C", root, "archive", revision, "--", "*.ts"],
         { cwd: root },
       );
-      yield* runChecked("tar", ["-x", "-C", tree], { cwd: root, stdin: archive });
+      yield* tryAsync(() => new Bun.Archive(archive).extract(tree));
       return census(tree);
     }),
   );

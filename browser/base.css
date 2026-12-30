@@ -51,7 +51,7 @@
    A floor asks about the room its rule governs. Native block flow and wrapping flex
    layout arrange the reading column and notes before modules load. Widgets
    ask their own container; device typography asks the window
-   (references/extending-leaf.md).
+   (references/extending-styling.md).
 
    On a page with a Layout, text may break at any character needed to stay inside its box.
    Without one the author's words stay whole, so a widget that can hold a long name or
@@ -62,7 +62,8 @@
    A spatial element reads the room past the measure declared by `space`:
 
    - `wide` takes the shared capped width (`--lf-wide`) from the prose's start edge;
-   - `available` takes all room the page can give it;
+   - `available` takes all room the page can give it, or the part it can draw in
+     (`--lf-natural-width`);
    - `content` is as wide as what it holds, as a plain code block is, from the column's
      width up to `--lf-wide`.
 

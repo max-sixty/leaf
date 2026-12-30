@@ -23,12 +23,12 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import {
   collectStreamText,
   runMainCli,
-  runProcess,
   servicesWithEnv,
 } from "../commands/cli-test-helpers";
 import { LiveLayer } from "../live-layer";
 import { cmdStop } from "../pages/hosting";
 import { SCRUBBED_ENV, runScrubbed } from "../platform/launcher-test-helpers";
+import { listProcesses, ProcessInfo } from "../platform/process-info";
 import { type EventRecord, readEvents } from "../records/events";
 import { appendEvent } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
@@ -94,7 +94,6 @@ export const SETTLING_ACCEPT: Readonly<Record<string, unknown>> = {
   widget: "sug-refill",
   verb: "decide",
   detail: { outcome: "accept" },
-  answered: true,
 };
 
 interface DeliveryBatchView {
@@ -256,14 +255,27 @@ export const makeDeadPid = Effect.sync(
   () => Bun.spawnSync([process.execPath, "-e", ""]).pid,
 );
 
+export const serverProcsFor = (pageDir: string) =>
+  listProcesses.pipe(
+    Effect.map((procs) =>
+      procs.filter(
+        ({ argv }) =>
+          argv.includes("_serve") && argv.some((arg) => arg.endsWith(pageDir)),
+      ),
+    ),
+    Effect.provide(ProcessInfo.layer),
+  );
+
 export const serverPidsFor = (pageDir: string) =>
-  runProcess("ps", ["-axo", "pid=,command="]).pipe(
-    Effect.scoped,
-    Effect.map(({ stdout }) =>
-      stdout
-        .split("\n")
-        .filter((line) => line.includes("_serve") && line.includes(pageDir))
-        .map((line) => Number.parseInt(line, 10)),
+  serverProcsFor(pageDir).pipe(Effect.map((procs) => procs.map(({ pid }) => pid)));
+
+export const killServerProcs = (pageDir: string) =>
+  serverPidsFor(pageDir).pipe(
+    Effect.tap((pids) =>
+      Effect.sync(() => {
+        assert.isTrue(pids.length > 0, `no _serve process found for ${pageDir}`);
+        for (const pid of pids) process.kill(pid, "SIGKILL");
+      }),
     ),
   );
 

@@ -1,6 +1,5 @@
 @import "./styles/palette.css";
 @import "./styles/geometry.css";
-@import "./styles/disclosure.css";
 @import "./styles/diff-drawn.css";
 @import "./styles/prose-diff.css";
 @import "./styles/worktrees.css";
@@ -43,7 +42,7 @@ lf-call-diff {
   display: block;
   max-width: 100%;
   contain: inline-size;
-  margin: var(--lf-sp-3) 0;
+  margin: var(--lf-block-gap) 0;
   overflow: hidden;
   border: 1px solid var(--lf-code-border);
   border-radius: var(--lf-r);

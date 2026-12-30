@@ -9,9 +9,9 @@ Write what the reader is deciding in a form with a submit button: those are the 
 and a press sends them to you. Write how the preview is seen, such as its width, its
 theme or which case it shows, in a second form with no submit button: that is the scene.
 It is recorded, so `leaf page state` has it, and it is never part of the answer. A
-playground that only explores has no submit button at all, and asks nothing. In page
-state, `scripted` names the settings of either form that your script worked out, not the
-reader.
+playground that only explores has no submit button at all: mark it `settled`, so that it
+asks nothing. In page state, `scripted` names the settings of either form that your
+script worked out, not the reader.
 
 A preset is a whole proposal, set by one button with `command="--set"`. In Leaf's
 layout, give each setting a `<fieldset>` of its own with radio buttons, all in view,
@@ -23,8 +23,9 @@ With `controls`, as the reader points at an option, they see a picture of the pr
 each option of its setting, over the options' words. A preview that shows a Leaf widget or
 a frame has no pictures, only the words. Where the reader would judge one option better
 large than all of them small, as among many options or fine differences, write
-`data-pictures="one"` on the setting's `<fieldset>`: they see the one they point at,
-beside the one that stands.
+`data-pictures="one"` on the setting's `<fieldset>`: they see the one they hover,
+beside the currently selected option. A second `<form>` (the scene) shows only each option's
+`<small>` words, with no pictures, since it sits directly above the live preview.
 
 ## What reaches you
 
@@ -46,8 +47,8 @@ the reader may never have looked at, and name them in your reply. Give starting 
 only to the settings of one thing, such as a gap and a type size. Where you need a
 decision on each row, write radio buttons with none picked.
 
-The button stays pressed until something changes, and pressed again it takes the answer
-back. Where one press decides, make each answer a button with the same `name` and its own
+The button stays pressed until something changes. Where one press decides, make each
+answer a button with the same `name` and its own
 `value`, which arrives in `values`, with the button's words in `says`. Take out your own
 `fetch`, and hold a form back with the browser's validation, such as `required` or
 `setCustomValidity`; a handler's `preventDefault()` doesn't.
@@ -111,7 +112,7 @@ preset included. Call the one that follows the choices “Proposed”. Offer who
 Picking one enlarges that same preview in place, which keeps what was typed in it. A
 “Show all” preset with an empty value, such as `value="design="`, clears the pick.
 
-`controls="rail"` stands the choices beside the preview, for one that is narrow or tall,
+`controls="rail"` places the choices beside the preview, for one that is narrow or tall,
 such as a phone's screen or a card, and `controls="top"` above it, for one that wants the
 full width, such as a table or a whole page.
 

@@ -283,12 +283,6 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
   const { anchorLabel, nameOf } = await import("/runtime/widget-api.js");
   declare({
     "lf-suggestion": { inline: true },
-    $decisions: {
-      "lf-suggestion": {
-        verb: "decide",
-        retires: { accept: ["lf-old"], reject: ["lf-new"] },
-      },
-    },
     $modules: { "lf-suggestion": "s.js" },
     $layer: { identity: "names-follow-settlements" },
   });
@@ -448,6 +442,7 @@ test("a thread's place on a section no Source holds follows the page as it draws
 test("tagWord names a widget's kind by its tag alone", () => {
   assert.equal(tagWord("lf-suggestion"), "suggestion");
   assert.equal(tagWord("lf-text-document"), "text document");
+  assert.equal(tagWord("a"), "link");
 });
 
 test("addressableWord calls an atomic code <pre> code alike in DOM and Source", () => {

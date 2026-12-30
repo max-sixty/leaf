@@ -2,7 +2,7 @@
  * HTML source reader built on `parse5`, plus strict UTF-8 `index.html` reading.
  *
  * Extracts the document digest, title, `lf-*` element index, holder chains,
- * form-submission ownership (`sendsForm`), exhibit checks (`shownIn`, `quotedIn`),
+ * exhibit checks (`shownIn`, `quotedIn`),
  * lazy `authoring` content tree, inline/external scripts, stylesheets, inline
  * styles, resource references, `<template data-sample>` child documents, and
  * delivered stylesheet views.
@@ -12,6 +12,7 @@ import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { holdsFor } from "../../browser/runtime/lib/declared-fact";
+import { scriptKind } from "../../browser/runtime/lib/script-kind";
 import { sortJsonValue } from "../platform/util";
 import { isAbsentError } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
@@ -25,6 +26,8 @@ import {
 import { MEDIA_DIR, decodeUtf8Strict, resourceReference } from "./urls";
 
 export type HtmlElement = DefaultTreeAdapterTypes.Element;
+type HtmlChildNode = DefaultTreeAdapterTypes.ChildNode;
+type HtmlCommentNode = DefaultTreeAdapterTypes.CommentNode;
 type HtmlDocument = DefaultTreeAdapterTypes.Document;
 type HtmlDocumentFragment = DefaultTreeAdapterTypes.DocumentFragment;
 type HtmlTemplate = DefaultTreeAdapterTypes.Template;
@@ -130,26 +133,6 @@ export const AUTHORED_CLASSES: ReadonlySet<string> = (() => {
   return classes;
 })();
 
-const JAVASCRIPT_TYPES: ReadonlySet<string> = new Set([
-  "",
-  "application/ecmascript",
-  "application/javascript",
-  "application/x-ecmascript",
-  "application/x-javascript",
-  "text/ecmascript",
-  "text/javascript",
-  "text/javascript1.0",
-  "text/javascript1.1",
-  "text/javascript1.2",
-  "text/javascript1.3",
-  "text/javascript1.4",
-  "text/javascript1.5",
-  "text/jscript",
-  "text/livescript",
-  "text/x-ecmascript",
-  "text/x-javascript",
-]);
-
 const PAGE_ALLOCATIONS: ReadonlySet<string> = new Set(
   Object.keys(kernelRegistry.$authored.allocations),
 );
@@ -181,6 +164,60 @@ const namedFiles = (element: HtmlElement): ReadonlyArray<string> => [
     .flatMap(namedFiles),
 ];
 
+const PRESERVE_WHITESPACE_TAGS: ReadonlySet<string> = new Set([
+  "pre",
+  "textarea",
+  "script",
+  "style",
+]);
+
+const collapseSpaces = (text: string): string => text.replace(/\s+/g, " ");
+
+const normalizeMarkupNode = (node: HtmlChildNode): HtmlChildNode | null => {
+  if (isHtmlText(node)) {
+    const collapsed = collapseSpaces(node.value.trim());
+    return collapsed.length === 0 ? null : { ...node, value: collapsed };
+  }
+  if (isHtmlComment(node)) {
+    return { ...node, data: collapseSpaces(node.data) };
+  }
+  return isHtmlElement(node) ? normalizeMarkupElement(node) : node;
+};
+
+const normalizeMarkupElement = (element: HtmlElement): HtmlElement => {
+  const attrs = element.attrs.map((attr) => ({
+    ...attr,
+    value: collapseSpaces(attr.value),
+  }));
+  if (PRESERVE_WHITESPACE_TAGS.has(element.tagName)) {
+    return { ...element, attrs };
+  }
+  const normalizeChildren = (
+    children: ReadonlyArray<HtmlChildNode>,
+  ): Array<HtmlChildNode> => {
+    const out: Array<HtmlChildNode> = [];
+    for (const child of children) {
+      const normalized = normalizeMarkupNode(child);
+      if (normalized !== null) out.push(normalized);
+    }
+    return out;
+  };
+  const childNodes = normalizeChildren(element.childNodes);
+  if (isHtmlTemplate(element)) {
+    const normalized: HtmlTemplate = {
+      ...element,
+      attrs,
+      childNodes,
+      content: {
+        ...element.content,
+        childNodes: normalizeChildren(element.content.childNodes),
+      },
+    };
+    return normalized;
+  }
+  return { ...element, attrs, childNodes };
+};
+
 /**
  * A digest of how the element under `identity` is written, wherever it stands, and of
  * the files it names, from the revision's `resources`; null where `document` writes
@@ -194,12 +231,7 @@ export const elementMarkup = (
 ): string | null => {
   const element = document.elements.get(identity ?? "");
   if (element === undefined) return null;
-  const written = parse5
-    .serializeOuter(element)
-    .replace(
-      /(<(pre|textarea|script)(?=[\s>])[^]*?<\/\2>)|(?<=>)\s+|\s+(?=<)|(\s+)/g,
-      (_, whole?: string, _tag?: string, inner?: string) => whole ?? (inner ? " " : ""),
-    );
+  const written = parse5.serializeOuter(normalizeMarkupElement(element));
   const files = namedFiles(element).map((path) => resources.get(path)?.digest);
   return sha256Hex([written, ...files].join("\n")).slice(0, 16);
 };
@@ -221,6 +253,9 @@ export const isHtmlElement = (node: HtmlNode): node is HtmlElement => "tagName" 
 
 export const isHtmlText = (node: HtmlNode): node is HtmlTextNode =>
   node.nodeName === "#text";
+
+const isHtmlComment = (node: HtmlNode): node is HtmlCommentNode =>
+  node.nodeName === "#comment";
 
 export const isHtmlTemplate = (node: HtmlElement): node is HtmlTemplate =>
   node.tagName === "template" && "content" in node;
@@ -270,16 +305,6 @@ export const elementText = (element: HtmlElement): string => {
   };
   walk(element);
   return parts.join("");
-};
-
-export const scriptKind = (
-  attrs: Readonly<Record<string, string>>,
-): "module" | "classic" | "importmap" | "speculationrules" | "data" => {
-  const kind = (attrs.type ?? "").trim().toLowerCase();
-  if (kind === "module" || kind === "importmap" || kind === "speculationrules") {
-    return kind;
-  }
-  return JAVASCRIPT_TYPES.has(kind) ? "classic" : "data";
 };
 
 export const isPlainTextScriptAttrs = (
@@ -479,7 +504,6 @@ export interface LfElementRecord {
   readonly text: boolean;
   readonly body: string;
   readonly holder: LfElementRecord | null;
-  readonly sends: ReadonlyArray<readonly [LfElementRecord, LfElementRecord]>;
 }
 
 interface MutableLfElementRecord {
@@ -493,7 +517,6 @@ interface MutableLfElementRecord {
   text: boolean;
   body: string;
   readonly holder: LfElementRecord | null;
-  readonly sends: Array<readonly [LfElementRecord, LfElementRecord]>;
 }
 
 export interface AuthoringElement {
@@ -653,31 +676,6 @@ export const quotedIn = (
   enclosingWidgets(rec).some((node) =>
     holdsFor(node.attrs, elementDeclaration(registry, node.tag)?.exhibit),
   );
-
-/**
- * Whether the user can send a form from inside `rec` by its own submit button.
- */
-export const sendsForm = (
-  rec: LfElementRecord,
-  registry: ComposedRegistry | RegistryObject,
-): boolean => {
-  const owns = (holder: LfElementRecord): boolean => {
-    let cur: LfElementRecord | null = holder;
-    while (cur !== null && cur !== rec) {
-      if (
-        cur.tag === rec.tag ||
-        elementDeclaration(registry, cur.tag)?.exhibit !== undefined
-      ) {
-        return false;
-      }
-      cur = cur.holder;
-    }
-    return cur === rec;
-  };
-  return rec.sends.some(
-    ([formHolder, controlHolder]) => owns(formHolder) && owns(controlHolder),
-  );
-};
 
 const extractDocumentTitle = (root: HtmlDocument | HtmlDocumentFragment): string => {
   const findTitle = (nodes: ReadonlyArray<HtmlNode>): HtmlElement | undefined => {
@@ -901,8 +899,6 @@ export const parseSourceDocument = (
   const holders = new Map<string, LfElementRecord | null>();
   const elements = new Map<string, HtmlElement>();
   const recordByElement = new Map<HtmlElement, MutableLfElementRecord>();
-  const controls: Array<HtmlElement> = [];
-  const forms = new Map<string, HtmlElement>();
 
   const inlineScripts: Array<InlineScriptRecord> = [];
   const externalScripts: Array<ScriptRecord> = [];
@@ -1005,7 +1001,6 @@ export const parseSourceDocument = (
             text: false,
             body: "",
             holder,
-            sends: [],
           };
           lfElements.push(record);
           recordByElement.set(element, record);
@@ -1016,15 +1011,6 @@ export const parseSourceDocument = (
               overruled.add(identity);
             }
           }
-        }
-      }
-
-      if (tag === "button" || tag === "input") {
-        controls.push(element);
-      }
-      if (tag === "form" && attrs.id !== undefined && attrs.id.length > 0) {
-        if (!forms.has(attrs.id)) {
-          forms.set(attrs.id, element);
         }
       }
 
@@ -1087,61 +1073,6 @@ export const parseSourceDocument = (
   for (const child of tree.childNodes) {
     if (isHtmlElement(child)) {
       visit(child, null, false, []);
-    }
-  }
-
-  // Link submit buttons to their enclosing lf-* holders (`SourceDocument._sends`).
-  if (lfElements.length > 0) {
-    for (const control of controls) {
-      const attrs = elementAttrs(control);
-      const kind = (attrs.type ?? "").toLowerCase();
-      const invokes = "command" in attrs || "commandfor" in attrs;
-      if (
-        kind === "button" ||
-        kind === "reset" ||
-        (control.tagName === "input" && kind !== "submit") ||
-        (kind !== "submit" && invokes)
-      ) {
-        continue;
-      }
-      const around = ancestorElements(control);
-      const form =
-        "form" in attrs
-          ? forms.get(attrs.form ?? "")
-          : around.find((at) => at.tagName === "form");
-      if (form === undefined) continue;
-      const formAttrs = elementAttrs(form);
-      const method = (attrs.formmethod ?? formAttrs.method ?? "").toLowerCase();
-      if (method === "dialog") continue;
-      const within = ancestorElements(form);
-      if (
-        [...within, ...around].some(
-          (at) => at.tagName === "template" && isSourceElement(at),
-        )
-      ) {
-        continue;
-      }
-      const findHolder = (
-        ancestors: ReadonlyArray<HtmlElement>,
-      ): MutableLfElementRecord | undefined => {
-        for (const at of ancestors) {
-          if (!isSourceElement(at)) continue;
-          const rec = recordByElement.get(at);
-          if (rec !== undefined) return rec;
-        }
-        return undefined;
-      };
-      const formHolder = findHolder(within);
-      const controlHolder = findHolder(around);
-      if (formHolder === undefined || controlHolder === undefined) continue;
-      const controlAncestors = new Set(holderChain(controlHolder));
-      let cur: LfElementRecord | null = formHolder;
-      while (cur !== null) {
-        if (controlAncestors.has(cur)) {
-          (cur as MutableLfElementRecord).sends.push([formHolder, controlHolder]);
-        }
-        cur = cur.holder;
-      }
     }
   }
 

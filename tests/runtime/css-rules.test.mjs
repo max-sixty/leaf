@@ -10,7 +10,6 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   MOTION_PROPERTIES,
-  REDUCED_MOTION_RE,
   SHIPPED_CSS_FILES,
   SUPPRESSED_MOTION_RE,
   ancestorInfo,
@@ -18,9 +17,11 @@ import {
   cssRules,
   declValueText,
   leaksPackageTag,
+  mediaMatchesReducedMotion,
   splitTop,
   stripArguments,
 } from "../../.config/eslint-css-rules.mjs";
+import { parseSourceDocument } from "../../server/source/html.ts";
 import { cssRuleReports } from "./lint-rule.mjs";
 
 const file = (rel) => fileURLToPath(new URL(`../../${rel}`, import.meta.url));
@@ -328,13 +329,23 @@ test("inline <style> blocks in authored HTML pages obey no-rounded-side-edge", (
       (name) => name.endsWith(".html") && fs.existsSync(path.join(repoRoot, name)),
     )
     .map((name) => path.join(repoRoot, name));
+  const collectStyles = (doc) => [
+    ...doc.styleBlocks.map((b) => b.css),
+    ...doc.samples.flatMap((s) => collectStyles(s.document)),
+  ];
+  assert.deepEqual(
+    collectStyles(
+      parseSourceDocument(
+        "<!doctype html><!-- <style>.bad { border-left: 3px solid red; border-radius: 4px; }</style> --><p>ok</p>",
+      ),
+    ),
+    [],
+  );
   const findings = [];
   let checked = 0;
   for (const htmlFile of htmlFiles.sort()) {
     const html = fs.readFileSync(htmlFile, "utf8");
-    const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(
-      (m) => m[1],
-    );
+    const styles = collectStyles(parseSourceDocument(html));
     if (styles.length === 0) continue;
     checked++;
     const rel = path.relative(repoRoot, htmlFile).split(path.sep).join("/");
@@ -370,7 +381,7 @@ function collectAnimatedPseudos(sheets) {
           if (!MOTION_PROPERTIES.has(prop)) return;
           const info = ancestorInfo(node, sourceCode);
           if (info.inKeyframes) return;
-          if (info.media.some((m) => REDUCED_MOTION_RE.test(m))) {
+          if (info.mediaNodes.some((m) => mediaMatchesReducedMotion(m.prelude))) {
             return;
           }
           const val = declValueText(node, sourceCode);
@@ -443,7 +454,7 @@ function uncoveredMotionPseudos(sheets, gates) {
       gates.state.filename,
       gates.state.code,
       ({ info, sel, important }) => {
-        if (!info.media.some((m) => REDUCED_MOTION_RE.test(m))) {
+        if (!info.mediaNodes.some((m) => mediaMatchesReducedMotion(m.prelude))) {
           return null;
         }
         if (important && sel.includes(".lf-chrome") && sel.includes(".lf-ui")) {
@@ -512,12 +523,7 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
   };
 
   const { animated, gaps } = uncoveredMotionPseudos(shippedSheets, shippedGates);
-  assert.deepEqual(animated, [
-    "::after",
-    "::backdrop",
-    "::before",
-    "::details-content",
-  ]);
+  assert.deepEqual(animated, ["::after", "::backdrop", "::before"]);
   assert.deepEqual(gaps, []);
 
   // Fault controls: a new animated pseudo-element (including under
@@ -536,17 +542,17 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
   assert.equal(synthetic.gaps.length, 4);
   assert.ok(synthetic.gaps.every((gap) => gap.includes("missing ::marker")));
 
-  const missingDetails = uncoveredMotionPseudos(shippedSheets, {
+  const missingBackdrop = uncoveredMotionPseudos(shippedSheets, {
     ...shippedGates,
     state: {
       ...shippedGates.state,
-      code: shippedGates.state.code.replaceAll("details::details-content", "details"),
+      code: shippedGates.state.code.replaceAll("*::backdrop", "*"),
     },
   });
-  assert.equal(missingDetails.gaps.length, 1);
+  assert.equal(missingBackdrop.gaps.length, 1);
   assert.match(
-    missingDetails.gaps[0],
-    /^browser\/state\.css \(reduced-motion document\) missing ::details-content\b/,
+    missingBackdrop.gaps[0],
+    /^browser\/state\.css \(reduced-motion document\) missing ::backdrop\b/,
   );
 
   const separateRule = uncoveredMotionPseudos(shippedSheets, {
@@ -554,8 +560,8 @@ test("global reduced-motion and pre-presentation gates cover every animated pseu
     shadow: {
       ...shippedGates.shadow,
       code: shippedGates.shadow.code.replace(
-        "details::details-content {",
-        "details { animation: none !important; transition: none !important; }\n      details::details-content {",
+        "*::after,",
+        "*::after { animation: none !important; transition: none !important; }",
       ),
     },
   });

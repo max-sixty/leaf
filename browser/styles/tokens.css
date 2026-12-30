@@ -4,7 +4,7 @@
  *
  * Every name starts with `--lf-`, so none meets a name a page or its framework coins
  * (`leaf-css/property-prefix`). The ones a page, theme or package may rely on
- * are those the references name (skills/leaf/references/extending-leaf.md, "Cascade layers, sheets, and tokens"), and Leaf's examples, instructions and bundled packages use no other; the
+ * are those the references name (skills/leaf/references/extending-styling.md, "Cascade layers, sheets, and tokens"), and Leaf's examples, instructions and bundled packages use no other; the
  * rest are Leaf's own and change freely. */
 /* The times of motion, registered so each computes to a time a script can read
    (runtime/lib/motion-timing.js, `motionTime`) as a stylesheet reads it with `var()`. */
@@ -113,6 +113,8 @@
   /* An on-screen keyboard drawn over the page takes the window's foot as a phone's own
      edge does (dom/on-screen-keyboard.ts). */
   --lf-safe-bottom: max(var(--lf-inset-bottom), var(--lf-keyboard, 0px));
+  /* What a keyboard leaves in view of the window, wherever Safari pans it. */
+  --lf-window-shown: calc(100dvh - var(--lf-keyboard-height, 0px));
   --lf-safe-left: env(safe-area-inset-left, 0px);
   /* The window's head and foot as the chrome sees them, stated in the render-blocking
      theme so the initial document and the eventual chrome share one box. At the head
@@ -213,19 +215,18 @@
      mark: whose it is. Green (--lf-ok) is the user's — where they are, what waits on
      them, and what they chose or gave: focus, the contents' current section, a thread in
      their turn, the bar beside a question, an unread dot on what waits on them, the count
-     of what waits on them, and a user's given answer (a picked lf-option,
-     a chosen panel answer, a pressed Done, or a reaction in force), with --lf-ok-ink
-     for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the agent's and the
-     interface's own state: an answer the agent recommends, a thread's marker, the agent at
-     work on the icon and in the bar beside a block, a plan's progress, an unread dot for
-     other agent news, and active UI toggles and current rows (with --lf-accent-tint for
-     their ground). Violet
-     (--lf-mark-ink, below) is a comment's, from the Alt aim that previews it through
-     its draft to its thread, so a comment keeps one colour while it is written and
-     sent. Ink records
-     what changed or is archived: what changed since the version compared wears
-     --lf-muted, and a resolved thread's Reopen disc wears --lf-ink-2 on --lf-chip.
-     Trouble wears --lf-warn and --lf-danger.
+     of what waits on them, a text box's Send, a rewrite's Save, and a user's given answer
+     (a picked lf-option, a chosen panel answer, a pressed Done, or a reaction in force),
+     with --lf-ok-ink for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the
+     agent's and the interface's own state: an answer the agent recommends, a thread's
+     marker, the agent at work on the icon and in the bar beside a block, a plan's
+     progress, an unread dot for other agent news, and active UI toggles and current rows
+     (with --lf-accent-tint for their ground). Violet (--lf-mark-ink, below) is a
+     comment's, from the Alt aim that previews it through its draft to its thread, so a
+     comment keeps one colour while it is written and sent. Ink records what changed or is
+     archived: what changed since the version compared wears --lf-muted, and a resolved
+     thread's Reopen disc wears --lf-ink-2 on --lf-chip. Trouble wears --lf-warn and
+     --lf-danger.
      So where the user stands beside where the agent works, the two read as two
      parties, as a collaborator's cursor does beside one's own. The user chose this over
      green for what asks alone, which put the user's place and the agent's in one blue.
@@ -415,11 +416,10 @@
      chrome.css is about, and this one would show as the picker sinking again. */
   --lf-ui-lh: 1.45;
   /* The flow's larger gaps, derived from the public spacing scale (`--lf-sp-1..5`) so
-     both `reading` and `ui` (or any custom theme) scale prose and callout rhythm together. */
-  --lf-details-margin-block: calc(var(--lf-sp-3) + 2px);
+     both `reading` and `ui` (or any custom theme) scale prose and blocks together. The
+     block gap is every block's among paragraphs, from a table or a callout to a widget. */
+  --lf-block-gap: calc(var(--lf-sp-3) + 2px);
   --lf-h2-start: calc(var(--lf-sp-4) * 2);
-  --lf-figure-margin-block: calc(var(--lf-sp-4) - 2px);
-  --lf-callout-margin-block: calc(var(--lf-sp-3) + 2px);
   --lf-hr-margin-block: calc(var(--lf-sp-5) + var(--lf-sp-2));
   /* The ladder, body at --lf-t-4. Prose in Charter at 17px averages about 7.4px a
      character in Chromium on macOS, and a full line of the 720px column (--lf-col)
@@ -661,7 +661,7 @@
 /* The values Leaf derives from a theme's role tokens (colours, corners, lifts and the
    type ladder). A custom property resolves where it is declared, so these are declared on
    `:root` and again on each public chrome part (the panel, a thread card and the
-   anchored comment box), where a theme may restate the role tokens (extending-leaf.md, "Leaf's
+   anchored comment box), where a theme may restate the role tokens (extending-styling.md, "Leaf's
    chrome"). The parts' selectors weigh nothing, so a theme's rule on a part overrides any
    of these. A part nested inside another (such as the panel's inline anchored comment box) inherits
    its parent's role tokens unless restyled itself. */
@@ -717,12 +717,11 @@
     color-mix(in oklab, var(--lf-paper), var(--lf-ink) 2.2%),
     oklab(from var(--lf-paper) calc(l - 0.012) a b)
   );
-  /* Raised neutral thumb and hover slot wash shared by `.lf-radio-group` (controls.css)
-     and `fieldset.lf-radio-group` (idioms.css). Their recessed track is derived at the
+  /* The raised neutral thumb of `.lf-radio-group` (controls.css), drawn by
+     a widget or by a page's own radios. Its recessed track is derived at the
      element from local `--lf-ground` so tinted surfaces (such as a playground Choice
      band) keep their own hue instead of freezing to `:root`'s `--lf-paper`. */
   --lf-radio-thumb: light-dark(var(--lf-card), var(--lf-chip));
-  --lf-radio-hover: color-mix(in srgb, var(--lf-ink) 4%, transparent);
   /* What qualifies a line, in the page's prose and the interface alike: a caption, a
      row's end, a status, a group heading, a field's hint. On the reading theme's paper
      it holds 4.5:1 against every surface the layer paints, tints and washes included;
@@ -976,8 +975,11 @@
      and their tracking). */
   --lf-font-heading: 600 var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
   --lf-font-title: 600 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a dialog's or pane's */
-  /* Why a box refused what was typed in it, stood over its words. */
-  --lf-font-error: 500 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans);
+  /* A file's name over its contents, one face in every widget that shows a file, as the
+     user chose: a diff's, a captured file's, a file editor's, a prose diff's. */
+  --lf-font-file-title: 600 var(--lf-t-6) / var(--lf-ui-lh) var(--lf-mono);
+  /* An error Leaf reports, in the italic of all it says (base/voice.js). */
+  --lf-font-error: italic 500 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans);
   /* A tooltip's words, a weight up from the page's, as the user chose, with lines 1.4
      apart to go with its room. The tooltip's face is a popover's (controls.css,
      `.lf-popover`): its raised ground and ink, a hairline ring, a control's corners and
@@ -1018,11 +1020,9 @@ html:not([data-lf-live]) {
     --lf-rail-hang: calc(var(--lf-col-pad) + 10px);
   }
 }
-/* A symbol's face (`.lf-symbol-action`), and the inset the anchored comment box stands its actions
-   in (styles/components/response.css). */
+/* A symbol's face (`.lf-symbol-action`). */
 :root {
   --lf-symbol-action-face: 28px;
-  --lf-compose-action-inset: 6px;
 }
 /* The room a box of text that can scroll sideways keeps below its content for an
    overlay scrollbar's track (styles/components/code-face.css). */

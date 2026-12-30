@@ -2,10 +2,11 @@ import babelParser from "@babel/eslint-parser";
 import css from "@eslint/css";
 import js from "@eslint/js";
 import globals from "globals";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cssLanguageOptions, cssPlugin } from "./eslint-css-rules.mjs";
+import { cssLanguageOptions, cssRules } from "./eslint-css-rules.mjs";
 import { extraArchitectureRules } from "./eslint-js-rules.mjs";
 import { publicRuntimeEntries } from "../server/platform/runtime-entries.ts";
 import { compiledModules } from "../build/typescript.mjs";
@@ -453,7 +454,7 @@ const runtimeLayers = [
       "widget-api.js",
       "effect-widget.js",
       "threads.js",
-      "shadow-stage.js",
+      "shadow-root.js",
       "age.js",
       "document-root.js",
       "page-startup.js",
@@ -639,7 +640,7 @@ export const currentLocationReadsRule = {
           context.report({ node, message: CURRENT_LOCATION_READ_MESSAGE });
       },
       // `scope.contains(focused(get))`, in either reading, stops at a shadow root and misses
-      // a node slotted into the scope, where `currentLocationIn(get, scope)` climbs as
+      // a node slotted into the scope, where `isLocationWithin(get, scope)` climbs as
       // rendered.
       CallExpression(node) {
         const { callee, arguments: args } = node;
@@ -656,7 +657,7 @@ export const currentLocationReadsRule = {
           context.report({
             node,
             message:
-              "Ask whether the user’s current location is in a scope with currentLocationIn(get, scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
+              "Ask whether the user’s current location is in a scope with isLocationWithin(get, scope) (runtime/dom/focus.js): contains() stops at a shadow root.",
           });
       },
     };
@@ -985,7 +986,23 @@ export const layerReturnsRule = {
   },
 };
 
+// `eslint --cache` keeps a file's result until the file, its configuration or a plugin's
+// version changes, so the version is a hash of the modules holding the rules. A result
+// that rests on another file, such as a token `tokens.css` declares, can go stale until
+// CI lints without a cache.
+const rulesVersion = createHash("sha256")
+  .update(
+    ["eslint.config.mjs", "eslint-css-rules.mjs", "eslint-js-rules.mjs"]
+      .map((name) => fs.readFileSync(path.join(import.meta.dirname, name), "utf8"))
+      .join(""),
+  )
+  .digest("hex");
+const cssPlugin = {
+  meta: { name: "leaf-css", version: rulesVersion },
+  rules: cssRules,
+};
 const architecturePlugin = {
+  meta: { name: "leaf-architecture", version: rulesVersion },
   rules: {
     ...extraArchitectureRules,
     "native-layers": nativeLayersRule,
@@ -1517,10 +1534,12 @@ export default [
     languageOptions: { globals: browserGlobals, sourceType: "script" },
   },
   {
-    files: ["server/render/render-probes/*.js"],
+    files: ["server/render/render-probes/*.ts"],
     languageOptions: { globals: browserGlobals },
     rules: {
       ...publicRuntimeBoundary,
+      "architecture/browser-globals": "error",
+      "architecture/no-unsafe-cast": "error",
       "no-restricted-syntax": [
         "error",
         {
@@ -1533,8 +1552,7 @@ export default [
   {
     // The Playwright driver imports the probe route its caller selects at runtime. It is
     // the loader being tested; every probe behind that route keeps static imports.
-    files: ["server/render/render-probes/driver.js"],
-    languageOptions: { sourceType: "script" },
+    files: ["server/render/render-probes/driver.ts"],
     rules: {
       "no-restricted-syntax": [
         "error",
@@ -1545,7 +1563,7 @@ export default [
     },
   },
   {
-    files: ["server/render/render-probes/*.js"],
+    files: ["server/render/render-probes/*.ts"],
     rules: {
       // Render probes use their diagnostic adapter alongside the public widget API.
       // Every other runtime owner remains private to the kernel.
@@ -1876,7 +1894,7 @@ export default [
   {
     // Thread folding accepts values; it must not obtain them from browser
     // stores or painters. The current derived reading has the same dependency floor.
-    // Of the library, a fold reaches only the rank keys (lib/rank.js), which take
+    // Of the library, a fold reaches only modules both runtimes share, which take
     // values too. Type-only imports erase at compile time and add no runtime edge.
     files: [
       "browser/runtime/state/projection/model.ts",
@@ -1890,7 +1908,7 @@ export default [
         "error",
         {
           selector:
-            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank)\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
+            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
           message: "Thread readings depend only on pure record operations.",
         },
         {
@@ -1905,7 +1923,7 @@ export default [
     },
   },
   {
-    files: ["server/render/render-probes/init.js"],
+    files: ["server/render/render-probes/init.ts"],
     languageOptions: { sourceType: "script" },
   },
   {
@@ -2032,6 +2050,21 @@ export default [
             '[data-lf-playground-changed]:not( [type="hidden"], [type="radio"]:not(:checked), :focus-visible )',
             'fieldset > label:has( > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible) )',
           ],
+        },
+      ],
+    },
+  },
+  {
+    // The layered sheets that dress what Leaf draws, under `chrome-guard.css`.
+    files: ["browser/styles/components/*.css"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            'Declaration[property=/^(?:padding|margin|inset|border)-(?:inline|block)$|^border-(?:inline|block)-(?:start|end|color|style|width)$/]:has(Function[name="var"])',
+          message:
+            "Safari 26 loses a logical shorthand holding a `var()` where the chrome's guard rolls back to it (browser/browser-support.md, “Style rules Safari 26 loses”). Write the longhands, such as `padding-inline-start` and `-end`.",
         },
       ],
     },

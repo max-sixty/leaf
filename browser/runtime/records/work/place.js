@@ -63,7 +63,7 @@
    those widgets. Which question holds a node the user is in is the converse question,
    current location rather than membership (`questionHolding`, records/current-target.js).
    It reads every placed question, and also falls back to a question's unique context. */
-import { questionFor, workGroups, workResult, workStatus } from "../work-list-work.js";
+import { questionFor, workResult, workStatus } from "../work-list-work.js";
 import { drawnFrom, MESSAGE_BODY } from "../../base/ui-marks.js";
 import { registry } from "../../state/registry.js";
 import { elementById, elementByIdWith } from "../../readings/passages.js";
@@ -106,6 +106,9 @@ export const workAtom = pageWorkPart.atom;
 
 
 
+// What the agent has in hand leads, in the server's order among tasks in one state.
+const inHand = ({ record }                     ) =>
+  ["running", "stalled", "waiting", "later", "on_hold"].indexOf(record.state);
 // Lists group related prompts at the same destination and place current work
 // first. Readers of counts and locations need neither the plan nor reply text.
 const listsAtom = Atom.make((get) => {
@@ -121,7 +124,7 @@ const listsAtom = Atom.make((get) => {
     status: workStatus(row, agent),
     detail:
       row.record.state === "running"
-        ? (row.record.start?.text ?? row.workflow?.detail)
+        ? (row.record.start?.text ?? row.workflow?.detail ?? null)
         : workResult(get, row) || null,
   });
   return {
@@ -130,7 +133,9 @@ const listsAtom = Atom.make((get) => {
       record,
       ...also.map((id) => byId.get(id) ),
     ]),
-    tasks: workGroups(taskRows(tasks)).flatMap((group) => group.items.map(describe)),
+    tasks: taskRows(tasks)
+      .toSorted((one, other) => inHand(one) - inHand(other))
+      .map(describe),
     answered: done.flatMap((row) => (row.kind === "question" ? [row.record] : [])),
     finished: taskRows(done).map(describe),
   };

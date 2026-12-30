@@ -15,8 +15,7 @@
    the symbol of its primary contribution's declared `kind`; unfolded, it is More.
    Placement decides whether a pin folds, and the user's gesture opens it.
 
-   A widget's reading that sets `represents` says the widget's own entries answer its
-   question, so Leaf leaves out the "Waiting on me" it generates at the same target. A
+   A suggestion's own entries answer its question, so Leaf leaves out the "Waiting on me" it generates at the same target. A
    target's workflow receipt goes on its primary control, and every other control
    carries its own (`controlReceipt`). Whether a cluster is expanded and whether a
    thread is open arrive as arguments. This module reads no DOM and no
@@ -69,7 +68,6 @@ type AnnotationBase = {
   act: ItemAct;
   owner?: string;
   marker?: boolean;
-  represents?: boolean;
   workflowFace?: KindFace & { state?: State };
   workflowReceipt?: Workflow | null;
   carriesWorkflow?: boolean;
@@ -445,8 +443,9 @@ const userAttention = (items: readonly AnnotationItem[]) => {
   }
   return first;
 };
+// Whether a reading waits on the user: on a question of the page's, or in a thread.
 export const awaitingUser = (items: readonly AnnotationItem[]) =>
-  Boolean(userAttention(items));
+  items.some((item) => item.kind === "question" || Boolean(item.userAttention));
 // Agent messages the user has not taken in, across every thread a reading
 // carries: each Thread's canonical `unread`, summed rather than re-derived.
 export const unreadIn = (items: readonly AnnotationItem[]) =>
@@ -472,22 +471,20 @@ const withDraft = (line: Words | null, draft: boolean): Words | null => {
 // that Threads paints as its status: whose turn it is; the workflow its progress
 // decoration paints while the thread waits on the agent, saying that workflow's word
 // (`workflowWord`); and its line, the thread's word wherever no such receipt says it,
-// else how many of its messages the user has not read, with Draft appended while a
-// reply or edit the user put away waits. A stalled receipt, or one waiting on a dialog
-// in the agent's window, paints no progress (`progressFace`), so the line says its word.
+// else in the margin how many of its messages the user has not read, which the row's dot
+// says, with Draft appended while a reply or edit the user put away waits. A stalled
+// receipt, or one waiting on a dialog in the agent's window, paints no progress
+// (`progressFace`), so the line says its word.
 export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boolean) {
   const leading = threadLeading(thread, agent);
   const onUser = leading?.turn === "user";
   const receipt = leading?.turn === "agent" ? leading.workflow : null;
   const unread = thread.unread.length;
-  // The thread's word, said by whoever says it, with its On it's age (`threadWords`), or Leaf's count of what
-  // it holds unread, with Draft appended while a reply or edit the user put away waits.
+  // The thread's word, said by whoever says it, with its On it's age (`threadWords`).
   const word =
     !receipt || receipt.state === "stalled" || receipt.reason !== null
       ? threadWords(thread, agent)
       : null;
-  const base = word || (unread ? leafSays(`${unread} unread`) : null);
-  const line = withDraft(base, hasDraft);
   return {
     userAttention: onUser
       ? {
@@ -496,8 +493,11 @@ export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boole
         }
       : null,
     unread,
-    context: line,
-    mapContext: line,
+    context: withDraft(
+      word || (unread ? leafSays(`${unread} unread`) : null),
+      hasDraft,
+    ),
+    mapContext: withDraft(word, hasDraft),
     workflowReceipt: receipt,
   };
 }
@@ -706,7 +706,7 @@ export function marginRow<O extends Offer>(
   group: MarginGroup<O>,
 ): Readonly<MarginRow<O>> {
   const represented = group.items.some(
-    (item) => item.marker === false && item.represents,
+    (item) => item.marker === false && item.kind === "question",
   );
   let items = group.items
     .filter((item) => !represented || item.marker === false || item.kind !== "question")

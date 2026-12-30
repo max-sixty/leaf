@@ -513,7 +513,7 @@ test.describe("agent replies", () => {
     await page.locator(".lf-fp-filters button").filter({ hasText: "Tasks" }).click();
     await expect(
       page.locator(
-        '.lf-fp-work-item[data-lf-list="agent"] .lf-fp-work-line .lf-fp-running',
+        '.lf-fp-work-item[data-lf-list="agent"] .lf-fp-work-line .lf-fp-work-said',
       ),
     ).toHaveText("Trying a lighter weight.");
     await expect(await threadRow(page, root)).not.toHaveAttribute("data-lf-unread", "");
@@ -800,7 +800,7 @@ test.describe("agent replies", () => {
     await expect(word.and(page.getByRole("button"))).toHaveCount(1);
   });
 
-  test("a card moved on a board in a reply reports delivery on that reply", async ({
+  test("a card moved on a board in a reply stays moved and queues nothing for the agent", async ({
     page,
     serve,
   }) => {
@@ -826,7 +826,7 @@ test.describe("agent replies", () => {
     await page.keyboard.press("ArrowRight");
     await sending(page, "the card move", () => page.keyboard.press("Enter"));
     await expect(page.locator("#fb-done > #fb-cache")).toBeVisible();
-    await expect(receipt).toHaveText(/^Queued for /);
+    await expect(receipt).toHaveCount(0);
     await expect((await threadRow(page, root)).locator(".lf-row-end")).toHaveText("");
     const card = await openPanelThread(page, root);
 
@@ -836,7 +836,6 @@ test.describe("agent replies", () => {
 
     await appendAgentReply(served, root, "Cache is done, then.");
     await told(page);
-    await expect(receipt).toHaveCount(0);
     const news = page.locator(PANEL_NEWS).filter({ hasText: "1 new" });
     if ((await news.count()) > 0) await news.click();
     await expect(card.locator(".lf-msg", { hasText: "Cache is done" })).toBeVisible();
@@ -1035,7 +1034,7 @@ test.describe("agent replies", () => {
     const promise = await codexSay(
       { responds: root },
       "I'll build it and post the result here.",
-      { task: { title: "Build it" }, running: "Editing the template" },
+      { task: { title: "Build it", state: "running", detail: "Editing the template" } },
     );
     await told(page);
     await expect(byEvent(thread, promise.id)).toBeInViewport();
@@ -1044,11 +1043,12 @@ test.describe("agent replies", () => {
 
     // Progress alone is no answer.
     await served.appendEvent({
-      kind: "start",
+      kind: "task_status",
       author: "agent",
       ...CODEX,
       item: promise.id,
-      text: "Running the tests",
+      state: "running",
+      detail: "Running the tests",
     });
     await told(page);
     await rendered(page);

@@ -76,6 +76,37 @@ that runs it. Export the page if no route works.
 A user who always opens pages by the same name can set `host = "<reachable-name>"` once
 in `~/.config/leaf/config.toml`.
 
+## Claude cloud sessions
+
+A browser can't reach the machine a Claude Code cloud session runs on, unless both join
+the user's Tailscale network. The user sets that up once, in an environment for sessions
+that serve pages:
+
+1. In Tailscale's [access controls](https://console.tailscale.com/admin/acls/file), add
+   `"tagOwners": {"tag:leaf": ["autogroup:admin"]}`, and change `"src": ["*"]` to
+   `"src": ["autogroup:member"]` in the rule that allows everything. The user's devices
+   can then open pages on a cloud machine, which can reach none of them.
+2. In [trust credentials](https://console.tailscale.com/admin/settings/trust-credentials),
+   generate an OAuth credential with write access to auth keys and the tag `tag:leaf`.
+3. In the environment's settings at [claude.ai/code](https://claude.ai/code), keep
+   network access limited with package managers allowed, add `*.tailscale.com` to the
+   allowed domains, set the variable `TS_AUTHKEY` to the credential's client secret, and
+   make this the setup script. Claude may ask the user to sign in again before it saves,
+   and **Done** in the variables box saves nothing until **Save changes**. Its warning
+   against secrets there is about others who use the environment. Anyone who reads this
+   secret can add machines to the user's network, but only as `tag:leaf`, which reach
+   none of the user's devices.
+
+   ```bash
+   set -o pipefail
+   curl -fsSL https://raw.githubusercontent.com/max-sixty/leaf/main/skills/leaf/scripts/claude-cloud.sh | bash
+   ```
+
+A session started there has Leaf installed, and the links it gives open on the user's
+devices while the session's machine runs. The machine stops about five minutes after the
+session's last work. Once a message to the session starts it again, the agent can serve
+its pages at the same links.
+
 ## Leaf updates
 
 A running server keeps the Leaf it started under, and goes on taking the user's input,
@@ -95,12 +126,17 @@ the same URL, when it changes the page's packages or protocol.
 
 ## Page lifetime
 
-The first serve sets a page's lifetime. A session page, the default, stops when no live
-session holds it, and `leaf server start <page>` in a later session brings it back with
-all that was recorded on it, so a user needn't be warned that it stops. A page served
-with `--lifetime persistent` runs until `leaf server stop <page>`. A start with that flag
-claims nothing, so the page's input reaches an agent only if a session already holds the
-page or claims it later. Tell the user when you hand one over.
+In an agent session, a new page starts with `session` lifetime, and later starts keep the
+lifetime it has. Outside one, a start leaves a running server's lifetime alone and
+otherwise serves the page as `persistent`. A `session` page stops when no live session
+holds it, and `leaf server start <page>` in a later session brings it back with all that
+was recorded on it, so a user needn't be warned that it stops. A `persistent` page runs
+until `leaf server stop <page>`.
+
+`--lifetime session` or `--lifetime persistent` changes a page's lifetime without
+restarting a running server. `session` claims the page, so it needs an agent session.
+`persistent` claims nothing, so the page's input reaches an agent only if a session already
+holds the page or claims it later. Tell the user when you hand one over.
 
 While the holding session's watcher runs, it restarts a dead enabled server at the
 same URL. A server that dies while no watcher runs, as when the harness retires an idle

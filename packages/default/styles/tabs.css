@@ -5,7 +5,7 @@
  * exported file and without the runtime, the panels stack as labelled sections. */
 :where(lf-tabs) {
   display: block;
-  margin: 14px 0;
+  margin: var(--lf-block-gap) 0;
 }
 lf-tab {
   display: block;
@@ -68,7 +68,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
 @media screen {
   @scope (html[data-lf-interactive]) {
     :where(lf-tabs[data-lf-views]) {
-      margin: var(--lf-sp-4) 0 var(--lf-sp-5);
       border: 1px solid var(--lf-border);
       border-radius: var(--lf-r);
       --lf-ground: var(--lf-card);
@@ -423,11 +422,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       & > .lf-tabbar-chevron {
         inline-size: 14px;
         block-size: 14px;
-        transition: rotate var(--lf-motion-disclosure) var(--lf-motion-ease);
-      }
-      &[aria-expanded="true"] > .lf-tabbar-chevron {
-        rotate: 180deg;
-        color: var(--lf-ink);
       }
     }
     @container (width < 30rem) {

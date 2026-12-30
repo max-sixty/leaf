@@ -178,7 +178,7 @@ test("a published reading compares equal for every thread nothing it reads has c
   );
   // A new thread, and a workflow that moved on in another, change only theirs.
   const added = servedThread([agent("d", { kind: "comment" })]);
-  const moving = { ...workflows[1], taken_in: true };
+  const moving = { ...workflows[1], delivered: true };
   const next = readThreadRecords([...threads, added], NO_DOCUMENT, new Map(), [
     workflows[0],
     moving,
@@ -453,7 +453,7 @@ test("the leading record names the outstanding question rather than the latest m
   const handedBack = {
     next_actor: "user",
     state: "waiting",
-    reason: "handed_back",
+    reason: "pickup_failed",
   };
   const said = (record, workflows = []) =>
     threadLeading({ ...thread, leading: record, workflows }, "Claude").word.text;
@@ -468,8 +468,8 @@ test("the leading record names the outstanding question rather than the latest m
           subject,
           thread: "question",
           state: "waiting",
-          reason: "handed_back",
-          taken_in: true,
+          reason: "pickup_failed",
+          delivered: true,
         }),
       ]),
       "Send it again",
@@ -933,7 +933,7 @@ test("the primary's view of a thread moved to the page stands until the user lan
   }
 });
 
-test("a primary reader returning a thenable is drawn in before its destination is read", async () => {
+test("a primary thread view returning a thenable is drawn in before its destination is read", async () => {
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");
@@ -973,7 +973,7 @@ test("a primary reader returning a thenable is drawn in before its destination i
   workspace.remove();
 });
 
-test("a change of primary reader aborts an in-flight primary thread navigation", async () => {
+test("a change of primary thread view aborts an in-flight primary thread navigation", async () => {
   const { threadCollectionAtom } = await import("/runtime/records/thread/state.js");
   const thread = readAtom(threadCollectionAtom).threads[0];
   const workspace = document.createElement("section");

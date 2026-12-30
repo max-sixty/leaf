@@ -5,7 +5,12 @@ import type * as ControlsThemeAndDevice from "../../../in_page/controls_theme_an
 import type * as MotionTiming from "../../../in_page/motion_timing.ts";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import type * as ShownGeometry from "../../../in_page/shown_geometry.ts";
-import { marginControl, openThreads, writeField } from "../../harness/actions.ts";
+import {
+  boxOf,
+  marginControl,
+  openThreads,
+  writeField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
@@ -790,7 +795,11 @@ for (const reading of [true, false]) {
           ' <select id="own-choice"><option>Draft</option></select></p>' +
           '<p><label id="own-direct"><input type="checkbox">Include notes</label>' +
           ' <label id="own-nested"><span><input id="own-mark" type="checkbox">' +
-          "</span>Include images</label></p>",
+          "</span>Include images</label></p>" +
+          '<form id="own-form"><button id="own-implicit">Apply</button>' +
+          ' <button id="own-form-btn" type="button">Filter</button>' +
+          ' <button id="own-form-cmd" commandfor="own-form" command="--set">Preset</button>' +
+          ' <button id="own-form-out" form="">Outside</button></form>',
       ),
       { reading },
     );
@@ -801,6 +810,10 @@ for (const reading of [true, false]) {
     for (const [own, leaf] of [
       ["#own", "#press"],
       ["#own-submit", "#commit"],
+      ["#own-implicit", "#commit"],
+      ["#own-form-btn", "#press"],
+      ["#own-form-cmd", "#press"],
+      ["#own-form-out", "#press"],
       ["#own-done", "#done"],
       ["#own-field", "#field"],
     ] as const) {
@@ -1234,6 +1247,32 @@ test("stacked authored disclosures give 44px touch targets with vertically cente
   }
 });
 
+test("a finger on the edge of a page's own radio picks it", async ({
+  browser,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Quiz",
+      '<h1>Quiz</h1><fieldset class="lf-radio-group"><legend>Tone</legend>' +
+        '<label id="warm"><input type="radio" name="tone"> Warm</label>' +
+        '<label id="cool"><input type="radio" name="tone"> Cool</label></fieldset>',
+    ),
+  );
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+  });
+  const page = await openPage(await context.newPage(), served.url);
+  const { x, y, width, height } = await boxOf(page.locator("#cool"));
+  const radio = page.getByRole("radio", { name: "Cool" });
+  for (const at of [y + 1, y + height - 1, y + height + 2]) {
+    await page.getByRole("radio", { name: "Warm" }).check({ force: true });
+    await page.touchscreen.tap(x + width / 2, at);
+    await expect(radio, `tapped at ${at - y} of ${height}`).toBeChecked();
+  }
+});
+
 for (const theme of ["ui", "reading"] as const)
   test(`a page's own text box wears the field's border (${theme})`, async ({
     page,
@@ -1337,16 +1376,13 @@ test("a forced palette frames only the chosen words", async ({ page, serve }) =>
   const framed = () =>
     page.evaluate(() => {
       const canvas = getComputedStyle(document.documentElement).backgroundColor;
-      const edge = (el: Element, pseudo?: string) =>
-        getComputedStyle(el, pseudo).borderTopColor !== canvas;
+      const edge = (el: Element) => getComputedStyle(el).borderTopColor !== canvas;
       const words = [...document.querySelectorAll("#f .lf-btn")].filter((el) =>
         el.matches("[aria-checked], [aria-pressed]"),
       );
       return [
         ...words.filter((el) => edge(el)),
-        ...[...document.querySelectorAll("fieldset > label")].filter((el) =>
-          edge(el, "::before"),
-        ),
+        ...[...document.querySelectorAll("fieldset > label")].filter(edge),
       ].map((el) => el.textContent!.trim());
     });
   expect(await framed()).toEqual(["All", "Done", "Warm"]);

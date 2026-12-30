@@ -5,6 +5,7 @@ import {
   appendComment,
   openPanelThread,
   openQuestions,
+  pressKeys,
   threadRow,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -17,6 +18,7 @@ import {
   told,
 } from "../../harness/waits.ts";
 import { markerFor, optionsGroup } from "./support.ts";
+import { claimPage } from "../margin/helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -88,6 +90,26 @@ test("thread rows name action owed, unread answers, and untitled replies", async
     ).toEqual({ beside: true, after: true });
   });
 
+  await test.step("Page Map marks and previews an unread thread as Threads does", async () => {
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("g");
+    await page.keyboard.press("Shift+P");
+    const map = page.getByRole("dialog", { name: "Page Map", exact: true });
+    const row = map.getByRole("button", { name: "Open thread: Why forty?, New" });
+    await page.keyboard.type("unread");
+    await expect(map.locator(".lf-page-map-action:visible")).toHaveCount(1);
+    await expect(row.locator(".lf-unread-dot")).toBeVisible();
+    await expect(row.locator(".lf-row-end")).toHaveCount(0);
+    await row.hover();
+    await expect(map.locator(".lf-preview-face")).toContainText(
+      "Forty is what the slowest device holds.",
+    );
+    // The preview goes, then the words, then the dialog.
+    await pressKeys(page, "Escape", "Escape", "Escape");
+    await expect(map).toBeHidden();
+  });
+
   await test.step("complete answers stay unread without Your turn until a widget asks", async () => {
     await expect((await threadRow(page, asked)).locator(".lf-row-end")).toHaveText(
       "Your turn",
@@ -127,6 +149,7 @@ test("thread rows name action owed, unread answers, and untitled replies", async
 });
 
 test("a title on its way reads as Naming thread across every surface until titled or stalled", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
@@ -154,7 +177,7 @@ test("a title on its way reads as Naming thread across every surface until title
   const label = (await threadRow(page, root)).locator(".lf-fp-label");
   await expect(label).toHaveText(opening);
 
-  await served.run(["page", "claim", served.pageDir]);
+  await claimPage(served, isolatedSession.env);
   await told(page);
 
   const spoken = `${pending} ${opening}`;

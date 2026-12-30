@@ -37,9 +37,9 @@ import { Atom, Equal,             } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
 import {                readAtom } from "../base/state-atom.js";
 import {               landingNode } from "../dom/arrival-plan.js";
-import { currentLocationIn, onCurrentLocation } from "../dom/focus.js";
+import { isLocationWithin, onLocationChange } from "../dom/focus.js";
 import { letGo } from "../readings/let-go.js";
-import { focusElement, typesText } from "../dom/focus-targets.js";
+import { typesText } from "../dom/focus-targets.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
 import { GO_TO_OPEN,                            } from "../dom/keyboard/key-reading.js";
 import {
@@ -54,11 +54,10 @@ import { under } from "../lib/shadow-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusInSight } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
-import { offlineInteractive } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { Notifications } from "../transport/notifications.js";
 
 
-import { questionsList } from "./question-walk.js";
 import {
   FOLD,
   LATEST_VERSION_COMMAND,
@@ -70,7 +69,7 @@ import {
 
 
 const runs = (live         ) => (live ? "runs" : "unavailable")                  ;
-const FOLDED = "Folded to the icon";
+const FOLDED = "Folded";
 const announce = (words        ) => getService(Notifications).announce(words);
 
 export function createPanelKeys(
@@ -122,7 +121,7 @@ export function createPanelKeys(
     // away as it always has.
     const item = get(workLists.open);
     const host = panelNodes()?.host;
-    if (item && panelShows("work-list", get) && host && currentLocationIn(get, host))
+    if (item && panelShows("work-list", get) && host && isLocationWithin(get, host))
       return step("panel.item.collapse", "collapse card", () =>
         workLists.foldItem(item),
       );
@@ -234,7 +233,7 @@ export function createPanelKeys(
             touch: {
               // The menu puts itself away before the command runs, so its row names what
               // that does to the panel under it.
-              words: restsFolded ? "Unfold the panel" : "Fold to the icon",
+              words: restsFolded ? "Unfold the panel" : "Fold the panel",
               group: "page",
             },
           }),
@@ -248,7 +247,7 @@ export function createPanelKeys(
   }
   // The scopes as the view reports them; an exported page offers no page controls.
   const scopes = Atom.make((get)                      => {
-    if (offlineInteractive) return [];
+    if (!get(runtimeAtoms.hostAvailable)) return [];
     const step = escape(get);
     return [
       {
@@ -273,12 +272,9 @@ export function createPanelKeys(
   // page: a long thread's view covers most of the window, and a place at the page's
   // foot can't be scrolled above even a short one. Back reopens a thread whose view the
   // landing put away, which the entry it returns to names (records/thread/address.js), and
-  // Forward, to the entry naming none, puts it away again. Questions stays where it lists
-  // the item travel lands on (`questionsList`), since its card shows that item, ringed
-  // where the `q` walk reached it (`walkedStop`); a thread Questions doesn't list, as `t`
-  // reaches, has no card there, and a text field in the item shows its words only on the
-  // page. A Tab onto a page stop the view would stand over clears it the same way, since
-  // the ring the user follows would stand under it. Whether the panel stands over the
+  // Forward, to the entry naming none, puts it away again. A Tab onto a page stop the view
+  // would stand over clears it the same way, since the ring the user follows would stand
+  // under it. Whether the panel stands over the
   // place at all is its cover's answer, by the rule every reading of what the user sees
   // takes (dom/geometry.js, `covered`), so a place in the top layer or the panel's own is
   // never under it; the view gives way only where it is the part that does, and the row
@@ -305,19 +301,12 @@ export function createPanelKeys(
     const holder = placeHolder(where);
     return Boolean(place && holder && (holder === place || under(holder, place)));
   };
-  const questionsHold = (node                ) =>
-    !typesText(node) && doorShows("user") && questionsList(node);
   function clearFor(
     { where: target, focus }                                  ,
     landed                ,
   ) {
     const where = landingNode(target);
     if (!focus && ownPassage(where)) return;
-    if (
-      focus !== false &&
-      questionsHold(focus ? focusElement(focus) : placeHolder(where))
-    )
-      return;
     if (standsOver(where, landed)) closePanel();
   }
 
@@ -328,28 +317,34 @@ export function createPanelKeys(
   // a stuck side list, or a press on a label whose control stands there. The page keeps
   // no band at the window's foot for the row, as the user chose, so the panel gives way
   // there: an open view closes first, and only where the row would still hide all of the
-  // place does the panel fold to the icon, on this page alone. It stays folded until the
-  // user unfolds it, asks to write (`clearPanelRow`) or selects words with a finger. "All
-  // of it" is cut by the rule every reading of what the user sees takes (dom/geometry.js,
-  // `uncovered`), which gives the row every column of a place it reaches into, so a
-  // control mostly beside the row folds it too, as the let-go would otherwise read it out
-  // of sight.
-  // Questions stays open over an item it lists, as travel leaves it, since its card rings
-  // the stop the walk reached (`standsAt`), and a place the user is held at elsewhere
-  // folds nothing. The readers hear only a script's last move (dom/focus.js,
-  // `onCurrentLocation`), so a script that passes focus through a place on its way
+  // place does the panel fold to the icon, on this page alone. A field the user types in
+  // folds it where the row covers any of the field, since the line being typed can stand
+  // under the row while the rest shows, and typed words are never under it; this folds
+  // over a field mostly in view rather than reading where its caret stands. It stays
+  // folded until the user unfolds it, asks to write (`clearPanelRow`) or selects words
+  // with a finger. "All of it" and "any of it" are cut by the rule every reading of what
+  // the user sees takes (dom/geometry.js, `uncovered`, `covered`), which gives the row
+  // every column of a place it reaches into, so a control mostly beside the row folds it
+  // too, as the let-go would otherwise read it out of sight.
+  // A place the user is held at elsewhere folds nothing. The readers hear only a script's last move (dom/focus.js,
+  // `onLocationChange`), so a script that passes focus through a place on its way
   // elsewhere folds nothing. Rejected: a fold that comes back once focus leaves the
   // place, which would carry the row back over the page between two Tabs.
+  const hides = (node         ) => {
+    const landed = landedBox(node);
+    if (!typesText(node)) return !focusInSight() && hiddenByCovers(node, landed);
+    const holder = placeHolder(node);
+    return Boolean(holder && covered(landed, holder));
+  };
   function giveWay(node         ) {
-    if (questionsHold(node) || focusInSight()) return;
-    if (panelTop() && hiddenByCovers(node, landedBox(node))) closePanel();
+    if (panelTop() && hides(node)) closePanel();
     if (panelRow().folded) return;
-    if (!hiddenByCovers(node, landedBox(node))) return;
+    if (!hides(node)) return;
     setPanelRest("mark", { here: true });
     announce(FOLDED);
   }
   const giveWayAt = () =>
-    onCurrentLocation((node, cause) => {
+    onLocationChange((node, cause) => {
       if (!node || cause === "drop" || underPanel(node)) return;
       if (cause === "return" || (cause === "move" && typesText(node)))
         clearFor({ where: node, focus: node }, landedBox(node));

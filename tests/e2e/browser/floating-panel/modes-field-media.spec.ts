@@ -15,7 +15,7 @@ import {
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { ringFaults, ringsDrawn, tokenColour } from "../../harness/rings.ts";
+import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   expectNear,
@@ -718,7 +718,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
   page,
   serve,
 }) => {
-  await test.step("Send corner, accent color, line-break draft, ring over Send/error, click inside ring, and Shift+Enter scroll", async () => {
+  await test.step("Send corner, line-break draft, ring over Send/error, click inside ring, and Shift+Enter scroll", async () => {
     await floating(page, (await serve(LONG_PAGE)).url);
     await settled(page);
     const beside = await boxOf(leafBtn(page));
@@ -739,7 +739,6 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
       "Could the rollback cover the weekend, and the Monday after it?",
     );
     await expect(send).toBeVisible();
-    await expect(send).toHaveCSS("color", await tokenColour(page, "--lf-accent"));
     await settled(page);
     const [leafBox, fieldBox] = [
       await boxOf(leafBtn(page)),
@@ -800,7 +799,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     await appendComment(served, "Is the window long enough?");
     await floating(page, served.url);
     await panelMenu(page);
-    await page.locator(".lf-fp-item", { hasText: "Fold to the icon" }).click();
+    await page.locator(".lf-fp-item", { hasText: "Fold the panel" }).click();
     await expectRest(page, "mark");
     await settled(page);
 
@@ -877,7 +876,7 @@ test("field corner Send, ring placement, click inside ring, scroll on Shift+Ente
     await raisedErrors.call(
       "raiseAbout",
       field(page),
-      "Draft kept; can't be edited here",
+      "Draft kept; can’t be edited here",
     );
     await expect(inField(page, ".lf-compose-error")).toBeVisible();
     await rendered(page);
@@ -1107,13 +1106,14 @@ test("pasted images hang above the panel, arrive at natural size, and keep draft
     await pressKeys(page, "Escape", "Escape");
 
     const viewer = page.locator("dialog.lf-media-viewer");
-    const lookAt = async (picture: Locator) => {
+    // A pointer's press on a draft's picture leaves the user in its words.
+    const lookAt = async (picture: Locator, words: Locator) => {
       const pb = await boxOf(picture);
       await picture.click({ position: { x: 3, y: pb.height - 3 } });
       await expect(viewer).toBeVisible();
       await pressKeys(page, "Escape");
       await expect(viewer).toBeHidden();
-      await expect(picture).toBeFocused();
+      await expect(words).toBeFocused();
     };
     await writeField(
       field(page),
@@ -1122,7 +1122,7 @@ test("pasted images hang above the panel, arrive at natural size, and keep draft
     const send = inField(page, ".lf-compose-submit");
     await expect(send).toBeVisible();
     const words = await boxOf(field(page));
-    await lookAt(page.locator(".lf-fp-box .lf-compose-media-open"));
+    await lookAt(page.locator(".lf-fp-box .lf-compose-media-open"), field(page));
     await expect(send).toBeVisible();
     expect(await boxOf(field(page))).toEqual(words);
     await field(page).click();
@@ -1138,7 +1138,7 @@ test("pasted images hang above the panel, arrive at natural size, and keep draft
     await pasteImage(rewrite, solidPng(40, 30, [64, 128, 255]));
     await settled(page);
     const stood = await boxOf(view);
-    await lookAt(view.locator(".lf-msg-editor .lf-media-open").last());
+    await lookAt(view.locator(".lf-msg-editor .lf-media-open").last(), rewrite);
     await settled(page);
     expect(await boxOf(view)).toEqual(stood);
   });

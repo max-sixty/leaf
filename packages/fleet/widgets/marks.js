@@ -1,13 +1,10 @@
-/* Compiled from marks.ts by build/typescript.mjs; edit that file. */ /* The marks Fleet draws of a session or page, in the sidebar's rows (lf-fleet.ts) and the
- * summary's entries (summary.ts): how it stands, and what there waits on the user. */
+/* Compiled from marks.ts by build/typescript.mjs; edit that file. */ /* The marks Fleet draws of a session or page in the sidebar's rows (lf-fleet.ts): how it
+ * stands, and what there waits on the user. */
 
 
 
 /** How a session, page or request stands, as a mark. The words beside it say the same. */
-export const standingMark =    (
-  h           ,
-  mark                                   ,
-) =>
+export const statusMark =    (h           , mark                                 ) =>
   h.span
     .class("lf-fleet-mark")
     .attr("data-lf-mark-kind", mark)

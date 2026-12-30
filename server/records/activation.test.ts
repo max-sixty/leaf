@@ -168,7 +168,6 @@ describe("records/activation", () => {
               widget: "pick",
               verb: "choose",
               revision: 1,
-              answered: true,
               detail: { value: ["a"] },
             });
             return [onIntro, onQuestion] as const;
@@ -272,7 +271,7 @@ describe("records/activation", () => {
         const saved = Effect.fnUntraced(function* (file: string, text: string) {
           yield* fs.writeFileString(pathService.join(authored, file), text);
           return yield* withActivatedPage(pageDir, ({ activeReading }) =>
-            Effect.succeed(activeReading!.executable),
+            Effect.succeed(activeReading!.reloadDigest),
           );
         });
 
@@ -400,10 +399,10 @@ describe("records/activation", () => {
         expect(first.held!.activation.revision).toBe(1);
 
         // 2. Repeated call with matching `held` skips checkSource completely (`checked === null`),
-        //    including after writing session/drafts files (`waiter.lock`, `drafts@73.json`).
+        //    including after writing session/drafts files (`waiter.lock`, `drafts.json`).
         const stampBeforeSession = yield* sourceStamp(pageDir);
         yield* fs.writeFileString(pathService.join(pageDir, "waiter.lock"), "");
-        yield* fs.writeFileString(pathService.join(pageDir, "drafts@73.json"), "{}");
+        yield* fs.writeFileString(pathService.join(pageDir, "drafts.json"), "{}");
         expect(yield* sourceStamp(pageDir)).toBe(stampBeforeSession);
         const hit = yield* withActivatedPage(
           pageDir,
@@ -642,7 +641,7 @@ describe("records/activation", () => {
         const arrivals = {
           stored: (pageDir: string) => store(pageDir, "first"),
           torn: (pageDir: string) =>
-            fs.writeFileString(pathService.join(pageDir, "data", "feed@16.json"), "{"),
+            fs.writeFileString(pathService.join(pageDir, "data", "feed.json"), "{"),
           bound: (pageDir: string) =>
             FILE_BINDINGS_RECORD.write(pathService.join(pageDir, FILE_BINDINGS_FILE), {
               bindings: { feed: "feed.log" },

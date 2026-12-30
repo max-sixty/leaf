@@ -62,14 +62,17 @@
  *   The line quotes the agent's guidance for the choice, which compaction has often
  *   dropped by then.
  * - A new kind of finding is kept only if replays show that it catches the turns it is
- *   for, stays quiet on ordinary ones, and doesn't slow the fork. Left out so far:
- *   stale status lines, missed page steps, whether the agent followed its instructions
- *   (mostly noise), and a page section that reports a finding without the evidence
- *   behind it (which misses the case it is for and fires on others).
+ *   for, stays quiet on ordinary ones, and doesn't slow the fork. `task` separates stale
+ *   task/status lines (which live in `events.jsonl`) from HTML-only `stale` passages so
+ *   Leaf queues them straight to the agent instead of starting an HTML repair fork. Left
+ *   out so far: missed page steps, whether the agent followed its instructions (mostly
+ *   noise), and a page section that reports a finding without the evidence behind it
+ *   (which misses the case it is for and fires on others).
  *
  * Each page records its part of the check in its diagnostics, as `turn_end_check` and
- * `page_repair` observations. Claude Code keeps no copy of a fork's exchange, so these
- * are what a later replay scores.
+ * `page_repair` observations. A check over several pages writes a row on each with the
+ * same `run`; count `usage` and `writer` once per `run`. Claude Code keeps no copy of a
+ * fork's exchange, so these are what a later replay scores.
  *
  * `leaf-dev eval run 'turn-end-check*' --harness claude-code --base` scores a change to
  * what the fork is asked or how Leaf takes its answer (`dev/ts/commands/_eval/fork.ts`).
@@ -85,11 +88,7 @@ import {
 } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
-import {
-  type StructuredFinding,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { type StructuredFinding, errorMessage } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import type { EventRecord } from "../records/events";
@@ -97,7 +96,7 @@ import { noteObservation } from "../records/observations";
 import { pageReading } from "../records/projection";
 import { type QuestionRecord, questionIds } from "../records/questions";
 import { withPageTransaction } from "../records/transaction";
-import { collapse } from "../source/passages";
+import { type Passages, collapse } from "../source/passages";
 import { type RevisionCache, loadRevision, requireRevision } from "../source/revisions";
 import { isAbsentError, pluginRoot } from "../storage/files";
 import type { LockedRecordError } from "../storage/records";
@@ -115,12 +114,7 @@ import {
   runFacts,
   spawnFork,
 } from "./instructions";
-import {
-  type PageWorkReading,
-  editedTexts,
-  pagePassagesText,
-  passagesLines,
-} from "./page-ops";
+import { type PageWorkReading, editedTexts, passagesLines } from "./page-ops";
 import {
   RepairAnswer,
   type RepairFindingItem,
@@ -137,6 +131,9 @@ import { Thread } from "./thread";
 const OPENING = "<leaf-fork-check>";
 const WRITER_MODEL = "opus";
 export const PAGE_TEXT_CHARS = 300_000;
+// Budget closed `<details>` bodies independently of visible text so long visible pages
+// keep small disclosures; see `notes/fork-replies.md` and `leaf-dev logs turn-end-budget`.
+const DETAILS_BUDGET_CHARS = 15_000;
 
 export const GUIDANCE = [
   ["conversation-loop.md", "The user's **Questions** list holds"],
@@ -168,6 +165,7 @@ const WRITER =
 
 export const FOUND = {
   stale: "the page holding what no longer fits the work",
+  task: "a task or status line that no longer fits the work",
   settled: "a question already settled",
   unshown: "work no page shows",
   overtaken: "a thread of yours the user would misread",
@@ -191,7 +189,7 @@ export interface PageFacts {
   readonly started: ReadonlyArray<{
     readonly item: string;
     readonly about: string;
-    readonly line: string;
+    readonly line: string | null;
   }>;
   readonly owed: ReadonlyArray<string>;
   readonly text: string;
@@ -214,7 +212,7 @@ const CheckAskItemSchema = Schema.Struct({
 });
 
 const CheckFindingItemSchema = Schema.Struct({
-  kind: Schema.Literals(["stale", "settled", "unshown", "overtaken"]),
+  kind: Schema.Literals(["stale", "task", "settled", "unshown", "overtaken"]),
   page: Schema.NonEmptyString,
   summary: Words,
   quote: Schema.String,
@@ -247,6 +245,37 @@ export interface CheckAnswer {
 
 const decodeCheckAnswer = Schema.decodeUnknownEffect(CheckAnswerSchema);
 
+/**
+ * Render `passages` one block per line, keeping all visible text (including
+ * `<details><summary>`) in full and adding closed `<details>` bodies in document order
+ * while collapsed text stays within `budget`, replacing each omitted body in place.
+ */
+export const budgetedPageText = (
+  passages: Passages,
+  budget = DETAILS_BUDGET_CHARS,
+): string => {
+  const lines = passagesLines(passages);
+  let used = 0;
+  let out = "";
+  let at = 0;
+  for (const [start, end] of passages.closedDetails) {
+    const len = end - start;
+    if (used + len <= budget) {
+      used += len;
+      continue;
+    }
+    const before = lines.slice(at, start);
+    const sep = out.length + before.length > 0 ? "\n" : "";
+    out +=
+      before +
+      sep +
+      `[Collapsed details omitted: ${len.toLocaleString("en-US")} characters. ` +
+      "Report nothing as unshown or stale that it could hold.]";
+    at = end;
+  }
+  return out + lines.slice(at);
+};
+
 /** Cap page passages text at `PAGE_TEXT_CHARS` on a line boundary. */
 export const pageText = (text: string): string => {
   if (text.length <= PAGE_TEXT_CHARS) return text;
@@ -273,9 +302,9 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
 
   const edited = editedTexts(reading.events);
 
-  const questionWords = (q: QuestionRecord): string => {
+  const questionWords = (q: QuestionRecord, limit = 300): string => {
     const said = q.source.kind === "message" ? edited.get(q.message!) : undefined;
-    return [...collapse(said || (q.prompt.text ?? ""))].slice(0, 300).join("");
+    return [...collapse(said || (q.prompt.text ?? ""))].slice(0, limit).join("");
   };
 
   const describeQuestion = (q: QuestionRecord): string => {
@@ -323,7 +352,7 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     if (!askedMap.has(name)) {
       askedMap.set(
         name,
-        `${name}, in ${threadNamed(q.thread)}, ${how}: ${questionWords(q)}`,
+        `${name}, in ${threadNamed(q.thread)}, ${how}: ${questionWords(q, 120)}`,
       );
     }
   }
@@ -350,11 +379,16 @@ export const pageFacts = Effect.fn("turnEndCheck.pageFacts")(function* (
     if (task.state === "ended" || task.start !== null) continue;
     owed.push(
       `${task.id}, "${task.prompt.text ?? ""}"` +
-        (task.waiting_on ? `, on hold for: ${task.waiting_on}` : ""),
+        (task.state === "on_hold"
+          ? task.detail
+            ? `, on hold for: ${task.detail}`
+            : ", on hold"
+          : ""),
     );
   }
 
-  const rawText = pagePassagesText(reading);
+  const page = durable.page;
+  const rawText = page === null ? "" : budgetedPageText(page.passages());
   const title = reading.active?.reading.document.title ?? "";
   return {
     title,
@@ -404,7 +438,11 @@ export const formatPageBlock = (facts: PageFacts): string => {
   }
   parts.push(
     "Started items, which the page shows as under way, each with its line:\n" +
-      bullets(facts.started.map((s) => `${s.item}, ${s.about}: "${s.line}"`)),
+      bullets(
+        facts.started.map((s) =>
+          s.line ? `${s.item}, ${s.about}: "${s.line}"` : `${s.item}, ${s.about}`,
+        ),
+      ),
   );
   if (facts.owed.length > 0) {
     parts.push(
@@ -437,11 +475,7 @@ export const forkPrompt = Effect.fn("turnEndCheck.forkPrompt")(function* (
 /** Read the session's current turn basis. */
 const turnBasis = Effect.fn("turnEndCheck.basis")(function* (
   sessionId: string,
-): Effect.fn.Return<
-  TurnBasis | null,
-  RecordCorruptError | PlatformError.PlatformError,
-  Sessions
-> {
+): Effect.fn.Return<TurnBasis | null, PlatformError.PlatformError, Sessions> {
   const sessions = yield* Sessions;
   const lifecycle = yield* sessions.readLifecycle(sessionId);
   if (lifecycle === null) return null;
@@ -502,7 +536,7 @@ export const turnEnded = Effect.fn("turnEndCheck.turnEnded")(function* (
   pages: ReadonlyArray<PageFacts>,
 ): Effect.fn.Return<
   { readonly do: ReadonlyArray<ForkInstruction> } | null,
-  RecordCorruptError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | Sessions
 > {
   if (pages.length === 0) return null;
@@ -947,8 +981,7 @@ const takeAnswer = Effect.fn("turnEndCheck.takeAnswer")(function* (
   const claims = yield* Claims;
   const noteAll = (outcome: Readonly<Record<string, unknown>>) =>
     Effect.gen(function* () {
-      const held = yield* claims.held(sessionId);
-      for (const r of held) {
+      for (const r of yield* claims.held(sessionId)) {
         yield* noteCheck(r.claim.page, sessionId, asked, outcome);
       }
     });
@@ -1120,8 +1153,7 @@ export const written = Effect.fn("turnEndCheck.written")(function* (
 
   if (payload["step_failed"]) {
     const failed = `Leaf applied nothing from this report: ${String(payload["failed"] ?? "")}`;
-    const pages = yield* claims.held(sessionId);
-    for (const r of pages) {
+    for (const r of yield* claims.held(sessionId)) {
       yield* noteCheck(r.claim.page, sessionId, asked, {
         asks: answer.asks.filter((a) => a.page === r.claim.page),
         findings: answer.findings.filter((f) => f.page === r.claim.page),

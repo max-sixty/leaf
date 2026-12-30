@@ -122,7 +122,7 @@ import {
   boundFile,
   draft,
   focusDestination,
-  onCurrentLocation,
+  onLocationChange,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
@@ -1021,7 +1021,7 @@ const BindEditor = Mount.makeStream(
 
         // Under a finger, focus in the words would raise the keyboard over the line the
         // link names, so focus stays on `view` until the user taps to edit.
-        const stopLanding = onCurrentLocation((at) => {
+        const stopLanding = onLocationChange((at) => {
           if (!at || at !== view) return;
           if (matchMedia("(pointer: coarse)").matches) editor.revealCaret();
           else returnToEditor();
@@ -1155,7 +1155,7 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
     ],
   };
   const menuKeys: DrawnKeys<Msg> = {
-    title: "In the file's conflict menu",
+    title: "In the file’s conflict menu",
     rows: [
       ...ChoiceKey.literals.map((key, index) => ({
         id: `file.choice.${key.toLowerCase()}`,

@@ -2,11 +2,10 @@
    delivered it, the interactive export's payload, and read-only views of the semantic
    root. Accepted facts are never installed here independently of application
    publication. */
-import { Context, Layer } from "/vendor/effect-ui.js";
+import { Context, Layer, UiAtom } from "/vendor/effect-ui.js";
 import { selectPart } from "./semantic-state.js";
-import { readAtom, type AtomRead } from "../base/state-atom.js";
+import type { AtomRead } from "../base/state-atom.js";
 import type { AuthoredAllocations } from "../../types/contract.js";
-import type { SemanticDocument } from "./semantic-application.js";
 
 export type DocumentDelivery = Readonly<{
   layer: string | undefined;
@@ -19,12 +18,13 @@ export type DocumentConfigShape = Readonly<{
   liveRoot: boolean;
   pageRoot: string | null;
   delivery: DocumentDelivery;
+  interactionLog: boolean;
   shareRoot: string | undefined;
   annotationMode: AuthoredAllocations["data-annotations"];
   offlineInteractive: boolean;
   pageUrl: (path: string) => string;
   runtimeResource: (path: string) => string;
-  isOfflineMediaUrl: (url: string) => boolean;
+  scopedMediaUrl: (href: string) => string;
   offlineState: any;
 }>;
 
@@ -69,6 +69,7 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     runtime: served?.dataset.lfRuntimeIdentity,
     probe: served?.dataset.lfProbe,
   });
+  const interactionLog = served?.dataset.lfInteractionLog !== "off";
   const shareRoot = served?.dataset.lfShareUrl;
   type Allocations = AuthoredAllocations;
   const allocation = <A extends keyof Allocations>(name: A): Allocations[A] | null =>
@@ -80,19 +81,7 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
     ? JSON.parse(offlineMarker.textContent || "null")
     : null;
   const offlineInteractive = offlinePayload !== null;
-  const offlineMediaUrls: ReadonlySet<string> = new Set(
-    offlinePayload
-      ? Object.entries(offlinePayload.resources as Record<string, string>)
-          .filter(([path]) => path.startsWith("/media/"))
-          .map(([, url]) => url)
-      : [],
-  );
   const pageUrl = (path: string) => new URL(path, pageRoot ?? undefined).href;
-  const isOfflineMediaUrl = (url: string) => {
-    if (!offlineMediaUrls.size) return false;
-    const hash = url.indexOf("#");
-    return offlineMediaUrls.has(hash === -1 ? url : url.slice(0, hash));
-  };
   const runtimeResource = (path: string) => {
     if (!offlineInteractive)
       return servedLayerRoot
@@ -104,16 +93,21 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
       throw new Error(`Leaf's interactive export is missing ${path}`);
     return resource + located.hash;
   };
+  const scopedMediaUrl = (href: string) =>
+    offlineInteractive
+      ? runtimeResource(href)
+      : new URL(pageUrl(href.slice(1))).pathname;
   return Object.freeze({
     liveRoot,
     pageRoot,
     delivery,
+    interactionLog,
     shareRoot,
     annotationMode,
     offlineInteractive,
     pageUrl,
     runtimeResource,
-    isOfflineMediaUrl,
+    scopedMediaUrl,
     offlineState: offlinePayload?.state,
   });
 }
@@ -134,8 +128,7 @@ export const PAGE_ROOT = initialConfig.pageRoot;
 export const SHARE_ROOT = initialConfig.shareRoot;
 export const pageUrl = initialConfig.pageUrl;
 export const annotationMode = initialConfig.annotationMode;
-export const offlineInteractive = initialConfig.offlineInteractive;
-export const isOfflineMediaUrl = initialConfig.isOfflineMediaUrl;
+export const scopedMediaUrl = initialConfig.scopedMediaUrl;
 export const runtimeResource = initialConfig.runtimeResource;
 
 /** The active revision when the document is showing it, else null. */
@@ -145,11 +138,14 @@ export const shownActive = <A extends { readonly revision: number }>(
 ): A | null => (active && revision === active.revision ? active : null);
 
 // Each part of the root the runtime reads, through its own selection (`selectPart`),
-// which a reader follows through `get` (`runtimeAtoms`), and the getters of `runtime`
-// read once (`readAtom`).
+// which every reader follows through `get` (`runtimeAtoms`).
 const activePart = selectPart((root) => root.authoritative?.active ?? null);
 const browserPart = selectPart((root) => root.authoritative?.browser ?? null);
 const revisionPart = selectPart((root) => root.document.revision);
+const showsActivePart = selectPart(
+  (root) =>
+    shownActive(root.authoritative?.active ?? null, root.document.revision) !== null,
+);
 const currentStampPart = selectPart((root) => {
   const shown = shownActive(root.authoritative?.active ?? null, root.document.revision);
   return root.document.live && shown ? shown.version : (root.document.stamp ?? null);
@@ -170,6 +166,8 @@ const undoPart = selectPart((root) => root.effective.view?.undo ?? []);
 const undonePart = selectPart((root) => root.effective.undone);
 const unresolvedPart = selectPart((root) => root.unresolved);
 const livePart = selectPart((root) => root.document.live);
+// False only in an interactive export; a lost or unreachable server is tracked by `reach`.
+const hostAvailablePart = selectPart((root) => root.effective.hostAvailable);
 const phasePart = selectPart((root) => root.effective.phase);
 const documentPart = selectPart((root) => root.document);
 const workflowsPart = selectPart((root) => root.effective.workflows);
@@ -183,7 +181,9 @@ export const runtimeAtoms = Object.freeze({
   active: activePart.atom,
   browser: browserPart.atom,
   revision: revisionPart.atom,
+  showsActive: showsActivePart.atom,
   live: livePart.atom,
+  hostAvailable: hostAvailablePart.atom,
   currentStamp: currentStampPart.atom,
   currentLabel: currentLabelPart.atom,
   state: statePart.atom,
@@ -203,54 +203,11 @@ export const runtimeAtoms = Object.freeze({
   reading: readingPart.atom,
 });
 
+export const HostAvailable = UiAtom.share(runtimeAtoms.hostAvailable, {
+  name: "HostAvailable",
+});
+
 // Whether a host capability, such as a bound file, a connection or the model, can
 // reach the page's server: a live page's, not an export's or a capture's.
 export const serverReachable = (get: AtomRead) =>
-  !offlineInteractive && Boolean(get(runtimeAtoms.live));
-
-// Each getter reads its part once, as a press or a send reads it; a reader that follows
-// one reads it through `get` (`runtimeAtoms`).
-export const runtime = {
-  get active() {
-    return readAtom(runtimeAtoms.active);
-  },
-  get browser() {
-    return readAtom(runtimeAtoms.browser);
-  },
-  // Whether the document shows the active revision. Activation only moves forward
-  // (the publisher refuses an answer whose active revision went back), so a document
-  // showing any other revision is behind it: an older pin, or a tab the agent has
-  // since revised.
-  get showsActive() {
-    return (
-      shownActive(readAtom(runtimeAtoms.active), readAtom(runtimeAtoms.revision)) !==
-      null
-    );
-  },
-  get currentRevision() {
-    return readAtom(runtimeAtoms.revision);
-  },
-  get data() {
-    return readAtom(runtimeAtoms.data);
-  },
-  get lastEventSeq() {
-    return readAtom(runtimeAtoms.seq);
-  },
-  get reading() {
-    return readAtom(runtimeAtoms.reading);
-  },
-  sessionReference: null as string | null,
-  // Whether the server's latest answer refused this tab's key (`transport/server-client.js`).
-  keyRefused: false,
-  get state() {
-    return readAtom(runtimeAtoms.state);
-  },
-  // The layer's `registry.json`, which fills this once it loads (registry.js).
-  registry: {} as SemanticDocument["registry"] & Record<string, any>,
-  get statePhase() {
-    return readAtom(runtimeAtoms.phase);
-  },
-  get versions() {
-    return readAtom(runtimeAtoms.versions);
-  },
-};
+  get(runtimeAtoms.hostAvailable) && Boolean(get(runtimeAtoms.live));

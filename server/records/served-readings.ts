@@ -36,6 +36,18 @@ export const UnreadThreadSchema = Schema.Struct({
   last_unread: Schema.String,
 });
 
+/** What a listed question offers a reader outside its page (`choices.ts`). */
+export const OfferSchema = Schema.Struct({
+  choices: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      recommended: Schema.Boolean,
+    }),
+  ),
+  reading: Schema.String,
+});
+
 export const doc = <S extends Schema.Top>(schema: S, description: string) =>
   schema.annotate({ description });
 
@@ -142,7 +154,7 @@ export const ServedProvenance = named(
     committed: Schema.optionalKey(Schema.String),
     installed: Schema.optionalKey(Schema.String),
   }),
-  "Where a Leaf payload came from (`layer.payloadProvenance`): its commit and dirty bit, and its age as `committed` or `installed`.",
+  "Where a Leaf payload came from (`layer.installProvenance`): its commit and dirty bit, and its age as `committed` or `installed`.",
 );
 
 export const ServedRevision = named(
@@ -158,9 +170,9 @@ export const ServedRevision = named(
       Schema.String,
       "Its name, `vN` or a draft's (`revisions.revisionLabels`).",
     ),
-    executable: doc(
+    reload_digest: doc(
       Schema.String,
-      "The capture's executable identity, independent of stamps, which a client compares with its delivered document.",
+      "The capture's reload digest, independent of stamps, which a client compares with its delivered document.",
     ),
     activated_at: doc(Schema.String, "When it went live."),
   }),
@@ -191,23 +203,29 @@ export type ServedStallReason = typeof ServedStallReason.Type;
 export const ServedWorkflowState = named(
   "WorkflowState",
   Schema.Literals(["waiting", "running", "stalled"]),
-  "Where an open workflow stands (`standing.ts`): `waiting` on the agent, `running` while a turn holds it, or `stalled` while nothing moves it.",
+  "Where an open workflow stands (`work-status.ts`): `waiting` on the agent, `running` while a turn holds it, or `stalled` while nothing moves it.",
 );
 export type ServedWorkflowState = typeof ServedWorkflowState.Type;
 
 export const ServedRecordState = named(
   "RecordState",
   Schema.Literals(["waiting", "running", "stalled", "later", "on_hold", "ended"]),
-  "Where a question or task stands (`standing.ts`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.ts` is the one producer of `running` and `stalled`.",
+  "Where a question or task stands (`work-status.ts`): `waiting` on its next actor, `running` while the agent is observed at work on it, `stalled` while it is owed and nothing moves it, `later` when deferred, `on_hold` when waiting externally, or `ended` once it has ended, with its `outcome`. The log alone says `waiting`, `later`, `on_hold`, or `ended`; `activity.ts` is the one producer of `running` and `stalled`.",
 );
 export type ServedRecordState = typeof ServedRecordState.Type;
 
 export const ServedWorkReason = named(
   "WorkReason",
   Schema.NullOr(
-    Schema.Literals(["terminal", "stopped", "quiet", "undelivered", "handed_back"]),
+    Schema.Literals([
+      "awaiting_user",
+      "stopped",
+      "quiet",
+      "undelivered",
+      "pickup_failed",
+    ]),
   ),
-  "What a state leaves out (`standing.ts`). Under `running`: `terminal`, the agent's turn waits on the user in its own window. Under `waiting`: `terminal`, an update that turn has not started waits behind the same window; `handed_back`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace.",
+  "What a state leaves out (`work-status.ts`). Under `running`: `awaiting_user`, the agent's turn waits on the user in its own window. Under `waiting`: `awaiting_user`, an update that turn has not started waits behind the same window; `pickup_failed`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace, or while the session is away.",
 );
 export type ServedWorkReason = typeof ServedWorkReason.Type;
 
@@ -218,12 +236,15 @@ export const ServedOutcome = named(
 );
 export type ServedOutcome = typeof ServedOutcome.Type;
 
-export const ServedWorkKind = named(
-  "WorkKind",
-  Schema.Literals(["working", "terminal"]),
-  "The step a harness observed the agent taking: `working`, or `terminal`, waiting on the user in its own terminal in a dialog it does not name. The browser words each one (`runtime/state/activity-words.js`).",
+export const ServedStep = named(
+  "Step",
+  Schema.Struct({
+    kind: Schema.Literals(["working", "background", "awaiting_user"]),
+    since: NullableString,
+  }),
+  "What the harness shows the session holding the page doing now: `working`, in the `background` once its turn has closed, or stopped at a dialog in its own window (`awaiting_user`). It is the session's, not the page's: no harness says which page or message a step is for, so every page the session holds carries the same one. The browser words each kind (`runtime/state/activity-words.js`).",
 );
-export type ServedWorkKind = typeof ServedWorkKind.Type;
+export type ServedStep = typeof ServedStep.Type;
 
 // --- Activity & workflows ---
 
@@ -246,6 +267,7 @@ const CompactActivityBase = {
   ),
   ts: NullableString,
   next_transition_at: NullableString,
+  step: Schema.NullOr(ServedStep),
 };
 
 const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
@@ -257,15 +279,13 @@ const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
       ),
       state: doc(
         Schema.Literal("running"),
-        "Where the page's agent work stands (`activity.ts`): `running` while the agent is observed at work on it, `stalled` while work is owed and nothing moves it, `waiting` while current work (an update or non-deferred own task) is owed and unstarted, or `idle` when no current work is owed (including pages with only `later` own tasks).",
+        "Where the page's agent work stands (`activity.ts`): `running` while the agent has an item of the page in hand, `stalled` while work is owed and nothing moves it, `waiting` while current work (an update or non-deferred own task) is owed and unstarted, or `idle` when no current work is owed (including pages with only `later` own tasks).",
       ),
       reason: Schema.Null,
       intervention: doc(
-        Schema.NullOr(Schema.Literal("terminal")),
-        "Operational intervention the page asks of the user (`activity.ts`): `terminal` when a dialog in the agent's own window holds its turn, `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
+        Schema.Null,
+        "Operational intervention the page asks of the user (`activity.ts`): `nudge` when the agent is away with a stranded update nothing will pick up, `reclaim` when no session holds the page while updates still await an answer, or null when none is needed.",
       ),
-      observed: Schema.String,
-      observed_kind: Schema.NullOr(ServedWorkKind),
       ...CompactActivityBase,
       ...extra,
     }),
@@ -274,8 +294,6 @@ const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
       state: Schema.Literal("stalled"),
       reason: ServedStallReason,
       intervention: Schema.NullOr(Schema.Literals(["nudge", "reclaim"])),
-      observed: Schema.Literal(""),
-      observed_kind: Schema.Null,
       ...CompactActivityBase,
       ...extra,
     }),
@@ -284,8 +302,6 @@ const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
       state: Schema.Literal("waiting"),
       reason: Schema.Null,
       intervention: Schema.NullOr(Schema.Literal("reclaim")),
-      observed: Schema.Literal(""),
-      observed_kind: Schema.Null,
       ...CompactActivityBase,
       ...extra,
     }),
@@ -294,8 +310,6 @@ const compactActivityBranches = <F extends Schema.Struct.Fields>(extra: F) =>
       state: Schema.Literal("idle"),
       reason: Schema.Null,
       intervention: Schema.Null,
-      observed: Schema.Literal(""),
-      observed_kind: Schema.Null,
       ...CompactActivityBase,
       ...extra,
     }),
@@ -349,12 +363,12 @@ const WorkflowBase = {
   seq: Schema.Int,
   coordinate: Strings,
   task: doc(
-    NullableString,
-    "The id of the task this update serves (`workflows.handedOver`): its own, or for an older input in a run of turns the newest's; null for an update that owes nothing.",
+    Schema.String,
+    "The id of the task this update serves (`workflows.handedOver`): its own, or for an older input in a run of turns the newest's.",
   ),
   state: ServedWorkflowState,
   reason: ServedWorkReason,
-  taken_in: doc(
+  delivered: doc(
     Schema.Boolean,
     "Whether a turn of the agent's has taken it in: a harness opened it into one, handed it back, or the agent started or began answering it.",
   ),
@@ -382,7 +396,7 @@ const WorkflowBase = {
         turn: NullableString,
         seq: Schema.Int,
         ts: Schema.String,
-        text: Schema.String,
+        text: NullableString,
       }),
     ),
     "The starts that take the update in hand, each with its line, from which the hooks read whether one holds it now and what the agent has marked running (`activity.startHolds`).",
@@ -419,7 +433,7 @@ export const ServedStart = named(
   Schema.Struct({
     id: Schema.String,
     item: Schema.String,
-    text: Schema.String,
+    text: NullableString,
     seq: Schema.Int,
     ts: Schema.String,
     agent: NullableString,
@@ -465,11 +479,6 @@ export const ServedActionWords = named(
       ...ActionWordsOptional,
       form: Schema.Literal("set"),
       value: Schema.Unknown,
-    }),
-    Schema.Struct({
-      ...ActionWordsOptional,
-      form: Schema.Literal("answer"),
-      chosen: Strings,
     }),
     Schema.Struct({
       ...ActionWordsOptional,
@@ -613,6 +622,12 @@ const ServedAnswer = named(
         "What the user answered a widget's question with in their own words, beside what `value` records (`$verbs.words`).",
       ),
     ),
+    says: Schema.optionalKey(
+      doc(
+        Schema.String,
+        "The answer in the words the user saw as they gave it: a widget's own for its press (`says` on the action), or the words or emoji of a message.",
+      ),
+    ),
     event: Schema.NullOr(ServedEventReference),
   }),
 );
@@ -666,7 +681,7 @@ export const ServedOwnTaskSource = named(
 );
 export type ServedOwnTaskSource = typeof ServedOwnTaskSource.Type;
 
-const RecordStandingFields = {
+const RecordStatusFields = {
   id: Schema.String,
   prompt: ServedPrompt,
   next_actor: Schema.NullOr(Schema.Literals(["user", "agent"])),
@@ -676,7 +691,7 @@ const RecordStandingFields = {
 };
 
 const QuestionBase = {
-  ...RecordStandingFields,
+  ...RecordStatusFields,
   end: doc(
     Schema.Null,
     "A question has no end of the agent's: its answer or its thread's closing ends it.",
@@ -720,7 +735,7 @@ export const ServedQuestion = named(
       answer: Schema.NullOr(MessageAnswer),
     }),
   ]),
-  "A question on the user, which a widget or an agent's message asks (`questions.ts`). It says where it stands in the fields every record does (`standing.ts`). The source owns the canonical value; its id includes its source's kind (`widget:<id>`, `message:<id>`) so authored ids and message ids cannot collide.",
+  "A question on the user, which a widget or an agent's message asks (`questions.ts`). It says where it stands in the fields every record does (`work-status.ts`). The source owns the canonical value; its id includes its source's kind (`widget:<id>`, `message:<id>`) so authored ids and message ids cannot collide.",
 );
 export type ServedQuestion = typeof ServedQuestion.Type;
 
@@ -743,12 +758,12 @@ const TaskEnd = doc(
 );
 
 const TaskBase = {
-  ...RecordStandingFields,
+  ...RecordStatusFields,
   thread: NullableString,
   end: TaskEnd,
   answered: doc(
     Schema.Boolean,
-    "Whether the answer to its update stands on it (`standing.answered`), and not an end the agent recorded.",
+    "Whether the answer to its update stands on it (`work-status.answered`), and not an end the agent recorded.",
   ),
 };
 
@@ -762,7 +777,7 @@ export const ServedTask = named(
       source: ServedUpdateTaskSource,
       message: NullableString,
       answer: Schema.NullOr(UpdateAnswer),
-      taken_in: doc(
+      delivered: doc(
         Schema.Boolean,
         "On an update's task: whether a turn of the agent's has taken it in.",
       ),
@@ -776,13 +791,13 @@ export const ServedTask = named(
       source: ServedOwnTaskSource,
       message: Schema.Null,
       answer: Schema.Null,
-      waiting_on: doc(
+      detail: doc(
         NullableString,
-        "On an own task: what its work waits on, in the agent's words, while `on_hold` (`tasks`), or null.",
+        "On an own task: the note for its current open status (such as what an `on_hold` task waits on), in the agent's words, or null.",
       ),
       gates: doc(
         Strings,
-        "On an own task: the widget question ids it explicitly gates out of Questions while open (`tasks`).",
+        "On an own task: the ids of the questions it keeps out of Questions while open (`tasks`).",
       ),
       steps: doc(
         Strings,
@@ -803,7 +818,7 @@ export const ServedTask = named(
       revision: NullableInt,
     }),
   ]),
-  "A task on the agent, opened by an update the user handed over or by the agent itself (`tasks.ts`); `source` says which. It says where it stands in the fields every record does (`standing.ts`). Its id is the event that opened it: the update, or the agent's `task` event or reply.",
+  "A task on the agent, opened by an update the user handed over or by the agent itself (`tasks.ts`); `source` says which. It says where it stands in the fields every record does (`work-status.ts`). Its id is the event that opened it: the update, or the agent's `task` event or reply.",
 );
 export type ServedTask = typeof ServedTask.Type;
 

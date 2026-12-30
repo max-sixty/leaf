@@ -63,8 +63,8 @@
           grid-template-columns: minmax(0, 1fr);
         }
       }
-      /* "Rule precedence": a band per rule in tier order, the card beside them. Each
-         switch turns on a rule in the tier it names (lf-base, lf-overrides, or the page's
+      /* "Rule precedence": a band per rule in cascade-layer order, the card beside them. Each
+         switch turns on a rule in the cascade layer it names (lf-base, lf-overrides, or the page's
          unlayered sheet), so the card shows what the real cascade picks; the
          highest rule that is on is outlined. */
       .try {
@@ -461,9 +461,8 @@ leaf package check packages/signoff --render</code></pre>
             <p>
               This is the whole <code>registry.json</code> of another widget,
               <code>lf-verdict</code>, which asks whether to ship a release. The
-              <code>lf-signoff</code> that <code>package init</code> wrote has no
-              <code>visual</code> or <code>question</code>: it records an answer without
-              asking for one.
+              <code>lf-signoff</code> that <code>package init</code> wrote is the same
+              without <code>visual</code>.
             </p>
             <pre id="verdict-registry"><code class="language-json">{
   "lf-verdict": {
@@ -476,7 +475,7 @@ leaf package check packages/signoff --render</code></pre>
     "verbs": {
       "decide": { "record": { "attr": "verdict" } }
     },
-    "question": { "answer": "decide" },
+    "question": "decide",
     "visual": { "prefixes": ["choice:"] },
     "example": "&lt;lf-group id=\"release\"&gt;&lt;h3&gt;Ship 4.2 today?&lt;/h3&gt;&lt;lf-verdict id=\"verdict\"&gt;&lt;/lf-verdict&gt;&lt;/lf-group&gt;"
   }
@@ -532,7 +531,7 @@ leaf package check packages/signoff --render</code></pre>
             </p>
             <pre
               id="page-reference-command"
-            ><code class="language-bash">leaf page reference PAGE | jq '.["$verbs"], .["$question"], .["$attributes"]'</code></pre>
+            ><code class="language-bash">leaf page reference PAGE | jq '.["$verbs"], .["$attributes"]'</code></pre>
           </section>
           <section id="module">
             <h2>The module</h2>
@@ -593,7 +592,7 @@ leaf package check packages/signoff --render</code></pre>
                 <tr>
                   <td>Give a button Leaf’s look</td>
                   <td>
-                    <code>.attrs(pressAttributes("answer"))</code> for an answer,
+                    <code>.attrs(buttonAttributes("answer"))</code> for an answer,
                     <code>"word"</code> for any other press, <code>"commit"</code> for
                     the one that submits
                   </td>
@@ -603,7 +602,7 @@ leaf package check packages/signoff --render</code></pre>
             <p id="module-state">
               The Leaf names in this table come from
               <code>/runtime/effect-widget.js</code>, and
-              <code>pressAttributes</code> from <code>/runtime/lib/controls.js</code>.
+              <code>buttonAttributes</code> from <code>/runtime/lib/controls.js</code>.
               Build elements as <code>h.div</code> or <code>h.button</code>, with
               <code>.attr</code>, <code>.class</code>, <code>.on</code> and
               <code>.children</code>, which takes an array too.
@@ -707,21 +706,24 @@ leaf package check packages/signoff --render</code></pre>
               >. Its entries move by dragging and by keyboard.
             </p>
             <p id="record-empty">
-              The first pick or move answers the question. Where picking or moving
-              nothing is a valid answer, draw a button that records it. Leaf doesn’t
-              count an empty list as an answer unless the module does:
+              Any use of the verb that <code>question</code> names answers the question.
+              Where picking or moving nothing is a valid answer, draw a button that
+              records an empty list. To let the user take an answer back to nothing,
+              record <code>{ value: null }</code>, and the question asks again.
             </p>
-            <pre
-              id="record-answered"
-            ><code class="language-js">export default defineWidget("lf-list", List, {
-  // "pick" is the verb. Its action is null until the user records one.
-  answered: (state) =&gt; Boolean(state.pick?.action),
-});</code></pre>
             <p id="record-done">
-              To wait until the user presses Done, declare a second verb for that press,
-              such as <code>"done": { "detail": {} }</code>, and test it in
-              <code>answered</code> instead. <code>question</code> still names the verb
-              that holds the answer.
+              To wait until the user presses Done, record what they pick with another
+              verb, and record the whole answer with the verb that
+              <code>question</code> names when they press it. Where a pick changes after
+              Done, first record <code>{ value: null }</code>, so the agent stops acting
+              on an answer the user is changing, and the question asks again until the
+              next Done.
+            </p>
+            <p id="record-quiet">
+              Leaf saves what any other verb records without telling the agent at once.
+              The agent reads where the user left it with the next thing they send. For
+              a button that asks the agent to do something, give its verb
+              <code>"task": true</code>.
             </p>
             <p id="record-restated">
               Answers carry over to later versions of the page. To ask again, the agent
@@ -986,7 +988,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <li><a href="#styles-tokens">Tokens</a></li>
                 <li><a href="#styles-packages">Nested widgets</a></li>
                 <li><a href="#styles-try-title">Rule precedence</a></li>
-                <li><a href="#styles-tiers">The tiers</a></li>
+                <li><a href="#styles-cascade-layers">Cascade layers</a></li>
               </ul>
             </nav>
           </details>
@@ -1109,9 +1111,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
             <p id="styles-buttons">
               A rule such as <code>lf-signoff button</code> restyles the buttons you
-              draw with <code>pressAttributes</code>, except the colors of a chosen one.
-              To adjust one button, give it a class,
-              <code>pressAttributes("answer", "step")</code>, and style
+              draw with <code>buttonAttributes</code>, except the colors of a chosen
+              one. To adjust one button, give it a class,
+              <code>buttonAttributes("answer", "step")</code>, and style
               <code>lf-signoff .step</code>.
             </p>
             <h2 id="styles-packages">Nested widgets</h2>
@@ -1123,9 +1125,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
             <h2 id="styles-try-title">Rule precedence</h2>
             <p id="styles-try-lede">
-              Leaf sorts stylesheets into tiers (CSS cascade layers), and a rule in a
-              higher tier wins however specific the other rule’s selector is. Each
-              switch turns on one rule for the same card.
+              Leaf sorts stylesheets into CSS cascade layers (<code>@layer</code>), and
+              a rule in a higher cascade layer wins however specific the other rule’s
+              selector is. Each switch turns on one rule for the same card.
             </p>
             <figure id="styles-try">
               <div class="try">
@@ -1161,18 +1163,19 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 </div>
               </div>
               <figcaption>
-                <strong>Rules in tier order, highest first.</strong> The card takes its
-                padding from the highest rule that is on, which is outlined.
+                <strong>Rules in cascade-layer order, highest first.</strong> The card
+                takes its padding from the highest rule that is on, which is outlined.
               </figcaption>
             </figure>
             <p id="styles-ranking">
-              Within a tier, the more specific selector wins, then the later rule. Avoid
-              <code>!important</code>, which reverses the order of the tiers.
+              Within a cascade layer, the more specific selector wins, then the later
+              rule. Avoid
+              <code>!important</code>, which reverses cascade-layer order.
             </p>
 
-            <h2 id="styles-tiers">The tiers</h2>
+            <h2 id="styles-cascade-layers">Cascade layers</h2>
             <p id="styles-tiers-lede">
-              Highest first, Leaf’s own tiers are <code>lf-state</code>,
+              Highest first, Leaf’s own cascade layers are <code>lf-state</code>,
               <code>lf-overrides</code> (<code>overrides.css</code>),
               <code>lf-layouts</code>, <code>lf-base</code> (<code>defaults.css</code>),
               <code>lf-theme</code> (<code>theme.css</code>) and <code>lf-reset</code>.
@@ -1188,7 +1191,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   style="min-width: 760px"
                   viewBox="0 0 760 310"
                   role="img"
-                  aria-label="The page document's cascade tiers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
+                  aria-label="The page document's CSS cascade layers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
                 >
                   <defs>
                     <marker
@@ -1212,7 +1215,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                     wins
                   </text>
-                  <text class="small strong" x="48" y="26">Tier</text>
+                  <text class="small strong" x="48" y="26">Cascade layer</text>
                   <text class="small strong" x="198" y="26">What goes there</text>
                   <text class="small strong" x="528" y="26">Tailwind 4 puts here</text>
                   <g id="cascade-unlayered">
@@ -1291,9 +1294,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 </svg>
               </div>
               <figcaption>
-                <strong>The page's document, highest first.</strong> Leaf's tiers are
-                tinted. Leaf's panel and thread cards are unlayered too, and come after
-                the page's rules, so they win a tie.
+                <strong>The page's document, highest first.</strong> Leaf's cascade
+                layers are tinted. Leaf's panel and thread cards are unlayered too, and
+                come after the page's rules, so they win a tie.
               </figcaption>
             </figure>
             <details id="styles-tailwind">
@@ -1631,8 +1634,8 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             <figure id="options-demo" role="group" aria-labelledby="options-demo-h">
               <h3 id="options-demo-h">Example page: a release review</h3>
               <p id="options-practice">
-                Open <strong>Show activity</strong>, then choose an audience and a job.
-                The feed lists both. If it offers a button such as
+                Open <strong>Activity</strong>, then choose an audience and a job. The
+                feed lists both. If it offers a button such as
                 <strong>Show 1 new</strong>, press that to see the rest. Choose
                 <strong>Undo</strong> in the Leaf menu to withdraw the job choice; the
                 rollout audience remains selected.
@@ -1644,9 +1647,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               >
                 <p>Start with canary clients; expand after the error rate settles.</p>
                 <lf-options id="spec-options">
-                  <lf-option id="so-rewrite" label="Canary clients" recommended>
-                    <strong>Canary clients</strong> Start with a small group and compare
-                    its error rate before expanding.</lf-option
+                  <lf-option id="so-rewrite" label="Canary clients">
+                    <strong class="lf-recommended">Canary clients</strong> Start with a
+                    small group and compare its error rate before expanding.</lf-option
                   >
                   <lf-option id="so-shim" label="All clients"
                     ><strong>All clients</strong> Enable the release for everyone once
@@ -1747,7 +1750,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <li><a href="#column">The reading column</a></li>
                 <li><a href="#region-in-view">A region kept in view</a></li>
                 <li><a href="#workspace">Workspace</a></li>
-                <li><a href="#page-tabs">Tabs and page views</a></li>
+                <li><a href="#page-tabs">Tabs and top-level views</a></li>
                 <li><a href="#narrow">Narrow windows</a></li>
               </ul>
             </nav>
@@ -2353,7 +2356,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
           </section>
           <section id="page-tabs">
-            <h2>Tabs and page views</h2>
+            <h2>Tabs and top-level views</h2>
             <p id="page-tabs-what">
               An <code>lf-tabs</code> at the top of a page creates tabs like the ones on
               this page. A strip whose names fit on one line stays at the window's top
@@ -2366,7 +2369,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <code>lf-tabs</code> directly inside it, and put each tab’s Layout class
               on a child of its <code>lf-tab</code>. The
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#page-views"
+                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#top-level-views"
                 >page-layout reference</a
               >
               gives the markup.

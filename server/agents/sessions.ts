@@ -23,6 +23,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { parseRfc3339Utc } from "../platform/rfc3339";
 import { randomHex } from "../platform/util";
 import {
   canonicalPath,
@@ -31,10 +32,8 @@ import {
   isPermissionDenied,
   KERNEL_PROTOCOL,
   pluginRoot,
-  recordSince,
 } from "../storage/files";
-import { type LockedRecordError, pageStands } from "../storage/records";
-import type { RecordCorruptError } from "../platform/refusals";
+import { type LockedRecordError, pageExists } from "../storage/records";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { makeCodexTranscripts } from "./codex-transcript";
 import {
@@ -42,7 +41,6 @@ import {
   type LiveTurn,
   PAGE_CLAIM,
   type PageClaim,
-  parseAwareInstant,
   sameSessionStamp,
   SESSION_LIFECYCLE,
   SESSION_STATE,
@@ -127,7 +125,7 @@ export const unansweredWake = (
 ): string | undefined => {
   const at = wakeWithoutTurn(session, state);
   if (at === undefined || live === null || live.state !== "idle") return undefined;
-  const liveSince = parseAwareInstant(live.since);
+  const liveSince = parseRfc3339Utc(live.since);
   return Option.isSome(liveSince) && DateTime.isGreaterThan(liveSince.value, at)
     ? DateTime.formatIso(at)
     : undefined;
@@ -189,7 +187,8 @@ const closedTurnFor = (turn: TurnState, at: DateTime.Utc): TurnState =>
 const preservePersistentState = (state: SessionState): SessionState => ({
   hookRoot: state.hookRoot,
   queuedLines: state.queuedLines,
-  antigravityEndpoint: state.antigravityEndpoint,
+  endpointAskedPid: state.endpointAskedPid,
+  t3CliPath: state.t3CliPath,
   movedPages: state.movedPages,
 });
 
@@ -200,13 +199,7 @@ const hasStateFields = (state: SessionState): boolean =>
     return true;
   });
 
-/**
- * The claims that name `sessionId`, found by its links, or every claim on the machine.
- * Machine-wide scans (`sessionId === undefined`, used by `leaf page list` and
- * `knownPages`) skip individual corrupt claims so one damaged file neither fails other
- * sessions' listings nor drops all claimed pages from housekeeping; session-scoped reads
- * propagate `RecordCorruptError`.
- */
+/** The claims that name `sessionId`, found by its links, or every claim on the machine. */
 export const readClaims = Effect.fn("sessions.readClaims")(function* (
   home: StateHome["Service"],
   sessionId?: string,
@@ -215,7 +208,7 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
     readonly payloadPath: string;
     readonly claim: PageClaim;
   }>,
-  RecordCorruptError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
@@ -224,16 +217,13 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
   ).pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed([])));
   const claims = yield* Effect.forEach(names, (name) => {
     const payloadPath = pathService.join(home.claimsHome, pathService.basename(name));
-    const read = PAGE_CLAIM.read(payloadPath).pipe(
+    return PAGE_CLAIM.read(payloadPath).pipe(
       Effect.map((claim) =>
         claim !== undefined && (sessionId === undefined || claim.id === sessionId)
           ? [{ payloadPath, claim }]
           : [],
       ),
     );
-    return sessionId === undefined
-      ? read.pipe(Effect.catchTag("RecordCorruptError", () => Effect.succeed([])))
-      : read;
   });
   return claims.flat();
 });
@@ -241,32 +231,23 @@ export const readClaims = Effect.fn("sessions.readClaims")(function* (
 export interface SessionsService {
   readonly readLifecycle: (
     sessionId: string,
-  ) => Effect.Effect<
-    SessionLifecycle | null,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<SessionLifecycle | null, PlatformError.PlatformError>;
   readonly readState: (
     sessionId: string,
-  ) => Effect.Effect<
-    SessionState | null,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<SessionState | null, PlatformError.PlatformError>;
   readonly updateState: <A>(
     sessionId: string,
     change: (
       current: SessionState,
     ) => Effect.Effect<
       readonly [SessionState | undefined, A],
-      RecordCorruptError | PlatformError.PlatformError
+      PlatformError.PlatformError
     >,
     options?: { readonly deadline?: Duration.Input | undefined },
   ) => Effect.Effect<A, LockedRecordError>;
   readonly readChanges: (
     sessionId: string,
-  ) => Effect.Effect<
-    SessionChanges | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<SessionChanges | undefined, PlatformError.PlatformError>;
   /** Rewrite what the session names as its own; `change` returns undefined to leave it. */
   readonly updateChanges: (
     sessionId: string,
@@ -327,26 +308,20 @@ export interface SessionsService {
   ) => Effect.Effect<SessionLifecycle | null, LockedRecordError>;
   readonly actingTurn: (
     sessionId: string | null | undefined,
-  ) => Effect.Effect<string | null, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<string | null, PlatformError.PlatformError>;
   readonly recordHookSeen: (
     sessionId: string,
     root?: string,
   ) => Effect.Effect<boolean, LockedRecordError>;
   readonly hooksBehind: (
     sessionId: string,
-  ) => Effect.Effect<
-    string | undefined,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<string | undefined, PlatformError.PlatformError>;
   readonly notePointed: (
     sessionId: string,
     expected: SessionLifecycle,
     pages: Readonly<Record<string, number>>,
     options?: { readonly deadline?: Duration.Input | undefined },
-  ) => Effect.Effect<
-    boolean,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError
-  >;
+  ) => Effect.Effect<boolean, PlatformError.PlatformError | FileLockError>;
   readonly noteDialog: (
     sessionId: string,
     shown: boolean,
@@ -361,7 +336,7 @@ export interface SessionsService {
   ) => Effect.Effect<ReadonlyArray<string>, LockedRecordError>;
   readonly listChanges: Effect.Effect<
     ReadonlyArray<SessionChanges>,
-    RecordCorruptError | PlatformError.PlatformError
+    PlatformError.PlatformError
   >;
   readonly syncTranscriptTurn: (
     sessionId: string,
@@ -395,8 +370,6 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const lifecyclePath = (sessionId: string) =>
         home.sessionFile(sessionId, LIFECYCLE_SUFFIX);
-      const lifecycleFile = (sessionId: string) =>
-        SESSION_LIFECYCLE.file(lifecyclePath(sessionId), pathService);
       const statePath = (sessionId: string) =>
         home.sessionFile(sessionId, STATE_SUFFIX);
 
@@ -418,10 +391,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const readLifecycle = Effect.fn("Sessions.readLifecycle")(function* (
         sessionId: string,
-      ): Effect.fn.Return<
-        SessionLifecycle | null,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<SessionLifecycle | null, PlatformError.PlatformError> {
         if (!sessionId) return null;
         const found = yield* withFsPath(
           SESSION_LIFECYCLE.read(lifecyclePath(sessionId)),
@@ -431,10 +401,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const readState = Effect.fn("Sessions.readState")(function* (
         sessionId: string,
-      ): Effect.fn.Return<
-        SessionState | null,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<SessionState | null, PlatformError.PlatformError> {
         if (!sessionId) return null;
         const found = yield* withFsPath(SESSION_STATE.read(statePath(sessionId)));
         return found ?? null;
@@ -487,14 +454,14 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             );
           const paths: Array<string> = [];
           for (const name of names) {
-            if (name.startsWith(`${prefix}.`) || name.startsWith(`${prefix}@`)) {
+            if (name.startsWith(`${prefix}.`)) {
               paths.push(pathService.join(home.sessionsDir, name));
             }
           }
           return paths;
         });
 
-      const hasStandingClaim = (
+      const hasExistingClaim = (
         sessionId: string,
       ): Effect.Effect<boolean, PlatformError.PlatformError> =>
         withFsPath(
@@ -502,16 +469,15 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const moved = (yield* readState(sessionId))?.movedPages ?? [];
             const named = yield* readClaims(home, sessionId);
             for (const page of [...moved, ...named.map(({ claim }) => claim.page)]) {
-              if (yield* pageStands(page)) return true;
+              if (yield* pageExists(page)) return true;
             }
             return false;
           }),
-          // A damaged claim may name the session.
-        ).pipe(Effect.catchTag("RecordCorruptError", () => Effect.succeed(true)));
+        );
 
       const pruneStateForRestartLocked = (
         sessionId: string,
-      ): Effect.Effect<void, RecordCorruptError | PlatformError.PlatformError> =>
+      ): Effect.Effect<void, PlatformError.PlatformError> =>
         Effect.gen(function* () {
           const state = yield* readState(sessionId);
           if (state !== null) {
@@ -521,9 +487,9 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const retireSessionLocked = (
         sessionId: string,
-      ): Effect.Effect<void, RecordCorruptError | PlatformError.PlatformError> =>
+      ): Effect.Effect<void, PlatformError.PlatformError> =>
         Effect.gen(function* () {
-          if (yield* hasStandingClaim(sessionId)) {
+          if (yield* hasExistingClaim(sessionId)) {
             yield* pruneStateForRestartLocked(sessionId);
             return;
           }
@@ -546,10 +512,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly running: boolean;
           readonly observedAt?: DateTime.Utc | undefined;
         },
-      ): Effect.Effect<
-        SessionLifecycle | null,
-        RecordCorruptError | PlatformError.PlatformError
-      > =>
+      ): Effect.Effect<SessionLifecycle | null, PlatformError.PlatformError> =>
         Effect.gen(function* () {
           const at = options.observedAt ?? (yield* DateTime.now);
           const existing = yield* readLifecycle(sessionId);
@@ -907,10 +870,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const actingTurn = Effect.fn("Sessions.actingTurn")(function* (
         sessionId: string | null | undefined,
-      ): Effect.fn.Return<
-        string | null,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<string | null, PlatformError.PlatformError> {
         if (!sessionId) return null;
         const record = yield* readLifecycle(sessionId);
         if (!isSessionLive(record)) return null;
@@ -923,7 +883,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           current: SessionState,
         ) => Effect.Effect<
           readonly [SessionState | undefined, A],
-          RecordCorruptError | PlatformError.PlatformError
+          PlatformError.PlatformError
         >,
         options?: { readonly deadline?: Duration.Input | undefined },
       ): Effect.Effect<A, LockedRecordError> =>
@@ -964,10 +924,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const hooksBehind = Effect.fn("Sessions.hooksBehind")(function* (
         sessionId: string,
-      ): Effect.fn.Return<
-        string | undefined,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<string | undefined, PlatformError.PlatformError> {
         const state = yield* readState(sessionId);
         const hookRoot = state?.hookRoot;
         if (hookRoot === undefined) return undefined;
@@ -982,10 +939,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         expected: SessionLifecycle,
         pages: Readonly<Record<string, number>>,
         options?: { readonly deadline?: Duration.Input | undefined },
-      ): Effect.fn.Return<
-        boolean,
-        RecordCorruptError | PlatformError.PlatformError | FileLockError
-      > {
+      ): Effect.fn.Return<boolean, PlatformError.PlatformError | FileLockError> {
         if (expected.turn.kind !== "open") return false;
         const { id: turnId, openedAt } = expected.turn;
         return yield* updateState(
@@ -1102,7 +1056,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
 
       const listChanges: Effect.Effect<
         ReadonlyArray<SessionChanges>,
-        RecordCorruptError | PlatformError.PlatformError
+        PlatformError.PlatformError
       > = Effect.gen(function* () {
         const files = yield* withFsPath(
           SESSION_CHANGES.glob(home.sessionsDir, `*.${CHANGES_SUFFIX}`),
@@ -1200,14 +1154,12 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         );
         let retired = 0;
         for (const filePath of files) {
-          const record = yield* withFsPath(SESSION_LIFECYCLE.read(filePath)).pipe(
-            Effect.catchTag("RecordCorruptError", () => Effect.undefined),
-          );
+          const record = yield* withFsPath(SESSION_LIFECYCLE.read(filePath));
           if (record === undefined) continue;
           const live = isSessionLive(record);
           if (
             (live && record.owner.kind === "unowned") ||
-            (yield* hasStandingClaim(record.id))
+            (yield* hasExistingClaim(record.id))
           ) {
             continue;
           }
@@ -1222,14 +1174,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
               () =>
                 Effect.gen(function* () {
                   const current = yield* readLifecycle(record.id);
-                  const others = yield* withFsPath(
-                    SESSION_LIFECYCLE.others(lifecyclePath(record.id)),
-                  );
-                  const hasNewer = others.some((other) => {
-                    const since = recordSince(pathService.basename(other));
-                    return since !== undefined && since > SESSION_LIFECYCLE.since;
-                  });
-                  if (sameSessionStamp(current, record) && !hasNewer) {
+                  if (sameSessionStamp(current, record)) {
                     yield* retireSessionLocked(record.id);
                     return true;
                   }
@@ -1269,7 +1214,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         takeQueuedLines,
         listChanges,
         syncTranscriptTurn,
-        lifecycleFile,
+        lifecycleFile: lifecyclePath,
         retireDead,
       });
     }),

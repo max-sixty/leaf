@@ -25,7 +25,7 @@ import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 import { createEmbedStagePool, stripToken } from "/runtime/lib/embed-stage.js";
 import {
   focusDestination,
-  onCurrentLocation,
+  onLocationChange,
   replaceEntry,
 } from "/runtime/widget-api.js";
 import { buildPageTargetUrl, PAGE_PARAM, pageId, SUMMARY } from "./model.js";
@@ -147,7 +147,7 @@ export function makeStageMount<Msg>(callbacks: {
 
           // A user who lets go of what they were on stands at nothing, where Fleet's keys
           // don't answer, so they return to Fleet as from a page.
-          const stopLocation = onCurrentLocation((node, cause) => {
+          const stopLocation = onLocationChange((node, cause) => {
             if (node === null && cause !== "drop") send(callbacks.onReturn());
             else
               send(

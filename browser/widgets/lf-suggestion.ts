@@ -21,7 +21,7 @@
  *
  * Single-tree Effect UI: `Suggestion` draws `<lf-suggestion>` itself (`drawRoot`), with
  * the authored `<lf-old>` / `<lf-new>` slots as its children via `drawSource`, each
- * opening with the word a listener hears while the change is proposed (`quietWord`), sends `RecordAction` / `TakeBack` through
+ * opening with the word a listener hears while the change is proposed (`quietWord`), sends `RecordAction` / `UndoAction` through
  * `update`, reports its answers' keys from the state that offers them, and manages the
  * margin contribution, word-level highlight ranges, and block-fold motion inside
  * `SuggestionMount` on `<lf-suggestion>`, which presses the entry a key asks for
@@ -50,7 +50,7 @@ import {
   type SourceElement,
   type SourceNode,
   SourceNodes,
-  TakeBack,
+  UndoAction,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -58,7 +58,7 @@ import { AdvertisesKeys } from "/runtime/dom/keyboard/shown-keys.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { readAtom, type AtomRead } from "../runtime/base/state-atom.js";
-import { currentLocationIn, focused, onCurrentLocation } from "../runtime/dom/focus.js";
+import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focus.js";
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
@@ -382,7 +382,6 @@ const SuggestionMount = Mount.makeStream(
                   {
                     id: `suggestion:${current.id}`,
                     kind: outcome ? "action" : "question",
-                    ...(outcome ? {} : { represents: true }),
                     text: outcome
                       ? `${outcome === "accept" ? "Accepted" : "Rejected"} suggested change`
                       : "Accept or reject suggested change",
@@ -457,7 +456,7 @@ const SuggestionMount = Mount.makeStream(
           }
         };
 
-        const stopFocus = onCurrentLocation((target) => {
+        const stopFocus = onLocationChange((target) => {
           if (!target || !host.contains(target)) {
             lastFocusedSlot = null;
             return;
@@ -468,9 +467,8 @@ const SuggestionMount = Mount.makeStream(
             lastFocusedSlot = "lf-new";
         });
 
-        // Bridge for `question-view.ts` (`answerAll` / "Accept all"), which currently
-        // reflects `source[decision.verb](outcome)` on the host element.
-        Reflect.set(host, "decide", (outcome: Outcome) => triggerDecide(outcome));
+        // "Accept all" (`features/question-view.ts`) accepts each suggestion by this.
+        Reflect.set(host, "accept", () => triggerDecide("accept"));
 
         ensureOffer();
         const drawn = Atom.make((get) => {
@@ -488,7 +486,7 @@ const SuggestionMount = Mount.makeStream(
             stopFocus();
             withdrawOffer();
             clearEmphasis(host);
-            Reflect.deleteProperty(host, "decide");
+            Reflect.deleteProperty(host, "accept");
           }),
         );
 
@@ -512,7 +510,7 @@ const SuggestionMount = Mount.makeStream(
                 : null;
             const active = focused(readAtom);
             const wasInGoing =
-              Boolean(going && currentLocationIn(readAtom, going)) ||
+              Boolean(going && isLocationWithin(readAtom, going)) ||
               (goingTag !== null &&
                 lastFocusedSlot === goingTag &&
                 (active === null || active === document.body));
@@ -548,16 +546,6 @@ const SuggestionMount = Mount.makeStream(
     ),
 );
 
-// What the question was answered with: the decision.
-function answerWords(value: unknown) {
-  return value !== null &&
-    typeof value === "object" &&
-    "outcome" in value &&
-    value.outcome === "accept"
-    ? "Accepted"
-    : "Rejected";
-}
-
 const SuggestionProps = Schema.Struct(widgetProps);
 
 export const Suggestion = Html.component({
@@ -583,7 +571,7 @@ export const Suggestion = Html.component({
     Undid: ($) => {
       const state = $.props.state;
       if (!outcomeOf(state)) return $.model;
-      return $.run(TakeBack.make({ verb: "decide" }).pipe(Command.asNoop));
+      return $.run(UndoAction.make({ verb: "decide" }).pipe(Command.asNoop));
     },
     Asked: ($, { answer }) =>
       $.evolve({ asked: { answer, count: ($.model.asked?.count ?? 0) + 1 } }),
@@ -649,7 +637,6 @@ export const Suggestion = Html.component({
 });
 
 export default defineWidget("lf-suggestion", Suggestion, {
-  answerWords,
   word: (source) => changeWord(source.children),
   says: (source, get) => changeSubject(source.children, source.attrs.id ?? "", get),
 });

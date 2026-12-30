@@ -3,6 +3,7 @@
  */
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
+import type { ServedLivePage } from "../../../../browser/types/contract.ts";
 import { EventRecord } from "../../../../server/records/events.ts";
 import { settle, textField, waitUntilReady } from "../browser.ts";
 import { decodeJsonSync } from "../cli.ts";
@@ -24,6 +25,7 @@ export interface FleetRow {
     title: string | null;
     readonly target: null;
     thread: string | null;
+    offer: ServedLivePage["questions"][number]["offer"];
   }>;
   readonly threads: { readonly open: number; readonly unread: number };
   readonly unread_threads: Array<{
@@ -64,8 +66,7 @@ export const fleetRow = (
       reason: null,
       intervention: null,
       detail: "",
-      observed: "",
-      observed_kind: null,
+      step: null,
       counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
       ts: anHourAgo,
       next_transition_at: null,
@@ -77,6 +78,7 @@ export const fleetRow = (
       title: null,
       target: null,
       thread: null,
+      offer: null,
     })),
     threads: { open: unread, unread },
     unread_threads: Array.from({ length: unread }, (_, n) => ({
@@ -155,9 +157,7 @@ export async function fleetRowMarks(
   const pages = [
     fleetRow(origin, "baffles", "Fit the squirrel baffles", "Claude", 2, 1, {
       activity: {
-        state: "running",
-        intervention: "terminal",
-        observed_kind: "terminal",
+        step: { kind: "awaiting_user", since: null },
       },
     }),
     importer,
@@ -248,19 +248,34 @@ export async function fleetRequests(
   await serveFleetListing(page, ctx, [importer, survey]);
 }
 
+/** Open the `···` menu of the row titled `title`. */
+const openRowMenu = async (
+  page: Playwright.Page,
+  ctx: DriveContext,
+  title: string,
+): Promise<void> => {
+  const name = `Details and actions for ${title}`;
+  const more = page.getByRole("button", { name, includeHidden: true });
+  await page.locator(".lf-fleet-row-shell", { has: more }).hover();
+  await more.click();
+  await ctx.expect(page.getByRole("dialog", { name })).toBeVisible();
+  await settle(page);
+};
+
 export async function fleetRowPopover(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
   await fleetRowMarks(page, ctx);
-  const title = "Cut the importer over";
-  const row = page.locator(".lf-fleet-row-shell", { hasText: title });
-  await row.hover();
-  await row.getByRole("button", { name: `Details and actions for ${title}` }).click();
-  await ctx
-    .expect(page.getByRole("dialog", { name: `Details and actions for ${title}` }))
-    .toBeVisible();
-  await settle(page);
+  await openRowMenu(page, ctx, "Cut the importer over");
+}
+
+export async function fleetPageMenu(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetAgentOrder(page, ctx);
+  await openRowMenu(page, ctx, "Ship the importer release");
 }
 
 export async function fleetAgentOrder(
@@ -268,13 +283,48 @@ export async function fleetAgentOrder(
   ctx: DriveContext,
 ): Promise<void> {
   const origin = await page.evaluate<string>("location.origin");
-  const working = { state: "running" };
-  const importer = { session: "importer", name: "Importer release" };
+  // The importer's session works, on the schema: each page it holds says so of it.
+  const step = { kind: "working", since: DateTime.formatIso(DateTime.nowUnsafe()) };
+  const working = { state: "running", step };
+  const importer = {
+    session: "importer",
+    name: "Importer release",
+    activity: { step },
+  };
   const camera = fleetRow(origin, "camera", "Nest box camera", "Claude", 1, 0);
-  camera.questions[0]!.title = "Which box should it watch first?";
+  const asks = (row: FleetRow, title: string, ...names: ReadonlyArray<string>) => {
+    const question = row.questions[0]!;
+    question.title = title;
+    const choices = names.map((name, n) => ({
+      id: `c${n}`,
+      name: name.replace("*", ""),
+      recommended: name.endsWith("*"),
+    }));
+    question.offer = { choices, reading: "listed" };
+    return row;
+  };
   const pages = [
-    camera,
-    fleetRow(origin, "release", "Ship the importer release", "Claude", 1, 1, importer),
+    asks(
+      camera,
+      "Which box should it watch first?",
+      "The oak by the gate*",
+      "The barn",
+    ),
+    asks(
+      fleetRow(
+        origin,
+        "release",
+        "Ship the importer release",
+        "Claude",
+        1,
+        1,
+        importer,
+      ),
+      "Ship it today, with the slow count?",
+      "Ship it, and mend the count next week",
+      "Hold it until the count is quick*",
+      "Ship it without the count",
+    ),
     fleetRow(origin, "schema", "Schema review", "Claude", 1, 0, {
       ...importer,
       activity: working,
@@ -314,6 +364,21 @@ export async function fleetSummary(
   await settle(page);
 }
 
+/** The Summary once one of its questions is answered there. */
+export async function fleetSummaryAnswered(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetSummary(page, ctx);
+  await page.route("**/api/pages/*/answer", (route) =>
+    route.fulfill({ body: '{"ok":true}', contentType: "application/json" }),
+  );
+  const choice = page.getByRole("button", { name: "Hold it until the count is quick" });
+  await choice.click();
+  await ctx.expect(choice).toHaveAttribute("aria-pressed", "true");
+  await settle(page);
+}
+
 export async function fleetRowTooltip(
   page: Playwright.Page,
   ctx: DriveContext,
@@ -342,17 +407,7 @@ export async function fleetSessionMenu(
   ctx: DriveContext,
 ): Promise<void> {
   await fleetAgentOrder(page, ctx);
-  const row = page.locator('lf-fleet [data-lf-row="session"]').first();
-  await row.hover();
-  await row
-    .getByRole("button", { name: "Details and actions for Importer release" })
-    .click();
-  await ctx
-    .expect(
-      page.getByRole("dialog", { name: "Details and actions for Importer release" }),
-    )
-    .toBeVisible();
-  await settle(page);
+  await openRowMenu(page, ctx, "Importer release");
 }
 
 export async function fleetSessions(

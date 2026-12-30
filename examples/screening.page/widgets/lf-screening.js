@@ -30,7 +30,7 @@ import {
   InputReading,
   Kept,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
   WidgetReveal,
   withKeys,
@@ -651,7 +651,7 @@ const Screening = Html.component({
       );
     },
     TookBack: ($, { verb, unit }) =>
-      $.run(TakeBack.make({ verb, unit }).pipe(Command.asNoop)),
+      $.run(UndoAction.make({ verb, unit }).pipe(Command.asNoop)),
     Pulled: ($, { id }) => {
       const { pulled } = $.model;
       const next = pulled.includes(id)

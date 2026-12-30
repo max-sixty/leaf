@@ -1,5 +1,5 @@
 /* The workspace chooses layout and local selection. Leaf owns its conversations,
- * reply drafts, work list membership, and held news. `PrimaryReader` registers this
+ * reply drafts, work list membership, and held news. `PrimaryThreadView` registers this
  * widget as the page's primary conversation reader, emitting `Open` requests and held
  * `Threads` readings; each keyed place draws a `ThreadPart`, which Leaf draws the part
  * in (`runtime/threads.js`).
@@ -20,10 +20,10 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { answerWords, nameOf, readWork } from "/runtime/widget-api.js";
+import { nameOf, readWork } from "/runtime/widget-api.js";
 import {
   OpenThread,
-  PrimaryReader,
+  PrimaryThreadView,
   ThreadAction,
   ThreadPart,
   readThreads,
@@ -37,7 +37,7 @@ import {
   ReadingRegions,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { offerAttributes, pressAttributes } from "/runtime/lib/controls.js";
+import { offerAttributes, buttonAttributes } from "/runtime/lib/controls.js";
 import { counted } from "/runtime/lib/words.js";
 
 const Mode = Schema.Literals(["Conversation", "Shelf", "Feed"]);
@@ -122,7 +122,7 @@ export const ConversationBox = Html.component({
             ConversationBoxMessage.TypedConversation({ text: value }),
           ),
         h.button
-          .attrs(pressAttributes("word", "", "Start conversation"))
+          .attrs(buttonAttributes("word", "", "Start conversation"))
           .attr("type", "submit")
           .attr("data-lf-offer", "submit")
           .children("Start conversation"),
@@ -260,7 +260,7 @@ export const ConversationWorkspace = Html.component({
         .attrs(offerAttributes("section", "reader"))
         .attr("aria-label", "Conversation reader")
         .onMount(
-          PrimaryReader({ release: model.layout, ready: model.ready }).pipe(
+          PrimaryThreadView({ release: model.layout, ready: model.ready }).pipe(
             Mount.map((event) =>
               event._tag === "Open"
                 ? WorkspaceMessage.RequestedThread({
@@ -314,14 +314,14 @@ export const ConversationWorkspace = Html.component({
               Mode.literals.map((mode) =>
                 h.button
                   .key(mode)
-                  .attrs(pressAttributes("word", "", mode))
+                  .attrs(buttonAttributes("word", "", mode))
                   .attr("aria-pressed", String(model.mode === mode))
                   .on("click", WorkspaceMessage.ClickedLayout({ mode }))
                   .children(mode),
               ),
               h.button
                 .key("show")
-                .attrs(pressAttributes("word", "", "Show updated lists"))
+                .attrs(buttonAttributes("word", "", "Show updated lists"))
                 .attr("disabled", holding ? undefined : "")
                 .on("click", WorkspaceMessage.RequestedShowLists())
                 .children("Show updated lists"),
@@ -347,7 +347,7 @@ export const ConversationWorkspace = Html.component({
                             .attrs(offerAttributes("li"))
                             .children(
                               h.button
-                                .attrs(pressAttributes("word", "", label))
+                                .attrs(buttonAttributes("word", "", label))
                                 .attr("hidden", label === undefined ? "" : undefined)
                                 .attr(
                                   "aria-current",
@@ -377,7 +377,7 @@ export const ConversationWorkspace = Html.component({
                                 label === undefined
                                   ? null
                                   : h.button
-                                      .attrs(pressAttributes("word", "", label))
+                                      .attrs(buttonAttributes("word", "", label))
                                       .on(
                                         "click",
                                         WorkspaceMessage.ClickedItem({ id: key }),
@@ -408,7 +408,7 @@ function indexReading(get) {
   const answered = all.filter((item) => item.answered);
   const labels = answered
     .filter((item) => item.source.kind === "widget")
-    .map((item) => answerWords(get, item))
+    .map((item) => item.answer?.says ?? "")
     .filter(Boolean);
   const counts = [
     counted(user.length, "question"),

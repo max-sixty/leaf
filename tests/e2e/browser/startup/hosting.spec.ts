@@ -190,7 +190,7 @@ test("a website example shows its public session reference and keeps it across f
     ).toHaveText("239383829012");
     expect(
       await copiedText(
-        about.getByRole("button", { name: "Copy Session reference", exact: true }),
+        about.getByRole("button", { name: "Copy session reference", exact: true }),
       ),
     ).toBe("239383829012");
     await page.keyboard.press("Escape");
@@ -223,10 +223,10 @@ test("a sample the reader would see arrive holds presentation", async ({
     leafPage("Sample arrival", `<h1>Containing page</h1>${liveSample("practice")}`),
   );
   const release = await holdSampleDocuments(page, served.url);
-  await sampleLoads.call("hear", page);
+  await sampleLoads.call("watch", page);
   await release();
   await waitUntilReady(page);
-  expect(await sampleLoads.call("presentedAtFirstReady", page)).toBe(false);
+  expect(await sampleLoads.call("presentedAtFirstLoad", page)).toBe(false);
 });
 
 test("an off-screen block sample holds arrival until sized and hands off to startNearWork", async ({

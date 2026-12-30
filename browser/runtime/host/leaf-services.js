@@ -10,7 +10,14 @@
    without constructing the host layer themselves.
 
    Each service runs in the task of the input that asked. */
-import { Command,               Effect, Layer, Schema } from "/vendor/effect-ui.js";
+import {
+  Command,
+
+  Effect,
+  Layer,
+  Schema,
+  Semaphore,
+} from "/vendor/effect-ui.js";
 import { CommandDispatch, PageNavigation } from "../records/app-services.js";
 import { ThreadActions } from "../records/thread/actions.js";
 import { documentContextFor } from "../base/document-context.js";
@@ -26,7 +33,7 @@ import { sendDraft } from "../records/draft-delivery.js";
 import { actionAttempt, loadDraft, widgetDraft } from "../records/drafts.js";
 import { unitOf } from "../state/registry-contract.js";
 import { datumAnchorFor } from "../records/thread/surfaces.js";
-import { offlineInteractive, serverReachable } from "../state/context.js";
+import { DocumentConfig, serverReachable } from "../state/context.js";
 import { registry } from "../state/registry.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 
@@ -66,7 +73,7 @@ export class RecordAction extends Command.Service              ()("leaf/RecordAc
 }) {}
 
 /** Take back the widget's latest standing action of `verb` (or its `unit`). */
-export class TakeBack extends Command.Service          ()("leaf/TakeBack", {
+export class UndoAction extends Command.Service            ()("leaf/UndoAction", {
   args: { verb: Schema.String, unit: Schema.optional(Schema.String) },
   success: Delivery,
 }) {}
@@ -126,6 +133,7 @@ const ThreadActionPayload = Schema.Union([
     text: Schema.String,
     anchor: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
     datum: Schema.optional(Schema.String),
+    attempt: Schema.optional(Schema.String),
   }),
   Schema.Struct({
     kind: Schema.Literal("reply"),
@@ -155,6 +163,10 @@ const ThreadActionPayload = Schema.Union([
   }),
 ]);
 
+/** Act on the page's threads. The `attempt` of a `start` names the generation of one of
+ *  the widget's drafts whose words the comment carries, which Leaf sends as
+ *  `RecordAction` does: the box empties, a refusal or an undo gives the words back, and
+ *  a draft that no longer holds that generation sends nothing. */
 export class ThreadAction extends Command.Service              ()("leaf/ThreadAction", {
   args: { action: ThreadActionPayload },
   success: Delivery,
@@ -191,6 +203,25 @@ export class FetchFromConnection extends Command.Service                     ()(
   },
 ) {}
 
+/** Answer a question that another live page lists with an `offer` (`readLivePages`), as a
+ *  press there does: that page records it, its agent hears of it, and Undo there takes it
+ *  back. `question` is the question's id, `choice` the id of one of the offer's choices, or
+ *  null to take the answer back, and `reading` the offer's own. Answers go out one at a
+ *  time, in the order pressed. The Command fails with words to show where that page
+ *  refused, as it does once the question or its choices read otherwise. */
+export class AnswerQuestion extends Command.Service                ()(
+  "leaf/AnswerQuestion",
+  {
+    args: {
+      page: Schema.String,
+      question: Schema.String,
+      choice: Schema.NullOr(Schema.String),
+      reading: Schema.String,
+    },
+    error: Failure,
+  },
+) {}
+
 export class ReadFile extends Command.Service          ()("leaf/ReadFile", {
   args: { binding: Schema.String },
   success: BoundFile,
@@ -207,6 +238,7 @@ export class SaveFile extends Command.Service          ()("leaf/SaveFile", {
 }) {}
 
 /** Every service a widget may ask of Leaf. */
+
 
 
 
@@ -261,6 +293,10 @@ const postJson = (body         )              => ({
   body: JSON.stringify(body),
 });
 
+/** The page sends answers in the order pressed. The layers below are built for each
+ *  widget, so its one queue stands outside them. */
+const answerTurn = Semaphore.makeUnsafe(1);
+
 const hostRequestLayers = Layer.unwrap(
   Effect.map(ServerClient, (client) => {
     const liveRequest =    (
@@ -310,6 +346,18 @@ const hostRequestLayers = Layer.unwrap(
           "HTTP connection",
           "HTTP connections are available in live pages.",
         ),
+      ),
+      AnswerQuestion.toLayer(({ page, ...answer }) =>
+        liveRequest              (
+          `api/pages/${encodeURIComponent(page)}/answer`,
+          postJson(answer),
+          "answer",
+          "Another page can be answered from a live page.",
+          (error) =>
+            error instanceof RequestError && error.said !== undefined
+              ? error
+              : new HostRequestError({ message: "Leaf’s server did not answer" }),
+        ).pipe(answerTurn.withPermits(1), Effect.asVoid),
       ),
       // The server answers a binding the page lacks as no file, keeping the console clean
       // for a designed state; the editor still shows it as unavailable.
@@ -389,6 +437,11 @@ export const leafServicesLayer = (
 
 
 
+
+
+
+
+
 ) =>
   Layer.mergeAll(
     sharedServicesLayer,
@@ -412,10 +465,11 @@ export const leafServicesLayer = (
     ),
     ThreadAction.toLayer(
       Effect.gen(function* () {
+        const config = yield* DocumentConfig;
         const threads = yield* ThreadActions;
         return ({ action }) =>
           delivered(() => {
-            if (offlineInteractive) return null;
+            if (config.offlineInteractive) return null;
             switch (action.kind) {
               case "start": {
                 let anchor = action.anchor                      ;
@@ -424,10 +478,11 @@ export const leafServicesLayer = (
                   if (!resolved) return null;
                   anchor = resolved;
                 }
-                return threads.startThread({
+                return threads.startThread(identity, {
                   text: action.text,
                   ...(anchor && { anchor }),
-                })?.delivery;
+                  ...(action.attempt && { attempt: action.attempt }),
+                });
               }
               case "reply":
                 return threads.threadActions.reply(
@@ -503,7 +558,7 @@ export const leafServicesLayer = (
         };
       }),
     ),
-    TakeBack.toLayer(
+    UndoAction.toLayer(
       Effect.gen(function* () {
         const commandDispatch = yield* CommandDispatch;
         return (args) =>
@@ -557,6 +612,7 @@ export const leafServices =
           Layer.provide(
             Layer.succeedContext(
               documentContextFor
+
 
 
 

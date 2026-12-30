@@ -1,8 +1,8 @@
-/* A page's own conversation reader (`PrimaryReader`) that draws none of a thread's
+/* A page's own conversation reader (`PrimaryThreadView`) that draws none of a thread's
  * parts: it only acknowledges each layout Leaf hands it. */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { PrimaryReader } from "/runtime/threads.js";
+import { PrimaryThreadView } from "/runtime/threads.js";
 
 const Message = UiSchema.TaggedEnum({
   Ack: { token: Schema.Number },
@@ -20,7 +20,7 @@ const QuietReader = Html.component({
     drawRoot(h, (root) =>
       root.children(
         h.div.onMount(
-          PrimaryReader({ ready: model.token }).pipe(
+          PrimaryThreadView({ ready: model.token }).pipe(
             Mount.map((event) => Message.Ack({ token: event.token })),
           ),
         ),

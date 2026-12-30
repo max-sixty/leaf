@@ -6,13 +6,12 @@
    Each owner a publication leaves behind holds its region of the presentation from the
    publication's step until it has drawn what it now reads, as a seat does
    (host/widget-seat.js, `makeSeatLayer`) and a package's reader until its view has
-   laid out the threads it tells it of (threads.js, `PrimaryReader`). */
+   laid out the threads it tells it of (threads.js, `PrimaryThreadView`). */
 import { documentRuntime } from "../base/effect-runtime.js";
 import {               } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
 import { createSemanticApplication } from "./semantic-application.js";
-import { isUnheld } from "./unheld.js";
-export { widgetReadingIn } from "./semantic-application.js";
+import { isUnclaimed } from "./unclaimed.js";
 
 export const applicationState = createSemanticApplication({
   registry: documentRuntime.registry,
@@ -43,14 +42,14 @@ export const agentName = (get          ) => get(agentAtom);
 // has arrived, and once the session that claimed it has ended.
 const pageClaimedPart = selectPart(
   ({ authoritative }) =>
-    authoritative?.claim_session != null && !isUnheld(authoritative),
+    authoritative?.claim_session != null && !isUnclaimed(authoritative),
 );
 export const pageClaimedAtom = pageClaimedPart.atom;
 // How the server answered the page's latest read.
 const reachPart = selectPart((root) => root.reach);
 export const reachAtom = reachPart.atom;
 // The attempts of the gestures still waiting for their POST's answer, in ledger order.
-const sendingPart = selectPart((root) => root.effective.sending);
+export const sendingPart = selectPart((root) => root.effective.sending);
 export const sendingAtom = sendingPart.atom;
 // The page's history as widgets read it (`readHistory`, widget-api.js).
 const history = selectPart((root) => ({
@@ -69,7 +68,7 @@ export const whenApplicationPresented = () => presentation.whenPresented();
 export const applicationPresented = () => presentation.presented();
 /** The regions of the page whose presentation work stands. A reader outside the page
  *  whose wait for presentation ran out names them. */
-export const presentationStanding = () => presentation.read();
+export const renderReadiness = () => presentation.read();
 export const whenWidgetsPresented = (widgets                   ) =>
   presentation.whenPresented(widgets.map((widget) => widgetRegion(widget)));
 export const whenApplicationRegionsPresented = presentation.whenPresented;

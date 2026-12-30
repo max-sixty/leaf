@@ -21,7 +21,7 @@ import { servedActivity, servedReading } from "../served.mjs";
 // with the work it had in hand gone quiet, or stopped with its turn; away between turns,
 // or away with an update only the user's nudge moves; and no session holding the page.
 const WORKING = { state: "running" };
-const TERMINAL = { state: "running", intervention: "terminal" };
+const TERMINAL = { step: { kind: "awaiting_user", since: null } };
 const READY = { presence: "here", state: "waiting" };
 const QUIET = {
   presence: "here",
@@ -69,6 +69,10 @@ test("working says the agent's own sentence, dated only in the disclosure", () =
   assert.deepEqual(said({ ...work, counts: { undelivered: 1 } }), [
     "revising the plan",
     "revising the plan (just now). Answers and comments are queued for Claude.",
+  ]);
+  assert.deepEqual(said({ ...work, presence: "away", counts: { undelivered: 1 } }), [
+    "revising the plan",
+    "revising the plan (just now). Answers and comments are saved and won't wake Claude — ask in Claude.",
   ]);
   assert.deepEqual(said({ ...work, ts: minutesAgo(5) }), [
     "revising the plan",
@@ -137,8 +141,7 @@ test("a step the transport watched names the work and stands beside the agent's 
   assert.deepEqual(
     said({
       ...work,
-      observed_kind: "working",
-      observed: "in the background",
+      step: { kind: "background", since: minutesAgo(3) },
       counts: { undelivered: 1 },
     }),
     [
@@ -152,28 +155,25 @@ test("work waiting in the agent's own session says where it is answered, and is 
   const status = pageStatus(
     readAtom,
     state({
-      ...TERMINAL,
-      detail: "",
-      ts: minutesAgo(0),
-      observed_kind: "terminal",
+      step: { kind: "awaiting_user", since: minutesAgo(0) },
     }),
   );
   assert.equal(status.explanation, "Waiting for you in Claude (just now)");
-  assert.equal(status.actionableWork, "terminal");
+  assert.equal(status.actionableWork, "awaiting_user");
   // The wait leads the sentence it interrupts.
   assert.equal(
     pageStatus(
       readAtom,
       state({
+        ...WORKING,
         ...TERMINAL,
         detail: "Writing the page",
-        observed_kind: "terminal",
       }),
     ).summary,
     "Waiting for you in Claude — Writing the page",
   );
   assert.equal(
-    pageStatus(readAtom, state({ ...WORKING, observed_kind: "working" }))
+    pageStatus(readAtom, state({ step: { kind: "working", since: null } }))
       .actionableWork,
     null,
   );
@@ -224,18 +224,18 @@ test("nothing the user did is called saved while any of it is still being sent",
 test("away asks for a nudge only once an update is stranded", () => {
   assert.deepEqual(said({ ...AWAY, detail: "" }), [
     "Away",
-    "Away. Answers and comments are saved.",
+    "Away. Answers and comments are saved. They won't wake Claude — ask in Claude.",
   ]);
   assert.deepEqual(said({ ...STRANDED, ts: minutesAgo(5), counts: { stalled: 1 } }), [
-    "Not answering — comment again or ask in Claude",
-    "Stopped 5m ago. Answers and comments are saved. Comment again or ask in Claude.",
+    "Won't wake Claude — ask in Claude",
+    "Stopped 5m ago. Answers and comments are saved. They won't wake Claude — ask in Claude.",
   ]);
   // Explicit `nudge` survives even when a separate quiet own task sets `reason: "quiet"`.
   assert.deepEqual(
     said({ ...STRANDED, reason: "quiet", ts: minutesAgo(20), counts: { stalled: 1 } }),
     [
-      "Not answering — comment again or ask in Claude",
-      "Claude went quiet 20m ago. Answers and comments are saved. Comment again or ask in Claude.",
+      "Won't wake Claude — ask in Claude",
+      "Claude went quiet 20m ago. Answers and comments are saved. They won't wake Claude — ask in Claude.",
     ],
   );
 });
@@ -252,7 +252,7 @@ test("each reading the user acts on differently has a kind of its own", () => {
     "stalled",
     "away",
     "away",
-    "unheld",
+    "unclaimed",
   ]);
 });
 
@@ -275,10 +275,10 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(sending.summary, "No agent");
   assert.match(sending.adds, /^Answers and comments are still being sent\./);
 
-  // Unanswered updates on an unheld local page raise the icon to amber and ask; a
+  // Unanswered updates on an unclaimed local page raise the icon to amber and ask; a
   // hosted copy (`publication`) stays on call instead.
   const waiting = pageStatus(readAtom, state(RECLAIM));
-  assert.equal(waiting.kind, "unheld");
+  assert.equal(waiting.kind, "unclaimed");
   assert.equal(waiting.tone, "away");
   assert.equal(waiting.asks, true);
   assert.equal(
@@ -338,9 +338,9 @@ test("only words the agent wrote are in its voice", () => {
   // A wait in the agent's window leads the agent's line in Leaf's words: only the line's
   // part carries its source, which the seats draw in the agent's voice.
   const waiting = status({
+    ...WORKING,
     ...TERMINAL,
     ...line,
-    observed_kind: "terminal",
   });
   assert.deepEqual(
     waiting.summaryParts.map((part) => [part.text, part.voice, Boolean(part.source)]),
@@ -364,8 +364,8 @@ test("an unreachable server reports itself in the blocked tone; a refused key an
   assert.deepEqual(pageStatus(readAtom, null, { reach: "refused" }), {
     kind: "refused",
     tone: "blocked",
-    summary: "Lost access — open the agent's link in a new tab",
-    explanation: "Lost access — open the agent's link in a new tab",
+    summary: "Lost access — open the agent’s link in a new tab",
+    explanation: "Lost access — open the agent’s link in a new tab",
     adds: "",
     asks: true,
   });
@@ -419,7 +419,7 @@ test("a status asks the user to act only where its words do", () => {
     statusModel(pageStatus(readAtom, state(activity)), NO_WORK_LISTS, "Claude").asks;
   // A nudge and work waiting in its own session ask.
   assert.equal(asks({ ...STRANDED, counts: { stalled: 1 } }), true);
-  assert.equal(asks({ ...TERMINAL, observed_kind: "terminal" }), true);
+  assert.equal(asks(TERMINAL), true);
   // Work, waiting the agent's turn, and the stock words that say where a comment
   // starts only report.
   assert.equal(asks({ ...WORKING, detail: "revising the plan" }), false);
@@ -533,7 +533,7 @@ test("what the disclosure adds to the row says only what the row does not", () =
   // each side stands on the tabs beside the menu, so the menu's status leaves it out.
   assert.equal(adds(work), "");
   assert.equal(
-    adds({ ...work, observed_kind: "working", observed: "in the background" }, lists),
+    adds({ ...work, step: { kind: "background", since: minutesAgo(3) } }, lists),
     "in the background",
   );
   assert.equal(adds({ ...READY, detail: "" }), "");
@@ -551,7 +551,10 @@ test("what the disclosure adds to the row says only what the row does not", () =
     adds({ ...READY, detail: "", counts: { undelivered: 1 } }),
     "Answers and comments are queued for Claude.",
   );
-  assert.equal(adds({ ...AWAY, detail: "" }), "Answers and comments are saved.");
+  assert.equal(
+    adds({ ...AWAY, detail: "" }),
+    "Answers and comments are saved. They won't wake Claude — ask in Claude.",
+  );
   const hosted = { ...state(GONE), publication: { agent: "Claude" } };
   assert.equal(pageStatus(readAtom, hosted, { reach: "unreachable" }).adds, "");
 });

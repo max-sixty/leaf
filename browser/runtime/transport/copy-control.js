@@ -8,6 +8,7 @@
  * notice rather than standing as an error. */
 import { actionSymbol, setSymbol } from "../lib/symbols.js";
 import { keeps } from "../lib/keeps.js";
+import { capitalized } from "../lib/words.js";
 import { Notifications } from "./notifications.js";
 import { getService } from "../base/document-context.js";
 import { focused, focusDestination } from "../dom/focus.js";
@@ -89,7 +90,6 @@ async function writeClipboard(value        , trigger         )                  
 
 
 
-
 /** Wire clipboard copy, transient symbol feedback, notices and outcomes on `button`.
  *  Reads current options via `current` so Mount argument updates take effect immediately.
  *  Returns the teardown that removes the listener and cancels any pending symbol reset. */
@@ -130,7 +130,7 @@ function wireCopy(
     }, FEEDBACK_MS);
   };
   const copy = async () => {
-    const { value: explicit, success, error, action = "copy", beforeCopy } = current();
+    const { value: explicit, noun, action = "copy", beforeCopy } = current();
     const value = beforeCopy
       ? beforeCopy(button)
       : explicit !== undefined
@@ -138,8 +138,9 @@ function wireCopy(
         : button.value;
     const copied = await writeClipboard(value, button);
     if (!active) return;
-    showFeedback(copied, action, copied ? success : error);
-    getService(Notifications).notice(copied ? success : error);
+    const words = `${capitalized(noun)} ${copied ? "copied" : "not copied"}`;
+    showFeedback(copied, action, words);
+    getService(Notifications).notice(words);
     onOutcome?.(copied ? "copied" : "error");
     button.dispatchEvent(
       copied
@@ -161,18 +162,17 @@ function wireCopy(
 
 const CopyMountArgs = {
   value: Schema.optional(Schema.String),
-  success: Schema.String,
-  error: Schema.String,
+  noun: Schema.String,
   action: Schema.optional(Schema.String),
   beforeCopy: Schema.optional(callbackRef                                       ()),
 };
 
 /** Wire Leaf's copy behavior on a `<button>` an Effect UI view drew (`actionPress` or
- *  `pressAttributes`): its value (or `beforeCopy`, which reads it from the
- *  pressed button), outcome messages, and optional `action` symbol to restore
- *  after feedback. A key that copies presses the button (lib/effect-helpers.ts,
- *  `Press`). Wire it before commit because a command chosen from the reference can
- *  press a newly drawn button as the view commits. */
+ *  `buttonAttributes`): its value (or `beforeCopy`, which reads it from the
+ *  pressed button), the `noun` its outcome names (“Link copied”, “Link not copied”),
+ *  and optional `action` symbol to restore after feedback. A key that copies presses
+ *  the button (lib/effect-helpers.ts, `Press`). Wire it before commit because a command
+ *  chosen from the reference can press a newly drawn button as the view commits. */
 export const PresentCopy = Mount.make(
   "PresentCopy",
   { args: CopyMountArgs, beforeCommit: true },

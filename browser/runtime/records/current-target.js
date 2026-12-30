@@ -15,7 +15,8 @@
    Each feature derives its answer from that target: the question view finds the
    question source or the group it stands at alone; `c` and `e` use its semantic
    target; walks use its position in page order. An open question represented by its
-   card still wears its ring and takes its digits. At an element represented by its own
+   card still wears its ring, though only a card that draws its options, as one asked in a
+   thread does, takes its digits. At an element represented by its own
    thread, `c` continues the thread, `r` settles it, and `q` and `t` step from the target.
    A thread's view stands at the thread's target but is in the question the thread asks
    now, where it asks one (`questionAsked`): that question wears the ring, takes the
@@ -208,4 +209,17 @@ export function heldQuestion(get          , node = focused(get)) {
   const place = placeOf(get, node);
   const scope = closestAcross(place, MESSAGE_BODY);
   return questionPlace(questionHolding(inventory, place), inventory, scope).node;
+}
+
+// The outermost element of the question holding `place` (`prompt.target`, else its
+// widget source), or null when `place` is not inside a question. Matches the server's
+// `discussedBy` (server/records/questions.ts): a thread on an enclosing container
+// outside this boundary is not about the question inside it.
+export function questionBound(get          , place         )                 {
+  const inventory = readWork(get);
+  const question = questionHolding(inventory, place);
+  if (!question) return null;
+  const scope = closestAcross(place, MESSAGE_BODY);
+  const { context, source } = questionPlace(question, inventory, scope, get);
+  return context ?? source;
 }

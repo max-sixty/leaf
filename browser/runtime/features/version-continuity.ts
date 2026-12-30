@@ -52,7 +52,7 @@ import { syncScheduler, unhandledRunner } from "../base/effect-runtime.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { afterSettling, preparingAtom } from "../base/rendering.js";
 import { drawLater, setScroll, watchScrollEnds } from "../dom/arrivals.js";
-import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { focusDestination, focused, onLocationChange } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
@@ -148,7 +148,7 @@ import {
 } from "../records/history.js";
 import type { CapturedView, Restoration } from "../records/history.js";
 import { type AtomRead, stateOf } from "../base/state-atom.js";
-import { runtime } from "../state/context.js";
+import { runtimeAtoms } from "../state/context.js";
 import { applicationState } from "../state/semantic-state.js";
 import { tabValue } from "../state/storage.js";
 import type { ServerClientService } from "../transport/server-client.js";
@@ -304,7 +304,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     return {
       page: standing(null),
       partShown: fragmentShown(fragmentAddress(location.hash)),
-      revision: runtime.currentRevision,
+      revision: get(runtimeAtoms.revision),
       activeRegion: active?.id,
       regions,
     };
@@ -1046,7 +1046,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       const pane = paneBeside(at);
       if (pane) recordLocation(pane);
     };
-    whileOpen(onCurrentLocation(recordCurrentLocation));
+    whileOpen(onLocationChange(recordCurrentLocation));
     whileOpen(onReadingInput(recordCurrentLocation));
     // Caret and selection keys are work in the same focused destination even
     // when they change no text and produce no input or focus event.
@@ -1102,7 +1102,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     // another revision since the tab last left it, whose new entry the view saved at
     // `pagehide` places (`savedView`), a passage being a better landmark there than the
     // old document's pixels.
-    const currentRevision = runtime.currentRevision;
+    const currentRevision = get(runtimeAtoms.revision);
     // What the tab can't read is no saved view.
     const savedView = offline
       ? null
@@ -1134,7 +1134,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     // earlier visible `aria-details` subject's start when both fit the band — taken in the
     // geometry of that step, so an already-aligned target stays where it is. The fragment
     // is read before widgets upgrade, since the page's open view is then named in the URL
-    // (records/views.js, as a root view holder's open panel), and that is display state, not a
+    // (records/views.js, as a root view switcher's open panel), and that is display state, not a
     // destination. A reload or history traversal returns to its entry's record instead
     // (records/history.js), and input during the arrival ends it. A URL naming a widget's
     // key asks the widget to draw the key's part (`revealFragment`) where the page doesn't
@@ -1176,7 +1176,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     const landDefaultFocus = () => {
       if (
         !intent() ||
-        !arrival.landsAutofocus(Boolean(aimedAt), runtime.currentRevision)
+        !arrival.landsAutofocus(Boolean(aimedAt), get(runtimeAtoms.revision))
       )
         return;
       landAutofocus?.();
@@ -1243,7 +1243,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
             ...captureView(),
             newestShown: Math.max(
               savedView?.newestShown ?? 0,
-              runtime.currentRevision ?? 0,
+              get(runtimeAtoms.revision) ?? 0,
             ),
           });
       },
@@ -1292,7 +1292,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
         // A URL aimed somewhere has already landed there (`landFragment`).
         if (
           savedView &&
-          arrival.restoresSavedView(Boolean(aimedAt), runtime.currentRevision)
+          arrival.restoresSavedView(Boolean(aimedAt), get(runtimeAtoms.revision))
         ) {
           restoreOnceDrawn(savedView, currentIntent);
         } else landDefaultFocus();

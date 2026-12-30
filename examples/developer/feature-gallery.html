@@ -141,15 +141,11 @@
     <script id="bg-margin-layer-status-history" type="application/json">
       [
         {
-          "kind": "action",
-          "author": "user",
-          "widget": "bg-margin-layer-packing",
-          "verb": "move",
-          "detail": {
-            "unit": "bg-margin-layer-map",
-            "value": "bg-margin-layer-ready",
-            "rank": "z"
-          }
+          "kind": "task",
+          "author": "agent",
+          "agent": "Codex",
+          "subject": { "kind": "element", "id": "bg-margin-layer-map" },
+          "title": "Print the workshop map"
         }
       ]
     </script>
@@ -243,16 +239,19 @@
               <li>
                 Press it, then <strong>Questions</strong>, or press <kbd>g</kbd> then
                 <kbd>Shift+Q</kbd>: the tabbed view stands on Questions, above the
-                panel's row, with a tab beside it, <strong>Tasks</strong>, for the
-                agent's list, each tab counting its list. What left each list stands at
-                its foot as Done: answered questions in the first, sent replies and
-                ended tasks in the second. Tasks shows the latest result until you open
-                Done. Expand Plan when there is one to see how your decisions fit among
-                the agent's tasks.
+                panel's row, a line for each question. A question on the page goes there
+                when pressed, where its digits answer it; one asked in a thread opens to
+                its message. The lines keep their places while the list is open. The tab
+                beside it, <strong>Tasks</strong>, is the agent's list, and each tab
+                counts its list. Tasks says what stopped or failed first, then what runs
+                and what is ahead, and folds the answered questions, sent replies and
+                ended tasks under Done. A goal's line opens to its steps, and its mark
+                leads to the question it waits on.
               </li>
               <li>
-                Find the sample picnic booking among the questions. Its row takes you to
-                the request, where a pick answers it and pressing it again reopens it.
+                Find the sample picnic booking among the questions. Its line takes you
+                to the request, where a pick answers it and pressing it again reopens
+                it.
               </li>
               <li>
                 Comment on the map question, then press <kbd>q</kbd> until it lands
@@ -323,11 +322,11 @@
               <p>
                 Leaf's controls stand in one panel hovering over the foot of the page.
                 In the window below, press the icon, or <kbd>o</kbd>, for Threads, and
-                the panel's field to comment. Choose
-                <strong>Fold to the icon</strong> in the menu, one tab over, then press
-                <kbd>.</kbd> to unfold it: the mark stays visible and travels with the
-                panel's outline. Press <kbd>.</kbd> twice quickly to reverse it in
-                flight. With reduced motion, both take their final place at once.
+                the panel's field to comment. Choose <strong>Fold the panel</strong> in
+                the menu, one tab over, then press <kbd>.</kbd> to unfold it: the mark
+                stays visible and travels with the panel's outline. Press
+                <kbd>.</kbd> twice quickly to reverse it in flight. With reduced motion,
+                both take their final place at once.
               </p>
               <lf-sample id="bg-chrome-floating" label="floating panel" window>
                 <template id="bg-chrome-floating-page" data-sample>
@@ -354,8 +353,9 @@
               Follow
               <a id="bg-history-reference" href="#bg-kept-draft"
                 >the Resume writing sample</a
-              >, then use browser Back. The viewport and focus return to this link;
-              press <kbd>c</kbd> to comment on the link. Forward returns to the sample.
+              >, then use browser Back. The viewport and focus return to this link; when
+              reached by keyboard, press <kbd>c</kbd> to comment on the link. Forward
+              returns to the sample.
             </p>
           </section>
 
@@ -487,10 +487,10 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
 > Doors open at nine.</pre>
             </lf-draft>
             <p id="bg-history-guide">
-              <strong>Delivered</strong> means the saved edit entered an agent turn. The
-              receipt follows that edit through delivery and response. The panel's
-              status describes the agent’s overall availability, including work on other
-              parts of the page.
+              A saved edit asks the agent for nothing, so it shows no mark of its own.
+              The agent reads the draft as it stands with the next comment or answer you
+              send. To ask for a change, comment on the draft: the label on your comment
+              says when the agent has it.
             </p>
             <lf-draft id="bg-history">
               <pre>The sample workshop is in the blue room.</pre>
@@ -1249,7 +1249,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 A widget can also render and act on threads headlessly through
                 <code>/runtime/threads.js</code> (<code>readThreads</code>,
                 <code>OpenThread</code>, and all five <code>ThreadAction</code> verbs)
-                without claiming Leaf's primary reader or seating Leaf's cards.
+                without claiming Leaf's primary thread view or seating Leaf's cards.
               </p>
               <script id="bg-thread-inbox-history" type="application/json">
                 [
@@ -1356,8 +1356,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               <h3>A message waiting on me</h3>
               <p>
                 Press Expand, then open Questions, and reply to the environment
-                question: it leaves the list. Its entry opens the page thread. Reset
-                restores the question.
+                question: Questions no longer counts it. Its Show opens the page thread.
+                Reset restores the question.
               </p>
               <lf-sample
                 id="bg-message-question-sample"
@@ -1401,6 +1401,12 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 On a touch screen, select words and tap the panel's field, which says
                 Comment on them: the comment field opens there and the native selection
                 menu closes.
+              </li>
+              <li>
+                On a phone, hold a picture or a chart’s bar on this page until Leaf
+                marks it: the panel’s field says Comment on it, and a tap there opens
+                the comment field beside it. Touch the page anywhere else and the mark
+                goes.
               </li>
             </ul>
             <p id="bg-revised-quotes-guide">
@@ -1561,8 +1567,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                       Open this screenshot, zoom to 100%, and pan by dragging or with
                       arrow keys. Fit or z returns to the whole image, where
                       <kbd>←</kbd> and <kbd>→</kbd> step to the page's other images;
-                      Escape or Close returns to the image shown last, and
-                      <kbd>c</kbd> comments on it.
+                      Escape returns to the image shown last, with a ring, and
+                      <kbd>c</kbd> comments on it; Close leaves no ring.
                     </figcaption>
                   </figure>
                 </section>
@@ -2140,8 +2146,8 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
               </template>
             </lf-sample>
             <p id="bg-margin-layer-status-guide">
-              <strong>Delivery status without a rail.</strong> This sample starts with a
-              recorded card move on a board with no right rail. Status-only markers
+              <strong>Delivery status without a rail.</strong> This sample starts with
+              an open task on a card, on a board with no right rail. Status-only markers
               (<code>Waiting on me</code>, <code>Queued</code>, <code>Delivered</code>,
               <code>Stale</code>, <code>Working</code>) draw in the open desktop right
               rail and stay omitted off-rail so cards and narrow viewports stay
@@ -2799,12 +2805,12 @@ gallery/
                 </h3>
               </hgroup>
               <p id="bg-activity-guide">
-                Press Show activity to read this page's own log: the seeded threads,
+                Press Activity to read this page's own log: the seeded threads,
                 reactions, user actions, and published versions. The board move near the
                 end was withdrawn, so its row stays struck through and marked
                 “withdrawn”. Press a thread row to open its thread, or a widget row to
-                travel to the widget. New rows wait behind the fixed control while you
-                read; press it to reveal them.
+                travel to the widget. New rows wait while you read; press the count
+                beside Activity to reveal them.
               </p>
               <lf-activity id="bg-activity"></lf-activity>
             </section>
@@ -2819,7 +2825,7 @@ gallery/
               </hgroup>
               <p id="bg-tabs-guide">
                 This embedded sample is a framed tabbed section. At the root of a page,
-                the same view holder becomes borderless top navigation for page-scale
+                the same view switcher becomes borderless top navigation for page-scale
                 views, as the browser test presents it.
               </p>
               <ul id="bg-tabs-steps">
@@ -3644,10 +3650,11 @@ switch --readers checkout-api,orders-api</code></pre>
                 <h3>Rendered documents</h3>
               </hgroup>
               <p>
-                Switch between the rendered release note and its exact source. Use the
-                arrow keys on the tabs, then Tab into Preview and scroll through the
-                code example: the focus border stays at the viewport's edges. Reloading
-                keeps your selected view; a new source value updates both views.
+                Switch between the rendered release note and its exact source. The YAML
+                that opens the file is a table in Preview. Use the arrow keys on the
+                tabs, then Tab into Preview and scroll through the code example: the
+                focus border stays at the viewport's edges. Reloading keeps your
+                selected view; a new source value updates both views.
               </p>
               <lf-text-document
                 id="bg-markdown-preview"
@@ -3727,14 +3734,16 @@ flag or command it touches, such as `--config`.
             <hgroup>
               <p class="bg-feature-elements">lf-board · lf-column · lf-card</p>
               <h2>
-                <strong>Board</strong> and <strong>delivery state</strong
-                ><span class="bg-feature-detail">: work and workflow state</span>
+                <strong>Board</strong
+                ><span class="bg-feature-detail">: work and where it stands</span>
               </h2>
             </hgroup>
             <p id="bg-delivery-guide">
               Drag the card to “Tried”, use its grip with <kbd>Enter</kbd> and the
-              arrows, or tap a destination on a phone. “Saved”, “Delivered”, and “On it”
-              report the agent workflow. A refused send offers “Retry” and “Cancel”.
+              arrows, or tap a destination on a phone. A move is saved as you make it
+              and shows no mark: the agent reads where the cards stand with the next
+              comment or answer you send. If Leaf refuses a move, the card goes back and
+              the panel says “Not saved”.
             </p>
             <p id="bg-cut-guide">
               This board has more columns than the page has room for, so it scrolls
@@ -3747,9 +3756,9 @@ flag or command it touches, such as `--config`.
             <lf-board id="bg-work-board">
               <lf-column id="bg-work-ready" label="Ready">
                 <lf-card id="bg-work" label="Check the sample route">
-                  <strong>Check the sample route</strong> An open task on this card puts
-                  a Working indicator here because the card has no other margin control
-                  to carry it.
+                  <strong>Check the sample route</strong> A task the agent opens on this
+                  card puts a Working indicator here, because the card has no other
+                  margin control to carry it.
                 </lf-card>
               </lf-column>
               <lf-column id="bg-work-tried" label="Tried"></lf-column>

@@ -20,6 +20,7 @@
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "noEmit": true,
+    "incremental": true,
     "skipLibCheck": true,
     "types": ["bun", "node"],
     "plugins": [
@@ -57,5 +58,6 @@
       }
     ]
   },
-  "include": ["**/*.ts", "../tests/served-records.ts"]
+  "include": ["**/*.ts", "../tests/served-records.ts"],
+  "exclude": ["render/render-probes"]
 }

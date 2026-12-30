@@ -1,6 +1,6 @@
 /* Compiled from plain_elements.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/plain-elements.spec.ts runs inside the page. */
 import { HOLD } from "/runtime/lib/widget-events.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 /** Dispatch an `lf-hold` with `options` from `widget`, or with `staged` from a part its
  *  shadow stage holds, as a widget's own control asks Leaf to hold the page. */
@@ -12,7 +12,7 @@ export function dispatchHold(
   let origin = widget;
   if (staged) {
     origin = document.createElement("lf-part");
-    shadowStage(widget, [origin]);
+    mountShadowRoot(widget, [origin]);
   }
   const completion = { complete: Promise.resolve() }
 

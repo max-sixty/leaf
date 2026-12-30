@@ -97,7 +97,7 @@ import {
   ScopeBindings,
   UnderFinger,
 } from "../dom/keyboard/shown-keys.js";
-import { focusDestination, focused, focusLost } from "../dom/focus.js";
+import { focusDestination, focused, focusLost, lastPlace } from "../dom/focus.js";
 import { standsFor } from "../dom/press.js";
 import { createStateAtom, readAtom } from "../base/state-atom.js";
 import { caretAtKey, fieldCaret, readCaret } from "../dom/focus-targets.js";
@@ -354,10 +354,10 @@ export const CommentFieldProps = Schema.Struct({
   // Attributes of the owner's on the editor, such as an id other controls name.
   marks: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   // What draws the box's focus ring (element-marks.css, `data-lf-focus-face`): its own
-  // frame, as a comment box's (`box`, the default), or a floating comment box's over it
-  // (`over`); a surface around it, as the floating panel's field and an option group
-  // (`surface`); or the editor itself, as an outlet's comment box rings (`self`).
-  ring: Schema.optional(Schema.Literals(["box", "over", "surface", "self"])),
+  // frame, on its edge (`box`, the default), or over it where the field meets its card's
+  // edge, as a floating comment box and a card's reply box do (`over`); or a surface
+  // around it, as the floating panel's field and an option group (`surface`).
+  ring: Schema.optional(Schema.Literals(["box", "over", "surface"])),
 });
 export type CommentFieldProps = typeof CommentFieldProps.Type;
 
@@ -546,10 +546,13 @@ const backFrom = <R>(
 ) =>
   Effect.gen(function* () {
     const from = focused(get);
-    // After the owner's send, which may hand the user on.
+    const place = lastPlace();
+    // After the owner's send, which may hand the user on, onto where the press left
+    // them too, as Safari's press on Save focuses the thread around it.
     yield* Effect.yieldNow;
     const editor = yield* editorOf;
-    if (editor && from !== editor && (focused(get) === from || focusLost(get)))
+    const stayed = focused(get) === from && lastPlace() === place;
+    if (editor && from !== editor && (stayed || focusLost(get)))
       focusDestination(editor, "return");
   });
 const BackToWords = Command.make("CommentField.backToWords", {}, () =>
@@ -1107,6 +1110,7 @@ const mediaItem = (
       press
         .attr("data-lf-frame", sent ? undefined : "")
         .attr("data-lf-media-url", url)
+        .on("mousedown", () => undefined, keepsFocus)
         .attr(
           "aria-label",
           numbered ? `View image, ${index + 1} of ${total}` : "View image",
@@ -1380,7 +1384,7 @@ const CommentFieldNoDeps = Html.component({
       .attr("name", props.name)
       .attr("data-lf-voice", props.marks?.["data-lf-voice"] ?? "leaf")
       .attr(KEY_SCOPE, scope)
-      .attr("data-lf-focus-face", ring === "self" ? undefined : "control")
+      .attr("data-lf-focus-face", "control")
       .attr("placeholder", placeholder || undefined)
       .attr("aria-label", props.label)
       .attr("aria-busy", uploading ? "true" : undefined)
@@ -1541,7 +1545,7 @@ const SeatedSendNoDeps = Html.component({
           .attr("aria-label", label)
           .attr("aria-disabled", takesSend(props, h.reads) ? "false" : "true")
           .attr("aria-busy", h.reads.session.send === null ? undefined : "true")
-          .attr("data-lf-tone", "accent")
+          .attr("data-lf-tone", "user")
           .attr("aria-keyshortcuts", ariaKeys(bindings) ?? "")
           .attr(SESSION, props.draft)
           .on("click", SeatedMessage.Pressed()),

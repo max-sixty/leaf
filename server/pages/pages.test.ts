@@ -50,13 +50,16 @@ import { withPageTransaction } from "../records/transaction";
 import { judgePage, startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
-import { NoopWakeLayer } from "../serving/serving-test-helpers";
+import {
+  NoopWakeLayer,
+  SharedServingRuntimeLayer,
+} from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import {
   LAYER_FILE,
   cmdReference,
   isRunningLeaf,
-  payloadProvenance,
+  installProvenance,
   readLayerPackages,
   readLayerPackagesRaw,
   readLayerRecord,
@@ -74,13 +77,12 @@ import {
   cmdStop,
   handoffPage,
   hideFromGit,
-  resolveServiceLifetime,
   startManagedPageServer,
   startTemporaryPageServer,
   withRestartingServer,
 } from "./hosting";
 import { cmdPackageCheck } from "./packages";
-import { cmdPageCheck } from "./page-check";
+import { checkPageStatic, cmdPageCheck } from "./page-check";
 import { capturePageSnapshot } from "./snapshot";
 import { pageUnreadable } from "../source/revisions";
 import { cmdInit, refuseUnreadable } from "./vendoring";
@@ -93,7 +95,7 @@ const makePagesLayer = (env?: Readonly<Record<string, string>>) => {
       : agents.pipe(
           Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
         );
-  return Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+  return Layer.mergeAll(SharedServingRuntimeLayer, NoopWakeLayer).pipe(
     Layer.provideMerge(base),
   );
 };
@@ -183,8 +185,8 @@ describe("server/pages/vendoring", () => {
           if (unreadable._tag === "Failure") {
             expect(unreadable.failure.message).toContain("Leaf can't read the page:");
             expect(unreadable.failure.message).toContain(`leaf page events ${pageDir}`);
-            expect(unreadable.failure.message).toContain("drafts@*.json");
-            expect(unreadable.failure.message).toContain("service@*.json");
+            expect(unreadable.failure.message).toContain("drafts.json");
+            expect(unreadable.failure.message).toContain("service.json");
             expect(unreadable.failure.message).toContain(
               `leaf server start ${pageDir} --port PORT`,
             );
@@ -199,16 +201,67 @@ describe("server/pages/vendoring", () => {
           expect(missingRev._tag).toBe("Failure");
           if (missingRev._tag === "Failure") {
             expect(missingRev.failure.message).toContain("no files for r9");
-            expect(missingRev.failure.message).toContain("drafts@*.json");
-            expect(missingRev.failure.message).toContain("service@*.json");
+            expect(missingRev.failure.message).toContain("drafts.json");
+            expect(missingRev.failure.message).toContain("service.json");
           }
 
+          // refuseUnreadable also rejects an unreadable drafts.json and checkPageStatic reports it.
+          yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+          yield* fs.writeFileString(
+            pathService.join(pageDir, "index.html"),
+            "<!doctype html><html><head><title>Drafts</title></head><body><p>Hi</p></body></html>",
+          );
+          const draftsPath = pathService.join(pageDir, "drafts.json");
+          yield* fs.writeFileString(
+            draftsPath,
+            JSON.stringify({ store: "s", version: "bad" }),
+          );
+          const badDrafts = yield* refuseUnreadable(pageDir).pipe(Effect.result);
+          expect(badDrafts._tag).toBe("Failure");
+          if (badDrafts._tag === "Failure") {
+            expect(badDrafts.failure.message).toContain(draftsPath);
+            expect(badDrafts.failure.message).toContain(
+              "leaving the old `drafts.json` in the moved directory rather than copying it in",
+            );
+            expect(badDrafts.failure.message).not.toContain(
+              "with the old `drafts.json` copied in",
+            );
+          }
+          // Even when an earlier check (unknown event kind) fires first, pageUnreadable
+          // still sees that drafts.json is unreadable and never tells the agent to copy it in.
+          yield* fs.writeFileString(
+            pathService.join(pageDir, EVENTS_FILE),
+            `${JSON.stringify({ id: "e1", kind: "future_event", author: "user", ts: "2026-06-01T12:00:00Z" })}\n`,
+          );
+          const bothUnreadable = yield* refuseUnreadable(pageDir).pipe(Effect.result);
+          expect(bothUnreadable._tag).toBe("Failure");
+          if (bothUnreadable._tag === "Failure") {
+            expect(bothUnreadable.failure.message).toContain("future_event");
+            expect(bothUnreadable.failure.message).toContain(
+              "leaving the old `drafts.json` in the moved directory rather than copying it in",
+            );
+            expect(bothUnreadable.failure.message).not.toContain(
+              "with the old `drafts.json` copied in",
+            );
+          }
+          yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+          const staticChecked = yield* checkPageStatic(pageDir);
+          expect(staticChecked.status).toBe(1);
+          expect(
+            staticChecked.findings.some(
+              (f) => f.code === "unreadable-drafts" && f.text.includes(draftsPath),
+            ),
+          ).toBe(true);
+          yield* fs.remove(draftsPath);
+
           // pageUnreadable({ damaged: true }) emits the damaged-package guidance instead
-          const damaged = pageUnreadable("package broke", pageDir, { damaged: true });
+          const damaged = yield* pageUnreadable("package broke", pageDir, {
+            damaged: true,
+          }).pipe(Effect.flip);
           expect(damaged.reason).toContain(
             "The next hook after the repair hands over what the user said there.",
           );
-          expect(damaged.reason).not.toContain("drafts@*.json");
+          expect(damaged.reason).not.toContain("drafts.json");
         }),
       ).pipe(Effect.provide(layer)),
     );
@@ -329,21 +382,7 @@ describe("server/pages/exporting", () => {
 });
 
 describe("server/pages/hosting", () => {
-  it("defaults unclaimed starts to persistent, verifies running-leaf provenance, reports restart notes, and stops cleanly with 'stopped' exit reason", async () => {
-    // Lifecycle parity #1: unclaimed server start defaults to persistent
-    expect(resolveServiceLifetime({ hasClaim: false })).toBe("persistent");
-    expect(resolveServiceLifetime({})).toBe("persistent");
-    expect(resolveServiceLifetime({ hasClaim: true })).toBe("session");
-    expect(resolveServiceLifetime({ hasClaim: true, persistent: true })).toBe(
-      "persistent",
-    );
-    expect(
-      resolveServiceLifetime({
-        hasClaim: true,
-        recordedLifetime: "persistent",
-      }),
-    ).toBe("persistent");
-
+  it("verifies running-leaf provenance, reports restart notes, and stops cleanly with 'stopped' exit reason", async () => {
     const layer = makePagesLayer();
     await Effect.runPromise(
       Effect.scoped(
@@ -363,8 +402,8 @@ describe("server/pages/hosting", () => {
           yield* hideFromGit(pageDir);
           const canonDir = yield* canonicalPath(pageDir);
 
-          // Lifecycle parity #2 + #3: payloadProvenance reads git checkout & isRunningLeaf matches it
-          const prov = yield* payloadProvenance({ includePath: true });
+          // Lifecycle parity #2 + #3: installProvenance reads git checkout & isRunningLeaf matches it
+          const prov = yield* installProvenance({ includePath: true });
           expect(typeof prov.path).toBe("string");
           expect(typeof prov.commit).toBe("string");
           expect(yield* isRunningLeaf(prov)).toBe(true);
@@ -384,7 +423,7 @@ describe("server/pages/hosting", () => {
             pathService.join(fakeCopy, "server", "source", "layer.ts"),
             "// copied install\n",
           );
-          const copyProv = yield* payloadProvenance({ root: fakeCopy });
+          const copyProv = yield* installProvenance({ root: fakeCopy });
           expect(copyProv.dirty).toBe(false);
           expect(copyProv.commit).toBe("0123456789ab");
           expect(copyProv.installed).toMatch(
@@ -703,7 +742,7 @@ describe("server/pages/hosting", () => {
         const original = yield* readLayerRecord(page);
         expect(original).toEqual({ packages: ["reading", "diff"] });
 
-        // Older shape with extra fields -> writeRefusal says foreign-layer(36), `page init` renews keeping packages.
+        // Older shape with extra fields -> writeRefusal says older-protocol(36), `page init` renews keeping packages.
         yield* fs.writeFileString(
           layerPath,
           JSON.stringify({
@@ -715,7 +754,7 @@ describe("server/pages/hosting", () => {
           }),
         );
         const foreign = yield* writeRefusal(page);
-        expect(foreign?.code).toBe("foreign-layer");
+        expect(foreign?.code).toBe("older-protocol");
         expect(foreign?.values["recorded"]).toBe(36);
 
         yield* cmdInit(page);
@@ -732,7 +771,7 @@ describe("server/pages/hosting", () => {
         );
         const recordedBytes = yield* fs.readFile(layerPath);
         const newer = yield* writeRefusal(page);
-        expect(newer?.code).toBe("newer-layer");
+        expect(newer?.code).toBe("newer-protocol");
         for (const cmd of ["check", "init", "state", "reference"] as const) {
           const res = yield* runMainCli(["page", cmd, page], { env });
           expect(res.exitCode, cmd).not.toBe(0);
@@ -844,7 +883,7 @@ describe("server/pages/hosting", () => {
         );
 
         // 4. Hooks & `page state` tolerate broken stylesheets/non-widget entries without
-        //    blocking sibling deliveries, broken `question.answer` relations fail cleanly to
+        //    blocking sibling deliveries, broken `question` relations fail cleanly to
         //    a repair notice instead of crashing hooks, and `page check`/`judgePage` refuse.
         const notes = pathService.join(temp, "notes");
         yield* writeFiles(notes, {
@@ -906,10 +945,10 @@ describe("server/pages/hosting", () => {
                 description: "Broken question.",
                 attributes: { properties: {} },
                 content: "empty",
-                question: { answer: "missing" },
+                question: "missing",
               },
             }),
-            named: "must name a user-written verb",
+            named: "`question` must name a verb",
             readable: false,
           },
         ] as const) {

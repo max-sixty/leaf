@@ -22,7 +22,7 @@ import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
 import { capitalized } from "../lib/words.js";
-import { LIVE_ROOT, runtime, runtimeAtoms, shownActive } from "../state/context.js";
+import { LIVE_ROOT, runtimeAtoms, shownActive } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
 import {
   comparisonSelectionAtom,
@@ -35,7 +35,7 @@ import {
 import type { BaseRevision, ComparisonBase } from "./version-comparison.js";
 import type { ServedState } from "../../types/contract.js";
 
-const LATEST_FAILED = "Latest edit couldn't be shown";
+const LATEST_FAILED = "Latest edit couldn’t be shown";
 
 export type VersionRow = {
   revision: number;
@@ -96,7 +96,7 @@ export const comparable = (get: AtomRead, revision: number) =>
 const draftRevisionsFor = (
   currentStamp: number | null,
   currentRevision: number | null,
-  active: typeof runtime.active,
+  active: Atom.Type<typeof runtimeAtoms.active>,
 ) => {
   const revisions = new Set<number>();
   if (currentStamp === null && currentRevision !== null) revisions.add(currentRevision);
@@ -115,7 +115,7 @@ export const versionsOffered = (get: AtomRead) =>
 // field says before the status: the version and the latest one's number, as in
 // "v2 of 3", or a draft the agent has since revised.
 const shownBehind = (
-  active: NonNullable<typeof runtime.active>,
+  active: NonNullable<Atom.Type<typeof runtimeAtoms.active>>,
   currentStamp: number | null,
 ) =>
   currentStamp === null
@@ -137,12 +137,12 @@ const parenthesized = (roles: (string | false)[]) => {
 type PickerInputs = {
   waits: boolean;
   state: ServedState | null;
-  active: typeof runtime.active;
-  browser: typeof runtime.browser;
+  active: Atom.Type<typeof runtimeAtoms.active>;
+  browser: Atom.Type<typeof runtimeAtoms.browser>;
   revision: number | null;
   currentStamp: number | null;
   currentLabel: string | null;
-  versions: typeof runtime.versions;
+  versions: Atom.Type<typeof runtimeAtoms.versions>;
   revisionLabels: Readonly<Record<number, string>> | undefined;
   lastSeen: BaseRevision | null;
   comparison: ComparisonSelection;
@@ -151,7 +151,7 @@ type PickerInputs = {
 function menuRows(
   state: ServedState,
   notes: Readonly<Record<string, string>>,
-  active: NonNullable<typeof runtime.active>,
+  active: NonNullable<Atom.Type<typeof runtimeAtoms.active>>,
   {
     currentRevision,
     currentStamp,
@@ -222,7 +222,7 @@ function menuRows(
 const offeredRevision = (
   base: ComparisonBase | null,
   seen: BaseRevision | null,
-  versions: typeof runtime.versions,
+  versions: Atom.Type<typeof runtimeAtoms.versions>,
   revision: number | null,
 ) =>
   (
@@ -303,7 +303,7 @@ function pickerModel(inputs: PickerInputs) {
 // older than the one being read; null where none is older.
 export const offeredVersion = (get: AtomRead) => get(versionsAtom).selection.offered;
 
-// The page before its first accepted state has a null `runtime.state`. Version controls
+// The page before its first accepted state has a null `runtimeAtoms.state`. Version controls
 // read the immutable document revision and the accepted root.
 // The agent's latest save failing its check is an error the user should see wherever
 // they are (transport/errors.js), held while the page shows the last one that passed and

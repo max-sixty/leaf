@@ -4,6 +4,8 @@ __pycache__/
 .tmp/
 .venv/
 node_modules/
+.eslintcache
+*.tsbuildinfo
 /server/platform/start.js.*
 /dist/
 .wrangler/

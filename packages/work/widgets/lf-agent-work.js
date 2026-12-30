@@ -1,13 +1,7 @@
 /* Compiled from lf-agent-work.ts by build/typescript.mjs; edit that file. */ /* The work reading puts active tasks first. Keep its order, including
  * replies and tasks outside the plan. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import {
-  agentName,
-  answerWords,
-  nameOf,
-  readWork,
-  sourceById,
-} from "/runtime/widget-api.js";
+import { agentName, nameOf, readWork, sourceById } from "/runtime/widget-api.js";
 import {
   defineWidget,
   drawRoot,
@@ -15,32 +9,31 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import { drawInline, inlineText } from "/runtime/lib/inline.js";
-
-
-
+import { taskSummary,              } from "./plan.js";
 
 const Work = UiAtom.share(
   Atom.make((get) => {
     const agent = agentName(get);
     const { phase, work } = readWork(get);
-    const describe = (row     ) => {
+    const describe = (row         ) => {
       const { record: item, question, status } = row;
       const { id, thread, source } = item;
       const subject = "subject" in source ? source.subject : source;
       const { state, outcome, reason } = item;
       const title = nameOf(get, item);
       const running = state === "running" && reason === null;
-      const detail = state === "on_hold" ? status?.text : row.detail;
+      const summary = taskSummary(row);
       return {
         id,
         title,
         // Only the current answer has words. Earlier updates to the same widget
         // and a pending answer without an event have no attributable value.
-        answer: question?.source.kind === "widget" ? answerWords(get, question) : "",
-        detail: inlineText(detail) === inlineText(title) ? null : detail,
-        status: state === "on_hold" ? "On hold" : status?.text,
+        answer: question?.source.kind === "widget" ? (question.answer?.says ?? "") : "",
+        detail:
+          inlineText(summary.detail) === inlineText(title) ? null : summary.detail,
+        status: summary.status,
         voice: status?.voice,
         tone: running
           ? "active"
@@ -91,7 +84,7 @@ const AgentWork = Html.component({
         const { id, title, answer, status, detail, time, thread, message } = row;
         const holder = row.linked
           ? h.button
-              .attrs(pressAttributes("row", "lf-agent-line"))
+              .attrs(buttonAttributes("row", "lf-agent-line"))
               .attr("data-lf-echo", "")
               .attr("disabled", h.props.exhibit ? "" : undefined)
               .on(
@@ -130,8 +123,8 @@ const AgentWork = Html.component({
       };
       const empty =
         phase === "offline"
-          ? "Tasks couldn't be loaded"
-          : `Nothing waiting on ${agent}`;
+          ? "Tasks couldn’t be loaded."
+          : `Nothing waiting on ${agent}.`;
       return root
         .attr("role", "region")
         .attr("aria-label", "Tasks")

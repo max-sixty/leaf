@@ -29,17 +29,20 @@ import type * as ClockMod from "../../in_page/clock.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
 import { inPage } from "../../../tests/e2e/harness/in-page.ts";
 import {
+  openLine,
   openMenu,
   PANEL,
   panelTabButton as panelTab,
   panelView,
   scrollSettled,
 } from "../../../tests/e2e/harness/panel.ts";
+import { FIREFOX_PREFS, LINUX_FONTCONFIG } from "../../../tests/e2e/harness/session.ts";
 import { REPO_ROOT } from "./repo.ts";
 
 export {
   inPage,
   oneFrame,
+  openLine,
   openMenu,
   PANEL,
   panelTab,
@@ -160,13 +163,6 @@ const HELD_CARET_STYLE = `* { caret-animation: manual !important; }
   * { caret-color: transparent !important; }
 }`;
 
-const FIREFOX_PREFS = {
-  "ui.prefersReducedMotion": 0,
-  "privacy.bounceTrackingProtection.mode": 0,
-  "dom.events.testing.asyncClipboard": true,
-  "mousewheel.transaction.timeout": 0,
-} as const;
-
 const POINTER_INIT = `for (const t of ["pointermove","pointerdown","pointerup","dragend"]) addEventListener(t, (e) => { if ((e.pointerType ?? "mouse") === "mouse") globalThis.__lfPointer = { x: e.clientX, y: e.clientY, buttons: e.buttons }; }, { capture: true, passive: true });`;
 const PERSON_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "person.js");
 const BROWSER_PROBES = "dev/in_page/browser_probes.js";
@@ -200,7 +196,7 @@ export const linuxFontEnv: Effect.Effect<
       }
     }
   }
-  return { FONTCONFIG_FILE: path.join(REPO_ROOT, "tests", "fonts.conf") };
+  return { FONTCONFIG_FILE: LINUX_FONTCONFIG };
 });
 
 /** Launch Playwright's pinned Chromium headless shell inside `Scope`. */
@@ -226,16 +222,24 @@ export const launchHeadlessShell = ({
 /** Launch Chromium (with visible steady scrollbars), Firefox, or WebKit inside `Scope`. */
 export const launchEngine = (
   engine: Engine,
+  { env }: { readonly env?: Readonly<Record<string, string>> } = {},
 ): Effect.Effect<Playwright.Browser, CliError.UserError, Scope.Scope> =>
   Effect.gen(function* () {
     const pw = yield* importPlaywright;
+    const launchEnv = env !== undefined ? { env: { ...Bun.env, ...env } } : {};
     if (engine === "firefox") {
       return yield* scopedBrowser(() =>
-        pw.firefox.launch({ ...NO_SIGNALS, firefoxUserPrefs: { ...FIREFOX_PREFS } }),
+        pw.firefox.launch({
+          ...NO_SIGNALS,
+          firefoxUserPrefs: { ...FIREFOX_PREFS },
+          ...launchEnv,
+        }),
       );
     }
     if (engine === "webkit") {
-      return yield* scopedBrowser(() => pw.webkit.launch(NO_SIGNALS));
+      return yield* scopedBrowser(() =>
+        pw.webkit.launch({ ...NO_SIGNALS, ...launchEnv }),
+      );
     }
     const features = yield* Effect.scoped(
       Effect.gen(function* () {

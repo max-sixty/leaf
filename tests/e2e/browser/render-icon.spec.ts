@@ -884,8 +884,10 @@ test("the seated Leaf says only what the page and Leaf do not show", async ({
 
   const done = page.getByRole("button", { name: "Done" });
   await sending(page, "the answer", () => done.click());
-  await sending(page, "taking the answer back", () => done.click());
-  await expect(live).toHaveText(/^Undone: /);
+  await sending(page, "taking the answer back", () =>
+    page.getByRole("checkbox", { name: "Wax" }).click(),
+  );
+  await expect(live).toHaveText(/^Chose “Wax”/);
   expect(await peek.isVisible()).toBe(false);
 
   await page.keyboard.press("t");

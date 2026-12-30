@@ -75,7 +75,6 @@ import {
 } from "/runtime/lib/inline.js";
 import {
   agentName,
-  answerWords,
   focusDestination,
   nameOf,
   onUserInput,
@@ -93,6 +92,11 @@ import { atLayoutPrecision } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";
 import { userScrollsAcross } from "/runtime/lib/scroll-range.js";
+import {
+  isViewElement,
+  viewChildren,
+  walkSourceElements,
+} from "/runtime/lib/source-nodes.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
 import { counted } from "/runtime/lib/words.js";
 
@@ -135,17 +139,9 @@ const TOUCH_CONTROLS =
 // Pure Source helpers & reactive DeckReading atom
 // ---------------------------------------------------------------------------
 
-const isCardNode = (node            )                        =>
-  typeof node !== "string" && Boolean(node.view);
-
-const cardNodesOf = (children                                   )                  =>
-  (children ?? []).filter(isCardNode);
-
 const sourceContainsId = (node               , targetId        )          => {
-  if (node.attrs.id === targetId) return true;
-  if (node.tag === "template" || node.opaque) return false;
-  for (const child of node.children)
-    if (typeof child !== "string" && sourceContainsId(child, targetId)) return true;
+  for (const element of walkSourceElements([node]))
+    if (element.attrs.id === targetId) return true;
   return false;
 };
 
@@ -184,18 +180,18 @@ function readCard(
     reading: {
       held: all,
       waitingIds: user.map((item) => item.id),
-      recap: recap && { ...recap, ...recapWords(get, all, waiting, agent) },
+      recap: recap && { ...recap, ...recapWords(all, waiting, agent) },
       mark: waiting ? "waiting" : !total ? "" : open ? "agent" : "done",
     },
   };
 }
 
-function recapWords(get                 , held      , waiting         , agent        ) {
+function recapWords(held      , waiting         , agent        ) {
   if (waiting) return { words: "Waiting on me", voice: "leaf" }         ;
   if (held.some((item) => item.state !== "ended"))
     return { words: `Waiting on ${agent}`, voice: "leaf" }         ;
   const words = joinInline(
-    held.map((item) => answerWords(get, item)),
+    held.map((item) => item.answer?.says ?? ""),
     "; ",
   );
   return words ? { words } : ({ words: "Answered", voice: "leaf" }         );
@@ -219,7 +215,7 @@ export const DeckReading = UiAtom.family(
       const questions = readWork(get);
       if (questions.phase !== "ready") return null;
       const agent = agentName(get);
-      const cards = cardNodesOf(key.children);
+      const cards = viewChildren(key.children);
       const selfSource = key.id
         ? (sourceById(get, key.id, key.scope || undefined)                             )
         : undefined;
@@ -947,7 +943,7 @@ export const Deck = Html.component({
   },
 }).make({
   init: ($) => {
-    const cards = cardNodesOf($.props.children);
+    const cards = viewChildren($.props.children);
     // The card the address, the tab or the user's last move names, else the first card,
     // which gives way to the first card that waits once the reading arrives.
     const named = $.props.activeView;
@@ -974,14 +970,14 @@ export const Deck = Html.component({
   onPropsChange: (props, previous) =>
     props.children === previous.children
       ? undefined
-      : Msg.Revised({ before: cardNodesOf(previous.children).map(({ key }) => key) }),
+      : Msg.Revised({ before: viewChildren(previous.children).map(({ key }) => key) }),
   update: {
     ReadingChanged: ($) =>
-      followReading($, cardNodesOf($.props.children), $.reads.reading),
+      followReading($, viewChildren($.props.children), $.reads.reading),
     Revised: ($, { before }) =>
       revise(
         $,
-        cardNodesOf($.props.children).map(({ key }) => key),
+        viewChildren($.props.children).map(({ key }) => key),
         before,
       ),
     MeasuredHost: ($, { rtl, openDisplay }) =>
@@ -989,20 +985,21 @@ export const Deck = Html.component({
         ? $
         : $.evolve({ rtl, openDisplay }),
     Revealed: ($, { card }) =>
-      showCard($, card, "revealed", cardNodesOf($.props.children), $.reads.reading),
-    Back: ($) => stepMove($, cardNodesOf($.props.children), $.reads.reading, -1),
-    Forward: ($) => stepMove($, cardNodesOf($.props.children), $.reads.reading, 1),
-    Swiped: ($) => stepMove($, cardNodesOf($.props.children), $.reads.reading, 1, true),
+      showCard($, card, "revealed", viewChildren($.props.children), $.reads.reading),
+    Back: ($) => stepMove($, viewChildren($.props.children), $.reads.reading, -1),
+    Forward: ($) => stepMove($, viewChildren($.props.children), $.reads.reading, 1),
+    Swiped: ($) =>
+      stepMove($, viewChildren($.props.children), $.reads.reading, 1, true),
     Review: ($) =>
       requestMove(
         $,
-        cardNodesOf($.props.children),
+        viewChildren($.props.children),
         nextWaiting($.reads.reading) ?? 0,
         $.reads.reading,
         "step",
       ),
     Jump: ($, { card }) => {
-      const cards = cardNodesOf($.props.children);
+      const cards = viewChildren($.props.children);
       const open = indexOfKey(cards, $.model.open);
       return requestMove(
         $,
@@ -1019,7 +1016,7 @@ export const Deck = Html.component({
       $.model.move?.id === id && $.model.moving ? $.evolve({ moving: false }) : $,
     FocusReady: ($, { id }) => {
       if ($.model.move?.id !== id) return $;
-      const open = indexOfKey(cardNodesOf($.props.children), $.model.open);
+      const open = indexOfKey(viewChildren($.props.children), $.model.open);
       if (open === null) return $.run(HtmlCommand.focus(Again, noop));
       const reading = $.reads.reading?.cards[open];
       const question = reading?.waitingIds[0] ?? reading?.held[0]?.id;
@@ -1028,7 +1025,7 @@ export const Deck = Html.component({
     },
   },
   view: (h, model) => {
-    const cardNodes = cardNodesOf(h.props.children);
+    const cardNodes = viewChildren(h.props.children);
     const cards = cardNodes.length;
     const reading = h.reads.reading;
     const arrows = ListNavigation.arrowKeys("horizontal", model.rtl);
@@ -1193,7 +1190,7 @@ export const Deck = Html.component({
     const leavingDisplay = moving ? (move?.leavingDisplay ?? null) : null;
     let cardIndex = 0;
     const authoredCards = (h.props.children ?? []).map((child) => {
-      if (!isCardNode(child)) return drawSource(h, child);
+      if (!isViewElement(child)) return drawSource(h, child);
       const idx = cardIndex++;
       const isOpen = idx === open;
       const isSettling = idx === settling;

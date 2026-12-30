@@ -1,6 +1,6 @@
 /**
  * Server lifetime supervision (`watchServiceLifetime`), page scope keying, and
- * diagnostic fault/exit recording backed by canonical `@1` `PageServices`.
+ * diagnostic fault/exit recording backed by `PageServices`.
  */
 import { Clock, Duration, Effect, Exit, FileSystem, Path, Scope } from "effect";
 import { Claims } from "../agents/claims";
@@ -11,13 +11,14 @@ import { appendObservations } from "../records/observations";
 import { canonicalPath, initialized } from "../storage/files";
 import { pageKeyOfCanonical } from "../storage/state-home";
 import { openWatchFeed } from "./page-inputs";
-import { PageServices, SERVICE, SERVICE_FILE } from "./service-record";
+import { PageServices, SERVICE_FILE } from "./service-record";
 
 const ORPHAN_GRACE_MS = 1_000;
 
 /** Page scope cookie/localStorage key `<page-key[:16]>/`. */
+export const keyScope = (pageKey: string): string => `${pageKey.slice(0, 16)}/`;
 export const pageScope = (canonicalPageDir: string): string =>
-  `${pageKeyOfCanonical(canonicalPageDir).slice(0, 16)}/`;
+  keyScope(pageKeyOfCanonical(canonicalPageDir));
 
 const faultDetail = (error: unknown): string => {
   const message = errorMessage(error);
@@ -122,7 +123,7 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
     // Told of a stop or a replacement as it is written, since a command waits for it.
     const servicePath = pathService.join(canonicalDir, SERVICE_FILE);
     const feed = yield* openWatchFeed({
-      files: [SERVICE.file(servicePath, pathService)],
+      files: [servicePath],
     });
 
     let orphanedAtMs: number | null = null;
@@ -167,15 +168,23 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
               Effect.orElseSucceed(() => false),
             );
           if (acquired) {
-            const stillUnheld = yield* claims.holder(canonicalDir).pipe(
-              Effect.map((holder) => holder === null),
-              Effect.onError(() => Scope.close(lockScope, Exit.void)),
-            );
-            if (stillUnheld) {
+            const decision = yield* Effect.gen(function* () {
+              const latest = yield* pageServices.readService(canonicalDir);
+              if (latest === undefined || !latest.enabled) return "stopped" as const;
+              if (latest.serverId !== serverId) return "replaced" as const;
+              if (latest.lifetime === "persistent") {
+                orphanedAtMs = null;
+                return null;
+              }
+              const stillUnheld = (yield* claims.holder(canonicalDir)) === null;
+              return stillUnheld ? ("orphaned" as const) : null;
+            }).pipe(Effect.onError(() => Scope.close(lockScope, Exit.void)));
+            if (decision === "orphaned") {
               yield* Scope.addFinalizer(scope, Scope.close(lockScope, Exit.void));
               return "orphaned" as const;
             }
             yield* Scope.close(lockScope, Exit.void);
+            if (decision !== null) return decision;
           } else {
             yield* Scope.close(lockScope, Exit.void);
           }

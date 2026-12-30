@@ -15,12 +15,13 @@ import { parentFocusAtom,                        } from "../base/embed-host.js";
 import { inChrome } from "../base/ui-marks.js";
 import { reveal } from "../dom/widget-elements.js";
 import { keeps, keepsOnEach, keepsOnOne } from "../lib/keeps.js";
+import { isTask } from "../lib/work-status.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { threadList } from "../records/thread/state.js";
 import { workAtom } from "../records/work/place.js";
 import { runtimeAtoms } from "../state/context.js";
 import { pageSourceAtom } from "../state/page-source.js";
-import { isTask,               } from "../state/work/source.js";
+
 
 const GROUP = '[data-lf-reading-role="group"]';
 const STRUCTURE =

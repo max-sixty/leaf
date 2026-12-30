@@ -311,7 +311,7 @@ export class VisitorSession extends DurableObject<Env> {
     }
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && path === STORE_PATHS.records) {
-      return this.pages.records(manifest);
+      return this.pages.records();
     }
     if (request.method === "PUT" && path === STORE_PATHS.prepare) {
       const publication = readPublication(await request.json());
@@ -974,6 +974,26 @@ async function releaseAsset(
   return answer;
 }
 
+const QVALUE_RE = /^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/;
+
+/** Whether an RFC 9110 §12.5.3 `Accept-Encoding` header accepts `coding` (`q > 0`). */
+function acceptsEncoding(header: string | undefined, coding: string): boolean {
+  if (!header) return false;
+  for (const part of header.split(",")) {
+    const [rawCoding, ...params] = part.split(";");
+    if (rawCoding?.trim().toLowerCase() !== coding) continue;
+    let q = 1;
+    for (const param of params) {
+      const trimmed = param.trim();
+      if (!/^q=/i.test(trimmed)) continue;
+      const raw = trimmed.slice(2);
+      q = QVALUE_RE.test(raw) ? Number(raw) : 0;
+    }
+    return q > 0;
+  }
+  return false;
+}
+
 /** The copy of a release's file that the build compressed as far as Brotli goes
  * (`worker/bundle-runtime.mjs`, `compressStartup`), or null where it made none or the
  * browser doesn't read Brotli. Cloudflare rewrites the request's own header, and says
@@ -985,7 +1005,7 @@ async function compressedAsset(
   pathname: string,
 ): Promise<Response | null> {
   const { clientAcceptEncoding } = (request.cf ?? {}) as IncomingRequestCfProperties;
-  if (!/\bbr\b/.test(clientAcceptEncoding ?? "")) return null;
+  if (!acceptsEncoding(clientAcceptEncoding, "br")) return null;
   const file = await releaseAsset(request, env, manifest, `/_leaf/br${pathname}`);
   if (file.status === 404) return null;
   file.headers.set("Content-Encoding", "br");

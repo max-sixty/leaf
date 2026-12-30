@@ -26,7 +26,6 @@ import { Delivery } from "../agents/delivery";
 import { Harnesses } from "../agents/harnesses/index";
 import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { startEvent } from "../agents/page-ops";
 import { type PagePresence, Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { NoopServerControlLayer } from "../agents/test-helpers";
@@ -38,6 +37,7 @@ import { LiveLayer } from "../live-layer";
 import { FileLock } from "../platform/file-lock";
 import { Leases, SERVER_LOCK } from "../platform/leases";
 import { localNowIso } from "../platform/refusals";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { acceptEvent } from "../serving/event-endpoint";
 import { makeLivePageSource } from "../serving/page-source";
 import { ServingRuntime } from "../serving/runtime";
@@ -47,6 +47,7 @@ import { NoopWakeLayer } from "../serving/serving-test-helpers";
 import { parseSourceDocument } from "../source/html";
 import { LAYER_FILE } from "../source/layer";
 import { createSourceReading } from "../source/reading";
+import { type ComposedRegistry, elementDeclaration } from "../source/registry";
 import { RevisionCache, latestRevision } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -56,7 +57,6 @@ import {
   type WorkState,
   canonicalActivity,
   claimantTurn,
-  parseMoment,
   servedWorkflows,
   workState,
 } from "./activity";
@@ -64,7 +64,8 @@ import { AdmissionReadings, admitEvent, createMemoryPageView } from "./admission
 import { type EventRecord, readEvents, toEventRecord, unacknowledged } from "./events";
 import { history as logHistory } from "./facts";
 import type { ServedWorkflow } from "./served-readings";
-import { collection, leading, on } from "./standing";
+import { collection, on } from "../../browser/runtime/lib/work-status";
+import { leading } from "./work-status";
 import { type AnswerAddress, type UpdateTaskRecord, answerRef } from "./tasks";
 import { attentionReading, pageWork } from "./workflows";
 import {
@@ -82,6 +83,12 @@ const NOW = "2026-10-30T12:00:00+00:00";
 
 const defaultLayer = await loadComposedRegistry([]);
 const playgroundLayer = await loadComposedRegistry(["playground"]);
+
+/** A board on which each move gives the agent work. */
+const BOARD = elementDeclaration(defaultLayer, "lf-board")!;
+const TASK_BOARD = {
+  "lf-board": { ...BOARD, verbs: { move: { ...BOARD.verbs!["move"], task: true } } },
+};
 
 const PAGE_GROUP = '<lf-options id="plan-choice" settled>';
 const BASE_PAGE =
@@ -147,6 +154,7 @@ const makeServingLayer = () =>
 const makePageDir = Effect.fnUntraced(function* (
   html: string = BASE_PAGE,
   packages: ReadonlyArray<string> = ["default"],
+  declarations?: Command,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -158,6 +166,13 @@ const makePageDir = Effect.fnUntraced(function* (
     pathService.join(pageDir, LAYER_FILE),
     `${JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL}`, packages })}\n`,
   );
+  if (declarations !== undefined) {
+    yield* fs.makeDirectory(pathService.join(pageDir, "page"));
+    yield* fs.writeFileString(
+      pathService.join(pageDir, "page", "registry.json"),
+      JSON.stringify(declarations),
+    );
+  }
   yield* fs.writeFileString(pathService.join(pageDir, "index.html"), html);
   const activated = yield* activateSource(pageDir);
   assert.isNull(activated.error);
@@ -227,7 +242,15 @@ const startItem = Effect.fnUntraced(function* (
       ? { agent: override.agent ?? "Agent", session: override.session }
       : yield* harnesses.messageIdentity;
   const turn = yield* sessions.actingTurn(identity?.session);
-  const ev = startEvent(item, text, identity, turn);
+  const ev = {
+    kind: "task_status",
+    author: "agent",
+    ...(identity ?? {}),
+    ...(turn !== null ? { turn } : {}),
+    item,
+    state: "running",
+    detail: text,
+  };
   return yield* withPageTransaction(
     pageDir,
     override?.ts !== undefined ? { now: Effect.succeed(override.ts) } : {},
@@ -370,7 +393,7 @@ const offerChoice = (pageDir: string) =>
   );
 
 const chooseOption = (pageDir: string, option: string) =>
-  act(pageDir, "file-issue", "choose", { value: [option] }, { answered: true });
+  act(pageDir, "file-issue", "choose", { value: [option] });
 
 const stopHook = Effect.fnUntraced(function* (sessionId: string) {
   const hooks = yield* Hooks;
@@ -589,7 +612,6 @@ describe("records/workflows — pure folds & ordering", () => {
       ...base,
       verb: "tune",
       detail: { values: { tone: "urgent" } },
-      answered: false,
     };
     assert.isFalse(admit(tune).attention);
 
@@ -601,28 +623,25 @@ describe("records/workflows — pure folds & ordering", () => {
         changed: ["tone"],
         says: { summary: "Build it." },
       },
-      answered: true,
     });
     assert.isTrue(chosen.attention);
 
     admit({
-      kind: "start",
+      kind: "task_status",
       author: "agent",
       agent: "Agent",
       session: "s",
       item: chosen.id,
-      text: "Building",
+      state: "running",
+      detail: "Building",
     });
     const working = attentionReading(
       new AdmissionReadings(view, log, playgroundLayer).work,
     );
-    assert.deepStrictEqual(working.work, [{ id: chosen.id, inputs: [chosen.id] }]);
+    assert.deepStrictEqual(working.answers, [chosen.id]);
 
     // Tuning after submission leaves the playground answered and attention unchanged.
-    assert.isFalse(
-      admit({ ...tune, detail: { values: { tone: "calm" } }, answered: true })
-        .attention,
-    );
+    assert.isFalse(admit({ ...tune, detail: { values: { tone: "calm" } } }).attention);
     assert.deepStrictEqual(
       attentionReading(new AdmissionReadings(view, log, playgroundLayer).work),
       working,
@@ -643,7 +662,7 @@ describe("records/workflows — pure folds & ordering", () => {
       session_began: NOW,
       claimed_at: NOW,
     };
-    const now = parseMoment(NOW)!;
+    const now = Option.getOrThrow(parseRfc3339DateTime(NOW));
     const standUpdate = (raw: ReadonlyArray<Command>) => {
       const events = raw.map((r, i) => ev(r, i + 1));
       const work = pageWork(events, reading, 1);
@@ -674,18 +693,19 @@ describe("records/workflows — pure folds & ordering", () => {
       text: "B",
     };
 
-    // Case 1: older running (taken_in=true) + newer waiting -> older running wins.
+    // Case 1: older running (delivered=true) + newer waiting -> older running wins.
     const runningOlder = standUpdate([
       older,
       {
-        kind: "start",
+        kind: "task_status",
         id: "st1",
         author: "agent",
         agent: "A",
         session: "s1",
         turn: "t1",
         item: "older",
-        text: "Working",
+        state: "running",
+        detail: "Working",
       },
       newer,
     ]);
@@ -694,12 +714,12 @@ describe("records/workflows — pure folds & ordering", () => {
         runningOlder.workflow,
         runningOlder.state,
         runningOlder.reason,
-        runningOlder.taken_in,
+        runningOlder.delivered,
       ],
       ["older", "running", null, true],
     );
 
-    // Case 2: older waiting (taken_in=true via pickup) + newer waiting -> older taken_in wins.
+    // Case 2: older waiting (delivered=true via pickup) + newer waiting -> older delivered wins.
     const pickedOlder = standUpdate([
       older,
       {
@@ -718,15 +738,16 @@ describe("records/workflows — pure folds & ordering", () => {
         pickedOlder.workflow,
         pickedOlder.state,
         pickedOlder.reason,
-        pickedOlder.taken_in,
+        pickedOlder.delivered,
       ],
       ["older", "waiting", null, true],
     );
 
-    // Case 3: newer waiting + unrelated thread card-move running (task=null) -> newer waiting stays untouched.
+    // Case 3: newer waiting + a card moved in its thread and running -> the thread's task is the move's.
+    const boardLayer: ComposedRegistry = { ...defaultLayer, ...TASK_BOARD };
     const view = createMemoryPageView({
       document: parseSourceDocument(BASE_PAGE),
-      registry: defaultLayer,
+      registry: boardLayer,
     });
     const cardLog: Array<EventRecord> = [];
     for (const cmd of [
@@ -755,14 +776,15 @@ describe("records/workflows — pure folds & ordering", () => {
         detail: { unit: "card-baffle", value: "col-doing", rank: "0i" },
       },
       {
-        kind: "start",
+        kind: "task_status",
         id: "st-card",
         author: "agent",
         agent: "A",
         session: "s1",
         turn: "t1",
         item: "card-move",
-        text: "Moving",
+        state: "running",
+        detail: "Moving",
       },
     ]) {
       const admitted = admitEvent(view, cardLog, { ts: NOW, ...cmd }, { now: NOW });
@@ -772,15 +794,19 @@ describe("records/workflows — pure folds & ordering", () => {
     const cardAct = canonicalActivity(
       "page",
       heldPresence,
-      pageWork(cardLog, reading, 1),
+      pageWork(
+        cardLog,
+        createSourceReading(parseSourceDocument(BASE_PAGE), boardLayer),
+        1,
+      ),
       now,
       claimantTurn(heldPresence, cardLog, now),
       new Map(),
     );
-    const cardUpdate = cardAct.records.find((r) => r.id === "newer")!;
+    const cardUpdate = cardAct.records.find((r) => r.id === "card-move")!;
     assert.deepStrictEqual(
-      [cardUpdate.workflow, cardUpdate.state, cardUpdate.reason, cardUpdate.taken_in],
-      ["newer", "waiting", null, false],
+      [cardUpdate.workflow, cardUpdate.state, cardUpdate.reason, cardUpdate.delivered],
+      ["card-move", "running", null, true],
     );
 
     // Own task keeps thread on agent; update task speaks ahead of it.
@@ -807,7 +833,7 @@ describe("records/workflows — pure folds & ordering", () => {
       seq: number,
       state: ServedWorkflow["state"],
       reason: ServedWorkflow["reason"] = null,
-      opts?: { readonly taken_in?: boolean; readonly task?: string | null },
+      opts?: { readonly delivered?: boolean; readonly task?: string },
     ): ServedWorkflow => ({
       id,
       input: id,
@@ -816,7 +842,7 @@ describe("records/workflows — pure folds & ordering", () => {
       seq,
       revision: 1,
       coordinate: ["thread", "root"],
-      task: opts?.task ?? null,
+      task: opts?.task ?? id,
       detail: null,
       detail_seq: null,
       ts: NOW,
@@ -830,7 +856,7 @@ describe("records/workflows — pure folds & ordering", () => {
       started_by: [],
       state,
       reason,
-      taken_in: opts?.taken_in ?? true,
+      delivered: opts?.delivered ?? true,
       thread: null,
     });
     const handedBackRecord: UpdateTaskRecord = {
@@ -842,7 +868,7 @@ describe("records/workflows — pure folds & ordering", () => {
       answer: null,
       end: null,
       ...on("user"),
-      taken_in: true,
+      delivered: true,
       workflow: "back",
     };
     const orderingCases: ReadonlyArray<
@@ -863,14 +889,14 @@ describe("records/workflows — pure folds & ordering", () => {
       [
         [
           mkWorkflow("work", 1, "running"),
-          mkWorkflow("back", 2, "waiting", "handed_back", { task: "back" }),
+          mkWorkflow("back", 2, "waiting", "pickup_failed", { task: "back" }),
         ],
         ["back", "work"],
       ],
       [
         [
           mkWorkflow("opened", 1, "waiting"),
-          mkWorkflow("sent", 2, "waiting", null, { taken_in: false }),
+          mkWorkflow("sent", 2, "waiting", null, { delivered: false }),
         ],
         ["opened", "sent"],
       ],
@@ -907,12 +933,12 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         const [wf] = state.work.workflows;
         assert.deepStrictEqual(
           [wf!.input, wf!.task, wf!.state, wf!.reason, wf!.ts],
-          [source.id, source.id, "waiting", "handed_back", failure!.ts],
+          [source.id, source.id, "waiting", "pickup_failed", failure!.ts],
         );
         const [record] = servedUpdates(state.browser);
         assert.deepStrictEqual(
           [record!.id, record!.next_actor, record!.state, record!.reason],
-          [source.id, "user", "waiting", "handed_back"],
+          [source.id, "user", "waiting", "pickup_failed"],
         );
         assert.deepStrictEqual(state.work.answers, []);
         assert.deepStrictEqual(
@@ -939,7 +965,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           ["agent", resent.id],
         );
 
-        // Resolved-first keeps handed_back; resolved-after retires it.
+        // Resolved-first keeps pickup_failed; resolved-after retires it.
         for (const resolvedFirst of [true, false]) {
           const dir = yield* makePageDir();
           yield* stamp(dir);
@@ -960,7 +986,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           assert.deepStrictEqual(st.work.answers, []);
           assert.deepStrictEqual(
             servedUpdates(st.browser).map((r) => [r.id, r.next_actor, r.reason]),
-            resolvedFirst ? [[msg.id, "user", "handed_back"]] : [],
+            resolvedFirst ? [[msg.id, "user", "pickup_failed"]] : [],
           );
         }
       }).pipe(Effect.scoped, Effect.provide(makeAgentsLayer())),
@@ -1030,7 +1056,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         { parent: asked.id, responds: asked.id },
         { text: "It says so now." },
       );
-      assert.deepStrictEqual(yield* reading, { resolved: "user", owed: [], tasks: [] });
+      assert.deepStrictEqual(yield* reading, { resolved: null, owed: [], tasks: [] });
     }).pipe(Effect.scoped, Effect.provide(makeAgentsLayer())),
   );
 
@@ -1047,20 +1073,9 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           id: "widget-thread",
           author: "agent",
         });
-        yield* act(
-          pageDir,
-          "thread-region",
-          "choose",
-          { value: ["thread-east"] },
-          { answered: true },
-        );
-        const answered = yield* act(
-          pageDir,
-          "thread-region",
-          "answer",
-          {},
-          { answered: true },
-        );
+        const answered = yield* act(pageDir, "thread-region", "choose", {
+          value: ["thread-east"],
+        });
 
         const beforeStart = yield* readServedState(pageDir);
         assert.strictEqual(beforeStart.work.answers.length, 1);
@@ -1099,7 +1114,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         const [wfFailed] = failed.work.workflows;
         assert.deepStrictEqual(
           [wfFailed!.input, wfFailed!.task, wfFailed!.state, wfFailed!.reason],
-          [answered.id, answered.id, "waiting", "handed_back"],
+          [answered.id, answered.id, "waiting", "pickup_failed"],
         );
         const [failedRec] = servedUpdates(failed.browser);
         assert.deepStrictEqual(
@@ -1121,13 +1136,9 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         // 2. Owed pick in a thread outlives user resolve; agent resolve clears it.
         const pickDir = yield* makePageDir();
         const pickAsked = yield* comment(pickDir, REGION, { author: "agent" });
-        const pickChosen = yield* act(
-          pickDir,
-          "thread-region",
-          "choose",
-          { value: ["thread-east"] },
-          { answered: true },
-        );
+        const pickChosen = yield* act(pickDir, "thread-region", "choose", {
+          value: ["thread-east"],
+        });
         yield* appendEvent(pickDir, {
           kind: "resolve",
           author: "user",
@@ -1193,86 +1204,85 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
       ),
   );
 
-  it.live(
-    "a thread move that answers no question keeps a receipt, owes nothing, and clears on agent turn",
-    () =>
-      Effect.gen(function* () {
-        const threadSvc = yield* Thread;
-        const pageDir = yield* makePageDir();
-        yield* claimForCurrentHarness(pageDir);
-        const boardExample = (defaultLayer["lf-board"] as { readonly example: string })
-          .example;
-        const asked = yield* comment(pageDir, "Lay the feeder work out on a board.");
-        yield* sayInThread(pageDir, asked.id, `Here is the board.\n\n${boardExample}`, {
-          author: "agent",
-          responds: asked.id,
-          revision: 1,
-        });
-        let moved = yield* act(pageDir, "feeder-board", "move", {
-          unit: "card-baffle",
-          value: "col-doing",
-          rank: "0i",
-        });
+  it.live("a thread move that gives work owes a reply, and the reply ends it", () =>
+    Effect.gen(function* () {
+      const threadSvc = yield* Thread;
+      const leases = yield* Leases;
+      const home = yield* StateHome;
+      const pageDir = yield* makePageDir(BASE_PAGE, ["default"], TASK_BOARD);
+      yield* claimForCurrentHarness(pageDir);
+      yield* leases.takeLease(home.sessionLeasePath("wf-board-move-1", "wait"));
+      const boardExample = (defaultLayer["lf-board"] as { readonly example: string })
+        .example;
+      const asked = yield* comment(pageDir, "Lay the feeder work out on a board.");
+      yield* sayInThread(pageDir, asked.id, `Here is the board.\n\n${boardExample}`, {
+        author: "agent",
+        responds: asked.id,
+        revision: 1,
+      });
+      let moved = yield* act(pageDir, "feeder-board", "move", {
+        unit: "card-baffle",
+        value: "col-doing",
+        rank: "0i",
+      });
 
-        const readBoth = readServedState(pageDir).pipe(
-          Effect.map((st) => ({ st, leading: servedThreads(st.browser)[0]!.leading })),
-        );
+      const readBoth = readServedState(pageDir).pipe(
+        Effect.map((st) => ({ st, leading: servedThreads(st.browser)[0]!.leading })),
+      );
 
-        const initial = yield* readBoth;
-        const [wf0] = initial.st.work.workflows;
-        assert.deepStrictEqual(
-          [wf0!.input, wf0!.subject, wf0!.state, wf0!.taken_in, wf0!.task],
-          [moved.id, { kind: "widget", id: "feeder-board" }, "waiting", false, null],
-        );
-        assert.deepStrictEqual(initial.st.work.answers, []);
-        assert.isNull(initial.leading);
+      const initial = yield* readBoth;
+      const [wf0] = initial.st.work.workflows;
+      assert.deepStrictEqual(
+        [wf0!.input, wf0!.subject, wf0!.state, wf0!.delivered, wf0!.task],
+        [moved.id, { kind: "widget", id: "feeder-board" }, "waiting", false, moved.id],
+      );
+      assert.deepStrictEqual(
+        initial.st.work.answers.map(({ input }) => input),
+        [moved.id],
+      );
 
-        const delivery = yield* freezeEvents(pageDir, [moved]);
-        assert.isFalse("answer" in delivery.batches[0]!.events[0]!);
+      const delivery = yield* freezeEvents(pageDir, [moved]);
+      assert.isTrue("answer" in delivery.batches[0]!.events[0]!);
 
-        yield* startItem(pageDir, moved.id, "Rearranging the cards");
-        const started = yield* readBoth;
-        assert.strictEqual(started.st.work.workflows[0]!.state, "running");
-        assert.isNull(started.leading);
+      yield* startItem(pageDir, moved.id, "Rearranging the cards");
+      const started = yield* readBoth;
+      assert.strictEqual(started.st.work.workflows[0]!.state, "running");
 
-        moved = yield* act(pageDir, "feeder-board", "move", {
-          unit: "card-baffle",
-          value: "col-done",
-          rank: "0i",
-        });
-        yield* startItem(pageDir, moved.id, "Moving it on");
-        assert.deepStrictEqual(
-          (yield* readBoth).st.work.workflows.map((w) => [w.input, w.state]),
-          [[moved.id, "running"]],
-        );
+      moved = yield* act(pageDir, "feeder-board", "move", {
+        unit: "card-baffle",
+        value: "col-done",
+        rank: "0i",
+      });
+      yield* startItem(pageDir, moved.id, "Moving it on");
+      assert.deepStrictEqual(
+        (yield* readBoth).st.work.workflows.map((w) => [w.input, w.state]),
+        [[moved.id, "running"]],
+      );
 
-        yield* appendEvent(pageDir, {
-          kind: "reply",
-          author: "agent",
-          parent: asked.id,
-          emoji: "👍",
-        });
-        const takenIn = yield* readBoth;
-        assert.deepStrictEqual(takenIn.st.work.workflows, []);
-        assert.isNull(takenIn.leading);
+      const [owed] = yield* owedOn(pageDir);
+      yield* threadSvc.postReply(pageDir, replyTarget(owed!.answer), {
+        text: "Moved it on.",
+      });
+      const takenIn = yield* readBoth;
+      assert.deepStrictEqual(takenIn.st.work.workflows, []);
+      assert.isNull(takenIn.leading);
 
-        yield* threadSvc.cmdResolve(pageDir, asked.id);
-        const later = yield* act(pageDir, "feeder-board", "move", {
-          unit: "card-heater",
-          value: "col-done",
-          rank: "0i",
-        });
-        const afterResolve = yield* readBoth;
-        const [wfLater] = afterResolve.st.work.workflows;
-        assert.deepStrictEqual(
-          [wfLater!.input, wfLater!.state, wfLater!.taken_in, wfLater!.task],
-          [later.id, "waiting", false, null],
-        );
-        assert.isNull(afterResolve.leading);
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(makeAgentsLayer(claudeEnv("wf-board-move-1"))),
-      ),
+      yield* threadSvc.cmdResolve(pageDir, asked.id);
+      const later = yield* act(pageDir, "feeder-board", "move", {
+        unit: "card-heater",
+        value: "col-done",
+        rank: "0i",
+      });
+      const afterResolve = yield* readBoth;
+      const [wfLater] = afterResolve.st.work.workflows;
+      assert.deepStrictEqual(
+        [wfLater!.input, wfLater!.state, wfLater!.delivered, wfLater!.task],
+        [later.id, "waiting", false, later.id],
+      );
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(makeAgentsLayer(claudeEnv("wf-board-move-1"))),
+    ),
   );
 
   it.live(
@@ -1287,22 +1297,31 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         const pathService = yield* Path.Path;
 
         // 1. Weaker pickup receipt after start does not duplicate workflow.
-        const dupDir = yield* makePageDir();
-        yield* claimForCurrentHarness(dupDir);
-        const c1 = yield* comment(dupDir, "why?", { id: "c1" });
-        yield* startItem(dupDir, "c1", "reading the traces");
-        yield* withPageTransaction(dupDir, {}, (tx) => delivery.recordPickup(tx, [c1]));
-        yield* sayInThread(dupDir, "c1", "and this?", { id: "c2", revision: 1 });
-        assert.deepStrictEqual(
-          (yield* readServedState(dupDir)).work.workflows.map((w) => [
-            w.input,
-            w.state,
-            w.taken_in,
-          ]),
-          [
-            ["c1", "running", true],
-            ["c2", "waiting", false],
-          ],
+        const leases = yield* Leases;
+        const home = yield* StateHome;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const dupDir = yield* makePageDir();
+            yield* claimForCurrentHarness(dupDir);
+            yield* leases.takeLease(home.sessionLeasePath("wf-quiet-turns-1", "wait"));
+            const c1 = yield* comment(dupDir, "why?", { id: "c1" });
+            yield* startItem(dupDir, "c1", "reading the traces");
+            yield* withPageTransaction(dupDir, {}, (tx) =>
+              delivery.recordPickup(tx, [c1]),
+            );
+            yield* sayInThread(dupDir, "c1", "and this?", { id: "c2", revision: 1 });
+            assert.deepStrictEqual(
+              (yield* readServedState(dupDir)).work.workflows.map((w) => [
+                w.input,
+                w.state,
+                w.delivered,
+              ]),
+              [
+                ["c1", "running", true],
+                ["c2", "waiting", false],
+              ],
+            );
+          }),
         );
 
         // 2. Quiet exact workflow from another session reads stalled/quiet after 20 min.
@@ -1315,7 +1334,10 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           ts: startTs,
         });
         const laterIso = DateTime.formatIsoOffset(
-          DateTime.addDuration(parseMoment(startTs)!, Duration.minutes(20)),
+          DateTime.addDuration(
+            Option.getOrThrow(parseRfc3339DateTime(startTs)),
+            Duration.minutes(20),
+          ),
         );
         const [quietWf] = (yield* readServedState(quietDir, laterIso)).work.workflows;
         assert.deepStrictEqual([quietWf!.state, quietWf!.reason], ["stalled", "quiet"]);
@@ -1363,7 +1385,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         );
         const [turnWf] = (yield* readServedState(turnDir)).work.workflows;
         assert.deepStrictEqual(
-          [turnWf!.state, turnWf!.reason, turnWf!.taken_in],
+          [turnWf!.state, turnWf!.reason, turnWf!.delivered],
           ["stalled", "quiet", true],
         );
       }).pipe(
@@ -1387,13 +1409,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             '<lf-option id="west" label="West"><strong>West</strong></lf-option></lf-options>',
           { author: "agent" },
         );
-        const chose = yield* act(
-          superDir,
-          "region",
-          "choose",
-          { value: ["east"] },
-          { answered: true },
-        );
+        const chose = yield* act(superDir, "region", "choose", { value: ["east"] });
         const newer = yield* sayInThread(
           superDir,
           regionAsked.id,
@@ -1481,7 +1497,6 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             kind: "undo",
             author: "user",
             undoes: changed.id,
-            answered: true,
           });
           const [ans] = yield* owedOn(dir);
           assert.strictEqual(ans!.input, first.id);
@@ -1514,7 +1529,6 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           kind: "undo",
           author: "user",
           undoes: p2.id,
-          answered: true,
         });
         const [revived] = yield* owedOn(undoAnsDir);
         assert.strictEqual(revived!.input, p1.id);
@@ -1532,7 +1546,6 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             kind: "undo",
             author: "user",
             undoes: taken.id,
-            answered: changed,
           });
           assertRefusedCode(
             yield* threadSvc
@@ -1588,8 +1601,8 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
               failed.workflows.map((w) => [w["input"], [w["task"], w["reason"]]]),
             ),
             {
-              [picked.id]: [message.id, "handed_back"],
-              [message.id]: [message.id, "handed_back"],
+              [picked.id]: [message.id, "pickup_failed"],
+              [message.id]: [message.id, "pickup_failed"],
             },
           );
           const retry =
@@ -1635,13 +1648,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
             '<lf-option id="west" label="West"><strong>West</strong></lf-option></lf-options>',
           { author: "agent" },
         );
-        yield* act(
-          pageDir,
-          "regions",
-          "choose",
-          { value: ["east"] },
-          { answered: false },
-        );
+        yield* act(pageDir, "regions", "mark", { value: ["east"] });
 
         const selecting = yield* pageState(pageDir);
         assert.deepStrictEqual(questionsOnUser(selecting), ["regions"]);
@@ -1650,7 +1657,9 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         assert.deepStrictEqual(unacknowledged(yield* readEvents(pageDir), 0), []);
         assert.deepStrictEqual(yield* stopHook(sessionId), []);
 
-        let answered = yield* act(pageDir, "regions", "answer", {}, { answered: true });
+        let answered = yield* act(pageDir, "regions", "choose", {
+          value: ["east"],
+        });
         const completed = yield* pageState(pageDir);
         assert.deepStrictEqual(questionsOnUser(completed), []);
         assert.deepStrictEqual(
@@ -1682,13 +1691,14 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           kind: "undo",
           author: "user",
           undoes: answered.id,
-          answered: false,
         });
         const resumed = yield* pageState(pageDir);
         assert.deepStrictEqual(questionsOnUser(resumed), ["regions"]);
         assert.deepStrictEqual(owedFromState(resumed), []);
 
-        answered = yield* act(pageDir, "regions", "answer", {}, { answered: true });
+        answered = yield* act(pageDir, "regions", "choose", {
+          value: ["east"],
+        });
         assert.deepStrictEqual(
           (yield* owedOn(pageDir)).map((i) => i.input),
           [answered.id],
@@ -1832,8 +1842,11 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
       const sessionId = "wf-reaction-chips-1";
       const sessions = yield* Sessions;
       const threadSvc = yield* Thread;
+      const leases = yield* Leases;
+      const home = yield* StateHome;
       const pageDir = yield* makePageDir();
       yield* claimForCurrentHarness(pageDir);
+      yield* leases.takeLease(home.sessionLeasePath(sessionId, "wait"));
 
       const leadingOf = (threadId: string) =>
         readServedState(pageDir).pipe(
@@ -1878,13 +1891,7 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
           '<lf-option id="ship-no" label="No"><strong>No</strong></lf-option></lf-options>',
         { author: "agent" },
       );
-      yield* act(
-        pageDir,
-        "ship-choice",
-        "choose",
-        { value: ["ship-yes"] },
-        { answered: true },
-      );
+      yield* act(pageDir, "ship-choice", "choose", { value: ["ship-yes"] });
       const chip4 = yield* thumbsUp(pageDir, t4.id);
       assert.strictEqual(yield* leadingOf(t4.id), chip4.id);
     }).pipe(
@@ -1924,7 +1931,6 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
                 widget: "choice",
                 verb: "choose",
                 detail: { value: [option] },
-                answered: true,
                 attempt: `pick-attempt-${String(idx).padStart(10, "0")}`,
               });
               assert.strictEqual(status, 200);

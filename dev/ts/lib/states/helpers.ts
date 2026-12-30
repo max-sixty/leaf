@@ -206,7 +206,7 @@ export async function focusProxy(
   await page.keyboard.press("Tab");
   await focus();
   await page.waitForFunction(() =>
-    Boolean(document.activeElement?.closest(".lf-details-shelf, lf-gloss")),
+    Boolean(document.activeElement?.closest(".lf-aria-details-host, lf-gloss")),
   );
   await settle(page);
 }
@@ -348,7 +348,7 @@ export async function errorAbout(
   await raisedErrorsInPage.call(
     "raiseAbout",
     page.locator(`${box} leaf-text`),
-    "Draft kept; can't be edited here",
+    "Draft kept; can’t be edited here",
   );
   await ctx.expect(page.locator(`${box} .lf-compose-error`)).toBeVisible();
 }

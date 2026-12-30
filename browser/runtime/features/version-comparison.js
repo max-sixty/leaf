@@ -42,6 +42,7 @@ import { renderMarkdown } from "../lib/markdown.js";
 import { builtIn, byRenderedOrder } from "../lib/shadow-tree.js";
 import { alignInlineText, mostKept } from "../lib/text-alignment.js";
 
+import { bodyIsData } from "../lib/declared-fact.js";
 import { DRAWING } from "../lib/shown-box.js";
 import { counted } from "../lib/words.js";
 import { ADDRESSABLE, resolveAnchor } from "../readings/anchor-resolution.js";
@@ -58,16 +59,15 @@ import { pageLinks } from "../records/page-markdown.js";
 import { stageAuthoredStates } from "../records/projection/authored.js";
 import { quoted } from "../records/widget-descriptors.js";
 import { pageUrl } from "../state/context.js";
-import { foldWidgetStates, questionValue } from "../state/projection/model.js";
+import { foldWidgetStates } from "../state/projection/model.js";
 import {
-  bodyIsData,
   elementDeclarations,
   registry,
   sameRecord,
   tagsDeclaring,
   upgrades,
 } from "../state/registry.js";
-
+import { SUGGESTION } from "../lib/suggestion.js";
 import { projectDocument, readApplication } from "../state/semantic-state.js";
 import { pageFetch } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
@@ -122,13 +122,6 @@ export const revisionBase = ({ version, ...base }              ) =>
 
 
 
-// A widget whose slots a decision retires holds two versions of one passage and is
-// already its own mark, so it compares by its name alone.
-const ownMarks = () =>
-  Object.entries          (registry.$decisions)
-    .filter(([, { retires }]) => Object.keys(retires).length)
-    .map(([owner]) => owner);
-
 // Opaque: what the page draws from its source rather than from words in it. A drawing, a
 // control or measure, a widget that holds nothing, and one whose upgrade renders its data
 // body or its bound data, so the text on screen is the module's and can't compare. Its
@@ -145,11 +138,17 @@ const diffOpaqueSel = () =>
       .map(([tag, { owners }]) =>
         owners && !upgrades(tag) ? `:is(${owners}):has(> ${tag})` : tag,
       ),
-    ...ownMarks(),
+    // It holds two versions of one passage and is already its own mark, so it compares by
+    // its name alone.
+    SUGGESTION,
     "input:not([type=hidden]), meter, progress, picture",
     // A drawing that holds only definitions, as a sprite of icons does, draws nothing.
     `:is(${DRAWING}):not(svg:not(:has(> :not(defs, symbol, style))))`,
   ].join(",");
+
+// A recorded value as one string, in no order where it lists what the user picked.
+const setOf = (value         ) =>
+  JSON.stringify(Array.isArray(value) ? value.toSorted() : value);
 
 const REVISION_ADDRESS = /\/revisions\/\w+(?=\/)/g;
 
@@ -265,7 +264,7 @@ function diffBlocks(root         )                      {
     const key = quoteFrom(segments);
     if (key) keys.set(block, key);
   }
-  const own = ownMarks();
+  const own = [SUGGESTION];
   for (const el of root.querySelectorAll(opaque)) {
     // An svg inside a widget is its widget's, and an image in Markdown its body's.
     if (el.parentElement?.closest(`${opaque}, .lf-markdown-body`)) continue;
@@ -848,19 +847,14 @@ export function diffWith(
         }
         continue;
       }
-      const { value } = questionValue(now, verb, true);
-      if (
-        JSON.stringify(value) ===
-        JSON.stringify(questionValue(before, verb, true).value)
-      )
-        continue;
+      const value = now.state[verb]?.value;
+      if (setOf(value) === setOf(before.state[verb]?.value)) continue;
       // The option now picked is where a pick reads; anything else reads on its
       // widget.
       // An attribute record's value is the ids it picks.
-      const ids = value            ;
       const picked =
-        spec.record.kind === "attribute" && ids.length === 1
-          ? elementById(ids[0])
+        spec.record.kind === "attribute" && Array.isArray(value) && value.length === 1
+          ? elementById(value[0])
           : null;
       mark(picked ?? widget);
     }
@@ -871,7 +865,7 @@ export function diffWith(
   // the two sources are in hand, and holding them open for a press that may never come
   // would keep two more documents alive for the life of the comparison.
   const opaque = diffOpaqueSel();
-  const own = ownMarks().join(",") || ":not(*)";
+  const own = SUGGESTION;
   const paired = new Map                        ();
   const words                                = new Map();
   for (const block of marked) {

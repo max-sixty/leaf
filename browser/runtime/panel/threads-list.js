@@ -9,11 +9,11 @@
    pre-computed relative resolved ages, so the panel's reading follows the clock. */
 
 import { leafSays, voicedNodes } from "../base/voice.js";
-import { pressAttributes } from "../lib/controls.js";
+import { buttonAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { drawInline, inlineText } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
-import { threadHeadingNodes, ThreadsSay } from "../records/thread/messages.js";
+import { threadRowParts } from "../records/thread/messages.js";
 import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
 import {
   BandedGroups,
@@ -46,7 +46,7 @@ const DraftRowView =      (
     h,
     h.button
       .ref(PanelRowRef.at(key))
-      .attrs(pressAttributes("row", "lf-fp-draft"))
+      .attrs(buttonAttributes("row", "lf-fp-draft"))
       .attrs(optionAttrs(combobox, selected))
       .on("mousedown", () => undefined, holdsSearch(combobox))
       .attrs(walkRow(key, isStop))
@@ -80,16 +80,18 @@ const DraftRowView =      (
 
 const ThreadRowView =      (
   h                           ,
-  { key, heading, unread, resolved, userTurn, status, age }           ,
+  row           ,
   combobox         ,
   selected         ,
   isStop         ,
-) =>
-  tooltip(
+) => {
+  const { key, unread, resolved, userTurn, status, age } = row;
+  const { dot, name, says } = threadRowParts(h, row);
+  return tooltip(
     h,
     h.button
       .ref(PanelRowRef.at(key))
-      .attrs(pressAttributes("row", "lf-fp-thread"))
+      .attrs(buttonAttributes("row", "lf-fp-thread"))
       .attrs(optionAttrs(combobox, selected))
       .on("mousedown", () => undefined, holdsSearch(combobox))
       .attrs(walkRow(key, isStop))
@@ -99,27 +101,15 @@ const ThreadRowView =      (
       .attr("data-lf-turn", userTurn ? "user" : undefined)
       .on("click", PanelEvents.PressedThread({ key }))
       .children(
-        h.span.class("lf-row-lead").children(
-          h.span
-            .class("lf-fp-news-mark lf-unread-dot")
-            .attr("data-lf-turn", userTurn ? "user" : undefined)
-            // A screen reader reads a row's parts as one run of text, which only a space
-            // that CSS doesn't collapse keeps apart.
-            .children(unread ? h.span.class("lf-quiet").children("New\u00a0") : null),
-        ),
-        h.span
-          .class("lf-fp-label lf-row-main")
-          .children(threadHeadingNodes(h, { ...heading, titled: false })),
+        h.span.class("lf-row-lead").children(dot),
+        h.span.class("lf-fp-label lf-row-main").children(name),
         h.span
           .class("lf-row-end")
           .children(status && voicedNodes(h, status), age && [" ", PanelAge(h, age)]),
       ),
-    {
-      key,
-      side: "inline-end",
-      face: ThreadsSay(h, { props: { threads: [key], row: true } }),
-    },
+    { key, side: "inline-end", face: says },
   );
+};
 
 export const threadsWalkStops = ({
   drafts,

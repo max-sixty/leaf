@@ -5,32 +5,30 @@
  * Pure TypeScript functions with zero I/O or global caches.
  */
 import { Predicate, type Types } from "effect";
+import { excerptWords } from "../../browser/runtime/lib/words";
+import { ended, on } from "../../browser/runtime/lib/work-status";
 import { getOrInsert } from "../platform/util";
-import type { LfElementRecord, SourceDocument } from "../source/html";
-import { type Spoken, collapse, enclosingOf, pagePassages } from "../source/passages";
+import type { SourceDocument } from "../source/html";
+import { collapse, pagePassages } from "../source/passages";
 import { type QuestionSources, asks, questionSources } from "../source/reading";
 import { type ComposedRegistry, elementDeclaration } from "../source/registry";
 import { type EventRecord, type FoldedMessage, type ServedAnchor } from "./events";
 import { ownWords } from "./facts";
 import {
-  AuthoredOrders,
   type PageReading,
   type StateProjection,
   type ThreadMarkupReading,
-  attributeMarks,
   onceAsked,
-  questionValue,
+  foldedValue,
   retirementOutcomes,
 } from "./projection";
 import type { ServedQuestion } from "./served-readings";
 import {
   type DistributiveOmit,
   type WorkRecord,
-  ended,
   eventReference,
   isOpen,
-  on,
-} from "./standing";
+} from "./work-status";
 import {
   type FoldedThread,
   coordinateKey,
@@ -72,66 +70,9 @@ const settleByWords = (record: QuestionRecord, answer: FoldedMessage | null): vo
       ...(text !== undefined ? { text } : {}),
       ...(emoji !== undefined ? { emoji } : {}),
     },
+    ...((text ?? emoji) ? { says: (text ?? emoji)! } : {}),
     event: eventReference(answer),
   };
-};
-
-export const actionAnswers = (
-  events: ReadonlyArray<EventRecord>,
-  projection: StateProjection,
-  within: ReadonlyMap<string, ReadonlyArray<string>>,
-  revision: number | null,
-): Map<string, boolean> => {
-  const widgetOf = new Map<string, string>();
-  const said = new Map<string, boolean>();
-  // Widget -> its actions, oldest first, that an undo can take back to the word before.
-  const made = new Map<string, Array<string>>();
-  const askedAgain = new Map<string, { floor: number; since: Set<string> }>();
-
-  for (const event of events) {
-    const hasRestated = event.restated !== undefined;
-    if ((event.kind === "action" || hasRestated) && revision !== null) {
-      if ((event.revision ?? 0) > revision) continue;
-    }
-    if (event.kind === "action") {
-      if (!projection.classified.has(event.id)) continue;
-      widgetOf.set(event.id, event.widget);
-      getOrInsert(made, event.widget, () => []).push(event.id);
-      const entry = askedAgain.get(event.widget);
-      const floor = entry?.floor ?? 0;
-      const current = floor <= event.revision;
-      if (current && entry !== undefined) entry.since.add(event.id);
-      if (Object.hasOwn(event, "answered") && projection.inForce.has(event.id)) {
-        said.set(event.widget, Boolean(event.answered) && current);
-      }
-    } else if (event.kind === "undo") {
-      const widget = widgetOf.get(event.undoes);
-      if (widget === undefined) continue;
-      widgetOf.delete(event.undoes);
-      const entry = askedAgain.get(widget);
-      entry?.since.delete(event.undoes);
-      const stack = made.get(widget)!;
-      if (stack.length > 0 && stack[stack.length - 1] === event.undoes) {
-        stack.pop();
-        continue;
-      }
-      stack.length = 0;
-      if (Object.hasOwn(event, "answered")) {
-        said.set(
-          widget,
-          Boolean(event.answered) && (entry === undefined || entry.since.size > 0),
-        );
-      }
-    } else if (hasRestated && event.revision !== undefined) {
-      for (const identity of event.restated!) {
-        for (const element of within.get(identity) ?? [identity]) {
-          said.set(element, false);
-          askedAgain.set(element, { floor: event.revision, since: new Set() });
-        }
-      }
-    }
-  }
-  return said;
 };
 
 type LiveAnchor = NonNullable<ServedAnchor>;
@@ -223,8 +164,8 @@ export const heldBy = <T extends WorkRecord>(
 };
 
 /**
- * Each thread's id and the questions that `about` (`discussedBy` or `heldBy`) reads from
- * its anchor; a thread with no element has none.
+ * Each thread's id and the questions that `about` reads from its anchor; a thread with no
+ * element has none.
  */
 export const threadTopics = <T extends WorkRecord>(
   threads: ReadonlyMap<string, FoldedThread>,
@@ -244,6 +185,14 @@ export const threadTopics = <T extends WorkRecord>(
 
 export const answeredInWords = (record: WorkRecord): boolean =>
   record.source.kind === "message";
+
+const NAMED_QUESTION_CHARS = 120;
+
+/** A question as the agent is told which stand open: its id and its first words. */
+export const namedQuestion = (record: QuestionRecord) => ({
+  id: record.id,
+  text: excerptWords(record.prompt.text, NAMED_QUESTION_CHARS),
+});
 
 /** Hand each open question that a thread at one of `anchors` holds to the agent. */
 const markDiscussed = (
@@ -272,11 +221,7 @@ export const applyTaskGates = (
   }
   if (gated.size === 0) return;
   for (const record of records) {
-    if (
-      record.source.kind === "widget" &&
-      gated.has(record.id) &&
-      record.next_actor === "user"
-    ) {
+    if (gated.has(record.id) && record.next_actor === "user") {
       record.next_actor = "agent";
     }
   }
@@ -285,8 +230,6 @@ export const applyTaskGates = (
 const reduceQuestions = (params: {
   readonly sources: QuestionSources;
   readonly projection: StateProjection;
-  readonly byId: ReadonlyMap<string, LfElementRecord>;
-  readonly spoken: ReadonlyMap<string, Spoken>;
   readonly registry: ComposedRegistry;
   readonly dropped: ReadonlySet<string>;
   readonly settledAway: ReadonlySet<string>;
@@ -301,8 +244,6 @@ const reduceQuestions = (params: {
   const {
     sources,
     projection,
-    byId,
-    spoken,
     registry,
     dropped,
     settledAway,
@@ -311,9 +252,6 @@ const reduceQuestions = (params: {
     placeOf,
   } = params;
 
-  const marks = attributeMarks(byId, spoken, registry);
-  const orders = new AuthoredOrders(byId, registry);
-  const answers = actionAnswers(events, projection, enclosingOf(spoken), revision);
   const asked = onceAsked(events, revision);
 
   const records: Array<QuestionRecord> = [];
@@ -323,43 +261,17 @@ const reduceQuestions = (params: {
     const exists = !(dropped.has(unit) || shown);
     const localAsks = asks(record, registry);
     const local = exists && localAsks;
-    const isAnswered = answers.get(unit) ?? false;
+    const { question: verb, verbs } = elementDeclaration(registry, record.tag)!;
+    const spec = verbs![verb!]!;
+    const held = projection.actions.get(coordinateKey([unit, unit, verb!]))?.event;
+    const answer =
+      held?.kind === "action" && held.meaning.answer !== undefined ? held : null;
+    const isAnswered = answer !== null;
 
     if (!exists && !(settledAway.has(unit) && isAnswered)) continue;
+    if (!localAsks && !asked.has(unit) && !isAnswered) continue;
 
-    const answering = (projection.actionsByOwner.get(unit) ?? []).filter(({ event }) =>
-      Object.hasOwn(event.meaning, "answer"),
-    );
-    const registered = localAsks || asked.has(unit) || answering.length > 0;
-    if (!registered) continue;
-
-    const entry = elementDeclaration(registry, record.tag)!;
     const stands = isAnswered ? ended("done") : local ? on("user") : ended("dropped");
-    const valueVerb = entry.question!.answer;
-    const [value, hasContent] = questionValue(
-      unit,
-      valueVerb,
-      entry.verbs![valueVerb]!,
-      byId,
-      marks,
-      orders,
-      projection,
-      isAnswered,
-    );
-
-    const latestValueSeq = Math.max(
-      0,
-      ...(projection.actionsByOwner.get(unit) ?? [])
-        .filter((held) => held.coordinate[2] === valueVerb)
-        .map((held) => held.event.seq),
-    );
-    const provenance =
-      answering
-        .map((held) => held.event)
-        .filter((event) => event.seq >= latestValueSeq)
-        .sort((a, b) => b.seq - a.seq)[0] ?? null;
-    const heldValue = projection.actions.get(coordinateKey([unit, unit, valueVerb]));
-    const words = heldValue !== undefined ? ownWords(heldValue.event) : [];
     const prompt = sources.prompts.get(unit)!;
 
     records.push({
@@ -367,13 +279,12 @@ const reduceQuestions = (params: {
       source: { kind: "widget", id: unit, tag: record.tag },
       ...placeOf(unit),
       prompt: { text: prompt.text, target: prompt.target },
-      answer: hasContent
-        ? {
-            value,
-            event: eventReference(provenance),
-            ...(words.length > 0 ? { words } : {}),
-          }
-        : null,
+      answer: answer && {
+        value: spec.record ? foldedValue(answer, spec) : answer.detail,
+        event: eventReference(answer),
+        ...(ownWords(answer).length > 0 ? { words: ownWords(answer) } : {}),
+        ...(answer.says !== undefined ? { says: answer.says } : {}),
+      },
       end: null,
       ...stands,
     });
@@ -384,8 +295,6 @@ const reduceQuestions = (params: {
 const pageQuestionReadings = (params: {
   readonly sources: QuestionSources;
   readonly projection: StateProjection;
-  readonly byId: ReadonlyMap<string, LfElementRecord>;
-  readonly spoken: ReadonlyMap<string, Spoken>;
   readonly registry: ComposedRegistry;
   readonly dropped: ReadonlySet<string>;
   readonly threads: ReadonlyMap<string, FoldedThread>;
@@ -397,8 +306,6 @@ const pageQuestionReadings = (params: {
   const records = reduceQuestions({
     sources: params.sources,
     projection: params.projection,
-    byId: params.byId,
-    spoken: params.spoken,
     registry: params.registry,
     dropped: params.dropped,
     settledAway: params.settledAway ?? new Set(),
@@ -455,8 +362,6 @@ export const threadQuestionReadings = (
   const records = reduceQuestions({
     sources,
     projection: reading.projection,
-    byId: reading.byId,
-    spoken: reading.spoken,
     registry,
     dropped: new Set(),
     settledAway: new Set(),
@@ -564,8 +469,6 @@ export const readDocument = (
   const questions = pageQuestionReadings({
     sources: page.reading.questionSources,
     projection: page.projection,
-    byId: page.document.byId,
-    spoken: page.spoken,
     registry: page.registry,
     dropped,
     threads,

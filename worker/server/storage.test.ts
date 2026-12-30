@@ -17,8 +17,9 @@ import {
   Stream,
 } from "effect";
 import { describe, expect, it } from "vitest";
+import { DRAFTS_RECORD } from "../../server/records/drafts-record";
 import { readEvents } from "../../server/records/events";
-import { DRAFTS_RECORD, readDrafts, writeDraft } from "../../server/serving/drafts";
+import { readDrafts, writeDraft } from "../../server/serving/drafts";
 import { storeUploadedMedia } from "../../server/serving/media";
 import { bindFile, unbindFile } from "../../server/source/file-bindings";
 import {
@@ -179,9 +180,9 @@ describe("worker/server/storage", () => {
                 ...store.state.blobs.get(d)!,
               ]),
             );
-            expect(new TextDecoder().decode(idleDocBytes)).toContain(
-              `data-lf-entry="${releaseRoot}/leaf.js"`,
-            );
+            const idleDoc = new TextDecoder().decode(idleDocBytes);
+            expect(idleDoc).toContain(`data-lf-entry="${releaseRoot}/leaf.js"`);
+            expect(idleDoc).not.toContain("data-lf-interaction-log");
             // No duplicate runtime/layer assets captured for published revision 1.
             expect(
               Object.keys(idlePub.responses).filter((p) => p.includes("revisions/")),

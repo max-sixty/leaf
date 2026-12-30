@@ -18,7 +18,7 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
-import { runLeaf } from "../agents/journeys-test-helpers";
+import { runLeaf, serverProcsFor } from "../agents/journeys-test-helpers";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
 import {
@@ -106,26 +106,6 @@ const copyInstalledPlugin = Effect.fnUntraced(function* (
   return destination;
 });
 
-const findServerPids = (pageDir: string) =>
-  Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const out = yield* spawner.string(
-      ChildProcess.make("ps", ["-eo", "pid=,args="], { stdin: "ignore" }),
-    );
-    const hits: Array<{ readonly pid: number; readonly args: string }> = [];
-    for (const line of out.split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed.includes("_serve") || !trimmed.includes(pageDir)) continue;
-      const space = trimmed.indexOf(" ");
-      if (space === -1) continue;
-      const pid = Number.parseInt(trimmed.slice(0, space), 10);
-      if (Number.isInteger(pid) && pid > 0) {
-        hits.push({ pid, args: trimmed.slice(space + 1) });
-      }
-    }
-    return hits;
-  });
-
 const initPage = Effect.fnUntraced(function* (
   pageDir: string,
   env: Readonly<Record<string, string | undefined>>,
@@ -175,20 +155,20 @@ describe("integration/server-lifetime-journeys", () => {
           yield* fileLock.withLock(p.join(p1, SERVER_LOCK), () =>
             Effect.gen(function* () {
               const first = yield* startPage(p1, {
-                persistent: true,
+                lifetime: "persistent",
                 deadline: Duration.zero,
               }).pipe(Effect.flip);
               assert.instanceOf(first, StillStartingError);
 
               for (let i = 0; i < 2; i += 1) {
                 const contended = yield* startPage(p1, {
-                  persistent: true,
+                  lifetime: "persistent",
                   deadline: Duration.zero,
                 }).pipe(Effect.flip);
                 assert.instanceOf(contended, ServerChangingError);
               }
               const runningProcs = yield* eventually(
-                findServerPids(p1).pipe(
+                serverProcsFor(p1).pipe(
                   Effect.map((list) => (list.length === 1 ? list : undefined)),
                 ),
               );
@@ -203,17 +183,17 @@ describe("integration/server-lifetime-journeys", () => {
             yield* Effect.scoped(leases.acquireServing(p1));
 
             // Server command line carries pageDir and never exposes the host key.
-            const procs = yield* findServerPids(p1);
+            const procs = yield* serverProcsFor(p1);
             assert.strictEqual(procs.length, 1);
             const hostKey = yield* pageServices.hostKey;
-            assert.include(procs[0]!.args, p1);
-            assert.notInclude(procs[0]!.args, hostKey);
+            assert.include(procs[0]!.argv, p1);
+            assert.notInclude(procs[0]!.argv.join(" "), hostKey);
           }).pipe(Effect.ensuring(cmdStop(p1).pipe(Effect.ignore)));
 
           // 2. Detached session start nobody waited for comes up and retires by itself with no session.
           const p2 = yield* initPage(p.join(dir, "nobody-waited"), env);
           const timedOut = yield* startPage(p2, {
-            hasClaim: true,
+            lifetime: "session",
             deadline: Duration.zero,
           }).pipe(Effect.flip);
           assert.instanceOf(timedOut, StillStartingError);
@@ -280,11 +260,11 @@ describe("integration/server-lifetime-journeys", () => {
           const stopEnteredServerLock = yield* Deferred.make<void>();
           const spyFileLock = FileLock.of({
             ...fileLock,
-            withLock: (target, use, opts) =>
+            acquire: (target, opts) =>
               (target === stopLockPath
                 ? Deferred.succeed(stopEnteredServerLock, undefined)
                 : Effect.void
-              ).pipe(Effect.andThen(fileLock.withLock(target, use, opts))),
+              ).pipe(Effect.andThen(fileLock.acquire(target, opts))),
           });
           let returnedWhilePaused = false;
           const stopFiber = yield* Effect.forkChild(
@@ -522,7 +502,43 @@ describe("integration/server-lifetime-journeys", () => {
               );
             }
 
-            // Owning session upgrades to persistent in place, keeping port.
+            // Plain shell `server start` / `server run` (no `--lifetime`) on a held session
+            // page prints its URL and leaves the running session server untouched.
+            const beforeUpgrade = (yield* pageServices.runningServer(pFlags))!;
+            for (const sub of ["start", "run"] as const) {
+              const bareShow = yield* runScrubbed(leafBin, ["server", sub, pFlags], {
+                env: envFor(),
+              });
+              assert.strictEqual(
+                bareShow.exitCode,
+                0,
+                bareShow.stdout + bareShow.stderr,
+              );
+              const bareOut = JSON.parse(bareShow.stdout);
+              assert.strictEqual(bareOut.url, JSON.parse(sA.stdout).url);
+              assert.strictEqual(bareOut.lifetime, "session");
+              assert.strictEqual(
+                (yield* pageServices.runningServer(pFlags))?.serverId,
+                beforeUpgrade.serverId,
+              );
+            }
+
+            // Explicit `--lifetime session` outside any agent session refuses cleanly
+            // without altering the running server or starting a persistent one.
+            for (const sub of ["start", "run"] as const) {
+              const refBare = yield* runLeaf(
+                ["server", sub, "--lifetime", "session", pFlags],
+                { env: envFor() },
+              );
+              assert.strictEqual(refBare.exitCode, 1);
+              assert.include(
+                JSON.parse(refBare.stdout).error,
+                "--lifetime session requires an agent session",
+              );
+            }
+
+            // Owning session switches session -> persistent -> session -> persistent in place
+            // without restarting the HTTP server (`serverId` stays identical throughout).
             const up = yield* runLeaf(
               ["server", "start", "--lifetime", "persistent", pFlags],
               { env: envFor("session-a") },
@@ -531,14 +547,55 @@ describe("integration/server-lifetime-journeys", () => {
             const upOut = JSON.parse(up.stdout);
             assert.strictEqual(upOut.lifetime, "persistent");
             assert.strictEqual(Number(new URL(upOut.url).port), portA);
+            assert.strictEqual(
+              (yield* pageServices.runningServer(pFlags))?.serverId,
+              beforeUpgrade.serverId,
+            );
 
-            // Changing --host keeps port & persistent.
+            // Another session cannot switch a held persistent page back to session.
+            const foreignDown = yield* runLeaf(
+              ["server", "start", "--lifetime", "session", pFlags],
+              { env: envFor("session-b") },
+            );
+            assert.strictEqual(foreignDown.exitCode, 1);
+            assert.include(JSON.parse(foreignDown.stdout).error, "leaf page claim");
+            assert.strictEqual(
+              (yield* pageServices.runningServer(pFlags))?.lifetime,
+              "persistent",
+            );
+
+            const down = yield* runLeaf(
+              ["server", "start", "--lifetime", "session", pFlags],
+              { env: envFor("session-a") },
+            );
+            assert.strictEqual(down.exitCode, 0, down.stdout + down.stderr);
+            const downOut = JSON.parse(down.stdout);
+            assert.strictEqual(downOut.lifetime, "session");
+            assert.strictEqual(Number(new URL(downOut.url).port), portA);
+            assert.strictEqual(
+              (yield* pageServices.runningServer(pFlags))?.serverId,
+              beforeUpgrade.serverId,
+            );
+
+            const upAgain = yield* runLeaf(
+              ["server", "start", "--lifetime", "persistent", pFlags],
+              { env: envFor("session-a") },
+            );
+            assert.strictEqual(upAgain.exitCode, 0, upAgain.stdout + upAgain.stderr);
+            assert.strictEqual(
+              (yield* pageServices.runningServer(pFlags))?.serverId,
+              beforeUpgrade.serverId,
+            );
+
+            // Changing --host keeps port & persistent (omitting --lifetime preserves recordedLifetime).
             const rehost = yield* runLeaf(
               ["server", "start", "--host", "devbox.corp.example", pFlags],
               { env: envFor("session-a") },
             );
             assert.strictEqual(rehost.exitCode, 0, rehost.stdout + rehost.stderr);
-            const rehostUrl = new URL(JSON.parse(rehost.stdout).url);
+            const rehostOut = JSON.parse(rehost.stdout);
+            assert.strictEqual(rehostOut.lifetime, "persistent");
+            const rehostUrl = new URL(rehostOut.url);
             assert.strictEqual(rehostUrl.hostname, "devbox.corp.example");
             assert.strictEqual(Number(rehostUrl.port), portA);
 
@@ -549,7 +606,9 @@ describe("integration/server-lifetime-journeys", () => {
               { env: envFor("session-a") },
             );
             assert.strictEqual(repinned.exitCode, 0, repinned.stdout + repinned.stderr);
-            const pinnedUrl = new URL(JSON.parse(repinned.stdout).url);
+            const repinnedOut = JSON.parse(repinned.stdout);
+            assert.strictEqual(repinnedOut.lifetime, "persistent");
+            const pinnedUrl = new URL(repinnedOut.url);
             assert.strictEqual(pinnedUrl.hostname, "devbox.corp.example");
             assert.strictEqual(Number(pinnedUrl.port), pinnedPort);
             const pinnedSvc = (yield* pageServices.readService(pFlags))!;
@@ -851,6 +910,70 @@ describe("integration/server-lifetime-journeys", () => {
           }).pipe(Effect.provide(makeFastLayer(laterEnv)));
           yield* pSrv.exitCode;
 
+          // 2b. Unclaimed persistent server switched back to `session` in place retires
+          //     as "orphaned" when its claiming session exits, without ever restarting.
+          const pDemote = yield* initPage(p.join(dir, "demote-live"), baseEnv);
+          const demoteStart = yield* runLeaf(
+            ["server", "start", "--lifetime", "persistent", pDemote],
+            { env: baseEnv },
+          );
+          assert.strictEqual(
+            demoteStart.exitCode,
+            0,
+            demoteStart.stdout + demoteStart.stderr,
+          );
+          const ownerProc = yield* spawner.spawn(
+            ChildProcess.make("sleep", ["600"], { stdin: "ignore" }),
+          );
+          const ownerEnv = {
+            ...baseEnv,
+            CLAUDE_CODE_SESSION_ID: "demoter",
+            CLAUDE_PID: String(ownerProc.pid),
+          };
+          yield* Effect.gen(function* () {
+            const pageServices = yield* PageServices;
+            const fileLock = yield* FileLock;
+            const before = (yield* pageServices.runningServer(pDemote))!;
+            assert.strictEqual(before.lifetime, "persistent");
+
+            const switched = yield* runLeaf(
+              ["server", "start", "--lifetime", "session", pDemote],
+              { env: ownerEnv },
+            );
+            assert.strictEqual(switched.exitCode, 0, switched.stdout + switched.stderr);
+            assert.strictEqual(JSON.parse(switched.stdout).lifetime, "session");
+            const after = (yield* pageServices.runningServer(pDemote))!;
+            assert.strictEqual(after.serverId, before.serverId);
+            assert.strictEqual(after.lifetime, "session");
+
+            process.kill(ownerProc.pid, "SIGTERM");
+            yield* ownerProc.exitStatus;
+            yield* eventually(
+              fileLock
+                .probeHeld(p.join(pDemote, SERVER_LOCK))
+                .pipe(Effect.map((held) => (held ? undefined : true))),
+            );
+            const exits = yield* readObservations(pDemote, {
+              types: ["server_exit"],
+            });
+            assert.deepStrictEqual(
+              exits.map((r) => [r["status"], r["reason"]]),
+              [[0, "orphaned"]],
+            );
+          }).pipe(
+            Effect.provide(makeFastLayer(ownerEnv)),
+            Effect.ensuring(
+              Effect.try(() => process.kill(ownerProc.pid, "SIGTERM")).pipe(
+                Effect.ignore,
+                Effect.andThen(
+                  runLeaf(["server", "stop", pDemote], { env: baseEnv }).pipe(
+                    Effect.ignore,
+                  ),
+                ),
+              ),
+            ),
+          );
+
           // 3. Background watch revives a killed server, and terminating watch's process group
           //    leaves a persistent server up while a session server retires as "orphaned".
           const standInScript = p.join(dir, "harness-standin.ts");
@@ -926,7 +1049,7 @@ await watchExited;
               const firstRec = yield* pageServices.runningServer(pWatch);
               assert.isDefined(firstRec);
 
-              const [srvProc] = yield* findServerPids(pWatch);
+              const [srvProc] = yield* serverProcsFor(pWatch);
               assert.isDefined(srvProc);
               process.kill(srvProc!.pid, "SIGTERM");
 

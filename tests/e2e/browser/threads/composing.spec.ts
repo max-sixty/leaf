@@ -40,6 +40,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { landingInPage } from "../anchors/helpers.ts";
+import { claimPage } from "../margin/helpers.ts";
 import {
   byEvent,
   cardAtRest,
@@ -117,7 +118,7 @@ function seatedPage(serve: ServeFixture, kind: "task" | "verdict") {
   const html =
     kind === "task"
       ? `<h1 id="h">Three jobs</h1>${FILLER}<lf-test-plan id="hub" label="Before the frost"><lf-test-task id="jobs" status="active" talk><strong>Which jobs?</strong> The mounts came down.</lf-test-task></lf-test-plan>${FILLER}`
-      : `<h1>Review</h1>${FILLER}<lf-group id="proposal-q" label="Share a visit?"><lf-verdict id="proposal" asks>Share a visit?</lf-verdict></lf-group>${FILLER}`;
+      : `<h1>Review</h1>${FILLER}<lf-group id="proposal-q" label="Share a visit?"><lf-verdict id="proposal">Share a visit?</lf-verdict></lf-group>${FILLER}`;
   return serve(
     leafPage("seat", html),
     kind === "verdict" ? { files: VERDICT_FILES } : undefined,
@@ -498,11 +499,12 @@ test("refused page comments and replies respect reading input and keep drafts wh
 });
 
 test("a new sent message does not hide work on an earlier message", async ({
+  isolatedSession,
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
-  await served.run(["page", "claim", served.pageDir]);
+  await claimPage(served, isolatedSession.env);
   const root = await appendComment(served, "Check the capacity.", {
     anchor: { element: "how-cap" },
   });

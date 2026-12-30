@@ -2,12 +2,12 @@
  * What the user's decisions on a question come to across a version, by the three rules
  * `events.md`, "Widget answers", states:
  *
- * - each of the user's gestures carries the widget's word on whether its question is
- *   answered, and the latest gesture in force decides;
+ * - an act on the verb that the widget's `question` names answers it, and any other
+ *   leaves its question as it was;
  * - a version marking an element `restated` takes that element out of each of the
  *   user's decisions resting on it, a set losing it as a member and any other decision
  *   going, and brings back no decision the user had replaced;
- * - that version asks the question again, until the user's next gesture on it.
+ * - that version asks the question again, until the user's next answer to it.
  *
  * A pick leaves out an option a version removed, which asks nothing again.
  *
@@ -19,11 +19,12 @@ import type { ServedBrowser } from "../serving/served-state";
 import type { ComposedRegistry } from "../source/registry";
 import { foldReading, modelLayer, projected } from "./fold-test-helpers";
 import type { ServedQuestion } from "./served-readings";
-import { answered, collection } from "./standing";
+import { collection } from "../../browser/runtime/lib/work-status";
+import { answered } from "./work-status";
 import { leafPage } from "./test-helpers";
 
 const CHOOSE = ["choice", "choice", "choose"] as const;
-const DONE = ["choice", "choice", "answer"] as const;
+const MARK = ["choice", "choice", "mark"] as const;
 
 let defaultRegistry: ComposedRegistry;
 let playgroundRegistry: ComposedRegistry;
@@ -71,29 +72,26 @@ const group = (
 const picked = (
   options: ReadonlyArray<string>,
   opts: {
-    readonly answered: boolean;
     readonly revision?: number;
     readonly id?: string;
-  },
+    readonly verb?: "mark" | "choose";
+  } = {},
 ): Record<string, unknown> => ({
   kind: "action",
   widget: "choice",
-  verb: "choose",
+  verb: opts.verb ?? "choose",
   detail: { value: [...options] },
-  answered: opts.answered,
   ...(opts.revision !== undefined ? { revision: opts.revision } : {}),
   ...(opts.id !== undefined ? { id: opts.id } : {}),
 });
 
-const OWN_WORDS = { value: ["a", "b"], words: ["Slate"] };
+/** A pick in a group of several, before its Done. */
+const marked = (
+  options: ReadonlyArray<string>,
+  opts: { readonly revision?: number } = {},
+) => picked(options, { ...opts, verb: "mark" });
 
-const DONE_PRESS: Readonly<Record<string, unknown>> = {
-  kind: "action",
-  widget: "choice",
-  verb: "answer",
-  detail: {},
-  answered: true,
-};
+const OWN_WORDS = { value: ["a", "b"], words: ["Slate"] };
 
 const rewrote = (
   ids: ReadonlyArray<string>,
@@ -126,14 +124,6 @@ const standing = (
     )
     .map((entry) => entry.value);
   return values.length > 0 ? values[0] : null;
-};
-
-const done = (state: ServedBrowser, revision = 2): boolean => {
-  const projection = projected(state, revision);
-  const winners = new Set(projection.desired);
-  return projection.entries.some(
-    (entry) => sameCoord(entry.coordinate, DONE) && winners.has(entry.event.id),
-  );
 };
 
 const question = (state: ServedBrowser, revision = 2): ServedQuestion => {
@@ -169,38 +159,26 @@ const formAction = (
       ? { changed: Object.keys(values), says: { summary: "Build it." } }
       : {}),
   },
-  answered: true,
   ...overrides,
 });
 
 describe("records/restatement (pure-fold widget answers across versions)", () => {
   test("a rewritten option clears a single choice and its prior pick, leaving undo empty", () => {
     const documents = { 1: group(), 2: group("abc", { restated: ["b"] }) };
-    const events = [
-      picked(["a"], { answered: true }),
-      picked(["b"], { answered: true }),
-      rewrote(["b"]),
-    ];
+    const events = [picked(["a"]), picked(["b"]), rewrote(["b"])];
     const state = reading(documents, events);
     expect(standing(state, CHOOSE)).toBeNull();
     expect(asks(state)).toBe(true);
     expect(state.views["2"]!.undo).toEqual([]);
 
-    const undone = reading(documents, [
-      ...events,
-      { kind: "undo", undoes: "e2", answered: true },
-    ]);
+    const undone = reading(documents, [...events, { kind: "undo", undoes: "e2" }]);
     expect(standing(undone, CHOOSE)).toBeNull();
     expect(asks(undone)).toBe(true);
   });
 
   test("a rewritten option the user moved away from asks again with the current pick kept", () => {
     const documents = { 1: group(), 2: group("abc", { restated: ["a"] }) };
-    const state = reading(documents, [
-      picked(["a"], { answered: true }),
-      picked(["b"], { answered: true }),
-      rewrote(["a"]),
-    ]);
+    const state = reading(documents, [picked(["a"]), picked(["b"]), rewrote(["a"])]);
     expect(standing(state, CHOOSE)).toEqual(["b"]);
     expect(asks(state)).toBe(true);
   });
@@ -216,91 +194,85 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
         2: group("abc", { multiple: true, restated: [rewritten] }),
       };
       const state = reading(documents, [
-        picked(["a"], { answered: false }),
-        picked(["a", "b"], { answered: false }),
-        DONE_PRESS,
+        marked(["a"]),
+        marked(["a", "b"]),
+        picked(["a", "b"]),
         rewrote([rewritten]),
       ]);
-      expect(standing(state, CHOOSE)).toEqual([...kept]);
-      expect(done(state)).toBe(false);
+      expect(standing(state, MARK)).toEqual([...kept]);
       expect(asks(state)).toBe(true);
     },
   );
 
-  test.each([true, false])(
-    "a rewritten part takes back an approval of the whole while keeping a part flag (answers=%s)",
-    (answers) => {
-      const registry: ComposedRegistry = {
-        ...structuredClone(defaultRegistry),
-        "lf-approval": {
-          attributes: {
-            type: "object",
-            properties: { id: { type: "string" } },
-            required: ["id"],
-          },
-          content: "markup",
-          verbs: {
-            approve: {
-              unit: "widget",
-              detail: {
-                type: "object",
-                properties: { note: { type: "string" } },
-                additionalProperties: false,
-              },
-            },
-            flag: {
-              unit: "part",
-              detail: {
-                type: "object",
-                properties: { part: { type: "string" } },
-                required: ["part"],
-                additionalProperties: false,
-              },
-            },
-          },
-          question: { answer: "approve" },
+  test("a rewritten part takes back an approval of the whole while keeping a part flag", () => {
+    const registry: ComposedRegistry = {
+      ...structuredClone(defaultRegistry),
+      "lf-approval": {
+        attributes: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
         },
-      };
-      const plan = (budget: string) =>
-        leafPage(
-          "Plan",
-          `<lf-approval id="plan">${budget}<p id="dates">May to July.</p></lf-approval>`,
-        );
-      const documents = {
-        1: plan('<p id="budget">£4,000.</p>'),
-        2: plan('<p id="budget" restated>£6,000.</p>'),
-      };
-      const approval = {
-        kind: "action",
-        widget: "plan",
-        verb: "approve",
-        detail: { note: "Go ahead." },
-        answered: answers,
-      };
-      const flag = {
-        ...approval,
-        verb: "flag",
-        detail: { part: "dates" },
-        answered: false,
-      };
+        content: "markup",
+        verbs: {
+          approve: {
+            unit: "widget",
+            detail: {
+              type: "object",
+              properties: { note: { type: "string" } },
+              additionalProperties: false,
+            },
+          },
+          flag: {
+            unit: "part",
+            detail: {
+              type: "object",
+              properties: { part: { type: "string" } },
+              required: ["part"],
+              additionalProperties: false,
+            },
+          },
+        },
+        question: "approve",
+      },
+    };
+    const plan = (budget: string) =>
+      leafPage(
+        "Plan",
+        `<lf-approval id="plan">${budget}<p id="dates">May to July.</p></lf-approval>`,
+      );
+    const documents = {
+      1: plan('<p id="budget">£4,000.</p>'),
+      2: plan('<p id="budget" restated>£6,000.</p>'),
+    };
+    const approval = {
+      kind: "action",
+      widget: "plan",
+      verb: "approve",
+      detail: { note: "Go ahead." },
+    };
+    const flag = {
+      ...approval,
+      verb: "flag",
+      detail: { part: "dates" },
+    };
 
-      const approved = (...events: ReadonlyArray<Record<string, unknown>>): boolean => {
-        const state = foldReading(documents, [flag, approval, ...events], registry);
-        const projection = projected(state, 2);
-        const winners = new Set(projection.desired);
-        const verbs = projection.entries
-          .filter((entry) => winners.has(entry.event.id))
-          .map((entry) => entry.event.verb);
-        expect(verbs).toContain("flag");
-        expect(asks(state)).toBe(!(answers && verbs.includes("approve")));
-        return verbs.includes("approve");
-      };
+    const approved = (...events: ReadonlyArray<Record<string, unknown>>): boolean => {
+      const state = foldReading(documents, [flag, approval, ...events], registry);
+      const projection = projected(state, 2);
+      const winners = new Set(projection.desired);
+      const verbs = projection.entries
+        .filter((entry) => winners.has(entry.event.id))
+        .map((entry) => entry.event.verb);
+      expect(verbs).toContain("flag");
+      expect(asks(state)).toBe(!verbs.includes("approve"));
+      return verbs.includes("approve");
+    };
 
-      expect(approved(rewrote([]))).toBe(true);
-      expect(approved(rewrote(["budget"]))).toBe(false);
-      expect(approved(rewrote(["budget"]), { ...approval, revision: 2 })).toBe(true);
-    },
-  );
+    expect(approved(rewrote([]))).toBe(true);
+    expect(approved(rewrote(["budget"]))).toBe(false);
+    expect(approved(rewrote(["budget"]), { ...approval, revision: 2 })).toBe(true);
+  });
 
   test("a rewritten option never brings back an option the user unpicked", () => {
     const documents = {
@@ -308,21 +280,21 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       2: group("abc", { multiple: true, restated: ["b"] }),
     };
     const state = reading(documents, [
-      picked(["a"], { answered: false }),
-      picked(["a", "b"], { answered: false }),
-      picked(["b"], { answered: false }),
+      marked(["a"]),
+      marked(["a", "b"]),
+      marked(["b"]),
       rewrote(["b"]),
     ]);
-    expect(standing(state, CHOOSE)).toBeNull();
+    expect(standing(state, MARK)).toBeNull();
     expect(asks(state)).toBe(true);
     expect(state.views["2"]!.undo).toEqual([]);
   });
 
   test("a pick changed after Done leaves the question answered", () => {
     const state = reading({ 1: group("abc", { multiple: true }) }, [
-      picked(["a"], { answered: false }),
-      DONE_PRESS,
-      picked(["a", "b"], { answered: true }),
+      marked(["a"]),
+      picked(["a"]),
+      marked(["a", "b"]),
     ]);
     expect(answered(question(state, 1))).toBe(true);
   });
@@ -332,53 +304,38 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       1: group("ab", { multiple: true }),
       2: group("abc", { multiple: true }),
     };
-    const state = reading(documents, [
-      picked(["a"], { answered: false }),
-      DONE_PRESS,
-      rewrote([]),
-    ]);
+    const state = reading(documents, [marked(["a"]), picked(["a"]), rewrote([])]);
     expect(answered(question(state))).toBe(true);
   });
 
-  test("restating a group asks again with every pick kept while withdrawing Done", () => {
+  test("restating a group asks again with every pick kept", () => {
     const documents = {
       1: group("ab", { multiple: true }),
       2: group("abc", { multiple: true, restated: ["choice"] }),
     };
     const state = reading(documents, [
-      picked(["a", "b"], { answered: false }),
-      DONE_PRESS,
+      marked(["a", "b"]),
+      picked(["a", "b"]),
       rewrote(["choice"]),
     ]);
-    expect(standing(state, CHOOSE)).toEqual(["a", "b"]);
-    expect(done(state)).toBe(false);
+    expect(standing(state, MARK)).toEqual(["a", "b"]);
     expect(asks(state)).toBe(true);
 
     const reanswered = reading(documents, [
-      picked(["a", "b"], { answered: false }),
-      DONE_PRESS,
+      marked(["a", "b"]),
+      picked(["a", "b"]),
       rewrote(["choice"]),
-      { ...DONE_PRESS, revision: 2 },
+      picked(["a", "b"], { revision: 2 }),
     ]);
     expect(answered(question(reanswered))).toBe(true);
-  });
-
-  test("the last of two crossing gestures says whether the question is answered", () => {
-    const state = reading({ 1: group("abc", { multiple: true }) }, [
-      picked(["a"], { answered: false }),
-      DONE_PRESS,
-      picked(["a"], { answered: false }),
-    ]);
-    expect(asks(state, 1)).toBe(true);
-    expect(done(state, 1)).toBe(true);
   });
 
   test("a pick from a tab on the older version asks again", () => {
     const documents = { 1: group(), 2: group("abc", { restated: ["choice"] }) };
     const state = reading(documents, [
       rewrote(["choice"]),
-      picked(["c"], { answered: true, revision: 2 }),
-      picked(["a"], { answered: true }),
+      picked(["c"], { revision: 2 }),
+      picked(["a"]),
     ]);
     expect(standing(state, CHOOSE)).toEqual(["a"]);
     expect(asks(state)).toBe(true);
@@ -389,11 +346,8 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       1: group("abc", { multiple: true }),
       2: group("abc", { multiple: true, restated: ["b"] }),
     };
-    const state = reading(documents, [
-      rewrote(["b"]),
-      picked(["a", "b"], { answered: false }),
-    ]);
-    expect(standing(state, CHOOSE)).toEqual(["a"]);
+    const state = reading(documents, [rewrote(["b"]), marked(["a", "b"])]);
+    expect(standing(state, MARK)).toEqual(["a"]);
     expect(asks(state)).toBe(true);
   });
 
@@ -403,53 +357,45 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       2: group("ac", { multiple: true }),
     };
     const events = [
-      picked(["a"], { answered: false }),
-      { ...picked(["a", "b"], { answered: false }), detail: OWN_WORDS },
-      DONE_PRESS,
+      marked(["a"]),
+      { ...marked(["a", "b"]), detail: OWN_WORDS },
+      { ...picked(["a", "b"]), detail: OWN_WORDS },
     ];
     const state = reading(documents, events);
-    expect(standing(state, CHOOSE)).toEqual(["a"]);
+    expect(standing(state, MARK)).toEqual(["a"]);
     const { entries } = projected(state, 2);
     expect(entries.find(({ event }) => event.id === "e2")?.event.detail).toEqual({
       value: ["a"],
       words: ["Slate"],
     });
     expect(question(state).answer?.value).toEqual(["a"]);
-    expect(done(state)).toBe(true);
     expect(answered(question(state))).toBe(true);
 
     const back = { ...documents, 3: documents[1] };
-    expect(standing(reading(back, events), CHOOSE, 3)).toEqual(["a", "b"]);
-    const since = picked(["a", "c"], { answered: false, revision: 2 });
-    expect(standing(reading(back, [...events, since]), CHOOSE, 3)).toEqual(["a", "c"]);
+    expect(standing(reading(back, events), MARK, 3)).toEqual(["a", "b"]);
+    const since = marked(["a", "c"], { revision: 2 });
+    expect(standing(reading(back, [...events, since]), MARK, 3)).toEqual(["a", "c"]);
   });
 
   test("removing the one option picked brings back no earlier pick until it is undone", () => {
     const documents = { 1: group(), 2: group("ac") };
-    const events = [
-      picked(["a"], { answered: true }),
-      picked(["b"], { answered: true }),
-    ];
+    const events = [picked(["a"]), picked(["b"])];
     const state = reading(documents, events);
     expect(standing(state, CHOOSE)).toEqual([]);
     expect(answered(question(state))).toBe(true);
 
-    const undone = reading(documents, [
-      ...events,
-      { kind: "undo", undoes: "e2", answered: true },
-    ]);
+    const undone = reading(documents, [...events, { kind: "undo", undoes: "e2" }]);
     expect(standing(undone, CHOOSE)).toEqual(["a"]);
   });
 
   test("undoing every pick since a question was asked again leaves it asked", () => {
     const documents = { 1: group(), 2: group("abc", { restated: ["b"] }) };
-    const askedAgain = [picked(["a"], { answered: true }), rewrote(["b"])];
-    const pickB = picked(["b"], { answered: true, revision: 2 });
-    const pickC = picked(["c"], { answered: true, revision: 2 });
+    const askedAgain = [picked(["a"]), rewrote(["b"])];
+    const pickB = picked(["b"], { revision: 2 });
+    const pickC = picked(["c"], { revision: 2 });
     const undo = (eventId: string) => ({
       kind: "undo",
       undoes: eventId,
-      answered: true,
     });
 
     const singleEvents = [...askedAgain, pickB, undo("e3")];
@@ -470,7 +416,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     const lateState = reading(documents, [
       ...askedAgain,
       pickB,
-      picked(["c"], { answered: true }),
+      picked(["c"]),
       undo("e3"),
     ]);
     expect(standing(lateState, CHOOSE)).toEqual(["c"]);
@@ -534,7 +480,6 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       const unsent = {
         kind: "undo",
         undoes: `e${events.length + 1}`,
-        answered: true,
       };
       expect(tuned(docs3, [...events, sent, unsent, again])).toEqual([
         { tap: "copper" },
@@ -552,7 +497,7 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
 <output name="summary">Build it.</output></lf-playground>`,
       );
     const state = playgroundReading({ 1: page(), 2: page(" restated") }, [
-      formAction("tune", SENT, 1, { answered: false }),
+      formAction("tune", SENT, 1),
       formAction("choose", SENT),
       rewrote(["tops"]),
     ]);
@@ -579,7 +524,6 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       widget: "add",
       verb: "decide",
       detail: { outcome: "accept" },
-      answered: true,
     };
     const state = reading({ 1: page(), 2: page(" restated") }, [
       accepted,
@@ -592,9 +536,9 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     const documents = { 1: group(), 2: group() };
     const events = [
       rewrote([]),
-      picked(["a"], { answered: true, revision: 2 }),
-      picked(["b"], { answered: true }),
-      { kind: "undo", undoes: "e3", answered: false },
+      picked(["a"], { revision: 2 }),
+      picked(["b"]),
+      { kind: "undo", undoes: "e3" },
     ];
     const state = reading(documents, events);
     expect(standing(state, CHOOSE)).toEqual(["a"]);
@@ -604,14 +548,9 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
     expect(standing(older, CHOOSE, 1)).toBeNull();
     expect(asks(older, 1)).toBe(true);
 
-    expect(
-      asks(
-        reading(documents, [
-          ...events,
-          { kind: "undo", undoes: "e2", answered: false },
-        ]),
-      ),
-    ).toBe(true);
+    expect(asks(reading(documents, [...events, { kind: "undo", undoes: "e2" }]))).toBe(
+      true,
+    );
   });
 
   test.each([false, true])(
@@ -621,13 +560,13 @@ describe("records/restatement (pure-fold widget answers across versions)", () =>
       const revision = restated ? 2 : 1;
       const events: Array<Record<string, unknown>> = [
         ...(restated ? [rewrote(["choice"])] : []),
-        picked(["a"], { answered: true, id: "first", revision }),
-        picked(["b"], { answered: true, id: "second", revision }),
-        { kind: "undo", undoes: "first", answered: true },
+        picked(["a"], { id: "first", revision }),
+        picked(["b"], { id: "second", revision }),
+        { kind: "undo", undoes: "first" },
       ];
       expect(asks(reading(documents, events))).toBe(false);
 
-      events.push({ kind: "undo", undoes: "second", answered: false });
+      events.push({ kind: "undo", undoes: "second" });
       expect(asks(reading(documents, events))).toBe(true);
     },
   );

@@ -1,5 +1,5 @@
 /**
- * Reader snapshots replace `reader@1.json` atomically and validate at ingress
+ * Reader snapshots replace `reader.json` atomically and validate at ingress
  * (`server/records/reader.ts`).
  */
 import { BunServices } from "@effect/platform-bun";

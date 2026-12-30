@@ -164,7 +164,7 @@ describe("agents/acks", () => {
             [[c2.id]],
           );
           const w2 = (yield* presence.readWork(p2, evs2)).work.answers[0]!;
-          assert.deepStrictEqual([w2.state, w2.taken_in], ["waiting", true]);
+          assert.deepStrictEqual([w2.state, w2.delivered], ["waiting", true]);
 
           // 3. Replaced log with matching seq refuses ack without modifying log.
           const p3 = yield* initPage(path.join(dir, "p3"));
@@ -220,7 +220,7 @@ describe("agents/acks", () => {
             assert.strictEqual(yield* ackCursor(page), asked.get(page)!.seq);
             const a = (yield* presence.readWork(page, yield* readEvents(page))).work
               .answers[0]!;
-            assert.deepStrictEqual([a.state, a.taken_in], ["waiting", true]);
+            assert.deepStrictEqual([a.state, a.delivered], ["waiting", true]);
           }
           const evsB = yield* readEvents(pB);
           assert.strictEqual(

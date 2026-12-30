@@ -12,7 +12,7 @@
    A dialog closes by its view: an update marks it closing, and the draw that update
    causes shows it no longer modal. As that draw closes the dialog, the browser returns
    the user to where they stood as it opened, which every reader of where the user is
-   hears as a return (dom/focus.js, `onCurrentLocation`). A Command the update issues
+   hears as a return (dom/focus.js, `onLocationChange`). A Command the update issues
    hands the user on once that draw has committed (`handOn`), so a landing finds the page
    no longer inert. A dismissal hands them back to where the browser returned them, so
    the readers hear it once, across both draws; where that place has gone, the landing
@@ -59,12 +59,14 @@ import {
 } from "/vendor/effect-ui.js";
 import { closeNativeLayer, handBack, letGo } from "../readings/let-go.js";
 import { blurFocused, readCaret,                       } from "../dom/focus-targets.js";
-import { currentLocationIn } from "../dom/focus.js";
+import { isLocationWithin } from "../dom/focus.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { clearSelection } from "../dom/native-selection.js";
 
 import { readAtom,               } from "../base/state-atom.js";
+import { actionPress } from "../lib/controls.js";
 import { contents, strictRef } from "../lib/effect-helpers.js";
+import { onPressOutside } from "../lib/press-outside.js";
 
 
 /** The key of the history entry the user stands on. */
@@ -91,7 +93,7 @@ export const handOn =                    (
     if (layer) {
       const refs = yield* Renderer.Refs;
       const shown = Option.getOrNull(yield* refs.lookup(layer));
-      if (currentLocationIn(get, shown)) blurFocused();
+      if (isLocationWithin(get, shown)) blurFocused();
       // Firefox leaves a collapsed selection beside the field that held focus. Removing
       // its layer moves that caret and resets where Tab starts, even after a landing
       // in the page. Release only a caret the layer will take away with it.
@@ -158,7 +160,8 @@ export const CaretSchema = strictRef       ((value)                 =>
  *  `key` of `opening` once a committed move takes the user off the place it opened on
  *  (`place`, defaulting to `opening.place`): it closes the `<dialog>` and sets the
  *  opening to what `end` makes of it and the words in its `search` (defaulting to
- *  `null`). */
+ *  `null`). It also cancels the `<dialog>` at the click of a press outside it
+ *  (lib/press-outside.js). */
 export const keepPlace =
 
  (
@@ -194,6 +197,12 @@ export const keepPlace =
           registry.update(opening, (now) => (now?.key !== key ? now : end(now, words)));
         };
         navigation?.addEventListener("currententrychange", left);
+        // A press outside puts the dialog away as Escape does, through its `cancel`.
+        onPressOutside(
+          dialog,
+          () => dialog.dispatchEvent(new Event("cancel", { cancelable: true })),
+          yield* Effect.abortSignal,
+        );
         yield* Effect.addFinalizer(() =>
           Effect.sync(() =>
             navigation?.removeEventListener("currententrychange", left),
@@ -204,16 +213,17 @@ export const keepPlace =
       }),
   );
 
-/** The native modal `<dialog>` shell shared by Leaf's chrome dialogs: `lf-ui`,
- *  `aria-label`, `closedby="any"` (backdrop click dismissal), key scope, `.modal(open)`,
- *  intercepted `cancel`, `close`, and `keepPlace` mounted directly on the `<dialog>`.
- *  Returns the element builder so callers chain dialog-specific attributes and
- *  `.children(...)`. */
+/** The native modal `<dialog>` shell shared by Leaf's chrome dialogs: their one look
+ *  (`lf-dialog`, chrome.css) unless it `fills` the window, `aria-label`, key scope,
+ *  `.modal(open)`, intercepted `cancel`, `close`, and `keepPlace` mounted directly on the
+ *  `<dialog>`. Returns the element builder so callers chain dialog-specific attributes
+ *  and `.children(...)`. */
 export function modalDialog                (
   h             ,
   {
     ref,
     className,
+    fills = false,
     label,
     scope,
     open,
@@ -229,19 +239,39 @@ export function modalDialog                (
 
 
 
+
    ,
 ) {
   return h.dialog
     .ref(ref)
-    .class(`lf-ui ${className}`)
+    .class(`lf-ui ${fills ? "" : "lf-dialog "}${className}`)
     .attr("aria-label", label)
-    .attr("closedby", "any")
     .attr(KEY_SCOPE, scope)
     .modal(open)
     .on("cancel", onCancel, { preventDefault: "always" })
     .on("close", onClose)
     .onMount(place);
 }
+
+/** A dialog's head: its `name`, then its Close, which `close` gives a ref and a press. */
+export const dialogHead =      (
+  h             ,
+  name        ,
+  close                                        ,
+) =>
+  h.div
+    .class("lf-dialog-head")
+    .children(
+      h.strong.class("lf-dialog-title").children(name),
+      actionPress(
+        h,
+        "symbol",
+        "",
+        `Close ${name}`,
+        { key: "close", action: "close" },
+        close,
+      ),
+    );
 
 const SlotMessage = UiSchema.TaggedEnum({
   Closed: { key: Schema.Number },

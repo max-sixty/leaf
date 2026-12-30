@@ -54,8 +54,8 @@
  * since each view shows a different kind of change best, and chose Pair as the default,
  * since Slider's even split shows only one version of a change that sits in one half of
  * the frame. Effect UI Kit's `Slider` owns the comparison divider, and its
- * `RadioGroup` (`radioGroup`) owns the view chooser. Pixels needs only the two images,
- * so it shows at once, and its mask follows.
+ * `RadioGroup` (`radioGroup`) owns the view and scale choosers. Pixels needs only the two
+ * images, so it shows at once, and its mask follows.
  * The divider's exact position survives switching views.
  * Replacing either capture refreshes evidence inside the retained controls and
  * viewports, preserving the reader's inspection. A replaced pair loads as the first
@@ -104,7 +104,7 @@ import {
 import { scopedMediaUrl } from "/runtime/widget-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { listenEvents, noop, Press } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
@@ -177,6 +177,7 @@ const Message = UiSchema.TaggedEnum({
   ViewChosen: { view: View },
   ScaleChosen: { scale: Scale },
   OptionsOpened: {},
+  OptionsEntered: {},
   FullFrameChanged: { full: Schema.Boolean },
   OutlinesChanged: { outlines: Schema.Boolean },
   DividerRead: { position: Schema.Number },
@@ -343,7 +344,7 @@ export const shotQueries = Layer.suspend(() => {
     LoadCapture.toLayer(({ sources, metadata }) =>
       attempt(async () => {
         const images = await loadPair(sources).catch(() => {
-          throw new Error("a screenshot didn't load");
+          throw new Error("a screenshot didn’t load");
         });
         return inspectCapture(sources, metadata, images);
       }),
@@ -614,10 +615,10 @@ export const Shot = Html.component({
         view,
         pixelsVisited: $.model.pixelsVisited || view === "pixels",
       }),
-    ScaleChosen: ($, { scale }) =>
-      choose($, { scale }).run(HtmlCommand.focus(Trigger, noop)),
+    ScaleChosen: ($, { scale }) => choose($, { scale }),
     OptionsOpened: ($) =>
       $.run(ReadFit.make(), HtmlCommand.focus(ScaleButton.at($.model.scale), noop)),
+    OptionsEntered: ($) => $.run(Press.make({ ref: Trigger })),
     FullFrameChanged: ($, { full }) => choose($, { full }).run(ReadFit.make()),
     OutlinesChanged: ($, { outlines }) => choose($, { outlines }),
     DividerPressed: ($) => $.evolve({ dragged: false }),
@@ -968,30 +969,27 @@ function toolbar(
     })
     .on("toggle", ({ open }) => (open ? Message.OptionsOpened() : undefined))
     .children(
-      h.div
-        .attrs(offer("div", "lf-shot-scale-options"))
-        .attrs({ role: "group", "aria-label": "Image scale" })
-        .children(
-          Scale.literals.map((scale) =>
-            actionPress(
-              h,
-              "word",
-              "",
-              undefined,
-              { key: `scale:${scale}`, detail: [scaleSays(scale)] },
-              (press) =>
-                press
-                  .ref(ScaleButton.at(scale))
-                  .attrs({
-                    "aria-pressed": scale === model.scale ? "true" : "false",
-                    popovertarget: optionsId,
-                    popovertargetaction: "hide",
-                  })
-                  .on("click", () => Message.ScaleChosen({ scale }))
-                  .children(scales[scale]),
-            ),
+      radioGroup(h, {
+        key: "scale",
+        label: "Image scale",
+        items: Scale.literals,
+        value: (scale) => scale,
+        checked: (scale) => scale === model.scale,
+        onPick: (scale) => Message.ScaleChosen({ scale }),
+        render: (button, scale) =>
+          tooltip(
+            h,
+            button
+              .ref(ScaleButton.at(scale))
+              .attrs({ popovertarget: optionsId, popovertargetaction: "hide" })
+              // The kit cancels a radio's Enter, which would press it as Space does.
+              .on("keydown", ({ key, repeat }) =>
+                key === "Enter" && !repeat ? Message.OptionsEntered() : undefined,
+              )
+              .children(scales[scale]),
+            { key: `scale:${scale}`, detail: [scaleSays(scale)] },
           ),
-        ),
+      }),
       h.label
         .attrs(offer("label", "lf-choice lf-shotchoice"))
         .attr("hidden", metadata.focus ? undefined : "")

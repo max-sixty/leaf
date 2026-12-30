@@ -19,6 +19,8 @@ import {
   type SourceFinding,
   SourceFindingSchema,
 } from "../platform/refusals";
+import { readShipped } from "../platform/shipped-js";
+import { servedNames } from "../platform/ts-names";
 import { readEnv } from "../platform/util";
 import { findOnPath } from "../platform/which";
 import { extractLayoutClasses, motionVarsFromCss } from "../source/css-lint";
@@ -78,6 +80,7 @@ const WIDGET_NAME_RULE =
   `letters and digits, such as \`lf-merge-film\` (${WIDGET_NAME})`;
 
 const textEncoder = new TextEncoder();
+const textDecoder = new TextDecoder();
 
 // File-mode Markdown dialect for `instructions/author.md` summaries.
 const authorMarkdown = new MarkdownIt({ html: true, linkify: true });
@@ -153,6 +156,11 @@ interface ShippedBrowserFacts extends BrowserLintDefaults {
 const PACKAGE_COMPOSES_KEEPS =
   "every page that selects the package composes into a layer Leaf serves";
 
+const shippedBrowserFactsCache = new WeakMap<
+  FileSystem.FileSystem,
+  ShippedBrowserFacts
+>();
+
 /**
  * Derive runtime-set CSS custom properties, shipped motion variables, and
  * Layout class names solely from `browser/` CSS and JS assets.
@@ -164,16 +172,23 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
     FileSystem.FileSystem | Path.Path
   > {
     const fs = yield* FileSystem.FileSystem;
+    const cached = shippedBrowserFactsCache.get(fs);
+    if (cached !== undefined) return cached;
     const pathService = yield* Path.Path;
     const assetsDir = pathService.join(yield* pluginRoot(), "browser");
-    const rels = (yield* fs.glob("**/*.{css,js}", { root: assetsDir })).sort();
+    const rawRels = yield* fs.glob("**/*.{css,js,ts}", { root: assetsDir });
+    const rels = servedNames(
+      rawRels.filter(
+        (rel) =>
+          !rel.startsWith("types/") && !(rel.endsWith(".ts") && isVendorPath(rel)),
+      ),
+    ).sort();
 
     const entries = yield* Effect.forEach(
       rels,
       Effect.fnUntraced(function* (rel: string) {
         const fullPath = pathService.join(assetsDir, rel);
-        if ((yield* statIfExists(fullPath))?.type !== "File") return undefined;
-        return { rel, text: yield* fs.readFileString(fullPath) };
+        return { rel, text: textDecoder.decode(yield* readShipped(fullPath)) };
       }),
       { concurrency: 16 },
     );
@@ -183,7 +198,6 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
     let layoutsCss = "";
 
     for (const entry of entries) {
-      if (entry === undefined) continue;
       if (entry.rel.endsWith(".css")) {
         sources.push({ kind: "css", text: entry.text });
         if (!isVendorPath(entry.rel)) nonVendorCss.push(entry.text);
@@ -193,11 +207,13 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
       }
     }
 
-    return {
+    const facts: ShippedBrowserFacts = {
       runtimeProperties: collectSetProperties(sources, false),
       shippedMotionVars: motionVarsFromCss(nonVendorCss),
       layoutClasses: extractLayoutClasses(layoutsCss),
     };
+    shippedBrowserFactsCache.set(fs, facts);
+    return facts;
   },
 );
 
@@ -214,19 +230,23 @@ const refusedFindings = (error: RefusedError): ReadonlyArray<SourceFinding> =>
       ];
 
 /**
- * Starter declaration written by `package init --widget`: a `choose` verb
- * recorded as the `choice` attribute on an empty element.
+ * Starter declaration written by `package init --widget`: a question whose
+ * `choose` verb is recorded as the `choice` attribute on an empty element.
  */
-export const starterElementDeclaration = (tag: string): RegistryObject => ({
-  description: "A yes-or-no choice the user makes with a press.",
-  attributes: {
-    properties: { choice: { enum: ["yes", "no"] } },
-    required: ["id"],
-  },
-  content: "empty",
-  verbs: { choose: { record: { attr: "choice" } } },
-  example: `<${tag} id="${tag.replace(/^lf-/, "")}"></${tag}>`,
-});
+export const starterElementDeclaration = (tag: string): RegistryObject => {
+  const id = tag.replace(/^lf-/, "");
+  return {
+    description: "A yes-or-no question. Put it in an `lf-group` whose heading asks it.",
+    attributes: {
+      properties: { choice: { enum: ["yes", "no"] } },
+      required: ["id"],
+    },
+    content: "empty",
+    question: "choose",
+    verbs: { choose: { record: { attr: "choice" } } },
+    example: `<lf-group id="${id}-question"><h2>Go ahead?</h2><${tag} id="${id}"></${tag}></lf-group>`,
+  };
+};
 
 /** Starter Effect UI widget module written by `package init --widget`. */
 export const starterWidgetModule = (tag: string): string =>
@@ -237,10 +257,13 @@ import {
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
+import { symbolSvg } from "/runtime/lib/symbols.js";
 
 // A widget's module: references/extending-leaf.md in the Leaf skill.
-const Message = UiSchema.TaggedEnum({ Pressed: { value: Schema.String } });
+const Message = UiSchema.TaggedEnum({
+  Pressed: { value: Schema.String, says: Schema.String },
+});
 
 const Choice = Html.component({
   name: "Choice",
@@ -250,20 +273,30 @@ const Choice = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    Pressed: ($, { value }) =>
+    Pressed: ($, { value, says }) =>
       $.run(
-        RecordAction.make({ verb: "choose", detail: { value } }).pipe(Command.asNoop),
+        RecordAction.make({ verb: "choose", detail: { value }, says }).pipe(
+          Command.asNoop,
+        ),
       ),
   },
   view: (h) => {
     const choose = h.props.state?.choose;
-    const button = (value, label) =>
-      h.button
-        .attrs(pressAttributes("answer"))
-        .attr("aria-pressed", String(choose?.value === value))
+    const button = (value, label) => {
+      const pressed = choose?.value === value;
+      return h.button
+        .attrs(buttonAttributes("answer"))
+        .attr("aria-pressed", String(pressed))
         .attr("aria-disabled", String(!choose?.available))
-        .on("click", Message.Pressed({ value }))
-        .children(label);
+        .attr("title", pressed && choose?.delivered ? "Delivered" : undefined)
+        .on("click", Message.Pressed({ value, says: label }))
+        .children(
+          pressed
+            ? symbolSvg(h, choose?.delivered ? "pickup" : "check", "lf-picked")
+            : null,
+          label,
+        );
+    };
     return drawRoot(h, (root) =>
       root.children(button("yes", "Yes"), button("no", "No")),
     );
@@ -609,7 +642,6 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const pageDir = yield* canonicalPath(expandHome(rawPageDir, pathService));
-  const browserFacts = yield* readShippedBrowserFacts();
   const findings: Array<SourceFinding> = [];
 
   const record = yield* readLayerRecord(pageDir).pipe(
@@ -626,7 +658,7 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
         Effect.catchTag("RefusedError", () => Effect.undefined),
       );
       if (pkgBytes !== undefined) {
-        findings.push(...lintPackage(pkgBytes, browserFacts));
+        findings.push(...lintPackage(pkgBytes, yield* readShippedBrowserFacts()));
       }
     }
   }
@@ -649,7 +681,10 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
   }
   if (pageBytes.size > 0) {
     findings.push(
-      ...lintPackage({ root: pageOwnRoot, bytes: pageBytes }, browserFacts),
+      ...lintPackage(
+        { root: pageOwnRoot, bytes: pageBytes },
+        yield* readShippedBrowserFacts(),
+      ),
     );
   }
 

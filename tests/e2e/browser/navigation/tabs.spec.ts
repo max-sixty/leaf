@@ -1,4 +1,4 @@
-/** View holders and tabbed sections. */
+/** View switchers and tabbed sections. */
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "../../harness/fixtures.ts";
@@ -36,7 +36,7 @@ interface RetainedTabsWindow extends Window {
   __drawFold?: () => void;
 }
 
-// A live revision that puts a view holder above this one moves it 430px down the window,
+// A live revision that puts a view switcher above this one moves it 430px down the window,
 // since a page read from its top keeps its top (`readings/reading-place.js`).
 test.describe("composition boundary", () => {
   test.use({ watchShifts: false });
@@ -57,7 +57,7 @@ test.describe("composition boundary", () => {
       const heading = "<header><h1>Project views</h1></header>";
       const body =
         placement === "among-blocks"
-          ? `${heading}<aside><p>Contents</p></aside>${sample}<p>This conclusion follows the view holder.</p>`
+          ? `${heading}<aside><p>Contents</p></aside>${sample}<p>This conclusion follows the view switcher.</p>`
           : `${heading}<section>${sample}</section>`;
       const embedded = placement === "nested";
       const original = leafPage("Root tab gallery", body);
@@ -97,7 +97,7 @@ test.describe("composition boundary", () => {
               "<p>Earlier views.</p></lf-tab></lf-tabs>" +
               '<lf-tabs flow="page" id="bg-tabs">',
           ),
-          "Add an earlier view holder",
+          "Add an earlier view switcher",
         );
         await waitForRevision(page, 2);
         await expect(tabs).toHaveCSS("border-left-width", "0px");

@@ -1,13 +1,10 @@
-/* The marks Fleet draws of a session or page, in the sidebar's rows (lf-fleet.ts) and the
- * summary's entries (summary.ts): how it stands, and what there waits on the user. */
+/* The marks Fleet draws of a session or page in the sidebar's rows (lf-fleet.ts): how it
+ * stands, and what there waits on the user. */
 import type { Html } from "/vendor/effect-ui.js";
-import type { PriorityCounter, StandingMark, Unread } from "./model.js";
+import type { PriorityCounter, StatusMark, Unread } from "./model.js";
 
 /** How a session, page or request stands, as a mark. The words beside it say the same. */
-export const standingMark = <M>(
-  h: Html.H<M>,
-  mark: StandingMark | "asked" | "failed",
-) =>
+export const statusMark = <M>(h: Html.H<M>, mark: StatusMark | "asked" | "failed") =>
   h.span
     .class("lf-fleet-mark")
     .attr("data-lf-mark-kind", mark)

@@ -2,6 +2,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { panelTabButton } from "../harness/panel.ts";
 import { type Browser, devices, type Locator, type Page } from "playwright/test";
 import type * as ChromeContracts from "../../in_page/chrome_contracts.ts";
 import type * as Landing from "../../in_page/landing.ts";
@@ -25,6 +26,7 @@ import {
 } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { inPage } from "../harness/in-page.ts";
+import { NOTED_PAGE } from "../harness/pages.ts";
 import { leafPage, LONG_PAGE, runLeaf, type ServeFixture } from "../harness/serve.ts";
 import {
   evaluateProbe,
@@ -107,12 +109,12 @@ const AWAITING_PAGE = leafPage(
 const LISTING_PAGE = leafPage(
   "listing",
   '<h1 id="t">Listing</h1><x-listing id="listing"></x-listing><details id="folded"><summary>More</summary></details>' +
-    '<script type="module">\nimport { dressCode } from "/runtime/widget-api.js";\n' +
+    '<script type="module">\nimport { highlightCode } from "/runtime/widget-api.js";\n' +
     'const block = (id) => { const code = document.createElement("code"); code.className = "language-python"; ' +
     'code.textContent = "def load(path):\\n    return path\\n"; const pre = Object.assign(document.createElement("pre"), { id }); ' +
     "pre.append(code); return pre; };\n" +
     'for (const [parent, id] of [[document.getElementById("listing"), "in-element"], [document.body, "in-body"], [document.getElementById("folded"), "in-fold"]]) {\n' +
-    "  const pre = block(id); parent.append(pre); dressCode(pre);\n}\n</script>",
+    "  const pre = block(id); parent.append(pre); highlightCode(pre);\n}\n</script>",
 );
 
 const KEEP_ROOTS = `(() => {
@@ -1850,6 +1852,41 @@ test("a dialog a script closes stays closed", async ({ page, serve }) => {
   await closes(page.getByRole("dialog", { name: "Image viewer" }), "#lf-media-viewer");
 });
 
+test("every dialog Leaf opens over the page stands and fades alike", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(NOTED_PAGE, { comments: 1 });
+  await openPage(page, served.url);
+  await resized(page, 1280, 800);
+  const frameOf = async (name: string, open: () => Promise<void>) => {
+    await open();
+    const dialog = page.getByRole("dialog", { name, exact: true });
+    await expect(dialog).toBeVisible();
+    const frame = await dialog.evaluate((el) => {
+      const { x, y, width } = el.getBoundingClientRect();
+      const { backgroundColor, padding, border, boxShadow, transitionProperty } =
+        getComputedStyle(el);
+      const title = el.querySelector(".lf-dialog-title")!.getBoundingClientRect();
+      return {
+        ...{ x, y, width, title: [title.x, title.y] },
+        ...{ backgroundColor, padding, border, boxShadow, transitionProperty },
+      };
+    });
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    return frame;
+  };
+  const map = await frameOf("Page Map", () => pressKeys(page, "g", "Shift+p"));
+  expect(map.transitionProperty).toContain("opacity");
+  expect(await frameOf("Keyboard shortcuts", () => pressKeys(page, "?"))).toEqual(map);
+  expect(
+    await frameOf("About this page", async () =>
+      (await panelControl(page, "about")).click(),
+    ),
+  ).toEqual(map);
+});
+
 test("the page paints beneath Leaf and rises only through the top layer", async ({
   page,
   serve,
@@ -3347,15 +3384,24 @@ test(
     const longServed = await serve(
       leafPage(
         "Plan",
-        `<h1>Plan</h1>${makeQuestions(10, (i) => `Decision ${i} on the staged rollout`)}`,
+        `<h1>Plan</h1>${makeQuestions(30, (i) => `Decision ${i} on the staged rollout`)}`,
       ),
     );
     const shortServed = await serve(
       leafPage(
         "Short",
-        `<h1>Short</h1>${makeQuestions(2, (i) => `Decision ${i}: include mobile users in the staged rollout?`)}`,
+        `<h1>Short</h1>${makeQuestions(3, (i) => `Decision ${i}: include mobile users in the staged rollout?`)}`,
       ),
     );
+    // Its line stands open on its words, which wrap.
+    await shortServed.appendEvent({
+      kind: "comment",
+      author: "agent",
+      agent: "Claude",
+      revision: 1,
+      text: `Which of the regions goes first? ${"Each one needs its own on-call rota before the rollout starts. ".repeat(2)}`,
+      question: true,
+    });
 
     const page = await openPage(
       await browser.newPage({
@@ -3442,7 +3488,7 @@ test(
         });
       }
       await told(page);
-      await expect(view.locator(".lf-fp-work-item")).toHaveCount(7);
+      await expect(panelTabButton(page, "Questions")).toHaveText("Questions 9");
       await rendered(page);
       expectNear(await viewHeight(), stood, 1);
 

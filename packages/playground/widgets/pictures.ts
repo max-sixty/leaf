@@ -3,7 +3,7 @@
  *
  * Each picture is a frame that runs the page again as its author wrote it (`openPages`),
  * so its styles and scripts draw the option as they would on the page, which hears and
- * loses nothing. The widget sets each one's form (`picture`, lf-playground.ts). `hang` then
+ * loses nothing. The widget sets each one's form (`picture`, lf-playground.ts). `framePreviews` then
  * finds what distinguishes the options and shows that part of each, all at one scale: as
  * large as fits, and never larger than life. It shows nothing where they all look the same. */
 
@@ -194,13 +194,13 @@ function changesIn(
         (edge) => !apart(boxes.map((box, at) => box[start] - before[at]![edge])),
       );
     const paints = each.map((node, at) => paintOf(node, styles[at]!, parts));
-    const stands =
+    const layoutChanged =
       !holds("left", "right") ||
       !holds("top", "bottom") ||
       (looks.length === look &&
         words.length === word &&
         (apart(boxes.map(wideOf)) || apart(boxes.map(tallOf))));
-    if (other || differ(paints) || stands) {
+    if (other || differ(paints) || layoutChanged) {
       const drawn = union(room());
       // Ahead of what is in it, so where both tell as many apart the whole comes first.
       if (drawn)
@@ -210,7 +210,7 @@ function changesIn(
             [
               tags[at],
               paints[at],
-              stands &&
+              layoutChanged &&
                 [
                   box.left - before[at]!.left,
                   box.top - before[at]!.top,
@@ -231,13 +231,13 @@ function changesIn(
   return looks.length ? looks : words;
 }
 
-// The tallest a picture stands, and the room it leaves round what it shows.
+// Maximum preview height, and padding left around the cropped difference.
 const TALL = 220;
-const ROOM = 14;
+const CROP_PADDING = 14;
 
 /** Show in `frames` what differs between `copies` of a playground, each in its own frame's
- *  page, and say whether anything does. */
-export function hang(
+ *  page, and return whether anything differs. */
+export function framePreviews(
   frames: readonly HTMLElement[],
   copies: readonly HTMLElement[],
 ): boolean {
@@ -256,18 +256,18 @@ export function hang(
   );
   if (!changes.length || !all) return false;
   const whole = {
-    left: all.left - ROOM,
-    top: all.top - ROOM,
-    right: all.right + ROOM,
-    bottom: all.bottom + ROOM,
+    left: all.left - CROP_PADDING,
+    top: all.top - CROP_PADDING,
+    right: all.right + CROP_PADDING,
+    bottom: all.bottom + CROP_PADDING,
   };
 
   // As large as holds `part`, though a tall one is cut before it is a sliver, and none is
   // so small that the preview leaves the frame's sides bare.
   const wide = frames[0]!.clientWidth;
   const scaleOf = (part: Box) => {
-    const across = wide / (wideOf(part) + 2 * ROOM);
-    const down = TALL / (tallOf(part) + 2 * ROOM);
+    const across = wide / (wideOf(part) + 2 * CROP_PADDING);
+    const down = TALL / (tallOf(part) + 2 * CROP_PADDING);
     return Math.max(
       wide / wideOf(whole),
       Math.min(1, across, Math.max(down, across / 2)),
@@ -279,7 +279,7 @@ export function hang(
       TALL,
       tallOf(whole) * scale,
       innerHeight * scale,
-      Math.max((tallOf(part) + 2 * ROOM) * scale, wide * 0.6),
+      Math.max((tallOf(part) + 2 * CROP_PADDING) * scale, wide * 0.6),
     );
     // The window on each copy: about the middle of what changes, and within the preview.
     const [across, down] = [wide / scale, tall / scale];
@@ -289,7 +289,7 @@ export function hang(
       whole.right - across,
     );
     const y = clamp(
-      Math.min((part.top + part.bottom - down) / 2, part.top - ROOM),
+      Math.min((part.top + part.bottom - down) / 2, part.top - CROP_PADDING),
       whole.top,
       whole.bottom - down,
     );

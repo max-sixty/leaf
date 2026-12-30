@@ -6,9 +6,10 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
+import { DRAFTS_RECORD } from "../records/drafts-record";
 import { withPageTransaction } from "../records/transaction";
 import { DRAFTS_FILE } from "../storage/files";
-import { DRAFTS_RECORD, readDrafts, writeDraft } from "./drafts";
+import { readDrafts, writeDraft } from "./drafts";
 import {
   activatedPage,
   agentsLayer,

@@ -1,7 +1,7 @@
 /* Compiled from capture-art.ts by build/typescript.mjs; edit that file. */ /* A widget that paints a blue rectangle, as SVG, in its declared shadow tree. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 
@@ -17,7 +17,7 @@ const StageArt = Mount.make("test/CaptureArtStage", { args: {} }, (node         
     rect.setAttribute("height", "100");
     rect.setAttribute("fill", "rgb(30,80,240)");
     svg.append(rect);
-    shadowStage(host, [svg]);
+    mountShadowRoot(host, [svg]);
     return Component.noop;
   }),
 );

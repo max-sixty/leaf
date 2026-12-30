@@ -31,6 +31,9 @@
 }
 :host(.lf-file-tree-rows) [data-file-tree-search-input] {
   --lf-ring-at: var(--lf-focus-ring-inset);
+  &::placeholder {
+    font-style: italic;
+  }
 }
 /* The foot of a list is shaded while rows go on below it. The ground stands at the end of
  * the rows, where it covers the shade as they reach it. */

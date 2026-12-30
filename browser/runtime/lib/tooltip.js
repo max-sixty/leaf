@@ -38,7 +38,7 @@
 
    While a tooltip stands it is Escape's first step, and Escape does nothing else
    (browser/AGENTS.md, "Pointing reads; pressing acts"). Each says it stands to the page
-   (`StandingTooltips`), which takes that step in its one order of what closes next
+   (`OpenTooltips`), which takes that step in its one order of what closes next
    and tells every standing tooltip to close; under a root that provides none, as a
    story's, the kit's own Escape closes it. */
 import {
@@ -129,8 +129,8 @@ export const TitleWhereCut = Mount.makeStream("TitleWhereCut", {}, (node        
  *  and 0 while it doesn't, and the turn below which they are put away: each standing
  *  one with an earlier turn closes (the header). The page's root provides it
  *  (dom/tooltip-keys.js). */
-export const StandingTooltips = Component.sharedKey({
-  name: "StandingTooltips",
+export const OpenTooltips = Component.sharedKey({
+  name: "OpenTooltips",
   schema: Schema.Number,
   reports: Schema.Number,
 });
@@ -455,7 +455,7 @@ const ControlTooltip = Html.component({
   message: ControlTooltipMessage,
   reads: {
     putAway: {
-      provider: StandingTooltips,
+      provider: OpenTooltips,
       optional: true,
       report: (model, props) => (stands(model, props) && model.shown?.turn) || 0,
       onChange: (below) => ControlTooltipMessage.PutAway({ below }),
@@ -581,7 +581,7 @@ const PlacedTooltip = Html.component({
   events: PlacedTooltipEvents,
   reads: {
     putAway: {
-      provider: StandingTooltips,
+      provider: OpenTooltips,
       optional: true,
       report: (turn) => turn,
       onChange: (below) => PlacedTooltipMessage.PutAway({ below }),
@@ -630,7 +630,7 @@ const PlacedTooltip = Html.component({
  *  side, above, unless `side` names another, as `tooltip`'s does. It takes no pointer
  *  unless it is `hoverable`, as one a control opens is, which the pointer can move onto
  *  while its drawer keeps it. `dismissed` is the message its drawer hears as Escape, a
- *  press or another tooltip opening under its root puts it away (`StandingTooltips`). */
+ *  press or another tooltip opening under its root puts it away (`OpenTooltips`). */
 export const placedTip =                 (
   h             ,
   {

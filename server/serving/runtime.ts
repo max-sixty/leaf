@@ -22,6 +22,8 @@ import {
 } from "effect";
 import { compiledFolder } from "../platform/compiled";
 import { RefusedError } from "../platform/refusals";
+import { hashKernelInputsFromFs, readShipped } from "../platform/shipped-js";
+import { servedNames } from "../platform/ts-names";
 import {
   canonicalJsonBytes,
   parseSourceDocument,
@@ -38,7 +40,7 @@ import {
   packagesBase,
   packageStamp,
   type PayloadProvenance,
-  payloadProvenance,
+  installProvenance,
   readLayerPackages,
   readPackageFiles,
 } from "../source/layer";
@@ -55,7 +57,7 @@ import {
   artifactVocabularyInputs,
   cacheGetOrLast,
   type CapturedResource,
-  executableIdentity,
+  reloadDigest,
   type RevisionArtifact,
 } from "../source/revisions";
 import {
@@ -72,7 +74,6 @@ import {
   pluginRoot,
   statIfExists,
 } from "../storage/files";
-import { sha256Hex } from "../storage/state-home";
 
 const textEncoder = new TextEncoder();
 
@@ -91,7 +92,6 @@ export const LAYER_TOP_FILES = [
 const KERNEL_BROWSER_FILES = [...KERNEL_ASSET_FILES, "registry.json"] as const;
 
 const BROWSER_FACTS: ReadonlySet<string> = new Set([
-  "$decisions",
   "$languages",
   "$layer",
   "$modules",
@@ -122,16 +122,13 @@ export interface ExecutingArtifact {
   readonly identity: string;
   readonly layerIdentity: string;
   readonly layerDigest: string;
-  readonly executable: string;
+  readonly reloadDigest: string;
   readonly registry: ComposedRegistry;
   readonly browserRegistryBytes: Uint8Array;
   readonly widgetAliases: Readonly<Record<string, string>>;
   readonly marks: Readonly<Record<string, string>>;
   readonly pageDir: string;
 }
-
-export const escapeRegex = (text: string): string =>
-  text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 export const filesIdentity = (files: ReadonlyMap<string, Uint8Array>): string => {
   const entries = [...files.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
@@ -228,34 +225,43 @@ const readServedTree = Effect.fn("servingRuntime.readServedTree")(function* (
   root: string,
   names: ReadonlyArray<string>,
   dirs: ReadonlyArray<string>,
+  options?: {
+    readonly shipped?: boolean;
+    readonly skip?: ReadonlySet<string> | undefined;
+  },
 ): Effect.fn.Return<
   ReadonlyMap<string, ServingResource>,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const info = yield* statIfExists(root);
   if (info?.type !== "Directory") return new Map();
 
-  const relFiles = yield* readPackageFiles(root, names, dirs);
-  const resources = new Map<string, ServingResource>();
-  for (const rel of relFiles) {
-    const logical = `/${rel}`;
-    if (rel.endsWith(".css")) {
-      const expanded = yield* expandCssSheet(root, rel);
-      resources.set(logical, {
-        data: textEncoder.encode(expanded),
-        mime: "text/css",
-      });
-    } else {
-      resources.set(logical, {
-        data: yield* fs.readFile(pathService.join(root, rel)),
-        mime: resourceType(logical),
-      });
-    }
-  }
-  return resources;
+  const relFiles = yield* readPackageFiles(root, names, dirs, options);
+  const included = relFiles.filter((rel) => !options?.skip?.has(`/${rel}`));
+  const pairs = yield* Effect.forEach(
+    included,
+    Effect.fnUntraced(function* (rel: string) {
+      const logical = `/${rel}`;
+      if (rel.endsWith(".css")) {
+        const expanded = yield* expandCssSheet(root, rel);
+        return [
+          logical,
+          { data: textEncoder.encode(expanded), mime: "text/css" } as ServingResource,
+        ] as const;
+      }
+      return [
+        logical,
+        {
+          data: yield* readShipped(pathService.join(root, rel)),
+          mime: resourceType(logical),
+        } as ServingResource,
+      ] as const;
+    }),
+    { concurrency: 16 },
+  );
+  return new Map(pairs);
 });
 
 const readProbes = Effect.fn("servingRuntime.readProbes")(function* (
@@ -270,13 +276,12 @@ const readProbes = Effect.fn("servingRuntime.readProbes")(function* (
   const probeRoot = pathService.join(rootDir, "server", "render", "render-probes");
   const entries = yield* fs.readDirectoryEntries(probeRoot);
   const probes = new Map<string, Uint8Array>();
-  for (const name of entries
-    .filter((entry) => entry.name.endsWith(".js") && entry.name !== "driver.js")
-    .map((entry) => entry.name)
+  for (const name of servedNames(entries.map((entry) => entry.name))
+    .filter((name) => name.endsWith(".js") && name !== "driver.js")
     .sort()) {
     probes.set(
       `/${RENDER_PROBES_DIR}/${name}`,
-      yield* fs.readFile(pathService.join(probeRoot, name)),
+      yield* readShipped(pathService.join(probeRoot, name)),
     );
   }
   if (probes.size === 0) {
@@ -296,8 +301,7 @@ const KernelBuildManifestSchema = Schema.fromJsonString(
 
 const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(function* (
   rootDir: string,
-  source: ReadonlyMap<string, ServingResource>,
-  kernelWidgets: ReadonlyMap<string, Uint8Array>,
+  assetsDir: string,
 ): Effect.fn.Return<
   {
     readonly kernel: ReadonlyMap<string, ServingResource> | undefined;
@@ -327,18 +331,10 @@ const readKernelIfCurrent = Effect.fn("servingRuntime.readKernelIfCurrent")(func
   }
   const built = decoded.success;
 
-  const currentInputs: Record<string, string> = {};
-  for (const [logical, resource] of source) {
-    const rel = logical.slice(1);
-    if (rel.endsWith(".js") || rel in built.inputs) {
-      currentInputs[rel] = sha256Hex(resource.data);
-    }
-  }
-  for (const [rel, data] of kernelWidgets) {
-    if (rel.endsWith(".js") || rel in built.inputs) {
-      currentInputs[rel] = sha256Hex(data);
-    }
-  }
+  const currentInputs = yield* hashKernelInputsFromFs(assetsDir).pipe(
+    Effect.orElseSucceed(() => undefined),
+  );
+  if (currentInputs === undefined) return { kernel: undefined, replaces: new Set() };
   const builtKeys = Object.keys(built.inputs).sort();
   const currentKeys = Object.keys(currentInputs).sort();
   if (
@@ -382,9 +378,9 @@ const collectLocalPackageCopies = Effect.fn("servingRuntime.collectLocalPackageC
 );
 
 /** What a page's browser receives of the package at `root`: every file but its instructions. */
-const readBrowserFiles = (root: string) =>
+const readBrowserFiles = (root: string, options?: { readonly shipped?: boolean }) =>
   Effect.map(
-    readPackageBytes(root),
+    readPackageBytes(root, options),
     ({ bytes }) =>
       new Map([...bytes].filter(([rel]) => !rel.startsWith(`${INSTRUCTIONS_DIR}/`))),
   );
@@ -460,22 +456,31 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
     pathService.join(rootDir, "packages"),
   );
 
-  const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS);
-  const kernelBrowserFiles = new Map<string, Uint8Array>();
-  const kernelWidgets = new Map<string, Uint8Array>();
-  for (const rel of yield* readPackageFiles(assetsDir, KERNEL_BROWSER_FILES, [
-    "widgets",
-  ])) {
-    const data = yield* fs.readFile(pathService.join(assetsDir, rel));
-    kernelBrowserFiles.set(rel, data);
-    if (rel.startsWith("widgets/")) kernelWidgets.set(rel, data);
-  }
-  yield* collectImportedSheets(assetsDir, kernelBrowserFiles);
-  const { kernel, replaces } = yield* readKernelIfCurrent(
-    rootDir,
-    source,
-    kernelWidgets,
+  // Check compiled kernel freshness from raw source hashes first so installed
+  // copies skip reading and stripping replaced kernel `.ts` modules.
+  const { kernel, replaces } = yield* readKernelIfCurrent(rootDir, assetsDir);
+  const source = yield* readServedTree(assetsDir, [RUNTIME_ENTRY], RUNTIME_DIRS, {
+    shipped: true,
+    skip: kernel !== undefined ? replaces : undefined,
+  });
+  const kernelFileList = yield* readPackageFiles(
+    assetsDir,
+    KERNEL_BROWSER_FILES,
+    ["widgets"],
+    { shipped: true },
   );
+  const kernelBrowserFiles = new Map<string, Uint8Array>(
+    yield* Effect.forEach(
+      kernelFileList,
+      (rel) =>
+        Effect.map(
+          readShipped(pathService.join(assetsDir, rel)),
+          (data) => [rel, data] as const,
+        ),
+      { concurrency: 16 },
+    ),
+  );
+  yield* collectImportedSheets(assetsDir, kernelBrowserFiles);
 
   const identityInputs = new Map<string, Uint8Array>();
   for (const [logical, resource] of source) {
@@ -493,18 +498,25 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
   const pkgEntries = yield* fs
     .readDirectoryEntries(bundledPackagesDir)
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-  for (const pkgName of pkgEntries
+  const pkgNames = pkgEntries
     .filter((entry) => entry.type === "Directory")
     .map((entry) => entry.name)
-    .sort()) {
-    // A misshapen package stops only the pages that select it.
-    const bytes = yield* readBrowserFiles(
-      pathService.join(bundledPackagesDir, pkgName),
-    ).pipe(
-      Effect.catchTag("RefusedError", () =>
-        Effect.succeed(new Map<string, Uint8Array>()),
+    .sort();
+  const bundledFiles = yield* Effect.forEach(
+    pkgNames,
+    (pkgName) =>
+      // A misshapen package stops only the pages that select it.
+      readBrowserFiles(pathService.join(bundledPackagesDir, pkgName), {
+        shipped: true,
+      }).pipe(
+        Effect.catchTag("RefusedError", () =>
+          Effect.succeed(new Map<string, Uint8Array>()),
+        ),
+        Effect.map((bytes) => [pkgName, bytes] as const),
       ),
-    );
+    { concurrency: 16 },
+  );
+  for (const [pkgName, bytes] of bundledFiles) {
     for (const [rel, data] of bytes) {
       identityInputs.set(`layer:/${pkgName}/${rel}`, data);
     }
@@ -512,6 +524,15 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
   const identity = filesIdentity(identityInputs).slice(7, 23);
   return { rootDir, source, kernel, replaces, identity };
 });
+
+export interface RuntimeSnapshot {
+  readonly source: ReadonlyMap<string, ServingResource>;
+  readonly kernel: ReadonlyMap<string, ServingResource> | undefined;
+  readonly replaces: ReadonlySet<string>;
+  readonly identity: string;
+  readonly probes: ReadonlyMap<string, Uint8Array>;
+  readonly producer: Effect.Effect<PayloadProvenance>;
+}
 
 /** Current serving runtime identity read fresh from disk (browser + bundled packages). */
 export const readServingIdentity: Effect.Effect<
@@ -531,21 +552,32 @@ export class ServingRuntime extends Context.Service<
   > = Layer.effect(ServingRuntime, ServingRuntime.make());
 
   /**
-   * Read `browser/`, `packages/`, and `server/render/render-probes/` from
-   * `explicitRootDir` (`pluginRoot()` by default), and `dist/kernel/` from there or from
-   * what that copy compiled (`platform/compiled.ts`). `resources` is for the
-   * distribution checks and no part of the service.
+   * Read the immutable shipped browser runtime, compiled kernel (when current),
+   * bundled package identity, and render probes from `explicitRootDir`
+   * (`pluginRoot()` by default).
    */
-  static make(explicitRootDir?: string) {
+  static readSnapshot(explicitRootDir?: string) {
     return Effect.gen(function* () {
-      const {
-        rootDir,
-        source,
-        kernel,
-        replaces,
-        identity: runtimeIdentity,
-      } = yield* readRuntimeSnapshot(explicitRootDir);
+      const { rootDir, ...rest } = yield* readRuntimeSnapshot(explicitRootDir);
       const probes = yield* readProbes(rootDir);
+      const fsCtx = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+      const producer = yield* Effect.cached(
+        Effect.provideContext(installProvenance({ root: rootDir }), fsCtx).pipe(
+          Effect.orElseSucceed(() => ({})),
+        ),
+      );
+      return { ...rest, probes, producer } satisfies RuntimeSnapshot;
+    });
+  }
+
+  /**
+   * Build a `ServingRuntime` over a previously captured `RuntimeSnapshot`,
+   * binding fresh per-instance layer/execution caches to the caller's
+   * `FileSystem`, `Path`, and `ConfigProvider`.
+   */
+  static fromSnapshot(snapshot: RuntimeSnapshot) {
+    return Effect.gen(function* () {
+      const { source, kernel, replaces, identity: runtimeIdentity, probes } = snapshot;
 
       const probeResources = new Map<string, ServingResource>();
       for (const [logical, data] of probes) {
@@ -728,7 +760,7 @@ export class ServingRuntime extends Context.Service<
               ),
               layerIdentity: layer.identity,
               layerDigest: layer.digest,
-              executable: executableIdentity(document, artifact),
+              reloadDigest: reloadDigest(document, artifact),
               registry,
               browserRegistryBytes,
               widgetAliases,
@@ -803,11 +835,7 @@ export class ServingRuntime extends Context.Service<
 
       return {
         identity: runtimeIdentity,
-        producer: yield* Effect.cached(
-          provideFs(payloadProvenance({ root: rootDir })).pipe(
-            Effect.orElseSucceed(() => ({})),
-          ),
-        ),
+        producer: snapshot.producer,
         source,
         probes,
         resources: selectResources,
@@ -816,5 +844,17 @@ export class ServingRuntime extends Context.Service<
         layerMetadata,
       };
     });
+  }
+
+  /**
+   * Read `browser/`, `packages/`, and `server/render/render-probes/` from
+   * `explicitRootDir` (`pluginRoot()` by default), and `dist/kernel/` from there or from
+   * what that copy compiled (`platform/compiled.ts`). `resources` is for the
+   * distribution checks and no part of the service.
+   */
+  static make(explicitRootDir?: string) {
+    return Effect.flatMap(ServingRuntime.readSnapshot(explicitRootDir), (snapshot) =>
+      ServingRuntime.fromSnapshot(snapshot),
+    );
   }
 }

@@ -63,6 +63,7 @@ import {
   RESOLVED,
   strongestWorkflow,
   threadLeading,
+  threadTurn,
   threadWord,
   workflowTitle,
   workflowWord,
@@ -100,7 +101,6 @@ import { designName } from "../../base/design-readings.js";
 import {
   kindWordWith,
   LABEL_WORDS,
-  registeredTag,
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
 import { tagWord } from "../../lib/element-word.js";
@@ -113,11 +113,12 @@ import { draftedThreads, threadNamed, threadStateAtom } from "./state.js";
 import { playMotion } from "../../dom/motion.js";
 import { motionTime } from "../../lib/motion-timing.js";
 import { dropMessageElement, keepMessageElement, messageHolding } from "./selectors.js";
-import { registry } from "../../state/registry.js";
+import { registeredTag, registry } from "../../state/registry.js";
 import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import type { ReactionCommands } from "./reaction-strips.js";
 import type { Immutable } from "../../base/snapshot.js";
+import { isNews } from "../../lib/thread-readings.js";
 import type { ThreadRecord } from "./workflow.js";
 import type { ListedDraft } from "../drafts.js";
 import type { Said, WordPart, Words } from "../../base/voice.js";
@@ -473,6 +474,31 @@ export const threadHeadingNodes = <Msg>(
         h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]
     : [drawInline(h, name)];
+
+/** What a thread's row wears in Threads and Page Map, for a view that draws it later
+ *  (`threadRowParts`). */
+export const threadRowWords = (get: AtomRead, thread: ThreadRecord) => ({
+  key: thread.key,
+  heading: threadHeadingWords(get, thread),
+  unread: isNews(thread),
+  userTurn: threadTurn(thread)?.turn === "user",
+});
+
+/** The parts of that row: the dot for news, green on the user's turn, which the row's
+ *  `data-lf-unread` shows (controls.css), its name, and what pointing at it says. */
+export const threadRowParts = <Msg>(
+  h: Html.H<Msg>,
+  { key, heading, unread, userTurn }: ReturnType<typeof threadRowWords>,
+) => ({
+  dot: h.span
+    .class("lf-unread-dot")
+    .attr("data-lf-turn", userTurn ? "user" : undefined)
+    // A screen reader reads a row's parts as one run of text, which only a space
+    // that CSS doesn't collapse keeps apart.
+    .children(unread ? h.span.class("lf-quiet").children("New\u00a0") : null),
+  name: threadHeadingNodes(h, heading),
+  says: ThreadsSay(h, { props: { threads: [key], row: true } }),
+});
 
 // What the head line over a thread's view reads where no title is on its way, in
 // Leaf's voice, as Deleted is.

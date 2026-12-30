@@ -25,7 +25,7 @@ import {
   InputReading,
   Kept,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
   WidgetReveal,
   withKeys,
@@ -1336,7 +1336,7 @@ const Seating = Html.component({
     },
     TookBack: ($, { verb, unit }) =>
       $.evolve({ last: null }).run(
-        TakeBack.make({ verb, ...(unit && { unit }) }).pipe(Command.asNoop),
+        UndoAction.make({ verb, ...(unit && { unit }) }).pipe(Command.asNoop),
       ),
     Lettered: ($, { letter, text }) => {
       const letters = { ...$.model.letters, [letter]: text };

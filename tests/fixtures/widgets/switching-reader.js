@@ -1,11 +1,11 @@
-/* Compiled from switching-reader.ts by build/typescript.mjs; edit that file. */ /* A page's own conversation reader (`PrimaryReader`) that draws each thread whole
+/* Compiled from switching-reader.ts by build/typescript.mjs; edit that file. */ /* A page's own conversation reader (`PrimaryThreadView`) that draws each thread whole
  * (`kind: "thread"`) until its Split button switches it to a part for each message
  * (`kind: "message"`) and one for the reply (`kind: "reply"`), each in a place of its
  * own: `.whole-slot`, `.msg-slot` and `.reply-slot`; its Reply button switches it to the
  * reply part alone. */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { PrimaryReader,                    ThreadPart } from "/runtime/threads.js";
+import { PrimaryThreadView,                    ThreadPart } from "/runtime/threads.js";
 
 
 const ThreadsSchema = Schema.declare((value)                   => Array.isArray(value));
@@ -34,7 +34,7 @@ const SwitchingReader = Html.component({
       root.children(
         h.div
           .onMount(
-            PrimaryReader({ ready: model.token }).pipe(
+            PrimaryThreadView({ ready: model.token }).pipe(
               Mount.map((event) =>
                 event._tag === "Open"
                   ? Message.Open({ token: event.token })

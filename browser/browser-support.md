@@ -17,21 +17,21 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   only the side the selection began on. Before version 161, a row that a widget moves can
   stay drawn in its old place, or the tab can close, when the row holds a widget drawn in
   a shadow tree of its own.
-- **Firefox.** A diff's folds close at once, without animation. A paragraph can end on a
-  single word. Comment boxes have no dictation. A thread card opened by a click shows no
-  focus ring when you carry on by keyboard. In a scaled slide, pins and cards trail the
-  words during a scroll and catch up as it ends. On a Mac, scrolling past the end of the
-  page with a trackpad bounces sticky side columns too.
+- **Firefox.** A paragraph can end on a single word. Comment boxes have no dictation. A
+  thread card opened by a click shows no focus ring when you carry on by keyboard. In a
+  scaled slide, pins and cards trail the words during a scroll and catch up as it ends.
+  On a Mac, scrolling past the end of the page with a trackpad bounces sticky side
+  columns too.
 - **Safari on a Mac.** The keyboard can't select words on the page, so commenting on a
   passage takes a pointer; Leaf's own keys still move around the page. Tab stops only at
   text fields unless Safari's “Press Tab to highlight each item on a webpage” is on, and
   it never stops at a wide table or diagram that scrolls: click it, then use the arrow
   keys. Find in page opens a fold that holds a match but may not scroll to it. Option
-  titles differ as they do in Chrome. Diff folds, focus rings after a click and scaled
-  slides differ as they do in Firefox. An answer that arrives above what you're reading
-  leaves it in place, but when something above is hidden or shown, the page can jump by
-  its height. Before Safari 27 it also jumps when a picture above loads late, or when an
-  answer arrives above as you scroll.
+  titles differ as they do in Chrome. Focus rings after a click and scaled slides differ
+  as they do in Firefox. An answer that arrives above what you're reading leaves it in
+  place, but when something above is hidden or shown, the page can jump by its height.
+  Before Safari 27 it also jumps when a picture above loads late, or when an answer
+  arrives above as you scroll.
 - **Safari on iPhone and iPad, and every other browser there.** The same as Safari on a
   Mac. On an iPad, or an iPhone held sideways, the page can move as the on-screen
   keyboard opens.
@@ -418,9 +418,7 @@ height measured in pixels there, and `foldBlock` sets `display` in the `style` o
 block that is going away, to keep it drawn until its fold ends. `lf-deck`
 (`packages/deck/widgets/lf-deck.ts`, `animatesDisplay`) likewise holds a leaving card's
 or recap's computed `display` inline there so outgoing slides and the answer beat run as
-they do under CSS `display ... allow-discrete`. The folds of a diff's
-files (`packages/diff/styles/disclosure.css`) also need `interactivity`, which WebKit
-lacks too, so they close at once in both. When Firefox has `calc-size()`,
+they do under CSS `display ... allow-discrete`. When Firefox has `calc-size()`,
 `interpolate-size` and `display` animation, delete the pixel branches, the `display`
 that `foldBlock` sets, and `lf-deck`'s `animatesDisplay` / `leavingDisplay` hold.
 `tests/e2e/browser/widgets/suggestions.spec.ts` ("a decided change folds away rather
@@ -538,7 +536,7 @@ rule reads.
 ### Shared constructed stylesheets in shadow roots in Chromium
 
 Blink merges a constructed stylesheet again for each shadow root that adopts it, but
-merges identical `<style>` elements once in total. `shadow-stage.ts` therefore gives
+merges identical `<style>` elements once in total. `shadow-root.ts` therefore gives
 each shadow stage the theme as a `<style>`, which cut the CPU a 256-section page took to
 load from 4.2 s to 2.4 s. Recheck by adopting one constructed sheet there and running
 `dev/leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`; the gap
@@ -559,7 +557,8 @@ padding from buttons.
 - **`revert-layer` drops a logical shorthand that holds a `var()`**, such as
   `padding-inline: var(--x)` or `border-block-end: 1px solid var(--c)`. The chrome's
   guard resets everything Leaf draws that way (`chrome-guard.css`), so the layered rules
-  for it write the longhands.
+  for it write the longhands, and ESLint refuses the shorthand in
+  `browser/styles/components/`.
 - **A fixed grid of an intrinsic height gives its `auto` and `1fr` rows the whole
   window.** The anchored comment box is a flex column (`annotation-chrome.css`).
 - **Typed `attr()`** (`attr(data-x type(<integer>))`) reads as nothing. The gaps in a
@@ -567,7 +566,7 @@ padding from buttons.
   block's anchor name is written into its style (`records/block-controls.ts`).
 - **`:has()` over `:empty` isn't rechecked** when text arrives in the empty element, though
   one over an attribute is. So the boxes an option's digit stands in are always
-  positioned (`options-drawn.css`).
+  positioned (`packages/default/styles/options.css`).
 - **`@container style()` is lost for the children of an element** that restyles inside a
   `display: contents` parent. The contents map's rows are boxes instead (`toc.css`).
 
@@ -838,8 +837,8 @@ the row to the top in the same task.
 ### Clearing a shadow host unloads its frames in WebKit
 
 `replaceChildren()` on an element with a shadow root unloads every frame in that shadow
-tree, as `textContent = ""` does where the element has children, so `shadowStage`
-(`browser/runtime/shadow-stage.ts`) removes a host's children one by one. Recheck with
+tree, as `textContent = ""` does where the element has children, so `mountShadowRoot`
+(`browser/runtime/shadow-root.ts`) removes a host's children one by one. Recheck with
 `test_a_diff_revision_leaves_a_line_thread_where_it_stands`.
 
 ### A non-inheriting property taken with `inherit` in WebKit

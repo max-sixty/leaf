@@ -1716,10 +1716,7 @@ test("a segmented choice's letter leaves its words clear", async ({ page, serve 
   }
 });
 
-test("go to hints native controls and questions arrange chooser", async ({
-  page,
-  serve,
-}) => {
+test("go to hints native controls", async ({ page, serve }) => {
   const html = leafPage(
     "Native controls",
     `
@@ -1800,19 +1797,6 @@ test("go to hints native controls and questions arrange chooser", async ({
 
   await goToAddress(page, "Control", "aria-switch");
   await expect(page.locator("#aria-switch")).toHaveAttribute("aria-checked", "true");
-
-  await page.keyboard.press("g");
-  await page.keyboard.press("Shift+Q");
-  const arrange = page.locator(".lf-fp-chooser select");
-  await expect(arrange).toBeAttached();
-  await armGoTo(page);
-  const questionsRoutes = await heardRoutes(page);
-  const arrangeCode = questionsRoutes["Control, Group questions"];
-  expect(arrangeCode).toBeTruthy();
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("g");
-  await page.keyboard.type(arrangeCode!);
-  await expect(arrange).toBeFocused();
 });
 
 test("generated hints are browsable without entering the paint layer", async ({

@@ -6,6 +6,9 @@
  * zero `Date.now()`, zero global caches or hidden I/O).
  */
 import { DateTime, Duration, Option, Predicate, type Types } from "effect";
+import { isReactionChip } from "../../browser/runtime/lib/thread-readings";
+import { isTask, rowList, waitsOnStep } from "../../browser/runtime/lib/work-status";
+import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { getOrInsert } from "../platform/util";
 import type { SourceReading } from "../source/reading";
 import { EMPTY_COMPOSED_REGISTRY } from "../source/registry";
@@ -18,7 +21,7 @@ import type {
   ServedStallReason,
   ServedStart,
   ServedSubject,
-  ServedWorkKind,
+  ServedStep,
   ServedWorkListRow,
   ServedWorkReason,
   ServedWorkflow,
@@ -27,15 +30,14 @@ import type {
 } from "./served-readings";
 import {
   STRANDED,
-  type StandingState,
+  type WorkStatusState,
   type WorkRecord,
   compareTuples,
   isOpen,
-  isTask,
   leading,
   strength,
-} from "./standing";
-import { goalLeads, waitsOnStep } from "./goals";
+} from "./work-status";
+import { goalLeads } from "./goals";
 import {
   type AnswerAddress,
   type OwnTaskRecord,
@@ -48,7 +50,6 @@ import {
 import { type WorkflowEvidence, WorkReading, pageWork } from "./workflows";
 import {
   type FoldedThread,
-  isReactionChip,
   progressCompletions,
   spokenMessages,
   updatesToAnswer,
@@ -63,25 +64,10 @@ export type { ServedWorkflow };
 const WORKING_GRACE = Duration.minutes(15);
 const PICKUP_GRACE = Duration.minutes(2);
 const ZERO_GRACE = Duration.zero;
-export const WORKING = "working";
-export const TERMINAL = "terminal";
-export const BACKGROUND_DETAIL = "in the background";
+export const AWAITING_USER = "awaiting_user";
 
-const AWARE_ISO_RE = /(?:[Zz]|[+-]\d{2}:\d{2})$/;
-
-export const parseMoment = (
-  value: string | null | undefined,
-): DateTime.DateTime | null => {
-  if (!Predicate.isString(value) || !AWARE_ISO_RE.test(value)) return null;
-  const zoned = DateTime.makeZonedFromString(value);
-  if (Option.isSome(zoned)) return zoned.value;
-  return Option.getOrNull(DateTime.make(value));
-};
-
-export const formatMomentIso = (moment: DateTime.DateTime): string =>
-  DateTime.isZoned(moment)
-    ? DateTime.formatIsoOffset(moment)
-    : DateTime.formatIso(moment);
+const parseMoment = (value: string | null | undefined): DateTime.DateTime | null =>
+  Predicate.isString(value) ? Option.getOrNull(parseRfc3339DateTime(value)) : null;
 
 const latestMoment = (
   moments: ReadonlyArray<DateTime.DateTime | null | undefined>,
@@ -164,8 +150,7 @@ export interface Turn {
   readonly running: boolean;
   readonly ended: DateTime.DateTime | null;
   readonly renewed: DateTime.DateTime | null;
-  readonly step: ServedWorkKind | null;
-  readonly step_since: DateTime.DateTime | null;
+  readonly step: ServedStep | null;
 }
 
 export type ServedAnswer = ServedWorkflow & {
@@ -278,57 +263,39 @@ export const claimantTurn = (
   const opened = parseMoment(present.turn_opened);
   const closed = parseMoment(present.turn_closed);
   if (present.session_alive !== true) {
-    return {
-      running: false,
-      ended: closed,
-      renewed: null,
-      step: null,
-      step_since: null,
-    };
+    return { running: false, ended: closed, renewed: null, step: null };
   }
   const live = present.live_turn ?? { state: null, since: null };
   const said = live.state;
   const since = parseMoment(live.since);
   const newest = latestMoment([opened, closed, since]);
-  let step: ServedWorkKind | null = null;
-  let stepSince: DateTime.DateTime | null = null;
-  if (said === "busy") {
-    step = WORKING;
-    stepSince = newest;
-  } else if (
-    said === TERMINAL &&
-    since !== null &&
+  const isNewest = (moment: DateTime.DateTime | null) =>
+    moment !== null &&
     newest !== null &&
-    DateTime.toEpochMillis(since) === DateTime.toEpochMillis(newest)
-  ) {
-    step = TERMINAL;
-    stepSince = since;
-  }
+    DateTime.toEpochMillis(moment) === DateTime.toEpochMillis(newest);
+  const taking = (kind: ServedStep["kind"], from: DateTime.DateTime | null) => ({
+    kind,
+    since: from !== null ? DateTime.formatIsoOffset(from) : null,
+  });
+  const atDialog =
+    said === AWAITING_USER && isNewest(since) ? taking(AWAITING_USER, since) : null;
 
   if (!turnOpen(present) || opened === null) {
-    return {
-      running: false,
-      ended: closed,
-      renewed: null,
-      step,
-      step_since: stepSince,
-    };
+    const step =
+      said === "busy"
+        ? taking(isNewest(closed) ? "background" : "working", newest)
+        : atDialog;
+    return { running: false, ended: closed, renewed: null, step };
   }
-  if (step === TERMINAL) {
-    return { running: true, ended: null, renewed: null, step, step_since: stepSince };
+  if (atDialog !== null) {
+    return { running: true, ended: null, renewed: null, step: atDialog };
   }
   if (
     said === "idle" &&
     since !== null &&
     DateTime.isGreaterThanOrEqualTo(since, opened)
   ) {
-    return {
-      running: false,
-      ended: since,
-      renewed: null,
-      step: null,
-      step_since: null,
-    };
+    return { running: false, ended: since, renewed: null, step: null };
   }
   const renewed = latestMoment([
     opened,
@@ -339,8 +306,7 @@ export const claimantTurn = (
     running: DateTime.isLessThan(now, DateTime.addDuration(renewed, WORKING_GRACE)),
     ended: null,
     renewed,
-    step,
-    step_since: step !== null ? opened : null,
+    step: said === "busy" ? taking("working", opened) : null,
   };
 };
 
@@ -377,12 +343,12 @@ const startLapse = (
   return isQuiet(start.ts, now, WORKING_GRACE) ? "quiet" : null;
 };
 
-type StandingWorkflow = Types.Mutable<ServedWorkflow> & {
+type WorkflowStatus = Types.Mutable<ServedWorkflow> & {
   queued: boolean;
   handling: boolean;
 };
 
-const standWorkflows = (
+const resolveWorkflowStatuses = (
   evidence: ReadonlyArray<WorkflowEvidence>,
   present: PresenceReading,
   now: DateTime.DateTime,
@@ -392,22 +358,18 @@ const standWorkflows = (
     readonly owed: ReadonlySet<string>;
     readonly onIt: ReadonlyMap<string, string>;
   },
-): readonly [
-  Array<StandingWorkflow>,
-  Map<string, ServedStart>,
-  Array<string | null>,
-] => {
+): readonly [Array<WorkflowStatus>, Map<string, ServedStart>, Array<string | null>] => {
   const { held, turn, owed, onIt } = options;
-  const result: Array<StandingWorkflow> = [];
+  const result: Array<WorkflowStatus> = [];
   const starts = new Map<string, ServedStart>();
   const sent: Array<string | null> = [];
-  const left: Array<StandingWorkflow> = [];
+  const left: Array<WorkflowStatus> = [];
 
   for (const raw of evidence) {
     const {
       start,
       pickup,
-      handed_back,
+      pickup_failed,
       subject: rawSubject,
       revision: rawRevision,
       detail: rawDetail,
@@ -426,9 +388,9 @@ const standWorkflows = (
     let agent = rest.agent;
     let session = rest.session;
 
-    if (handed_back) {
+    if (pickup_failed) {
       state = "waiting";
-      reason = "handed_back";
+      reason = "pickup_failed";
       takenIn = true;
     } else if (start !== null && held) {
       ts = start.ts;
@@ -451,7 +413,7 @@ const standWorkflows = (
           rest.delivery_session === (present.claim_session ?? null) &&
           rest.delivery_turn === (present.turn ?? null);
         handling = inTurn && turn.running;
-        if (!handling && rest.task !== null && owed.has(rest.task)) {
+        if (!handling && owed.has(rest.task)) {
           state = "stalled";
           reason = inTurn && turn.ended !== null ? "stopped" : "quiet";
         }
@@ -477,21 +439,20 @@ const standWorkflows = (
       session,
       state,
       reason,
-      taken_in: takenIn,
+      delivered: takenIn,
       thread: null,
       queued: pickup === "queued" && !(start !== null && held),
       handling,
     };
-    const item: StandingWorkflow =
+    const item: WorkflowStatus =
       rawSubject.kind === "widget"
         ? { ...common, subject: rawSubject, revision: rawRevision as number }
         : { ...common, subject: rawSubject, revision: rawRevision };
     if (
-      !handed_back &&
+      !pickup_failed &&
       !(start !== null && held) &&
       pickup === "opened" &&
       !handling &&
-      rest.task !== null &&
       owed.has(rest.task)
     ) {
       left.push(item);
@@ -501,10 +462,10 @@ const standWorkflows = (
 
   const covered = new Set<string>();
   for (const item of result) {
-    if (starts.has(item.id) && item.task !== null) covered.add(item.task);
+    if (starts.has(item.id)) covered.add(item.task);
   }
   for (const item of left) {
-    if (item.task !== null && covered.has(item.task)) {
+    if (covered.has(item.task)) {
       item.state = "waiting";
       item.reason = null;
     }
@@ -512,7 +473,7 @@ const standWorkflows = (
   return [result, starts, sent];
 };
 
-const standOwnTasks = (
+const resolveOwnTaskStatuses = (
   ownTasks: ReadonlyArray<OwnTaskRecord>,
   present: PresenceReading,
   now: DateTime.DateTime,
@@ -520,7 +481,7 @@ const standOwnTasks = (
 ): readonly [
   Array<
     OwnTaskRecord & {
-      state: StandingState;
+      state: WorkStatusState;
       reason: ServedWorkReason;
       leading: string | null;
     }
@@ -529,7 +490,7 @@ const standOwnTasks = (
 ] => {
   const result: Array<
     OwnTaskRecord & {
-      state: StandingState;
+      state: WorkStatusState;
       reason: ServedWorkReason;
       start: OwnTaskRecord["start"];
       leading: string | null;
@@ -556,13 +517,13 @@ const standOwnTasks = (
   return [result, starts];
 };
 
-const standRecords = (
+const resolveRecordStatuses = (
   updates: ReadonlyArray<UpdateTaskRecord>,
   workflows: ReadonlyArray<ServedWorkflow>,
 ): Array<UpdateTaskRecord> => {
   const serving = new Map<string, Array<ServedWorkflow>>();
   for (const item of workflows) {
-    if (item.task !== null) getOrInsert(serving, item.task, () => []).push(item);
+    getOrInsert(serving, item.task, () => []).push(item);
   }
   return updates.map((record) => {
     const held = serving.get(record.id);
@@ -581,7 +542,7 @@ const standRecords = (
         ...record,
         state: strongest.state,
         reason: strongest.reason,
-        taken_in: strongest.taken_in,
+        delivered: strongest.delivered,
         workflow: strongest.id,
       };
     }
@@ -607,18 +568,18 @@ export const canonicalActivity = (
       owed.add(record.id);
     }
   }
-  const unheld =
+  const unclaimed =
     present.session_alive === false ||
     (present.session_alive === null && !present.listening);
-  const held = !unheld;
+  const held = !unclaimed;
 
-  const [mutableWorkflows, starts, sent] = standWorkflows(
+  const [mutableWorkflows, starts, sent] = resolveWorkflowStatuses(
     work.workflows,
     present,
     now,
     { held, turn, owed, onIt },
   );
-  const [ownTasks, ownStarts] = standOwnTasks(
+  const [ownTasks, ownStarts] = resolveOwnTaskStatuses(
     work.log.openOwnTasks,
     present,
     now,
@@ -633,7 +594,7 @@ export const canonicalActivity = (
     }
   }
 
-  const owedAnswer = (item: StandingWorkflow): AnswerAddress => {
+  const owedAnswer = (item: WorkflowStatus): AnswerAddress => {
     const address = answerAddress(owing.get(item.input)!);
     return handedOverInputs.has(item.input)
       ? { ...address, ref: answerRef(pageDir, item.input, owner) }
@@ -642,7 +603,35 @@ export const canonicalActivity = (
 
   const inHandStarts = new Map<string, ServedStart>([...starts, ...ownStarts]);
 
-  if (turn.step === TERMINAL) {
+  const answers = mutableWorkflows.filter((item) => owing.has(item.input));
+  const woken = parseMoment(present.unanswered_wake);
+  const missed =
+    woken !== null &&
+    answers.some((item) => !item.delivered && isQuiet(item.ts, woken, ZERO_GRACE));
+  const turnActive = turn.running || turn.step?.kind === "working";
+  const takingInput =
+    !missed &&
+    (takesInput(present, turn) ||
+      (turnActive && (present.turn_takes_input || present.input_wakes)) ||
+      (nudgeDue(present, turn) && present.input_wakes));
+  const presence: "here" | "away" | "gone" = unclaimed
+    ? "gone"
+    : takingInput
+      ? "here"
+      : "away";
+
+  // While the session is away nothing can wake it, so an unpicked update is
+  // undelivered at once instead of waiting out PICKUP_GRACE.
+  if (presence === "away") {
+    for (const item of mutableWorkflows) {
+      if (!item.delivered && !item.queued && item.state === "waiting") {
+        item.state = "stalled";
+        item.reason = "undelivered";
+      }
+    }
+  }
+
+  if (turn.step?.kind === AWAITING_USER) {
     for (const item of [...mutableWorkflows, ...ownTasks]) {
       const start = inHandStarts.get(item.id);
       if (
@@ -650,7 +639,7 @@ export const canonicalActivity = (
         start.session === (present.claim_session ?? null) &&
         start.turn === (present.turn ?? null)
       ) {
-        item.reason = TERMINAL;
+        item.reason = AWAITING_USER;
       }
     }
     for (const item of mutableWorkflows) {
@@ -659,10 +648,10 @@ export const canonicalActivity = (
         (item.state === "waiting" && item.reason === null)
       ) {
         item.state = "waiting";
-        item.reason = TERMINAL;
+        item.reason = AWAITING_USER;
       } else if (item.state === "running" && !inHandStarts.has(item.id)) {
         // Running by a progress line alone, which no start gives a turn.
-        item.reason = TERMINAL;
+        item.reason = AWAITING_USER;
       }
     }
   }
@@ -687,29 +676,17 @@ export const canonicalActivity = (
     }
   }
 
-  const answers = mutableWorkflows.filter((item) => owing.has(item.input));
   const handling = answers.filter((item) => item.handling);
   const stranded = answers.filter(
     (item) =>
       item.state === "stalled" && item.reason !== null && STRANDED.has(item.reason),
   );
-
-  const woken = parseMoment(present.unanswered_wake);
-  const missed =
-    woken !== null &&
-    answers.some((item) => !item.taken_in && isQuiet(item.ts, woken, ZERO_GRACE));
-  const takingInput =
-    !missed &&
-    (takesInput(present, turn) || (nudgeDue(present, turn) && present.input_wakes));
-  const presence: "here" | "away" | "gone" = unheld
-    ? "gone"
-    : takingInput
-      ? "here"
-      : "away";
   const attended = presence === "here" || presence === "away";
   const silent = turn.renewed !== null && !turn.running;
+  // A session still taking a step may yet come back to what its last turn left.
   const left = answers.filter(
     (item) =>
+      turn.step === null &&
       item.state === "stalled" &&
       (item.reason === "quiet" ? silent : presence !== "here"),
   );
@@ -726,12 +703,9 @@ export const canonicalActivity = (
       if (newestStart === null || s.seq > newestStart.seq) newestStart = s;
     }
     state = "running";
-    detail = newestStart!.text;
+    detail = newestStart!.text ?? "";
     ts = newestStart!.ts;
     detailSource = { event_id: newestStart!.id, item: newestStart!.item };
-  } else if (attended && turn.step !== null) {
-    state = "running";
-    ts = turn.step_since !== null ? formatMomentIso(turn.step_since) : null;
   } else if (attended && handling.length > 0) {
     let latest = handling[0]!;
     for (let i = 1; i < handling.length; i++) {
@@ -751,7 +725,7 @@ export const canonicalActivity = (
     state = "stalled";
     reason = strongestLeft.reason as ServedStallReason;
     const seen = latestMoment([parseMoment(ts), turn.ended ?? turn.renewed]);
-    ts = seen !== null ? formatMomentIso(seen) : null;
+    ts = seen !== null ? DateTime.formatIsoOffset(seen) : null;
   } else if (
     answers.length > 0 ||
     ownTasks.some((task) => task.state !== "later" && !waitsOnStep(task))
@@ -760,12 +734,6 @@ export const canonicalActivity = (
   } else {
     state = "idle";
   }
-
-  const background =
-    turn.step === WORKING &&
-    turn.step_since !== null &&
-    turn.ended !== null &&
-    DateTime.toEpochMillis(turn.step_since) === DateTime.toEpochMillis(turn.ended);
 
   const servedAnswers: Array<ServedAnswer> = answers.map((item) => ({
     ...item,
@@ -776,7 +744,7 @@ export const canonicalActivity = (
   const counts = { running: 0, waiting: 0, stalled: 0, undelivered: 0 };
   for (const item of answers) {
     const bucket =
-      !item.taken_in && item.state !== "running" ? "undelivered" : item.state;
+      !item.delivered && item.state !== "running" ? "undelivered" : item.state;
     if (bucket === "running") counts.running++;
     else if (bucket === "waiting") counts.waiting++;
     else if (bucket === "stalled") counts.stalled++;
@@ -793,10 +761,11 @@ export const canonicalActivity = (
     counts,
     ts,
     next_transition_at:
-      nextTransition !== null ? formatMomentIso(nextTransition) : null,
+      nextTransition !== null ? DateTime.formatIsoOffset(nextTransition) : null,
+    step: turn.step,
     workflows: servedWorkflowsList,
     own_tasks: ownTasks,
-    records: standRecords(updates, servedWorkflowsList),
+    records: resolveRecordStatuses(updates, servedWorkflowsList),
     answers: servedAnswers,
   };
 
@@ -806,9 +775,7 @@ export const canonicalActivity = (
       presence,
       state: "running",
       reason: null,
-      intervention: turn.step === TERMINAL ? "terminal" : null,
-      observed: background ? BACKGROUND_DETAIL : "",
-      observed_kind: turn.step,
+      intervention: null,
     };
   }
   if (state === "stalled" && reason !== null) {
@@ -823,8 +790,6 @@ export const canonicalActivity = (
           : presence === "gone" && answers.length > 0
             ? "reclaim"
             : null,
-      observed: "",
-      observed_kind: null,
     };
   }
   if (state === "waiting") {
@@ -834,8 +799,6 @@ export const canonicalActivity = (
       state: "waiting",
       reason: null,
       intervention: presence === "gone" && answers.length > 0 ? "reclaim" : null,
-      observed: "",
-      observed_kind: null,
     };
   }
   return {
@@ -844,8 +807,6 @@ export const canonicalActivity = (
     state: "idle",
     reason: null,
     intervention: null,
-    observed: "",
-    observed_kind: null,
   };
 };
 
@@ -891,7 +852,7 @@ export const servedWorkflows = (
     thread: subjectThread(workflow.subject),
   }));
   const orderKey = (workflow: ServedWorkflow): ReadonlyArray<number> => {
-    const record = workflow.task !== null ? byId.get(workflow.task) : undefined;
+    const record = byId.get(workflow.task);
     const [stateRank, takenIn] = strength(workflow);
     return [
       record !== undefined && record.next_actor === "user" ? 1 : 0,
@@ -1074,15 +1035,6 @@ const endedAt = (record: WorkRecord): string | null => {
   return Predicate.isString(event?.["ts"]) ? event["ts"] : null;
 };
 
-export const rowList = (record: WorkRecord): "done" | "questions" | "tasks" | null => {
-  if (!isOpen(record)) return "done";
-  if (record.next_actor === "user") return "questions";
-  if (record.next_actor === "agent" && isTask(record) && !waitsOnStep(record)) {
-    return "tasks";
-  }
-  return null;
-};
-
 const questionRows = (
   records: ReadonlyArray<WorkRecord>,
   threads: ReadonlyMap<string, FoldedThread>,
@@ -1145,7 +1097,7 @@ const questionRows = (
 };
 
 export const workLists = (
-  workflows: ReadonlyArray<Readonly<{ readonly task: string | null }>>,
+  workflows: ReadonlyArray<Readonly<{ readonly task: string }>>,
   records: ReadonlyArray<WorkRecord>,
   threads: ReadonlyMap<string, FoldedThread>,
   within: ReadonlyMap<string, ReadonlyArray<string>>,
@@ -1159,11 +1111,7 @@ export const workLists = (
   const servedOrder: Array<string> = [];
   const seenServed = new Set<string>();
   for (const workflow of workflows) {
-    if (
-      workflow.task !== null &&
-      owing.has(workflow.task) &&
-      !seenServed.has(workflow.task)
-    ) {
+    if (owing.has(workflow.task) && !seenServed.has(workflow.task)) {
       seenServed.add(workflow.task);
       servedOrder.push(workflow.task);
     }
@@ -1276,15 +1224,14 @@ export const viewThreadLeading = (
     }
     const waitingTurns = updatesToAnswer(raw);
     const quietReactionOnly =
-      waitingTurns.length > 0 &&
-      waitingTurns.every((turn) => isReactionChip(turn, raw));
+      waitingTurns.length > 0 && waitingTurns.every(isReactionChip);
     const candidates = (openRecords.get(thread.id) ?? []).filter(
       (record) =>
         !(
           quietReactionOnly &&
           record.source.kind === "update" &&
           record.state === "waiting" &&
-          record.reason !== "handed_back" &&
+          record.reason !== "pickup_failed" &&
           !widgetUpdates.has(record.id)
         ),
     );

@@ -1,10 +1,10 @@
-/* Compiled from overlapping-reader.ts by build/typescript.mjs; edit that file. */ /* A page's own conversation reader (`PrimaryReader`) whose view offers its first
+/* Compiled from overlapping-reader.ts by build/typescript.mjs; edit that file. */ /* A page's own conversation reader (`PrimaryThreadView`) whose view offers its first
  * thread's parts more than once, in places `.slot-a` and `.slot-b`, in the layout its
  * buttons pick: the whole thread before its first message (`whole-first`), that message
  * before the whole thread (`message-first`), or the message twice (`twice`). */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { PrimaryReader,                    ThreadPart } from "/runtime/threads.js";
+import { PrimaryThreadView,                    ThreadPart } from "/runtime/threads.js";
 
 
 const ThreadsSchema = Schema.declare((value)                   => Array.isArray(value));
@@ -63,7 +63,7 @@ const OverlappingReader = Html.component({
       root.children(
         h.div
           .onMount(
-            PrimaryReader({ ready: model.token }).pipe(
+            PrimaryThreadView({ ready: model.token }).pipe(
               Mount.map((event) =>
                 event._tag === "Open"
                   ? Message.Open({ token: event.token })

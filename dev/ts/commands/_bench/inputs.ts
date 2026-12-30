@@ -8,7 +8,7 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, Path } from "effect";
 import type * as Playwright from "playwright-core";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
-import { DATA_SOURCE_RECORD, sourceFilePath } from "../../../../server/source/data.ts";
+import { sourceFilePath } from "../../../../server/source/data.ts";
 import { blurActive } from "../../../in_page/browser_probes.ts";
 import type * as LayoutPassesMod from "../../../in_page/layout_passes.ts";
 import type * as RaisedErrorsMod from "../../../in_page/raised_errors.ts";
@@ -137,7 +137,11 @@ export type Tab = ReturnType<typeof createTab>;
  * `page` showing `served`, with the arm's `leaf` commands run as a live Claude Code
  * session tied to this process's PID, so the page reads its agent as active.
  */
-export const createTab = (page: Playwright.Page, served: ServedPage) => {
+export const createTab = (
+  page: Playwright.Page,
+  served: ServedPage,
+  settled: () => Promise<number>,
+) => {
   let serial = 0;
   const { directory } = served;
   const sessionEnv = {
@@ -186,6 +190,7 @@ export const createTab = (page: Playwright.Page, served: ServedPage) => {
     leaf,
     written,
     quiet: (ms: number) => page.waitForTimeout(ms),
+    settled,
   };
 };
 
@@ -320,7 +325,7 @@ const centreOf = async (locator: Playwright.Locator) => {
 
 const pointAt = async (tab: Tab, locator: Playwright.Locator): Promise<void> => {
   await tab.page.mouse.move(...(await centreOf(locator)));
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const aimAt =
@@ -336,7 +341,7 @@ const focusOn =
     const target =
       typeof find === "string" ? tab.page.locator(find).first() : await find(tab);
     await target.focus();
-    await tab.quiet(600);
+    await tab.settled();
   };
 
 /** Which way a walk's sample steps: `run` steps there and then as many back. */
@@ -392,7 +397,7 @@ const aimAtShot = async (tab: Tab): Promise<void> => {
   const comparison = tab.page.locator("lf-shot .lf-shotcomparison").first();
   const { x, y, width, height } = await boxOf(comparison);
   await tab.page.mouse.move(x + width / 4, y + height / 2);
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const enterField = async (tab: Tab): Promise<void> => {
@@ -401,7 +406,7 @@ const enterField = async (tab: Tab): Promise<void> => {
     await tab.page.locator(".lf-fp-icon").first().click();
   }
   await field.click();
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const typeLetter = async (tab: Tab): Promise<void> => {
@@ -415,7 +420,7 @@ const openEditor = async (tab: Tab): Promise<void> => {
     .first()
     .click({ modifiers: ["ControlOrMeta"] });
   await tab.page.locator("lf-draft .lf-draft-edit").first().waitFor();
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const openFileEditor = async (tab: Tab): Promise<void> => {
@@ -424,7 +429,7 @@ const openFileEditor = async (tab: Tab): Promise<void> => {
     .first();
   await editor.click();
   await tab.page.keyboard.press("ControlOrMeta+End");
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const aimAtDepth = async (tab: Tab): Promise<Goals> => {
@@ -472,7 +477,7 @@ const halfway = async (tab: Tab): Promise<void> => {
   }, RUN * NOTCH);
   Object.assign(tab.target, { x, y });
   await tab.page.mouse.move(x, y);
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const wheelStep = async (tab: Tab): Promise<void> => {
@@ -494,7 +499,7 @@ const chipsHalfway =
       `${layer} never drew a chip`,
       layer,
     );
-    await tab.quiet(600);
+    await tab.settled();
   };
 
 const announceLayout = async (tab: Tab): Promise<void> => {
@@ -526,7 +531,7 @@ const aimAtTrace = async (tab: Tab): Promise<void> => {
   const ruler = await middle(tab.page.locator(`${SHOWN_RULER} >> visible=true`));
   const { x, y, width, height } = await boxOf(ruler);
   Object.assign(tab.target, { x, y: y + height / 2, width });
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const scrubStep = async (tab: Tab): Promise<void> => {
@@ -537,7 +542,7 @@ const scrubStep = async (tab: Tab): Promise<void> => {
 
 const enterPlaygroundTitle = async (tab: Tab): Promise<void> => {
   await tab.page.locator('lf-playground input[name="title"]').first().click();
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const holdAlt = async (tab: Tab): Promise<void> => {
@@ -554,7 +559,7 @@ const enterDesign = async (tab: Tab): Promise<void> => {
   tab.target.centres = centres;
   await tab.page.mouse.move(...centres[0]!);
   await designKey(tab);
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const inspectStep = (tab: Tab): Promise<void> =>
@@ -564,7 +569,7 @@ const openPicker = async (tab: Tab): Promise<void> => {
   await enterDesign(tab);
   await tab.page.keyboard.press("s");
   await tab.page.keyboard.press("Shift+Tab");
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const leavePicker = async (tab: Tab): Promise<void> => {
@@ -594,7 +599,7 @@ const openGoTo = async (tab: Tab): Promise<void> => {
     );
   }
   tab.target.prefix = prefix;
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const hintLetter = (tab: Tab): Promise<void> =>
@@ -619,7 +624,7 @@ const openAnnotations = async (tab: Tab): Promise<void> => {
   }
   const row = '.lf-fp-item[data-lf-row="command:capture.area.open"]';
   tab.target.centres = [await centreOf(tab.page.locator(row).first())];
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const captureToggle = async (tab: Tab): Promise<void> => {
@@ -630,7 +635,7 @@ const captureToggle = async (tab: Tab): Promise<void> => {
 const aimAtTitle = async (tab: Tab): Promise<void> => {
   const { x, y, height } = await boxOf(tab.page.locator("h1").first());
   await tab.page.mouse.move(x + 8, y + height / 2);
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const tripleClick = async (tab: Tab): Promise<void> => {
@@ -685,7 +690,7 @@ const writeComment = async (tab: Tab, nth = 0): Promise<Goals> => {
 const openDraft = async (tab: Tab): Promise<void> => {
   await writeComment(tab, 2);
   await tab.page.keyboard.insertText(" Its words fill the least width ");
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const clearField = async (tab: Tab): Promise<void> => {
@@ -703,7 +708,7 @@ const emptyDraft = async (tab: Tab): Promise<void> => {
     () => document.activeElement?.closest(".lf-anchored-comment-box-draft") != null,
     "the empty comment box never took the caret",
   );
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const dropDraft = async (tab: Tab): Promise<void> => {
@@ -955,10 +960,7 @@ const nameChange = async (tab: Tab): Promise<Goals> => {
 const agentData = ({ directory, target, written }: Tab): Promise<number> =>
   written(
     ["data", "set", directory, target.source, "--file", target.value],
-    DATA_SOURCE_RECORD.file(
-      sourceFilePath(directory, target.source, effectPath),
-      effectPath,
-    ),
+    sourceFilePath(directory, target.source, effectPath),
   );
 
 const searchingFn = (): boolean => window.__leafBench.met("searching");
@@ -978,7 +980,7 @@ const emptySearch = async (tab: Tab): Promise<Goals> => {
     await until(tab.page, searchingFn, "search never opened");
   }
   await clearField(tab);
-  await tab.quiet(600);
+  await tab.settled();
   return { painted: ["searched", WORD] };
 };
 
@@ -1008,7 +1010,7 @@ const enterReference = async (tab: Tab): Promise<void> => {
   }
   await tab.page.locator(".lf-command-reference-search input").focus();
   await clearField(tab);
-  await tab.quiet(600);
+  await tab.settled();
 };
 
 const putAwayPanel = async (tab: Tab): Promise<void> => {

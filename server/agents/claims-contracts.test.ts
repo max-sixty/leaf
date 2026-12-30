@@ -628,7 +628,7 @@ describe("agents/claims contracts", () => {
         assert.isTrue(iP! > -1 && iP! < iA! && iA! < iC!);
         assert.deepStrictEqual(started, []);
 
-        yield* startPage(pageB, { persistent: true, harness, serve: fakeServe });
+        yield* startPage(pageB, { lifetime: "persistent", harness, serve: fakeServe });
         yield* startPage(pageB, {
           claim: claimB,
           harness,
@@ -939,9 +939,7 @@ describe("agents/claims contracts", () => {
             listed.map((r) => r.claim.page),
             ownPages,
           );
-          const expected = ownPages.map((pg) =>
-            p.basename(PAGE_CLAIM.file(home.claimPath(pg), p)),
-          );
+          const expected = ownPages.map((pg) => p.basename(home.claimPath(pg)));
           assert.sameMembers(claimReads, expected);
           yield* claimSession(ownPages[0]!, { id: "successor", cwd: dir });
           assert.sameMembers(
@@ -967,7 +965,7 @@ describe("agents/claims contracts", () => {
           cwd: dir,
           acquisition: "a2",
         });
-        const name = p.basename(PAGE_CLAIM.file(home.claimPath(aliasPage), p));
+        const name = p.basename(home.claimPath(aliasPage));
         yield* realFs.makeDirectory(home.sessionClaims("prior"), { recursive: true });
         yield* realFs.symlink(aliasPage, p.join(home.sessionClaims("prior"), name));
         assert.deepStrictEqual(yield* c.list("prior"), []);
@@ -1066,7 +1064,7 @@ describe("agents/claims contracts", () => {
         { fs: permFs },
       );
 
-      // 5. Fresh `page init` at deleted path clears prior claims (across shapes), connection grants,
+      // 5. Fresh `page init` at deleted path clears prior claims, connection grants,
       //    and render readings; re-initializing an existing page preserves connection grants.
       const initPage = p.join(dir, "init-recreated");
       yield* inClaude(
@@ -1082,29 +1080,22 @@ describe("agents/claims contracts", () => {
             credentialEnv: "CONN_SECRET",
           });
           const connDir = p.join(home.root, "http-connections");
-          const oldConn = p.join(connDir, `${key}@1.json`);
-          yield* realFs.writeFileString(oldConn, "{}");
+          const connFile = p.join(connDir, `${key}.json`);
           yield* writeRenderReading(canon, "d", null, [], {});
 
           yield* cmdInit(canon, { selected: ["ui"] });
-          assert.isAbove((yield* realFs.readDirectory(connDir)).length, 0);
+          assert.isTrue(yield* realFs.exists(connFile));
 
           yield* cmdClaim(canon);
+          const claimFile = home.claimPath(canon);
+          assert.isTrue(yield* realFs.exists(claimFile));
           yield* realFs.remove(canon, { recursive: true });
-          const oldClaim = p.join(home.claimsHome, `${key}@1.json`);
-          yield* realFs.writeFileString(oldClaim, "{}");
 
           yield* cmdInit(canon, { selected: [] });
           assert.isNull(yield* c.read(canon));
           assert.deepStrictEqual(yield* c.held("prior"), []);
-          assert.isFalse(yield* realFs.exists(oldClaim));
-          assert.isFalse(yield* realFs.exists(oldConn));
-          assert.deepStrictEqual(
-            (yield* realFs.readDirectory(connDir)).filter((n) =>
-              n.startsWith(`${key}@`),
-            ),
-            [],
-          );
+          assert.isFalse(yield* realFs.exists(claimFile));
+          assert.isFalse(yield* realFs.exists(connFile));
           assert.isNull(yield* readRenderReading(canon));
         },
         { extra: { CONN_SECRET: "old-token" } },

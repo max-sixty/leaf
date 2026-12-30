@@ -232,6 +232,8 @@ test("thread aggregation preserves canonical user attention and question precede
     userAttention: { word: { text: "On you", voice: "agent" }, reason: "question" },
   });
   assert.equal(awaitingUser([recovery]), true);
+  // A question of the page's waits on the user as a thread's does.
+  assert.equal(awaitingUser([{ kind: "question" }]), true);
   assert.equal(readingContext({ items: [recovery] }).text, "Send it again");
   assert.equal(readingContext({ items: [recovery, item] }).text, "On you");
 });
@@ -244,7 +246,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "w",
     state: "running",
     reason: null,
-    taken_in: true,
+    delivered: true,
   });
   const thread = (leading, { workflows = [], unread = 0 } = {}) => ({
     resolved: null,
@@ -253,7 +255,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     unread: Array.from({ length: unread }, (_, index) => ({ message: `m${index}` })),
   });
   // A record of `kind` on `next_actor`, standing as `standing` says
-  // (`server/records/standing.ts`).
+  // (`server/records/work-status.ts`).
   const record = (kind, next_actor, standing = {}) => ({
     id: `${kind}:r`,
     source: { kind, id: "r" },
@@ -264,7 +266,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     prompt: { text: kind === "task" ? "Rebuild the banner quieter" : null },
     ...standing,
   });
-  // Each line with who says it, on the margin entry and the Page Map row alike.
+  // Each line with who says it, on the margin entry and the Page Map row.
   const said = (held) => {
     const item = marker("thread", "comment", threadMarks(held, "Claude", false));
     const [row] = map([inventory({ items: [item] })])[0].actions;
@@ -288,15 +290,15 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     unread: 2,
   });
   assert.equal(threadMarks(busy, "Claude", false).workflowReceipt, working);
-  // What it holds unread is Leaf's news.
-  assert.deepEqual(said(busy), both("2 unread", "leaf"));
+  // What it holds unread is Leaf's news, which the Page Map row's dot says.
+  assert.deepEqual(said(busy), [["2 unread", "leaf"], null]);
   // A stalled workflow paints no progress, so the line says Threads' word for it, in
   // Leaf's voice, since Leaf observed it.
   const stopped = Object.freeze({
     id: "s",
     state: "stalled",
     reason: "stopped",
-    taken_in: true,
+    delivered: true,
   });
   assert.deepEqual(
     said(
@@ -324,13 +326,13 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
     id: "f",
     subject: { kind: "thread", id: "th" },
     state: "waiting",
-    reason: "handed_back",
-    taken_in: true,
+    reason: "pickup_failed",
+    delivered: true,
   });
   const handedBack = thread(
     record("update", "user", {
       state: "waiting",
-      reason: "handed_back",
+      reason: "pickup_failed",
       workflow: "f",
     }),
     { workflows: [failed] },
@@ -396,7 +398,7 @@ test("a thread's margin entry and Page Map row say the word Threads gives it", (
   );
 });
 
-test("a reading that represents its widget's question folds only Leaf's Waiting on me", () => {
+test("a widget's own question reading folds only Leaf's Waiting on me", () => {
   const generated = [
     marker("question:ask", "question"),
     marker("thread", "comment"),
@@ -408,17 +410,10 @@ test("a reading that represents its widget's question folds only Leaf's Waiting 
       .items.map((item) => item.id)
       .sort();
   const reading = { marker: false, owner: "widget" };
-  assert.deepEqual(ids(marker("answers", "change", { ...reading, represents: true })), [
-    "answers",
-    "change",
-    "draft:here",
-    "thread",
-  ]);
   assert.deepEqual(ids(marker("question-face", "question", reading)), [
     "change",
     "draft:here",
     "question-face",
-    "question:ask",
     "thread",
   ]);
 });
@@ -515,7 +510,13 @@ test("Page Map uses opaque coordinates without delimiter collisions", () => {
   assert.ok(Object.isFrozen(actions[0]));
 });
 
-test("long subjects stay visible and searchable with identifiable spoken routes", () => {
+test("long subjects stay visible and searchable with identifiable spoken routes, and unread threads by their count", () => {
+  const unread = marker("discussion", "comment", {
+    thread: {},
+    context: { text: "1 unread", voice: "leaf" },
+    mapContext: null,
+  });
+  assert.ok(map([inventory({ items: [unread] })])[0].search.includes("1 unread"));
   for (const text of [
     "An explanation with words to keep together. ".repeat(10),
     `Paragraph · ${"説明文𠮷".repeat(90)}`,
@@ -634,7 +635,7 @@ test("contribution reading projections contain data while producers retain activ
 });
 
 test("a contribution reading keeps only the fields a reading declares", () => {
-  const declared = { id: "inbox", text: "Inbox", kind: "question", represents: true };
+  const declared = { id: "inbox", text: "Inbox", kind: "question" };
   const reading = normalizeContributionReading(
     {
       readings: [

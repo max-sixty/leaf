@@ -9,6 +9,8 @@
 import { Effect, FileSystem, Path, type PlatformError, Result } from "effect";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { RefusedError, type SourceFinding } from "../platform/refusals";
+import { readShipped } from "../platform/shipped-js";
+import { servedNames } from "../platform/ts-names";
 import {
   canonicalPath,
   isAbsentError,
@@ -24,6 +26,7 @@ import {
 } from "./css";
 import { jsSyntaxFinding } from "./js-lint";
 import {
+  isShippedPackage,
   layerWidgets,
   packageLayer,
   type PackageSnapshot,
@@ -306,23 +309,25 @@ export const collectImportedSheets = Effect.fnUntraced(function* (
  */
 export const readPackageBytes = Effect.fn("layerSheets.readPackageBytes")(function* (
   root: string,
+  options?: { readonly shipped?: boolean },
 ): Effect.fn.Return<
   PackageBytes,
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
+  const shipped = options?.shipped ?? (yield* isShippedPackage(root));
   const snapshot = yield* readPackage(root);
   const assetFiles = yield* readPackageFiles(
     root,
     PACKAGE_ASSET_FILES,
-    PACKAGE_ASSET_DIRS,
+    options?.shipped ? ["widgets", ...PACKAGE_ASSET_DIRS] : PACKAGE_ASSET_DIRS,
+    { shipped },
   );
   const allFiles = [...new Set([...snapshot.files, ...assetFiles])];
   const bytes = new Map<string, Uint8Array>();
   for (const rel of allFiles) {
-    bytes.set(rel, yield* fs.readFile(pathService.join(root, rel)));
+    bytes.set(rel, yield* readShipped(pathService.join(root, rel)));
   }
   yield* collectImportedSheets(root, bytes);
   return { ...snapshot, files: [...bytes.keys()], bytes };
@@ -409,7 +414,6 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const files = new Map<string, LayerFileResource>();
   const sheetInputs: Array<PackageSheets> = [];
@@ -425,7 +429,7 @@ export const composeLayerFiles = Effect.fn("layerSheets.composeLayerFiles")(func
       const isSheet = rel.endsWith(".css");
       if (asset === undefined && !isSheet) continue;
       const data =
-        pkg.bytes?.get(rel) ?? (yield* fs.readFile(pathService.join(pkg.root, rel)));
+        pkg.bytes?.get(rel) ?? (yield* readShipped(pathService.join(pkg.root, rel)));
       if (isSheet) sheets.set(rel, data);
       if (asset !== undefined) files.set(asset.logical, { data, mime: asset.mime });
     }
@@ -595,9 +599,12 @@ export const readPublicModules = Effect.fn("layerSheets.readPublicModules")(
       const entries = yield* fs
         .readDirectoryEntries(dir)
         .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-      for (const entry of entries) {
-        if (entry.type === "File" && entry.name.endsWith(".js")) {
-          result.add(`${prefix}${entry.name}`);
+      const fileNames = entries
+        .filter((entry) => entry.type === "File")
+        .map((entry) => entry.name);
+      for (const name of servedNames(fileNames)) {
+        if (name.endsWith(".js")) {
+          result.add(`${prefix}${name}`);
         }
       }
     }

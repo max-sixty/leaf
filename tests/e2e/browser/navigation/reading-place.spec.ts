@@ -2525,7 +2525,8 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
 <lf-group id="invitation" label="The invitation">
 <h2 id="context">The invitation</h2>
 ${context}
-<lf-draft id="note" required><pre>The sample workshop is in the blue room.</pre></lf-draft>
+<lf-draft id="note"><pre>The sample workshop is in the blue room.</pre></lf-draft>
+<lf-options id="note-ok"><lf-option id="note-yes">Send it</lf-option></lf-options>
 </lf-group>
 <section id="below">${filler}</section>
 `,
@@ -3043,6 +3044,8 @@ ${context}
       await selectRememberedBackwards(page);
       await page.keyboard.press("Escape");
       await page.locator("#selected-details summary").click();
+      // A key ends the hold on the disclosure, which would undo a script's scroll.
+      await page.keyboard.press("Shift");
       await page.locator("#away").scrollIntoViewIfNeeded();
       const before = await page.evaluate(() => scrollY);
       const stood = await page
@@ -3071,6 +3074,8 @@ ${context}
       await selectRememberedBackwards(page);
       await page.keyboard.press("Escape");
       await page.locator("#selected-details summary").click();
+      // A key ends the hold on the disclosure, which would undo a script's scroll.
+      await page.keyboard.press("Shift");
       await page.locator("#away").scrollIntoViewIfNeeded();
       await page.keyboard.press("g");
       await expect(page.locator(CHIPS).first()).toBeVisible();

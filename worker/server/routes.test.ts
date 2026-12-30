@@ -187,7 +187,7 @@ describe("worker/server/routes + live-shell + manifest", () => {
             );
             expect(indexHtml).toContain(`data-lf-release="${release}"`);
             expect(indexHtml).toContain(`property="og:url"`);
-            expect(indexHtml).toContain("data-lf-first-answer");
+            expect(indexHtml).toContain("data-lf-initial-state");
             expect(
               yield* fs.exists(pathService.join(shellDir, "versions", "v1.html")),
             ).toBe(true);
@@ -601,7 +601,7 @@ describe("worker/server/routes + live-shell + manifest", () => {
             // Fault #6: keyed=false refuses /api/files/:name/beside with 404.
             const besideRes = yield* Effect.promise(() =>
               fetch(
-                `${server.origin}/examples/decision/api/files/notes/beside?path=sibling.txt`,
+                `${server.origin}/examples/decision/api/files/notes/relative?path=sibling.txt`,
               ),
             );
             expect(besideRes.status).toBe(404);
@@ -639,7 +639,7 @@ describe("worker/server/routes + live-shell + manifest", () => {
             );
             const tail = (yield* Effect.promise(() =>
               fetch(`${server.origin}/examples/decision/api/state`, {
-                headers: { "Leaf-Held-Basis": whole.browser.basis.key },
+                headers: { "Leaf-State-Key": whole.browser.basis.key },
               }).then((r) => r.json()),
             )) as Record<string, unknown>;
             expect("since" in tail).toBe(true);

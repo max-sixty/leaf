@@ -12,7 +12,7 @@
  * pixels wide, so it centres on the rule. */
 lf-toc {
   display: block;
-  margin: var(--lf-sp-4) 0 30px;
+  margin: var(--lf-block-gap) 0;
 }
 /* The closed toggle's box, before it draws. */
 lf-toc:empty {
@@ -187,9 +187,9 @@ html:not([data-lf-interactive]) [data-lf-view] {
       /* A widget after the map that is widened to a block in it (layouts.css,
          `data-lf-reach`) covers the map, so the empty room beside its other blocks lets
          the pointer through. */
-      [data-lf-layout-box] > lf-toc ~ [data-lf-reach="available"],
-      [data-lf-layout-box] > lf-toc ~ * [data-lf-reach="available"],
-      [data-lf-flow] > lf-toc ~ [data-lf-reach="available"] {
+      [data-lf-layout-box] > lf-toc ~ [data-lf-reach],
+      [data-lf-layout-box] > lf-toc ~ * [data-lf-reach],
+      [data-lf-flow] > lf-toc ~ [data-lf-reach] {
         pointer-events: none;
         > * {
           pointer-events: auto;

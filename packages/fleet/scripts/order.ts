@@ -8,11 +8,12 @@
  *
  * - `rows PAGE` prints how to order Fleet's sessions, then the numbered sessions in the
  *   last order, each with its pages, marking new and changed ones.
- * - `set PAGE` reads `{"order": [{"row": N, "why": "...", "summary": "..."}]}` from
- *   standard input and writes the order as the page's `fleet-order` data, which
- *   `<lf-fleet source="fleet-order">` draws. A session given no words keeps those of the
- *   last order while what waits on the user there is what it was. N is a session's number in the last listing
- *   `rows` printed.
+ * - `set PAGE` reads `{"goals": [{"id": "...", "title": "...", "says": "..."}],
+ *   "order": [{"row": N, "why": "...", "goal": "..."}]}` from standard input and writes
+ *   it as the page's `fleet-order` data, which `<lf-fleet source="fleet-order">` draws.
+ *   N is a session's number in the last listing `rows` printed. Without `goals`, the last
+ *   ones stand; a session given no goal keeps its last, and one given no reason keeps its
+ *   last while what waits on the user there is what it was.
  * - `watch PAGE` waits for a page to ask the user a question it wasn't asking at the
  *   agent's last `set` or last wake, prints what changed on every page since, under each
  *   session's name, and exits. `changedRows` says which pages don't count, and why.
@@ -32,6 +33,7 @@ import {
   bySession,
   holder,
   NOTHING_WAITING,
+  sessionStep,
   sessionWaiting,
   type Waiting,
   waitingChanged,
@@ -62,14 +64,20 @@ directory.
 const ORDER_INSTRUCTIONS = `\
 You order the sessions of a sidebar listing a user's live agent sessions, so the
 session most worth their attention comes first. Each session is listed by its name, its
-agent and where it works, then each page it holds: its title, what the agent is doing
-there, and what waits on the user (the questions in their Questions, and threads with
-messages they haven't read). The sidebar shows a session's pages beneath it in an order
-of its own, so you rank sessions, not pages.
+agent, where it works and, where that shows, what it is doing now, then each page it
+holds: its title, where the agent's work on it stands, and what waits on the user (the
+questions in their Questions, and threads with messages they haven't read). The sidebar
+shows a session's pages beneath it in an order of its own, so you rank sessions, not
+pages.
 
 Where most of the listed sessions belong to one piece of work, that is probably what the
 user is on now, and a session on something else matters less unless its question is
 urgent or holds up that work.
+
+Rank each session by what the user's answer would set going now. One that has stopped
+until they answer needs them. One still working on what its questions turn on, or that
+has said it will come back with more, can wait until it does, unless other work waits on
+the answer.
 
 For each session write "why": at most 32 characters, which the sidebar shows on one line
 under the session's name, to the user, saying what waits across its pages or what
@@ -77,11 +85,19 @@ answering unblocks, for example "merge #10230 is one click" or "FYI only; nothin
 decide". Don't restate the name or a page's title, and leave out whether its agent is
 working now, which the row shows and which changes without a new order.
 
-For each session with something waiting on the user, write "summary" too: one sentence,
-or two short ones, that Fleet's summary shows beside the session's name. Say what the
-work has come to and what it asks of the user, so that someone who has forgotten the
-session can tell whether to open it. Name things as its pages do. Leave "summary" out
-where nothing waits, since the session's own status line shows there.
+Group the sessions under "goals", which the sidebar and Fleet's summary show them by: a
+few broad things the user is working towards, that someone who has forgotten the sessions
+would recognize as theirs. A goal outlives the sessions under it, so keep the last ones,
+with their ids, while they fit, and add, split or drop one when the work changes. The user's
+own words for a goal win over yours. Each has:
+
+- "id": a short word, the same from order to order;
+- "title": what the user wants, in a few words, for example "Make checkout faster";
+- "says": one or two short sentences on where it stands now, across its sessions: what is
+  done, what is under way, what comes next. Its questions show beside it, so leave them out.
+
+Give the goals in order, most worth the user's attention first, and each session the id
+of its "goal", or null for a session that serves none.
 
 Return every session exactly once.`;
 
@@ -184,21 +200,28 @@ function age(ts: string | null): string | null {
   return "just now";
 }
 
-/** What the agent is doing: its state as Leaf reads it, its own status line, and when it
- *  last acted. */
+/** What the session holding `pages` is doing now, where its harness shows it. */
+function sessionDoing(pages: Session["pages"]): string {
+  const step = sessionStep(pages);
+  if (step === null) return "";
+  const when = age(step.since);
+  return (
+    (step.kind === "awaiting_user"
+      ? " · stopped at a question in its terminal"
+      : " · working") + (when ? ` (began ${when})` : "")
+  );
+}
+
+/** Where the agent's work on a page stands, its own status line, and since when. */
 function agentDoing(activity: ServedLivePage["activity"]): string {
   const doing =
-    activity.intervention === "terminal"
-      ? "stopped at a question in its terminal"
-      : activity.state === "stalled"
-        ? "owes work but has gone quiet"
-        : activity.state === "running"
-          ? "working"
-          : activity.state === "waiting"
-            ? "has open tasks, not running now"
-            : activity.presence === "away"
-              ? "away"
-              : "idle";
+    activity.state === "stalled"
+      ? "owes work but has gone quiet"
+      : activity.state === "running"
+        ? "has it in hand"
+        : activity.state === "waiting"
+          ? "has open tasks, none in hand"
+          : "nothing in hand";
   const status = activity.detail ? `; status: ${clip(activity.detail)}` : "";
   const when = age(activity.ts);
   return `${doing}${status}${when ? ` (last activity ${when})` : ""}`;
@@ -216,12 +239,13 @@ function listed(label: string, titles: readonly string[]): string[] {
 }
 
 /** The request for one order: the instructions, then `sessions` as numbered. `previous`
- *  is the last order written, or undefined to order from scratch. */
+ *  is the last order written, or null to order from scratch. */
 function orderRequest(
   sessions: readonly Session[],
-  previous: DataFleetOrder["order"] | undefined,
+  last: DataFleetOrder | null,
 ): string {
-  const last = new Map(previous?.map((entry) => [entry.session, entry]));
+  const previous = last?.order;
+  const placed = new Map(previous?.map((entry) => [entry.session, entry]));
   const lines = [ORDER_INSTRUCTIONS, ""];
   if (!previous) {
     lines.push(
@@ -232,9 +256,16 @@ function orderRequest(
     lines.push(
       "Sessions are listed in your last order, each with the reason you gave. " +
         "Sessions marked (new) or (changed) are what changed since. Return the " +
-        "whole order as it should stand now. Write words for the marked sessions, and " +
-        "for any other whose words no longer hold: a session you give no why or no " +
-        "summary keeps your last one, unless it is marked.",
+        "whole order as it should stand now. Write a why for the marked sessions, and " +
+        "for any other whose reason no longer holds: a session you give none keeps " +
+        "your last one, unless it is marked. A session keeps its last goal, and " +
+        "leaving out goals keeps them all, so give them again when what one says no " +
+        "longer holds.",
+      "",
+      "Your last goals:",
+      ...(last?.goals ?? []).map(
+        ({ id, title, says }) => `- ${id}: "${title}". ${says}`,
+      ),
     );
     const here = new Set(sessions.map(({ session }) => session));
     const gone = previous
@@ -250,7 +281,7 @@ function orderRequest(
     "",
   );
   for (const [index, { session, title, pages }] of sessions.entries()) {
-    const before = last.get(session);
+    const before = placed.get(session);
     const mark =
       previous && !before
         ? " (new)"
@@ -260,7 +291,7 @@ function orderRequest(
     const [first] = pages;
     lines.push(
       `[${index + 1}]${mark} ${clip(title, 90)}`,
-      `    ${first.agent || "Agent"} · ${first.session_cwd || "no working directory"}`,
+      `    ${first.agent || "Agent"} · ${first.session_cwd || "no working directory"}${sessionDoing(pages)}`,
     );
     for (const row of pages)
       lines.push(
@@ -280,7 +311,7 @@ function orderRequest(
       );
     if (before) {
       lines.push(`    your last reason: ${before.why}`);
-      if (before.summary) lines.push(`    your last summary: ${before.summary}`);
+      if (before.goal) lines.push(`    your last goal: ${before.goal}`);
     }
   }
   return lines.join("\n");
@@ -288,15 +319,15 @@ function orderRequest(
 
 async function rows(page: string): Promise<void> {
   const { url } = fleetListing(page).own;
-  const previous = (await pageData<DataFleetOrder>(url, "fleet-order"))?.order;
-  const rank = new Map(previous?.map(({ session }, index) => [session, index]));
+  const last = (await pageData<DataFleetOrder>(url, "fleet-order")) ?? null;
+  const rank = new Map(last?.order.map(({ session }, index) => [session, index]));
   const place = ({ session }: Session) => rank.get(session) ?? rank.size;
   const listings = pagesListings(url);
   const listing = await listings.next();
   await listings.return();
   if (listing.done) throw new FleetError("Fleet's server stopped: run `rows` again");
   const sessions = sessionsOf(listing.value).toSorted((a, b) => place(a) - place(b));
-  console.log(orderRequest(sessions, previous));
+  console.log(orderRequest(sessions, last));
   writeState(page, {
     ...readState(page),
     listed: sessions.map(({ session, title, pages }) => ({
@@ -315,32 +346,38 @@ async function set(page: string): Promise<void> {
       "No sessions listed yet: run `order.ts rows` first and number the answer by it",
     );
   const answer = (await Bun.stdin.json()) as {
-    order: readonly { row?: unknown; why?: unknown; summary?: unknown }[];
+    goals?: DataFleetOrder["goals"];
+    order: readonly { row?: unknown; why?: unknown; goal?: unknown }[];
   };
   const last = await pageData<DataFleetOrder>(
     fleetListing(page).own.url,
     "fleet-order",
   );
+  const goals = answer.goals ?? last?.goals ?? [];
+  if (new Set(goals.map(({ id }) => id)).size < goals.length)
+    throw new FleetError("Two goals have one id: give each its own");
   const placed = new Set<string>();
-  const order = answer.order.flatMap(({ row, why, summary }) => {
+  const order = answer.order.flatMap(({ row, why, goal }) => {
     const session = sessions[Number(row) - 1];
     if (typeof row !== "number" || !session || placed.has(session.session)) return [];
     placed.add(session.session);
     const { session: id, title, waiting } = session;
     const before = last?.order.find((entry) => entry.session === id);
     const kept = before && !waitingChanged(before.waiting, waiting) ? before : null;
-    const says = words(String(summary ?? kept?.summary ?? ""));
+    const serves = goal === undefined ? before?.goal : goal;
+    if (goal && !goals.some(({ id }) => id === goal))
+      throw new FleetError(`Row ${row} serves "${goal}", which is none of the goals`);
     return [
       {
         session: id,
         title,
         why: words(String(why ?? kept?.why ?? "")),
-        ...(says && { summary: says }),
+        ...(goals.some(({ id }) => id === serves) && { goal: String(serves) }),
         waiting,
       },
     ];
   });
-  setData(page, "fleet-order", JSON.stringify({ order }));
+  setData(page, "fleet-order", JSON.stringify({ goals, order }));
   writeState(page, {
     listed: sessions,
     read: Object.assign({}, ...sessions.map(({ pages }) => pages)),

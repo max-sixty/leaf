@@ -11,7 +11,7 @@ import { replyDraftsHold } from "../../records/thread/replies.js";
 import { pageSelection, selectionAnchor } from "./capture.js";
 import { writingAt } from "../../records/editor-sessions.js";
 import { elementById } from "../../readings/passages.js";
-import { pageModeStands } from "../../dom/page-modes.js";
+import { isPageModeActive } from "../../dom/page-modes.js";
 import { box, boxAnchor, capturing } from "./box.js";
 import { standingReactions } from "../margin-reactions.js";
 
@@ -39,9 +39,9 @@ export function midComposition(
     anchors.every((anchor) => intact(elementById(anchor.element)));
   return Boolean(
     ((on || anchors.length > 0) && !keptPassages) ||
-    pageModeStands(get, "select-mode") ||
-    pageModeStands(get, "page-search") ||
-    pageModeStands(get, "capture-area") ||
+    isPageModeActive(get, "select-mode") ||
+    isPageModeActive(get, "page-search") ||
+    isPageModeActive(get, "capture-area") ||
     capturing(get) ||
     dragHeld(get) ||
     replyDraftsHold(get, intact) ||

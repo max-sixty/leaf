@@ -25,6 +25,7 @@ import {
   parseAndValidateAnswer,
   RateLimitedError,
 } from "./inference/index";
+import { extractReferenceParagraph } from "./instructions";
 import { makeAgentTestLayer } from "./test-helpers";
 import { fallbackTitle, ThreadTitles, titleText } from "./thread-titles";
 
@@ -80,6 +81,42 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
     );
     assert.strictEqual(titleText(null, null, "September sales"), "");
     assert.include(titleText(null, `x${"🍃".repeat(2000)}`), `x${"🍃".repeat(1999)}\n`);
+
+    // Markdown reference paragraph extraction: line-0, 4-backtick & tilde fences, CRLF.
+    const doc = [
+      "Opening on line zero.",
+      "",
+      "````markdown",
+      "```html",
+      "<p>nested fence</p>",
+      "```",
+      "````",
+      "",
+      "Second paragraph.",
+      "",
+      "~~~sh",
+      "leaf page open",
+      "~~~",
+      "",
+      "Afterward.",
+    ].join("\r\n");
+    assert.strictEqual(
+      extractReferenceParagraph(doc, "Opening on line zero"),
+      [
+        "Opening on line zero.",
+        "",
+        "````markdown",
+        "```html",
+        "<p>nested fence</p>",
+        "```",
+        "````",
+      ].join("\n"),
+    );
+    assert.strictEqual(
+      extractReferenceParagraph(doc, "Second paragraph"),
+      ["Second paragraph.", "", "~~~sh", "leaf page open", "~~~"].join("\n"),
+    );
+    assert.isUndefined(extractReferenceParagraph(doc, "Missing paragraph"));
   });
 
   it.live(

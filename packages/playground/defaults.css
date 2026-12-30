@@ -30,30 +30,51 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
 }
 @container style(--lf-radio-group: 1) {
   fieldset > label:has(> [type="radio"][data-lf-playground-aimed]) {
+    border: 1px dashed var(--lf-accent);
+    background: color-mix(in srgb, var(--lf-accent-tint) 65%, transparent);
     color: var(--lf-accent);
     box-shadow: none;
-
-    &::before {
-      border: 1px dashed var(--lf-accent);
-      background: color-mix(in srgb, var(--lf-accent-tint) 65%, transparent);
-    }
   }
 }
+/* Weighs nothing, so a button that sticks in reach still does. */
+:where([data-lf-playground-submit]) {
+  position: relative;
+}
 /* The button whose answer stands wears Done's pressed face, over the page's own, and the
- * check a chosen answer wears in Questions, since nothing else in a playground is marked
- * as picked. */
+ * mark a picked option wears, on its leading corner, so neither its words nor its
+ * neighbours move: one tick, and two once the agent has the answer (lib/symbols.js,
+ * `check` and `pickup`). The sheet draws it, since a page script that rewrites the
+ * button's words would take out an element of the widget's. */
 [data-lf-playground-submit][aria-pressed="true"] {
+  --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.65 -2.65 21.3 21.3' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.25 3.15 3.15L13 4.75'/%3E%3C/svg%3E");
+
   border-color: var(--lf-ok) !important;
   background: var(--lf-ok-wash) !important;
   color: var(--lf-ink) !important;
 
-  /* In the button's own padding, so neither its words nor its neighbours move. */
+  &[data-lf-playground-delivered] {
+    --lf-playground-ticks: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1.05 -1.05 18.1 18.1' fill='none' stroke='black' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 4.67 11.33 1.33 8m13.34-1.33-5 5-.67-.67'/%3E%3C/svg%3E");
+  }
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset-block: -9px auto;
+    inset-inline: -9px auto;
+    inline-size: 18px;
+    block-size: 18px;
+    pointer-events: none;
+    /* A forced palette would paint both in its one ground, and paper neither. */
+    forced-color-adjust: none;
+    print-color-adjust: exact;
+  }
   &::before {
-    content: "✓" / "";
-    display: inline-block;
-    inline-size: 1em;
-    margin-inline: -1.05em 0.05em;
-    color: var(--lf-ok);
+    border-radius: 50%;
+    background: var(--lf-ok);
+  }
+  &::after {
+    background: var(--lf-ground);
+    mask: var(--lf-playground-ticks);
   }
 }
 /* A text box grows with its words, so a condition is sent and read whole. No rule can
@@ -70,6 +91,15 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
   max-inline-size: 100%;
 }
 
+/* A slider's number is as wide at each value (`say`, lf-playground.ts), and stands by the
+ * unit after it. It is a block on its line rather than the grid of controls.css
+ * (`data-lf-room`), where its words, in no element of their own, would take a second row. */
+:where(lf-playground output[data-lf-room]) {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
 /* ---------- Leaf's layout (`controls`) ----------
  *
  * The first form holds the choices: a bar over the preview (`top`) or a column beside it
@@ -80,7 +110,7 @@ label:has(> [data-lf-playground-aimed]:is([type="radio"], [type="checkbox"])) {
  * The sheet draws the headings and the module names their groups in the same words
  * (`headed`, lf-playground.ts), since no CSS gives an element its accessible name. */
 :where(lf-playground[controls]) {
-  margin: var(--lf-sp-4) 0;
+  margin: var(--lf-block-gap) 0;
 }
 lf-playground[controls] {
   --lf-playground-pad: var(--lf-sp-3);
@@ -271,6 +301,19 @@ lf-playground[controls="rail"] {
     color: var(--lf-ink);
     font: var(--lf-font-status);
   }
+  /* Words that hold an element, such as an `<output>`, run on as text over the field. A
+   * grid would break the line at each side of it. */
+  :where(
+    label:has(> * ~ :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
+  ) {
+    display: inline-block;
+  }
+  :where(label > * ~ input:not([type="checkbox"], [type="radio"])),
+  :where(label > * ~ select),
+  :where(label > * ~ textarea) {
+    display: block;
+    margin-block-start: 3px;
+  }
   /* A finger's floor alone: with none, 1em would size a field by what stands around it. */
   @media (pointer: coarse) {
     :where(input:not([type="checkbox"], [type="radio"])),
@@ -309,7 +352,10 @@ lf-playground[controls="rail"] {
       flex-direction: column;
       align-items: flex-start;
       gap: 2px;
-      padding-block: 7px;
+    }
+    /* Two lines stand taller than a finger's floor, so no reach needs room between. */
+    :where(fieldset:has(> label > input[type="radio"] ~ small)) {
+      row-gap: var(--lf-sp-1);
     }
   }
   /* The buttons. */
@@ -738,8 +784,8 @@ lf-playground[controls="rail"] {
 
 /* ---------- a picture of each option (pictures.ts) ----------
  *
- * They hang in a row clear of the settings, over the edge of the preview: under the form
- * of the setting aimed at, or beside a rail. The option that stands wears a solid frame in
+ * They hang in a row clear of the settings, over the edge of the preview: under the
+ * choices bar (`top`), or beside a rail. The option that stands wears a solid frame in
  * the accent, and the one aimed at the dashed frame of a state not yet taken. */
 lf-playground {
   anchor-scope: --lf-playground-setting, --lf-playground-form;
@@ -820,12 +866,12 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
   & > .lf-playground-outcome {
     grid-area: 1 / 1;
 
-    &:not([data-lf-pointed], [data-lf-playground-stands]) {
+    &:not([data-lf-pointed], [data-lf-playground-selected]) {
       visibility: hidden;
     }
   }
-  &:has([data-lf-playground-stands])
-    > [data-lf-pointed]:not([data-lf-playground-stands]) {
+  &:has([data-lf-playground-selected])
+    > [data-lf-pointed]:not([data-lf-playground-selected]) {
     grid-column: 2;
   }
 }
@@ -859,7 +905,7 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
     border-color: var(--lf-accent);
     border-style: dashed;
   }
-  [data-lf-playground-stands] > & {
+  [data-lf-playground-selected] > & {
     border-color: var(--lf-accent);
     border-style: solid;
   }

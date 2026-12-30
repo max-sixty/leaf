@@ -6,6 +6,7 @@
  */
 import { diffArrays } from "diff";
 import { Predicate } from "effect";
+import { isQuiet } from "../../browser/runtime/lib/question";
 import { excerptWords } from "../../browser/runtime/lib/words";
 import type { AuthoringElement, AuthoringNode } from "../source/html";
 import { type Passages, elementName } from "../source/passages";
@@ -23,18 +24,12 @@ import {
 import {
   type StateProjection,
   type WidgetEvent,
-  attributeMarks,
   loggedWords,
   markupValue,
   rewrittenBodies,
 } from "./projection";
 import type { ServedHistoryRow } from "./served-readings";
-import {
-  type FoldedThread,
-  contentVersion,
-  coordinateKey,
-  eventThreads,
-} from "./threads";
+import { type FoldedThread, coordinateKey, eventThreads, unsent } from "./threads";
 
 const SECTION_EXCERPT_CHARS = 400;
 const PY_WS_STRIP_RE = /^[\s\x1c-\x1f\x85]+|[\s\x1c-\x1f\x85]+$/g;
@@ -191,109 +186,54 @@ export const widgetFacts = (
   received: number,
 ): Record<string, unknown> => {
   const byId = reading.document.byId;
-  const entry = elementDeclaration(reading.registry, byId.get(event.widget)!.tag)!;
-  const verbs = entry.verbs!;
-  const acted = verbs[event.verb]!;
-  const valueVerb = entry.question?.answer;
-  const spec = valueVerb !== undefined ? verbs[valueVerb] : undefined;
+  const tag = byId.get(event.widget)!.tag;
+  const entry = elementDeclaration(reading.registry, tag)!;
+  const acted = entry.verbs![event.verb]!;
+  const quiet = isQuiet(entry, event.verb);
   const depends = event.meaning.depends;
 
   let facts: Record<string, unknown>;
-  if (
-    Object.hasOwn(event.meaning, "answer") &&
-    depends.length === 1 &&
-    depends[0] === event.widget &&
-    event.verb !== valueVerb &&
-    spec !== undefined &&
-    spec.unit === "widget" &&
-    spec.record?.kind === "attribute"
-  ) {
+  const nowText = rewrite(event);
+  if (nowText !== null) {
+    const unit = event.meaning.unit;
+    const bodies = rewrittenBodies(projection.actions);
+    const stood =
+      bodies.get(unit)?.[1] ?? String(markupValue(unit, acted, byId, new Map()));
+    let words = changedParagraphs(stood, nowText);
     const held = projection.actions.get(
-      coordinateKey([event.widget, event.widget, valueVerb!]),
+      coordinateKey([event.widget, unit, event.verb]),
     );
-    let picked: Array<string>;
-    let words: Array<string>;
-    let said: {
-      readonly says: Record<string, string>;
-      readonly names: Record<string, string>;
-    };
-    if (held !== undefined) {
-      const pick = held.event;
-      picked = [...(pick.detail["value"] as ReadonlyArray<string>)].sort();
-      words = ownWords(pick);
-      const pickedSet = new Set(picked);
-      const filter = (
-        raw: Readonly<Record<string, string>> | undefined,
-      ): Record<string, string> => {
-        if (raw === undefined) return {};
-        const out = new Map<string, string>();
-        for (const [k, v] of Object.entries(raw)) {
-          if (pickedSet.has(k)) out.set(k, v);
-        }
-        return Object.fromEntries(out);
-      };
-      said = {
-        says: filter(pick.facts?.says),
-        names: filter(pick.facts?.names),
-      };
-    } else {
-      const marks = attributeMarks(byId, reading.spoken, reading.registry);
-      picked = markupValue(event.widget, spec, byId, marks) as Array<string>;
-      words = [];
-      said = saidFacts(
-        picked,
-        reading,
-        passagesInForce(reading, projection),
-        new Set(),
-      );
+    if (held !== undefined && held.event.seq > received) {
+      const changed = new Set([...words, ...(held.event.facts?.words ?? [])]);
+      words = splitParagraphs(nowText).filter((p) => changed.has(p));
     }
     facts = {
-      ...said,
-      picked,
-      ...(words.length > 0 ? { words } : {}),
+      says: {},
+      names: elementNames(reading, [event.widget]),
+      words,
     };
   } else {
-    const nowText = rewrite(event);
-    if (nowText !== null) {
-      const unit = event.meaning.unit;
-      const bodies = rewrittenBodies(projection.actions);
-      const stood =
-        bodies.get(unit)?.[1] ?? String(markupValue(unit, acted, byId, new Map()));
-      let words = changedParagraphs(stood, nowText);
-      const held = projection.actions.get(
-        coordinateKey([event.widget, unit, event.verb]),
-      );
-      if (held !== undefined && held.event.seq > received) {
-        const changed = new Set([...words, ...(held.event.facts?.words ?? [])]);
-        words = splitParagraphs(nowText).filter((p) => changed.has(p));
-      }
-      facts = {
-        says: {},
-        names: elementNames(reading, [event.widget]),
-        words,
-      };
-    } else {
-      const passages = passagesInForce(reading, projection, event.widget);
-      const rec = event.meaning.state?.record;
-      const namedOnly = new Set<string>(
-        rec?.["kind"] === "position" ? [String(event.detail["value"])] : [],
-      );
-      if (acted.unsent === true || rec?.["kind"] === "attribute") {
-        namedOnly.add(event.widget);
-      }
-      const computed = saidFacts(depends, reading, passages, namedOnly);
-      for (const id of namedOnly) {
-        if (id === event.widget || Object.hasOwn(computed.names, id)) continue;
-        const words = passages.said(id);
-        if (words.length > 0) {
-          computed.names[id] = excerptWords(words, SECTION_EXCERPT_CHARS);
-        }
-      }
-      facts = computed;
+    const passages = passagesInForce(reading, projection, event.widget);
+    const rec = event.meaning.state?.record;
+    const namedOnly = new Set<string>(
+      rec?.["kind"] === "position" ? [String(event.detail["value"])] : [],
+    );
+    if (quiet || rec?.["kind"] === "attribute") {
+      namedOnly.add(event.widget);
     }
+    const computed = saidFacts(depends, reading, passages, namedOnly);
+    for (const id of namedOnly) {
+      if (id === event.widget || Object.hasOwn(computed.names, id)) continue;
+      const words = passages.said(id);
+      if (words.length > 0) {
+        computed.names[id] = excerptWords(words, SECTION_EXCERPT_CHARS);
+      }
+    }
+    facts = computed;
   }
 
-  if (acted.unsent === true) facts["sent"] = false;
+  // Only the agent can put back what a save left out, so such a save is sent.
+  if (quiet && event.detail["unmerged"] === undefined) facts["sent"] = false;
   return facts;
 };
 
@@ -307,7 +247,7 @@ export const actionSummary = (event: EventMap["action"]): ServedActionWords => {
     return {
       form: "choice",
       chosen: [
-        ...chosen(event.detail["value"] as ReadonlyArray<string>),
+        ...chosen((event.detail["value"] ?? []) as ReadonlyArray<string>),
         ...ownWords(event),
       ],
     };
@@ -322,12 +262,6 @@ export const actionSummary = (event: EventMap["action"]): ServedActionWords => {
   }
   if (rec?.["kind"] === "body") return { form: "edit" };
   if (rec?.["kind"] === "value") return { form: "set", value: event.detail["value"] };
-  if (event.facts?.picked !== undefined) {
-    return {
-      form: "answer",
-      chosen: [...chosen(event.facts.picked), ...ownWords(event)],
-    };
-  }
   return { form: "verb", verb: event.verb };
 };
 
@@ -363,11 +297,11 @@ export const anchoredElement = (
     : null;
 };
 
-const standingAnchor = (thread: FoldedThread): ServedAnchor | null =>
+const currentAnchor = (thread: FoldedThread): ServedAnchor | null =>
   thread.anchor ?? thread.root.anchor ?? null;
 
 export const aboutElement = (thread: FoldedThread): string | null =>
-  anchoredElement(standingAnchor(thread));
+  anchoredElement(currentAnchor(thread));
 
 export const threadElement = (thread: FoldedThread): DescribedElement | null => {
   const named = aboutElement(thread);
@@ -379,7 +313,7 @@ export const threadElement = (thread: FoldedThread): DescribedElement | null => 
 export const anchorContext = (
   thread: FoldedThread,
 ): Readonly<Record<string, string>> | null => {
-  const about = standingAnchor(thread);
+  const about = currentAnchor(thread);
   if (
     about === null ||
     ["quote", "datum", "part", "name"].some((key) => Object.hasOwn(about, key))
@@ -471,9 +405,6 @@ export const eventFacts = (
       if (rewrite(event) !== null) {
         facts["words"] = event.facts?.words;
       }
-      if (acted.facts !== undefined && Object.hasOwn(acted.facts, "picked")) {
-        facts["picked"] = acted.facts.picked;
-      }
     } else {
       facts["names"] = event.facts?.names;
     }
@@ -488,8 +419,7 @@ export const eventFacts = (
       facts["was"] = event.base !== undefined ? byId.get(event.base)?.text : undefined;
       facts["suggestion"] = byId.get(event.message)?.suggestion;
     }
-    const version = byId.get(contentVersion(event));
-    facts["unsent"] = version?.facts?.unsent;
+    if (unsent(acted as EventRecord)) facts["sent"] = false;
 
     const filtered: Record<string, unknown> = {};
     for (const [key, fact] of Object.entries(facts)) {
@@ -498,7 +428,7 @@ export const eventFacts = (
         key === "subject" ||
         key === "threads" ||
         key === "was" ||
-        key === "picked"
+        key === "sent"
       ) {
         filtered[key] = fact;
       }

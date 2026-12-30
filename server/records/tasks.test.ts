@@ -21,7 +21,6 @@ import defaultRegistryJson from "../../packages/default/registry.json";
 import { Claims } from "../agents/claims";
 import { Delivery } from "../agents/delivery";
 import { LiveAgentsLayer } from "../agents/live-layer";
-import { startEvent } from "../agents/page-ops";
 import { Presence } from "../agents/presence";
 import { Sessions, turnIdOf } from "../agents/sessions";
 import { Thread } from "../agents/thread";
@@ -36,6 +35,7 @@ import { threadCommand } from "../commands/thread";
 import { cmdClaim, cmdClose } from "../pages/hosting";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { FileLock } from "../platform/file-lock";
+import { Leases } from "../platform/leases";
 import { localNowIso } from "../platform/refusals";
 import { SignalExit } from "../platform/run-main";
 import { acceptEvent } from "../serving/event-endpoint";
@@ -47,6 +47,7 @@ import type { ComposedRegistry, RegistryObject } from "../source/registry";
 import { composeDefaultLayer } from "../source/registry-test-helpers";
 import { listRevisions, loadRevision } from "../source/revisions";
 import { EVENTS_FILE, KERNEL_PROTOCOL, canonicalPath } from "../storage/files";
+import { StateHome } from "../storage/state-home";
 import { withActivatedPage } from "./activation";
 import {
   type PresenceReading,
@@ -61,7 +62,7 @@ import { admitEvents, createMemoryPageView } from "./admission";
 import { type EventRecord, readEvents, readPageLog } from "./events";
 import { checkSource } from "./source-checks";
 import { cmdStamp } from "./stamping";
-import { answered, isOpen } from "./standing";
+import { answered, isOpen } from "./work-status";
 import { TaskReading, answerRef } from "./tasks";
 import { leafPage } from "./test-helpers";
 import { withPageTransaction } from "./transaction";
@@ -96,10 +97,15 @@ const WORK_PAGE = FLOW_PAGE.replace(
 const OPTIONS_MARKUP =
   '<lf-options id="choice"><lf-option id="a">A</lf-option><lf-option id="b">B</lf-option></lf-options>';
 
+/** A board each of whose moves gives work, and which asks until its order is sent. */
 const QUEUE_BOARD_DECL: RegistryObject = {
   "lf-board": {
-    ...(defaultRegistryJson["lf-board"] as RegistryObject),
-    question: { answer: "move" },
+    ...defaultRegistryJson["lf-board"],
+    question: "send",
+    verbs: {
+      move: { ...defaultRegistryJson["lf-board"].verbs.move, task: true },
+      send: { unit: "widget", detail: { type: "object", additionalProperties: false } },
+    },
   },
 };
 
@@ -257,6 +263,12 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
     };
     return cmdClaim(pageDir).pipe(Effect.provide(layerFor()));
   };
+  const watch = (sid = sessionId) =>
+    Effect.gen(function* () {
+      const leases = yield* Leases;
+      const home = yield* StateHome;
+      return yield* leases.takeLease(home.sessionLeasePath(sid, "wait"));
+    }).pipe(Effect.provide(layerFor()));
   const append = (
     event: Readonly<Record<string, unknown>>,
     opts?: { readonly now?: string },
@@ -282,7 +294,6 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
       widget,
       verb: "choose",
       detail: { value },
-      answered: true,
     });
   const handover = () => append({ kind: "handover", author: "agent" });
   const ackThrough = (through: number) =>
@@ -472,6 +483,7 @@ const makeTaskPage = Effect.fnUntraced(function* (options?: {
     stamp,
     asking,
     claim,
+    watch,
     append,
     comment,
     reply,
@@ -696,7 +708,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
   );
 
   it.live(
-    "blockingAnswers, turnAnswers, and Wake.leftOwed match owed updates and exclude queued/handed-back/non-asking moves",
+    "blockingAnswers, turnAnswers, and Wake.leftOwed match owed updates and exclude queued/handed-back/quiet acts",
     () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage({
@@ -742,16 +754,14 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
           widget: "triage",
           verb: "move",
           detail: { unit: "card-a", value: "keep", rank: "i" },
-          answered: false,
         });
-        const moveB = yield* p.append({
+        const sent = yield* p.append({
           kind: "action",
           author: "user",
           revision: 1,
           widget: "triage",
-          verb: "move",
-          detail: { unit: "card-b", value: "keep", rank: "r" },
-          answered: true,
+          verb: "send",
+          detail: {},
         });
         yield* p.append({
           kind: "action",
@@ -760,7 +770,6 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
           widget: "note",
           verb: "edit",
           detail: { value: "Green room." },
-          answered: true,
         });
         const picked = yield* p.choose("choice", ["backfill-first"]);
 
@@ -768,7 +777,7 @@ describe("update tasks, work lists, and owed-answer contracts", () => {
         const { work } = yield* p.readWorkNow();
         const expected: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
           [second.id, { kind: "reply", parent: second.id, responds: second.id }],
-          [moveB.id, { kind: "reply", parent: board.id, responds: moveB.id }],
+          [sent.id, { kind: "reply", parent: board.id, responds: sent.id }],
           [picked.id, { kind: "status", action: picked.id }],
         ];
         assert.deepStrictEqual(stripRef(blockingAnswers(work)), expected);
@@ -1124,11 +1133,12 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
           title: "Plan",
         });
         yield* p.append({
-          kind: "start",
+          kind: "task_status",
           author: "agent",
           session: "worker",
           item: openedCross.id,
-          text: "Working",
+          state: "running",
+          detail: "Working",
         });
         const endedCrossEv = yield* p.append({
           kind: "task_status",
@@ -1210,11 +1220,12 @@ describe("own tasks, reply --task, subjects, browser door, and page close", () =
 
 describe("task state machine, starts, handovers, and lock-ordered claims", () => {
   it.live(
-    "enforces full task status state machine, CLI flags, update-status/unowed-update rules, and coalesced page batches",
+    "enforces full task status state machine, CLI flags, update-status/not-pending-update rules, and coalesced page batches",
     () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const tid = (yield* p.taskCreate("page", "Cut over wake gate")).id;
         const reading = () =>
@@ -1222,44 +1233,66 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
 
         const initTask = yield* p.openTask();
         assert.deepStrictEqual(
-          [initTask["state"], initTask["waiting_on"]],
+          [initTask["state"], initTask["detail"]],
           ["waiting", null],
         );
 
         for (const [args, expect] of [
-          ...(["running", "on_hold", "failed", "dropped"] as const).map(
+          ...(["failed", "dropped"] as const).map(
             (s) =>
               [
                 ["status", p.pageDir, tid, s],
                 { includes: `${s} requires --text` },
               ] as const,
           ),
-          ...(["later", "waiting"] as const).map(
-            (s) => [["status", p.pageDir, tid, s, "--text", "nope"], {}] as const,
-          ),
-          ...(
-            [
-              ["--status", "running"],
-              ["--status", "on_hold"],
-              ["--status", "waiting", "--text", "nope"],
-              ["--status", "later", "--text", "nope"],
-              ["--later"],
-              ["--on-hold", "CI"],
-            ] as const
-          ).map(
-            (flags) =>
-              [["create", p.pageDir, "page", "--title", "Bad", ...flags], {}] as const,
+          ...(["--later", "--on-hold", "CI"] as const).map(
+            (flag) =>
+              [["create", p.pageDir, "page", "--title", "Bad", flag], {}] as const,
           ),
           ...(["", "   "] as const).map(
             (bad) =>
               [
                 ["status", p.pageDir, tid, "running", "--text", bad],
-                { includes: "start event is invalid" },
+                { includes: "task_status event is invalid" },
               ] as const,
           ),
         ]) {
           yield* p.refuses("task", args, expect);
         }
+
+        // Optional `--text` works on running, on_hold, waiting, later, and done.
+        const bareRun = yield* p.taskStatus(tid, "running");
+        assert.deepStrictEqual(
+          [bareRun["kind"], bareRun["state"], bareRun["detail"]],
+          ["task_status", "running", undefined],
+        );
+        assert.strictEqual(
+          ((yield* p.openTask())["start"] as { text: string | null }).text,
+          null,
+        );
+        assert.strictEqual((yield* p.state()).activity["detail"], "");
+        assert.strictEqual((yield* p.state()).activity["state"], "running");
+
+        const bareHold = yield* p.taskStatus(tid, "on_hold");
+        assert.deepStrictEqual(
+          [bareHold["kind"], bareHold["state"], bareHold["detail"]],
+          ["task_status", "on_hold", undefined],
+        );
+        assert.deepStrictEqual(
+          [(yield* p.openTask())["state"], (yield* p.openTask())["detail"]],
+          ["on_hold", null],
+        );
+
+        yield* p.taskStatus(tid, "waiting", ["--text", "Ready after lunch"]);
+        assert.deepStrictEqual(
+          [(yield* p.openTask())["state"], (yield* p.openTask())["detail"]],
+          ["waiting", "Ready after lunch"],
+        );
+        yield* p.taskStatus(tid, "later", ["--text", "Next sprint"]);
+        assert.deepStrictEqual(
+          [(yield* p.openTask())["state"], (yield* p.openTask())["detail"]],
+          ["later", "Next sprint"],
+        );
 
         // Full transition walk.
         yield* p.taskStatus(tid, "running", ["--text", "Editing wake.ts"]);
@@ -1270,21 +1303,21 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
 
         const held = yield* p.taskStatus(tid, "on_hold", ["--text", "PR review"]);
         assert.deepStrictEqual(
-          [held["kind"], held["item"], held["state"], held["waiting_on"]],
+          [held["kind"], held["item"], held["state"], held["detail"]],
           ["task_status", tid, "on_hold", "PR review"],
         );
         assert.isFalse((yield* reading()).starts.has(tid));
 
         yield* p.taskStatus(tid, "on_hold", ["--text", "CI green"]);
         yield* p.handover();
-        assert.strictEqual((yield* p.openTask())["waiting_on"], "CI green");
+        assert.strictEqual((yield* p.openTask())["detail"], "CI green");
 
         const deferred = yield* p.taskStatus(tid, "later");
-        assert.isUndefined(deferred["waiting_on"]);
+        assert.isUndefined(deferred["detail"]);
         yield* p.handover();
         const afterLater = yield* p.openTask();
         assert.deepStrictEqual(
-          [afterLater["state"], afterLater["waiting_on"]],
+          [afterLater["state"], afterLater["detail"]],
           ["later", null],
         );
 
@@ -1297,7 +1330,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         assert.deepStrictEqual(
           [
             promoted["state"],
-            promoted["waiting_on"],
+            promoted["detail"],
             (promoted["start"] as { text: string }).text,
           ],
           ["running", null, "Merging now"],
@@ -1337,10 +1370,10 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           (yield* p.taskStatus(comment.id, "running", ["--text", "Investigating"]))[
             "kind"
           ],
-          "start",
+          "task_status",
         );
 
-        // Page widget presses: superseded -> `unowed-update`, non-done -> `update-status` naming `done`, done settles once.
+        // Page widget presses: superseded -> `not-pending-update`, non-done -> `update-status` naming `done`, done settles once.
         yield* p.writeHtml(PAGE.replace(PAGE_GROUP, '<lf-options id="plan-choice">'));
         yield* p.stamp("Ask for a pick");
         const firstPick = yield* p.choose("plan-choice", ["flag-first"], 2);
@@ -1348,7 +1381,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         yield* p.refuses(
           "task",
           ["status", p.pageDir, firstPick.id, "done"],
-          "unowed-update",
+          "not-pending-update",
         );
         for (const bad of [
           ["later"],
@@ -1371,7 +1404,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         yield* p.refuses(
           "task",
           ["status", p.pageDir, secondPick.id, "done"],
-          "unowed-update",
+          "not-pending-update",
         );
 
         // `reply --task --later` -> `on_hold` -> delivery `on_hold` -> `running` clears `on_hold` -> `done`.
@@ -1390,7 +1423,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           {
             id: replyTodo.id,
             text: "Follow up after review",
-            waiting_on: "Upstream merge",
+            detail: "Upstream merge",
           },
         ]);
         yield* p.taskStatus(replyTodo.id, "running", ["--text", "Finishing in v2"]);
@@ -1400,7 +1433,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         assert.deepStrictEqual((yield* reading()).openOwnTasks, []);
         assert.isFalse((yield* reading()).starts.has(replyTodo.id));
 
-        // Coalesced page-board batch: settling older unit refuses naming batch head.
+        // Each press on a page widget is a task of its own, which only `done` ends.
         const boardHtml = PAGE.replace(
           "</section>",
           '<lf-board id="q"><lf-column id="todo" label="To do">' +
@@ -1419,7 +1452,6 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
               widget: "q",
               verb: "move",
               detail: { unit: "c-a", value: "done", rank: "i" },
-              answered: true,
             },
             {
               kind: "action",
@@ -1427,55 +1459,64 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
               author: "user",
               revision: 1,
               widget: "q",
-              verb: "move",
-              detail: { unit: "c-b", value: "done", rank: "q" },
-              answered: true,
+              verb: "send",
+              detail: {},
             },
           ],
           QUEUE_BOARD_REG,
           "2026-10-12T12:00:00+00:00",
         );
-        const badSettle = admitEvents(
-          bView,
-          bEvents,
-          [
-            {
-              kind: "task_status",
-              id: "e3",
-              author: "agent",
-              item: "e1",
-              state: "done",
-            },
-          ],
-          { now: "2026-10-12T12:00:00+00:00" },
-        );
-        assert.isTrue(Result.isFailure(badSettle));
-        if (Result.isFailure(badSettle)) {
-          assert.strictEqual(badSettle.failure.findings![0]!.code, "update-status");
-          assert.include(
-            badSettle.failure.findings![0]!.text,
-            "leaf task status <page> e2 done",
+        const settle = (item: string, state: string, log = bEvents) =>
+          admitEvents(
+            bView,
+            log,
+            [
+              {
+                kind: "task_status",
+                id: `${item}-${state}`,
+                author: "agent",
+                item,
+                state,
+              },
+            ],
+            { now: "2026-10-12T12:00:00+00:00" },
           );
-          assert.notInclude(badSettle.failure.findings![0]!.text, "reply");
+        const dropped = settle("e1", "dropped");
+        assert.isTrue(Result.isFailure(dropped));
+        if (Result.isFailure(dropped)) {
+          assert.strictEqual(dropped.failure.findings![0]!.code, "update-status");
+          assert.include(
+            dropped.failure.findings![0]!.text,
+            "leaf task status <page> e1 done",
+          );
+          assert.notInclude(dropped.failure.findings![0]!.text, "reply");
         }
-        assert.isTrue(
-          Result.isSuccess(
-            admitEvents(
-              bView,
-              bEvents,
-              [
-                {
-                  kind: "task_status",
-                  id: "e3",
-                  author: "agent",
-                  item: "e2",
-                  state: "done",
-                },
-              ],
-              { now: "2026-10-12T12:00:00+00:00" },
-            ),
-          ),
-        );
+        const first = settle("e1", "done");
+        assert.isTrue(Result.isSuccess(first));
+        if (Result.isSuccess(first)) {
+          const log = [...bEvents, ...first.success];
+          assert.isTrue(Result.isSuccess(settle("e2", "done", log)));
+          assert.isTrue(Result.isFailure(settle("e1", "done", log)));
+
+          // Work done stays done where the user takes back a later press that Claude read.
+          const later = [
+            {
+              ...bEvents[0]!,
+              id: "e3",
+              detail: { unit: "c-a", value: "todo", rank: "i" },
+            },
+            {
+              kind: "pickup",
+              id: "p3",
+              author: "agent",
+              phase: "opened",
+              events: ["e3"],
+            },
+            { kind: "undo", id: "u3", author: "user", undoes: "e3" },
+          ].map((event, at) => ({ ...event, seq: log.length + at + 1 }) as EventRecord);
+          assert.isTrue(Result.isSuccess(settle("e3", "done", [...log, later[0]!])));
+          assert.isTrue(Result.isFailure(settle("e1", "done", [...log, ...later])));
+        }
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
@@ -1485,12 +1526,13 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const c1 = yield* p.comment("why?", { id: "c1" });
         yield* p.refuses(
           "task",
           ["status", p.pageDir, "nope", "running", "--text", "reading traces"],
-          "unowed-start",
+          "not-pending-start",
         );
 
         const ownId = (yield* p.taskCreate("page", "Add a glossary")).id;
@@ -1502,7 +1544,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           { LEAF_AGENT: "Trace reader" },
         );
         assert.deepStrictEqual(
-          [started["item"], started["text"], started["agent"]],
+          [started["item"], started["detail"], started["agent"]],
           ["c1", "reading the traces", "Trace reader"],
         );
         const live = yield* p.served();
@@ -1522,7 +1564,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         const afterHo = yield* p.state();
         assert.notInclude(["running", "stalled"], String(afterHo.activity["state"]));
         assert.deepStrictEqual(
-          afterHo.workflows.map((w) => [w.state, w.taken_in]),
+          afterHo.workflows.map((w) => [w.state, w.delivered]),
           [["waiting", false]],
         );
         assert.deepStrictEqual(
@@ -1538,7 +1580,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
         const c2 = yield* p.reply("c1", "and this?", { id: "c2" });
         const beforePickup = yield* p.served();
         assert.deepStrictEqual(
-          beforePickup.workflows.map((w) => [w.input, w.state, w.taken_in]),
+          beforePickup.workflows.map((w) => [w.input, w.state, w.delivered]),
           [
             ["c1", "running", true],
             ["c2", "waiting", false],
@@ -1556,7 +1598,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           ),
         ).pipe(Effect.provide(p.layerFor()));
         assert.deepStrictEqual(
-          (yield* p.served()).workflows.map((w) => [w.input, w.state, w.taken_in]),
+          (yield* p.served()).workflows.map((w) => [w.input, w.state, w.delivered]),
           [
             ["c1", "running", true],
             ["c2", "waiting", true],
@@ -1639,6 +1681,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           ),
         });
         yield* wPage.claim();
+        yield* wPage.watch();
         yield* wPage.stamp();
         const pick1 = yield* wPage.choose("choice", ["flag-first"]);
         yield* wPage.taskStatus(pick1.id, "running", ["--text", "Building flag"]);
@@ -1646,7 +1689,7 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
 
         const pick2 = yield* wPage.choose("choice", ["backfill-first"]);
         assert.deepStrictEqual(
-          (yield* wPage.served()).workflows.map((w) => [w.input, w.state, w.taken_in]),
+          (yield* wPage.served()).workflows.map((w) => [w.input, w.state, w.delivered]),
           [[pick2.id, "waiting", false]],
         );
 
@@ -1681,10 +1724,10 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           widget: "draft",
           verb: "edit",
           detail: { value: "Green room." },
-          answered: true,
         });
         assert.strictEqual(edit1.attention, false);
-        yield* wPage.taskStatus(edit1.id, "running", ["--text", "Reading draft"]);
+        const draftTask = (yield* wPage.taskCreate("draft", "Read the draft")).id;
+        yield* wPage.taskStatus(draftTask, "running", ["--text", "Reading draft"]);
         yield* wPage.handover();
         const edit2 = yield* wPage.append({
           kind: "action",
@@ -1693,7 +1736,6 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           widget: "draft",
           verb: "edit",
           detail: { value: "Red room." },
-          answered: true,
         });
         assert.strictEqual(edit2.attention, false);
 
@@ -1712,9 +1754,8 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           author: "user",
           revision: 1,
           widget: "plan-choice",
-          verb: "answer",
-          detail: {},
-          answered: true,
+          verb: "choose",
+          detail: { value: [] },
         });
         const beforeClaim = yield* mPage.served();
         assert.strictEqual(beforeClaim.activity.presence, "gone");
@@ -1832,9 +1873,9 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           {
             id: heldId,
             text: "Take up the card's top line",
-            waiting_on: "Whose Words",
+            detail: "Whose Words",
           },
-          { id: createdId, text: "Merge the change", waiting_on: fullWait },
+          { id: createdId, text: "Merge the change", detail: fullWait },
         ]);
         const handlingKeys = (batch.events[0]!["handling"] ??
           []) as ReadonlyArray<string>;
@@ -1900,7 +1941,13 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
           const runWaiter = Effect.gen(function* () {
             if (mode === "task-start") {
               return yield* withActivatedPage(rPage.pageDir, ({ tx }) =>
-                tx.appendAdmitted(startEvent(c.id, "Tightening it", undefined, null)),
+                tx.appendAdmitted({
+                  kind: "task_status",
+                  author: "agent",
+                  item: c.id,
+                  state: "running",
+                  detail: "Tightening it",
+                }),
               ).pipe(Effect.asVoid, Effect.result);
             }
             return yield* Thread.use((t) =>
@@ -1921,7 +1968,10 @@ describe("task state machine, starts, handovers, and lock-ordered claims", () =>
             if (Result.isFailure(outcome)) {
               assert.strictEqual(outcome.failure._tag, "RefusedError");
               if (outcome.failure._tag === "RefusedError") {
-                assert.strictEqual(outcome.failure.findings![0]!.code, "unowed-start");
+                assert.strictEqual(
+                  outcome.failure.findings![0]!.code,
+                  "not-pending-start",
+                );
               }
             }
             assert.strictEqual(last.kind, "resolve");
@@ -1946,6 +1996,7 @@ describe("goals (--parent and widget goal attribute)", () => {
       Effect.gen(function* () {
         const p = yield* makeTaskPage();
         yield* p.claim();
+        yield* p.watch();
         yield* p.stamp();
         const task = (title: string, ...flags: ReadonlyArray<string>) =>
           p.taskCreate("page", title, ...flags).pipe(Effect.map((r) => r.id));
@@ -2204,7 +2255,7 @@ describe("task gates and atomic compound writes", () => {
         yield* p.claim();
         yield* p.stamp();
 
-        // A `--task` reply without `--gates` returns the discussed decision to Questions.
+        // A `--task` reply without `--gates` returns the decision its comment was on to Questions.
         const cUngated = yield* p.comment("Check A first.", {
           anchor: { element: "grp-a" },
         });
@@ -2224,6 +2275,41 @@ describe("task gates and atomic compound writes", () => {
           ["widget:decide-a", "widget:decide-b"],
         );
         yield* p.taskStatus(ungated.id, "done");
+
+        // A task that no message started says which questions it leaves standing, and how
+        // to hold one without losing the task's line or the questions it already holds.
+        const own = yield* p.taskCreate(
+          "page",
+          "Redraw both",
+          "--status",
+          "running",
+          "--text",
+          "it's half drawn",
+          "--gates",
+          "widget:decide-a",
+        );
+        const [note] = own["findings"] as ReadonlyArray<{
+          readonly code: string;
+          readonly text: string;
+          readonly values: unknown;
+        }>;
+        assert.strictEqual(note!.code, "open-questions");
+        assert.deepStrictEqual(note!.values, {
+          questions: [{ id: "widget:decide-b", text: "Pick B" }],
+        });
+        assert.include(
+          note!.text,
+          `\`leaf task status ${p.pageDir} ${own.id} running --text 'it'"'"'s half drawn' --gates widget:decide-a --gates <id>\``,
+        );
+        const quiet = yield* p.taskCreate(
+          "page",
+          "Redraw B",
+          "--gates",
+          "widget:decide-b",
+        );
+        assert.isUndefined(quiet["findings"]);
+        yield* p.taskStatus(quiet.id, "done");
+        yield* p.taskStatus(own.id, "done");
 
         const comment = yield* p.comment("Audit this first.", {
           anchor: { element: "grp-a" },
@@ -2265,7 +2351,7 @@ describe("task gates and atomic compound writes", () => {
           "unknown-gate-target",
         );
 
-        // Atomic rollback on blank start text in compound `--running` / `--status running --text`.
+        // Blank start text in `--running` / `--status running --text` writes nothing.
         const beforeCount = (yield* readEvents(p.pageDir)).length;
         yield* p.refuses("thread", [
           "reply",
@@ -2273,7 +2359,7 @@ describe("task gates and atomic compound writes", () => {
           "--task",
           "Rebuild chart",
           "--running",
-          "",
+          "   ",
           "--text",
           "Starting now.",
         ]);
@@ -2320,6 +2406,7 @@ describe("task gates and atomic compound writes", () => {
         );
         yield* p.taskStatus(replied.id, "done", ["--text", "Posted"]);
 
+        const beforeCreateRunning = (yield* readEvents(p.pageDir)).length;
         const cid = (yield* p.taskCreate(
           "page",
           "Defer B",
@@ -2331,15 +2418,15 @@ describe("task gates and atomic compound writes", () => {
           "widget:decide-b",
         )).id;
         assert.deepStrictEqual(
-          (yield* readEvents(p.pageDir)).slice(-2).map((e) => e.kind),
-          ["task", "start"],
+          (yield* readEvents(p.pageDir)).slice(beforeCreateRunning).map((e) => e.kind),
+          ["task"],
         );
         assert.deepStrictEqual(
           (yield* p.state()).work_lists.questions.map((r) => r.id),
           ["widget:decide-a"],
         );
 
-        // `task status ... running --text ... --gates`: blank start text & update target roll back atomically.
+        // `task status ... running --text ... --gates`: blank detail & update target refuse cleanly.
         const c2 = yield* p.comment("Rework.", { anchor: { element: "grp-a" } });
         const beforeRg = (yield* readEvents(p.pageDir)).length;
         for (const bad of [
@@ -2356,10 +2443,10 @@ describe("task gates and atomic compound writes", () => {
           "--gates",
           "widget:decide-a",
         ]);
-        assert.strictEqual(startedRg["kind"], "start");
+        assert.strictEqual(startedRg["kind"], "task_status");
         assert.deepStrictEqual(
-          (yield* readEvents(p.pageDir)).slice(-2).map((e) => e.kind),
-          ["task_status", "start"],
+          (yield* readEvents(p.pageDir)).slice(beforeRg).map((e) => e.kind),
+          ["task_status"],
         );
         assert.deepStrictEqual(
           (yield* p.state()).work_lists.questions.map((r) => r.id),
@@ -2368,6 +2455,7 @@ describe("task gates and atomic compound writes", () => {
         yield* p.taskStatus(cid, "running", ["--text", "Running tests"]);
         assert.deepStrictEqual((yield* p.openTask(cid))["gates"], ["widget:decide-a"]);
 
+        const beforeReplyRun = (yield* readEvents(p.pageDir)).length;
         const r2id = (yield* p.threadReply(
           yield* p.ref(c2.id),
           "--task",
@@ -2378,8 +2466,8 @@ describe("task gates and atomic compound writes", () => {
           "Starting now.",
         )).id;
         assert.deepStrictEqual(
-          (yield* readEvents(p.pageDir)).slice(-2).map((e) => e.kind),
-          ["reply", "start"],
+          (yield* readEvents(p.pageDir)).slice(beforeReplyRun).map((e) => e.kind),
+          ["reply"],
         );
         yield* p.taskStatus(r2id, "on_hold", [
           "--text",
@@ -2392,6 +2480,34 @@ describe("task gates and atomic compound writes", () => {
         assert.deepStrictEqual(finalSt.tasks.find((t) => t.id === r2id)?.["gates"], [
           "widget:decide-b",
         ]);
+
+        // Bare `--running` and bare `--on-hold` on `thread reply` omit detail in 1 event.
+        const c3 = yield* p.comment("Try bare flags.");
+        const bareReplyRun = yield* p.threadReply(
+          yield* p.ref(c3.id),
+          "--task",
+          "Run bare",
+          "--running",
+          "--text",
+          "On it.",
+        );
+        assert.deepStrictEqual(bareReplyRun["task"], {
+          title: "Run bare",
+          state: "running",
+        });
+        const c4 = yield* p.comment("Try bare hold.");
+        const bareReplyHold = yield* p.threadReply(
+          yield* p.ref(c4.id),
+          "--task",
+          "Hold bare",
+          "--on-hold",
+          "--text",
+          "Holding.",
+        );
+        assert.deepStrictEqual(bareReplyHold["task"], {
+          title: "Hold bare",
+          state: "on_hold",
+        });
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });
@@ -2448,6 +2564,7 @@ describe("message questions, reactions, reopening, and word answers", () => {
           assert.isTrue(endedItem.answered);
           assert.deepStrictEqual(endedItem.answer, {
             value: { text: "Staging." },
+            says: "Staging.",
             event: {
               id: ans.id,
               kind: ans.kind,
@@ -2683,7 +2800,8 @@ describe("message questions, reactions, reopening, and word answers", () => {
           }),
         ).pipe(Effect.provide(cPage.layerFor()));
         const said = yield* cPage.reply(cc.id, "Account.");
-        const delivWords = (yield* cPage.deliver([said])).events[0]!;
+        const delivered = yield* cPage.deliver([said]);
+        const delivWords = delivered.events[0]!;
         const [waitingChoice] = delivWords["waiting"] as ReadonlyArray<{
           id: string;
           text: string;
@@ -2692,7 +2810,10 @@ describe("message questions, reactions, reopening, and word answers", () => {
         assert.isTrue(
           waitingChoice!.text.startsWith("Which store should own sessions?"),
         );
-        assert.deepStrictEqual(delivWords["discussed"], [waitingChoice]);
+        assert.deepStrictEqual(
+          delivered.questions?.find(({ id }) => id === "widget:store"),
+          waitingChoice,
+        );
 
         yield* cPage.threadReply(
           yield* cPage.ref(said.id),

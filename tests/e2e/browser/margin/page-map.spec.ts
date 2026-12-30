@@ -176,20 +176,15 @@ test("current question marks its margin reading and chrome names it by its headi
   await openPage(page, served.url);
   await resized(page, 1440, 900);
 
-  await test.step("q highlights the selected question and its margin marker in the same colour", async () => {
+  await test.step("q highlights the selected question and marks its margin reading", async () => {
     await page.keyboard.press("q");
     const first = page.locator("#jobs-decision");
     await expect(first).toBeFocused();
     const firstMarker = rowFor(page, "jobs-decision").locator("> .lf-margin-marker");
     await expect(first).toHaveAttribute("data-lf-in-question", "1");
     await expect(firstMarker).toHaveAttribute("data-lf-target-selected", "");
-    const [ringStyle, , ringColor] = await first.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return [s.outlineStyle, s.outlineWidth, s.outlineColor] as const;
-    });
-    expect(ringStyle).toBe("solid");
-    expect(await firstMarker.evaluate((m) => getComputedStyle(m).borderTopColor)).toBe(
-      ringColor,
+    expect(await first.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
+      "solid",
     );
 
     await page.keyboard.press("q");
@@ -204,7 +199,7 @@ test("current question marks its margin reading and chrome names it by its headi
     await pressKeys(page, "g", "Shift+q");
     await panelSettled(page, true, "work-list");
     const row = page.locator(`${panelView("work-list")} .lf-fp-work-item`).first();
-    await expect(row.locator(".lf-fp-work-title, .lf-fp-prompt").first()).toHaveText(
+    await expect(row.locator(".lf-fp-work-name")).toHaveText(
       "Which jobs are worth starting?",
     );
     await page.keyboard.press("Escape");
@@ -595,9 +590,17 @@ test("g hints address the visible window while g Shift+P opens the complete map,
         await expect(groups).toHaveCount(count);
         if (query === "Map note 12") await expect(groups).toContainText("Map note 12");
         await rendered(page);
+        // Enter opens the row typing marks, and none before the user has typed.
         expect(await search.getAttribute("aria-keyshortcuts")).toBe(
-          count ? "ArrowDown Enter" : null,
+          count ? (query ? "ArrowDown Enter" : "ArrowDown") : null,
         );
+        const marked = dialog.locator(".lf-page-map-group[data-lf-chosen]");
+        await expect(marked).toHaveCount(count && query ? 1 : 0);
+        if (count && query)
+          await expect(marked.locator(".lf-row").first()).toHaveCSS(
+            "background-image",
+            /linear-gradient/,
+          );
         expect(await readEdges(searchField)).toEqual(beforeSearch);
         expect(await readEdges(close)).toEqual(beforeClose);
         const dialogBox = await readEdges(dialog);
@@ -675,6 +678,7 @@ test("g hints address the visible window while g Shift+P opens the complete map,
   await expect(search).toBeFocused();
   await search.fill("Map note 12");
   await search.focus();
+  await expect(firstVisible).toHaveCSS("background-image", /gradient/);
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();
   const threadId = String(
@@ -987,7 +991,7 @@ test("Page Map-only origins do not count as margin entries", async ({
     page.getByRole("navigation", { name: "Page Map, 2 locations" }),
   ).toHaveCount(1);
   await openMapDialog(page);
-  await page.getByRole("button", { name: /^Show Agent's change · / }).focus();
+  await page.getByRole("button", { name: /^Show Agent’s change · / }).focus();
   await page.keyboard.press("Enter");
   await expect(page.locator("#t-mounts")).toBeFocused();
   await expect(marker).not.toBeFocused();
@@ -1008,11 +1012,12 @@ test("a page drawing its own annotations keeps Page Map and the at-work bar", as
   );
   await claimPage(served, isolatedSession.env);
   await served.appendEvent({
-    kind: "start",
+    kind: "task_status",
     author: "agent",
     agent: "Claude",
     item: comment.id,
-    text: "Rewriting Beta",
+    state: "running",
+    detail: "Rewriting Beta",
   });
   await openPage(page, served.url);
   await expect(page.locator(".lf-at-work-bar")).toHaveAttribute("data-lf-for", "b");

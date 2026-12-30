@@ -7,11 +7,11 @@ import {
   drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const StageMount = Mount.make("test/SourceStage", { args: {} }, (host             ) =>
   Effect.sync(() => {
-    if (!host.shadowRoot) shadowStage(host, [...host.childNodes]);
+    if (!host.shadowRoot) mountShadowRoot(host, [...host.childNodes]);
     return Component.noop;
   }),
 );

@@ -2,16 +2,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Clock, DateTime, Duration, Effect, Equal } from "effect";
 import { TestClock } from "effect/testing";
+import { waitsOnStep } from "../../browser/runtime/lib/work-status";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
-import {
-  BACKGROUND_DETAIL,
-  type CanonicalActivity,
-  workLists,
-} from "../records/activity";
-import { UNNAMED_AGENT, newEventId, readEvents } from "../records/events";
-import { STRANDED } from "../records/standing";
-import { waitsOnStep } from "../records/goals";
+import { type CanonicalActivity, workLists } from "../records/activity";
+import { UNNAMED_AGENT, readEvents } from "../records/events";
+import { STRANDED } from "../records/work-status";
 import { answerRef } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
 import { makeLivePageSource } from "../serving/page-source";
@@ -36,7 +32,6 @@ import {
 import { Delivery, inlineDelivery } from "./delivery";
 import { Harnesses } from "./harnesses/index";
 import { HARNESS_CACHE_TTL } from "./harnesses/types";
-import { startEvent } from "./page-ops";
 import { Presence } from "./presence";
 import { Sessions } from "./sessions";
 import { Wake } from "./wake";
@@ -61,21 +56,18 @@ const declareWork = Effect.fnUntraced(function* (
     pageDir,
     options?.ts !== undefined ? { now: Effect.succeed(options.ts) } : {},
     (txn) =>
-      Effect.gen(function* () {
-        const taskId = newEventId(txn.events);
-        const [, start] = yield* txn.appendAllAdmitted([
-          {
-            kind: "task",
-            id: taskId,
-            author: "agent",
-            ...(voice ?? { session }),
-            subject: { kind: "page" },
-            title: text,
-          },
-          startEvent(taskId, text, voice, turn),
-        ]);
-        return start!;
-      }),
+      txn
+        .appendAdmitted({
+          kind: "task",
+          author: "agent",
+          ...(voice ?? { session }),
+          ...(turn !== null ? { turn } : {}),
+          subject: { kind: "page" },
+          title: text,
+          state: "running",
+          detail: text,
+        })
+        .pipe(Effect.map(({ record }) => record)),
   );
 });
 
@@ -252,16 +244,13 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   });
 
   yield* setReg("s1", "waiting");
+  // The dialog is the session's, and leaves the page with a comment nobody has started.
   const w1 = yield* actOf(p1);
-  expectFields(w1, {
-    state: "running",
-    reason: null,
-    intervention: "terminal",
-    observed_kind: "terminal",
-  });
-  expectFields(w1.answers[0]!, { state: "waiting", reason: "terminal" });
+  expectFields(w1, { state: "running", reason: null });
+  assert.strictEqual(w1.step?.kind, "awaiting_user");
+  expectFields(w1.answers[0]!, { state: "waiting", reason: "awaiting_user" });
   // A dialog open past the working grace still holds the turn.
-  expectFields(yield* actOf(p1, 30), { state: "running", intervention: "terminal" });
+  assert.strictEqual((yield* actOf(p1, 30)).step?.kind, "awaiting_user");
 
   for (const idle of ["shell", "idle"] as const) {
     yield* setReg("s1", idle);
@@ -276,7 +265,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   yield* hook("claude-code", "UserPromptSubmit", "s1");
   const ren = yield* actOf(p1);
   assert.strictEqual(ren.state, "running");
-  expectFields(ren.answers[0]!, { state: "waiting", taken_in: true });
+  expectFields(ren.answers[0]!, { state: "waiting", delivered: true });
 
   yield* setReg("s1", "idle", { ago: 5 });
   yield* startItem(p1, c1.id, "Cutting the lede", "s1", "Claude");
@@ -285,7 +274,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   yield* setReg("s1", "waiting");
   expectFields((yield* actOf(p1)).answers[0]!, {
     state: "running",
-    reason: "terminal",
+    reason: "awaiting_user",
   });
   yield* setReg("s1", "idle");
   const e1 = yield* actOf(p1);
@@ -302,7 +291,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     yield* harnesses.liveTurn({ name: "claude-code", session: "s1", agent: "Claude" }),
   );
 
-  // 2. Coordinator background subagents keep page working (`BACKGROUND_DETAIL`), then shell/idle/prompt.
+  // 2. Coordinator background subagents keep the session working, then shell/idle/prompt.
   const p2 = yield* initPage(path.join(dir, "coord"));
   const sid2 = "s-coord";
   yield* claimSession(p2, { id: sid2 });
@@ -327,8 +316,8 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
       state: "running",
       reason: null,
       detail: "Workers are comparing layouts",
-      observed: BACKGROUND_DETAIL,
     });
+    assert.strictEqual(ws.activity.step?.kind, "background");
     assert.deepStrictEqual(
       Object.fromEntries(ws.workflows.map((w) => [w.id, [w.state, w.reason]])),
       { [c2.id]: ["running", null], [followUp.id]: ["waiting", null] },
@@ -338,7 +327,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   expectFields(yield* actOf(p2, 10), {
     state: "running",
     detail: "Workers are comparing layouts",
-    observed: "",
+    step: null,
   });
 
   yield* setReg(sid2, "busy");
@@ -349,7 +338,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
     presence: "away",
     state: "running",
     detail: "Workers are comparing layouts",
-    observed: "",
+    step: null,
   });
 
   const pOut = yield* hook("claude-code", "UserPromptSubmit", sid2);
@@ -358,7 +347,8 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   yield* setReg(sid2, "busy");
   expectFields((yield* actOf(p2, 10)).answers[0]!, { state: "waiting", reason: null });
 
-  // 3. Busy turn reads working over unstarted own tasks past 20m, then waiting when idle.
+  // 3. A busy session's step says so past 20m, and never that its page's unstarted task
+  //    is in hand.
   const p3 = yield* initPage(path.join(dir, "todos"));
   yield* claimSession(p3, { id: "s-todos" });
   yield* sessions.openTurn("s-todos");
@@ -374,7 +364,8 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   const lease3 = yield* holdLease(home.sessionLeasePath("s-todos", "wait"));
   for (const mins of [0, 20]) {
     const a = yield* actOf(p3, mins);
-    expectFields(a, { state: "running", detail: "", observed_kind: "working" });
+    expectFields(a, { state: "waiting", detail: "" });
+    assert.strictEqual(a.step?.kind, "working");
     assert.deepStrictEqual(
       a.own_tasks.map((t) => t.start),
       [null],
@@ -382,7 +373,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   }
   yield* sessions.closeTurn("s-todos");
   yield* setReg("s-todos", "idle");
-  expectFields(yield* actOf(p3), { presence: "here", state: "waiting" });
+  expectFields(yield* actOf(p3), { presence: "here", state: "waiting", step: null });
   yield* lease3.release;
 
   // 4. Woken session dates `Working` from waking (not 46m-old closed turn).
@@ -395,10 +386,11 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   });
   yield* setReg("s-woken", "busy", { ago: 2 });
   const wk = yield* actOf(p4);
-  expectFields(wk, { state: "running", observed_kind: "working", observed: "" });
+  expectFields(wk, { state: "idle" });
+  assert.strictEqual(wk.step?.kind, "working");
   assert.isBelow(
     DateTime.toEpochMillis(yield* DateTime.now) -
-      DateTime.toEpochMillis(DateTime.makeUnsafe(wk.ts!)),
+      DateTime.toEpochMillis(DateTime.makeUnsafe(wk.step!.since!)),
     60_000,
   );
 });
@@ -425,7 +417,7 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   yield* delivery.cmdDeliveryAck(String((waited.delivery as { id: string }).id));
   const aD = yield* actOf(pD);
   assert.strictEqual(aD.state, "running");
-  expectFields(aD.answers[0]!, { state: "waiting", taken_in: true });
+  expectFields(aD.answers[0]!, { state: "waiting", delivered: true });
   expectFields(((yield* cmdPageState(pD)) as WholePageState).activity, {
     presence: aD.presence,
     state: aD.state,
@@ -503,7 +495,8 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   assert.isTrue(Equal.equals(DateTime.makeUnsafe(sAct.ts!), openedAt));
   yield* leaseC1.release;
 
-  // 4. Away asks for a nudge only once input is overdue or its turn stopped over it.
+  // 4. Away asks for a nudge immediately for unpicked input or a stopped turn,
+  // while a listening session waits out PICKUP_GRACE.
   const pN = yield* initPage(path.join(dir, "nudge"));
   yield* claimSession(pN, { id: "s-nudge" });
   const endTurn = Effect.forEach([false, true], (rep) =>
@@ -517,15 +510,78 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   const cN = yield* appendComment(pN, "Still there?");
   const fresh = yield* actOf(pN);
   const late = yield* actOf(pN, 3);
-  expectFields(fresh, { presence: "away", intervention: null });
-  assert.strictEqual(overdueCount(fresh), 0);
-  expectFields(late, { presence: "away", state: "stalled", intervention: "nudge" });
+  expectFields(fresh, {
+    presence: "away",
+    state: "stalled",
+    reason: "undelivered",
+    intervention: "nudge",
+  });
+  assert.strictEqual(overdueCount(fresh), 1);
+  expectFields(late, {
+    presence: "away",
+    state: "stalled",
+    reason: "undelivered",
+    intervention: "nudge",
+  });
   assert.strictEqual(overdueCount(late), 1);
   const closedN = yield* sessions.readLifecycle("s-nudge");
   assert.isTrue(
     closedN?.turn.kind === "closed" &&
-      Equal.equals(DateTime.makeUnsafe(late.ts!), closedN.turn.closedAt),
+      Equal.equals(DateTime.makeUnsafe(fresh.ts!), closedN.turn.closedAt),
   );
+
+  // While a watcher is listening (`presence: "here"`), a fresh unpicked update waits
+  // out PICKUP_GRACE rather than stalling at t = 0.
+  const leaseN = yield* holdLease(home.sessionLeasePath("s-nudge", "wait"));
+  expectFields(yield* actOf(pN), {
+    presence: "here",
+    state: "waiting",
+    reason: null,
+    intervention: null,
+  });
+  assert.strictEqual(overdueCount(yield* actOf(pN)), 0);
+  assert.strictEqual(overdueCount(yield* actOf(pN, 3)), 1);
+  yield* leaseN.release;
+
+  // While a watch's wake is still opening the next turn (`wakeOpening`), presence stays
+  // `here` so commenting doesn't flash `Saved — ask in Claude` before the turn opens,
+  // then falls back to `away`/`nudge` once the opening window expires.
+  yield* wake.noteWoken("s-nudge");
+  expectFields(yield* actOf(pN), {
+    presence: "here",
+    state: "waiting",
+    reason: null,
+    intervention: null,
+  });
+  yield* TestClock.adjust(Duration.seconds(10));
+  expectFields(yield* actOf(pN), {
+    presence: "away",
+    state: "stalled",
+    reason: "undelivered",
+    intervention: "nudge",
+  });
+
+  // A hooked turn busy past WORKING_GRACE still delivers at its next step (`presence: "here"`).
+  const pBusy = yield* initPage(path.join(dir, "long-busy"));
+  const sidB = "s-long-busy";
+  yield* claimSession(pBusy, { id: sidB });
+  yield* sessions.recordHookSeen(sidB);
+  yield* hook("claude-code", "UserPromptSubmit", sidB);
+  yield* TestClock.adjust(Duration.minutes(16));
+  yield* expireRegistry;
+  yield* writeJsonFile(path.join(sessionsDir, `${process.pid}.json`), {
+    sessionId: sidB,
+    pid: process.pid,
+    status: "busy",
+    statusUpdatedAt: yield* Clock.currentTimeMillis,
+  });
+  yield* appendComment(pBusy, "Still working?");
+  expectFields(yield* actOf(pBusy), {
+    presence: "here",
+    state: "waiting",
+    reason: null,
+    intervention: null,
+  });
 
   yield* hook("claude-code", "UserPromptSubmit", "s-nudge");
   yield* withPageTransaction(pN, {}, (t) => delivery.recordAck(t, cN.seq));
@@ -546,8 +602,8 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   );
   assert.strictEqual(overdueCount(str), 1);
 
-  // 5. Unheld page drops interaction claims from the same reading.
-  const pU = yield* initPage(path.join(dir, "unheld"));
+  // 5. Unclaimed page drops interaction claims from the same reading.
+  const pU = yield* initPage(path.join(dir, "unclaimed"));
   yield* claimSession(pU, { id: "s-u" });
   const cU = yield* appendComment(pU, "new input");
   yield* startItem(pU, cU.id, "reading it", "s-u", "Claude");
@@ -556,7 +612,7 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
     (yield* activityAt(pU)).workflows.map((w) => [w.input, w.state]),
     [
       [cU.id, "running"],
-      [fU.id, "waiting"],
+      [fU.id, "stalled"],
     ],
   );
   yield* claims.remove(pU);
@@ -567,7 +623,7 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   });
   assert.deepStrictEqual(
     Object.fromEntries(
-      u20.workflows.map((w) => [w.input, [w.state, w.reason, w.taken_in]]),
+      u20.workflows.map((w) => [w.input, [w.state, w.reason, w.delivered]]),
     ),
     {
       [cU.id]: ["stalled", "undelivered", false],
@@ -598,7 +654,12 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   yield* wake.noteWoken(sidM);
   assert.strictEqual((yield* actOf(pM)).presence, "here");
   yield* setIdle;
-  assert.strictEqual((yield* actOf(pM)).presence, "away");
+  expectFields(yield* actOf(pM), {
+    presence: "away",
+    state: "stalled",
+    reason: "undelivered",
+    intervention: "nudge",
+  });
   yield* appendEvent(pM, { kind: "error", author: "page", text: "a widget threw" });
   assert.strictEqual((yield* actOf(pM)).presence, "away");
   assert.strictEqual((yield* actOf(pM, 3)).intervention, "nudge");
@@ -733,8 +794,9 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
 
   expectFields((yield* declare("open")).activity, {
     presence: "away",
-    state: "waiting",
-    intervention: null,
+    state: "stalled",
+    reason: "undelivered",
+    intervention: "nudge",
   });
   expectFields(
     (yield* declare("working", "running the migration", {
@@ -764,7 +826,7 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
     reason: "undelivered",
     intervention: "nudge",
   });
-  assert.deepStrictEqual([r.mins, overdueCount(r.activity)], [5, 1]);
+  assert.deepStrictEqual([r.mins, overdueCount(r.activity)], [5, 2]);
 
   const pUn = yield* initPage(path.join(dir, "unclaimed"));
   yield* declareWork(pUn, "running the migration", { session: "s-other", agent: null });
@@ -814,7 +876,7 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
   expectFields(wsNew.activity, {
     state: "running",
     detail: "drafting v2",
-    detail_source: { event_id: pageStart.id, item: pageStart["item"] },
+    detail_source: { event_id: pageStart.id, item: pageStart.id },
   });
   assert.strictEqual(
     wsNew.workflows.find((w) => w.input === cNew.id)?.state,
@@ -874,7 +936,7 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
   const oldIso = DateTime.formatIso(
     DateTime.subtractDuration(yield* DateTime.now, Duration.minutes(25)),
   );
-  const otherTask = yield* appendEvent(
+  yield* appendEvent(
     pRec,
     {
       kind: "task",
@@ -883,18 +945,8 @@ const testActivityMatrixAndEdgeCases = Effect.fnUntraced(function* ({
       session: "other",
       subject: { kind: "page" },
       title: "Other",
-    },
-    oldIso,
-  );
-  yield* appendEvent(
-    pRec,
-    {
-      kind: "start",
-      author: "agent",
-      agent: "Agent",
-      session: "other",
-      item: otherTask.id,
-      text: "Working elsewhere",
+      state: "running",
+      detail: "Working elsewhere",
     },
     oldIso,
   );
@@ -1047,7 +1099,7 @@ describe("agents/activity-contracts", () => {
   );
 
   it.effect(
-    "direct delivery, takeover, silent Codex turn, overdue nudge, unheld drops, and missed wakes",
+    "direct delivery, takeover, silent Codex turn, overdue nudge, unclaimed drops, and missed wakes",
     () =>
       withAgentEnv(
         {

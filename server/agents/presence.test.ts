@@ -18,7 +18,7 @@ import {
   takesInput,
   turnEnding,
 } from "./presence";
-import { CHANGES_SUFFIX, SESSION_CHANGES } from "./schemas";
+import { CHANGES_SUFFIX } from "./schemas";
 import { cmdSessionList, cmdSessionSet } from "./session-changes";
 import { Sessions } from "./sessions";
 import { makeAgentTestLayer } from "./test-helpers";
@@ -172,11 +172,11 @@ describe("agents/presence, agent-queue, session-changes", () => {
               reason: null,
               intervention: null,
               detail: "",
-              observed: "",
-              observed_kind: null,
+              step: null,
               counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
               ts: null,
               next_transition_at: null,
+              from_a_newer_leaf: true,
             },
             questions: [
               {
@@ -219,8 +219,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
               reason: null,
               intervention: null,
               detail: "Dreaming",
-              observed: "",
-              observed_kind: null,
+              step: null,
               counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
               ts: null,
               next_transition_at: null,
@@ -244,8 +243,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
           reason: null,
           intervention: null,
           detail: "",
-          observed: "",
-          observed_kind: null,
+          step: null,
           counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
           ts: null,
           next_transition_at: null,
@@ -276,8 +274,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
         assert.deepStrictEqual(minimal!.raw["threads"], { open: 0, unread: 0 });
         assert.strictEqual(minimal!.listing.presence, "away");
 
-        // Partial older-Leaf listing with minimal activity/question rows preserves
-        // readable fields while filling row/activity defaults.
+        // An activity missing a field falls back whole, while question rows fill their own defaults.
         const partialFile = pathService.join(dir, "partial-key.json");
         yield* fs.writeFileString(
           partialFile,
@@ -293,10 +290,17 @@ describe("agents/presence, agent-queue, session-changes", () => {
         );
         const partial = yield* readPageListing(partialFile);
         assert.isDefined(partial);
-        assert.strictEqual(partial!.listing.presence, "gone");
+        assert.strictEqual(partial!.listing.presence, "away");
         assert.strictEqual(partial!.listing.questions, 1);
         assert.deepStrictEqual(partial!.raw["questions"], [
-          { id: "q1", kind: "widget", title: null, target: null, thread: null },
+          {
+            id: "q1",
+            kind: "widget",
+            title: null,
+            target: null,
+            thread: null,
+            offer: null,
+          },
         ]);
 
         const env = {
@@ -330,15 +334,12 @@ describe("agents/presence, agent-queue, session-changes", () => {
           assert.strictEqual(listed.sessions[0]!.session, "sess-queue");
 
           // Another copy of Leaf reads the list from this file.
-          const changesFile = SESSION_CHANGES.file(
-            (yield* StateHome).sessionFile("sess-queue", CHANGES_SUFFIX),
-            pathService,
+          const changesFile = (yield* StateHome).sessionFile(
+            "sess-queue",
+            CHANGES_SUFFIX,
           );
-          assert.isTrue(changesFile.endsWith("@1.changes"));
-          assert.strictEqual(
-            JSON.parse(yield* fs.readFileString(changesFile)).format,
-            "leaf-session-changes/1",
-          );
+          assert.isTrue(changesFile.endsWith(".changes"));
+          assert.isUndefined(JSON.parse(yield* fs.readFileString(changesFile)).format);
 
           // tellAgent queues findings when hooks ran for a claimed session.
           const harnesses = yield* Harnesses;

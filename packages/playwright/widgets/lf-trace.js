@@ -51,7 +51,7 @@ import {
 import {
   actionPress,
   offerAttributes,
-  pressAttributes,
+  buttonAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
 import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
@@ -759,7 +759,7 @@ function MomentList(
       travels: true,
     }));
   const listed = all.filter((one) => here.includes(one) || !one.point);
-  return withKeys(h, { title: "In a recording's moments", rows }, (keys) =>
+  return withKeys(h, { title: "In a recording’s moments", rows }, (keys) =>
     keys
       .scope(h.div)
       .class("lf-trace-bookmark-list lf-rows")
@@ -767,7 +767,7 @@ function MomentList(
         listed.map((one) => {
           const at = one.point ? clock(one.point.time) : "Unavailable";
           const drawn = h.button
-            .attrs(pressAttributes("row", "lf-trace-bookmark"))
+            .attrs(buttonAttributes("row", "lf-trace-bookmark"))
             .attrs({
               disabled: quoted ? "" : undefined,
               "aria-disabled": one.point || quoted ? undefined : "true",
@@ -854,7 +854,7 @@ function drawToolbar({ h, props, model, stand, quoted }         ) {
           press(h, "Whole recording", "fit", whole, { quoted, key: "zoom-fit" }),
         ),
       h.label.attrs(offerAttributes("label", "lf-trace-pace")).children(
-        "Pace ",
+        "Speed ",
         h.select
           .attrs(offerAttributes("select", ""))
           .attrs({
@@ -953,15 +953,6 @@ function drawImage({ h, model, reading, stand, quoted, origin }         ) {
   const rows = displayed && !quoted ? PAN_ROWS : [];
   const percent = `${Math.round(scaleOf(model, displayed) * 100)}%`;
   const tool = { quoted: quoted || !displayed };
-  const scales = [
-    ["Fit", "Fit image", image === null, Message.FittedImage()],
-    [
-      "100%",
-      "Image at 100%",
-      image && percent === "100%",
-      Message.ZoomedImage({ factor: null }),
-    ],
-  ]         ;
   return [
     h.div
       .key("images")
@@ -981,7 +972,7 @@ function drawImage({ h, model, reading, stand, quoted, origin }         ) {
                       pending
                         ? "Loading image…"
                         : model.shown
-                          ? "Image couldn’t load"
+                          ? "Image couldn’t be loaded"
                           : "No image yet.",
                     ),
               sent &&
@@ -1004,18 +995,19 @@ function drawImage({ h, model, reading, stand, quoted, origin }         ) {
             ...tool,
             key: "image-zoom-in",
           }),
-          scales.map(([text, label, pressed, message]) =>
-            actionPress(h, "word", "", undefined, { key: `scale:${text}` }, (button) =>
-              button
-                .attrs({
-                  "aria-label": label,
-                  "aria-pressed": pressed ? "true" : "false",
-                  disabled: tool.quoted ? "" : undefined,
-                })
-                .on("click", message)
-                .children(text),
-            ),
-          ),
+          radioGroup(h, {
+            key: "scale",
+            label: "Image scale",
+            items: ["Fit", "100%"],
+            value: (scale) => scale,
+            checked: (scale) => scale === (image ? percent : "Fit"),
+            disabled: tool.quoted,
+            onPick: (scale) =>
+              scale === "Fit"
+                ? Message.FittedImage()
+                : Message.ZoomedImage({ factor: null }),
+            render: (button, scale) => button.children(scale),
+          }),
           h.span
             .attrs(offerAttributes("span", "lf-trace-scale"))
             .children(displayed ? percent : ""),
@@ -1126,7 +1118,7 @@ function drawRecording(drawing         ) {
       scope.points.length
         ? withKeys(
             h,
-            { title: "On a recording's timeline", rows: quoted ? [] : onTimeline },
+            { title: "On a recording’s timeline", rows: quoted ? [] : onTimeline },
             (keys) =>
               keys
                 .scope(

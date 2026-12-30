@@ -10,7 +10,7 @@ lf-worktree-diffs {
   column-gap: var(--lf-worktree-gap);
   min-width: 0;
   max-width: 100%;
-  margin-block: var(--lf-sp-4);
+  margin: var(--lf-block-gap) 0;
   font: var(--lf-font-widget);
   container-type: inline-size;
 }
@@ -144,7 +144,7 @@ lf-worktree[inert][aria-busy] {
 
 @media (hover: hover) {
   .lf-worktree-summary:hover {
-    background: color-mix(in srgb, var(--lf-ink) 3%, var(--lf-ground));
+    box-shadow: var(--lf-offer-hover-shadow);
   }
 }
 
@@ -194,6 +194,11 @@ lf-worktree[inert][aria-busy] {
 
 .lf-worktree-stats > span {
   min-inline-size: max-content;
+}
+
+/* A side of no lines keeps its column in a row, and takes no gap in the total. */
+.lf-worktree-overview .lf-worktree-stats > :empty {
+  display: none;
 }
 
 .lf-worktree-summary > .lf-worktree-stats {

@@ -65,7 +65,7 @@ const commentMarker = (p: Page) =>
 
 async function letGoWithNothingInCardPlace(page: Page): Promise<void> {
   await page.waitForFunction(() => document.activeElement === document.body);
-  await expect(page.locator(".lf-anchored-comment-box[data-lf-rest]")).toHaveCount(0);
+  await expect(page.locator(".lf-anchored-comment-box")).toBeHidden();
 }
 
 const isFocusIn = (loc: Locator) =>
@@ -85,7 +85,7 @@ async function verdictPage(serve: ServeFixture, title: string, extra = "") {
     leafPage(
       title,
       '<h1>Review the plan</h1><lf-group id="proposal-q" label="Share a visit?">' +
-        `<lf-verdict id="proposal" asks>Should these jobs share a visit?</lf-verdict></lf-group>${extra}`,
+        `<lf-verdict id="proposal">Should these jobs share a visit?</lf-verdict></lf-group>${extra}`,
     ),
     { files: VERDICT_FILES },
   );

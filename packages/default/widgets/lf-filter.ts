@@ -29,8 +29,9 @@ import {
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import {
+  actionPress,
   offerAttributes,
-  pressAttributes,
+  buttonAttributes,
   radioGroup,
   searchFieldMarks,
   searchFieldView,
@@ -294,8 +295,10 @@ function renderFacetMenu(h: Html.H<Msg>, facet: FacetInfo) {
     .attr("data-lf-gen", "1")
     .children([
       h.button
-        .attrs(pressAttributes("word", "lf-filter-trigger"))
+        .attrs(buttonAttributes("word", "lf-filter-trigger"))
         .attr("popovertarget", popId)
+        // Leaf keeps this current as the popover toggles (dom/layer-stack.js).
+        .attr("aria-expanded", "false")
         .attr("aria-pressed", count > 0 ? "true" : "false")
         .attr(
           "aria-label",
@@ -316,10 +319,10 @@ function renderFacetMenu(h: Html.H<Msg>, facet: FacetInfo) {
         .attr("role", "group")
         .attr("aria-label", `Filter by ${facet.label}`)
         .children([
-          h.div.class("lf-filter-menu-head").children([
+          h.div.class("lf-rows-head lf-filter-menu-head").children([
             h.span.class("lf-filter-menu-title").children(facet.label),
             h.button
-              .attrs(pressAttributes("word", "lf-filter-menu-clear"))
+              .attrs(buttonAttributes("word", "lf-filter-menu-clear"))
               .attr("aria-disabled", count === 0 ? "true" : undefined)
               .on("click", Message.ClearField({ field: facet.field }))
               .children("Clear"),
@@ -657,13 +660,19 @@ const Filter = Html.component({
         }),
         ...menuControls,
         selectionControls,
-        h.div.class("lf-filter-results").children([
-          h.span.attr("role", "status").children(statusText),
-          h.button
-            .attrs(pressAttributes("word"))
-            .on("click", Message.Changed({ criteria: empty }))
-            .children("Reset"),
-        ]),
+        h.div
+          .class("lf-filter-results")
+          .children([
+            h.span.attr("role", "status").children(statusText),
+            actionPress(
+              h,
+              "symbol",
+              undefined,
+              undefined,
+              { key: "reset", action: "reset" },
+              (press) => press.on("click", Message.Changed({ criteria: empty })),
+            ),
+          ]),
         numberFields.length
           ? h.div
               .key("numbers")

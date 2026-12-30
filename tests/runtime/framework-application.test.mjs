@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createSemanticApplication } from "../../browser/runtime/state/semantic-application.js";
+import { editable } from "../../browser/runtime/state/thread/model.js";
 
 // The registry every application here publishes in, which a test reads a selection of
 // once (`readAtom` reads the page's own).
@@ -21,7 +22,6 @@ const definition = (tag, spec) => ({
   origin: tag,
   unit: spec.unit,
   record: spec.record ?? null,
-  decides: spec.decides ?? false,
   detail: spec.detail ?? null,
 });
 // A registry with `$states` stamped from its declarations, each verb's writer as stated.
@@ -59,7 +59,7 @@ const descriptor = {
   },
   quoted: false,
 };
-// Where a question stands (`server/records/standing.ts`): open on the user, answered, or
+// Where a question stands (`server/records/work-status.ts`): open on the user, answered, or
 // withdrawn.
 const OPEN = {
   next_actor: "user",
@@ -302,7 +302,7 @@ test("a gesture on one widget notifies that widget's selection alone, and droppi
   stopChoice();
   stopOther();
 
-  // Dropping a widget from the document capture removes it from effective widgets.
+  // Dropping a widget from the document capture removes it from inForce widgets.
   const own = AtomRegistry.make();
   const revApp = createSemanticApplication({ registry: own });
   revApp.identify(1);
@@ -628,7 +628,7 @@ test("one publication keeps per-input workflows and the user-first record leadin
   const asked = question("root");
   reading.browser.views[1].questions = [asked];
   reading.workflows = [
-    threadWorkflow("first-work", { state: "running", taken_in: true, seq: 1 }),
+    threadWorkflow("first-work", { state: "running", delivered: true, seq: 1 }),
     threadWorkflow("second-work", { input: "newer", seq: 2 }),
   ];
   app.adopt(reading);
@@ -780,11 +780,19 @@ test("a local send's workflow takes the served workflow's shape", () => {
   // whether it waits for a server the tab can't reach.
   assert.deepEqual(
     Object.keys(send).sort(),
-    [...Object.keys(servedWorkflow()), "local", "launching", "unheld", "unsent"].sort(),
+    [
+      ...Object.keys(servedWorkflow()),
+      "local",
+      "launching",
+      "unclaimed",
+      "away",
+      "unsent",
+    ].sort(),
   );
-  assert.equal(send.unheld, true);
-  // Claiming the page (or serving a hosted publication) clears `unheld` on served and
-  // local workflows alike.
+  assert.equal(send.unclaimed, true);
+  assert.equal(send.away, false);
+  // Claiming the page (or serving a hosted publication) clears `unclaimed` on served and
+  // local workflows alike; `away` tracks local `presence === "away"` the same way.
   const served = servedWorkflow({ id: "w-served", input: "c1" });
   const unheldState = state(2, [], {
     workflows: [served],
@@ -792,41 +800,84 @@ test("a local send's workflow takes the served workflow's shape", () => {
   });
   app.adopt(unheldState);
   assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unclaimed),
+        Boolean(item.away),
+      ]),
     [
-      ["w-served", true],
-      ["pending:send", true],
+      ["w-served", true, false],
+      ["pending:send", true, false],
     ],
   );
   app.adopt(
     state(3, [], {
       workflows: [served],
+      activity: { presence: "away" },
+    }),
+  );
+  assert.deepEqual(
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unclaimed),
+        Boolean(item.away),
+      ]),
+    [
+      ["w-served", false, true],
+      ["pending:send", false, true],
+    ],
+  );
+  app.adopt(
+    state(4, [], {
+      workflows: [served],
       activity: { presence: "here" },
     }),
   );
   assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
+    app
+      .peek()
+      .effective.workflows.map((item) => [
+        item.id,
+        Boolean(item.unclaimed),
+        Boolean(item.away),
+      ]),
     [
-      ["w-served", false],
-      ["pending:send", false],
+      ["w-served", false, false],
+      ["pending:send", false, false],
     ],
   );
-  app.adopt({
-    ...state(4, [], {
-      workflows: [served],
-      activity: { presence: "gone" },
-    }),
-    publication: { agent: "Agent" },
-  });
-  assert.deepEqual(
-    app.peek().effective.workflows.map((item) => [item.id, Boolean(item.unheld)]),
-    [
-      ["w-served", false],
-      ["pending:send", false],
-    ],
-  );
+  for (const [taken, presence] of [
+    [5, "gone"],
+    [6, "away"],
+  ]) {
+    app.adopt({
+      ...state(taken, [], {
+        workflows: [served],
+        activity: { presence },
+      }),
+      publication: { agent: "Agent" },
+    });
+    assert.deepEqual(
+      app
+        .peek()
+        .effective.workflows.map((item) => [
+          item.id,
+          Boolean(item.unclaimed),
+          Boolean(item.away),
+        ]),
+      [
+        ["w-served", false, false],
+        ["pending:send", false, false],
+      ],
+      presence,
+    );
+  }
   // A send is unsent once the server stops answering, though the user made it before.
-  app.adopt(state(5));
+  app.adopt(state(7));
   assert.equal(app.peek().effective.workflows[0].unsent, false);
   for (const reach of ["unreachable", "refused", "faulted", "broken"]) {
     app.setReach({ reach });
@@ -1160,7 +1211,7 @@ for (const { name, event, steps } of lifecycle)
             ? "gesture"
             : null;
       const [thread] = app.peek().effective.thread.collection.threads;
-      return thread?.root.id === "e1" ? "log" : thread ? "gesture" : null;
+      return !thread ? null : thread.workflows.some((w) => w.local) ? "gesture" : "log";
     };
     const signals = {
       accept: () => app.accept("gesture", logged),
@@ -1217,18 +1268,209 @@ test("a reply sent on goes on naming its thread, before and after a reading hold
   );
   const threadNamed = () => {
     const { named, collection } = app.peek().effective.thread;
-    return collection.threads[named.get(app.entry("reply").event.parent)]?.root.text;
+    return collection.threads[named.get(app.entry("reply").event.parent)];
   };
   const accepted = { ...comment, id: "e1", author: "user", ts: "now" };
   app.accept("comment", accepted);
   assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
-  assert.equal(threadNamed(), "Note");
+  assert.deepEqual(
+    threadNamed()?.msgs.map(({ text }) => text),
+    ["Note", "More"],
+  );
   const read = state(2);
   read.events = [accepted];
   read.browser.views[1].thread.threads = [servedThread([accepted])];
   app.adopt(read);
-  assert.equal(threadNamed(), "Note");
+  assert.deepEqual(
+    threadNamed()?.msgs.map(({ text }) => text),
+    ["Note", "More"],
+  );
   assert.equal(app.nameEvents(app.entry("reply").event).parent, "e1");
+});
+
+test("an accepted thread message stands under its logged id before any reading adopts it", () => {
+  const app = setup();
+  const root = {
+    id: "root",
+    kind: "comment",
+    author: "user",
+    ts: "2026-09-22T10:00:00Z",
+    text: "Opening",
+  };
+  const reading = state(2);
+  reading.browser.views[1].thread.threads = [servedThread([root])];
+  app.adopt(reading);
+
+  const reply = {
+    kind: "reply",
+    parent: "root",
+    attempt: "r1",
+    text: "First draft",
+    revision: 1,
+  };
+  app.enqueue(reply, "2026-09-22T10:01:00Z");
+  const last = () => app.peek().effective.thread.collection.threads[0].msgs.at(-1);
+  assert.equal(last().id, "pending:r1");
+  assert.equal(editable(last()), true);
+
+  const acceptedReply = {
+    ...reply,
+    id: "e-reply",
+    seq: 2,
+    author: "user",
+    ts: "2026-09-22T10:01:01Z",
+  };
+  app.accept("r1", acceptedReply);
+  assert.equal(last().id, "e-reply");
+  assert.equal(last().content_version, "e-reply");
+  assert.equal(editable(last()), true);
+  assert.equal(last().workflows[0]?.local, true);
+  assert.equal(last().workflows[0]?.message, "e-reply");
+
+  // Rewriting the accepted reply before any reading logs it folds in place.
+  const edit = {
+    kind: "edit",
+    message: "e-reply",
+    base: "e-reply",
+    text: "Revised",
+    attempt: "e1",
+  };
+  app.enqueue(edit, "2026-09-22T10:02:00Z");
+  assert.equal(last().text, "Revised");
+  assert.equal(last().content_version, "pending:e1");
+
+  const acceptedEdit = {
+    ...edit,
+    id: "e-edit",
+    seq: 3,
+    author: "user",
+    ts: "2026-09-22T10:02:01Z",
+  };
+  app.accept("e1", acceptedEdit);
+  assert.equal(last().content_version, "e-edit");
+  assert.equal(last().edited?.id, "e-edit");
+
+  // Undoing by the accepted ids withdraws the edit and then the reply at once.
+  app.enqueue(
+    { kind: "undo", undoes: "e-edit", attempt: "u1" },
+    "2026-09-22T10:03:00Z",
+  );
+  assert.equal(last().text, "First draft");
+  assert.equal(last().content_version, "e-reply");
+  assert.equal(last().edited, undefined);
+
+  app.enqueue(
+    { kind: "undo", undoes: "e-reply", attempt: "u2" },
+    "2026-09-22T10:03:01Z",
+  );
+  assert.deepEqual(
+    app.peek().effective.thread.collection.threads[0].msgs.map(({ id }) => id),
+    ["root"],
+  );
+
+  // An accepted resolve keeps no `seq` until a reading logs it, so question walks still
+  // recognize it as locally resolved (`panel/question-walk.ts`).
+  app.enqueue(
+    { kind: "resolve", thread: "root", attempt: "res1" },
+    "2026-09-22T10:04:00Z",
+  );
+  app.accept("res1", {
+    kind: "resolve",
+    thread: "root",
+    attempt: "res1",
+    id: "e-res",
+    seq: 4,
+    author: "user",
+    ts: "2026-09-22T10:04:01Z",
+  });
+  assert.equal(
+    app.peek().effective.thread.collection.threads[0].resolved?.seq,
+    undefined,
+  );
+});
+
+test("rewrites queued behind a sending reply stay folded and resolve ids across admission", () => {
+  const app = setup();
+  const root = {
+    id: "root",
+    kind: "comment",
+    author: "user",
+    ts: "2026-09-22T10:00:00Z",
+    text: "Opening",
+  };
+  const reading = state(2);
+  reading.browser.views[1].thread.threads = [servedThread([root])];
+  app.adopt(reading);
+
+  const reply = {
+    kind: "reply",
+    parent: "root",
+    attempt: "r1",
+    text: "Original",
+    revision: 1,
+  };
+  const { localId: replyPending } = app.enqueue(reply, "2026-09-22T10:01:00Z");
+  // The message's stable attempt key indexes its thread as well as its pending id.
+  assert.equal(app.peek().effective.thread.named.get("r1"), 0);
+
+  const firstEdit = {
+    kind: "edit",
+    message: replyPending,
+    base: replyPending,
+    text: "First revision",
+    attempt: "e1",
+  };
+  const { localId: firstPending } = app.enqueue(firstEdit, "2026-09-22T10:01:05Z");
+  const secondEdit = {
+    kind: "edit",
+    message: replyPending,
+    base: firstPending,
+    text: "Second revision",
+    attempt: "e2",
+  };
+  const { localId: secondPending } = app.enqueue(secondEdit, "2026-09-22T10:01:10Z");
+  const last = () => app.peek().effective.thread.collection.threads[0].msgs.at(-1);
+  assert.equal(last().text, "Second revision");
+  assert.equal(last().content_version, secondPending);
+  assert.equal(last().workflows.at(-1)?.message, replyPending);
+
+  // Accepting the reply promotes it to its logged id while both queued edits stay folded
+  // and keep their workflows attached to that logged id.
+  const acceptedReply = {
+    ...reply,
+    id: "m1",
+    seq: 2,
+    author: "user",
+    ts: "2026-09-22T10:01:01Z",
+  };
+  app.accept("r1", acceptedReply);
+  assert.equal(last().id, "m1");
+  assert.equal(last().text, "Second revision");
+  assert.equal(last().workflows.at(-1)?.message, "m1");
+  assert.equal(app.nameEvents(app.entry("e1").event).message, "m1");
+  assert.equal(app.nameEvents(app.entry("e1").event).base, "m1");
+
+  // Adopting a reading that logs the reply before either edit lands keeps both edits folded.
+  const afterReply = state(3);
+  afterReply.events = [acceptedReply];
+  afterReply.browser.views[1].thread.threads = [servedThread([root, acceptedReply])];
+  app.adopt(afterReply);
+  assert.equal(last().text, "Second revision");
+  assert.equal(last().workflows.at(-1)?.message, "m1");
+
+  const acceptedFirst = {
+    ...firstEdit,
+    message: "m1",
+    base: "m1",
+    id: "em1",
+    seq: 3,
+    author: "user",
+    ts: "2026-09-22T10:01:06Z",
+  };
+  app.accept("e1", acceptedFirst);
+  const namedSecond = app.nameEvents(app.entry("e2").event);
+  assert.equal(namedSecond.message, "m1");
+  assert.equal(namedSecond.base, "em1");
 });
 
 test("a comment the log holds leaves the ledger once its POST accepts it", () => {
@@ -1764,33 +2006,121 @@ test("a revision changing a verb's writer retains delivery without drawing the o
   assert.equal(app.peek().unresolved.length, 1);
 });
 
-test("A question contains the local typed answer while completion waits for admission", () => {
+// The question of a widget that declares `decide` answers it, on a page holding `events`,
+// `item` as the server serves it.
+const askedPage = (item, events = []) => {
   const declared = {
     ...descriptor,
-    declaration: {
-      ...descriptor.declaration,
-      question: { answer: "decide" },
-    },
+    declaration: { ...descriptor.declaration, question: "decide" },
   };
   const app = capture([[declared.id, declared]]);
-  const reading = state(2);
-  const item = wireQuestion("choice-context", "lf-context", "choice", "lf-choice");
+  const reading = state(2, events);
   reading.browser.views[1].questions = [item];
   reading.browser.views[1].work_lists = questionWorkLists([item]);
-  app.adopt(reading);
-  assert.equal(app.peek().effective.work.all[0].answer, null);
-  app.enqueue(action("typed"), "now");
-  const pending = app.peek().effective.work;
-  assert.deepEqual(pending.all[0].answer, {
+  assert.equal(app.adopt(reading), true);
+  return app;
+};
+const theQuestion = (app) => {
+  const { all } = app.peek().effective.work;
+  assert.equal(all.length, 1);
+  return all[0];
+};
+const listedOf = (app) => {
+  const { questions, done } = app.peek().effective.work_lists;
+  return {
+    questions: questions.map(({ id }) => id),
+    done: done.map(({ id }) => id),
+  };
+};
+// An answer as the log holds it: admission says it gives one (`meaning.answer`).
+const answering = (attempt, outcome, id, seq) => ({
+  ...action(attempt, outcome),
+  id,
+  seq,
+  meaning: { answer: null },
+});
+
+test("a press answers its question in the publication that draws it, and clearing or undoing it asks again, before any POST answers", () => {
+  const app = askedPage(
+    wireQuestion("choice-context", "lf-context", "choice", "lf-choice"),
+  );
+  const open = { questions: ["widget:choice"], done: [] };
+  const done = { questions: [], done: ["widget:choice"] };
+  assert.deepEqual(listedOf(app), open);
+  // Every publication that holds the press, with what it says of the question.
+  const heard = [];
+  const stop = app
+    .select((root) => root)
+    .subscribe(() => {
+      if (app.entry("typed")) heard.push([theQuestion(app).state, listedOf(app)]);
+    });
+  const typed = app.enqueue({ ...action("typed"), says: "Accept" }, "now");
+  stop();
+  assert.ok(heard.length > 0);
+  for (const reading of heard) assert.deepEqual(reading, ["ended", done]);
+  assert.equal(theQuestion(app).answered, true);
+  assert.deepEqual(theQuestion(app).answer, {
     value: { outcome: "accept" },
     event: null,
+    says: "Accept",
   });
-  assert.equal(pending.all[0].state, "waiting");
-  assert.equal(pending.all[0], pending.user[0]);
-  assert.equal(pending.all[0], pending.unanswered[0]);
-  assert.equal(app.peek().effective.work_lists.questions[0].kind, "question");
+
+  const clear = app.enqueue(
+    { ...action("clear"), detail: { value: null }, says: "Cleared selection" },
+    "now",
+  );
+  assert.equal(theQuestion(app).state, "waiting");
+  assert.equal(theQuestion(app).next_actor, "user");
+  assert.equal(theQuestion(app).answer, null);
+  assert.deepEqual(listedOf(app), open);
+  // Taking the clear back brings the answer it cleared back.
+  app.enqueue({ kind: "undo", undoes: clear.localId, attempt: "undo-clear" }, "now");
+  assert.deepEqual(theQuestion(app).answer?.value, { outcome: "accept" });
+  assert.deepEqual(listedOf(app), done);
+  app.enqueue({ kind: "undo", undoes: typed.localId, attempt: "undo-typed" }, "now");
+  assert.equal(theQuestion(app).state, "waiting");
+  assert.equal(theQuestion(app).answer, null);
+  assert.deepEqual(listedOf(app), open);
+});
+
+test("clearing a logged answer asks again at once, and a refusal or an undo restores it", () => {
+  const accepted = answering("logged", "accept", "e1", 1);
+  const answer = {
+    value: { outcome: "accept" },
+    event: accepted,
+    says: "Accept",
+  };
+  const item = { ...wireQuestion("choice", "lf-choice"), ...ANSWERED, answer };
+  const app = askedPage(item, [accepted]);
+  const clear = (attempt) =>
+    app.enqueue({ ...action(attempt), detail: { value: null } }, "now");
+  clear("clear");
+  assert.equal(theQuestion(app).state, "waiting");
+  assert.equal(theQuestion(app).answer, null);
+  app.refuse("clear");
+  assert.equal(theQuestion(app).answer.event.id, "e1");
+  const again = clear("clear-again");
+  app.enqueue({ kind: "undo", undoes: again.localId, attempt: "undo" }, "now");
+  assert.equal(theQuestion(app).state, "ended");
+  assert.deepEqual(theQuestion(app).answer?.value, { outcome: "accept" });
+});
+
+test("a question the server withdrew stays withdrawn through a press on its widget", () => {
+  const app = askedPage({
+    ...wireQuestion("choice", "lf-choice"),
+    ...WITHDRAWN,
+  });
+  app.enqueue(action("late"), "now");
+  assert.equal(theQuestion(app).outcome, "dropped");
+  assert.equal(theQuestion(app).answered, false);
+});
+
+test("a refused press returns its question to the user", () => {
+  const app = askedPage(wireQuestion("choice", "lf-choice"));
+  app.enqueue(action("typed"), "now");
   app.refuse("typed");
-  assert.equal(app.peek().effective.work.all[0].answer, null);
+  assert.equal(theQuestion(app).state, "waiting");
+  assert.equal(theQuestion(app).answer, null);
 });
 
 test("empty completed answer and wrapper changes preserve question identity", () => {
@@ -1803,7 +2133,7 @@ test("empty completed answer and wrapper changes preserve question identity", ()
     ...descriptor,
     declaration: {
       verbs: { choose },
-      question: { answer: "choose" },
+      question: "choose",
     },
   };
   const app = capture(
@@ -1839,19 +2169,15 @@ test("empty completed answer and wrapper changes preserve question identity", ()
   assert.equal(app.peek().effective.work.all[0].prompt.target, "new-context");
 });
 
-test("a pending undo's word reopens a completed empty answer and refusal restores it", () => {
+test("a pending undo of an empty answer asks again, and its refusal restores the answer", () => {
   for (const [record, value] of [
     [{ kind: "attribute", attr: "selected" }, []],
     [{ kind: "body" }, ""],
   ]) {
     const choose = { unit: "widget", writer: "user", record };
-    const answer = { unit: "widget", writer: "user" };
     const declared = {
       ...descriptor,
-      declaration: {
-        verbs: { choose, answer },
-        question: { answer: "choose" },
-      },
+      declaration: { verbs: { choose }, question: "choose" },
     };
     const app = capture(
       [[declared.id, declared]],
@@ -1860,29 +2186,22 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
           declared.id,
           {
             tag: declared.tag,
-            specs: new Map([
-              ["choose", choose],
-              ["answer", answer],
-            ]),
-            state: {
-              choose: { action: null, value, detail: { value } },
-              answer: { action: null, value: null, detail: {} },
-            },
+            specs: new Map([["choose", choose]]),
+            state: { choose: { action: null, value, detail: { value } } },
           },
         ],
       ],
     );
     const accepted = {
-      ...action("empty-answer"),
-      verb: "answer",
-      detail: {},
-      id: "e1",
-      seq: 1,
+      ...answering("empty-answer", "", "e1", 1),
+      verb: "choose",
+      detail: { value },
     };
     const reading = state(2, [accepted]);
     const entry = reading.browser.views[1].document.projection.entries[0];
-    entry.spec = answer;
-    entry.event.meaning.state = definition(declared.tag, answer);
+    entry.spec = choose;
+    entry.value = value;
+    entry.event.meaning.state = definition(declared.tag, choose);
     const item = {
       ...wireQuestion("choice", "lf-choice"),
       ...ANSWERED,
@@ -1891,16 +2210,13 @@ test("a pending undo's word reopens a completed empty answer and refusal restore
     reading.browser.views[1].questions = [item];
     reading.browser.views[1].work_lists = questionWorkLists([item]);
     app.adopt(reading);
-    assert.deepEqual(app.peek().effective.work.all[0].answer.value, value);
-    // The widget says the undo leaves its question open, as the runtime asks it.
-    app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-empty" }, "now", {
-      answered: () => false,
-    });
-    assert.equal(app.peek().effective.work.all[0].state, "waiting");
-    assert.equal(app.peek().effective.work.all[0].answer, null);
+    assert.deepEqual(theQuestion(app).answer.value, value);
+    app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-empty" }, "now");
+    assert.equal(theQuestion(app).state, "waiting");
+    assert.equal(theQuestion(app).answer, null);
     assert.equal(app.peek().effective.work_lists.questions[0].record.answer, null);
     app.refuse("undo-empty");
-    assert.deepEqual(app.peek().effective.work.all[0].answer.value, value);
+    assert.deepEqual(theQuestion(app).answer.value, value);
   }
 });
 
@@ -1909,7 +2225,7 @@ test("pending undo withdraws a decision an earlier Leaf recorded with another fi
     ...descriptor,
     declaration: {
       ...descriptor.declaration,
-      question: { answer: "decide" },
+      question: "decide",
     },
   };
   const app = capture([[declared.id, declared]]);
@@ -1939,16 +2255,16 @@ test("pending undo withdraws a decision an earlier Leaf recorded with another fi
   assert.equal(app.peek().effective.work.all[0].answer, null);
 });
 
-test("pending undo removes a custom question answer before authoritative completion changes", () => {
+test("a pending undo of a logged answer asks its question again, and a new pick answers it", () => {
   const declared = {
     ...descriptor,
     declaration: {
       ...descriptor.declaration,
-      question: { answer: "decide" },
+      question: "decide",
     },
   };
   const app = capture([[declared.id, declared]]);
-  const accepted = { ...action("decided"), id: "e1", seq: 1 };
+  const accepted = answering("decided", "accept", "e1", 1);
   const reading = state(2, [accepted]);
   const item = {
     ...wireQuestion("choice", "lf-choice"),
@@ -1963,9 +2279,9 @@ test("pending undo removes a custom question answer before authoritative complet
   });
   app.enqueue({ kind: "undo", undoes: accepted.id, attempt: "undo-answer" }, "now");
   const pending = app.peek().effective.work.all[0];
-  assert.equal(pending.state, "ended");
+  assert.equal(pending.state, "waiting");
   assert.equal(pending.answer, null);
-  assert.equal(app.peek().effective.work_lists.done[0].record.answer, null);
+  assert.deepEqual(listedOf(app), { questions: ["widget:choice"], done: [] });
   app.refuse("undo-answer");
   assert.deepEqual(app.peek().effective.work.all[0].answer.value, {
     outcome: "accept",

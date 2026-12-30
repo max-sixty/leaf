@@ -42,7 +42,6 @@ import {
   openingLine,
   prepareAuthoredMessage,
 } from "/runtime/records/thread/messages.js";
-import { widgetMetaAtom } from "/runtime/state/widget-output.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 
 const DrawBox = Html.component({
@@ -456,23 +455,6 @@ test("openingLine stops at breaks, list items, code fences, and wrapped paragrap
     authoredLine("m-ta", "<textarea>secret</textarea><p>Visible <code>ok</code></p>"),
     ["Visible ", { tag: "code", children: ["ok"] }],
   );
-});
-
-test("lf-options answerWords preserves inline markup from picked options", async () => {
-  await import("../../packages/default/widgets/lf-options.js");
-  const host = document.createElement("div");
-  host.innerHTML =
-    '<lf-options id="q-build"><lf-option id="a">Run <code>build</code></lf-option></lf-options>';
-  const [group] = walkSource(host, {
-    declarations: { "lf-options": undefined, "lf-option": undefined },
-  });
-  const answer = readAtom(widgetMetaAtom("lf-options")).answerWords(
-    ["a"],
-    group,
-    {},
-    readAtom,
-  );
-  assert.deepEqual(answer, ["Run ", { tag: "code", children: ["build"] }]);
 });
 
 test("titleWhereCut separates sibling spans, preserves phrasing adjacency, and skips .lf-quiet", () => {

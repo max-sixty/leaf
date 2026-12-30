@@ -7,7 +7,7 @@ import {
   spokenSubject,
   visibleContributionEntryLabel,
 } from "../base/contribution-model.js";
-import { annotationItems, entryControls } from "./margin-model.js";
+import { annotationItems, awaitingUser, entryControls } from "./margin-model.js";
 import { wordsText } from "../base/voice.js";
 import { inlineText } from "../lib/inline.js";
 import type { AnnotationItem, MarginRow, Offer } from "./margin-model.js";
@@ -84,9 +84,7 @@ export function marginMapGroups<O extends Offer>(
       const entryTitle = inlineText(entry.title);
       const controls = entryControls(entry);
       const items = [...annotationItems(entry)].sort(
-        (left, right) =>
-          Number(Boolean(right.userAttention || right.kind === "question")) -
-          Number(Boolean(left.userAttention || left.kind === "question")),
+        (left, right) => Number(awaitingUser([right])) - Number(awaitingUser([left])),
       );
       const actions: (ItemAction<O> | ControlAction<O>)[] = [
         ...items.map((item): ItemAction<O> => {
@@ -106,7 +104,7 @@ export function marginMapGroups<O extends Offer>(
             // comparisons do: their pair is provenance, separate from the account.
             context: item.mapContext,
             receipt: item.workflowReceipt,
-            awaitsUser: Boolean(item.userAttention),
+            awaitsUser: awaitingUser([item]),
           };
         }),
         ...controls.map(({ offered, record, receipt }): ControlAction<O> => ({
@@ -127,9 +125,10 @@ export function marginMapGroups<O extends Offer>(
       ];
       const search = [
         entryTitle,
-        ...actions.flatMap(({ visibleLabel, context }) => [
+        // A thread is found by its margin's line, whose unread count its row says by a dot.
+        ...actions.flatMap(({ visibleLabel, context, item }) => [
           visibleLabel,
-          wordsText(context ?? ""),
+          wordsText((item?.thread ? item.context : context) ?? ""),
         ]),
         searchTextByKey.get(entry.key),
       ]

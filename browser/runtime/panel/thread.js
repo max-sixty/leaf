@@ -42,7 +42,7 @@ import {
 import { Atom, Effect } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 import { sameFields } from "../base/snapshot.js";
-import { currentLocationIn } from "../dom/focus.js";
+import { isLocationWithin } from "../dom/focus.js";
 import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { annotationInventory } from "../features/annotation-inventory.js";
@@ -268,7 +268,7 @@ export const createPanelThread = Effect.gen(function* () {
 
   // Opening a thread in the view shows what the card the view draws holds back, as
   // opening a thread does (records/thread/held-news.ts, `showHeld`), while the panel is
-  // the page's primary reader; a seat drawing the same thread keeps what it holds back.
+  // the page's primary thread view; a seat drawing the same thread keeps what it holds back.
   // The view's arrival does this once it stands (panel-nav.js, `viewArrival`).
   function showOpened() {
     const id = packageReads() ? null : drawnThreadId(threadView());
@@ -343,7 +343,7 @@ export const createPanelThread = Effect.gen(function* () {
     const field = panelNodes()?.field;
     if (
       (wanted?.key ?? null) !== (shown ?? null) &&
-      ((field && currentLocationIn(readAtom, field)) ||
+      ((field && isLocationWithin(readAtom, field)) ||
         (!panelSearch() && hasFieldDraft()))
     )
       return Promise.resolve(false);
@@ -431,8 +431,8 @@ export const createPanelThread = Effect.gen(function* () {
     // A thread's view, its head and its reply stand at what the thread is about, and a
     // work-list card at the question it shows (records/current-target.js, `declareSide`),
     // as the side panel's thread cards and work-list rows did. So an ask a thread or card
-    // in the panel is about wears its ring and takes its digits there, whether the thread
-    // is open or resolved. In a thread's view the thread's own keys stay its own, so only
+    // in the panel is about wears its ring there, whether the thread is open or resolved,
+    // and one a thread is about takes its digits there. In a thread's view the thread's own keys stay its own, so only
     // `q`, where the thread is not a stop of its own, steps from the ask; from a
     // work-list card `q`, `t`, `c` and `e` all start at its question. An ask in a reply
     // stands for itself. The panel shows them beside the page, so the user in it has not

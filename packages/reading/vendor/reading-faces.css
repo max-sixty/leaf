@@ -58,21 +58,21 @@
   display: inline-block;
 }
 
-:where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]) {
+:where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))) {
   color: var(--lf-accent);
   border-color: color-mix(in srgb, var(--lf-accent) 45.0%, var(--lf-card));
 }
 
 @media (hover: hover) {
-  :where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"]):is(:hover, :active)) {
+  :where(button:not([data-lf-offer], .lf-chrome *):not(:is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))):is(:hover, :active)) {
     background-color: var(--lf-field);
   }
 
-  :where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]:hover) {
+  :where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""])):hover) {
     background-color: var(--lf-accent-tint);
   }
 
-  :where(button:not([data-lf-offer], .lf-chrome *)[type="submit"]:active) {
+  :where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""])):active) {
     background-color: color-mix(in oklab, var(--lf-accent-tint), var(--lf-field) 10.0%);
   }
 }
@@ -214,7 +214,7 @@
 }
 
 @media (forced-colors: active) {
-  :where(button:not([data-lf-offer], .lf-chrome *):not([type="submit"]):is([aria-pressed="false"], [aria-checked="false"])) {
+  :where(button:not([data-lf-offer], .lf-chrome *):not(:is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))):is([aria-pressed="false"], [aria-checked="false"])) {
     border-color: canvas;
   }
 }
@@ -223,7 +223,7 @@
   border-color: rgb(from var(--lf-accent) r g b / 40.0%);
 }
 
-:where(button:not([data-lf-offer], .lf-chrome *)[type="submit"][aria-pressed="true"]) {
+:where(button:not([data-lf-offer], .lf-chrome *):is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))[aria-pressed="true"]) {
   color: var(--lf-ink);
   border-color: var(--lf-ok);
   background: var(--lf-ok-wash);
@@ -260,7 +260,8 @@
 
 :where(textarea:not([data-lf-offer], .lf-chrome *)) {
   height: auto;
-  padding-block: var(--lf-sp-2);
+  padding-block-start: var(--lf-sp-2);
+  padding-block-end: var(--lf-sp-2);
 }
 
 :where(select:not([data-lf-offer], .lf-chrome *)), :where(textarea:not([data-lf-offer], .lf-chrome *)), :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="button"], [type="submit"], [type="reset"], [type="image"]):not([data-lf-offer], .lf-chrome *)) {
@@ -418,6 +419,7 @@ kbd {
  * which makes the block a vertical scroller and changes sticky-header clearance. */
 pre {
   --lf-code-block: 1;
+  margin: var(--lf-block-gap) 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   text-indent: min(2ch, 100%) hanging each-line;
@@ -511,7 +513,7 @@ table {
   overflow: auto hidden;
   border-collapse: collapse;
   font: var(--lf-t-5)/1.5 var(--lf-sans);
-  margin: 18px 0;
+  margin: var(--lf-block-gap) 0;
   font-variant-numeric: tabular-nums;
 }
 
@@ -547,9 +549,11 @@ caption {
 }
 
 blockquote {
-  margin: 18px 0;
+  margin: var(--lf-block-gap) 0;
   padding: 2px var(--lf-quote-inset);
-  border-inline-start: var(--lf-quote-rule);
+  border: var(--lf-quote-rule);
+  border-block-width: 0;
+  border-inline-end-width: 0;
   color: var(--lf-muted);
   font-style: var(--lf-quote-style);
   --lf-block-frame: 1;
@@ -780,7 +784,7 @@ hgroup > :is(h1, h2, h3):not(:first-child) {
 }
 
 figure {
-  margin: var(--lf-figure-margin-block) 0;
+  margin: var(--lf-block-gap) 0;
 }
 
 figcaption {
@@ -819,7 +823,7 @@ img:where([height]:not([width])) {
 /* Supporting detail needs only its native disclosure marker. */
 details {
   padding-block: 8px;
-  margin: var(--lf-details-margin-block) 0;
+  margin: var(--lf-block-gap) 0;
   --lf-block-frame: trim;
 }
 

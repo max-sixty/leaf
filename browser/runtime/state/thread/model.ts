@@ -16,9 +16,9 @@
    message like any other, and what a reply or resolution addresses as its `parent`. A
    thread this tab opened goes by its pending message's id until the log answers. */
 import { PENDING } from "./identity.js";
+import { isReactionChip, outletOf } from "../../lib/thread-readings.js";
 import type { Question, Task } from "../work/source.js";
 import type {
-  Anchor,
   Leading,
   AuthoredWidget,
   ContentVersion,
@@ -74,10 +74,6 @@ export const emojiChoices = <S extends { emoji?: string }>(
     emoji: choice,
     inForce: inForce.find((item) => item.emoji === choice) ?? null,
   }));
-// The user's reaction on a message, a reply, which its strip draws as a chip; a
-// reaction that opens a thread is its comment.
-const chip = (message: { kind?: string; emoji?: string; author?: string }) =>
-  isReaction(message) && message.author === "user" && message.kind === "reply";
 export const turns = <
   T extends {
     kind?: string;
@@ -87,7 +83,7 @@ export const turns = <
   },
 >(thread: {
   msgs: readonly T[];
-}) => thread.msgs.filter((message) => !chip(message));
+}) => thread.msgs.filter((message) => !isReactionChip(message));
 // The name for a thread that the log's answer does not change: the user's own attempt
 // where their gesture opened the thread, else the id the log gave it. Anything
 // that has to outlive that transition with the user in it — a reply draft, a
@@ -102,12 +98,11 @@ export const threadKey = (thread: {
 export const messageKey = (message: { id: string; attempt?: string | null }) =>
   message.attempt ?? message.id;
 
-// Every name that reaches a thread: its key (`threadKey`), its own id, the id of each
-// message in it, which a reply or resolution names as its `parent`, and the pending id
-// a message this tab sent went by before the log named it. A key that is an attempt
-// can't be another thread's name: an attempt is 32 hex digits or more (state/storage.js,
-// `newAttempt`) or one of the server's prefixed ones, and the log's ids are 8
-// (server/records/events.ts, `newEventId`).
+// Every name that reaches a thread: its key (`threadKey`), its own id, the id and stable
+// key of each message in it, and the pending id a message this tab sent went by before
+// the log named it. A key that is an attempt can't be another thread's name: an attempt
+// is 32 hex digits or more (state/storage.js, `newAttempt`) or one of the server's
+// prefixed ones, and the log's ids are 8 (server/records/events.ts, `newEventId`).
 export function threadNames<
   T extends {
     id: string;
@@ -120,24 +115,25 @@ export function threadNames<
     byName.set(thread.id, thread);
     for (const message of thread.msgs) {
       byName.set(message.id, thread);
-      if (message.attempt) byName.set(PENDING + message.attempt, thread);
+      if (message.attempt) {
+        byName.set(message.attempt, thread);
+        byName.set(PENDING + message.attempt, thread);
+      }
     }
   }
   return byName;
 }
 
-// A message whose words the user may rewrite: one of their own that the log holds and
-// they aren't taking back, with words to revise. A reaction or a bare drawing has none
-// (server/records/admission.ts, `editError`).
+// A message whose words the user may rewrite: one of their own, sent or still sending,
+// that they aren't taking back, with words to revise. A reaction or a bare drawing has
+// none (server/records/admission.ts, `editError`).
 export const editable = (message: {
   author?: string;
-  pending?: boolean;
   withdrawing?: boolean;
   emoji?: string;
   text?: string | undefined;
 }) =>
   message.author === "user" &&
-  !message.pending &&
   !message.withdrawing &&
   !message.emoji &&
   Boolean(message.text);
@@ -162,8 +158,8 @@ export const hasUnread = (thread: Unread | null) => Boolean(thread?.unread.lengt
  * rows by: a closed thread's closing, the event its row's age dates; an open thread's
  * latest turn as it last moved (`moved`), so a rewrite counts. The user's own reply,
  * rewrite or resolve on its way, which the log doesn't hold yet, is newer than all of
- * it. A message that reaches a closed thread without reopening it, as the
- * agent's unannounced one does, leaves the thread where its closing put it, so a row's
+ * it. A change that reaches a closed thread without reopening it, such as a user
+ * reaction or an agent edit, leaves the thread where its closing put it, so a row's
  * place and its age agree. */
 export function lastChange<
   T extends {
@@ -188,18 +184,6 @@ export const newestFirst = <T>(items: readonly T[], at: (item: T) => number) =>
     .reverse()
     .sort((a, b) => b.at - a.at)
     .map(({ item }) => item);
-// Which widget's outlet a message the server has not seen stands in, a pending thread's
-// root or the comment being written, by the rule `thread_outlet` reads the log by: an
-// element anchor naming that widget and carrying nothing else. Spelled again here
-// because a thread that seated itself differently for the half-second before it lands
-// would move once it arrived.
-export const outletOf = (message: {
-  anchor?: Anchor | null | undefined;
-  about?: string | null | undefined;
-}) =>
-  message.about || !message.anchor || Object.keys(message.anchor).length !== 1
-    ? null
-    : (message.anchor.element ?? null);
 
 // The user's own pending gestures, folded into the server's threads in the order this
 // tab made them, as `buildThreads` (server/records/threads.ts) folds the log. A comment
@@ -211,7 +195,7 @@ export const outletOf = (message: {
 //
 // A gesture taken back before the log had it leaves in the press. What taking back a logged
 // message leaves depends on what else the log holds, such as whether an answer stands on it
-// (`standingWithdrawn`, server/records/threads.ts), so it stands in its place, marked
+// (`retainedWithdrawn`, server/records/threads.ts), so it stands in its place, marked
 // `withdrawing`, and the server's reading decides what it becomes.
 //
 // The fold draws only what a gesture settles by itself. Whose turn a served thread is
@@ -294,18 +278,19 @@ export function foldThreads(
       };
       opened.push(thread);
       owned.add(thread);
-      byName.set(gesture.id, thread);
+      for (const [name] of threadNames([thread])) byName.set(name, thread);
     } else if (gesture.kind === "reply") {
       const named = byName.get(gesture.parent);
       if (!named) continue;
       const thread = own(named);
       thread.msgs = [...thread.msgs, gesture];
+      byName.set(gesture.id, thread);
       // A reaction leaves a closed thread closed (server/records/threads.ts,
       // `resumes`).
       if (!gesture.emoji) thread.resolved = null;
     } else if (gesture.kind === "edit") {
       // An edit shows as its message's new words, and is a turn as a reply is, under
-      // the edit's own pending id (server/records/threads.ts, `exchange`).
+      // the edit's own id (server/records/threads.ts, `exchange`).
       const named = byName.get(gesture.message);
       const at = named?.msgs.findIndex(({ id }) => id === gesture.message) ?? -1;
       const message = named?.msgs[at];
@@ -609,7 +594,7 @@ const threadRecord =
     const reacts = ready && emoji.length > 0;
     const latest = msgs.findLast((message) => message.author === "agent");
     const reactionsOn = grouped(
-      msgs.filter((message) => chip(message) && !message.withdrawing),
+      msgs.filter((message) => isReactionChip(message) && !message.withdrawing),
       (message) => message.parent,
     );
     const published = msgs.map((message) => {

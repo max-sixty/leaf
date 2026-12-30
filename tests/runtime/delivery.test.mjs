@@ -25,7 +25,7 @@ const { getService, provideDocumentLayer } =
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
-const { runtime } = await import("/runtime/state/context.js");
+const { runtimeAtoms } = await import("/runtime/state/context.js");
 const { newAttempt } = await import("/runtime/state/storage.js");
 const { Delivery } = await import("/runtime/host/delivery.js");
 const { StateApplication } = await import("/runtime/host/state-application.js");
@@ -87,7 +87,7 @@ function setupDelivery(t, { stateApplicationLayer } = {}) {
   const appLayer =
     stateApplicationLayer ??
     Layer.succeed(StateApplication, {
-      stateInHand: () => runtime.state,
+      stateInHand: () => readAtom(runtimeAtoms.state),
       receiveState: (state) =>
         Effect.sync(() => {
           applied.push(state);
@@ -104,7 +104,6 @@ function setupDelivery(t, { stateApplicationLayer } = {}) {
   t.after(() => {
     restoreDelivery();
     window.happyDOM.cancelAsync();
-    runtime.keyRefused = false;
     const remaining = applicationState.peek().unresolved;
     for (const entry of remaining) applicationState.refuse(entry.event.attempt);
   });
@@ -159,9 +158,9 @@ test("concurrent drain() calls share one active drain fiber and serialize queued
   await setImmediate();
   assert.equal(gates.length, 2);
   gates[1].resolve(undefined);
-  const [firstAnswer, secondAnswer] = await Promise.all([first.answer, second.answer]);
+  const [initialState, secondAnswer] = await Promise.all([first.answer, second.answer]);
   assert.equal(maxInFlight, 1);
-  assert.equal(firstAnswer.attempt, first.event.attempt);
+  assert.equal(initialState.attempt, first.event.attempt);
   assert.equal(secondAnswer.attempt, second.event.attempt);
 });
 
@@ -406,7 +405,7 @@ test("retry errors name a reaction, lost access and an undo", async (t) => {
       yield* Effect.promise(() => setImmediate());
       assert.equal(
         readAtom(errorsAtom)[0]?.message,
-        "Lost access — open the agent's link in a new tab",
+        "Lost access — open the agent’s link in a new tab",
       );
 
       // Reaction succeeds on call 3; undo fails offline on call 4.

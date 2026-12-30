@@ -2,13 +2,12 @@
    views (`panel-view.ts`, `menu-view.ts`, `threads-list.ts`,
    `work-list-view.ts`, `errors-list.ts`, `versions-list.ts`):
 
-   - `VoiceWord` / `StatusWord`: schemas for speaker-attributed runs (`base/voice.js`,
+   - `StatusWord`: a schema for speaker-attributed runs (`base/voice.js`,
      `state/activity-words.js`) so panel views receive pure, structurally comparable
      props.
    - `statusNodes`: draws the agent's status line, whose exposure read tracking watches
      (records/thread/read.js, `Exposure`).
-   - `PanelAge`: draws a `<time>` element with its clock-time tooltip from pre-computed
-     relative age text, computed in the reading that draws it, which follows the clock.
+   - `PanelAge`: draws a `<time>` element from pre-computed relative age text, computed in the reading that draws it, which follows the clock.
    - `BandedGroups`: draws a list's groups, each a sticky title band, or a foldable
      disclosure heading (`.lf-fp-settled`) with its count, followed by its rows. */
 
@@ -16,6 +15,7 @@ import {
   Component,
   Effect,
   Html,
+  ListNavigation,
   Option,
   Renderer,
   Schema,
@@ -27,26 +27,37 @@ import {
   keySequenceModel,
   neutralSteps,
 } from "../dom/keyboard/key-sequence.js";
-import { pressAttributes } from "../lib/controls.js";
+import { buttonAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
+import { scrollIntoView } from "../readings/landing-scroll.js";
 import { Exposure,                   } from "../records/thread/read.js";
 import { drawInline, InlineSchema, inlineText,             } from "../lib/inline.js";
-import { clockWords } from "../state/clock-words.js";
 
-const ROW_REF_NAME = "FloatingPanel.row";
-// Walk stops in the panel's lists span `<button>` and `<div>` (work-list cards).
-// Both share one ref name so `HtmlCommand.focus` resolves any stop by key.
-export const PanelRowRef = Html.ref(ROW_REF_NAME, "button");
-export const PanelRowCardRef = Html.ref(ROW_REF_NAME, "div");
-export const PanelRowAnyRef = Renderer.ref             (ROW_REF_NAME);
+export const PanelRowRef = Html.ref("FloatingPanel.row", "button");
 export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
 // What a press on a row of a list its search field drives (`combobox`) keeps: the caret
 // in the field. The row's tooltip hears the press before the list round it could, so
 // the row keeps it itself.
 export const holdsSearch = (combobox         ) => (combobox ? keepsFocus : {});
 
+/** The match a list's search has chosen, which Enter there presses: the one an arrow chose
+ *  (`picked`), else the `first` once the user has typed. */
+export const chosenMatch = (
+  first                    ,
+  picked                    ,
+  words        ,
+) => picked ?? (words.trim() ? first : null) ?? null;
+
+/** The row an arrow chooses from `chosen`, coming round at the ends. */
+export const steppedMatch = (
+  matches                   ,
+  chosen               ,
+  step        ,
+) =>
+  matches[ListNavigation.step(matches.indexOf(chosen ?? ""), matches.length - 1, step)];
+
 /** Makes `input` a combobox naming the list it controls and the chosen row, which
- *  `read` gives for each draw. */
+ *  `read` gives for each draw, and brings each newly chosen row into view. */
 export const wireCombobox =                                          (
   input                  ,
   changes                  ,
@@ -63,7 +74,10 @@ export const wireCombobox =                                          (
       Effect.gen(function* () {
         const { controls, active } = read(next);
         const row = active ? Option.getOrNull(yield* refs.lookup(active)) : null;
-        if (named !== row) input.ariaActiveDescendantElement = named = row;
+        if (named !== row) {
+          input.ariaActiveDescendantElement = named = row;
+          if (row) scrollIntoView(row, { block: "nearest" });
+        }
         const list = controls ? Option.getOrNull(yield* refs.lookup(controls)) : null;
         if ((input.ariaControlsElements?.[0] ?? null) !== list)
           input.ariaControlsElements = list ? [list] : null;
@@ -91,25 +105,12 @@ export const optionAttrs = (
       }
     : {};
 
-const SaidPart = Schema.Struct({
-  text: Schema.String,
-  voice: Schema.Literals(["agent", "leaf"]),
-});
 const KeyPart = Schema.Struct({
   keys: Schema.Array(Schema.String),
 });
 // An age a seat draws ticking (`voice.AgePart`), such as the one an On it carries.
 const AgePart = Schema.Struct({ since: Schema.String });
 const InlinePart = Schema.Struct({ inline: InlineSchema });
-export const VoiceWord = Schema.Union([
-  Schema.String,
-  SaidPart,
-  KeyPart,
-  AgePart,
-  InlinePart,
-]);
-
-
 const StatusSource = Schema.Struct({
   item: Schema.String,
   event_id: Schema.String,
@@ -183,31 +184,9 @@ export const statusNodes =      (
   return nodes;
 };
 
-/** An age the panel shows, whose tooltip is the clock time behind it as every age's is
- *  (`state/clock-words.js`): short in `.lf-fp-age` at a line's end, or in Leaf's voice
- *  inside a sentence Leaf says (`spoken`). `key` tells the ages one view draws apart; an
- *  age without one stands in a row whose own tooltip says that time. */
-export const PanelAge =      (
-  h             ,
-  age          ,
-  {
-    key,
-    face = "lf-fp-age",
-    spoken = false,
-  }                                                           = {},
-) => {
-  const className = spoken || !face ? undefined : face;
-  const node =
-    key === undefined
-      ? h.time.class(className).attr("datetime", age.datetime).children(age.text)
-      : clockWords(h, {
-          key: `age:${key}`,
-          datetime: age.datetime,
-          className,
-          words: age.text,
-        });
-  return spoken ? h.span.attr("data-lf-voice", "leaf").children(node) : node;
-};
+/** An age the panel shows at a line's end, whose tooltip says the clock time behind it. */
+export const PanelAge =      (h             , age          ) =>
+  h.time.class("lf-fp-age").attr("datetime", age.datetime).children(age.text);
 
 
 
@@ -249,7 +228,7 @@ export const BandedGroups =                    (
         folds
           ? h.button
               .ref(PanelRowRef.at(`group:${group.key}`))
-              .attrs(pressAttributes("row", "lf-fp-settled lf-disclosure-marker"))
+              .attrs(buttonAttributes("row", "lf-fp-settled lf-disclosure-marker"))
               .attrs(
                 walkRow(`group:${group.key}`, options?.stop === `group:${group.key}`),
               )

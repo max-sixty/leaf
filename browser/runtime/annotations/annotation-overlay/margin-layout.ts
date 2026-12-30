@@ -76,7 +76,7 @@
    no spot and nothing to flush. */
 import { createStateAtom, invalidate } from "../../base/state-atom.js";
 import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
-import { onCurrentLocation } from "../../dom/focus.js";
+import { onLocationChange } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
 import {
   cancelRender,
@@ -339,24 +339,11 @@ export const flowOf = (scroller: Element, context: Node | null = null) => {
 const railBeside = (scroller: Element) => flowOf(scroller).flow === pageScroller;
 // Whether the rail stands beside `target`, so its rows stand in the rail rather than
 // as pins: the rail stands, and `target` flows in the column it lies beside.
-export const railStandsBeside = (target: Node) =>
+const railStandsBeside = (target: Node) =>
   railStands(marginColumn()) && railBeside(enclosingScroller(target));
 // The column's edge the rail hangs off: the right of `main`'s prose. What stands right
 // of a box ending short of it stands over the column, not in the rail's margin.
 const railEdge = () => proseRect(marginColumn()).right;
-// Where the margin right of `target` begins: that edge, or further out where `target`
-// stands in a block of the column wider than its prose.
-export const marginBeside = (target: Node) => {
-  const column = marginColumn();
-  let block = target instanceof Element ? target : renderedParent(target);
-  for (
-    let holder = renderedParent(block);
-    holder && holder !== column && !holder.matches("[data-lf-flow]");
-    holder = renderedParent(holder)
-  )
-    block = holder;
-  return Math.max(railEdge(), block?.getBoundingClientRect().right ?? 0);
-};
 // Prospective placement measures the same primitive a first contribution will draw.
 // The native cascade resolves the entry's aim floor and the row's focus clearance,
 // including package or author overrides. No existing entry, cached size, or parsed
@@ -611,7 +598,7 @@ export const marginSpot = (
 ) => marginLayoutNow()?.spot(target, point, passage) ?? null;
 /** A frame or carrier box the rail draws, standing as its key's: the style the layout's
  *  last pass measured for that key (margin-carriers.js, `createCarriers`). */
-export const StandHome = standMount("MarginRail.home", (key, node) =>
+export const MountMarginHome = standMount("MarginRail.home", (key, node) =>
   marginLayoutNow()?.standHome(key, node),
 );
 
@@ -1689,7 +1676,7 @@ function standLayout(
     },
     { signal },
   );
-  const stopFollowing = onCurrentLocation((node) => {
+  const stopFollowing = onLocationChange((node) => {
     const row = node && closestAcross(node, ROW);
     if (row instanceof HTMLElement && seatings.get(row)?.moved) layoutMarginRows();
   });

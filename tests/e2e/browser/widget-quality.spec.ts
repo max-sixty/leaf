@@ -41,7 +41,7 @@ const VIEW_HOLDERS = `
     <p id="far-more">Another line.</p>
   </lf-tab>
 </lf-tabs>
-<p id="after">Text after the view holders.</p>
+<p id="after">Text after the view switchers.</p>
 `;
 
 const INITIAL_DRAWING_PAGE = `
@@ -143,7 +143,10 @@ test("render checks name the import a package module fails to link", async ({
 
   // On a page, the widget fails in its seat, and a second finding says where the import is.
   const served = await serve(
-    leafPage("Unlinked", '<lf-unlinked id="unlinked"></lf-unlinked>'),
+    leafPage(
+      "Unlinked",
+      '<lf-group id="ask" label="Go ahead?"><lf-unlinked id="unlinked"></lf-unlinked></lf-group>',
+    ),
     { packages: [pkg] },
   );
   const checked = await execLeaf(

@@ -38,9 +38,7 @@ export function newLine(view: StateTarget) {
   const { containers, markers } = lineParts(state, line);
   const code = inFence(state, from);
   const put = (change: TransactionSpec) => {
-    view.dispatch(
-      state.update(change, { scrollIntoView: true, userEvent: "input" }),
-    );
+    view.dispatch(state.update(change, { scrollIntoView: true, userEvent: "input" }));
     return true;
   };
   // A line left from its start, a blank one included, keeps its own markers.

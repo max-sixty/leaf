@@ -738,9 +738,7 @@ function checkStep(field, key, label, fail) {
   if (
     rest === plain.text &&
     (!wrote ||
-      (key.endsWith("Enter") &&
-        BEGINS.test(wrote) &&
-        BEGINNING.test(line.text)))
+      (key.endsWith("Enter") && BEGINS.test(wrote) && BEGINNING.test(line.text)))
   )
     return;
   fail("record", `${label}: ${JSON.stringify(was)} -> ${JSON.stringify(now)}`);

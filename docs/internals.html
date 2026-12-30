@@ -6993,18 +6993,16 @@ flowchart LR
             <ul id="access-others">
               <li id="access-sites">
                 <strong>Another website</strong> open in the user’s browser can’t read a
-                Leaf page or write to it. It can’t open one either, since each page’s
-                address holds a part only the key’s holder can work out, except by going
-                Back to a page the user left in the same tab or, in Chrome, by
-                redirecting a tab in which the user typed that website’s address. Where
-                the page is served over http on a hostname, a website on a sibling host,
-                as <code>other.example.com</code> is to <code>leaf.example.com</code>,
-                can open it too.
+                Leaf page or write to it. It can open one in a tab by a link to the
+                server’s host and port, as it can any site the user is signed in to, and
+                what the user goes on typing there goes into the page. A website on a
+                sibling host, as <code>other.example.com</code> is to
+                <code>leaf.example.com</code>, can also show the page in a frame.
               </li>
               <li id="access-pages">
                 <strong>Another Leaf page</strong> on the machine can’t read this page’s
-                content or write to it from its scripts. Where the pages are served over
-                http on a hostname, its scripts can open this page in a tab.
+                content or write to it from its scripts. They can open this page in a
+                tab or a frame.
               </li>
               <li id="access-accounts">
                 <strong>Another account</strong> on the machine can’t open Leaf’s files:

@@ -854,12 +854,8 @@ input[data-lf-voice="leaf"]::placeholder {
  * a word framed on the card ground, a second look for the same press, which the user
  * rejected for the quiet one. */
 /* #region Face: Word */
-/* A flex or grid display a seat gives a word centres what it holds, as a symbol's grid
-   does its glyph. */
 :where(.lf-btn),
 :where(.lf-symbol-action) {
-  justify-content: center;
-  align-items: center;
   border: 1px solid transparent;
   border-radius: var(--lf-r);
   color: var(--lf-muted);
@@ -908,11 +904,14 @@ input[data-lf-voice="leaf"]::placeholder {
   box-shadow: none;
 }
 /* #endregion */
-/* Words on Leaf's own presses stay out of a selection. A page's own button keeps the
-   browser's rule, so this stands outside the region: a finger held on it selects its
-   words, which a comment can then quote, and a mouse pressed on it only presses. */
+/* Leaf's own presses keep text out of selection and centre children when a seat gives a
+   word a flex or grid display, as a symbol's grid does its glyph. Both stay outside
+   Face: Word so a page's own button keeps selectable words and default flex/grid
+   alignment. */
 :where(.lf-btn),
 :where(.lf-symbol-action) {
+  justify-content: center;
+  align-items: center;
   user-select: none;
 }
 /* Leaf seats its words and symbols against edges: on a frame's edge or in its corner,

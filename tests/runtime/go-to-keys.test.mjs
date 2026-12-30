@@ -148,7 +148,7 @@ test("a letter is the page's until Go-to is armed, then a miss closes Go-to and 
   assert.deepEqual(ran, []);
   assert.equal(now().says, null);
   assert.equal(notice(), "No g e shortcut here");
-  assert.equal(readAtom(gestureAtom).moment, "error");
+  assert.equal(readAtom(gestureAtom).moment, "miss");
 });
 
 test("a miss names its keys as their keycaps, through Caps Lock and a filter", async () => {

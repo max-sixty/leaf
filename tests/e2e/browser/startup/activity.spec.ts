@@ -75,8 +75,8 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   await served.run(["page", "claim", served.pageDir]);
   await told(page);
 
-  // The sequence of motions the icon's mark starts, each by the turn it reaches
-  // first (panel/icon-gestures.ts, `MOTIONS`).
+  // The sequence of motions the icon's anatomical leaf starts, each by the turn it
+  // reaches first (panel/icon-gestures.ts, `playAnatomical`).
   await page.evaluate(() => {
     const win = window as LeafAnimateWindow;
     win.__lfLeaf = [];
@@ -85,7 +85,10 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
       keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
       options?: number | KeyframeAnimationOptions,
     ) {
-      if (this.matches(".lf-fp-icon > svg") && Array.isArray(keyframes)) {
+      if (
+        this.matches('.lf-fp-icon > svg [data-lf-part="leaf"]') &&
+        Array.isArray(keyframes)
+      ) {
         const frame = keyframes[1];
         if (frame && typeof frame["transform"] === "string") {
           win.__lfLeaf!.push(frame["transform"]);
@@ -95,15 +98,38 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
     };
   });
 
-  const perk = "translateY(-3px) scale(1.14)";
+  const delivery = "rotate(-4.5deg)";
   await startWork(served, "Writing the page");
   await told(page);
   await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
+  // Confirm controls.css's 1.6px stroke never leaks onto filled anatomical parts, and
+  // the standing working sap pulse runs stepped using the icon's own custom property.
+  expect(
+    await page.evaluate(() => {
+      const svg = document.querySelector('.lf-fp-icon > svg[data-lf-symbol="leaf"]')!;
+      const stem = svg.querySelector('[data-lf-part="stem"]')!;
+      const glint = svg.querySelector(".lf-midrib-glint")!;
+      const glintStyle = getComputedStyle(glint);
+      return {
+        stemStroke: getComputedStyle(stem).stroke,
+        sapName: glintStyle.animationName,
+        sapDuration: glintStyle.animationDuration,
+        sapTiming: glintStyle.animationTimingFunction,
+        glintInlineStroke: (glint as SVGElement).style.stroke,
+      };
+    }),
+  ).toEqual({
+    stemStroke: "none",
+    sapName: "lf-runtime-4f3c2a8d-icon-sap",
+    sapDuration: "2.2s",
+    sapTiming: "steps(24)",
+    glintInlineStroke: "",
+  });
   await page.waitForFunction(
     () => ((window as LeafAnimateWindow).__lfLeaf?.length ?? 0) === 1,
   );
   expect(await page.evaluate(() => (window as LeafAnimateWindow).__lfLeaf)).toEqual([
-    perk,
+    delivery,
   ]);
 
   let live = false;
@@ -119,7 +145,7 @@ test("the leaf perks as the agent takes up work not as the page reconnects", asy
   await expect(page.locator(ICON)).toHaveAttribute("data-lf-tone", "working");
   await told(page);
   expect(await page.evaluate(() => (window as LeafAnimateWindow).__lfLeaf)).toEqual([
-    perk,
+    delivery,
   ]);
 });
 

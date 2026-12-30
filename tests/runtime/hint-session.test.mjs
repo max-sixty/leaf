@@ -492,7 +492,7 @@ hintTest(
         wordsText(readAtom(noticeReadingAtom).message),
         "No d f shortcut here",
       );
-      assert.equal(readAtom(gestureAtom).moment, "error");
+      assert.equal(readAtom(gestureAtom).moment, "miss");
       yield* map.paint();
       assert.deepEqual(map.shown(), ["da", "ds"]);
       assert.deepEqual(map.taken, []);

@@ -2369,7 +2369,7 @@ test.describe("the summary", () => {
     serve,
   }) => {
     const served = await serveGoals(serve);
-    const byAgent = { author: "agent", agent: "Claude" };
+    const byAgent = { author: "agent", agent: "Claude" } as const;
     const open = (id: string, text: string) =>
       served.appendEvent({ id, kind: "comment", revision: 1, text, ...byAgent });
     const resolve = (thread: string) =>

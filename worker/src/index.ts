@@ -346,46 +346,43 @@ export class VisitorSession extends DurableObject<Env> {
    * run it on a newer Worker version than the object for some seconds after a deploy,
    * and the object can restart on newer code while a request the handler passed is on
    * its way. */
-  pageStore(request: Request): Promise<Response> {
-    return runWorker(this.env, this.pageStoreEffect(request));
+  pageStore(call: StoreCall): Promise<Response> {
+    return runWorker(this.env, this.pageStoreEffect(call));
   }
 
   private pageStoreEffect(
-    request: Request,
+    call: StoreCall,
   ): Effect.Effect<Response, SiteManifestError, WorkerEnv> {
     const self = this;
+    const { method, path } = call;
+    const json = (): unknown => JSON.parse(new TextDecoder().decode(call.body));
     return Effect.gen(function* () {
       const { own: manifest } = yield* heldReleases;
-      if (request.headers.get("Leaf-Release") !== manifest.release) {
+      if (call.release !== manifest.release) {
         return new Response(`the page store serves release ${manifest.release}`, {
           status: 409,
         });
       }
-      const path = new URL(request.url).pathname;
-      if (request.method === "GET" && path === STORE_PATHS.records) {
+      if (method === "GET" && path === STORE_PATHS.records) {
         return self.pages.records();
       }
-      if (request.method === "PUT" && path === STORE_PATHS.prepare) {
-        const body = yield* Effect.promise(() => request.json());
-        const publication = readPublication(body);
+      if (method === "PUT" && path === STORE_PATHS.prepare) {
+        const publication = readPublication(json());
         return Response.json(
           yield* Effect.promise(() => self.pages.prepare(publication, manifest)),
         );
       }
       const digest = blobDigest(path);
-      if (digest !== null && request.method === "PUT") {
-        const bytes = yield* Effect.promise(() => request.arrayBuffer());
-        yield* Effect.promise(() => self.pages.saveBlob(digest, bytes));
+      if (digest !== null && method === "PUT") {
+        yield* Effect.promise(() => self.pages.saveBlob(digest, call.body));
         return new Response(null, { status: 204 });
       }
-      if (request.method === "PUT" && path === STORE_PATHS.publication) {
-        const body = yield* Effect.promise(() => request.json());
-        self.pages.publish(readPublicationCommit(body));
+      if (method === "PUT" && path === STORE_PATHS.publication) {
+        self.pages.publish(readPublicationCommit(json()));
         return new Response(null, { status: 204 });
       }
-      if (request.method === "PUT" && path === STORE_PATHS.drafts) {
-        const body = yield* Effect.promise(() => request.json());
-        const save = readDraftsSave(body);
+      if (method === "PUT" && path === STORE_PATHS.drafts) {
+        const save = readDraftsSave(json());
         return Response.json({
           drafts: self.pages.saveDrafts(save, manifest),
         } satisfies DraftsAnswer);
@@ -779,6 +776,26 @@ class SiteManifestError extends Schema.TaggedError<
 /** Every request a session's container sends out. The session object that started the
  * container names itself in `props`, so no URL, cookie or header the container sends
  * selects another visitor's records. */
+/** A container's page-store request as the session object receives it. It holds only
+ * structured-cloneable values because the runtime retries a call to a Durable Object
+ * that a dropped connection failed only when it can send the call again, and it can't
+ * resend a streamed body ("Automatic retries" in Cloudflare's Durable Objects docs). */
+export interface StoreCall {
+  readonly method: string;
+  readonly path: string;
+  readonly release: string | null;
+  readonly body: ArrayBuffer;
+}
+
+async function storeCall(request: Request): Promise<StoreCall> {
+  return {
+    method: request.method,
+    path: new URL(request.url).pathname,
+    release: request.headers.get("Leaf-Release"),
+    body: await request.arrayBuffer(),
+  };
+}
+
 export class SessionOutbound extends WorkerEntrypoint<Env, OutboundProps> {
   fetch(request: Request): Promise<Response> {
     const { ctx, env } = this;
@@ -787,8 +804,10 @@ export class SessionOutbound extends WorkerEntrypoint<Env, OutboundProps> {
       case PAGE_STORE_HOST:
         // A handler that throws reaches the container as a connection closed without a
         // response, so answer with the store's reason for the container to log.
-        return env.PAGES.get(env.PAGES.idFromString(session))
-          .pageStore(request)
+        return storeCall(request)
+          .then((call) =>
+            env.PAGES.get(env.PAGES.idFromString(session)).pageStore(call),
+          )
           .catch((error: unknown) => new Response(errorDetail(error), { status: 500 }));
       case MODEL_HOST:
         // A turn asks the model something every few seconds, so one that runs on after

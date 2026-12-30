@@ -4,7 +4,12 @@ import { openPanelThread } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { interactionLogged } from "../harness/interaction-log.ts";
 import { leafPage, postUserEvent, runLeaf } from "../harness/serve.ts";
-import { allowClipboard, copiedText, openTouchPage, rendered } from "../harness/waits.ts";
+import {
+  allowClipboard,
+  copiedText,
+  openTouchPage,
+  rendered,
+} from "../harness/waits.ts";
 import { openShots, shotOf, shotPage } from "./shot-and-commands/helpers.ts";
 
 test.skip(

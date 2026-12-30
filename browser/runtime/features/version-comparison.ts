@@ -44,7 +44,7 @@ import { alignInlineText, mostKept } from "../lib/text-alignment.js";
 import type { TextRun } from "../lib/text-alignment.js";
 import { bodyIsData } from "../shared/declared-fact.js";
 import { DRAWING } from "../lib/shown-box.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import { ADDRESSABLE, resolveAnchor } from "../readings/anchor-resolution.js";
 import {
   elementById,
@@ -89,7 +89,7 @@ export const revisionBase = ({ version, ...base }: BaseRevision) =>
 export type ComparisonBase = ReturnType<typeof revisionBase>;
 
 /** A block a hunk took out of the base: the words it said, its element's name and its
- * word for the reader (lib/element-word.js), the id it had, and the nearest id it stood
+ * word for the reader (lib/element-label.js), the id it had, and the nearest id it stood
  * at or in (`within`), which a comment on it names (`removedAnchor`). */
 // A block a change took out, with where it stood among the base version's blocks
 // (`stood`), so its card reads it in its place (`buildChangeRedline`).

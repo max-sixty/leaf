@@ -37,7 +37,7 @@
 lf-options {
   --lf-option-line: 1lh;
   --lf-option-mark: round(1.25em, 1px);
-  --lf-option-key-size: round(var(--lf-t-6) * 1.478 + 2px, 1px);
+  --lf-option-key-size: round(var(--lf-text-xs) * 1.478 + 2px, 1px);
   --lf-option-lead: calc(var(--lf-option-mark) + 0.65em);
   --lf-option-pad: 12px;
   --lf-option-pad-inline: 14px;
@@ -68,7 +68,7 @@ lf-options {
 }
 
 lf-option {
-  --lf-ground: var(--lf-card);
+  --lf-surface: var(--lf-card);
   --lf-block-frame: 1;
   position: relative;
   display: flow-root;
@@ -77,7 +77,7 @@ lf-option {
   padding: var(--lf-option-pad) var(--lf-option-pad-inline);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
   overflow-wrap: break-word;
   /* A comment's brackets stand on the option's own edge, which the keyboard's ring covers. */
@@ -107,7 +107,7 @@ lf-option {
       content: "\200b";
       grid-column: 1 / -1;
       padding-block: calc(var(--lf-option-pad) + 1px);
-      font-size: max(var(--lf-entry-floor), 1em);
+      font-size: max(var(--lf-input-text-min), 1em);
     }
     &:not([no-other], [across], .lf-ui *, :has(> lf-option[label]))::after {
       margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
@@ -122,7 +122,7 @@ lf-option {
  * field under them is its last line. A filter hides some, so the ends are the first
  * and last that show. */
 lf-options:not([across]):not(:has(> lf-option[label])) {
-  --lf-option-pad: max(8px, (var(--lf-aim-floor) - 1lh) / 2 - 1px);
+  --lf-option-pad: max(8px, (var(--lf-target-min) - 1lh) / 2 - 1px);
   &:not([settled], :has(> [part~="done"])) {
     --lf-ring-at: 0px;
     border-radius: var(--lf-r);
@@ -341,16 +341,16 @@ lf-option > [part~="press"] {
   }
 }
 lf-option:not([selected]):has(> [part~="press"]:focus) {
-  --lf-ground: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
+  --lf-surface: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
 }
 lf-option[selected]:where(:not(:has(> [part~="kept"]))) {
-  --lf-ground: var(--lf-ok-tint);
+  --lf-surface: var(--lf-ok-tint);
   border-color: var(--lf-ok);
 }
 /* A list of names that takes several answers can hold many picks, so its marks alone show
  * them (the user's choice). */
 lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
-  --lf-ground: var(--lf-card);
+  --lf-surface: var(--lf-card);
   border-color: var(--lf-rule);
 }
 @media (hover: hover) {
@@ -360,7 +360,7 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
     > lf-option[selected]:not([data-lf-gen]):has(
       > [part~="press"][aria-disabled="false"]
     ):hover {
-    --lf-ground: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
+    --lf-surface: color-mix(in srgb, var(--lf-card) 94%, var(--lf-ink));
     border-color: var(--lf-muted);
     & > [part~="mark"]::before {
       border-color: var(--lf-ink);

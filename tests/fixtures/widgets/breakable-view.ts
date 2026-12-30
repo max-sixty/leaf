@@ -5,8 +5,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -23,8 +23,8 @@ const BreakableView = Html.component({
   update: {},
   view: (h) => {
     if (h.props.attrs?.mode === "broken") throw new Error("cannot draw");
-    return drawRoot(h, (root) =>
-      root.children(h.div.children(drawSource(h, h.props.children ?? []))),
+    return renderHost(h, (root) =>
+      root.children(h.div.children(renderSource(h, h.props.children ?? []))),
     );
   },
 });

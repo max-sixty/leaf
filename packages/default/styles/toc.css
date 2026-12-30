@@ -21,7 +21,7 @@ lf-toc {
 lf-toc:empty {
   font: var(--lf-font-small);
   font-weight: 600;
-  min-block-size: max(calc(1lh + 14px), var(--lf-aim-floor));
+  min-block-size: max(calc(1lh + 14px), var(--lf-target-min));
 }
 lf-toc[data-lf-toc-empty] {
   display: none;
@@ -39,7 +39,7 @@ lf-toc .lf-toc-disclosure {
 }
 lf-toc .lf-toc-toggle {
   margin: 0;
-  padding: max(7px, (var(--lf-aim-floor) - 1lh) / 2) 0;
+  padding: max(7px, (var(--lf-target-min) - 1lh) / 2) 0;
   --lf-ring-at: var(--lf-focus-ring-inset);
 }
 lf-toc .lf-toc-rows {
@@ -57,7 +57,7 @@ lf-toc ol {
 lf-toc li {
   /* The words start where the toggle's do, past its chevron (controls.css), and the
      marks hang 4px into the margin, clear of them. */
-  --lf-toc-indent: calc(4px + 1.05 * var(--lf-t-6) + 10px * var(--lf-toc-depth));
+  --lf-toc-indent: calc(4px + 1.05 * var(--lf-text-xs) + 10px * var(--lf-toc-depth));
   position: relative;
   inset-inline-start: -4px;
   margin: 0;
@@ -68,7 +68,7 @@ lf-toc a {
   overflow-wrap: anywhere;
   color: inherit;
   text-decoration: none;
-  padding: max(2px, (var(--lf-aim-floor) - 1lh) / 2) 0;
+  padding: max(2px, (var(--lf-target-min) - 1lh) / 2) 0;
 }
 lf-toc .lf-toc-start a {
   font: var(--lf-font-ui);
@@ -93,7 +93,7 @@ lf-toc .lf-toc-marker {
   --lf-toc-dot: 3px;
   position: absolute;
   z-index: 2;
-  top: calc(max(2px, (var(--lf-aim-floor) - 1lh) / 2) + 0.5lh);
+  top: calc(max(2px, (var(--lf-target-min) - 1lh) / 2) + 0.5lh);
   inset-inline-start: calc((1px - var(--lf-toc-dot)) / 2);
   translate: 0 -50%;
   box-sizing: border-box;
@@ -101,7 +101,7 @@ lf-toc .lf-toc-marker {
   height: var(--lf-toc-dot);
   border: 1px solid var(--lf-toc-mark, var(--lf-muted));
   border-radius: 50%;
-  background: var(--lf-ground) padding-box;
+  background: var(--lf-surface) padding-box;
   pointer-events: none;
 }
 lf-toc li[data-lf-toc-mark] > .lf-toc-marker {
@@ -124,7 +124,7 @@ lf-toc [data-lf-toc-mark="question"] {
 }
 /* oklab keeps the hue, where oklch turns the halo green on warm paper. */
 lf-toc [data-lf-toc-mark="question"] > .lf-toc-marker {
-  box-shadow: 0 0 0 3.5px color-mix(in oklab, var(--lf-ok) 38%, var(--lf-ground));
+  box-shadow: 0 0 0 3.5px color-mix(in oklab, var(--lf-ok) 38%, var(--lf-surface));
 }
 /* A changed or matching section's stretch, run half its width past each end
    so neighbors join. */
@@ -246,7 +246,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         inset-block: calc(-1 * var(--lf-sp-4));
         inset-inline-start: 0;
         inline-size: 320px;
-        background: var(--lf-ground);
+        background: var(--lf-surface);
       }
       lf-toc li {
         --lf-toc-indent: calc(14px + 10px * var(--lf-toc-depth));
@@ -258,10 +258,10 @@ html:not([data-lf-interactive]) [data-lf-view] {
       }
       /* Pale enough for the lens to show over a match. */
       lf-toc li[data-lf-toc-match="match"]::after {
-        background: color-mix(in oklab, var(--lf-warn) 58%, var(--lf-ground));
+        background: color-mix(in oklab, var(--lf-warn) 58%, var(--lf-surface));
       }
       lf-toc li[data-lf-toc-match="active"]::after {
-        background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-ground));
+        background: color-mix(in oklab, var(--lf-ok) 48%, var(--lf-surface));
       }
       lf-toc li[data-lf-toc-off] {
         visibility: hidden;
@@ -348,7 +348,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
     --lf-rule: CanvasText;
     --lf-muted: CanvasText;
     --lf-toc-mark: CanvasText;
-    --lf-ground: Canvas;
+    --lf-surface: Canvas;
     --lf-ok: Highlight;
     --lf-warn: Mark;
   }

@@ -76,7 +76,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { capitalized, counted } from "../lib/words.js";
+import { capitalized, counted } from "../lib/text-format.js";
 import { keepsFocus, registered } from "../lib/effect-helpers.js";
 import { actionPress, selectableAttributes } from "../lib/controls.js";
 import { titleWhereCut } from "../lib/tooltip.js";

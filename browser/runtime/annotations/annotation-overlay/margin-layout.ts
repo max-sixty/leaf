@@ -344,7 +344,7 @@ const railStandsBeside = (target: Node) =>
 // of a box ending short of it stands over the column, not in the rail's margin.
 const railEdge = () => proseRect(marginColumn()).right;
 // Prospective placement measures the same primitive a first contribution will draw.
-// The native cascade resolves the entry's aim floor and the row's focus clearance,
+// The native cascade resolves the entry's target minimum and the row's focus clearance,
 // including package or author overrides. No existing entry, cached size, or parsed
 // token expression can supply that allocation on a page's first comment.
 function restingRail(

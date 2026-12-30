@@ -14,7 +14,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   itemMarks,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -32,7 +32,11 @@ import {
   documentContextFor,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
-import { drawNodes, drawSource, walkSource } from "/runtime/readings/authored-tree.js";
+import {
+  drawNodes,
+  renderSource,
+  walkSource,
+} from "/runtime/readings/authored-tree.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
 import { seatLayer } from "/runtime/host/widget-seat.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
@@ -189,7 +193,7 @@ test("a value drawn after a newer one arrived names the value it shows", async (
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div.onMount(
               DrawValued({ value: h.props.value ?? { value: null, origin: null } }),
@@ -278,7 +282,7 @@ test("a value the widget holds keeps its source and revision however many newer 
             $.model.held?.value == null ? $.set({ held: $.props.value ?? null }) : $,
         },
         view: (h, { held }) =>
-          drawRoot(h, (root) =>
+          renderHost(h, (root) =>
             root.children(
               h.div.children(
                 h.p
@@ -636,7 +640,7 @@ test("the rows of a widget whose tag declares no inputs are its own, beside a ne
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             (h.props.attrs?.["data-rows"] ?? "").split(" ").map((key, at) =>
               h.div
@@ -709,16 +713,16 @@ test("a row is its drawing widget's through an element Leaf declares, and inside
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             (h.props.children ?? []).map((child) =>
               child.tag === "lf-between"
-                ? drawSource(h, child, {
+                ? renderSource(h, child, {
                     children: [
                       h.p.key("row").attrs(itemMarks("a", null)).children("A"),
                     ],
                   })
-                : drawSource(h, child),
+                : renderSource(h, child),
             ),
           ),
         ),
@@ -1134,7 +1138,7 @@ const adoptRecords = ({ delivered = true } = {}) => {
       update: {},
       view: (h) => {
         const origin = h.props.record?.origin ?? null;
-        return drawRoot(h, (root) =>
+        return renderHost(h, (root) =>
           root.children(
             h.div.children(
               h.p
@@ -1175,7 +1179,7 @@ const adoptRecords = ({ delivered = true } = {}) => {
       init: () => 0,
       update: { Published: ($) => $.model + 1 },
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.button
               .class("publish")
@@ -1418,7 +1422,7 @@ const adoptRows = () => {
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div.children(
               // Keyed by place, so two rows may carry one datum key.
@@ -1569,7 +1573,7 @@ test("each drawing of a message answers for the rows it draws", async () => {
       init: () => false,
       update: { Pressed: ($) => !$.model },
       view: (h, alike) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div.children(
               h.button.on("click", Pressed.Pressed()).children("Alike"),

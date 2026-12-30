@@ -8,10 +8,10 @@
    and counts from `threads.ts` (`threadsListing`, `draftsListing`), plus
    pre-computed relative resolved ages, so the panel's reading follows the clock. */
 import type { Effect, Html } from "/vendor/effect-ui.js";
-import { leafSays, voicedNodes } from "../base/voice.js";
+import { leafText, voicedNodes } from "../base/voice.js";
 import { buttonAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
-import { drawInline, inlineText } from "../lib/inline.js";
+import { renderInline, inlineText } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { threadRowParts } from "../records/thread/messages.js";
 import { NO_OPEN_THREADS, THREADS_OFFLINE } from "../records/thread/state.js";
@@ -58,14 +58,14 @@ const DraftRowView = <Msg>(
         h.span
           .class("lf-fp-label lf-row-main")
           .children(
-            drawInline(h, said),
+            renderInline(h, said),
             " ",
             h.span
               .class("lf-fp-note")
               .children(
                 gone
-                  ? voicedNodes(h, leafSays(inlineText(about)))
-                  : [drawInline(h, about)],
+                  ? voicedNodes(h, leafText(inlineText(about)))
+                  : [renderInline(h, about)],
               ),
           ),
         h.span.class("lf-row-end").children(kind),
@@ -73,8 +73,8 @@ const DraftRowView = <Msg>(
     {
       key,
       side: "inline-end",
-      name: drawInline(h, about),
-      detail: [drawInline(h, said)],
+      name: renderInline(h, about),
+      detail: [renderInline(h, said)],
     },
   );
 

@@ -1,7 +1,7 @@
 /* The marks Fleet draws of a session or page in the sidebar's rows (lf-fleet.ts): how it
  * stands, and what there waits on the user. */
 import type { Html } from "/vendor/effect-ui.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import type { PriorityCounter, StatusMark, Unread } from "./model.js";
 
 /** How a session, page or request stands, as a mark. The words beside it say the same. */

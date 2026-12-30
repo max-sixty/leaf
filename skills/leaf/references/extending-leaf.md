@@ -97,7 +97,7 @@ attribute as `h.props.attrs.NAME`.
 Checks can miss these mistakes:
 
 - **Draw the author's children.** What the author wrote inside the tag is in
-  `h.props.children`, and what the view doesn't draw with `drawSource` vanishes. A
+  `h.props.children`, and what the view doesn't draw with `renderSource` vanishes. A
   theme's text rules stop at a box marked `data-lf-gen`, so inside one draw them in a
   `data-lf-authored` element, and style your own headings and tables there.
 - **Guard on `h.props.readonly`**, which is true where a page quotes the widget as an
@@ -107,7 +107,7 @@ Checks can miss these mistakes:
 - **Draw SVG text with `h.svgText`.** `h.text` makes a text node, which SVG doesn't
   show.
 - **Give `children` a flat list**, as `rows.flatMap((row) => [term(row), words(row)])`.
-  An array inside another, such as `drawSource` gives for `h.props.children`, fails the
+  An array inside another, such as `renderSource` gives for `h.props.children`, fails the
   widget.
 - **Read `$.props` before the first step in `update`.** `$.evolve(…)` and `$.run(…)`
   return the next step, which has no `props`.
@@ -123,7 +123,7 @@ agent. For a failure that leaves the drawing whole, tell the agent with `reportF
 from `/runtime/lib/failure.js`, giving it a drawn element and the error.
 
 Draw Markdown that the widget holds as the page would:
-`drawSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`, as
+`renderSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`, as
 `lf-draft.ts` does. To keep the user's focus in it as the words change, pass the last
 `markdownSource` result in place of `key`. For code that a Mount writes, call
 `highlightCode(node)` to color it, and the function it resolves to as the Mount ends.
@@ -354,7 +354,7 @@ before the widget's `reads` are bound.
   records it as a press there. If it refuses, the Command fails with words to show.
 
 `sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
-Draw them with `drawInline` from `/runtime/lib/inline.js`.
+Draw them with `renderInline` from `/runtime/lib/inline.js`.
 
 Words drawn inside a control are left out of comments and search unless the element has
 `data-lf-said`.

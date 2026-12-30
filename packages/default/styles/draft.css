@@ -13,7 +13,7 @@ lf-draft {
   margin: var(--lf-block-gap) 0;
   background: var(--lf-card);
   color: var(--lf-ink);
-  font-size: max(var(--lf-entry-floor), 1em);
+  font-size: max(var(--lf-input-text-min), 1em);
   /* The frame wears its editor's ring inside its edge
      (tokens.css, "Where it stands"). */
   --lf-ring-at: var(--lf-focus-ring-inset);
@@ -304,7 +304,7 @@ lf-draft > pre {
       display: none;
     }
     lf-draft {
-      padding-block-end: max(10px, var(--lf-aim-floor) / 2);
+      padding-block-end: max(10px, var(--lf-target-min) / 2);
     }
     .lf-draft-tools {
       position: absolute;

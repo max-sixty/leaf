@@ -287,12 +287,12 @@ sheet.replaceSync(`
      table's, as the body draws them (prose-face.css, \`h1\`, \`table\`). A message's
      heading is bold at its words' size. */
   :host([body]) {
-    & .lf-md-h1 { font-size: var(--lf-t-1); line-height: 1.16; letter-spacing: -0.014em; }
-    & .lf-md-h2 { font-size: var(--lf-t-2); line-height: 1.25; letter-spacing: -0.008em; }
-    & .lf-md-h3 { font-size: var(--lf-t-3); line-height: 1.3; }
+    & .lf-md-h1 { font-size: var(--lf-text-2xl); line-height: 1.16; letter-spacing: -0.014em; }
+    & .lf-md-h2 { font-size: var(--lf-text-xl); line-height: 1.25; letter-spacing: -0.008em; }
+    & .lf-md-h3 { font-size: var(--lf-text-lg); line-height: 1.3; }
     & .lf-md-h5 { font-size: 0.83em; }
     & .lf-md-h6 { font-size: 0.67em; }
-    & .lf-md-table { font-size: var(--lf-t-5); }
+    & .lf-md-table { font-size: var(--lf-text-sm); }
   }
   .lf-md-link { color: var(--lf-accent); text-decoration: underline var(--lf-link-underline);
     text-underline-offset: var(--lf-link-underline-offset); }
@@ -383,11 +383,11 @@ sheet.replaceSync(`
   .lf-md-align-center { text-align: center; }
   .lf-md-pipe { display: inline-flex; inline-size: 0; white-space: pre; }
   .lf-md-pipe-open { justify-content: flex-end; }
-  .cm-line.lf-md-table-head { font-size: var(--lf-t-working-label); color: var(--lf-muted);
+  .cm-line.lf-md-table-head { font-size: var(--lf-text-label); color: var(--lf-muted);
     font-weight: 600; }
   .lf-md-table-head .lf-md-cell { padding-block-end: 0; border: 0; }
   .cm-line.lf-md-table-rule { display: block; contain: inline-size; white-space: pre;
-    font-size: var(--lf-t-working-label); line-height: 8px;
+    font-size: var(--lf-text-label); line-height: 8px;
     padding-inline: var(--lf-table-edge); border-block-end: 1px solid var(--lf-rule); }
   .cm-line.lf-md-table-rule.lf-md-shown { border-block-end-color: transparent; }
   .cm-line.lf-md-table-rule.lf-md-editing { line-height: normal; white-space: pre-wrap;

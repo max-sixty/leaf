@@ -15,7 +15,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { nameOf } from "/runtime/widget-api.js";
@@ -81,7 +81,7 @@ const ThreadFilter = Html.component({
     const shown = h.reads.reading.threads.filter((thread) =>
       thread.name.toLowerCase().includes(model.query.toLowerCase()),
     );
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.onMount(MirrorFilter({ reading: h.reads.reading })).children(
         h.input
           .attr("aria-label", `Filter ${h.props.id ?? ""}`)

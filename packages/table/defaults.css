@@ -75,7 +75,7 @@ lf-table > table > caption {
       position: sticky;
       inset-block-start: var(--lf-table-top);
       z-index: 2;
-      background: var(--lf-ground);
+      background: var(--lf-surface);
     }
     /* A row the keys land on stops clear of the header. */
     lf-table > table > tbody > tr {
@@ -140,7 +140,7 @@ lf-table > table > tbody > tr,
   grid-area: 1 / 1;
   box-sizing: border-box;
   block-size: var(--lf-table-mark);
-  border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-ground));
+  border: 1.5px solid color-mix(in srgb, var(--lf-muted) 50%, var(--lf-surface));
   border-radius: 50%;
 }
 .lf-table-mark:has(> .lf-recommended)::before {
@@ -208,7 +208,7 @@ lf-table > table > tbody > tr,
   /* Done stands level with the first line, so a press that changes how many lines the
    * counts take doesn't move it. */
   align-items: first baseline;
-  --lf-table-reach: max(0px, (var(--lf-aim-floor) - 1lh) / 2);
+  --lf-table-reach: max(0px, (var(--lf-target-min) - 1lh) / 2);
   gap: max(var(--lf-sp-1), var(--lf-table-reach)) var(--lf-sp-3);
   padding-block: var(--lf-sp-2);
   font: var(--lf-font-ui);
@@ -293,7 +293,7 @@ lf-table > table > tbody > tr,
     grid-template-columns: var(--lf-table-mark) auto;
     column-gap: var(--lf-sp-1);
     block-size: auto;
-    min-block-size: var(--lf-aim-floor);
+    min-block-size: var(--lf-target-min);
   }
   .lf-table-word {
     display: inline;

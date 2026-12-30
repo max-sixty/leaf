@@ -32,7 +32,7 @@ import { scrollToElement } from "../../features/anchor-travel.js";
 import { actionClass } from "../../shared/control-faces.js";
 import { clamp, overlaps } from "../../lib/rect.js";
 import { closestAcross, drawn } from "../../shared/shadow-tree.js";
-import { labelWords } from "../../lib/words.js";
+import { labelWords } from "../../lib/text-format.js";
 import { addressableSays } from "../../readings/addressable-names.js";
 import {
   beginnings,

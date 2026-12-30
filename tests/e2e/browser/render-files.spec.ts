@@ -1172,7 +1172,7 @@ test("file editor status controls take a finger on a phone", async ({
     path.join(REPO_ROOT, "browser", "styles", "components", "surfaces.css"),
   ).replace(/\/\*[\s\S]*?\*\//g, "");
   const aimRule =
-    "min-width: var(--lf-aim-floor); min-height: var(--lf-face-floor, var(--lf-aim-floor));";
+    "min-width: var(--lf-target-min); min-height: var(--lf-face-floor, var(--lf-target-min));";
   const matched = [...css.matchAll(/([^{}]+)\{([^{}]+)\}/g)]
     .filter((m) => m[2]!.replace(/\s+/g, " ").trim() === aimRule)
     .map((m) => m[1]!.replace(/\s+/g, " ").trim());

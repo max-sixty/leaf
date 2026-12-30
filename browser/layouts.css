@@ -397,11 +397,13 @@
           }
         }
         > [data-lf-space="available"]:not(table) {
-          --lf-room: calc(100% + var(--lf-breakout-start) + var(--lf-breakout-end));
+          --lf-available-width: calc(
+            100% + var(--lf-breakout-start) + var(--lf-breakout-end)
+          );
           --lf-breakout-width: clamp(
             100%,
-            var(--lf-natural-width, var(--lf-room)),
-            var(--lf-room)
+            var(--lf-natural-width, var(--lf-available-width)),
+            var(--lf-available-width)
           );
           --lf-breakout-margin: min(
             0px,

@@ -82,7 +82,7 @@
  * gap and retain that expansion in `model.threadExpanded` across remote resolution.
  *
  * Notes. The view places each authored `<lf-diff-note>` in a `.lf-code-note`
- * wrapper (`data-lf-authored`) under its line via `drawSource`, reading note addresses
+ * wrapper (`data-lf-authored`) under its line via `renderSource`, reading note addresses
  * directly from `props.children`. A closed file keeps its notes in its disclosure until
  * its source rows exist. A note whose coordinate is missing stays readable at the file's
  * foot, or the diff's foot when the file itself is absent, under the address that could
@@ -132,9 +132,9 @@ import {
   Busy,
   itemMarks,
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Focus,
   InputReading,
   Kept,
@@ -171,7 +171,7 @@ import { ensureSyntaxLanguage, hangColumns } from "/runtime/lib/syntax-tokens.js
 import { describeFailure } from "/runtime/lib/exception.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { counted, signedCount } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/text-format.js";
 import {
   applyPatch,
   hydratePartialDiff,
@@ -2225,7 +2225,7 @@ const drawNote = (h: H, node: SourceElement, unmatched: string | null = null) =>
       "style",
       unmatched === null ? undefined : `--lf-diff-unmatched: ${cssString(unmatched)}`,
     )
-    .children(drawSource(h, node));
+    .children(renderSource(h, node));
 const cssString = (text: string) =>
   `"${text.replace(/[\\"]/g, "\\$&").replace(/[\n\r\f]/g, "\\a ")}"`;
 
@@ -2570,7 +2570,7 @@ function tools(h: H, derived: Derived, query: string, review: WidgetKeys) {
   // first hunk, or landing on the file header when only metadata files match). They
   // stand on the filter's box too, whose Expand all control counts as in it, so Escape
   // there leaves the filter.
-  const filterKeys: DrawnKeys<DiffMessage> = {
+  const filterKeys: RenderedKeys<DiffMessage> = {
     title: "In a diff review’s search",
     rows: [
       {
@@ -2790,7 +2790,7 @@ function keysOf(
   props: DiffProps,
   model: DiffModel,
   derived: Derived,
-): DrawnKeys<DiffMessage> {
+): RenderedKeys<DiffMessage> {
   const walk = walked(props, derived);
   const hunks = derived.shown.some((entry) => entry.textual);
   const step = (unit: "hunk" | "file", back: boolean) =>
@@ -3014,7 +3014,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                 : null,
               files(h, props, model, derived, places),
             );
-  return drawRoot(h, (root) =>
+  return renderHost(h, (root) =>
     root
       .ref(DiffRoot)
       .onMount(
@@ -3053,7 +3053,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
                         .map(({ node, unmatched }) => drawNote(h, node, unmatched)),
                     ),
                 ]
-              : (props.children ?? []).map((node) => drawSource(h, node))),
+              : (props.children ?? []).map((node) => renderSource(h, node))),
           ]),
         ),
       ),

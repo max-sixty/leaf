@@ -79,7 +79,7 @@ handoff and save it.
       }
       .route-frames figcaption {
         color: var(--lf-ink);
-        font-size: var(--lf-t-6, 0.85em);
+        font-size: var(--lf-text-xs, 0.85em);
         margin-top: var(--lf-sp-1);
       }
       .route-frames img {

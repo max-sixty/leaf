@@ -16,7 +16,7 @@ import {
   viewHolder,
 } from "../shared/shadow-tree.js";
 import { textUnits } from "../lib/text-alignment.js";
-import { excerptWords } from "../lib/words.js";
+import { excerptWords } from "../lib/text-format.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
 import { spanIn, wholePage } from "./passages.js";
 import type { PageReading, Segment } from "./passages.js";

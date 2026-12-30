@@ -4,9 +4,9 @@
  * Replace answers swaps them for one answer by 2. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  type DrawnRow,
+  type RenderedRow,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -31,7 +31,7 @@ const ContextCommandProbe = Html.component({
     Replaced: ($) => $.evolve({ replaced: true }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         withKeys(
           h,
@@ -46,7 +46,7 @@ const ContextCommandProbe = Html.component({
                     message: Message.Applied({ action: "Replacement" }),
                   },
                 ]
-              : ACTIONS.map((index): DrawnRow<Msg> => ({
+              : ACTIONS.map((index): RenderedRow<Msg> => ({
                   id: `probe.action-${index}`,
                   title: `Action ${index}`,
                   answer: true,

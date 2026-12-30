@@ -4,8 +4,8 @@
 import { Component, Effect, Html, Mount, Schema, Stream } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { motion, mountShadowRoot } from "/runtime/widget-api.js";
@@ -27,7 +27,7 @@ const DriftMount = Mount.make(
         // them there: an animation a document-level reading cannot see.
         if (initial.bare) {
           // `bare` stages the words with no element over them — the page refuses that,
-          // and the refusal is what one of the tests reads. `drawSource` sets each run
+          // and the refusal is what one of the tests reads. `renderSource` sets each run
           // of the page's text in its own element, so the run is staged as its text.
           mountShadowRoot(
             host,
@@ -85,10 +85,10 @@ const Drift = Html.component({
     const deep = Object.hasOwn(attrs, "deep");
     const bare = Object.hasOwn(attrs, "bare");
     // A bare stage stands unmoved; every other drift stands at its offset.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       (deep && bare ? root : root.style({ transform: `translateY(${offset}px)` }))
         .onMount(DriftMount({ offset, deep, bare }))
-        .children(drawSource(h, h.props.children ?? [])),
+        .children(renderSource(h, h.props.children ?? [])),
     );
   },
 });

@@ -79,8 +79,8 @@ const theme = EditorView.theme({
   ".cm-line.lf-written-gap": { boxShadow: "inset 0 2px var(--lf-accent)" },
   ".cm-line.lf-written-gap-below": { boxShadow: "inset 0 -2px var(--lf-accent)" },
   ".cm-gutters": {
-    "--lf-ground": "var(--lf-paper)",
-    backgroundColor: "var(--lf-ground)",
+    "--lf-surface": "var(--lf-paper)",
+    backgroundColor: "var(--lf-surface)",
     color: "var(--lf-muted)",
     borderRight: "1px solid var(--lf-rule)",
   },

@@ -38,7 +38,7 @@ import { Atom, Html, Schema, UiAtom } from "/vendor/effect-ui.js";
 import {
   Clock,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -287,7 +287,7 @@ export const Metric = Html.component({
           shownUnit ? h.span.class("lf-metric-unit").children(gap + shownUnit) : null,
         );
     };
-    return drawRoot(h, (root) => root.children(body()));
+    return renderHost(h, (root) => root.children(body()));
   },
 });
 

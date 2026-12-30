@@ -12,7 +12,7 @@ lf-tab {
 }
 lf-tabs,
 lf-text-document {
-  --lf-tabstrip-h: calc(9px + max(38px, var(--lf-aim-floor)));
+  --lf-tabstrip-h: calc(9px + max(38px, var(--lf-target-min)));
 }
 lf-tab::before {
   content: attr(label);
@@ -64,8 +64,8 @@ lf-tabs[data-lf-views] > lf-tab {
     :where(lf-tabs[data-lf-views]) {
       border: 1px solid var(--lf-rule);
       border-radius: var(--lf-r);
-      --lf-ground: var(--lf-card);
-      background: var(--lf-ground);
+      --lf-surface: var(--lf-card);
+      background: var(--lf-surface);
       --lf-block-frame: 1;
     }
     lf-tabs {
@@ -114,7 +114,7 @@ lf-tabs[data-lf-views] > lf-tab {
       box-sizing: border-box;
       min-block-size: var(--lf-tabstrip-h);
       overflow-wrap: anywhere;
-      background: var(--lf-ground);
+      background: var(--lf-surface);
     }
     lf-tabs:not([list="side"]) > lf-tab {
       --lf-top: calc(var(--lf-tabs-top-outer) + var(--lf-tabstrip-h));
@@ -139,7 +139,7 @@ lf-tabs[data-lf-views] > lf-tab {
       --lf-top: var(--lf-tabs-top-outer);
     }
     .lf-tabstrip [role="tab"] {
-      min-width: var(--lf-aim-floor);
+      min-width: var(--lf-target-min);
       max-inline-size: 100%;
       cursor: pointer;
     }
@@ -150,8 +150,8 @@ lf-tabs[data-lf-views] > lf-tab {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: max(4px, (var(--lf-aim-floor) - 1lh) / 2 - 4px) 7px
-        max(6px, (var(--lf-aim-floor) - 1lh) / 2 - 2px);
+      padding: max(4px, (var(--lf-target-min) - 1lh) / 2 - 4px) 7px
+        max(6px, (var(--lf-target-min) - 1lh) / 2 - 2px);
       color: var(--lf-muted);
       &[aria-selected="true"] {
         color: var(--lf-ink);
@@ -269,7 +269,7 @@ lf-tabs[data-lf-views] > lf-tab {
         align-content: center;
         align-items: baseline;
         justify-items: start;
-        min-block-size: var(--lf-aim-floor);
+        min-block-size: var(--lf-target-min);
         padding: 6px 7px;
       }
       & .lf-tab-name {
@@ -347,8 +347,8 @@ lf-tabs[data-lf-views] > lf-tab {
         padding: 4px 6px;
         z-index: 2;
         anchor-name: --lf-tabbar;
-        --lf-ground: var(--lf-field);
-        background: var(--lf-ground);
+        --lf-surface: var(--lf-field);
+        background: var(--lf-surface);
         border-block-end: 1px solid var(--lf-rule);
         border-start-start-radius: var(--lf-tab-corner);
         border-start-end-radius: var(--lf-tab-corner);
@@ -376,7 +376,7 @@ lf-tabs[data-lf-views] > lf-tab {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      min-block-size: max(calc(var(--lf-tabstrip-h) - 10px), var(--lf-aim-floor));
+      min-block-size: max(calc(var(--lf-tabstrip-h) - 10px), var(--lf-target-min));
       padding: 4px 8px;
       font: var(--lf-font-ui);
       & > :is(.lf-tabbar-group, .lf-tabbar-label) {
@@ -436,7 +436,7 @@ lf-tabs[data-lf-views] > lf-tab {
       margin: 4px 0 5rem;
       overscroll-behavior: contain;
       scrollbar-width: thin;
-      --lf-ground: var(--lf-field);
+      --lf-surface: var(--lf-field);
       &::backdrop {
         background: var(--lf-shade);
       }
@@ -471,7 +471,7 @@ lf-tabs[data-lf-views] > lf-tab {
       border: 0;
       border-radius: 0;
       background: transparent;
-      --lf-ground: inherit;
+      --lf-surface: inherit;
       --lf-block-frame: 0;
     }
     lf-tabs[flow="page"] > lf-tab,

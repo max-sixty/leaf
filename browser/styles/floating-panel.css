@@ -28,7 +28,7 @@
     --lf-fp-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
     /* What the panel raises, its corner marks and attached pictures, meets its ground
        (controls.css, `data-lf-corner`; response.css, `.lf-compose-media`). */
-    --lf-ground: var(--lf-fp-surface);
+    --lf-surface: var(--lf-fp-surface);
     --lf-ring: var(--lf-fp-ring);
     /* The icon's tile: square, and as tall as a row of one line, so folding and
        unfolding that row move the box's left edge and width and never its top. */
@@ -930,7 +930,7 @@
     }
   }
   /* Interactive walk pips absorb the inter-pip gap as horizontal padding on each
-     `.lf-stop-press` button wrapper (opting out of the per-button aim floor like
+     `.lf-stop-press` button wrapper (opting out of the per-button target minimum like
      `lf-deck-pip`) so there are no dead clicks between pips while the strip keeps its
      compact pitch on narrow screens. */
   .lf-fp-field .lf-stops[data-lf-interactive] {
@@ -938,7 +938,7 @@
     padding-inline-end: 0.35em;
   }
   .lf-fp-field .lf-stop-press {
-    --lf-aim-floor: 0px;
+    --lf-target-min: 0px;
     display: inline-flex;
     align-items: center;
     block-size: 1lh;
@@ -1406,7 +1406,7 @@
      no line. The room a pointer aims at reaches above and below them, as tall as a
      control's. */
   .lf-fp-head .lf-thread-news {
-    --lf-fp-news-reach: calc((max(var(--lf-fp-press), var(--lf-aim-floor)) - 1lh) / 2);
+    --lf-fp-news-reach: calc((max(var(--lf-fp-press), var(--lf-target-min)) - 1lh) / 2);
     flex: 0 1 auto;
     min-width: 0;
     align-self: auto;
@@ -1459,7 +1459,7 @@
     --lf-control-height: var(--lf-fp-tab);
     --lf-fp-filter-reach: max(
       var(--lf-focus-ring-room),
-      (var(--lf-aim-floor) - var(--lf-fp-tab)) / 2
+      (var(--lf-target-min) - var(--lf-fp-tab)) / 2
     );
     display: flex;
     column-gap: var(--lf-sp-1);
@@ -1577,7 +1577,7 @@
       var(--lf-fp-faint) 5px 6px,
       transparent 6px
     );
-    --lf-ground: var(--lf-settled-ground);
+    --lf-surface: var(--lf-settled-ground);
   }
   .lf-fp-opened[data-lf-resolved] > .lf-fp-stage > .lf-fp-view[data-lf-more-above] {
     --lf-more-up: transparent 6px, #000 12px;
@@ -1974,9 +1974,9 @@
     padding: 0 0 8px 24px;
   }
   .lf-fp-work-item:has(> .lf-fp-work-body) {
-    --lf-ground: color-mix(in srgb, var(--lf-ink) 4%, var(--lf-fp-surface));
+    --lf-surface: color-mix(in srgb, var(--lf-ink) 4%, var(--lf-fp-surface));
     border-radius: var(--lf-r);
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
   /* A question on the page is one press, which goes to it, with what else its line offers
      beside it. */
@@ -2135,7 +2135,7 @@
     flex: auto;
     align-items: center;
     gap: 5px;
-    min-height: max(34px, var(--lf-aim-floor));
+    min-height: max(34px, var(--lf-target-min));
     padding-inline: 7px;
   }
   .lf-fp-tool-symbol {
@@ -2264,7 +2264,7 @@
   }
   @media (pointer: coarse) {
     .lf-floating-panel {
-      --lf-fp-aim: var(--lf-aim-floor);
+      --lf-fp-aim: var(--lf-target-min);
       --lf-fp-press: var(--lf-control-height);
     }
     /* On a phone an open view covers most of the page, so a swipe past its end would

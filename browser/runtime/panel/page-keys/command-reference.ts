@@ -81,7 +81,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { isHTML } from "../../shared/shadow-tree.js";
-import { capitalized, labelWords } from "../../lib/words.js";
+import { capitalized, labelWords } from "../../lib/text-format.js";
 import { dismissPopovers, handBack } from "../../readings/let-go.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";

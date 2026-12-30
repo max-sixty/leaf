@@ -36,7 +36,7 @@ import {
 import { readThreads } from "/runtime/threads.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   Focus,
   Kept,
   ScrollIntoView,
@@ -47,12 +47,12 @@ import {
 import { hostIn } from "/runtime/lib/composed-tree.js";
 import { SECTION_TAGS } from "/runtime/lib/element-title.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { drawInline, type Inline } from "/runtime/lib/inline.js";
+import { renderInline, type Inline } from "/runtime/lib/inline.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { clamp, overlapsAcross } from "/runtime/lib/rect.js";
 import { childElements, elementChildren } from "/runtime/lib/source-nodes.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { searchCounts } from "./search-counts.js";
 
 type Key = Readonly<{ id: string; maxLevel: number }>;
@@ -644,7 +644,7 @@ export const Toc = Html.component({
               : link.on("click", () => TocMessage.Chose({ row: index }), {
                   preventDefault: "always",
                 })
-            ).children(drawInline(h, label)),
+            ).children(renderInline(h, label)),
             { key: `row:${key}`, side: "inline-end", detail: [marksWords(held)] },
           ),
           h.span.class("lf-toc-marker").attr("aria-hidden", "true"),
@@ -654,7 +654,7 @@ export const Toc = Html.component({
       "data-lf-toc-empty": rows.length ? undefined : "",
       "data-lf-toc-covered": model.covered ? "" : undefined,
     };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.attrs(marked).children(
         h.nav
           .class("lf-toc-nav lf-ui")

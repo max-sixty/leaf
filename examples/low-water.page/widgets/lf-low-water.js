@@ -10,8 +10,8 @@ import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   RecordAction,
@@ -513,8 +513,8 @@ const LowWater = Html.component({
     const at = atOf(h.props, h.reads);
     const scene = sceneOf(h.props, model, at);
     if (!scene)
-      return drawRoot(h, (root) =>
-        root.children((h.props.children ?? []).map((child) => drawSource(h, child))),
+      return renderHost(h, (root) =>
+        root.children((h.props.children ?? []).map((child) => renderSource(h, child))),
       );
     const step = (id, title, keys, by) => ({
       id: `shore.${id}`,
@@ -550,7 +550,7 @@ const LowWater = Html.component({
         ],
       },
       (keys) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root
             .attr("data-look", lookOf(h.props, model, at))
             .attr("tabindex", "-1")

@@ -396,8 +396,8 @@ lf-suggestion[data-lf-state] > :is(lf-old, lf-new):not([data-lf-retired]) {
 :where([data-lf-reading-role="pane"]) {
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  --lf-ground: var(--lf-paper);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
   overflow: clip;
 }
 :where([data-lf-reading-role="pane"]) > header {

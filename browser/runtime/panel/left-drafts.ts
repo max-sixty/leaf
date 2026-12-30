@@ -16,7 +16,7 @@ import { typesText } from "../dom/focus-targets.js";
 import type { PageModesService } from "../dom/page-modes.js";
 import { valueDigest } from "../lib/digest.js";
 import { inlineText, quotedInline } from "../lib/inline.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import type { PanelStoreService } from "./panel-state.js";
 import { afterPresentation, whenArrived } from "../readings/presentation.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";

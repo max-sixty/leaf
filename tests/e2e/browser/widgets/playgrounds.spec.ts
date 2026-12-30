@@ -2298,7 +2298,7 @@ test("a choice made while the settings hold a retired field reads as chosen", as
   });
 });
 
-test("sent options inside another widget stay marked, and touch controls keep their aim floor", async ({
+test("sent options inside another widget stay marked, and touch controls keep their target minimum", async ({
   browser,
   page,
   serve,

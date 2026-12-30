@@ -42,7 +42,7 @@
   .lf-tag {
     display: inline-block;
     font-family: var(--lf-sans);
-    font-size: var(--lf-t-6);
+    font-size: var(--lf-text-xs);
     line-height: var(--lf-chip-lh);
     font-variant-numeric: tabular-nums;
     padding: var(--lf-chip-pad);
@@ -77,7 +77,7 @@
   }
 
   /* The one paragraph a user is guaranteed to read, so it is set as one: larger than the
-     body and looser. `min(var(--lf-t-3), 1.18em)` keeps
+     body and looser. `min(var(--lf-text-lg), 1.18em)` keeps
      reading's 20px lede on 17px body while scaling proportionally to ~16.5px on ui's
      14px body (below its 20px h1) and ~18.9px on unthemed 16px pages. */
   h1 + .lf-lede {
@@ -85,7 +85,7 @@
   }
   .lf-lede {
     color: var(--lf-ink);
-    font-size: min(var(--lf-t-3), 1.18em);
+    font-size: min(var(--lf-text-lg), 1.18em);
     line-height: 1.5;
     margin: 0 0 10px;
   }
@@ -94,8 +94,8 @@
    * callout keeps the prose measure, including in a region wider than the column. Its own
    * data-width requests room for wider evidence inside the frame. */
   .lf-callout {
-    --lf-ground: var(--lf-field);
-    background: var(--lf-ground);
+    --lf-surface: var(--lf-field);
+    background: var(--lf-surface);
     padding: var(--lf-sp-3);
     margin: var(--lf-block-gap) 0;
     --lf-block-frame: 1;
@@ -145,7 +145,7 @@
     [data-lf-tone="danger"]
   ) {
     /* A full paragraph needs less color than a tag. */
-    --lf-ground: color-mix(in oklab, var(--lf-tone-tint) 62%, var(--lf-paper));
+    --lf-surface: color-mix(in oklab, var(--lf-tone-tint) 62%, var(--lf-paper));
   }
 
   /* A list of facts, each label beside its value. The labels take a column as wide as
@@ -170,7 +170,7 @@
     color: var(--lf-muted);
     font-family: var(--lf-sans);
     font-weight: 400;
-    font-size: min(var(--lf-t-5), 1em);
+    font-size: min(var(--lf-text-sm), 1em);
     overflow-wrap: anywhere;
     font-variant-numeric: tabular-nums;
   }
@@ -210,7 +210,7 @@
   }
   dl.lf-stat dd {
     margin: var(--lf-sp-1) 0 0;
-    font: 600 var(--lf-t-2) / 1.2 var(--lf-sans);
+    font: 600 var(--lf-text-xl) / 1.2 var(--lf-sans);
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }

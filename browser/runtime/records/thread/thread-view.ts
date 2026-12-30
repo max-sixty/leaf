@@ -30,7 +30,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { actionPress } from "../../lib/controls.js";
 import { objectSchema } from "../../lib/effect-helpers.js";
-import { drawInline, inlineText, type Inline } from "../../lib/inline.js";
+import { renderInline, inlineText, type Inline } from "../../lib/inline.js";
 import { voicedNodes, wordsText } from "../../base/voice.js";
 import { measure } from "../../lib/shown-box.js";
 import { sizeObserver, nextRender } from "../../lib/frame-pass.js";
@@ -224,14 +224,15 @@ function quoteView(
                 .children(voicedNodes(h, quote.status))
             : null,
           where && quote.status ? " · " : null,
-          where ? drawInline(h, where) : null,
+          where ? renderInline(h, where) : null,
         ]
       : null;
   const saidText = [quote.status && wordsText(quote.status), inlineText(where)]
     .filter(Boolean)
     .join(" · ");
   const act = expanded ? "Collapse quote" : "Show full quote";
-  const detail = quote?.place && quote.trail ? [drawInline(h, quote.trail)] : undefined;
+  const detail =
+    quote?.place && quote.trail ? [renderInline(h, quote.trail)] : undefined;
   const line =
     quote.words && quote.localReading && opens
       ? [
@@ -275,7 +276,7 @@ function quoteView(
           .attr("dir", "auto")
           .attr("data-lf-expanded", String(expanded))
           .onMount(MeasureQuote({ open: model.quoteOpen, words: quote.words }))
-          .children(drawInline(h, quote.quoteInline))
+          .children(renderInline(h, quote.quoteInline))
       : null,
   );
 }

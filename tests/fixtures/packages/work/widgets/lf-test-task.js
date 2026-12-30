@@ -2,8 +2,8 @@
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   sourceText,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -66,7 +66,7 @@ const TestTask = Html.component({
     const value = h.props.state?.status?.value;
     const status = typeof value === "string" ? value : (attrs.status ?? null);
     const label = taskTitle(h.props.children) || attrs.label || undefined;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .attr("role", "group")
         .attr("aria-label", label)
@@ -78,7 +78,7 @@ const TestTask = Html.component({
             .attr("data-lf-gen", "1")
             .attr("data-lf-said", "")
             .children(status ?? ""),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
           talk
             ? ThreadCards(h, {
                 key: "threads",

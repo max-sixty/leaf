@@ -154,7 +154,7 @@ test("code copy visibility, Tab return, gloss beside code, and mark sizing", asy
       const root = getComputedStyle(document.documentElement);
       return [
         Number.parseFloat(root.getPropertyValue("--lf-mark-size")),
-        Number.parseFloat(root.getPropertyValue("--lf-aim-floor")),
+        Number.parseFloat(root.getPropertyValue("--lf-target-min")),
       ] as const;
     });
     for (const block of ["#compact", "#tall"]) {

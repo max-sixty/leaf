@@ -269,7 +269,7 @@ for (const touch of [false, true]) {
         const mark = label.querySelector("input")!.getBoundingClientRect();
         return {
           height: box.height,
-          floor: Number.parseFloat(style.getPropertyValue("--lf-aim-floor")),
+          floor: Number.parseFloat(style.getPropertyValue("--lf-target-min")),
           mark: mark.height,
           border: style.borderStyle,
           background: style.backgroundColor,

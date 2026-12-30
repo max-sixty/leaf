@@ -5,7 +5,7 @@ import { makeLeftDraftsAtom } from "./left-drafts.js";
 import { PanelStore } from "./panel-state.js";
 import { Atom, Effect } from "/vendor/effect-ui.js";
 import type { AtomRead } from "../base/state-atom.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import { threadStateAtom } from "../records/thread/state.js";
 import { threadLeading } from "../records/thread/workflow.js";
 import { questionsCountAtom } from "../state/work-list-api.js";

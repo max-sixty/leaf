@@ -2,7 +2,7 @@
    ordering and labels without browser dependencies. */
 
 import { actionSymbol } from "../lib/symbols.js";
-import { excerptWords } from "../lib/words.js";
+import { excerptWords } from "../lib/text-format.js";
 import type { Voice, Words } from "./voice.js";
 import type { Workflow } from "../../types/domain.js";
 import type { CompleteUnion } from "../../types/contract.js";

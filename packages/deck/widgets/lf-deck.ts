@@ -17,8 +17,8 @@
  * answer target, even when the card itself has no id.
  *
  * Single-tree Effect UI:
- * - The view draws `<lf-deck>` itself (`drawRoot`), with the authored cards as its
- *   children via `drawSource`, toggling `hidden` and `inert` synchronously on `open`
+ * - The view draws `<lf-deck>` itself (`renderHost`), with the authored cards as its
+ *   children via `renderSource`, toggling `hidden` and `inert` synchronously on `open`
  *   alongside `tabindex` and `data-lf-deck-settling`.
  * - Card and recap transitions run in CSS (`defaults.css`) via
  *   `transition-behavior: allow-discrete` and `@starting-style`, driven by
@@ -56,9 +56,9 @@ import {
 import {
   AgentName,
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Focus,
   Navigate,
   ScrollIntoView,
@@ -71,7 +71,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import {
-  drawInline,
+  renderInline,
   inlineText,
   joinInline,
   type Inline,
@@ -98,7 +98,7 @@ import {
   walkSourceElements,
 } from "/runtime/lib/source-nodes.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 
 const SWIPE = 80;
 const FLICK = 0.11;
@@ -1030,7 +1030,7 @@ export const Deck = Html.component({
     const reading = h.reads.reading;
     const arrows = ListNavigation.arrowKeys("horizontal", model.rtl);
     const readonly = Boolean(h.props.readonly);
-    if (!cards) return drawRoot(h, (root) => root);
+    if (!cards) return renderHost(h, (root) => root);
     const { floor } = model;
     // The cards the deck holds by their keys, at their places in what it draws.
     const open = indexOfKey(cardNodes, model.open);
@@ -1062,7 +1062,7 @@ export const Deck = Html.component({
     const canBack = !readonly && (open ?? cards) > 0;
     const canForward = !readonly && open !== null;
     // Back and Next each stand in a key's box while their key works (defaults.css).
-    const deckKeys: DrawnKeys<typeof Msg.Type> = {
+    const deckKeys: RenderedKeys<typeof Msg.Type> = {
       title: "In a deck",
       at: "host",
       rows: [
@@ -1190,7 +1190,7 @@ export const Deck = Html.component({
     const leavingDisplay = moving ? (move?.leavingDisplay ?? null) : null;
     let cardIndex = 0;
     const authoredCards = (h.props.children ?? []).map((child) => {
-      if (!isViewElement(child)) return drawSource(h, child);
+      if (!isViewElement(child)) return renderSource(h, child);
       const idx = cardIndex++;
       const isOpen = idx === open;
       const isSettling = idx === settling;
@@ -1198,7 +1198,7 @@ export const Deck = Html.component({
         !readonly && !Object.hasOwn(child.attrs, "tabindex")
           ? "-1"
           : child.attrs.tabindex;
-      return drawSource(h, child, {
+      return renderSource(h, child, {
         attrs: {
           ...(leaving === idx &&
             leavingDisplay && {
@@ -1224,10 +1224,10 @@ export const Deck = Html.component({
                 .children(
                   h.a
                     .attr("href", entry.href ?? undefined)
-                    .children(drawInline(h, entry.name)),
+                    .children(renderInline(h, entry.name)),
                   h.span
                     .attr("data-lf-voice", entry.voice)
-                    .children(drawInline(h, entry.words)),
+                    .children(renderInline(h, entry.words)),
                 ),
             ];
           })
@@ -1264,7 +1264,7 @@ export const Deck = Html.component({
         rows.length ? h.ol.class("lf-deck-recap").children(rows) : null,
       );
 
-    return drawRoot(h, (root) => {
+    return renderHost(h, (root) => {
       // The deck holds the tallest height it has stood at (`measuredFloor`) via inline
       // `min-block-size` so a shorter card does not shrink the deck or pull the page
       // down behind Back.

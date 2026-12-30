@@ -85,7 +85,7 @@ import {
   readingUnder,
 } from "../readings/passages.js";
 import {
-  drawInline,
+  renderInline,
   excerptInline,
   inlineText,
   joinInline,
@@ -98,8 +98,8 @@ import {
   headingAfter,
   partOver,
 } from "../records/thread/placement.js";
-import { leafSays, voicedNodes } from "../base/voice.js";
-import { capitalized, counted, labelWords } from "../lib/words.js";
+import { leafText, voicedNodes } from "../base/voice.js";
+import { capitalized, counted, labelWords } from "../lib/text-format.js";
 import type { Words } from "../base/voice.js";
 import type { Naming } from "../readings/addressable-names.js";
 import type { ActionSpec } from "../../types/domain.js";
@@ -217,7 +217,7 @@ export function readPlace(place: Element): PlaceReading | null {
 /** The face a place's card wears (lib/tooltip.js, `tooltipFace`), each part a line. */
 export const placeFace = <Msg>(h: Html.H<Msg>, { name, parts, foot }: PlaceReading) =>
   tooltipFace(h, {
-    name: name ? drawInline(h, name) : null,
+    name: name ? renderInline(h, name) : null,
     detail: [
       ...parts.map((part) => partView(h, part)),
       foot &&
@@ -338,7 +338,7 @@ function drawn(ctx: Reading, element: Element, parts: Part[]) {
     figurePart(ctx, element, parts);
   else if (element.localName === "pre") {
     // Its first lines, and where the block runs on, the ellipsis cut prose ends in
-    // (lib/words.js, `excerptWords`).
+    // (lib/text-format.js, `excerptWords`).
     const { text, cut } = said(ctx, element, "lines", ctx.whole, CODE);
     const all = text.trimEnd();
     const lines = all.split("\n").slice(0, LINES).join("\n").trimEnd();
@@ -531,14 +531,14 @@ function question(element: Element): { words: Words; settled: boolean } | null {
   if (!hasSource(item, "widget")) return null;
   if (item.state === "ended") return { words: questionEnding(item), settled: true };
   return item.next_actor === "user"
-    ? { words: leafSays("Waiting on me"), settled: false }
+    ? { words: leafText("Waiting on me"), settled: false }
     : null;
 }
 
 // A part as the preview's face draws it, with the face's builder.
 const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Content<Msg> => {
   const span = (kind: string, said: Inline) =>
-    h.span.class(`lf-place-${kind}`).children(drawInline(h, said));
+    h.span.class(`lf-place-${kind}`).children(renderInline(h, said));
   const more = (said: string | null) => (said ? span("more", said) : null);
   switch (part.kind) {
     case "heading":
@@ -561,7 +561,7 @@ const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Content<Msg> => {
           h.span
             .class("lf-place-item")
             .attr("data-lf-chosen", item.chosen ? "" : undefined)
-            .children(drawInline(h, item.words)),
+            .children(renderInline(h, item.words)),
         ),
         more(part.more),
       );
@@ -578,7 +578,7 @@ const partView = <Msg>(h: Html.H<Msg>, part: Part): View.Content<Msg> => {
                 h.span
                   .class("lf-place-cell")
                   .attr("data-lf-head", cell.head ? "" : undefined)
-                  .children(drawInline(h, cell.words)),
+                  .children(renderInline(h, cell.words)),
               ),
             ),
           ),

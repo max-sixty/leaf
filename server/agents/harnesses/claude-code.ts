@@ -606,13 +606,20 @@ export const makeClaudeCodeRuntime = (deps: ClaudeCodeDeps) =>
         const text = line();
         if (yield* messageSession(harness.session, text)) return true;
         if (!(yield* reopens(harness))) return false;
+        const { saved } = harness;
         // This runs the conversation in a background session, which a terminal can join
-        // with `claude --resume`. A job goes back to its own folder.
+        // with `claude --resume`. A job goes back to its own folder, and a conversation
+        // to the one it worked in, unless that is a worktree removed since.
+        const cwd =
+          saved?.kind === "conversation" &&
+          (yield* fs.exists(saved.cwd).pipe(Effect.orElseSucceed(() => false)))
+            ? saved.cwd
+            : undefined;
         return yield* spawnObserved(
           "claude",
           ["--bg", "--resume", harness.session, text],
           {
-            cwd: harness.saved?.kind === "conversation" ? harness.saved.cwd : undefined,
+            cwd,
             env: SCRUBBED_IDENTITY_OVERLAY,
             onFailure: options.onFailure,
           },

@@ -746,6 +746,19 @@ describe("agents/claims contracts", () => {
       );
       assert.deepStrictEqual(spawned, [["claude", "--bg", "--resume", "s9", line]]);
       assert.strictEqual(spawnedIn, dir);
+      const removed = {
+        ...conversationH(),
+        saved: { kind: "conversation", cwd: p.join(dir, "removed") },
+      } as const;
+      yield* inEnv(
+        spEnv,
+        function* () {
+          const hs = yield* Harnesses;
+          assert.isTrue(yield* hs.nudge(removed, () => line, { title: "Leaf" }));
+        },
+        { spawner: stubSpawner },
+      );
+      assert.isUndefined(spawnedIn);
 
       // 2. Claim naming an unknown harness still reads its session and Stop hook ignores it.
       const unkPage = yield* makePage(dir, "unknown-harness");

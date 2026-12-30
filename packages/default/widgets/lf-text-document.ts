@@ -117,6 +117,7 @@ import {
   defineWidget,
   drawRoot,
   drawSource,
+  Focus,
   InputReading,
   markdownSource,
   Navigate,
@@ -127,7 +128,6 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
-  focusDestination,
   afterPresentation,
   pageLinks,
   aimedAt,
@@ -1417,7 +1417,7 @@ export const ShowWhole = Command.make("ShowWholeDocument", {}, () =>
     const panel = rawPanel instanceof HTMLElement ? rawPanel : null;
     const text =
       panel && !panel.hidden ? panel : Option.getOrNull(yield* refs.lookup(ListingPre));
-    if (text) focusDestination(text, "return");
+    if (text) Focus.to(text, "return");
     return Component.noop;
   }),
 );

@@ -7,7 +7,7 @@
    doesn't draw it to the empty box under that comment (`resumeWritingPlace`, drafts.ts).
 
    Each draft's owner registers a `DraftHost` for its prefix (`registerDraftHost`) or
-   supplies `resume` through `watchDraft`; any other draft is held by a live editor
+   supplies `resume` through `Draft.register`; any other draft is held by a live editor
    registered for its context, each for its owner's lifetime. */
 
 import { runtimeAtoms } from "../state/context.js";

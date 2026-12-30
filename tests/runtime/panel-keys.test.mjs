@@ -54,6 +54,7 @@ const menu = (keys, query = "", searching = true) =>
         { id: "user", label: "Questions", current: false, count: 0, command: null },
       ],
       finding: null,
+      shareRoot: null,
       closeUnoffered: false,
     },
     stage: {
@@ -202,6 +203,7 @@ test("a focused thread row or tab lists each of the floating panel's keys once",
           { id: "menu", label: "Menu", current: false, count: null, command: null },
         ],
         finding: null,
+        shareRoot: null,
         closeUnoffered: false,
       },
       stage: {

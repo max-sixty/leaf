@@ -3,6 +3,7 @@
  * record belongs to one goal or none, independently of where the queue puts it. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
+  AgentName,
   defineWidget,
   drawRoot,
   Navigate,
@@ -17,7 +18,7 @@ import {
   quotedInline,
   type Inline,
 } from "/runtime/lib/inline.js";
-import { agentName, nameOf, readWork } from "/runtime/widget-api.js";
+import { nameOf, readWork } from "/runtime/widget-api.js";
 import {
   gatingTasks,
   goalNames,
@@ -32,7 +33,7 @@ const progressText = (step: Step) => `${step.done} of ${step.total} done`;
 
 const WorkPlanReading = UiAtom.share(
   Atom.make((get) => {
-    const agent = agentName(get);
+    const agent = get(AgentName.atom);
     const { phase, work, unanswered } = readWork(get);
     const blocks = get(gatingTasks);
     const tasks = new Map(

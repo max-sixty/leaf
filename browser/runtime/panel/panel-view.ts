@@ -37,6 +37,8 @@ import {
 } from "../records/thread/card.js";
 import { PANEL } from "../records/thread/held-news.js";
 import { inUse } from "../records/thread/reply-landing.js";
+import { WatchCopy } from "../transport/copy-control.js";
+import { shareUrl } from "../state/context.js";
 import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js";
 import {
   Resolution,
@@ -115,6 +117,7 @@ import {
 } from "../annotations/composing/page-search.js";
 import { errorsListView } from "./errors-list.js";
 import { menuView, menuWalkStops } from "./menu-view.js";
+import { LINK_GRANTS } from "./page-about.js";
 import { PANEL_SCOPE, panelNodes, standIcon, standView } from "./panel-nodes.js";
 import { standsFor } from "../dom/press.js";
 import { declareView } from "./thread.js";
@@ -992,7 +995,7 @@ const stageView = (
 };
 
 const controlsView = (h: H, controls: NonNullable<FloatingPanelProps["controls"]>) => {
-  const { finding } = controls;
+  const { finding, shareRoot } = controls;
   return [
     h.div
       .key("crumb")
@@ -1064,6 +1067,31 @@ const controlsView = (h: H, controls: NonNullable<FloatingPanelProps["controls"]
                     finding ? undefined : "panel.floating.threads.find",
                   )
                   .on("click", FloatingPanelMessage.ToggledFind()),
+            ),
+        shareRoot === null
+          ? null
+          : actionPress(
+              h,
+              "symbol",
+              "",
+              undefined,
+              { action: "copy-link", key: "copy-link", detail: [LINK_GRANTS] },
+              (press) =>
+                press.onMount(
+                  WatchCopy({
+                    noun: "link",
+                    action: "copy-link",
+                    beforeCopy: () => shareUrl(shareRoot),
+                  }).pipe(
+                    // About this page shows the link to select where the browser refuses
+                    // the copy.
+                    Mount.map((outcome) =>
+                      outcome === "copied"
+                        ? Component.noop
+                        : FloatingPanelMessage.CopyRefused(),
+                    ),
+                  ),
+                ),
             ),
         viewCloseButton(h, controls.closeUnoffered),
       ),

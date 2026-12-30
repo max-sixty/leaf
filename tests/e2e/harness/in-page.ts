@@ -16,17 +16,9 @@ const IN_PAGE_ROUTE = `**${IN_PAGE_PATH}**`;
 const MODULE_PATTERN = /^(?:[\w-]+\/)*in_page\/[\w-]+\.js$/;
 const ARM_PROBE_PATTERN = /\/favicon\.ico\?lf-interception-armed=\d+$/;
 
-/** Stripped TypeScript keyed by source text, preserving 1:1 line numbers across Node and Bun. */
-const strippedTsCache = new Map<string, string>();
-
-/** Read a `.ts` module from disk and strip its types on demand (cached by source text). */
+/** Read a `.ts` module from disk and strip its types on demand (1:1 line numbers). */
 export function readStrippedTs(tsPath: string): string {
-  const source = fs.readFileSync(tsPath, "utf8");
-  const cached = strippedTsCache.get(source);
-  if (cached !== undefined) return cached;
-  const code = stripTypeScript(source);
-  strippedTsCache.set(source, code);
-  return code;
+  return stripTypeScript(fs.readFileSync(tsPath, "utf8"));
 }
 
 const routedPages = new WeakSet<Page>();

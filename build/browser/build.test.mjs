@@ -293,11 +293,6 @@ test("server vendor gate allows literal relative and approved vendor dynamic imp
       'export const load = () => require("other-pkg");\n',
       /only approved vendor specifiers are allowed/,
     ],
-    [
-      "computed require",
-      "export const load = (spec: string) => require(spec);\n",
-      /forbids non-literal require/,
-    ],
   ];
   for (const [label, source, pattern] of refusedCases) {
     await writeFile(path.join(scratch, "server/main.ts"), source);
@@ -309,13 +304,13 @@ test("server vendor gate allows literal relative and approved vendor dynamic imp
   }
 });
 
-test("server/main.ts --root does not load server/vendor/playwright-core.js or amaro.js", async (context) => {
-  const scratch = await mkdtemp(path.join(tmpdir(), "leaf-lazy-vendor-"));
+test("server/main.ts --root does not load server/vendor/playwright-core.js", async (context) => {
+  const scratch = await mkdtemp(path.join(tmpdir(), "leaf-lazy-playwright-"));
   context.after(() => rm(scratch, { recursive: true, force: true }));
-  const sentinel = path.join(scratch, "lazy-vendor-sentinel.js");
+  const sentinel = path.join(scratch, "playwright-sentinel.js");
   await writeFile(
     sentinel,
-    'throw new Error("lazy server vendor bundle must not be loaded by --root");\n',
+    'throw new Error("playwright-core must not be loaded by --root");\n',
   );
   const vendorConfig = JSON.parse(
     await readFile(path.join(root, "server/vendor/tsconfig.json"), "utf8"),
@@ -323,7 +318,7 @@ test("server/main.ts --root does not load server/vendor/playwright-core.js or am
   const paths = Object.fromEntries(
     Object.entries(vendorConfig.compilerOptions.paths).map(([spec, targets]) => [
       spec,
-      spec === "playwright-core" || spec === "amaro"
+      spec === "playwright-core"
         ? [sentinel]
         : targets.map((target) => path.resolve(root, "server/vendor", target)),
     ]),

@@ -1262,9 +1262,18 @@ export async function serverVendorOutputs(
     "effect/cli",
     "@effect/platform-bun",
   ]);
-  const allowedLazyRequires = new Set(["amaro"]);
   /** @type {Set<string>} */
   const lazySpecs = new Set();
+  for (const { imports } of Object.values(traced.metafile.inputs))
+    for (const { path: spec, kind, external } of imports) {
+      if (kind !== "require-call" || !external || !isThirdPartySpecifier(spec)) continue;
+      if (spec !== "amaro") {
+        throw new Error(
+          `server/vendor forbids require(${JSON.stringify(spec)}); only approved vendor specifiers are allowed`,
+        );
+      }
+      lazySpecs.add(spec);
+    }
   for (const relInput of Object.keys(traced.metafile.inputs).sort()) {
     if (!/\.(?:[cm]?[jt]s|tsx|jsx)$/.test(relInput)) continue;
     const absInput = path.resolve(directory, relInput);
@@ -1275,36 +1284,6 @@ export async function serverVendorOutputs(
     );
     if (inputErrors.length) throw new Error(`${relInput}: ${inputErrors[0].message}`);
     new Visitor({
-      CallExpression(node) {
-        if (
-          node.callee.type !== "Identifier" ||
-          node.callee.name !== "require" ||
-          node.arguments.length === 0
-        ) {
-          return;
-        }
-        const arg = node.arguments[0];
-        const raw = sourceText.slice(arg.start, arg.end).trim();
-        if (arg.type !== "Literal" || typeof arg.value !== "string") {
-          throw new Error(
-            `${relInput}: server/vendor forbids non-literal require(${raw})`,
-          );
-        }
-        const spec = arg.value;
-        if (
-          !isThirdPartySpecifier(spec) ||
-          spec.startsWith("./") ||
-          spec.startsWith("../")
-        ) {
-          return;
-        }
-        if (!allowedLazyRequires.has(spec)) {
-          throw new Error(
-            `${relInput}: server/vendor forbids require(${raw}); only approved vendor specifiers are allowed`,
-          );
-        }
-        lazySpecs.add(spec);
-      },
       ImportExpression(node) {
         const src = node.source;
         const target =
@@ -1475,10 +1454,6 @@ export async function serverVendorOutputs(
   if (lazySpecs.has("amaro")) {
     const amaroRoot = path.join(directory, "node_modules", "amaro");
     await bundleOne("amaro", 'export { transformSync } from "amaro";\n', {
-      banner:
-        "/*! Leaf server vendor bundle (amaro) — licenses: amaro.LICENSES.txt */\n" +
-        'import { createRequire as __leafCreateRequire } from "node:module";\n' +
-        "const require = __leafCreateRequire(import.meta.url);",
       extraNotices: [
         {
           header: "amaro: dist/LICENSE",

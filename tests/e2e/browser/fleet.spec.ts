@@ -2045,6 +2045,11 @@ test.describe("the summary", () => {
     await expect(shownRow(page)).toBeInViewport({ ratio: 1 });
     await page.goBack();
     await expect.poll(() => feeder.boundingBox()).toEqual(stood);
+    await goal(SQUIRRELS.title)
+      .getByRole("button", { name: "Fit the baffles" })
+      .click();
+    await expect(page).toHaveURL(/page=aaaa/);
+    await page.goBack();
 
     await page.getByRole("radio", { name: "Attention" }).click();
     await expect(heads).toHaveText(["Needs attention"]);

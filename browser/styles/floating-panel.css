@@ -1759,7 +1759,6 @@
   .lf-fp-work-line {
     align-content: center;
     grid-template-columns: [lead] auto [main] minmax(0, 1fr) [end] auto;
-    color: var(--lf-ink-2);
     /* Two lines fit a finger's row, so an answer arriving under a title moves nothing. */
     @media (pointer: coarse) {
       padding-block: 4px;
@@ -1772,6 +1771,7 @@
     display: flex;
     align-items: baseline;
     column-gap: 10px;
+    color: var(--lf-ink-2);
     @media (pointer: coarse) {
       display: grid;
     }
@@ -1884,7 +1884,8 @@
       [data-lf-state="done"],
       [data-lf-state="dropped"]
     )
-    > .lf-row {
+    > .lf-row
+    > .lf-fp-work-main {
     color: var(--lf-muted);
   }
   /* What a line opens to starts under its title. A card has a ground, which a message in

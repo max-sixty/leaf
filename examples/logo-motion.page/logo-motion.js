@@ -31,6 +31,8 @@ const state = {
   isLooping: false,
   scrubPaused: false,
   stageVisible: true,
+  tableVisible: true,
+  matrixLoopSvg: null,
   initialized: false,
   mountedKey: "",
   base: [],
@@ -167,15 +169,27 @@ function stopProgress() {
   }
 }
 
+function setSvgPlaying(svg, active) {
+  if (!svg) return;
+  for (const a of svg.getAnimations({ subtree: true })) {
+    if (active) a.play();
+    else a.pause();
+  }
+}
+
+function cancelMatrixLoop() {
+  if (!state.matrixLoopSvg) return;
+  cancelSvgAnimations(state.matrixLoopSvg);
+  state.matrixLoopSvg = null;
+}
+
 function syncLoopVisibility() {
+  if (state.matrixLoopSvg) {
+    setSvgPlaying(state.matrixLoopSvg, !document.hidden && state.tableVisible);
+  }
   if (!state.isLooping || state.scrubPaused) return;
   const active = !document.hidden && state.stageVisible;
-  for (const svg of state.prop) {
-    for (const a of svg.getAnimations({ subtree: true })) {
-      if (active) a.play();
-      else a.pause();
-    }
-  }
+  for (const svg of state.prop) setSvgPlaying(svg, active);
   if (!active) stopProgress();
   else if (!state.rafId && state.progressDur > 0) {
     startProgress(state.progressDur, true);
@@ -282,8 +296,12 @@ function scrubTo(frac) {
   }
 }
 
-function triggerMoment(moment, { fromReel = false, advanceWalk = true } = {}) {
+function triggerMoment(
+  moment,
+  { fromReel = false, advanceWalk = true, keepMatrixLoop = false } = {},
+) {
   if (!fromReel && state.reelPlaying) stopReel();
+  if (!keepMatrixLoop) cancelMatrixLoop();
   state.moment = moment;
   state.scrubPaused = false;
   const config = readConfig();
@@ -332,7 +350,7 @@ function triggerMoment(moment, { fromReel = false, advanceWalk = true } = {}) {
   setText(document.getElementById("lm-prop-side-caption"), propRes.label);
 
   startProgress(state.propDur, state.isLooping);
-  if (state.isLooping) syncLoopVisibility();
+  if (state.isLooping || state.matrixLoopSvg) syncLoopVisibility();
 }
 
 function stopReel() {
@@ -560,6 +578,8 @@ function bindOnce() {
       const speed = readScene().speed;
       const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
       const step = id === "walk" ? state.walkStep : 0;
+      cancelMatrixLoop();
+      let looping = false;
       if (pair) {
         cancelSvgAnimations(pair.baseSvg);
         cancelSvgAnimations(pair.propSvg);
@@ -570,9 +590,17 @@ function bindOnce() {
           reduced,
           walkStep: step,
         });
-        playGesture(pair.propSvg, id, fullCfg, { speed, reduced, walkStep: step });
+        const res = playGesture(pair.propSvg, id, fullCfg, {
+          speed,
+          reduced,
+          walkStep: step,
+        });
+        if (res.loop) {
+          state.matrixLoopSvg = pair.propSvg;
+          looping = true;
+        }
       }
-      triggerMoment(id);
+      triggerMoment(id, { keepMatrixLoop: looping });
     }
   });
 }
@@ -580,6 +608,7 @@ function bindOnce() {
 document.addEventListener("lf-page-interface", () => {
   observer.disconnect();
   stageObserver?.disconnect();
+  cancelMatrixLoop();
   stopReel();
   stopProgress();
   const pg = document.getElementById("lm-playground");
@@ -588,12 +617,17 @@ document.addEventListener("lf-page-interface", () => {
   buildAnatomyFigures();
   buildEventMatrix();
   const stage = document.getElementById("lm-stage");
-  if (stage && "IntersectionObserver" in window) {
+  const table = document.getElementById("lm-event-table");
+  if ((stage || table) && "IntersectionObserver" in window) {
     stageObserver = new IntersectionObserver((entries) => {
-      state.stageVisible = entries.some((entry) => entry.isIntersecting);
+      for (const entry of entries) {
+        if (entry.target === stage) state.stageVisible = entry.isIntersecting;
+        else if (entry.target === table) state.tableVisible = entry.isIntersecting;
+      }
       syncLoopVisibility();
     });
-    stageObserver.observe(stage);
+    if (stage) stageObserver.observe(stage);
+    if (table) stageObserver.observe(table);
   }
   observer.observe(pg, { attributes: true });
   lastKey = "";

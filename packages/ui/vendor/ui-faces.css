@@ -803,12 +803,12 @@ hgroup > p:first-child {
   font-family: var(--lf-sans);
   font-variant-numeric: tabular-nums;
 }
-/* Compact product-UI heading scale and flow rhythm for `packages/ui` (`build/styles.ts`).
- * Composed into `packages/ui/vendor/ui-faces.css` right after the shared flow rules of
- * `prose-face.css`, inside `@layer lf-reading-face` and the theme's page `@scope`
- * (`THEME_LIMIT` in `build/styles.ts`), so `ui` pages scale headings and spacing from
- * `--lf-sp-1..5` without changing `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*`
- * tokens. */
+/* Compact product-UI heading scale, flow rhythm, and bare inline code for `packages/ui`
+ * (`build/styles.ts`). Composed into `packages/ui/vendor/ui-faces.css` right after the
+ * shared flow rules of `prose-face.css`, inside `@layer lf-reading-face` and the theme's
+ * page `@scope` (`THEME_LIMIT` in `build/styles.ts`), so `ui` pages scale headings and
+ * spacing from `--lf-sp-1..5` and draw page inline code without a chip, without changing
+ * `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*` tokens. */
 
 h1 {
   font-size: var(--lf-t-3);

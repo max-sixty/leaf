@@ -10,7 +10,7 @@
  */
 import {
   Context,
-  type Duration,
+  Duration,
   Effect,
   FileSystem,
   Layer,
@@ -24,10 +24,14 @@ import { errorMessage } from "./refusals";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { FileLock, FileLockError, type HeldLock, type StartLock } from "./file-lock";
 import { writeLeaseFd } from "./fs-ops";
+import { shellQuote } from "./util";
 
 export const SERVER_LOCK = "server.lock";
 export const SERVING_LOCK = "serving.lock";
 export const WAITER_LOCK = "waiter.lock";
+
+/** Default wait cap for start/serving locks so a wedged holder refuses instead of hanging silently. */
+export const SERVING_LOCK_DEFAULT_DEADLINE: Duration.Duration = Duration.seconds(30);
 
 export const KERNEL_PROTOCOL: number = kernelRegistry.$events.protocol;
 const textEncoder = new TextEncoder();
@@ -128,16 +132,20 @@ export class Leases extends Context.Service<Leases, LeasesService>()(
         options?: { readonly deadline?: Duration.Input | undefined },
       ): Effect.fn.Return<StartLock, ServerChangingError | FileLockError, Scope.Scope> {
         const lockPath = pathService.join(pageDir, SERVING_LOCK);
-        return yield* locks.acquireForStart(lockPath, options).pipe(
-          Effect.catchTag(
-            "LockTimeoutError",
-            () =>
-              new ServerChangingError({
-                pageDir,
-                reason: `another change to ${pageDir}'s server is still under way`,
-              }),
-          ),
-        );
+        return yield* locks
+          .acquireForStart(lockPath, {
+            deadline: options?.deadline ?? SERVING_LOCK_DEFAULT_DEADLINE,
+          })
+          .pipe(
+            Effect.catchTag(
+              "LockTimeoutError",
+              () =>
+                new ServerChangingError({
+                  pageDir,
+                  reason: `another change to ${pageDir}'s server is still under way (${lockPath} is held; inspect it with \`lsof ${shellQuote(lockPath)}\`)`,
+                }),
+            ),
+          );
       });
 
       const encodeContent = (

@@ -101,7 +101,7 @@ const searchMarks = searchFieldMarks("lf-filter-search", {
 
 const empty: Criteria = { query: "", fields: {}, ranges: {}, state: "all" };
 
-const FilterKept = Kept.atom({
+export const FilterKept = Kept.atom({
   key: "filter",
   schema: Criteria,
   defaultValue: () => empty,

@@ -442,7 +442,10 @@ leaf package check packages/signoff --render</code></pre>
               <dd>
                 The module: what the widget draws, and what a press does. You can rename
                 it to <code>lf-signoff.ts</code> and add type annotations; Leaf removes
-                the types without checking them.
+                the types without checking them. To type-check with <code>tsc</code>,
+                link an uncommitted <code>.leaf</code> symlink to
+                <code>leaf --root</code> (<code>ln -sfn "$(leaf --root)" .leaf</code>)
+                and extend <code>./.leaf/browser/types/tsconfig.package.json</code>.
               </dd>
               <dt><code>defaults.css</code></dt>
               <dd>The widget’s styles.</dd>
@@ -578,7 +581,7 @@ leaf package check packages/signoff --render</code></pre>
                   <td>
                     <code
                       >$.run(RecordAction.make({ verb: "decide", detail: { value: "ship"
-                      } }).pipe(Command.asNoop))</code
+                      } }))</code
                     >
                   </td>
                 </tr>

@@ -38,10 +38,16 @@ test("following a comment holds its step on the exact input it described", () =>
     s.send(SortMessage.ChoseInput({ input: "nearly" }));
     s.send(SortMessage.ToggledPlay());
 
-    s.send(SortMessage.RevealedMoment({ input: "random", seed: 8, index: 12 }));
+    s.send(SortMessage.Travelled({ id: 1, key: "moment:random:8:12" }));
     assert.deepEqual(
-      [s.model.input, s.model.seed, s.model.time, s.model.playing],
-      ["random", 8, recorded.start + recorded.dur - 0.01, false],
+      [s.model.input, s.model.seed, s.model.time, s.model.playing, s.model.shown],
+      [
+        "random",
+        8,
+        recorded.start + recorded.dur - 0.01,
+        false,
+        { id: 1, at: "moment:random:8:12" },
+      ],
     );
     assert.deepEqual(s.model.film.steps[12], recorded);
     s.send(SortMessage.Ticked({ delta: 100 }));

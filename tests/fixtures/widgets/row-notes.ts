@@ -1,7 +1,7 @@
 /* A list whose verb keeps one answer for each row (`by`), with a field on every row that
  * writes in that row's draft (`WidgetField`): `ask` records a detail of its own, and
  * `place` a member's place with the words beside it. */
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { WidgetField } from "/runtime/widget-api.js";
 import {
   defineWidget,
@@ -36,7 +36,7 @@ const RowNotes = Html.component({
               ? { row, text }
               : { unit: row, value: $.props.id, rank: "i", words: [text] },
           ...(attempt && { attempt }),
-        }).pipe(Command.asNoop),
+        }),
       ),
   },
   view: (h) => {

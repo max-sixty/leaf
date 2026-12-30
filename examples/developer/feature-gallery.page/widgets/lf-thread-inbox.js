@@ -92,7 +92,7 @@ export const StartBox = Html.component({
       return $.evolve({ draft: "" })
         .emit(InboxActionEvent.Acted())
         .run(
-          ThreadAction.make({ action: { kind: "start", text } }).pipe(
+          ThreadAction.withAdmission({ action: { kind: "start", text } }).pipe(
             Command.map((outcome) => StartBoxMessage.Settled({ outcome, text })),
           ),
         );
@@ -153,7 +153,7 @@ export const ReplyBox = Html.component({
       return $.evolve({ drafts: { ...$.model.drafts, [thread]: "" } })
         .emit(InboxActionEvent.Acted())
         .run(
-          ThreadAction.make({ action: { kind: "reply", thread, text } }).pipe(
+          ThreadAction.withAdmission({ action: { kind: "reply", thread, text } }).pipe(
             Command.map((outcome) =>
               ReplyBoxMessage.Settled({ outcome, thread, text }),
             ),
@@ -265,7 +265,7 @@ export const TurnRow = Html.component({
       if (text === editing.original.trim()) return closed;
       const { thread, turn } = $.props;
       return closed.emit(InboxActionEvent.Acted()).run(
-        ThreadAction.make({
+        ThreadAction.withAdmission({
           action: {
             kind: "edit",
             thread,
@@ -299,7 +299,7 @@ export const TurnRow = Html.component({
             emoji,
             on,
           },
-        }).pipe(Command.map(() => TurnRowMessage.ActionSettled())),
+        }).pipe(Command.as(TurnRowMessage.ActionSettled())),
       ),
     ActionSettled: ($) => $.emit(InboxActionEvent.Acted()),
     Jumped: ($) =>
@@ -307,7 +307,7 @@ export const TurnRow = Html.component({
         OpenThread.make({
           thread: $.props.thread,
           message: $.props.turn.key,
-        }).pipe(Command.asNoop),
+        }),
       ),
   },
   view: (h, model) => {
@@ -470,10 +470,9 @@ export const ThreadInbox = Html.component({
       $.evolve({ release: $.model.release + 1 }).run(
         ThreadAction.make({
           action: { kind: "resolve", thread, resolved },
-        }).pipe(Command.map(() => InboxMessage.RequestedUpdates())),
+        }).pipe(Command.as(InboxMessage.RequestedUpdates())),
       ),
-    OpenedThread: ($, { thread }) =>
-      $.run(OpenThread.make({ thread, part: "thread" }).pipe(Command.asNoop)),
+    OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread, part: "thread" })),
     RequestedUpdates: ($) => $.evolve({ release: $.model.release + 1 }),
     HeldThreads: ($, { threads, pending }) =>
       $.model.holding === pending && sameThreads($.model.shown, threads)

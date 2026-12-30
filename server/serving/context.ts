@@ -16,12 +16,15 @@ import {
 import { type Headers, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { homeDir } from "../platform/fs-ops";
 import { RefusedError, errorMessage } from "../platform/refusals";
-import type { RunScript } from "./event-endpoint";
+import type { ScriptRun } from "../source/registry";
 import type { PageSource, PageSourceError } from "./page-source";
 import type { ServingRuntimeService } from "./runtime";
 import type { SampleRegistry } from "./samples";
 import { BODY_TOO_LARGE, READ_ONLY_MESSAGE, requireJsonContentType } from "./security";
 import { ServedRefusal } from "./served-state";
+
+/** Start the script of the package declaring `run.tag` for the logged event `id`. */
+export type RunScript = (run: ScriptRun, id: string) => Effect.Effect<void>;
 
 export interface PageRequestContext {
   readonly source: PageSource;

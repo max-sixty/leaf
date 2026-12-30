@@ -1,5 +1,5 @@
 /* Data delivery and cross-widget Output lifetime rules on single-tree `AuthoredTree` +
-   `Seat` (`host/widget-seat.js`, `host/data.js`, `state/widget-output.js`). */
+   `Seat` (`host/widget-host.js`, `host/data.js`, `state/widget-output.js`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -15,7 +15,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { FinishDrawing } from "/runtime/readings/code-highlighting.js";
-import { Busy, renderHost, WidgetOutput, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, Leaf, Tell, widgetProps } from "/runtime/effect-widget.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { acceptData } from "/runtime/host/data.js";
@@ -266,7 +266,7 @@ test("a delivery that leaves a source as its widget shows it leaves the page pre
 
 // A widget bound by `input` that draws the first row's value it has finished drawing,
 // which trails the value it is given while its drawing is under way, as a diff's rows
-// trail the patch it is given, with a `Busy` while the two differ.
+// trail the patch it is given, with a busy `Tell` while the two differ.
 function drawingWidget(input) {
   const drawn = createStateAtom("Running");
   const Drawn = UiAtom.share(drawn.atom, { name: `Drawn-${++seq}` });
@@ -291,7 +291,7 @@ function drawingWidget(input) {
           root.children(
             h.span.children(
               h.reads.drawn,
-              given === h.reads.drawn ? null : Busy(h, {}),
+              given === h.reads.drawn ? null : Tell(h, { props: { busy: true } }),
             ),
           ),
         );
@@ -314,10 +314,12 @@ function rowsProducer() {
       model: Schema.Null,
       message: Schema.Never,
       reads: {
-        output: {
-          provider: WidgetOutput,
+        leaf: {
+          provider: Leaf,
           optional: true,
-          report: (_model, props) => ({ rows: props.value?.value ?? null }),
+          report: (_model, props) => ({
+            outputs: { rows: props.value?.value ?? null },
+          }),
         },
       },
     }).make({
@@ -505,11 +507,13 @@ function makeOutputPair(drawConsumer) {
     model: Schema.Struct({ rows: Schema.Any }),
     message: ProdMsg,
     reads: {
-      output: {
-        provider: WidgetOutput,
+      leaf: {
+        provider: Leaf,
         optional: true,
         report: (model, props) => ({
-          rows: model.rows !== undefined ? model.rows : (props.value?.value ?? null),
+          outputs: {
+            rows: model.rows !== undefined ? model.rows : (props.value?.value ?? null),
+          },
         }),
       },
     },
@@ -768,7 +772,7 @@ test("source readiness includes asynchronous output consumers", async () => {
 });
 
 // A widget bound by `reference=` that answers a value it is given a flush later: its
-// update answers the new value with a Command, whose answer places the `Busy` it holds
+// update answers the new value with a Command, whose answer places the busy `Tell` it holds
 // until the value is drawn (`drawn`).
 function answeringConsumer() {
   const drawn = createStateAtom("Running");
@@ -804,7 +808,9 @@ function answeringConsumer() {
           root.children(
             h.span.children(
               h.reads.drawn,
-              started === given && given !== h.reads.drawn ? Busy(h, {}) : null,
+              started === given && given !== h.reads.drawn
+                ? Tell(h, { props: { busy: true } })
+                : null,
             ),
           ),
         );
@@ -814,8 +820,8 @@ function answeringConsumer() {
 }
 
 // The consumer's seat is behind from the step its producer publishes until its place has
-// reported again after its draw of the value committed (host/widget-seat.ts, `settle`),
-// by when the `Busy` its answer places stands.
+// reported again after its draw of the value committed (host/widget-host.ts, `settle`),
+// by when the busy `Tell` its answer places stands.
 test("the page stands presented after a publication only once a consumer that answers it a flush later has drawn", async () => {
   await scene();
   const producer = rowsProducer();

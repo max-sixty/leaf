@@ -29,11 +29,11 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   Focus,
   RecordAction,
   UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
@@ -424,7 +424,7 @@ const act = (verb, detail) =>
     verb,
     detail: { ...detail, at: new Date().toISOString() },
     summary: detail.says,
-  }).pipe(Command.asNoop);
+  });
 const SCREENING_KEPT = {
   desk: Kept.atom({
     key: "desk",
@@ -604,11 +604,12 @@ const Screening = Html.component({
     sought: { provider: SCREENING_KEPT.sought, select: (_model, props) => props },
     draft: { provider: SCREENING_KEPT.draft, select: (_model, props) => props },
     threads: Threads,
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -648,9 +649,8 @@ const Screening = Html.component({
     Aimed: ($, { id }) => ($.model.aimed === id ? $ : $.evolve({ aimed: id })),
     AimedRule: ($, { id }) =>
       $.model.aimedRule === id ? $ : $.evolve({ aimedRule: id }),
-    OpenedThread: ($, { thread }) =>
-      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
-    Composed: ($, { item }) => $.run(ComposeThread.make({ item }).pipe(Command.asNoop)),
+    OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread })),
+    Composed: ($, { item }) => $.run(ComposeThread.make({ item })),
     Asked: ($, { what }) => $.evolve({ asking: what }),
     SoughtTwin: ($, { words }) => $.evolve({ soughtTwin: words }),
     Judged: ($, { to, reason, of }) => settle($, to, reason, of),
@@ -664,8 +664,7 @@ const Screening = Html.component({
         row.proposal.to === "out" ? row.proposal.on : "",
       );
     },
-    TookBack: ($, { verb, unit }) =>
-      $.run(UndoAction.make({ verb, unit }).pipe(Command.asNoop)),
+    TookBack: ($, { verb, unit }) => $.run(UndoAction.make({ verb, unit })),
     Pulled: ($, { id }) => {
       const { pulled } = $.reads;
       const next = pulled.includes(id)

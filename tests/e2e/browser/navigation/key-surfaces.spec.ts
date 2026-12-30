@@ -3,7 +3,7 @@
  *  states, and cross-frame window focus transitions. Pure ARIA/shortcut/menu rules
  *  live in `tests/runtime/` (`navigation-keys`, `menu-keys`, `notices`). */
 import type { Page } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/in_page/panel_seat.ts";
+import type * as PanelStatus from "../../../../dev/in_page/panel_status.ts";
 import type * as Notices from "../../../in_page/notices.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
@@ -31,7 +31,7 @@ test.use({ watchShifts: false });
 
 const notices = inPage<typeof Notices>("tests/in_page/notices.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-const panelSeat = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
+const panelSeat = inPage<typeof PanelStatus>("dev/in_page/panel_status.js");
 
 interface RestProbeWindow extends Window {
   __lfProbe?: { frames: number; paints: number };

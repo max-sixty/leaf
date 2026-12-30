@@ -10,7 +10,6 @@
  * one Undo takes back one stroke. What is open is this tab's (`kept`). */
 import {
   Atom,
-  Command,
   Html,
   HtmlCommand,
   Schema,
@@ -24,10 +23,10 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
   UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -201,7 +200,7 @@ const UPDATES_KEPT = {
 
 const keep = ($, name, value) => UPDATES_KEPT[name].set($.props, value);
 const record = (verb, detail) =>
-  RecordAction.make({ verb, detail, summary: detail.says }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, summary: detail.says });
 const live = (props) => !props.readonly && Boolean(props.state);
 
 const show = ($, open) => $.evolve({ order: false }).run(keep($, "open", open));
@@ -255,11 +254,12 @@ const Updates = Html.component({
   reads: {
     open: { provider: UPDATES_KEPT.open, select: (_model, props) => props },
     typed: { provider: UPDATES_KEPT.typed, select: (_model, props) => props },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
     threads: PageThreads,
   },
@@ -284,8 +284,7 @@ const Updates = Html.component({
               // In a narrow window the package covers the list, so it takes the keys.
               HtmlCommand.focus($.model.size.row > 22 ? Pane : Row.at(id), noop),
             ),
-    OpenedThread: ($, { id }) =>
-      $.run(OpenThread.make({ thread: id }).pipe(Command.asNoop)),
+    OpenedThread: ($, { id }) => $.run(OpenThread.make({ thread: id })),
     ToggledLast: ($) =>
       $.evolve({ last: !$.model.last }).run(HtmlCommand.focus(Last, noop)),
     ClosedLast: ($) => $.evolve({ last: false }),
@@ -428,15 +427,12 @@ const Updates = Html.component({
             fixes: diffsOf(r),
           },
           summary: "Hand the order over",
-        }).pipe(Command.asNoop),
+        }),
         HtmlCommand.focus(Order, noop),
       );
     },
     TookBack: ($) =>
-      $.run(
-        UndoAction.make({ verb: "hand" }).pipe(Command.asNoop),
-        HtmlCommand.focus(Order, noop),
-      ),
+      $.run(UndoAction.make({ verb: "hand" }), HtmlCommand.focus(Order, noop)),
     Travelled: ($, { id, key }) => {
       const reading = readingOf($.props, $.model, $.reads.typed);
       const group = reading && groupOfKey(reading, key);

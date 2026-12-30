@@ -1,5 +1,5 @@
 /* Step through an authored sequence of events, drawn by an Effect UI component
- * (runtime/effect-widget.js) from the authored lanes, which Seat renders inert until
+ * (runtime/effect-widget.js) from the authored lanes, which WidgetHost renders inert until
  * the module loads and replaces with the drawing.
  *
  * It opens whole: every mark is filled and no playhead stands. Previous and Next, the
@@ -22,8 +22,8 @@
  * pointer or by Enter and Space. What Leaf adds
  * it reads from outside: the keys the view gives with the step they read
  * (`timelineKeys`), the step a key reached as words for a listener, and the
- * events as visual parts (`lfParts`), which the chart declares once it is in the
- * document, and again after each draw that moves the layout (`DeclareTimeline`).
+ * events as visual parts (`lfParts`), which the chart declares once on mount
+ * (`DeclareTimeline`), announcing layout changes when the source or ruler changes.
  *
  * Labels are laid out against the ruler's width and the labels' font, which the
  * ruler reports as it connects and whenever its width or the page's fonts change
@@ -34,7 +34,6 @@ import {
   Html,
   HtmlCommand,
   Mount,
-  Queue,
   Schema,
   Stream,
   UiSchema,
@@ -45,6 +44,7 @@ import {
   defineWidget,
   renderHost,
   Kept,
+  Leaf,
   srOnly,
   type SourceElement,
   type SourceNode,
@@ -303,6 +303,9 @@ export const TimelineKept = Kept.atom({
 const TimelineModel = Schema.Struct({
   focusedStep: Schema.NullOr(Schema.Number),
   ruler: Schema.NullOr(Schema.Struct({ width: Schema.Number, font: Schema.String })),
+  shown: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
 });
 
 const NO_CHILDREN: readonly SourceNode[] = [];
@@ -315,7 +318,7 @@ const StepReach = Html.ref("Timeline.step-reach", "span");
 export const TimelineMessage = UiSchema.TaggedEnum({
   PressedStepControl: { step: Schema.Number },
   PickedStep: { step: Schema.Number },
-  RevealedEvent: { step: Schema.Number },
+  RevealedEvent: { trip: Schema.Number, key: Schema.String },
   FocusedStep: { step: Schema.Number },
   BlurredStep: { step: Schema.Number },
   MeasuredRuler: { width: Schema.Number, font: Schema.String },
@@ -388,7 +391,7 @@ type StepRow = ReturnType<typeof timelineKeys>["previous"];
 /** The timeline's events as visual parts (`lfParts`), on `<lf-timeline>`, and the
  * reading's problems as its `error`s. Registers `lfParts` once on mount and announces
  * layout changes when the source or ruler moves. */
-const DeclareTimeline = Mount.makeStream(
+const DeclareTimeline = Mount.make(
   "DeclareTimeline",
   {
     args: {
@@ -398,70 +401,61 @@ const DeclareTimeline = Mount.makeStream(
     },
   },
   (node: HTMLElement, initial, changes) =>
-    Stream.callback<TimelineMessage>((queue) =>
-      Effect.gen(function* () {
-        const readFrom = (children: readonly SourceNode[], start: string | undefined) =>
-          readTimeline({
-            attrs: start === undefined ? undefined : { start },
-            children,
-          });
-        let current = readFrom(initial.children, initial.start);
-        let byId = new Map(current.events.map((event) => [event.id, event]));
-        const eventOf = (id: string) => byId.get(id.slice("event:".length));
-        const report = (problems: readonly string[]) => {
-          for (const problem of problems) reportFailure(node, new Error(problem));
-        };
-        const lfParts: NonNullable<Element["lfParts"]> = {
-          read: () =>
-            current.events.flatMap((event) => {
-              const element = node.querySelector(
-                `.lf-timeline-event[data-lf-event="${CSS.escape(event.id)}"]`,
-              );
-              if (!element) return [];
-              const surface = element.querySelector(
-                event.end === null ? ".lf-timeline-label" : ".lf-timeline-mark",
-              );
-              return [
-                {
-                  id: `event:${event.id}`,
-                  element,
-                  surface,
-                  label: describe(current, event),
-                },
-              ];
-            }),
-          label: (id: string) => {
-            const event = eventOf(id);
-            return event ? describe(current, event) : null;
-          },
-          reveal: (id: string) => {
-            const event = eventOf(id);
-            if (event)
-              Queue.offerUnsafe(
-                queue,
-                TimelineMessage.RevealedEvent({ step: event.step }),
-              );
-          },
-        };
-        report(current.problems);
-        const undeclare = declare(node, { lfParts });
-        yield* Effect.addFinalizer(() => Effect.sync(undeclare));
-        let lastChildren = initial.children;
-        let lastStart = initial.start;
-        yield* Stream.runForEach(Stream.drop(changes, 1), ({ children, start }) =>
-          Effect.sync(() => {
-            if (children !== lastChildren || start !== lastStart) {
-              lastChildren = children;
-              lastStart = start;
-              current = readFrom(children, start);
-              byId = new Map(current.events.map((event) => [event.id, event]));
-              report(current.problems);
-            }
-            layoutChanged(node);
+    Effect.gen(function* () {
+      const readFrom = (children: readonly SourceNode[], start: string | undefined) =>
+        readTimeline({
+          attrs: start === undefined ? undefined : { start },
+          children,
+        });
+      let current = readFrom(initial.children, initial.start);
+      let byId = new Map(current.events.map((event) => [event.id, event]));
+      const eventOf = (id: string) => byId.get(id.slice("event:".length));
+      const report = (problems: readonly string[]) => {
+        for (const problem of problems) reportFailure(node, new Error(problem));
+      };
+      const lfParts: NonNullable<Element["lfParts"]> = {
+        read: () =>
+          current.events.flatMap((event) => {
+            const element = node.querySelector(
+              `.lf-timeline-event[data-lf-event="${CSS.escape(event.id)}"]`,
+            );
+            if (!element) return [];
+            const surface = element.querySelector(
+              event.end === null ? ".lf-timeline-label" : ".lf-timeline-mark",
+            );
+            return [
+              {
+                id: `event:${event.id}`,
+                element,
+                surface,
+                label: describe(current, event),
+              },
+            ];
           }),
-        ).pipe(Effect.forkScoped);
-      }),
-    ),
+        label: (id: string) => {
+          const event = eventOf(id);
+          return event ? describe(current, event) : null;
+        },
+      };
+      report(current.problems);
+      const undeclare = declare(node, { lfParts });
+      yield* Effect.addFinalizer(() => Effect.sync(undeclare));
+      let lastChildren = initial.children;
+      let lastStart = initial.start;
+      yield* Stream.runForEach(Stream.drop(changes, 1), ({ children, start }) =>
+        Effect.sync(() => {
+          if (children !== lastChildren || start !== lastStart) {
+            lastChildren = children;
+            lastStart = start;
+            current = readFrom(children, start);
+            byId = new Map(current.events.map((event) => [event.id, event]));
+            report(current.problems);
+          }
+          layoutChanged(node);
+        }),
+      );
+      return Component.noop;
+    }),
 );
 
 type TimelineUpdate = Component.Update<
@@ -471,7 +465,10 @@ type TimelineUpdate = Component.Update<
   TimelineProps,
   {},
   TimelineMessage,
-  { readonly time: { readonly provider: typeof TimelineKept } }
+  {
+    readonly time: { readonly provider: typeof TimelineKept };
+    readonly leaf: { readonly provider: typeof Leaf; readonly optional: true };
+  }
 >;
 
 const stepPlace = ({ steps, start }: TimelineReading, index: number) =>
@@ -515,11 +512,21 @@ export const Timeline = Html.component({
       provider: TimelineKept,
       select: (_model, props) => props,
     },
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? TimelineMessage.RevealedEvent({ trip: ask.id, key: ask.key })
+          : undefined,
+      report: (model) => ({ shown: model.shown }),
+    },
   },
 }).make({
   init: () => ({
     focusedStep: null,
     ruler: null,
+    shown: null,
   }),
   update: {
     MeasuredRuler: ($, { width, font }) => {
@@ -534,7 +541,15 @@ export const Timeline = Html.component({
       $.model.focusedStep === step ? $.evolve({ focusedStep: null }) : $.model,
     PressedStepControl: ($, { step }) => selectStep($, step, true),
     PickedStep: ($, { step }) => selectStep($, step, false),
-    RevealedEvent: ($, { step }) => selectStep($, step, false),
+    RevealedEvent: ($, { trip, key }) => {
+      const event = readTimeline($.props).events.find(
+        ({ id }) => `event:${id}` === key,
+      );
+      return $.combine(
+        ($) => $.evolve({ shown: { id: trip, at: event ? key : null } }),
+        ($) => (event ? selectStep($, event.step, false) : $),
+      );
+    },
   },
   view: (h, model) => {
     const reading = readTimeline(h.props);

@@ -47,6 +47,7 @@ import {
   renderHost,
   renderSource,
   Kept,
+  Leaf,
   RecordAction,
   ScrollIntoView,
   type SourceElement,
@@ -54,9 +55,9 @@ import {
   sourceInline,
   sourceText,
   widgetProps,
-  type WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import {
   afterPresentation,
   authoredPage,
@@ -66,7 +67,12 @@ import {
   says as wordsOf,
 } from "/runtime/widget-api.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
-import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
+import {
+  contents,
+  listenEvents,
+  objectRef,
+  registered,
+} from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
@@ -913,15 +919,6 @@ const reading = (
           },
           { signal },
         );
-        host.addEventListener(
-          "command",
-          (event) => {
-            const { command, source } = event as CommandEvent;
-            if (command === "--set" && source instanceof HTMLButtonElement)
-              send(Message.PressedPreset({ query: source.value }));
-          },
-          { signal },
-        );
         // Once the page's scripts have run, what they left in a field the user hasn't set
         // is what it starts on. They then hear what the user has set, and have the last
         // word on what they work out from it.
@@ -1375,26 +1372,23 @@ function headed(children: readonly SourceNode[], sent: SourceElement | undefined
 
 // ---------- Leaf's state ----------
 
-function verbOf(state: WidgetState | undefined, verb: "tune" | "choose") {
-  const reading = state?.[verb];
-  return reading && "action" in reading ? reading : null;
-}
-
-const tunedIn = (state: WidgetState | undefined): Settings => {
-  const tune = verbOf(state, "tune");
-  if (!tune?.action || !isRecord(tune.detail.values)) return {};
-  return settingsWith(tune.detail.values, tune.detail.scripted as string[] | undefined);
+const tunedIn = (state: WidgetStateFor<"lf-playground"> | undefined): Settings => {
+  const { values, scripted } = state?.tune?.detail ?? {};
+  return isRecord(values) ? settingsWith(values, scripted) : {};
 };
 
 /** What was last sent, or null where it was withdrawn. */
-const sentIn = (state: WidgetState | undefined): Values | null => {
-  const choice = verbOf(state, "choose");
-  return choice?.action && isRecord(choice.detail.values) ? choice.detail.values : null;
+const sentIn = (state: WidgetStateFor<"lf-playground"> | undefined): Values | null => {
+  const values = state?.choose?.detail.values;
+  return isRecord(values) ? values : null;
 };
 
 // ---------- messages & model ----------
 
-const Props = Schema.Struct(widgetProps);
+const Props = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-playground">>()),
+});
 type Props = typeof Props.Type;
 
 // The option the user aims at, and its setting, by the keys of the author's nodes, and its
@@ -1576,7 +1570,7 @@ const record = (props: Props, settings: Settings) => {
   const scripted = scriptedIn(settings);
   return [
     Command.interrupt(Pause),
-    RecordAction.make({
+    RecordAction.withAdmission({
       verb: "tune",
       detail: { values: valuesIn(settings), ...(scripted.length && { scripted }) },
       summary: `Changed ${named(props)}`,
@@ -1680,6 +1674,14 @@ export const Playground = Html.component({
   message: Message,
   reads: {
     agent: AgentName,
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--set"
+          ? Message.PressedPreset({ query: ask.value })
+          : undefined,
+    },
     putAway: {
       provider: OpenTooltips,
       optional: true,
@@ -1806,6 +1808,7 @@ export const Playground = Html.component({
     },
     PressedPreset: ($, { query }) => {
       const { props, model } = $;
+      if (props.readonly) return $;
       const sets = settingsOf(query, model.fields);
       // The maintainer's choice: pressing the preset that stands does nothing, as pressing
       // a sent answer does. Going back is Undo's alone, by its key and in the Leaf menu.
@@ -1853,7 +1856,7 @@ export const Playground = Html.component({
     },
     Submitted: ($, { button: at, entered, spoken }) => {
       const { props, model } = $;
-      if (!verbOf(props.state, "choose")?.available) return $;
+      if (!props.state?.choose?.available) return $;
       const { submits } = partsOf(props);
       const { sender, matchesSubmitted } = submissionState(props, model);
       // Enter in a field sends the answer the user gave again.
@@ -1879,7 +1882,7 @@ export const Playground = Html.component({
           },
           summary:
             answerIn({ ...values, ...(name && { [name]: value }) }, says) || said,
-        }).pipe(Command.asNoop),
+        }),
       );
     },
     SampleFocused: ($, { focused }) => $.evolve({ sampleFocused: focused }),
@@ -1904,7 +1907,7 @@ export const Playground = Html.component({
       : new Map<SourceElement, string>();
     const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
     const values = valuesOf(model.fields);
-    const choose = verbOf(props.state, "choose");
+    const choose = props.state?.choose;
     const ready = Boolean(choose?.available);
     const { sent, sender, matchesSubmitted } = interactive
       ? submissionState(props, model)

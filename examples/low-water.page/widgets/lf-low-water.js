@@ -6,7 +6,7 @@
  * Her rules, corrections, holds and notes are verbs, so they outlast the tab and Undo
  * takes each back. The place and day she is looking at are this tab's (`kept`). A drag
  * shows at each move from the Model (`trial`) and is recorded once, as the hand lets go. */
-import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
+import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
@@ -14,9 +14,9 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -258,7 +258,7 @@ const LOW_WATER_KEPT = {
 
 const keep = ($, name, value) => LOW_WATER_KEPT[name].set($.props, value);
 const record = ($, verb, detail, says) =>
-  $.run(RecordAction.make({ verb, detail, summary: says }).pipe(Command.asNoop));
+  $.run(RecordAction.make({ verb, detail, summary: says }));
 
 const sceneNow = ($) => sceneOf($.props, $.model, atOf($.props, $.reads));
 
@@ -310,11 +310,12 @@ const LowWater = Html.component({
     at: { provider: LOW_WATER_KEPT.at, select: (_model, props) => props },
     typed: { provider: LOW_WATER_KEPT.typed, select: (_model, props) => props },
     talked: { provider: ShoreThreads, select: (_model, props) => props.id ?? "" },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -484,7 +485,7 @@ const LowWater = Html.component({
     },
     Reopened: ($) =>
       $.evolve({ again: noteOf($.props, $.reads.typed, sceneNow($)).id }),
-    Opened: ($, { thread }) => $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
+    Opened: ($, { thread }) => $.run(OpenThread.make({ thread })),
     Travelled: ($, { id, key }) => {
       const scene = sceneNow($);
       const [place, part] = key.split("/");

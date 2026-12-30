@@ -5,12 +5,14 @@ import test from "node:test";
 import { Locator } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import {
+  Atom,
   Component,
   Effect,
   Html,
   Layer,
   Mount,
   Schema,
+  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { renderHost, widgetProps } from "/runtime/effect-widget.js";
@@ -19,22 +21,37 @@ import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { ThreadActions } from "/runtime/records/thread/actions.js";
+import { makeThreadActs, ThreadActions } from "/runtime/records/thread/actions.js";
+import {
+  attachChromePrimary,
+  attachPrimary,
+  primaryOwner,
+} from "/runtime/records/thread/destination.js";
+import { readerAt } from "/runtime/records/thread/primary-reader.js";
 import { markControl, markOf, outletsOf } from "/runtime/records/thread/outlets.js";
 import { readAtom } from "/runtime/base/state-atom.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { leafServices } from "/runtime/host/leaf-services.js";
+import {
+  applicationPresented,
+  applicationState,
+  whenApplicationPresented,
+} from "/runtime/state/semantic-state.js";
+import { prepareAuthoredMessage } from "/runtime/records/thread/messages.js";
 import {
   ComposeThread,
   OpenThread,
   PrimaryThreadView,
+  readThreads,
   ThreadAction,
   ThreadCards,
   ThreadMark,
   ThreadPart,
 } from "/runtime/threads.js";
+import { answering } from "./acts.mjs";
 import { settled } from "./timing.mjs";
 import { said, serveThreads } from "./seated-threads.mjs";
+import { servedGestureCases, servedState, servedThread } from "../served.mjs";
 
 let tagCount = 0;
 const nextTag = () => `lf-threads-test-${++tagCount}`;
@@ -66,7 +83,10 @@ const mountWidget = (tag, id, Comp) => {
 const withMounted = async (application, run) => {
   const restore = provideDocumentLayer(
     document,
-    Layer.succeed(ThreadActions, /** @type {any} */ (application)),
+    Layer.succeed(
+      ThreadActions,
+      /** @type {any} */ ({ ...getService(ThreadActions), ...application }),
+    ),
   );
   try {
     return await run();
@@ -573,6 +593,509 @@ test("PrimaryThreadView holds an open until the view echoes its token, and tells
       assert.equal(told.at(-1).threads[0].turns[0].text, "edited words");
     } finally {
       close();
+    }
+  });
+});
+
+test("readThreads exposes deeply frozen threads, message bodies, and keys that outlive pending admission", () => {
+  const { registry } = servedGestureCases();
+  adoptRegistry({ ...registry, $layer: { identity: "threads-frozen" } });
+  const deepFrozen = (value) =>
+    !value ||
+    typeof value !== "object" ||
+    (Object.isFrozen(value) && Object.values(value).every(deepFrozen));
+  const question = said("q-frozen", "notes", { text: "**Decision**" });
+  const answer = {
+    ...said("a-frozen", "notes", {
+      author: "agent",
+      seq: 2,
+      text:
+        "Choose a direction.\n\n" +
+        '<lf-options id="direction"><lf-option id="north">North</lf-option><lf-option id="south">South</lf-option></lf-options>',
+    }),
+    html: true,
+  };
+  const preparedAnswer = prepareAuthoredMessage(answer, "q-frozen");
+  const preparedQuestion = prepareAuthoredMessage(question, "q-frozen");
+  const messageBodies = new Map([
+    [
+      "q-frozen",
+      new Map([
+        [question.id, preparedQuestion.body],
+        [answer.id, preparedAnswer.body],
+      ]),
+    ],
+  ]);
+  applicationState.identify(1);
+  assert.ok(
+    applicationState.adopt(
+      servedState({
+        browser: {
+          views: {
+            1: {
+              thread: {
+                threads: [servedThread([question, answer])],
+              },
+            },
+          },
+        },
+      }),
+      {
+        ...applicationState.peek().document,
+        registry: { ...registry, $layer: { identity: "threads-frozen" } },
+        messageBodies,
+      },
+    ),
+  );
+  const collection = readThreads(readAtom);
+  assert.equal(deepFrozen(collection), true);
+  assert.equal(collection.threads, readThreads(readAtom).threads);
+  assert.equal(JSON.stringify(collection).includes('"html"'), false);
+  assert.equal(collection.threads[0].msgs[0].text, "**Decision**");
+  assert.equal(collection.threads[0].msgs[0].body.text.trim(), "Decision");
+  assert.equal(collection.threads[0].msgs[1].body.kind, "authored");
+  assert.deepEqual(collection.threads[0].msgs[1].body.document, {
+    thread: "q-frozen",
+    message: "a-frozen",
+  });
+  assert.equal(collection.threads[0].msgs[1].body.text.includes("North"), true);
+
+  // A pending comment keeps its stable thread and root key once admitted under a server id.
+  applicationState.enqueue(
+    {
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      attempt: "pending-key-survives",
+      text: "Pending **words**",
+    },
+    "now",
+  );
+  const pending = readThreads(readAtom).threads.find((t) => t.root.pending);
+  assert.ok(pending);
+  assert.ok(pending.id.startsWith("pending:"));
+  const pendingKey = pending.key;
+  const pendingRootKey = pending.root.key;
+
+  const admittedMsg = {
+    id: "admitted-thread-id",
+    attempt: "pending-key-survives",
+    kind: "comment",
+    author: "user",
+    revision: 1,
+    seq: 3,
+    ts: "2026-03-01T12:01:00Z",
+    text: "Pending **words**",
+  };
+  applicationState.adopt(
+    servedState({
+      events: [admittedMsg],
+      browser: {
+        views: {
+          1: {
+            thread: {
+              threads: [servedThread([question, answer]), servedThread([admittedMsg])],
+            },
+          },
+        },
+      },
+    }),
+  );
+  const admitted = readThreads(readAtom).threads.find((t) => t.key === pendingKey);
+  assert.ok(admitted);
+  assert.equal(admitted.root.key, pendingRootKey);
+  assert.notEqual(admitted.id, pending.id);
+  assert.equal(admitted.id, "admitted-thread-id");
+});
+
+test("makeThreadActs guards no-op actions, propagates attempts, withdraws reactions, and separates regions", async () => {
+  const rootId = "acts-root";
+  const agentId = "acts-agent";
+  /** @type {any[]} */
+  const posted = [];
+  /** @type {any[]} */
+  const withdrawn = [];
+  let seq = 200;
+  let resolved = null;
+  let reacted = null;
+
+  const reactRegistry = {
+    $layer: { identity: "threads-acts" },
+    $reactions: { emoji: ["👍", "👎"] },
+  };
+  adoptRegistry(reactRegistry);
+
+  const publish = () => {
+    const rootMsg = said(rootId, "acts-owner", { text: "Choose an approach.", seq: 1 });
+    const agentMsg = said(agentId, "acts-owner", {
+      author: "agent",
+      text: "I propose one.",
+      seq: 2,
+    });
+    const msgs = reacted ? [rootMsg, agentMsg, reacted] : [rootMsg, agentMsg];
+    applicationState.adopt(
+      servedState({
+        browser: {
+          views: {
+            1: {
+              thread: {
+                threads: [
+                  servedThread(msgs, {
+                    ...(resolved ? { resolved } : {}),
+                  }),
+                ],
+              },
+            },
+          },
+        },
+      }),
+      {
+        ...applicationState.peek().document,
+        registry: reactRegistry,
+      },
+    );
+  };
+
+  applicationState.identify(1);
+  publish();
+
+  const acts = answering(makeThreadActs, {
+    post: (event) => {
+      posted.push(event);
+      if (event.kind === "resolve") {
+        resolved = { id: `res-${++seq}`, kind: "resolve", author: "user" };
+        publish();
+        return Promise.resolve(resolved);
+      }
+      if (event.kind === "reopen") {
+        resolved = null;
+        publish();
+        return Promise.resolve({ id: `reopen-${++seq}`, kind: "reopen" });
+      }
+      if (event.kind === "reply" && event.emoji) {
+        reacted = {
+          id: `react-${++seq}`,
+          kind: "reply",
+          author: "user",
+          parent: agentId,
+          emoji: event.emoji,
+          seq,
+          ts: "2026-03-01T12:03:00Z",
+        };
+        publish();
+        return Promise.resolve(reacted);
+      }
+      if (event.kind === "reply") {
+        resolved = null;
+        publish();
+        return Promise.resolve({ id: `rep-${++seq}`, kind: "reply" });
+      }
+      return Promise.resolve({ id: `ev-${++seq}` });
+    },
+    withdraw: (candidate) => {
+      withdrawn.push(candidate);
+      reacted = null;
+      publish();
+      return Promise.resolve({ id: `undo-${++seq}`, kind: "undo" });
+    },
+    openPageThread: () => Promise.resolve(null),
+    announce: () => {},
+  });
+
+  // 1. Guards on empty reply & reopening an already-open thread; attempt propagation.
+  assert.equal(acts.reply(rootId, ""), null);
+  assert.equal(acts.setResolved(rootId, false), null);
+  assert.ok(await acts.reply(rootId, "Drafted", { attempt: "drafted-reply-attempt" }));
+  assert.equal(posted.at(-1).attempt, "drafted-reply-attempt");
+  assert.equal(posted.at(-1).parent, rootId);
+
+  // 2. Resolve, reopen, resolve, and a reply that reopens.
+  assert.ok(await acts.setResolved(rootId, true));
+  assert.equal(acts.setResolved(rootId, true), null);
+  assert.ok(await acts.setResolved(rootId, false));
+  assert.ok(await acts.setResolved(rootId, true));
+  assert.ok(await acts.reply(rootId, "Reopening reply"));
+  assert.equal(readThreads(readAtom).threads[0].resolved, null);
+
+  // 3. Reaction shows frozen choice, duplicate active sends nothing, active=false withdraws.
+  assert.ok(await acts.setReaction(rootId, agentId, "👍", true));
+  const choice = readThreads(readAtom).threads[0].msgs[1].reactions.choices[0];
+  assert.equal(Boolean(choice.inForce), true);
+  assert.equal(Object.isFrozen(choice), true);
+  assert.equal(acts.setReaction(rootId, agentId, "👍", true), null);
+  assert.ok(await acts.setReaction(rootId, agentId, "👍", false));
+  assert.equal(withdrawn.length, 1);
+  assert.equal(
+    Boolean(readThreads(readAtom).threads[0].msgs[1].reactions.choices[0].inForce),
+    false,
+  );
+
+  // 4. Readings share threads and keep empty region places apart.
+  const r1 = readThreads(readAtom, document.createElement("div"));
+  const r2 = readThreads(readAtom, document.createElement("div"));
+  assert.equal(r1.threads, r2.threads);
+  assert.notEqual(r1.places, r2.places);
+  assert.equal(r1.places.size, 0);
+  assert.equal(r2.places.size, 0);
+});
+
+test("a primary reader that fails releases primary ownership back to the panel", async () => {
+  const panelHost = document.createElement("aside");
+  document.body.append(panelHost);
+  const detachChrome = attachChromePrimary({
+    owner: panelHost,
+    open: () => {},
+    reader: readerAt(panelHost),
+  });
+  let shouldFail = false;
+  const FailReader = Html.component({
+    name: "FailingPrimaryReader",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: {
+      threads: UiAtom.share(
+        Atom.make((get) => readThreads(get).threads.length),
+        { name: "FailReader.count" },
+      ),
+    },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => {
+      if (shouldFail) throw new Error("Deliberate primary failure");
+      return renderHost(h, (root) =>
+        root.children(
+          h.section
+            .key("reader")
+            .onMount(
+              PrimaryThreadView({ ready: 0 }).pipe(Mount.map(() => Component.noop)),
+            )
+            .children(h.span.children(String(h.reads.threads))),
+        ),
+      );
+    },
+  });
+  const errors = [];
+  const onError = (event) => {
+    errors.push(event.error ?? event.message);
+    event.stopImmediatePropagation();
+    event.preventDefault();
+  };
+  window.addEventListener("error", onError, true);
+  serveThreads("fail-reader-notes", [
+    { messages: [said("fr1", "fail-reader-notes", { text: "First" })] },
+  ]);
+  try {
+    await withMounted(
+      {
+        commands: cardCommands,
+        registerThreadPresentation: (owner, open, keeps) =>
+          attachPrimary({ owner, open, reader: readerAt(owner), keeps }),
+        closeIn: () => {},
+      },
+      async () => {
+        const mounted = mountWidget(nextTag(), "failing-reader", FailReader);
+        try {
+          await settled();
+          assert.equal(primaryOwner(readAtom), mounted.el());
+          shouldFail = true;
+          serveThreads("fail-reader-notes", [
+            { messages: [said("fr1", "fail-reader-notes", { text: "First" })] },
+            { messages: [said("fr2", "fail-reader-notes", { text: "Second" })] },
+          ]);
+          await settled();
+          assert.equal(mounted.el().hasAttribute("data-lf-failed"), true);
+          assert.equal(primaryOwner(readAtom), panelHost);
+          assert.ok(
+            errors.some((e) => String(e).includes("Deliberate primary failure")),
+          );
+        } finally {
+          mounted.close();
+        }
+      },
+    );
+  } finally {
+    window.removeEventListener("error", onError, true);
+    detachChrome();
+    panelHost.remove();
+  }
+});
+
+test("ThreadPart keeps a sent message DOM node across admission, draws agent progress as working words, and holds presentation until new thread parts draw", async () => {
+  const seen = [];
+  const registered = [];
+  const FeedMsg = UiSchema.TaggedEnum({ GotEvent: { event: Schema.Any } });
+  const FeedReader = Html.component({
+    name: "FeedReader",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({
+      ready: Schema.Number,
+      threads: Schema.Array(
+        Schema.Struct({ key: Schema.String, turns: Schema.Array(Schema.String) }),
+      ),
+    }),
+    message: FeedMsg,
+  }).make({
+    init: () => ({ ready: 0, threads: [] }),
+    update: {
+      GotEvent: ($, { event }) => {
+        seen.push(event);
+        const ready = Math.max($.model.ready, event.token);
+        return event._tag === "Threads"
+          ? $.evolve({
+              ready,
+              threads: event.threads.map(({ key, turns }) => ({
+                key,
+                turns: turns.map((turn) => turn.key),
+              })),
+            })
+          : $.evolve({ ready });
+      },
+    },
+    view: (h, model) =>
+      renderHost(h, (root) =>
+        root.children(
+          h.section
+            .key("reader")
+            .onMount(
+              PrimaryThreadView({ ready: model.ready }).pipe(
+                Mount.map((event) => FeedMsg.GotEvent({ event })),
+              ),
+            )
+            .children(
+              model.threads.flatMap(({ key, turns }) =>
+                turns.map((turn) =>
+                  ThreadPart(h, {
+                    key: `${key}:${turn}`,
+                    props: { kind: "message", thread: key, message: turn },
+                  }),
+                ),
+              ),
+            ),
+        ),
+      ),
+  });
+
+  // 1. Progress turn renders as working words, not as a .lf-msg.
+  const opening = said("prog-root", "feed-notes", { text: "Keep it concise." });
+  const step = {
+    ...said("prog-step", "feed-notes", {
+      author: "agent",
+      seq: 2,
+      text: "Counting the words.",
+    }),
+    progress: true,
+  };
+  serveThreads("feed-notes", [{ messages: [opening, step] }]);
+
+  await withMounted(readerApplication(registered), async () => {
+    const mounted = mountWidget(nextTag(), "feed-reader", FeedReader);
+    try {
+      await whenApplicationPresented();
+      await settled();
+      const working = mounted.el().querySelector(".lf-thread-working-words");
+      assert.equal(working?.textContent?.trim(), "Counting the words");
+      assert.equal(
+        [...mounted.el().querySelectorAll(".lf-msg")].some((node) =>
+          node.textContent?.includes("Counting"),
+        ),
+        false,
+      );
+
+      // 2. Pending message keeps the exact same .lf-msg DOM node once admitted.
+      applicationState.enqueue(
+        {
+          kind: "comment",
+          author: "user",
+          revision: 1,
+          attempt: "retain-node-attempt",
+          text: "Retain this turn",
+        },
+        "now",
+      );
+      await whenApplicationPresented();
+      await settled();
+      const pendingNode = mounted
+        .el()
+        .querySelector('.lf-msg[data-lf-attempt="retain-node-attempt"]');
+      assert.ok(pendingNode);
+      assert.equal(
+        pendingNode.getAttribute("data-lf-event")?.startsWith("pending:"),
+        true,
+      );
+
+      const admitted = {
+        id: "admitted-turn-id",
+        attempt: "retain-node-attempt",
+        kind: "comment",
+        author: "user",
+        revision: 1,
+        seq: 3,
+        ts: "2026-03-01T12:02:00Z",
+        text: "Retain this turn",
+      };
+      assert.ok(
+        applicationState.adopt(
+          servedState({
+            events: [admitted],
+            browser: {
+              basis: { through_seq: 3 },
+              views: {
+                1: {
+                  basis: { through_seq: 3 },
+                  thread: {
+                    threads: [servedThread([opening, step]), servedThread([admitted])],
+                  },
+                },
+              },
+            },
+          }),
+        ),
+      );
+      await whenApplicationPresented();
+      await settled();
+      const afterNode = mounted
+        .el()
+        .querySelector('.lf-msg[data-lf-attempt="retain-node-attempt"]');
+      assert.equal(afterNode, pendingNode);
+      assert.equal(afterNode?.isConnected, true);
+      assert.equal(afterNode?.getAttribute("data-lf-event"), "admitted-turn-id");
+
+      // 3. A newly arriving thread holds applicationPresented() until the reader lays out its parts.
+      const fresh = said("fresh-part-id", "feed-notes", {
+        author: "agent",
+        seq: 4,
+        text: "Which size?",
+      });
+      assert.ok(
+        applicationState.adopt(
+          servedState({
+            browser: {
+              basis: { through_seq: 4 },
+              views: {
+                1: {
+                  basis: { through_seq: 4 },
+                  thread: {
+                    threads: [
+                      servedThread([opening, step]),
+                      servedThread([admitted]),
+                      servedThread([fresh]),
+                    ],
+                  },
+                },
+              },
+            },
+          }),
+        ),
+      );
+      assert.equal(applicationPresented(), false);
+      await whenApplicationPresented();
+      assert.ok(mounted.el().querySelector('.lf-msg[data-lf-event="fresh-part-id"]'));
+    } finally {
+      for (const entry of applicationState.peek().unresolved)
+        applicationState.refuse(entry.event.attempt);
+      mounted.close();
     }
   });
 });

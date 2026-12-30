@@ -31,12 +31,12 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
   Focus,
   ScrollIntoView,
   UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
@@ -666,9 +666,7 @@ const alone = ($, issue) =>
   });
 
 const record = (verb, detail, says) =>
-  RecordAction.make({ verb, detail, ...(says && { summary: says }) }).pipe(
-    Command.asNoop,
-  );
+  RecordAction.make({ verb, detail, ...(says && { summary: says }) });
 
 const Widget = Html.component({
   name: "lf-still-broken",
@@ -683,11 +681,12 @@ const Widget = Html.component({
     at: { provider: STILL_BROKEN_KEPT.at, select: (_model, props) => props },
     notes: { provider: STILL_BROKEN_KEPT.notes, select: (_model, props) => props },
     words: { provider: STILL_BROKEN_KEPT.words, select: (_model, props) => props },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
     threads: {
       provider: PileThreads,
@@ -757,8 +756,7 @@ const Widget = Html.component({
       ).issues.includes(issue);
       return opened($, n, inside ? $ : alone($, issue)).run(ShowCase.make({ n }));
     },
-    TookBack: ($, { n }) =>
-      $.run(UndoAction.make({ verb: "settle", unit: String(n) }).pipe(Command.asNoop)),
+    TookBack: ($, { n }) => $.run(UndoAction.make({ verb: "settle", unit: String(n) })),
     Unranged: ($) => filtered($, { range: null }),
     Opened: ($, { n }) => {
       const issue = pileOf($.props)?.byNumber.get(n);
@@ -806,7 +804,7 @@ const Widget = Html.component({
         return $;
       const unit = String(issue.n);
       if (settledOn(props, issue.n) === does)
-        return $.run(UndoAction.make({ verb: "settle", unit }).pipe(Command.asNoop));
+        return $.run(UndoAction.make({ verb: "settle", unit }));
       const words = wordsOn(props, kept, issue.n).trim();
       const next = $.run(
         record(

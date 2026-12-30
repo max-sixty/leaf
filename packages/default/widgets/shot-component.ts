@@ -67,7 +67,7 @@
  * a Model field naming the pair on screen and a rule for moving it, on a path only a
  * script restating a pair in place reaches, so that path redraws instead.
  * The props are data: the pair's facts as its attributes state them. Refusals report
- * through `ShowFailure`.
+ * through `Tell`.
  * Each picture takes comments of its own, as the part `image:before` or `image:after`, in
  * any view that shows it, and the user going to such a comment has its picture shown
  * (`PictureRevealed`). In Slider a picture's window is its side of the divider, so a press
@@ -99,12 +99,11 @@ import {
 import { ThreadMark } from "/runtime/threads.js";
 import {
   asReadingRegion,
-  Busy,
-  declare,
   renderHost,
   Kept,
+  Leaf,
   ReadingRegions,
-  ShowFailure,
+  Tell,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -190,7 +189,7 @@ const Message = UiSchema.TaggedEnum({
   DividerRead: { position: Schema.Number },
   DividerPressed: {},
   SliderClicked: {},
-  PictureRevealed: { part: Schema.String },
+  PictureRevealed: { trip: Schema.Number, part: Schema.String },
 });
 type Msg = typeof Message.Type;
 type Capture = typeof Capture.Type;
@@ -387,10 +386,10 @@ export const shotQueries = Layer.suspend(() => {
 
 // The part of the shot a comment on one capture's picture names.
 const partOf = (side: typeof Side.Type) => `image:${side}`;
-// Shows a comment's picture as the user goes to it, and, since the stage can keep its box
-// while the frames in it move, says so when its captures or the reader's inspection change.
-const OfferPictures = Mount.makeStream(
-  "OfferShotPictures",
+// Since the stage can keep its box while the frames in it move, says so when its
+// captures or the reader's inspection change.
+const AnnounceShotLayout = Mount.make(
+  "AnnounceShotLayout",
   {
     args: {
       source: SourceGeometry,
@@ -401,18 +400,9 @@ const OfferPictures = Mount.makeStream(
     },
   },
   (stage: HTMLElement, _initial, changes) =>
-    Stream.merge(
-      listenEvents<Msg>((send) =>
-        declare(stage, {
-          lfParts: { reveal: (part) => send(Message.PictureRevealed({ part })) },
-        }),
-      ),
-      changes.pipe(
-        Stream.drop(1),
-        Stream.tap(() => Effect.sync(() => layoutChanged(stage))),
-        Stream.drain,
-      ),
-    ),
+    Stream.runForEach(Stream.drop(changes, 1), () =>
+      Effect.sync(() => layoutChanged(stage)),
+    ).pipe(Effect.as(Component.noop)),
 );
 // Hears which of its two names shot.css shows a capture by, its frame's or the header's;
 // both captures' change together.
@@ -471,6 +461,9 @@ const ShotModel = Schema.Struct({
   fit: Schema.NullOr(Schema.Number),
   dragged: Schema.Boolean,
   pixelsVisited: Schema.Boolean,
+  shown: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
 });
 type Model = typeof ShotModel.Type;
 type Props = typeof ShotProps.Type;
@@ -591,6 +584,15 @@ export const Shot = Html.component({
       provider: ShotKept,
       select: (_model, props) => props,
     },
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? Message.PictureRevealed({ trip: ask.id, part: ask.key })
+          : undefined,
+      report: (model) => ({ shown: model.shown }),
+    },
   },
   // Outlines are computed only while enabled outside Pixels, and masks only while Pixels shows.
   queries: {
@@ -625,6 +627,7 @@ export const Shot = Html.component({
     fit: null,
     dragged: false,
     pixelsVisited: false,
+    shown: null,
   }),
   update: {
     NamesMoved: ($, { named }) => (named === $.model.named ? $ : $.evolve({ named })),
@@ -657,11 +660,12 @@ export const Shot = Html.component({
         keepChoices($.props, $.reads.kept, { position: position > 50 ? 0 : 100 }),
       );
     },
-    PictureRevealed: ($, { part }) => {
+    PictureRevealed: ($, { trip, part }) => {
       const side = sides.find((side) => partOf(side) === part);
+      const told = $.evolve({ shown: { id: trip, at: side ? part : null } });
       const { view, position } = choicesOf($.props, $.reads.kept);
-      if (!side || showsPicture({ view, position }, side)) return $;
-      return $.run(
+      if (!side || showsPicture({ view, position }, side)) return told;
+      return told.run(
         keepChoices(
           $.props,
           $.reads.kept,
@@ -819,7 +823,7 @@ export const Shot = Html.component({
                   "aria-description": shown.reading?.description,
                 })
                 .onMount(
-                  OfferPictures({
+                  AnnounceShotLayout({
                     source,
                     view: model.view,
                     scale: model.scale,
@@ -853,12 +857,12 @@ export const Shot = Html.component({
                   ),
                 ),
           }),
-          error && ShowFailure(h, { key: "failure", props: { reason: error } }),
+          error && Tell(h, { key: "failure", props: { failure: { reason: error } } }),
           // Last, so the hold coming and going leaves every other child where it stands.
           (queries.capture.waiting ||
             queries.reading.waiting ||
             queries.mask.waiting) &&
-            Busy(h, {}),
+            Tell(h, { key: "busy", props: { busy: true } }),
         ),
     );
   },

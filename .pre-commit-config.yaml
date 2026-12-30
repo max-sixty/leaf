@@ -11,7 +11,7 @@ repos:
     hooks:
       - id: trailing-whitespace
         # Generated output and source patches keep their bytes.
-        exclude: &verbatim ^((browser/vendor|packages/.*/vendor|server/vendor)/|examples/pr-walkthrough\.patch$)|\.patch$
+        exclude: &verbatim ^((browser/vendor|browser/types/public|packages/.*/vendor|server/vendor)/|examples/pr-walkthrough\.patch$)|\.patch$
       - id: end-of-file-fixer
         exclude: *verbatim
       - id: check-yaml
@@ -22,7 +22,7 @@ repos:
       - id: mixed-line-ending
         exclude: *verbatim
       - id: check-added-large-files
-        exclude: ^((browser/vendor|packages/.*/vendor|server/vendor)/|examples/pr-walkthrough\.patch$)
+        exclude: ^((browser/vendor|browser/types/public|packages/.*/vendor|server/vendor)/|examples/pr-walkthrough\.patch$)
   # Formatter for repository files.
   - repo: local
     hooks:

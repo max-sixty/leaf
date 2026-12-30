@@ -29,10 +29,10 @@ import {
   Focus,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
   ScrollIntoView,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -258,7 +258,7 @@ const showingNow = (page, showing) =>
 const firstName = (name) => name.split(/[\s,]/)[0];
 const whoSaid = (q) => (q.contact.pharmacist ? q.contact.person : q.contact.name);
 
-const act = (verb, detail) => RecordAction.make({ verb, detail }).pipe(Command.asNoop);
+const act = (verb, detail) => RecordAction.make({ verb, detail });
 const record = ($, verb, detail) => $.run(act(verb, detail));
 const WEEK_KEPT = {
   // What stands under the box: `question/<id>` or `well/<time>/<day>`, else the first
@@ -433,11 +433,12 @@ const Week = Html.component({
     forms: { provider: WEEK_KEPT.forms, select: (_model, props) => props },
     counting: { provider: WEEK_KEPT.counting, select: (_model, props) => props },
     threads: Threads,
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -571,8 +572,7 @@ const Week = Html.component({
       return !trip || day === trip.day ? $ : chosen($, trip, day);
     },
     Opened: ($, { paper }) => $.evolve({ paper: () => paper }),
-    OpenedThread: ($, { thread }) =>
-      $.run(OpenThread.make({ thread }).pipe(Command.asNoop)),
+    OpenedThread: ($, { thread }) => $.run(OpenThread.make({ thread })),
     Weighing: ($, { day, value }) =>
       $.evolve({ weighing: { ...$.model.weighing, [day]: value } }),
     Weighed: ($, { day, value }) => {

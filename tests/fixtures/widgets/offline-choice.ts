@@ -36,18 +36,18 @@ const OfflineTest = Html.component({
             RecordAction.make({
               verb: "choose",
               detail: { value: "chosen" },
-            }).pipe(Command.asNoop),
+            }),
           )
         : $.model,
     ForceAttempt: ($) =>
       $.run(
-        RecordAction.make({
+        RecordAction.withAdmission({
           verb: "choose",
           detail: { value: "other" },
         }).pipe(
           Command.map((outcome) => Message.Attempted({ kind: "choose", outcome })),
         ),
-        UndoAction.make({ verb: "choose" }).pipe(
+        UndoAction.withAdmission({ verb: "choose" }).pipe(
           Command.map((outcome) => Message.Attempted({ kind: "undo", outcome })),
         ),
       ),

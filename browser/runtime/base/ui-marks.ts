@@ -30,7 +30,7 @@ export const drawnFrom = (node: Node) =>
   (node as Partial<Element>).lfDrawn?.source ?? null;
 
 /** Whether `element` is a widget's `<tag>`, as its views draw it (`renderHost`). */
-export const isWidgetHost = (element: Element) => element.lfDrawn?.widget !== undefined;
+export const isWidgetTag = (element: Element) => element.lfDrawn?.widget !== undefined;
 
 /** The data the widget whose `<tag>` is `element` draws from, as its props carry it. */
 export const widgetDataOf = (element: Element) => element.lfDrawn?.widget?.data ?? {};
@@ -42,6 +42,10 @@ export const standInsFor = (element: Element, key: string) => {
   const widget = element.lfDrawn?.widget;
   return widget?.standIn?.(key, widget.data);
 };
+
+/** Whether the widget `element` is the `<tag>` of answers `Leaf`'s `Show`. */
+export const answersShows = (element: Element) =>
+  Boolean(element.lfDrawn?.widget?.shows);
 
 // Which document an element is in is not a question about looks at all, so the class
 // `.lf-ui` doesn't answer it. The runtime's layer is one container, so a
@@ -201,7 +205,7 @@ export const generatedOver = (el: Element, frame: Element | null | undefined) =>
   const marked = markedOver(el, GENERATED, `[${AUTHORED}]`, frame);
   if (marked) return marked;
   for (let a: Element | null = el; a; a = upFrom(a)) {
-    if (a !== el && isWidgetHost(a)) return a;
+    if (a !== el && isWidgetTag(a)) return a;
     if (a.hasAttribute(AUTHORED) || drawnFrom(a)) return null;
     if (a === frame) return null;
   }
@@ -220,7 +224,7 @@ export const generatedNode = (
   const over = generatedOver(el, frame);
   if (over) return over;
   return node.nodeType === Node.TEXT_NODE &&
-    isWidgetHost(el) &&
+    isWidgetTag(el) &&
     /\S/.test((node as Text).data)
     ? el
     : null;

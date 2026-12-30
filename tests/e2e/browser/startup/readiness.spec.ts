@@ -335,7 +335,9 @@ async function withFailedEntry(
 ) {
   const replacement = options.replacement ?? "starts";
   let documents = 0;
-  const failed: string[] = [];
+  // Documents whose `effect-ui.js` load was lost. A document asks for it twice, through its
+  // modulepreload link and its import, so count documents rather than requests.
+  const failed = new Set<number>();
   const probeHeld = Promise.withResolvers<void>();
   const releaseProbe = Promise.withResolvers<void>();
   const moduleHeld = Promise.withResolvers<void>();
@@ -347,7 +349,7 @@ async function withFailedEntry(
   page.on("request", onRequest);
   const loseRoute = await page.route("**/vendor/effect-ui.js", async (route) => {
     if (documents === 1 || replacement === "fails too") {
-      failed.push(route.request().url());
+      failed.add(documents);
       await route.abort("internetdisconnected");
     } else {
       await route.continue();
@@ -401,7 +403,7 @@ async function withFailedEntry(
       await modRoute?.dispose().catch(() => {});
     }
   }
-  expect(failed).toHaveLength(replacement === "starts" ? 1 : 2);
+  expect([...failed]).toEqual(replacement === "starts" ? [1] : [1, 2]);
   drainBrowserErrors(page, ...FAILED_ENTRY_ERRORS);
 }
 
@@ -1115,11 +1117,14 @@ test("words typed before the root fails come back after its reload", async ({
   const context = await browser.newContext();
   await context.route("**/leaf.js*", async (route) => {
     const body = await (await route.fetch()).text();
+    // The root's view spreads the authored nodes it draws. The runtime is minified, so
+    // the rewrite finds that spread by the property names, which minifying keeps.
+    const drawn = /\.\.\.([\w$]+)\(([\w$]+),\s*\2\.reads\.nodes\)/g;
+    expect(body.match(drawn)).toHaveLength(1);
     const failing = body.replace(
-      "...drawNodes(h, h.reads.nodes),",
-      '...(globalThis.lfFailRoot ? (() => { throw new Error("the root fails"); })() : drawNodes(h, h.reads.nodes)),',
+      drawn,
+      '...(globalThis.lfFailRoot ? (() => { throw new Error("the root fails"); })() : $1($2, $2.reads.nodes))',
     );
-    expect(failing).not.toBe(body);
     await route.fulfill({
       body: failing,
       headers: { "content-type": "text/javascript; charset=utf-8" },
@@ -2362,13 +2367,16 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
     await page.addInitScript(EARLY_THROW);
-    await openLive(
-      page,
-      serve,
-      `${EVERY_EDITABLE}<script>document.title = "Ran";</script>`,
+    const served = await serve(
+      leafPage(
+        "Restarted",
+        `${EVERY_EDITABLE}<script>document.title = "Ran";</script>`,
+      ),
     );
+    // The held load is the page's first. WebKit gives a reload the module its document
+    // preloaded without a request, so a route sees nothing to hold.
     await holdRoutes(page, "**/vendor/effect-ui.js", async (held) => {
-      await page.reload({ waitUntil: "commit" });
+      await page.goto(served.baseUrl, { waitUntil: "commit" });
       await held;
       await expect(page.locator("#town")).toBeDisabled();
       await expect(page.locator("#notes")).toHaveJSProperty("isContentEditable", false);
@@ -2756,6 +2764,11 @@ test(
       page.waitForRequest("**/widgets/lf-options.js"),
       page.goto(served.url, { waitUntil: "commit" }),
     ]);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")].every(
+        (l) => Boolean(l.sheet),
+      ),
+    );
     await Promise.all([
       page.waitForEvent("requestfailed", (req) =>
         req.url().endsWith("/widgets/lf-options.js"),

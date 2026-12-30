@@ -19,9 +19,18 @@ document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
 await import("./boot.mjs");
-const { Atom, Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
-const { holdsDraft, publishInputHint, writesIn } =
-  await import("/runtime/records/comment-field.js");
+const { Atom, Component, Effect, Exit, Scope } = await import("/vendor/effect-ui.js");
+const { Story } = await import("effect/ui/testing");
+const {
+  BoxPlaces,
+  CommentField,
+  Drafts,
+  ErrorsAt,
+  holdsDraft,
+  publishInputHint,
+  Sessions,
+  writesIn,
+} = await import("/runtime/records/comment-field.js");
 const { coarsePointer } = await import("/runtime/base/pointer.js");
 const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { writeAttachedMedia } = await import("/runtime/records/media.js");
@@ -825,6 +834,492 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
     await land(new Response("", { status: 500 }));
     assert.deepEqual(sends(), []);
     assert.equal(field.editor().value, words);
-    assert.equal(field.box.querySelector(".lf-compose-error").hidden, false);
+    const cover = field.box.querySelector(".lf-compose-error");
+    assert.equal(cover.hidden, false);
+    // Dismissing the error cover first, then pressing Send sends the words alone.
+    cover.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    await drawn();
+    assert.equal(cover.hidden, true);
+    field.send().click();
+    await drawn();
+    assert.deepEqual(sends(), [
+      { _tag: "RequestedSend", text: words, alternate: false, lands: true },
+    ]);
   });
+  await t.test("picture alone sends as upload lands", async (t) => {
+    const draft = "field-upload-alone";
+    const field = box(t, draft, "");
+    await drawn();
+    focusDestination(field.editor(), "move");
+    const media = Promise.withResolvers();
+    globalThis.fetch = async (url, options) =>
+      String(url).endsWith("api/media") ? media.promise : answer(url, options);
+    const landed = getService(EditorSessions).upload(
+      draft,
+      Effect.succeed([new window.Blob(["gap"], { type: "image/png" })]),
+    );
+    await drawn();
+    field.send().click();
+    await drawn();
+    assert.equal(field.send().getAttribute("aria-busy"), "true");
+    media.resolve(Response.json({ ok: true, path: "/media/alone.png" }));
+    await landed;
+    await drawn();
+    assert.deepEqual(
+      field.heard.filter(({ _tag }) => _tag === "RequestedSend"),
+      [
+        {
+          _tag: "RequestedSend",
+          text: writeAttachedMedia("", ["/media/alone.png"]),
+          alternate: false,
+          lands: true,
+        },
+      ],
+    );
+  });
+  await t.test("words typed after paste go with picture on pending send", async (t) => {
+    const { draft, field, press, land, sends } = await pressed(t, "after-paste");
+    const longer = `${words} and wraps again`;
+    saveDraft(draft, longer);
+    await drawn();
+    await press(field.send());
+    await land();
+    assert.deepEqual(sends(), [
+      {
+        _tag: "RequestedSend",
+        text: writeAttachedMedia(longer, ["/media/gap.png"]),
+        alternate: false,
+        lands: true,
+      },
+    ]);
+  });
+  await t.test(
+    "next passage sends while earlier upload is in flight, and reopening resumes it",
+    async (t) => {
+      const draftA = "field-upload-a";
+      const draftB = "field-upload-b";
+      const media = Promise.withResolvers();
+      globalThis.fetch = async (url, options) =>
+        String(url).endsWith("api/media") ? media.promise : answer(url, options);
+      const fieldA = box(t, draftA, words);
+      await drawn();
+      focusDestination(fieldA.editor(), "move");
+      const landed = getService(EditorSessions).upload(
+        draftA,
+        Effect.succeed([new window.Blob(["gap"], { type: "image/png" })]),
+      );
+      await drawn();
+      fieldA.remove();
+
+      // Independent passage B sends immediately while A's upload is still running.
+      const fieldB = box(t, draftB, "The other passage");
+      await drawn();
+      fieldB.send().click();
+      await drawn();
+      assert.deepEqual(
+        fieldB.heard.filter(({ _tag }) => _tag === "RequestedSend"),
+        [
+          {
+            _tag: "RequestedSend",
+            text: "The other passage",
+            alternate: false,
+            lands: true,
+          },
+        ],
+      );
+      fieldB.remove();
+
+      // Reopening passage A resumes its in-flight upload and sends when it lands.
+      const reopenedA = box(t, draftA, words);
+      await drawn();
+      assert.equal(reopenedA.box.querySelectorAll(".lf-compose-media-item").length, 1);
+      reopenedA.send().click();
+      await drawn();
+      assert.equal(reopenedA.send().getAttribute("aria-busy"), "true");
+      media.resolve(Response.json({ ok: true, path: "/media/gap.png" }));
+      await landed;
+      await drawn();
+      assert.deepEqual(
+        reopenedA.heard.filter(({ _tag }) => _tag === "RequestedSend"),
+        sent(false),
+      );
+    },
+  );
+  await t.test(
+    "two concurrent uploads wait for both and send once with both pictures",
+    async (t) => {
+      const draft = "field-upload-two";
+      const field = box(t, draft, words);
+      await drawn();
+      focusDestination(field.editor(), "move");
+      const first = Promise.withResolvers();
+      const second = Promise.withResolvers();
+      let count = 0;
+      globalThis.fetch = async (url, options) => {
+        if (!String(url).endsWith("api/media")) return answer(url, options);
+        count += 1;
+        return count === 1 ? first.promise : second.promise;
+      };
+      const l1 = getService(EditorSessions).upload(
+        draft,
+        Effect.succeed([new window.Blob(["a"], { type: "image/png" })]),
+      );
+      const l2 = getService(EditorSessions).upload(
+        draft,
+        Effect.succeed([new window.Blob(["b"], { type: "image/png" })]),
+      );
+      await drawn();
+      assert.equal(field.box.querySelectorAll(".lf-compose-media-item").length, 2);
+      field.send().click();
+      await drawn();
+      assert.equal(field.send().getAttribute("aria-busy"), "true");
+
+      first.resolve(Response.json({ ok: true, path: "/media/one.png" }));
+      await l1;
+      await drawn();
+      assert.equal(field.send().getAttribute("aria-busy"), "true");
+      assert.deepEqual(
+        field.heard.filter(({ _tag }) => _tag === "RequestedSend"),
+        [],
+      );
+
+      second.resolve(Response.json({ ok: true, path: "/media/two.png" }));
+      await l2;
+      await drawn();
+      assert.deepEqual(
+        field.heard.filter(({ _tag }) => _tag === "RequestedSend"),
+        [
+          {
+            _tag: "RequestedSend",
+            text: writeAttachedMedia(words, ["/media/one.png", "/media/two.png"]),
+            alternate: false,
+            lands: true,
+          },
+        ],
+      );
+    },
+  );
+  await t.test(
+    "removing an earlier image or restoring landedDraft cancels pending send",
+    async (t) => {
+      const draft = "field-upload-restore";
+      const field = box(t, draft, words);
+      await drawn();
+      focusDestination(field.editor(), "move");
+      const first = Promise.withResolvers();
+      const second = Promise.withResolvers();
+      let count = 0;
+      globalThis.fetch = async (url, options) => {
+        if (!String(url).endsWith("api/media")) return answer(url, options);
+        count += 1;
+        return count === 1 ? first.promise : second.promise;
+      };
+      // Start both uploads so `session.uploads` remains non-empty when the first lands
+      // and sets `session.landedDraft`; editing away and back to `landedDraft` must still
+      // clear `landedDraft` and cancel the pending send.
+      const l1 = getService(EditorSessions).upload(
+        draft,
+        Effect.succeed([new window.Blob(["a"], { type: "image/png" })]),
+      );
+      const l2 = getService(EditorSessions).upload(
+        draft,
+        Effect.succeed([new window.Blob(["b"], { type: "image/png" })]),
+      );
+      await drawn();
+      first.resolve(Response.json({ ok: true, path: "/media/one.png" }));
+      await l1;
+      await drawn();
+      saveDraft(draft, writeAttachedMedia(`${words}x`, ["/media/one.png"]));
+      await drawn();
+      field.send().click();
+      await drawn();
+      assert.equal(field.send().getAttribute("aria-busy"), "true");
+      saveDraft(draft, writeAttachedMedia(words, ["/media/one.png"]));
+      await drawn();
+      assert.equal(field.send().getAttribute("aria-busy"), null);
+      second.resolve(Response.json({ ok: true, path: "/media/two.png" }));
+      await l2;
+      await drawn();
+      assert.deepEqual(
+        field.heard.filter(({ _tag }) => _tag === "RequestedSend"),
+        [],
+      );
+    },
+  );
+  await t.test(
+    "an in-flight page upload settles into PAGE_DRAFT without touching a thread reply opened over it",
+    async (t) => {
+      const { loadDraft } = await import("/runtime/records/drafts.js");
+      const pageDraft = "field-upload-page";
+      const replyDraft = "reply:over-page";
+      const media = Promise.withResolvers();
+      globalThis.fetch = async (url, options) =>
+        String(url).endsWith("api/media") ? media.promise : answer(url, options);
+      const keepScope = Scope.makeUnsafe();
+      Effect.runSync(
+        getService(EditorSessions).keep(pageDraft).pipe(Scope.provide(keepScope)),
+      );
+      t.after(() => Effect.runSync(Scope.close(keepScope, Exit.void)));
+      const pageField = box(t, pageDraft, "");
+      await drawn();
+      const uploaded = getService(EditorSessions).upload(
+        pageDraft,
+        Effect.succeed([new window.Blob(["png"])]),
+      );
+      pageField.remove();
+      const replyField = box(t, replyDraft, "");
+      await drawn();
+      media.resolve(Response.json({ path: "/media/pasted.png" }));
+      await uploaded;
+      await drawn();
+      assert.equal(replyField.editor().value, "");
+      assert.match(loadDraft(pageDraft)?.text ?? "", /\/media\/pasted\.png/);
+    },
+  );
+});
+
+test("external draft edits under a thread stop active dictation so late transcript writes nothing", async (t) => {
+  const { loadDraft } = await import("/runtime/records/drafts.js");
+  const recognizers = [];
+  offerDictation(
+    t,
+    class {
+      aborted = false;
+      start() {
+        recognizers.push(this);
+        this.onstart?.();
+      }
+      stop() {
+        this.onend?.();
+      }
+      abort() {
+        this.aborted = true;
+        this.onend?.();
+      }
+    },
+  );
+  const ctx = "page-under-thread-dictation";
+  const keepScope = Scope.makeUnsafe();
+  Effect.runSync(getService(EditorSessions).keep(ctx).pipe(Scope.provide(keepScope)));
+  t.after(() => Effect.runSync(Scope.close(keepScope, Exit.void)));
+  const field = box(t, ctx, "");
+  await drawn();
+  field.box.querySelector(".lf-compose-dictate").click();
+  await drawn();
+  assert.equal(recognizers.length, 1);
+  assert.equal(recognizers[0].aborted, false);
+  recognizers[0].onresult?.({ results: [[{ transcript: "Keep the" }]] });
+  await drawn();
+
+  // Thread opens over page field (page field unmounts while keep() holds dictation live).
+  field.remove();
+  await drawn();
+  assert.equal(recognizers[0].aborted, false);
+
+  // External edit lands on the draft while covered by the thread: the next transcript
+  // sees the draft diverged, aborts dictation, and leaves the external words intact.
+  saveDraft(ctx, "Written elsewhere");
+  await drawn();
+  recognizers[0].onresult?.({ results: [[{ transcript: "Late words" }]] });
+  await drawn();
+  assert.equal(recognizers[0].aborted, true);
+  assert.equal(loadDraft(ctx)?.text, "Written elsewhere");
+});
+
+test("Story.explore: CommentField error-cover, busy, uploading, refused-media, and PutMedia/Moved invariants", () => {
+  const baseFieldProps = {
+    draft: "explore-draft",
+    name: "comment",
+    label: "Comment",
+    hint: "Comment",
+    sends: "send",
+  };
+  const idleSession = {
+    uploading: null,
+    send: null,
+    dictation: { phase: "idle", status: "", failure: null },
+  };
+  const fieldCommands = [
+    [{ name: "CommentField.acts" }, { success: () => [Component.noop] }],
+    [{ name: "CommentField.upload" }, { success: () => [Component.noop] }],
+    [{ name: "CommentField.toWordsEnd" }, { success: () => [Component.noop] }],
+    [{ name: "CommentField.backToWords" }, { success: () => [Component.noop] }],
+    [{ name: "CommentField.returnToWords" }, { success: () => [Component.noop] }],
+    [{ name: "CommentField.leave" }, { success: () => [Component.noop] }],
+    [{ name: "CommentField.rememberWriting" }, { success: () => [Component.noop] }],
+    [{ name: "CommentField.recordPictures" }, { success: () => [Component.noop] }],
+  ];
+  const commonMessages = [
+    { _tag: "Stood", scope: "box-1", dictates: true },
+    { _tag: "Typed", text: "Updated words" },
+    { _tag: "Typed", text: "" },
+    { _tag: "Composing", on: true },
+    { _tag: "Composing", on: false },
+    { _tag: "CameBack" },
+    { _tag: "Moved" },
+    { _tag: "PressedSend", alternate: false },
+    { _tag: "PressedSend", alternate: true },
+    { _tag: "PressedKey", command: "text.send" },
+    { _tag: "PressedCover" },
+    {
+      _tag: "PutMedia",
+      from: [],
+      to: ["/media/a.png"],
+      stoodAt: { "/media/a.png": "blob:1" },
+      send: { alternate: false, lands: true },
+    },
+    { _tag: "RemovedMedia", index: 0 },
+    { _tag: "Pasted", pictures: [new window.Blob(["img"], { type: "image/png" })] },
+  ];
+
+  // 1. Error cover standing: NO interleaving ever emits RequestedSend (SOUL.md: never
+  // send words the user hasn't seen again).
+  const covered = Story.explore(CommentField, baseFieldProps, {
+    shared: [
+      [Drafts, { text: "Unsent words", ahead: "", sending: false }],
+      [Sessions, idleSession],
+      [ErrorsAt, "Could not send"],
+      [BoxPlaces, { here: true, inBox: true, hint: "" }],
+    ],
+    messages: commonMessages,
+    commands: fieldCommands,
+    invariant: ({ model, emitted }) => {
+      assert.equal(model.sends, null, "covered box never queues a kept send");
+      assert.equal(
+        emitted.some((e) => e._tag === "RequestedSend"),
+        false,
+        "covered box never emits RequestedSend",
+      );
+    },
+    depth: 3,
+  });
+  assert.ok(
+    covered.states > 30,
+    `explored ${covered.states} covered CommentField states`,
+  );
+
+  // 2. Busy box: never emits RequestedSend and never starts an Upload.
+  const busy = Story.explore(
+    CommentField,
+    { ...baseFieldProps, busy: true },
+    {
+      shared: [
+        [Drafts, { text: "Busy words", ahead: "", sending: false }],
+        [Sessions, idleSession],
+        [ErrorsAt, null],
+        [BoxPlaces, { here: true, inBox: true, hint: "" }],
+      ],
+      messages: commonMessages,
+      commands: fieldCommands,
+      invariant: ({ model, emitted, pending }) => {
+        assert.equal(model.sends, null, "busy box never queues a kept send");
+        assert.equal(
+          emitted.some((e) => e._tag === "RequestedSend"),
+          false,
+          "busy box never emits RequestedSend",
+        );
+        assert.equal(
+          pending.some((p) => p.command.name === "CommentField.upload"),
+          false,
+          "busy box never uploads pasted pictures",
+        );
+      },
+      depth: 3,
+    },
+  );
+  assert.ok(busy.states > 20, `explored ${busy.states} busy CommentField states`);
+
+  // 3. Uploading + refused media + PutMedia/Typed cancellation:
+  //    - While uploading, PressedSend queues keep-send/keep-alternate instead of emitting RequestedSend.
+  //    - Typed or RemovedMedia clears any pending `model.sends` so edited words are never auto-sent.
+  //    - A box with `refusesMedia` never triggers CommentField.upload on Pasted.
+  const uploading = Story.explore(
+    CommentField,
+    { ...baseFieldProps, refusesMedia: "Images not supported here" },
+    {
+      shared: [
+        [Drafts, { text: "With photo", ahead: "", sending: false }],
+        [Sessions, { ...idleSession, uploading: ["blob:1"] }],
+        [ErrorsAt, null],
+        [BoxPlaces, { here: true, inBox: true, hint: "" }],
+      ],
+      messages: [
+        { _tag: "Typed", text: "Changed while uploading" },
+        { _tag: "PressedSend", alternate: false },
+        { _tag: "PressedSend", alternate: true },
+        { _tag: "PressedKey", command: "text.send" },
+        {
+          _tag: "PutMedia",
+          from: [],
+          to: ["/media/a.png"],
+          stoodAt: { "/media/a.png": "blob:1" },
+          send: { alternate: false, lands: true },
+        },
+        {
+          _tag: "PutMedia",
+          from: ["/media/a.png"],
+          to: ["/media/a.png", "/media/b.png"],
+          stoodAt: { "/media/b.png": "blob:2" },
+          send: null,
+        },
+        { _tag: "RemovedMedia", index: 0 },
+        { _tag: "Pasted", pictures: [new window.Blob(["img"], { type: "image/png" })] },
+      ],
+      commands: fieldCommands,
+      transition: ({ before, message, after }) => {
+        if (message._tag === "Typed" || message._tag === "RemovedMedia") {
+          assert.equal(
+            after.sends,
+            null,
+            `${message._tag} clears queued sends so edited words are never auto-sent`,
+          );
+        }
+        for (const [k, v] of Object.entries(before.stoodAt)) {
+          assert.equal(after.stoodAt[k], v, "stoodAt preserves landed picture keys");
+        }
+      },
+      invariant: ({ emitted, pending }) => {
+        assert.equal(
+          emitted.some((e) => e._tag === "RequestedSend"),
+          false,
+          "uploading box holds send rather than emitting RequestedSend directly",
+        );
+        assert.equal(
+          pending.some((p) => p.command.name === "CommentField.upload"),
+          false,
+          "refusesMedia never starts Upload",
+        );
+      },
+      depth: 3,
+    },
+  );
+  assert.ok(
+    uploading.states > 20,
+    `explored ${uploading.states} uploading CommentField states`,
+  );
+
+  // 4. Empty box (content: "words", no drawing): send never emits RequestedSend.
+  const empty = Story.explore(CommentField, baseFieldProps, {
+    shared: [
+      [Drafts, null],
+      [Sessions, idleSession],
+      [ErrorsAt, null],
+      [BoxPlaces, { here: true, inBox: true, hint: "" }],
+    ],
+    messages: [
+      { _tag: "PressedSend", alternate: false },
+      { _tag: "PressedKey", command: "text.send" },
+      { _tag: "Moved" },
+    ],
+    commands: fieldCommands,
+    invariant: ({ emitted }) => {
+      assert.equal(
+        emitted.some((e) => e._tag === "RequestedSend"),
+        false,
+        "empty box never emits RequestedSend",
+      );
+    },
+    depth: 2,
+  });
+  assert.ok(empty.states >= 5, `explored ${empty.states} empty CommentField states`);
 });

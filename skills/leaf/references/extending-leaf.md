@@ -24,6 +24,11 @@ check tells you. The rest is in the code under `leaf --root`:
   that take comments) for larger patterns. A module in your package's `widgets/` or in
   `page/widgets/` may be erasable TypeScript; Leaf strips its types without checking
   them. Import `helper.ts` as `./helper.js`, and use `import type` for type-only imports.
+  To type-check a package with `tsc --noEmit`, point an uncommitted `.leaf` symlink at
+  the installed copy (`ln -sfn "$(leaf --root)" .leaf`), add a `tsconfig.json` that
+  extends `./.leaf/browser/types/tsconfig.package.json` and includes `widgets/**/*.ts`,
+  and import any library in your package's `vendor/` as `../vendor/lib.js` beside a
+  `lib.d.ts` so `tsc` resolves it without replacing Leaf's `paths`.
 
 Of Leaf's own files, import only the modules that `$public-modules` in
 `browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's
@@ -116,11 +121,12 @@ Checks can miss these mistakes:
 
 Put listeners, observers, timers and libraries in a `Mount`, which cleans up after them.
 Its Effect returns a message or `Component.noop`: one that returns nothing fails the
-widget. Draw a custom element with `Html.customElement({ tag })`. Draw
-`Busy` while something is still loading, which the page then waits for, and `ShowFailure`
-while the widget can't draw what it was given: Leaf then shows the reason and tells the
-agent. For a failure that leaves the drawing whole, tell the agent with `reportFailure`
-from `/runtime/lib/failure.js`, giving it a drawn element and the error.
+widget. Draw a custom element with `Html.customElement({ tag })`. Place `Tell(h, { key, props: { busy: true } })` while something is still loading (one
+keyed `Tell` per independent hold), which the page then waits for, and
+`Tell(h, { props: { failure: { reason } } })` (with optional `source` text) while the
+widget can't draw what it was given: Leaf then shows the reason beside the drawing and
+tells the agent. For a failure that leaves the drawing whole, tell the agent with
+`reportFailure` from `/runtime/lib/failure.js`, giving it a drawn element and the error.
 
 Draw Markdown that the widget holds as the page would:
 `renderSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`, as
@@ -194,13 +200,17 @@ be several takes `multiple`, which stops that.
 lunch"`, by which Undo names it. For an answer, give its words, as the picked
 names, which Questions shows after "Answered:".
 
+To react when Leaf refuses an action, issue it with `.withAdmission(…)` in place of
+`.make(…)`, and map the `"admitted"`, `"refused"` or `"unrecorded"` it ends with
+(`Command.map`). `UndoAction` and `ThreadAction` have it too.
+
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
 verb's `Draft`, so half-typed words save automatically, survive a reload, and carry
 their `attempt` on `RequestedSend`, while its keys, errors, Send, border and ring are
 Leaf's. `framed: false` leaves the last two to a box round it. The widget needs an `id`:
 
 ```js
-import { Command, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Schema, UiSchema } from "/vendor/effect-ui.js";
 import { RecordAction } from "/runtime/effect-widget.js";
 import { WidgetField } from "/runtime/widget-api.js";
 
@@ -210,11 +220,7 @@ const Message = UiSchema.TaggedEnum({
 
 const update = {
   Sent: ($, { text, attempt }) =>
-    $.run(
-      RecordAction.make({ verb: "answer", detail: { value: text }, attempt }).pipe(
-        Command.asNoop,
-      ),
-    ),
+    $.run(RecordAction.make({ verb: "answer", detail: { value: text }, attempt })),
 };
 
 const view = (h) =>
@@ -288,17 +294,18 @@ as after parsing it, draws it with the `origin` it came with. A widget that show
 part of a large value names it in `defineWidget`'s `select`, so that other parts
 changing doesn't redraw it.
 
-**Places drawn on demand.** Where a row or page is drawn only once opened, a link to
-`#<widget id>:<key>` or a thread can't reach it until the widget answers Leaf's request
-to show it:
+**Places drawn on demand.** Where a row, page, or visual part is drawn only in another
+state, a link to `#<widget id>:<key>` or a thread can't reach it until the widget answers
+Leaf's request to show it through the `Leaf` share:
 
 ```js
 reads: {
-  reveal: {
-    provider: WidgetReveal,
+  leaf: {
+    provider: Leaf,
     optional: true,
-    onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
-    report: (model) => model.shown, // null until something was asked for
+    onChange: (ask) =>
+      ask?._tag === "Show" ? Msg.Asked({ id: ask.id, key: ask.key }) : undefined,
+    report: (model) => ({ shown: model.shown }), // null until something was asked for
   },
 },
 // in update:
@@ -311,12 +318,31 @@ on the drawn place that `standIn` in `defineWidget`'s options names for it.
 
 ### Coordination and server commands
 
-Widgets on one page pass values by `outputs` and `inputs`, bound by `id`. An output
-whose name isn't declared is published to nobody, without a finding. A button works
-another widget with `commandfor` and `command="--name"`, and nothing checks that the
-widget handles that name. A widget and those inside it share state by Effect UI's
-`shares` and `reads`: the inner one imports the key from the outer one's
-`/widgets/<tag>.js`. Each widget records only its own verbs.
+Widgets on one page pass values by `outputs` and `inputs`, bound by `id`. Report declared
+outputs on `Leaf` (`report: (model, props) => ({ outputs: { ... } })`), or from `view`
+with `Tell(h, { props: { outputs } })` when a value depends on `h.reads`. An output whose
+name isn't declared is published to nobody, without a finding.
+
+A button works another widget with `commandfor` and `command="--name"`, and nothing
+checks that the widget handles that name. Leaf catches the invoker command on the widget's
+element and delivers `{ _tag: "Invoke", id, command, value, label }` through `Leaf`:
+
+```js
+reads: {
+  leaf: {
+    provider: Leaf,
+    optional: true,
+    onChange: (ask) =>
+      ask?._tag === "Invoke"
+        ? Msg.Invoked({ command: ask.command, value: ask.value, label: ask.label })
+        : undefined,
+  },
+},
+```
+
+A widget and those inside it share state by Effect UI's `shares` and `reads`: the inner
+one imports the key from the outer one's `/widgets/<tag>.js`. Each widget records only
+its own verbs.
 
 ## Reading the page and content helpers
 

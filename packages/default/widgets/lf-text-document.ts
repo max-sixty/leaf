@@ -1,6 +1,6 @@
 /* A document owns one text and its source/preview readings. The text is its `value`,
  * which Leaf sets from a bound source or widget output, or from the `<pre>` the page
- * wrote when the markup binds neither (host/widget-seat.js). A value
+ * wrote when the markup binds neither (host/widget-host.js). A value
  * may name its file beside the text, which the caption shows and the readings' identity
  * carries (`marks`). Optional previews switch between Preview and Source tabs with
  * keyboard, reveal, and tab memory. A document takes its text's height,
@@ -78,7 +78,7 @@
  *   view draws: the runs it draws, their colour, the drawn heights a new size leaves
  *   out of date, and the line length it measures for `update`.
  *
- * `Seat` marks `data-lf-rendered` on the element the view draws once the first drawing
+ * `WidgetHost` marks `data-lf-rendered` on the element the view draws once the first drawing
  * stands.
  *
  * Rejected simpler alternatives (maintainer decision):
@@ -111,7 +111,6 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
-  Busy,
   type DataOrigin,
   itemMarks,
   defineWidget,
@@ -121,9 +120,9 @@ import {
   InputReading,
   markdownSource,
   Navigate,
-  ShowFailure,
   type SourceNode,
   SourceNodes,
+  Tell,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -1507,7 +1506,7 @@ export const TextDocument = Html.component({
             missing: `${name} is no longer available.`,
             focus: true,
           },
-        }).pipe(Command.asNoop),
+        }),
       ),
     // Draws the value the input names now, where the readings say so and its grammar has
     // loaded, and otherwise leaves what is drawn. The Markdown preview is built again
@@ -1727,13 +1726,15 @@ export const TextDocument = Html.component({
           ReadingsMount({ value, drawn, ready: loaded(h.props, h.queries.grammar) }),
         )
         .children(
-          busy && Busy(h, { key: "busy" }),
+          busy && Tell(h, { key: "busy", props: { busy: true } }),
           // A document whose words are drawn already stands without its new colours.
           failure !== null &&
             drawn !== value &&
-            ShowFailure(h, {
+            Tell(h, {
               key: "failure",
-              props: { reason: failure, source: textDocumentText(value.value) },
+              props: {
+                failure: { reason: failure, source: textDocumentText(value.value) },
+              },
             }),
           figure,
           // Until the first value draws, the written children stand in its place, which the

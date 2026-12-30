@@ -30,7 +30,7 @@
  * its undo history, so ⌘Z there walks back the typing that made them.
  *
  * Single-tree Effect UI: `Draft` reads `widgetProps`,
- * publishes its `text` output via `WidgetOutput`, gives its keys from its view
+ * publishes its `text` output via `Leaf`, gives its keys from its view
  * (`withKeys`, on the open editor too, which carries their `field`), and draws the saved
  * Markdown inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">` as the
  * page draws a Markdown body (`markdownSource`). The Model says whether the draft edits
@@ -92,17 +92,17 @@ import {
   renderHost,
   renderSource,
   Focus,
+  Leaf,
   markdownSource,
   RecordAction,
   ScrollIntoView,
   type SourceElement,
   type SourceNode,
-  WidgetOutput,
   widgetProps,
-  type WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { listenEvents, registered } from "/runtime/lib/effect-helpers.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
+import { listenEvents, objectRef, registered } from "/runtime/lib/effect-helpers.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
@@ -153,8 +153,12 @@ const DraftSnapshot = Schema.Struct({
   text: Schema.String,
   payload: Schema.optional(Schema.Any),
 });
-const DraftProps = Schema.Struct({
+const draftWidgetProps = {
   ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-draft">>()),
+};
+const DraftProps = Schema.Struct({
+  ...draftWidgetProps,
   draft: Schema.optional(Schema.NullOr(DraftSnapshot)),
 });
 const DrawnWords = Schema.Struct({
@@ -271,11 +275,10 @@ const DraftMessage = UiSchema.TaggedEnum({
 type DraftMsg = typeof DraftMessage.Type;
 
 // The draft's reading as Leaf set it: its saved Markdown and whether it may be edited.
-const readingOf = (state: WidgetState | undefined) => {
+const readingOf = (state: WidgetStateFor<"lf-draft"> | undefined) => {
   const edit = state?.edit;
-  if (typeof edit?.value !== "string")
-    throw new Error("A draft reading must contain its Markdown text");
-  const { unmerged } = (edit.detail ?? {}) as Partial<Began>;
+  if (!edit) throw new Error("A draft reading must contain its Markdown text");
+  const unmerged = edit.detail.unmerged;
   // What an edit begun now begins from.
   const fresh: Began = { over: edit.value, ...(unmerged && { unmerged }) };
   return { saved: edit.value, available: edit.available, fresh };
@@ -848,7 +851,7 @@ const LeaveEditor = Command.make("LeaveDraftEditor", {}, () =>
 const sayWaitForSave = Announce.make({
   words: "Wait for the current edit to finish saving",
   shown: true,
-}).pipe(Command.asNoop);
+});
 
 // Whether a key event's modifiers are the ones that edit a draft at a press.
 const editModifierHeld = (key: Html.KeyPayload) =>
@@ -1043,17 +1046,19 @@ export const Draft = Html.component({
   message: DraftMessage,
   reads: {
     name: { provider: DraftName, select: (_model, props) => nameKeyOf(props) },
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
       // The draft's source as a Markdown file, which a quoted draft doesn't give.
       report: (model, props) => ({
-        text: props.readonly
-          ? undefined
-          : {
-              name: `${props.id ?? ""}.md`,
-              text: model.held ?? model.submitted ?? readingOf(props.state).saved,
-            },
+        outputs: {
+          text: props.readonly
+            ? undefined
+            : {
+                name: `${props.id ?? ""}.md`,
+                text: model.held ?? model.submitted ?? readingOf(props.state).saved,
+              },
+        },
       }),
     },
   },
@@ -1183,7 +1188,7 @@ export const Draft = Html.component({
         stood,
       ).run(
         ClearSaved.make(),
-        RecordAction.make({
+        RecordAction.withAdmission({
           verb: "edit",
           detail: { value: text, ...(unmerged.length && { unmerged }) },
           summary: `Edited ${$.reads.name}`,
@@ -1342,7 +1347,7 @@ export const Draft = Html.component({
 const DraftHost = Component.provide(
   Html.component({
     name: "DraftHost",
-    props: Schema.Struct(widgetProps),
+    props: Schema.Struct(draftWidgetProps),
     model: Schema.Null,
     message: Schema.Never,
     reads: {

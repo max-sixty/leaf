@@ -408,11 +408,12 @@ test("WorkListView draws a question's way to its place, its answer with Undo and
   });
 
   // A question on the page is one press, which goes to it and says its answer; the line
-  // gives its keys no question to answer.
+  // gives its keys no question to answer, is heard as a link, and hides `under` when closed.
   const onPage = questionLine("ob-4", {
     goes: true,
     canShow: true,
     commentTarget: "cache-q",
+    under: "Rollout",
     said: [{ text: "Answered: edge", voice: "leaf" }],
     answers: {
       kind: "answered",
@@ -421,13 +422,61 @@ test("WorkListView draws a question's way to its place, its answer with Undo and
       waitingThread: null,
     },
   });
-  scene(WorkListView, workListOf([onPage]), (s) => {
+  const onPagePending = questionLine("ob-5", {
+    goes: true,
+    canShow: true,
+    under: "Rollout",
+  });
+  const answeredOpenCard = questionLine("ob-6", {
+    opened: true,
+    under: "Set the timeline",
+    said: [{ text: "Answered: Land it", voice: "leaf" }],
+    answers: {
+      kind: "answered",
+      handoff: null,
+      canUndo: true,
+      waitingThread: null,
+    },
+  });
+  scene(WorkListView, workListOf([onPage, onPagePending, answeredOpenCard]), (s) => {
     const row = s.get(Locator.attr("data-lf-key", "ob-4"));
     assert.equal(row.attrs["data-lf-key-scope"], undefined);
+    // Answered closed `goes` row hides `under` so the answer takes its room;
+    // pending `goes` row shows `under` and wears role="link"; open answered card keeps `under` and aria-expanded="true".
+    assert.equal(Locator.className("lf-fp-work-under").all(row).length, 0);
+    const pendingRow = s.get(Locator.attr("data-lf-key", "ob-5"));
+    assert.equal(
+      Locator.textOf(Locator.get(pendingRow, Locator.className("lf-fp-work-under"))),
+      "Rollout",
+    );
+    const pendingBtn = Locator.get(
+      pendingRow,
+      Locator.attr("data-lf-walk-key", "line:ob-5"),
+    );
+    assert.equal(pendingBtn.attrs.role, "link");
+    assert.equal(pendingBtn.attrs["aria-expanded"], undefined);
+
+    const openCard = s.get(Locator.attr("data-lf-key", "ob-6"));
+    assert.equal(
+      Locator.textOf(Locator.get(openCard, Locator.className("lf-fp-work-under"))),
+      "Set the timeline",
+    );
+    const openBtn = Locator.get(
+      openCard,
+      Locator.attr("data-lf-walk-key", "line:ob-6"),
+    );
+    assert.equal(openBtn.attrs.role, undefined);
+    assert.equal(openBtn.attrs["aria-expanded"], "true");
+
     s.expect(Locator.text("Queued for Claude")).toExist();
     s.click(Locator.attr("data-lf-walk-key", "line:ob-4"));
     s.emitted({ _tag: "PressedShow", key: "ob-4" });
-    s.click(HtmlLocator.role("button", { name: "Undo" }));
+    s.click(
+      Locator.inside(
+        Locator.attr("data-lf-key", "ob-4"),
+        HtmlLocator.role("button", { name: "Undo" }),
+      ),
+    );
     s.emitted({ _tag: "PressedUndo", key: "ob-4" });
     s.click(HtmlLocator.role("button", { name: "Comment" }));
     s.emitted({ _tag: "PressedComment", key: "ob-4", target: "cache-q" });

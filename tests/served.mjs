@@ -114,3 +114,6 @@ export const servedTails = () => structuredClone(RECORDS.tails);
 
 // `state_definition_cases.json`'s pairs as the definitions the server records.
 export const servedStateDefinitions = () => structuredClone(RECORDS.state_definitions);
+
+// The composed registry for default + ui + table + playground, for in-process page folds.
+export const servedRegistry = () => structuredClone(RECORDS.registry);

@@ -70,7 +70,7 @@
   initial-value: 8px;
 }
 /* Registered as a length so it computes to one, which pin seating reads back to stand a
-   pin clear of the ring round a control at its target's edge (pin-seating.js). */
+   pin clear of the ring round a control at its target's edge (pin-placement.js). */
 @property --lf-focus-ring-room {
   syntax: "<length>";
   inherits: true;

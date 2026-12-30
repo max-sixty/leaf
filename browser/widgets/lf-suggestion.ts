@@ -32,7 +32,6 @@
 import {
   Atom,
   type AtomRegistry,
-  Command,
   Effect,
   Html,
   Mount,
@@ -62,7 +61,8 @@ import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focu
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
-import type { WidgetState } from "../types/domain.js";
+import { objectRef } from "/runtime/lib/effect-helpers.js";
+import type { WidgetStateFor } from "../types/domain.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
 const OutcomeSchema = Schema.Literals(["accept", "reject"]);
@@ -114,10 +114,9 @@ const changeSubject = (children: readonly SourceNode[], id: string, get: AtomRea
 
 // The outcome of the decision in force, or null while the suggestion is undecided or
 // has no reading.
-const outcomeOf = (state: WidgetState | undefined): Outcome | null => {
-  const outcome = state?.decide?.detail?.outcome;
-  return outcome === "accept" || outcome === "reject" ? outcome : null;
-};
+const outcomeOf = (
+  state: WidgetStateFor<"lf-suggestion"> | undefined,
+): Outcome | null => state?.decide?.detail.outcome ?? null;
 
 // The slot each outcome retires, and the one it keeps.
 const SLOTS = {
@@ -546,7 +545,10 @@ const SuggestionMount = Mount.makeStream(
     ),
 );
 
-const SuggestionProps = Schema.Struct(widgetProps);
+const SuggestionProps = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-suggestion">>()),
+});
 
 export const Suggestion = Html.component({
   name: "Suggestion",
@@ -565,13 +567,13 @@ export const Suggestion = Html.component({
           verb: "decide",
           detail: { outcome },
           summary: `${outcome === "accept" ? "Accepted" : "Rejected"} suggested ${label}`,
-        }).pipe(Command.asNoop),
+        }),
       );
     },
     Undid: ($) => {
       const state = $.props.state;
       if (!outcomeOf(state)) return $.model;
-      return $.run(UndoAction.make({ verb: "decide" }).pipe(Command.asNoop));
+      return $.run(UndoAction.make({ verb: "decide" }));
     },
     Asked: ($, { answer }) =>
       $.evolve({ asked: { answer, count: ($.model.asked?.count ?? 0) + 1 } }),
@@ -582,7 +584,7 @@ export const Suggestion = Html.component({
     const decided = outcome !== null;
     const decide = state?.decide;
     const available = Boolean(decide?.available);
-    const undoable = Boolean(decide && "undoable" in decide && decide.undoable);
+    const undoable = Boolean(decide?.undoable);
     const children = h.props.children ?? [];
     const answers = offeredFor(outcome, undoable).map((answer) => ({
       id: commandOf(answer),

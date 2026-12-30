@@ -71,7 +71,7 @@ export default {
     "packages/*/scripts/*.ts",
     ".claude/skills/developing-leaf/scripts/*.ts",
     // Ambient declarations, which nothing imports.
-    "browser/types/{markdown-it-task-lists,markdown-source,native-modules,runtime-globals,vendor-assets,widgets}.ts",
+    "browser/types/{markdown-it-task-lists,markdown-source,native-modules,public-globals,runtime-globals,vendor-assets,widgets}.ts",
     "sidecars/*/{main.mjs,app.js}",
     "worker/{src/index,test/**/*}.ts",
     "worker/server/{answer-choice,main,stalls-worker}.ts",
@@ -79,7 +79,7 @@ export default {
     ".config/{dependency-cruiser,eslint.config}.mjs",
     "oxfmt.config.ts",
   ],
-  project: ["**/*.{js,mjs,cjs,ts}", "!**/vendor/**"],
+  project: ["**/*.{js,mjs,cjs,ts}", "!**/vendor/**", "!browser/types/public/**"],
   // Declarations generated per schema definition or bundle export, whichever a reader
   // selects.
   ignore: ["browser/types/{contract,kernel}.ts"],

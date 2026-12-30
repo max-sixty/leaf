@@ -480,6 +480,66 @@ test("a change a new version has replaced is not arrived at", async (t) => {
   assert.equal(await arrive({ at: gone, blocks: [gone], gap: null }), false);
 });
 
+test("a question walk parks via seats and let-go without stands, survives ArrowDown/Escape, clears on page click, and retires when empty", async (t) => {
+  const { walks, walk, arrivals, keep } = await walking(t, ["q1", "q2"], {
+    id: "question",
+    keys: ["q", "Shift+q"],
+    names: () => ({ noun: "Question", qualifier: "" }),
+  });
+  const q1 = document.getElementById("q1");
+  const q2 = document.getElementById("q2");
+  drawAt(q1, 100);
+  drawAt(q2, 200);
+  // Mirror QUESTION_WALK (panel/question-walk.ts): `seats` keeps answered questions
+  // while `stops` holds only unanswered ones, with no `stands` override.
+  const allSeats = readAtom(walk.stops);
+  const questionWalk = {
+    ...walk,
+    seats: Atom.make(allSeats).pipe(Atom.keepAlive),
+    on: (get, at) =>
+      (at?.kind === "current-location" &&
+        get(questionWalk.seats).find(({ place }) => place && place === at.place)
+          ?.key) ||
+      null,
+  };
+
+  // Step onto q1 (position 1 of 2), then answer it (q1 drops from stops, stays in seats).
+  const first = walks.step(questionWalk, 1);
+  arrivals[0].ends(true);
+  await first;
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 1);
+
+  keep(["q2"]);
+  const parkedOnSeat = positionOf(questionWalk, readAtom);
+  assert.equal(parkedOnSeat?.position, 0);
+  assert.equal(parkedOnSeat?.total, 1);
+  assert.equal(parkedOnSeat?.target, null);
+
+  // Non-click keys (ArrowDown) leave the parked walk intact.
+  press("ArrowDown");
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 0);
+  assert.equal(positionOf(questionWalk, readAtom)?.total, 1);
+
+  // Escape blurs to reading (`onLetGo` parks `q1` in `parked`), keeping "1 question" standing.
+  press("Escape");
+  blurToReading();
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 0);
+  assert.equal(positionOf(questionWalk, readAtom)?.total, 1);
+
+  // Clicking outside on the page clears `parked` and drops the walk pips.
+  pressPage();
+  assert.equal(positionOf(questionWalk, readAtom), null);
+
+  // Stepping onto the remaining question and answering it retires the walk completely.
+  const last = walks.step(questionWalk, 1);
+  arrivals[1].ends(true);
+  await last;
+  assert.equal(positionOf(questionWalk, readAtom)?.position, 1);
+  assert.equal(positionOf(questionWalk, readAtom)?.total, 1);
+  keep([]);
+  assert.equal(positionOf(questionWalk, readAtom), null);
+});
+
 test("closing a thread question parks the walk on it and the next step returns to that question", async (t) => {
   const walked = await walking(t, ["q1", "q2"], {
     names: () => ({ noun: "Question", qualifier: "" }),
@@ -500,9 +560,9 @@ test("closing a thread question parks the walk on it and the next step returns t
   assert.equal(positionOf(walk, readAtom)?.position, 2);
   inSurface("t2");
 
-  // Escape closes the thread surface (`letGo`), leaving the walk parked on `t2` with count resting.
+  // Escape closes the thread surface (`blurToReading`), leaving the walk parked on `t2` with count resting.
   press("Escape");
-  letGo();
+  blurToReading();
   assert.equal(walkOrigin().kind, "at");
   assert.equal(walkOrigin().thread, "t2");
   assert.equal(restingWalk(readAtom)?.text, "2 questions");

@@ -204,7 +204,7 @@ const talksAtom = Atom.make((get): Reading => {
     talks,
   };
 });
-const Talks = UiAtom.share(talksAtom, { name: "FleetMessages.talks" });
+export const Talks = UiAtom.share(talksAtom, { name: "FleetMessages.talks" });
 /** What the threads hold for the user: how many wait on them or have something they
  *  haven't read, and whether one waits. */
 export const ChatNews = UiAtom.share(
@@ -220,7 +220,7 @@ export const ChatNews = UiAtom.share(
 
 // Whether the box that starts a new thread holds unsent words. Projecting to a boolean
 // keeps keystrokes inside the field from re-rendering the thread list.
-const HasNewThreadDraft = UiAtom.family(
+export const HasNewThreadDraft = UiAtom.family(
   Atom.family((id: string) =>
     Atom.make((get) =>
       Boolean(get(Draft.family({ id, verb: "question", unit: NEW }))?.text),
@@ -472,7 +472,7 @@ export const Messages = Html.component({
             OpenThread.make({
               thread: open.key,
               part: writes ? "reply" : "thread",
-            }).pipe(Command.asNoop),
+            }),
           )
         : $.evolve({ shown }).emit(Events.Showed({ shown })).run(FocusBox.make({}));
     },
@@ -483,7 +483,7 @@ export const Messages = Html.component({
             OpenThread.make({
               thread: next,
               part: writes ? "reply" : "thread",
-            }).pipe(Command.asNoop),
+            }),
           )
         : $.model;
     },
@@ -496,9 +496,7 @@ export const Messages = Html.component({
     WantedMain: ($) => {
       const { main } = $.reads.talks;
       return main
-        ? $.run(
-            OpenThread.make({ thread: main.key, part: "reply" }).pipe(Command.asNoop),
-          )
+        ? $.run(OpenThread.make({ thread: main.key, part: "reply" }))
         : $.evolve({ shown: MAIN })
             .emit(Events.Showed({ shown: MAIN }))
             .emit(Events.Reached())
@@ -507,9 +505,7 @@ export const Messages = Html.component({
     WantedReply: ($) => {
       const open = drawnTalk($.reads.talks, $.model.shown, $.props.wide);
       return open
-        ? $.run(
-            OpenThread.make({ thread: open.key, part: "reply" }).pipe(Command.asNoop),
-          )
+        ? $.run(OpenThread.make({ thread: open.key, part: "reply" }))
         : $.run(FocusBox.make({}));
     },
     Stepped: ($, { delta }) => $.run(StepRow.make({ delta })),
@@ -538,7 +534,7 @@ export const Messages = Html.component({
             attempt,
             ...(!starts && { item: MAIN_ITEM }),
           },
-        }).pipe(Command.asNoop),
+        }),
       ),
     Arrived: ($) => {
       const reading = $.reads.talks;
@@ -583,7 +579,7 @@ export const Messages = Html.component({
       if (!talk || talk === main) return $.model;
       const act = ThreadAction.make({
         action: { kind: "resolve", thread, resolved },
-      }).pipe(Command.asNoop);
+      });
       if (!resolved)
         return $.evolve({ undo: null })
           .run(act)

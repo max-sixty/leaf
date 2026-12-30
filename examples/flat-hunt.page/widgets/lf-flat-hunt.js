@@ -10,10 +10,9 @@
  * being pulled stays in the Model and is recorded as the hand lets go. What the column
  * shows, the places held side by side and the letters being edited are this tab's
  * (`kept`). Each place is a datum under its id, so a comment names it, and a link or a
- * thread opens it (`WidgetReveal`). */
+ * thread opens it (`Leaf`). */
 import {
   Atom,
-  Command,
   Html,
   HtmlCommand,
   Mount,
@@ -28,11 +27,11 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   Focus,
   RecordAction,
   UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
@@ -183,12 +182,10 @@ const recordSet = (settings, change = {}) => {
         ]),
       ),
     },
-  }).pipe(Command.asNoop);
+  });
 };
 const record = (verb, detail) =>
-  RecordAction.make({ verb, detail, summary: detail.says.split(/[.:] /)[0] }).pipe(
-    Command.asNoop,
-  );
+  RecordAction.make({ verb, detail, summary: detail.says.split(/[.:] /)[0] });
 const nameOf = ({ street, hood }) => `${street}, ${hood}`;
 
 const chosen = (reading, what) =>
@@ -601,11 +598,12 @@ const Hunt = Html.component({
     sort: { provider: HUNT_KEPT.sort, select: (_model, props) => props },
     letters: { provider: HUNT_KEPT.letters, select: (_model, props) => props },
     threads: Threads,
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -798,9 +796,9 @@ const Hunt = Html.component({
         HtmlCommand.focus(Head.at("head"), noop),
       ),
     // What was handed over before this still stands.
-    Unsent: ($) => $.run(UndoAction.make({ verb: "handover" }).pipe(Command.asNoop)),
+    Unsent: ($) => $.run(UndoAction.make({ verb: "handover" })),
     Asked: ($, { id }) => $.run(ComposeThread.make({ item: id })),
-    Thread: ($, { id }) => $.run(OpenThread.make({ thread: id }).pipe(Command.asNoop)),
+    Thread: ($, { id }) => $.run(OpenThread.make({ thread: id })),
     Travelled: ($, { id, key }) => {
       if (key === "saturday")
         return goTo($, "saturday", null, { shown: () => ({ id, at: key }) });

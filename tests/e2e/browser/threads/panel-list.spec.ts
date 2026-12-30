@@ -1,37 +1,24 @@
-/** The panel's Threads list: what each row says about owed action, unread answers,
- *  untitled replies, pending titles, and stalled pickup. */
+/** The panel's Threads list and Page Map: layout geometry of row ends and hover preview
+ *  dismissal. Pure unread/title/stalled-heading rules live in `tests/runtime/`. */
 import {
   appendAgentReply,
   appendComment,
-  openPanelThread,
-  openQuestions,
   pressKeys,
   threadRow,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { PANEL_PAGE } from "../../harness/pages.ts";
-import {
-  openPage,
-  panelSettled,
-  rendered,
-  resized,
-  told,
-} from "../../harness/waits.ts";
-import { markerFor, optionsGroup } from "./support.ts";
-import { claimPage } from "../margin/helpers.ts";
+import { openPage, resized } from "../../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
-test("thread rows name action owed, unread answers, and untitled replies", async ({
+test("thread rows align Your turn beside the title and Page Map previews unread threads", async ({
   page,
   serve,
 }) => {
   const served = await serve(PANEL_PAGE);
   const answered = await appendComment(served, "Why forty?", {
     anchor: { element: "how-cap" },
-  });
-  const asked = await appendComment(served, "What remains?", {
-    anchor: { element: "how-store" },
   });
   const titled = await appendComment(
     served,
@@ -41,10 +28,6 @@ test("thread rows name action owed, unread answers, and untitled replies", async
       anchor: { element: "h-how" },
     },
   );
-  const opening = "Which room is the workshop in?";
-  const untitled = await appendComment(served, opening, {
-    anchor: { element: "merge-both" },
-  });
 
   await served.appendEvent({
     kind: "thread_title",
@@ -65,10 +48,6 @@ test("thread rows name action owed, unread answers, and untitled replies", async
   );
   await appendAgentReply(served, answered, "Forty is what the slowest device holds.", {
     responds: answered,
-  });
-  await appendAgentReply(served, asked, "Which store should own the result?", {
-    responds: asked,
-    question: true,
   });
 
   await openPage(page, served.url);
@@ -109,132 +88,4 @@ test("thread rows name action owed, unread answers, and untitled replies", async
     await pressKeys(page, "Escape", "Escape", "Escape");
     await expect(map).toBeHidden();
   });
-
-  await test.step("complete answers stay unread without Your turn until a widget asks", async () => {
-    await expect((await threadRow(page, asked)).locator(".lf-row-end")).toHaveText(
-      "Your turn",
-    );
-    const row = await threadRow(page, answered);
-    await expect(row.locator(".lf-row-end")).not.toContainText("Your turn");
-    await expect(row).toHaveAttribute("data-lf-unread", "");
-    await expect(row).toHaveAccessibleName(/^New\s+Why/);
-
-    const widget = optionsGroup("backend-decision", "Which backend?", "backend", [
-      ["backend-sqlite", "<strong>SQLite</strong>", "SQLite"],
-      ["backend-postgres", "<strong>Postgres</strong>", "Postgres"],
-    ]);
-    await served.run([
-      "thread",
-      "reply",
-      served.pageDir,
-      answered,
-      "--text",
-      `Choose.\n\n${widget}`,
-    ]);
-    await told(page);
-    await expect(
-      (await threadRow(page, answered)).locator(".lf-row-end"),
-    ).toContainText("Your turn");
-  });
-
-  await test.step("an answer without a title leaves the opening words", async () => {
-    const label = (await threadRow(page, untitled)).locator(".lf-fp-label");
-    await appendAgentReply(served, untitled, "The terrace room.", {
-      responds: untitled,
-    });
-    await told(page);
-    await rendered(page);
-    await expect(label).toHaveText(opening);
-  });
-});
-
-test("a title on its way reads as Naming thread across every surface until titled or stalled", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const served = await serve(PANEL_PAGE);
-  const opening = "Is the workshop room accessible?";
-  const pending = "Naming thread…";
-  const root = await appendComment(served, opening, { anchor: { element: "h-how" } });
-  await openPage(page, served.url);
-
-  const marker = markerFor(page, "h-how");
-  const card = page.locator(".lf-margin-preview");
-  const heading = card.locator(".lf-margin-thread-title");
-  const closeCard = card.getByRole("button", {
-    name: "Close thread card",
-    exact: true,
-  });
-  await marker.click();
-  await expect(
-    card.getByRole("button", { name: "Resolve thread", exact: true }),
-  ).toBeVisible();
-  await expect(heading).toHaveText("Untitled");
-  await expect(heading.locator(".lf-thread-name-untitled")).toBeVisible();
-  await closeCard.click();
-  await expect(card).toBeHidden();
-  const label = (await threadRow(page, root)).locator(".lf-fp-label");
-  await expect(label).toHaveText(opening);
-
-  await claimPage(served, isolatedSession.env);
-  await told(page);
-
-  const spoken = `${pending} ${opening}`;
-  await expect(label.locator(".lf-thread-name-pending")).toHaveText(pending);
-  await expect(await threadRow(page, root)).toHaveAccessibleName(
-    `${spoken} Queued for Claude`,
-  );
-
-  await page.keyboard.press("Escape");
-  await panelSettled(page, false);
-  await page.keyboard.press("g");
-  await page.keyboard.press("Shift+p");
-  await expect(
-    page.locator(
-      ".lf-page-map-dialog .lf-page-map-action-label-word .lf-thread-name-pending",
-    ),
-  ).toHaveText(pending);
-  await page.keyboard.press("Escape");
-
-  await openQuestions(page);
-  await panelSettled(page, true, "work-list");
-  await page.locator(".lf-fp-filters button").filter({ hasText: "Tasks" }).click();
-  await expect(
-    page.locator('.lf-fp-work-item[data-lf-list="agent"] .lf-thread-name-pending'),
-  ).toHaveText(pending);
-
-  await marker.click();
-  await expect(heading.locator(".lf-thread-name-pending")).toBeVisible();
-  await expect(heading).toHaveText(spoken);
-  await closeCard.click();
-  await expect(card).toBeHidden();
-
-  await openPanelThread(page, root);
-  const title = page.locator(".lf-fp-head .lf-fp-title");
-  const pendingTitle = title.locator(".lf-thread-name-pending");
-  await expect(pendingTitle).toHaveText(pending);
-  await expect(pendingTitle).toBeVisible();
-  await expect(title).not.toHaveClass(/\blf-quiet\b/);
-  await expect(title).toHaveText(spoken);
-
-  await served.run([
-    "thread",
-    "edit",
-    served.pageDir,
-    root,
-    "--title",
-    "Workshop access",
-  ]);
-  await told(page);
-  await expect(title).toHaveText("Workshop access");
-
-  const stalledOpening = "Does the elevator reach the terrace?";
-  const stalled = await appendComment(served, stalledOpening, {
-    ts: "2026-01-01T09:00:00-08:00",
-  });
-  await told(page);
-  const row = await threadRow(page, stalled);
-  await expect(row.locator(".lf-row-end")).toHaveText(/^Still queued for /);
-  await expect(row.locator(".lf-fp-label")).toHaveText(stalledOpening);
 });

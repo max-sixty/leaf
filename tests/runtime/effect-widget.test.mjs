@@ -1,8 +1,8 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
-   runtime/host/widget-seat.js): seated mounts, WidgetState and data
-   updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `WidgetOutput`,
+   runtime/host/widget-host.js): seated mounts, WidgetState and data
+   updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `Leaf`,
    `renderSource` / `data-lf-authored`, `withKeys`, `HtmlCommand`,
-   `Busy`, `ShowFailure`, `renderHost`, `declare()`, `Kept` tab storage, and
+   `Tell`, `renderHost`, `declare()`, `Kept` tab storage, and
    `widgetProps.readonly`. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -33,16 +33,14 @@ import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
-  Busy,
   Draft,
   Focus,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
   ScrollIntoView,
-  ShowFailure,
-  WidgetOutput,
-  WidgetReveal,
+  Tell,
   declare,
   renderHost,
   renderSource,
@@ -82,7 +80,7 @@ import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
-import { isAuthoredNode, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
+import { isAuthoredNode, drawnFrom, isWidgetTag } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
 import { onLocationChange } from "/runtime/dom/focus.js";
 import {
@@ -95,8 +93,17 @@ import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { askKey, KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { HintKeys, TooltipDismissal } from "/runtime/dom/tooltip-keys.js";
-import { servedReading, servedState } from "../served.mjs";
+import { servedGestureCases, servedReading, servedState } from "../served.mjs";
 import { valueDigest } from "/runtime/lib/digest.js";
+import { dispatchWidget, readWidget } from "/runtime/check-api.js";
+import { commandDispatchLayer } from "/runtime/records/pending/dispatch.js";
+import { makeUndo } from "/runtime/records/undo.js";
+import { Sending, Undo } from "/runtime/records/app-services.js";
+import { readWork } from "/runtime/records/work/place.js";
+import { stageAuthoredStates } from "/runtime/records/projection/authored.js";
+import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";
+import { answering } from "./acts.mjs";
+import { Options } from "../../packages/default/widgets/lf-options.js";
 import "./first-answer.mjs";
 
 let tags = 0;
@@ -267,7 +274,7 @@ const Verdict = Html.component({
           verb: "decide",
           detail: { value: "ship" },
           summary: "Chose Ship",
-        }).pipe(Command.map(() => Component.noop)),
+        }),
       ),
   },
   view: (h) =>
@@ -461,12 +468,14 @@ const Held = Html.component({
   model: Schema.Struct({ at: Schema.Number }),
   message: HeldMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
       report: ({ at }, props) => ({
-        decision: /** @type {any} */ (props.state)?.decide?.value ?? null,
-        count: at,
+        outputs: {
+          decision: /** @type {any} */ (props.state)?.decide?.value ?? null,
+          count: at,
+        },
       }),
     },
   },
@@ -490,7 +499,7 @@ const Held = Html.component({
   },
 });
 
-test("WidgetOutput publishes outputs on mount, updates on prop or Model changes, and releases on unmount", async () => {
+test("Leaf publishes outputs on mount, updates on prop or Model changes, and releases on unmount", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Held, {
     decl: {
       verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
@@ -532,7 +541,7 @@ test("WidgetOutput publishes outputs on mount, updates on prop or Model changes,
   }
 });
 
-test("WidgetOutput deduplicates equal outputs across redraws, preserves object identity, and coalesces one task's updates", async () => {
+test("Leaf deduplicates equal outputs across redraws, preserves object identity, and coalesces one task's updates", async () => {
   const big = "x".repeat(20_000);
   const tag = registerWidget(`lf-effect-${++tags}`, Held, {
     decl: {
@@ -614,10 +623,10 @@ const Bumped = Html.component({
   model: Schema.Struct({ n: Schema.Number }),
   message: BumpMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: ({ n }) => ({ n }),
+      report: ({ n }) => ({ outputs: { n } }),
     },
   },
 }).make({
@@ -641,10 +650,10 @@ test("a producer a decision took off the page publishes nothing until the decisi
     model: Schema.Null,
     message: Schema.Never,
     reads: {
-      output: {
-        provider: WidgetOutput,
+      leaf: {
+        provider: Leaf,
         optional: true,
-        report: () => ({ decision: "held" }),
+        report: () => ({ outputs: { decision: "held" } }),
       },
     },
   }).make({
@@ -705,7 +714,7 @@ test("a producer a decision took off the page publishes nothing until the decisi
   }
 });
 
-test("WidgetOutput publishes updates triggered by a Mount on the first draw", async () => {
+test("Leaf publishes updates triggered by a Mount on the first draw", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Bumped, {
     decl: { outputs: { n: { contract: "count/v1" } } },
   });
@@ -1047,17 +1056,17 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const plain = at(host, `#plain-${tags}`);
       assert.equal(drawnFrom(plain), section);
-      assert.equal(isWidgetHost(plain), false);
+      assert.equal(isWidgetTag(plain), false);
       assert.equal(drawnFrom(at(plain, "em")), section.children[0].children[1]);
       // Words are drawn from no element of their own.
       assert.equal(drawnFrom(at(plain, "p").firstChild), null);
       const tag = at(host, loading);
       assert.equal(tag.hasAttribute("inert"), true);
       assert.equal(drawnFrom(tag), widget);
-      assert.equal(isWidgetHost(tag), true);
+      assert.equal(isWidgetTag(tag), true);
       const failed = at(host, `${failing}[data-lf-failed]`);
       assert.equal(drawnFrom(failed), broken);
-      assert.equal(isWidgetHost(failed), true);
+      assert.equal(isWidgetTag(failed), true);
     }
     assert.notEqual(
       at(drawings[0], `#plain-${tags}`),
@@ -1070,7 +1079,7 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const tag = at(host, `${loading}[data-lf-rendered]`);
       assert.equal(drawnFrom(tag), widget);
-      assert.equal(isWidgetHost(tag), true);
+      assert.equal(isWidgetTag(tag), true);
       // What the widget's view draws comes from no Source of the page's.
       assert.equal(drawnFrom(at(tag, "output")), null);
     }
@@ -1116,7 +1125,7 @@ test("a revision associates what it draws with the new Source: a widget with no 
     const outerTag = /** @type {Element} */ (host.querySelector(outer));
     const innerTag = /** @type {Element} */ (host.querySelector(inner));
     assert.equal(drawnFrom(outerTag), first[0]);
-    assert.equal(isWidgetHost(innerTag), true);
+    assert.equal(isWidgetTag(innerTag), true);
     assert.equal(drawingWidget(innerTag), outerTag);
     assert.equal(
       drawingWidget(/** @type {Element} */ (innerTag.querySelector("span[data-k]"))),
@@ -1129,7 +1138,7 @@ test("a revision associates what it draws with the new Source: a widget with no 
     await settled();
     assert.equal(host.querySelector(outer), outerTag, "the revision keeps the widget");
     assert.equal(drawnFrom(outerTag), next[0]);
-    assert.equal(isWidgetHost(outerTag), true);
+    assert.equal(isWidgetTag(outerTag), true);
     assert.equal(host.querySelector(inner), innerTag);
     assert.equal(drawnFrom(innerTag), sourceAt(next, 0, 1));
     assert.equal(drawingWidget(innerTag), outerTag);
@@ -1155,10 +1164,10 @@ const NoteProducer = Html.component({
   model: Schema.Struct({ val: Schema.Unknown }),
   message: Produce,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model) => ({ note: model.val }),
+      report: (model) => ({ outputs: { note: model.val } }),
     },
   },
 }).make({
@@ -1416,11 +1425,12 @@ const Shelf = Html.component({
   }),
   message: TripMsg,
   reads: {
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? TripMsg.Asked(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? TripMsg.Asked({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -1542,7 +1552,7 @@ test("a widget whose input fails while it first draws is rendered once its last 
         root.children(
           h.div.children(
             h.span.class("note").children(h.props.note?.value ?? ""),
-            h.reads.drawing ? Busy(h, {}) : null,
+            h.reads.drawing ? Tell(h, { props: { busy: true } }) : null,
           ),
         ),
       ),
@@ -1644,8 +1654,10 @@ const Failing = Html.component({
           h.output.children(value),
           h.input.attr("type", "text"),
           failed?.value === value &&
-            ShowFailure(h, {
-              props: { reason: failed.reason, source: `row: ${value}` },
+            Tell(h, {
+              props: {
+                failure: { reason: failed.reason, source: `row: ${value}` },
+              },
             }),
         ),
       ),
@@ -1917,7 +1929,7 @@ test("a view that gives renderHost what stands in the root, not the root, is tol
   }
 });
 
-test("a widget that omits renderHost or returns another Html.Element fails into SeatFailure and recovers when it draws its root", async () => {
+test("a widget that omits renderHost or returns another Html.Element fails into WidgetHostFailure and recovers when it draws its root", async () => {
   const OmitRoot = Html.component({
     name: "OmitRoot",
     props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
@@ -1966,7 +1978,7 @@ test("a widget that omits renderHost or returns another Html.Element fails into 
     assert.equal(errors.length, 1);
     assert.match(errors[0], new RegExp(`<${tag}>.*renderHost`));
 
-    // Returning a different Html.Element from renderHost's callback also fails into SeatFailure.
+    // Returning a different Html.Element from renderHost's callback also fails into WidgetHostFailure.
     await pushData({ [id]: "impostor" });
     await whenApplicationPresented();
     assert.equal(
@@ -1976,7 +1988,7 @@ test("a widget that omits renderHost or returns another Html.Element fails into 
     assert.equal(errors.length, 2);
     assert.match(errors[1], new RegExp(`<${tag}>.*renderHost`));
 
-    // Calling renderHost and discarding its return value also fails into SeatFailure.
+    // Calling renderHost and discarding its return value also fails into WidgetHostFailure.
     await pushData({ [id]: "discard" });
     await whenApplicationPresented();
     assert.equal(
@@ -1994,7 +2006,7 @@ test("a widget that omits renderHost or returns another Html.Element fails into 
     assert.equal(recovered.hasAttribute("data-lf-rendered"), true);
     assert.equal(shown(recovered), "ok");
 
-    // Dropping renderHost on a later update transitions back into SeatFailure.
+    // Dropping renderHost on a later update transitions back into WidgetHostFailure.
     await pushData({ [id]: "omit" });
     await whenApplicationPresented();
     const failedAgain = mountedTree.host.querySelector(tag);
@@ -2251,9 +2263,12 @@ const Marked = Html.component({
   view: (h) =>
     renderHost(h, (root) =>
       root.children(
-        Busy(h, { key: "hold" }),
+        Tell(h, { key: "hold", props: { busy: true } }),
         h.props.value?.value === "bad" &&
-          ShowFailure(h, { key: "failure", props: { reason: "cannot show bad" } }),
+          Tell(h, {
+            key: "failure",
+            props: { failure: { reason: "cannot show bad" } },
+          }),
         h.output.children(h.props.value?.value ?? ""),
       ),
     ),
@@ -3627,10 +3642,10 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
     model: Schema.Struct({}),
     message: Schema.Never,
     reads: {
-      output: {
-        provider: WidgetOutput,
+      leaf: {
+        provider: Leaf,
         optional: true,
-        report: (_model, { note }) => ({ note: note?.value ?? "" }),
+        report: (_model, { note }) => ({ outputs: { note: note?.value ?? "" } }),
       },
     },
   }).make({
@@ -3976,7 +3991,7 @@ test("a page-flow switch a later one supersedes before the set draws restores no
   }
 });
 
-test("Busy holds presentation per key and releases when its key disappears or the Seat unmounts", async () => {
+test("Tell busy holds presentation per key and releases when its key disappears or the Seat unmounts", async () => {
   const HoldWidget = Html.component({
     name: "HoldWidget",
     props: Schema.Struct({
@@ -3993,13 +4008,15 @@ test("Busy holds presentation per key and releases when its key disappears or th
         root.children(
           h.div.children(
             h.output.children((h.props.keys?.value ?? []).join(",")),
-            (h.props.keys?.value ?? []).map((key) => Busy(h, { key })),
+            (h.props.keys?.value ?? []).map((key) =>
+              Tell(h, { key, props: { busy: true } }),
+            ),
           ),
         ),
       ),
   });
 
-  // Through Seat, Busy holds `whenApplicationPresented()` until all keys
+  // Through Seat, Tell busy holds `whenApplicationPresented()` until all keys
   // clear or the Seat unmounts.
   const tag = registerWidget(`lf-effect-${++tags}`, HoldWidget, {
     decl: {
@@ -4010,6 +4027,12 @@ test("Busy holds presentation per key and releases when its key disappears or th
   });
   const src = `hold-${tags}`;
   await pushData({ [src]: ["a", "b"] });
+  /** @type {Set<object>} */
+  const openHolds = new Set();
+  const stopObserving = observePreparations((phase, identity) => {
+    if (phase === "begin") openHolds.add(identity);
+    else openHolds.delete(identity);
+  });
   const mountedTree = mountMarkup(`<${tag} id="${src}" source="${src}"></${tag}>`);
   try {
     let presented = false;
@@ -4018,13 +4041,24 @@ test("Busy holds presentation per key and releases when its key disappears or th
     });
     await settled();
     assert.equal(presented, false);
-    void pushData({ [src]: ["b"] });
+    // Two keyed busy Tells own two distinct rendering holds once the module draw finishes.
+    const bothOpen = new Set(openHolds);
+    assert.equal(bothOpen.size, 2);
+
+    // Removing key "a" ends only its hold; adding "c" starts a fresh distinct hold.
+    void pushData({ [src]: ["b", "c"] });
     await settled();
     assert.equal(presented, false);
+    assert.equal(openHolds.size, 2);
+    const kept = [...bothOpen].filter((id) => openHolds.has(id));
+    assert.equal(kept.length, 1);
+
     mountedTree.close();
     await wait;
     assert.equal(presented, true);
+    assert.equal(openHolds.size, 0);
   } finally {
+    stopObserving();
     mountedTree.close();
   }
 });
@@ -4737,7 +4771,7 @@ const heldReader = (/** @type {string} */ name, holding) =>
         root.children(
           h.div.children(
             h.output.children(h.props.value?.value ?? ""),
-            h.reads.holding ? Busy(h, {}) : null,
+            h.reads.holding ? Tell(h, { props: { busy: true } }) : null,
           ),
         ),
       ),
@@ -4868,7 +4902,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
             .class("face")
             .children(
               Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-                ? Busy(h, { key: "still-loading" })
+                ? Tell(h, { key: "still-loading", props: { busy: true } })
                 : null,
               h.props.id,
             ),
@@ -4984,7 +5018,10 @@ test("the render check's replay draws every widget's state again and waits for w
         root.children(
           h.output
             .onMount(DrawState({ state: h.props.state }))
-            .children("drawn", drawn !== h.props.state ? Busy(h, {}) : null),
+            .children(
+              "drawn",
+              drawn !== h.props.state ? Tell(h, { props: { busy: true } }) : null,
+            ),
         ),
       ),
   });
@@ -5013,7 +5050,7 @@ test("the render check's replay draws every widget's state again and waits for w
 });
 
 // Effect UI starts a hundred Commands in one step and the rest a step later, so among
-// many widgets a seat can hear of a `Busy` a step after the flush that placed it.
+// many widgets a seat can hear of a busy `Tell` a step after the flush that placed it.
 for (const count of [1, 60])
   test(`the render check's replay waits for each of ${count} widgets that hold the page a flush after its copy arrives`, async () => {
     const { replayStates, replayDrawn } =
@@ -5021,7 +5058,7 @@ for (const count of [1, 60])
     /** @type {PromiseWithResolvers<void>[]} */
     const drawings = [];
     const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });
-    // Its update answers a new copy with a Command, whose answer places the `Busy` in the
+    // Its update answers a new copy with a Command, whose answer places the busy `Tell` in the
     // next flush.
     const Start = Command.make(`test/StartCopy-${count}`, {}, () =>
       Effect.succeed(Copy.Started()),
@@ -5059,7 +5096,12 @@ for (const count of [1, 60])
       },
       view: (h, { drawing }) =>
         renderHost(h, (root) =>
-          root.children(h.output.children("drawn", drawing ? Busy(h, {}) : null)),
+          root.children(
+            h.output.children(
+              "drawn",
+              drawing ? Tell(h, { props: { busy: true } }) : null,
+            ),
+          ),
         ),
     });
     const tag = registerWidget(`lf-effect-${++tags}`, Late, {
@@ -5101,7 +5143,7 @@ test("removing a held Seat and remounting the same identity without a hold rende
             .class("face")
             .children(
               Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-                ? Busy(h, { key: "still-loading" })
+                ? Tell(h, { key: "still-loading", props: { busy: true } })
                 : null,
               h.props.id,
             ),
@@ -5148,7 +5190,7 @@ test("removing a held Seat and remounting the same identity without a hold rende
   }
 });
 
-test("Busy runs in view on Flush 1 behind an unresolved Component.provide Layer", async () => {
+test("Tell busy runs in view on Flush 1 behind an unresolved Component.provide Layer", async () => {
   class DelayedService extends Context.Service()("DelayedService") {}
   const ready = Promise.withResolvers();
   const Inner = Html.component({
@@ -5165,7 +5207,9 @@ test("Busy runs in view on Flush 1 behind an unresolved Component.provide Layer"
           h.span
             .class("face")
             .children(
-              Object.hasOwn(h.props.attrs ?? {}, "data-hold") ? Busy(h, {}) : null,
+              Object.hasOwn(h.props.attrs ?? {}, "data-hold")
+                ? Tell(h, { props: { busy: true } })
+                : null,
               h.props.id,
             ),
         ),
@@ -5337,7 +5381,7 @@ test("a widget writes its own marks and style on its element, where the author's
   }
 });
 
-test("reveal waits for a seated widget's Busy mounted on beforematch and leaves authored details synchronous", async () => {
+test("reveal waits for a seated widget's Tell busy mounted on beforematch and leaves authored details synchronous", async () => {
   const finish = Promise.withResolvers();
   const RevealMsg = UiSchema.TaggedEnum({ Matched: {}, Done: {} });
   const Finish = Command.make("RevealBusy.finish", {}, () =>
@@ -5364,7 +5408,7 @@ test("reveal waits for a seated widget's Busy mounted on beforematch and leaves 
         root
           .onMount(OnMatch({}))
           .children(
-            model.busy ? Busy(h, {}) : null,
+            model.busy ? Tell(h, { props: { busy: true } }) : null,
             h.div
               .id("folded-box")
               .attr("hidden", "until-found")
@@ -5390,8 +5434,8 @@ test("reveal waits for a seated widget's Busy mounted on beforematch and leaves 
     assert.equal(authoredReveal.pending, false);
     assert.equal(mounted.host.querySelector("#authored-fold")?.open, true);
 
-    // A `beforematch` that mounts `Busy` in a widget without `outputs` holds
-    // `reveal().ready` until `Busy` clears.
+    // A `beforematch` that mounts a busy `Tell` in a widget without `outputs` holds
+    // `reveal().ready` until it clears.
     const matchReveal = reveal(
       mounted.host.querySelector("#folded-target"),
       () => true,
@@ -5585,6 +5629,797 @@ test("Focus and ScrollIntoView commands place focus by ref or selector and honor
     assert.equal(moves.at(-1)?.cause, "return");
   } finally {
     stop();
+    mounted.close();
+  }
+});
+
+test("a press answers a single-choice question before the log admits it, while multiple choice waits for Done", async () => {
+  const { registry } = servedGestureCases();
+  const optionsDecl = registry["lf-options"];
+  registerWidget("lf-options", Options, {
+    decl: optionsDecl,
+    options: { kept: ["settledOpen"] },
+  });
+  Object.assign(registrySnapshot, {
+    "lf-group": registry["lf-group"] ?? {},
+    "lf-option": registry["lf-option"] ?? {},
+  });
+  adoptRegistry(snapshotRegistry());
+
+  /** @type {Array<{ event: any, answer: Promise<any>, resolve: (v: any) => void }>} */
+  const sent = [];
+  const send = (event) => {
+    const attempt = event.attempt ?? `opt-attempt-${sent.length + 1}`;
+    const full = { ...event, attempt };
+    applicationState.enqueue(full, "now");
+    const deferred = Promise.withResolvers();
+    const record = { event: full, answer: deferred.promise, resolve: deferred.resolve };
+    sent.push(record);
+    return record;
+  };
+  const post = (event) => send(event).answer;
+  const undoService = answering(makeUndo, { send, post });
+  const dispatchLayer = commandDispatchLayer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(Sending, /** @type {any} */ ({ send, post })),
+        Layer.succeed(Undo, undoService),
+      ),
+    ),
+  );
+  const restore = provideDocumentLayer(document, dispatchLayer);
+
+  const markup =
+    `<lf-group id="release-decision" label="Ship this release?">` +
+    `<h1 id="release-decision-h">Ship this release?</h1>` +
+    `<lf-options id="release-options">` +
+    `<lf-option id="release-ship">Ship it</lf-option>` +
+    `<lf-option id="release-hold">Hold it</lf-option>` +
+    `</lf-options></lf-group>` +
+    `<lf-options id="extras" multiple>` +
+    `<lf-option id="extra-chat" selected>Chat</lf-option>` +
+    `<lf-option id="extra-email">Email</lf-option>` +
+    `</lf-options>`;
+  const stage = document.createElement("div");
+  stage.innerHTML = markup;
+  const { questions: sampleQuestions } = servedReading("work lists on both sides")
+    .browser.views["1"];
+  const baseQuestion = sampleQuestions.find((q) => q.source.kind === "widget");
+  const questions = [
+    {
+      ...baseQuestion,
+      id: "widget:release-options",
+      source: { ...baseQuestion.source, id: "release-options" },
+      prompt: { text: "Ship this release?", target: "release-decision" },
+    },
+    {
+      ...baseQuestion,
+      id: "widget:extras",
+      source: { ...baseQuestion.source, id: "extras" },
+      prompt: { text: "Which extras?", target: "extras" },
+    },
+  ];
+  const doc = {
+    ...applicationState.peek().document,
+    registry: snapshotRegistry(),
+    authored: stageAuthoredStates(stage),
+    descriptors: stageWidgetDescriptors(stage, { kind: "page", revision: 1 }),
+  };
+  const nextTaken = () =>
+    (stateTaken =
+      Math.max(stateTaken, applicationState.peek().authoritative?.taken ?? 0) + 1);
+  const throughSeq = Math.max(
+    stateEntries.length,
+    applicationState.peek().authoritative?.browser?.basis?.through_seq ?? 0,
+  );
+  assert.ok(
+    applicationState.adopt(
+      servedState({
+        taken: nextTaken(),
+        browser: {
+          basis: { through_seq: throughSeq },
+          views: { 1: { basis: { through_seq: throughSeq }, questions } },
+        },
+      }),
+      doc,
+    ),
+  );
+  const mounted = mountMarkup(markup);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const counts = () => {
+      const work = readWork(readAtom);
+      return {
+        open: work.user.length,
+        answered: work.all.filter((item) => item.answered).length,
+      };
+    };
+    assert.deepEqual(counts(), { open: 2, answered: 0 });
+    // Single-choice pick answers optimistically before the log admits it.
+    const ship = /** @type {HTMLElement} */ (
+      mounted.host.querySelector("#release-ship .lf-pick")
+    );
+    ship.click();
+    await settled();
+    assert.equal(sent.length, 1);
+    assert.equal(ship.getAttribute("aria-checked"), "true");
+    assert.deepEqual(counts(), { open: 1, answered: 1 });
+
+    // Multiple-choice pre-selection and mark stay unanswered until Done dispatches choose.
+    assert.equal(
+      mounted.host.querySelector("#extra-chat .lf-pick")?.getAttribute("aria-checked"),
+      "true",
+    );
+    /** @type {HTMLElement} */ (
+      mounted.host.querySelector("#extra-email .lf-pick")
+    ).click();
+    await settled();
+    assert.equal(sent.at(-1)?.event.verb, "mark");
+    assert.deepEqual(counts(), { open: 1, answered: 1 });
+
+    const doneBtn = [...mounted.host.querySelectorAll("#extras button")].find(
+      (btn) => btn.textContent?.trim() === "Done",
+    );
+    assert.ok(doneBtn);
+    /** @type {HTMLButtonElement} */ (doneBtn).click();
+    await settled();
+    assert.equal(sent.at(-1)?.event.verb, "choose");
+    assert.deepEqual(counts(), { open: 0, answered: 2 });
+  } finally {
+    for (const entry of applicationState.peek().unresolved)
+      applicationState.refuse(entry.event.attempt);
+    mounted.close();
+    restore();
+    applicationState.adopt(
+      servedState({
+        taken: nextTaken(),
+        browser: {
+          basis: { through_seq: throughSeq },
+          views: { 1: { basis: { through_seq: throughSeq } } },
+        },
+      }),
+      capturedDocument(),
+    );
+  }
+});
+
+test("captured widget controller handles refusal rollback, undeclared verbs, drifted ids, single-task undo, and sibling isolation", async () => {
+  const ChooseMsg = UiSchema.TaggedEnum({
+    Choose: {},
+    Settled: { delivery: Schema.String },
+  });
+  let localDraws = 0;
+  const Local = Html.component({
+    name: "CapturedLocal",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({ delivery: Schema.String }),
+    message: ChooseMsg,
+  }).make({
+    init: () => ({ delivery: "" }),
+    update: {
+      Choose: ($) =>
+        $.evolve({ delivery: "pending" }).run(
+          RecordAction.withAdmission({
+            verb: "choose",
+            detail: { value: "chosen" },
+            summary: "Chose chosen",
+          }).pipe(
+            Command.map((answer) =>
+              ChooseMsg.Settled({
+                delivery: answer === "admitted" ? "accepted" : answer,
+              }),
+            ),
+          ),
+        ),
+      Settled: ($, { delivery }) => $.evolve({ delivery }),
+    },
+    view: (h, model) => {
+      localDraws += 1;
+      const choose = /** @type {any} */ (h.props.state)?.choose;
+      return renderHost(h, (root) =>
+        root.children(
+          h.div.children(
+            h.output.children(String(choose?.value ?? h.props.attrs?.choice ?? "idle")),
+            h.span.class("delivery").children(model.delivery),
+            h.button.class("choose").on("click", ChooseMsg.Choose()).children("Choose"),
+          ),
+        ),
+      );
+    },
+  });
+  const localTag = registerWidget(`lf-local-${++tags}`, Local, {
+    decl: {
+      verbs: {
+        choose: {
+          unit: "widget",
+          writer: "user",
+          record: { kind: "value", attr: "choice" },
+        },
+      },
+    },
+  });
+  const otherTag = registerWidget(`lf-sibling-${++tags}`, Verdict, {
+    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+  });
+
+  /** @type {Array<{ event: any, answer: Promise<any>, resolve: (v: any) => void }>} */
+  const sent = [];
+  const send = (event) => {
+    const attempt = event.attempt ?? `ctrl-${sent.length + 1}`;
+    const full = { ...event, attempt };
+    applicationState.enqueue(full, "now");
+    const deferred = Promise.withResolvers();
+    const record = { event: full, answer: deferred.promise, resolve: deferred.resolve };
+    sent.push(record);
+    return record;
+  };
+  const post = (event) => send(event).answer;
+  const undoService = answering(makeUndo, { send, post });
+  const dispatchLayer = commandDispatchLayer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(Sending, /** @type {any} */ ({ send, post })),
+        Layer.succeed(Undo, undoService),
+      ),
+    ),
+  );
+  const restore = provideDocumentLayer(document, dispatchLayer);
+
+  const localId = `page-local-${tags}`;
+  const otherId = `other-${tags}`;
+  const markup =
+    `<${localTag} id="${localId}" choice="idle"></${localTag}>` +
+    `<${otherTag} id="${otherId}"></${otherTag}>`;
+  const stage = document.createElement("div");
+  stage.innerHTML = markup;
+  const doc = {
+    ...applicationState.peek().document,
+    registry: snapshotRegistry(),
+    authored: stageAuthoredStates(stage),
+    descriptors: stageWidgetDescriptors(stage, { kind: "page", revision: 1 }),
+  };
+  let seq =
+    Math.max(
+      stateEntries.length,
+      applicationState.peek().authoritative?.browser?.basis?.through_seq ?? 0,
+    ) + 1;
+  assert.ok(
+    applicationState.adopt(
+      servedState({
+        taken: ++stateTaken,
+        browser: {
+          basis: { through_seq: seq },
+          views: { 1: { basis: { through_seq: seq } } },
+        },
+      }),
+      doc,
+    ),
+  );
+  const mounted = mountMarkup(markup);
+
+  const admit = (record) => {
+    seq += 1;
+    const ev = {
+      ...record.event,
+      id: `admitted-${seq}`,
+      seq,
+      ts: "2026-12-01T00:00:00Z",
+    };
+    const spec =
+      ev.kind === "action"
+        ? doc.descriptors.get(ev.widget)?.declaration?.verbs?.[ev.verb]
+        : null;
+    const entries = spec
+      ? [
+          {
+            event: ev,
+            coordinate: [ev.widget, ev.widget, ev.verb],
+            spec,
+            scope: "page",
+            value: ev.detail?.value ?? ev.verb,
+            invalidated: [],
+            rank: null,
+            in_force: true,
+          },
+        ]
+      : [];
+    assert.ok(
+      applicationState.adopt(
+        servedState({
+          taken: ++stateTaken,
+          events: [ev],
+          browser: {
+            basis: { through_seq: seq },
+            views: {
+              1: {
+                basis: { through_seq: seq },
+                undo: [{ event: ev, newest: true }],
+                document: {
+                  projection: {
+                    entries,
+                    desired: entries.map(({ event }) => event.id),
+                  },
+                },
+              },
+            },
+          },
+        }),
+        doc,
+      ),
+    );
+    record.resolve(ev);
+    return ev;
+  };
+
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const local = /** @type {HTMLElement} */ (mounted.host.querySelector(localTag));
+    const other = /** @type {HTMLElement} */ (mounted.host.querySelector(otherTag));
+    const chooseBtn = /** @type {HTMLButtonElement} */ (local.querySelector(".choose"));
+
+    // 1. Refused action rolls back to initial value and reports delivery refused.
+    chooseBtn.click();
+    await settled();
+    assert.equal(shown(local), "chosen");
+    assert.equal(local.querySelector(".delivery")?.textContent, "pending");
+    applicationState.refuse(sent.at(-1).event.attempt);
+    sent.at(-1).resolve(null);
+    await settled();
+    assert.equal(shown(local), "idle");
+    assert.equal(local.querySelector(".delivery")?.textContent, "refused");
+
+    // 2. Invalid undo target sends nothing; undeclared verb throws.
+    assert.equal(
+      dispatchWidget(local, { kind: "undo", target: "not-a-candidate" }),
+      null,
+    );
+    assert.throws(
+      () => dispatchWidget(local, { kind: "action", verb: "chose" }),
+      /cannot dispatch "chose"/,
+    );
+
+    // 3. Admitted action stands; drifted id throws on readWidget.
+    chooseBtn.click();
+    await settled();
+    admit(sent.at(-1));
+    await settled();
+    assert.equal(shown(local), "chosen");
+    assert.equal(local.querySelector(".delivery")?.textContent, "accepted");
+    local.id = "drifted-local";
+    assert.throws(() => readWidget(local), /has no captured widget descriptor/);
+    local.id = localId;
+
+    // 4. Undo draws in its own task, sends once, and a refusal restores "chosen".
+    const [target] = readWidget(local).actions.choose.undo.map((c) =>
+      "attempt" in c ? (c.attempt ?? c.id) : c.id,
+    );
+    const beforeUndos = sent.length;
+    const firstUndo = dispatchWidget(local, { kind: "undo", target });
+    const secondUndo = dispatchWidget(local, { kind: "undo", target });
+    assert.equal(firstUndo?.reading.state.choose.value, "idle");
+    assert.equal(secondUndo, null);
+    assert.equal(sent.length, beforeUndos + 1);
+    applicationState.refuse(sent.at(-1).event.attempt);
+    sent.at(-1).resolve(null);
+    await settled();
+    assert.equal(shown(local), "chosen");
+
+    // 5. Another widget's action draws nothing on `local`.
+    const drawsBefore = localDraws;
+    /** @type {HTMLButtonElement} */ (other.querySelector("button")).click();
+    await settled();
+    assert.equal(shown(other), "ship");
+    assert.equal(localDraws, drawsBefore);
+    assert.equal(shown(local), "chosen");
+  } finally {
+    for (const entry of applicationState.peek().unresolved)
+      applicationState.refuse(entry.event.attempt);
+    mounted.close();
+    restore();
+    applicationState.adopt(
+      servedState({
+        taken: ++stateTaken,
+        browser: {
+          basis: { through_seq: seq },
+          views: { 1: { basis: { through_seq: seq } } },
+        },
+      }),
+      capturedDocument(),
+    );
+  }
+});
+
+test("a light widget owns its PendingTaskEvent region, gives up work on leave, and draws missed state on return", async () => {
+  let draws = 0;
+  const Tracked = Html.component({
+    name: "TrackedLightLifetime",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => {
+      draws += 1;
+      return renderHost(h, (root) =>
+        root.children(
+          h.div.children(
+            h.output.children(
+              String(/** @type {any} */ (h.props.state)?.decide?.value ?? "idle"),
+            ),
+            h.button.class("inside").children("Inside"),
+          ),
+        ),
+      );
+    },
+  });
+  const tag = registerWidget(`lf-life-${++tags}`, Tracked, {
+    decl: { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } },
+  });
+  const id = `life-${tags}`;
+  const mounted = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    const el = /** @type {HTMLElement} */ (mounted.host.querySelector(tag));
+    const btn = /** @type {HTMLButtonElement} */ (el.querySelector(".inside"));
+    const first = Promise.withResolvers();
+    const second = Promise.withResolvers();
+    btn.dispatchEvent(new PendingTaskEvent(first.promise));
+    btn.dispatchEvent(new PendingTaskEvent(second.promise));
+    assert.deepEqual(readApplicationPresentation().pending, [
+      `widget:${id}:render:task`,
+    ]);
+    first.resolve();
+    await settled();
+    assert.equal(applicationPresented(), false);
+    second.resolve();
+    await whenApplicationPresented();
+
+    // Leaving gives up pending work and draws missed state on return.
+    const held = Promise.withResolvers();
+    btn.dispatchEvent(new PendingTaskEvent(held.promise));
+    assert.equal(applicationPresented(), false);
+    const parent = /** @type {Element} */ (el.parentElement);
+    const drawsBeforeLeave = draws;
+    el.remove();
+    await whenApplicationPresented();
+    assert.equal(draws, drawsBeforeLeave);
+    assert.deepEqual(readApplicationPresentation().pending, []);
+
+    authoredWidgets.set(id, {
+      tag,
+      specs: new Map([["decide", DECIDE_SPEC]]),
+      positions: {},
+      state: { decide: { action: null, value: null, detail: {} } },
+    });
+    const nextSeq =
+      Math.max(
+        stateEntries.length,
+        applicationState.peek().authoritative?.browser?.basis?.through_seq ?? 0,
+      ) + 1;
+    const ev = {
+      kind: "action",
+      widget: id,
+      verb: "decide",
+      detail: { value: "chosen", outcome: "chosen" },
+      revision: 1,
+      attempt: `life-${nextSeq}`,
+      id: `ew-life-${nextSeq}`,
+      seq: nextSeq,
+    };
+    assert.ok(
+      applicationState.adopt(
+        servedState({
+          taken: ++stateTaken,
+          events: [ev],
+          browser: {
+            basis: { through_seq: nextSeq },
+            views: {
+              1: {
+                basis: { through_seq: nextSeq },
+                document: {
+                  projection: {
+                    entries: [
+                      {
+                        event: ev,
+                        coordinate: [id, id, "decide"],
+                        spec: DECIDE_SPEC,
+                        scope: "page",
+                        value: "chosen",
+                        invalidated: [],
+                        rank: null,
+                        in_force: true,
+                      },
+                    ],
+                    desired: [ev.id],
+                  },
+                },
+              },
+            },
+          },
+        }),
+        capturedDocument(),
+      ),
+    );
+    await settled();
+    parent.append(el);
+    await whenApplicationPresented();
+    assert.equal(shown(el), "chosen");
+    held.resolve();
+
+    // Leaving and returning with nothing changed draws nothing.
+    const drawsBeforeNoop = draws;
+    el.remove();
+    await settled();
+    parent.append(el);
+    await settled();
+    assert.equal(draws, drawsBeforeNoop);
+  } finally {
+    mounted.close();
+  }
+});
+
+test("Leaf delivers commandfor Invoke events on repeated clicks without replaying across Show trips", async () => {
+  const CmdMsg = UiSchema.TaggedEnum({
+    Invoked: {
+      id: Schema.Number,
+      command: Schema.String,
+      value: Schema.String,
+      label: Schema.String,
+    },
+    Asked: { id: Schema.Number, key: Schema.String },
+    Answered: {},
+  });
+  /** @type {Array<{ id: number, command: string, value: string, label: string }>} */
+  const received = [];
+  const Invoker = Html.component({
+    name: "LeafInvoker",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({
+      pending: Schema.NullOr(Schema.Struct({ id: Schema.Number, key: Schema.String })),
+      shown: Schema.NullOr(
+        Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+      ),
+    }),
+    message: CmdMsg,
+    reads: {
+      leaf: {
+        provider: Leaf,
+        optional: true,
+        onChange: (ask) => {
+          if (ask?._tag === "Invoke")
+            return CmdMsg.Invoked({
+              id: ask.id,
+              command: ask.command,
+              value: ask.value,
+              label: ask.label,
+            });
+          if (ask?._tag === "Show") return CmdMsg.Asked({ id: ask.id, key: ask.key });
+          return undefined;
+        },
+        report: (model) => ({ shown: model.shown }),
+      },
+    },
+  }).make({
+    init: () => ({ pending: null, shown: null }),
+    update: {
+      Invoked: ($, msg) => {
+        received.push({
+          id: msg.id,
+          command: msg.command,
+          value: msg.value,
+          label: msg.label,
+        });
+        return $;
+      },
+      Asked: ($, { id, key }) => $.evolve({ pending: () => ({ id, key }) }),
+      Answered: ($) => {
+        const pending = $.model.pending;
+        if (!pending) return $;
+        return $.evolve({
+          pending: () => null,
+          shown: () => ({ id: pending.id, at: pending.key }),
+        });
+      },
+    },
+    view: (h) =>
+      renderHost(h, (root) =>
+        root.children(
+          h.button.class("answer").on("click", CmdMsg.Answered()).children("Answer"),
+        ),
+      ),
+  });
+
+  const tag = registerWidget(`lf-effect-${++tags}`, Invoker);
+  const id = `invoker-${tags}`;
+  const mounted = mountMarkup(
+    `<${tag} id="${id}"></${tag}>` +
+      `<button id="btn-${tags}" type="button" commandfor="${id}" command="--toggle" value="ada">  Ada Lovelace  </button>` +
+      `<span id="src-${tags}" value="raw">  Raw label  </span>`,
+  );
+  const dispatchCommand = (
+    /** @type {Element} */ target,
+    /** @type {string} */ command,
+    /** @type {Element | null} */ source,
+  ) => {
+    target.dispatchEvent(Object.assign(new Event("command"), { command, source }));
+  };
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const host = /** @type {HTMLElement} */ (mounted.host.querySelector(tag));
+    const button = /** @type {HTMLButtonElement} */ (
+      mounted.host.querySelector(`#btn-${tags}`)
+    );
+    const span = /** @type {HTMLElement} */ (
+      mounted.host.querySelector(`#src-${tags}`)
+    );
+
+    // Repeated invocations in the same task and across tasks both deliver in order.
+    dispatchCommand(host, "--toggle", button);
+    dispatchCommand(host, "--toggle", button);
+    await settled();
+    assert.equal(received.length, 2);
+    assert.deepEqual(
+      received.map(({ command, value, label }) => ({ command, value, label })),
+      [
+        { command: "--toggle", value: "ada", label: "Ada Lovelace" },
+        { command: "--toggle", value: "ada", label: "Ada Lovelace" },
+      ],
+    );
+    assert.ok(received[1].id > received[0].id);
+
+    // Non-button source reads its `value` attribute.
+    dispatchCommand(host, "--pick", span);
+    await settled();
+    assert.equal(received.length, 3);
+    assert.deepEqual(
+      {
+        command: received[2].command,
+        value: received[2].value,
+        label: received[2].label,
+      },
+      { command: "--pick", value: "raw", label: "Raw label" },
+    );
+
+    // A command sent while a Show trip is open waits and delivers once the trip settles,
+    // without replaying earlier invocations.
+    const trip = askWidget({ id, scope: PAGE_OUTPUT_SCOPE }, "row-1");
+    await settled();
+    dispatchCommand(host, "--toggle", button);
+    await settled();
+    assert.equal(received.length, 3);
+    /** @type {HTMLButtonElement} */ (host.querySelector(".answer")).click();
+    assert.equal(await trip, "row-1");
+    await settled();
+    assert.equal(received.length, 4);
+    assert.ok(received[3].id > received[2].id);
+  } finally {
+    mounted.close();
+  }
+});
+
+test("Tell reports view-derived outputs from view", async () => {
+  const derived = createStateAtom("alpha");
+  const ViewTeller = Html.component({
+    name: "ViewTeller",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: {
+      derived: shared(derived, "tell-view-derived"),
+    },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      renderHost(h, (root) =>
+        root.children(
+          Tell(h, {
+            key: "status",
+            props: { outputs: { note: h.reads.derived } },
+          }),
+        ),
+      ),
+  });
+
+  const tag = registerWidget(`lf-effect-${++tags}`, ViewTeller, {
+    decl: { outputs: { note: { contract: "note/v1" } } },
+  });
+  const id = `view-teller-${tags}`;
+  const mounted = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(
+      readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id)?.outputs.note,
+      "alpha",
+    );
+
+    derived.set("beta");
+    await settled();
+    assert.equal(
+      readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id)?.outputs.note,
+      "beta",
+    );
+
+    mounted.close();
+    await settled();
+    assert.equal(readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id), null);
+  } finally {
+    mounted.close();
+  }
+});
+
+test("visual widget reporting shown on Leaf satisfies drawsAbsentParts and receives Show even for visible parts", async () => {
+  const { revealAddressed } = await import("/runtime/readings/anchor-resolution.js");
+  const { drawsAbsentParts, visualPart } =
+    await import("/runtime/state/visual-parts.js");
+  /** @type {string[]} */
+  const asked = [];
+  const Msg = UiSchema.TaggedEnum({
+    Asked: { id: Schema.Number, key: Schema.String },
+  });
+  const Visual = Html.component({
+    name: "LeafVisualReveal",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({
+      active: Schema.String,
+      shown: Schema.NullOr(
+        Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+      ),
+    }),
+    message: Msg,
+    reads: {
+      leaf: {
+        provider: Leaf,
+        optional: true,
+        onChange: (ask) =>
+          ask?._tag === "Show" ? Msg.Asked({ id: ask.id, key: ask.key }) : undefined,
+        report: (model) => ({ shown: model.shown }),
+      },
+    },
+  }).make({
+    init: () => ({ active: "frame:1", shown: null }),
+    update: {
+      Asked: ($, { id, key }) => {
+        asked.push(key);
+        const valid = key === "frame:1" || key === "frame:2";
+        return $.evolve({
+          active: valid ? key : $.model.active,
+          shown: () => ({ id, at: valid ? key : null }),
+        });
+      },
+    },
+    view: (h, model) =>
+      renderHost(h, (root) =>
+        root.children(h.span.attr("data-lf-part", model.active).children(model.active)),
+      ),
+  });
+
+  const tag = registerWidget(`lf-effect-${++tags}`, Visual, {
+    decl: { visual: { prefixes: ["frame:"] } },
+  });
+  const id = `visual-reveal-${tags}`;
+  const mounted = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = /** @type {HTMLElement} */ (mounted.host.querySelector(tag));
+    assert.equal(drawsAbsentParts(el), true);
+
+    // Asking for an already-visible part still reaches Leaf Show (e.g. pausing playback).
+    await revealAddressed(el, { id, scope: PAGE_OUTPUT_SCOPE }, "frame:1", () => true);
+    assert.deepEqual(asked, ["frame:1"]);
+
+    // Asking for an absent part waits for Leaf Show and draws it into DOM.
+    assert.equal(visualPart(el, "frame:2"), null);
+    await revealAddressed(el, { id, scope: PAGE_OUTPUT_SCOPE }, "frame:2", () => true);
+    assert.deepEqual(asked, ["frame:1", "frame:2"]);
+    assert.equal(visualPart(el, "frame:2")?.id, "frame:2");
+  } finally {
     mounted.close();
   }
 });

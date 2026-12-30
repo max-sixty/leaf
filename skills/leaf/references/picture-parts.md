@@ -98,4 +98,7 @@ A part's record holds:
   comment's box, so pan by real scrolling, or pan to the part in `reveal(id)`.
 - **`label`** names the part to the user.
 
-A widget's view states `lfParts` with `declare(node, { lfParts })` from `effect-widget.js`.
+A widget's view states `lfParts` (`read`, `label`, `find`, `at`, `focus`) with
+`declare(node, { lfParts })` from `effect-widget.js`, and reveals parts drawn over time
+by answering `Leaf` `Show` requests instead of `lfParts.reveal` (`extending-leaf.md`,
+"Places drawn on demand").

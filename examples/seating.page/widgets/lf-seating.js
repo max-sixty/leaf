@@ -24,11 +24,11 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   Focus,
   RecordAction,
   UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
@@ -809,7 +809,7 @@ const SEATING_KEPT = {
 
 const keep = ($, name, value) => SEATING_KEPT[name].set($.props, value);
 const record = (verb, detail) =>
-  RecordAction.make({ verb, detail, summary: detail.did }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, summary: detail.did });
 const say = (words) => Announce.make({ words });
 const focus = (id) => HtmlCommand.focus(Spot.at(id), noop, { preventScroll: true });
 
@@ -950,11 +950,12 @@ const Seating = Html.component({
     letters: { provider: SEATING_KEPT.letters, select: (_model, props) => props },
     talked: { provider: Talked },
     // A narrow window draws a guest or a table only once it is picked.
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -1082,8 +1083,7 @@ const Seating = Html.component({
     },
     Eyed: ($, { trade }) => ($.model.eyed === trade ? $ : $.evolve({ eyed: trade })),
     EyedMove: ($, { id }) => ($.model.eyedMove === id ? $ : $.evolve({ eyedMove: id })),
-    Commented: ($, { item }) =>
-      $.run(ComposeThread.make({ item }).pipe(Command.asNoop)),
+    Commented: ($, { item }) => $.run(ComposeThread.make({ item })),
     Dragged: ($, { table, x, y }) =>
       $.evolve({
         standing: { table, ...snapped({ x, y }) },
@@ -1354,9 +1354,7 @@ const Seating = Html.component({
       );
     },
     TookBack: ($, { verb, unit }) =>
-      $.evolve({ last: null }).run(
-        UndoAction.make({ verb, ...(unit && { unit }) }).pipe(Command.asNoop),
-      ),
+      $.evolve({ last: null }).run(UndoAction.make({ verb, ...(unit && { unit }) })),
     Lettered: ($, { letter, text }) => {
       const letters = { ...$.reads.letters, [letter]: text };
       return $.run(keep($, "letters", letters));

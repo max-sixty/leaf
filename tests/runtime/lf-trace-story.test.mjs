@@ -10,7 +10,7 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { Announce, Busy } from "/runtime/effect-widget.js";
+import { Announce, Tell } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
@@ -648,12 +648,14 @@ test("a recording in a sample takes no press or key", () =>
   ));
 
 test("the recording is busy until the image it waits for is on screen", () => {
+  const busyTells = (view) =>
+    Scene.children(view, Tell).filter(({ props }) => props.busy === true);
   const scene = Scene.start(Trace, props);
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
-  assert.equal(Scene.children(scene.view, Busy).length, 1);
+  assert.equal(busyTells(scene.view).length, 1);
   scene.given((model) => ({ ...model, shown: "i1", viewed: true }));
-  assert.deepEqual(Scene.children(scene.view, Busy), []);
+  assert.deepEqual(busyTells(scene.view), []);
 });
 
 /** @param {string} markup @param {(container: HTMLElement, tree: any, parse: (markup: string) => any) => Promise<void>} steps */
@@ -855,3 +857,120 @@ test("a labelled recording is a region unless its author gave it a role", () =>
       ]);
     },
   ));
+
+test("Story.explore: Trace playback, lag gating, zoom bounds, decode failures, and reveal trip invariants", () => {
+  const evidenceCmd = { name: "ShowTraceEvidence" };
+  const exploreProps = {
+    id: "walk",
+    value: read(recording),
+    children: [
+      bookmark({ target: phase("click", "before"), key: "open" }),
+      bookmark({ target: phase("goto", "after"), key: "later" }),
+    ],
+    readonly: false,
+  };
+  const keptCmd = { name: TraceView.set(exploreProps, undefined).name };
+  const lastTime = 1110; // goto after image timestamp 2110 - monotonic 1000
+  const pausingTags = new Set([
+    "Stepped",
+    "SteppedEvent",
+    "PressedEnd",
+    "SeekedTimeline",
+    "PressedWhole",
+    "Paused",
+    "InspectedImage",
+    "FittedImage",
+    "ZoomedImage",
+    "PannedImage",
+  ]);
+  const explored = Story.explore(Trace, exploreProps, {
+    shared: [[TraceCompareShare, { activeId: "walk", view: null, paired: null }]],
+    messages: [
+      { _tag: "MeasuredTimeline", width: 500 },
+      { _tag: "MeasuredTimeline", width: 0 },
+      { _tag: "MeasuredCanvas", canvas: { width: 200, height: 100 } },
+      { _tag: "DecodedPicture", id: "i1", viewed: true },
+      { _tag: "DecodedPicture", id: "i3", viewed: false },
+      { _tag: "DecodedPicture", id: "i5", viewed: true },
+      { _tag: "PressedPlay" },
+      { _tag: "Ticked", delta: 300 },
+      { _tag: "Ticked", delta: 2000 },
+      { _tag: "Paused" },
+      { _tag: "Stepped", delta: 1 },
+      { _tag: "PressedEnd", end: "first" },
+      { _tag: "PressedEnd", end: "last" },
+      { _tag: "SeekedTimeline", time: 500 },
+      { _tag: "ZoomedTimeline", factor: 2, anchor: null },
+      { _tag: "ZoomedTimeline", factor: 0.5, anchor: null },
+      { _tag: "PressedWhole" },
+      { _tag: "ChosePace", pace: "review" },
+      { _tag: "ZoomedImage", factor: null },
+      { _tag: "FittedImage" },
+      { _tag: "Revealed", id: image("i3"), trip: 1 },
+      { _tag: "Revealed", id: image("missing"), trip: 2 },
+      {
+        _tag: "SyncedComparison",
+        shared: {
+          activeId: "other",
+          view: { width: 0.5, x: 0.1, y: 0.1 },
+          paired: { sourceId: "other", key: "later", seq: 1 },
+        },
+      },
+    ],
+    commands: [
+      [Announce, { success: () => [Component.noop] }],
+      [keptCmd, { success: () => [Component.noop] }],
+      [evidenceCmd, { success: () => [Component.noop] }],
+    ],
+    transition: ({ before, message, after }) => {
+      assert.ok(after.pairSeq >= before.pairSeq, "pairSeq is monotonic");
+      if (pausingTags.has(message._tag)) {
+        assert.equal(
+          after.playing,
+          false,
+          `${message._tag} always leaves playback paused`,
+        );
+      }
+      if (message._tag === "MeasuredTimeline" && message.width === 0) {
+        assert.equal(after.playing, false, "hiding timeline pauses playback");
+      }
+      if (message._tag === "SyncedComparison" && message.shared.activeId !== "walk") {
+        assert.equal(after.playing, false, "hiding trace in comparison pauses it");
+      }
+      // During playback, a failed picture decode is passed over without replacing `shown`.
+      if (
+        message._tag === "DecodedPicture" &&
+        !message.viewed &&
+        before.playing &&
+        before.shown !== message.id
+      ) {
+        assert.equal(
+          after.shown,
+          before.shown,
+          "failed decode during playback never overwrites the shown frame",
+        );
+      }
+      // Pressing End while a reveal trip waits resolves the trip cleanly with at: null.
+      if (message._tag === "PressedEnd" && before.trip !== null) {
+        assert.equal(after.trip, null);
+        assert.equal(after.answered?.id, before.trip.id);
+      }
+    },
+    invariant: ({ model }) => {
+      for (const place of Object.values(model.places)) {
+        assert.ok(place.zoom >= 1, `zoom ${place.zoom} >= 1`);
+        assert.ok(Number.isFinite(place.start), `start ${place.start} is finite`);
+        assert.ok(
+          place.time === null || (place.time >= 0 && place.time <= lastTime),
+          `time ${place.time} stays within recording bounds`,
+        );
+      }
+      if (model.answered !== null) {
+        assert.ok(model.answered.at === null || typeof model.answered.at === "string");
+      }
+    },
+    depth: 3,
+    states: 15_000,
+  });
+  assert.ok(explored.states > 200, `explored ${explored.states} trace states`);
+});

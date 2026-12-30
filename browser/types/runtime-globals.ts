@@ -14,23 +14,6 @@ declare global {
     changed: boolean;
   }
 
-  /** The closed set of control roles, each with one face (`shared/control-faces.js`, `ACTION_FACES`). */
-  type LeafActionRole =
-    | "symbol"
-    | "word"
-    | "commit"
-    | "mark"
-    | "inline"
-    | "row"
-    | "answer"
-    | "entry"
-    | "reaction"
-    | "response"
-    | "gutter"
-    | "picture"
-    | "fold"
-    | "proxy";
-
   interface Window {
     /** Runs a fault report while this document is the one the browser keeps (prepaint.js). */
     lfDocumentLifetime: { whenActive(fault: string, report: () => void): void };
@@ -67,28 +50,7 @@ declare global {
 
   interface Element {
     readonly updateComplete?: Promise<unknown>;
-    /** The authored `SourceElement` this element was drawn from, and for a widget's
-     *  `<tag>`, the data its seat hands the widget, its module's `standIn` option and the
-     *  atom by which a reader of the page tells the seat of its drawing:
-     *  every element `renderSource` draws (`readings/authored-tree.js`, `withSource`). The
-     *  runtime reads it through `drawnFrom`, `isWidgetHost` and `standInsFor`, and a
-     *  package through `drawnFrom` (`base/ui-marks.js`). */
-    lfDrawn?: Readonly<{
-      source: import("../runtime/state/page-source.js").SourceElement;
-      widget?:
-        | Readonly<{
-            data: Readonly<Record<string, unknown>>;
-            standIn: import("../runtime/state/widget-output.js").StandIn | undefined;
-            refusal?:
-              | import("effect/reactivity").Atom.Writable<string | null>
-              | undefined;
-          }>
-        | undefined;
-    }>;
     cloneNode(deep?: boolean): Element;
-    /** A visual's parts where its `data-lf-part` marks don't say them, read as each
-     * reading of the visual asks (`state/visual-parts.js`). */
-    lfParts?: import("../runtime/state/visual-parts.js").Parts | undefined;
   }
 
   interface HTMLScriptElement {

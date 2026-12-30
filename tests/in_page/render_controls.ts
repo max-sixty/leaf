@@ -3,7 +3,7 @@
 import { stand } from "../../dev/in_page/contributions.js";
 import { newStop, seenStop } from "../../dev/in_page/focus_rings.js";
 import { closeNativeLayer, showNativeLayer } from "/runtime/check-api.js";
-import { focusDestination, scrollIntoView } from "/runtime/widget-api.js";
+import { Focus, ScrollIntoView } from "/runtime/effect-widget.js";
 
 /** Both readings of a Tab's landing in one round trip: whether the stop is new, and for
  *  a new one, what it shows of where the keyboard is. */
@@ -26,7 +26,7 @@ export function contributeCountedBatch(): void {
 /** Bring `sample`'s foot clear of the chrome at the window's foot, as a landing of
  *  Leaf's does (`scrollIntoView`). */
 export function landFoot(sample: Element): void {
-  scrollIntoView(sample, { block: "end" });
+  ScrollIntoView.to(sample, { block: "end" });
 }
 
 // What a sample's own script does with Leaf's moves, run in the sample's page. The page's script logs each focus it sees as
@@ -50,16 +50,16 @@ const focusLog = (): string[] => {
 /** Move the user onto `element`, as a page's own script may with no input from the
  *  user (`focusDestination`). */
 export function moveOnto(element: Element): void {
-  focusDestination(element, "move");
+  Focus.to(element, "move");
 }
 
 /** In the sample's page, move to and reveal its controls, then open and close its
  *  dialog and its popover, as its own script may with no input from the user. */
 export function moveWithoutInput(): void {
-  focusDestination(byId("child-control"), "move");
-  scrollIntoView(byId("deep-control"));
-  focusDestination(byId("deep-control"), "move");
-  focusDestination(byId("svg-control"), "move");
+  Focus.to(byId("child-control"), "move");
+  ScrollIntoView.to(byId("deep-control"));
+  Focus.to(byId("deep-control"), "move");
+  Focus.to(byId("svg-control"), "move");
   const dialog = byId("practice-modal");
   showNativeLayer(dialog);
   closeNativeLayer(dialog);
@@ -87,9 +87,9 @@ export function answerFocusAttempts(): void {
     if (event.data !== "attempt-child-focus") return;
     focusLog().length = 0;
     document.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    scrollIntoView(byId("deep-control"));
-    focusDestination(byId("deep-control"), "move");
-    focusDestination(byId("svg-control"), "move");
+    ScrollIntoView.to(byId("deep-control"));
+    Focus.to(byId("deep-control"), "move");
+    Focus.to(byId("svg-control"), "move");
     const dialog = byId("practice-modal");
     for (const modal of [true, false]) {
       showNativeLayer(dialog, { modal });
@@ -116,7 +116,7 @@ export function openNestedModals(): void {
   for (const id of ["practice-modal", "practice-inner-modal"]) {
     const dialog = byId(id);
     showNativeLayer(dialog);
-    focusDestination(inputOf(dialog), "move");
+    Focus.to(inputOf(dialog), "move");
   }
 }
 
@@ -124,11 +124,11 @@ export function openNestedModals(): void {
  *  with `fromNowhere`, first put the user nowhere. */
 export function closeOwnPopover(fromNowhere: boolean): void {
   if (fromNowhere) {
-    focusDestination(document.body, "move");
+    Focus.to(document.body, "move");
     document.body.blur();
   }
   const popover = byId("practice-popover");
   showNativeLayer(popover);
-  focusDestination(inputOf(popover), "move");
+  Focus.to(inputOf(popover), "move");
   closeNativeLayer(popover);
 }

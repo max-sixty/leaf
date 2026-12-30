@@ -1,5 +1,5 @@
 /* A widget draws its result, reveals the end, and reads where it stands. */
-import { scrollIntoView } from "/runtime/widget-api.js";
+import { ScrollIntoView } from "/runtime/effect-widget.js";
 
 /** Grow the result on the next click, on a page that prefers smooth scrolling. */
 export function revealOnPress(press: HTMLElement): void {
@@ -9,7 +9,7 @@ export function revealOnPress(press: HTMLElement): void {
     () => {
       const result = document.getElementById("result")!;
       result.style.height = "340px";
-      scrollIntoView(result, { block: "end" });
+      ScrollIntoView.to(result, { block: "end" });
       press.dataset.at = String(scrollY);
       press.dataset.bottom = String(result.getBoundingClientRect().bottom);
     },

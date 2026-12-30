@@ -5,6 +5,7 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import {
+  Clock,
   ConfigProvider,
   Deferred,
   Duration,
@@ -86,26 +87,14 @@ const respondCompletions = (sid: string, reply: Readonly<Obj>) =>
   Effect.gen(function* () {
     const completions = yield* Completions;
     const asked: Array<Readonly<Obj>> = [];
-    const seen = new Set<string>();
     yield* Effect.forkScoped(
       Effect.forever(
         Effect.gen(function* () {
           const item = yield* eventually(
-            completions
-              .listed(sid)
-              .pipe(
-                Effect.map((items) =>
-                  items.find(
-                    (entry) =>
-                      !seen.has((entry["basis"] as { completion: string }).completion),
-                  ),
-                ),
-              ),
+            completions.listed(sid).pipe(Effect.map((items) => items[0])),
           );
-          const basis = item["basis"] as { completion: string };
-          seen.add(basis.completion);
           asked.push(item);
-          yield* completions.replied(sid, { basis, ...reply });
+          yield* completions.replied(sid, { basis: item["basis"], ...reply });
         }),
       ),
     );
@@ -756,7 +745,7 @@ it.layer(ThreadTitlesWorkspaceLayer, {
         Effect.gen(function* () {
           for (let i = 0; i < n; i++) {
             yield* Queue.take(q);
-            yield* waitForTestClockSleep();
+            yield* waitForTestClockSleep((yield* Clock.currentTimeMillis) + 5_000);
             yield* TestClock.adjust(Duration.seconds(5));
           }
         });

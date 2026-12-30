@@ -380,16 +380,13 @@ export const agentWorkspaceLayer = (
 ): Layer.Layer<Workspace | AgentTestServices> =>
   workspaceLayer((ws) => makeAgentTestLayer(ws.env, options?.agentOpts), options);
 
-/** Wait until `TestClock` has a sleep scheduled (at `targetMillis`, or any sleep when omitted). */
-export const waitForTestClockSleep = (targetMillis?: number) =>
+/** Wait until `TestClock` has a sleep scheduled at `targetMillis`. */
+export const waitForTestClockSleep = (targetMillis: number) =>
   TestClock.testClockWith((clock) =>
     TestClock.withLive(
-      Effect.sync(() => {
-        const { sleeps } = clock.stateUnsafe();
-        return targetMillis === undefined
-          ? sleeps.length > 0
-          : sleeps.some(([wakeAt]) => wakeAt === targetMillis);
-      }).pipe(
+      Effect.sync(() =>
+        clock.stateUnsafe().sleeps.some(([wakeAt]) => wakeAt === targetMillis),
+      ).pipe(
         Effect.filterOrFail(
           (scheduled) => scheduled,
           () => "not-scheduled" as const,

@@ -2142,10 +2142,10 @@ test("reply sent before reload onto a page made again lands as a rev 1 comment",
 });
 
 test(
-  "reload returns selection beside focused control and lands at reading place when control disappears",
+  "reload keeps focused control and lands at reading place when control disappears",
   { tag: "@firefox" },
   async ({ page, serve }) => {
-    await test.step("restores selection beside focused checkbox across Leaf reload", async () => {
+    await test.step("keeps focused checkbox and clears prose highlight across Leaf reload", async () => {
       const { served } = await openLive(
         page,
         serve,
@@ -2161,7 +2161,7 @@ test(
       expect(await page.evaluate(() => getSelection()?.toString())).toBe("backfill");
       await restartUnderAnotherRuntime(page, served);
       await expect(page.locator("#tick")).toBeFocused();
-      await page.waitForFunction(() => getSelection()?.toString() === "backfill");
+      expect(await page.evaluate(() => getSelection()?.toString() ?? "")).toBe("");
     });
 
     await test.step("reload into revision dropping focused checkbox lands at reading place", async () => {

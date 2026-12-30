@@ -1195,6 +1195,86 @@ test("prose revisions keep unaffected selections and match unnamed siblings by c
       sameParagraph: true,
     });
   });
+
+  await test.step("rewriting inline markup around selected prose keeps words and backward direction", async () => {
+    const first = leafPage(
+      "Replaced inline",
+      '<h1>Replaced inline</h1><p id="prose">The amber passage keeps <strong>its own identity</strong>.</p>',
+    );
+    const second = first.replace(
+      "<strong>its own identity</strong>",
+      "<em>its own identity</em>",
+    );
+    const served = await serve(first);
+    await openPage(page, served.baseUrl);
+    const birth = await page.evaluate(() => performance.timeOrigin);
+    await page.evaluate(() => {
+      const prose = document.getElementById("prose")!;
+      const strong = prose.querySelector("strong")!.firstChild!;
+      getSelection()!.setBaseAndExtent(
+        strong,
+        strong.textContent!.length,
+        prose.firstChild!,
+        4,
+      );
+    });
+    expect(await page.evaluate(() => String(getSelection()))).toBe(
+      "amber passage keeps its own identity",
+    );
+    await saveSource(served, page, second);
+    await openLatestByKeys(page);
+    await expect(page.locator("#prose em")).toBeVisible();
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(birth);
+    expect(
+      await page.evaluate(() => {
+        const sel = getSelection()!;
+        const probe = document.createRange();
+        probe.setStart(sel.anchorNode!, sel.anchorOffset);
+        return {
+          text: sel.toString(),
+          backward:
+            probe.compareBoundaryPoints(Range.START_TO_START, sel.getRangeAt(0)) > 0,
+        };
+      }),
+    ).toEqual({
+      text: "amber passage keeps its own identity",
+      backward: true,
+    });
+  });
+
+  await test.step("rewording the middle of a multi-paragraph selection keeps the highlight across its ends", async () => {
+    const first = leafPage(
+      "Three paragraphs",
+      '<h1>Three paragraphs</h1><p id="p1">First paragraph starts here.</p>' +
+        '<p id="p2">Middle paragraph before the edit.</p>' +
+        '<p id="p3">Third paragraph ends here.</p>',
+    );
+    const second = first.replace(
+      "Middle paragraph before the edit.",
+      "Middle paragraph with revised wording.",
+    );
+    const served = await serve(first);
+    await openPage(page, served.baseUrl);
+    const birth = await page.evaluate(() => performance.timeOrigin);
+    await page.evaluate(() => {
+      const start = document.getElementById("p1")!.firstChild!;
+      const end = document.getElementById("p3")!.firstChild!;
+      getSelection()!.setBaseAndExtent(start, 6, end, 15);
+    });
+    expect(await page.evaluate(() => String(getSelection()))).toContain(
+      "Middle paragraph before the edit.",
+    );
+    await saveSource(served, page, second);
+    await openLatestByKeys(page);
+    await expect(page.locator("#p2")).toHaveText(
+      "Middle paragraph with revised wording.",
+    );
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(birth);
+    const after = await page.evaluate(() => String(getSelection()));
+    expect(after).toContain("paragraph starts here.");
+    expect(after).toContain("Middle paragraph with revised wording.");
+    expect(after).toContain("Third paragraph");
+  });
 });
 
 test("revision patches templates, unnamed widgets, quoted samples, multiline classes, and retains media src", async ({

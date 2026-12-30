@@ -2,14 +2,14 @@
 
    Each pin stands over the page by its target, on the first seat touching it that covers
    no words, controls or drawings, and where none does, over the target itself
-   (`pinSeating`).
+   (`placePins`).
    This module owns the rendered-tree walk (`coverIn`, `childIndex`) that gathers what a
    pin must keep off, the folds a pass works on (`passFolds`), and the per-entry seating
-   step (`seatEntry`) that applies the pure folds of `margin-placement.js` against the
+   step (`placePinEntry`) that applies the pure folds of `margin-placement.js` against the
    footprints already placed in the pass's shared seating order.
 
    The maintainer approved the user-visible off-rail pin placement behavior that avoids
-   covering text, controls, and media (`coverIn`, `seatEntry`). That approval covers the
+   covering text, controls, and media (`coverIn`, `placePinEntry`). That approval covers the
    user-visible outcome, not the implementation; a simpler design that preserves the same
    behavior can replace this code. Trying a few fixed spots by the target's block, and
    covering words where none is clear, is not that design: the maintainer compared the two
@@ -43,7 +43,7 @@ import {
 } from "../../shared/shadow-tree.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { pageDocument } from "../../readings/passages.js";
-import { Footprints, packRow, seatRow, seatsBy } from "./margin-placement.js";
+import { Footprints, packRow, placeRow, candidatesBy } from "./margin-placement.js";
 import { hasArea, overlaps, shifted, union } from "../../lib/rect.js";
 import { barLane } from "../../features/margin-bars.js";
 
@@ -89,9 +89,9 @@ type PinSeatingEntry = {
 
 const GAP = 4;
 // Leaf's own surfaces in and over the page, which no seat reads and no row stands by: the
-// chrome, and the key badges a widget or a box draws (`.lf-binding-seat`), which
+// chrome, and the key badges a widget or a box draws (`.lf-binding-slot`), which
 // take no part in its flow (surfaces.css).
-export const SURFACES = ".lf-chrome, .lf-binding-seat";
+export const SURFACES = ".lf-chrome, .lf-binding-slot";
 const EVERYWHERE = {
   left: -Infinity,
   top: -Infinity,
@@ -144,7 +144,7 @@ function partsOf(target: Element) {
 // is not the target's, does not hold it, and is not a run of words, since an inline
 // box spans the empty ends of its lines and its words are cover already. A pin in a
 // neighbour's box reads as the neighbour's even over its empty padding, as a card's pin
-// in the gap between board columns reads as the next column's card (`seatsBy`). Only
+// in the gap between board columns reads as the next column's card (`candidatesBy`). Only
 // the boxes a seat meets are read further, so the walk costs one rect per element.
 const CONTROL = `:is(${TAB_STOP}, ${DIRECT_PRESSES}, lf-icon):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}])`;
 
@@ -640,18 +640,18 @@ export function passFolds(published: ReadonlySet<Element>) {
 }
 export type Folds = ReturnType<typeof passFolds>;
 
-// Prepares each pin's seats and what they must keep off (`entry.pin`), which `seatEntry`
+// Prepares each pin's seats and what they must keep off (`entry.pin`), which `placePinEntry`
 // seats in the shared seating order, avoiding the final rows and held labels already
 // placed. A row this pass keeps from its record (`seatings`) is prepared already. The
 // walk crosses the target's own shadow tree and those of the hosts holding it, so their
 // words and controls bound its seat just as the document's do.
 //
 // A pin's seats, in the order it takes them, all touch its target or the lane its bars
-// stand in (`seatRow`): just
+// stand in (`placeRow`): just
 // outside the target's top-right corner; for a run of text or a quoted passage, whose
 // corner is its own words' rather than the block's, just after its last word, where a
 // reader finishes it (each of these two only where no other block stands level with
-// it, since a pin in a neighbour's box reads as the neighbour's, `seatsBy`); just
+// it, since a pin in a neighbour's box reads as the neighbour's, `candidatesBy`); just
 // inside the corner, on the
 // target itself, or further down its right edge; then just above that inside seat,
 // which keeps the inset from the window's edge, so a target as wide as the window
@@ -665,7 +665,7 @@ export type Folds = ReturnType<typeof passFolds>;
 // under a paragraph. A quoted passage's pin then tries the same seats by the block
 // holding it (`passageBlock`), so it covers words only where the block's do too. A
 // pin on a block of preformatted lines, a code block for one, has one seat instead, at
-// the right edge of what shows of the block (`preformattedBlock`), where `seatRow`
+// the right edge of what shows of the block (`preformattedBlock`), where `placeRow`
 // keeps it: a passage's level with its line, inside the block, and the block's own
 // above its top-right corner, which keeps it apart from its lines' pins and clear of
 // Copy.
@@ -674,7 +674,7 @@ export type Folds = ReturnType<typeof passFolds>;
 // which are worked out rather than read, since only the one it stands at is drawn:
 // unfolded its face is two controls, folded one, and opened `fold.controls()`, each a
 // square the row's height, beside the gaps and the focus ring's room the row keeps.
-export function pinSeating(
+export function placePins(
   rows: PinSeatingEntry[],
   {
     bands,
@@ -738,7 +738,7 @@ export function pinSeating(
       !preformatted && !point && !words ? topInset(read.anchor, read.extent) : 0;
     if (frameShift) entry.rect = shifted(entry.rect, 0, frameShift);
     // A pin on preformatted lines stands at the right edge of what shows of their block
-    // (`preformattedBlock`), kept there by `seatRow`: a passage's level with what shows
+    // (`preformattedBlock`), kept there by `placeRow`: a passage's level with what shows
     // of its first line still in view (`wordsShown`), inside the block, and the block's
     // own above its top-right corner, outside it.
     const line = words && read.shownWords[0];
@@ -868,12 +868,12 @@ export function pinSeating(
     const lane = barLane(target, read.extent);
     const seatsAt = (size: number) => {
       const space = { size, gap, inset, bounds, lane };
-      const seats = seatsBy(parts, home, inline, Boolean(words), room, {
+      const seats = candidatesBy(parts, home, inline, Boolean(words), room, {
         ...space,
         floor,
       });
       if (!block) return seats;
-      const extra = seatsBy(block.parts, block.home, false, false, room, space);
+      const extra = candidatesBy(block.parts, block.home, false, false, room, space);
       return {
         ...seats,
         after: [
@@ -909,7 +909,7 @@ export function pinSeating(
 // Seats `entry` among the footprints `occupied` holds, those of the rows seated before
 // it, and answers the footprint it takes. A rail row is pushed down past them; a pin
 // takes the first seat that suits it (`entry.pin`), which becomes its rect.
-export function seatEntry(
+export function placePinEntry(
   entry: PinSeatingEntry,
   occupied: Footprints,
   shell: number,
@@ -924,7 +924,7 @@ export function seatEntry(
     entry.push = packRow({ ...entry, rect }, GAP, occupied);
     return shifted(rect, 0, entry.push);
   }
-  const { rect, folded: on } = seatRow(pin, { gap: GAP, occupied });
+  const { rect, folded: on } = placeRow(pin, { gap: GAP, occupied });
   // An open folded row is wider than its one-control seat. Keep the toggle at that
   // seat's right edge while the options spread to its left. Whether it stands open is
   // the face the fold presents (`fold.open()`), not the one the row wears now: a row

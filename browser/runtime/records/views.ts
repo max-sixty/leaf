@@ -55,7 +55,7 @@ import { marks } from "../state/kernel-facts.js";
 import { registry } from "../state/registry.js";
 import { tabValue } from "../state/storage.js";
 import { authoredHolder } from "../base/widget-roots.js";
-import { isWidgetHost } from "../base/ui-marks.js";
+import { isWidgetTag } from "../base/ui-marks.js";
 import {
   indexSource,
   type SourceElement,
@@ -244,7 +244,7 @@ export const viewsLayer = Layer.effect(
 
     const keep = (holder: Element, member: Element | null) => {
       // A widget draws its members' `hidden` itself.
-      if (!isWidgetHost(holder)) showDomMembers(holder, member);
+      if (!isWidgetTag(holder)) showDomMembers(holder, member);
       if (!member || !holder.id) return;
       const memberId = memberIdOf(member);
       registry.set(lastShownAtom(holder.id), memberId);
@@ -314,7 +314,7 @@ export const viewsLayer = Layer.effect(
             )
               open(holder, member, top);
           };
-          if (!isWidgetHost(holder) || !member.hasAttribute("hidden")) {
+          if (!isWidgetTag(holder) || !member.hasAttribute("hidden")) {
             begin(holder, member, switching, false);
             return restore();
           }

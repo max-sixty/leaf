@@ -2,7 +2,7 @@
  * Adapts to its own inline width (`@container (width < 61.25rem)`, below which the
  * sidebar overlays the framed page rather than narrowing it past what a page's wide
  * content needs) and fills a definite-height parent when `--lf-full-height: 1` is set. */
-/* Lavender tells Fleet's own boxes, and Leaf's icon in its corner (`.lf-fleet-seat`), from
+/* Lavender tells Fleet's own boxes, and Leaf's icon in its corner (`.lf-fleet-icon-slot`), from
  * those of the page in the frame. Only a page that marks its root `fleet-page` wears it,
  * as Fleet's start page does. The clamped lightness keeps it visible on pure white and
  * near-black grounds alike. */
@@ -598,7 +598,7 @@ lf-fleet {
   /* Optional `<lf-icon>` authored inside `<lf-fleet>`: sits flush in the
    * top-left 44×44 corner across every layout state (docked rail, collapsed ribbon,
    * narrow closed, and narrow overlay drawer). */
-  .lf-fleet-seat {
+  .lf-fleet-icon-slot {
     position: absolute;
     inset-block-start: 0;
     inset-inline-start: 0;
@@ -606,7 +606,7 @@ lf-fleet {
     display: inline-flex;
   }
 
-  .lf-fleet-seat > lf-icon {
+  .lf-fleet-icon-slot > lf-icon {
     inline-size: 2.75rem;
     block-size: 2.75rem;
     border-radius: 0;
@@ -614,7 +614,7 @@ lf-fleet {
     box-shadow: inset -1px -1px var(--lf-rule);
   }
 
-  .lf-fleet-seat > lf-icon:dir(rtl) {
+  .lf-fleet-icon-slot > lf-icon:dir(rtl) {
     box-shadow: inset 1px -1px var(--lf-rule);
   }
 
@@ -1412,19 +1412,19 @@ lf-fleet .lf-fleet-sub-end {
   transition: opacity var(--lf-motion-disclosure);
 }
 
-lf-fleet[data-lf-has-seat="1"] .lf-fleet-rail-head,
-lf-fleet[data-lf-has-seat="1"] .lf-fleet-ribbon {
+lf-fleet[data-lf-has-icon-slot="1"] .lf-fleet-rail-head,
+lf-fleet[data-lf-has-icon-slot="1"] .lf-fleet-ribbon {
   padding-inline-start: calc(2.75rem + var(--lf-sp-2));
 }
 
 /* Crisp 2 px active-surface accent line along the top edge of whichever surface holds
  * keyboard focus (`hub` rail/ribbon + top-left seat vs framed `page` stage), with 0 px
- * layout cost; `.lf-fleet-seat::after` caps the top-left seat in every state. The other
+ * layout cost; `.lf-fleet-icon-slot::after` caps the top-left seat in every state. The other
  * surfaces keep their lines hidden, since Firefox rebuilds every box in an element whose
  * `::after` comes or goes, and shows the scroll bar of each list it rebuilds. */
 lf-fleet .lf-fleet-rail::after,
 lf-fleet .lf-fleet-ribbon::after,
-lf-fleet .lf-fleet-seat::after,
+lf-fleet .lf-fleet-icon-slot::after,
 lf-fleet .lf-fleet-stage-wrap::after {
   content: "";
   position: absolute;
@@ -1443,7 +1443,7 @@ lf-fleet .lf-fleet-stage-wrap::after {
 
 lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-rail::after,
 lf-fleet[data-lf-focus-surface="hub"][data-lf-rail-overlay="0"] .lf-fleet-ribbon::after,
-lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-seat::after,
+lf-fleet[data-lf-focus-surface="hub"] .lf-fleet-icon-slot::after,
 lf-fleet[data-lf-focus-surface="page"] .lf-fleet-stage-wrap::after {
   visibility: inherit;
 }

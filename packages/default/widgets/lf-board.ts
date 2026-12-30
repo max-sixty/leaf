@@ -21,7 +21,7 @@
  *
  * A card with `for` is the board's view of another widget's pick, such as a
  * proposal's answer in its own section, and the pick stays that widget's. The card's
- * Seat binds that widget's `choice` output and reports it up to its enclosing
+ * WidgetHost binds that widget's `choice` output and reports it up to its enclosing
  * `BoardCardShare` scope (`lf-card.js`), so the board draws the card in the column
  * whose `value` the pick names, or in the first column without a `value` where the
  * pick names none or no column holds it. Dropping the card in another column asks its

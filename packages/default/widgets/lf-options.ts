@@ -13,7 +13,7 @@
  *   (`option-face.ts`) draws each `<lf-option>` with `selected`,
  *   `hidden="until-found"`, key badge, mark (`OptionMark`), and § reference, and
  *   `OwnAnswer` draws the user's words as a picked one.
- * - `choice` output is reported to `WidgetOutput` (which `Seat` publishes to `Output`),
+ * - `choice` output is reported to `WidgetOutput` (which `WidgetHost` publishes to `Output`),
  *   and `settledOpen` is kept in `OptionsKept`.
  * - `ShowChoice`, the Mount on `<lf-options>`, hears there what its view's handlers
  *   can't: a click on an option's body, which `aimedAt` tells from one on something

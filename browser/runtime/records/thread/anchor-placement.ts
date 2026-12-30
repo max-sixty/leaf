@@ -28,7 +28,7 @@
    the draw that owns it, which asks it to place every anchor again (`placeAgain`): a
    package's reader once it has drawn its parts (records/thread/primary-reader.js), since
    what a reader draws can hold an element an anchor names; a revision's draw
-   (features/version.js); a widget's seat turning rendered (host/widget-seat.js); a
+   (features/version.js); a widget's seat turning rendered (host/widget-host.js); a
    widget's data changing (records/projection/data.js); a travel that has a widget draw
    the part a thread is on (features/anchor-travel.js); and authored content saying its
    layout changed (`lf-layout`, `asksToPlaceAgain`), which can show or hide what an

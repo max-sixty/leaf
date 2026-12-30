@@ -1,4 +1,4 @@
-/* Accepted external values, producer-atom widget outputs, and the readings a `Seat`'s
+/* Accepted external values, producer-atom widget outputs, and the readings a `WidgetHost`'s
    inputs read.
 
    The browser orders data readings by when the server took them, independently of

@@ -10,7 +10,7 @@
    level, in a surface standing over the page, where the chip stands above every
    surface instead (chrome.css, `.lf-key-chips`).
 
-   A layer of chips is a view (`chipSeats`): it draws a seat for each chip its reading
+   A layer of chips is a view (`badgeSlots`): it draws a seat for each chip its reading
    holds, by the chip's key, in the home the last placement stood it
    in, or otherwise in an unseen box at the layer's corner (`.lf-paint-unplaced`), where
    a seat the reading has just brought waits to be measured and a seat whose target is
@@ -88,7 +88,7 @@ export const homed = (seat: Element | null): seat is HTMLElement =>
 /** The seats of a layer of chips, which its view draws inside the layer (the header):
  *  one for each of `faces`, by its `key`, drawing the chip `chip` draws for it, in
  *  its home among `homes`' stands or else at the layer's corner. */
-export function chipSeats<F extends { readonly key: string }>(
+export function badgeSlots<F extends { readonly key: string }>(
   name: string,
   homes: ReturnType<typeof paintHomes>,
   face: Schema.Codec<F>,
@@ -111,7 +111,7 @@ export function chipSeats<F extends { readonly key: string }>(
         return face
           ? h.span
               .key(key)
-              .class("lf-chip-seat")
+              .class("lf-badge-slot")
               .onMount(homes.Stand({ key }))
               .children(chip(h, face))
           : null;

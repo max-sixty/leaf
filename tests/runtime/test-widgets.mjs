@@ -26,7 +26,7 @@ export function defineTestWidget(tag, component, options) {
 }
 
 /** Associate each of `widgets`, elements a test wrote itself, with its Source, the `data`
- *  it draws and its module's `standIn` option, as its seat does (host/widget-seat.js). */
+ *  it draws and its module's `standIn` option, as its seat does (host/widget-host.js). */
 export function seatWidgets(widgets, standIn, data = {}) {
   for (const element of widgets)
     element.lfDrawn = {

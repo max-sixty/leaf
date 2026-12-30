@@ -404,7 +404,7 @@ export const CompositionFrame = Html.component({
             : null,
           dictation && mic ? microphone(h, dictation, mic.scope) : null,
           h.kbd
-            .class("lf-key-badge lf-binding-seat lf-compose-key")
+            .class("lf-key-badge lf-binding-slot lf-compose-key")
             .attr("aria-hidden", "true")
             .children(h.reads.advertises ? corner : ""),
           h.div

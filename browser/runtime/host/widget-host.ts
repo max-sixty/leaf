@@ -668,7 +668,7 @@ const WidgetHostMsg = UiSchema.TaggedEnum({
   // What the widget's subtree reports, what it says of itself as a whole, or why no
   // comment can name one row of its data (`refuseData`), changed.
   PresentationChanged: {},
-  // `SeatLeaf` reported changed `busy` holds, `failure`, or `keyScope`.
+  // `WidgetHostLeaf` reported changed `busy` holds, `failure`, `keyScope`, or `shows`.
   HostChanged: { host: HostState },
   // The draw in which the seat's place reported `drew` has committed (`MarkRendered`).
   Committed: { drew: Schema.Any },
@@ -693,7 +693,7 @@ const WidgetHostModel = Schema.Struct({
   told: Schema.NullOr(FailureRef),
   // The widget shows threads but has no id for a thread to name it by.
   unnamed: Schema.Boolean,
-  // Current `busy` holds, `failure`, and `keyScope` collected by `SeatLeaf`.
+  // Current `busy` holds, `failure`, `keyScope`, and `shows` collected by `WidgetHostLeaf`.
   host: HostState,
 });
 type WidgetHostModel = typeof WidgetHostModel.Type;

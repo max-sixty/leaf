@@ -23,7 +23,7 @@
  * it reads from outside: the keys the view gives with the step they read
  * (`timelineKeys`), the step a key reached as words for a listener, and the
  * events as visual parts (`lfParts`), which the chart declares once on mount
- * (`DeclareTimeline`), announcing layout changes after each redraw.
+ * (`DeclareTimeline`), announcing layout changes when the source or ruler changes.
  *
  * Labels are laid out against the ruler's width and the labels' font, which the
  * ruler reports as it connects and whenever its width or the page's fonts change

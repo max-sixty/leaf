@@ -1,7 +1,7 @@
-import { BunServices } from "@effect/platform-bun";
-import { assert, describe, it } from "@effect/vitest";
-import { Effect, FileSystem, Layer, Path, Result } from "effect";
+import { assert, it } from "@effect/vitest";
+import { Effect, Layer, Path, Result } from "effect";
 import { Base64 } from "effect/encoding";
+import { testWorkspaceLayer, Workspace } from "../agents/test-helpers";
 import { decodeExportBundle } from "../pages/export-test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
@@ -19,28 +19,35 @@ import {
   runMainProcess,
 } from "./cli-test-helpers";
 
-const workspace = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const made = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-page-cli-" });
-  const root = yield* fs.realPath(made);
-  const env: Record<string, string | undefined> = {
-    ...SCRUBBED_ENV,
-    HOME: root,
-    XDG_STATE_HOME: pathService.join(root, "state"),
-    LEAF_STDERR_APART: "0",
-    LEAF_RENDER_PASS: "off",
-  };
+const PageExportLayer = FileLock.layer.pipe(
+  Layer.provideMerge(
+    testWorkspaceLayer({
+      prefix: "leaf-page-cli-",
+      extraEnv: (dir, p) => ({
+        ...SCRUBBED_ENV,
+        HOME: dir,
+        XDG_STATE_HOME: p.join(dir, "state"),
+        LEAF_STDERR_APART: "0",
+        LEAF_RENDER_PASS: "off",
+      }),
+    }),
+  ),
+);
+
+const workspace = Effect.map(Workspace, ({ at, dir: root, env, fs }) => {
   const leaf = Effect.fnUntraced(function* (...args: ReadonlyArray<string>) {
     const { exitCode, stderr, stdout } = yield* runMainCli(args, { env });
     assert.strictEqual(stderr, "");
     return { exitCode, answer: JSON.parse(stdout) };
   });
-  return { at: (rel: string) => pathService.join(root, rel), env, fs, leaf, root };
+  return { at, env, fs, leaf, root };
 });
 
-describe("commands/page-export (page init, media and export)", () => {
-  it.live(
+it.layer(PageExportLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("commands/page-export (page init, media and export)", (it) => {
+  it.effect(
     "`page init` says what is wrong with a symbolic link Leaf would write by",
     () =>
       Effect.gen(function* () {
@@ -54,22 +61,24 @@ describe("commands/page-export (page init, media and export)", () => {
           `${at("p/data")} is a symbolic link, and Leaf keeps the page's own files there;` +
             " put what it leads to in its place, or remove it",
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("changing packages before index.html is written leaves nothing to mend", () =>
-    Effect.gen(function* () {
-      const { at, leaf } = yield* workspace;
-      yield* leaf("page", "init", at("p"));
-      const { answer, exitCode } = yield* leaf(
-        ...["page", "init", at("p"), "--package", "diagram"],
-      );
-      assert.strictEqual(exitCode, 0);
-      assert.deepStrictEqual(answer, { page: at("p"), packages: ["diagram"] });
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  it.effect(
+    "changing packages before index.html is written leaves nothing to mend",
+    () =>
+      Effect.gen(function* () {
+        const { at, leaf } = yield* workspace;
+        yield* leaf("page", "init", at("p"));
+        const { answer, exitCode } = yield* leaf(
+          ...["page", "init", at("p"), "--package", "diagram"],
+        );
+        assert.strictEqual(exitCode, 0);
+        assert.deepStrictEqual(answer, { page: at("p"), packages: ["diagram"] });
+      }),
   );
 
-  it.live("a strict record that isn't JSON is refused by its path", () =>
+  it.effect("a strict record that isn't JSON is refused by its path", () =>
     Effect.gen(function* () {
       const { at, fs, leaf } = yield* workspace;
       yield* leaf("page", "init", at("p"));
@@ -79,10 +88,10 @@ describe("commands/page-export (page init, media and export)", () => {
       const { answer, exitCode } = yield* leaf("server", "start", at("p"));
       assert.strictEqual(exitCode, 1);
       assert.include(answer.error, `${record} is not a JSON record`);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("`page init PAGE/index.html` makes and keeps PAGE", () =>
+  it.effect("`page init PAGE/index.html` makes and keeps PAGE", () =>
     Effect.gen(function* () {
       const { at, fs, leaf } = yield* workspace;
       const made = yield* leaf("page", "init", at("p/index.html"));
@@ -95,10 +104,10 @@ describe("commands/page-export (page init, media and export)", () => {
       const read = yield* leaf("page", "state", at("p/index.html"));
       assert.strictEqual(read.exitCode, 0);
       assert.strictEqual(read.answer.page, at("p"));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "`page media` copies every file it was given, or answers and copies none",
     () =>
       Effect.gen(function* () {
@@ -116,10 +125,10 @@ describe("commands/page-export (page init, media and export)", () => {
         assert.strictEqual(copied.exitCode, 0);
         assert.strictEqual(copied.answer.files[0].source, at("a.png"));
         assert.isTrue(yield* fs.exists(at(`p${copied.answer.files[0].path}`)));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("`page check` finds the missing picture that a page's data names", () =>
+  it.effect("`page check` finds the missing picture that a page's data names", () =>
     Effect.gen(function* () {
       const { at, fs, leaf } = yield* workspace;
       yield* leaf("page", "init", at("p"));
@@ -151,26 +160,28 @@ describe("commands/page-export (page init, media and export)", () => {
       assert.deepStrictEqual(answer.findings, [
         { code: "missing-media", severity: "error", values: { ref } },
       ]);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("a command given a file where a folder belongs answers with that path", () =>
-    Effect.gen(function* () {
-      const { at, fs, leaf } = yield* workspace;
-      yield* fs.writeFileString(at("f"), "x");
-      for (const args of [
-        ["page", "init", at("f")],
-        ["page", "init", at("f/p")],
-        ["package", "init", at("f/kit")],
-      ]) {
-        const { answer, exitCode } = yield* leaf(...args);
-        assert.strictEqual(exitCode, 1);
-        assert.include(answer.error, at("f"));
-      }
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  it.effect(
+    "a command given a file where a folder belongs answers with that path",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        yield* fs.writeFileString(at("f"), "x");
+        for (const args of [
+          ["page", "init", at("f")],
+          ["page", "init", at("f/p")],
+          ["package", "init", at("f/kit")],
+        ]) {
+          const { answer, exitCode } = yield* leaf(...args);
+          assert.strictEqual(exitCode, 1);
+          assert.include(answer.error, at("f"));
+        }
+      }),
   );
 
-  it.live("`page export` onto a folder is refused before the page is read", () =>
+  it.effect("`page export` onto a folder is refused before the page is read", () =>
     Effect.gen(function* () {
       const { at, fs, leaf } = yield* workspace;
       yield* leaf("page", "init", at("p"));
@@ -182,45 +193,53 @@ describe("commands/page-export (page init, media and export)", () => {
           findings: [],
         },
       });
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live("`page export --runtime` names what the file still loads from a server", () =>
-    Effect.gen(function* () {
-      const { at, fs, leaf } = yield* workspace;
-      const far = "https://cdn.example/far.js";
-      const kit = at("kit");
-      const widget = `${kit}/widgets/lf-far.js`;
-      yield* leaf("package", "init", kit, "--widget", "lf-far");
-      yield* fs.writeFileString(
-        widget,
-        `import "${far}";\n${yield* fs.readFileString(widget)}`,
-      );
-      yield* leaf("page", "init", at("p"), "--package", relPkg(yield* Path.Path, kit));
-      yield* fs.writeFileString(
-        at("p/index.html"),
-        '<!doctype html><html lang="en"><head><title>P</title></head><body><main><lf-group id="ask" label="Go ahead?"><lf-far id="far"></lf-far></lf-group></main></body></html>',
-      );
-      const { answer, exitCode } = yield* leaf(
-        "page",
-        "export",
-        at("p"),
-        "--runtime",
-        "--out",
-        at("p.html"),
-      );
-      assert.strictEqual(exitCode, 0, answer.error);
-      assert.deepStrictEqual(
-        answer.findings.map(({ code, values }: Record<string, unknown>) => [
-          code,
-          values,
-        ]),
-        [["layer-import-remote", { file: "/widgets/lf-far.js", specifier: far }]],
-      );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  it.effect(
+    "`page export --runtime` names what the file still loads from a server",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, leaf } = yield* workspace;
+        const far = "https://cdn.example/far.js";
+        const kit = at("kit");
+        const widget = `${kit}/widgets/lf-far.js`;
+        yield* leaf("package", "init", kit, "--widget", "lf-far");
+        yield* fs.writeFileString(
+          widget,
+          `import "${far}";\n${yield* fs.readFileString(widget)}`,
+        );
+        yield* leaf(
+          "page",
+          "init",
+          at("p"),
+          "--package",
+          relPkg(yield* Path.Path, kit),
+        );
+        yield* fs.writeFileString(
+          at("p/index.html"),
+          '<!doctype html><html lang="en"><head><title>P</title></head><body><main><lf-group id="ask" label="Go ahead?"><lf-far id="far"></lf-far></lf-group></main></body></html>',
+        );
+        const { answer, exitCode } = yield* leaf(
+          "page",
+          "export",
+          at("p"),
+          "--runtime",
+          "--out",
+          at("p.html"),
+        );
+        assert.strictEqual(exitCode, 0, answer.error);
+        assert.deepStrictEqual(
+          answer.findings.map(({ code, values }: Record<string, unknown>) => [
+            code,
+            values,
+          ]),
+          [["layer-import-remote", { file: "/widgets/lf-far.js", specifier: far }]],
+        );
+      }),
   );
 
-  it.live("`page init` keeps a package named twice once", () =>
+  it.effect("`page init` keeps a package named twice once", () =>
     Effect.gen(function* () {
       const { at, fs, leaf } = yield* workspace;
       const args = ["reading", "diff", "reading"].flatMap((name) => [
@@ -231,10 +250,10 @@ describe("commands/page-export (page init, media and export)", () => {
       assert.deepStrictEqual(answer.packages, ["reading", "diff"]);
       yield* fs.writeFileString(at("p/index.html"), "<p>x");
       assert.strictEqual((yield* leaf("page", "state", at("p"))).exitCode, 0);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "`page init` keeps a layer record it can't read until packages are named",
     () =>
       Effect.gen(function* () {
@@ -254,10 +273,10 @@ describe("commands/page-export (page init, media and export)", () => {
           const named = yield* leaf("page", "init", at("p"), "--package", "reading");
           assert.deepStrictEqual(named.answer.packages, ["reading"]);
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "`page init` refuses an empty package name, and a package `package check` refuses",
     () =>
       Effect.gen(function* () {
@@ -274,10 +293,10 @@ describe("commands/page-export (page init, media and export)", () => {
         assert.strictEqual(stray.exitCode, 1);
         assert.include(stray.answer.error, "nothing loads these modules");
         assert.include(stray.answer.error, "widgets/lf-stray.js");
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("`page init` names the package's file where a declaration is wrong", () =>
+  it.effect("`page init` names the package's file where a declaration is wrong", () =>
     Effect.gen(function* () {
       const { at, fs, leaf } = yield* workspace;
       yield* fs.makeDirectory(at("kit"));
@@ -294,10 +313,10 @@ describe("commands/page-export (page init, media and export)", () => {
       assert.include(answer.error, "kit/registry.json");
       assert.notInclude(answer.error, "layer.json");
       assert.isFalse(yield* fs.exists(at("p")));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "`page export` refuses an unstamped version without replacing an existing output file",
     () =>
       Effect.gen(function* () {
@@ -326,10 +345,10 @@ describe("commands/page-export (page init, media and export)", () => {
           yield* fs.readFileString(output),
           "Keep the existing export",
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("`page export` refuses server-dependent live <lf-sample> pages", () =>
+  it.effect("`page export` refuses server-dependent live <lf-sample> pages", () =>
     Effect.gen(function* () {
       const { at, fs, leaf } = yield* workspace;
       yield* leaf("page", "init", at("p"), "--package", "reading");
@@ -344,10 +363,10 @@ describe("commands/page-export (page init, media and export)", () => {
       assert.notStrictEqual(refused.exitCode, 0);
       assert.include(refused.answer.error, "Live samples need a server");
       assert.isFalse(yield* fs.exists(output));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "`page export` refuses invalid source without replacing the output file",
     () =>
       Effect.gen(function* () {
@@ -374,10 +393,10 @@ describe("commands/page-export (page init, media and export)", () => {
           yield* fs.readFileString(output),
           "Keep the existing export",
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "`page init` reports malformed current source after re-vendoring from an older protocol",
     () =>
       Effect.gen(function* () {
@@ -403,10 +422,10 @@ describe("commands/page-export (page init, media and export)", () => {
         const rendered = JSON.stringify(answer);
         assert.include(rendered, "index.html will not activate until");
         assert.include(rendered, "duplicate id");
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "`page export --runtime` omits neighboring pages and their access key",
     () =>
       Effect.gen(function* () {
@@ -449,11 +468,11 @@ describe("commands/page-export (page init, media and export)", () => {
         const html = yield* fs.readFileString(output);
         assert.notInclude(html, key!);
         assert.notInclude(html, title);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
     { tags: ["integration"] },
   );
 
-  it.live(
+  it.effect(
     "`page export --runtime` holds the saved source or the version asked for",
     () =>
       Effect.gen(function* () {
@@ -508,10 +527,10 @@ describe("commands/page-export (page init, media and export)", () => {
           versionRevisions(yield* readEvents(pageDir)),
           new Map([[1, 1]]),
         );
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "`page export --runtime` holds each data value once, packed in the bundle",
     () =>
       Effect.gen(function* () {
@@ -572,10 +591,10 @@ describe("commands/page-export (page init, media and export)", () => {
             sentinel,
           );
         }
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "`page export --runtime` keeps page decisions and data while stripping all conversation, attachments, tasks, changelogs, and session cwd",
     () =>
       Effect.gen(function* () {
@@ -784,9 +803,6 @@ describe("commands/page-export (page init, media and export)", () => {
         const view2 = offlineState.browser.views["2"];
         assert.deepStrictEqual(view2.document.projection.desired, [chosen.id]);
         assert.deepStrictEqual(view2.thread.threads, []);
-      }).pipe(
-        Effect.scoped,
-        Effect.provide(Layer.merge(BunServices.layer, FileLock.layer)),
-      ),
+      }),
   );
 });

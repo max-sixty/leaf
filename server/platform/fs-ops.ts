@@ -462,6 +462,22 @@ export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined>
     Effect.orElseSucceed(() => undefined),
   );
 
+/**
+ * Async single-syscall metadata fingerprint (`kind:size:mtimeMs:ino:mode:ctimeNs`),
+ * or `null` when absent or unreadable. Includes `ctimeNs` for regular files so
+ * mtime-restored and sub-millisecond rewrites move the stamp (see #11790).
+ */
+export const fileStamp = (filePath: string): Effect.Effect<string | null> =>
+  Effect.tryPromise(() => fsPromises.stat(filePath, { bigint: true })).pipe(
+    Effect.map((st) => {
+      const kind = st.isFile() ? "F" : st.isDirectory() ? "D" : "O";
+      const mtimeMs = st.mtimeNs / 1_000_000n;
+      const ctime = st.isFile() ? st.ctimeNs : "-";
+      return `${kind}:${st.size}:${mtimeMs}:${st.ino}:${st.mode}:${ctime}`;
+    }),
+    Effect.orElseSucceed(() => null),
+  );
+
 export interface NoFollowFileStat {
   readonly ino: bigint;
   readonly mtimeMs: number;

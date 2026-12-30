@@ -1045,6 +1045,21 @@ const readRevisionArtifactByActivation = Effect.fnUntraced(function* (
   };
 });
 
+const PAGE_DOCUMENTS_KEPT = 16;
+const pageDocuments = new Map<string, SourceDocument>();
+
+/** A page's HTML parsed once for its check, its stored revision and its delivery. */
+export const pageDocument = (html: string): SourceDocument => {
+  const kept = pageDocuments.get(html);
+  if (kept !== undefined) return kept;
+  const document = parseSourceDocument(html);
+  pageDocuments.set(html, document);
+  if (pageDocuments.size > PAGE_DOCUMENTS_KEPT) {
+    pageDocuments.delete(pageDocuments.keys().next().value!);
+  }
+  return document;
+};
+
 /** Build one revision's public `ServedRevision` descriptor. */
 export const revisionDescriptor = (
   loaded: LoadedRevision,
@@ -1088,7 +1103,7 @@ const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")
         pageDir,
       );
     }
-    const document = parseSourceDocument(htmlDecoded.success);
+    const document = pageDocument(htmlDecoded.success);
     return buildLoadedRevision({
       revision,
       name: activationName,

@@ -25,7 +25,8 @@ const PAGE = leafPage(
 );
 const pick = (page: Page, id: string) => page.locator(`#${id} .lf-pick`).click();
 
-/** What each refused press is called where it is said. */
+/** What each refused press is called where it is said. The field ends with `c`, since
+ *  after a press with no focus ring `c` enters the page's field. */
 const NAMES: Record<string, string> = {
   option: "Tin in “Which roof?”",
   "table row": "“Hoe” · Keep: Hoe",
@@ -80,7 +81,7 @@ for (const [name, press] of Object.entries(PRESSES))
     );
     // A draft says it at the words it kept instead, until they are gone.
     if (name !== "draft's save")
-      await says.toHaveAttribute("placeholder", refused(name));
+      await says.toHaveAttribute("placeholder", `${refused(name)} c`);
     await sending(page, "the same press", () => press(page, true));
     await says.not.toHaveAttribute("placeholder", /not saved/i);
     await consumeBrowserErrors(page, httpErrorConsole(400));
@@ -97,7 +98,7 @@ test("undoing the thing a press was refused on says what it took", async ({
   await sending(page, "the refused pick", () => pick(page, "felt"));
   await expect(panelField(page)).toHaveAttribute(
     "placeholder",
-    "Not saved: Felt in “Which roof?” — refused here",
+    "Not saved: Felt in “Which roof?” — refused here c",
   );
   await undo(page);
   await expect(panelField(page)).toHaveAttribute("placeholder", /Undone/);

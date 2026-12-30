@@ -161,6 +161,40 @@ test("startup continues while the registry fetch is held", async ({ page, serve 
   ).not.toHaveAttribute("data-lf-detached", "");
 });
 
+test("overlay and widget imports start without waiting on earlier boot fetches", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "parallel-boot",
+      '<h1 id="t">Boot</h1><lf-code id="c"><pre>x</pre></lf-code>',
+    ),
+  );
+  const overlayAsked = Promise.withResolvers<void>();
+  const widgetAsked = Promise.withResolvers<void>();
+  page.on("request", (req) => {
+    const pathname = pagePath(req.url());
+    if (pathname.endsWith("/runtime/annotations/annotation-overlay/index.js")) {
+      overlayAsked.resolve();
+    }
+    if (pathname.endsWith("/widgets/lf-code.js")) {
+      widgetAsked.resolve();
+    }
+  });
+  await holdRoutes(page, "**/annotation-overlay/index.js", async (overlayHeld) => {
+    await holdRoutes(page, "**/registry.json", async (registryHeld) => {
+      await page.goto(served.url, { waitUntil: "domcontentloaded" });
+      await registryHeld;
+      await overlayAsked.promise;
+    });
+    await overlayHeld;
+    await widgetAsked.promise;
+  });
+  await waitUntilReady(page);
+  await expect(page.locator("#c .lf-code-line")).toHaveCount(1);
+});
+
 test("a page loads only the widget modules its markup uses, and loads a reply's widget on arrival", async ({
   browser,
   isolatedSession,
@@ -329,7 +363,7 @@ test(
     const served = await serve(LONG_PAGE);
     const field = page.locator('.lf-fp-field leaf-text[name="comment"]');
     await holdRoutes(page, "**/vendor/codemirror.esm.js", async (held) => {
-      await page.goto(served.url, { waitUntil: "load" });
+      await page.goto(served.url, { waitUntil: "domcontentloaded" });
       await held;
       await expect.poll(() => readiness(page)).toBe("arrived");
 

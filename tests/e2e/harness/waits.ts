@@ -1,6 +1,5 @@
 /** Traffic round-trip, layout and panel/UI interaction waits, beside the readiness
  *  driver's own (`server/render/readiness.ts`) as these specs call them. */
-import fs from "node:fs";
 import path from "node:path";
 import type * as Checks from "/runtime/check-api.js";
 import {
@@ -30,7 +29,7 @@ import {
   type ProbeTarget,
   type ReadinessOptions,
 } from "../../../server/render/readiness.ts";
-import { inPage } from "./in-page.ts";
+import { inPage, readStrippedTs } from "./in-page.ts";
 import {
   openMenu,
   openPanel,
@@ -50,9 +49,9 @@ import { confirmingResizeNotices } from "./watches.ts";
 
 export { evaluateProbe, oneFrame, PANEL, panelTabButton, panelView, scrollSettled };
 
-const READ_TRAFFIC_SOURCE = fs
-  .readFileSync(path.join(REPO_ROOT, "tests", "in_page", "traffic.js"), "utf8")
-  .trim();
+const READ_TRAFFIC_SOURCE = readStrippedTs(
+  path.join(REPO_ROOT, "tests", "in_page", "traffic.ts"),
+).trim();
 
 const layoutPassesInPage = inPage<typeof LayoutPasses>("dev/in_page/layout_passes.js");
 const copyOutcomesInPage = inPage<typeof CopyOutcomes>(

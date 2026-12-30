@@ -23,7 +23,6 @@ export {
   deleteToLineStart,
   history,
   historyKeymap,
-  insertNewline,
   invertedEffects,
   isolateHistory,
   standardKeymap,

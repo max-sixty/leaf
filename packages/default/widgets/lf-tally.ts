@@ -41,8 +41,8 @@ export type TallyReadingValue = Readonly<{
   region: string | null;
   ready: boolean;
   words: string;
-  onUser: number;
-  onAgent: number;
+  awaitingUser: number;
+  awaitingAgent: number;
 }>;
 
 /** The region a tally counts: the id its `for` names, in its scope; none for the page. */
@@ -64,8 +64,8 @@ export const TallyReading = UiAtom.family(
         region: target ? address : null,
         ready,
         words: tallyWords(count, agentName(get)),
-        onUser: count.onUser,
-        onAgent: count.onAgent,
+        awaitingUser: count.awaitingUser,
+        awaitingAgent: count.awaitingAgent,
       };
     }),
   ),
@@ -101,13 +101,13 @@ export const Tally = Html.component({
   },
   view: (h) => {
     const next = Object.hasOwn(h.props.attrs ?? {}, "next");
-    const { ready, words, onUser, onAgent } = h.reads.reading;
-    const tone = onUser ? "ok" : onAgent ? "accent" : undefined;
+    const { ready, words, awaitingUser, awaitingAgent } = h.reads.reading;
+    const tone = awaitingUser ? "ok" : awaitingAgent ? "accent" : undefined;
     return drawRoot(h, (root) =>
       root.children(
         ready
           ? [
-              next && onUser > 0
+              next && awaitingUser > 0
                 ? actionPress(
                     h,
                     "inline",

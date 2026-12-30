@@ -166,6 +166,9 @@ test("quick presses refused for one change on another device are told once", asy
   });
   await phone.context().setOffline(false);
   await expect(phone.getByText(/Not saved: Moved Ben/).first()).toBeVisible();
+  // The live region says a notice's words a beat after the notice shows them
+  // (transport/notifications.ts, `announceInLayer`).
+  await expect(phone.locator(".lf-live")).toHaveText(/^Not saved: Moved Ben/);
   for (const device of [phone, computer]) await farTable(device, "Ben");
   expect(
     await phone.evaluate(() => [

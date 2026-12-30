@@ -28,16 +28,8 @@
  *
  * The record is what was typed (browser/AGENTS.md, "Typed words survive"). The value is
  * always the source, which is what the log holds. A key does what it does in a textarea,
- * except that Return and a fence's closing marks also write or take whitespace and
- * markers:
- * - Return and Shift+Enter continue the quotes and list items the caret stands in. On an
- *   empty one they take its marker, whether the user or an earlier Return wrote it, and
- *   leave it. On a blank last line of an open code block they close it and begin the line
- *   below (field-editor-blocks.js, `leaveCode`).
- * - Closing marks typed at the end of a fence's code move to a line of their own, where
- *   they close it, and a character typed straight after closing marks starts the line
- *   below (field-editor-settling.js, `fenceBreak`), so a fence is left as a code span is,
- *   by typing its marks and going on.
+ * except Return and Shift+Enter in a list or quote: they keep the new line in it, and on
+ * a line that holds only its marker they end it (field-editor-blocks.js, `newLine`).
  * A paste is recorded as Markdown for what was copied (field-editor-paste.js), in the
  * containers it lands in.
  *
@@ -162,11 +154,7 @@
  * Leaf's key dispatcher owns submission and Escape. Return inserts a newline unless
  * its owner cancels `lf-edit-return` to reserve the press for submission. Android's
  * EditContext supplies no native insertion after CodeMirror handles the press, so this
- * editing route is explicit. A line begun with Return or Shift+Enter continues each quote
- * and list item the caret stands in, and on a line holding only their markers, it leaves
- * the innermost (`continueBlocks`, field-editor-blocks.js). In a list, Return begins the
- * next item and Shift+Enter a line of the same one, and where the owner reserves Return,
- * Shift+Enter begins the next item. Mod+Z and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
+ * editing route is explicit. Shift+Enter inserts one either way. Mod+Z and Mod+Shift+Z walk one history: the words' edits, and the steps an owner records
  * for what its draft holds beside them (`record`), such as an anchored comment box's drawing, each
  * taken back or redone in the order it was made.
  *
@@ -429,7 +417,7 @@ type FieldEditor = typeof import("./field-editor.js");
 /** The words, selection and undo history a field holds, as data another field takes up
  *  (`LeafText.held`, `adopt`): a draft before the field has built its editor, else the
  *  editor's state and how far the field was scrolled through its words. */
-export type FieldHeld =
+type FieldHeld =
   | { readonly kind: "draft"; readonly text: string; readonly draft: Draft }
   | {
       readonly kind: "state";
@@ -480,6 +468,7 @@ class Draft {
 
 /** For its tag (`runtime-globals.ts`). */
 export type LeafTextElement = LeafText;
+
 type FieldView = InstanceType<FieldEditor["LeafEditorView"]>;
 
 /** The event with which a field says it is about to take an edit of its own, from the

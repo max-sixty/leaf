@@ -1,15 +1,7 @@
 /** Acknowledging a delivery: the cursor, the page's owner, and the wait after it. */
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import {
-  Deferred,
-  Duration,
-  Effect,
-  Fiber,
-  FileSystem,
-  Path,
-  PlatformError,
-} from "effect";
+import { Deferred, Effect, Fiber, FileSystem, Path, PlatformError } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
@@ -34,6 +26,7 @@ import {
   claimSession,
   envFor,
   fakeServing,
+  forkWatchUntilParked,
   holdLease,
   holdLock,
   initPage,
@@ -341,14 +334,9 @@ describe("agents/acks", () => {
           const first = yield* appendComment(p1, "one", "c1");
           yield* delivery.cmdDeliveryAck((yield* freezeEvents(p1, [first])).id);
 
-          const w1 = yield* Effect.forkChild(cmdWait(undefined));
-          while (
-            !(yield* leases.leaseSpeaksHere(waitLease)) ||
-            !(yield* readEvents(p1)).some((e) => e.kind === "handover")
-          ) {
-            assert.isUndefined(w1.pollUnsafe(), "wait exited prematurely");
-            yield* Effect.sleep(Duration.millis(20));
-          }
+          const w1 = yield* forkWatchUntilParked(cmdWait(undefined));
+          assert.isTrue(yield* leases.leaseSpeaksHere(waitLease));
+          assert.isTrue((yield* readEvents(p1)).some((e) => e.kind === "handover"));
           assert.strictEqual(yield* ackCursor(p1), first.seq);
           const handoverBefore = (yield* presence.presence(p1, yield* readEvents(p1)))
             .handover;

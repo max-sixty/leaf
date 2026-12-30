@@ -100,7 +100,7 @@ test("Leaf names a thread by itself on a page the host serves", async ({ openAs 
   const asked = () =>
     fs
       .readdirSync(sessions)
-      .flatMap((name) => /\.completion@\d+\.(\w+)$/.exec(name)?.[1] ?? []);
+      .flatMap((name) => /\.completion\.(\w+)$/.exec(name)?.[1] ?? []);
   await expect.poll(asked).toHaveLength(1);
   await runLeaf(["hook", "--harness", "claude-code", "--fork"], session.env, {
     input: JSON.stringify({

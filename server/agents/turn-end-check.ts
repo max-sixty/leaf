@@ -88,11 +88,7 @@ import {
 } from "effect";
 import { FileLock } from "../platform/file-lock";
 import { randomHex } from "../platform/util";
-import {
-  type StructuredFinding,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { type StructuredFinding, errorMessage } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { workLists } from "../records/activity";
 import type { EventRecord } from "../records/events";
@@ -479,11 +475,7 @@ export const forkPrompt = Effect.fn("turnEndCheck.forkPrompt")(function* (
 /** Read the session's current turn basis. */
 const turnBasis = Effect.fn("turnEndCheck.basis")(function* (
   sessionId: string,
-): Effect.fn.Return<
-  TurnBasis | null,
-  RecordCorruptError | PlatformError.PlatformError,
-  Sessions
-> {
+): Effect.fn.Return<TurnBasis | null, PlatformError.PlatformError, Sessions> {
   const sessions = yield* Sessions;
   const lifecycle = yield* sessions.readLifecycle(sessionId);
   if (lifecycle === null) return null;
@@ -544,7 +536,7 @@ export const turnEnded = Effect.fn("turnEndCheck.turnEnded")(function* (
   pages: ReadonlyArray<PageFacts>,
 ): Effect.fn.Return<
   { readonly do: ReadonlyArray<ForkInstruction> } | null,
-  RecordCorruptError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | Sessions
 > {
   if (pages.length === 0) return null;

@@ -44,7 +44,7 @@ import {
 } from "../records/served-readings";
 import { VerbSpecSchema } from "../source/registry";
 import type { JsonSchemaObject } from "../source/schema";
-import { DraftPartsSchema } from "./drafts-store";
+import { DraftPartsSchema } from "../records/drafts-store";
 
 const AnyObject = Schema.Record(Schema.String, Schema.Unknown);
 const BrowserUrl = Schema.String.pipe(

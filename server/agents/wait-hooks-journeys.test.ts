@@ -43,7 +43,6 @@ import {
   waitEmitted,
   withJourney,
 } from "./journeys-test-helpers";
-import { PAGE_CLAIM } from "./schemas";
 import { Sessions, turnIdOf } from "./sessions";
 import {
   claimSession,
@@ -117,17 +116,10 @@ describe("agents/wait-hooks-journeys", () => {
             const home = yield* StateHome;
             yield* claimSession(page, { id: "ended-session" });
             yield* (yield* Sessions).recordHookSeen("ended-session");
-            yield* fs.writeFileString(
-              PAGE_CLAIM.file(p.join(home.claimsHome, "mal.json"), p),
-              "{",
-            );
-            yield* fs.writeFileString(
-              PAGE_CLAIM.file(p.join(home.claimsHome, "arr.json"), p),
-              "[]",
-            );
-            const mp = PAGE_CLAIM.file(home.claimPath(missing), p);
+            yield* fs.writeFileString(p.join(home.claimsHome, "mal.json"), "{");
+            yield* fs.writeFileString(p.join(home.claimsHome, "arr.json"), "[]");
+            const mp = home.claimPath(missing);
             const mb = JSON.stringify({
-              format: `leaf-claim/${PAGE_CLAIM.since}`,
               id: "ended-session",
               page: missing,
             });

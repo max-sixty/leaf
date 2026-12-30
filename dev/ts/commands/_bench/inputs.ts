@@ -8,7 +8,7 @@ import { BunServices } from "@effect/platform-bun";
 import { Effect, Path } from "effect";
 import type * as Playwright from "playwright-core";
 import { errorMessage } from "../../../../server/platform/refusals.ts";
-import { DATA_SOURCE_RECORD, sourceFilePath } from "../../../../server/source/data.ts";
+import { sourceFilePath } from "../../../../server/source/data.ts";
 import { blurActive } from "../../../in_page/browser_probes.ts";
 import type * as LayoutPassesMod from "../../../in_page/layout_passes.ts";
 import type * as RaisedErrorsMod from "../../../in_page/raised_errors.ts";
@@ -960,10 +960,7 @@ const nameChange = async (tab: Tab): Promise<Goals> => {
 const agentData = ({ directory, target, written }: Tab): Promise<number> =>
   written(
     ["data", "set", directory, target.source, "--file", target.value],
-    DATA_SOURCE_RECORD.file(
-      sourceFilePath(directory, target.source, effectPath),
-      effectPath,
-    ),
+    sourceFilePath(directory, target.source, effectPath),
   );
 
 const searchingFn = (): boolean => window.__leafBench.met("searching");

@@ -19,11 +19,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import {
-  RefusedError,
-  type StructuredFinding,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import {
   activateCheckedEvent,
   withActivatedPage,
@@ -126,7 +122,6 @@ type ThreadError =
   | RefusedError
   | DeliveryRefusedError
   | OwedAnswerError
-  | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
@@ -148,7 +143,7 @@ export interface ThreadService {
     },
   ) => Effect.Effect<
     readonly [EventRecord, ReadonlyArray<StructuredFinding>],
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
+    RefusedError | PlatformError.PlatformError
   >;
   readonly cmdComment: (
     pageDir: string,

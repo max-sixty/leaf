@@ -28,11 +28,7 @@ import { isDarwin, writeFdLine } from "../platform/fs-ops";
 import { readEnv, retryDelaySeconds } from "../platform/util";
 import { findExecutable } from "../platform/which";
 import { Leases } from "../platform/leases";
-import {
-  RefusedError,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { withPageTransaction } from "../records/transaction";
 import { launcher } from "../storage/files";
@@ -122,11 +118,7 @@ export interface OffersHandle {
     waits: boolean,
   ) => Effect.Effect<
     boolean,
-    | RefusedError
-    | RecordCorruptError
-    | PlatformError.PlatformError
-    | FileLockError
-    | LockTimeoutError,
+    RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
     | FileSystem.FileSystem
     | Path.Path
     | FileLock
@@ -138,7 +130,7 @@ export interface OffersHandle {
   >;
   readonly settle: Effect.Effect<
     void,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+    PlatformError.PlatformError | FileLockError | LockTimeoutError,
     FileSystem.FileSystem | Path.Path | FileLock | Delivery
   >;
 }
@@ -266,11 +258,7 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
   deadline?: Duration.Input,
 ): Effect.fn.Return<
   void,
-  | RefusedError
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError,
+  RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
@@ -350,11 +338,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   },
 ): Effect.fn.Return<
   number,
-  | RefusedError
-  | RecordCorruptError
-  | PlatformError.PlatformError
-  | FileLockError
-  | LockTimeoutError,
+  RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock

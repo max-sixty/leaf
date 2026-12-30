@@ -1028,7 +1028,7 @@ const widgetIn = (name        ) => name.slice(name.indexOf(":") + 1).split(" ", 
 // A passage comment's draft, as the anchored comment box (annotations/composing/box.js)
 // keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, one for each
 // passage, and `anchoredCommentBoxPayload` is the record kept beside the words, touched
-// now. DRAFT_FORMAT identifies the record's complete current shape, which
+// now. `DRAFT_FORMAT` marks the payload apart from a widget's own payload, which
 // `isAnchoredCommentBoxDraft` checks before its box is restored.
 export const anchoredCommentBoxCtx = (anchor                      ) =>
   commentContext(anchorKey(anchor));

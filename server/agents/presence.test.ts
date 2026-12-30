@@ -18,7 +18,7 @@ import {
   takesInput,
   turnEnding,
 } from "./presence";
-import { CHANGES_SUFFIX, SESSION_CHANGES } from "./schemas";
+import { CHANGES_SUFFIX } from "./schemas";
 import { cmdSessionList, cmdSessionSet } from "./session-changes";
 import { Sessions } from "./sessions";
 import { makeAgentTestLayer } from "./test-helpers";
@@ -334,15 +334,12 @@ describe("agents/presence, agent-queue, session-changes", () => {
           assert.strictEqual(listed.sessions[0]!.session, "sess-queue");
 
           // Another copy of Leaf reads the list from this file.
-          const changesFile = SESSION_CHANGES.file(
-            (yield* StateHome).sessionFile("sess-queue", CHANGES_SUFFIX),
-            pathService,
+          const changesFile = (yield* StateHome).sessionFile(
+            "sess-queue",
+            CHANGES_SUFFIX,
           );
-          assert.isTrue(changesFile.endsWith("@1.changes"));
-          assert.strictEqual(
-            JSON.parse(yield* fs.readFileString(changesFile)).format,
-            "leaf-session-changes/1",
-          );
+          assert.isTrue(changesFile.endsWith(".changes"));
+          assert.isUndefined(JSON.parse(yield* fs.readFileString(changesFile)).format);
 
           // tellAgent queues findings when hooks ran for a claimed session.
           const harnesses = yield* Harnesses;

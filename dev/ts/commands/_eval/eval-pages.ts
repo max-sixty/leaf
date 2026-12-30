@@ -134,7 +134,7 @@ export const recorded = ({ directory }: EvalRun, name: string): JsonRecord => {
 // ============================================================================
 
 // What a page's server and writers leave while they run, which a copy must not inherit.
-const LIVE_FILE = /^(service@.*\.json|.*\.lock)$/;
+const LIVE_FILE = /^(service\.json|.*\.lock)$/;
 
 /** Copy `page`, where there is one, without the files its live server holds. */
 const snapshot = (page: string, destination: string): void => {

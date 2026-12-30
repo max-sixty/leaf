@@ -84,7 +84,7 @@ describe("server/serving/page-inputs", () => {
           isPageInput(pageDir, at("observations/2026-01.jsonl"), pathService),
         ).toBe(false);
         expect(isPageInput(pageDir, at("reader.json"), pathService)).toBe(false);
-        expect(isPageInput(pageDir, at("drafts@73.json"), pathService)).toBe(false);
+        expect(isPageInput(pageDir, at("drafts.json"), pathService)).toBe(false);
         expect(isPageInput(pageDir, at("drafts.lock"), pathService)).toBe(false);
         expect(
           isPageInput(pageDir, at("revisions/r1-0123456789abcdef.html"), pathService),
@@ -234,7 +234,7 @@ describe("server/serving/page-inputs", () => {
           // 3. Drafts callback fires on the 2s look without waking the main queue.
           yield* feed.reset;
           yield* realFs.writeFileString(
-            pathService.join(pageDir, "drafts@73.json"),
+            pathService.join(pageDir, "drafts.json"),
             '{"version":1}\n',
           );
           expect(yield* heard).toBe(false);
@@ -251,15 +251,12 @@ describe("server/serving/page-inputs", () => {
 
           yield* feed.reset;
           yield* realFs.writeFileString(
-            pathService.join(sessionsDir, "other-sess.lifecycle@42.json"),
+            pathService.join(sessionsDir, "other-sess.lifecycle"),
             "{}",
           );
           expect(yield* heard).toBe(false);
 
-          yield* realFs.writeFileString(
-            `${sessionPrefix}.lifecycle@42.json`,
-            '{"rev":1}',
-          );
+          yield* realFs.writeFileString(`${sessionPrefix}.lifecycle`, '{"rev":1}');
           expect(yield* heard).toBe(true);
         }),
       ).pipe(
@@ -482,7 +479,7 @@ describe("server/serving/page-inputs", () => {
             '{"type":"request"}\n',
           );
           yield* fs.writeFileString(
-            pathService.join(pageA, "drafts@73.json"),
+            pathService.join(pageA, "drafts.json"),
             '{"version":1}\n',
           );
           yield* fs.writeFileString(pathService.join(pageA, "reader.json"), "{}\n");
@@ -540,7 +537,7 @@ describe("server/serving/page-inputs", () => {
             onDrafts: Queue.offer(drafts, undefined),
           });
           yield* fs.writeFileString(
-            pathService.join(pageA, "drafts@73.json"),
+            pathService.join(pageA, "drafts.json"),
             '{"version":2}\n',
           );
           yield* Queue.take(drafts);

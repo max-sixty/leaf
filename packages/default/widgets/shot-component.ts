@@ -114,7 +114,7 @@ import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.
 import { listenEvents, noop, observeSize, Press } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";

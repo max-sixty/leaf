@@ -33,7 +33,7 @@
 import { nextRender } from "../../lib/frame-pass.js";
 import { focusDestination, focused, onLocationChange } from "../../dom/focus.js";
 import { readAtom } from "../../base/state-atom.js";
-import { keeps } from "../../lib/keeps.js";
+import { setAttrIfChanged } from "../../lib/dom-diff.js";
 import { stepTo, SCROLL_SLACK, watchHeld } from "../../dom/scrolling.js";
 import { scrollLimit } from "../../lib/scroll-range.js";
 import { readerScrolls, setScroll } from "../../dom/arrivals.js";
@@ -192,7 +192,7 @@ export function threadAnswers({
     const foot = end - awaited.getBoundingClientRect().height + SCROLL_SLACK;
     const on = rewritten()?.getBoundingClientRect();
     const covers = on && on.top < end && on.bottom > foot;
-    keeps(awaited, "data-lf-gives-way", covers ? "" : null);
+    setAttrIfChanged(awaited, "data-lf-gives-way", covers ? "" : null);
   }
 
   // The message the user is rewriting, whose words the box keeps where they are, whatever
@@ -324,10 +324,12 @@ export function threadAnswers({
     );
     if (!played) return;
     unfold = played;
-    if (pending.kind === "message") keeps(arrived, "data-lf-append-tail", "");
+    if (pending.kind === "message")
+      setAttrIfChanged(arrived, "data-lf-append-tail", "");
     const release = () => {
       if (unfold === played) unfold = null;
-      if (pending.kind === "message") keeps(arrived, "data-lf-append-tail", null);
+      if (pending.kind === "message")
+        setAttrIfChanged(arrived, "data-lf-append-tail", null);
     };
     played.finished.then(release, release);
   }

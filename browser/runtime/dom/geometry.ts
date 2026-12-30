@@ -33,7 +33,7 @@ import {
   scrollAxes,
 } from "./element-axes.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import {
   overflowStyle,
   scrollRange,
@@ -982,8 +982,8 @@ export function readMarkRoom(boxes: Element[]) {
   });
   return () =>
     reads.forEach(({ box, side, flush }) => {
-      keeps(box, RUNTIME_PAINT_ATTRIBUTE.besideMarker, side);
-      keeps(box, RUNTIME_PAINT_ATTRIBUTE.flush, flush);
+      setAttrIfChanged(box, RUNTIME_PAINT_ATTRIBUTE.besideMarker, side);
+      setAttrIfChanged(box, RUNTIME_PAINT_ATTRIBUTE.flush, flush);
     });
 }
 // Whether the box clipping `box` would cut the marks Leaf draws outside it: on an axis

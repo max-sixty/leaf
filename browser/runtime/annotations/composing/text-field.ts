@@ -183,7 +183,7 @@ import { afterPresentation } from "../../readings/presentation.js";
 import { differing } from "../../lib/text-alignment.js";
 import { holdRendering } from "../../base/rendering.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
-import { keeps } from "../../lib/keeps.js";
+import { setAttrIfChanged } from "../../lib/dom-diff.js";
 import { contentsRects } from "../../lib/shown-box.js";
 import { keepFieldKeys } from "../../base/field-keys.js";
 import { fieldMoved } from "../../dom/focus-targets.js";
@@ -924,7 +924,8 @@ class LeafText extends HTMLElement {
     const wanted = this.#contentAttributes();
     for (const name of ["aria-label", "aria-placeholder"])
       if (!(name in wanted)) this.#rest.removeAttribute(name);
-    for (const [name, value] of Object.entries(wanted)) keeps(this.#rest, name, value);
+    for (const [name, value] of Object.entries(wanted))
+      setAttrIfChanged(this.#rest, name, value);
     if (this.#rest.readOnly !== this.#readOnly) this.#rest.readOnly = this.#readOnly;
   }
 
@@ -1373,7 +1374,7 @@ class LeafText extends HTMLElement {
     return this.getAttribute("placeholder") ?? "";
   }
   set placeholder(text) {
-    keeps(this, "placeholder", text || null);
+    setAttrIfChanged(this, "placeholder", text || null);
   }
 
   get readOnly() {

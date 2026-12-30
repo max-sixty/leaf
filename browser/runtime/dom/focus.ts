@@ -75,7 +75,7 @@ import {
   renderedUnder,
 } from "../shared/shadow-tree.js";
 import { userScrolls } from "../lib/scroll-range.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 import { dragHeld, onPress, pressAtom, pressHeld } from "./press.js";
 import { handsBusy, hearInputs } from "./user-inputs.js";
 import {
@@ -410,7 +410,7 @@ function arrive(read: AtomRead, place: Place) {
   moved(read);
 }
 /** Record that focus moved with no arrival to say so, as a let-go does
- *  (readings/let-go.ts, `landAtReading`). */
+ *  (readings/focus-return.ts, `landAtReading`). */
 export const arriveWhereFocusIs = (pressed: Press | null = null) =>
   arrive(readAtom, put(browserAt(), "move", { pressed }));
 

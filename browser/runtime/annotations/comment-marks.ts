@@ -54,7 +54,7 @@ import {
 import { onPress } from "../dom/press.js";
 import { markedParts, overCharacter, readMarkRoom } from "../dom/geometry.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { keepsOnEach, keepsOnOne } from "../lib/keeps.js";
+import { syncAttrMap, trackSingleAttr } from "../lib/dom-diff.js";
 import {
   readingOrder,
   readingPlace,
@@ -414,7 +414,7 @@ export const commentMarksLayer = Layer.effectDiscard(
     // of a shadow tree holding them directly (`holdingElement`). Its ground is read again as
     // each revision is drawn, since one that keeps the element may recolor what it
     // stands on.
-    const paintHolders = keepsOnEach(MARKED_WORDS);
+    const paintHolders = syncAttrMap(MARKED_WORDS);
     let grounds: ReadonlyMap<Element, string> = new Map();
     // The page's marks: its commented words, the draft's, and what holds them.
     const paintMarks = () => {
@@ -445,8 +445,8 @@ export const commentMarksLayer = Layer.effectDiscard(
     // Each element's moments draw its contour. A declared visual substitutes its
     // registered surface so compound pictures keep their contour. The element wears
     // PROJECTED_MARK, so the focus floor leaves the mark to say where focus is.
-    const paintContours = keepsOnEach(ELEMENT_MARK);
-    const paintProjected = keepsOnEach(PROJECTED_MARK);
+    const paintContours = syncAttrMap(ELEMENT_MARK);
+    const paintProjected = syncAttrMap(PROJECTED_MARK);
     // The hand over a mark is a paint on the document's element under the pointer (a
     // shadow tree's host, whose cursor its tree inherits), which the margin's page
     // observer does not hear (base/page-paint.js) and whose cursor reaches only what it
@@ -454,7 +454,7 @@ export const commentMarksLayer = Layer.effectDiscard(
     // body. It stands only where a press opens the thread: a control or editing region
     // keeps its own press there (composing/box.js, the page's click), and so its
     // own cursor.
-    const paintHand = keepsOnOne(OVER_MARK);
+    const paintHand = trackSingleAttr(OVER_MARK);
     // The other half of the link: the row of the thread pointed at (`pointedAt`), on
     // its words, its margin entry or the row itself, is marked in Threads while
     // Threads is open. A thread with nothing lit on the page marks no row.

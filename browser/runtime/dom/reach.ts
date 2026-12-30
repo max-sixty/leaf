@@ -43,7 +43,7 @@ import {
 import { SCROLL_SLACK, atScrollEnd } from "./scrolling.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { eventSource } from "../base/pointer.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 
 // The marks that hold a box as a scroll surface: the page's markup the `lf-scroll` class,
 // and a box Leaf or a package draws `data-lf-scroll`, a name a page's own CSS can't reach
@@ -175,10 +175,11 @@ function paint() {
   // styles of what its box holds. Every mark is written before the first box is measured,
   // since it contains the box's positioned descendants. And every box is measured before
   // the first cue is written, so the measurements share one layout.
-  for (const [el, slot] of slots) keeps(el, PAGE_PAINT_ATTRIBUTE.scrolls, slot);
+  for (const [el, slot] of slots)
+    setAttrIfChanged(el, PAGE_PAINT_ATTRIBUTE.scrolls, slot);
   const worn = [...boxes].map((el) => [el, cuesOf(el, surfaces.get(el))] as const);
   for (const [el, cues] of worn)
-    for (const [name, value] of cues) keeps(el, name, value);
+    for (const [name, value] of cues) setAttrIfChanged(el, name, value);
 }
 
 // Read whether the user can scroll `el` sideways, and answer the value of its

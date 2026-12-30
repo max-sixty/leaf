@@ -24,7 +24,7 @@
 import { translateAxes } from "../../dom/element-axes.js";
 import { clamp } from "../../lib/rect.js";
 import { cancelAnimation, nextAnimation } from "../../lib/frame-pass.js";
-import { layoutPx } from "../../lib/keeps.js";
+import { layoutPx } from "../../lib/dom-diff.js";
 import type { Box } from "../../base/box.js";
 
 // Below this travel a press is not a move, and the surface goes back to where its

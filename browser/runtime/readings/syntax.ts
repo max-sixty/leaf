@@ -6,7 +6,7 @@ import { elementsIn } from "../base/elements-in.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
 import { DATA_CONTENT } from "../shared/declared-fact.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { isElement, isText } from "../shared/shadow-tree.js";
 import { codeLanguage, syntax, tokenHighlight } from "../lib/syntax-tokens.js";
 
@@ -129,7 +129,7 @@ function unpaint(code: Element) {
 
 function clearBlock(code: Element) {
   unpaint(code);
-  keeps(code, RUNTIME_PAINT_ATTRIBUTE.syntax, null);
+  setAttrIfChanged(code, RUNTIME_PAINT_ATTRIBUTE.syntax, null);
 }
 
 const sameNodes = (prev: PaintedBlock, nodes: readonly Text[]) =>
@@ -214,7 +214,7 @@ export async function highlightBlocks(
           if (alreadyColored(code, current, nodes, source)) break;
           unpaint(code);
           const ranges = paintRanges(nodes, tokens);
-          keeps(code, RUNTIME_PAINT_ATTRIBUTE.syntax, current);
+          setAttrIfChanged(code, RUNTIME_PAINT_ATTRIBUTE.syntax, current);
           painted.set(code, {
             source,
             nodes,

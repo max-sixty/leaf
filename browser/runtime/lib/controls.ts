@@ -23,7 +23,7 @@
  *   writers. */
 import type { View } from "effect/ui";
 import { RadioGroup, type Html } from "/vendor/effect-ui.js";
-import { keeps } from "./keeps.js";
+import { setAttrIfChanged } from "./dom-diff.js";
 import { keepsFocus } from "./effect-helpers.js";
 import { composingKey } from "./keys.js";
 import { actionClass } from "../shared/control-faces.js";
@@ -90,7 +90,7 @@ export function offerActionElement(
   cls?: string,
 ) {
   for (const [name, value] of Object.entries(buttonAttributes(role, cls)))
-    keeps(button, name, value);
+    setAttrIfChanged(button, name, value);
   return button;
 }
 // Leaf's framed search field as the marks a view draws on a light-DOM wrapper and its

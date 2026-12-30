@@ -89,7 +89,7 @@ import { PageModes, type PageMode, type PageModesService } from "../dom/page-mod
 import { retainUserIntent } from "../dom/user-intent.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { registered } from "../lib/effect-helpers.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { counted } from "../lib/text-format.js";
 import { extractExecutableScripts } from "../readings/authored-tree.js";
 import {
@@ -113,7 +113,7 @@ import {
   keepFocusAcross,
   pageState,
   restoreCarry,
-} from "../records/carry.js";
+} from "../records/form-preservation.js";
 import { History } from "../records/history.js";
 import {
   buildPageSource,
@@ -348,7 +348,7 @@ function reviseAttributes(
     for (const property of [...prior.style, ...next.style])
       if (!runtimeState.styles.has(property)) carried.removeProperty(property);
     const written = next.getAttribute("style")?.trim();
-    keeps(
+    setAttrIfChanged(
       target,
       "style",
       [carried.cssText, written].filter(Boolean).join(" ") || null,
@@ -361,7 +361,7 @@ function reviseAttributes(
     if (name === "class" || name === "style" || name.startsWith("data-lf-")) continue;
     if (runtimeState.attributes.has(name) || elsewhere.includes(name)) continue;
     const value = next.getAttribute(name);
-    if (value !== prior.getAttribute(name)) keeps(target, name, value);
+    if (value !== prior.getAttribute(name)) setAttrIfChanged(target, name, value);
   }
 }
 
@@ -380,7 +380,7 @@ function activateHead(
     const at = leaving.findIndex((held) => held.isEqualNode(node));
     if (at >= 0) return leaving.splice(at, 1)[0]!;
     const sheet = sheets.get(node);
-    keeps(sheet, "media", node.getAttribute("media"));
+    setAttrIfChanged(sheet, "media", node.getAttribute("media"));
     return sheet ?? document.importNode(node, true);
   });
   for (const node of leaving) node.remove();
@@ -1046,7 +1046,7 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
                 ["lang", "dir", HtmlHead.marker],
               );
               reviseAttributes(document.body, outgoing.source, source);
-              keeps(
+              setAttrIfChanged(
                 document.documentElement,
                 "data-lf-layout",
                 doc.documentElement.getAttribute("data-lf-layout"),

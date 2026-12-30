@@ -1,7 +1,7 @@
 /* The controls of an exported page that nothing answers: each stands grayed, and one tip,
    placed by CSS alone, says why at whichever the reader points at. */
 import { actionClass } from "./control-faces.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 
 const COPY =
   "This is a copy, so its controls don’t work. To answer, reply to the message it came with.";
@@ -63,7 +63,7 @@ function shut(control: HTMLElement): void {
     tree.adoptedStyleSheets = [...tree.adoptedStyleSheets, sheet];
   control.setAttribute("data-lf-shut", "");
   control.setAttribute("aria-description", COPY);
-  keeps(control, "aria-disabled", "true");
+  setAttrIfChanged(control, "aria-disabled", "true");
   control.closest('[data-lf-focus-face=""]')?.setAttribute("tabindex", "-1");
   if (control.tabIndex < 0) control.tabIndex = 0;
   if (control.matches("input:not(:read-write)")) {

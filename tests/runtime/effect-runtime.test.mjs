@@ -575,7 +575,7 @@ effectTest(
         sinceSeenLayer({
           markSeen: (rev) => seenMarks.push(rev),
           versionsShown: () => false,
-          sayLeftDraft: Effect.void,
+          announceSavedDraft: Effect.void,
         }).pipe(
           Layer.provide(
             Layer.succeed(DocumentConfig, {

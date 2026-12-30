@@ -73,7 +73,7 @@ describe("storage/loaded-copy", () => {
           fs.writeFileString(
             pathService.join(page, "index.html"),
             "<!doctype html><html><head><title>Seeds</title><script type=module>" +
-              'import {keeps} from "/runtime/lib/keeps.js";</script></head>' +
+              'import {setAttrIfChanged} from "/runtime/lib/dom-diff.js";</script></head>' +
               `<body><p>${words}</p></body></html>`,
           );
 

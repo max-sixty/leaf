@@ -8,7 +8,7 @@ import {
   renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 import { MotionClock } from "/widgets/lf-motion.js";
 
 const SyncCircles = Mount.make(
@@ -16,8 +16,12 @@ const SyncCircles = Mount.make(
   { args: { time: Schema.Number } },
   (node: HTMLElement, initial, changes) => {
     const draw = (time: number) => {
-      keeps(node.querySelector("#forward"), "cx", 20 + (260 * time) / 1000);
-      keeps(node.querySelector("#backward"), "cx", 280 - (260 * time) / 1000);
+      setAttrIfChanged(node.querySelector("#forward"), "cx", 20 + (260 * time) / 1000);
+      setAttrIfChanged(
+        node.querySelector("#backward"),
+        "cx",
+        280 - (260 * time) / 1000,
+      );
     };
     return Effect.sync(() => draw(initial.time)).pipe(
       Effect.andThen(

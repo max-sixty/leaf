@@ -115,7 +115,7 @@
   //
   // A page that can't start takes no typing or choices, and sends no form, until a load
   // starts it, since none would reach the page that does; its links, disclosures and
-  // selection still work. One that has started keeps its own words (records/carry.js).
+  // selection still work. One that has started keeps its own words (records/form-preservation.js).
   const lock = (scope: ParentNode) => {
     for (const field of scope.querySelectorAll("input, textarea, select, form button"))
       field.toggleAttribute("disabled", true);

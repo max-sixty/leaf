@@ -34,7 +34,7 @@ test("a module names its own layer, the layers below it and what stands outside 
   for (const code of [
     'import { threadList } from "./thread/state.js";',
     'import { focused } from "../dom/focus.js";',
-    'import { keeps } from "../lib/keeps.js";',
+    'import { setAttrIfChanged } from "../lib/dom-diff.js";',
     'import { focused } from "/runtime/dom/focus.js";',
     'import { Html } from "/vendor/effect-ui.js";',
     'import { probe } from "/probes/probe.js";',
@@ -55,8 +55,8 @@ test("a module names its own layer, the layers below it and what stands outside 
     reports('import { inChrome } from "./ui-marks.js";', "base/voice.js"),
     0,
   );
-  assert.equal(reports('import { x } from "../base/voice.js";', "lib/keeps.js"), 0);
-  assert.equal(reports('import { x } from "../dom/focus.js";', "lib/keeps.js"), 1);
+  assert.equal(reports('import { x } from "../base/voice.js";', "lib/dom-diff.js"), 0);
+  assert.equal(reports('import { x } from "../dom/focus.js";', "lib/dom-diff.js"), 1);
   // DOM owners > dom/keyboard/ > DOM primitives (including layer-stack.js).
   assert.equal(
     reports(

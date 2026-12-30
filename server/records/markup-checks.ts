@@ -6,9 +6,9 @@
  */
 import { Predicate } from "effect";
 import * as parse5 from "parse5";
-import { authoredInert, bodyIsData } from "../../browser/runtime/lib/declared-fact";
+import { authoredInert, bodyIsData } from "../../browser/runtime/shared/declared-fact";
 import { HEADING_TAGS, SECTION_TAGS } from "../../browser/runtime/lib/element-title";
-import { SLOTS, SUGGESTION } from "../../browser/runtime/lib/suggestion";
+import { SLOTS, SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { elementAt, formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";
 import {
@@ -524,8 +524,6 @@ const widgetErrors = (
   const errors: Array<CheckFinding> = [];
   const membersOf = elementMembers(registry);
 
-  const dataContracts = registry.$data.contracts;
-
   for (const rec of lfElements) {
     const tag = rec.tag;
     const entry = elementDeclaration(registry, tag);
@@ -565,24 +563,6 @@ const widgetErrors = (
           ...(example !== null ? { example } : {}),
         }),
       );
-    }
-
-    for (const [verb, spec] of stateSpecs(entry)) {
-      const binding = spec.contract;
-      if (binding === undefined) continue;
-      const contractName = rec.attrs[binding.attribute];
-      if (contractName === undefined || contractName.length === 0) continue;
-      if (!Object.hasOwn(dataContracts, contractName)) {
-        errors.push(
-          makeCheckFinding("instance-contract", elementAt(rec.tag), {
-            line: rec.line,
-            verb,
-            contract: contractName,
-            attribute: binding.attribute,
-            field: binding.field,
-          }),
-        );
-      }
     }
 
     const wantOwners = entry.owners ?? [];

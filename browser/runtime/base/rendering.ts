@@ -28,7 +28,7 @@
    the moment between them and then put back what it took off, a write that changes
    nothing. A callback asked for again before it runs runs once, and one that throws is
    reported as a frame callback's failure is while the others still run. Each is a job
-   of lib/queued-work.js, as the pass's callbacks are. Repeated invalidations keep the
+   of shared/queued-work.js, as the pass's callbacks are. Repeated invalidations keep the
    existing job and its first enqueue context. That identifies the callback invocation,
    not the provenance of each mutable value it may read. Steps in separate listeners of
    one event are separate scripts.
@@ -91,11 +91,11 @@ import {
   nextRender,
   observeRenderingWork,
 } from "../lib/frame-pass.js";
-import { enqueueWork, runWork } from "../lib/queued-work.js";
+import { enqueueWork, runWork } from "../shared/queued-work.js";
 import { onFrameVisibility, pageShows } from "./frame-visibility.js";
 import { createStateAtom } from "./state-atom.js";
 
-import type { Work } from "../lib/queued-work.js";
+import type { Work } from "../shared/queued-work.js";
 type ScriptWork = Work<[], unknown>;
 export type PreparationPhase = "begin" | "settle" | "cancel";
 type PreparationObserver = (

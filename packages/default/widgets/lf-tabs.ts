@@ -60,8 +60,7 @@ import {
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
-import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { contents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { statusSvg, type StatusMark } from "/runtime/lib/status-mark.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline, InlineSchema, inlineText } from "/runtime/lib/inline.js";
@@ -91,8 +90,8 @@ const TabsPanel = Schema.Struct({
   changes: Schema.optional(Schema.Number),
   asked: Schema.optional(
     Schema.Struct({
-      onUser: Schema.Number,
-      onAgent: Schema.Number,
+      awaitingUser: Schema.Number,
+      awaitingAgent: Schema.Number,
       open: Schema.Number,
       total: Schema.Number,
       words: InlineSchema,
@@ -189,8 +188,14 @@ export function rowFacts(
   { asked, questions, face, summary, group, changes }: TabsPanel,
   { side, agent, matches = 0 }: { side: boolean; agent: string; matches?: number },
 ) {
-  const { onUser = 0, onAgent = 0, open = 0, total = 0, words = "" } = asked ?? {};
-  const mine = questions || onUser > 0;
+  const {
+    awaitingUser = 0,
+    awaitingAgent = 0,
+    open = 0,
+    total = 0,
+    words = "",
+  } = asked ?? {};
+  const mine = questions || awaitingUser > 0;
   const answer = total === 1 && !open ? words : "";
   const shown = side && !answer && face === undefined;
   const standing: StatusMark | null = mine
@@ -202,7 +207,7 @@ export function rowFacts(
         : null;
   const status = mine
     ? "Waiting on me"
-    : onAgent
+    : awaitingAgent
       ? `Waiting on ${agent}`
       : open
         ? "Open"
@@ -219,7 +224,7 @@ export function rowFacts(
       changes && counted(changes, "change"),
       matches && counted(matches, "match", "matches"),
       total > 1 && !mine && !open ? `All ${total} answered` : status,
-      mine && !onUser && onAgent && `Waiting on ${agent}`,
+      mine && !awaitingUser && awaitingAgent && `Waiting on ${agent}`,
       total > 1 && (mine || open) && `${total - open} of ${total} answered`,
       face !== undefined && inlineText(answer),
     ]
@@ -342,32 +347,31 @@ export const FollowStrip = Mount.makeStream(
   (strip: HTMLElement, { side }) => {
     const host = strip.parentElement;
     if (!host) return Stream.empty;
+    const top = (tab: Element | null) => tab?.getBoundingClientRect().top;
+    let height = strip.clientHeight;
+    const sizes = observeSize(strip).pipe(
+      Stream.map((): Msg | null => {
+        if (!side) {
+          const wrapped = top(strip.firstElementChild) !== top(strip.lastElementChild);
+          return Msg.Wrapped({ wrapped });
+        }
+        const was = height;
+        height = strip.matches(":popover-open") ? 0 : strip.clientHeight;
+        if (strip.previousElementSibling?.checkVisibility()) return null;
+        const open = strip.querySelector('[aria-selected="true"]');
+        const at = top(open)! - top(strip)!;
+        return !was || (at >= 0 && at < was) ? Msg.Resized() : null;
+      }),
+      Stream.filter((message): message is Msg => message !== null),
+    );
     return Stream.merge(
       viewsOf(host).reveals.pipe(
         Stream.map(({ id }) => Msg.Opened({ id, how: "reveal" })),
       ),
-      listenEvents<Msg>((send) => {
-        send(Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") }));
-        const top = (tab: Element | null) => tab?.getBoundingClientRect().top;
-        let height = strip.clientHeight;
-        const measure = () => {
-          if (!side) {
-            const wrapped =
-              top(strip.firstElementChild) !== top(strip.lastElementChild);
-            send(Msg.Wrapped({ wrapped }));
-            return;
-          }
-          const was = height;
-          height = strip.matches(":popover-open") ? 0 : strip.clientHeight;
-          if (strip.previousElementSibling?.checkVisibility()) return;
-          const open = strip.querySelector('[aria-selected="true"]');
-          const at = top(open)! - top(strip)!;
-          if (!was || (at >= 0 && at < was)) send(Msg.Resized());
-        };
-        const sizes = sizeObserver(measure);
-        sizes.observe(strip);
-        return () => sizes.disconnect();
-      }),
+      Stream.concat(
+        Stream.succeed(Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") })),
+        sizes,
+      ),
     );
   },
 );

@@ -28,6 +28,7 @@
    native search field for every scope. A comment box drawn afresh takes up the caret,
    words and undo history of its draft's editing session (records/editor-sessions.js). */
 import { layoutPx } from "../lib/keeps.js";
+import type { PanelDrawing } from "./panel.js";
 import {
   ResolutionPress,
   ThreadCard,
@@ -180,7 +181,7 @@ const IconSaysProps = Schema.Struct({
 type FieldFace = FloatingPanelProps["field"];
 type PanelHeadProps = NonNullable<FloatingPanelProps["head"]>;
 type OpenThread = FloatingPanelProps["thread"];
-type FloatingPanelProps = ReturnType<import("./panel.js").PanelDrawing["read"]>;
+type FloatingPanelProps = ReturnType<PanelDrawing["read"]>;
 
 /** The floating panel, which the document's root draws in the chrome's slot for it
  *  (document-root.ts, `ChromeRoot`) and the application provides (panel.js,
@@ -1499,7 +1500,7 @@ export function panelIconView<Msg>(
                         badges.news > 0 || badges.kept > 0 ? "" : undefined,
                       )
                       .attr("data-lf-drafts", !badges.news ? "" : undefined)
-                      .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
+                      .attr("data-lf-turn", badges.newsUserTurn ? "user" : undefined),
                     h.span
                       .class("lf-fp-badge lf-badge-count")
                       .attr("data-lf-turn", "user")

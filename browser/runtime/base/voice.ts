@@ -42,7 +42,7 @@ export type KeyPart = { readonly keys: readonly string[] };
  * as one line leaves out whole. */
 export type AgePart = { readonly since: string };
 /** Echoed authored inline markup rendered via `drawInline` inside a voiced run. */
-export type InlinePart = { readonly inline: Inline };
+type InlinePart = { readonly inline: Inline };
 export type WordPart = string | Said | KeyPart | AgePart | InlinePart;
 /** What a seat shows: the interface's own words, one part said, keycaps, or a run of them. */
 export type Words = WordPart | readonly WordPart[];

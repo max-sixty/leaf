@@ -482,7 +482,7 @@ const ThreadMessagePropsSchema = Schema.Struct({
   // Whether the surface is giving the thread up, so a rewrite goes on in another view.
   leaving: Schema.optional(Schema.Boolean),
 });
-export type ThreadMessageProps = (typeof ThreadMessagePropsSchema)["Type"];
+type ThreadMessageProps = (typeof ThreadMessagePropsSchema)["Type"];
 
 const RewriteAct = Schema.Literals([
   "edit",

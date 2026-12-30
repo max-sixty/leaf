@@ -32,8 +32,8 @@
    playback, uses `nextAnimation` and `cancelAnimation` here instead, and an observer of
    boxes that may move for as long as the page plays says `counted: false`. */
 
-import { enqueueWork, runWork, cancelWork } from "./queued-work.js";
-import type { Work } from "./queued-work.js";
+import { enqueueWork, runWork, cancelWork } from "../shared/queued-work.js";
+import type { Work } from "../shared/queued-work.js";
 
 type FrameWork = Work<[number], unknown>;
 type WorkQueue = Map<number, FrameWork>;

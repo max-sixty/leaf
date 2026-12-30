@@ -108,7 +108,7 @@ When the work in a thread is finished, or stops until the user does something, s
 
 Do what the user says about their threads: rename one, give part of one a thread of its own, or join two. To join two, keep the one holding the work: write in it what the other settled and left open, link it from the other's last message, and resolve the other. Offer to join two when they turn out to be one piece of work, and wait for their word, since they may be reading either.
 
-Resolve a thread with your answer where it leaves nothing open: it leaves the list once they have read it, and a reply opens it again. Leave Main open, and fold what it has settled under a summary as it grows (`leaf thread summarize`).
+Resolve a thread with your answer where it leaves nothing open: it leaves the list once they have read it, or at once where they never wrote in it, and a reply opens it again. Leave Main open, and fold what it has settled under a summary as it grows (`leaf thread summarize`).
 
 ## Ordering the sidebar
 

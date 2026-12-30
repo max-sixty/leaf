@@ -42,7 +42,7 @@ import { getService } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
 import { onPress, pressHolds, pressing, pressRecords } from "./press.js";
 import { actionClass } from "../lib/control-faces.js";
-import { bodyIsData } from "../lib/declared-fact.js";
+import { bodyIsData } from "../shared/declared-fact.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import {
   closestAcross,

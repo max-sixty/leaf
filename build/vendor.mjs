@@ -1184,8 +1184,8 @@ async function bundle(spec) {
 }
 
 /**
- * The table of the grammars `syntax` bundles, a library module
- * (`runtime/lib/syntax-languages.js`): a literal import for each, so an export binds
+ * The table of the grammars `syntax` bundles, an internal shared module
+ * (`runtime/shared/syntax-languages.js`): a literal import for each, so an export binds
  * it, and each name and alias Shiki gives a grammar, which a `language-…` class names,
  * read here so that identifying a block loads no grammar. Both come from this build,
  * which a page's grammars need anyway, so the browser doesn't read `$languages.names`
@@ -1264,6 +1264,17 @@ export async function serverVendorOutputs(
   ]);
   /** @type {Set<string>} */
   const lazySpecs = new Set();
+  for (const { imports } of Object.values(traced.metafile.inputs))
+    for (const { path: spec, kind, external } of imports) {
+      if (kind !== "require-call" || !external || !isThirdPartySpecifier(spec))
+        continue;
+      if (spec !== "amaro") {
+        throw new Error(
+          `server/vendor forbids require(${JSON.stringify(spec)}); only approved vendor specifiers are allowed`,
+        );
+      }
+      lazySpecs.add(spec);
+    }
   for (const relInput of Object.keys(traced.metafile.inputs).sort()) {
     if (!/\.(?:[cm]?[jt]s|tsx|jsx)$/.test(relInput)) continue;
     const absInput = path.resolve(directory, relInput);
@@ -1439,6 +1450,19 @@ export async function serverVendorOutputs(
     if (namespaces.has(spec)) lines.push(`export * from ${JSON.stringify(spec)};`);
     await bundleOne(stem, `${lines.join("\n")}\n`);
     paths[spec] = [`./${stem}.js`];
+  }
+
+  if (lazySpecs.has("amaro")) {
+    const amaroRoot = path.join(directory, "node_modules", "amaro");
+    await bundleOne("amaro", 'export { transformSync } from "amaro";\n', {
+      extraNotices: [
+        {
+          header: "amaro: dist/LICENSE",
+          filePath: path.join(amaroRoot, "dist", "LICENSE"),
+        },
+      ],
+    });
+    paths["amaro"] = ["./amaro.js"];
   }
 
   if (lazySpecs.has("playwright-core")) {

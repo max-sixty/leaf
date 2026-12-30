@@ -3,7 +3,7 @@
    the ids their sources name, and the server's own spellings of a task this tab writes
    before the server reads its gesture. The source owns the answer's shape, so selection
    preserves that relationship for every reader. */
-import { on } from "../../lib/work-status.js";
+import { on } from "../../shared/work-status.js";
 import type {
   CompleteUnion,
   ServedQuestion,

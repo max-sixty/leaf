@@ -10,6 +10,7 @@ import {
   Bytes,
   Clock,
   Config,
+  Context,
   Effect,
   Option,
   type PlatformError,
@@ -36,6 +37,14 @@ export const getOrInsert = <K, V>(
   map.set(key, created);
   return created;
 };
+
+/** Capture only the named services from the current context as a reusable `Effect.provideContext` operator. */
+export const providing = <const Keys extends ReadonlyArray<Context.Key<any, any>>>(
+  ...keys: Keys
+) =>
+  Effect.map(Effect.context<Context.Service.Identifier<Keys[number]>>(), (context) =>
+    Effect.provideContext(Context.pick(...keys)(context)),
+  );
 
 /** Whole milliseconds elapsed since a `Clock.currentTimeMillis` reading. */
 export const elapsedMs = (startedMs: number): Effect.Effect<number> =>

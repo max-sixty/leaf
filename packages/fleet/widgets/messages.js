@@ -11,9 +11,10 @@
  * box, folded messages, edits and Resolve are the ones the user knows.
  *
  * Rows stand in the order their threads were opened, and one joins at the end, so none
- * moves as messages arrive: a dot says there is something new. A thread that is resolved
- * keeps its row until the user has read it and left Fleet's rows (`glide`), and then
- * stands among the resolved ones, which the word at the list's foot shows.
+ * moves as messages arrive: a dot says there is something new. A resolved thread stands
+ * among the resolved ones, which the word at the list's foot shows, once the user has read
+ * it, or at once where they never wrote in it, since the agent opened and closed it alone.
+ * Its row waits until the reader has left Fleet's rows (`held`).
  *
  * While the view shows it is the page's reader (`PrimaryThreadView`), so each way Leaf has
  * to reach a thread lands here: a link, `t`, a comment just sent on a goal. Showing a page
@@ -48,6 +49,7 @@ import {
   scrollIntoView,
   WidgetField,
 } from "/runtime/widget-api.js";
+import { GlideRows } from "./glide.js";
 import { statusMark } from "./marks.js";
 
 /** What the view shows, beside a thread by its key: Main, or the box that starts a
@@ -96,7 +98,6 @@ const Events = UiSchema.TaggedEnum({
 
 
 
-
 /** The page's threads as the list shows them, in the order they were opened. */
 const Talks = UiAtom.share(
   Atom.make((get) => {
@@ -108,7 +109,6 @@ const Talks = UiAtom.share(
       const { item, shown } = thread.anchor ?? {};
       return {
         key: thread.key,
-        id: thread.id,
         name: inlineText(nameOf(get, thread)),
         open: !thread.resolved,
         unread: thread.unread.length > 0,
@@ -184,10 +184,10 @@ export const Messages = Html.component({
     shown: Schema.String,
     // Counts each time the user asks to write in Main.
     asks: Schema.Number,
+    // Whether the reader is among Fleet's rows, which hold their places meanwhile.
+    held: Schema.Boolean,
     // Counts each time the rows held under the reader settle (`GlideRows`).
     glide: Schema.Number,
-    // The threads that hold the answers to requests made in the sidebar.
-    receipts: Schema.Array(Schema.String),
     // The goals and questions drawn beside the chat, which a thread about one links to.
     linked: Schema.Array(Schema.String),
   }),
@@ -197,8 +197,10 @@ export const Messages = Html.component({
     asked: Schema.Boolean,
     // Whether the view drew a thread as the threads last changed.
     drew: Schema.Boolean,
-    // The threads opened since the rows last settled, which keep their rows till then.
-    opened: Schema.Array(Schema.String),
+    // The threads with news, now or since the rows last settled, by their keys.
+    standing: Schema.Array(Schema.String),
+    // Counts each time they settle, which glides the ones that move.
+    settled: Schema.Number,
     resolved: Schema.Boolean,
     ready: Schema.Number,
     release: Schema.Number,
@@ -219,7 +221,8 @@ export const Messages = Html.component({
     shown: props.shown,
     asked: false,
     drew: false,
-    opened: [],
+    standing: [],
+    settled: 0,
     resolved: false,
     ready: 0,
     release: 0,
@@ -268,26 +271,28 @@ export const Messages = Html.component({
       const reading = $.reads.talks;
       const shown = leftBox(reading, $.model.shown) ? NEW : $.model.shown;
       const drew = Boolean(shownTalk(reading, shown));
-      const step = $.evolve({ shown, drew }).run(AtEnd.make({}));
+      const step = $.evolve({ shown, drew, standing: standing($) }).run(AtEnd.make({}));
       return $.model.drew && !drew
         ? step.emit(Events.Showed({ shown })).run(StayInBox.make({}))
         : step;
     },
     StoodAtEnd: ($) => $.evolve({ release: $.model.release + 1 }),
-    Settled: ($) => $.evolve({ opened: [] }),
+    Settled: ($) =>
+      $.evolve({
+        standing: withNews($.reads.talks),
+        settled: $.model.settled + 1,
+      }),
     ToggledResolved: ($) => $.evolve({ resolved: !$.model.resolved }),
-    LaidOut: ($, { token }) => $.evolve({ ready: Math.max($.model.ready, token) }),
+    LaidOut: ($, { token }) =>
+      $.evolve({ ready: Math.max($.model.ready, token), standing: standing($) }),
     Reached: ($, { token, thread }) => {
-      const { main, talks } = $.reads.talks;
+      const { main } = $.reads.talks;
       const { asked } = $.model;
       const shown = thread === main?.key ? MAIN : thread;
-      const talk = talks.find(({ key }) => key === thread);
       const step = $.evolve({
         shown,
         asked: false,
         drew: true,
-        // One picked among the resolved threads stays there.
-        opened: (was) => (talk && news(talk) ? [...was, thread] : was),
         ready: Math.max($.model.ready, token),
       })
         .run(ShowRow.make({}))
@@ -297,47 +302,45 @@ export const Messages = Html.component({
     },
   },
   view: (h, model) => {
-    const { widget, receipts, linked } = h.props;
+    const { widget, linked } = h.props;
     const { shown } = model;
     const { ready, main, talks } = h.reads.talks;
     const open = shownTalk(h.reads.talks, shown);
-    // The answer to a request made in the sidebar shows on its row there, and has nothing
-    // more to say once it is resolved, unless the user took it up.
-    const listed = talks.filter(
-      (talk) =>
-        talk !== main && (talk.open || talk.answered || !receipts.includes(talk.id)),
-    );
+    const listed = talks.filter((talk) => talk !== main);
+    // One picked among the resolved threads stays there.
     const stands = (talk      ) =>
       news(talk) ||
-      model.opened.includes(talk.key) ||
+      model.standing.includes(talk.key) ||
       (talk === open && !model.resolved);
     const rows = listed.filter(stands);
     const settled = listed.filter((talk) => !stands(talk)).reverse();
 
     const at = leftBox(h.reads.talks, shown) ? NEW : shown;
     const row = (key        , name        , talk                  ) =>
-      h.li.key(key).children(
-        h.button
-          .attrs(buttonAttributes("row", "lf-fleet-talk"))
-          .attr("aria-current", key === at ? "true" : undefined)
-          .attr("data-lf-unread", talk?.unread ? "" : undefined)
-          .attr("data-lf-resolved", talk && !talk.open ? "" : undefined)
-          .on("click", Message.Picked({ shown: key }))
-          .children(
-            h.span.class("lf-row-lead").children(
+      h.li
+        .key(key)
+        .attr("data-lf-glide", key)
+        .children(
+          h.button
+            .attrs(buttonAttributes("row", "lf-fleet-talk"))
+            .attr("aria-current", key === at ? "true" : undefined)
+            .attr("data-lf-unread", talk?.unread ? "" : undefined)
+            .attr("data-lf-resolved", talk && !talk.open ? "" : undefined)
+            .on("click", Message.Picked({ shown: key }))
+            .children(
+              h.span.class("lf-row-lead").children(
+                h.span
+                  .class("lf-unread-dot")
+                  .attr("data-lf-turn", talk?.turn === "user" ? "user" : undefined)
+                  .attr("role", talk?.unread ? "img" : undefined)
+                  .attr("aria-label", talk?.unread ? "Unread" : undefined),
+              ),
+              h.span.class("lf-row-main").children(name),
               h.span
-                .class("lf-unread-dot")
-                .attr("data-lf-turn", talk?.turn === "user" ? "user" : undefined)
-                .children(
-                  talk?.unread ? h.span.class("lf-quiet").children("New ") : null,
-                ),
+                .class("lf-row-end")
+                .children(talk?.turn === "agent" ? statusMark(h, "running") : null),
             ),
-            h.span.class("lf-row-main").children(name),
-            h.span
-              .class("lf-row-end")
-              .children(talk?.turn === "agent" ? statusMark(h, "running") : null),
-          ),
-      );
+        );
 
     const reader = PrimaryThreadView({
       ready: model.ready,
@@ -374,6 +377,12 @@ export const Messages = Html.component({
               .key("talks")
               .class("lf-fleet-talks")
               .attr("aria-label", "Threads")
+              .onMount(
+                GlideRows({
+                  order: rows.map(({ key }) => key).join(" "),
+                  glide: model.settled,
+                }),
+              )
               .children(
                 h.ul.class("lf-rows").children(
                   row(MAIN, "Main", main),
@@ -382,27 +391,30 @@ export const Messages = Html.component({
                     ? settled.map((talk) => row(talk.key, talk.name, talk))
                     : null,
                 ),
-                h.div.class("lf-fleet-talks-foot").children(
-                  h.button
-                    .key("new")
-                    .attrs(buttonAttributes("row", "lf-fleet-talk"))
-                    .attr("aria-current", at === NEW ? "true" : undefined)
-                    .on("click", Message.Picked({ shown: NEW }))
-                    .children(
-                      h.span
-                        .class("lf-row-lead")
-                        .children(symbolSvg(h, "add", "lf-fleet-plus")),
-                      h.span.class("lf-row-main").children("New thread"),
-                    ),
-                  settled.length
-                    ? h.button
-                        .key("resolved")
-                        .attrs(buttonAttributes("row", "lf-fleet-talk"))
-                        .attr("aria-expanded", model.resolved ? "true" : "false")
-                        .on("click", Message.ToggledResolved())
-                        .children(`${settled.length} resolved`)
-                    : null,
-                ),
+                h.div
+                  .class("lf-fleet-talks-foot")
+                  .attr("data-lf-glide", "foot")
+                  .children(
+                    h.button
+                      .key("new")
+                      .attrs(buttonAttributes("row", "lf-fleet-talk"))
+                      .attr("aria-current", at === NEW ? "true" : undefined)
+                      .on("click", Message.Picked({ shown: NEW }))
+                      .children(
+                        h.span
+                          .class("lf-row-lead")
+                          .children(symbolSvg(h, "add", "lf-fleet-plus")),
+                        h.span.class("lf-row-main").children("New thread"),
+                      ),
+                    settled.length
+                      ? h.button
+                          .key("resolved")
+                          .attrs(buttonAttributes("row", "lf-fleet-talk"))
+                          .attr("aria-expanded", model.resolved ? "true" : "false")
+                          .on("click", Message.ToggledResolved())
+                          .children(`${settled.length} resolved`)
+                      : null,
+                  ),
               ),
             h.div
               .key("log")
@@ -474,6 +486,22 @@ function leftBox(reading         , shown        ) {
   return reading.ready && shown !== MAIN && shown !== NEW && !shownTalk(reading, shown);
 }
 /** Whether a thread has something for the user yet. */
-function news({ open, unread }      ) {
-  return open || unread;
+function news({ open, unread, answered }      ) {
+  return open || (unread && answered);
+}
+function withNews({ talks }         ) {
+  return talks.filter(news).map(({ key }) => key);
+}
+/** The threads whose rows stand, which only gain any while the reader is among them. */
+function standing({
+  props,
+  model,
+  reads,
+}
+
+
+
+  ) {
+  const now = withNews(reads.talks);
+  return props.held ? [...new Set([...model.standing, ...now])] : now;
 }

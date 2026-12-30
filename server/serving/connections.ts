@@ -33,6 +33,7 @@ import { canonicalPath, EVENTS_FILE } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import type { RecordCorruptError } from "../platform/refusals";
 import { pageKeyOfCanonical, stateHomeRoot } from "../storage/state-home";
+import type { ServedConnectionResponse } from "./served-state";
 
 const MAX_RESPONSE_BYTES = 1024 * 1024;
 /** How long an upstream may send nothing; a slow answer that keeps arriving is read whole. */
@@ -309,21 +310,10 @@ export const clearConnections = Effect.fn("connections.clearConnections")(functi
   yield* CONNECTIONS_RECORD.remove(recordPath);
 });
 
-export interface ConnectionFetchResult {
-  readonly status: number;
-  readonly headers: Readonly<Record<string, string>>;
-  readonly body: string;
-}
+export type ConnectionFetchResult = ServedConnectionResponse;
 
 const readFailed = () =>
   new ConnectionError({ reason: "The upstream HTTPS read failed.", status: 502 });
-
-const ConnectionRequestSchema = Schema.Struct({
-  path: Schema.Unknown,
-});
-const decodeConnectionRequest = Schema.decodeUnknownResult(ConnectionRequestSchema, {
-  onExcessProperty: "error",
-});
 
 const ConnectionPathSchema = Schema.String.check(
   Schema.makeFilter(
@@ -335,7 +325,11 @@ const ConnectionPathSchema = Schema.String.check(
       !hasControlOrWhitespace(relative),
   ),
 );
-const decodeConnectionPath = Schema.decodeUnknownResult(ConnectionPathSchema);
+
+export const ConnectionRequestSchema = Schema.Struct({
+  path: ConnectionPathSchema,
+});
+export type ConnectionRequest = typeof ConnectionRequestSchema.Type;
 
 /** The body's bytes, failing past the size limit or once the upstream goes silent. */
 const readBody = (
@@ -389,7 +383,7 @@ export class ConnectionHttpClient extends Context.Service<
 export const fetchConnection = Effect.fn("connections.fetchConnection")(function* (
   pageDir: string,
   name: string,
-  posted: Readonly<Record<string, unknown>>,
+  posted: ConnectionRequest,
 ): Effect.fn.Return<
   ConnectionFetchResult,
   | ConnectionError
@@ -400,20 +394,7 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
   FileSystem.FileSystem | Path.Path | FileLock | ConnectionHttpClient
 > {
   yield* validateName(name);
-  const parsed = decodeConnectionRequest(posted);
-  if (Result.isFailure(parsed)) {
-    return yield* new ConnectionError({
-      reason: "Connection requests accept only path.",
-      status: 400,
-    });
-  }
-  const relative = decodeConnectionPath(parsed.success.path);
-  if (Result.isFailure(relative)) {
-    return yield* new ConnectionError({
-      reason: "Request path must start with / and stay on the granted origin.",
-      status: 400,
-    });
-  }
+  const relative = posted.path;
 
   const fileLock = yield* FileLock;
   const { canonicalDir, recordPath, eventsPath } = yield* connectionPaths(pageDir);
@@ -442,7 +423,7 @@ export const fetchConnection = Effect.fn("connections.fetchConnection")(function
     { openExisting: true },
   );
 
-  const request = HttpClientRequest.get(`${grant.origin}${relative.success}`).pipe(
+  const request = HttpClientRequest.get(`${grant.origin}${relative}`).pipe(
     HttpClientRequest.setHeaders({
       [grant.header]: `${grant.prefix}${grant.credential}`,
       Accept: "application/json",

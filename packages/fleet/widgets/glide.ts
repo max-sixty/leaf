@@ -1,5 +1,5 @@
-/* `GlideRows`: the rows of `<lf-fleet>`'s rail, or of its summary's goals, sliding to
- * where a settle puts them.
+/* `GlideRows`: the rows of `<lf-fleet>`'s rail, or of its summary's goals or threads,
+ * sliding to where a settle puts them.
  *
  * When the reader leaves the rail or looks away from it, the rows held there while they
  * were in it move to their places (`syncRailOrder`), and each row or band head whose
@@ -26,16 +26,19 @@ const rowsIn = (rail: HTMLElement) => [
   ...rail.querySelectorAll<HTMLElement>("[data-lf-glide]"),
 ];
 
-// Each row's top within the list's content, so the list's own scroll moves none. A
-// rail out of sight, as a hidden sidebar is, holds no places.
+// Each row's top within the list's content, so the list's own scroll moves none, or
+// within the rail for what stands outside its list. A rail out of sight, as a hidden
+// sidebar is, holds no places.
 function placesIn(rail: HTMLElement): Places {
-  const list = rail.querySelector<HTMLElement>(".lf-fleet-list") ?? rail;
+  const list = rail.querySelector(".lf-fleet-list, .lf-fleet-talks > ul") ?? rail;
   if (!list.checkVisibility()) return NOWHERE;
-  const top = list.getBoundingClientRect().top - list.scrollTop;
+  const top = (box: Element) => box.getBoundingClientRect().top - box.scrollTop;
+  const listTop = top(list);
+  const railTop = top(rail);
   return new Map(
     rowsIn(rail).map((row) => [
       row.dataset.lfGlide ?? "",
-      row.getBoundingClientRect().top - top,
+      row.getBoundingClientRect().top - (list.contains(row) ? listTop : railTop),
     ]),
   );
 }

@@ -240,7 +240,7 @@ function mountMarkup(html, { onError, keys = false } = {}) {
     t.innerHTML = markup;
     return walkSource(t.content, { keyOf: (el) => el.id || freshKey() });
   };
-  const tree = mountTree(host, walk(html), keys);
+  const tree = mountTree(host, walk(html), { keys });
   return {
     host,
     revise: (nextHtml) => tree.revise(walk(nextHtml)),

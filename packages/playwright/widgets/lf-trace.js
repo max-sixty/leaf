@@ -54,8 +54,7 @@ import {
   buttonAttributes,
   radioGroup,
 } from "/runtime/lib/controls.js";
-import { listenEvents, strictRef } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { listenEvents, observeSize, strictRef } from "/runtime/lib/effect-helpers.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { placedTip, TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
@@ -510,17 +509,12 @@ const ImageCanvas = Mount.makeStream(
   { args: { drags: Drags } },
   (canvas             , initial, changes) => {
     let { drags } = initial;
+    const sizes = observeSize(canvas).pipe(
+      Stream.map(({ contentRect: { width, height } }) =>
+        Message.MeasuredCanvas({ canvas: width && height ? { width, height } : null }),
+      ),
+    );
     const gestures = listenEvents     ((send, signal) => {
-      let measured = "";
-      const measure = () => {
-        const { clientWidth: width, clientHeight: height } = canvas;
-        if (measured === (measured = `${width} ${height}`)) return;
-        const size = width && height ? { width, height } : null;
-        send(Message.MeasuredCanvas({ canvas: size }));
-      };
-      const sizes = sizeObserver(measure);
-      sizes.observe(canvas);
-      measure();
       const held = new Map                          ();
       let dragging = false;
       const grip = () => {
@@ -562,12 +556,14 @@ const ImageCanvas = Mount.makeStream(
       });
       listen("pointerup", drop);
       listen("pointercancel", drop);
-      return () => sizes.disconnect();
     });
     const follow = Stream.runForEach(changes, (next) =>
       Effect.sync(() => ({ drags } = next)),
     );
-    return Stream.merge(gestures, Stream.drain(Stream.fromEffect(follow)));
+    return Stream.merge(
+      sizes,
+      Stream.merge(gestures, Stream.drain(Stream.fromEffect(follow))),
+    );
   },
 );
 

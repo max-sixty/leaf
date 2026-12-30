@@ -174,7 +174,7 @@ const opening = (
 const nextOpen = (open                          , { afterShownKey }            ) =>
   open.find((d) => d.key === afterShownKey) ?? open[0] ?? null;
 
-const Inbox = Html.component({
+export const Inbox = Html.component({
   name: "lf-inbox",
   props: InboxProps,
   model: InboxModel,

@@ -77,7 +77,7 @@ const MyWorkReading = UiAtom.share(
 );
 
 const Message = UiSchema.TaggedEnum({ Open: { id: Schema.String } });
-const MyWork = Html.component({
+export const MyWork = Html.component({
   name: "MyWork",
   props: Schema.Struct(widgetProps),
   model: Schema.Null,

@@ -33,8 +33,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { nextPass, observeSize } from "/runtime/lib/effect-helpers.js";
 import { labelWords } from "/runtime/lib/words.js";
 
 // Room for a 15px overlay track plus the drawing's stroke. CSS lets a native classic
@@ -165,24 +164,11 @@ export function widthToDraw(
 // drawing lays out in the frame after a change, never in the size delivery the drawing
 // would resize.
 const rooms = (node: HTMLElement) =>
-  listenEvents<number>((send) => {
-    let room: number | undefined;
-    let frame = 0;
-    const sizes = sizeObserver((entries) => {
-      const next = Math.floor(entries.at(-1)?.contentRect.width ?? 0);
-      if (room === next) return;
-      room = next;
-      frame ||= nextRender(() => {
-        frame = 0;
-        if (room !== undefined) send(room);
-      });
-    });
-    sizes.observe(node);
-    return () => {
-      sizes.disconnect();
-      cancelRender(frame);
-    };
-  });
+  observeSize(node).pipe(
+    Stream.map(({ contentRect }) => Math.floor(contentRect.width)),
+    Stream.changes,
+    Stream.tap(() => nextPass),
+  );
 
 function installDrawing(
   node: HTMLElement,

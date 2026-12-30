@@ -70,8 +70,11 @@ import { cmdMedia } from "./media";
 import { type PageServerHandle, startPageServer } from "./page-server";
 import { ServingRuntime } from "./runtime";
 import {
+  BODY_TOO_LARGE,
   KEY_COOKIE_MAX_AGE_SECONDS,
+  MAX_POSTED_BYTES,
   NO_KEY_MESSAGE,
+  NOT_JSON,
   STRICT_COOKIE_SUFFIX,
   checkKeyAuthorization,
   keyCookieName,
@@ -125,11 +128,6 @@ graph LR
   </pre></lf-diagram>
 </section>`,
 );
-
-const MAX_POSTED_BYTES = 10 * 1024 * 1024;
-const MAX_POSTED_DEPTH = 64;
-const TOO_DEEP = `request body nests deeper than ${MAX_POSTED_DEPTH} levels`;
-const NOT_JSON = "request body must be sent as application/json";
 
 const runIsolated = <A, E>(
   body: (iso: {
@@ -2550,7 +2548,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
     );
   });
 
-  it("returns final refusals across all event-door shape/depth/size gates (Content-Length + chunked) and enforces application/json Content-Type on every JSON POST route", async () => {
+  it("returns final refusals across event-door shape and size gates (Content-Length + chunked) and enforces application/json Content-Type on every JSON POST route", async () => {
     await runIsolated(() =>
       Effect.gen(function* () {
         const { pageDir } = yield* initPage();
@@ -2574,7 +2572,10 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           ["wrong field type", { ...comment, text: 7 }],
           ["bad anchor", { ...comment, anchor: { nothing: "here" } }],
           ["short attempt", { ...comment, attempt: "too-short" }],
-          ["depth MAX-1", { ...comment, text: nested(MAX_POSTED_DEPTH - 1) }],
+          [
+            "deep value (>64 levels reaches admission)",
+            { ...comment, text: nested(70) },
+          ],
           [
             "missing thread",
             { kind: "resolve", thread: "gone", attempt: "resolve_gone_0001" },
@@ -2590,33 +2591,32 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           expect(ans["error"], label).toBeTruthy();
         }
 
-        const deep1M = new Uint8Array(2_000_000);
-        deep1M.fill(91, 0, 1_000_000);
-        deep1M.fill(93, 1_000_000);
+        // Relaxed HTTP JSON UTF-8: invalid UTF-8 byte is replaced rather than rejected as invalid JSON.
+        const utf8Res = yield* c.post(
+          "/api/event",
+          Uint8Array.from([
+            ...new TextEncoder().encode('{"kind":"comment","revision":1,"text":"hi '),
+            0xff,
+            ...new TextEncoder().encode('"}'),
+          ]),
+        );
+        const utf8Ans = (yield* Effect.promise(() => utf8Res.json())) as {
+          ok: boolean;
+          event?: { text?: string };
+        };
+        expect([utf8Res.status, utf8Ans.ok, utf8Ans.event?.text]).toEqual([
+          200,
+          true,
+          "hi \uFFFD",
+        ]);
+
         for (const [label, rawBody, expectedError] of [
-          [
-            "invalid utf8",
-            Uint8Array.from([
-              ...new TextEncoder().encode('{"kind":"comment","text":"'),
-              0xff,
-              ...new TextEncoder().encode('"}'),
-            ]),
-            "invalid JSON",
-          ],
           ["invalid json", new TextEncoder().encode("{not json"), "invalid JSON"],
           [
             "not object",
             new TextEncoder().encode("[1, 2]"),
             "request body must be a JSON object",
           ],
-          [
-            "depth MAX",
-            new TextEncoder().encode(
-              JSON.stringify({ ...comment, text: nested(MAX_POSTED_DEPTH) }),
-            ),
-            TOO_DEEP,
-          ],
-          ["depth 1M", deep1M, TOO_DEEP],
         ] as ReadonlyArray<readonly [string, Uint8Array, string]>) {
           const res = yield* c.post("/api/event", rawBody);
           const ans = (yield* Effect.promise(() => res.json())) as Record<
@@ -2631,7 +2631,21 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           ]);
         }
 
-        // Oversized (> 10 MiB) via Content-Length and chunked transfer encoding.
+        // Oversized (> 10 MiB) via real fetch Content-Length and raw TCP Content-Length/chunked returns final 413.
+        const oversizedFetch = yield* c.post(
+          "/api/event",
+          JSON.stringify({ ...comment, text: "x".repeat(MAX_POSTED_BYTES + 1) }),
+        );
+        const oversizedFetchAns = (yield* Effect.promise(() =>
+          oversizedFetch.json(),
+        )) as Record<string, unknown>;
+        expect([
+          oversizedFetch.status,
+          oversizedFetchAns["ok"],
+          oversizedFetchAns["final"],
+          oversizedFetchAns["error"],
+        ]).toEqual([413, false, true, BODY_TOO_LARGE]);
+
         const oneMiB = new Uint8Array(1024 * 1024).fill(120);
         const oneByte = new Uint8Array(1).fill(120);
         for (const chunked of [false, true]) {
@@ -2663,16 +2677,18 @@ describe("event door, state schema, data patches, layers, and source errors", ()
             unknown
           >;
           expect([resp.status, ans["ok"], ans["final"], ans["error"]]).toEqual([
-            400,
+            413,
             false,
             true,
-            "request body exceeds the 10 MiB limit",
+            BODY_TOO_LARGE,
           ]);
         }
 
-        // Every JSON POST route refuses non-JSON form Content-Types.
+        // Every JSON POST route refuses missing and non-JSON Content-Types with 415.
         for (const path of [
           "/api/event",
+          "/api/answer",
+          "/api/pages/any/answer",
           "/api/draft",
           "/api/reader",
           "/api/interaction",
@@ -2681,19 +2697,33 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           "/api/connections/any",
           "/api/llm",
         ]) {
+          const expectedBody = {
+            error: NOT_JSON,
+            ...(path === "/api/event" ? { ok: false, final: true, findings: [] } : {}),
+          };
+          const missingCt = yield* Effect.promise(() =>
+            fetch(`${c.base}${path}`, {
+              method: "POST",
+              headers: { Cookie: c.cookie },
+              body: new TextEncoder().encode("{}"),
+            }),
+          );
+          expect(missingCt.status, `${path} <missing>`).toBe(415);
+          expect(
+            yield* Effect.promise(() => missingCt.json()),
+            `${path} <missing>`,
+          ).toEqual(expectedBody);
+
           for (const ct of [
             "text/plain;charset=UTF-8",
             "application/x-www-form-urlencoded",
             "multipart/form-data; boundary=application/json",
           ]) {
             const res = yield* c.post(path, "{}", { "Content-Type": ct });
-            expect(res.status, `${path} ${ct}`).toBe(400);
-            expect(yield* Effect.promise(() => res.json()), `${path} ${ct}`).toEqual({
-              error: NOT_JSON,
-              ...(path === "/api/event"
-                ? { ok: false, final: true, findings: [] }
-                : {}),
-            });
+            expect(res.status, `${path} ${ct}`).toBe(415);
+            expect(yield* Effect.promise(() => res.json()), `${path} ${ct}`).toEqual(
+              expectedBody,
+            );
           }
         }
       }),

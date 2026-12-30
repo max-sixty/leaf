@@ -410,7 +410,7 @@ withAgentsCli(SUITE, (it) => {
 
         // Conflicting reply flags fail cleanly with exit 2.
         const badReply = yield* runMainCli(
-          ["thread", "reply", pageDir, createdRecord.id, "--done", "--ephemeral"],
+          ["thread", "reply", pageDir, createdRecord.id, "--done", "--progress"],
           { env: baseEnv },
         );
         assert.strictEqual(badReply.exitCode, 2);
@@ -780,14 +780,14 @@ withAgentsCli(SUITE, (it) => {
           `message:${askedBareJson.id}`,
         ]);
 
-        // `--ephemeral` holding a widget is refused with `ephemeral-content`.
+        // `--progress` holding a widget is refused with `progress-content`.
         const badEphemeral = yield* runMainCli(
           [
             "thread",
             "reply",
             pageDir,
             widgetThreadId,
-            "--ephemeral",
+            "--progress",
             "--text",
             '<lf-options id="ep-opt"><lf-option id="ep-a">A</lf-option></lf-options>',
           ],
@@ -796,7 +796,7 @@ withAgentsCli(SUITE, (it) => {
         assert.strictEqual(badEphemeral.exitCode, 1);
         assert.strictEqual(
           JSON.parse(badEphemeral.stdout).findings[0]?.code,
-          "ephemeral-content",
+          "progress-content",
         );
 
         // `thread edit` on a summarized message attaches `edit-under-summary` advice in `findings`.
@@ -898,7 +898,7 @@ withAgentsCli(SUITE, (it) => {
           findings: ReadonlyArray<Record<string, unknown>>;
         };
         assert.strictEqual(downJson.findings[0]?.["code"], "server-down");
-        assert.strictEqual(downJson.findings[0]?.["severity"], "advice");
+        assert.strictEqual(downJson.findings[0]?.["severity"], "warning");
         assert.include(
           String(downJson.findings[0]?.["text"] ?? ""),
           `restart it with \`leaf server start ${pageDir}\``,
@@ -1047,7 +1047,7 @@ withAgentsCli(SUITE, (it) => {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped({
-          prefix: "leaf-handover-",
+          prefix: "leaf-handoff-",
         });
         const env = sessionEnv(pathService.join(dir, "state"), "handing");
         const { page } = yield* servedPage(env, pathService.join(dir, "page"));
@@ -1068,13 +1068,13 @@ withAgentsCli(SUITE, (it) => {
         assert.strictEqual(before.tasks[0].state, "running");
 
         const waiting = yield* Effect.forkChild(runMainCli(["wait"], { env }));
-        while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
-          assert.isUndefined(waiting.pollUnsafe(), "the wait ended with no handover");
+        while (!(yield* readEvents(page)).some((event) => event.kind === "handoff")) {
+          assert.isUndefined(waiting.pollUnsafe(), "the wait ended with no handoff");
           yield* Effect.sleep(Duration.millis(50));
         }
         const after = yield* leafJson(env, "page", "state", page);
         assert.strictEqual(after.tasks[0].state, "waiting");
-        assert.isString(after.handover.ts);
+        assert.isString(after.handoff.ts);
 
         yield* comment(page, "And at this");
         assert.strictEqual((yield* Fiber.join(waiting)).exitCode, 0);
@@ -1199,8 +1199,8 @@ withAgentsCli(SUITE, (it) => {
             { env, extendEnv: true, stdin: "ignore", stdout: "ignore" },
           ),
         );
-        while (!(yield* readEvents(page)).some((event) => event.kind === "handover")) {
-          assert.isTrue(yield* waiting.isRunning, "the wait ended with no handover");
+        while (!(yield* readEvents(page)).some((event) => event.kind === "handoff")) {
+          assert.isTrue(yield* waiting.isRunning, "the wait ended with no handoff");
           yield* Effect.sleep(Duration.millis(50));
         }
         assert.strictEqual(
@@ -2383,7 +2383,7 @@ withAgentsCli(SUITE, (it) => {
         const { page, url } = yield* servedPage(env, pathService.join(dir, "page"));
         const handedOver = (pageDir: string, waiting: Fiber.Fiber<unknown, unknown>) =>
           Effect.gen(function* () {
-            while (!(yield* readEvents(pageDir)).some((e) => e.kind === "handover")) {
+            while (!(yield* readEvents(pageDir)).some((e) => e.kind === "handoff")) {
               assert.isUndefined(waiting.pollUnsafe(), "the wait ended early");
               yield* Effect.sleep(Duration.millis(50));
             }

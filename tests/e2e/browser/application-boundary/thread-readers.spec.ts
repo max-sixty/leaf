@@ -674,7 +674,7 @@ test("a step of the agent's work is a line in a reader, as in a card", async ({
     revision: 1,
     parent: "opening",
     text: "Counting the words.",
-    ephemeral: true,
+    progress: true,
   });
   await openPage(page, served.url);
   const { workspace, press } = workspaceOf(page);

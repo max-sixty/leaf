@@ -75,7 +75,7 @@ included, shows as your finished answer.
    sed 's/\\n/\n/g; s/\\"/"/g' data/*.json | grep -n -C 9 '<words>' | cut -c1-300
    ```
 
-   Where the event's `anchor` has a `datum`, that is the item's id in the data. Print the
+   Where the event's `anchor` has an `item`, that is the item's id in the data. Print the
    item as JSON with `bun -e`, since a script may put the words they see together.
 
 2. Change the page there, at their passage, or at the part their words are about where

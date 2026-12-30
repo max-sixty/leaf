@@ -31,7 +31,7 @@ import { cmdStamp } from "./stamping";
 import {
   buildThreads,
   coordinateKey,
-  restatedUnder,
+  invalidatedUnder,
   threadMemberships,
   updatesToAnswer,
 } from "./threads";
@@ -178,7 +178,7 @@ const appendCarriedLogRecord = Effect.fnUntraced(function* (
     record["revision"] = 1;
   }
   if (contract?.verb_writer !== undefined && !("facts" in record)) {
-    record["facts"] = { says: {}, names: {} };
+    record["facts"] = { excerpts: {}, names: {} };
   }
   const current = yield* fs.readFileString(logPath);
   yield* fs.writeFileString(logPath, `${current}${JSON.stringify(record)}\n`);
@@ -542,7 +542,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
               version: 2,
               revision: 2,
               text: "reworded the poll interval",
-              restated: ["c1"],
+              invalidated: ["c1"],
             });
             events = yield* readEvents(pageDir);
             for (const within of folds) {
@@ -642,7 +642,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           expect(labeled.meaning.depends).toEqual(["dates", "proposal"]);
           // Literal text matching an id is not a dependency.
           expect(
-            restatedUnder(
+            invalidatedUnder(
               labeled,
               new Map([["proposed", revision! + 1]]),
               new Map([["proposal", new Set(["proposed"])]]),
@@ -800,23 +800,23 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
     );
     expect([withdrawn.get("unaccept"), withdrawn.get("reject")]).toEqual([["c1"], []]);
 
-    const restated = threadMemberships(
+    const invalidated = threadMemberships(
       seqEvents([
         ...comments,
         decide("accept", "accept", "c1"),
-        { kind: "version", id: "v2", revision: 2, restated: ["sug-a"] },
+        { kind: "version", id: "v2", revision: 2, invalidated: ["sug-a"] },
         decide("again", "accept", "c2", 2),
       ]),
       names,
       new Map(),
       new Map(),
     );
-    expect([restated.get("v2"), restated.get("again")]).toEqual([["c1"], ["c2"]]);
+    expect([invalidated.get("v2"), invalidated.get("again")]).toEqual([["c1"], ["c2"]]);
 
     const late = threadMemberships(
       seqEvents([
         ...comments,
-        { kind: "version", id: "v2", revision: 2, restated: ["sug-a"] },
+        { kind: "version", id: "v2", revision: 2, invalidated: ["sug-a"] },
         decide("stale", "accept", "c1"),
         decide("again", "accept", "c2", 2),
       ]),
@@ -832,7 +832,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
         ...comments,
         decide("accept", "accept", "c1"),
         decide("reject", "reject", null, 1, ["sug-a", "sug-note"]),
-        { kind: "version", id: "v2", revision: 2, restated: ["sug-note"] },
+        { kind: "version", id: "v2", revision: 2, invalidated: ["sug-note"] },
       ]),
       names,
       new Map(),
@@ -878,7 +878,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
           readonly depends: ReadonlyArray<string>;
         }
       | { readonly kind: "undo" }
-      | { readonly kind: "version"; readonly restated: string };
+      | { readonly kind: "version"; readonly invalidated: string };
 
     const steps: Array<Step> = [];
     for (const answer of ["c1", "c2", null] as const) {
@@ -888,8 +888,8 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
     }
     steps.push(
       { kind: "undo" },
-      { kind: "version", restated: "x" },
-      { kind: "version", restated: "y" },
+      { kind: "version", invalidated: "x" },
+      { kind: "version", invalidated: "y" },
     );
 
     const resolved = (events: ReadonlyArray<EventRecord>) => {
@@ -958,7 +958,7 @@ describe("records/thread-resolution (accept/reject/resolve/undo/membership contr
                   id: `n${index}`,
                   seq,
                   revision,
-                  restated: [step.restated],
+                  invalidated: [step.invalidated],
                 }),
               );
             }

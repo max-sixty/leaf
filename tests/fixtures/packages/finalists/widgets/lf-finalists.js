@@ -6,7 +6,7 @@
 // `command="--toggle"` with the candidate's key as the button's value.
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   InputReading,
@@ -48,7 +48,7 @@ const Finalists = Html.component({
                 // The row names the shortlist it shows, so a comment on it follows
                 // its candidate across new values.
                 .attrs(
-                  datumMarks(candidate.key, origin, {
+                  itemMarks(candidate.key, origin, {
                     identity: candidate.key,
                     label: candidate.name,
                   }),

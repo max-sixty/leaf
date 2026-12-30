@@ -9,7 +9,7 @@
  *
  * Dismiss records a quiet per-item `dismiss` action (undoable, restorable from Dismissed).
  * Ended `readWork` items key their dismissal by `<id>@<eventId>` so a later re-answer or
- * re-run never hides behind an earlier dismissal; authored items key by `id` so `restated`
+ * re-run never hides behind an earlier dismissal; authored items key by `id` so `invalidated`
  * resets them. Take up and Reverse record a `task: true` `act` action that opens a real
  * task in Tasks and moves the item into In progress until the agent finishes it. */
 import type { View } from "effect/ui";
@@ -280,7 +280,7 @@ const WorkReading = UiAtom.share(
           id: question.id,
           dismissKey: `${question.id}@${answerEvent?.id ?? "ended"}`,
           title: nameOf(get, question),
-          answer: question.answer?.says ?? "",
+          answer: question.answer?.summary ?? "",
           detail: null,
           status: dropped ? "Dropped" : "Answered",
           voice: undefined,
@@ -482,7 +482,7 @@ const OpenItems = Html.component({
           RecordAction.make({
             verb: "dismiss",
             detail: { item, dismissed },
-            says: `${verb} “${label}”`,
+            summary: `${verb} “${label}”`,
           }).pipe(Command.asNoop),
         ),
         FocusAfter.make({ target: focusNext }).pipe(Command.asNoop),
@@ -494,7 +494,7 @@ const OpenItems = Html.component({
         RecordAction.make({
           verb: "act",
           detail: { item, action },
-          says: actSays(action, label),
+          summary: actSays(action, label),
         }).pipe(Command.asNoop),
         FocusAfter.make({ target: focusNext }).pipe(Command.asNoop),
       );

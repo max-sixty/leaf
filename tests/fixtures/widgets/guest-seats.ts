@@ -30,7 +30,7 @@ const Seats = Html.component({
         RecordAction.make({
           verb: "seat",
           detail: { far: [...farGuests($.props.state), guest].sort() },
-          says: `Moved ${guest}`,
+          summary: `Moved ${guest}`,
         }).pipe(Command.asNoop),
       ),
   },

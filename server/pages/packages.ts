@@ -47,7 +47,7 @@ import {
   unsetProperties,
 } from "../source/package-lint";
 import {
-  declarationAdvice,
+  declarationWarnings,
   findingsToRefusedError,
   HTML_NAME,
   HTML_NAME_RE,
@@ -137,7 +137,7 @@ export const PackageCheckResultSchema = Schema.Struct({
     description: "0 when valid, 1 when refused by an error finding",
   }),
   findings: Schema.Array(SourceFindingSchema).annotateKey({
-    description: "error and advice findings for the package",
+    description: "error and warning findings for the package",
   }),
   browser: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
     description:
@@ -261,7 +261,7 @@ import { symbolSvg } from "/runtime/lib/symbols.js";
 
 // A widget's module: references/extending-leaf.md in the Leaf skill.
 const Message = UiSchema.TaggedEnum({
-  Pressed: { value: Schema.String, says: Schema.String },
+  Pressed: { value: Schema.String, summary: Schema.String },
 });
 
 const Choice = Html.component({
@@ -272,9 +272,9 @@ const Choice = Html.component({
 }).make({
   init: () => ({}),
   update: {
-    Pressed: ($, { value, says }) =>
+    Pressed: ($, { value, summary }) =>
       $.run(
-        RecordAction.make({ verb: "choose", detail: { value }, says }).pipe(
+        RecordAction.make({ verb: "choose", detail: { value }, summary }).pipe(
           Command.asNoop,
         ),
       ),
@@ -288,10 +288,10 @@ const Choice = Html.component({
         .attr("aria-pressed", String(pressed))
         .attr("aria-disabled", String(!choose?.available))
         .attr("title", pressed && choose?.delivered ? "Delivered" : undefined)
-        .on("click", Message.Pressed({ value, says: label }))
+        .on("click", Message.Pressed({ value, summary: label }))
         .children(
           pressed
-            ? symbolSvg(h, choose?.delivered ? "pickup" : "check", "lf-picked")
+            ? symbolSvg(h, choose?.delivered ? "delivered" : "check", "lf-picked")
             : null,
           label,
         );
@@ -628,7 +628,7 @@ export const cmdPackageCheck = Effect.fn("packages.cmdPackageCheck")(function* (
     yield* checkRuns(root, declarations, scripts);
     const browserFacts = yield* readShippedBrowserFacts();
     const findings: Array<SourceFinding> = [
-      ...declarationAdvice(
+      ...declarationWarnings(
         declarations,
         composition.registry,
         `${pkg.root}/registry.json`,

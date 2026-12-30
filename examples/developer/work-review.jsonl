@@ -1,8 +1,8 @@
-{"kind":"action","author":"user","revision":1,"widget":"wr-metric","verb":"choose","detail":{"value":["wr-p95"]},"id":"wr-chose-metric","says":"95th percentile"}
+{"kind": "action", "author": "user", "revision": 1, "widget": "wr-metric", "verb": "choose", "detail": {"value": ["wr-p95"]}, "id": "wr-chose-metric", "summary": "95th percentile"}
 {"kind":"task_status","author":"agent","agent":"Codex","id":"wr-set-metric","item":"wr-chose-metric","state":"done","detail":"Set the pilot dashboard to the 95th percentile."}
 {"kind":"task","author":"agent","agent":"Codex","id":"wr-checks","subject":{"kind":"element","id":"wr-launch"},"title":"Launch the pilot"}
 {"kind":"task","author":"agent","agent":"Codex","id":"wr-replay","subject":{"kind":"element","id":"wr-speed"},"title":"Replay last week’s searches","parent_task":"wr-checks"}
-{"kind":"task","author":"agent","agent":"Codex","id":"wr-access","subject":{"kind":"widget","id":"wr-release"},"title":"Check access after a member leaves","gates":["widget:wr-release"],"parent_task":"wr-checks"}
+{"kind": "task", "author": "agent", "agent": "Codex", "id": "wr-access", "subject": {"kind": "widget", "id": "wr-release"}, "title": "Check access after a member leaves", "parent_task": "wr-checks", "blocks": ["widget:wr-release"]}
 {"kind":"task","author":"agent","agent":"Codex","id":"wr-monitor","subject":{"kind":"element","id":"wr-threshold"},"title":"Test the rollback alert","state":"on_hold","detail":"a staging slot","parent_task":"wr-checks"}
 {"kind":"task","author":"agent","agent":"Codex","id":"wr-note","subject":{"kind":"element","id":"wr-call"},"title":"Draft the release note","state":"later"}
 {"kind":"task_status","author":"agent","agent":"Codex","id":"wr-replayed","item":"wr-replay","state":"done","detail":"95th percentile fell from 460 ms to 180 ms across 10,000 searches."}

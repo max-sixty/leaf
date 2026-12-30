@@ -24,7 +24,7 @@ const choicesIn = (scope: Page | Locator) =>
   scope.locator(`${MARGIN_RESPONSES}:visible`);
 
 /** Stand on an item without opening its margin disclosure. A second stand on one item
- *  leaves the stop the first lent it, which a restated value would rewrite. */
+ *  leaves the stop the first lent it, which an invalidated value would rewrite. */
 async function focusItem(page: Page, selector: string): Promise<void> {
   const item = page.locator(selector);
   await item.evaluate((node: HTMLElement) => {

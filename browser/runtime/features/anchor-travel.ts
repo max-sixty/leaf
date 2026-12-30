@@ -438,7 +438,7 @@ type Under = { readonly thread: string | null; readonly intent: UserIntent };
  *  superseded route stops at the wait it stands in and ends what it opened there, as a
  *  primary thread view's open (records/thread/destination.js, `PrimaryRequest`). Interrupting
  *  a wait undoes no step already taken in the DOM, so only the latest navigation's
- *  intent may still commit a handover, focus or history step; it stands once the route
+ *  intent may still commit a handoff, focus or history step; it stands once the route
  *  has landed, for what the route hands on, until a newer navigation starts. While a
  *  route runs, the thread opening leaves the thread the user is leaving where it is drawn
  *  (`reportTravel`), and a navigation to a thread is still on its way there
@@ -559,7 +559,7 @@ function createAnchorTravel({
           };
         };
         const destination = resolve();
-        const datum = anchor.datum;
+        const datum = anchor.item;
         const source = datum ? elementOf(anchor) : null;
         if (!destination && !source) return false;
         const departure = history.prepareNavigationStep();
@@ -812,7 +812,7 @@ function createAnchorTravel({
   // diff opens the file an earlier line was in.
   const drawThread = Effect.fnUntraced(function* (id: string, mayArrive: UserIntent) {
     const anchor = threadNamed(id, readAtom(threadStateAtom))?.anchor;
-    if (!anchor?.part && !anchor?.datum) return true;
+    if (!anchor?.part && !anchor?.item) return true;
     const source = elementOf(anchor);
     const drawn = source && revealAnchor(source, anchor, mayArrive);
     if (drawn) yield* Effect.promise(() => drawn).pipe(endUnless(mayArrive));
@@ -857,7 +857,7 @@ function createAnchorTravel({
     // stands in for opens thousands of pixels below it. One readable now is already
     // there where the landing below, at its `block`, would move nothing, so history
     // judges the placement the scroll makes (`threadLanding`).
-    if (destination || anchor?.part || anchor?.datum)
+    if (destination || anchor?.part || anchor?.item)
       departure?.plan(awaitsDrawing(anchor, placement) ? null : destination, {
         there: () => destination !== null && alreadyShown(destination, { block }),
       });

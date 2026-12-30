@@ -1,5 +1,5 @@
 /**
- * Handover render-pass contracts (complementing `serving-units.test.ts`
+ * Handoff render-pass contracts (complementing `serving-units.test.ts`
  * and `commands/page-state.test.ts`).
  */
 import { BunServices } from "@effect/platform-bun";
@@ -43,7 +43,7 @@ import { overranPass, READ_DEADLINE } from "../pages/page-check";
 import { cmdInit } from "../pages/vendoring";
 import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { activateSource } from "../records/activation";
-import { handover, sourceHandedOver } from "../records/activity";
+import { handoff, sourceHandedOff } from "../records/activity";
 import { acknowledged, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { cmdDataSet } from "../records/page-data";
@@ -63,7 +63,7 @@ import { LAYER_FILE, readPageCandidate } from "../source/layer";
 import { latestRevision, loadRevision, RevisionCache } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { readAndTell, type RenderPass, startHandoverPass, untold } from "./handover";
+import { readAndTell, type RenderPass, startHandoffPass, untold } from "./handoff";
 import { startListingPublisher } from "./listing-publisher";
 import { makeLivePageSource } from "./page-source";
 import { ServingRuntime } from "./runtime";
@@ -85,7 +85,7 @@ const FAILURE = {
 } as const;
 const ADVICE = {
   code: "shrunk-labels",
-  severity: "advice",
+  severity: "warning",
   at: "<svg>",
   text: "<svg> draws labels below 10px",
 } as const;
@@ -157,8 +157,7 @@ const makeLive = (
 
 const rendersOf = (page: string) =>
   readEvents(page).pipe(Effect.map((es) => es.filter((e) => e.kind === "render")));
-const passOf = (pageDir: string, quietMs = 0) =>
-  startHandoverPass({ pageDir, quietMs });
+const passOf = (pageDir: string, quietMs = 0) => startHandoffPass({ pageDir, quietMs });
 const writeUnread = Effect.fnUntraced(function* (page: string, words: string) {
   const fs = yield* FileSystem.FileSystem;
   const f = (yield* Path.Path).join(page, "index.html");
@@ -203,9 +202,9 @@ const writeDisabledSvc = (page: string) =>
     }),
   );
 
-describe("serving/handover-pass contracts", () => {
+describe("serving/handoff-pass contracts", () => {
   it.live(
-    "turn coalescing, tab-free activation, persistence, quiet window, unclaimed/closed, wait handover, data updates, and same-ms tie",
+    "turn coalescing, tab-free activation, persistence, quiet window, unclaimed/closed, wait handoff, data updates, and same-ms tie",
     () =>
       withDir("leaf-hp-gate-", (dir, fs, p) => {
         let reads = 0;
@@ -297,7 +296,7 @@ describe("serving/handover-pass contracts", () => {
           yield* writeDisabledSvc(pg);
           yield* cmdWait(pg, { maxPasses: 1 });
           const ev7 = yield* readEvents(pg);
-          assert.isDefined(handover(ev7).ts);
+          assert.isDefined(handoff(ev7).ts);
           assert.notStrictEqual(
             (yield* presence.readWork(pg, ev7)).work.activity.state,
             "running",
@@ -305,11 +304,11 @@ describe("serving/handover-pass contracts", () => {
           yield* pass.look;
           assert.strictEqual(reads, 6);
 
-          // 7. Post-declaration data update keeps handover on an unread save.
+          // 7. Post-declaration data update keeps handoff on an unread save.
           yield* sessions.promptTurn("s1");
           yield* save(pg, "before data");
           yield* appendEvent(pg, {
-            kind: "handover",
+            kind: "handoff",
             author: "agent",
             agent: "Claude",
             session: "s1",
@@ -327,7 +326,7 @@ describe("serving/handover-pass contracts", () => {
           yield* sessions.promptTurn("s1");
           yield* save(pg, "same ms");
           const ho = yield* appendEvent(pg, {
-            kind: "handover",
+            kind: "handoff",
             author: "agent",
             agent: "Claude",
             session: "s1",
@@ -340,10 +339,10 @@ describe("serving/handover-pass contracts", () => {
             yield* readEvents(pg),
           );
           assert.isTrue(
-            sourceHandedOver(present, turn, BigInt(ms) * 1_000_000n + 999_999n),
+            sourceHandedOff(present, turn, BigInt(ms) * 1_000_000n + 999_999n),
           );
           assert.isFalse(
-            sourceHandedOver(present, turn, BigInt(ms) * 1_000_000n + 1_000_000n),
+            sourceHandedOff(present, turn, BigInt(ms) * 1_000_000n + 1_000_000n),
           );
           yield* fs.utimes(
             p.join(pg, "index.html"),
@@ -371,7 +370,7 @@ describe("serving/handover-pass contracts", () => {
   );
 
   it.live(
-    "listing publisher wakes pass on handover and survives handover-during-listing race",
+    "listing publisher wakes pass on handoff and survives handoff-during-listing race",
     () =>
       withDir("leaf-hp-pub-", (dir, _fs, p) =>
         Effect.gen(function* () {
@@ -608,7 +607,7 @@ describe("serving/handover-pass contracts", () => {
             (shown!["handling"] as Array<string>)[0]!
           ]!;
           assert.include(clause, "Fix each failure");
-          assert.include(clause, "Weigh each piece of advice");
+          assert.include(clause, "Weigh each warning");
           assert.isFalse("answer" in shown!);
 
           // 2. Advice alone never wakes, rides with next comment, and acks cleanly once.
@@ -914,7 +913,7 @@ describe("serving/handover-pass contracts", () => {
 
           yield* sessions.promptTurn("s1");
           yield* fs.writeFileString(p.join(pg, "index.html"), unmarkable);
-          // Backdate source mtimes past QUIET_MS (10s) so handover fires as soon as the turn closes.
+          // Backdate source mtimes past QUIET_MS (10s) so handoff fires as soon as the turn closes.
           const pastSec = (yield* Clock.currentTimeMillis) / 1000 - 15;
           yield* fs.utimes(p.join(pg, "index.html"), pastSec, pastSec);
           yield* fs.utimes(p.join(pg, LAYER_FILE), pastSec, pastSec);

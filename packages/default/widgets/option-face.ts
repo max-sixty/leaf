@@ -154,7 +154,7 @@ const PopMark = Mount.make(
 
 /** The user's pick, which fills the mark's ring (controls.css, `.lf-picked`). */
 const Pick = <Msg>(h: Html.H<Msg>, { checked, delivered }: Face) =>
-  checked ? symbolSvg(h, delivered ? "pickup" : "check", "lf-picked") : null;
+  checked ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked") : null;
 
 /** Pressable checkbox mark for one option, which holds no text, so an option's text is its
  *  author's words. It owns its keyboard walk and thread reply. */

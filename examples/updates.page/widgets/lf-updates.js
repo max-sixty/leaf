@@ -18,7 +18,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   drawSource,
@@ -192,7 +192,7 @@ const Last = Html.ref("lf-updates/Last", "button");
 const keep = ($, name, value) =>
   Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
 const record = (verb, detail) =>
-  RecordAction.make({ verb, detail, says: detail.says }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, summary: detail.says }).pipe(Command.asNoop);
 const live = (props) => !props.readonly && Boolean(props.state);
 
 const show = ($, open) => $.evolve({ open, order: false }).run(keep($, "open", open));
@@ -415,7 +415,7 @@ const Updates = Html.component({
             drop: ids("drop"),
             fixes: diffsOf(r),
           },
-          says: "Hand the order over",
+          summary: "Hand the order over",
         }).pipe(Command.asNoop),
         HtmlCommand.focus(Order, noop),
       );
@@ -521,7 +521,7 @@ const quoted = (h, words) =>
         ? h.code.key(String(i)).children(part.slice(1, -1))
         : part,
     );
-const marks = (key, label) => datumMarks(key, null, { identity: key, label });
+const marks = (key, label) => itemMarks(key, null, { identity: key, label });
 
 const plainExcerpt = (text, limit = 44) => {
   const flat = (text ?? "")
@@ -552,7 +552,7 @@ function groupThreadsOf(r, widgetId, threads) {
   for (const t of threads) {
     if (t.resolved) continue;
     if (widgetId && t.anchor?.element && t.anchor.element !== widgetId) continue;
-    const gid = groupOfKey(r, t.anchor?.datum ?? "");
+    const gid = groupOfKey(r, t.anchor?.item ?? "");
     if (!gid) continue;
     if (!map.has(gid)) map.set(gid, []);
     map.get(gid).push(t);
@@ -751,7 +751,7 @@ function rowWithThread(h, model, r, g, open, threadsByGroup) {
 function threadLine(h, g, t) {
   const opener = t.msgs.find((m) => m.text)?.text ?? t.title ?? "";
   const replies = t.msgs.filter((m) => m.author === "agent" && m.text);
-  const reply = [...replies].reverse().find((m) => !m.ephemeral) ?? replies.at(-1);
+  const reply = [...replies].reverse().find((m) => !m.progress) ?? replies.at(-1);
   const needsYou = Boolean(reply && t.leading?.next_actor === "user");
   // The short form of one reply stands for that reply alone, not for what came after it.
   const outcome =

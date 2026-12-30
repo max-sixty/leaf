@@ -110,13 +110,13 @@ export const parseAnswerRef = (
 export const taskFields = (
   state: string | undefined,
   text: string | undefined,
-  gates: ReadonlyArray<string> | undefined,
+  blocks: ReadonlyArray<string> | undefined,
 ): Readonly<Record<string, unknown>> => {
   const fields: Record<string, unknown> = {};
   if (state !== undefined) fields["state"] = state;
   if (text !== undefined) fields["detail"] = collapse(text);
-  if (gates !== undefined && gates.length > 0) {
-    fields["gates"] = [...gates];
+  if (blocks !== undefined && blocks.length > 0) {
+    fields["blocks"] = [...blocks];
   }
   return fields;
 };
@@ -144,7 +144,7 @@ export const STANDS =
 
 const makeStructuredFinding = (
   code: string,
-  severity: "error" | "advice",
+  severity: "error" | "warning",
   said: string,
   values: Readonly<Record<string, unknown>>,
   options?: {
@@ -172,42 +172,42 @@ export const agentFindings = {
   serverDown: (page: string): StructuredFinding =>
     makeStructuredFinding(
       "server-down",
-      "advice",
+      "warning",
       `${page}: server is not running; restart it with \`leaf server start ${page}\``,
       { page },
     ),
   notOwned: (pages: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "not-owned",
-      "advice",
+      "warning",
       `not watching ${pages.join(", ")}: this session doesn't hold ${pages.length === 1 ? "it" : "them"}; \`leaf page claim ${pages.length === 1 ? pages[0] : "<page>"}\` takes ${pages.length === 1 ? "it" : "one"}`,
       { pages },
     ),
   heldForSession: (page: string, holder: string): StructuredFinding =>
     makeStructuredFinding(
       "held-for-a-session",
-      "advice",
+      "warning",
       `not watching ${page}: ${holder} holds it, and this command runs outside any agent session; \`leaf page claim ${page}\` in one takes it over`,
       { page, holder },
     ),
   nothingToWatch: (page: string | null): StructuredFinding =>
     makeStructuredFinding(
       "nothing-to-watch",
-      "advice",
+      "warning",
       `nothing to watch: ${page ? `${page} is not claimed by this session` : "no page named and none claimed by this session"}`,
       { page },
     ),
   waitActive: (target: string): StructuredFinding =>
     makeStructuredFinding(
       "wait-active",
-      "advice",
+      "warning",
       `another \`leaf wait\` is already active for ${target}`,
       { target },
     ),
   watchTakenOver: (): StructuredFinding =>
     makeStructuredFinding(
       "watch-taken-over",
-      "advice",
+      "warning",
       "a watch between turns took over this session's pages",
       {},
     ),
@@ -254,14 +254,14 @@ export const agentFindings = {
   uncheckedPart: (element: string, part: string): StructuredFinding =>
     makeStructuredFinding(
       "unchecked-part",
-      "advice",
+      "warning",
       `nothing has drawn #${element} as the page now stands, so Leaf didn't check part ${formatQuoted(part)}; \`leaf page state <page> ${element}\` draws it and lists its parts`,
       { element, part },
     ),
   undrawnItems: (element: string): StructuredFinding =>
     makeStructuredFinding(
       "undrawn-items",
-      "advice",
+      "warning",
       `nothing has drawn #${element} as the page now stands; \`leaf page check <page> --render\` draws it, and then \`leaf page state <page> ${element}\` lists any items of its data that --part takes`,
       { element },
     ),
@@ -272,7 +272,7 @@ export const agentFindings = {
   ): StructuredFinding =>
     makeStructuredFinding(
       "part-on-whole",
-      "advice",
+      "warning",
       `#${element} drew no part ${formatQuoted(part)} when the page was last drawn, so the thread stands on the whole visual until the visual draws that part; it drew ${drew.join(", ")}`,
       { element, part, drew },
     ),
@@ -287,7 +287,7 @@ export const agentFindings = {
   openOwnTask: (page: string, task: string, title: string): StructuredFinding =>
     makeStructuredFinding(
       "open-own-task",
-      "advice",
+      "warning",
       `your task ${formatQuoted(title)} is still open, since a reply ends no task; \`leaf task status ${page} ${task} done --text "<where the result is>"\` ends it`,
       { page, task, title },
     ),
@@ -299,14 +299,14 @@ export const agentFindings = {
   ): StructuredFinding =>
     makeStructuredFinding(
       "open-questions",
-      "advice",
-      `the page still asks the user ${questions.map(({ id, text }) => `\`${id}\` “${text}”`).join(", ")}. Each belongs in Questions while you would act on an answer given now. Where the answer has to wait for this task, hold the question with \`${status} --gates <id>\`, with a \`--gates\` for each one you hold, and it returns when the task ends: ${HOLDS}. Leave the others there, since the user may be about to answer one: ${STANDS}`,
+      "warning",
+      `the page still asks the user ${questions.map(({ id, text }) => `\`${id}\` “${text}”`).join(", ")}. Each belongs in Questions while you would act on an answer given now. Where the answer has to wait for this task, hold the question with \`${status} --blocks <id>\`, with a \`--blocks\` for each one you hold, and it returns when the task ends: ${HOLDS}. Leave the others there, since the user may be about to answer one: ${STANDS}`,
       { questions },
     ),
   owedResponse: (thread: string, answer: string): StructuredFinding =>
     makeStructuredFinding(
       "owed-response",
-      "advice",
+      "warning",
       `thread ${formatQuoted(thread)} still owes the user an answer, which this message doesn't give; ${answer} answers it`,
       { thread, answer },
     ),
@@ -326,11 +326,11 @@ export const agentFindings = {
       { thread },
       { refuses: true, keeps: KEEPS_IN_THREAD },
     ),
-  ephemeralContent: (): StructuredFinding =>
+  progressContent: (): StructuredFinding =>
     makeStructuredFinding(
-      "ephemeral-content",
+      "progress-content",
       "error",
-      "--ephemeral is for progress text, which the answer replaces; it cannot hold a widget",
+      "--progress is for progress text, which the answer replaces; it cannot hold a widget",
       {},
       { refuses: true, keeps: KEEPS_IN_THREAD },
     ),
@@ -361,7 +361,7 @@ export const agentFindings = {
   editAnsweredWidget: (at: string, message: string, kept: boolean): StructuredFinding =>
     makeStructuredFinding(
       "edit-answered-widget",
-      "advice",
+      "warning",
       `the user has acted on ${at} in message ${formatQuoted(message)}; their answer stays recorded against its ids` +
         (kept
           ? ", so it shows on the markup this edit leaves there"
@@ -377,28 +377,28 @@ export const agentFindings = {
   ): StructuredFinding =>
     makeStructuredFinding(
       "edit-under-summary",
-      "advice",
+      "warning",
       `message ${formatQuoted(message)} is folded under summary ${formatQuoted(summary)}, which stands as you wrote it; if this edit changes what it reports, summarize ${formatQuoted(from)} through ${formatQuoted(through)} again with \`leaf thread summarize\``,
       { message, summary, from, through },
     ),
   sidecarHandoff: (url: string): StructuredFinding =>
     makeStructuredFinding(
       "sidecar-handoff",
-      "advice",
+      "warning",
       `this session's harness shows Leaf in its own panel; include [Leaf](${url}) beside the page URL so the user can open it inside the app`,
       { url },
     ),
   turnNotOpened: (): StructuredFinding =>
     makeStructuredFinding(
       "turn-not-opened",
-      "advice",
+      "warning",
       "nothing on this machine can start a turn in this Codex task, so the user's updates reach you only while `leaf wait` runs in your turn: send them the page's link in a message, then keep polling `leaf wait` with `write_stdin`. In Codex Cloud, first read `references/codex-cloud.md` in Leaf's skill, which says what link they can open and how to wait",
       {},
     ),
   pageOpenOwes: (answers: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "page-open-owes",
-      "advice",
+      "warning",
       `${formatUnansweredStrings(answers)}; serving or claiming the page does not answer them`,
       { answers },
     ),
@@ -410,7 +410,7 @@ export const agentFindings = {
   }): StructuredFinding =>
     makeStructuredFinding(
       "page-released-with-work",
-      "advice",
+      "warning",
       `released ${v.page} with ` +
         [
           v.unacknowledged > 0
@@ -427,28 +427,28 @@ export const agentFindings = {
   reviveRefused: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(
       "revive-refused",
-      "advice",
+      "warning",
       `${page}: server was down and did not start again: ${error}`,
       { page, error },
     ),
   moveRefused: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(
       "move-refused",
-      "advice",
+      "warning",
       `${page}: another copy of Leaf still serves this page, since this one can't: ${error}`,
       { page, error },
     ),
   droppedPackages: (packages: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "dropped-packages",
-      "advice",
+      "warning",
       `page no longer selects ${packages.join(" or ")}`,
       { packages },
     ),
   unreadyReinit: (page: string, errors: ReadonlyArray<string>): StructuredFinding =>
     makeStructuredFinding(
       "unready-reinit",
-      "advice",
+      "warning",
       `re-initialized ${page}, but index.html will not activate until \`leaf page check\` passes:\n` +
         errors.map((error) => `  - ${error}`).join("\n"),
       { page, errors },
@@ -456,28 +456,28 @@ export const agentFindings = {
   renewalRefused: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(
       "renewal-refused",
-      "advice",
+      "warning",
       `${page} is at an older page protocol, and this Leaf could not take it to its own: ${error}`,
       { page, error },
     ),
   serverRestarted: (page: string, url: string): StructuredFinding =>
     makeStructuredFinding(
       "server-restarted",
-      "advice",
+      "warning",
       `${page}: server was down; restarted at ${url}`,
       { page, url },
     ),
   serverStaysDown: (page: string): StructuredFinding =>
     makeStructuredFinding(
       "server-stays-down",
-      "advice",
+      "warning",
       `${page}'s server stays down; \`leaf server start ${page}\` serves it again.`,
       { page },
     ),
   deliveryPartlyAcknowledged: (delivery: string, refusal: string): StructuredFinding =>
     makeStructuredFinding(
       "delivery-partly-acknowledged",
-      "advice",
+      "warning",
       `delivery ${delivery} acknowledged except on a page that refused it: ${refusal}`,
       { delivery, refusal },
     ),
@@ -488,7 +488,7 @@ export const agentFindings = {
   ): StructuredFinding =>
     makeStructuredFinding(
       "delivery-repeated",
-      "advice",
+      "warning",
       `an earlier turn already picked up delivery ${delivery}, so don't redo the work that turn did. ` +
         (answers.length > 0
           ? `Still unanswered: ${answers.join("; ")}.`
@@ -498,14 +498,14 @@ export const agentFindings = {
   deliveryPageUnread: (page: string, error: string): StructuredFinding =>
     makeStructuredFinding(
       "delivery-page-unread",
-      "advice",
+      "warning",
       `left out and not acknowledged, ${page}: ${error}`,
       { page, error },
     ),
   layerImportRemote: (file: string, specifier: string): StructuredFinding =>
     makeStructuredFinding(
       "layer-import-remote",
-      "advice",
+      "warning",
       `${file}: ${JSON.stringify(specifier)}: a layer module imports from another server, which the export leaves to load from there, so the file needs the network to draw`,
       { file, specifier },
     ),

@@ -274,7 +274,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     await told(page);
   });
 
-  await test.step("restated brings a dismissed call back", async () => {
+  await test.step("invalidated brings a dismissed call back", async () => {
     await oi
       .locator("lf-open-item#oi-two-pass")
       .getByRole("button", { name: "Dismiss" })
@@ -297,7 +297,7 @@ test("unifies all categories, takes recommendations, acts without duplication, d
     const html = await fs.readFile(file, "utf8");
     const nextRev = await reviseSource(
       served,
-      html.replace('id="oi-two-pass"', 'id="oi-two-pass" restated'),
+      html.replace('id="oi-two-pass"', 'id="oi-two-pass" invalidated'),
     );
     expect(nextRev).toBe(2);
     await page.getByRole("button", { name: /Open latest/ }).click();

@@ -6,9 +6,9 @@ import { readApplication } from "/runtime/check-api.js";
 
 
 /** Each row of Questions and of the done list, as its id and what it also carries. */
-export function workLists()                               {
+export function workLists()                                  {
   const lists = readApplication().effective.work_lists;
   const rows = (list                   )       =>
     list.map((row) => [row.id, [...row.also]]);
-  return { onUser: rows(lists.questions), done: rows(lists.done) };
+  return { questions: rows(lists.questions), done: rows(lists.done) };
 }

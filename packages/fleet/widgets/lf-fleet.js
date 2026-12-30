@@ -235,7 +235,7 @@ const Threads = UiAtom.share(
         thread.id,
         {
           resolved: thread.resolved !== null,
-          onUser: thread.leading?.next_actor === "user",
+          userTurn: thread.leading?.next_actor === "user",
           unread: Object.keys(thread.unread).length > 0,
         },
       ]),
@@ -965,7 +965,7 @@ function rowLines(h                      , row          , beneath = false) {
   const {
     mark,
     title,
-    unread = { count: 0, onUser: false },
+    unread = { count: 0, userTurn: false },
     counters = [],
     subtitle,
     ts,
@@ -1495,7 +1495,9 @@ function renderUnpaged(
       lines: {
         mark: launch ? "idle" : null,
         title: launch?.title ?? name,
-        ...(launch ? { unread: { count: launch.unread ? 1 : 0, onUser: false } } : {}),
+        ...(launch
+          ? { unread: { count: launch.unread ? 1 : 0, userTurn: false } }
+          : {}),
         subtitle: asking
           ? requestLine(asking, "Page requested")
           : launch
@@ -1531,17 +1533,23 @@ function renderRequest(
   options                                                            ,
 ) {
   const { revealed, readonly } = options;
-  const { id, title, asked, line, failed, thread, onUser, unread } = request;
+  const { id, title, asked, line, failed, thread, userTurn, unread } = request;
   const shell = h.div
     .key(id)
     .class("lf-fleet-row-shell lf-fleet-request")
     .attr("data-lf-glide", id)
     .pipe((box) => (revealed ? box.onMount(RevealRequest()) : box));
   const lines = rowLines(h, {
-    mark: failed ? "failed" : onUser ? "waiting_me" : line === null ? "asked" : "idle",
+    mark: failed
+      ? "failed"
+      : userTurn
+        ? "waiting_me"
+        : line === null
+          ? "asked"
+          : "idle",
     title,
-    unread: { count: unread ? 1 : 0, onUser },
-    counters: onUser ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
+    unread: { count: unread ? 1 : 0, userTurn },
+    counters: userTurn ? [{ kind: "questions", text: "1", title: "1 question" }] : [],
     subtitle: requestLine(request, "Requested"),
     ts: asked,
   });

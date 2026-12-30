@@ -1499,7 +1499,7 @@ export function panelIconView     (
                         badges.news > 0 || badges.kept > 0 ? "" : undefined,
                       )
                       .attr("data-lf-drafts", !badges.news ? "" : undefined)
-                      .attr("data-lf-turn", badges.newsOnUser ? "user" : undefined),
+                      .attr("data-lf-turn", badges.newsUserTurn ? "user" : undefined),
                     h.span
                       .class("lf-fp-badge lf-badge-count")
                       .attr("data-lf-turn", "user")

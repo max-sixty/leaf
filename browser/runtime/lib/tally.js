@@ -21,10 +21,10 @@
 export function tally(held                     , user                      ) {
   const open = held.filter((item) => item.state !== "ended");
   return {
-    onUser: user
+    awaitingUser: user
       ? user.length
       : open.filter((item) => item.next_actor === "user").length,
-    onAgent: open.filter((item) => item.next_actor === "agent").length,
+    awaitingAgent: open.filter((item) => item.next_actor === "agent").length,
     open: open.length,
     total: held.length,
   };
@@ -32,14 +32,14 @@ export function tally(held                     , user                      ) {
 
 // The count's words, or that none is open.
 export function tallyWords(
-  { onUser, onAgent, open, total }                          ,
+  { awaitingUser, awaitingAgent, open, total }                          ,
   agent        ,
 ) {
-  if (onUser && onAgent)
-    return `${onUser} left to answer · ${onAgent} waiting on ${agent}`;
-  if (onUser) return `${onUser} left to answer`;
+  if (awaitingUser && awaitingAgent)
+    return `${awaitingUser} left to answer · ${awaitingAgent} waiting on ${agent}`;
+  if (awaitingUser) return `${awaitingUser} left to answer`;
   if (!total) return "Nothing to answer";
-  if (onAgent) return `${onAgent} waiting on ${agent}`;
+  if (awaitingAgent) return `${awaitingAgent} waiting on ${agent}`;
   if (open) return `${open} open`;
   return total === 1 ? "Answered" : `All ${total} answered`;
 }

@@ -25,8 +25,9 @@
  * own start holds still; a row that rewraps as the count widens moves the whole tally.
  * The chip sizes to its words. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { agentName, readWork, sourceById } from "/runtime/widget-api.js";
+import { readWork, sourceById } from "/runtime/widget-api.js";
 import {
+  AgentName,
   defineWidget,
   drawRoot,
   Navigate,
@@ -63,7 +64,7 @@ export const TallyReading = UiAtom.family(
       return {
         region: target ? address : null,
         ready,
-        words: tallyWords(count, agentName(get)),
+        words: tallyWords(count, get(AgentName.atom)),
         awaitingUser: count.awaitingUser,
         awaitingAgent: count.awaitingAgent,
       };

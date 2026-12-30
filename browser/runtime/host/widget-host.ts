@@ -168,18 +168,20 @@ import {
   type PresentationClaims,
 } from "./presentation-claims.js";
 
-type SeatBoxPhase = "loading" | "settled" | "failed";
+type WidgetHostBoxPhase = "loading" | "settled" | "failed";
 const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
-type SeatStatus = typeof SeatStatusSchema.Type;
+type WidgetHostStatus = typeof SeatStatusSchema.Type;
 let seatRegions = 0;
 
 // Why no comment can name one row of the data a seat's widget draws, null while each can
 // be named, for each seat: its Source's scope and key, which a revision keeps, and the
 // drawing of the message it stands in. The widget's element carries its seat's member,
 // and a member lasts while its seat reads it.
-type SeatAt = Readonly<{ scope: string; key: string; drawing: string | null }>;
-const dataRefusal = Atom.family((_seat: SeatAt) => Atom.make<string | null>(null));
-const seatAt = (node: SourceElement, drawing: string | null): SeatAt => ({
+type WidgetHostAt = Readonly<{ scope: string; key: string; drawing: string | null }>;
+const dataRefusal = Atom.family((_seat: WidgetHostAt) =>
+  Atom.make<string | null>(null),
+);
+const widgetHostAt = (node: SourceElement, drawing: string | null): WidgetHostAt => ({
   scope: scopeKeyOf(node.scope ?? PAGE_OUTPUT_SCOPE),
   key: node.key,
   drawing,
@@ -324,12 +326,15 @@ const boundInputsFor = (
     },
   );
 
-type SeatExternalKey = Readonly<{
+type WidgetExternalKey = Readonly<{
   node: SourceElement;
   drawing: string | null;
 }>;
 
-const seatIdentity = (node: SourceElement, drawing: string | null): WidgetIdentity => {
+const widgetHostIdentity = (
+  node: SourceElement,
+  drawing: string | null,
+): WidgetIdentity => {
   const scope: OutputScope = node.scope ?? PAGE_OUTPUT_SCOPE;
   const outputScope: OutputScope =
     scope.kind === "message" && drawing ? Object.freeze({ ...scope, drawing }) : scope;
@@ -354,9 +359,9 @@ function makeWidgetExternal(errors: ErrorsService, serverClient: ServerClientSer
   );
 
   const widgetExternalAtom = Atom.family(
-    ({ node, drawing }: SeatExternalKey): Atom.Atom<DerivedExternal> => {
+    ({ node, drawing }: WidgetExternalKey): Atom.Atom<DerivedExternal> => {
       const scope: OutputScope = node.scope ?? PAGE_OUTPUT_SCOPE;
-      const { id, tag, scope: outputScope } = seatIdentity(node, drawing);
+      const { id, tag, scope: outputScope } = widgetHostIdentity(node, drawing);
       const decl = registry[tag];
       const scopeKey = scopeKeyOf(scope);
       // The value the element's authored body holds, under `value` while no input
@@ -436,14 +441,14 @@ function makeWidgetExternal(errors: ErrorsService, serverClient: ServerClientSer
   return { widgetExternalAtom, WidgetExternalFamily };
 }
 
-type SeatKeptKey = Readonly<{
+type WidgetKeptKey = Readonly<{
   scopeKey: string;
   tag: string;
   id: string;
 }>;
 
 const WidgetKeptFamily = UiAtom.family(
-  Atom.family(({ scopeKey, tag, id }: SeatKeptKey) =>
+  Atom.family(({ scopeKey, tag, id }: WidgetKeptKey) =>
     Atom.make((get) => {
       const keptNames = get(widgetMetaAtom(tag))?.kept;
       return keptNames?.length && id
@@ -459,22 +464,20 @@ const WidgetKeptFamily = UiAtom.family(
 // What a seat says of its drawing (`MarkRendered`): its reading of what its widget draws
 // from, what that reading held as the widget's place last drew, and whether the place
 // has more to draw for it (`settle`).
-type SeatDrawing = Readonly<{
+type WidgetHostDrawing = Readonly<{
   external: Atom.Atom<DerivedExternal>;
   drew: DerivedExternal;
   owes: boolean;
 }>;
 
-type WidgetHostServices = {
-  // What the seat owes the page's presentation, until its scope closes.
-  readonly claims: PresentationClaims;
-  // Takes what the seat says of its drawing.
-  readonly say: (drawing: SeatDrawing) => void;
-};
-
 class WidgetHostService extends Context.Service<
   WidgetHostService,
-  WidgetHostServices
+  {
+    // What the host owes the page's presentation, until its scope closes.
+    readonly claims: PresentationClaims;
+    // Takes what the host says of its drawing.
+    readonly say: (drawing: WidgetHostDrawing) => void;
+  }
 >()("leaf/WidgetHostService") {}
 
 class PublishOutputs extends Command.Service<PublishOutputs>()(
@@ -495,8 +498,8 @@ class MarkRendered extends Command.Service<MarkRendered>()(
 // id and drawing, where it has an id outside an exhibit, else one only this seat names.
 type WidgetHostKey = WidgetIdentity & { readonly region: string | null };
 
-const seatKey = (node: SourceElement, drawing: string | null): WidgetHostKey => {
-  const identity = seatIdentity(node, drawing);
+const widgetHostKey = (node: SourceElement, drawing: string | null): WidgetHostKey => {
+  const identity = widgetHostIdentity(node, drawing);
   return Object.freeze({
     ...identity,
     region: !node.inReadonly && identity.id ? widgetRegion(identity.id, drawing) : null,
@@ -516,7 +519,7 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
     // again from the step that changes its reading, such as a publication or a producer's
     // output. A change back to an equal reading brings it level with no draw, since
     // Effect UI draws nothing for one.
-    const said = Atom.make<SeatDrawing | null>(null);
+    const said = Atom.make<WidgetHostDrawing | null>(null);
     const stands = Atom.make((get) => {
       const drawing = get(said);
       return (
@@ -541,7 +544,7 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
           held?.("cancel");
         }),
     );
-    const service: WidgetHostServices = {
+    const service: Context.Service.Shape<typeof WidgetHostService> = {
       claims,
       say: (drawing) => atoms.set(said, drawing),
     };
@@ -578,7 +581,7 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
 
 const ExtRef = objectRef<DerivedExternal>();
 
-const SeatMsg = UiSchema.TaggedEnum({
+const WidgetHostMsg = UiSchema.TaggedEnum({
   // What the widget's subtree reports, what it says of itself as a whole, or why no
   // comment can name one row of its data (`refuseData`), changed.
   PresentationChanged: {},
@@ -648,11 +651,11 @@ const failureBeside = (
       ? { reason: UNNAMED }
       : null);
 
-const seatStatus = (
+const widgetHostStatus = (
   model: WidgetHostModel,
   ext: DerivedExternal,
   failed: boolean,
-): SeatStatus =>
+): WidgetHostStatus =>
   failed || ext.inputFailed ? "failed" : model.rendered ? "rendered" : "loading";
 
 // Has placement place every anchor again once a widget stands rendered, since a widget
@@ -762,8 +765,8 @@ const outOfUse = (node: SourceElement): SourceElement => {
 };
 
 // The words the user wrote in a widget and hasn't sent, which Leaf keeps in the widget's
-// drafts (`draft(id, verb, unit)`), outside the nodes a failure view replaces.
-const SeatDraftsFamily = UiAtom.family(
+// drafts (`Draft`), outside the nodes a failure view replaces.
+const WidgetHostDraftsFamily = UiAtom.family(
   Atom.family((id: string) =>
     Atom.make((get): readonly string[] =>
       draftsOfWidget(get, id).flatMap((ctx) => activeDraft(get, ctx)?.text ?? []),
@@ -774,14 +777,14 @@ const SeatDraftsFamily = UiAtom.family(
 
 // The user's drafts in a widget whose failure view stands in its place, where its own
 // boxes no longer show them, each selectable and copyable.
-const SeatDrafts = Html.component({
+const WidgetHostDrafts = Html.component({
   name: "leaf/WidgetHostDrafts",
   props: Schema.Struct({ id: Schema.String }),
   model: Schema.Null,
   message: Schema.Never,
   reads: {
     drafts: {
-      provider: SeatDraftsFamily,
+      provider: WidgetHostDraftsFamily,
       select: (_model, props) => props.id,
     },
   },
@@ -841,7 +844,7 @@ const unviewed = (node: SourceNode): SourceNode =>
 // The view that stands in a widget's place while its module failed to load or its code
 // threw: its own `<tag>`, holding Leaf's `.lf-error` box beside the widget's authored
 // children, so a failure never hides authored content. Beneath the failure it shows the
-// widget's drafts (`SeatDrafts`). A value the widget keeps in the tab (`Kept`) waits there
+// widget's drafts (`WidgetHostDrafts`). A value the widget keeps in the tab (`Kept`) waits there
 // for the widget's next draw, which takes it up.
 // The authored children stay readable and their links usable (`outOfUse`), their frames
 // stand without their documents (`unloaded`), its views stand one after another as plain
@@ -891,7 +894,7 @@ const WidgetHostFailure = Html.component({
             ),
           ),
           failureView(h, root.source.tag, reason, {
-            below: SeatDrafts(h, {
+            below: WidgetHostDrafts(h, {
               props: { id: root.source.attrs.id ?? "" },
             }),
           }),
@@ -1014,7 +1017,7 @@ const Rooted = Html.component({
 // (effect-widget.js, `WidgetRequirements`), and of that the seat's own Layer provides
 // Leaf's services and the mark's press, which this names, so a seat that leaves one out
 // fails to type-check. The rest the widget takes from the tree it draws in.
-type SeatedWidget = Component.Lazy<any, any, LeafServices | PressMark>;
+type LazyWidgetComponent = Component.Lazy<any, any, LeafServices | PressMark>;
 
 // The widget's place in the seat: its loading view, its lazily loaded component, or the
 // failure view that stands for it when its module fails to load or its code throws, each
@@ -1082,7 +1085,7 @@ const WidgetHostInner = Html.component({
           children: authoredChildren,
         },
       });
-    const Widget: SeatedWidget = lazyWidgetFor(node.tag);
+    const Widget: LazyWidgetComponent = lazyWidgetFor(node.tag);
     const drawBody = () => {
       // What the widget's try is judged by leaves out its `root`, which moves with what
       // the seat says of the try.
@@ -1120,7 +1123,7 @@ const canRenderNow = (reports: readonly PresentationReport[]) =>
 
 // Where the seat stands with what its widget's place reports, what the widget says of
 // itself and its data, and whether it is marked rendered.
-const seatPhase = (
+const widgetHostPhase = (
   model: WidgetHostModel,
   ext: DerivedExternal,
   reports: readonly PresentationReport[],
@@ -1129,12 +1132,12 @@ const seatPhase = (
 ) => {
   const failureView = failureIn(reports) !== undefined;
   const beside = failureBeside(host, refused, model.unnamed);
-  const box: SeatBoxPhase = failureView
+  const box: WidgetHostBoxPhase = failureView
     ? "failed"
     : widgetDrawn(reports)
       ? "settled"
       : "loading";
-  const status = seatStatus(model, ext, failureView || beside !== null);
+  const status = widgetHostStatus(model, ext, failureView || beside !== null);
   const failed = status === "failed";
   // The seat owes the page's presentation a draw while its module loads, while the
   // widget's view places a `Busy`, and until a drawn widget is marked rendered; a
@@ -1148,7 +1151,7 @@ const seatPhase = (
   return { beside, box, status, failed, drawing, holds, owes };
 };
 
-const SeatRootProps = Schema.Struct({
+const WidgetHostRootProps = Schema.Struct({
   ...WidgetHostFeature.props.fields,
   drawing: Schema.NullOr(Schema.String),
 });
@@ -1159,13 +1162,13 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
     serverClient,
   );
 
-  type SeatUpdate = Component.Update<
+  type WidgetHostUpdate = Component.Update<
     WidgetHostModel,
-    typeof SeatMsg.Type,
+    typeof WidgetHostMsg.Type,
     never,
-    typeof SeatRootProps.Type,
+    typeof WidgetHostRootProps.Type,
     {},
-    typeof SeatMsg.Type,
+    typeof WidgetHostMsg.Type,
     {
       readonly external: { readonly provider: typeof WidgetExternalFamily };
       readonly presentation: { readonly provider: typeof WidgetPresentation };
@@ -1180,16 +1183,16 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
   // (`Equal`), as where a browser rejects a failed module anew for another seat. A failure
   // beside the drawing is told from the box that shows it (`drawRoot`). It says what its
   // place drew and whether the place has more to draw for it (`MarkRendered`).
-  const settle = ($: SeatUpdate) => {
+  const settle = ($: WidgetHostUpdate) => {
     const { external, presentation: reports, host, refused } = $.reads;
     const tried = failureIn(reports);
     const next = $.evolve({
       rendered: !tried && ($.model.rendered || canRenderNow(reports)),
       told: () => tried ?? null,
     });
-    const before = seatPhase($.model, external, reports, host, refused).status;
-    const phase = seatPhase(next.model, external, reports, host, refused);
-    // The seat owes the page a draw while its widget is still drawing (`seatPhase`). It
+    const before = widgetHostPhase($.model, external, reports, host, refused).status;
+    const phase = widgetHostPhase(next.model, external, reports, host, refused);
+    // The seat owes the page a draw while its widget is still drawing (`widgetHostPhase`). It
     // also owes one until its place has reported again after the draw committed: the seat
     // keeps the last committed draw in its Model (`committed`) and reports it, so each
     // committed draw brings that second report. A widget may answer the draw with a
@@ -1206,7 +1209,7 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
             }),
             drew,
             owes: phase.owes || !Equal.equals(committedWith(reports), drew),
-          }).pipe(Command.map(() => SeatMsg.Committed({ drew }))),
+          }).pipe(Command.map(() => WidgetHostMsg.Committed({ drew }))),
         )
       : next;
     return before !== phase.status && phase.status === "rendered"
@@ -1221,9 +1224,9 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
   // drawing and a failure beside it.
   const WidgetHostRoot = Html.component({
     name: "leaf/WidgetHostRoot",
-    props: SeatRootProps,
+    props: WidgetHostRootProps,
     model: WidgetHostModel,
-    message: SeatMsg,
+    message: WidgetHostMsg,
     reads: {
       external: {
         provider: WidgetExternalFamily,
@@ -1232,16 +1235,16 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
       presentation: {
         provider: WidgetPresentation,
         report: ({ committed }) => ({ committed }),
-        onChange: () => SeatMsg.PresentationChanged(),
+        onChange: () => WidgetHostMsg.PresentationChanged(),
       },
       host: {
         provider: HostMarks,
-        onChange: () => SeatMsg.PresentationChanged(),
+        onChange: () => WidgetHostMsg.PresentationChanged(),
       },
       refused: {
         provider: DataRefusalFamily,
-        select: (_model, props) => seatAt(props.node, props.drawing),
-        onChange: () => SeatMsg.PresentationChanged(),
+        select: (_model, props) => widgetHostAt(props.node, props.drawing),
+        onChange: () => WidgetHostMsg.PresentationChanged(),
       },
     },
   }).make({
@@ -1264,7 +1267,7 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
         failed,
         drawing: drawingBox,
         holds,
-      } = seatPhase(model, ext, reports, host, h.reads.refused);
+      } = widgetHostPhase(model, ext, reports, host, h.reads.refused);
       // Readers outside Leaf, assistive technology and the render check among them, hear
       // that the widget is still drawing while it places a `Busy`; its loading view says
       // so of itself.
@@ -1273,7 +1276,7 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
       const keyScope = [host.keyScope, overrides?.attrs?.[KEY_SCOPE]]
         .filter(Boolean)
         .join(" ");
-      const seatMarks: Record<string, string | undefined> = {
+      const widgetHostMarks: Record<string, string | undefined> = {
         ...(holds.length > 0 ? { "aria-busy": "true" } : {}),
         ...(keyScope ? { [KEY_SCOPE]: keyScope } : {}),
         "data-lf-rendered": status === "rendered" ? "" : undefined,
@@ -1291,25 +1294,25 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
         attrs: mergeSourceAttrs(node, {
           ...overrides?.attrs,
           ...ext.recorded,
-          ...seatMarks,
+          ...widgetHostMarks,
         }),
         source: node,
         widget: {
           data: ext.data,
           standIn: ext.standIn,
-          refusal: dataRefusal(seatAt(node, drawing)),
+          refusal: dataRefusal(widgetHostAt(node, drawing)),
         },
         quiet: ext.quietWords,
         failure: beside,
       };
-      const { scope, id } = seatIdentity(node, drawing);
+      const { scope, id } = widgetHostIdentity(node, drawing);
       return WidgetOutlets(h, {
         key: "outlets",
         props: {
           widget: scope.kind === "page" ? id : null,
           seat: node.key,
         },
-        onEmit: { Unnamed: () => SeatMsg.Unnamed() },
+        onEmit: { Unnamed: () => WidgetHostMsg.Unnamed() },
         view: () =>
           WidgetReveal(h, {
             key: "reveal",
@@ -1330,8 +1333,8 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
     },
   });
 
-  const SeatedRoot = Component.provide(WidgetHostRoot, {
-    key: ({ node, drawing }) => seatKey(node, drawing),
+  const ProvidedWidgetHostRoot = Component.provide(WidgetHostRoot, {
+    key: ({ node, drawing }) => widgetHostKey(node, drawing),
     layer: (key) => makeWidgetHostLayer(key),
   });
 
@@ -1347,14 +1350,14 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
     update: {},
     view: (h) => {
       const drawing = h.reads.drawing ?? null;
-      const { id, tag, scope } = seatIdentity(h.props.node, drawing);
+      const { id, tag, scope } = widgetHostIdentity(h.props.node, drawing);
       const seat = WidgetPresentation(h, {
         key: `${scopeKeyOf(scope)}:${tag}:${id}:${h.props.node.key}`,
         view: () =>
           HostMarks(h, {
             key: "host",
             view: () =>
-              SeatedRoot(h, {
+              ProvidedWidgetHostRoot(h, {
                 key: "seat",
                 props: {
                   node: h.props.node,

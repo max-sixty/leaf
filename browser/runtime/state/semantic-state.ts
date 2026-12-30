@@ -7,6 +7,7 @@
    publication's step until it has drawn what it now reads, as a seat does
    (host/widget-host.js, `makeWidgetHostLayer`) and a package's reader until its view has
    laid out the threads it tells it of (threads.js, `PrimaryThreadView`). */
+import { UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { type AtomRead } from "../base/state-atom.js";
 import * as presentation from "../base/presentation.js";
@@ -36,8 +37,10 @@ export const selectPart = <T>(
 // before one has arrived. Every surface naming the agent's side reads it here.
 const agentPart = selectPart((root) => root.authoritative?.agent || "the agent");
 export const agentAtom = agentPart.atom;
-/** The agent's name, read through `get` (widget-api.js, `agentName`). */
+/** The agent's name, read through `get` (internal runtime callers). */
 export const agentName = (get: AtomRead) => get(agentAtom);
+/** Shared `UiAtom` of the page's agent name (`effect-widget.js`, `AgentName`). */
+export const AgentName = UiAtom.share(agentAtom, { name: "leaf/AgentName" });
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived, and once the session that claimed it has ended.
 const pageClaimedPart = selectPart(
@@ -51,12 +54,12 @@ export const reachAtom = reachPart.atom;
 // The attempts of the gestures still waiting for their POST's answer, in ledger order.
 export const sendingPart = selectPart((root) => root.effective.sending);
 export const sendingAtom = sendingPart.atom;
-// The page's history as widgets read it (`readHistory`, widget-api.js).
+// The page's history as widgets read it (`PageHistory`, effect-widget.js).
 const history = selectPart((root) => ({
   phase: root.effective.phase,
   events: root.authoritative?.browser.history ?? [],
 }));
-export const readHistory = (get: AtomRead) => get(history.atom);
+export const PageHistory = UiAtom.share(history.atom, { name: "leaf/PageHistory" });
 export const projectDocument = applicationState.projectDocument;
 export const selectWidgets = applicationState.selectWidgets;
 /** Claims `region` of the page's presentation, unfinished until the returned release. */

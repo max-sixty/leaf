@@ -271,7 +271,7 @@ const offeredSeat = Atom.make((get): Offered => {
 /** The outlet the open box stands in, read through `get`: the one a widget offers for its
  *  target, where placement finds that target exactly (records/thread/outlets.js,
  *  `anchoredCommentBoxOutlet`) and the user could see the box there; else null. */
-export const commentSeatAtom = Atom.make((get) => {
+export const commentOfferAtom = Atom.make((get) => {
   const offered = get(offeredSeat);
   return offered?.takes ? offered.offer : null;
 }).pipe(Atom.withEquality(alike));
@@ -284,7 +284,7 @@ export const HOME = annotationMode === "overlay" ? "floating" : "panel";
  *  `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"` (panel/panel-view.ts).
  *  An export draws no box. */
 export const commentOutlet = Atom.make((get) =>
-  get(runtimeAtoms.hostAvailable) ? (get(commentSeatAtom)?.outlet ?? HOME) : null,
+  get(runtimeAtoms.hostAvailable) ? (get(commentOfferAtom)?.outlet ?? HOME) : null,
 );
 export const CommentOutlet = UiAtom.share(commentOutlet, { name: "CommentOutlet" });
 
@@ -326,7 +326,7 @@ export const isBoxOpen = Atom.make((get) => {
   const { on } = get(box.atom);
   const field = get(boxField);
   if (!on || !field) return false;
-  const outlet = get(commentSeatAtom)?.outlet ?? null;
+  const outlet = get(commentOfferAtom)?.outlet ?? null;
   if ((closestAcross(field, OUTLET)?.id ?? null) !== outlet) return false;
   const placed = get(placement.atom)?.placed;
   const placedFor = placed && get(placed.atom)?.by;
@@ -354,7 +354,7 @@ export const takingFocus = Atom.make((get) => get(arriving) || get(inField));
 /** Whether the box is taking the user into the floating panel's row, read through `get`,
  *  which the panel clears for it (panel/panel.js). */
 export const entersPanel = Atom.make(
-  (get) => HOME === "panel" && get(takingFocus) && get(commentSeatAtom) === null,
+  (get) => HOME === "panel" && get(takingFocus) && get(commentOfferAtom) === null,
 );
 
 // ---------------------------------------------------------------------------
@@ -532,7 +532,7 @@ const make = Effect.gen(function* () {
       if (stands && field && kept)
         intent.handoff(() => {
           const landed = focusDestination(field, "move");
-          if (landed && (HOME === "panel" || get(commentSeatAtom)))
+          if (landed && (HOME === "panel" || get(commentOfferAtom)))
             scrollIntoView(field, { block: "nearest" });
         });
       // A user left elsewhere is done writing, so a later box takes no focus from there.
@@ -833,7 +833,9 @@ const make = Effect.gen(function* () {
     const holds = alternate ? anchor?.element : null;
     const ctx = anchoredCommentBoxCtx(anchor);
     // The new card stands where the field did.
-    const origin = get(commentSeatAtom) ? null : (get(placement.atom)?.frame() ?? null);
+    const origin = get(commentOfferAtom)
+      ? null
+      : (get(placement.atom)?.frame() ?? null);
     const point = pointIn(get, targetAt(get, anchor));
     const from = heldAt();
     const intent = retainUserIntent();

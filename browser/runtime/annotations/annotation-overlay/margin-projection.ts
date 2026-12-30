@@ -67,7 +67,7 @@
    geometry. */
 
 import { Margin, type MarginService } from "../overlay.js";
-import { box, commentSeatAtom } from "../composing/box.js";
+import { box, commentOfferAtom } from "../composing/box.js";
 import { inkStands } from "../composing/drawing-ink.js";
 import { marksFor } from "../comment-marks.js";
 import { placeComment } from "./composing/floating-response.js";
@@ -2012,7 +2012,7 @@ export class MarginOverlay extends Context.Service<
             // The thread card may cover a box floating on a new passage, and the user has
             // moved on from its thread to a comment.
             const floating = Atom.make((get) =>
-              get(commentSeatAtom) ? null : (get(box.atom).on?.draft ?? null),
+              get(commentOfferAtom) ? null : (get(box.atom).on?.draft ?? null),
             );
             yield* registered(() =>
               registry.subscribe(floating, (draft) => {

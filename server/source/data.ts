@@ -24,7 +24,7 @@ import { getOrInsert } from "../platform/util";
 import { DATA_DIR } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
-import { FILE_CONTRACT, boundPaths, labels, readBound } from "./file-bindings";
+import { FILE_CONTRACT, boundPaths, labels, readShown } from "./file-bindings";
 import {
   type LfElementRecord,
   type SourceDocument,
@@ -277,7 +277,7 @@ export function* dataBindings(
   }
 }
 
-export interface DataBindingConflictSeat {
+export interface DataBindingConflictSite {
   readonly contract: string;
   readonly document?: string;
   readonly tag: string;
@@ -288,8 +288,8 @@ export interface DataBindingConflictSeat {
 
 export interface DataBindingConflict {
   readonly source: string;
-  readonly first: DataBindingConflictSeat;
-  readonly then: DataBindingConflictSeat;
+  readonly first: DataBindingConflictSite;
+  readonly then: DataBindingConflictSite;
 }
 
 /**
@@ -305,7 +305,7 @@ export const declaredDataBindings = (
   readonly conflicts: ReadonlyArray<DataBindingConflict>;
 } => {
   const bindings = new Map<string, string>();
-  const seats = new Map<string, DataBindingConflictSeat>();
+  const seats = new Map<string, DataBindingConflictSite>();
   const conflicts: Array<DataBindingConflict> = [];
   const seenConflicts = new Set<string>();
 
@@ -314,7 +314,7 @@ export const declaredDataBindings = (
     registry,
   )) {
     const contract = spec.contract;
-    const seat: DataBindingConflictSeat = {
+    const seat: DataBindingConflictSite = {
       contract,
       ...(document !== undefined ? { document } : {}),
       tag: rec.tag,
@@ -485,7 +485,7 @@ const readFileAsSource = Effect.fnUntraced(function* (
   label: string,
   nowIso: string,
 ): Effect.fn.Return<DataSourceEntry, never, FileSystem.FileSystem | Path.Path> {
-  const read = yield* Effect.result(readBound(pageDir, filePath, label));
+  const read = yield* Effect.result(readShown(pageDir, filePath, label));
   if (Result.isFailure(read)) {
     const errText = read.failure.message;
     return {

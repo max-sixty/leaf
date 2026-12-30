@@ -24,16 +24,19 @@ import {
 import {
   itemMarks,
   defineWidget,
+  Draft,
   drawRoot,
+  Focus,
   InputReading,
   Kept,
   RecordAction,
+  ScrollIntoView,
   widgetProps,
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
-import { draft, focusDestination, scrollIntoView } from "/runtime/widget-api.js";
+import { readAtom } from "/runtime/widget-api.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { hold } from "/runtime/lib/widget-events.js";
@@ -180,15 +183,6 @@ const Model = Schema.Struct({
 
 const Well = Html.ref("lf-medicine-week/Well", "button");
 
-const SaveDraft = Command.make(
-  "SaveDraft",
-  { args: { id: Schema.String, text: Schema.String } },
-  ({ id, text }) =>
-    Effect.sync(() => {
-      draft(id, "heard").save(text);
-      return Component.noop;
-    }),
-);
 /* On a phone the question stands a screen below the box, so showing one goes to it. */
 const ShowBench = Command.make("ShowBench", { args: { id: Schema.String } }, ({ id }) =>
   goTo(
@@ -207,7 +201,7 @@ const goTo = (id, away) =>
       const part = document.getElementById(id);
       if (!part || !away(part.getBoundingClientRect())) return;
       const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-      scrollIntoView(part, { block: "start", behavior: still ? "auto" : "smooth" });
+      ScrollIntoView.to(part, { block: "start", behavior: still ? "auto" : "smooth" });
     });
     return Component.noop;
   });
@@ -221,10 +215,10 @@ const StayAtBench = Command.make(
       nextFrame(() => {
         const place = document.getElementById(id);
         if (!place) return;
-        if (document.activeElement === document.body) focusDestination(place, "press");
+        if (document.activeElement === document.body) Focus.to(place, "press");
         // The form it was written in has folded, which can leave its place above.
         if (place.getBoundingClientRect().top < 48)
-          scrollIntoView(place, { block: "start" });
+          ScrollIntoView.to(place, { block: "start" });
       });
       return Component.noop;
     }),
@@ -256,7 +250,10 @@ const typedIn = (props) =>
   Object.fromEntries(
     (papersOf(props)?.questions ?? [])
       .flatMap((q) => (q.tonight ? [q.id, `${q.id}/tonight`] : [q.id]))
-      .map((id) => [id, draft(draftOf(props, id), "heard").read()?.text ?? ""]),
+      .map((id) => [
+        id,
+        readAtom(Draft.family({ id: draftOf(props, id), verb: "heard" }))?.text ?? "",
+      ]),
   );
 
 /** What stands under the box, where what was showing is settled or gone. */
@@ -324,7 +321,7 @@ const PressFocus = Mount.makeStream("lf-medicine-week/PressFocus", {}, (host) =>
     const land = (control) => {
       const held = document.activeElement;
       if (control?.isConnected && held !== control && held.contains(control))
-        focusDestination(control, "press");
+        Focus.to(control, "press");
     };
     const on = (target, type, act) =>
       target.addEventListener(type, act, { signal, capture: true });
@@ -515,14 +512,14 @@ const Week = Html.component({
             ...(answer === "other" && q.subject ? { about } : {}),
             words: `${q.medicine.name}${tonight ? ", for tonight only" : ""}: on ${fullDate(when)}, ${who} said ${[told ? `“${told.button}”` : "", note && !same ? `“${note}”` : ""].filter(Boolean).join(", and ")}.${told ? "" : ` It fits none of the page’s choices, so ${!q.subject ? "the place stays open" : about.length ? `these wait: ${about.join(", ")}` : "every medicine in the box waits"}.`}`,
           }),
-          SaveDraft.make({ id: draftOf($.props, question), text: "" }),
+          Draft.set({ id: draftOf($.props, question), verb: "heard" }, ""),
           StayAtBench.make({ id: at }),
         );
       return last ? after.run(ShowBox.make({ id: $.props.id })) : after;
     },
     Typed: ($, { question, value }) =>
       $.evolve({ words: { ...$.model.words, [question]: value } }).run(
-        SaveDraft.make({ id: draftOf($.props, question), text: value }),
+        Draft.set({ id: draftOf($.props, question), verb: "heard" }, value),
       ),
     Counting: ($, { box, value }) =>
       keepCounting($, { ...$.model.counting, [box]: value }),

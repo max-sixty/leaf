@@ -146,7 +146,7 @@ import {
   GENERATED,
   generatedNode,
   generatedOver,
-  isWidgetHost,
+  isWidgetTag,
   MESSAGE_BODY,
   SAID,
   UI_MARKS,
@@ -563,7 +563,7 @@ export const holdsEditedValue = (segments: readonly Segment[]) =>
 // directly under it or in the `AUTHORED` container its view drew.
 const opaqueHost = (el: Element | null): boolean =>
   el !== null &&
-  isWidgetHost(el) &&
+  isWidgetTag(el) &&
   upgrades(el.localName) &&
   !registry[el.localName]?.verbatim;
 const opaque = (el: Element) => {
@@ -602,7 +602,7 @@ function enter(
   inFrame: boolean = true,
 ): ReadingContext {
   const marked = el.hasAttributes() && el.matches(MARKS);
-  const host = inFrame && isWidgetHost(el);
+  const host = inFrame && isWidgetTag(el);
   const sourced = drawnFrom(el) !== null;
   const explicitOwn = marked && el.matches(OWN);
   const markedGen =

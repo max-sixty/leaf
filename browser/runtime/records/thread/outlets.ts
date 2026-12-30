@@ -79,13 +79,13 @@ const MarkOffer = Schema.Struct({
 type MarkOffer = typeof MarkOffer.Type;
 // What an outlet offers: threads about a widget's target, a part of one thread, or a
 // widget mark that owns a target's thread indicator and opener.
-const ThreadOutlet = Schema.Union([SeatOffer, PartOffer, MarkOffer]);
-type ThreadOutlet = typeof ThreadOutlet.Type;
-type Offers = readonly ThreadOutlet[];
-const isPart = (offer: ThreadOutlet): offer is PartOffer => "part" in offer;
-const isMark = (offer: ThreadOutlet): offer is MarkOffer =>
+const OutletOffer = Schema.Union([SeatOffer, PartOffer, MarkOffer]);
+type OutletOffer = typeof OutletOffer.Type;
+type Offers = readonly OutletOffer[];
+const isPart = (offer: OutletOffer): offer is PartOffer => "part" in offer;
+const isMark = (offer: OutletOffer): offer is MarkOffer =>
   "kind" in offer && offer.kind === "mark";
-const isSeat = (offer: ThreadOutlet): offer is SeatOffer =>
+const isSeat = (offer: OutletOffer): offer is SeatOffer =>
   !isPart(offer) && !isMark(offer);
 
 /** The outlets a view's subtree draws, which an outlet reports to: a page widget's seat
@@ -94,7 +94,7 @@ const isSeat = (offer: ThreadOutlet): offer is SeatOffer =>
 export const ThreadOutlets = Component.sharedKey({
   name: "ThreadOutlets",
   schema: Schema.NullOr(Schema.String),
-  reports: ThreadOutlet,
+  reports: OutletOffer,
 });
 
 const NONE: Offers = Object.freeze([]);
@@ -114,8 +114,8 @@ export const widgetOutletsAtom = Atom.family((_widget: string) => {
   ).pipe(Atom.keepAlive);
   return held;
 });
-const WidgetOutletsAtom = UiAtom.family(widgetOutletsAtom, {
-  name: "WidgetOutletsAtom",
+const OutletOffers = UiAtom.family(widgetOutletsAtom, {
+  name: "OutletOffers",
 });
 const outletsAtom = Atom.family((widget: string) =>
   Atom.make((get): Offers => get(widgetOutletsAtom(widget)).offers).pipe(
@@ -171,7 +171,7 @@ export const WidgetOutlets = Html.component({
     key: ThreadOutlets,
     value: ({ props: { widget } }) => widget,
     schema: Schema.NullOr(Schema.String),
-    collects: { schema: ThreadOutlet, onChange: () => OutletsMessage.Reported() },
+    collects: { schema: OutletOffer, onChange: () => OutletsMessage.Reported() },
   },
 }).make({
   init: () => ({ unnamed: false }),
@@ -183,7 +183,7 @@ export const WidgetOutlets = Html.component({
         return $.collected.length && !$.model.unnamed
           ? $.set({ unnamed: true }).emit(OutletsEvents.Unnamed())
           : $.model;
-      return $.run(WidgetOutletsAtom.set(widget, { seat, offers: $.collected }));
+      return $.run(OutletOffers.set(widget, { seat, offers: $.collected }));
     },
   },
   // A seat that leaves takes its outlets with it.

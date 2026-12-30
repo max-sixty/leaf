@@ -30,7 +30,7 @@ export const drawnFrom = (node: Node) =>
   (node as Partial<Element>).lfDrawn?.source ?? null;
 
 /** Whether `element` is a widget's `<tag>`, as its views draw it (`drawRoot`). */
-export const isWidgetHost = (element: Element) => element.lfDrawn?.widget !== undefined;
+export const isWidgetTag = (element: Element) => element.lfDrawn?.widget !== undefined;
 
 /** The data the widget whose `<tag>` is `element` draws from, as its props carry it. */
 export const widgetDataOf = (element: Element) => element.lfDrawn?.widget?.data ?? {};
@@ -201,7 +201,7 @@ export const generatedOver = (el: Element, frame: Element | null | undefined) =>
   const marked = markedOver(el, GENERATED, `[${AUTHORED}]`, frame);
   if (marked) return marked;
   for (let a: Element | null = el; a; a = upFrom(a)) {
-    if (a !== el && isWidgetHost(a)) return a;
+    if (a !== el && isWidgetTag(a)) return a;
     if (a.hasAttribute(AUTHORED) || drawnFrom(a)) return null;
     if (a === frame) return null;
   }
@@ -220,7 +220,7 @@ export const generatedNode = (
   const over = generatedOver(el, frame);
   if (over) return over;
   return node.nodeType === Node.TEXT_NODE &&
-    isWidgetHost(el) &&
+    isWidgetTag(el) &&
     /\S/.test((node as Text).data)
     ? el
     : null;

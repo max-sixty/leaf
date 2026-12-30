@@ -1,5 +1,6 @@
-/* Seat feature contract (`WidgetHostFeature`) shared between `authored-tree` (`readings/`)
-   and `Seat` (`host/widget-host.ts`). */
+/* Shared authored-tree feature contracts (`WidgetHostFeature`, `IconFeature`) and
+   `DrawOverrides` between `authored-tree` (`readings/`), `WidgetHost` (`host/widget-host.ts`),
+   and `panel/panel.ts`. */
 import { Feature, Schema } from "/vendor/effect-ui.js";
 import { objectRef } from "../lib/effect-helpers.js";
 import type { SourceElement } from "../state/page-source.js";

@@ -2,7 +2,7 @@
    the page beside its target (document-root.ts, `ChromeRoot`), in the floating panel's row
    on a page that draws its own annotations (panel/panel-view.ts), or in the outlet a
    widget offers for its target (threads.ts, `ThreadCards`), which the comment's seat names
-   (box.js, `commentSeatAtom`). One surface draws the box at a time, and a surface the box
+   (box.js, `commentOfferAtom`). One surface draws the box at a time, and a surface the box
    comes to draws it afresh: Effect UI places a node only in the view that draws it, and a
    widget draws its own outlet (the maintainer's pick).
 
@@ -77,7 +77,7 @@ import {
   boxDraftAtom,
   boxField,
   CommentBox,
-  commentSeatAtom,
+  commentOfferAtom,
   placement,
   responseOffer,
   standsBy,
@@ -130,7 +130,7 @@ const openBox = (get: AtomRead) => {
       : about
         ? "Comment on the design…"
         : COMMENT_HINT,
-    alternate: suggest || drawing ? null : (get(commentSeatAtom)?.hold ?? null),
+    alternate: suggest || drawing ? null : (get(commentOfferAtom)?.hold ?? null),
   };
 };
 const boxAtom = Atom.make((get) => {

@@ -3,7 +3,7 @@
 
    A claim holds the owner's region or the page's rendering (base/rendering.ts) while the
    work it stands for runs, and each claim is a piece of work of its own. A widget's
-   seat holds its own (`SeatHost`, widget-host.ts), and the page holds the dressing of
+   seat holds its own (`WidgetHostService`, widget-host.ts), and the page holds the dressing of
    code drawn outside every seat (`pageDressingLayer`). Each claim ends with its work or
    with the scope the work runs in, so nothing reads whether the owner's elements stand
    in the document.

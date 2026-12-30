@@ -91,7 +91,7 @@ import {
   boxField,
   boxOnWidget,
   CommentBox,
-  commentSeatAtom,
+  commentOfferAtom,
 } from "./annotations/composing/box.js";
 import { BoxAct } from "./annotations/composing/box-view.js";
 import { restoreSelectionCommand } from "./annotations/composing/capture.js";
@@ -190,7 +190,7 @@ const readActiveComposition = (
 ): ActiveComposition | null => {
   const anchor = boxDraftOnPage(get)?.anchor;
   if (!anchor) return null;
-  const seat = get(commentSeatAtom);
+  const seat = get(commentOfferAtom);
   const pending = pendingPlacement(get);
   if (
     region !== undefined &&
@@ -438,7 +438,7 @@ export function applicationLayer({
         },
       });
       // The outlet the open box stands in, by the id its element wears.
-      declareOutletSide((get) => get(commentSeatAtom)?.outlet ?? null);
+      declareOutletSide((get) => get(commentOfferAtom)?.outlet ?? null);
       const floatingPanel = yield* createPanel.pipe(
         Effect.provideService(ThreadActions, threadActions),
       );

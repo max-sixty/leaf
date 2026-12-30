@@ -677,7 +677,7 @@ export const drawNodes = <Msg>(
 
 /** The element a view draws for `node`, associated with it in the commit that draws it:
  *  the one association of each drawn occurrence with its Source, which `drawnFrom`,
- *  `isWidgetHost` and `standInsFor` read (base/ui-marks.js). Each element
+ *  `isWidgetTag` and `standInsFor` read (base/ui-marks.js). Each element
  *  `drawPlainElement` draws takes it, and a widget's `<tag>` takes it from its seat,
  *  with the data the widget draws from and its module's `standIn` (`widget`). The
  *  renderer writes it with the element and again on every patch, so the element a

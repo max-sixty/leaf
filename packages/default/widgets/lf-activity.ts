@@ -1,13 +1,13 @@
 /* lf-activity: the page's history as a feed, newest first.
  *
- * The server's history reading is the only semantic input: every reading of `readHistory`
+ * The server's history reading is the only semantic input: every reading of `PageHistory`
  * restates the whole feed through `ActivityHistory` (`UiAtom.share`). A row says who
  * acted (Me for the user, Page for what the page did by itself, and otherwise the name
  * the server serves the row under), what they did, the thing they did it to, and how long
  * ago.
  *
  * Single-tree Effect UI: `Activity` reads `widgetProps` (`id`, `kept`, `scope`), reacts
- * to `readHistory` via `ActivityHistory`, reacts to live destination existence via
+ * to `PageHistory` via `ActivityHistory`, reacts to live destination existence via
  * `Standing`, holds back unread arrivals via `HoldReading` on `<lf-activity>`, and
  * persists its tab-scoped presentation via `Kept.set` (`kept: ["presentation"]`) on
  * user and arrival transitions. */
@@ -29,7 +29,6 @@ import {
   drawnFrom,
   elementById,
   nameOf,
-  readHistory,
   sourceById,
   type readAtom,
 } from "/runtime/widget-api.js";
@@ -39,6 +38,7 @@ import {
   drawRoot,
   HoldReading,
   Kept,
+  PageHistory,
   type SourceElement,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -242,10 +242,10 @@ type HistoryReading = {
   readonly current: readonly ActivityRow[];
 };
 
-// Reactive history feed derived from `readHistory(get)`.
+// Reactive history feed derived from `PageHistory`.
 export const ActivityHistory = UiAtom.share(
   Atom.make((get): HistoryReading => {
-    const history = readHistory(get);
+    const history = get(PageHistory.atom);
     const ready = history.phase === "ready";
     const current: ActivityRow[] = history.events.map((served) => {
       const row = describe(get, served);
@@ -311,7 +311,7 @@ const fragmentExists = (get: typeof readAtom, fragment: string): boolean => {
 export const LiveFragments = UiAtom.family(
   Atom.family((heldFragments: string) =>
     Atom.make((get) => {
-      const history = readHistory(get);
+      const history = get(PageHistory.atom);
       const candidates = new Set<string>();
       if (history.phase === "ready") {
         for (const served of history.events) {

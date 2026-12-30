@@ -9,6 +9,7 @@ import test from "node:test";
 import { settled } from "./timing.mjs";
 import {
   Atom,
+  AtomRegistry,
   BrowserHost,
   Command,
   Component,
@@ -32,9 +33,12 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
   Busy,
+  Draft,
+  Focus,
   InputReading,
   Kept,
   RecordAction,
+  ScrollIntoView,
   ShowFailure,
   WidgetOutput,
   WidgetReveal,
@@ -55,11 +59,7 @@ import {
   documentContextFor,
   provideDocumentLayer,
 } from "/runtime/base/document-context.js";
-import {
-  draft,
-  keepRefusedWords,
-  settleSent,
-} from "/runtime/records/draft-delivery.js";
+import { keepRefusedWords, settleSent } from "/runtime/records/draft-delivery.js";
 import { askWidget } from "/runtime/readings/widget-reveals.js";
 import { reveal } from "/runtime/dom/widget-elements.js";
 import { lazyWidgetFor } from "/runtime/records/widget-loader.js";
@@ -83,7 +83,7 @@ import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
-import { isAuthoredNode, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
+import { isAuthoredNode, drawnFrom, isWidgetTag } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
 import { onLocationChange } from "/runtime/dom/focus.js";
 import {
@@ -1048,17 +1048,17 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const plain = at(host, `#plain-${tags}`);
       assert.equal(drawnFrom(plain), section);
-      assert.equal(isWidgetHost(plain), false);
+      assert.equal(isWidgetTag(plain), false);
       assert.equal(drawnFrom(at(plain, "em")), section.children[0].children[1]);
       // Words are drawn from no element of their own.
       assert.equal(drawnFrom(at(plain, "p").firstChild), null);
       const tag = at(host, loading);
       assert.equal(tag.hasAttribute("inert"), true);
       assert.equal(drawnFrom(tag), widget);
-      assert.equal(isWidgetHost(tag), true);
+      assert.equal(isWidgetTag(tag), true);
       const failed = at(host, `${failing}[data-lf-failed]`);
       assert.equal(drawnFrom(failed), broken);
-      assert.equal(isWidgetHost(failed), true);
+      assert.equal(isWidgetTag(failed), true);
     }
     assert.notEqual(
       at(drawings[0], `#plain-${tags}`),
@@ -1071,7 +1071,7 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const tag = at(host, `${loading}[data-lf-rendered]`);
       assert.equal(drawnFrom(tag), widget);
-      assert.equal(isWidgetHost(tag), true);
+      assert.equal(isWidgetTag(tag), true);
       // What the widget's view draws comes from no Source of the page's.
       assert.equal(drawnFrom(at(tag, "output")), null);
     }
@@ -1117,7 +1117,7 @@ test("a revision associates what it draws with the new Source: a widget with no 
     const outerTag = /** @type {Element} */ (host.querySelector(outer));
     const innerTag = /** @type {Element} */ (host.querySelector(inner));
     assert.equal(drawnFrom(outerTag), first[0]);
-    assert.equal(isWidgetHost(innerTag), true);
+    assert.equal(isWidgetTag(innerTag), true);
     assert.equal(drawingWidget(innerTag), outerTag);
     assert.equal(
       drawingWidget(/** @type {Element} */ (innerTag.querySelector("span[data-k]"))),
@@ -1130,7 +1130,7 @@ test("a revision associates what it draws with the new Source: a widget with no 
     await settled();
     assert.equal(host.querySelector(outer), outerTag, "the revision keeps the widget");
     assert.equal(drawnFrom(outerTag), next[0]);
-    assert.equal(isWidgetHost(outerTag), true);
+    assert.equal(isWidgetTag(outerTag), true);
     assert.equal(host.querySelector(inner), innerTag);
     assert.equal(drawnFrom(innerTag), sourceAt(next, 0, 1));
     assert.equal(drawingWidget(innerTag), outerTag);
@@ -2232,11 +2232,14 @@ const KeepWords = Mount.make(
   { args: { id: Schema.String } },
   (/** @type {HTMLTextAreaElement} */ box, { id }) =>
     Effect.gen(function* () {
-      const words = draft(id, "say");
-      box.value = words.read()?.text ?? "";
-      const typed = () => words.save(box.value);
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const key = { id, verb: "say" };
+      const atom = Draft.family(key);
+      box.value = registry.get(atom)?.text ?? "";
+      const typed = () => registry.set(atom, box.value);
       box.addEventListener("input", typed);
-      const stop = words.watch((value) => (box.value = value ?? ""), { input: box });
+      yield* Draft.register(key, { input: box });
+      const stop = registry.subscribe(atom, (value) => (box.value = value?.text ?? ""));
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           box.removeEventListener("input", typed);
@@ -2284,7 +2287,7 @@ test("a widget whose view throws while the user types in it shows their draft in
       event.stopPropagation();
     },
   });
-  const words = draft(id, "say");
+  const words = Draft.family({ id, verb: "say" });
   const widget = () => mountedTree.host.querySelector(tag);
   try {
     await whenApplicationPresented();
@@ -2293,7 +2296,10 @@ test("a widget whose view throws while the user types in it shows their draft in
     box.focus();
     box.value = "Unsent words";
     box.dispatchEvent(new Event("input", { bubbles: true }));
-    draft(id, "say", "row 2").save("Unsent words on a row");
+    documentRuntime.registry.set(
+      Draft.family({ id, verb: "say", unit: "row 2" }),
+      "Unsent words on a row",
+    );
 
     // The view throws while the user's words stand in its box, which goes with it.
     await pushData({ [id]: "bad" });
@@ -2304,7 +2310,7 @@ test("a widget whose view throws while the user types in it shows their draft in
     assert.equal(errors.length, 1);
     // The words wait in the widget's draft, and the failure view shows them where the
     // user can read, select and copy them.
-    assert.equal(words.read()?.text, "Unsent words");
+    assert.equal(documentRuntime.registry.get(words)?.text, "Unsent words");
     const shown = () => widget().querySelector(".lf-error pre.lf-unsent");
     assert.deepEqual(
       [...widget().querySelectorAll(".lf-error pre.lf-unsent")].map(
@@ -2336,7 +2342,11 @@ test("a widget whose view throws while the user types in it shows their draft in
     assert.equal(widget().hasAttribute("data-lf-rendered"), true);
     assert.equal(widget().querySelector("textarea")?.value, "Unsent words");
   } finally {
-    words.clear();
+    documentRuntime.registry.set(words, null);
+    documentRuntime.registry.set(
+      Draft.family({ id, verb: "say", unit: "row 2" }),
+      null,
+    );
     mountedTree.close();
   }
 });
@@ -4276,7 +4286,10 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   /** @type {Array<Record<string, unknown>>} */
   const actions = [];
   let nextOutcome = true;
-  const plan = draft("plan", "write");
+  const plan = Draft.family({ id: "plan", verb: "write" });
+  const readPlan = () => documentRuntime.registry.get(plan);
+  const savePlan = (/** @type {string | null} */ text) =>
+    documentRuntime.registry.set(plan, text);
 
   const runRecord = (args) =>
     Effect.runPromise(
@@ -4304,8 +4317,8 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
     // An admitted send records the generation's attempt and settles the draft. The
     // claim is made in the task that runs the command, so the generation has left the
     // draft's reading by the time it returns.
-    plan.save("New words");
-    const attempt = plan.read()?.attempt;
+    savePlan("New words");
+    const attempt = readPlan()?.attempt;
     assert.ok(attempt);
     const admitted = runRecord({
       verb: "write",
@@ -4313,7 +4326,7 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
       summary: "Wrote plan",
       attempt,
     });
-    assert.equal(plan.read(), null);
+    assert.equal(readPlan(), null);
     assert.equal(await admitted, "admitted");
     assert.deepEqual(actions, [
       {
@@ -4325,25 +4338,25 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
         wrote: { ctx: "widget:write:plan", text: "New words" },
       },
     ]);
-    assert.equal(plan.read(), null);
+    assert.equal(readPlan(), null);
 
     // A refusal gives the words back to the draft.
-    plan.save("Newer words");
+    savePlan("Newer words");
     nextOutcome = false;
     assert.equal(
       await runRecord({
         verb: "write",
         detail: { value: "Newer words" },
-        attempt: plan.read()?.attempt,
+        attempt: readPlan()?.attempt,
       }),
       "refused",
     );
     assert.equal(actions.length, 2);
-    assert.equal(plan.read()?.text, "Newer words");
+    assert.equal(readPlan()?.text, "Newer words");
 
     // Words written since the widget read the generation are not sent under it.
-    const stale = plan.read()?.attempt;
-    plan.save("Words written since");
+    const stale = readPlan()?.attempt;
+    savePlan("Words written since");
     assert.equal(
       await runRecord({
         verb: "write",
@@ -4353,9 +4366,9 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
       "unrecorded",
     );
     assert.equal(actions.length, 2);
-    assert.equal(plan.read()?.text, "Words written since");
+    assert.equal(readPlan()?.text, "Words written since");
   } finally {
-    plan.clear();
+    savePlan(null);
     el.remove();
     restore();
   }
@@ -5342,6 +5355,179 @@ test("reveal waits for a seated widget's Busy mounted on beforematch and leaves 
     assert.equal(hostEl?.hasAttribute("aria-busy"), false);
   } finally {
     finish.resolve(undefined);
+    mounted.close();
+  }
+});
+
+test("Draft UiAtom family reads, sets, clears, discards, and registers scoped editors reactively", async () => {
+  const { captureDraftEditing } = await import("/runtime/records/draft-editors.js");
+  const { keepDiscardsWith } = await import("/runtime/records/draft-delivery.js");
+  /** @type {Array<{ ctx: string, text: string, payload: unknown }>} */
+  const discarded = [];
+  keepDiscardsWith((entry) => discarded.push(entry));
+  const Msg = UiSchema.TaggedEnum({
+    Save: { text: Schema.String },
+    SavePayload: { text: Schema.String, tag: Schema.String },
+    Clear: {},
+    Discard: {},
+  });
+  const RegisterInput = Mount.make(
+    "DraftTest.register",
+    { args: { id: Schema.String } },
+    (input, { id }) =>
+      Draft.register({ id, verb: "note" }, { input }).pipe(Effect.as(Component.noop)),
+  );
+  const DraftWidget = Html.component({
+    name: "DraftTestWidget",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Msg,
+    reads: {
+      saved: {
+        provider: Draft,
+        select: (_model, props) => ({ id: props.id ?? "", verb: "note" }),
+      },
+    },
+  }).make({
+    init: () => null,
+    update: {
+      Save: ($, { text }) =>
+        $.run(Draft.set({ id: $.props.id ?? "", verb: "note" }, text)),
+      SavePayload: ($, { text, tag }) =>
+        $.run(
+          Draft.set({ id: $.props.id ?? "", verb: "note" }, { text, payload: { tag } }),
+        ),
+      Clear: ($) => $.run(Draft.set({ id: $.props.id ?? "", verb: "note" }, null)),
+      Discard: ($) => $.run(Draft.discard({ id: $.props.id ?? "", verb: "note" })),
+    },
+    view: (h) =>
+      drawRoot(h, (root) =>
+        root.children(
+          h.p.class("shown").children(h.reads.saved?.text ?? ""),
+          h.p.class("tag").children(String(h.reads.saved?.payload?.tag ?? "")),
+          h.textarea.class("editor").onMount(RegisterInput({ id: h.props.id ?? "" })),
+          h.button.class("save").on("click", Msg.Save({ text: "hello" })),
+          h.button
+            .class("save-payload")
+            .on("click", Msg.SavePayload({ text: "with meta", tag: "v1" })),
+          h.button.class("clear").on("click", Msg.Clear()),
+          h.button.class("discard").on("click", Msg.Discard()),
+        ),
+      ),
+  });
+
+  const tag = registerWidget(`lf-draft-atom-${++tags}`, DraftWidget, {
+    decl: { verbs: { note: { record: { kind: "body" } } } },
+  });
+  const id = `draft-atom-${tags}`;
+  const mounted = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  const key = { id, verb: "note" };
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = () => mounted.host.querySelector(tag);
+    const editor = /** @type {HTMLTextAreaElement} */ (el().querySelector(".editor"));
+    assert.equal(captureDraftEditing(editor)?.context, `widget:note:${id}`);
+
+    // Saving words via Draft.set updates the component reactively.
+    el().querySelector(".save").click();
+    await settled();
+    assert.equal(el().querySelector(".shown")?.textContent, "hello");
+
+    // Saving structured payload preserves payload alongside words.
+    el().querySelector(".save-payload").click();
+    await settled();
+    assert.equal(el().querySelector(".shown")?.textContent, "with meta");
+    assert.equal(el().querySelector(".tag")?.textContent, "v1");
+
+    // Draft.discard hands the words to Undo (unlike clear via null).
+    el().querySelector(".discard").click();
+    await settled();
+    assert.equal(el().querySelector(".shown")?.textContent, "");
+    assert.deepEqual(
+      discarded.map(({ ctx, text, payload }) => ({ ctx, text, payload })),
+      [{ ctx: `widget:note:${id}`, text: "with meta", payload: { tag: "v1" } }],
+    );
+
+    // Clearing via Draft.set(..., null) removes it without handing to Undo.
+    el().querySelector(".save").click();
+    await settled();
+    assert.equal(el().querySelector(".shown")?.textContent, "hello");
+    el().querySelector(".clear").click();
+    await settled();
+    assert.equal(el().querySelector(".shown")?.textContent, "");
+    assert.equal(discarded.length, 1);
+
+    // Unmounting releases Draft.register's scoped registration.
+    mounted.close();
+    assert.equal(captureDraftEditing(editor), null);
+  } finally {
+    keepDiscardsWith(() => {});
+    documentRuntime.registry.set(Draft.family(key), null);
+    mounted.close();
+  }
+});
+
+test("Focus and ScrollIntoView commands place focus by ref or selector and honor cause", async () => {
+  const { onLocationChange } = await import("/runtime/dom/focus.js");
+  const Box = Html.ref("FocusTest.box", "div");
+  const Target = Html.ref("FocusTest.target", "button");
+  const Msg = UiSchema.TaggedEnum({ MoveDirect: {}, ReturnSelector: {} });
+  const FocusWidget = Html.component({
+    name: "FocusTestWidget",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Msg,
+  }).make({
+    init: () => null,
+    update: {
+      MoveDirect: ($) =>
+        $.run(
+          Focus.make({ ref: Target, cause: "move" }),
+          ScrollIntoView.make({ ref: Target, block: "nearest" }),
+        ),
+      ReturnSelector: ($) =>
+        $.run(Focus.make({ ref: Box, selector: ".inner", cause: "return" })),
+    },
+    view: (h) =>
+      drawRoot(h, (root) =>
+        root.children(
+          h.div
+            .ref(Box)
+            .children(
+              h.button.class("inner").attr("type", "button").children("Inner"),
+              h.button
+                .ref(Target)
+                .class("target")
+                .attr("type", "button")
+                .children("Target"),
+              h.button.class("go-move").on("click", Msg.MoveDirect()),
+              h.button.class("go-return").on("click", Msg.ReturnSelector()),
+            ),
+        ),
+      ),
+  });
+
+  const tag = registerWidget(`lf-focus-cmd-${++tags}`, FocusWidget);
+  const mounted = mountMarkup(`<${tag} id="focus-cmd-${tags}"></${tag}>`);
+  /** @type {Array<{ node: Element | null, cause: string }>} */
+  const moves = [];
+  const stop = onLocationChange((node, cause) => moves.push({ node, cause }));
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = mounted.host.querySelector(tag);
+    el.querySelector(".go-move").click();
+    await settled();
+    assert.equal(document.activeElement, el.querySelector(".target"));
+    assert.equal(moves.at(-1)?.cause, "move");
+
+    el.querySelector(".go-return").click();
+    await settled();
+    assert.equal(document.activeElement, el.querySelector(".inner"));
+    assert.equal(moves.at(-1)?.cause, "return");
+  } finally {
+    stop();
     mounted.close();
   }
 });

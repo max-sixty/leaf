@@ -4,7 +4,7 @@
  * the same field stands now (`fieldFor`), and otherwise join the page's own draft, once,
  * unless the agent has them (records/carry.js, the header). So no drawing has to know
  * that the user may be writing in what it replaces. The words typed in a field a widget's
- * own view draws are the widget's to keep (`draft(id, verb)`, `Kept`), and a frame's
+ * own view draws are the widget's to keep (`Draft`, `Kept`), and a frame's
  * document is its own, so a view that stands in for a widget while it loads or fails
  * draws each frame without its document (host/widget-host.ts, `unloaded`).
  *

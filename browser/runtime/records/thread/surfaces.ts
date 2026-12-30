@@ -5,7 +5,7 @@
    finds that target exactly. Each outlet draws the threads that state seats in it
    (inline.js), and the comment box being written on its target, which the comment's
    seat names by the id the outlet's element wears (annotations/composing/box.js,
-   `commentSeatAtom`). An outlet that goes takes its box with it, and the box's home
+   `commentOfferAtom`). An outlet that goes takes its box with it, and the box's home
    draws it afresh, as each card in it hands its reply back as it ends (card.js), so the
    words being written go on where the box or the thread is drawn next.
 

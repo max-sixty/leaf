@@ -38,7 +38,7 @@ import {
   ADDRESS,
   inUi,
   inChrome,
-  isWidgetHost,
+  isWidgetTag,
   standInsFor,
   widgetDataOf,
 } from "../base/ui-marks.js";
@@ -253,7 +253,7 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
   const at = datum && !quote ? resolveAnchor(anchor) : null;
   const said =
     at?.kind === "element" && at.exact
-      ? textNodesUnder(at.element, "says", isWidgetHost, "prose", {
+      ? textNodesUnder(at.element, "says", isWidgetTag, "prose", {
           drawn: true,
           upTo: SHOWN_WORDS + 1,
         })

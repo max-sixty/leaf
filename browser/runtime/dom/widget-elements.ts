@@ -36,7 +36,7 @@ import { registry, tagsDeclaring } from "../state/registry.js";
 import { inputCount } from "./user-inputs.js";
 import { showNativeLayer } from "./layer-stack.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
-import { drawnFrom, isWidgetHost } from "../base/ui-marks.js";
+import { drawnFrom, isWidgetTag } from "../base/ui-marks.js";
 import { Views } from "../base/views.js";
 import { getService } from "../base/document-context.js";
 import { whenWidgetsPresented } from "../state/semantic-state.js";
@@ -90,7 +90,7 @@ import type { PressRecords } from "./press.js";
 const widgetsDrawn = (elements: readonly Element[]) =>
   whenWidgetsPresented(
     elements.flatMap((element) =>
-      isWidgetHost(element) ? (drawnFrom(element)?.attrs.id ?? []) : [],
+      isWidgetTag(element) ? (drawnFrom(element)?.attrs.id ?? []) : [],
     ),
   );
 
@@ -111,7 +111,7 @@ const chainOf = (el: Element | null) => {
  *  heard of that, by `beforematch` or `toggle`, and claimed its region. */
 export async function browserRevealed(el: Element | null) {
   const chain = chainOf(el);
-  if (!chain.some(isWidgetHost)) return;
+  if (!chain.some(isWidgetTag)) return;
   await new Promise<void>((resolve) => nextFrame(() => resolve()));
   await widgetsDrawn(chain);
 }
@@ -131,7 +131,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
         // Setting `details.open` queues a browser `toggle` task; a widget-drawn
         // `<details>` draws what it opens only once that task runs, while plain
         // authored `<details>` stay synchronous.
-        if (!drawnFrom(details) && owners.some(isWidgetHost)) {
+        if (!drawnFrom(details) && owners.some(isWidgetTag)) {
           widgetDraws = true;
           settling.add(
             new Promise<void>((resolve) =>
@@ -170,7 +170,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
         // highlighting, claims its region in that flush.
         for (const owner of owners) {
           if (owner.updateComplete?.then) settling.add(owner.updateComplete);
-          else if (isWidgetHost(owner)) widgetDraws = true;
+          else if (isWidgetTag(owner)) widgetDraws = true;
         }
       }
     }

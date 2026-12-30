@@ -5,7 +5,6 @@
  * Keeps raw `node:*` calls isolated in `server/platform/`.
  */
 import {
-  Bytes,
   Clock,
   Effect,
   PlatformError,
@@ -496,11 +495,10 @@ export class RegularFileReadError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-/** Open with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, verify `S_ISREG`, and read up to `maxBytes`. */
+/** Open with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, verify `S_ISREG`, and read the file. */
 export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow")(
   function* (
     filePath: string,
-    maxBytes: number,
   ): Effect.fn.Return<
     { readonly bytes: Uint8Array; readonly stat: NoFollowFileStat },
     RegularFileReadError
@@ -514,23 +512,8 @@ export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow"
         try {
           const st = fs.fstatSync(fd, { bigint: true });
           if (!st.isFile()) throw { _notRegular: true };
-          const chunks: Array<Uint8Array> = [];
-          let total = 0;
-          const buf = new Uint8Array(Math.min(65536, maxBytes));
-          while (total < maxBytes) {
-            const n = fs.readSync(
-              fd,
-              buf,
-              0,
-              Math.min(buf.byteLength, maxBytes - total),
-              null,
-            );
-            if (n <= 0) break;
-            chunks.push(buf.slice(0, n));
-            total += n;
-          }
           return {
-            bytes: Bytes.concat(chunks),
+            bytes: fs.readFileSync(fd),
             stat: {
               ino: st.ino,
               mtimeMs: Number(st.mtimeNs / 1_000_000n),

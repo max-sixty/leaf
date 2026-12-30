@@ -93,7 +93,7 @@ End your final message with a fenced `json` block, then at most a short paragrap
   "unverified": ["what you could not check"],
   "decisions_taken": ["calls Max may reverse"],
   "adds": [
-    "anything beyond the repair and its test that later changes must keep working with: a new mechanism, gate, public option, dependency or protocol bump"
+    "anything beyond the repair and its test that later changes must keep working with: a new mechanism, gate, public option or dependency"
   ],
   "friction": ["what in the repo, its instructions or tooling slowed you, and where"],
   "follow_ups": ["durable work this uncovered"]

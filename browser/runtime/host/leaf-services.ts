@@ -62,13 +62,13 @@ const BoundFile = Schema.Struct({
 });
 
 /** Record an action of the widget's `verb`. `attempt` names the generation of the
- *  verb's draft (`draft(id, verb, unit).read()?.attempt`) whose words the action records:
- *  Leaf sends it as that generation while the draft still holds it, and otherwise
- *  sends nothing, so words written since stay unsent. The box reads empty while it is
- *  on its way, a refusal gives the words back, the log taking it settles the draft in
- *  every tab, and taking the action back gives back the words its verb declares, or
- *  where it declares none, the draft's, in the tab that sent them. An action without an
- *  attempt gives back those it leaves out of the user's answer. */
+ *  verb's draft (`Draft` in `effect-widget.js`, or `WidgetField`'s `RequestedSend`)
+ *  whose words the action records: Leaf sends it as that generation while the draft still
+ *  holds it, and otherwise sends nothing, so words written since stay unsent. The box
+ *  reads empty while it is on its way, a refusal gives the words back, the log taking it
+ *  settles the draft in every tab, and taking the action back gives back the words its
+ *  verb declares, or where it declares none, the draft's, in the tab that sent them. An
+ *  action without an attempt gives back those it leaves out of the user's answer. */
 export class RecordAction extends Command.Service<RecordAction>()("leaf/RecordAction", {
   args: {
     verb: Schema.String,
@@ -210,7 +210,7 @@ export class FetchFromConnection extends Command.Service<FetchFromConnection>()(
   },
 ) {}
 
-/** Answer a question that another live page lists with an `offer` (`readLivePages`), as a
+/** Answer a question that another live page lists with an `offer` (`LivePages`), as a
  *  press there does: that page records it, its agent hears of it, and Undo there takes it
  *  back. `question` is the question's id, `choice` the id of one of the offer's choices, or
  *  null to take the answer back, and `reading` the offer's own. Answers go out one at a

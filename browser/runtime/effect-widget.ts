@@ -1,7 +1,8 @@
 /* Public widget runtime API (`defineWidget`, `drawRoot`, `widgetProps`, `WidgetOutput`,
-   `ShowFailure`, `InputReading`, `itemMarks`, `WidgetReveal`, `withKeys`,
-   `declare`, `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
-   `PageSearch`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
+   `ShowFailure`, `InputReading`, `itemMarks`, `WidgetReveal`, `withKeys`, `declare`,
+   `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Draft`, `Focus`,
+   `ScrollIntoView`, `Clock`, `PageSearch`, `AgentName`, `LivePages`, `PageHistory`,
+   `ShownFocus`, `WalkStop`, and Leaf Command services). Leaf's `WidgetHost`
    (`host/widget-host.ts`) places each widget component on a Leaf page, and the widget
    draws its own `<tag>`. */
 import type { View } from "effect/ui";
@@ -12,7 +13,9 @@ import {
   Effect,
   Html,
   Mount,
+  Option,
   Queue,
+  Renderer,
   Schema,
   Stream,
 } from "/vendor/effect-ui.js";
@@ -28,6 +31,8 @@ import {
 } from "./readings/widget-primitives.js";
 import { contents, strictRef } from "./lib/effect-helpers.js";
 import type { WidgetField } from "./records/comment-field.js";
+import { focusDestination } from "./dom/focus.js";
+import { scrollIntoView } from "./readings/landing-scroll.js";
 import type { ThreadCards } from "./threads.js";
 import { describeFailure } from "./lib/exception.js";
 import { inlineText, type Inline } from "./lib/inline.js";
@@ -77,6 +82,10 @@ export { PageSearch } from "./annotations/composing/page-search.js";
 export type { PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/clock.js";
 export { Kept } from "./state/tab-store.js";
+export { Draft } from "./records/draft-delivery.js";
+export { AgentName, PageHistory } from "./state/semantic-state.js";
+export { LivePages } from "./host/live-pages.js";
+export { ShownFocus } from "./dom/focus.js";
 export { drawSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
 export {
@@ -127,6 +136,70 @@ export const InputReading = <T = unknown>() =>
   );
 
 export type WidgetOptions = WidgetMeta;
+
+// ---------- Focus and ScrollIntoView Commands ----------
+
+const FocusCommand = UiCommand.make(
+  "leaf/Focus",
+  {
+    args: {
+      ref: Renderer.Ref,
+      cause: Schema.Literals(["move", "return", "press"]),
+      selector: Schema.optional(Schema.String),
+    },
+  },
+  ({ ref, cause, selector }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const root = Option.getOrNull(yield* refs.lookup(ref));
+      const target = selector ? root?.querySelector(selector) : root;
+      if (target) focusDestination(target, cause);
+      return Component.noop;
+    }),
+);
+
+/** Place focus on the element `ref` names (or the first descendant matching `selector`),
+ *  naming `cause`: `"move"` for a navigation or step, `"return"` when focus goes back
+ *  (such as to an opener or after a pressed control disappears), or `"press"` for a
+ *  pointer press. Inside a `Mount` or DOM callback holding a live node directly, call
+ *  `Focus.to(node, cause, options?)`. */
+export const Focus = Object.assign(FocusCommand, {
+  to: (
+    destination: Parameters<typeof focusDestination>[0],
+    cause: Parameters<typeof focusDestination>[1],
+    options?: Parameters<typeof focusDestination>[2],
+  ) => focusDestination(destination, cause, options),
+});
+
+const ScrollIntoViewCommand = UiCommand.make(
+  "leaf/ScrollIntoView",
+  {
+    args: {
+      ref: Renderer.Ref,
+      selector: Schema.optional(Schema.String),
+      block: Schema.optional(
+        Schema.NullOr(Schema.Literals(["start", "center", "end", "nearest"])),
+      ),
+    },
+  },
+  ({ ref, selector, block }) =>
+    Effect.gen(function* () {
+      const refs = yield* Renderer.Refs;
+      const root = Option.getOrNull(yield* refs.lookup(ref));
+      const target = selector ? root?.querySelector(selector) : root;
+      if (!target?.checkVisibility()) return Component.noop;
+      scrollIntoView(target, block !== undefined ? { block } : {});
+      return Component.noop;
+    }),
+);
+
+/** Reveal the element `ref` names (or the first descendant matching `selector`) inside
+ *  this document with Leaf's inset-aware landing scroll, skipping hidden elements.
+ *  Inside a `Mount` or DOM callback holding a live node directly, call
+ *  `ScrollIntoView.to(node, options?)`. */
+export const ScrollIntoView = Object.assign(ScrollIntoViewCommand, {
+  to: scrollIntoView,
+});
 
 // ---------- Declarations, Busy, HoldReading, viewsOf ----------
 
@@ -543,7 +616,7 @@ type WidgetRequirements =
   | PressMark
   | AtomRegistry.AtomRegistry
   | Component.Shared.Any
-  | View.Requirements<ReturnType<typeof WidgetField>>
+  | Component.Requirements<typeof WidgetField>
   | Component.Requirements<typeof ThreadCards>
   | AuthoredRequirements;
 

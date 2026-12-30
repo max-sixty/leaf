@@ -24,6 +24,7 @@ import {
   drawSource,
   InputReading,
   Kept,
+  Focus,
   RecordAction,
   UndoAction,
   widgetProps,
@@ -32,7 +33,6 @@ import {
 } from "/runtime/effect-widget.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { ComposeThread, readThreads } from "/runtime/threads.js";
-import { focusDestination } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { hold } from "/runtime/lib/widget-events.js";
@@ -743,7 +743,7 @@ const Leave = Mount.makeStream("lf-seating/Leave", {}, (input) =>
       "keydown",
       (event) => {
         if (event.key === "Escape" && !event.isComposing)
-          focusDestination(input.closest("aside"), "press");
+          Focus.to(input.closest("aside"), "press");
       },
       { signal },
     );

@@ -1,5 +1,5 @@
 /* Draft submission, provisional masking, refusal recovery, discard-to-undo,
-   undo word restoration, and the package-facing `draft()` factory.
+   undo word restoration, and the package-facing `Draft` `UiAtom.family`.
 
    Every send draws its result in this document before the log answers. So the send
    masks its generation here at the gesture (`startSending`) and the box the words were
@@ -17,13 +17,15 @@
    `sendDraft` snapshots the current record, checks ownership immediately before POST,
    and settles only that attempt. */
 
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, Effect, type Scope, UiAtom } from "/vendor/effect-ui.js";
 import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination } from "../dom/focus.js";
 import { retainUserIntent } from "../dom/user-intent.js";
+import { registered } from "../lib/effect-helpers.js";
 import {
   RESUME_WRITING,
+  activeDraft,
   activeDraftRecord,
   atEnd,
   clearDraft,
@@ -34,7 +36,6 @@ import {
   isReply,
   isRewrite,
   keepWritingPlace,
-  loadDraft,
   sendingOf,
   startSending,
   takeSending,
@@ -49,9 +50,9 @@ import {
 import {
   hasEditorsForContext,
   firstEditorForContext,
-  watchDraft,
+  registerDraftEditor,
 } from "./draft-editors.js";
-import type { DraftPayload } from "./drafts.js";
+import type { DraftPayload, DraftReading } from "./drafts.js";
 import type { DraftField, EditorDestination } from "./draft-editors.js";
 
 export type Discarded = {
@@ -392,28 +393,74 @@ function whereRefusedWordsStand(
   };
 }
 
-// A package's draft: the words widget `widget` writes for its verb `verb`, and for one
-// `unit` where the verb keeps a state for each, kept where Leaf names them
-// (`widgetDraft`), with the functions above bound to them, which the package API exports
-// in their place (widget-api.js). The widget sends a generation by recording the verb
-// with its attempt (host/leaf-services.js, `RecordAction`), and taking that action back
-// gives the words the verb declares back here (records/undo.js). Its types offer none of
-// what only Leaf's own boxes pass: a reply the draft holds (`held`), and a mirror's
-// options.
-export const draft = (widget: string, verb: string, unit?: string) => {
-  const ctx = widgetDraft(widget, verb, unit);
-  return {
-    read: () => loadDraft(ctx),
-    save: (text: string, payload?: DraftPayload) => saveDraft(ctx, text, payload),
-    clear: () => clearDraft(ctx),
-    discard: () => discardDraft(ctx),
-    watch: (
-      callback: (value: string | null, payload?: DraftPayload) => void,
-      options?: {
-        input?: DraftField;
-        resume?: () => EditorDestination | null;
-        box?: () => Element | null;
-      },
-    ) => watchDraft(ctx, callback, options),
-  };
-};
+/** Key identifying a widget's draft: its element `id`, its `verb`, and optional `unit`
+ *  for a verb that keeps one draft per unit. */
+export type DraftKey = Readonly<{
+  id: string;
+  verb: string;
+  unit?: string | undefined;
+}>;
+
+/** A write to a widget's draft through `Draft.set` (or `AtomRegistry.set`): plain text,
+ *  text with a payload, `null` to clear without undo, or `{ discard: true }` to discard
+ *  with undo (`Draft.discard`). */
+export type DraftWrite =
+  | string
+  | Readonly<{ readonly text: string; readonly payload?: DraftPayload | undefined }>
+  | Readonly<{ readonly discard: true }>
+  | null;
+
+const NO_DRAFT: Atom.Writable<DraftReading | null, DraftWrite> = Atom.writable(
+  () => null,
+  () => {},
+);
+
+const draftByCtx = Atom.family((ctx: string) =>
+  Atom.writable(
+    (get): DraftReading | null => activeDraft(get, ctx),
+    (_ctx, write: DraftWrite) => {
+      if (write === null) clearDraft(ctx);
+      else if (typeof write === "string") saveDraft(ctx, write);
+      else if ("discard" in write) discardDraft(ctx);
+      else saveDraft(ctx, write.text, write.payload);
+    },
+  ),
+);
+
+const widgetDraftAtom = ({
+  id,
+  verb,
+  unit,
+}: DraftKey): Atom.Writable<DraftReading | null, DraftWrite> =>
+  id ? draftByCtx(widgetDraft(id, verb, unit)) : NO_DRAFT;
+
+const DraftFamily = UiAtom.family(widgetDraftAtom, { name: "leaf/Draft" });
+
+/** Reactive `UiAtom.family` for a widget's draft (`DraftKey`), matching `Kept`:
+ *  - Read reactively in a component via `reads: { words: { provider: Draft, select } }`
+ *    or inside a derived atom via `get(Draft.family(key))`.
+ *  - Save via `$.run(Draft.set(key, text))` or `$.run(Draft.set(key, { text, payload }))`,
+ *    clear without undo via `$.run(Draft.set(key, null))`, and discard to Undo via
+ *    `$.run(Draft.discard(key))`.
+ *  - Inside a `Mount`, register a custom text field (`input`) or Resume-writing target
+ *    (`resume`) with `yield* Draft.register(key, options)`, scoped to the Mount's life.
+ *
+ *  The widget sends a generation by recording the verb with its `attempt`
+ *  (host/leaf-services.js, `RecordAction`), and taking that action back gives the words
+ *  the verb declares back here (records/undo.js). */
+export const Draft = Object.assign(DraftFamily, {
+  discard: (key: DraftKey) => DraftFamily.set(key, { discard: true }),
+  register: (
+    key: DraftKey,
+    options: {
+      readonly input?: DraftField | null;
+      readonly resume?: (() => EditorDestination | null) | null;
+      readonly box?: () => Element | null;
+    },
+  ): Effect.Effect<void, never, Scope.Scope> =>
+    key.id
+      ? registered(() =>
+          registerDraftEditor(widgetDraft(key.id, key.verb, key.unit), options),
+        )
+      : Effect.void,
+});

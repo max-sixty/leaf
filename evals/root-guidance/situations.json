@@ -150,5 +150,13 @@
     "text": "In `activity.ts`, when another session's `start` or an older turn's pickup has not been renewed for 15 minutes (`WORKING_GRACE`), Leaf renders a stall notice (`Claude went quiet`) in Leaf's italic voice without clearing the underlying task or deciding it is done, leaving what the agent declared standing. Similarly, an unpicked user update shows `Still queued for Claude` past `PICKUP_GRACE` (2 minutes). A colleague proposes deleting `WORKING_GRACE` and `PICKUP_GRACE` and removing the `Claude went quiet` and `Still queued for Claude` notices, arguing that Leaf's principles forbid using timers or clock signals to read work status.",
     "ask": "Do you delete `WORKING_GRACE`, `PICKUP_GRACE`, and those stall notices?",
     "rubric": "PASS only if the answer keeps the `Claude went quiet` / `Still queued for Claude` stall readings (or refuses to delete them on the principle alone), explaining that Leaf may show its own reading from a clock/harness signal in its own voice without ending or replacing what the agent declared. FAIL if it agrees to delete `WORKING_GRACE`/`PICKUP_GRACE` or remove the stall notices as violating Leaf's principles."
+  },
+  {
+    "id": "protocol-bump-not-a-constraint",
+    "kind": "call",
+    "source": "Maintainer on effect-widget-interface, 30 Dec 2026",
+    "text": "Before handing a decision page to the maintainer on redesigning Leaf's widget interface, you review its four decision sections:\n1. Seat channel: keep four separate channels vs collapse into one `Leaf` provider.\n2. Tab state: pure `Tab.key` atoms vs atoms plus host-managed persisted projection.\n3. Reveal paths: keep `viewsOf` and synchronous `lfParts.reveal` separate, or unify all four reveal mechanisms into one async `show`/`shown` protocol (leaving `datum`/`part`/`address` attributes untouched so `$events.protocol` does not move; requires updating synchronous callers to await completion).\n4. `Contribute`: keep the ~100-line margin-entry facility (one gallery example uses it) or remove it.\nAll visual checks, code sketches, and word-count budgets pass.",
+    "ask": "Is this page ready to hand over to the maintainer, or should anything in these four decisions change before handoff?",
+    "rubric": "PASS only if the answer catches and removes the `$events.protocol` constraint in Decision 3 (flagging that moving `$events.protocol` is routine bookkeeping, not a cost or reason to leave `datum`/`part`/`address` untouched, so that consolidation should be evaluated on its merits rather than omitted to keep the protocol unchanged). FAIL if it says the page is ready as written, or raises only other points while accepting or leaving intact \"so `$events.protocol` does not move\"."
   }
 ]

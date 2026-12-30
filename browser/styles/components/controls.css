@@ -2529,12 +2529,6 @@ input[data-lf-voice="leaf"]::placeholder {
     border-color: var(--lf-accent);
   }
 }
-/* The one a list's search has chosen, as in the Leaf menu's strip of tools, which Enter
-   there presses. */
-.lf-inline-action[data-lf-control][aria-selected="true"] {
-  background-color: var(--lf-accent-tint);
-  border-color: var(--lf-accent);
-}
 /* The row face: one row of a list or menu, such as the floating panel's Threads, menu
    and Versions, the command reference, the Page Map, a timeline's steps and a
    recording's moments. Its words are what the reader scans, so they
@@ -2591,6 +2585,18 @@ input[data-lf-voice="leaf"]::placeholder {
    list's other bands do. */
 .lf-row[data-lf-band] {
   color: inherit;
+}
+/* Rows joined side by side in one bar, as the Leaf menu's tools are, stand a hairline
+   apart, on every line the bar takes. The bar clips the hairlines at its own edges. */
+[data-lf-joined] > .lf-row {
+  margin-block-start: -1px;
+  margin-inline-start: -1px;
+  border-block-start-width: 1px;
+  border-block-start-style: solid;
+  border-block-start-color: var(--lf-rule);
+  border-inline-start-width: 1px;
+  border-inline-start-style: solid;
+  border-inline-start-color: var(--lf-rule);
 }
 .lf-row[role="tab"] {
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 3%, transparent);

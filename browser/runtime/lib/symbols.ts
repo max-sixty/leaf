@@ -42,6 +42,10 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
       "M3 5.25h8.5M9.25 3l2.25 2.25L9.25 7.5M13 10.75H4.5M6.75 8.5 4.5 10.75 6.75 13",
     ),
   ],
+  camera: [
+    path("M2.75 5h2.5l1-1.75h3.5l1 1.75h2.5v7.75H2.75z"),
+    circle({ cx: "8", cy: "8.75", r: "2" }),
+  ],
   check: [path(CHECK)],
   comment: [path("M3 3.25h10v7H7.25L4 12.75v-2H3z")],
   // The common copy glyph: the front sheet at the bottom right. Mirrored, with the front
@@ -87,6 +91,8 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
     circle({ cx: "8", cy: "8", r: "1", ...SOLID }),
     circle({ cx: "12.5", cy: "8", r: "1", ...SOLID }),
   ],
+  // A cursor, for choosing something on the page.
+  pointer: [path("m3.25 2.75 9.75 4-4.25 1.6L7 12.75z")],
   // What waits on the user, an inbox's tray, wherever Leaf marks it.
   inbox: [
     path("M2.75 9.25h2.9l1 1.6h2.7l1-1.6h2.9M2.75 9.25 4.4 4h7.2l1.65 5.25v2.75H2.75z"),
@@ -141,12 +147,19 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
       "M3 4.25A1.25 1.25 0 0 1 4.25 3h6.5L13 5.25v6.5A1.25 1.25 0 0 1 11.75 13h-7.5A1.25 1.25 0 0 1 3 11.75zM5.5 3v2.5h4V3",
     ),
   ],
+  // A freehand stroke, for drawing on the page; the pencil is Edit's.
+  scribble: [
+    path("M2.5 11.25C4 7 5.75 4 7 4.5s-1 6 .5 6.5S9.75 7 11 7.25s.25 3.25 2.5 2.5"),
+  ],
   search: [circle({ cx: "7", cy: "7", r: "3.75" }), path("m10 10 3 3")],
   send: [path("M8 13V3M4 7l4-4 4 4")],
   sent: [path(CHECK)],
   sidebar: [
     rect({ x: "2.25", y: "2.75", width: "11.5", height: "10.5", rx: "1.5" }),
     path("M6.25 2.75v10.5"),
+  ],
+  sliders: [
+    path("M2.75 5.25h5M11.25 5.25h2M9.5 3.5v3.5M2.75 10.75h2M8.25 10.75h5M6.5 9v3.5"),
   ],
   start: [path("M3.5 3v10M12.5 3.5 6 8l6.5 4.5z")],
   subtract: [path("M3 8h10")],
@@ -231,14 +244,17 @@ const ACTIONS: Record<string, { name: string; symbol: string }> = {
   add: { name: "Add", symbol: "add" },
   back: { name: "Back", symbol: "previous" },
   cancel: { name: "Cancel", symbol: "cross" },
+  capture: { name: "Capture", symbol: "camera" },
   close: { name: "Close", symbol: "cross" },
   collapse: { name: "Collapse", symbol: "collapse" },
   comment: { name: "Comment", symbol: "comment" },
   copy: { name: "Copy", symbol: "copy" },
   "copy-link": { name: "Copy link", symbol: "link" },
   delete: { name: "Delete", symbol: "delete" },
+  design: { name: "Design", symbol: "sliders" },
   dictate: { name: "Dictate", symbol: "microphone" },
   discard: { name: "Discard", symbol: "undo" },
+  draw: { name: "Draw", symbol: "scribble" },
   edit: { name: "Edit", symbol: "edit" },
   expand: { name: "Expand", symbol: "expand" },
   find: { name: "Find", symbol: "search" },
@@ -288,6 +304,7 @@ const ACTIONS: Record<string, { name: string; symbol: string }> = {
   resolve: { name: "Resolve", symbol: "check" },
   retry: { name: "Retry", symbol: "retry" },
   save: { name: "Save", symbol: "save" },
+  select: { name: "Select", symbol: "pointer" },
   send: { name: "Send", symbol: "send" },
   show: { name: "Show", symbol: "locate" },
   sidebar: { name: "Toggle sidebar", symbol: "sidebar" },

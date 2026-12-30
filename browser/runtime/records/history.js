@@ -849,23 +849,20 @@ let draftReturn
 // starts runs under: a newer restoration, or any navigation but this document's own
 // rename, aborts it, and the user's own input within the entry ends it, for a route that
 // moves no focus as for one that does (`stands`; dom/user-inputs.js, `entryInputCount`),
-// and the intent it runs under counts that input alone. A traversal's own signal
-// (`NavigateEvent.signal`) doesn't end it, since a page's own handler that fails aborts
-// that signal though the user has reached the entry. A step Back or Forward is no such input: every
-// restoration begins once the document handles its traversals (`mountHistory`), so a
-// later step is a navigation, which aborts it, and an earlier one brought the user to
-// the entry it returns to. Nor is leaving the window, from which the user comes back
-// to the same place. Until it settles, a departure, a reload Leaf asks for among them,
+// and the intent it runs under counts that input alone. A step Back or Forward is no such
+// input: every restoration begins once the document handles its traversals
+// (`mountHistory`), so a later step is a navigation, which aborts it, and an earlier one
+// brought the user to the entry it returns to. Nor is leaving the window, from which the
+// user comes back to the same place. A traversal's own signal (`NavigateEvent.signal`)
+// doesn't end it either: a page's own handler that fails aborts that signal, though the
+// user has reached the entry. Until it settles, a departure, a reload Leaf asks for among them,
 // or the hidden page's checkpoint writes the record it owes, rather than a reading of
 // the page it is still putting back (`owes`, `readRecord`), the step that leaves the
 // entry among them. It settles once every piece of work it runs has
 // (`run`), its fresh thread arrival and last fragment landing among them (leaf.js), so
 // a navigation finds it to abort until the last has run.
 let restoring                     = null;
-function beginRestoration(
-  record                    ,
-  since        ,
-)              {
+function beginRestoration(record                    , since        )              {
   restoring?.abort();
   const controller = new AbortController();
   // One count of the user's inputs within the entry, from `since`, or from a later moment

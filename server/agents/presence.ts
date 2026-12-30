@@ -287,19 +287,16 @@ export interface PresenceService {
     pageDir: string,
     resolved: ResolvedClaim | null,
     options?: { readonly process?: boolean | undefined },
-  ) => Effect.Effect<LiveFacts, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<LiveFacts, PlatformError.PlatformError>;
   readonly presence: (
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
     options?: { readonly process?: boolean | undefined },
-  ) => Effect.Effect<PagePresence, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<PagePresence, PlatformError.PlatformError>;
   readonly claimantReading: (
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
-  ) => Effect.Effect<
-    readonly [PagePresence, Turn],
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<readonly [PagePresence, Turn], PlatformError.PlatformError>;
   /**
    * Works a page out before a transaction that reads its work, which then finds it
    * done unless the log moved meanwhile, so a person's send doesn't wait for it.
@@ -312,20 +309,17 @@ export interface PresenceService {
       readonly nowIso?: string | undefined;
       readonly preloaded?: LoadedRevision | null | undefined;
     },
-  ) => Effect.Effect<
-    PageWorkReading,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<PageWorkReading, RefusedError | PlatformError.PlatformError>;
   readonly sessionTurnRunning: (
     sessionId: string,
   ) => Effect.Effect<
     boolean,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError | LockTimeoutError
+    PlatformError.PlatformError | FileLockError | LockTimeoutError
   >;
   readonly presenceReading: (
     pageDir: string,
     filesStamp: string,
-  ) => Effect.Effect<string, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<string, PlatformError.PlatformError>;
   readonly neighborCandidates: Effect.Effect<
     ReadonlyArray<PageListingCandidate>,
     PlatformError.PlatformError
@@ -447,7 +441,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         pageDir: string,
         resolved: ResolvedClaim | null,
         options?: { readonly process?: boolean | undefined },
-      ): Effect.fn.Return<LiveFacts, RecordCorruptError | PlatformError.PlatformError> {
+      ): Effect.fn.Return<LiveFacts, PlatformError.PlatformError> {
         const withProcess = options?.process ?? true;
         const active =
           resolved !== null && (yield* claims.isActive(resolved)) ? resolved : null;
@@ -498,10 +492,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         pageDir: string,
         events: ReadonlyArray<EventRecord>,
         options?: { readonly process?: boolean | undefined },
-      ): Effect.fn.Return<
-        PagePresence,
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<PagePresence, PlatformError.PlatformError> {
         const withProcess = options?.process ?? true;
         const handed = withProcess ? handover(events) : {};
         const resolved = withProcess ? yield* claims.read(pageDir) : null;
@@ -552,10 +543,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
       const claimantReading = Effect.fn("Presence.claimantReading")(function* (
         pageDir: string,
         events: ReadonlyArray<EventRecord>,
-      ): Effect.fn.Return<
-        readonly [PagePresence, Turn],
-        RecordCorruptError | PlatformError.PlatformError
-      > {
+      ): Effect.fn.Return<readonly [PagePresence, Turn], PlatformError.PlatformError> {
         const present = yield* presence(pageDir, events);
         const now = yield* DateTime.now;
         return [present, claimantTurn(present, events, now)] as const;
@@ -571,7 +559,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           },
         ): Effect.fn.Return<
           PageWorkReading,
-          RefusedError | RecordCorruptError | PlatformError.PlatformError
+          RefusedError | PlatformError.PlatformError
         > {
           const present = yield* presence(pageDir, events);
           return yield* withFsPath(readPageWork(pageDir, events, present, options));
@@ -595,10 +583,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         sessionId: string,
       ): Effect.fn.Return<
         boolean,
-        | RecordCorruptError
-        | PlatformError.PlatformError
-        | FileLockError
-        | LockTimeoutError
+        PlatformError.PlatformError | FileLockError | LockTimeoutError
       > {
         const held = yield* claims.held(sessionId);
         if (held.length === 0) return false;
@@ -650,7 +635,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
       const presenceReading = Effect.fn("Presence.presenceReading")(function* (
         pageDir: string,
         filesStamp: string,
-      ): Effect.fn.Return<string, RecordCorruptError | PlatformError.PlatformError> {
+      ): Effect.fn.Return<string, PlatformError.PlatformError> {
         const resolved = yield* claims.read(pageDir);
         const lStamp = yield* leaseStampFor(pageDir, resolved);
         const key = `${pageDir}\0${filesStamp}\0${lStamp}`;

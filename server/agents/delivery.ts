@@ -25,11 +25,7 @@ import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { getOrInsert, randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
-import {
-  RefusedError,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, errorMessage } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
 import { writeRefusal } from "../records/admission";
 import {
@@ -934,37 +930,22 @@ export interface DeliveryService {
       readonly besideLine?: boolean | undefined;
       readonly ownerSession?: string | null | undefined;
     },
-  ) => Effect.Effect<
-    DeliveryBatch,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryBatch, RefusedError | PlatformError.PlatformError>;
   readonly recordDelivery: (
     batches: ReadonlyArray<DeliveryBatch>,
-  ) => Effect.Effect<DeliveryPayload, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<DeliveryPayload, PlatformError.PlatformError>;
   readonly recordedDelivery: (
     deliveryId: string,
-  ) => Effect.Effect<
-    DeliveryRecord,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryRecord, RefusedError | PlatformError.PlatformError>;
   readonly pointedDelivery: (
     text: string,
-  ) => Effect.Effect<
-    DeliveryRecord | null,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
-  readonly retireGoneDeliveries: Effect.Effect<
-    number,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryRecord | null, PlatformError.PlatformError>;
+  readonly retireGoneDeliveries: Effect.Effect<number, PlatformError.PlatformError>;
   readonly readBatch: (
     txn: PageTransactionHandle,
     named: ReadonlyArray<EventRecord>,
     options?: { readonly ownerSession?: string | null | undefined },
-  ) => Effect.Effect<
-    DeliveryBatch,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<DeliveryBatch, RefusedError | PlatformError.PlatformError>;
   readonly readDelivery: (
     deliveryId: string,
   ) => Effect.Effect<DeliveryPayload, RefusedError | LockedRecordError>;
@@ -991,10 +972,7 @@ export interface DeliveryService {
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
     cursor: number,
-  ) => Effect.Effect<
-    ReadonlySet<string>,
-    RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<ReadonlySet<string>, PlatformError.PlatformError>;
   readonly deliverable: (
     log: PageLog,
     options?: {
@@ -1005,7 +983,7 @@ export interface DeliveryService {
     },
   ) => Effect.Effect<
     ReadonlyArray<EventRecord>,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
+    RefusedError | PlatformError.PlatformError
   >;
   readonly enteredBatches: (
     harness: HarnessInstance,

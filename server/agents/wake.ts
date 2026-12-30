@@ -22,11 +22,7 @@ import {
 } from "../platform/file-lock";
 import { retryDelaySeconds } from "../platform/util";
 import { Leases } from "../platform/leases";
-import {
-  type RefusedError,
-  errorMessage,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { type RefusedError, errorMessage } from "../platform/refusals";
 import {
   type ServedAnswer,
   dueOwnTasks,
@@ -224,7 +220,6 @@ const deliveryWakeLine = (
 
 type WakeInfraError =
   | RefusedError
-  | RecordCorruptError
   | PlatformError.PlatformError
   | FileLockError
   | LockTimeoutError;
@@ -232,30 +227,23 @@ type WakeInfraError =
 export interface WakeService {
   readonly wakeRetryAt: (
     resolved: ResolvedClaim | null | undefined,
-  ) => Effect.Effect<number | null, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<number | null, PlatformError.PlatformError>;
   readonly leftOwed: (
     txn: PageTransactionHandle,
     reading?: PageWorkReading,
-  ) => Effect.Effect<
-    LeftOwed | null,
-    RefusedError | RecordCorruptError | PlatformError.PlatformError
-  >;
+  ) => Effect.Effect<LeftOwed | null, RefusedError | PlatformError.PlatformError>;
   readonly recordReminder: (
     txn: PageTransactionHandle,
     left: LeftOwed,
   ) => Effect.Effect<
     void,
-    | RefusedError
-    | RecordCorruptError
-    | PlatformError.PlatformError
-    | FileLockError
-    | LockTimeoutError
+    RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError
   >;
   readonly inputLine: (
     pageDir: string,
     events: ReadonlyArray<EventRecord>,
     inputs: ReadonlyArray<EventRecord>,
-  ) => Effect.Effect<string, RecordCorruptError | PlatformError.PlatformError>;
+  ) => Effect.Effect<string, PlatformError.PlatformError>;
   readonly wakePage: (
     txn: PageTransactionHandle,
     left?: LeftOwed | null,

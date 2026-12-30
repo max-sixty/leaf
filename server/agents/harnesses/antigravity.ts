@@ -22,7 +22,7 @@ import { type HttpClient, HttpClientRequest } from "effect/http";
 import type { ChildProcessSpawner } from "effect/process";
 import { isExecutable } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
+import { RefusedError } from "../../platform/refusals";
 import { isRfc3339, parseRfc3339Utc } from "../../platform/rfc3339";
 import { sandboxRemedy } from "../../platform/sandbox";
 import { readEnv } from "../../platform/util";
@@ -446,10 +446,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
     const busyTurn = (
       sessionId: string,
       fallbackUpdated: string | null | undefined,
-    ): Effect.Effect<
-      LiveTurn | null,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const record = yield* sessions.readLifecycle(sessionId);
         const opened =
@@ -477,10 +474,7 @@ export const makeAntigravityRuntime = (deps: AntigravityDeps) =>
 
     const liveTurn = (
       harness: HarnessInstance,
-    ): Effect.Effect<
-      LiveTurn | null,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const sessionId = harness.session;
         const lookup = yield* Cache.get(conversationCache, sessionId);

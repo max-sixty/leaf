@@ -31,7 +31,6 @@ const KEPT_RECORDS = 64;
 
 /** What reading or writing a record under its lock can fail with. */
 export type LockedRecordError =
-  | RecordCorruptError
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError;

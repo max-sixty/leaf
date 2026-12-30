@@ -50,7 +50,6 @@ import {
   statIfExists,
   walkDirectoryFiles,
 } from "../storage/files";
-import type { RecordCorruptError } from "../platform/refusals";
 import { StateHome, sha256Hex } from "../storage/state-home";
 
 const UNWATCHED: ReadonlySet<string> = new Set([
@@ -499,7 +498,7 @@ const outsideStamps = Effect.fnUntraced(function* (
     readonly files: ReadonlyArray<string>;
     readonly binds: boolean;
   },
-  RecordCorruptError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | StateHome
 > {
   const home = yield* StateHome;
@@ -541,7 +540,7 @@ export const unleasedPageReadingMeta = Effect.fn("pageInputs.unleasedPageReading
       readonly files: ReadonlyArray<string>;
       readonly binds: boolean;
     },
-    RecordCorruptError | PlatformError.PlatformError,
+    PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path | StateHome
   > {
     const own = yield* pageStamps(pageDir);
@@ -561,7 +560,7 @@ export const pageReading = Effect.fn("pageInputs.pageReading")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   string,
-  RecordCorruptError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
+  FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > {
   const pathService = yield* Path.Path;

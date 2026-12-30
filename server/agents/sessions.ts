@@ -34,7 +34,6 @@ import {
   pluginRoot,
 } from "../storage/files";
 import { type LockedRecordError, pageStands } from "../storage/records";
-import type { RecordCorruptError } from "../platform/refusals";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { makeCodexTranscripts } from "./codex-transcript";
 import {
@@ -200,13 +199,7 @@ const hasStateFields = (state: SessionState): boolean =>
     return true;
   });
 
-/**
- * The claims that name `sessionId`, found by its links, or every claim on the machine.
- * Machine-wide scans (`sessionId === undefined`, used by `leaf page list` and
- * `knownPages`) skip individual corrupt claims so one damaged file neither fails other
- * sessions' listings nor drops all claimed pages from housekeeping; session-scoped reads
- * propagate `RecordCorruptError`.
- */
+/** The claims that name `sessionId`, found by its links, or every claim on the machine. */
 export const readClaims = Effect.fn("sessions.readClaims")(function* (
   home: StateHome["Service"],
   sessionId?: string,
@@ -248,7 +241,7 @@ export interface SessionsService {
       current: SessionState,
     ) => Effect.Effect<
       readonly [SessionState | undefined, A],
-      RecordCorruptError | PlatformError.PlatformError
+      PlatformError.PlatformError
     >,
     options?: { readonly deadline?: Duration.Input | undefined },
   ) => Effect.Effect<A, LockedRecordError>;
@@ -328,10 +321,7 @@ export interface SessionsService {
     expected: SessionLifecycle,
     pages: Readonly<Record<string, number>>,
     options?: { readonly deadline?: Duration.Input | undefined },
-  ) => Effect.Effect<
-    boolean,
-    RecordCorruptError | PlatformError.PlatformError | FileLockError
-  >;
+  ) => Effect.Effect<boolean, PlatformError.PlatformError | FileLockError>;
   readonly noteDialog: (
     sessionId: string,
     shown: boolean,
@@ -522,10 +512,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           readonly running: boolean;
           readonly observedAt?: DateTime.Utc | undefined;
         },
-      ): Effect.Effect<
-        SessionLifecycle | null,
-        RecordCorruptError | PlatformError.PlatformError
-      > =>
+      ): Effect.Effect<SessionLifecycle | null, PlatformError.PlatformError> =>
         Effect.gen(function* () {
           const at = options.observedAt ?? (yield* DateTime.now);
           const existing = yield* readLifecycle(sessionId);
@@ -896,7 +883,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           current: SessionState,
         ) => Effect.Effect<
           readonly [SessionState | undefined, A],
-          RecordCorruptError | PlatformError.PlatformError
+          PlatformError.PlatformError
         >,
         options?: { readonly deadline?: Duration.Input | undefined },
       ): Effect.Effect<A, LockedRecordError> =>
@@ -952,10 +939,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         expected: SessionLifecycle,
         pages: Readonly<Record<string, number>>,
         options?: { readonly deadline?: Duration.Input | undefined },
-      ): Effect.fn.Return<
-        boolean,
-        RecordCorruptError | PlatformError.PlatformError | FileLockError
-      > {
+      ): Effect.fn.Return<boolean, PlatformError.PlatformError | FileLockError> {
         if (expected.turn.kind !== "open") return false;
         const { id: turnId, openedAt } = expected.turn;
         return yield* updateState(

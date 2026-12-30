@@ -32,7 +32,6 @@ import {
   type StructuredFinding,
   toStructuredFinding,
   errorMessage,
-  type RecordCorruptError,
 } from "../platform/refusals";
 import { activateCheckedSource } from "../records/activation";
 import { readEvents } from "../records/events";
@@ -339,11 +338,7 @@ const initOrReinitUnlocked = Effect.fn("vendoring.initOrReinit")(function* (
     readonly plan: PageInitPlan;
     readonly errors: ReadonlyArray<string>;
   },
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Claims
 > {
   const claims = yield* Claims;
@@ -438,7 +433,6 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   PageInitResult,
   | RefusedError
   | ServerChangingError
-  | RecordCorruptError
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError,

@@ -21,7 +21,6 @@ import {
   type StructuredFinding,
   formatFindingText,
   formatQuoted,
-  type RecordCorruptError,
 } from "../platform/refusals";
 import {
   type PresenceReading,
@@ -949,7 +948,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     readonly anchor: Readonly<Record<string, unknown>>;
     readonly findings: ReadonlyArray<StructuredFinding>;
   },
-  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache | Harnesses | Claims
 > {
   const canonical = yield* canonicalPath(pageDir);

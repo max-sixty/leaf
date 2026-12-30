@@ -1292,7 +1292,7 @@ describe("integration/live-lifecycle", () => {
   );
 
   it.live(
-    "recovers listing publication after claim corruption without restarting and never lets a transaction-blocked listing read block server stop",
+    "recovers listing publication after unreadable claim without restarting and never lets a transaction-blocked listing read block server stop",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1352,21 +1352,23 @@ describe("integration/live-lifecycle", () => {
           );
           const original = (yield* pageServices.runningServer(neighbor))!;
 
-          // Corrupt the page's claim file -> publisher logs `page_listing_publication_failed` while same serverId stays up.
+          // Make the page's claim file unreadable -> publisher logs `page_listing_publication_failed` while same serverId stays up.
           const claimFile = home.claimPath(neighbor);
           yield* fs.makeDirectory(pathService.dirname(claimFile), { recursive: true });
-          yield* fs.writeFileString(claimFile, "{invalid");
-
-          const failed = yield* eventually(
-            readObservations(neighbor, {
-              types: ["page_listing_publication_failed"],
-            }).pipe(Effect.map((obs) => (obs.length > 0 ? obs : undefined))),
-          );
-          assert.strictEqual(failed[0]!["source"], "server");
-          assert.strictEqual(
-            (yield* pageServices.runningServer(neighbor))?.serverId,
-            original.serverId,
-          );
+          yield* fs.writeFileString(claimFile, "{}");
+          yield* fs.chmod(claimFile, 0o000);
+          yield* Effect.gen(function* () {
+            const failed = yield* eventually(
+              readObservations(neighbor, {
+                types: ["page_listing_publication_failed"],
+              }).pipe(Effect.map((obs) => (obs.length > 0 ? obs : undefined))),
+            );
+            assert.strictEqual(failed[0]!["source"], "server");
+            assert.strictEqual(
+              (yield* pageServices.runningServer(neighbor))?.serverId,
+              original.serverId,
+            );
+          }).pipe(Effect.ensuring(fs.chmod(claimFile, 0o600).pipe(Effect.ignore)));
 
           // Repair claim + declare running work -> SAME server incarnation recovers listing publication.
           yield* fs.remove(claimFile);

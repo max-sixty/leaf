@@ -446,15 +446,16 @@ describe("serving/handover-pass contracts", () => {
           yield* save(pg, "handed over while unreadable");
           yield* sessions.closeTurn("s1");
           const claimFile = (yield* StateHome).claimPath(yield* canonicalPath(pg));
-          const claim = yield* fs.readFileString(claimFile);
-          yield* fs.writeFileString(claimFile, "{");
-          const pass = yield* passOf(pg);
-          yield* Effect.flip(pass.look);
-          // Long enough for the pass's own first look to fail too; were it to look
-          // later, the test would pass without testing the retry, never fail.
-          yield* Effect.sleep("200 millis");
-          yield* fs.writeFileString(claimFile, claim);
-          yield* Deferred.await(read);
+          yield* fs.chmod(claimFile, 0o000);
+          yield* Effect.gen(function* () {
+            const pass = yield* passOf(pg);
+            yield* Effect.flip(pass.look);
+            // Long enough for the pass's own first look to fail too; were it to look
+            // later, the test would pass without testing the retry, never fail.
+            yield* Effect.sleep("200 millis");
+            yield* fs.chmod(claimFile, 0o600);
+            yield* Deferred.await(read);
+          }).pipe(Effect.ensuring(fs.chmod(claimFile, 0o600).pipe(Effect.ignore)));
         }).pipe(
           Effect.provide(
             makeLive({ XDG_STATE_HOME: p.join(dir, "state") }, () =>

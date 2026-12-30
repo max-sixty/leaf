@@ -112,11 +112,9 @@ what a Leaf may do to a page held by a session that runs a different one.
 
 ### Unversioned records
 
-Every `defineRecord` record lives at one unversioned path and ignores unknown fields on
-decode (`storage/records.ts`). A page server whose `service.json` disappears or becomes
-unreadable exits, and a stop or start removes an unreadable `service.json` so a running
-server exits. `layer.json` is the one single file carrying
-`format: "leaf-layer/<protocol>"`.
+A page server whose `service.json` disappears or becomes unreadable exits, and a stop or
+start removes an unreadable `service.json` so a running server exits. `layer.json` is
+the one single file carrying `format: "leaf-layer/<protocol>"`.
 
 ## Layer identity
 

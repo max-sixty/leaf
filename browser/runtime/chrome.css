@@ -868,21 +868,27 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      dialog the chrome opens sets its title in one face, the chrome's sans at weight
      600, as a list's group heading and the floating panel's view title are. Three
      dialogs set their titles in the browser's bold until they shared this. */
+  /* The title's capitals, rather than its line, start where the dialog's padding ends, so
+     the title and Close stand as far from the dialog's top as from its sides. Under a
+     finger they stand lower, so Close's reach stays inside the dialog, which clips it. */
   .lf-dialog-head {
     flex: none;
     display: flex;
     align-items: center;
     gap: 8px;
+    margin-block-start: max(
+      (1cap - 1lh) / 2,
+      (var(--lf-aim-floor) - 1lh) / 2 - var(--lf-dialog-inset)
+    );
+    font: var(--lf-font-ui);
   }
   .lf-dialog-title {
     flex: 1;
-    font: var(--lf-font-ui);
     font-weight: 600;
   }
   /* A symbol's face hangs above and below the title's line, which alone sets the head's
-     height, so the title stands as far from the dialog's top as from its side. Close's ✕,
-     rather than its box, ends where the dialog's words end, as in the floating panel's
-     head (controls.css, `--lf-symbol-inset`). */
+     height. Close's ✕, rather than its box, ends where the dialog's words end, as in the
+     floating panel's head (controls.css, `--lf-symbol-inset`). */
   .lf-dialog-head > .lf-symbol-action {
     margin-block: calc(-1 * var(--lf-symbol-inset));
   }

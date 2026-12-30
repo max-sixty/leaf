@@ -1100,8 +1100,8 @@ async function aimSelectors(page: Page): Promise<string> {
         if (
           rule instanceof CSSStyleRule &&
           rule.style.length === 2 &&
-          norm(rule.style.minWidth) === "var(--lf-aim-floor)" &&
-          norm(rule.style.minHeight) === "var(--lf-face-floor, var(--lf-aim-floor))"
+          norm(rule.style.minWidth) === "var(--lf-target-min)" &&
+          norm(rule.style.minHeight) === "var(--lf-face-floor, var(--lf-target-min))"
         ) {
           selectors.add(rule.selectorText);
         }

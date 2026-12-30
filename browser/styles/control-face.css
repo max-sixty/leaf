@@ -41,13 +41,13 @@
   color: var(--lf-ink);
 }
 /* On a touch screen, a field the user types in takes the entry floor (tokens.css,
-   `--lf-entry-floor`) as its default size, since iOS Safari zooms the page onto a
+   `--lf-input-font-min`) as its default size, since iOS Safari zooms the page onto a
    smaller field as it takes focus. It weighs nothing, as the face above does. */
 @media (pointer: coarse) {
   :where(:host input:not([type="checkbox"], [type="radio"])),
   :where(:host select),
   :where(:host textarea) {
-    font-size: max(var(--lf-entry-floor), var(--lf-t-5));
+    font-size: max(var(--lf-input-font-min), var(--lf-text-sm));
   }
 }
 /* Keep superscripts and subscripts from inflating single-line chrome and echoed rows,

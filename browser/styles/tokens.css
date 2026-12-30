@@ -154,7 +154,7 @@
      `.lf-rows-group`): a thread head's height, and the aim floor under a finger, since
      a band that folds its group is a press with no room for a reach, and a list's bands
      share one height. */
-  --lf-rows-band: max(var(--lf-msg-head-height), var(--lf-aim-floor));
+  --lf-rows-band: max(var(--lf-msg-head-height), var(--lf-target-min));
   /* Stacking: one ascending ladder for everything the runtime lifts over the page.
      A number local to a component's own stacking context stays where it is written.
      A popover or modal dialog takes no rung: the top layer paints over every z-index,
@@ -258,7 +258,7 @@
      a denser layout narrows below it. */
   --lf-clear: 4px;
   /* The compact label Leaf's core draws a small fact in: `.lf-tag` here and the
-     runtime's outline chip. Its geometry is these tokens and `--lf-t-6`, so a band of
+     runtime's outline chip. Its geometry is these tokens and `--lf-text-xs`, so a band of
      core chips stands at one height and one inset; each wearer states only its ground,
      ink, and where it sits. A chip that draws a border adds it outside this geometry. A
      chip left inline in a line of text takes the inset alone: an inline box paints its
@@ -277,7 +277,7 @@
      nothing else, so the query belongs here where it is asked once. A control that has
      to be a fixed size under a finger — a margin entry, a panel's mark — still
      says so where it is written; this is the floor, not the size. */
-  --lf-aim-floor: 24px;
+  --lf-target-min: 24px;
   /* A choice's mark (controls.css, `.lf-choice`): 1.25em of its label's type, rounded to
      a whole pixel so its ring stays crisp, and the room between it and its words, half
      that em, so both grow with the words. */
@@ -294,7 +294,7 @@
      tall, so none of them sizes it. Each reads the token in its own rule, so a place
      that sets it sets it for all it seats. A finger's floor is a control's reach
      (surfaces.css), not a taller control; a finger's control is taller only because its typed
-     words are (`--lf-entry-floor`). */
+     words are (`--lf-input-font-min`). */
   --lf-control-height: 32px;
   /* A view chooser's height: its words a line tall in the radio group's 2px padding and
      1px hairline (controls.css, `.lf-radio-group`), which the group holds from its first
@@ -302,7 +302,7 @@
   --lf-chooser: calc(var(--lf-control-height) + 2 * (2px + 1px));
   /* How far a line-tall control's reach stands past its face on each side: the room a
      place keeps around such a control where something else takes presses. */
-  --lf-reach-room: max(0px, (var(--lf-aim-floor) - var(--lf-control-height)) / 2);
+  --lf-reach-room: max(0px, (var(--lf-target-min) - var(--lf-control-height)) / 2);
   /* Row gap for wrapping interactive bars of line-tall controls so adjacent rows'
      vertical touch reaches never overlap (matches `--lf-sp-1` on fine pointers). */
   --lf-wrap-row-gap: max(var(--lf-sp-1), 2 * var(--lf-reach-room));
@@ -311,10 +311,10 @@
      the field takes focus. The rule that holds Leaf's fields to it is in surfaces.css,
      and a surface that shows words before opening a field on them holds the same floor
      so the two sizes agree. */
-  --lf-entry-floor: 0px;
+  --lf-input-font-min: 0px;
   /* A margin entry's box: 32px of marker, or the floor where a finger raises it. The
      rail below is sized from the same length. */
-  --lf-margin-entry: max(32px, var(--lf-aim-floor));
+  --lf-margin-entry: max(32px, var(--lf-target-min));
   /* A mark's box (controls.css, `.lf-mark-action`), on a corner or in a toolbar. A seat that
      keeps room around its marks reads it, so it is named rather than written there. */
   --lf-mark-size: 20px;
@@ -415,11 +415,11 @@
   --lf-block-gap: calc(var(--lf-sp-3) + 2px);
   --lf-h2-start: calc(var(--lf-sp-4) * 2);
   --lf-hr-margin-block: calc(var(--lf-sp-5) + var(--lf-sp-2));
-  /* The ladder, body at --lf-t-4. Prose in Charter at 17px averages about 7.4px a
+  /* The ladder, body at --lf-text-base. Prose in Charter at 17px averages about 7.4px a
      character in Chromium on macOS, and a full line of the 720px column (--lf-col)
      holds about 93 of them.
      The numbered rungs are the prose's hierarchy;
-     --lf-t-working-label is the shared compact heading between its two smallest rungs, and
+     --lf-text-label is the shared compact heading between its two smallest rungs, and
      Leaf's interface sets its words in them through its fonts (`--lf-font-*`, below). Every
      font size in Leaf's sheets names a token declared in this file or scales the size it
      inherits (`leaf-css/font-size-token`). A size that has to fit something is
@@ -427,18 +427,18 @@
      block takes across and the drawing sizes below against a drawing's shapes.
      Rem units retain the rungs at the browser's default 16px while following a
      reader's chosen default font size.
-     --lf-t-7 is smaller than any prose size, for the words on a margin mark or the
+     --lf-text-2xs is smaller than any prose size, for the words on a margin mark or the
      icon: a count on its badge, a cluster's position, the second line of a
      mark's label. No density restates it, because a count must stay legible on its
      mark. */
-  --lf-t-7: 0.625rem;
-  --lf-t-6: 0.71875rem;
-  --lf-t-working-label: 0.8125rem;
-  --lf-t-5: 0.875rem;
-  --lf-t-4: 1.0625rem;
-  --lf-t-3: 1.25rem;
-  --lf-t-2: 1.5rem;
-  --lf-t-1: 1.9375rem;
+  --lf-text-2xs: 0.625rem;
+  --lf-text-xs: 0.71875rem;
+  --lf-text-label: 0.8125rem;
+  --lf-text-sm: 0.875rem;
+  --lf-text-base: 1.0625rem;
+  --lf-text-lg: 1.25rem;
+  --lf-text-xl: 1.5rem;
+  --lf-text-2xl: 1.9375rem;
   --lf-code-size: 0.84375rem;
   --lf-code-line: 1.25rem;
   /* A drawing's words (`svg.lf-drawing`, components/drawing.css). These two are fixed,
@@ -668,7 +668,7 @@
 :where(.lf-chrome [part~="panel"]),
 :where(.lf-chrome [part~="card"]),
 :where(.lf-chrome [part~="comment-box"]) {
-  --lf-ground: var(--lf-paper);
+  --lf-surface: var(--lf-paper);
   /* Raised surfaces, such as cards, panels and controls, stand lighter than the
      ground in either scheme. */
   --lf-card: light-dark(
@@ -722,7 +722,7 @@
   );
   /* The raised neutral thumb of `.lf-radio-group` (controls.css), drawn by
      a widget or by a page's own radios. Its recessed track is derived at the
-     element from local `--lf-ground` so tinted surfaces (such as a playground Choice
+     element from local `--lf-surface` so tinted surfaces (such as a playground Choice
      band) keep their own hue instead of freezing to `:root`'s `--lf-paper`. */
   --lf-radio-thumb: light-dark(var(--lf-card), var(--lf-chip));
   /* What qualifies a line, in the page's prose and the interface alike: a caption, a
@@ -886,19 +886,19 @@
      editor that rewrites it. Its size is a token of its own, so a measure set in it,
      such as the floating panel's widened field (floating-panel.css,
      `data-lf-expanded`), follows the face. */
-  --lf-msg-size: max(var(--lf-entry-floor), var(--lf-t-5));
+  --lf-msg-size: max(var(--lf-input-font-min), var(--lf-text-sm));
   --lf-font-message: var(--lf-msg-size) / 1.5 var(--lf-sans);
   /* A name one rung larger than the small words beside it, such as a message's author
      over its time and status, or the page's state over the Leaf menu; it also
      resolves here, for the same reason. */
-  --lf-font-name: 600 var(--lf-t-working-label) / var(--lf-ui-lh) var(--lf-sans);
+  --lf-font-name: 600 var(--lf-text-label) / var(--lf-ui-lh) var(--lf-sans);
   /* A plan's goal, over its steps: a message's words, strong. */
   --lf-font-goal: 600 var(--lf-msg-size) / 1.5 var(--lf-sans);
   /* A keyboard badge's box: the line box, which is a ratio of the font, plus the ring
      drawn around it (chrome.css dresses one; surfaces.css centres the key in that box).
      `packages/default/styles/options.css` (`--lf-option-key-size`) carries the same
      `1.478` formula so option digits stay centred over their marks if the ratio moves. */
-  --lf-key-badge-size: calc(round(var(--lf-t-6) * 1.478 + 2px, 1px));
+  --lf-key-badge-size: calc(round(var(--lf-text-xs) * 1.478 + 2px, 1px));
   /* The interface's fonts. Two are every sheet's, Leaf's and a package's: the
      interface's own (`--lf-font-ui`) and the small one (`--lf-font-small`), each a
      whole font (size, line height and family) at the regular weight. Every rule of
@@ -913,12 +913,12 @@
      is a font's, except a core chip's (`--lf-chip-lh`, above).
      `leaf-css/interface-font` fails a rule that sets a size, a leading or another
      family of its own. */
-  --lf-font-ui: var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans); /* a menu, a dialog, a button, a widget's sentences */
+  --lf-font-ui: var(--lf-text-sm) / var(--lf-ui-lh) var(--lf-sans); /* a menu, a dialog, a button, a widget's sentences */
   /* A segmented control's choices, at the weight a chosen one takes, so choosing
      never widens its words: a dial's depths, a shot's views. */
-  --lf-font-choice: 500 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans);
+  --lf-font-choice: 500 var(--lf-text-sm) / var(--lf-ui-lh) var(--lf-sans);
   /* Whatever qualifies another line: a row's end, a status, a description, a time. */
-  --lf-font-small: var(--lf-t-6) / var(--lf-ui-lh) var(--lf-sans);
+  --lf-font-small: var(--lf-text-xs) / var(--lf-ui-lh) var(--lf-sans);
   /* Leaf's own faces, which no package reads: its panel's, its tooltip's and its
      marks'. The faces a thread's words take, `--lf-font-message`, `--lf-font-name` and
      `--lf-font-goal`, are declared above instead, on the root and each chrome part, so
@@ -926,19 +926,19 @@
 
      The floating panel and its lists, a rung below the chrome's, since the panel
      stands over the page rather than in place of it. */
-  --lf-font-compact: var(--lf-t-working-label) / var(--lf-ui-lh) var(--lf-sans);
+  --lf-font-compact: var(--lf-text-label) / var(--lf-ui-lh) var(--lf-sans);
   /* An error Leaf reports, in the italic of all it says (base/voice.js). */
-  --lf-font-error: italic 500 var(--lf-t-5) / var(--lf-ui-lh) var(--lf-sans);
+  --lf-font-error: italic 500 var(--lf-text-sm) / var(--lf-ui-lh) var(--lf-sans);
   /* A tooltip's words, a weight up from the page's, as the user chose, with lines 1.4
      apart to go with its room. The tooltip's face is a popover's (controls.css,
      `.lf-popover`): its raised ground and ink, a hairline ring, a control's corners and
      the popover's lift. The user chose it over the inverse face, which on a dark page
      was the brightest thing on screen, and over a dark ground in both schemes. On a
      light page it stands off the page by its ring and lift alone. */
-  --lf-font-tip: 500 var(--lf-t-6) / 1.4 var(--lf-sans);
-  --lf-font-count: 600 var(--lf-t-7) / 1 var(--lf-sans); /* a number on a mark */
+  --lf-font-tip: 500 var(--lf-text-xs) / 1.4 var(--lf-sans);
+  --lf-font-count: 600 var(--lf-text-2xs) / 1 var(--lf-sans); /* a number on a mark */
   /* A tooltip's second line, or a status under a drawing. */
-  --lf-font-fine: var(--lf-t-7) / 1.25 var(--lf-sans);
+  --lf-font-fine: var(--lf-text-2xs) / 1.25 var(--lf-sans);
   /* An emoji set as a picture at a symbol's size, as the reaction palette holds them. */
   --lf-font-emoji: 16px / 1 var(--lf-sans);
 }
@@ -954,14 +954,14 @@ html:not([data-lf-live]) {
     --lf-cell-inset: 8px;
   }
 }
-/* The other half of --lf-aim-floor and --lf-entry-floor, and the whole of what a coarse pointer
+/* The other half of --lf-target-min and --lf-input-font-min, and the whole of what a coarse pointer
    changes about how small a control, or the words typed in one, may be, with the room
    that follows from it. Every rule that states a floor reads its token, so a control
    joins both answers by joining one of them. */
 @media (pointer: coarse) {
   :root {
-    --lf-aim-floor: 44px;
-    --lf-entry-floor: 16px;
+    --lf-target-min: 44px;
+    --lf-input-font-min: 16px;
     --lf-control-height: 34px;
     --lf-thread-pad: 7px;
     --lf-rail-hang: calc(var(--lf-col-pad) + 10px);

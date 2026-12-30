@@ -805,7 +805,7 @@ for (const [where, box] of [
         Array.from({ length: Math.floor(height) - 2 }, (_, i) => [end, i + 2] as const),
       );
       const tint = pixels[Math.floor(pixels.length / 2)]!;
-      const ground = parseRgb(await tokenColour(page, "--lf-ground"));
+      const ground = parseRgb(await tokenColour(page, "--lf-surface"));
       expect(cielabApart(tint, ground)).toBeGreaterThan(SEEN_APART);
       for (const pixel of pixels)
         expect(cielabApart(pixel, tint)).toBeLessThan(SEEN_APART);
@@ -827,7 +827,7 @@ test(
 </style>`;
     const served = await serve(leafPage("Fills", body, { head }), { reading: false });
     await openPage(page, served.url);
-    const ground = parseRgb(await tokenColour(page, "--lf-ground"));
+    const ground = parseRgb(await tokenColour(page, "--lf-surface"));
     for (const [ident, named] of [
       ["setting", "legend"],
       ["costs", "caption"],

@@ -32,11 +32,11 @@
     --lf-beacon-arrow: 4px;
     position: fixed;
     z-index: var(--lf-z-margin-preview);
-    left: clamp(0px, var(--lf-beacon-left), calc(100% - var(--lf-aim-floor)));
-    width: var(--lf-aim-floor);
-    min-width: var(--lf-aim-floor);
-    height: var(--lf-aim-floor);
-    min-height: var(--lf-aim-floor);
+    left: clamp(0px, var(--lf-beacon-left), calc(100% - var(--lf-target-min)));
+    width: var(--lf-target-min);
+    min-width: var(--lf-target-min);
+    height: var(--lf-target-min);
+    min-height: var(--lf-target-min);
     pointer-events: auto;
   }
   .lf-writing-beacon > .lf-margin-entry-symbol {
@@ -450,7 +450,7 @@
   .lf-margin-thread-controls:has(.lf-margin-preview-nav) .lf-next-unread {
     justify-content: center;
     gap: 0;
-    inline-size: var(--lf-aim-floor);
+    inline-size: var(--lf-target-min);
     padding-inline: 0;
     font-size: 0;
     @media (pointer: coarse) {

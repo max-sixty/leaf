@@ -163,8 +163,8 @@ lf-card {
   display: block;
   break-inside: avoid;
   position: relative;
-  --lf-ground: var(--lf-card);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-card);
+  background: var(--lf-surface);
   font: var(--lf-font-ui);
   color: var(--lf-ink);
   border: 1px solid var(--lf-rule);
@@ -202,7 +202,7 @@ lf-card {
    the child after it is still the card's first. */
 @media screen {
   html[data-lf-interactive] lf-board:not(:where([data-lf-readonly]) *) {
-    --lf-grip-room: max(var(--lf-symbol-action-face), var(--lf-aim-floor));
+    --lf-grip-room: max(var(--lf-symbol-action-face), var(--lf-target-min));
     --lf-grip-block: var(--lf-symbol-action-face);
   }
   /* An empty column still has a place to drop a card. */

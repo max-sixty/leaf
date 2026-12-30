@@ -6,21 +6,21 @@
  * `reading`, `DRAWN_TEXT`, or packages' `--lf-sp-*` tokens. */
 
 h1 {
-  font-size: var(--lf-t-3);
+  font-size: var(--lf-text-lg);
   font-weight: 600;
   line-height: 1.25;
   margin-bottom: var(--lf-sp-2);
 }
 
 h2 {
-  font-size: var(--lf-t-4);
+  font-size: var(--lf-text-base);
   font-weight: 600;
   margin-bottom: var(--lf-sp-2);
 }
 
 h3,
 h4 {
-  font-size: var(--lf-t-5);
+  font-size: var(--lf-text-sm);
   font-weight: 600;
 }
 

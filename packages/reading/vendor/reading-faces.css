@@ -28,13 +28,13 @@
   text-transform: none;
 }
 /* On a touch screen, a field the user types in takes the entry floor (tokens.css,
-   `--lf-entry-floor`) as its default size, since iOS Safari zooms the page onto a
+   `--lf-input-font-min`) as its default size, since iOS Safari zooms the page onto a
    smaller field as it takes focus. A size the page gives its own field outranks it. */
 @media (pointer: coarse) {
   :where(:root body input:not(.lf-chrome *, [type="checkbox"], [type="radio"])),
   :where(:root body select:not(.lf-chrome *)),
   :where(:root body textarea:not(.lf-chrome *)) {
-    font-size: max(var(--lf-entry-floor), var(--lf-t-5));
+    font-size: max(var(--lf-input-font-min), var(--lf-text-sm));
   }
 }
 
@@ -93,8 +93,8 @@
 :where(label:not([data-lf-offer], .lf-chrome *):has(input:is([type="checkbox"], [type="radio"]):not([data-lf-offer]))) {
   --lf-choice-pad: max(var(--lf-sp-1), var(--lf-focus-ring-room));
   padding: var(--lf-choice-pad);
-  min-block-size: var(--lf-aim-floor);
-  min-inline-size: var(--lf-aim-floor);
+  min-block-size: var(--lf-target-min);
+  min-inline-size: var(--lf-target-min);
   box-sizing: border-box;
   cursor: pointer;
   font: var(--lf-font-ui);
@@ -285,10 +285,10 @@
 }
 
 :where(select:not([multiple]):is(:not([size]), [size="0"], [size="1"]):not([data-lf-offer], .lf-chrome *))::picker(select) {
-  --lf-ground: var(--lf-card);
+  --lf-surface: var(--lf-card);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
   box-shadow: var(--lf-raise-2);
   padding: var(--lf-sp-1) 0;
@@ -510,7 +510,7 @@ table {
   display: block;
   overflow: auto hidden;
   border-collapse: collapse;
-  font: var(--lf-t-5)/1.5 var(--lf-sans);
+  font: var(--lf-text-sm)/1.5 var(--lf-sans);
   margin: var(--lf-block-gap) 0;
   font-variant-numeric: tabular-nums;
 }
@@ -594,7 +594,7 @@ tr > :last-child {
 /* #endregion */
 
 th:not([scope="row"]) {
-  font-size: var(--lf-t-working-label);
+  font-size: var(--lf-text-label);
   color: var(--lf-muted);
   font-weight: 600;
   border-bottom-color: var(--lf-rule);
@@ -649,7 +649,7 @@ table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
     max-inline-size: var(--lf-row-names-max, min(var(--lf-wide) / 2, 35cqi));
   }
   &[data-lf-more-before] > * > tr > :where(th, td):first-child {
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
   @media screen {
     @container lf-row-names style(--lf-names-focus: 0) {
@@ -664,7 +664,7 @@ table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
         inline-size: var(--lf-more-fade, 24px);
         background: linear-gradient(
           to var(--lf-names-clear-to),
-          var(--lf-ground),
+          var(--lf-surface),
           transparent
         );
         pointer-events: none;
@@ -730,7 +730,7 @@ hr {
 
 /* Headings are the body face at weight, size and spacing. */
 h1 {
-  font-size: var(--lf-t-1);
+  font-size: var(--lf-text-2xl);
   line-height: 1.16;
   letter-spacing: -0.014em;
   margin: 0 0 12px;
@@ -738,7 +738,7 @@ h1 {
 }
 
 h2 {
-  font-size: var(--lf-t-2);
+  font-size: var(--lf-text-xl);
   line-height: 1.25;
   letter-spacing: -0.008em;
   margin: var(--lf-h2-start) 0 12px;
@@ -746,7 +746,7 @@ h2 {
 }
 
 h3 {
-  font-size: var(--lf-t-3);
+  font-size: var(--lf-text-lg);
   line-height: 1.3;
   margin: var(--lf-sp-5) 0 8px;
   text-wrap: balance;
@@ -761,7 +761,7 @@ p {
 
 /* An eyebrow is a `<p>` before a heading in `<hgroup>`. */
 hgroup > p:first-child {
-  font-size: var(--lf-t-6);
+  font-size: var(--lf-text-xs);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--lf-muted);
@@ -786,7 +786,7 @@ figure {
 }
 
 figcaption {
-  font-size: var(--lf-t-5);
+  font-size: var(--lf-text-sm);
   color: var(--lf-muted);
   margin-block-start: var(--lf-sp-2);
 }
@@ -842,12 +842,12 @@ details + details {
 summary {
   cursor: pointer;
   font-weight: 600;
-  font-size: var(--lf-t-5);
+  font-size: var(--lf-text-sm);
 }
 @media screen and (pointer: coarse) {
   summary {
     box-sizing: border-box;
-    min-block-size: var(--lf-aim-floor);
+    min-block-size: var(--lf-target-min);
   }
 }
 

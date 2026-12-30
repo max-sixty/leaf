@@ -14,8 +14,8 @@ lf-file-editor {
   margin: var(--lf-block-gap) 0;
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  --lf-ground: var(--lf-card);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-card);
+  background: var(--lf-surface);
   overflow: clip;
   --lf-file-editor-default-height: clamp(24rem, 60vh, 42rem);
   /* Claims the height a question's group has left (layouts.css). */
@@ -61,8 +61,8 @@ lf-file-editor {
     gap: 0.5rem 1rem;
     padding: var(--lf-file-editor-head-pad) 1rem;
     border-bottom: 1px solid var(--lf-rule);
-    --lf-ground: var(--lf-paper);
-    background: var(--lf-ground);
+    --lf-surface: var(--lf-paper);
+    background: var(--lf-surface);
   }
   :scope .lf-file-editor-name {
     flex: 1;
@@ -86,7 +86,7 @@ lf-file-editor {
     font: var(--lf-font-small);
     /* The slot is as tall as a finger's floor leaves after the header's padding, so the
      * press of a status control, which spans the padding too, meets that floor. */
-    min-block-size: max(1lh, var(--lf-aim-floor) - 2 * var(--lf-file-editor-head-pad));
+    min-block-size: max(1lh, var(--lf-target-min) - 2 * var(--lf-file-editor-head-pad));
     white-space: nowrap;
   }
   /* A status control stands in the slot's line, so it takes no block aim floor of its
@@ -160,8 +160,8 @@ lf-file-editor {
     flex-direction: column;
     min-block-size: 0;
     padding: 0.75rem 1rem 1rem;
-    --lf-ground: var(--lf-paper);
-    background: var(--lf-ground);
+    --lf-surface: var(--lf-paper);
+    background: var(--lf-surface);
     border-top: 1px solid var(--lf-rule);
   }
   :scope .lf-file-editor-compared[hidden] {
@@ -194,7 +194,7 @@ lf-file-editor {
   /* The editing region keeps the height the host states while typing grows the file. */
   :scope .cm-scroller {
     overflow: auto;
-    font-size: max(var(--lf-entry-floor), 1em);
+    font-size: max(var(--lf-input-font-min), 1em);
     --lf-holds-height: 1;
   }
   @container (width <= 36rem) {
@@ -208,7 +208,7 @@ lf-file-editor {
     :scope .lf-file-editor-name {
       grid-area: 1 / 1;
       padding-block-start: calc(
-        (max(1lh, var(--lf-aim-floor) - 2 * var(--lf-file-editor-head-pad)) - 1lh) / 2
+        (max(1lh, var(--lf-target-min) - 2 * var(--lf-file-editor-head-pad)) - 1lh) / 2
       );
     }
     :scope .lf-file-editor-name::before {

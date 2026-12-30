@@ -8,7 +8,7 @@
  * near-black grounds alike. */
 :root.fleet-page {
   --lf-box-paper: oklch(
-    from var(--lf-ground) clamp(0.2, calc(l - 0.04), 0.95) 0.036 290
+    from var(--lf-surface) clamp(0.2, calc(l - 0.04), 0.95) 0.036 290
   );
 }
 
@@ -37,10 +37,10 @@ lf-fleet {
   min-block-size: 0;
   font: var(--lf-font-ui);
   color: var(--lf-ink);
-  --lf-ground: var(--lf-paper);
+  --lf-surface: var(--lf-paper);
   --lf-fleet-count-size: 15px;
   --lf-fleet-lead: 14px;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 }
 
 @container style(--lf-full-height: 1) {
@@ -93,11 +93,11 @@ lf-fleet {
     min-block-size: 0;
     display: flex;
     flex-direction: column;
-    --lf-ground: light-dark(
+    --lf-surface: light-dark(
       var(--lf-field),
       oklab(from var(--lf-paper) calc(l - 0.03) a b)
     );
-    background: var(--lf-ground);
+    background: var(--lf-surface);
     border-inline-end: 1px solid var(--lf-rule);
     box-sizing: border-box;
   }
@@ -271,7 +271,7 @@ lf-fleet {
   }
 
   .lf-fleet-row-shell[data-lf-popover-open="1"]:not([data-lf-active="1"]) {
-    background: color-mix(in srgb, var(--lf-ink) 7%, var(--lf-ground));
+    background: color-mix(in srgb, var(--lf-ink) 7%, var(--lf-surface));
   }
 
   .lf-fleet-parked-bar {
@@ -531,10 +531,10 @@ lf-fleet {
   }
 
   .lf-fleet-more-btn {
-    inline-size: var(--lf-aim-floor);
-    block-size: var(--lf-aim-floor);
-    min-inline-size: var(--lf-aim-floor);
-    min-block-size: var(--lf-aim-floor);
+    inline-size: var(--lf-target-min);
+    block-size: var(--lf-target-min);
+    min-inline-size: var(--lf-target-min);
+    min-block-size: var(--lf-target-min);
     padding: 0;
   }
 
@@ -574,7 +574,7 @@ lf-fleet {
 
   @media (pointer: coarse) {
     .lf-fleet-row {
-      padding-inline-end: calc(var(--lf-aim-floor) + var(--lf-sp-1));
+      padding-inline-end: calc(var(--lf-target-min) + var(--lf-sp-1));
     }
 
     /* So the words after a title keep no place clear of it. */
@@ -610,7 +610,7 @@ lf-fleet {
     inline-size: 2.75rem;
     block-size: 2.75rem;
     border-radius: 0;
-    background: var(--lf-box-paper, var(--lf-ground));
+    background: var(--lf-box-paper, var(--lf-surface));
     box-shadow: inset -1px -1px var(--lf-rule);
   }
 
@@ -635,7 +635,7 @@ lf-fleet {
     block-size: 2.75rem;
     padding: 0 var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-fleet-ribbon-trigger {
@@ -708,7 +708,7 @@ lf-fleet {
   .lf-fleet-stage-wrap {
     position: relative;
     /* Covers Fleet's own focus ring where the summary fades out at its foot. */
-    background: var(--lf-ground);
+    background: var(--lf-surface);
     flex: 1 1 0;
     min-inline-size: 0;
     min-block-size: 18rem;
@@ -728,7 +728,7 @@ lf-fleet {
     block-size: 100%;
     border: 0;
     visibility: hidden;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-fleet-frame[data-lf-active="1"] {
@@ -782,7 +782,7 @@ lf-fleet {
     display: grid;
     grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 24rem;
     font: var(--lf-font-ui);
-    background: var(--lf-ground);
+    background: var(--lf-surface);
     outline: none;
   }
 
@@ -928,7 +928,7 @@ lf-fleet {
     display: flex;
     align-items: center;
     gap: var(--lf-sp-1);
-    min-block-size: max(2.5rem, var(--lf-aim-floor));
+    min-block-size: max(2.5rem, var(--lf-target-min));
     padding-inline: var(--lf-sp-3) var(--lf-sp-2);
     border-block-end: 1px solid var(--lf-rule);
 

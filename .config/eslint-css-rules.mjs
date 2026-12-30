@@ -902,7 +902,7 @@ const OWN_FACE_ALLOWED = {
     v === "inherit" ||
     v === "0" ||
     v === "var(--lf-code-size)" ||
-    v === "max(var(--lf-entry-floor), 1em)",
+    v === "max(var(--lf-input-font-min), 1em)",
   "font-weight": (v) => ["inherit", "bolder", "400", "500", "600"].includes(v),
   "line-height": (v) =>
     [

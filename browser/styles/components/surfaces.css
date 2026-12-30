@@ -203,8 +203,8 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   margin-block-start: var(--lf-sp-3);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r-in);
-  --lf-ground: var(--lf-card);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-card);
+  background: var(--lf-surface);
   color: var(--lf-ink);
 }
 .lf-error-draft-head {
@@ -413,7 +413,7 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
    than left to whatever each control's type and padding happen to add up to, which can
    leave a press a user has to land on with a mouse at a size nobody chose.
 
-   --lf-aim-floor is the length, and tokens.css asks the pointer query that sets it once,
+   --lf-target-min is the length, and tokens.css asks the pointer query that sets it once,
    so a control cannot reach one floor without reaching the other. It is stated in this file because a button, a chip, a
    reaction and a margin entry stand in the page and in declared widget trees as well
    as in the chrome, and a floor written inside the chrome's scope left every one of
@@ -464,8 +464,8 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
 button.lf-inline-action,
 .lf-react,
 .lf-margin-entry {
-  min-width: var(--lf-aim-floor);
-  min-height: var(--lf-face-floor, var(--lf-aim-floor));
+  min-width: var(--lf-target-min);
+  min-height: var(--lf-face-floor, var(--lf-target-min));
 }
 /* A control a line tall or shorter meets the aim floor with a reach: a box of its own
    that paints nothing, standing out from its face to the floor on each axis the face
@@ -508,7 +508,7 @@ button.lf-inline-action,
 :where(.lf-margin-entry)::after {
   content: "";
   position: absolute;
-  inset: min(0px, (100% - var(--lf-aim-floor)) / 2);
+  inset: min(0px, (100% - var(--lf-target-min)) / 2);
 }
 /* Only a compact touch pin entry paints inside a larger target (annotation-theme.css). */
 .lf-margin-entry::after {
@@ -519,7 +519,7 @@ button.lf-inline-action,
 summary {
   align-content: center;
 }
-/* --lf-entry-floor under each of Leaf's own fields: its comment fields (`leaf-text`, and
+/* --lf-input-font-min under each of Leaf's own fields: its comment fields (`leaf-text`, and
    the box round one, whose actions stand on its line, response.css), and every field in
    its chrome or offered by a widget (`.lf-ui`). iOS Safari zooms the
    page onto a text field set under 16px as the field takes focus, and leaves the page
@@ -545,7 +545,7 @@ summary {
   input.lf-ui:not([type="radio"], [type="checkbox"]),
   textarea.lf-ui,
   select.lf-ui {
-    font-size: max(var(--lf-entry-floor), 1em) !important;
+    font-size: max(var(--lf-input-font-min), 1em) !important;
   }
 }
 /* The shared boxes of a thread a widget seats in an outlet of its own. The same
@@ -574,7 +574,7 @@ summary {
    paragraph. Each seated card (open or resolved) and its inline comment box cap at
    `--lf-thread-card` rather than stretching to fill a wider outlet, keeping the frame,
    prose, reply box and controls aligned on wide hosts. The card stands on the ground
-   its host declares (`--lf-ground`), clips its message bands to its rounded corners
+   its host declares (`--lf-surface`), clips its message bands to its rounded corners
    (`overflow: clip`), and draws its 1px frame as an inset shadow on its `::after`
    overlay so message grounds never notch the curved corners. Focus within it paints no
    ground; focus on the thread itself rings the card's edge on that same `::after` overlay
@@ -606,7 +606,7 @@ summary {
   overflow: clip;
   padding: var(--lf-thread-frame);
   border-radius: var(--lf-r-l);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 }
 [data-lf-thread-surface] > .lf-page-thread::after,
 [data-lf-thread-surface] > .lf-resolved-threads > .lf-page-thread::after {
@@ -655,7 +655,7 @@ summary {
   position: sticky;
   inset-block-end: 0;
   padding-block-end: var(--lf-sp-2);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 }
 .lf-page-thread::after {
   border-radius: inherit;
@@ -687,7 +687,7 @@ summary {
      the floating panel, its messages' heads and the room a comment box keeps for them
      all read it, so a title, its placeholder or a name never stands taller than the
      room kept for it. */
-  --lf-msg-head-height: max(28px, var(--lf-t-working-label) * var(--lf-ui-lh));
+  --lf-msg-head-height: max(28px, var(--lf-text-label) * var(--lf-ui-lh));
   --lf-msg-body-gap: 4px;
   /* The room between a message's last line and the next turn in the conversation (the
      next message, a checkpoint or the working step): far more than a head's gap to its
@@ -696,11 +696,11 @@ summary {
   --lf-msg-gap: 24px;
   /* The room a thread's own controls take beside the line they stand on: a head's
      height, or a finger's width under one. */
-  --lf-thread-action-room: max(var(--lf-msg-head-height), var(--lf-aim-floor));
+  --lf-thread-action-room: max(var(--lf-msg-head-height), var(--lf-target-min));
   /* A message's controls, symbols as tall as the thread's own, one group at its
      head's end (controls.css). */
   --lf-msg-control-size: var(--lf-symbol-action-face);
-  --lf-msg-control-width: max(var(--lf-msg-control-size), var(--lf-aim-floor));
+  --lf-msg-control-width: max(var(--lf-msg-control-size), var(--lf-target-min));
   --lf-msg-edit-gap: 4px;
   /* The widest a news notice beside a message head's words stands, a primary
      reader's, in a message head or a part, so the head keeps its author and time. */
@@ -833,7 +833,7 @@ summary {
    with user staying one notch lighter than agent, party names keep their green/blue
    hues, and prose stays in --lf-ink. */
 .lf-page-thread[data-lf-resolved] {
-  --lf-ground: var(--lf-settled-ground);
+  --lf-surface: var(--lf-settled-ground);
   --lf-msg-user-ground: var(--lf-settled-user-ground);
   --lf-msg-agent-ground: var(--lf-settled-ground);
 }
@@ -1077,7 +1077,7 @@ summary {
   pointer-events: none;
 }
 .lf-thread-transcript > .lf-msg[data-lf-summarized] {
-  --lf-ground: var(--lf-chip);
+  --lf-surface: var(--lf-chip);
   --lf-msg-rest-ground: var(--lf-chip);
 }
 /* The press at the summary's head stands in a message time's quiet face, which it
@@ -1111,7 +1111,7 @@ summary {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  min-height: var(--lf-aim-floor);
+  min-height: var(--lf-target-min);
   max-inline-size: 100%;
   flex-shrink: 0;
   padding: 4px 0;
@@ -1289,7 +1289,7 @@ summary {
 }
 /* A reply waiting past the foot of the box that scrolls the thread (answers.js,
    `look`): a press at that foot, standing on the ground of the
-   surface around it (`--lf-ground`), which fades in above it so what passes under
+   surface around it (`--lf-surface`), which fades in above it so what passes under
    reads as under a layer. New reply announces news waiting, an inline press in the
    accent ink (controls.css, `data-lf-news`), centred on it, as tall as a thread's
    other actions. */
@@ -1298,7 +1298,7 @@ summary {
   --lf-head-inset: 0px;
   bottom: 0;
   padding-block-start: 10px;
-  background: linear-gradient(transparent, var(--lf-ground) 10px);
+  background: linear-gradient(transparent, var(--lf-surface) 10px);
 }
 .lf-awaited[data-lf-gives-way] {
   position: static;
@@ -1308,7 +1308,7 @@ summary {
   align-items: center;
   gap: 4px;
   margin: 0 auto;
-  min-height: max(var(--lf-msg-head-height), var(--lf-aim-floor));
+  min-height: max(var(--lf-msg-head-height), var(--lf-target-min));
   font: var(--lf-font-small);
 }
 /* A thread's jumps to the start and end of its messages (thread-view.js, `jump`)
@@ -1324,7 +1324,7 @@ summary {
   z-index: 2;
   margin-inline-start: auto;
   margin-inline-end: calc(
-    (max(var(--lf-symbol-action-face), var(--lf-aim-floor)) - var(--lf-mark-size)) / 2
+    (max(var(--lf-symbol-action-face), var(--lf-target-min)) - var(--lf-mark-size)) / 2
   );
   opacity: 0;
   visibility: hidden;
@@ -1350,7 +1350,7 @@ summary {
    difference with nothing to show, and keeping to its end would lift the first
    message's presses into Close's reach. */
 .lf-thread-jump[data-lf-jump="end"] {
-  --lf-jump-overhang: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size)) / 2);
+  --lf-jump-overhang: max(0px, (var(--lf-target-min) - var(--lf-mark-size)) / 2);
   inset-block-end: var(--lf-sp-2);
   margin-block-start: calc(-1 * (var(--lf-mark-size) + var(--lf-jump-overhang)));
   margin-block-end: var(--lf-jump-overhang);
@@ -1526,7 +1526,7 @@ button.lf-thread-news {
    panel's view, which clips what passes its 8px top padding, so under a finger a label
    that can take the press stands low enough for the reach above it. */
 .lf-quote-label[data-lf-opens] {
-  margin-block-start: max(0px, (var(--lf-aim-floor) - 1lh) / 2 - 8px);
+  margin-block-start: max(0px, (var(--lf-target-min) - 1lh) / 2 - 8px);
 }
 .lf-quote-label > .lf-quote-expand {
   margin-inline-start: calc(-1 * var(--lf-thread-text-inset));

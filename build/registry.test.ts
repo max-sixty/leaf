@@ -61,7 +61,9 @@ interface KernelRegistry {
     readonly [key: string]: string | { readonly attribute: string };
   };
   readonly $passages: { readonly phrasing: readonly string[] };
-  readonly $authored: { readonly allocations: Readonly<Record<string, readonly string[]>> };
+  readonly $authored: {
+    readonly allocations: Readonly<Record<string, readonly string[]>>;
+  };
 }
 
 const root = fileURLToPath(new URL("../", import.meta.url));

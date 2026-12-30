@@ -19,18 +19,12 @@
  * layer (`server/serving/runtime.ts`), so no older reader or sender meets them.
  */
 import { isDeepStrictEqual } from "node:util";
-import {
-  ANNOTATIONS,
-  type EventsSection,
-  type JsonSchemaObject,
-} from "./contract-types.ts";
+import { ANNOTATIONS, type ProtocolSchemas } from "./contract-types.ts";
 
-export interface BaselineSchemas {
-  readonly protocol: number;
-  readonly events: EventsSection;
-  readonly layer: JsonSchemaObject;
-  readonly drafts: JsonSchemaObject;
-}
+export type BaselineSchemas = Pick<
+  ProtocolSchemas,
+  "protocol" | "events" | "layer" | "drafts"
+>;
 
 // A schema without its annotations. A map keeps every name, since a field may be named
 // like an annotation, and a value under `const` or `enum` is data.

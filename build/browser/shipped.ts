@@ -18,7 +18,7 @@
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import { parse, type Node } from "acorn";
+import { parse, type AnyNode } from "acorn";
 
 const LOCAL = /^(?:\/(?!\/)|\.{1,2}\/)/;
 
@@ -40,7 +40,7 @@ export interface BundleMetafile {
   >;
 }
 
-const isNode = (value: unknown): value is Node & Record<string, unknown> =>
+export const isNode = (value: unknown): value is AnyNode =>
   typeof value === "object" &&
   value !== null &&
   "type" in value &&
@@ -53,37 +53,28 @@ export function checkModule(source: string, name = "<module>"): void {
     sourceType: "module",
     locations: true,
   });
-  const refuse = (node: Node, reason: string): never => {
+  const refuse = (node: AnyNode, reason: string): never => {
     const line = node.loc?.start.line ?? 0;
     throw new Error(`${name}:${line}: ${reason}, which an export cannot load`);
   };
-  function visit(node: unknown): void {
-    if (!isNode(node)) return;
+  function visit(node: AnyNode): void {
     if (node.type === "ImportExpression")
       refuse(node, "import() loads a module at run time");
     if (
       (node.type === "ImportDeclaration" ||
         node.type === "ExportNamedDeclaration" ||
         node.type === "ExportAllDeclaration") &&
-      isNode(node["source"]) &&
-      typeof node["source"]["value"] === "string" &&
-      !LOCAL.test(node["source"]["value"])
+      node.source &&
+      !LOCAL.test(String(node.source.value))
     )
-      refuse(
-        node,
-        `it imports ${JSON.stringify(node["source"]["value"])}, not a local path`,
-      );
+      refuse(node, `it imports ${JSON.stringify(node.source.value)}, not a local path`);
     if (
       node.type === "CallExpression" &&
-      isNode(node["callee"]) &&
-      node["callee"].type === "Identifier" &&
-      node["callee"]["name"] === "require"
+      node.callee.type === "Identifier" &&
+      node.callee.name === "require"
     )
       refuse(node, "require() loads a module at run time");
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else visit(value);
-    }
+    Object.values(node).flat().filter(isNode).forEach(visit);
   }
   visit(parsed);
 }

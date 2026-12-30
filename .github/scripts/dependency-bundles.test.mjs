@@ -14,7 +14,7 @@ import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   isDependencyBundleOutput,
-  styleEntries,
+  PAGE_CONTROLS,
 } from "../../build/dependency-outputs.mjs";
 import { capture, publish } from "./dependency-bundles.mjs";
 
@@ -95,7 +95,7 @@ test("every tracked dependency bundle output is accepted and source files are re
     serverTsconfig,
     syntaxLanguages,
     compilerPaths,
-    ...styleEntries.map(([, output]) => output),
+    PAGE_CONTROLS,
   ])
     assert.ok(tracked.includes(required), `missing tracked output ${required}`);
   assert.deepEqual(

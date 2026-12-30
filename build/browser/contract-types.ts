@@ -92,7 +92,9 @@ interface KernelRegistryFile {
 
 interface PackageRegistryFile {
   readonly $data?: {
-    readonly contracts?: Readonly<Record<string, { readonly schema: JsonSchemaObject }>>;
+    readonly contracts?: Readonly<
+      Record<string, { readonly schema: JsonSchemaObject }>
+    >;
   };
 }
 
@@ -240,10 +242,7 @@ function eventTypes(events: EventsSection): string {
       for (const [key, value] of Object.entries(contract.browser.properties ?? {})) {
         const existing = properties[key];
         properties[key] =
-          typeof existing === "object" &&
-          existing !== null &&
-          typeof value === "object" &&
-          value !== null
+          typeof existing === "object" && typeof value === "object"
             ? { ...existing, ...value }
             : value;
       }
@@ -293,27 +292,25 @@ function servedTypes(schema: JsonSchemaObject): string {
 
 function apiTypes({ requests, endpoints }: ServerSchemas["api"]): string {
   const declarations = Object.entries(requests).map(
-    ([name, schema]) =>
-      `export type Api${name} = ${typeOf(schema as JsonSchemaObject)};`,
+    ([name, schema]) => `export type Api${name} = ${typeOf(schema)};`,
   );
   const contracts = Object.entries(endpoints).map(([route, { request, response }]) => {
     const members: string[] = [];
-    if (request !== undefined)
-      members.push(`"request": ${typeOf(request as JsonSchemaObject)};`);
-    members.push(
-      `"response": ${response !== undefined ? typeOf(response as JsonSchemaObject) : "void"};`,
-    );
+    if (request !== undefined) members.push(`"request": ${typeOf(request)};`);
+    members.push(`"response": ${response !== undefined ? typeOf(response) : "void"};`);
     return `${JSON.stringify(route)}: { ${members.join(" ")} };`;
   });
   return `${declarations.join("\n")}\nexport interface ApiContracts { ${contracts.join(" ")} }\n`;
 }
 
+const rootURL = new URL("../../", import.meta.url);
+
 /** Every schema the generated types and the page protocol read (`protocol.ts`): the
  * kernel event records and browser commands (`$events`), `$authored`, `layer.json`,
  * `drafts.json`, the served state, HTTP API contracts, and a widget declaration. */
-export async function protocolSchemas(root: URL): Promise<ProtocolSchemas> {
+export async function protocolSchemas(): Promise<ProtocolSchemas> {
   const { $events, $authored } = JSON.parse(
-    await readFile(new URL("browser/runtime/kernel-registry.json", root), "utf8"),
+    await readFile(new URL("browser/runtime/kernel-registry.json", rootURL), "utf8"),
   ) as KernelRegistryFile;
   const { served, api, layer, widget, records } = await readServerSchemas();
   const drafts = records["drafts"];
@@ -321,19 +318,19 @@ export async function protocolSchemas(root: URL): Promise<ProtocolSchemas> {
   return {
     protocol: $events.protocol,
     events: { ownership: $events.ownership, kinds: $events.kinds },
-    layer: layer as JsonSchemaObject,
-    drafts: drafts as JsonSchemaObject,
+    layer,
+    drafts,
     authored: $authored,
-    served: served as JsonSchemaObject,
+    served,
     api,
-    widget: widget as JsonSchemaObject,
+    widget,
   };
 }
 
 // Package data schemas are the contract for both their producers and widgets.
 // Local definitions retain their contract's namespace, so two packages can call a
 // definition "node" without creating a second browser vocabulary for either.
-async function packageDataTypes(root: URL): Promise<string> {
+async function packageDataTypes(): Promise<string> {
   const typeName = (name: string) =>
     name
       .split(/[^a-zA-Z0-9]+/)
@@ -341,14 +338,14 @@ async function packageDataTypes(root: URL): Promise<string> {
       .join("");
   const files: string[] = [];
   for await (const file of glob("packages/*/registry.json", {
-    cwd: fileURLToPath(root),
+    cwd: fileURLToPath(rootURL),
   }))
     files.push(file);
   const declarations: string[] = [];
   const contracts: string[] = [];
   for (const file of files.sort()) {
     const registry = JSON.parse(
-      await readFile(new URL(file, root), "utf8"),
+      await readFile(new URL(file, rootURL), "utf8"),
     ) as PackageRegistryFile;
     for (const [contract, { schema }] of Object.entries(
       registry.$data?.contracts ?? {},
@@ -381,9 +378,10 @@ export function kernelTypes({
 
 /** The types the browser reads: the kernel's, and those of the served state, HTTP API
  * contracts, a widget declaration and package data. */
-export async function contractTypes(
-  root: URL,
-  { served, api, widget }: Pick<ProtocolSchemas, "served" | "api" | "widget">,
-): Promise<string> {
-  return `/* Generated from served-state.ts, api-schemas.ts, VerbSpecSchema and package registries by build/browser/contract-types.ts. */\nimport type { BrowserCommand, Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}${apiTypes(api)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
+export async function contractTypes({
+  served,
+  api,
+  widget,
+}: Pick<ProtocolSchemas, "served" | "api" | "widget">): Promise<string> {
+  return `/* Generated from served-state.ts, api-schemas.ts, VerbSpecSchema and package registries by build/browser/contract-types.ts. */\nimport type { BrowserCommand, Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}${apiTypes(api)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes()}`;
 }

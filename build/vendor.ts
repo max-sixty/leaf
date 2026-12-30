@@ -48,8 +48,7 @@ export interface Adaptation {
   readonly edits: readonly Edit[];
 }
 
-interface BundleSpec
-  extends Omit<BuildOptions, "entryPoints" | "metafile" | "write"> {
+interface BundleSpec extends Omit<BuildOptions, "entryPoints" | "metafile" | "write"> {
   readonly out: string;
   readonly entryPoints: string[] | Record<string, string>;
   readonly adapt?: readonly Adaptation[];
@@ -1176,11 +1175,9 @@ function maybeIntervalK(`,
 
 /** One bundle's outputs, its license notices last, keyed by repository path. */
 async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
-  const { out, adapt: adaptations = [], inlined, notice, entryPoints, ...options } =
-    spec;
+  const { out, adapt: adaptations = [], inlined, notice, ...options } = spec;
   const result = await build({
     absWorkingDir: root,
-    entryPoints,
     ...(options.outdir ? {} : { outfile: out }),
     plugins: [adapt(adaptations)],
     bundle: true,

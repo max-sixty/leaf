@@ -27,11 +27,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { contractTypes, kernelTypes, protocolSchemas } from "./contract-types.ts";
-import {
-  baselineSchemas,
-  protocolBreaks,
-  type BaselineSchemas,
-} from "./protocol.ts";
+import { baselineSchemas, protocolBreaks, type BaselineSchemas } from "./protocol.ts";
 import {
   COMPILER_PATHS,
   SERVER_VENDOR_DIR,
@@ -40,8 +36,7 @@ import {
 import { styleOutputs } from "../styles.ts";
 import { serverVendorOutputs, vendorOutputs, vendorTypePaths } from "../vendor.ts";
 
-const rootURL = new URL("../../", import.meta.url);
-const root = fileURLToPath(rootURL);
+const root = fileURLToPath(new URL("../../", import.meta.url));
 /** The type check's configurations and the declarations of the bundles it reads. */
 const typeRoot = "browser/types";
 
@@ -131,7 +126,7 @@ async function protocolOutputs(): Promise<{
   readonly contract: string;
   readonly baseline: string;
 }> {
-  const schemas = await protocolSchemas(rootURL);
+  const schemas = await protocolSchemas();
   const baseline = JSON.parse(
     await readFile(path.join(root, baselineName), "utf8"),
   ) as BaselineSchemas;
@@ -143,7 +138,7 @@ async function protocolOutputs(): Promise<{
     );
   return {
     kernel: kernelTypes(schemas),
-    contract: await contractTypes(rootURL, schemas),
+    contract: await contractTypes(schemas),
     baseline: `${layout(held, 3)}\n`,
   };
 }

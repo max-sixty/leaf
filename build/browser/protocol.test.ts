@@ -7,16 +7,8 @@ import { protocolBreaks } from "./protocol.ts";
 
 interface MutableSchema {
   type?: string;
-  const?: unknown;
-  enum?: unknown[];
-  pattern?: string;
   maxLength?: number;
-  minItems?: number;
-  items?: MutableSchema;
   properties?: Record<string, MutableSchema>;
-  required?: string[];
-  additionalProperties?: boolean;
-  if?: MutableSchema;
   then?: MutableSchema;
   description?: string;
   [key: string]: unknown;

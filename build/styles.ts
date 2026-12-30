@@ -21,7 +21,7 @@ import {
   type SelectorComponent,
   type Visitor,
 } from "lightningcss";
-import { styleEntries } from "./dependency-outputs.mjs";
+import { PAGE_CONTROLS } from "./dependency-outputs.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -137,18 +137,28 @@ const PROSE_SCOPE =
 const PLAYGROUND_SCOPE = "lf-playground[controls] > form";
 const THEME_LIMIT = ".lf-chrome, [data-lf-gen], .lf-markdown-body";
 
+const CONTROLS = "browser/styles/components/controls.css";
+/** The faces of a page's own controls: the regions of controls.css that draw the faces
+ * of Leaf's control roles (controls.css, "The faces of Leaf's control roles"). A
+ * page's controls stand under markup's reading face, the theme's input (code-face.css,
+ * prose-face.css), at no weight, so any rule of the page's own outranks them. They
+ * stand in the tier Leaf's own faces do rather than a layer below it, where the
+ * layer's band (surfaces.css) would outrank the rule that moves a choice's ring from
+ * its mark to its label. */
+const PAGE_CONTROL_REGIONS = [
+  "Face: Word",
+  "Face: Choice",
+  "Face: Toggle",
+  "Face: Field",
+];
+
 export async function styleOutputs(): Promise<Map<string, Buffer>> {
-  const outputs = new Map<string, Buffer>();
-  for (const [source, output, names] of styleEntries)
-    outputs.set(output, Buffer.from(await regions(source, names)));
+  const pageControls = await regions(CONTROLS, PAGE_CONTROL_REGIONS);
+  const outputs = new Map([[PAGE_CONTROLS, Buffer.from(pageControls)]]);
   const pageControlFace = await readFile(
     resolve(root, "browser/styles/page-control-face.css"),
     "utf8",
   );
-  const pageControlsBytes = outputs.get("browser/styles/vendor/page-controls.css");
-  if (!pageControlsBytes)
-    throw new Error("styleEntries did not produce page-controls.css");
-  const pageControls = pageControlsBytes.toString("utf8");
   const inlineFace = await readFile(
     resolve(root, "browser/styles/components/inline-face.css"),
     "utf8",
@@ -189,13 +199,10 @@ export async function styleOutputs(): Promise<Map<string, Buffer>> {
       `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${inlineFace}\n${codeFace}\n${proseFace}\n}\n}\n`,
     ),
   );
-  const firstEntry = styleEntries[0];
-  if (!firstEntry) throw new Error("styleEntries is empty");
-  const [controls] = firstEntry;
   outputs.set(
     "packages/playground/vendor/field-face.css",
     Buffer.from(
-      `@layer lf-reading-face {\n@scope (${PLAYGROUND_SCOPE}) to (lf-playground) {\n${await regions(controls, ["Face: Field"])}\n}\n}\n`,
+      `@layer lf-reading-face {\n@scope (${PLAYGROUND_SCOPE}) to (lf-playground) {\n${await regions(CONTROLS, ["Face: Field"])}\n}\n}\n`,
     ),
   );
   return outputs;
@@ -280,7 +287,9 @@ function rewrite(
     ) {
       const within = part.selectors
         .map((inner) => rewrite(inner, map))
-        .filter((entry): entry is { parts: Selector; named: boolean } => entry !== null);
+        .filter(
+          (entry): entry is { parts: Selector; named: boolean } => entry !== null,
+        );
       // `:not()` of what matches no face holds for every face.
       if (part.kind === "not") {
         if (within.length)
@@ -416,6 +425,8 @@ function weightless(selector: Selector): Selector {
  * and refuses them back unless the key is absent. */
 function revived(rule: Rule): Rule {
   return JSON.parse(
-    JSON.stringify(rule, (_key, value: unknown) => (value === null ? undefined : value)),
+    JSON.stringify(rule, (_key, value: unknown) =>
+      value === null ? undefined : value,
+    ),
   ) as Rule;
 }

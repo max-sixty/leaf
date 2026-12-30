@@ -18,8 +18,9 @@ import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { build, type OutputChunk, type Plugin } from "rolldown";
-import { parse, type Literal, type Node, type Program } from "acorn";
+import { parse, type AnyNode } from "acorn";
 
+import { isNode } from "./browser/shipped.ts";
 import { applyEdits, effectUiAdaptations } from "./vendor.ts";
 
 export const EFFECT_UI = "vendor/effect-ui.js";
@@ -45,42 +46,24 @@ function native(local: string): boolean {
   return local.startsWith("page/") || local.startsWith("vendor/");
 }
 
-const isNode = (value: unknown): value is Node & Record<string, unknown> =>
-  typeof value === "object" &&
-  value !== null &&
-  "type" in value &&
-  typeof value.type === "string";
-
 /** Where a module reads its own URL, as source ranges in order. */
 function moduleUrlReads(source: string): Array<readonly [number, number]> {
   const ranges: Array<readonly [number, number]> = [];
-  const visit = (node: unknown): void => {
-    if (!isNode(node)) return;
+  const visit = (node: AnyNode): void => {
     if (
       node.type === "MemberExpression" &&
-      isNode(node["object"]) &&
-      node["object"].type === "MetaProperty" &&
-      node["computed"] === false &&
-      isNode(node["property"]) &&
-      node["property"]["name"] === "url"
+      node.object.type === "MetaProperty" &&
+      !node.computed &&
+      node.property.type === "Identifier" &&
+      node.property.name === "url"
     ) {
       ranges.push([node.start, node.end]);
       return;
     }
-    for (const value of Object.values(node))
-      for (const child of [value].flat()) if (isNode(child)) visit(child);
+    Object.values(node).flat().filter(isNode).forEach(visit);
   };
   visit(parse(source, { ecmaVersion: "latest", sourceType: "module" }));
   return ranges.sort(([a], [b]) => a - b);
-}
-
-/** Module sources are strings by Acorn's grammar; its general Literal type is wider. */
-function moduleSources(module: Program): Array<Literal & { value: string }> {
-  return module.body.flatMap((node) =>
-    "source" in node && node.source && typeof node.source.value === "string"
-      ? [node.source as Literal & { value: string }]
-      : [],
-  );
 }
 
 const specifiers = new Map<string, string[]>();
@@ -90,9 +73,13 @@ const specifiers = new Map<string, string[]>();
 function staticSpecifiers(source: string): string[] {
   let cached = specifiers.get(source);
   if (!cached) {
-    cached = moduleSources(
-      parse(source, { ecmaVersion: "latest", sourceType: "module" }),
-    ).map(({ value }) => value);
+    // Acorn types a source as any literal; the grammar allows only a string.
+    cached = parse(source, {
+      ecmaVersion: "latest",
+      sourceType: "module",
+    }).body.flatMap((node) =>
+      "source" in node && node.source ? [String(node.source.value)] : [],
+    );
     specifiers.set(source, cached);
   }
   return cached;
@@ -180,7 +167,9 @@ function effectUi(layerRoot: string): Plugin {
       if (filePath === join(layerRoot, EFFECT_UI))
         return `export * from ${JSON.stringify(effectUiEntry)};`;
       const adaptation = adaptations.find(({ file }) => file.test(filePath));
-      return adaptation ? applyEdits(await readFile(filePath, "utf8"), adaptation) : null;
+      return adaptation
+        ? applyEdits(await readFile(filePath, "utf8"), adaptation)
+        : null;
     },
     buildEnd(error) {
       const loaded = [...this.getModuleIds()];

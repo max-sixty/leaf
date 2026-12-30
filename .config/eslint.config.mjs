@@ -1535,7 +1535,7 @@ export default [
     },
   },
   {
-    // Runtime tests exercise browser owners; compiler tests run in Node.
+    // Runtime tests exercise browser owners; build tests run in Bun.
     files: ["tests/runtime/**/*.mjs"],
     languageOptions: { globals: browserGlobals },
   },

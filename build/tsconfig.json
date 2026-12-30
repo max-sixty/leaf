@@ -25,6 +25,5 @@
     "skipLibCheck": true,
     "types": ["bun", "node"]
   },
-  "include": ["**/*.ts", "dependency-outputs.mjs"],
-  "exclude": ["entries/**/*.mjs"]
+  "include": ["**/*.ts"]
 }

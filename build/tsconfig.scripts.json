@@ -2,10 +2,7 @@
   "extends": "./tsconfig.json",
   "compilerOptions": {
     "strict": false,
-    "noUncheckedIndexedAccess": false,
     "exactOptionalPropertyTypes": false,
-    "verbatimModuleSyntax": false,
-    "erasableSyntaxOnly": false,
     "types": ["node"]
   },
   "include": [
@@ -13,6 +10,5 @@
     "../dev/**/*.mjs",
     "../dev/**/*.cjs",
     "../worker/*.mjs"
-  ],
-  "exclude": []
+  ]
 }

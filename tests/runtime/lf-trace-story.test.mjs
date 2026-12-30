@@ -124,58 +124,67 @@ const bookmark = (/** @type {Record<string, string>} */ attrs) => ({
 });
 const props = { id: "walk", value: read(recording), children: [], readonly: false };
 
-/** @param {(s: any) => void} steps @param {object} [given] */
-const story = (steps, given = {}) =>
-  Effect.gen(function* () {
-    const s = /** @type {any} */ (yield* Story.make(Trace, { ...props, ...given }));
-    /** @type {any} */
-    let kept;
-    const settle = () => {
-      for (const { command } of [...s.pending]) {
-        if (command.name !== "ShowTraceEvidence") kept = command.args;
-        s.resolve(command, Component.noop);
-      }
-    };
-    steps({
-      send: (
-        /** @type {string} */ _tag,
-        fields = {},
-        /** @type {string} */ tells = "",
-      ) => {
-        s.send({ _tag, ...fields });
-        if (tells)
-          s.sent(
-            TraceCompareShare,
-            TraceCompareMessage.ChoseMoment({ id: "walk", key: tells }),
-          );
-        settle();
-      },
-      props: (/** @type {object} */ next) => {
-        s.props((/** @type {object} */ held) => ({ ...held, ...next }));
-        settle();
-      },
-      told: (/** @type {object} */ changes) => {
-        const shared = { activeId: "walk", view: null, paired: null, ...changes };
-        s.shared(TraceCompareShare, shared);
-        settle();
-        s.send({ _tag: "SyncedComparison", shared });
-        settle();
-      },
-      kept: () => kept,
-      stands: () => {
-        const { selected, time } = s.model.places[s.model.scope];
-        return time === null ? selected : [selected, time];
-      },
-      place: () => s.model.places[s.model.scope],
-      reports: () => s.current.reports.compare,
-      get model() {
-        return s.model;
-      },
-      get subscriptions() {
-        return s.subscriptions;
-      },
-    });
-  }).pipe(Effect.scoped, Effect.runSync);
+/** @param {(s: any) => void} steps @param {object & { initialView?: any }} [given] */
+const story = (steps, { initialView, ...given } = {}) => {
+  const fullProps = { ...props, ...given };
+  if (initialView !== undefined)
+    documentRuntime.registry.set(TraceView.family(fullProps), initialView);
+  try {
+    return Effect.gen(function* () {
+      const s = /** @type {any} */ (yield* Story.make(Trace, fullProps));
+      /** @type {any} */
+      let kept;
+      const settle = () => {
+        for (const { command } of [...s.pending]) {
+          if (command.name !== "ShowTraceEvidence") kept = command.args;
+          s.resolve(command, Component.noop);
+        }
+      };
+      steps({
+        send: (
+          /** @type {string} */ _tag,
+          fields = {},
+          /** @type {string} */ tells = "",
+        ) => {
+          s.send({ _tag, ...fields });
+          if (tells)
+            s.sent(
+              TraceCompareShare,
+              TraceCompareMessage.ChoseMoment({ id: "walk", key: tells }),
+            );
+          settle();
+        },
+        props: (/** @type {object} */ next) => {
+          s.props((/** @type {object} */ held) => ({ ...held, ...next }));
+          settle();
+        },
+        told: (/** @type {object} */ changes) => {
+          const shared = { activeId: "walk", view: null, paired: null, ...changes };
+          s.shared(TraceCompareShare, shared);
+          settle();
+          s.send({ _tag: "SyncedComparison", shared });
+          settle();
+        },
+        kept: () => kept,
+        stands: () => {
+          const { selected, time } = s.model.places[s.model.scope];
+          return time === null ? selected : [selected, time];
+        },
+        place: () => s.model.places[s.model.scope],
+        reports: () => s.current.reports.compare,
+        get model() {
+          return s.model;
+        },
+        get subscriptions() {
+          return s.subscriptions;
+        },
+      });
+    }).pipe(Effect.scoped, Effect.runSync);
+  } finally {
+    if (initialView !== undefined)
+      documentRuntime.registry.set(TraceView.family(fullProps), undefined);
+  }
+};
 
 test("a step moves the playhead to the next capture, or back to the one it shows", () =>
   story((s) => {

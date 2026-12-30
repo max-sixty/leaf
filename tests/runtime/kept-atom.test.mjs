@@ -162,6 +162,8 @@ test("a record's field that holds null comes back holding it", () => {
   const view = { pace: "review", chosenBookmark: null, at: 3.368 };
   documentRuntime.registry.set(View.family({ id: "paced" }), view);
   assert.deepEqual(readAtom(View.family({ id: "paced" })), view);
+  assert.deepEqual(View.read({ id: "paced" }), view);
+  assert.equal(View.read({ id: "paced", scope: "message:t1:m1" }), undefined);
 });
 
 test("each handle on a tab value is the same entry, which hears the store once", () => {

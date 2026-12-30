@@ -150,10 +150,7 @@ const MotionClockScope = Html.component({
   parts: () => ({}),
 });
 
-const MotionProps = Schema.Struct({
-  ...widgetProps,
-  initialClock: Schema.optional(KeptClock),
-});
+const MotionProps = Schema.Struct(widgetProps);
 type MotionProps = typeof MotionProps.Type;
 
 const MotionModel = Schema.Struct({
@@ -446,7 +443,7 @@ export const Motion = Html.component({
 }).make({
   init: ({ props }) => {
     const explicit = explicitDurationOf(props);
-    const kept = props.initialClock;
+    const kept = MotionKept.read(props);
     return {
       time: clampTime(kept?.time ?? 0, explicit ?? 0),
       rate: kept?.rate ?? 1,
@@ -664,28 +661,4 @@ export const Motion = Html.component({
   ],
 });
 
-const MotionHost = Html.component({
-  name: "MotionHost",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    clock: {
-      provider: MotionKept,
-      select: (_model, props) => props,
-    },
-  },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    Motion(h, {
-      key: "motion",
-      props: {
-        ...h.props,
-        initialClock: h.reads.clock,
-      },
-    }),
-});
-
-export default defineWidget("lf-motion", MotionHost);
+export default defineWidget("lf-motion", Motion);

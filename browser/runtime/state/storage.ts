@@ -9,6 +9,7 @@
  * user the keeping and never the page, and in a live sample, whose state stays in its
  * disposable realm and apart from the reader's even in a tab of its own. */
 import { randomId, tabId } from "../base/ids.js";
+import { readAtom } from "../base/state-atom.js";
 import {
   AsyncResult,
   Atom,
@@ -283,25 +284,26 @@ export const Kept = {
     readonly key: Key;
     readonly schema: S;
     readonly defaultValue: () => NoInfer<S["Type"]>;
-  }): UiAtom.WritableFamily<`leaf/Kept:${Key}`, KeptOwner, S["Type"], S["Type"]> {
+  }): UiAtom.WritableFamily<`leaf/Kept:${Key}`, KeptOwner, S["Type"], S["Type"]> & {
+    readonly read: (owner: KeptOwner) => S["Type"];
+  } {
     const persisted = Atom.family((storageKey: string) =>
       tabEntry({ key: storageKey, schema, defaultValue }),
     );
     const ephemeral = Atom.family((_instanceKey: string) =>
       Atom.make<S["Type"]>(defaultValue()),
     );
-    const family = UiAtom.family(
-      (owner: KeptOwner): Atom.Writable<S["Type"]> => {
-        const storageKey = tabKey(owner.id, owner.scope, "kept", key);
-        return storageKey !== null
-          ? persisted(storageKey)
-          : ephemeral(`${owner.scope || "page"}:${owner.root?.source.key ?? ""}`);
-      },
-      { name: `leaf/Kept:${key}`, schema },
-    );
+    const atomFor = (owner: KeptOwner): Atom.Writable<S["Type"]> => {
+      const storageKey = tabKey(owner.id, owner.scope, "kept", key);
+      return storageKey !== null
+        ? persisted(storageKey)
+        : ephemeral(`${owner.scope || "page"}:${owner.root?.source.key ?? ""}`);
+    };
+    const family = UiAtom.family(atomFor, { name: `leaf/Kept:${key}`, schema });
     const rawSet = family.set;
     return Object.assign(family, {
       set: (owner: KeptOwner, value: S["Type"]) => rawSet(ownerOf(owner), value),
+      read: (owner: KeptOwner): S["Type"] => readAtom(atomFor(ownerOf(owner))),
     });
   },
 };

@@ -142,20 +142,22 @@ const story = (state, body, kept, extra = {}) => {
           logged: byHand(state.tune.detail.values ?? {}),
         }
     : undefined;
-  return storyTest(
-    Playground,
-    {
-      state,
-      id: "card",
-      attrs: { id: "card", label: "Which card?" },
-      children,
-      ...extra,
-      ...(initialHeld && {
-        heldMine: initialHeld.mine,
-        heldLogged: initialHeld.logged,
-      }),
-    },
-    (made) => {
+  const fullProps = {
+    state,
+    id: "card",
+    attrs: { id: "card", label: "Which card?" },
+    children,
+    ...extra,
+  };
+  if (initialHeld) {
+    documentRuntime.registry.set(PlaygroundMine.family(fullProps), initialHeld.mine);
+    documentRuntime.registry.set(
+      PlaygroundLogged.family(fullProps),
+      initialHeld.logged,
+    );
+  }
+  try {
+    return storyTest(Playground, fullProps, (made) => {
       const held = { mine: initialHeld?.mine, logged: initialHeld?.logged };
       const s = {
         ...["props", "resolve"].reduce(
@@ -202,8 +204,13 @@ const story = (state, body, kept, extra = {}) => {
           command,
           command.name === "leaf/RecordAction" ? "admitted" : Component.noop,
         );
-    },
-  );
+    });
+  } finally {
+    if (initialHeld) {
+      documentRuntime.registry.set(PlaygroundMine.family(fullProps), undefined);
+      documentRuntime.registry.set(PlaygroundLogged.family(fullProps), undefined);
+    }
+  }
 };
 
 const pending = (s, name) =>

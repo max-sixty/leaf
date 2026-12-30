@@ -169,7 +169,6 @@ type Model = typeof Model.Type;
 const Props = Schema.Struct({
   ...widgetProps,
   value: Schema.optional(InputReading<Recording>()),
-  initialView: Schema.optional(KeptView),
 });
 type Props = typeof Props.Type;
 const idOf = (props: Props) => props.id ?? props.attrs?.id ?? "";
@@ -1220,7 +1219,7 @@ export const Trace = Html.component({
       places: {},
       image: null,
       pace: "recorded",
-      ...props.initialView,
+      ...TraceView.read(props),
       playing: false,
       treeOpen: false,
       width: null,
@@ -1436,33 +1435,4 @@ export const Trace = Html.component({
   },
 });
 
-const TraceHostProps = Schema.Struct({
-  ...widgetProps,
-  value: Schema.optional(InputReading<Recording>()),
-});
-
-const TraceHost = Html.component({
-  name: "TraceHost",
-  props: TraceHostProps,
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    view: {
-      provider: TraceView,
-      select: (_model, props) => props,
-    },
-  },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    Trace(h, {
-      key: "trace",
-      props: {
-        ...h.props,
-        initialView: h.reads.view,
-      },
-    }),
-});
-
-export default defineWidget("lf-trace", TraceHost);
+export default defineWidget("lf-trace", Trace);

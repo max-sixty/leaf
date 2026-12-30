@@ -951,28 +951,53 @@ const retrying = (
     ? { attempt: model.attempt, failedProps }
     : { attempt: model.attempt + 1, failedProps: null };
 
+const RootedMsg = UiSchema.TaggedEnum({
+  Check: {},
+  Verify: {},
+});
+
+const CheckRoot = Command.make("leaf/CheckRoot", {}, () =>
+  Effect.yieldNow.pipe(
+    Effect.as(RootedMsg.Verify()),
+    Effect.provide(documentRuntime.layer),
+  ),
+);
+
+const requireRoot = (reports: readonly PresentationReport[]) => {
+  if (widgetDrawn(reports) && !reports.includes("root"))
+    throw new TypeError(
+      `leaf: <${drewWith(reports)!.node.tag}>'s view must draw drawRoot(h, (root) => …), whose callback returns the root it is given`,
+    );
+};
+
 // Fails into `SeatFailure` when a mounted widget omits `drawRoot` or returns a different
-// element from its callback (`RootStands` is absent from `WidgetPresentation`).
+// element from its callback (`RootStands` is absent from `WidgetPresentation`). Checking
+// in a Command on the document's async scheduler runs after Effect UI's microtask
+// failure propagation (`fallbackOf`), so a child component whose `fallback` rethrows
+// fails the widget with its real error instead of this message.
 const Rooted = Html.component({
   name: "leaf/Rooted",
   model: Schema.Null,
-  message: Schema.Never,
+  message: RootedMsg,
   slots: ["widget"],
   reads: {
     presentation: {
       provider: WidgetPresentation,
-      onChange: (reports) => {
-        if (widgetDrawn(reports) && !reports.includes("root"))
-          throw new TypeError(
-            `leaf: <${drewWith(reports)!.node.tag}>'s view must draw drawRoot(h, (root) => …), whose callback returns the root it is given, or a component it draws failed`,
-          );
-        return undefined;
-      },
+      onChange: (reports) =>
+        widgetDrawn(reports) && !reports.includes("root")
+          ? RootedMsg.Check()
+          : undefined,
     },
   },
 }).make({
   init: () => null,
-  update: {},
+  update: {
+    Check: ($) => $.run(CheckRoot.make()),
+    Verify: ($) => {
+      requireRoot($.reads.presentation);
+      return $;
+    },
+  },
   view: (h) => h.slots.widget,
 });
 
@@ -1070,7 +1095,7 @@ const SeatInner = Html.component({
 });
 
 const canRenderNow = (reports: readonly PresentationReport[]) =>
-  widgetDrawn(reports) && busyReports(reports).length === 0;
+  widgetDrawn(reports) && reports.includes("root") && busyReports(reports).length === 0;
 
 // Where the seat stands with what its widget's place reports, what the widget says of
 // itself and its data, and whether it is marked rendered.
@@ -1098,7 +1123,9 @@ const seatPhase = (
   const owes =
     drawing ||
     holds.length > 0 ||
-    (box === "settled" && !failed && status !== "rendered");
+    (box === "settled" &&
+      !failed &&
+      (!reports.includes("root") || status !== "rendered"));
   return { beside, box, status, failed, drawing, holds, owes };
 };
 

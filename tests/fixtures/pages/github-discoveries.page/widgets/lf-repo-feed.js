@@ -97,6 +97,7 @@ const ReadingChoice = Schema.Struct({ shown: Stories, pending: Reading });
 const RepoFeedMessage = UiSchema.TaggedEnum({
   ReadFeed: ReadingChoice.fields,
   RequestedReveal: { id: Schema.Number, key: Schema.String },
+  RevealedStory: { id: Schema.Number, key: Schema.String },
   ChoseFilter: { field: Filter, value: Schema.String },
   ClickedRefresh: {},
   ClickedMore: {},
@@ -114,15 +115,10 @@ const RepoFeedMessage = UiSchema.TaggedEnum({
   FailedCollection: { error: Schema.String, scan: Scan },
 });
 const M = RepoFeedMessage;
-const repoFeedHostProps = {
+const RepoFeedProps = Schema.Struct({
   ...widgetProps,
   id: Schema.String,
   value: Schema.optional(Stories),
-};
-const RepoFeedProps = Schema.Struct({
-  ...repoFeedHostProps,
-  distance: Schema.optional(Schema.String),
-  topic: Schema.optional(Schema.String),
 });
 const RepoFeedModel = Schema.Struct({
   limit: Schema.Number,
@@ -136,16 +132,16 @@ const RepoFeedModel = Schema.Struct({
   exhausted: Schema.Boolean,
   scan: Scan,
   opened: Schema.Array(Schema.String),
-  // The last trip Leaf made to a story here (`WidgetReveal`).
+  // The last trip Leaf made to a story here (`WidgetReveal`) and its answer.
   trip: Schema.NullOr(Schema.Struct({ id: Schema.Number, key: Schema.String })),
+  shown: Schema.NullOr(
+    Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+  ),
   release: Schema.Number,
 });
 
-/** @param {typeof RepoFeedProps.Type} props */
-const filtersOf = ({ distance, topic }) => ({
-  distance: distance ?? "all",
-  topic: topic ?? "all",
-});
+/** @param {{ distance: string, topic: string }} filters */
+const filtersOf = ({ distance, topic }) => ({ distance, topic });
 
 /** @param {typeof Reading.Type} value @param {{ distance: string, topic: string }} filters */
 const filtered = (value, { distance, topic }) =>
@@ -154,21 +150,6 @@ const filtered = (value, { distance, topic }) =>
       (distance === "all" || item.distance === distance) &&
       (topic === "all" || item.topic === topic),
   ) ?? [];
-
-// What the last trip to a story came to: the story, once the cards the feed shows hold
-// it; nothing, where the feed holds no such story; or no answer yet.
-const tripShown = (model, props) => {
-  const { trip, reading, limit } = model;
-  if (!trip) return null;
-  const { id, key } = trip;
-  if (!reading.shown.value?.items.some((item) => item.id === key))
-    return { id, at: null };
-  return filtered(reading.shown.value, filtersOf(props))
-    .slice(0, limit)
-    .some((item) => item.id === key)
-    ? { id, at: key }
-    : null;
-};
 
 /** @type {Readonly<Record<string, string>>} */
 const EMPTY_AGES = Object.freeze({});
@@ -389,6 +370,8 @@ export const RepoFeed = Html.component({
   model: RepoFeedModel,
   message: RepoFeedMessage,
   reads: {
+    distance: { provider: FeedDistance, select: (_model, props) => props },
+    topic: { provider: FeedTopic, select: (_model, props) => props },
     ages: {
       provider: StoryAges,
       select: (model) => model.reading.shown.value,
@@ -408,7 +391,7 @@ export const RepoFeed = Html.component({
       provider: WidgetReveal,
       optional: true,
       onChange: (trip) => (trip ? M.RequestedReveal(trip) : undefined),
-      report: tripShown,
+      report: (model) => model.shown,
     },
   },
 }).make({
@@ -427,6 +410,7 @@ export const RepoFeed = Html.component({
       opened: [],
       release: 0,
       trip: null,
+      shown: null,
     }),
   update: {
     ReadFeed: ($, { shown, pending }) => {
@@ -436,18 +420,29 @@ export const RepoFeed = Html.component({
         : $.evolve({ reading: { shown, pending } });
     },
     RequestedReveal: ($, { id, key }) => {
+      const value = $.model.reading.shown.value;
+      const index = value?.items.findIndex((item) => item.id === key) ?? -1;
       const trip = () => ({ id, key });
-      const index =
-        $.model.reading.shown.value?.items.findIndex((item) => item.id === key) ?? -1;
-      if (index < 0 || tripShown({ ...$.model, trip: trip() }, $.props))
-        return $.evolve({ trip });
+      if (index < 0) return $.evolve({ trip, shown: () => ({ id, at: null }) });
+      const visible = filtered(value, filtersOf($.reads))
+        .slice(0, $.model.limit)
+        .some((item) => item.id === key);
+      if (visible) return $.evolve({ trip, shown: () => ({ id, at: key }) });
       return $.evolve({
         trip,
+        shown: () => null,
         limit: Math.max($.model.limit, index + 1),
-      }).run(FeedDistance.set($.props, "all"), FeedTopic.set($.props, "all"));
+      }).run(
+        FeedDistance.set($.props, "all"),
+        FeedTopic.set($.props, "all").pipe(
+          Command.map(() => M.RevealedStory({ id, key })),
+        ),
+      );
     },
+    RevealedStory: ($, { id, key }) =>
+      $.model.trip?.id === id ? $.evolve({ shown: () => ({ id, at: key }) }) : $,
     ChoseFilter: ($, { field, value }) => {
-      const filters = { ...filtersOf($.props), [field]: value };
+      const filters = { ...filtersOf($.reads), [field]: value };
       const exhausted = $.model.scan.loaded && !hasMore($.model.scan, filters.distance);
       const atom = field === "distance" ? FeedDistance : FeedTopic;
       const step = $.evolve({ paused: false, exhausted, limit: BATCH }).run(
@@ -465,16 +460,16 @@ export const RepoFeed = Html.component({
     ClickedRefresh: ($) => {
       const command = $.model.loading
         ? null
-        : collect($.model, filtersOf($.props).distance, true, false);
+        : collect($.model, filtersOf($.reads).distance, true, false);
       return command ? $.evolve(collecting).run(command) : $;
     },
     ClickedMore: ($) => {
-      const { changes, command } = advance($.model, filtersOf($.props), false);
+      const { changes, command } = advance($.model, filtersOf($.reads), false);
       const step = $.evolve(changes);
       return command ? step.evolve(collecting).run(command) : step;
     },
     ReachedMore: ($) => {
-      const { changes, command } = advance($.model, filtersOf($.props), true);
+      const { changes, command } = advance($.model, filtersOf($.reads), true);
       const step = $.evolve(changes);
       return command ? step.evolve(collecting).run(command) : step;
     },
@@ -513,7 +508,7 @@ export const RepoFeed = Html.component({
         live: Object.freeze({ value: live, origin: null }),
         scan,
         loading: false,
-        exhausted: !hasMore(scan, filtersOf($.props).distance),
+        exhausted: !hasMore(scan, filtersOf($.reads).distance),
         paused: added === 0,
         limit: $.model.limit + (reveal ? BATCH : 0),
       }),
@@ -525,7 +520,7 @@ export const RepoFeed = Html.component({
       }),
   },
   view: (h, model) => {
-    const filters = filtersOf(h.props);
+    const filters = filtersOf(h.reads);
     const { distance, topic } = filters;
     const { limit, live, opened, reading } = model;
     const { pending } = reading;
@@ -946,26 +941,4 @@ function ageAt(now, at) {
   return days < 1 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? `${days}d ago` : "";
 }
 
-const RepoFeedHost = Html.component({
-  name: "lf-repo-feed-host",
-  props: Schema.Struct(repoFeedHostProps),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    distance: { provider: FeedDistance, select: (_model, props) => props },
-    topic: { provider: FeedTopic, select: (_model, props) => props },
-  },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) =>
-    RepoFeed(h, {
-      props: {
-        ...h.props,
-        distance: h.reads.distance,
-        topic: h.reads.topic,
-      },
-    }),
-});
-
-export default defineWidget("lf-repo-feed", RepoFeedHost);
+export default defineWidget("lf-repo-feed", RepoFeed);

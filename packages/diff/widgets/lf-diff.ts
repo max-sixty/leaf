@@ -100,6 +100,7 @@
  * of its file or the files the walk crosses, which Leaf's panel says. */
 import {
   Atom,
+  Cause,
   Command,
   Component,
   Effect,
@@ -1284,10 +1285,6 @@ const DiffProps = Schema.Struct({
   commentable: Schema.Boolean,
   seatDatums: Schema.optional(Schema.Array(Schema.String)),
   unresolvedDatums: Schema.optional(Schema.Array(Schema.String)),
-  initialFilter: Schema.optional(Schema.String),
-  initialFolds: Schema.optional(FoldRecord),
-  initialExpanded: Schema.optional(ExpandedRecord),
-  initialActive: Schema.optional(Schema.NullOr(Schema.String)),
   value: Schema.optional(InputReading<DataUnifiedDiff>()),
   beforeText: Schema.optional(InputReading<DataTextDocument>()),
   afterText: Schema.optional(InputReading<DataTextDocument>()),
@@ -3356,11 +3353,11 @@ export const Diff = Html.component({
   },
 }).make({
   init: ({ props }) => ({
-    query: props.initialFilter ?? "",
+    query: DiffFilter.read(props),
     hold: "",
-    active: props.initialActive ?? null,
-    folds: props.initialFolds ?? {},
-    expanded: props.initialExpanded ?? {},
+    active: DiffActive.read(props),
+    folds: DiffFolds.read(props),
+    expanded: DiffExpanded.read(props),
     threadExpanded: mergeThreadExpanded(props, {}),
     rendered: {},
     highlighted: [],
@@ -3571,6 +3568,10 @@ const DiffHostProps = Schema.Struct({
   afterText: Schema.optional(InputReading<DataTextDocument>()),
 });
 
+const rethrow = ({ cause }: { readonly cause: Cause.Cause<unknown> }): never => {
+  throw Cause.squash(cause);
+};
+
 const DiffHost = Html.component({
   name: "DiffHost",
   props: DiffHostProps,
@@ -3580,22 +3581,6 @@ const DiffHost = Html.component({
     threads: {
       provider: DiffThreads,
       select: (_model, props) => props.id ?? props.attrs?.id ?? "",
-    },
-    filter: {
-      provider: DiffFilter,
-      select: (_model, props) => props,
-    },
-    folds: {
-      provider: DiffFolds,
-      select: (_model, props) => props,
-    },
-    expanded: {
-      provider: DiffExpanded,
-      select: (_model, props) => props,
-    },
-    active: {
-      provider: DiffActive,
-      select: (_model, props) => props,
     },
   },
 }).make({
@@ -3614,6 +3599,7 @@ const DiffHost = Html.component({
     const { commentable, seatDatums, unresolvedDatums } = h.reads.threads;
     return Diff(h, {
       key: "diff",
+      fallback: rethrow,
       props: {
         ...props,
         refusal,
@@ -3624,10 +3610,6 @@ const DiffHost = Html.component({
         commentable,
         seatDatums,
         unresolvedDatums,
-        initialFilter: h.reads.filter,
-        initialFolds: h.reads.folds,
-        initialExpanded: h.reads.expanded,
-        initialActive: h.reads.active,
       },
     });
   },

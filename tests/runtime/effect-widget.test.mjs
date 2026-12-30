@@ -11,6 +11,7 @@ import {
   Atom,
   AtomRegistry,
   BrowserHost,
+  Cause,
   Command,
   Component,
   Context,
@@ -2001,6 +2002,84 @@ test("a widget that omits drawRoot or returns another Html.Element fails into Se
     assert.equal(failedAgain.hasAttribute("data-lf-failed"), true);
     assert.equal(failedAgain.hasAttribute("data-lf-rendered"), false);
     assert.equal(errors.length, 4);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("a nested component whose fallback rethrows surfaces its real error instead of Rooted's drawRoot message", async () => {
+  const Inner = Html.component({
+    name: "InnerFail",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: () => {
+      throw new Error("cannot draw inner");
+    },
+  });
+  const Wrapped = Html.component({
+    name: "WrappedFail",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      Inner(h, {
+        key: "inner",
+        props: h.props,
+        fallback: ({ cause }) => {
+          throw Cause.squash(cause);
+        },
+      }),
+  });
+  const KeyedFail = Html.component({
+    name: "KeyedFail",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      withKeys(h, { title: "Keys", rows: [] }, () => {
+        throw new Error("cannot draw keys");
+      }),
+  });
+  const wrappedTag = registerWidget(`lf-effect-${++tags}`, Wrapped);
+  const keyedTag = registerWidget(`lf-effect-${++tags}`, KeyedFail);
+  /** @type {string[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(
+    `<${wrappedTag} id="wrap-${tags}"></${wrappedTag}><${keyedTag} id="keys-${tags}"></${keyedTag}>`,
+    {
+      onError: (/** @type {Event} */ event) => {
+        errors.push(/** @type {ErrorEvent} */ (event).error.message);
+        event.stopPropagation();
+      },
+    },
+  );
+  try {
+    await whenApplicationPresented();
+    const wrapEl = mountedTree.host.querySelector(wrappedTag);
+    const keyEl = mountedTree.host.querySelector(keyedTag);
+    assert.ok(wrapEl?.hasAttribute("data-lf-failed"));
+    assert.ok(keyEl?.hasAttribute("data-lf-failed"));
+    assert.match(
+      wrapEl?.querySelector(".lf-error")?.textContent ?? "",
+      /cannot draw inner/,
+    );
+    assert.match(
+      keyEl?.querySelector(".lf-error")?.textContent ?? "",
+      /cannot draw keys/,
+    );
+    assert.ok(errors.some((m) => m.includes("cannot draw inner")));
+    assert.ok(errors.some((m) => m.includes("cannot draw keys")));
+    assert.ok(!errors.some((m) => m.includes("must draw drawRoot")));
   } finally {
     mountedTree.close();
   }

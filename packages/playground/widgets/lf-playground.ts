@@ -1390,11 +1390,7 @@ const sentIn = (state: WidgetState | undefined): Values | null => {
 
 // ---------- messages & model ----------
 
-const Props = Schema.Struct({
-  ...widgetProps,
-  heldMine: Schema.optional(Settings),
-  heldLogged: Schema.optional(Settings),
-});
+const Props = Schema.Struct(widgetProps);
 type Props = typeof Props.Type;
 
 // The option the user aims at, and its setting, by the keys of the author's nodes, and its
@@ -1532,10 +1528,11 @@ const hold = (props: Props, held: Pick<Model, "mine" | "logged"> | undefined) =>
         PlaygroundLogged.set(props, held?.logged),
       ];
 
-const heldIn = ({ heldMine, heldLogged }: Props) =>
-  heldMine !== undefined && heldLogged !== undefined
-    ? { mine: heldMine, logged: heldLogged }
-    : null;
+const heldIn = (props: Props) => {
+  const mine = PlaygroundMine.read(props);
+  const logged = PlaygroundLogged.read(props);
+  return mine !== undefined && logged !== undefined ? { mine, logged } : null;
+};
 
 /** The model with `mine` as the user's own, to be recorded once they pause. */
 const set = (props: Props, model: Model, mine: Settings) =>
@@ -2295,37 +2292,4 @@ const leaving = Subscription.make(
   ),
 );
 
-const PlaygroundHost = Html.component({
-  name: "PlaygroundHost",
-  props: Schema.Struct(widgetProps),
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: {
-    mine: {
-      provider: PlaygroundMine,
-      select: (_model, props) => props,
-    },
-    logged: {
-      provider: PlaygroundLogged,
-      select: (_model, props) => props,
-    },
-  },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    // Validate authored markup at the host boundary so SeatFailure reports the real
-    // authoring error before Rooted checks for drawRoot.
-    partsOf(h.props);
-    return Playground(h, {
-      key: "playground",
-      props: {
-        ...h.props,
-        heldMine: h.reads.mine,
-        heldLogged: h.reads.logged,
-      },
-    });
-  },
-});
-
-export default defineWidget("lf-playground", PlaygroundHost);
+export default defineWidget("lf-playground", Playground);

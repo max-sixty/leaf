@@ -59,14 +59,14 @@ const baseProps = {
   id: "repo-feed",
   value: reading,
   readonly: false,
-  distance: "all",
-  topic: "all",
 };
 
 const story = (run, filters) =>
   Effect.gen(function* () {
-    const props = { ...baseProps, ...filters };
+    const props = { ...baseProps };
     const steps = yield* Story.make(RepoFeed, props);
+    steps.shared(FeedDistance, filters?.distance ?? "all");
+    steps.shared(FeedTopic, filters?.topic ?? "all");
     steps.shared(StoryAges, {});
     steps.shared(DatumThreads, { 1: "discussion" });
     run(steps, props);
@@ -82,7 +82,7 @@ test("browsing the captured feed reads no GitHub connection and starts no thread
       .expectExact(keepTopic)
       .resolve(keepTopic, Component.noop);
     assert.equal(s.model.limit, 12);
-    s.props({ ...props, topic: "data" });
+    s.shared(FeedTopic, "data");
     const keepDistanceAll = FeedDistance.set(props, "all");
     const keepTopicAll = FeedTopic.set(props, "all");
     s.send({ _tag: "RequestedReveal", id: 1, key: "14" })
@@ -90,6 +90,7 @@ test("browsing the captured feed reads no GitHub connection and starts no thread
       .resolve(keepDistanceAll, Component.noop)
       .resolve(keepTopicAll, Component.noop);
     assert.equal(s.model.limit, 15);
+    assert.deepEqual(s.model.shown, { id: 1, at: "14" });
   }));
 
 test("the feed opens on the filters the tab kept, and on every story for one it can't read", () => {

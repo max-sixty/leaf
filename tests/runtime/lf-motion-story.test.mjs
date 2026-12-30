@@ -8,7 +8,6 @@ import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { readAtom } from "/runtime/base/state-atom.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
@@ -33,18 +32,27 @@ const expectKept = (s, time, rate) => {
   s.expectExact(cmd).resolve(cmd, Component.noop);
 };
 
-/** @param {(s: any) => void} steps @param {{ subscribed?: boolean, initialClock?: { time: number, rate: number }, attrs?: Record<string, string> }} [options] */
-const story = (steps, { subscribed = true, ...given } = {}) =>
-  Effect.gen(function* () {
-    const s = yield* Story.make(Motion, { ...props, ...given });
-    if (subscribed) {
-      s.send(
-        MotionMessage.CollectedReports({ reports: [{ ready: true }] }),
-      ).expectNone();
-    }
-    steps(s);
-    s.expectNone();
-  }).pipe(Effect.scoped, Effect.runSync);
+/** @param {(s: any) => void} steps @param {{ subscribed?: boolean, initialClock?: { time: number, rate: number }, id?: string, attrs?: Record<string, string> }} [options] */
+const story = (steps, { subscribed = true, initialClock, ...given } = {}) => {
+  const fullProps = { ...props, ...given };
+  if (initialClock !== undefined)
+    documentRuntime.registry.set(MotionKept.family(fullProps), initialClock);
+  try {
+    return Effect.gen(function* () {
+      const s = yield* Story.make(Motion, fullProps);
+      if (subscribed) {
+        s.send(
+          MotionMessage.CollectedReports({ reports: [{ ready: true }] }),
+        ).expectNone();
+      }
+      steps(s);
+      s.expectNone();
+    }).pipe(Effect.scoped, Effect.runSync);
+  } finally {
+    if (initialClock !== undefined)
+      documentRuntime.registry.set(MotionKept.family(fullProps), undefined);
+  }
+};
 
 test("the study starts paused where the tab kept it", () => {
   story(
@@ -60,9 +68,8 @@ test("the study starts paused where the tab kept it", () => {
   sessionStorage.setItem(staleKey, JSON.stringify("250"));
   try {
     documentRuntime.registry.refresh(MotionKept.family({ id: "stale-motion" }));
-    const initialClock = readAtom(MotionKept.family({ id: "stale-motion" }));
     story((s) => assert.deepEqual([s.model.time, s.model.rate], [0, 1]), {
-      initialClock,
+      id: "stale-motion",
     });
   } finally {
     sessionStorage.removeItem(staleKey);

@@ -22,6 +22,9 @@ tells you. The rest is in the code under `leaf --root`:
   [`extending-styling.md`](extending-styling.md).
 - **Widgets to copy from**, in `packages/`: `lf-options.ts` for a choice and typed
   words, `lf-metric.ts` for live data, `lf-diff.ts` for many rows that take comments.
+  Bundled widgets are TypeScript, while your own package holds plain JavaScript at
+  `widgets/<tag>.js`; drop the type annotations when copying one (for example with
+  `stripTypeScriptTypes` from `node:module`).
 
 Of Leaf's own files, import only the modules that `$public-modules` in
 `browser/runtime/kernel-registry.json` lists. Any other, such as a bundled package's

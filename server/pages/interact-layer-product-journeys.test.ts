@@ -290,9 +290,7 @@ describe("Plugin payload, layer, and package journeys", () => {
         const typoDir = `${c.dir}/typo-mod`;
         const typoPkg = `${typoDir}/.leaf`;
         yield* J.addTestWidget(typoPkg, "lf-callout", false);
-        const mod = yield* c.fs.readFileString(
-          `${J.WIDGET_FIXTURES}/authored-wrapper.js`,
-        );
+        const mod = yield* J.readWidgetFixture("authored-wrapper");
         yield* J.writeFiles(typoPkg, { "widgets/lf-calout.js": mod });
         yield* failBoth(typoDir, "widgets/lf-calout.js");
         yield* c.fs.rename(

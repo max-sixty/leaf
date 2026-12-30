@@ -16,6 +16,7 @@ import {
   resized,
   waitForRevision,
 } from "../../harness/waits.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -274,9 +275,9 @@ test("a project's own widget loads with the helper module and style it ships", a
 }) => {
   const pkg = path.join(isolatedSession.dir, "project-package");
   addTestWidgetPackage(pkg, "lf-callout", { moduleFixture: "helper-label-callout.js" });
-  fs.copyFileSync(
-    path.join(REPO_ROOT, "tests", "fixtures", "widgets", "helper-label.js"),
+  fs.writeFileSync(
     path.join(pkg, "widgets", "helper-label.js"),
+    widgetFixture("helper-label"),
   );
   fs.writeFileSync(
     path.join(pkg, "defaults.css"),

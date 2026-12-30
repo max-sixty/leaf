@@ -1644,7 +1644,7 @@ const some = (nodes: NodeList, test: (node: Node) => boolean) =>
   Array.prototype.some.call(nodes, test);
 
 /** The data a widget drew, by key and by identity. */
-export type DrawnData = {
+type DrawnData = {
   byKey: Map<string, Element[]>;
   byIdentity: Map<string, Element[]>;
 };

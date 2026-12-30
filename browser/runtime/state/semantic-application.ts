@@ -187,7 +187,7 @@ export type { Question, Task };
  * questions the user answers at its place. `localWorkLists` joins the current record
  * before publication (`CurrentWorkListItem`), which says where the item stands: whether
  * the agent has it in hand, and how a done one ended. */
-export type WorkListItem = CompleteUnion<ServedWorkListRow>;
+type WorkListItem = CompleteUnion<ServedWorkListRow>;
 export type CurrentWorkListItem =
   | (Extract<WorkListItem, { kind: "question" }> & { record: Question })
   | (Extract<WorkListItem, { kind: "task" }> & { record: Task });

@@ -99,7 +99,7 @@ export type Moment =
   | "reply"
   | "new-question"
   | "questions-empty";
-export type NoticePremise = (get: AtomRead) => boolean;
+type NoticePremise = (get: AtomRead) => boolean;
 export type NoticePress = {
   action: string;
   command: string | null | ((get: AtomRead) => string | null);
@@ -112,7 +112,7 @@ export type NoticePress = {
 };
 export type FieldPress = Omit<NoticePress, "stands">;
 
-export type NoticeOptions = {
+type NoticeOptions = {
   background?: boolean;
   announce?: boolean;
   press?: NoticePress | null;

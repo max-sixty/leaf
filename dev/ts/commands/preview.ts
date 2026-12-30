@@ -42,7 +42,6 @@ import { Effect, Option, Path, Schema } from "effect";
 import { Argument, type CliError, Command, Flag } from "effect/cli";
 import type { ChildProcessSpawner } from "effect/process";
 import { ExitStatusError } from "../../../server/platform/refusals.ts";
-import { readEnv } from "../../../server/platform/util.ts";
 import { expandHome } from "../../../server/storage/files.ts";
 import { authoredFlag, optionalBaseFlag } from "../lib/arms.ts";
 import { userError } from "../lib/cli.ts";
@@ -122,9 +121,6 @@ const runForeignWorker = (options: {
   ChildProcessSpawner.ChildProcessSpawner
 > =>
   Effect.gen(function* () {
-    const tsBuild =
-      (yield* readEnv("LEAF_TYPESCRIPT_BUILD")) ||
-      path.join(REPO_ROOT, "build", "typescript.mjs");
     const tsconfig = existsSync(path.join(options.runtime, "node_modules"))
       ? path.join(options.runtime, "dev", "tsconfig.json")
       : path.join(options.runtime, "server", "vendor", "tsconfig.json");
@@ -151,7 +147,6 @@ const runForeignWorker = (options: {
         cwd: options.runtime,
         env: {
           LEAF_PREVIEWS_ROOT: path.dirname(options.pageDir),
-          LEAF_TYPESCRIPT_BUILD: tsBuild,
         },
         extendEnv: true,
       },

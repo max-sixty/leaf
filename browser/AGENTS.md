@@ -211,7 +211,7 @@ Each message says what to write. The rest is yours to weigh:
 - A rule that several packages need belongs in the kernel's sheets, never in one
   package's sheet that the others borrow from.
 - **A control wears its role's face.** Code builds a control by its role
-  (`runtime/lib/control-faces.js`). The look of a role, pressed or at rest, changes in
+  (`runtime/shared/control-faces.js`). The look of a role, pressed or at rest, changes in
   that role's rules in `controls.css`, for every surface at once or as a variant the
   role declares. A surface's own sheet sets only type and density, and doesn't change
   the pressed look by setting a variable on a container.

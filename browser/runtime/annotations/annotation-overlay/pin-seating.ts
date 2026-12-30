@@ -40,7 +40,7 @@ import {
   renderedParent,
   renderedUnder,
   skipped,
-} from "../../lib/shadow-tree.js";
+} from "../../shared/shadow-tree.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { pageDocument } from "../../readings/passages.js";
 import { Footprints, packRow, seatRow, seatsBy } from "./margin-placement.js";

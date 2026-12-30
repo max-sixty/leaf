@@ -57,7 +57,7 @@ import {
   nativeLayerKind,
   renderedParent,
   renderedUnder,
-} from "../../lib/shadow-tree.js";
+} from "../../shared/shadow-tree.js";
 import type { KeyLocation } from "./key-reading.js";
 import { disclosureOpen, nativeActivationKeys, typesAhead } from "./text-entry.js";
 

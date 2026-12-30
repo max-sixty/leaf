@@ -8,7 +8,7 @@
    as any link does, where Source or the DOM reads the rendering. */
 import { RUNTIME_PAINT_ATTRIBUTE } from "./page-paint.js";
 import { DRAWING } from "../lib/shown-box.js";
-import { isElement, isText } from "../lib/shadow-tree.js";
+import { isElement, isText } from "../shared/shadow-tree.js";
 
 export const opensElsewhere = (href: string | null): boolean => {
   const url = href === null ? null : URL.parse(href, document.baseURI);

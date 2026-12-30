@@ -35,8 +35,8 @@ html[data-lf-interactive]
   max-inline-size: none;
   padding: 7px 10px;
   border-block-end: 1px solid var(--lf-rule);
-  --lf-ground: var(--lf-paper);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
   color: var(--lf-ink);
   font: var(--lf-font-small);
   font-weight: 600;
@@ -287,7 +287,7 @@ lf-text-document .lf-text-document-listing::after {
    (lf-text-document.js, `holdSource`), so switching keeps the strip and following page
    still. */
 lf-text-document[preview] .lf-text-document-view {
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 }
 lf-text-document[preview] .lf-text-document-view > lf-tabs {
   margin: 0;
@@ -370,7 +370,7 @@ lf-text-document iframe.lf-text-document-preview {
      which stands past the press's face (surfaces.css). */
   lf-text-document .lf-text-document-foot {
     display: none;
-    padding: max(var(--lf-sp-2), (var(--lf-aim-floor) - 1lh) / 2) var(--lf-sp-4);
+    padding: max(var(--lf-sp-2), (var(--lf-target-min) - 1lh) / 2) var(--lf-sp-4);
     border-top: 1px solid var(--lf-rule);
     text-align: center;
   }

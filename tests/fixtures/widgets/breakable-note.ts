@@ -5,7 +5,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   WidgetOutput,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -36,7 +36,7 @@ const NoteSource = Html.component({
     Mended: () => ({ text: text("one\ntwo\n") }),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.button.class("break").on("click", Msg.Broke()).children("Break"),

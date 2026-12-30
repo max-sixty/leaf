@@ -17,8 +17,8 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   type SourceElement,
   viewsOf,
   widgetProps,
@@ -84,7 +84,7 @@ const Chapters = Html.component({
         typeof child !== "string" && child.tag === "section",
     );
     const activeId = model.open ?? h.props.activeView ?? sections[0]?.attrs.id ?? null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(ChaptersRoot)
         .attr("data-lf-top-level-views", "")
@@ -107,9 +107,9 @@ const Chapters = Html.component({
             .children(
               children.map((child) => {
                 if (typeof child === "string" || child.tag !== "section")
-                  return drawSource(h, child);
+                  return renderSource(h, child);
                 const isOpen = (child.attrs.id ?? "") === activeId;
-                return drawSource(h, child, {
+                return renderSource(h, child, {
                   attrs: { hidden: isOpen ? undefined : "" },
                 });
               }),

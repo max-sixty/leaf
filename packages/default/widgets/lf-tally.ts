@@ -29,7 +29,7 @@ import { readWork, sourceById } from "/runtime/widget-api.js";
 import {
   AgentName,
   defineWidget,
-  drawRoot,
+  renderHost,
   Navigate,
   type SourceElement,
   widgetProps,
@@ -104,7 +104,7 @@ export const Tally = Html.component({
     const next = Object.hasOwn(h.props.attrs ?? {}, "next");
     const { ready, words, awaitingUser, awaitingAgent } = h.reads.reading;
     const tone = awaitingUser ? "ok" : awaitingAgent ? "accent" : undefined;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         ready
           ? [

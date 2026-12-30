@@ -6,8 +6,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -20,9 +20,9 @@ const Badge = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
-        drawSource(h, h.props.children ?? []),
+        renderSource(h, h.props.children ?? []),
         h.div.class("lf-ui").children("Sent by the reviewer"),
       ),
     ),

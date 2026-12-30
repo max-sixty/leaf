@@ -3,8 +3,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { label } from "./helper-label.js";
@@ -18,8 +18,8 @@ const View = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
-      root.attr("data-helper", label).children(drawSource(h, h.props.children ?? [])),
+    renderHost(h, (root) =>
+      root.attr("data-helper", label).children(renderSource(h, h.props.children ?? [])),
     ),
 });
 

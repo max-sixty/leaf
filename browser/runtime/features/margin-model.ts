@@ -32,7 +32,7 @@ import {
   contributionEntryStateRank,
 } from "../base/contribution-model.js";
 import { threadLeading, threadWords } from "../records/thread/workflow.js";
-import { leafSays, runOf, wordsText } from "../base/voice.js";
+import { leafText, runOf, wordsText } from "../base/voice.js";
 import type {
   ContributionKind,
   ContributionModel,
@@ -462,7 +462,7 @@ export const hasDrafts = (items: readonly AnnotationItem[]) =>
 
 const withDraft = (line: Words | null, draft: boolean): Words | null => {
   if (!draft) return line;
-  const mark = leafSays("Draft");
+  const mark = leafText("Draft");
   return line ? Object.freeze([...runOf(line), " · ", mark]) : mark;
 };
 
@@ -494,7 +494,7 @@ export function threadMarks(thread: ThreadRecord, agent: string, hasDraft: boole
       : null,
     unread,
     context: withDraft(
-      word || (unread ? leafSays(`${unread} unread`) : null),
+      word || (unread ? leafText(`${unread} unread`) : null),
       hasDraft,
     ),
     mapContext: withDraft(word, hasDraft),
@@ -513,7 +513,7 @@ export function readingContext(choice: ReadingChoice | null | undefined) {
   if (attention) return withDraft(attention.word, hasDrafts(items));
   if (items.length === 1) return items[0].context ?? null;
   const unread = unreadIn(items);
-  return withDraft(unread ? leafSays(`${unread} unread`) : null, hasDrafts(items));
+  return withDraft(unread ? leafText(`${unread} unread`) : null, hasDrafts(items));
 }
 
 // The line a reading's name says too: a thread's, which is its word or what it holds

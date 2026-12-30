@@ -16,8 +16,8 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Focus,
   RecordAction,
   widgetProps,
@@ -265,13 +265,15 @@ const TestList = Html.component({
         },
       ],
     };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(ListRoot)
         .onMount(DragEntries())
         .children(
           withKeys(h, keys, () =>
-            ordered.map((entry) => drawSource(h, entry, { attrs: { tabindex: "0" } })),
+            ordered.map((entry) =>
+              renderSource(h, entry, { attrs: { tabindex: "0" } }),
+            ),
           ),
         ),
     );

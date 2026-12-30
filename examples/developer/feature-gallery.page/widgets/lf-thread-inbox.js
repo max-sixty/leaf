@@ -30,7 +30,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   HoldReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -400,7 +400,7 @@ const sameThreads = Schema.toEquivalence(InboxThreads);
 const InboxProps = Schema.Struct({
   threads: InboxThreads,
   commentable: Schema.Boolean,
-  // The widget's own element, which the inbox draws (`drawRoot`).
+  // The widget's own element, which the inbox draws (`renderHost`).
   root: widgetProps.root,
 });
 const InboxModel = Schema.Struct({
@@ -486,7 +486,7 @@ export const ThreadInbox = Html.component({
     const selected = selectedOf(threads, model.selected);
     const openCount = threads.filter((thread) => !thread.resolved).length;
     const resolvedCount = threads.length - openCount;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .attr("role", "region")
         .attr("aria-label", "Headless thread inbox")

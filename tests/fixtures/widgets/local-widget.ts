@@ -23,7 +23,7 @@ import {
   RecordAction,
   type WidgetState,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
@@ -121,7 +121,7 @@ const LocalWidget = Html.component({
     const chosen = state?.choose?.value;
     const choice = typeof chosen === "string" ? chosen : (h.props.attrs?.choice ?? "");
     const available = state?.choose?.available ?? true;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })

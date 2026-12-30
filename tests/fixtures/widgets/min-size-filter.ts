@@ -5,8 +5,8 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
@@ -64,7 +64,7 @@ const MinSize = Html.component({
       .map((i) => i.key);
     const visible = minKb > 0 && items.length > 0 ? matched : null;
     const selected = items.filter((i) => i.selected).length;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.attr("data-lf-gen", "1").children([
           h.button
@@ -82,7 +82,7 @@ const MinSize = Html.component({
           key: "scope",
           props: { visible },
           onEmit: { Collected: ({ reports: next }) => Msg.Reported({ reports: next }) },
-          view: () => contents(h, drawSource(h, h.props.children ?? [])),
+          view: () => contents(h, renderSource(h, h.props.children ?? [])),
         }),
       ),
     );

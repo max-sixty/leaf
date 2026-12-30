@@ -1,7 +1,7 @@
 /* The page sets the recording's scope and spacing. The stage aims to fit the reading
  * band, its image taking what the controls leave. */
 lf-trace {
-  --lf-trace-control-row: max(var(--lf-control-height), var(--lf-aim-floor));
+  --lf-trace-control-row: max(var(--lf-control-height), var(--lf-target-min));
   --lf-trace-stage: max(320px, 100dvh - var(--lf-top) - 2 * var(--lf-landing-room));
   --lf-trace-metadata: 14rem;
   --lf-block-frame: 1;
@@ -15,7 +15,7 @@ lf-trace {
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   padding: var(--lf-sp-3);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   font: var(--lf-font-ui);
   overflow-wrap: anywhere;
 }
@@ -54,7 +54,7 @@ lf-trace-bookmark {
   top: var(--lf-top);
   --lf-head-inset: var(--lf-sp-1);
   z-index: 3;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 }
 .lf-trace-toolbar {
   padding-block: var(--lf-sp-1);
@@ -108,7 +108,7 @@ lf-trace-bookmark {
   gap: var(--lf-sp-1);
 }
 .lf-trace-pace select {
-  min-block-size: var(--lf-aim-floor);
+  min-block-size: var(--lf-target-min);
   font: inherit;
 }
 
@@ -116,7 +116,7 @@ lf-trace-bookmark {
   direction: ltr;
   --lf-trace-ruler: 1.625rem;
   --lf-trace-row: 1.125rem;
-  --lf-trace-mark: color-mix(in srgb, var(--lf-ink) 55%, var(--lf-ground));
+  --lf-trace-mark: color-mix(in srgb, var(--lf-ink) 55%, var(--lf-surface));
   display: grid;
   grid-template-columns: 4.75rem minmax(0, 1fr);
   margin-block: var(--lf-focus-region-room);
@@ -202,7 +202,7 @@ lf-trace-bookmark {
 .lf-trace-call-bar {
   inset-block-start: calc(3px + var(--row) * var(--lf-trace-row));
   block-size: calc(var(--lf-trace-row) - 4px);
-  background: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-ground));
+  background: color-mix(in srgb, var(--lf-ink) 12%, var(--lf-surface));
   overflow: hidden;
   color: var(--lf-ink);
 }
@@ -260,7 +260,7 @@ lf-trace-bookmark {
   block-size: 100%;
   padding: 2px 3px;
   border-radius: 0 calc(var(--lf-r) / 2) calc(var(--lf-r) / 2) 0;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   pointer-events: auto;
 }
 .lf-trace-label:last-child {
@@ -306,7 +306,7 @@ lf-trace-bookmark {
 }
 .lf-trace-label > span[data-lf-current] {
   background: var(--lf-accent);
-  color: var(--lf-ground);
+  color: var(--lf-surface);
 }
 .lf-trace-lane-moments .lf-trace-label > span[data-lf-current] {
   border-color: var(--lf-accent);
@@ -419,7 +419,7 @@ lf-trace-bookmark {
   border: 1px solid var(--lf-accent);
   border-radius: var(--lf-r);
   padding: var(--lf-sp-1) var(--lf-sp-2);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-accent);
   font: var(--lf-font-small);
   font-weight: 600;
@@ -437,7 +437,7 @@ lf-trace-bookmark {
   border-radius: 50%;
   background: var(--lf-accent-tint);
   translate: -50% -50%;
-  box-shadow: 0 0 0 2px var(--lf-ground);
+  box-shadow: 0 0 0 2px var(--lf-surface);
   pointer-events: none;
 }
 .lf-trace-image-tools {
@@ -495,7 +495,7 @@ lf-trace-bookmark {
   box-sizing: border-box;
   border: 1px solid var(--lf-rule);
   border-radius: 999px;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   font-weight: 600;
 }
 
@@ -528,7 +528,7 @@ lf-trace-bookmark {
   position: sticky;
   --lf-head-inset: 0px;
   inset-block-start: 0;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   z-index: 1;
 }
 .lf-trace-tree > :not(summary) {
@@ -666,7 +666,7 @@ lf-trace-compare[inert][aria-busy] > * {
   top: var(--lf-top);
   --lf-head-inset: var(--lf-sp-2);
   z-index: 4;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   padding-block: var(--lf-sp-1);
   border-block-end: 1px solid var(--lf-rule);
 }

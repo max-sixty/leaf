@@ -20,7 +20,7 @@ import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
-import { Kept, RecordAction } from "/runtime/effect-widget.js";
+import { RecordAction } from "/runtime/effect-widget.js";
 import { CommandDispatch } from "/runtime/records/app-services.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
@@ -31,8 +31,10 @@ import { playTest, storyTest } from "./effect-test.mjs";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { byUser } from "./user-event.mjs";
 import {
-  PlaygroundMessage as Message,
   Playground,
+  PlaygroundLogged,
+  PlaygroundMessage as Message,
+  PlaygroundMine,
 } from "../../packages/playground/widgets/lf-playground.js";
 
 const parseChildren = (html) => {
@@ -117,44 +119,53 @@ const read = (
     buttons,
   });
 
+const MINE_SET = `${PlaygroundMine.name}.set`;
+const LOGGED_SET = `${PlaygroundLogged.name}.set`;
+
 // What the tab keeps until the log has it is written at once.
-const keep = (s) => {
+const keep = (s, held) => {
   for (const { command } of [...s.pending])
-    if (command.name.startsWith("leaf/Kept")) {
-      const { arg, value } = command.args;
+    if (command.name === MINE_SET || command.name === LOGGED_SET) {
+      const { value } = command.args;
       s.resolve(command, Component.noop);
-      s.props((props) => ({ ...props, kept: { ...props.kept, [arg.name]: value } }));
+      held[command.name === MINE_SET ? "mine" : "logged"] = value;
     }
 };
 
 /** @param {any} state @param {(s: any) => void} body @param {any} [kept] @param {any} [extra] */
-const story = (state, body, kept, extra = {}) =>
-  storyTest(
-    Playground,
-    {
-      state,
-      id: "card",
-      attrs: { id: "card", label: "Which card?" },
-      children,
-      ...extra,
-      ...(kept && {
-        kept:
-          "mine" in kept && "logged" in kept
-            ? kept
-            : {
-                mine: byHand(kept),
-                logged: byHand(state.tune.detail.values ?? {}),
-              },
-      }),
-    },
-    (made) => {
+const story = (state, body, kept, extra = {}) => {
+  const initialHeld = kept
+    ? "mine" in kept && "logged" in kept
+      ? kept
+      : {
+          mine: byHand(kept),
+          logged: byHand(state.tune.detail.values ?? {}),
+        }
+    : undefined;
+  const fullProps = {
+    state,
+    id: "card",
+    attrs: { id: "card", label: "Which card?" },
+    children,
+    ...extra,
+  };
+  if (initialHeld) {
+    documentRuntime.registry.set(PlaygroundMine.family(fullProps), initialHeld.mine);
+    documentRuntime.registry.set(
+      PlaygroundLogged.family(fullProps),
+      initialHeld.logged,
+    );
+  }
+  try {
+    return storyTest(Playground, fullProps, (made) => {
+      const held = { mine: initialHeld?.mine, logged: initialHeld?.logged };
       const s = {
         ...["props", "resolve"].reduce(
           (all, name) => ({
             ...all,
             [name]: (...args) => {
               made[name](...args);
-              keep(made);
+              keep(made, held);
             },
           }),
           {},
@@ -163,7 +174,7 @@ const story = (state, body, kept, extra = {}) =>
         send(message) {
           for (const { command } of made.pending) made.keepPending(command);
           made.send(message);
-          keep(made);
+          keep(made, held);
         },
         get model() {
           return made.model;
@@ -172,7 +183,7 @@ const story = (state, body, kept, extra = {}) =>
           return valuesIn(made.model.mine);
         },
         get kept() {
-          return made.current.props.kept;
+          return { ...held };
         },
         get pending() {
           return made.pending;
@@ -193,8 +204,14 @@ const story = (state, body, kept, extra = {}) =>
           command,
           command.name === "leaf/RecordAction" ? "admitted" : Component.noop,
         );
-    },
-  );
+    });
+  } finally {
+    if (initialHeld) {
+      documentRuntime.registry.set(PlaygroundMine.family(fullProps), undefined);
+      documentRuntime.registry.set(PlaygroundLogged.family(fullProps), undefined);
+    }
+  }
+};
 
 const pending = (s, name) =>
   s.pending.map(({ command }) => command).filter((command) => command.name === name);
@@ -975,7 +992,7 @@ test("a choice names the fields that differ from the page and handles retired, a
 // ---------- 2. Exhaustive Story.explore state-space invariants ----------
 
 test("Story.explore: working-state, preset, reset, submit, refusal, undo, and script-precedence invariants", () => {
-  // Omit `id` so `Kept.set` doesn't multiply every state by 4× no-op settlements;
+  // Omit `id` so kept-atom writes don't multiply every state by 4× no-op settlements;
   // `Kept` persistence across reload is verified directly in the stories above.
   const exploreProps = {
     state: verbs(),
@@ -1412,9 +1429,10 @@ async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
       cleanupScript = null;
       tree?.close();
       container.remove();
-      for (const id of authored.keys())
-        for (const name of ["mine", "logged"])
-          documentRuntime.registry.set(Kept.family({ id, name }), undefined);
+      for (const id of authored.keys()) {
+        documentRuntime.registry.set(PlaygroundMine.family({ id }), undefined);
+        documentRuntime.registry.set(PlaygroundLogged.family({ id }), undefined);
+      }
       sessionStorage.clear();
     },
   };

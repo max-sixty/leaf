@@ -66,9 +66,11 @@ import {
 import { DocumentConfig } from "../state/context.js";
 import { ServerClient } from "../transport/server-client.js";
 import { executeHttp, received } from "../transport/http.js";
-import { getService } from "../base/document-context.js";
 import { Errors } from "../transport/errors.js";
-import { Notifications } from "../transport/notifications.js";
+import {
+  Notifications,
+  type NotificationsService,
+} from "../transport/notifications.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { newAttempt, ownAttempt, pageEntry, unsentStore } from "../state/storage.js";
 import { randomId } from "../base/ids.js";
@@ -380,6 +382,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
     Effect.gen(function* () {
       const config = yield* DocumentConfig;
       const serverClient = yield* ServerClient;
+      const errors = yield* Errors;
+      const notifications = yield* Notifications;
       const registry = yield* AtomRegistry.AtomRegistry;
       const browserStore = KeyValueStore.toSchemaStore(
         yield* KeyValueStore.KeyValueStore,
@@ -525,7 +529,7 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
           const record = activeDraftRecord(ctx);
           if (!record || pending || !cameBack.delete(record.attempt)) continue;
           void afterPresentation(() =>
-            getService(Notifications).notice("Not sent. Kept as a draft", {
+            notifications.notice("Not sent. Kept as a draft", {
               press: currentWritingPlace() && RESUME_WRITING,
               stands: (get) => activeDraft(get, ctx) !== null,
             }),
@@ -936,7 +940,12 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
             for (const ctx of new Set([...now.sending.values()].map((s) => s.ctx)))
               runBeside(keepUnsent(ctx));
           for (const [ctx, { record }] of now.copies)
-            if (was.copies.get(ctx)?.record !== record) writeDraftInLayer(ctx);
+            if (was.copies.get(ctx)?.record !== record) {
+              // Any settlement — local or adopted from another tab — ends the draft,
+              // moving errors that stood over its box to the Errors list (transport/errors.js).
+              if (record.settled) errors.passErrorsAt(ctx);
+              writeDraftInLayer(ctx);
+            }
         }),
       );
 
@@ -1122,7 +1131,6 @@ export const settleDraft = (ctx: string, attempt: string) => {
   };
   keepDraft(ctx, record);
   dropWritingPlace(ctx, attempt);
-  getService(Errors).passErrorsAt(ctx);
   return record;
 };
 const createDraftRecord = (
@@ -1397,8 +1405,8 @@ export const RESUME_WRITING: NoticePress = {
   command: "writing.resume",
   stands: (get) => get(hasWritingPlaceAtom),
 };
-export function noticeDraftKept(ctx: string) {
-  getService(Notifications).notice("Draft kept", {
+export function noticeDraftKept(ctx: string, notifications: NotificationsService) {
+  notifications.notice("Draft kept", {
     stands: (get) => activeDraft(get, ctx) !== null,
     press: currentWritingPlace() && RESUME_WRITING,
   });

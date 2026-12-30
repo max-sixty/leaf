@@ -574,7 +574,8 @@ const make = Effect.gen(function* () {
     const unchanged = isQuoteAlone(loadDraft(on.draft));
     sessions.cancelDictation(on.draft);
     sessions.keepSend(on.draft, null);
-    if (!unchanged && (draft?.text || draft?.drawing)) noticeDraftKept(on.draft);
+    if (!unchanged && (draft?.text || draft?.drawing))
+      noticeDraftKept(on.draft, notifications);
     boxState.set({ on: null, leaving });
     sessions.leave(on.draft);
     if (unchanged) clearDraft(on.draft);

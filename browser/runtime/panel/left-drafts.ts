@@ -17,7 +17,7 @@ import type { PageModesService } from "../dom/page-modes.js";
 import { valueDigest } from "../lib/digest.js";
 import { inlineText, quotedInline } from "../lib/inline.js";
 import { counted } from "../lib/words.js";
-import { hasFieldDraft, panelRow, panelTop } from "./panel-state.js";
+import type { PanelStoreService } from "./panel-state.js";
 import { afterPresentation, whenArrived } from "../readings/presentation.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
 import {
@@ -44,29 +44,31 @@ const told = pageEntry({
 const PAGE: ListedDraft = { part: "page", name: "", context: PAGE_DRAFT };
 /** The drafts put away, and the page's own, which is on no list, while the folded panel
  *  hides the comment field that shows it. */
-export const leftDraftsAtom = Atom.make((get) => [
-  ...get(putAwayDraftsAtom),
-  ...(panelRow(get).folded && hasFieldDraft(get) ? [PAGE] : []),
-]);
-
-// Whether the words have a place to show that hides nothing: no view stands open, where
-// they would cover a thread's own news, the user isn't typing, and the comment field
-// holds no words, which would cover them and take the press.
-const hasRoomAtom = Atom.make(
-  (get) =>
-    !panelTop(get) &&
-    !typesText(focused(get)) &&
-    (panelRow(get).folded || !hasFieldDraft(get)),
-);
+export const makeLeftDraftsAtom = (panel: PanelStoreService) =>
+  Atom.make((get) => [
+    ...get(putAwayDraftsAtom),
+    ...(panel.row(get).folded && panel.hasFieldDraft(get) ? [PAGE] : []),
+  ]);
 
 /** Says the drafts this browser hasn't said: how many there are, and the first words of
  *  the one the user wrote last. It waits for the page's arrivals, which may open a box or
  *  a thread where the user left one. */
 export const sayLeftDraft = (
+  panel: PanelStoreService,
   modes: PageModesService,
   resumeDraft: (context: string) => unknown,
 ) =>
   Effect.gen(function* () {
+    const leftDraftsAtom = makeLeftDraftsAtom(panel);
+    // Whether the words have a place to show that hides nothing: no view stands open,
+    // where they would cover a thread's own news, the user isn't typing, and the comment
+    // field holds no words, which would cover them and take the press.
+    const hasRoomAtom = Atom.make(
+      (get) =>
+        !panel.top(get) &&
+        !typesText(focused(get)) &&
+        (panel.row(get).folded || !panel.hasFieldDraft(get)),
+    );
     yield* Effect.promise(() => afterPresentation(() => undefined));
     yield* Effect.promise(whenArrived);
     const registry = yield* AtomRegistry.AtomRegistry;

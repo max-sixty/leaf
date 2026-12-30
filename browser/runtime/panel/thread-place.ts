@@ -12,7 +12,7 @@
    (`data-lf-flipped`, `--lf-thread-reach`). A wider window opens a thread beside its
    words, and one the user chose to read in the panel there stands at the window's foot. */
 import { Atom, Option } from "/vendor/effect-ui.js";
-import { eventInvalidation, readAtom } from "../base/state-atom.js";
+import { type AtomRead, eventInvalidation } from "../base/state-atom.js";
 import { glideGoal } from "../dom/arrivals.js";
 import { carried, layoutWindow, placeBox, visualViewport } from "../dom/geometry.js";
 import { focused } from "../dom/focus.js";
@@ -27,7 +27,7 @@ import { inRewrite } from "../records/thread/message-edit.js";
 import { threadDestination } from "../records/thread/placement.js";
 import { panelAnchoredAtom } from "./icon.js";
 import { inPanel } from "./panel-nodes.js";
-import { panelAtom, panelThread } from "./panel-state.js";
+import type { PanelStoreService } from "./panel-state.js";
 
 type ThreadPlace = {
   readonly opening: string;
@@ -80,50 +80,52 @@ function placeFor(
   return { atTop, reach: layoutPx(edge) };
 }
 
-const openingAtom = Atom.make((get) => get(panelAtom).opening);
 const resized = eventInvalidation(window, "resize");
 const editingAtom = Atom.make((get) => inRewrite(focused(get)));
 
-export const threadPlaceAtom = Atom.make((get): ThreadPlace | null => {
-  const opening = get(openingAtom);
-  const keyboard = get(aboveKeyboardAtom);
-  get(resized);
-  if (windowHoldsCardWith(get) || get(panelAnchoredAtom)) return null;
-  const above = inPanel(get) ? keyboard : null;
-  const height = above?.height ?? layoutWindow().bottom;
-  const last = Option.getOrNull(get.self<ThreadPlace | null>());
-  const landing = travelling(get);
-  const kept = last?.opening === opening ? last : null;
-  // A keyboard covers part of the window, or shortens it, as in Fleet, whose frame ends
-  // above the keyboard.
-  const editing =
-    get(editingAtom) &&
-    (above !== null ||
-      (kept !== null &&
-        (height < kept.height || (height === kept.height && kept.editing))));
-  // A press moves focus before its click, which has to find the thread where it was.
-  if (
-    kept &&
-    (clickOwed(get) ||
-      (kept.height === height &&
-        (landing || !kept.landing) &&
-        kept.editing === editing))
-  )
-    return kept;
-  const thread = panelThread(readAtom);
-  const subject = thread && threadDestination(thread.id);
-  // What a message in the panel shows is nothing the panel covers.
-  if (
-    !subject ||
-    leafSurface(subject instanceof Range ? subject.startContainer : subject)
-  )
-    return null;
-  const start = above?.start ?? 0;
-  return {
-    opening,
-    height,
-    landing,
-    editing,
-    ...placeFor(subject, start, height, landing, editing),
-  };
-});
+export const makeThreadPlace = (panel: PanelStoreService, read: AtomRead) => {
+  const openingAtom = Atom.make((get) => get(panel.atom).opening);
+  return Atom.make((get): ThreadPlace | null => {
+    const opening = get(openingAtom);
+    const keyboard = get(aboveKeyboardAtom);
+    get(resized);
+    if (windowHoldsCardWith(get) || get(panelAnchoredAtom)) return null;
+    const above = inPanel(get) ? keyboard : null;
+    const height = above?.height ?? layoutWindow().bottom;
+    const last = Option.getOrNull(get.self<ThreadPlace | null>());
+    const landing = travelling(get);
+    const kept = last?.opening === opening ? last : null;
+    // A keyboard covers part of the window, or shortens it, as in Fleet, whose frame ends
+    // above the keyboard.
+    const editing =
+      get(editingAtom) &&
+      (above !== null ||
+        (kept !== null &&
+          (height < kept.height || (height === kept.height && kept.editing))));
+    // A press moves focus before its click, which has to find the thread where it was.
+    if (
+      kept &&
+      (clickOwed(get) ||
+        (kept.height === height &&
+          (landing || !kept.landing) &&
+          kept.editing === editing))
+    )
+      return kept;
+    const thread = panel.thread(read);
+    const subject = thread && threadDestination(thread.id);
+    // What a message in the panel shows is nothing the panel covers.
+    if (
+      !subject ||
+      leafSurface(subject instanceof Range ? subject.startContainer : subject)
+    )
+      return null;
+    const start = above?.start ?? 0;
+    return {
+      opening,
+      height,
+      landing,
+      editing,
+      ...placeFor(subject, start, height, landing, editing),
+    };
+  });
+};

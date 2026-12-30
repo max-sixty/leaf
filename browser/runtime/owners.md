@@ -52,9 +52,9 @@ where a package answers with the browser's own call instead.
 | Whether this document currently shows (visible tab and containing frame)                                   | `base/frame-visibility.js` `pageShows`                                                    |
 | Whether a visible `<lf-icon>` seats the floating panel                                                     | `panel/icon.js` `PanelSeat`, `panelAnchoredAtom`                                          |
 | The button the panel's icon stands as, in its row or a page's seat                                         | `panel/panel-nodes.js` `drawnPanelIcon`                                                   |
-| Which end of a phone's window a thread in the panel stands at, and how far it reaches                      | `panel/thread-place.js` `threadPlaceAtom`                                                 |
+| Which end of a phone's window a thread in the panel stands at, and how far it reaches                      | `panel/thread-place.js` `makeThreadPlace`                                                 |
 | Whether the user is inside a scope, across shadow trees and slots                                          | `dom/focus.js` `isLocationWithin` (_lint_)                                                |
-| The user's working place, read before something borrows it and handed back after                           | `records/history.js` `readPlace`, `returnPlace`                                           |
+| The user's working place, read before something borrows it and handed back after                           | `records/history.js` `History`, `readPlace`                                               |
 | How the document arrived and which continuity, fragment or thread route owns arrival                       | `records/document-arrival.js` `readNavigationKind`, `resolveDocumentArrival`              |
 | Which thread view an entry of session history shows, the `?thread=` or `#thread=` its URL names            | `records/thread/address.js` `createThreadAddress`, `urlThreadId`                          |
 | The link that opens a message's thread on that message                                                     | `records/thread/address.js` `messageLink`                                                 |

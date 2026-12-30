@@ -1,6 +1,10 @@
 /* What the floating panel's lists read, as its view's tests hand it: Versions' reading
    (features/version-picker.js, `versionsAtom`) and rows of the menu (panel/menu.js). */
+import { getService } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
+import { PanelBox } from "/runtime/panel/box-motion.js";
+import { PanelNav } from "/runtime/panel/panel-nav.js";
+import { PanelStore } from "/runtime/panel/panel-state.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import {
   attachChromePrimary,
@@ -14,12 +18,15 @@ let taken = 1000;
 // The thread `standingPanel` last opened, which the next lets go of.
 let opened = /** @type {string | null} */ (null);
 
+export const panelStore = () => getService(PanelStore);
+export const panelNav = () => getService(PanelNav);
+export const panelBox = () => getService(PanelBox);
+
 /** The panel (panel-state.js) with nothing open and no box drawn, and the thread about
  *  the whole page named `thread` open in the primary, which the panel's box is once it
  *  stands (`standingBox`), or no thread open. */
 export async function standingPanel({ thread = null } = /** @type {any} */ ({})) {
-  const { closeRoutes, setQuery, selectWorkListTab } =
-    await import("/runtime/panel/panel-state.js");
+  const panel = panelStore();
   if (opened) release(opened);
   opened = thread;
   if (thread) {
@@ -40,9 +47,9 @@ export async function standingPanel({ thread = null } = /** @type {any} */ ({}))
     );
     record(thread, "primary");
   }
-  closeRoutes();
-  selectWorkListTab("user");
-  setQuery("");
+  panel.closeRoutes();
+  panel.selectWorkListTab("user");
+  panel.setQuery("");
 }
 
 /** The panel's box standing around the view `view` (box-motion.js), until the test ends:
@@ -51,7 +58,6 @@ export async function standingBox(
   /** @type {any} */ t,
   /** @type {Element} */ view = document.createElement("div"),
 ) {
-  const { standBox } = await import("/runtime/panel/box-motion.js");
   const { standNodes } = await import("/runtime/panel/panel-nodes.js");
   const part = () => document.createElement("div");
   const [host, card, stage] = [part(), part(), part()];
@@ -61,7 +67,15 @@ export async function standingBox(
   card.append(stage, field);
   host.append(card);
   document.body.append(host);
-  const nodes = { host, card, stage, field, editorSeat, restBox: host };
+  const nodes = {
+    host,
+    card,
+    stage,
+    field,
+    editorSeat,
+    restBox: host,
+    openThreadId: () => panelStore().thread()?.id ?? null,
+  };
   const unstand = standNodes(nodes);
   // The box's host is the page's primary thread view while it stands, as the panel's is.
   const detach = attachChromePrimary({
@@ -69,7 +83,7 @@ export async function standingBox(
     open: () => {},
     reader: { owner: host, destination: () => null, ownsDestination: () => false },
   });
-  const box = standBox(nodes, (atom) => documentRuntime.registry.get(atom));
+  const box = panelBox().standBox(nodes, (atom) => documentRuntime.registry.get(atom));
   t.after(() => {
     box.release();
     detach();

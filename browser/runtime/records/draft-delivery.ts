@@ -22,8 +22,6 @@ import { PENDING } from "../state/thread/identity.js";
 import { randomId } from "../base/ids.js";
 import { focusDestination } from "../dom/focus.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { getService } from "../base/document-context.js";
-import { ServerClient } from "../transport/server-client.js";
 import {
   RESUME_WRITING,
   activeDraftRecord,
@@ -295,7 +293,10 @@ export function giveBackWords(
 // Resume writing comes back to words a refusal handed back where the user left the
 // caret in them, else at their end (`writingCaret`), as after a message, whose box the
 // send emptied.
-export function keepRefusedWords(attempts: readonly string[]) {
+export function keepRefusedWords(
+  attempts: readonly string[],
+  { reloading = false }: { reloading?: boolean } = {},
+) {
   const gaveBack: string[] = [];
   const refused: ReturnType<typeof sendingOf>[] = [];
   // Each first message's draft, and whether its send carried a held reply into the box
@@ -332,7 +333,7 @@ export function keepRefusedWords(attempts: readonly string[]) {
   // an updated Leaf is owed, which the user back in a box would hold up
   // (transport/server-client.js).
   const reopened = new Set<string>();
-  if (!getService(ServerClient).deliveryReloading())
+  if (!reloading)
     for (const sent of refused)
       if (sent && activeDraftRecord(sent.ctx)?.attempt === sent.words.attempt)
         if (sent.back?.()) reopened.add(sent.ctx);

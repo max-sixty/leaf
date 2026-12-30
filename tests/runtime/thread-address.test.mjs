@@ -3,9 +3,20 @@
    reader-handoff preservation, immediate post-close naming, `follow`, and cleanup. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Atom, AtomRegistry } from "/vendor/effect-ui.js";
-import { mountHistory } from "/runtime/records/history.js";
+import {
+  Atom,
+  AtomRegistry,
+  Context,
+  Effect,
+  Exit,
+  Layer,
+  Scope,
+} from "/vendor/effect-ui.js";
+import { History } from "/runtime/records/history.js";
+import { Errors } from "/runtime/transport/errors.js";
+import { ServerClient } from "/runtime/transport/server-client.js";
 import { createThreadAddress, urlThreadId } from "/runtime/records/thread/address.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { markPagePresented } from "/runtime/readings/presentation.js";
 import { servedMessage, servedState, servedThread } from "../served.mjs";
@@ -69,31 +80,59 @@ test("createThreadAddress follows panel, card, and canonical-ID changes synchron
     return card ? { id: card, reader: "card" } : null;
   });
 
-  const putAwayCalls = [];
-  const address = createThreadAddress({
-    shown: openThreadAtom,
-    registry,
-    putAway: (list, from) => {
-      putAwayCalls.push({ list, from });
-    },
-    openPageThread: () => Promise.resolve(true),
-  });
+  const scope = Scope.makeUnsafe();
+  t.after(() => Effect.runPromise(Scope.close(scope, Exit.void)));
+  const errors = { raiseError() {} };
+  const serverClient = { reloadDocument() {} };
+  const services = Layer.mergeAll(
+    History.layer,
+    Layer.succeed(Errors, errors),
+    Layer.succeed(AtomRegistry.AtomRegistry, registry),
+  ).pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(AtomRegistry.AtomRegistry, registry),
+        Layer.succeed(ServerClient, serverClient),
+      ),
+    ),
+  );
+  const ctx = Effect.runSync(Layer.buildWithScope(services, scope));
+  const historyService = Context.get(ctx, History);
 
-  mountHistory({
-    followFragment: () => null,
-    returnUnder: (_intent, work) => work(),
-    thread: {
-      claim: address.claim,
-      open: () => registry.get(openThreadAtom),
-      focusTarget: () => null,
-      name: address.name,
-    },
-    list: () => null,
-    draft: () => Promise.resolve(false),
-  });
+  const putAwayCalls = [];
+  const address = Effect.runSync(
+    createThreadAddress({
+      shown: openThreadAtom,
+      putAway: (list, from) => {
+        putAwayCalls.push({ list, from });
+      },
+      openPageThread: () => Promise.resolve(true),
+    }).pipe(Effect.provideContext(ctx)),
+  );
+
+  Effect.runSync(
+    historyService
+      .attach({
+        followFragment: () => null,
+        returnUnder: (_intent, work) => work(),
+        thread: {
+          claim: address.claim,
+          open: () => registry.get(openThreadAtom),
+          focusTarget: () => null,
+          name: address.name,
+        },
+        list: () => null,
+        draft: () => Promise.resolve(false),
+        place: () => ({ page: null }),
+        controls: () => [],
+      })
+      .pipe(Scope.provide(scope)),
+  );
 
   // Initial subscribe must not rename the current entry.
-  const stop = address.followOpenThread();
+  const followScope = Scope.makeUnsafe();
+  Effect.runSync(address.followOpenThread.pipe(Scope.provide(followScope)));
+  const stop = () => Effect.runSync(Scope.close(followScope, Exit.void));
   t.after(stop);
   assert.deepEqual(renames, []);
 
@@ -200,12 +239,17 @@ test("name(url) strips stale #thread= top-level and keeps searchParams untouched
   const registry = AtomRegistry.make();
   t.after(() => registry.reset());
   const openAtom = Atom.make(null).pipe(Atom.keepAlive);
-  const address = createThreadAddress({
-    shown: openAtom,
-    registry,
-    putAway: () => {},
-    openPageThread: () => Promise.resolve(true),
-  });
+  const address = Effect.runSync(
+    createThreadAddress({
+      shown: openAtom,
+      putAway: () => {},
+      openPageThread: () => Promise.resolve(true),
+    }).pipe(
+      Effect.provideService(AtomRegistry.AtomRegistry, registry),
+      Effect.provideService(Errors, { raiseError() {} }),
+      Effect.provideService(History, { replaceEntry() {} }),
+    ),
+  );
 
   // Top-level strips stale `#thread=` on close and on switch to `?thread=`.
   assert.equal(
@@ -270,9 +314,7 @@ test("name(url) strips stale #thread= top-level and keeps searchParams untouched
   );
 });
 
-test("follow(url) handles #thread= root and reply ids, awaits presentation, and supersedes stale calls", async (t) => {
-  const registry = AtomRegistry.make();
-  t.after(() => registry.reset());
+test("follow(url) handles #thread= root and reply ids, awaits presentation, and supersedes stale calls", async () => {
   const openAtom = Atom.make(null).pipe(Atom.keepAlive);
 
   applicationState.identify(1);
@@ -301,15 +343,20 @@ test("follow(url) handles #thread= root and reply ids, awaits presentation, and 
   );
 
   const opened = [];
-  const address = createThreadAddress({
-    shown: openAtom,
-    registry,
-    putAway: () => {},
-    openPageThread: (id, options) => {
-      opened.push({ id, options });
-      return Promise.resolve(true);
-    },
-  });
+  const address = Effect.runSync(
+    createThreadAddress({
+      shown: openAtom,
+      putAway: () => {},
+      openPageThread: (id, options) => {
+        opened.push({ id, options });
+        return Promise.resolve(true);
+      },
+    }).pipe(
+      Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
+      Effect.provideService(Errors, { raiseError() {} }),
+      Effect.provideService(History, { replaceEntry() {} }),
+    ),
+  );
 
   // Non-thread and empty fragments are not claimed.
   assert.equal(address.follow(new URL("https://leaf.test/page#section-1")), null);

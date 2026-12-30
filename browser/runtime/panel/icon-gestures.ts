@@ -1,8 +1,7 @@
 /* The icon's gestures: a brief keyframe motion on its mark as
    `transport/notifications.js` says a moment, and the check it wears once Questions
    empties. */
-import { AsyncResult, Atom, Effect, Option } from "/vendor/effect-ui.js";
-import { createStateAtom } from "../base/state-atom.js";
+import { AsyncResult, Atom, AtomRegistry, Effect, Option } from "/vendor/effect-ui.js";
 import { drawnPanelIcon } from "./panel-nodes.js";
 import { playMotion } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
@@ -12,7 +11,6 @@ import {
   type Moment,
 } from "../transport/notifications.js";
 import { documentContextFor } from "../base/document-context.js";
-import { documentRuntime } from "../base/effect-runtime.js";
 
 // The icon answers the moments transport/notifications.js passes on (`gesture`) with a
 // motion each, once per moment, its length on the panel's sheet (`--lf-motion-icon-nod`
@@ -129,30 +127,35 @@ export const clearedAtom = Atom.keepAlive(
   Atom.make((get): boolean => AsyncResult.isWaiting(get(clearingAtom))),
 );
 
-// The moment the icon last answered, by its ordinal, which outlasts the box, so a
-// box that stands again plays only a moment told since.
-const answered = createStateAtom(0);
 /** Plays each moment on the icon once, while the box `host` stands: one told before
- *  the box stood plays as it does. */
-export function followGestures(host: HTMLElement) {
-  let playing: Animation | null = null;
-  const stop = documentRuntime.registry.subscribe(
-    gestureAtom,
-    ({ moment, beat }) => {
-      if (beat === answered.peek()) return;
-      answered.set(beat);
-      const mark = moment && drawnPanelIcon()?.querySelector("svg");
-      if (!mark) return;
-      playing?.cancel();
-      playing = playMotion(mark, MOTIONS[GESTURES[moment]], {
-        duration: motionTime(`--lf-motion-icon-${GESTURES[moment]}`, host),
-        easing: "linear",
-      });
-    },
-    { immediate: true },
-  );
-  return () => {
-    stop();
-    playing?.cancel();
-  };
-}
+ *  the box stood plays as it does, and `answered` outlasts box remounts so a box that
+ *  stands again plays only a moment told since. */
+export const makeGestureFollower = () => {
+  let answered = 0;
+  return (host: HTMLElement) =>
+    Effect.gen(function* () {
+      const registry = yield* AtomRegistry.AtomRegistry;
+      let playing: Animation | null = null;
+      const stop = registry.subscribe(
+        gestureAtom,
+        ({ moment, beat }) => {
+          if (beat === answered) return;
+          answered = beat;
+          const mark = moment && drawnPanelIcon()?.querySelector("svg");
+          if (!mark) return;
+          playing?.cancel();
+          playing = playMotion(mark, MOTIONS[GESTURES[moment]], {
+            duration: motionTime(`--lf-motion-icon-${GESTURES[moment]}`, host),
+            easing: "linear",
+          });
+        },
+        { immediate: true },
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          stop();
+          playing?.cancel();
+        }),
+      );
+    });
+};

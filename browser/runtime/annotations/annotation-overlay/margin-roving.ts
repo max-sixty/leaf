@@ -42,6 +42,7 @@ import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -68,6 +69,14 @@ import type { CurrentLocationCause } from "../../dom/focus.js";
 // The key scopes the margin's elements carry, which the rail draws (margin-rail.js).
 const MARGIN_SCOPE = "margin";
 const MARKER_SCOPE = "margin.marker";
+
+class PressMargin extends Command.Service<PressMargin>()("Margin.press", {
+  args: {
+    scope: Schema.String,
+    of: Schema.optional(Schema.String),
+    key: Schema.String,
+  },
+}) {}
 
 export function clusterMarginEntries(host: Element | null | undefined) {
   if (!host) return [];
@@ -146,16 +155,6 @@ export function createMarginRoving({
       markerRows().filter((row) => layout.near.has(row)),
       layout,
     );
-
-  // Left and Right step through the entries the cluster named `of` shows, as the user
-  // stands on one of them.
-  function stepClusterMarginEntries(row: MarginRow | undefined, binding: string) {
-    const active = focused(readAtom);
-    const buttons = clusterMarginEntries(row?.element);
-    // The cluster's entries stand side by side, so the step says no position.
-    if (buttons.length > 1 && buttons.some((button) => button === active))
-      stepFocus(buttons, binding);
-  }
 
   // The rail holds one tab stop: the way in from the page, not the reading position,
   // which the walk, generated go-to hints, and the pointer all reach without it. A
@@ -436,28 +435,26 @@ export function createMarginRoving({
     readAtom(scopes)
       .flatMap(({ rows }) => rows)
       .find((row) => row.command === command)?.keys[0] ?? "";
-  const PressMargin = Command.make(
-    "Margin.press",
-    {
-      args: {
-        scope: Schema.String,
-        of: Schema.optional(Schema.String),
-        key: Schema.String,
-      },
-    },
-    ({ scope, of, key }) =>
-      Effect.sync(() => {
-        if (scope === MARKER_SCOPE) walk(key);
-        else if (of !== undefined)
-          stepClusterMarginEntries(marginLayoutNow()?.row(of), key);
-        return Component.noop;
-      }),
-  );
-  const MarginKeys = reportedKeys(
-    "MarginKeys",
-    scopes,
-    ({ scope, of, command, binding }) =>
+  const MarginKeys = Component.provide(
+    reportedKeys("MarginKeys", scopes, ({ scope, of, command, binding }) =>
       PressMargin.make({ scope, of, key: binding ?? firstKey(command) }),
+    ),
+    PressMargin.toLayer(
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        return ({ scope, of, key }) =>
+          Effect.sync(() => {
+            if (scope === MARKER_SCOPE) walk(key);
+            else if (of !== undefined) {
+              const row = marginLayoutNow()?.row(of);
+              const active = focused((atom) => registry.get(atom));
+              const buttons = clusterMarginEntries(row?.element);
+              if (buttons.length > 1 && buttons.some((button) => button === active))
+                stepFocus(buttons, key);
+            }
+          });
+      }),
+    ),
   );
 
   // Where the user is, followed for as long as the document's root stands.

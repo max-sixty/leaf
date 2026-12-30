@@ -18,7 +18,6 @@ import {
   AtomRegistry,
   Command as UiCommand,
   Component,
-  Context,
   Effect,
   Html,
   HtmlCommand,
@@ -45,7 +44,7 @@ import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
 import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { coarsePointer } from "../base/pointer.js";
-import { keepSelectionAcross } from "../records/history.js";
+import { History } from "../records/history.js";
 import {
   landOn,
   listWalkPosition,
@@ -94,9 +93,9 @@ import { Margin } from "../annotations/overlay.js";
 import { voicedNodes, wordsText } from "../base/voice.js";
 import {
   annotationInventory,
+  PageMapDoor,
   type AnnotationItem as Item,
   type InventoryRow as Entry,
-  type PageMapCommands,
   type SpilledOption,
   actGoes,
   makeItemActs,
@@ -279,65 +278,53 @@ const openTargetAtom = Atom.make((get) => {
   return get(annotationInventory.atom).targets.get(opening.entry) ?? null;
 });
 
-export class PageMapDoor extends Context.Service<
-  PageMapDoor,
-  Readonly<{
-    /** Opens the map, on `entry` and the option of it a cluster spilled if any, handing
-     *  the user back to `invoker`, else to where they stand. One that names no entry
-     *  starts on the words a move took from the last one's search, which could hide the
-     *  group another names. */
-    open: PageMapCommands["openPageMap"];
-    /** Whether `node` stands in the map, opened on the entry about `candidate`. */
-    contains: PageMapCommands["pageMapDialogContains"];
-  }>
->()("leaf/PageMapDoor") {
-  static readonly layer = Layer.unwrap(
-    Effect.gen(function* () {
-      const registry = yield* AtomRegistry.AtomRegistry;
-      const read: AtomRead = (atom) => registry.get(atom);
-      const door = Layer.succeed(PageMapDoor, {
-        open: (entry = null, { invoker = null, spilled = null } = {}) => {
-          const last = registry.get(mapOpening);
-          const { query, caret } =
-            last?.ended && !entry ? last : { query: "", caret: null };
-          const key = entry?.key ?? null;
-          registry.set(mapReturn, {
-            returnTo: invoker ?? focused(read),
-            reselect: keepSelectionAcross(),
-          });
-          registry.set(mapOpening, {
-            key: (last?.key ?? 0) + 1,
+export const pageMapDoorLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const history = yield* History;
+    const read: AtomRead = (atom) => registry.get(atom);
+    const door = Layer.succeed(PageMapDoor, {
+      open: (entry = null, { invoker = null, spilled = null } = {}) => {
+        const last = registry.get(mapOpening);
+        const { query, caret } =
+          last?.ended && !entry ? last : { query: "", caret: null };
+        const key = entry?.key ?? null;
+        registry.set(mapReturn, {
+          returnTo: invoker ?? focused(read),
+          reselect: history.keepSelectionAcross(),
+        });
+        registry.set(mapOpening, {
+          key: (last?.key ?? 0) + 1,
+          entry: key,
+          landing: landingOf(registry.get(sheetAtom).groups, {
             entry: key,
-            landing: landingOf(registry.get(sheetAtom).groups, {
-              entry: key,
-              spilled,
-              coarse: coarsePointer.matches,
-              query,
-            }),
-            place: placeHere(),
+            spilled,
+            coarse: coarsePointer.matches,
             query,
-            caret,
-            ended: false,
-          });
-        },
-        contains: (candidate, node) =>
-          candidate !== null &&
-          registry.get(openTargetAtom) === candidate &&
-          Boolean(node && closestAcross(node, "dialog.lf-page-map-dialog")),
-      });
-      const dismiss = DismissMap.toLayer(
-        Effect.succeed(() =>
-          handOn(read, DialogRef, () => {
-            const back = read(mapReturn);
-            handBack(back?.returnTo ?? null);
-            back?.reselect();
           }),
-        ),
-      );
-      return Layer.merge(door, dismiss);
-    }),
-  );
-}
+          place: placeHere(),
+          query,
+          caret,
+          ended: false,
+        });
+      },
+      contains: (candidate, node) =>
+        candidate !== null &&
+        registry.get(openTargetAtom) === candidate &&
+        Boolean(node && closestAcross(node, "dialog.lf-page-map-dialog")),
+    });
+    const dismiss = DismissMap.toLayer(
+      Effect.succeed(() =>
+        handOn(read, DialogRef, () => {
+          const back = read(mapReturn);
+          handBack(back?.returnTo ?? null);
+          back?.reselect();
+        }),
+      ),
+    );
+    return Layer.merge(door, dismiss);
+  }),
+);
 
 // ---------------------------------------------------------------------------
 // The component

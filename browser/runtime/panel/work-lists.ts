@@ -14,19 +14,10 @@
    for both lists. A goal there opens to its steps, whose questions go to their places. */
 import { isTask } from "../shared/work-status.js";
 import { shownView } from "./panel-nodes.js";
-import { documentRuntime } from "../base/effect-runtime.js";
-import {
-  setOpenItems,
-  panelAtom,
-  panelNow,
-  panelShows,
-  panelTop,
-  panelTrail,
-  selectWorkListTab,
-} from "./panel-state.js";
-import { closePanel, openPanel } from "./panel-nav.js";
-import { Atom, Option, Effect } from "/vendor/effect-ui.js";
-import { PanelAct, tellView } from "./panel-events.js";
+import { PanelStore } from "./panel-state.js";
+import { PanelNav } from "./panel-nav.js";
+import { Atom, AtomRegistry, Option, Effect, PubSub } from "/vendor/effect-ui.js";
+import { PanelAct, PanelActs } from "./panel-events.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { agentSays, inlineWords, runOf, type WordPart } from "../base/voice.js";
 import { focused, pressLed } from "../dom/focus.js";
@@ -283,23 +274,38 @@ const walkedStop = (get: AtomRead = readAtom) => {
 // rest. The keys land on the row's line, as `g Q` lands on a list's first row; a
 // pointer leaves focus on the view (panel-view.js, `TaskShown`), and the card stands in
 // view either way (`fitter`).
-export function showTask(task: string) {
-  Atom.batch(() => {
-    selectWorkListTab("agent");
-    if (!panelShows("work-list")) openPanel({ view: "work-list" }, { focus: false });
-    const index = readAtom(planIndexAtom);
-    const over: string[] = [task];
-    for (let at = index.get(task); at?.goal; at = index.get(at.goal.record.id))
-      over.unshift(at.goal.record.id);
-    setOpenItems(over);
-  });
-  tellView(PanelAct.TaskShown({ key: task, press: pressLed() }));
-}
+export const makeShowTask = Effect.gen(function* () {
+  const panel = yield* PanelStore;
+  const nav = yield* PanelNav;
+  const panelActs = yield* PanelActs;
+  const registry = yield* AtomRegistry.AtomRegistry;
+  return (task: string) => {
+    Atom.batch(() => {
+      panel.selectWorkListTab("agent");
+      if (!panel.shows("work-list"))
+        nav.openPanel({ view: "work-list" }, { focus: false });
+      const index = registry.get(planIndexAtom);
+      const over: string[] = [task];
+      for (let at = index.get(task); at?.goal; at = index.get(at.goal.record.id))
+        over.unshift(at.goal.record.id);
+      panel.setOpenItems(over);
+    });
+    PubSub.publishUnsafe(
+      panelActs,
+      PanelAct.TaskShown({ key: task, press: pressLed() }),
+    );
+  };
+});
 export const createWorkLists = Effect.gen(function* () {
+  const panel = yield* PanelStore;
+  const nav = yield* PanelNav;
+  const panelActs = yield* PanelActs;
+  const registry = yield* AtomRegistry.AtomRegistry;
+  const read: AtomRead = (atom) => registry.get(atom);
   const { commentOn } = yield* CommentBox;
   const { goTo } = yield* PageNavigation;
   const { withdraw } = yield* Undo;
-  const tab = (get: AtomRead) => get(panelAtom).workListTab;
+  const tab = (get: AtomRead) => get(panel.atom).workListTab;
 
   const listsAtom = Atom.make((get) => {
     const reading = get(workListsAtom);
@@ -324,11 +330,11 @@ export const createWorkLists = Effect.gen(function* () {
   function fitter() {
     let shown: readonly string[] = [];
     return () => {
-      const { openItems, unfolded } = panelNow();
+      const { openItems, unfolded } = panel.peek();
       const before = shown;
       shown = [...(openItems ?? []), ...(unfolded.has(DONE) ? [DONE] : [])];
       const opened = shown.findLast((key) => !before.includes(key));
-      const view = opened && panelShows("work-list") ? shownView() : null;
+      const view = opened && panel.shows("work-list") ? shownView() : null;
       if (!view) return;
       const lines = view.querySelectorAll(
         opened === DONE
@@ -579,7 +585,8 @@ export const createWorkLists = Effect.gen(function* () {
   // What the open list holds, and one under a view opened over it. A list that has no rows
   // takes those that arrive.
   const heldAtom = Atom.make((get): Held | null => {
-    const route = panelTrail(get)
+    const route = panel
+      .trail(get)
       .slice(-2)
       .findLast(({ view }) => view === "work-list");
     if (!route) return null;
@@ -588,7 +595,7 @@ export const createWorkLists = Effect.gen(function* () {
     const asks = list === "user";
     const stands = self?.route === route && self.tab === list && self.words.size;
     const before = stands ? self : null;
-    const { openItems, unfolded: groups } = get(panelAtom);
+    const { openItems, unfolded: groups } = get(panel.atom);
     const unfolded = groups.has(DONE);
     const live = asks ? heldQuestions(get) : get(tasksAtom);
     const news = live.filter(
@@ -662,7 +669,7 @@ export const createWorkLists = Effect.gen(function* () {
     const held = get(heldAtom);
     const drawing = new Set<string>();
     const lines = linesOf(get, held?.rows ?? [], drawing);
-    const isOpen = get(panelAtom).unfolded.has(DONE);
+    const isOpen = get(panel.atom).unfolded.has(DONE);
     return {
       empty: lines.length
         ? null
@@ -682,8 +689,8 @@ export const createWorkLists = Effect.gen(function* () {
   });
   // The item Escape folds: the innermost the user is in of those they opened.
   const openAtom = Atom.make((get) => {
-    const { openItems } = get(panelAtom);
-    if (!openItems || !panelShows("work-list", get)) return null;
+    const { openItems } = get(panel.atom);
+    if (!openItems || !panel.shows("work-list", get)) return null;
     let at = closestAcross(focused(get), ITEM);
     while (at && !openItems.includes(at.getAttribute("data-lf-key") ?? ""))
       at = closestAcross(at.parentElement, ITEM);
@@ -691,19 +698,19 @@ export const createWorkLists = Effect.gen(function* () {
   });
 
   function toggleItem(key: string) {
-    const open = [...(readAtom(heldAtom)?.opened.keys() ?? [])];
-    setOpenItems(
+    const open = [...(read(heldAtom)?.opened.keys() ?? [])];
+    panel.setOpenItems(
       open.includes(key) ? open.filter((other) => other !== key) : [...open, key],
     );
   }
   function foldItem(key: string) {
     toggleItem(key);
-    tellView(PanelAct.ItemFolded({ key }));
+    PubSub.publishUnsafe(panelActs, PanelAct.ItemFolded({ key }));
   }
   const arrive = (key: string, then: () => void) => {
-    const route = panelTop();
+    const route = panel.top();
     void goTo(key).then((arrived) => {
-      if (arrived && panelTop() === route) then();
+      if (arrived && panel.top() === route) then();
     });
   };
   // Comment, on a decision the page asks: the panel gives way to the place, where the
@@ -712,13 +719,13 @@ export const createWorkLists = Effect.gen(function* () {
     arrive(key, () => {
       const node = elementById(target);
       const at = node ? aimTargetAt(node) : null;
-      closePanel();
+      nav.closePanel();
       if (at) commentOn(at);
     });
-  const show = (key: string) => arrive(key, closePanel);
+  const show = (key: string) => arrive(key, nav.closePanel);
   function undo(key: string) {
-    const record = readWork(readAtom).byId.get(key);
-    const gesture = record ? answerGesture(record) : null;
+    const record = readWork(read).byId.get(key);
+    const gesture = record ? answerGesture(record, read) : null;
     if (gesture) withdraw(gesture);
   }
 
@@ -736,6 +743,6 @@ export const createWorkLists = Effect.gen(function* () {
     foldItem,
     fitter,
     // The lines held follow the lists while the panel's box stands.
-    bind: () => documentRuntime.registry.mount(heldAtom),
+    bind: () => registry.mount(heldAtom),
   };
 });

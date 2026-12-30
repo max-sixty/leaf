@@ -11,10 +11,9 @@ import { registerPageControl } from "/runtime/base/page-controls.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { createMenu } from "/runtime/panel/menu.js";
-import { pushRoute, setQuery } from "/runtime/panel/panel-state.js";
 import { hostKeyboard, offerKeys } from "./keyboard-host.mjs";
 import { settled } from "./timing.mjs";
-import { standingPanel } from "./panel-fixtures.mjs";
+import { panelStore, standingPanel } from "./panel-fixtures.mjs";
 
 const none = () => {};
 
@@ -67,7 +66,8 @@ test("a menu row shows only a key that runs its command from where focus stands"
     group: "page",
   });
   await standingPanel();
-  const menu = createMenu();
+  const panel = panelStore();
+  const menu = createMenu(panel);
   // The open menu's rows, as their seats hold them while it stands (`seatsAtom`).
   let rows = [];
   const stop = documentRuntime.registry.subscribe(
@@ -91,7 +91,7 @@ test("a menu row shows only a key that runs its command from where focus stands"
 
   // The menu opens once the keyboard's reading stands, so its seats hold the keys then.
   await settled();
-  pushRoute({ view: "menu" });
+  panel.pushRoute({ view: "menu" });
   await settled();
   assert.deepEqual(keys(), { "test:alpha": ["a"], "test:borrows": ["l"] });
 
@@ -118,7 +118,7 @@ test("a menu row shows only a key that runs its command from where focus stands"
 
   // Its search finds a row by its name, and ends with the press that hands its words to
   // the command reference.
-  setQuery("borr");
+  panel.setQuery("borr");
   await settled();
   assert.deepEqual(
     rows.map(({ key, press }) => [key, press?._tag]),

@@ -89,8 +89,8 @@ import { failureView, reportFailure } from "../lib/failure.js";
 import { describeFailure } from "../lib/exception.js";
 import { isViewElement } from "../lib/source-nodes.js";
 import { PresentCopy } from "../transport/copy-control.js";
-import { Errors } from "../transport/errors.js";
-import { ServerClient } from "../transport/server-client.js";
+import { Errors, type ErrorsService } from "../transport/errors.js";
+import { ServerClient, type ServerClientService } from "../transport/server-client.js";
 import {
   drawSource,
   mergeSourceAttrs,
@@ -124,7 +124,6 @@ import {
   unitOriginsAtom,
   type ProjectionOrigin,
 } from "../records/projection/authored.js";
-import { getService } from "../base/document-context.js";
 import { activeDraft, draftsOfWidget } from "../records/drafts.js";
 import { activeViewId, sourceViewMemberId } from "../records/views.js";
 import { lazyWidgetFor } from "../records/widget-loader.js";
@@ -344,91 +343,96 @@ const seatIdentity = (node: SourceElement, drawing: string | null): WidgetIdenti
 // holds another contract, however many inputs fail for it: each failed input reads its
 // reason's member, which raises the error and tells the agent once, and the member's
 // last reader letting go clears it.
-const inputFailure = Atom.family((words: string) =>
-  Atom.make((get) => {
-    get.addFinalizer(getService(Errors).raiseError(words).clear);
-    getService(ServerClient).reportPageError(words);
-  }),
-);
+function makeSeatExternal(errors: ErrorsService, serverClient: ServerClientService) {
+  const inputFailure = Atom.family((words: string) =>
+    Atom.make((get) => {
+      get.addFinalizer(errors.raiseError(words).clear);
+      serverClient.reportPageError(words);
+    }),
+  );
 
-const seatExternalAtom = Atom.family(
-  ({ node, drawing }: SeatExternalKey): Atom.Atom<DerivedExternal> => {
-    const scope: OutputScope = node.scope ?? PAGE_OUTPUT_SCOPE;
-    const { id, tag, scope: outputScope } = seatIdentity(node, drawing);
-    const decl = registry[tag];
-    const scopeKey = scopeKeyOf(scope);
-    // The value the element's authored body holds, under `value` while no input
-    // supplies it: the reading of an input declared there, as words no source supplied,
-    // with no origin, and otherwise the words alone.
-    const dataBody = decl?.content === "data" ? sourceDataBody(node) : null;
-    const authoredData =
-      dataBody === null
-        ? null
-        : Object.values<InputDeclaration>(decl?.inputs ?? {}).some(
-              ({ property }) => property === "value",
-            )
-          ? immutable({ value: dataBody, origin: null })
-          : dataBody;
+  const seatExternalAtom = Atom.family(
+    ({ node, drawing }: SeatExternalKey): Atom.Atom<DerivedExternal> => {
+      const scope: OutputScope = node.scope ?? PAGE_OUTPUT_SCOPE;
+      const { id, tag, scope: outputScope } = seatIdentity(node, drawing);
+      const decl = registry[tag];
+      const scopeKey = scopeKeyOf(scope);
+      // The value the element's authored body holds, under `value` while no input
+      // supplies it: the reading of an input declared there, as words no source supplied,
+      // with no origin, and otherwise the words alone.
+      const dataBody = decl?.content === "data" ? sourceDataBody(node) : null;
+      const authoredData =
+        dataBody === null
+          ? null
+          : Object.values<InputDeclaration>(decl?.inputs ?? {}).some(
+                ({ property }) => property === "value",
+              )
+            ? immutable({ value: dataBody, origin: null })
+            : dataBody;
 
-    // Structural equality keeps the reference `Seat` holds as its current snapshot when a
-    // recomputation changes nothing.
-    return Atom.make((get): DerivedExternal => {
-      const meta = get(widgetMetaAtom(tag));
-      const boundInputs = boundInputsFor(node, outputScope, meta);
-      const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
-      const state: WidgetState | undefined =
-        get(replaysAtom) > 0 && rawState
-          ? Equal.byReferenceUnsafe({ ...rawState })
-          : rawState;
-      const activeView = decl?.views ? activeViewId(get, id, node.children) : undefined;
+      // Structural equality keeps the reference `Seat` holds as its current snapshot when a
+      // recomputation changes nothing.
+      return Atom.make((get): DerivedExternal => {
+        const meta = get(widgetMetaAtom(tag));
+        const boundInputs = boundInputsFor(node, outputScope, meta);
+        const rawState = decl?.verbs && id ? widgetStateWith(get, id) : undefined;
+        const state: WidgetState | undefined =
+          get(replaysAtom) > 0 && rawState
+            ? Equal.byReferenceUnsafe({ ...rawState })
+            : rawState;
+        const activeView = decl?.views
+          ? activeViewId(get, id, node.children)
+          : undefined;
 
-      const inputProps: Record<string, unknown> = {};
-      let inputFailed = false;
-      for (const entry of boundInputs) {
-        if (!entry.atom) continue;
-        // A failed reading passes no value, so the widget keeps drawing, with what
-        // the user did in it, and shows no old value as current.
-        const read = get(entry.atom);
-        if (AsyncResult.isFailure(read)) {
-          inputFailed = true;
-          get(inputFailure(describeFailure(Cause.squash(read.cause))));
+        const inputProps: Record<string, unknown> = {};
+        let inputFailed = false;
+        for (const entry of boundInputs) {
+          if (!entry.atom) continue;
+          // A failed reading passes no value, so the widget keeps drawing, with what
+          // the user did in it, and shows no old value as current.
+          const read = get(entry.atom);
+          if (AsyncResult.isFailure(read)) {
+            inputFailed = true;
+            get(inputFailure(describeFailure(Cause.squash(read.cause))));
+          }
+          inputProps[entry.property] = AsyncResult.isSuccess(read)
+            ? read.value
+            : NO_READING;
         }
-        inputProps[entry.property] = AsyncResult.isSuccess(read)
-          ? read.value
-          : NO_READING;
-      }
-      if (authoredData !== null && inputProps.value === undefined)
-        inputProps.value = authoredData;
+        if (authoredData !== null && inputProps.value === undefined)
+          inputProps.value = authoredData;
 
-      const origins =
-        id && (decl?.verbs || decl?.owners?.length)
-          ? get(unitOriginsAtom(id))
-          : EMPTY_UNIT_ORIGINS;
-      const { quietWords, originMarks } = originPresentation(origins, scope.kind);
-      const settlement = settlementOf(get, node);
+        const origins =
+          id && (decl?.verbs || decl?.owners?.length)
+            ? get(unitOriginsAtom(id))
+            : EMPTY_UNIT_ORIGINS;
+        const { quietWords, originMarks } = originPresentation(origins, scope.kind);
+        const settlement = settlementOf(get, node);
 
-      return Object.freeze({
-        node,
-        scope,
-        scopeKey,
-        authoredChildren: applyRetiredChildren(node.children, settlement?.retires),
-        state,
-        recorded: recordedAttrsFor(tag, state),
-        settlement: settlement?.outcome ?? null,
-        activeView,
-        data: Object.freeze({ id, scope: scopeKey, ...inputProps }),
-        standIn: meta?.standIn,
-        inputFailed,
-        quietWords,
-        originMarks,
-      });
-    }).pipe(Atom.withEquality(Equal.equals));
-  },
-);
+        return Object.freeze({
+          node,
+          scope,
+          scopeKey,
+          authoredChildren: applyRetiredChildren(node.children, settlement?.retires),
+          state,
+          recorded: recordedAttrsFor(tag, state),
+          settlement: settlement?.outcome ?? null,
+          activeView,
+          data: Object.freeze({ id, scope: scopeKey, ...inputProps }),
+          standIn: meta?.standIn,
+          inputFailed,
+          quietWords,
+          originMarks,
+        });
+      }).pipe(Atom.withEquality(Equal.equals));
+    },
+  );
 
-const SeatExternalFamily = UiAtom.family(seatExternalAtom, {
-  name: "leaf/SeatExternal",
-});
+  const SeatExternalFamily = UiAtom.family(seatExternalAtom, {
+    name: "leaf/SeatExternal",
+  });
+  return { seatExternalAtom, SeatExternalFamily };
+}
 
 type SeatKeptKey = Readonly<{
   scopeKey: string;
@@ -1139,223 +1143,239 @@ const SeatRootProps = Schema.Struct({
   drawing: Schema.NullOr(Schema.String),
 });
 
-type SeatUpdate = Component.Update<
-  SeatModel,
-  typeof SeatMsg.Type,
-  never,
-  typeof SeatRootProps.Type,
-  {},
-  typeof SeatMsg.Type,
-  {
-    readonly external: { readonly provider: typeof SeatExternalFamily };
-    readonly presentation: { readonly provider: typeof WidgetPresentation };
-    readonly host: { readonly provider: typeof HostMarks };
-    readonly refused: { readonly provider: typeof DataRefusalFamily };
-  }
->;
+function makeSeat(errors: ErrorsService, serverClient: ServerClientService) {
+  const { seatExternalAtom, SeatExternalFamily } = makeSeatExternal(
+    errors,
+    serverClient,
+  );
 
-// The seat as its reports, what its widget says of itself and its data now leave it: it
-// keeps the failed try the page last heard of, which its failure view tells from its
-// `<tag>` unless an equal one was told (`SeatFailure`); two that read alike are one
-// (`Equal`), as where a browser rejects a failed module anew for another seat. A failure
-// beside the drawing is told from the box that shows it (`drawRoot`). It says what its
-// place drew and whether the place has more to draw for it (`MarkRendered`).
-const settle = ($: SeatUpdate) => {
-  const { external, presentation: reports, host, refused } = $.reads;
-  const tried = failureIn(reports);
-  const next = $.evolve({
-    rendered: !tried && ($.model.rendered || canRenderNow(reports)),
-    told: () => tried ?? null,
-  });
-  const before = seatPhase($.model, external, reports, host, refused).status;
-  const phase = seatPhase(next.model, external, reports, host, refused);
-  // The seat owes the page a draw while its widget is still drawing (`seatPhase`). It
-  // also owes one until its place has reported again after the draw committed: the seat
-  // keeps the last committed draw in its Model (`committed`) and reports it, so each
-  // committed draw brings that second report. A widget may answer the draw with a
-  // Command whose answer places a `Busy`. Effect UI starts Commands in the order they
-  // were issued, the widget's ahead of the seat's, and answers one that ends without
-  // waiting before it starts the next, so the second report includes that `Busy`.
-  const drew = drewWith(reports);
-  const said = drew
-    ? next.run(
-        MarkRendered.make({
-          external: seatExternalAtom({ node: $.props.node, drawing: $.props.drawing }),
-          drew,
-          owes: phase.owes || !Equal.equals(committedWith(reports), drew),
-        }).pipe(Command.map(() => SeatMsg.Committed({ drew }))),
-      )
-    : next;
-  return before !== phase.status && phase.status === "rendered"
-    ? said.run(PlaceAgain.make())
-    : said;
-};
+  type SeatUpdate = Component.Update<
+    SeatModel,
+    typeof SeatMsg.Type,
+    never,
+    typeof SeatRootProps.Type,
+    {},
+    typeof SeatMsg.Type,
+    {
+      readonly external: { readonly provider: typeof SeatExternalFamily };
+      readonly presentation: { readonly provider: typeof WidgetPresentation };
+      readonly host: { readonly provider: typeof HostMarks };
+      readonly refused: { readonly provider: typeof DataRefusalFamily };
+    }
+  >;
 
-// The seat draws no element: its widget's place draws the widget's `<tag>` from what
-// the seat computes for it once (`WidgetRoot`): the author's attributes and any a view
-// around the widget draws over them, recorded values, the key scopes Leaf names there and
-// Leaf's marks, the Source with the widget's data, the provenance said before the
-// drawing and a failure beside it.
-const SeatRoot = Html.component({
-  name: "leaf/SeatRoot",
-  props: SeatRootProps,
-  model: SeatModel,
-  message: SeatMsg,
-  reads: {
-    external: {
-      provider: SeatExternalFamily,
-      select: (_model, props) => ({ node: props.node, drawing: props.drawing }),
-    },
-    presentation: {
-      provider: WidgetPresentation,
-      report: ({ committed }) => ({ committed }),
-      onChange: () => SeatMsg.PresentationChanged(),
-    },
-    host: {
-      provider: HostMarks,
-      onChange: () => SeatMsg.PresentationChanged(),
-    },
-    refused: {
-      provider: DataRefusalFamily,
-      select: (_model, props) => seatAt(props.node, props.drawing),
-      onChange: () => SeatMsg.PresentationChanged(),
-    },
-  },
-}).make({
-  init: () => ({ rendered: false, committed: null, told: null, unnamed: false }),
-  update: {
-    PresentationChanged: settle,
-    Committed: ($, { drew }) =>
-      $.model.committed === drew ? $ : $.evolve({ committed: () => drew }),
-    Unnamed: ($) => $.combine(($) => $.evolve({ unnamed: true }), settle),
-  },
-  view: (h, model) => {
-    const { node, overrides, drawing } = h.props;
-    const ext = h.reads.external;
-    const reports = h.reads.presentation;
-    const host = h.reads.host;
-    const {
-      beside,
-      box,
-      status,
-      failed,
-      drawing: drawingBox,
-      holds,
-    } = seatPhase(model, ext, reports, host, h.reads.refused);
-    // Readers outside Leaf, assistive technology and the render check among them, hear
-    // that the widget is still drawing while it places a `Busy`; its loading view says
-    // so of itself.
-    // Preserve any scope passed on `overrides` (such as `AskingGroup`'s question scope)
-    // after the widget's own `host.keyScope` (nearer first, key-location.ts).
-    const keyScope = [host.keyScope, overrides?.attrs?.[KEY_SCOPE]]
-      .filter(Boolean)
-      .join(" ");
-    const seatMarks: Record<string, string | undefined> = {
-      ...(holds.length > 0 ? { "aria-busy": "true" } : {}),
-      ...(keyScope ? { [KEY_SCOPE]: keyScope } : {}),
-      "data-lf-rendered": status === "rendered" ? "" : undefined,
-      "data-lf-failed": failed ? "" : undefined,
-      [PAGE_PAINT_ATTRIBUTE.restated]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.restated],
-      [PAGE_PAINT_ATTRIBUTE.userOverride]:
-        ext.originMarks[PAGE_PAINT_ATTRIBUTE.userOverride],
-      [PAGE_PAINT_ATTRIBUTE.reported]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.reported],
-      ...(node.tag === SUGGESTION
-        ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
-        : {}),
-    };
-    const root: WidgetRoot = {
-      attrs: mergeSourceAttrs(node, {
-        ...overrides?.attrs,
-        ...ext.recorded,
-        ...seatMarks,
-      }),
-      source: node,
-      widget: {
-        data: ext.data,
-        standIn: ext.standIn,
-        refusal: dataRefusal(seatAt(node, drawing)),
-      },
-      quiet: ext.quietWords,
-      failure: beside,
-    };
-    const { scope, id } = seatIdentity(node, drawing);
-    return SeatOutlets(h, {
-      key: "outlets",
-      props: {
-        widget: scope.kind === "page" ? id : null,
-        seat: node.key,
-      },
-      onEmit: { Unnamed: () => SeatMsg.Unnamed() },
-      view: () =>
-        WidgetReveal(h, {
-          key: "reveal",
-          props: { phase: box, widget: widgetKey(scope, id) },
-          view: () =>
-            SeatInner(h, {
-              key: "inner",
-              props: {
-                ext,
-                root,
-                told: model.told,
-                drawing: drawingBox,
-                holds,
-              },
-            }),
-        }),
+  // The seat as its reports, what its widget says of itself and its data now leave it: it
+  // keeps the failed try the page last heard of, which its failure view tells from its
+  // `<tag>` unless an equal one was told (`SeatFailure`); two that read alike are one
+  // (`Equal`), as where a browser rejects a failed module anew for another seat. A failure
+  // beside the drawing is told from the box that shows it (`drawRoot`). It says what its
+  // place drew and whether the place has more to draw for it (`MarkRendered`).
+  const settle = ($: SeatUpdate) => {
+    const { external, presentation: reports, host, refused } = $.reads;
+    const tried = failureIn(reports);
+    const next = $.evolve({
+      rendered: !tried && ($.model.rendered || canRenderNow(reports)),
+      told: () => tried ?? null,
     });
-  },
-});
-
-const SeatedRoot = Component.provide(SeatRoot, {
-  key: ({ node, drawing }) => seatKey(node, drawing),
-  layer: (key) => makeSeatLayer(key),
-});
-
-/** Shared `Seat` component rendered by `drawNodes` for every declared widget tag. */
-const Seat = Html.component({
-  name: "leaf/Seat",
-  props: SeatFeature.props,
-  model: Schema.Null,
-  message: Schema.Never,
-  reads: { drawing: { provider: DrawingScope, optional: true } },
-}).make({
-  init: () => null,
-  update: {},
-  view: (h) => {
-    const drawing = h.reads.drawing ?? null;
-    const { id, tag, scope } = seatIdentity(h.props.node, drawing);
-    const seat = WidgetPresentation(h, {
-      key: `${scopeKeyOf(scope)}:${tag}:${id}:${h.props.node.key}`,
-      view: () =>
-        HostMarks(h, {
-          key: "host",
-          view: () =>
-            SeatedRoot(h, {
-              key: "seat",
-              props: {
-                node: h.props.node,
-                overrides: h.props.overrides,
-                drawing,
-              },
+    const before = seatPhase($.model, external, reports, host, refused).status;
+    const phase = seatPhase(next.model, external, reports, host, refused);
+    // The seat owes the page a draw while its widget is still drawing (`seatPhase`). It
+    // also owes one until its place has reported again after the draw committed: the seat
+    // keeps the last committed draw in its Model (`committed`) and reports it, so each
+    // committed draw brings that second report. A widget may answer the draw with a
+    // Command whose answer places a `Busy`. Effect UI starts Commands in the order they
+    // were issued, the widget's ahead of the seat's, and answers one that ends without
+    // waiting before it starts the next, so the second report includes that `Busy`.
+    const drew = drewWith(reports);
+    const said = drew
+      ? next.run(
+          MarkRendered.make({
+            external: seatExternalAtom({
+              node: $.props.node,
+              drawing: $.props.drawing,
             }),
+            drew,
+            owes: phase.owes || !Equal.equals(committedWith(reports), drew),
+          }).pipe(Command.map(() => SeatMsg.Committed({ drew }))),
+        )
+      : next;
+    return before !== phase.status && phase.status === "rendered"
+      ? said.run(PlaceAgain.make())
+      : said;
+  };
+
+  // The seat draws no element: its widget's place draws the widget's `<tag>` from what
+  // the seat computes for it once (`WidgetRoot`): the author's attributes and any a view
+  // around the widget draws over them, recorded values, the key scopes Leaf names there and
+  // Leaf's marks, the Source with the widget's data, the provenance said before the
+  // drawing and a failure beside it.
+  const SeatRoot = Html.component({
+    name: "leaf/SeatRoot",
+    props: SeatRootProps,
+    model: SeatModel,
+    message: SeatMsg,
+    reads: {
+      external: {
+        provider: SeatExternalFamily,
+        select: (_model, props) => ({ node: props.node, drawing: props.drawing }),
+      },
+      presentation: {
+        provider: WidgetPresentation,
+        report: ({ committed }) => ({ committed }),
+        onChange: () => SeatMsg.PresentationChanged(),
+      },
+      host: {
+        provider: HostMarks,
+        onChange: () => SeatMsg.PresentationChanged(),
+      },
+      refused: {
+        provider: DataRefusalFamily,
+        select: (_model, props) => seatAt(props.node, props.drawing),
+        onChange: () => SeatMsg.PresentationChanged(),
+      },
+    },
+  }).make({
+    init: () => ({ rendered: false, committed: null, told: null, unnamed: false }),
+    update: {
+      PresentationChanged: settle,
+      Committed: ($, { drew }) =>
+        $.model.committed === drew ? $ : $.evolve({ committed: () => drew }),
+      Unnamed: ($) => $.combine(($) => $.evolve({ unnamed: true }), settle),
+    },
+    view: (h, model) => {
+      const { node, overrides, drawing } = h.props;
+      const ext = h.reads.external;
+      const reports = h.reads.presentation;
+      const host = h.reads.host;
+      const {
+        beside,
+        box,
+        status,
+        failed,
+        drawing: drawingBox,
+        holds,
+      } = seatPhase(model, ext, reports, host, h.reads.refused);
+      // Readers outside Leaf, assistive technology and the render check among them, hear
+      // that the widget is still drawing while it places a `Busy`; its loading view says
+      // so of itself.
+      // Preserve any scope passed on `overrides` (such as `AskingGroup`'s question scope)
+      // after the widget's own `host.keyScope` (nearer first, key-location.ts).
+      const keyScope = [host.keyScope, overrides?.attrs?.[KEY_SCOPE]]
+        .filter(Boolean)
+        .join(" ");
+      const seatMarks: Record<string, string | undefined> = {
+        ...(holds.length > 0 ? { "aria-busy": "true" } : {}),
+        ...(keyScope ? { [KEY_SCOPE]: keyScope } : {}),
+        "data-lf-rendered": status === "rendered" ? "" : undefined,
+        "data-lf-failed": failed ? "" : undefined,
+        [PAGE_PAINT_ATTRIBUTE.restated]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.restated],
+        [PAGE_PAINT_ATTRIBUTE.userOverride]:
+          ext.originMarks[PAGE_PAINT_ATTRIBUTE.userOverride],
+        [PAGE_PAINT_ATTRIBUTE.reported]: ext.originMarks[PAGE_PAINT_ATTRIBUTE.reported],
+        ...(node.tag === SUGGESTION
+          ? { [PAGE_PAINT_ATTRIBUTE.settlement]: ext.settlement ?? undefined }
+          : {}),
+      };
+      const root: WidgetRoot = {
+        attrs: mergeSourceAttrs(node, {
+          ...overrides?.attrs,
+          ...ext.recorded,
+          ...seatMarks,
         }),
-    });
-    // A widget in a thread message has the controls its contributions put beside it
-    // drawn right after it (features/inline-contributions.js).
-    return scope.kind === "message" && drawing
-      ? contents(h, [
-          seat,
-          InlineContributions(h, {
-            key: "contributions",
-            props: { seat: inlineGroupKey(drawing, h.props.node.key) },
+        source: node,
+        widget: {
+          data: ext.data,
+          standIn: ext.standIn,
+          refusal: dataRefusal(seatAt(node, drawing)),
+        },
+        quiet: ext.quietWords,
+        failure: beside,
+      };
+      const { scope, id } = seatIdentity(node, drawing);
+      return SeatOutlets(h, {
+        key: "outlets",
+        props: {
+          widget: scope.kind === "page" ? id : null,
+          seat: node.key,
+        },
+        onEmit: { Unnamed: () => SeatMsg.Unnamed() },
+        view: () =>
+          WidgetReveal(h, {
+            key: "reveal",
+            props: { phase: box, widget: widgetKey(scope, id) },
+            view: () =>
+              SeatInner(h, {
+                key: "inner",
+                props: {
+                  ext,
+                  root,
+                  told: model.told,
+                  drawing: drawingBox,
+                  holds,
+                },
+              }),
           }),
-        ])
-      : seat;
-  },
-});
+      });
+    },
+  });
+
+  const SeatedRoot = Component.provide(SeatRoot, {
+    key: ({ node, drawing }) => seatKey(node, drawing),
+    layer: (key) => makeSeatLayer(key),
+  });
+
+  /** Shared `Seat` component rendered by `drawNodes` for every declared widget tag. */
+  return Html.component({
+    name: "leaf/Seat",
+    props: SeatFeature.props,
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: { drawing: { provider: DrawingScope, optional: true } },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) => {
+      const drawing = h.reads.drawing ?? null;
+      const { id, tag, scope } = seatIdentity(h.props.node, drawing);
+      const seat = WidgetPresentation(h, {
+        key: `${scopeKeyOf(scope)}:${tag}:${id}:${h.props.node.key}`,
+        view: () =>
+          HostMarks(h, {
+            key: "host",
+            view: () =>
+              SeatedRoot(h, {
+                key: "seat",
+                props: {
+                  node: h.props.node,
+                  overrides: h.props.overrides,
+                  drawing,
+                },
+              }),
+          }),
+      });
+      // A widget in a thread message has the controls its contributions put beside it
+      // drawn right after it (features/inline-contributions.js).
+      return scope.kind === "message" && drawing
+        ? contents(h, [
+            seat,
+            InlineContributions(h, {
+              key: "contributions",
+              props: { seat: inlineGroupKey(drawing, h.props.node.key) },
+            }),
+          ])
+        : seat;
+    },
+  });
+}
 
 /** Document layer providing `SeatFeature` to page and chrome roots, which the
  *  application builds on Effect UI's sync Scheduler (application.js, `applicationLayer`):
  *  a seat holds its region from the flush that first draws it, before the page's
  *  presentation reads whether it stands drawn (`makeSeatLayer`). */
-export const seatLayer = SeatFeature.toLayer(Seat);
+export const seatLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const errors = yield* Errors;
+    const serverClient = yield* ServerClient;
+    return SeatFeature.toLayer(makeSeat(errors, serverClient));
+  }),
+);

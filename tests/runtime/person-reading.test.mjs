@@ -2,9 +2,6 @@
    the user's attention waits on this one answer. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Layer } from "/vendor/effect-ui.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
-import { ServerClient } from "/runtime/transport/server-client.js";
 import { personIsReading, personSeesPage } from "/runtime/transport/person-reading.js";
 
 test("a person reads a page they have in front of them, and a script reads none", (t) => {
@@ -22,20 +19,12 @@ test("a person reads a page they have in front of them, and a script reads none"
   stand(navigator, "webdriver", () => reading.webdriver);
   stand(document, "visibilityState", () => reading.visibility);
   stand(document, "hasFocus", () => () => reading.focused);
-  t.after(
-    provideDocumentLayer(
-      document,
-      Layer.succeed(
-        ServerClient,
-        /** @type {any} */ ({ sessionIsActive: () => reading.active }),
-      ),
-    ),
-  );
+  const server = { sessionIsActive: () => reading.active };
   /** @param {Partial<typeof reading>} change */
   const answers = (change) => {
     const before = { ...reading };
     Object.assign(reading, change);
-    const said = [personSeesPage(), personIsReading()];
+    const said = [personSeesPage(server), personIsReading(server)];
     Object.assign(reading, before);
     return said;
   };

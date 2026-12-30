@@ -75,10 +75,7 @@ import { Atom, AtomRegistry, Effect, FiberHandle, Layer } from "/vendor/effect-u
 import { type AtomRead, createStateAtom } from "../base/state-atom.js";
 import { DocumentConfig } from "../state/context.js";
 import { runtimeAtoms } from "../state/context.js";
-import {
-  readingIsContinuous,
-  watchReadingContinuity,
-} from "../base/reading-continuity.js";
+import { continuousAtom, readingIsContinuous } from "../base/reading-continuity.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { personIsReading } from "../transport/person-reading.js";
 import { ServerClient } from "../transport/server-client.js";
@@ -87,11 +84,10 @@ import { afterPresentation } from "../readings/presentation.js";
 import { tabValue } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";
 import {
+  Versions,
   changesSince,
-  endComparison,
   sawLast,
   selectedBaseAtom,
-  showComparison,
 } from "../features/version.js";
 import { comparableAt } from "../features/version-picker.js";
 import {
@@ -137,6 +133,7 @@ export const sinceSeenLayer = ({
       const registry = yield* AtomRegistry.AtomRegistry;
       const serverClient = yield* ServerClient;
       const notifications = yield* Notifications;
+      const versions = yield* Versions;
       const read: AtomRead = (atom) => registry.get(atom);
 
       // A load or a return the user hasn't yet been told about.
@@ -167,7 +164,7 @@ export const sinceSeenLayer = ({
         config.liveRoot &&
         serverClient.sessionIsActive() &&
         hasState;
-      const attended = () => personIsReading() && readingIsContinuous();
+      const attended = () => personIsReading(serverClient) && readingIsContinuous();
       const newestSeen = (seen: Seen | null) =>
         !shown || (seen && seen.revision >= shown.revision) ? seen : shown;
       const versionAt = (
@@ -203,7 +200,7 @@ export const sinceSeenLayer = ({
                 get command() {
                   return versionsShown(read) ? null : "panel.floating.versions.compare";
                 },
-                run: () => showComparison(base),
+                run: () => versions.showComparison(base),
                 stands: holds,
               },
             });
@@ -211,8 +208,14 @@ export const sinceSeenLayer = ({
       }
 
       function present() {
-        const { hasState, current, active, seen, lastVisit, versions } =
-          registry.get(seenContextAtom);
+        const {
+          hasState,
+          current,
+          active,
+          seen,
+          lastVisit,
+          versions: versionEntries,
+        } = registry.get(seenContextAtom);
         const showsActive = active !== null && current === active.revision;
         if (!takesPart(hasState) || current === null || !showsActive || !attended())
           return;
@@ -224,7 +227,7 @@ export const sinceSeenLayer = ({
           const missed = latestSeen !== null && latestSeen.revision < current;
           const left = missed ? latestSeen : lastVisit;
           const last: BaseRevision | null =
-            versionAt(latestSeen, versions) ??
+            versionAt(latestSeen, versionEntries) ??
             (left && {
               ...left,
               visit: missed ? "your last visit" : "an earlier visit",
@@ -237,8 +240,8 @@ export const sinceSeenLayer = ({
             (compared.revision !== since?.revision || compared.visit !== since.visit)
           )
             if (since && comparableAt(since.revision, current))
-              showComparison(revisionBase(since));
-            else endComparison({ spoken: false });
+              versions.showComparison(revisionBase(since));
+            else versions.endComparison({ spoken: false });
           const told = since && missed ? tell(revisionBase(since), mine) : Effect.void;
           runTell(
             told.pipe(
@@ -266,7 +269,7 @@ export const sinceSeenLayer = ({
         }
       }
 
-      const stopContinuity = watchReadingContinuity((continuous) => {
+      const stopContinuity = registry.subscribe(continuousAtom, (continuous) => {
         if (!continuous) arriving = true;
         present();
       });

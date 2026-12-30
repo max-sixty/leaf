@@ -41,6 +41,13 @@ export function threadRouter(
     arrive: () => Effect.succeed(true),
     scrollToThread: () => Effect.succeed(true),
     revealThread: () => Effect.succeed(true),
+    prepareNavigationStep: () => ({ plan: () => false, commit() {} }),
+    notifications: {
+      notice() {},
+      announce() {},
+      answerStep() {},
+      gesture() {},
+    },
     scope,
     ...steps,
   });

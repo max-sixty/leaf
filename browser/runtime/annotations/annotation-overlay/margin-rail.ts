@@ -41,6 +41,7 @@
      hides takes the user once a draw opens the group, and the rail puts them there the
      margin's way (`placeControl`). */
 import {
+  AtomRegistry,
   Command,
   Component,
   Effect,
@@ -53,7 +54,6 @@ import {
   UiAtom,
   UiSchema,
   type Atom,
-  type AtomRegistry,
 } from "/vendor/effect-ui.js";
 import {
   contributionEntry,
@@ -110,8 +110,6 @@ import { counted } from "../../lib/words.js";
 import { focusDestination, focusLost, lastPlace } from "../../dom/focus.js";
 import { letGo } from "../../readings/let-go.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
-import { readAtom } from "../../base/state-atom.js";
-import { documentRuntime } from "../../base/effect-runtime.js";
 import type { ContributionEntry } from "../../base/contribution-model.js";
 import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type {
@@ -165,6 +163,9 @@ export type AskedRow = { readonly ask: object; readonly row: string };
 /** What the rail asks of the projection that draws it, `Registered` being what a row
  *  registers (margin-projection.js, `registration`). */
 export type RailHost<Registered = unknown> = {
+  // The document's atom registry, yielded by the overlay Layer, which `RowMount`
+  // subscribes through synchronously before commit.
+  readonly registry: AtomRegistry.AtomRegistry;
   // The rows, in the inventory's order, and how many locations the inventory holds.
   readonly rows: Atom.Atom<{
     readonly keys: readonly string[];
@@ -368,20 +369,46 @@ const RowMessage = UiSchema.TaggedEnum({
   Pressed: { id: Schema.String },
 });
 
+const RowRef = Html.ref("MarginRow.row", "div");
+const MarkerRef = Html.ref("MarginRow.marker", "span");
+const MoreRef = Html.ref("MarginRow.more", "button");
+const SpillRef = Html.ref("MarginRow.spill", "button");
+const OptionsRef = Html.ref("MarginRow.options", "div");
+const ReadingRef = Html.ref("MarginRow.reading", "span");
+const ControlRef = Html.ref("MarginRow.control", "button");
+
+// A control of the row by its id, or the group of its options, as the commit drew it.
+const drawnControl = (id: string) =>
+  Effect.gen(function* () {
+    if (id === MARKER) return yield* found(MarkerRef);
+    if (id === MORE) return yield* found(MoreRef);
+    if (id === SPILL) return yield* found(SpillRef);
+    if (id === OPTIONS) return yield* found(OptionsRef);
+    if (id.startsWith("reading:")) return yield* found(ReadingRef.at(id));
+    return yield* found(ControlRef.at(id));
+  });
+
+const MarginRowAction = UiSchema.TaggedEnum({
+  Land: {
+    entry: Schema.String,
+    to: Schema.Literals(["first", "last", "toggle", "thread", "control"]),
+    control: Schema.NullOr(Schema.String),
+  },
+  Restore: { entry: Schema.String, to: Schema.Array(Schema.String) },
+  Press: { entry: Schema.String, id: Schema.String },
+  LandAsked: {},
+});
+
+class MarginRowAct extends Command.Service<MarginRowAct>()("MarginRow.act", {
+  args: { act: MarginRowAction },
+}) {}
+
 export function createMarginRail<Registered>(host: RailHost<Registered>) {
   const Rows = UiAtom.share(host.rows, { name: "MarginRail.rows" });
   const Homes = UiAtom.share(marginHomesAtom, { name: "MarginRail.homes" });
   const Row = UiAtom.family(host.row, { name: "MarginRail.row" });
   const Landings = UiAtom.family(host.landing, { name: "MarginRail.landing" });
   const Asked = UiAtom.share(host.asked, { name: "MarginRail.asked" });
-
-  const RowRef = Html.ref("MarginRow.row", "div");
-  const MarkerRef = Html.ref("MarginRow.marker", "span");
-  const MoreRef = Html.ref("MarginRow.more", "button");
-  const SpillRef = Html.ref("MarginRow.spill", "button");
-  const OptionsRef = Html.ref("MarginRow.options", "div");
-  const ReadingRef = Html.ref("MarginRow.reading", "span");
-  const ControlRef = Html.ref("MarginRow.control", "button");
 
   // The row's registration with the projection, which registers it with the margin's
   // layout as what it registers changes, and lets it go as the row goes.
@@ -400,7 +427,7 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         more: part(":scope > .lf-margin-more"),
         keyScope: rowScope(key),
       });
-      const stop = documentRuntime.registry.subscribe(
+      const stop = host.registry.subscribe(
         host.registration(key),
         followed.registered,
         { immediate: true },
@@ -483,108 +510,89 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
   // last take the first or last option standing, else that end of the whole row; the
   // toggle hands the user back to More, letting go where it is gone; the thread takes
   // them to the control the card hangs from.
-  const Land = Command.make(
-    "MarginRow.land",
-    {
-      args: {
-        entry: Schema.String,
-        to: Schema.Literals(["first", "last", "toggle", "thread", "control"]),
-        control: Schema.NullOr(Schema.String),
-      },
-    },
-    ({ entry, to, control: id }) =>
-      Effect.gen(function* () {
-        const row = yield* found(RowRef);
-        if (!row || !host.landed({ entry, to, ...(id !== null && { control: id }) }))
-          return Component.noop;
-        if (to === "control") {
-          const control = id === null ? null : yield* drawnControl(id);
-          const more = yield* found(MoreRef);
-          if (control?.checkVisibility()) focusDestination(control, "return");
-          else if (more?.checkVisibility()) focusDestination(more, "return");
-          return Component.noop;
-        }
-        if (to === "toggle") {
-          const more = yield* found(MoreRef);
-          if (more?.checkVisibility()) focusDestination(more, "return");
-          else letGo();
-          return Component.noop;
-        }
-        if (to === "thread") {
-          // The control the card hangs from as this commit drew it.
-          const reading = readAtom(host.row(entry));
-          const thread = reading
-            ? threadControl(reading.entry, rowFaces(reading))
-            : null;
-          const control = thread ? yield* drawnControl(thread) : null;
-          if (control?.checkVisibility()) focusDestination(control, "return");
-          return Component.noop;
-        }
-        const options = clusterMarginEntries(yield* found(OptionsRef));
-        const whole = clusterMarginEntries(row);
-        const next =
-          (to === "last" ? options.at(-1) : options[0]) ??
-          (to === "last" ? whole.at(-1) : whole[0]);
-        // The arrival unfolding the cluster carries on to the action it lands on.
-        if (next) focusDestination(next, "return");
-        return Component.noop;
-      }),
-  );
-
-  // A control of the row by its id, or the group of its options, as the commit drew it.
-  const drawnControl = (id: string) =>
+  const commandsLayer = MarginRowAct.toLayer(
     Effect.gen(function* () {
-      if (id === MARKER) return yield* found(MarkerRef);
-      if (id === MORE) return yield* found(MoreRef);
-      if (id === SPILL) return yield* found(SpillRef);
-      if (id === OPTIONS) return yield* found(OptionsRef);
-      if (id.startsWith("reading:")) return yield* found(ReadingRef.at(id));
-      return yield* found(ControlRef.at(id));
-    });
-
-  // Puts the user a draw dropped back on the first of `to` that stands: a control by its
-  // id, the first option or the first entry. A user standing on anything, wherever, stays.
-  const Restore = Command.make(
-    "MarginRow.restore",
-    { args: { entry: Schema.String, to: Schema.Array(Schema.String) } },
-    ({ entry, to }) =>
-      Effect.gen(function* () {
-        const row = yield* found(RowRef);
-        const dropped = focusLost(readAtom);
-        // A contributed control's own contribution places a user it owes a place
-        // (features/contribution-controls.js, `contributionTakesUserFrom`).
-        if (
-          !row ||
-          !dropped ||
-          host.landing$(entry) ||
-          contributionTakesUserFrom(lastPlace().node)
-        )
-          return Component.noop;
-        for (const id of to) {
-          const control =
-            id === "first-option"
-              ? clusterMarginEntries(yield* found(OptionsRef))[0]
-              : id === "first-entry"
-                ? clusterMarginEntries(row)[0]
-                : yield* drawnControl(id);
-          if (control instanceof HTMLElement && control.checkVisibility()) {
-            focusDestination(control, "return");
-            break;
-          }
-        }
-        return Component.noop;
-      }),
-  );
-
-  // A press on one of the row's controls, run by the projection with the node pressed.
-  const Press = Command.make(
-    "MarginRow.press",
-    { args: { entry: Schema.String, id: Schema.String } },
-    ({ entry, id }) =>
-      Effect.map(drawnControl(id), (control) => {
-        if (control) host.press(entry, id, control);
-        return Component.noop;
-      }),
+      const registry = yield* AtomRegistry.AtomRegistry;
+      const run = MarginRowAction.match({
+        Land: ({ entry, to, control: id }) =>
+          Effect.gen(function* () {
+            const row = yield* found(RowRef);
+            if (
+              !row ||
+              !host.landed({ entry, to, ...(id !== null && { control: id }) })
+            )
+              return;
+            if (to === "control") {
+              const control = id === null ? null : yield* drawnControl(id);
+              const more = yield* found(MoreRef);
+              if (control?.checkVisibility()) focusDestination(control, "return");
+              else if (more?.checkVisibility()) focusDestination(more, "return");
+              return;
+            }
+            if (to === "toggle") {
+              const more = yield* found(MoreRef);
+              if (more?.checkVisibility()) focusDestination(more, "return");
+              else letGo();
+              return;
+            }
+            if (to === "thread") {
+              // The control the card hangs from as this commit drew it.
+              const reading = registry.get(host.row(entry));
+              const thread = reading
+                ? threadControl(reading.entry, rowFaces(reading))
+                : null;
+              const control = thread ? yield* drawnControl(thread) : null;
+              if (control?.checkVisibility()) focusDestination(control, "return");
+              return;
+            }
+            const options = clusterMarginEntries(yield* found(OptionsRef));
+            const whole = clusterMarginEntries(row);
+            const next =
+              (to === "last" ? options.at(-1) : options[0]) ??
+              (to === "last" ? whole.at(-1) : whole[0]);
+            // The arrival unfolding the cluster carries on to the action it lands on.
+            if (next) focusDestination(next, "return");
+          }),
+        // Puts the user a draw dropped back on the first of `to` that stands: a control
+        // by its id, the first option or the first entry. A user standing on anything,
+        // wherever, stays.
+        Restore: ({ entry, to }) =>
+          Effect.gen(function* () {
+            const row = yield* found(RowRef);
+            const dropped = focusLost((atom) => registry.get(atom));
+            // A contributed control's own contribution places a user it owes a place
+            // (features/contribution-controls.js, `contributionTakesUserFrom`).
+            if (
+              !row ||
+              !dropped ||
+              host.landing$(entry) ||
+              contributionTakesUserFrom(lastPlace().node)
+            )
+              return;
+            for (const id of to) {
+              const control =
+                id === "first-option"
+                  ? clusterMarginEntries(yield* found(OptionsRef))[0]
+                  : id === "first-entry"
+                    ? clusterMarginEntries(row)[0]
+                    : yield* drawnControl(id);
+              if (control instanceof HTMLElement && control.checkVisibility()) {
+                focusDestination(control, "return");
+                break;
+              }
+            }
+          }),
+        // A press on one of the row's controls, run by the projection with the node pressed.
+        Press: ({ entry, id }) =>
+          Effect.map(drawnControl(id), (control) => {
+            if (control) host.press(entry, id, control);
+          }),
+        // Lands the focus a contribution asked for on the control the rail shows for it,
+        // the margin's way, once the draw that shows it has committed (header, `asked`).
+        LandAsked: () => Effect.sync(() => landAsked("margin", host.placeControl)),
+      });
+      return ({ act }) => run(act);
+    }),
   );
 
   // What a draw that took the user's control away puts them on (header).
@@ -646,22 +654,31 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
         if (!reading || !at) return $.model;
         const to = restoreTo(at, reading);
         return to?.length
-          ? $.evolve({ at: null }).run(Restore.make({ entry: $.props.key, to }))
+          ? $.evolve({ at: null }).run(
+              MarginRowAct.make({
+                act: MarginRowAction.Restore({ entry: $.props.key, to }),
+              }),
+            )
           : $.model;
       },
       Asked: ($) => {
         const landing = $.reads.landing;
         return landing
           ? $.run(
-              Land.make({
-                entry: landing.entry,
-                to: landing.to,
-                control: landing.control ?? null,
+              MarginRowAct.make({
+                act: MarginRowAction.Land({
+                  entry: landing.entry,
+                  to: landing.to,
+                  control: landing.control ?? null,
+                }),
               }),
             )
           : $.model;
       },
-      Pressed: ($, { id }) => $.run(Press.make({ entry: $.props.key, id })),
+      Pressed: ($, { id }) =>
+        $.run(
+          MarginRowAct.make({ act: MarginRowAction.Press({ entry: $.props.key, id }) }),
+        ),
     },
     view: (h) => {
       const reading = h.reads.row;
@@ -919,8 +936,8 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
   });
 
-  type RailContent = View.Content<never, AtomRegistry.AtomRegistry>;
-  type RailChildren = View.Children<never, AtomRegistry.AtomRegistry>;
+  type RailContent = View.Content<never, AtomRegistry.AtomRegistry | MarginRowAct>;
+  type RailChildren = View.Children<never, AtomRegistry.AtomRegistry | MarginRowAct>;
 
   // The rail, each of its rows bound once and placed in its home.
   const RailView = Html.component({
@@ -1005,36 +1022,33 @@ export function createMarginRail<Registered>(host: RailHost<Registered>) {
     },
   });
 
-  // Lands the focus a contribution asked for on the control the rail shows for it, the
-  // margin's way, once the draw that shows it has committed (header, `asked`).
-  const LandAsked = Command.make("MarginRail.landAsked", { args: {} }, () =>
-    Effect.sync(() => {
-      landAsked("margin", host.placeControl);
-      return Component.noop;
-    }),
-  );
   const MarginRailMessage = UiSchema.TaggedEnum({ Asked: {} });
 
-  const MarginRail = Html.component({
-    name: "MarginRail",
-    props: Schema.Struct({}),
-    model: Schema.Null,
-    message: MarginRailMessage,
-    reads: {
-      rows: Rows,
-      asked: {
-        provider: Asked,
-        onChange: (asked) => (asked ? MarginRailMessage.Asked() : undefined),
+  const MarginRail = Component.provide(
+    Html.component({
+      name: "MarginRail",
+      props: Schema.Struct({}),
+      model: Schema.Null,
+      message: MarginRailMessage,
+      reads: {
+        rows: Rows,
+        asked: {
+          provider: Asked,
+          onChange: (asked) => (asked ? MarginRailMessage.Asked() : undefined),
+        },
       },
-    },
-  }).make({
-    init: () => null,
-    update: { Asked: ($) => $.run(LandAsked.make({})) },
-    view: (h) => {
-      const { keys, count } = h.reads.rows;
-      return RailView(h, { key: "rail", props: { keys, count } });
-    },
-  });
+    }).make({
+      init: () => null,
+      update: {
+        Asked: ($) => $.run(MarginRowAct.make({ act: MarginRowAction.LandAsked() })),
+      },
+      view: (h) => {
+        const { keys, count } = h.reads.rows;
+        return RailView(h, { key: "rail", props: { keys, count } });
+      },
+    }),
+    commandsLayer,
+  );
 
   return { MarginRail };
 }

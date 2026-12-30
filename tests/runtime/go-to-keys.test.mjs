@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 
 import { GoToKeys, GoToSequence } from "/runtime/panel/page-keys/go-to-sequence.js";
-import { PageMapDoor } from "/runtime/panel/page-map-dialog.js";
+import { pageMapDoorLayer } from "/runtime/panel/page-map-dialog.js";
+import { History } from "/runtime/records/history.js";
 import { Atom, Effect, Equal, Layer } from "/vendor/effect-ui.js";
 import { Margin } from "/runtime/annotations/overlay.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
@@ -47,7 +48,13 @@ await hostKeyboard(
     Layer.provideMerge(
       GoToSequence.layer({ heldByMode: () => false, commentBox: () => null }),
     ),
-    Layer.provide(PageMapDoor.layer),
+    Layer.provide(pageMapDoorLayer),
+    Layer.provide(
+      Layer.succeed(
+        History,
+        /** @type {any} */ ({ keepSelectionAcross: () => () => {} }),
+      ),
+    ),
     Layer.provide(Layer.effect(Margin, Margin)),
     Layer.provide(Notifications.layer(() => false)),
     Layer.provide(documentRuntime.layer),

@@ -332,7 +332,7 @@ const drawScopes = Atom.make((get): readonly KeyScope[] => {
         command: "draw.mode.enter",
         title: "draw mode",
         keys: ["w"],
-        touch: { words: "Draw mode", group: "annotate" },
+        touch: { words: "Draw mode" },
         does: runsIf(anchoringIsReady(get) && !on),
       },
     ],

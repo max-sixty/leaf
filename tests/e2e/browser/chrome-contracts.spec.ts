@@ -740,7 +740,7 @@ test("a page mode restyles only what the pointer is over", async ({ page, serve 
   moves["draw mode out"] = await maxRestyled(page, () => page.keyboard.press("Escape"));
   await expect(root).not.toHaveAttribute("data-lf-draw-mode", "");
 
-  const capture = await panelControl(page, "command:capture.area.open", "annotate");
+  const capture = await panelControl(page, "command:capture.area.open");
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await capture.focus();
   moves["capture area in"] = await maxRestyled(page, () =>
@@ -3332,7 +3332,7 @@ test(
     await page.locator(".lf-fp-icon").tap();
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).tap();
     await page
-      .locator(".lf-fp-view .lf-fp-item", { hasText: "Comment on the page" })
+      .locator('.lf-fp-view .lf-fp-item[data-lf-row="command:comment.page"]')
       .tap();
     const field = page.locator('.lf-fp-field leaf-text[name="comment"]');
     await expect(field).toBeFocused();

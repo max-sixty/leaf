@@ -24,14 +24,12 @@ import {
   holdMatching,
   panelControl,
   panelMenu,
-  panelMenuAt,
   panelSettled,
   PREVIEW,
   rendered,
   resized,
   scrollSettled,
   sending,
-  tabOnto,
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
@@ -334,9 +332,7 @@ for (const [destination, opening] of [
         await viewOf(page, "thread").focus();
         await pressKeys(page, "/");
       } else {
-        await (
-          await panelControl(page, "command:page.search.open", "navigate")
-        ).click();
+        await (await panelControl(page, "command:page.search.open")).click();
       }
       const search = page.getByRole("searchbox", { name: "Search page text" });
       await expect(search).toBeFocused();
@@ -491,27 +487,24 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
   page,
   serve,
 }) => {
-  await test.step("Draw mode entered from Annotations owns the row and exits cleanly", async () => {
+  await test.step("Draw mode entered from Menu owns the row and exits cleanly", async () => {
     await floating(page, (await serve(LONG_PAGE, { comments: 1 })).url);
     await settled(page);
     const [html, fieldSlot] = [page.locator("html"), page.locator(".lf-fp-field")];
     const [leaf, atRest] = [await boxOf(leafBtn(page)), await boxOf(fieldSlot)];
     const gutter = leaf.x - (atRest.x + atRest.width);
 
-    const annotations = await panelMenuAt(page, "annotate");
-    await expect(
-      annotations.locator(".lf-fp-item", { hasText: "Capture area" }),
-    ).toBeVisible();
-    const pick = annotations.locator(
-      '.lf-fp-item[data-lf-row="command:select.mode.open"]',
-    );
-    await expect(pick).toContainText("Select mode");
+    const menu = await panelMenu(page);
+    const pick = menu.locator('.lf-fp-item[data-lf-row="command:select.mode.open"]');
+    await expect(pick).toHaveAccessibleName("Select mode");
     await expect(pick.locator("kbd")).toHaveText("s");
-    await tabOnto(pick);
+    await page.getByRole("combobox", { name: "Search menu" }).click();
+    await pressKeys(page, "ArrowDown", "ArrowDown");
+    await expect(pick).toHaveAttribute("aria-selected", "true");
     await rendered(page);
     expect(await page.locator(PREVIEW).isVisible()).toBe(false);
 
-    await annotations.locator(".lf-fp-item", { hasText: "Draw mode" }).click();
+    await menu.locator('.lf-fp-item[data-lf-row="command:draw.mode.enter"]').click();
     await expect(html).toHaveAttribute("data-lf-draw-mode", "");
     await expectSays(page, "status");
     await expect(field(page)).not.toHaveAttribute("placeholder", /Draw|Next/);

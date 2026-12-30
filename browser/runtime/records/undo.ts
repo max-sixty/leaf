@@ -183,7 +183,7 @@ import { typesText } from "../dom/focus-targets.js";
 import { userInputLayer } from "../dom/user-inputs.js";
 import { valueDigest } from "../lib/digest.js";
 import { contents, nextDraw, registered } from "../lib/effect-helpers.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { registerPageControl } from "../base/page-controls.js";
 import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
 import { addressableLabelWith, kindWordWith } from "../readings/addressable-names.js";
@@ -673,13 +673,8 @@ const said = (get: AtomRead, event: UndoEvent | Discard): Inline => {
 const takes = (get: AtomRead, event: UndoEvent | Discard): Inline =>
   joinInline([said(get, event), ago(get, event.ts)], " ");
 // "Undo" or "Undone" with what it takes, or alone (the header).
-const undoSays = (
-  get: AtomRead,
-  word: string,
-  event: UndoEvent | Discard,
-  words = takes,
-): Inline =>
-  get(annotationsHiddenAtom) ? word : joinInline([`${word}: `, words(get, event)], "");
+const undoSays = (get: AtomRead, word: string, event: UndoEvent | Discard): Inline =>
+  get(annotationsHiddenAtom) ? word : joinInline([`${word}: `, takes(get, event)], "");
 
 // The two notices a withdrawal may leave, worded while the page still holds what it takes.
 const undoneSays = (get: AtomRead, event: UndoEvent) => ({
@@ -1329,18 +1324,16 @@ export const makeUndo = Effect.gen(function* () {
 const registerRow = () =>
   registerPageControl({
     key: `command:${UNDO.command}`,
-    rank: PAGE_CONTROL_RANK.commands,
     command: UNDO.command,
-    label: (get) => {
+    label: "Undo",
+    note: (get) => {
       const event = get(nextAtom);
-      return event ? inlineText(undoSays(get, "Undo", event, said)) : "Undo";
+      return event && !get(annotationsHiddenAtom) ? inlineText(said(get, event)) : "";
     },
-    foundBy: "Undo",
     value: (get) => {
       const event = get(nextAtom);
       return event ? ago(get, event.ts) : "";
     },
-    group: "page",
     offered: () => true,
     disabled: (get) => !available(get),
     press: () => askKey(UNDO),

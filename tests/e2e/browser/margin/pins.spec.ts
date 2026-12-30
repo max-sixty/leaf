@@ -978,12 +978,7 @@ test.describe("pin seating, folding, and controls", () => {
 
     const toggleAnnotations = async (expectedLabel: string) => {
       const touch = { touch: true };
-      const toggle = await panelControl(
-        page,
-        "command:annotations.toggle",
-        "annotate",
-        touch,
-      );
+      const toggle = await panelControl(page, "command:annotations.toggle", touch);
       await expect(toggle).toContainText(expectedLabel);
       await pressVisible(page, toggle, touch);
     };

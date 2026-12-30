@@ -852,9 +852,10 @@
     background: var(--lf-field-ground);
   }
   .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
-    .lf-fp-field
-    leaf-text[data-lf-says="status"]
-    .lf-compose-placeholder-words {
+    :is(
+      .lf-fp-field leaf-text[data-lf-says="status"] .lf-compose-placeholder-words,
+      .lf-fp-summary > [data-lf-voice]
+    ) {
     /* The status rests in the muted ink, which stands where ink at 64% does on the
        light paper and where ink at 75% does on the dark, so the sheen rests between
        the two. */
@@ -2071,27 +2072,80 @@
   }
 
   /* ---------- the menu: the tabbed view's first tab ---------- */
-  /* The state over the page's controls, each a row, as every view's list draws. */
+  /* The state over the page's controls, each a row, as every view's list draws. The
+     mark hangs before its words, which wrap under themselves, and the head's rule parts
+     it from the rows (panel/menu-view.ts, `MenuStatus`). */
   .lf-fp-state {
     display: grid;
-    gap: 1px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 1px 8px;
     padding: 6px 8px 8px;
-    margin-bottom: 6px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--lf-fp-faint);
     color: var(--lf-muted);
     font: var(--lf-font-small);
   }
+  .lf-fp-status-mark {
+    width: 15px;
+    height: 15px;
+    margin-top: 2px;
+  }
   .lf-fp-summary {
+    grid-column: 2;
     color: var(--lf-ink);
     font: var(--lf-font-name);
   }
+  .lf-fp-speaker {
+    margin-inline-end: 4px;
+  }
+  .lf-fp-state > .lf-fp-value {
+    grid-area: 1 / 3;
+    margin-top: 1px;
+  }
+  /* At work, the words wear the comment field's status face, and its sheen (above). */
+  .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
+    .lf-fp-summary
+    > [data-lf-voice] {
+    color: var(--lf-muted);
+  }
+  /* The tools that mark up the page (panel/menu.ts, `TOOLS`), one width each, on a second
+     line where the panel hasn't room for all. A word stands at its press's start and its
+     key at the end, as a row's do, so a key that comes or goes as focus moves shifts
+     neither. A finger is shown no keys, so there each press is as wide as its centred
+     word needs, which fits all five on one line of a phone with room round the words. */
+  .lf-fp-tools {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7.25em, 1fr));
+    gap: 6px;
+    padding-block: 4px 8px;
+  }
+  .lf-fp-tool.lf-inline-action[data-lf-control] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: max(36px, var(--lf-aim-floor));
+    padding-inline: 8px;
+    font: inherit;
+  }
+  @media (pointer: coarse) {
+    .lf-fp-tools {
+      display: flex;
+      flex-wrap: wrap;
+    }
+    .lf-fp-tool.lf-inline-action[data-lf-control] {
+      flex: auto;
+      justify-content: center;
+    }
+  }
   .lf-fp-explain {
+    grid-column: 2 / -1;
     margin-top: 3px;
     white-space: normal;
     text-wrap: pretty;
   }
   /* While the menu stands, each part keeps the lines its first status took
      (panel/menu-view.ts, `HoldMenuLines`). */
-  .lf-fp-state[data-lf-held-lines] > span {
+  .lf-fp-state[data-lf-held-lines] > :is(.lf-fp-summary, .lf-fp-explain) {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: var(--lines);

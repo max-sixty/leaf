@@ -578,10 +578,10 @@ test("renders Menu and Threads views inline and emits their events directly", as
           kind: "menu",
           props: menuOf([
             {
-              key: "group:navigate",
-              label: "Navigate",
+              key: "errors",
+              label: "Errors",
               opens: true,
-              press: { _tag: "PressedGroup", name: "navigate" },
+              press: { _tag: "PressedErrors" },
             },
             {
               key: "copy:path",
@@ -600,8 +600,8 @@ test("renders Menu and Threads views inline and emits their events directly", as
           noun: "Page path",
         }),
       );
-      s.click(Locator.attr("data-lf-row", "group:navigate"));
-      assert.deepEqual(settlePresses(s), [["PressedGroup", { name: "navigate" }]]);
+      s.click(Locator.attr("data-lf-row", "errors"));
+      assert.deepEqual(settlePresses(s), [["PressedErrors", {}]]);
       s.mounted(WatchCopy, "copied");
       assert.deepEqual(settlePresses(s), [["Copied", {}]]);
     },
@@ -769,7 +769,7 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
     baseProps({
       stage: {
         openingKey: "g-1",
-        route: "group",
+        route: "menu",
         body: {
           kind: "menu",
           props: menuOf([

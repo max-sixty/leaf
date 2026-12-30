@@ -30,7 +30,7 @@ import {
   holdRoutes,
   openPage,
   panelMenu,
-  panelMenuAt,
+  panelVersions,
   panelSettled,
   panelTab,
   panelView,
@@ -671,9 +671,7 @@ test("a website example keeps its version identity, comparison, history and draf
   expect(current.active?.label).toBe("v2");
   expect(current.versions).toEqual(versions);
 
-  await expect(
-    (await panelMenuAt(page, "versions")).locator(".lf-fp-version"),
-  ).toHaveCount(2);
+  await expect((await panelVersions(page)).locator(".lf-fp-version")).toHaveCount(2);
   await closePanelMenu(page);
   await Promise.all([
     page.waitForRequest(`${url}versions/v1.html`),
@@ -682,7 +680,7 @@ test("a website example keeps its version identity, comparison, history and draf
   await expect(changeBars(page)).not.toHaveCount(0);
 
   await (
-    await panelMenuAt(page, "versions")
+    await panelVersions(page)
   )
     .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
     .click();

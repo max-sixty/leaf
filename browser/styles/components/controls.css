@@ -2530,6 +2530,12 @@ input[data-lf-voice="leaf"]::placeholder {
     border-color: var(--lf-accent);
   }
 }
+/* The one a list's search has chosen, as in the Leaf menu's strip of tools, which Enter
+   there presses. */
+.lf-inline-action[data-lf-control][aria-selected="true"] {
+  background-color: var(--lf-accent-tint);
+  border-color: var(--lf-accent);
+}
 /* The row face: one row of a list or menu, such as the floating panel's Threads, menu
    and Versions, the command reference, the Page Map, a timeline's steps and a
    recording's moments. Its words are what the reader scans, so they

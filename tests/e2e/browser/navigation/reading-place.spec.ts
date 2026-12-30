@@ -752,12 +752,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         const before = await readScroll();
         await page.keyboard.press("g");
         await page.keyboard.press("Shift+p");
-        const sheet = page.getByRole("dialog", { name: "Page outline", exact: true });
+        const sheet = page.getByRole("dialog", { name: "Page Map", exact: true });
         await expect(sheet).toBeVisible();
         if (route === "Escape") {
           await page.keyboard.press("Escape");
         } else {
-          await sheet.getByRole("button", { name: "Close Page outline" }).click();
+          await sheet.getByRole("button", { name: "Close Page Map" }).click();
         }
         await expect(sheet).toBeHidden();
         await expect(opener).toBeFocused();
@@ -3440,7 +3440,7 @@ ${context}
     await openPage(page, (await serve(READING_CONTROLS_PAGE)).url);
     const threads = page.locator(panelView("threads"));
     const reference = page.locator(".lf-command-reference");
-    const pageMap = page.getByRole("dialog", { name: "Page outline", exact: true });
+    const pageMap = page.getByRole("dialog", { name: "Page Map", exact: true });
 
     const surfaces: readonly [string, () => Promise<void>][] = [
       [
@@ -3478,7 +3478,7 @@ ${context}
           await page.keyboard.press("g");
           await page.keyboard.press("Shift+p");
           await expect(pageMap).toBeVisible();
-          await pageMap.getByRole("button", { name: "Close Page outline" }).click();
+          await pageMap.getByRole("button", { name: "Close Page Map" }).click();
           await expect(pageMap).toBeHidden();
         },
       ],

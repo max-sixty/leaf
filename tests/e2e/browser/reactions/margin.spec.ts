@@ -251,7 +251,7 @@ test("deciding a reaction target releases its temporary choices", async ({
   await expect(choicesIn(item)).toHaveCount(0);
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+p");
-  const sheet = page.getByRole("dialog", { name: "Page outline", exact: true });
+  const sheet = page.getByRole("dialog", { name: "Page Map", exact: true });
   const decision = marginControl(sheet, "suggestion:sug-delete", "accept", {
     visible: false,
   });

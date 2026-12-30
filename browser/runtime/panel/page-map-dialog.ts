@@ -388,7 +388,7 @@ const CloseRef = Html.ref("PageMap.close", "button");
 
 const SEARCH = searchFieldMarks("lf-page-map-search", {
   name: "page-map-search",
-  label: "Find an action, status or location in Page outline",
+  label: "Find an action, status or location in Page Map",
 });
 
 /** Hand the user back to where the opening stood, else to their reading position, as the
@@ -506,7 +506,7 @@ const SEARCH_KEYS = "page-map-search";
 const searchKeys = (anyRow: boolean, opens: string | null): KeyScope => ({
   scope: SEARCH_KEYS,
   stands: "around",
-  title: "In Page outline’s search",
+  title: "In the Page Map’s search",
   rows: [
     {
       command: "map.search.enter",
@@ -537,19 +537,19 @@ const WALK_ROWS = walkKeys({ id: "map", noun: "Entry" });
 const mapKeys = (query: string): KeyScope => ({
   scope: MAP_KEYS,
   stands: "around",
-  title: "In Page outline",
+  title: "In the Page Map",
   rows: [
     ...WALK_ROWS,
     {
       command: "map.search.focus",
       keys: ["/"],
-      title: "find in Page outline",
+      title: "find in Page Map",
       does: "runs",
     },
     {
       command: query ? "map.search.clear" : "map.close",
       keys: ["Escape"],
-      title: query ? "clear search" : "close Page outline",
+      title: query ? "clear search" : "close Page Map",
       does: "runs",
     },
   ],
@@ -912,7 +912,7 @@ export const PageMap = Html.component({
     return modalDialog(h, {
       ref: DialogRef,
       className: "lf-page-map-dialog",
-      label: "Page outline",
+      label: "Page Map",
       scope: MAP_KEYS,
       open: !model.closing,
       onCancel: PageMapMessage.Dismissed(),
@@ -932,7 +932,7 @@ export const PageMap = Html.component({
           onEmit: { Pressed: (pressed) => searchPressed(pressed, opens) },
         }),
         h.div.class("lf-page-map-body").children(
-          dialogHead(h, "Page outline", (press) =>
+          dialogHead(h, "Page Map", (press) =>
             press.ref(CloseRef).on("click", PageMapMessage.Dismissed()),
           ),
           searchView(h, model.query, h.props.opening.caret),
@@ -966,7 +966,7 @@ export const pageMapRow = Layer.effectDiscard(
     registerPageControl({
       key: "map",
       rank: PAGE_CONTROL_RANK.map,
-      label: "Page outline",
+      label: "Page Map",
       value: (get) => String(get(annotationInventory.atom).entries.length),
       command: "navigation.page-map",
       offered: (get) => get(annotationInventory.atom).entries.length > 0,

@@ -505,7 +505,7 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
     const pick = annotations.locator(
       '.lf-fp-item[data-lf-row="command:select.mode.open"]',
     );
-    await expect(pick).toContainText("Pick element");
+    await expect(pick).toContainText("Select mode");
     await expect(pick.locator("kbd")).toHaveText("s");
     await tabOnto(pick);
     await rendered(page);

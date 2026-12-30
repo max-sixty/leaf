@@ -193,7 +193,7 @@ test("a finger reaches the page commands its keys reach", async ({
   // Annotations holds Select mode for touch element picking.
   await (await panelControl(page, "command:select.mode.open", "annotate")).tap();
   const cancel = row.locator(":scope > .lf-fp-exit");
-  await expect(row.locator(".lf-fp-mode")).toHaveText("Pick element");
+  await expect(row.locator(".lf-fp-mode")).toHaveText("Select");
   await expect(cancel).toBeVisible();
   await cancel.tap();
   await expect(cancel).toHaveCount(0);

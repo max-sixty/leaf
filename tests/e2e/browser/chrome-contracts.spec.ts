@@ -1845,7 +1845,7 @@ test("a dialog a script closes stays closed", async ({ page, serve }) => {
   );
   await pressKeys(page, "g", "Shift+p");
   await closes(
-    page.getByRole("dialog", { name: "Page outline", exact: true }),
+    page.getByRole("dialog", { name: "Page Map", exact: true }),
     ".lf-page-map-dialog",
   );
   await page.locator("#image").click();
@@ -1877,7 +1877,7 @@ test("every dialog Leaf opens over the page stands and fades alike", async ({
     await expect(dialog).toHaveCount(0);
     return frame;
   };
-  const map = await frameOf("Page outline", () => pressKeys(page, "g", "Shift+p"));
+  const map = await frameOf("Page Map", () => pressKeys(page, "g", "Shift+p"));
   expect(map.transitionProperty).toContain("opacity");
   expect(await frameOf("Keyboard shortcuts", () => pressKeys(page, "?"))).toEqual(map);
   expect(
@@ -1959,7 +1959,7 @@ test("a Page Map update keeps the row the user was on", async ({ page, serve }) 
     "place-0",
   );
   await pressKeys(page, "g", "Shift+p");
-  const dialog = page.getByRole("dialog", { name: "Page outline", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
   await expect(dialog).toBeVisible();
   const row = dialog.getByRole("button", { name: "Action 15", exact: true });
   await row.evaluate((node) => node.scrollIntoView({ block: "center" }));
@@ -2006,7 +2006,7 @@ for (const aim of ["focus", "pointer"] as const) {
       await resized(page, 1280, 600);
       await pressKeys(page, "g", "Shift+p");
       const dialog = page.getByRole("dialog", {
-        name: "Page outline",
+        name: "Page Map",
         exact: true,
       });
       await expect(dialog).toBeVisible();

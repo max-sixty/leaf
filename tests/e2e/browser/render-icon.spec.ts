@@ -713,7 +713,7 @@ test("the icon ends a mode that takes letters", async ({ page, serve }) => {
   await openPage(page, served.url);
   const chip = page.locator(".lf-fp-mode");
   for (const [key, mode] of [
-    ["s", "Pick element"],
+    ["s", "Select"],
     ["/", "Search page"],
   ] as const) {
     await test.step(mode, async () => {

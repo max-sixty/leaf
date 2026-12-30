@@ -1953,7 +1953,7 @@ test("quick shortcuts turned off stay off, leave every command runnable, and com
     await run("Comment on the page", "comment.create");
     await expect(panelField(page)).toBeFocused();
     await page.keyboard.press("Escape");
-    await run("Pick element", "select.mode.open");
+    await run("Select mode", "select.mode.open");
     await rendered(page);
     await expect(page.locator(".lf-select-mode-hint")).toHaveCount(0);
     await page.keyboard.press("a");

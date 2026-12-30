@@ -300,7 +300,7 @@ const putScrolling: Put = async (page) => {
 
 export const mapRow = (page: Page, label: string): Locator =>
   page
-    .getByRole("dialog", { name: "Page outline", exact: true })
+    .getByRole("dialog", { name: "Page Map", exact: true })
     .locator(".lf-page-map-action")
     .filter({ hasText: label });
 
@@ -309,7 +309,7 @@ async function openMap(page: Page): Promise<void> {
   await page.keyboard.press("g");
   await page.keyboard.press("Shift+p");
   await expect(
-    page.getByRole("dialog", { name: "Page outline", exact: true }),
+    page.getByRole("dialog", { name: "Page Map", exact: true }),
   ).toBeVisible();
 }
 

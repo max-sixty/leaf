@@ -4,7 +4,7 @@
  *
  * The gallery's own contribution, Inspect projection, is data the view states with
  * `Contribute` from its Model. Leaf draws it beside the gallery and as a labeled row in
- * Page outline, and either press sends `Inspected`, which shows or hides the result the
+ * Page Map, and either press sends `Inspected`, which shows or hides the result the
  * entry discloses. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
@@ -65,12 +65,12 @@ const Gallery = Html.component({
             h.span
               .class("margin-entry-gallery-summary")
               .attr("data-lf-gen", "1")
-              .children("Compact margin face · full Page outline row"),
+              .children("Compact margin face · full Page Map row"),
             h.p
               .class("margin-entry-gallery-projection-guide")
               .attr("data-lf-gen", "1")
               .children(
-                "Use the live Inspect projection control at this exhibit's margin. Press g then Shift+P to find the same disclosure as a labeled Page outline row.",
+                "Use the live Inspect projection control at this exhibit's margin. Press g then Shift+P to find the same disclosure as a labeled Page Map row.",
               ),
             h.p
               .class("margin-entry-gallery-projection-result")

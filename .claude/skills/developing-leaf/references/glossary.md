@@ -279,15 +279,15 @@ page's own boxes.
 | **Details host** | The chrome container for the notes an element names through `aria-details` | `aria-details-host.ts` |
 | **Layer stack** | Leaf's ordered record of the popovers and dialogs open over the page | `dom/layer-stack.ts` |
 
-## The margin and Page outline
+## The margin and Page Map
 
 `features/annotation-inventory.ts` holds the page's annotations and contributed actions,
-and two views read it: the margin beside the page and the Page outline dialog.
+and two views read it: the margin beside the page and the Page Map dialog.
 
 | Name | What it is | In each layer |
 |---|---|---|
 | **Annotation inventory** | Every annotation and contributed action on the page, each with the element it is about | |
-| **Page outline** | The searchable dialog listing the inventory | `page-map`; “Page outline” |
+| **Page Map** | The searchable dialog listing the inventory | “Page Map” |
 | **Rail** | The strip right of `main` where margin rows sit | |
 | **Margin row** | A row of entries tied to one target, in the `rail`, as a `pin`, or `withheld` while no part of the target shows | `MarginRow` |
 | **Margin entry** | One ranked action, disclosure or status in a contribution | `ContributionEntry` |
@@ -318,7 +318,7 @@ and two views read it: the margin beside the page and the Page outline dialog.
 | **Design mode** | Input becomes design comments | `l`, `about: "design"`; “Design” |
 | **Draw mode** | Pointer input becomes a drawing | `w`; “Draw” |
 | **Changes** | The version comparison | `panel/page-walk-keys.ts`; “Changes” |
-| **Pick element** | Shows addressable elements until the user picks one | `select-mode`, `s`; “Pick element” |
+| **Select mode** | Shows addressable elements until the user picks one | `s`; “Select” |
 | **Long-press target** | The picture, or the part of a chart or drawing, that a finger last held, which the panel's field offers to comment on | `longPressTarget`; “Comment on …” |
 | **Page search** | Filters or steps through text matches | `/` |
 | **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” |

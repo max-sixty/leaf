@@ -898,7 +898,7 @@ test("a thread an open task holds says so beside the page", async ({ page, serve
   await expect(feed).toContainText(`replied in “${named}”`);
 
   await openPageMap(page);
-  const dialog = page.getByRole("dialog", { name: "Page outline", exact: true });
+  const dialog = page.getByRole("dialog", { name: "Page Map", exact: true });
   const row = dialog.locator('.lf-page-map-action[data-lf-map-item^="comment:"]');
   await expect(row.locator(".lf-page-map-action-context")).toHaveText("Still to do");
   await expect(row.locator(".lf-page-map-action-label-word")).toHaveText(named);

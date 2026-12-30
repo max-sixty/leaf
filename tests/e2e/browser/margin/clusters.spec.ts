@@ -993,7 +993,7 @@ test("margin entry order and Page Map actions are stable at both widths", async 
         await expect(dialog).toBeVisible();
         await expect(
           dialog.getByRole("searchbox", {
-            name: "Find an action, status or location in Page outline",
+            name: "Find an action, status or location in Page Map",
           }),
         ).toBeFocused();
         const heading = `${target[0]!.toUpperCase()}${target.slice(1)} target`;

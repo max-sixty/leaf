@@ -73,13 +73,13 @@ Then, in the page:
 ```
 
 The user comments on a part with an Alt-click, by holding a finger on it and then tapping
-Leaf's panel, with Pick element (`s`, or on a phone Menu, then Annotations), or
+Leaf's panel, by picking it in Select mode (`s`, or on a phone Menu, then Annotations), or
 with `c` while the keys are on it.
 
 Leaf calls `at` as the user aims a comment, with the board itself when it has focus. It
 calls `find` for each comment it shows and each part the keys rest on, and `focus` to put
 the keys on a comment's part. Listen for the pointer on the window in the capture
-phase, the `true` here. Leaf keeps a press in Pick element from every other listener, and
+phase, the `true` here. Leaf keeps a press in Select mode from every other listener, and
 after a tap `at` would then name no cell, or the last one.
 
 `at` and `find` may return null. Where `find` does, as for a part drawn only on another

@@ -210,7 +210,7 @@ test.describe("on a phone", () => {
     await page.locator(".lf-fp-icon").tap();
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).tap();
     await page.locator(".lf-fp-item", { hasText: "Annotations" }).tap();
-    await page.locator(".lf-fp-item", { hasText: "Pick element" }).tap();
+    await page.locator(".lf-fp-item", { hasText: "Select mode" }).tap();
     await expect(modeExit(page)).toBeVisible();
     await rendered(page);
     await expect(hints).toHaveCount(0);

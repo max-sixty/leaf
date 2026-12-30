@@ -499,7 +499,7 @@ describe("Anchor & thread-projection journeys", () => {
           .revision;
         const baseA = {
           element: "essay-doc",
-          datum: "preview",
+          item: "preview",
           source: "essay",
           source_revision: drawn,
           identity: "preview:essay",
@@ -705,7 +705,7 @@ describe("Static document, version, and page-state journeys", () => {
         for (const next of ["naxcb", "nacxb"]) yield* okCheck(c, boardHtml(next));
         const rest = boardHtml("nacxb").replace(
           '<lf-card id="x"',
-          '<lf-card id="x" restated',
+          '<lf-card id="x" invalidated',
         );
         yield* okCheck(c, rest);
       }),
@@ -840,7 +840,7 @@ describe("Static document, version, and page-state journeys", () => {
         const v2 = (yield* c.events()).filter((e) => e.kind === "version").at(-1);
         expect(v2?.settles).toEqual([rep.id]);
         yield* c.ok(["task", "status", c.pageDir, task.id, "done"]);
-        for (const ex of ["", " overruled"]) {
+        for (const ex of ["", " superseded"]) {
           yield* writeSt("done", ex);
           yield* okCheck(c);
         }

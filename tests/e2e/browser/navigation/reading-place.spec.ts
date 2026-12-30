@@ -922,7 +922,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
           await appendComment(served, `About ${words}.`, {
             anchor: {
               element: "patch",
-              datum: lineKey("app.py", "new", words),
+              item: lineKey("app.py", "new", words),
               source: "review-patch",
               data_revision: 1,
             },
@@ -1514,7 +1514,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         await openPage(page, served.baseUrl);
         const list = page.locator("#list");
         const row = (n: number) =>
-          page.locator(`#patch [data-lf-datum-label="a.py · new line ${n}"]`);
+          page.locator(`#patch [data-lf-item-label="a.py · new line ${n}"]`);
         await list.getByRole("link", { name: "First" }).click();
         await expect(row(20)).toBeInViewport();
         await list.scrollIntoViewIfNeeded();
@@ -2165,12 +2165,12 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         const el = document.querySelector<HTMLElement>("#record")!;
         el.dataset["lfGen"] = "1";
         el.dataset["lfProjection"] = "";
-        el.dataset["lfDatum"] = "record";
+        el.dataset["lfItem"] = "record";
         window.scrollBy(0, el.getBoundingClientRect().top - 80);
       });
       await scrollSettled(page);
       const place = await reading.call("notePlace", page);
-      expect(place.datum).toBe("record");
+      expect(place.item).toBe("record");
       expect(place.quote?.startsWith(record)).toBe(true);
     });
 
@@ -2179,7 +2179,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
         for (const row of document.querySelector("#rows")!.children) {
           const el = row as HTMLElement;
           el.dataset["lfProjection"] = "";
-          el.dataset["lfDatum"] = el.id;
+          el.dataset["lfItem"] = el.id;
         }
         window.scrollBy(
           0,
@@ -2188,7 +2188,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       });
       await scrollSettled(page);
       const place = await reading.call("notePlace", page);
-      expect(place.datum).toBeTruthy();
+      expect(place.item).toBeTruthy();
       expect(place.quote?.startsWith("The same words")).toBe(true);
       expect(place.datumTop).not.toBeNull();
       await page.evaluate(() => {
@@ -2198,7 +2198,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       await scrollSettled(page);
       await reading.call("restoreNotedPlace", page);
       await scrollSettled(page);
-      const afterY = (await page.locator(`#${place.datum}`).boundingBox())!.y;
+      const afterY = (await page.locator(`#${place.item}`).boundingBox())!.y;
       expect(Math.abs(afterY - place.datumTop!)).toBeLessThanOrEqual(2);
     });
   });
@@ -3118,7 +3118,7 @@ ${context}
       const served = await serve(authored);
       await served.setData("review-patch", patch);
       await openPage(page, served.baseUrl);
-      const line = page.locator("lf-diff [data-lf-datum-label='app.py · new line 1']");
+      const line = page.locator("lf-diff [data-lf-item-label='app.py · new line 1']");
       await expect(line).toContainText("amber");
       const point = await wordPoint(line, "amber");
       await page.mouse.dblclick(point.x, point.y);

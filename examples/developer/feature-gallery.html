@@ -14,7 +14,7 @@
       }
 
       .bg-feature-detail {
-        color: var(--lf-ink-2);
+        color: var(--lf-ink);
         font-weight: 400;
       }
 
@@ -53,7 +53,8 @@
         align-items: center;
         /* Wrapped rows keep each button's reach, which stands past its face under a
            finger, clear of the row above it. */
-        gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-2);
+        gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-control-height))
+          var(--lf-sp-2);
         margin-block: var(--lf-sp-3);
       }
 
@@ -1619,7 +1620,7 @@ Write a **different invitation** here. Try a few lines to see the editor grow.
                 the disclosure.
               </p>
               <p id="bg-thread-progress">
-                <strong>Progress messages.</strong> Each ephemeral schedule check
+                <strong>Progress messages.</strong> Each progress schedule check
                 disappears when the agent next writes in the thread, the next check or
                 the answer, including while it streams, or when the turn that wrote it
                 ends with nothing before it waiting on an answer. Choose “Progress
@@ -3219,7 +3220,7 @@ gallery/
                   title="The gallery's stamped v2 map decision"
                   loading="lazy"
                   hidden
-                  style="width: 100%; height: 460px; border: 1px solid var(--lf-border)"
+                  style="width: 100%; height: 460px; border: 1px solid var(--lf-rule)"
                 ></iframe>
               </section>
               <script type="module">

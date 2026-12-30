@@ -274,7 +274,7 @@ starts from live markup and applies standing events, so never add another source
 truth, such as a database, a replay list or a DOM attribute that code reads back. Where
 current state needs a fact from a replaced version, Leaf records the fact on the log
 when it learns it, so no reading of current state parses an earlier version. User
-decisions survive revisions unless the changed element is marked `restated`; `undo`
+decisions survive revisions unless the changed element is marked `invalidated`; `undo`
 names the withdrawn update and deletes nothing.
 
 ### Validate once and share readings

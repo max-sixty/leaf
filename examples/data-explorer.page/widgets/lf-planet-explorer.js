@@ -22,7 +22,7 @@
  * stands until the planets arrive. */
 import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   drawSource,
@@ -111,7 +111,7 @@ const Msg = UiSchema.TaggedEnum({
   Sized: Size,
   Sorted: { by: Schema.String },
   ShowedMore: {},
-  Asked: { datum: Schema.String },
+  Asked: { item: Schema.String },
   Travelled: { id: Schema.Number, key: Schema.String },
 });
 
@@ -490,7 +490,7 @@ const Explorer = Html.component({
       return $.evolve({ sort, rows: PAGE }).run(keep($, "sort", sort));
     },
     ShowedMore: ($) => $.evolve({ rows: $.model.rows + PAGE }),
-    Asked: ($, { datum }) => $.run(ComposeThread.make({ datum })),
+    Asked: ($, { item }) => $.run(ComposeThread.make({ item })),
     // The place is a set of filters, or a planet: its row comes first, and the filters
     // that hide it go.
     Travelled: ($, { id, key }) => {
@@ -543,7 +543,7 @@ const lower = ({ name, value, unit }) =>
   [name.toLowerCase(), value, unit].filter(Boolean).join(" ");
 
 // What a comment on a set of planets is called, drawn or not.
-const datumLabel = (key) => {
+const itemLabel = (key) => {
   const filters = key === ALL || key.includes("=") ? parse(key) : null;
   if (!filters) return key;
   const on = filterWords(filters);
@@ -552,7 +552,7 @@ const datumLabel = (key) => {
 
 // The marks that make an element stand for a set of planets, for a comment on the set.
 const planetSet = (key) =>
-  datumMarks(key, null, { identity: key, label: datumLabel(key) });
+  itemMarks(key, null, { identity: key, label: itemLabel(key) });
 
 function showing(h, { filters }, { shown, without }, planets) {
   const key = spell(filters);
@@ -611,7 +611,7 @@ function showing(h, { filters }, { shown, without }, planets) {
         .key("ask")
         .class("ask-all")
         .attr("type", "button")
-        .on("click", Msg.Asked({ datum: key }))
+        .on("click", Msg.Asked({ item: key }))
         .children(
           symbolSvg(h, "comment", "ask-icon"),
           "Ask",
@@ -1136,7 +1136,7 @@ function row(h, { row, name, values }, { picked, aimed }) {
     .key(name)
     .class(`row${picked === name ? " picked" : ""}${aimed === name ? " aimed" : ""}`)
     .attr("role", "row")
-    .attrs(datumMarks(name, null, { identity: name, label: name }))
+    .attrs(itemMarks(name, null, { identity: name, label: name }))
     .on("pointerenter", ({ pointerType }) =>
       pointerType === "touch" ? undefined : Msg.PointedRow({ name }),
     )
@@ -1183,7 +1183,7 @@ function row(h, { row, name, values }, { picked, aimed }) {
             .class("ask")
             .attr("type", "button")
             .attr("aria-label", `Ask the agent about ${name}`)
-            .on("click", Msg.Asked({ datum: name }))
+            .on("click", Msg.Asked({ item: name }))
             .children(symbolSvg(h, "comment", "ask-icon")),
         ),
     );

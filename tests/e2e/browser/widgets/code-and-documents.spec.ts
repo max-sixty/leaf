@@ -341,7 +341,7 @@ test("a markdown document switches between rendered content and exact source", a
     .filter((e) => e.kind === "comment")
     .map((e) => {
       const a = e["anchor"] as Record<string, unknown>;
-      return [a["datum"], a["quote"]];
+      return [a["item"], a["quote"]];
     });
   expect(anchors).toEqual([
     ["preview", "Outcome Ready"],
@@ -390,7 +390,7 @@ test("a comment on a markdown table taller than the window stands in sight", asy
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(comments).toHaveLength(1);
   expect(comments[0]!["anchor"]).toMatchObject({
-    datum: "preview",
+    item: "preview",
     quote: "r70 value 70",
   });
 
@@ -472,14 +472,14 @@ test("a picture in a markdown preview is a target named by its path", async ({
     .map((e) => {
       const a = e["anchor"] as Record<string, unknown>;
       return {
-        datum: a["datum"] ?? null,
+        item: a["item"] ?? null,
         identity: a["identity"] ?? null,
         quote: a["quote"] ?? null,
       };
     });
   expect(anchors).toEqual([
-    { datum: "picture:chart.svg", identity: "picture:chart.svg", quote: null },
-    { datum: "picture:chart.svg#2", identity: "picture:chart.svg#2", quote: null },
+    { item: "picture:chart.svg", identity: "picture:chart.svg", quote: null },
+    { item: "picture:chart.svg#2", identity: "picture:chart.svg#2", quote: null },
   ]);
 });
 
@@ -1494,7 +1494,7 @@ test("comments on closed tabs' documents mark their lines once the page arrives"
       text: `Is line ${5 + at} right?`,
       anchor: {
         element: `doc-${at}`,
-        datum: "document",
+        item: "document",
         identity: "document",
         source: `text-${at}`,
         source_revision: revisions[at],
@@ -1730,7 +1730,7 @@ test("an HTML document previews its own styles and refreshes from its source", a
     expect(captured?.revision).toBe(revision);
     expect(read?.revision).toBe(revision);
     expect(captured?.source).toBe("html-text");
-    expect(captured?.datum).toBe("source");
+    expect(captured?.item).toBe("source");
 
     await page.keyboard.press("c");
     const draftBox = page.locator(".lf-anchored-comment-box-draft leaf-text");
@@ -2923,7 +2923,7 @@ test("a comment on a closed tab's document never reads as earlier data", async (
     text: "Is line 7 right?",
     anchor: {
       element: "doc-2",
-      datum: "document",
+      item: "document",
       identity: "document",
       source: "text-2",
       source_revision: revision,

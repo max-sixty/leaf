@@ -50,7 +50,7 @@ lf-chat {
     display: grid;
     grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
     block-size: 100%;
-    border: 1px solid var(--lf-border);
+    border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
     background: var(--lf-card);
     --lf-ground: var(--lf-card);
@@ -80,8 +80,8 @@ lf-chat {
   .mine {
     inline-size: 85%;
     align-self: end;
-    background: var(--lf-ok-wash);
-    --lf-ground: var(--lf-ok-wash);
+    background: var(--lf-ok-tint);
+    --lf-ground: var(--lf-ok-tint);
   }
   .place {
     color: var(--lf-muted);
@@ -96,7 +96,7 @@ lf-chat {
     inset: auto 0 100%;
     inline-size: fit-content;
     margin: 0 auto 0.5rem;
-    border: 1px solid var(--lf-border);
+    border: 1px solid var(--lf-rule);
     background: var(--lf-card);
   }
   .write {

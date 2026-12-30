@@ -379,7 +379,7 @@ export const HEADING = "h1, h2, h3, h4, h5, h6";
 export const headingRank = (heading: Element) => Number(heading.localName.slice(1));
 // What a heading in it heads, as a page's title in its header heads the page (`headed`).
 const HEADERS = "header, hgroup";
-export const DATUM = "[data-lf-projection][data-lf-datum]";
+export const DATUM = "[data-lf-projection][data-lf-item]";
 // A part of the page's words, which its prose leaves out: a datum whose words are parted
 // from those around it, and which heads nothing outside it.
 const PART = `${DATUM}:not(${HEADING}, ${HEADERS})`;
@@ -1460,7 +1460,7 @@ const READING_MARKERS = [
   "data-lf-gen",
   AUTHORED,
   "data-lf-projection",
-  "data-lf-datum",
+  "data-lf-item",
   "popover",
   "slot",
   "name",
@@ -1470,10 +1470,10 @@ const READING_MARKERS = [
 ];
 // The marks a widget draws on an item of its data besides its key, which name the item
 // and where its value came from rather than move its words (records/projection/data.js,
-// `datumMarks`).
+// `itemMarks`).
 const DATA_MARKS = [
   "data-lf-identity",
-  "data-lf-datum-label",
+  "data-lf-item-label",
   "data-lf-source",
   "data-lf-source-revision",
   "data-lf-value",
@@ -1618,7 +1618,7 @@ const holdsSlot = (node: Node) =>
 const renames = (record: MutationRecord) =>
   record.attributeName === "id" ||
   NAMING_ATTRIBUTES.includes(record.attributeName ?? "");
-const DATA_ATTRIBUTES = ["data-lf-datum", "data-lf-projection", ...DATA_MARKS];
+const DATA_ATTRIBUTES = ["data-lf-item", "data-lf-projection", ...DATA_MARKS];
 // What the readers that follow the page's filings (`followFiling`) read of its
 // elements: the ids things are found by, and the outline's parts, its headings and what
 // names a container (`NAMES`). A place found by its quote moves for those who read it
@@ -1655,7 +1655,7 @@ function drawnData(source: Element): DrawnData {
       datums.filter((datum) => datum.hasAttribute(mark)),
       (datum) => datum.getAttribute(mark)!,
     );
-  return { byKey: by("data-lf-datum"), byIdentity: by("data-lf-identity") };
+  return { byKey: by("data-lf-item"), byIdentity: by("data-lf-identity") };
 }
 
 /** What one batch of the page's changes changed, as the walk tells whoever keeps a

@@ -604,7 +604,7 @@ test("an instant write reaches a box only where it moves it, and a stop writes w
   setScroll(reversed.box, { top: 0 });
   assert.deepEqual(reversed.writes, [0]);
   reversed.box.remove();
-  // While the browser drives a scroll in the box, a restated position still writes
+  // While the browser drives a scroll in the box, an invalidated position still writes
   // nothing, and only a stop writes where the box stands, smoothly and then at once,
   // which leaves it the script's.
   const moving = scroller(0, 300, 120);

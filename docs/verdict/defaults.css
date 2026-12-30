@@ -2,5 +2,5 @@ lf-verdict {
   display: flex;
   flex-wrap: wrap;
   gap: var(--lf-sp-2);
-  min-block-size: var(--lf-line);
+  min-block-size: var(--lf-control-height);
 }

@@ -7,7 +7,7 @@ import { DocumentConfig, runtimeAtoms, runtimeResource } from "../state/context.
 import { adoptRegistry, registry } from "../state/registry.js";
 import { applicationState, readApplication } from "../state/semantic-state.js";
 import { widgetImports } from "../state/widget-imports.js";
-import { readServed } from "../transport/http.js";
+import { readServed, received } from "../transport/http.js";
 import { ServerClient } from "../transport/server-client.js";
 import { stageAuthoredStates } from "./projection/authored.js";
 import { drawDescriptors, stageWidgetDescriptors } from "./widget-descriptors.js";
@@ -83,11 +83,16 @@ export type InitialSource = {
 export const prepareDocument = (captured: InitialSource) =>
   Effect.gen(function* () {
     const config = yield* DocumentConfig;
+    const prefetched = window.lfPreloadReads?.find(
+      ([kind]) => kind === "registry",
+    )?.[1];
     adoptRegistry(
-      yield* readServed(
-        config.runtimeResource("/registry.json"),
-        (response): Promise<typeof registry> => response.json(),
-      ),
+      yield* prefetched
+        ? received(() => prefetched.then((text) => JSON.parse(text) as typeof registry))
+        : readServed(
+            config.runtimeResource("/registry.json"),
+            (response): Promise<typeof registry> => response.json(),
+          ),
     );
     if (!(yield* ServerClient).sameLayer(registry.$layer.identity)) return false;
     const scope = captured.source;

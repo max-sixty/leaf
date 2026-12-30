@@ -99,15 +99,15 @@ let noted: Place | null = null;
  *  words it quotes, and the top of the datum's element in the window, each null where
  *  it has none. */
 export function notePlace(): {
-  datum: string | null;
+  item: string | null;
   quote: string | null;
   datumTop: number | null;
 } {
   const place = capturePlace();
   noted = place;
-  const datum = place?.datum ?? null;
+  const datum = place?.item ?? null;
   return {
-    datum,
+    item: datum,
     quote: place?.quote ?? null,
     datumTop: datum
       ? (document.getElementById(datum)?.getBoundingClientRect().top ?? null)

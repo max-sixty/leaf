@@ -422,12 +422,12 @@ describe("Event admission refusal classes & enrichment", () => {
         anchor: { element: "s" },
       },
     );
-    expect(Result.getOrThrow(onLong).facts?.element?.says).toBe(
+    expect(Result.getOrThrow(onLong).facts?.element?.excerpt).toBe(
       `${"🍃".repeat(9)}${" 😀".repeat(199)}…`,
     );
   });
 
-  test("widget action/report gates: sender, verb, detail, exhibit, members, positions, slots", () => {
+  test("widget action/report gates: sender, verb, detail, demo, members, positions, slots", () => {
     const view = makeView();
     expectRefused(
       admit(view, [], {
@@ -615,10 +615,10 @@ describe("Event admission refusal classes & enrichment", () => {
 
   test("stale-move, stale-decision, and left-out-widget across revisions", () => {
     const doc1 = parseSourceDocument(
-      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k1">1</lf-card><lf-card id="k2">2</lf-card></lf-column></lf-board><lf-draft id="d-restated"><pre>v1</pre></lf-draft><lf-draft id="d"><pre>v1</pre></lf-draft></main>`,
+      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k1">1</lf-card><lf-card id="k2">2</lf-card></lf-column></lf-board><lf-draft id="d-invalidated"><pre>v1</pre></lf-draft><lf-draft id="d"><pre>v1</pre></lf-draft></main>`,
     );
     const doc2 = parseSourceDocument(
-      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k2">2</lf-card><lf-card id="k1">1</lf-card></lf-column></lf-board><lf-draft id="d-restated" restated><pre>v2</pre></lf-draft></main>`,
+      `<main><lf-board id="b"><lf-column id="c1"><lf-card id="k2">2</lf-card><lf-card id="k1">1</lf-card></lf-column></lf-board><lf-draft id="d-invalidated" invalidated><pre>v2</pre></lf-draft></main>`,
     );
     const multiView = createMemoryPageView({
       revisions: new Map([
@@ -634,7 +634,7 @@ describe("Event admission refusal classes & enrichment", () => {
         ts: NOW,
         author: "page",
         revision: 2,
-        restated: ["d-restated"],
+        invalidated: ["d-invalidated"],
         activation: "r2-0000000000000000",
       }),
     ];
@@ -654,7 +654,7 @@ describe("Event admission refusal classes & enrichment", () => {
         kind: "action",
         author: "user",
         revision: 1,
-        widget: "d-restated",
+        widget: "d-invalidated",
         verb: "edit",
         detail: { value: "stale edit" },
       }),
@@ -674,7 +674,7 @@ describe("Event admission refusal classes & enrichment", () => {
     // Another browser's unread edit doesn't hide what the agent did since.
     const drafts = createMemoryPageView({ document: doc1, registry: TEST_REGISTRY });
     for (const [widget, code] of [
-      ["d-restated", "stale-decision"],
+      ["d-invalidated", "stale-decision"],
       ["d", "left-out-widget"],
     ] as const) {
       const edit = (browser: string, value: string) => ({
@@ -693,12 +693,12 @@ describe("Event admission refusal classes & enrichment", () => {
     }
   });
 
-  test("a pick whose every option a revision restated gives way to the markup", () => {
+  test("a pick whose every option a revision invalidated gives way to the markup", () => {
     const page = (felt = "", steel = "") =>
       parseSourceDocument(
         `<main><lf-options id="roof"><lf-option id="felt"${felt}>Felt</lf-option><lf-option id="steel"${steel}>Steel</lf-option></lf-options></main>`,
       );
-    const documents = [page(), page(" restated", " selected")];
+    const documents = [page(), page(" invalidated", " selected")];
     const view = createMemoryPageView({
       revisions: new Map(
         documents.map((document, at) => [
@@ -721,7 +721,7 @@ describe("Event admission refusal classes & enrichment", () => {
       ts: NOW,
       author: "page",
       revision: 2,
-      restated: ["felt"],
+      invalidated: ["felt"],
       activation: "r2-0000000000000000",
     });
     const reads = (
@@ -868,7 +868,7 @@ describe("Event admission refusal classes & enrichment", () => {
       }
   });
 
-  test("anchors: datum-unbound-source, datum-unsupplied-source, datum-undrawn-source, hold-target, part-with-passage, undeclared-part", () => {
+  test("anchors: item-unbound-source, item-unsupplied-source, item-undrawn-source, hold-target, part-with-passage, undeclared-part", () => {
     const view = makeView();
     expectRefused(
       admit(view, [], {
@@ -878,12 +878,12 @@ describe("Event admission refusal classes & enrichment", () => {
         text: "unbound",
         anchor: {
           element: "chart1",
-          datum: "42",
+          item: "42",
           source: "other-src",
           source_revision: "0123456789abcdef",
         },
       }),
-      "datum-unbound-source",
+      "item-unbound-source",
     );
 
     const unsuppliedView = makeView({ supplied: new Set(), sources: new Map() });
@@ -895,12 +895,12 @@ describe("Event admission refusal classes & enrichment", () => {
         text: "unsupplied",
         anchor: {
           element: "chart1",
-          datum: "42",
+          item: "42",
           source: "sales",
           source_revision: "0123456789abcdef",
         },
       }),
-      "datum-unsupplied-source",
+      "item-unsupplied-source",
     );
 
     const brokenDoc = parseSourceDocument(
@@ -915,12 +915,12 @@ describe("Event admission refusal classes & enrichment", () => {
         text: "undrawn",
         anchor: {
           element: "chart1",
-          datum: "42",
+          item: "42",
           source: "broken",
           source_revision: "fedcba9876543210",
         },
       }),
-      "datum-undrawn-source",
+      "item-undrawn-source",
     );
 
     expect(
@@ -932,7 +932,7 @@ describe("Event admission refusal classes & enrichment", () => {
           text: "good datum",
           anchor: {
             element: "chart1",
-            datum: "42",
+            item: "42",
             source: "sales",
             source_revision: "0123456789abcdef",
           },
@@ -1220,7 +1220,7 @@ describe("Event admission refusal classes & enrichment", () => {
         author: "agent",
         title: "Gated",
         subject: { kind: "page" },
-        gates: ["widget:missing"],
+        blocks: ["widget:missing"],
       }),
       "unknown-gate-target",
     );
@@ -1249,7 +1249,7 @@ describe("Event admission refusal classes & enrichment", () => {
       author: "agent",
       title: "Fix pick",
       subject: { kind: "widget", id: "pick" },
-      gates: ["widget:pick"],
+      blocks: ["widget:pick"],
     });
     expect(Result.isSuccess(widgetTask)).toBe(true);
     if (Result.isSuccess(widgetTask)) {
@@ -1298,13 +1298,13 @@ describe("Event admission refusal classes & enrichment", () => {
 
   test("voiced, onThisPage (including revision: null), and matchingAttempt", () => {
     const v = voiced(
-      { kind: "handover", author: "agent" },
+      { kind: "handoff", author: "agent" },
       { agent: "Claude", session: "s1" },
     );
     expect(v["agent"]).toBe("Claude");
     expect(v["session"]).toBe("s1");
     const explicit = voiced(
-      { kind: "handover", author: "agent", agent: "Other" },
+      { kind: "handoff", author: "agent", agent: "Other" },
       { agent: "Claude", session: "s1" },
     );
     expect(explicit["agent"]).toBe("Other");
@@ -1510,7 +1510,7 @@ describe("Event admission refusal classes & enrichment", () => {
             sha256Hex(JSON.stringify({ count: 42 })).slice(0, 16),
           );
 
-          // Commenting on broken data source with its exact `valueRevision` is refused as `datum-undrawn-source`
+          // Commenting on broken data source with its exact `valueRevision` is refused as `item-undrawn-source`
           const brokenReading = snap.source("broken", TEST_REGISTRY);
           expect(brokenReading?.error).toBeDefined();
           expect(brokenReading?.revision).toBe(valueRevision(brokenValue));
@@ -1525,14 +1525,14 @@ describe("Event admission refusal classes & enrichment", () => {
                 text: "Broken datum",
                 anchor: {
                   element: "badchart",
-                  datum: "count",
+                  item: "count",
                   source: "broken",
                   source_revision: valueRevision(brokenValue),
                 },
               },
               { now: NOW },
             ),
-            "datum-undrawn-source",
+            "item-undrawn-source",
           );
 
           // Bound in-page file & host-granted external file are admitted; ungranted external file is refused
@@ -1557,7 +1557,7 @@ describe("Event admission refusal classes & enrichment", () => {
                   text: "Comment while the file was torn",
                   anchor: {
                     element: "tornchart",
-                    datum: "count",
+                    item: "count",
                     source: "torn",
                     source_revision: "0000000000000000",
                   },
@@ -1581,7 +1581,7 @@ describe("Event admission refusal classes & enrichment", () => {
                   text: "Comment on bound file line",
                   anchor: {
                     element: "doc1",
-                    datum: "line 1",
+                    item: "line 1",
                     source: "notes",
                     source_revision: "0000000000000000",
                   },
@@ -1603,7 +1603,7 @@ describe("Event admission refusal classes & enrichment", () => {
                   text: "Comment on host-granted file",
                   anchor: {
                     element: "doc2",
-                    datum: "external line 1",
+                    item: "external line 1",
                     source: "outside",
                     source_revision: "0000000000000000",
                   },
@@ -1624,14 +1624,14 @@ describe("Event admission refusal classes & enrichment", () => {
                 text: "Ungranted file",
                 anchor: {
                   element: "doc3",
-                  datum: "secret",
+                  item: "secret",
                   source: "denied",
                   source_revision: "0000000000000000",
                 },
               },
               { now: NOW },
             ),
-            "datum-unsupplied-source",
+            "item-unsupplied-source",
           );
         }),
       ).pipe(Effect.provide(Layer.mergeAll(BunServices.layer, RevisionCache.layer))),

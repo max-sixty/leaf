@@ -34,7 +34,7 @@ import { cmdInit } from "../pages/vendoring";
 import { StillStartingError } from "../platform/detached";
 import { FileLock } from "../platform/file-lock";
 import { SCRUBBED_ENV, runScrubbed } from "../platform/launcher-test-helpers";
-import { Leases, SERVER_LOCK, ServerChangingError } from "../platform/leases";
+import { Leases, SERVER_LOCK } from "../platform/leases";
 import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
@@ -159,11 +159,10 @@ describe("integration/server-lifetime-journeys", () => {
 
         return Effect.gen(function* () {
           const fileLock = yield* FileLock;
-          const leases = yield* Leases;
           const pageServices = yield* PageServices;
 
-          // 1. Start left at deadline=0 while server.lock is held -> StillStartingError,
-          //    concurrent starts see ServerChangingError, and releasing server.lock lets it finish.
+          // 1. Starts left at deadline=0 while server.lock is held -> StillStartingError,
+          //    superseded starters exit leaving one survivor, and releasing server.lock lets it finish.
           const p1 = yield* initPage(p.join(dir, "hook-left"), env);
           yield* pageServices.writeService(p1, {
             host: "127.0.0.1",
@@ -188,7 +187,7 @@ describe("integration/server-lifetime-journeys", () => {
                   lifetime: "persistent",
                   deadline: Duration.zero,
                 }).pipe(Effect.flip);
-                assert.instanceOf(contended, ServerChangingError);
+                assert.instanceOf(contended, StillStartingError);
               }
               const runningProcs = yield* eventually(
                 serverProcsFor(p1).pipe(
@@ -202,8 +201,6 @@ describe("integration/server-lifetime-journeys", () => {
           yield* Effect.gen(function* () {
             const after = yield* eventually(pageServices.runningServer(p1));
             assert.notStrictEqual(after.serverId, "");
-            // Serving lock is released once startup finishes.
-            yield* Effect.scoped(leases.acquireServing(p1));
 
             // Server command line carries pageDir and never exposes the host key.
             const procs = yield* serverProcsFor(p1);
@@ -221,11 +218,13 @@ describe("integration/server-lifetime-journeys", () => {
           }).pipe(Effect.flip);
           assert.instanceOf(timedOut, StillStartingError);
 
-          // Wait for startup to finish (serving.lock free) and then for orphan retirement.
-          yield* Effect.scoped(leases.acquireServing(p2));
-          const startedRec = yield* pageServices.readService(p2);
-          assert.isDefined(startedRec);
-          assert.isNotEmpty(startedRec!.serverId);
+          // Wait for startup to write service.json and then for orphan retirement.
+          const startedRec = yield* eventually(
+            pageServices
+              .readService(p2)
+              .pipe(Effect.map((s) => (s && s.serverId.length > 0 ? s : undefined))),
+          );
+          assert.isNotEmpty(startedRec.serverId);
           yield* eventually(
             fileLock
               .probeHeld(p.join(p2, SERVER_LOCK))
@@ -249,7 +248,6 @@ describe("integration/server-lifetime-journeys", () => {
 
         return Effect.gen(function* () {
           const fileLock = yield* FileLock;
-          const leases = yield* Leases;
           const pageServices = yield* PageServices;
 
           // 1. Unlocked enabled service record -> cmdStop sets enabled=false and returns false.
@@ -276,18 +274,18 @@ describe("integration/server-lifetime-journeys", () => {
             ["server", "run", "--lifetime", "persistent", pStop],
             env,
           );
-          yield* Effect.scoped(leases.acquireServing(pStop));
+          yield* eventually(pageServices.runningServer(pStop));
 
           process.kill(srv.pid, "SIGSTOP");
           const stopLockPath = p.join(pStop, SERVER_LOCK);
           const stopEnteredServerLock = yield* Deferred.make<void>();
           const spyFileLock = FileLock.of({
             ...fileLock,
-            acquire: (target, opts) =>
+            acquire: (target, options) =>
               (target === stopLockPath
                 ? Deferred.succeed(stopEnteredServerLock, undefined)
                 : Effect.void
-              ).pipe(Effect.andThen(fileLock.acquire(target, opts))),
+              ).pipe(Effect.andThen(fileLock.acquire(target, options))),
           });
           let returnedWhilePaused = false;
           const stopFiber = yield* Effect.forkChild(
@@ -479,7 +477,12 @@ describe("integration/server-lifetime-journeys", () => {
               JSON.parse(refusedBusy.stdout).error,
               `can't serve ${pOwn} at http://127.0.0.1:${busyServer.port!}: `,
             );
-            assert.deepStrictEqual(yield* claims.read(pOwn), claim);
+            const claimAfterBusy = yield* claims.read(pOwn);
+            assert.strictEqual(claimAfterBusy?.claim.id, claim!.claim.id);
+            assert.strictEqual(
+              claimAfterBusy?.claim.generation,
+              claim!.claim.generation,
+            );
             assert.deepStrictEqual(yield* pageServices.readService(pOwn), svc);
             assert.strictEqual(
               (yield* Effect.promise(() => fetch(stateUrl.href))).status,
@@ -689,13 +692,17 @@ describe("integration/server-lifetime-journeys", () => {
               (yield* PageServices.use((s) => s.readService(pNarrow)))?.bind,
               "::",
             );
-            const restated = yield* runLeaf(
+            const invalidated = yield* runLeaf(
               ["server", "start", "--host", "localhost", pNarrow],
               { env: envFor() },
             );
-            assert.strictEqual(restated.exitCode, 0, restated.stdout + restated.stderr);
             assert.strictEqual(
-              JSON.parse(restated.stdout).url,
+              invalidated.exitCode,
+              0,
+              invalidated.stdout + invalidated.stderr,
+            );
+            assert.strictEqual(
+              JSON.parse(invalidated.stdout).url,
               JSON.parse(first.stdout).url,
             );
             assert.strictEqual(

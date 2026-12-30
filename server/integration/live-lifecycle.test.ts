@@ -57,7 +57,7 @@ import { runLeafCommand } from "../platform/cli-presenter";
 import { appendComment, appendEvent } from "../records/test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
-import { KERNEL_PROTOCOL, Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { KERNEL_PROTOCOL, Leases, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { SignalExit } from "../platform/run-main";
 import { activateSource } from "../records/activation";
@@ -620,7 +620,7 @@ describe("integration/live-lifecycle", () => {
             const bySession = stored.filter((event) => event["session"] === sessionId);
             assert.includeMembers(
               bySession.map((event) => event["kind"]),
-              ["comment", "pickup", "reply"],
+              ["comment", "delivery", "reply"],
             );
             for (const { context, kind } of bySession) {
               assert.isTrue(Predicate.isObject(context), String(kind));
@@ -1705,93 +1705,5 @@ describe("integration/live-lifecycle", () => {
           "Use a newer Leaf",
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
-  );
-
-  it.live("serializes a concurrent startPage behind cmdStop on serving.lock", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const tmpRoot = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-stop-start-race-" }),
-      );
-      const stateHome = yield* Config.String("XDG_STATE_HOME");
-      const configHome = yield* Config.String("XDG_CONFIG_HOME");
-      const env = {
-        XDG_STATE_HOME: stateHome,
-        XDG_CONFIG_HOME: configHome,
-        LEAF_RENDER_PASS: "off",
-      };
-      const fastCtx = yield* Layer.build(makeRealFastLayer(env));
-
-      yield* Effect.gen(function* () {
-        const fileLock = yield* FileLock;
-        const pageServices = yield* PageServices;
-        const leases = yield* Leases;
-        const pageDir = pathService.join(tmpRoot, "page");
-        yield* cmdInit(pageDir, { selected: [] });
-        const canonPage = yield* canonicalPath(pageDir);
-        yield* fs.writeFileString(pathService.join(canonPage, "index.html"), PAGE_HTML);
-        yield* activateSource(canonPage);
-
-        yield* Effect.acquireRelease(
-          startPage(canonPage, { lifetime: "persistent", claim: null }),
-          () => cmdStop(canonPage).pipe(Effect.ignore),
-        );
-
-        const transitioned = yield* Deferred.make<void>();
-        const resumeStop = yield* Deferred.make<void>();
-        const startReachedLock = yield* Deferred.make<boolean>();
-
-        // Pause `cmdStop` right after writing `enabled: false` (while `serving.lock` stays held).
-        const pausedServices = PageServices.of({
-          ...pageServices,
-          writeService: (dir, record) =>
-            pageServices
-              .writeService(dir, record)
-              .pipe(
-                Effect.tap(() =>
-                  !record.enabled
-                    ? Deferred.succeed(transitioned, undefined).pipe(
-                        Effect.andThen(Deferred.await(resumeStop)),
-                      )
-                    : Effect.void,
-                ),
-              ),
-        });
-        const observedLeases = Leases.of({
-          ...leases,
-          acquireServing: (dir, opts) =>
-            fileLock.probeHeld(pathService.join(canonPage, SERVING_LOCK)).pipe(
-              Effect.flatMap((held) => Deferred.succeed(startReachedLock, held)),
-              Effect.andThen(leases.acquireServing(dir, opts)),
-            ),
-        });
-
-        const stopping = yield* cmdStop(canonPage).pipe(
-          Effect.provideService(PageServices, pausedServices),
-          Effect.forkScoped,
-        );
-        yield* Deferred.await(transitioned);
-        // Wait for the stopped server to release `server.lock` while `cmdStop` still holds `serving.lock`.
-        yield* eventually(
-          fileLock
-            .probeHeld(pathService.join(canonPage, SERVER_LOCK))
-            .pipe(Effect.map((held) => (!held ? true : undefined))),
-        );
-
-        const starting = yield* startPage(canonPage, {
-          lifetime: "persistent",
-          claim: null,
-        }).pipe(Effect.provideService(Leases, observedLeases), Effect.forkScoped);
-        const sawServingHeld = yield* Deferred.await(startReachedLock);
-        assert.isTrue(sawServingHeld, "cmdStop must hold serving.lock while stopping");
-
-        yield* Deferred.succeed(resumeStop, undefined);
-        assert.isTrue(yield* Fiber.join(stopping));
-        const restarted = yield* Fiber.join(starting);
-        assert.isTrue(restarted.url.startsWith("http://"));
-        assert.isDefined(yield* pageServices.runningServer(canonPage));
-      }).pipe(Effect.provide(fastCtx));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

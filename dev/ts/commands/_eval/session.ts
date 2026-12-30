@@ -211,7 +211,7 @@ const following = Effect.fnUntraced(function* (live: Live) {
 const openedInputs = (events: ReadonlyArray<EventRecord>): ReadonlySet<string> =>
   new Set(
     selectPickups(events, { phase: "opened" }).flatMap((event) =>
-      event.kind === "pickup" ? event.events : [],
+      event.kind === "delivery" ? event.events : [],
     ),
   );
 
@@ -583,7 +583,7 @@ const executeLive = Effect.fnUntraced(function* (run: UsabilityRun) {
   }
 }, Effect.scoped);
 
-/** Put the conversation an elided thread leaves out on the page after the handover, so
+/** Put the conversation an elided thread leaves out on the page after the handoff, so
  *  that the agent's setup can't show it the premise the case hides. */
 const elideHistory = Effect.fnUntraced(function* (at: WatchedPage) {
   const texts = JSON.parse(

@@ -27,7 +27,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Busy,
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   drawSource,
@@ -236,7 +236,7 @@ const Spoken = UiAtom.family(
     Atom.make((get) =>
       JSON.stringify(
         readThreads(get)
-          .threads.filter((thread) => !thread.resolved && thread.anchor?.datum)
+          .threads.filter((thread) => !thread.resolved && thread.anchor?.item)
           .map((thread) => {
             const msgs = thread.msgs ?? [];
             const firstUser = msgs.find((m) => m.author === "user" && m.text);
@@ -245,7 +245,7 @@ const Spoken = UiAtom.family(
             const asksUser = thread.leading?.next_actor === "user";
             return {
               id: thread.id,
-              datum: thread.anchor.datum,
+              item: thread.anchor.item,
               title: thread.title ?? "",
               agent: lastAgent?.agent ?? "",
               said: compactLine(firstUser?.text ?? lastMsg?.text ?? "", 110),
@@ -406,7 +406,7 @@ const outgoing = (all) =>
 // ---- What is recorded ----------------------------------------------------------------
 
 const record = (verb, detail, brief, attempt) =>
-  RecordAction.make({ verb, detail, says: brief, attempt }).pipe(Command.asNoop);
+  RecordAction.make({ verb, detail, summary: brief, attempt }).pipe(Command.asNoop);
 
 const bare = ({ start: _, end: __, why: ___, ...item }) => item;
 function planned($, items) {
@@ -1197,7 +1197,7 @@ const Rehearsal = Html.component({
     Commented: ($) =>
       $.run(
         ComposeThread.make({
-          datum: `bar:${$.model.chosen.piece}-${$.model.chosen.from}`,
+          item: `bar:${$.model.chosen.piece}-${$.model.chosen.from}`,
         }),
       ),
     LetGo: ($) => $.evolve({ trial: null, moving: null }),
@@ -1758,9 +1758,9 @@ function exchangesOf(h) {
   return spokenList;
 }
 const talked = (h, datum) =>
-  exchangesOf(h).some((ex) => ex.datum === datum) ? " talked" : "";
+  exchangesOf(h).some((ex) => ex.item === datum) ? " talked" : "";
 const exchangeFor = (h, datum) =>
-  exchangesOf(h).find((ex) => ex.datum === datum) ?? null;
+  exchangesOf(h).find((ex) => ex.item === datum) ?? null;
 
 function exchangeSlip(h, ex, { key, heading, person } = {}) {
   if (!ex) return null;
@@ -2138,7 +2138,7 @@ function sheet(h, model, reading, piece) {
                             places.bars.findIndex(([other]) => other === bar) === i
                               ? {
                                   id: barId(piece.id, bar),
-                                  ...datumMarks(`bar:${piece.id}-${bar}`, null, {
+                                  ...itemMarks(`bar:${piece.id}-${bar}`, null, {
                                     identity: `bar:${piece.id}-${bar}`,
                                     label: `${piece.short}, ${bar ? `bar ${bar}` : "the upbeat"}`,
                                   }),
@@ -2354,7 +2354,7 @@ function writing(h, words, { model, piece, reading }) {
         "aria-pressed": String(model.mark === mark.id),
         ...(other
           ? {}
-          : datumMarks(`mark:${mark.id}`, null, {
+          : itemMarks(`mark:${mark.id}`, null, {
               identity: `mark:${mark.id}`,
               label: `“${mark.words}”, ${piece.short}, ${barWords(reading.book[piece.id], mark.from, mark.to)}`,
             })),
@@ -2434,11 +2434,11 @@ function people(h, model, reading) {
       (entry) => entry.singers.includes(singer.id) && entry.to !== singer.voice,
     );
   const waitingOthers = exchangesOf(h).filter(
-    (ex) => ex.asksUser && !ex.datum.startsWith("singer:"),
+    (ex) => ex.asksUser && !ex.item.startsWith("singer:"),
   );
   const headingFor = (ex) => {
-    if (ex.datum.startsWith("item:")) {
-      const id = ex.datum.slice(5);
+    if (ex.item.startsWith("item:")) {
+      const id = ex.item.slice(5);
       const item = items.find((one) => one.id === id);
       if (item) {
         const title = item.piece ? pieceOf(data, item.piece)?.brief : item.label;
@@ -2505,7 +2505,7 @@ function people(h, model, reading) {
             )
             .attr("aria-expanded", String(model.singer === singer.id))
             .attrs(
-              datumMarks(`singer:${singer.id}`, null, {
+              itemMarks(`singer:${singer.id}`, null, {
                 identity: `singer:${singer.id}`,
                 label: singer.full,
               }),
@@ -2721,7 +2721,7 @@ function memoView(h, model, reading) {
           memo.lines.flatMap((line) => {
             const made = marks.find(({ id }) => id === line.to);
             const plan = items.find(({ id }) => id === line.item);
-            const marked = datumMarks(`line:${line.id}`, null, {
+            const marked = itemMarks(`line:${line.id}`, null, {
               identity: `line:${line.id}`,
               label: `Memo, ${shortDay(memo.date)}`,
             });
@@ -3496,7 +3496,7 @@ function block(h, item, { model, reading, wide, at }) {
           "data-start": String(item.start),
           "data-close": String(item.end),
           "aria-pressed": String(item.id === model.item),
-          ...datumMarks(`item:${item.id}`, null, {
+          ...itemMarks(`item:${item.id}`, null, {
             identity: `item:${item.id}`,
             label: `${clock(start, item.start)}, ${piece ? `${piece.short}, ${where}` : item.label}`,
           }),

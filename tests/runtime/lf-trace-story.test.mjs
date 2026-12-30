@@ -754,11 +754,11 @@ test("a moment paired to a saved element opens the tree and marks that node", ()
   drawnStory(
     (s) => {
       assert.equal(s.model.treeOpen, false);
-      assert.equal(s.drawn("node")[0]?.attrs["data-lf-datum"], undefined);
+      assert.equal(s.drawn("node")[0]?.attrs["data-lf-item"], undefined);
       s.told({ paired: { sourceId: "before", key: "element", seq: 1 } });
       assert.equal(s.model.treeOpen, true);
       const [drawnNode] = s.drawn("node");
-      assert.equal(drawnNode?.attrs["data-lf-datum"], target);
+      assert.equal(drawnNode?.attrs["data-lf-item"], target);
     },
     {
       value: read(value),

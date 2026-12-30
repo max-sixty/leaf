@@ -7,7 +7,8 @@ lf-filter {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-2);
+  gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-control-height))
+    var(--lf-sp-2);
   font: var(--lf-font-ui);
 }
 .lf-filter-search {
@@ -153,7 +154,7 @@ lf-filter {
   display: flex;
   block-size: 44px;
   margin-block: 3px 10px;
-  border-block-end: 1px solid var(--lf-border);
+  border-block-end: 1px solid var(--lf-rule);
   cursor: crosshair;
   touch-action: pan-y;
   user-select: none;
@@ -268,7 +269,7 @@ lf-filter {
     margin-inline-start: -18px;
   }
   .lf-filter-end {
-    text-decoration: underline 1px var(--lf-border);
+    text-decoration: underline 1px var(--lf-rule);
     text-underline-offset: 3px;
   }
   .lf-filter-knob::before {

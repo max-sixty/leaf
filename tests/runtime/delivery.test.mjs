@@ -718,7 +718,7 @@ effectTest(
         widget: "roof",
         verb: "choose",
         detail: {},
-        says: "set the roof",
+        summary: "set the roof",
         revision: 1,
       };
       const { through_seq } = applicationState.peek().authoritative.browser.basis;

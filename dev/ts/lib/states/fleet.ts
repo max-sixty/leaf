@@ -340,14 +340,15 @@ export async function fleetAgentOrder(
   await serveFleetListing(page, ctx, pages);
 }
 
-/** The Summary, with Main open and two threads beside it, the second waiting on the user. */
+/** The Summary, with Main and two threads in its chat: a long one the agent is at work
+ *  on, and one that waits on the user. */
 export async function fleetSummary(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
   const served = ctx.requireServed();
-  const ask = async (attempt: string, text: string, datum?: string) => {
-    const anchor = datum && { anchor: { element: "fleet", datum } };
+  const ask = async (attempt: string, text: string, item?: string) => {
+    const anchor = item && { anchor: { element: "fleet", item } };
     const asked = await served.client.post({
       kind: "comment",
       attempt,
@@ -370,6 +371,24 @@ export async function fleetSummary(
       "photo on Friday, and the count reads both.\n\nSkipping the thumbnails would " +
       "halve what's left, to about an hour.",
   );
+  const answered = (attempt: string, text: string) =>
+    served.client.post({ kind: "reply", attempt, parent: slow, text });
+  await answered("stills-asked-skip", "skip them. does anything else read them?");
+  await reply(
+    slow,
+    "Only the gallery, which wants them. The count now reads the photos alone, and " +
+      "last night's 4,100 take 48 minutes.",
+  );
+  await answered("stills-asked-faster", "still slow. what's the rest of it?");
+  await reply(
+    slow,
+    "Opening each photo to find its date. The date is in the file's name too, so I can " +
+      "read it there and open only the ones named by hand.",
+    "--task",
+    "Read each photo's date from its name",
+    "--running",
+    "timing it on last night's photos",
+  );
   await reply(
     main,
     "One was: the importer's new column names, last night. Its tests passed.\n\n" +
@@ -389,22 +408,35 @@ export async function fleetSummary(
   await reply(bracket, "The 60 mm one. Shall I order three?", "--question");
   await fleetAgentOrder(page, ctx);
   await page.getByRole("button", { name: "Summary" }).click();
-  await ctx
-    .expect(page.getByRole("link", { name: "Why the count is slow" }))
-    .toBeVisible();
+  await ctx.expect(page.locator(".lf-fleet-talk")).toHaveCount(3);
   await settle(page);
 }
 
-/** The Summary's chat over the whole width, with one of its threads open. */
+const openCount = async (page: Playwright.Page, ctx: DriveContext) => {
+  await page.locator(".lf-fleet-talk", { hasText: "why is the count" }).click();
+  await ctx
+    .expect(page.locator(".lf-fleet-log").getByText("Opening each photo"))
+    .toBeVisible();
+  await settle(page);
+};
+
+/** The Summary with one of the chat's threads open in the list's place. */
 export async function fleetThread(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
   await fleetSummary(page, ctx);
+  await openCount(page, ctx);
+}
+
+/** The Summary's chat over the whole width, with a thread open beside the list. */
+export async function fleetChat(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetSummary(page, ctx);
   await page.getByRole("radio", { name: "Chat", exact: true }).click();
-  await page.locator(".lf-fleet-talk", { hasText: "why is the count" }).click();
-  await ctx.expect(page.getByText("counts every photo twice")).toBeVisible();
-  await settle(page);
+  await openCount(page, ctx);
 }
 
 /** The Summary once one of its questions is answered there. */

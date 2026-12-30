@@ -1244,10 +1244,10 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
         return {
           userStrip: rgb(getComputedStyle(userStrip).backgroundColor),
           agentStrip: rgb(getComputedStyle(agentStrip).backgroundColor),
-          panelOkWash: tokenOn(panel, "--lf-ok-wash"),
+          panelOkTint: tokenOn(panel, "--lf-ok-tint"),
           panelAccentTint: tokenOn(panel, "--lf-accent-tint"),
-          inlineCodeBg: getComputedStyle(panel)
-            .getPropertyValue("--lf-code-inline-bg")
+          inlineCodeSize: getComputedStyle(panel)
+            .getPropertyValue("--lf-code-inline-size")
             .trim(),
         };
       });
@@ -1255,7 +1255,7 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
       expect(colours.userStrip[2]!).toBeGreaterThan(colours.userStrip[0]!);
       expect(colours.userStrip[0]!).toBeGreaterThan(colours.userStrip[1]!);
 
-      const [okR, okG, okB] = colours.panelOkWash;
+      const [okR, okG, okB] = colours.panelOkTint;
       expect(okG!).toBeGreaterThan(okR!);
       expect(okG!).toBeGreaterThan(okB!);
 
@@ -1263,7 +1263,7 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
       expect(accB!).toBeGreaterThan(accR!);
       expect(accR!).toBeGreaterThan(accG!);
 
-      expect(colours.inlineCodeBg).toBe("none");
+      expect(colours.inlineCodeSize).toBe("86%");
     });
   }
 

@@ -1,6 +1,6 @@
 /**
  * Served-reading fold contracts: summaries, message/reply/rewrite/reaction
- * withdrawals, ephemeral progress completions, resolve targets, default
+ * withdrawals, progress completions, resolve targets, default
  * "Agent" naming, non-holding board moves, multi-revision gesture sequences
  * & draft labels, thread/widget questions, and served-state tail diffing /
  * per-page memory isolation.
@@ -398,14 +398,14 @@ describe("summaries, withdrawals, and settled turns", () => {
   });
 });
 
-describe("ephemeral progress completions and unread tracking", () => {
+describe("progress completions and unread tracking", () => {
   test("user reply holds prior step open until agent answers; completions survive edits and summaries", () => {
     const id = { ...CODEX, turn: "turn-1" };
     const log = [
       c("Check."),
-      r("e1", "Mounts.", { ...id, ephemeral: true }),
+      r("e1", "Mounts.", { ...id, progress: true }),
       r("e1", "Camera?"),
-      r("e1", "Checking camera.", { ...id, ephemeral: true }),
+      r("e1", "Checking camera.", { ...id, progress: true }),
     ];
     const pending = threadsOf(fold(HUB, log, { presence: CLAIMED }))["e1"]!;
     expect(progressOf(pending)).toEqual({});
@@ -426,8 +426,8 @@ describe("ephemeral progress completions and unread tracking", () => {
 
     const seq = [
       c("Check."),
-      r("e1", "Mounts.", { ...CODEX, ephemeral: true }),
-      r("e1", "Camera.", { ...CODEX, ephemeral: true }),
+      r("e1", "Mounts.", { ...CODEX, progress: true }),
+      r("e1", "Camera.", { ...CODEX, progress: true }),
       r("e1", "Both fit.", CODEX),
     ];
     const edited = threadsOf(fold(HUB, [...seq, ed("e2", "Mounts checked.", CODEX)]))[
@@ -458,7 +458,7 @@ describe("ephemeral progress completions and unread tracking", () => {
     const step = [
       c("Which fork?"),
       cl("e1", "Its own.", { responds: "e1" }),
-      cl("e1", "Recording.", { ephemeral: true, turn: "turn-1" }),
+      cl("e1", "Recording.", { progress: true, turn: "turn-1" }),
     ];
     expect(ends(step, gen)).toEqual({});
     expect(ends(step, { ...gen, turn_closed: NOW })).toEqual({});
@@ -469,7 +469,7 @@ describe("ephemeral progress completions and unread tracking", () => {
         [
           ...step,
           r("e1", "Title?"),
-          cl("e4", "Checking.", { ephemeral: true, turn: "turn-1" }),
+          cl("e4", "Checking.", { progress: true, turn: "turn-1" }),
         ],
         ended,
       ),
@@ -480,7 +480,7 @@ describe("ephemeral progress completions and unread tracking", () => {
     const todo = [
       c("Migrate."),
       cl("e1", "Will do.", { responds: "e1", task: { title: "Migrate" } }),
-      cl("e2", "Running.", { ephemeral: true, start: { item: "e2" }, turn: "turn-1" }),
+      cl("e2", "Running.", { progress: true, start: { item: "e2" }, turn: "turn-1" }),
     ];
     expect(ends(todo, { ...gen, turn_closed: NOW })).toEqual({});
     expect(
@@ -499,7 +499,7 @@ describe("ephemeral progress completions and unread tracking", () => {
       c(ROUTES_MSG, CLAUDE),
       act("routes", "choose", { value: ["route-a"] }),
       cl("e1", "Recording.", {
-        ephemeral: true,
+        progress: true,
         start: { item: "e2" },
         turn: "turn-1",
       }),
@@ -513,10 +513,10 @@ describe("ephemeral progress completions and unread tracking", () => {
 
     const emojiLog: Array<Cmd> = [
       c("Schedule?"),
-      r("e1", "Mounts.", { ...CODEX, ephemeral: true }),
+      r("e1", "Mounts.", { ...CODEX, progress: true }),
       { kind: "reply", ...CODEX, parent: "e1", emoji: "👍" },
       r("e1", "Failed.", { ...CODEX, failure: "unavailable", responds: "e1" }),
-      r("e1", "Retrying.", { ...CODEX, ephemeral: true }),
+      r("e1", "Retrying.", { ...CODEX, progress: true }),
       c("Separate?"),
       r("e6", "Separate answer.", CODEX),
     ];
@@ -609,7 +609,7 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
       1: leafPage("G", '<lf-draft id="draft-ops"><pre>Authored.</pre></lf-draft>'),
       2: leafPage(
         "G",
-        '<lf-draft id="draft-ops" restated><pre>Rewritten.</pre></lf-draft>',
+        '<lf-draft id="draft-ops" invalidated><pre>Rewritten.</pre></lf-draft>',
       ),
       3: leafPage("G", '<lf-draft id="draft-ops"><pre>Rewritten.</pre></lf-draft>'),
     };
@@ -626,7 +626,7 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
         text: "R",
         version: 1,
         revision: 2,
-        restated: ["draft-ops"],
+        invalidated: ["draft-ops"],
       },
       { kind: "version", author: "agent", text: "R", version: 2, revision: 3 },
     ];
@@ -710,7 +710,7 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
 
     step(c("Route?", { id: "first", author: "agent", question: true }));
     step(r("first", "Checking.", { id: "chk", author: "agent" }));
-    step(r("first", "Still.", { id: "prog", author: "agent", ephemeral: true }));
+    step(r("first", "Still.", { id: "prog", author: "agent", progress: true }));
     let s = step(r("first", "Hue?", { id: "second", author: "agent", question: true }));
     expect(ownTasks(s)).toEqual([]);
     expect(userQs(s).map((q) => q.id)).toEqual(["message:first", "message:second"]);

@@ -58,10 +58,10 @@ session that restarts takes its pages back one at a time.
 `leaf page state`, the hooks and `leaf page close` take its answer, and the browser
 paints it without deciding again. It weighs the agent's own word against evidence:
 
-- **The agent's word**: a start says it has an item in hand, and a `handover` that it
+- **The agent's word**: a start says it has an item in hand, and a `handoff` that it
   has put everything down ("Workflows and tasks").
 - **The turn's stamps.** An open turn is believed for 15 minutes after its last prompt,
-  handover or start of the session's own, and on Codex after each tool call, since
+  handoff or start of the session's own, and on Codex after each tool call, since
   Claude Code runs no hook when the user interrupts.
   Past that, Leaf reads the turn as not running but doesn't say it ended.
 - **The harness's own record**, read live (`liveTurn`; a Codex terminal's dialog is what
@@ -118,7 +118,7 @@ A start (a `running` status on a task or update, or a progress message carrying 
 is the agent's word that it has an item in hand. It ends when:
 
 - the item is answered or ended, or a non-`running` `task_status` moves it;
-- a `handover` follows it, or a newer start on the item replaces it;
+- a `handoff` follows it, or a newer start on the item replaces it;
 - the generation of the session that wrote it ends. Neither a later generation under the
   same session id nor a resume that takes this one up again revives it;
 - another session takes the page. The start counts again if the session that wrote it
@@ -323,9 +323,7 @@ or going never changes the record, so a session that takes the page after its se
 retired can revive it. Only a stop makes the record say to stay down. One server
 replacing another leaves it saying to serve the page throughout, so a replacement cut
 short at any point leaves what a server's death does. The record names the server that
-has the page, and a server that finds itself no longer named there exits. Stopping or
-replacing a server waits up to 10 s for `server.lock` to clear, then refuses with the
-lock path instead of holding `serving.lock` indefinitely.
+has the page, and a server that finds itself no longer named there exits.
 
 If a server dies while `service.json` still says to serve the page, the session's
 watcher revives it, whether that is a background watch, the Codex adapter or a
@@ -411,50 +409,52 @@ endpoint records whose process has exited.
 
 ### Starting a server
 
-`leaf server start` first sets up what carries input to the session, such as Codex's
-adapter, then starts the server, and publishes the claim last. So a start that is
-refused or cancelled takes the page from nobody. The new server loads its Leaf, judges
-the page and opens any new port before it ends the one it replaces, so a refusal of
-those leaves the page with the server it has, and the page is down only while one stops
-and the other takes over. A start cancelled or left at a deadline can still bring its
-server up at the address it was given; a `session` one then retires unless a session
-holds the page. A persistent serve, or one from a bare shell, claims nothing and sets up
-no delivery.
+`leaf server start` first checks that no other live session holds the page and that its
+layer record is readable, publishes the session's claim and starts its delivery adapter
+(such as Codex's, checking that `codex queue` works before taking a claim), and then
+starts or reuses the server. A start refused for a foreign claim, an unreadable layer or
+missing Codex delivery takes the page from nobody; a bind refusal on an unheld page
+leaves this session's claim standing. The new server loads its Leaf, judges the page and
+opens any new port before writing `service.json` to replace an earlier server, so a
+refusal of those leaves the page with the server it has, and the page is down only while
+one stops and the other takes over. On a same-port restart, `service.json` keeps its
+previous `enabled` and address fields until the new server binds, so a refused start
+never resurrects a stopped page or persists an unbindable `--host`.
 
-Preparing a harness's delivery comes before every lock below, except that the prompt
-hook, which takes back pages already its session's, claims them first. On Codex it takes
-the adapter's start lock (`preparingAdapter`) and keeps it until the claim is published,
-so that the adapter doesn't retire because the session owns no page yet. A command that
-claims a page takes the page's serving lock while it holds this one, so taking the two
-the other way round can deadlock.
+Short `service.json` compare-and-write steps serialize on the page directory lock
+(`{ directory: true }`), never held across binds or `server.lock` waits. Each start
+claims its turn with a `starting-<id>` marker, acquires `server.lock`, binds if needed,
+and publishes only if its marker still stands. A revival carries the server id it read
+(`replaces`), so it yields to any explicit start or stop that changed `service.json` in
+between; an explicit start superseded by a concurrent start waits for the winner to
+publish and returns its URL, while one superseded by a stop is refused. A start left at a
+caller deadline can still finish coming up at the address it was given; a `session` one
+then retires unless a session holds the page. A persistent serve, or one from a bare
+shell, claims nothing and sets up no delivery.
 
-Then locks are taken in this order, and nothing is taken under the last:
+On Codex, `ensureAdapter` starts the detached adapter when no live `.wait` lease for
+this Leaf is held (running `codex queue --help` in the foreground only when taking a
+claim; reconnect lets the detached adapter check it). Because the claim is published
+first, the adapter retires as soon as no live claims remain, rechecking once after
+releasing `.wait` so a concurrent start cannot miss a retiring adapter.
 
-1. the page's serving lock (`acquireServing`). Whatever initializes a page, changes its
-   server or changes which session holds it takes this lock before reading the state it
-   decides from, and keeps it until the change is complete, so a second change starts
-   from what the first left. The process it starts holds the lock too, until it is
-   serving or has refused, so a start whose starter was killed or left at its deadline
-   is still the only change under way;
-2. the log's lock (`events.jsonl`), which page transactions (`records/transaction.ts`),
-   re-init, claim drop, file-binding grants, and connection grants hold;
-3. the session lock (`sessions/<key>.delivery.lock`), taken only by `Sessions` methods
-   to serialize writes to a session's lifecycle and state records (including when a
-   page transaction records a wake or moved page).
+Long-lived process leases (`server.lock`, `.wait`, `waiter.lock`, `.fork-lane`,
+`bridge/<key>.lock`) stay outside the short data locks below: a server or adapter holds
+its own lease while running page transactions, and nothing acquires a process lease while
+holding a data lock. Short data locks are taken in this order, and nothing is taken under
+the leaves:
+
+1. the log's lock (`events.jsonl`), which page transactions (`records/transaction.ts`),
+   re-init, claim publish/drop, file-binding grants, and connection grants hold;
+2. either the session lock (`sessions/<key>.delivery.lock`), taken only by `Sessions`
+   methods to serialize writes to a session's lifecycle and state records, or the page
+   directory lock (`{ directory: true }`), taken for short `service.json`
+   compare-and-write steps and for fresh initialization before `events.jsonl` exists.
 
 Page claims are written and removed atomically without a global claims lock.
 
-Cross-process lifecycle ownership waits use finite budgets rather than waiting
-indefinitely: stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`)
-for `server.lock` and refuses with the lock path and an `lsof` hint; `acquireServing`,
-`preparingAdapter`, and sandbox bridge startup/coordination default to 30 s
-(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline) and refuse with the lock path
-and `lsof` hint; detached child startup answer waits also default to 30 s and report
-that startup is still under way.
-
-A page's own server never waits for the serving lock to exit, since a change holding it
-waits for that server. One that finds nobody holding its page retires only where it gets
-the lock at once and confirms that the page is still unheld and still uses `session`
-lifetime. It then holds the serving lock until its listening socket and `server.lock`
-are closed. A hook that needs the serving lock waits no longer than its own deadline
-allows.
+Cross-process lifecycle waits use finite budgets rather than waiting indefinitely:
+stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`) for
+`server.lock` and refuses with the lock path and an `lsof` hint; detached child startup
+answer waits and sandbox bridge address discovery default to 30 s
+(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).

@@ -3,7 +3,7 @@
 lf-dial {
   display: block;
   --lf-dial-top: var(--lf-top);
-  --lf-dial-bar-h: calc(var(--lf-line) + 6px + 2 * var(--lf-sp-1));
+  --lf-dial-bar-h: calc(var(--lf-control-height) + 6px + 2 * var(--lf-sp-1));
 }
 /* The bar is a sticky header, so what it governs sticks below it, such as a table's
    column names. */
@@ -162,8 +162,8 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   inset-inline-start: calc(anchor(center) - var(--lf-dial-sheet) / 2);
   inline-size: var(--lf-dial-sheet);
   transition:
-    translate var(--lf-motion-disclosure) var(--lf-motion-ease),
-    opacity var(--lf-motion-disclosure) var(--lf-motion-ease);
+    translate var(--lf-motion-disclosure) ease-out,
+    opacity var(--lf-motion-disclosure) ease-out;
   @starting-style {
     translate: 0 -4px;
     opacity: 0;
@@ -184,7 +184,7 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   display: flex;
   flex-direction: column;
   padding: 4px 7px;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-ground);
   box-shadow: var(--lf-raise-1);
@@ -237,10 +237,10 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--lf-accent) 14%, transparent);
   pointer-events: none;
   transition:
-    translate var(--lf-motion-disclosure) var(--lf-motion-ease),
-    opacity var(--lf-motion-disclosure) var(--lf-motion-ease),
-    inset-inline-start var(--lf-motion-fold) var(--lf-motion-ease),
-    block-size var(--lf-motion-fold) var(--lf-motion-ease);
+    translate var(--lf-motion-disclosure) ease-out,
+    opacity var(--lf-motion-disclosure) ease-out,
+    inset-inline-start var(--lf-motion-fold) ease-out,
+    block-size var(--lf-motion-fold) ease-out;
   @starting-style {
     translate: 0 -4px;
     opacity: 0;

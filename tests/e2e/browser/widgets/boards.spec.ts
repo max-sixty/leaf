@@ -1468,7 +1468,7 @@ test("a section and a board answer one decision", async ({ page, serve }) => {
     2,
     ANSWERS_BOARD_PAGE.replace(
       '<lf-option id="rail-next" value="next">',
-      '<lf-option id="rail-next" value="next" restated>',
+      '<lf-option id="rail-next" value="next" invalidated>',
     ),
     "Ask again",
   );

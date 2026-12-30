@@ -999,7 +999,7 @@ test("a link into the page previews where it points", async ({ page, serve }) =>
     widget: "decision-options",
     verb: "choose",
     detail: { value: ["decision-ship"] },
-    says: "Ship with the resend.",
+    summary: "Ship with the resend.",
   });
   await appendComment(served, "Should this wait for the vendor's release?", {
     author: "agent",

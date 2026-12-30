@@ -147,7 +147,7 @@ const KERNEL_FACTS: ReadonlySet<string> = new Set([
   "$marks",
   "$authored",
 ]);
-const RETRACTIONS = { user: "restated", agent: "overruled" } as const;
+const RETRACTIONS = { user: "invalidated", agent: "superseded" } as const;
 export const GOAL_ATTRIBUTE = "goal";
 export const NAME_ATTRIBUTE = "label";
 const ID_REQUIRING_KEYS = [
@@ -1869,7 +1869,7 @@ const eventClauseAdvice = (
       if (allowed.includes(kind)) continue;
       found.push({
         code: "undeclared-event-kind",
-        severity: "advice",
+        severity: "warning",
         values: { key, kind, declared: [...allowed], registry: path },
         text:
           `${path}: $events.${key} names ${quoteSingle(kind)}, which is none of ` +
@@ -1945,7 +1945,7 @@ const widgetAdvice = (
         : "this widget's own tag, and give the elements it reorders `owners` naming this widget";
     found.push({
       code: "position-container",
-      severity: "advice",
+      severity: "warning",
       at: `<${tag}>`,
       values: { verb, within, containers, registry: path },
       text:
@@ -1962,7 +1962,7 @@ const widgetAdvice = (
  * Advice for one package's or page's own registry declarations against the
  * composed vocabulary.
  */
-export const declarationAdvice = (
+export const declarationWarnings = (
   declarations: RegistryObject,
   registry: RegistryObject,
   path: string,

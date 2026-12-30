@@ -157,8 +157,8 @@ const changeOf = ({ status, additions, deletions }: File) => {
   ].filter(({ text }) => text);
   return { text: parts.map(({ text }) => text).join(" "), parts };
 };
-// A row's height, which holds a long name's two lines, or a finger.
-const ROW = matchMedia("(pointer: coarse)").matches ? 44 : 32;
+// A row's height, which holds a long name's two lines with inter-row room, or a finger.
+const ROW = matchMedia("(pointer: coarse)").matches ? 44 : 36;
 // How far past its room a list may run and still show whole: cutting one there would hide
 // a file or two to make room for the search.
 const OVER = 1.25;
@@ -467,7 +467,7 @@ export const FileTree = Html.component({
             Navigate.make({
               to: {
                 reference: "for",
-                datum: key,
+                item: key,
                 success: `Opened ${path}.`,
                 missing: `${path} is no longer available.`,
               },

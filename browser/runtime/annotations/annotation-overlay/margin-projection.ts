@@ -1359,7 +1359,7 @@ export class MarginOverlay extends Context.Service<
       // cluster to reach the thread's own entry. Where the cluster shows but holds neither
       // on its face, as a suggestion's shows its Accept, the card unfolds it and folds it
       // again on closing; a cluster the page withholds shows no card.
-      // A package's reading names its id only within its contribution, so a thread is
+      // A contributed reading names its id only within its contribution, so a thread is
       // found among an entry's threads alone.
       // Whether a card can stand for the thread `key` names: on a window that holds cards,
       // out of Design mode, for a thread the page's inventory holds (features/

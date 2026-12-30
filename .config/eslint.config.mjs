@@ -1716,7 +1716,7 @@ export default [
         "error",
         {
           allowDoubleCast: [
-            // Generic `Contribute<Msg>` wrapper and dynamic custom-element member installs.
+            // Dynamic custom-element member installs (`declare`).
             "browser/runtime/effect-widget.js",
             // Bridges Observable Plot's undocumented internal mark/tip renderer shape.
             "packages/default/widgets/chart-points.js",

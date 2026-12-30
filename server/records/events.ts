@@ -647,17 +647,12 @@ export const readLockedLog = (
  * it holds a whole event, and is skipped where it doesn't.
  */
 export const endLastLine = Effect.fn("events.endLastLine")(function* (
-  pageDir: string,
   fd: number,
-): Effect.fn.Return<
-  number,
-  PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path
-> {
-  const { tail } = yield* readLockedLog(pageDir);
+  log: EventLogSnapshot,
+): Effect.fn.Return<number, PlatformError.PlatformError> {
   const { size } = yield* fstatFd(fd);
   const end = Number(size);
-  if (tail.offset === end) return end;
+  if (log.tail.offset === end) return end;
   yield* appendFdAtomic(fd, Uint8Array.of(0x0a), end);
   return end + 1;
 });

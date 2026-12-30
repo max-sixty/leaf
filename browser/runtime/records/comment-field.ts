@@ -1281,7 +1281,7 @@ const CommentFieldNoDeps = Html.component({
     // why, over an earlier refusal too, so every paste is answered.
     Pasted: ($, { pictures }) => {
       const passed = $.run(acting("pass", $.props));
-      if ($.props.busy || $.reads.session.uploading !== null) return passed;
+      if ($.props.busy) return passed;
       const refusal = $.props.refusesMedia;
       return refusal
         ? passed.run(acting("refuse", $.props, refusal))

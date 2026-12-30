@@ -7,8 +7,8 @@
  * RFC 6455 JSON-RPC App Server fixture.
  */
 import { BunServices } from "@effect/platform-bun";
-import { ConfigProvider, Effect, FileSystem, Layer, Path, Ref } from "effect";
-import { packTar } from "modern-tar";
+import { ConfigProvider, Effect, FileSystem, Layer, Path, Ref, Stream } from "effect";
+import { Tar } from "effect/encoding";
 import { LiveServingLayer } from "../../server/serving-layer";
 import { cmdInit } from "../../server/pages/vendoring";
 import { activateSource } from "../../server/records/activation";
@@ -342,28 +342,19 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
               const manifestBytes = new TextEncoder().encode(
                 JSON.stringify({ records, drafts: draftsObj } satisfies StoreRecords),
               );
-              const entries: Array<{
-                header: { name: string; size: number; type: "file" };
-                body: Uint8Array;
-              }> = [
-                {
-                  header: {
-                    name: STORE_RECORDS_FILE,
-                    size: manifestBytes.byteLength,
-                    type: "file",
-                  },
-                  body: manifestBytes,
-                },
+              const entries = [
+                Tar.file(STORE_RECORDS_FILE, manifestBytes),
+                ...[...needed]
+                  .sort()
+                  .map((digest) => Tar.file(digest, state.blobs.get(digest)!)),
               ];
-              for (const digest of [...needed].sort()) {
-                const bytes = state.blobs.get(digest)!;
-                entries.push({
-                  header: { name: digest, size: bytes.byteLength, type: "file" },
-                  body: bytes,
-                });
-              }
-              const tarBytes = await packTar(entries);
-              return new Response(tarBytes, {
+              const tarBytes = await Effect.runPromise(
+                Stream.fromIterable(entries).pipe(
+                  Stream.pipeThroughChannel(Tar.encode()),
+                  Stream.mkUint8Array,
+                ),
+              );
+              return new Response(new Uint8Array(tarBytes), {
                 status: 200,
                 headers: { "Content-Type": "application/x-tar" },
               });

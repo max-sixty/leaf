@@ -146,7 +146,6 @@ import { panelShows } from "./panel/panel-state.js";
 import { PageMapDoor, pageMapRow, pressMapItemLayer } from "./panel/page-map-dialog.js";
 import { walkKeysLayer } from "./panel/page-walk-keys.js";
 import { pageNavigationLayer } from "./panel/question-walk.js";
-import { sampleStepsLayer } from "./panel/reading-steps.js";
 import { GoToSequence } from "./panel/page-keys/go-to-sequence.js";
 import {
   commandReferenceRow,
@@ -452,7 +451,6 @@ export function applicationLayer({
       );
       const heard = Layer.mergeAll(
         // What the owners hear on every page.
-        sampleStepsLayer,
         overlay?.layer ?? Layer.empty,
         restoreSelectionCommand,
         returnToThreadCommand,

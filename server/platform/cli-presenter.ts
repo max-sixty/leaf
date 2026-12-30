@@ -95,7 +95,9 @@ export interface RunLeafCommandOptions {
   readonly writeStderr?: ((line: string) => Effect.Effect<void>) | undefined;
   /** Optional observer called with the completed command summary (`leaf_command`). */
   readonly onFinish?:
-    | ((summary: CommandObservationSummary) => Effect.Effect<void>)
+    | ((
+        summary: CommandObservationSummary,
+      ) => Effect.Effect<void, never, Command.Environment>)
     | undefined;
 }
 
@@ -430,6 +432,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
       yield* writeStdout(jsonLine);
     });
 
+    const commandEnv = yield* Effect.context<Command.Environment>();
     const resolvedPath = resolveCommandPath(command, args).join(" ");
 
     const flushObservation = (extra: {
@@ -459,7 +462,7 @@ export const runLeafCommand = <const Name extends string, Input, E, R, ContextIn
           findingCodes: snapshot.findingCodes,
           refused: extra.refused,
           exception: extra.exception,
-        }).pipe(Effect.ignore);
+        }).pipe(Effect.provideContext(commandEnv), Effect.ignore);
       });
     };
 
@@ -590,7 +593,9 @@ export const runLeafCliMain = <
   options: {
     readonly forPerson?: Effect.Effect<boolean> | undefined;
     readonly onFinish?:
-      | ((summary: CommandObservationSummary) => Effect.Effect<void>)
+      | ((
+          summary: CommandObservationSummary,
+        ) => Effect.Effect<void, never, Command.Environment>)
       | undefined;
   } = {},
 ): void => {

@@ -127,27 +127,28 @@ import {
   watchFrame,
 } from "../base/frame-visibility.js";
 import { keeps } from "../lib/keeps.js";
-import { inputInFrame } from "../dom/focus.js";
+import { focused, inputInFrame } from "../dom/focus.js";
+import { stepAlong } from "../readings/step-chain.js";
 import { move } from "../dom/dom-move.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { InteractionLog } from "../transport/interaction-log.js";
 import { exceptionError, exceptionRecord } from "../lib/exception.js";
 import { deferredArrival, onAllNear } from "../readings/presentation.js";
-import type {
-  ChildMessage,
-  SampleAppearance,
-  SampleCall,
-  SampleCommands,
-  SampleCrop,
-  SampleHost,
-  SampleId,
-  SampleListeners,
-  SampleMethod,
-  SampleMountOptions,
-  SampleNotices,
-  SampleReady,
-  SampleResult,
-  SampleRuntimeService,
+import {
+  type ChildMessage,
+  type SampleAppearance,
+  type SampleCall,
+  type SampleCommands,
+  type SampleCrop,
+  type SampleHost,
+  type SampleId,
+  type SampleListeners,
+  type SampleMethod,
+  type SampleMountOptions,
+  type SampleNotices,
+  type SampleReady,
+  type SampleResult,
+  type SampleRuntimeService,
 } from "../base/sample-protocol.js";
 import type { ServedSampleResponse } from "../../types/contract.js";
 type SampleRecordDetail = {
@@ -684,15 +685,11 @@ export class SampleRuntime extends Context.Service<
               failure(alloc, exceptionError(data.detail));
             } else if (data.type === "return")
               frame.dispatchEvent(new Event("lf-sample-return"));
-            else if (data.type === "step")
-              frame.dispatchEvent(
-                new CustomEvent("lf-sample-step", {
-                  bubbles: true,
-                  composed: true,
-                  detail: data.detail,
-                }),
-              );
-            else if (data.type === "input") {
+            else if (data.type === "step") {
+              const { amount, unit } = data.detail;
+              if (focused((atom) => registry.get(atom)) === frame)
+                stepAlong(frame, amount, unit);
+            } else if (data.type === "input") {
               const { type } = data.detail;
               inputInFrame(frame, type);
               if (type === "click" || type === "keydown" || type === "input") claim();

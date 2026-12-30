@@ -362,7 +362,11 @@ export const buildBrowserState = (
   if (activePage === null) {
     throw new Error("buildBrowserState requires an active page reading");
   }
-  const undoReading = new UndoReading(events, durable.structure.withdrawn);
+  const undoReading = new UndoReading(
+    events,
+    activePage.reading.registry,
+    durable.structure.withdrawn,
+  );
   const workflows = work.workflows;
 
   const activeStarts = new Set<number>();

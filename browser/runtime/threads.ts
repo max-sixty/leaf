@@ -501,13 +501,17 @@ export const PrimaryThreadView = Mount.makeStream(
       readonly release?: number | undefined;
       readonly hidden?: boolean | undefined;
     }>,
-  ): Stream.Stream<PrimaryEvent, never, Scope.Scope | AtomRegistry.AtomRegistry> =>
+  ): Stream.Stream<
+    PrimaryEvent,
+    never,
+    Scope.Scope | AtomRegistry.AtomRegistry | ThreadActions
+  > =>
     Stream.callback((queue) =>
       Effect.gen(function* () {
         const owner = widgetAt(node);
         if (!owner) return;
         const widget = owner.id;
-        const threads = getService(ThreadActions, owner.ownerDocument);
+        const threads = yield* ThreadActions;
         const registry = yield* AtomRegistry.AtomRegistry;
         const claims = yield* presentationClaims(`reader:${widget}`);
         let tokens = 0;

@@ -792,6 +792,8 @@ export async function questionsChoiceAnswered(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
+  // An agent holds the page, so the answer reads Queued for it rather than No agent.
+  await watched(ctx);
   await questionsChoice(page, ctx);
   const card = page.locator(
     '.lf-fp-work-item[data-lf-question-id="widget:decision-dedupe"]',

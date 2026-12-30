@@ -2492,6 +2492,12 @@ input[data-lf-voice="leaf"]::placeholder {
   background-color: var(--lf-accent-tint);
   border-color: color-mix(in srgb, var(--lf-accent) 30%, transparent);
 }
+/* The one a list's search has chosen, as in the Leaf menu's strip of tools, which Enter
+   there presses. */
+.lf-inline-action[data-lf-control][aria-selected="true"] {
+  background-color: var(--lf-accent-tint);
+  border-color: var(--lf-accent);
+}
 /* A transparent target whose look is drawn by what it holds, as a walk pip's `.lf-stop`
    bar is, or by the box it fills, as the notice at the folded icon is
    (`data-lf-bare`). */

@@ -52,7 +52,6 @@ const PARTS: readonly (readonly string[])[] = [
   ["versions", "latest", "share", "about"],
   ["keyboard", `command:${FOLD}`],
 ];
-const PLACED = new Set([...TOOLS.keys(), ...PARTS.flat()]);
 
 /** Whether an error waits unseen in the Errors list, but the one the field `said`. */
 export const errorsWaiting = (get: AtomRead, said: RaisedError | null = null) =>
@@ -114,19 +113,21 @@ export function createMenu() {
   // Every row the menu can list, in its order: the tools, then each part, in runs a rule
   // stands between. A control no part places stands at the foot.
   const partsAtom = Atom.make((get): readonly (readonly MenuItem[])[] => {
-    const rows = [
-      ...errorRows(get),
-      ...readPageControls(get)
-        .filter(listed)
-        .map((entry) => controlRow(entry, get)),
-    ];
-    const placed = (keys: Iterable<string>) =>
-      [...keys].flatMap((key) => rows.filter((row) => row.key === key));
-    return [
-      placed(TOOLS.keys()),
-      ...PARTS.map(placed),
-      rows.filter(({ key }) => !PLACED.has(key)),
-    ];
+    const left = new Map(
+      [
+        ...errorRows(get),
+        ...readPageControls(get)
+          .filter(listed)
+          .map((entry) => controlRow(entry, get)),
+      ].map((row) => [row.key, row]),
+    );
+    const take = (keys: Iterable<string>) =>
+      [...keys].flatMap((key) => {
+        const row = left.get(key);
+        left.delete(key);
+        return row ?? [];
+      });
+    return [take(TOOLS.keys()), ...PARTS.map(take), [...left.values()]];
   });
   const offeredAtom = Atom.make((get): MenuItem[] => {
     const [tools = [], ...parts] = get(partsAtom);

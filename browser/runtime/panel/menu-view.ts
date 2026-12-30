@@ -94,7 +94,7 @@ const statePart = <Msg>(
   if (!show) return null;
   const base = h.span.key(name).class(`lf-fp-${name}`);
   return (held ? base.style({ "--lines": String(held[name]) }) : base).children(
-    speaker === null ? null : h.span.class("lf-fp-speaker").children(speaker),
+    speaker === null ? null : [h.span.class("lf-fp-speaker").children(speaker), " "],
     statusNodes(h, words),
   );
 };

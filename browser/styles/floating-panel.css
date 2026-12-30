@@ -810,9 +810,10 @@
     background: var(--lf-field-ground);
   }
   .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
-    .lf-fp-field
-    leaf-text[data-lf-says="status"]
-    .lf-compose-placeholder-words {
+    :is(
+      .lf-fp-field leaf-text[data-lf-says="status"] .lf-compose-placeholder-words,
+      .lf-fp-summary > [data-lf-voice]
+    ) {
     /* The quiet face is ink at 62% (`--lf-quiet`, tokens.css). */
     --lf-sheen-rest: 0.62;
     --lf-sheen-ink: var(--lf-ink);
@@ -2023,21 +2024,17 @@
     font: var(--lf-font-name);
   }
   .lf-fp-speaker {
-    margin-inline-end: 8px;
+    margin-inline-end: 4px;
   }
   .lf-fp-state > .lf-fp-value {
     grid-area: 1 / 3;
     margin-top: 1px;
   }
-  /* At work, the words wear the comment field's status face and its sheen. */
-  .lf-floating-panel:not([data-lf-asks])
-    .lf-fp-state[data-lf-tone="working"]
+  /* At work, the words wear the comment field's status face, and its sheen (above). */
+  .lf-floating-panel[data-lf-tone="working"]:not([data-lf-asks])
     .lf-fp-summary
     > [data-lf-voice] {
-    --lf-sheen-rest: 0.62;
-    --lf-sheen-ink: var(--lf-ink);
     color: var(--lf-quiet);
-    animation: lf-sheen var(--lf-motion-sheen) infinite alternate;
   }
   /* The tools that mark up the page (panel/menu.ts, `TOOLS`), one width each, on a second
      line where a narrow phone hasn't room for all. A word stands at its press's start and
@@ -2045,7 +2042,7 @@
      neither; under a finger, which is shown no keys, the word is centred. */
   .lf-fp-tools {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(4.75em, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(7.25em, 1fr));
     gap: 6px;
     padding-block: 4px 8px;
   }
@@ -2059,13 +2056,13 @@
     font: inherit;
   }
   @media (pointer: coarse) {
+    .lf-fp-tools {
+      grid-template-columns: repeat(auto-fit, minmax(4.75em, 1fr));
+    }
     .lf-fp-tool.lf-inline-action[data-lf-control] {
       justify-content: center;
       padding-inline: 0;
     }
-  }
-  .lf-fp-tool[aria-selected="true"] {
-    background-image: linear-gradient(var(--lf-offer-hover), var(--lf-offer-hover));
   }
   .lf-fp-explain {
     grid-column: 2 / -1;

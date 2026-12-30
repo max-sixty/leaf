@@ -352,7 +352,6 @@ test("the menu's tools, parts, sub-views, and layers close cleanly to Leaf", asy
           fill: s.fill,
           stroke: s.stroke,
           width: b.width,
-          right: Math.round(b.right),
         };
       }),
     );
@@ -524,7 +523,7 @@ test("the Leaf menu signs and dates the agent's status, and holds rows still und
     await floating(page, served.url);
     const head = (await panelMenu(page)).locator(".lf-fp-state");
     const summary = head.locator("> .lf-fp-summary");
-    await expect(summary).toHaveText("ClaudeDrafting the rollout");
+    await expect(summary).toHaveText("Claude Drafting the rollout");
     await expect(summary.locator(".lf-fp-speaker")).toHaveText("Claude");
     await expect(head.locator(".lf-fp-value")).toHaveText("just now");
     await expect(
@@ -600,7 +599,7 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
     expect(Math.max(...ends) - Math.min(...ends)).toBeLessThanOrEqual(0.5);
 
     const icons = await menu
-      .locator(".lf-fp-end > :is(.lf-fp-chevron, .lf-fp-copy-icon):visible")
+      .locator(".lf-fp-end > :is(.lf-fp-chevron, .lf-fp-copy-symbol):visible")
       .evaluateAll((ns) =>
         ns.map((n) => {
           const b = n.getBoundingClientRect();

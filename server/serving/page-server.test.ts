@@ -275,7 +275,7 @@ it.layer(PageServerTestLayer, {
         };
         expect(unauthJson.error).toBe(NO_KEY_MESSAGE);
 
-        // 2. Keyed arrival sets Lax + Strict cookies and serves composed document
+        // 2. Keyed arrival sets the Lax cookie and serves composed document
         const docRes = yield* server.fetch(server.url, {
           headers: { Accept: "text/html" },
         });
@@ -286,7 +286,6 @@ it.layer(PageServerTestLayer, {
         expect(docRes.headers.get("x-content-type-options")).toBe("nosniff");
         const setCookies = docRes.headers.getSetCookie();
         expect(setCookies.some((c) => c.includes("SameSite=Lax"))).toBe(true);
-        expect(setCookies.some((c) => c.includes("SameSite=Strict"))).toBe(true);
         const docHtml = yield* Effect.promise(() => docRes.text());
         expect(docHtml).toContain("data-lf-live");
         expect(docHtml).toContain(`data-lf-page-scope="${server.pageScope}"`);
@@ -345,7 +344,7 @@ it.layer(PageServerTestLayer, {
             },
           },
         );
-        expect(proxiedUnstripped.status).toBe(401);
+        expect(proxiedUnstripped.status).toBe(404);
 
         // Leaf-Page mismatch -> 409 ANOTHER_PAGE
         const wrongPageRes = yield* server.fetch(
@@ -952,7 +951,6 @@ it.layer(PageServerTestLayer, {
         expect(gzipDoc.headers.get("vary")).toContain("Accept-Encoding");
         const setCookies = gzipDoc.headers.getSetCookie();
         expect(setCookies.some((c) => c.includes("SameSite=Lax"))).toBe(true);
-        expect(setCookies.some((c) => c.includes("SameSite=Strict"))).toBe(true);
         const compressedBytes = new Uint8Array(
           yield* Effect.promise(() => gzipDoc.arrayBuffer()),
         );

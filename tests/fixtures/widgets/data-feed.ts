@@ -16,7 +16,7 @@ import {
   defineWidget,
   renderHost,
   InputReading,
-  ShowFailure,
+  Tell,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
@@ -77,7 +77,7 @@ const Feed = Html.component({
       root.onMount(ShowFeed({ token })).children(
         failed !== null &&
           failed.token === token &&
-          ShowFailure(h, { props: { reason: failed.reason } }),
+          Tell(h, { props: { failure: { reason: failed.reason } } }),
         (value ?? []).map(({ key, value: words }) =>
           h.p
             .key(key)

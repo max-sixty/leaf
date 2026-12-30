@@ -35,10 +35,10 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
-  Busy,
   declare,
   defineWidget,
   renderHost,
+  Tell,
   WalkStop,
   widgetProps,
   withKeys,
@@ -630,7 +630,7 @@ export const Chart = Html.component({
       .class("lf-chart-drawing")
       .attr("data-lf-gen", "1")
       .onMount(ChartSurface({ source, ring, action }));
-    const hold = waiting && Busy(h, {});
+    const hold = waiting && Tell(h, { key: "busy", props: { busy: true } });
     const tip =
       said &&
       placedTip(h, {

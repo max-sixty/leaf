@@ -25,8 +25,8 @@ import {
   declare,
   defineWidget,
   renderHost,
+  Leaf,
   ScrollIntoView,
-  WidgetOutput,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -172,42 +172,6 @@ export const RevealOnPhone = Command.make(
       }
       return Component.noop;
     }),
-);
-
-// A step button's --seek on the film's own element holds the chapter it names, and
-// cancels the command where the run has no such chapter.
-const HearSeek = Mount.makeStream(
-  "HearMergeSeek",
-  { args: { chapters: Schema.Array(Schema.String) } },
-  (film, initial, changes) =>
-    Stream.callback((queue) =>
-      Effect.gen(function* () {
-        let chapters = initial.chapters;
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            const controller = new AbortController();
-            film.addEventListener(
-              "command",
-              (event) => {
-                if (event.command !== "--seek") return;
-                const chapter = event.source?.value;
-                if (chapters.includes(chapter))
-                  Queue.offerUnsafe(queue, MergeMessage.HeldChapter({ chapter }));
-                else event.preventDefault();
-              },
-              { signal: controller.signal },
-            );
-            return controller;
-          }),
-          (controller) => Effect.sync(() => controller.abort()),
-        );
-        yield* Stream.runForEach(changes, ({ chapters: next }) =>
-          Effect.sync(() => {
-            chapters = next;
-          }),
-        );
-      }),
-    ),
 );
 
 // Width is a diagram coordinate. The container query selects the composition.
@@ -406,10 +370,14 @@ export const MergeFilm = Html.component({
   model: Model,
   message: MergeMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model) => ({ frame: reading(model) }),
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--seek"
+          ? MergeMessage.HeldChapter({ chapter: ask.value })
+          : undefined,
+      report: (model) => ({ outputs: { frame: reading(model) } }),
     },
   },
 }).make({
@@ -549,107 +517,102 @@ export const MergeFilm = Html.component({
       rows: filmKeys(word, Boolean(part)),
     };
     return renderHost(h, (root) =>
-      root
-        .ref(FilmRoot)
-        .onMount(HearSeek({ chapters: Object.keys(run.starts) }))
-        .children(
-          withKeys(h, keys, () =>
-            contents(h, [
-              h.p
-                .class("film-caption")
-                .attrs(words)
-                .attr("data-tone", current.captionTone)
-                .children(current.caption),
-              h.div
-                .class("film-stage")
-                .attrs(words)
-                .ref(Stage)
-                .onMount(WatchStage())
-                .on("click", ({ alt }) =>
-                  alt ? undefined : MergeMessage.Inspected({ id: null, alt }),
+      root.ref(FilmRoot).children(
+        withKeys(h, keys, () =>
+          contents(h, [
+            h.p
+              .class("film-caption")
+              .attrs(words)
+              .attr("data-tone", current.captionTone)
+              .children(current.caption),
+            h.div
+              .class("film-stage")
+              .attrs(words)
+              .ref(Stage)
+              .onMount(WatchStage())
+              .on("click", ({ alt }) =>
+                alt ? undefined : MergeMessage.Inspected({ id: null, alt }),
+              )
+              .on("pointermove", ({ pointerType }) =>
+                pointerType === "touch" ? undefined : MergeMessage.Aimed({ id: null }),
+              )
+              .children(
+                h.div
+                  .style({ display: "contents" })
+                  .onMount(PublishFrame({ time, width, flags }))
+                  .children(
+                    desktopFilm(h, run, current, inspected, id, actions),
+                    phoneFilm(h, run, current, inspected, width, actions),
+                  ),
+                (part
+                  ? h.div.onMount(PlaceInspector({ id: part.id, time, width, flags }))
+                  : h.div
                 )
-                .on("pointermove", ({ pointerType }) =>
-                  pointerType === "touch"
-                    ? undefined
-                    : MergeMessage.Aimed({ id: null }),
-                )
-                .children(
-                  h.div
-                    .style({ display: "contents" })
-                    .onMount(PublishFrame({ time, width, flags }))
-                    .children(
-                      desktopFilm(h, run, current, inspected, id, actions),
-                      phoneFilm(h, run, current, inspected, width, actions),
-                    ),
-                  (part
-                    ? h.div.onMount(PlaceInspector({ id: part.id, time, width, flags }))
-                    : h.div
+                  .class("film-inspect")
+                  .attrs({
+                    role: "status",
+                    hidden: part ? undefined : "",
+                    "data-phone-only": phonePart && !desktopPart ? "" : undefined,
+                  })
+                  .children(
+                    h.strong.children(part ? part.label : ""),
+                    h.span.children(part ? part.info : ""),
+                  ),
+              ),
+            h.div
+              .attrs(offer("div", "film-bar"))
+              .ref(Controls)
+              .children(
+                h.button
+                  .attrs(offer("button", "film-play"))
+                  .ref(Playing)
+                  .attr(
+                    "title",
+                    "k play/pause · ←/→ steps · j/l ±2s · i inspect the next element · Esc close",
                   )
-                    .class("film-inspect")
-                    .attrs({
-                      role: "status",
-                      hidden: part ? undefined : "",
-                      "data-phone-only": phonePart && !desktopPart ? "" : undefined,
-                    })
-                    .children(
-                      h.strong.children(part ? part.label : ""),
-                      h.span.children(part ? part.info : ""),
-                    ),
-                ),
-              h.div
-                .attrs(offer("div", "film-bar"))
-                .ref(Controls)
-                .children(
-                  h.button
-                    .attrs(offer("button", "film-play"))
-                    .ref(Playing)
-                    .attr(
-                      "title",
-                      "k play/pause · ←/→ steps · j/l ±2s · i inspect the next element · Esc close",
-                    )
-                    .on("click", MergeMessage.PressedPlay())
-                    .children(word),
-                  h.button
-                    .attrs(offer("button", "film-previous"))
-                    .attr("aria-label", "Previous step")
-                    .disabled(current.chapter === "setup")
-                    .on("click", MergeMessage.Stepped({ direction: -1 }))
-                    .children("Previous"),
-                  h.button
-                    .attrs(offer("button", "film-next"))
-                    .attr("aria-label", "Next step")
-                    .disabled(current.chapter === "end")
-                    .on("click", MergeMessage.Stepped({ direction: 1 }))
-                    .children("Next"),
-                  h.input
-                    .attrs(offer("input", "film-scrub", { type: "range" }))
-                    .attrs({
-                      type: "range",
-                      name: "film-position",
-                      min: "0",
-                      step: "0.01",
-                      max: String(run.total),
-                    })
-                    .attr("aria-label", "Film position")
-                    .value(String(time))
-                    .on("input", ({ value }) =>
-                      MergeMessage.Sought({ time: Number(value) }),
-                    ),
-                  h.button
-                    .attrs(offer("button", "film-speed"))
-                    .attr("aria-label", `Playback speed, ${model.speed}×`)
-                    .on("click", MergeMessage.ChangedSpeed())
-                    .children(`${model.speed}×`),
-                  h.button
-                    .attrs(offer("button", "film-inspect-next"))
-                    .attr("aria-label", "Inspect next element")
-                    .on("click", MergeMessage.PressedInspect())
-                    .children("Inspect"),
-                ),
-              flagsView(h, flags),
-            ]),
-          ),
+                  .on("click", MergeMessage.PressedPlay())
+                  .children(word),
+                h.button
+                  .attrs(offer("button", "film-previous"))
+                  .attr("aria-label", "Previous step")
+                  .disabled(current.chapter === "setup")
+                  .on("click", MergeMessage.Stepped({ direction: -1 }))
+                  .children("Previous"),
+                h.button
+                  .attrs(offer("button", "film-next"))
+                  .attr("aria-label", "Next step")
+                  .disabled(current.chapter === "end")
+                  .on("click", MergeMessage.Stepped({ direction: 1 }))
+                  .children("Next"),
+                h.input
+                  .attrs(offer("input", "film-scrub", { type: "range" }))
+                  .attrs({
+                    type: "range",
+                    name: "film-position",
+                    min: "0",
+                    step: "0.01",
+                    max: String(run.total),
+                  })
+                  .attr("aria-label", "Film position")
+                  .value(String(time))
+                  .on("input", ({ value }) =>
+                    MergeMessage.Sought({ time: Number(value) }),
+                  ),
+                h.button
+                  .attrs(offer("button", "film-speed"))
+                  .attr("aria-label", `Playback speed, ${model.speed}×`)
+                  .on("click", MergeMessage.ChangedSpeed())
+                  .children(`${model.speed}×`),
+                h.button
+                  .attrs(offer("button", "film-inspect-next"))
+                  .attr("aria-label", "Inspect next element")
+                  .on("click", MergeMessage.PressedInspect())
+                  .children("Inspect"),
+              ),
+            flagsView(h, flags),
+          ]),
         ),
+      ),
     );
   },
 });

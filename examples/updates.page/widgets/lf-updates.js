@@ -24,10 +24,10 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
   UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -255,11 +255,12 @@ const Updates = Html.component({
   reads: {
     open: { provider: UPDATES_KEPT.open, select: (_model, props) => props },
     typed: { provider: UPDATES_KEPT.typed, select: (_model, props) => props },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
     threads: PageThreads,
   },

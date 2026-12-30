@@ -3,25 +3,15 @@
 // Every change comes in one way, a `--toggle` invoker command whose button's value names
 // a candidate: the authored buttons here send it, and so may any other widget. Each toggle
 // records `pick` via `RecordAction`, and `Seat` passes the recorded picks back as
-// `state`. It reports the list and its picks as its `shortlist` output through
-// `WidgetOutput`.
-import {
-  Command,
-  Effect,
-  Html,
-  Mount,
-  Queue,
-  Schema,
-  Stream,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+// `state`. It reports the list and its picks as its `shortlist` output through `Leaf`.
+import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   renderHost,
   renderSource,
+  Leaf,
   RecordAction,
   sourceText,
-  WidgetOutput,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -63,32 +53,6 @@ const isPicked = (props, key) => {
   return Boolean(pick && "units" in pick && pick.units[key]?.detail.picked);
 };
 
-// On `<lf-shortlist>` itself, where an invoker command arrives.
-const ListenToggle = Mount.makeStream(
-  "ListenShortlistToggle",
-  {},
-  /** @param {HTMLElement} host */
-  (host) =>
-    Stream.callback(
-      /** @param {Queue.Queue<Msg, import("/vendor/effect-ui.js").Cause.Done>} queue */
-      (queue) =>
-        Effect.gen(function* () {
-          const signal = yield* Effect.abortSignal;
-          host.addEventListener(
-            "command",
-            (event) => {
-              if (!(event instanceof CommandEvent) || event.command !== "--toggle")
-                return;
-              const { source } = event;
-              if (source instanceof HTMLButtonElement && source.value)
-                Queue.offerUnsafe(queue, Message.Toggled({ key: source.value }));
-            },
-            { signal },
-          );
-        }),
-    ),
-);
-
 /**
  * Each candidate button says whether it is picked; text stands as authored.
  * @param {Html.H<Msg>} h
@@ -123,16 +87,22 @@ const Shortlist = Html.component({
   model: Schema.Struct({}),
   message: Message,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Invoke" && ask.command === "--toggle" && ask.value
+          ? Message.Toggled({ key: ask.value })
+          : undefined,
       report: (_model, props) => ({
-        shortlist: {
-          candidates: collectCandidates(props.children).map((candidate) => ({
-            key: candidate.key,
-            name: candidate.name,
-            picked: isPicked(props, candidate.key),
-          })),
+        outputs: {
+          shortlist: {
+            candidates: collectCandidates(props.children).map((candidate) => ({
+              key: candidate.key,
+              name: candidate.name,
+              picked: isPicked(props, candidate.key),
+            })),
+          },
         },
       }),
     },
@@ -155,9 +125,7 @@ const Shortlist = Html.component({
   },
   view: (h) =>
     renderHost(h, (root) =>
-      root
-        .onMount(ListenToggle())
-        .children(drawShortlist(h, h.props.children ?? [], h.props)),
+      root.children(drawShortlist(h, h.props.children ?? [], h.props)),
     ),
 });
 

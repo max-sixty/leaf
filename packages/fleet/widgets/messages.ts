@@ -204,7 +204,7 @@ const talksAtom = Atom.make((get): Reading => {
     talks,
   };
 });
-const Talks = UiAtom.share(talksAtom, { name: "FleetMessages.talks" });
+export const Talks = UiAtom.share(talksAtom, { name: "FleetMessages.talks" });
 /** What the threads hold for the user: how many wait on them or have something they
  *  haven't read, and whether one waits. */
 export const ChatNews = UiAtom.share(
@@ -220,7 +220,7 @@ export const ChatNews = UiAtom.share(
 
 // Whether the box that starts a new thread holds unsent words. Projecting to a boolean
 // keeps keystrokes inside the field from re-rendering the thread list.
-const HasNewThreadDraft = UiAtom.family(
+export const HasNewThreadDraft = UiAtom.family(
   Atom.family((id: string) =>
     Atom.make((get) =>
       Boolean(get(Draft.family({ id, verb: "question", unit: NEW }))?.text),

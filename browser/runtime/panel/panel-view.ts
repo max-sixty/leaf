@@ -57,7 +57,6 @@ import {
   ListNavigation,
   Mount,
   Option,
-  Queue,
   Renderer,
   Schema,
   type Scope,
@@ -65,6 +64,7 @@ import {
   Subscription,
   UiSchema,
   Atom,
+  type AtomRegistry,
   UiAtom,
 } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
@@ -74,13 +74,7 @@ import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
-import {
-  focusDestination,
-  focused,
-  lastPlace,
-  onLocationChange,
-} from "../dom/focus.js";
-import { readAtom } from "../base/state-atom.js";
+import { focusDestination, keysStartAt, lastPlace } from "../dom/focus.js";
 import { ariaKeys } from "../dom/keyboard/bindings.js";
 import {
   ScopeBindings,
@@ -292,40 +286,29 @@ export function panelWalkModel(stage: PanelStageProps | null, searchMode = "") {
   }
 }
 
-// Tells `update` where the user is in the panel each time focus moves, from the node
-// focus lands on (`Focused`).
+// Tells `update` where the user is in the panel each time that moves (`Focused`), a tab
+// they pressed among it where the browser gave it no focus, as Safari gives a button none.
 export const PanelFocus = Mount.makeStream(
   "FloatingPanel.focus",
   { args: {} },
-  (host: unknown): Stream.Stream<FloatingPanelMessage> =>
+  (
+    host: unknown,
+  ): Stream.Stream<FloatingPanelMessage, never, AtomRegistry.AtomRegistry> =>
     isHTML(host)
-      ? Stream.callback<FloatingPanelMessage>((queue) =>
-          Effect.acquireRelease(
-            Effect.sync(() => {
-              const tell = (node: Element | null) => {
-                const at = isHTML(node) && host.contains(node) ? node : null;
-                const tab = at?.closest<HTMLElement>("[data-lf-tab]")?.dataset.lfTab;
-                Queue.offerUnsafe(
-                  queue,
-                  FloatingPanelMessage.Focused({
-                    at: at
-                      ? {
-                          row: at.dataset.lfWalkKey ?? null,
-                          tab: (tab ?? null) as PanelTabId | null,
-                          view: at.classList.contains("lf-fp-view"),
-                          notice: at.closest(".lf-fp-joined") !== null,
-                          rtl: at.matches(":dir(rtl)"),
-                        }
-                      : NOWHERE,
-                  }),
-                );
-              };
-              tell(focused(readAtom));
-              return onLocationChange((node) => tell(node));
-            }),
-            (stop) => Effect.sync(stop),
-          ),
-        )
+      ? Stream.map(Atom.toStream(keysStartAt), (node) => {
+          if (!isHTML(node) || !host.contains(node))
+            return FloatingPanelMessage.Focused({ at: NOWHERE });
+          const tab = node.closest<HTMLElement>("[data-lf-tab]")?.dataset.lfTab;
+          return FloatingPanelMessage.Focused({
+            at: {
+              row: node.dataset.lfWalkKey ?? null,
+              tab: (tab ?? null) as PanelTabId | null,
+              view: node.classList.contains("lf-fp-view"),
+              notice: node.closest(".lf-fp-joined") !== null,
+              rtl: node.matches(":dir(rtl)"),
+            },
+          });
+        })
       : Stream.empty,
 );
 
@@ -528,11 +511,12 @@ const standsInList = (stops: readonly string[], focus: PanelFocusFacts) =>
   stops.length > 0 && (focus.row !== null || focus.view);
 
 // The panel's own keys, standing on `<leaf-floating-panel>` while the user is in it: the
-// views' own `/`, the walk through the open view's rows, the tabbed view's tabs from the
-// open view, a row of it or a tab, and Versions' column and keys. Versions is a list for
-// choosing, so a digit shows that version pinned, `l` opens the live latest revision and
-// `v` compares with the version the user is on; the page's other keys answer there as
-// they do in Threads.
+// views' own `/`, the walk through the open view's rows, the tabbed view's tabs, and
+// Versions' column and keys. The tabbed view's walk and tabs answer from the open view, a
+// row of it or a tab, and over an empty list the walk does nothing, so its keys never
+// scroll the page behind. Versions is a list for choosing, so a digit shows that version
+// pinned, `l` opens the live latest revision and `v` compares with the version the user is
+// on; the page's other keys answer there as they do in Threads.
 const panelScope = (
   props: FloatingPanelProps,
   { focus }: FloatingPanelModel,
@@ -573,7 +557,10 @@ const panelScope = (
               },
             ]
           : []),
-      ...WALK_ROWS.map((row) => ({ ...row, does: runsIf(inList) })),
+      ...WALK_ROWS.map((row) => ({
+        ...row,
+        does: runsIf(inList || atTabs),
+      })),
       {
         command: "panel.floating.tabs",
         title: "move through the tabs",
@@ -1740,8 +1727,20 @@ export const FloatingPanelView = (
         $.reads.panel.searchMode === "page"
           ? $.run(SearchPage.make({ value: press.value }))
           : doPress($, press),
+      // From a tab over a list a search holds, a step enters the search's field with the
+      // match it lands on chosen.
       Walked: ($, { binding, from }) => {
-        const { stops } = panelWalkModel($.reads.panel.stage, $.reads.panel.searchMode);
+        const { panel } = $.reads;
+        const match = walkTarget(
+          searchOptionKeys(panel.stage, panel.searchMode),
+          null,
+          binding,
+        );
+        if (match !== undefined)
+          return $.evolve({
+            searchSelection: { key: match, of: searchOf(panel) },
+          }).run(HtmlCommand.focus(SearchRef, noop));
+        const { stops } = panelWalkModel(panel.stage, panel.searchMode);
         const target = walkTarget(stops, from && versionOf(from), binding);
         if (target === undefined) return $.model;
         return $.run(LandOnStop.make({ key: target }));

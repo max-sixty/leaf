@@ -24,7 +24,7 @@ import type { ChildProcessSpawner } from "effect/process";
 import { runCommandCapture } from "../platform/detached";
 import { fileCtimeMs, homeDir } from "../platform/fs-ops";
 import { RefusedError, formatLocalIsoFromMs, formatQuoted } from "../platform/refusals";
-import { servedNames } from "../platform/ts-names";
+import { tsToJsName } from "../platform/ts-names";
 import { getOrInsert, readEnv, shellQuote } from "../platform/util";
 import {
   atomicReplaceFiles,
@@ -59,7 +59,7 @@ export const INSTRUCTIONS_DIR = "instructions";
 
 const INSTRUCTIONS_FILE_RE = new RegExp(`^${HTML_NAME}\\.md$`);
 const LAYER_WIDGET_ENTRY_RE = /^widgets\/lf-[^/]*\.js$/;
-const PAGE_WIDGET_ENTRY_RE = /^lf-.*\.js$/;
+const PAGE_WIDGET_ENTRY_RE = /^lf-.*\.(?:js|ts)$/;
 
 export const LAYER_RECORD_SCHEMA = Schema.Struct({
   packages: Schema.UniqueArray(Schema.NonEmptyString),
@@ -76,6 +76,7 @@ export interface PackageSnapshot {
   readonly root: string;
   readonly name: string;
   readonly files: ReadonlyArray<string>;
+  readonly sources?: ReadonlyMap<string, string> | undefined;
   readonly registryText: string | undefined;
   readonly instructions: ReadonlyArray<readonly [audience: string, text: string]>;
   readonly bytes?: ReadonlyMap<string, Uint8Array>;
@@ -624,14 +625,38 @@ const sortByName = <T extends { readonly name: string }>(
 ): Array<T> =>
   [...items].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
+/** Map relative filenames to their served paths (`.ts` -> `.js`, skipping `.d.ts`),
+ *  returning `served -> disk` and refusing any `.js` / `.ts` sibling clash under `root`. */
+export const servedModules = (
+  root: string,
+  files: ReadonlyArray<string>,
+): Effect.Effect<ReadonlyMap<string, string>, RefusedError> => {
+  const resolved = new Map<string, string>();
+  for (const file of files) {
+    const served = file.endsWith(".ts") ? tsToJsName(file) : file;
+    if (served === undefined) continue;
+    const existing = resolved.get(served);
+    if (existing !== undefined && existing !== file) {
+      const ts = file.endsWith(".ts") ? file : existing;
+      return Effect.fail(
+        new RefusedError({
+          reason: `${root}/${served} and ${root}/${ts} both exist; keep one`,
+        }),
+      );
+    }
+    resolved.set(served, file);
+  }
+  return Effect.succeed(resolved);
+};
+
 const readPackageDir = Effect.fnUntraced(function* (
   root: string,
   relDir: string,
   flat: boolean,
-  shipped = false,
 ): Effect.fn.Return<
   {
     readonly files: ReadonlyArray<string>;
+    readonly sources: ReadonlyMap<string, string>;
     readonly instructions: ReadonlyArray<readonly [string, string]>;
   },
   RefusedError | PlatformError.PlatformError,
@@ -643,10 +668,10 @@ const readPackageDir = Effect.fnUntraced(function* (
   const rawEntries = yield* fs
     .readDirectoryEntries(dirPath)
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-  const allowTs =
-    shipped && !flat && relDir !== "vendor" && !relDir.startsWith("vendor/");
+  const allowTs = !flat && relDir !== "vendor" && !relDir.startsWith("vendor/");
 
   const files: Array<string> = [];
+  const sources = new Map<string, string>();
   const instructions: Array<readonly [string, string]> = [];
 
   for (const entry of sortByName(rawEntries)) {
@@ -680,8 +705,9 @@ const readPackageDir = Effect.fnUntraced(function* (
     }
 
     if (entry.type === "Directory") {
-      const nested = yield* readPackageDir(root, relPath, false, shipped);
+      const nested = yield* readPackageDir(root, relPath, false);
       files.push(...nested.files);
+      for (const [served, disk] of nested.sources) sources.set(served, disk);
       continue;
     }
 
@@ -690,38 +716,41 @@ const readPackageDir = Effect.fnUntraced(function* (
     });
   }
 
-  return { files: allowTs ? servedNames(files) : files, instructions };
+  if (!allowTs) return { files, sources, instructions };
+  const mapped = yield* servedModules(root, files);
+  for (const [served, disk] of mapped) {
+    if (disk !== served) sources.set(served, disk);
+  }
+  return { files: [...mapped.keys()], sources, instructions };
 });
 
-/**
- * Validate and list selected files and subdirectories inside one package root
- * without reading file contents (mapping `.ts` sources to `.js` only inside
- * Leaf's own shipped trees, and ignoring `.ts` in user packages).
- * Used by `layer-sheets.ts` to validate and discover stylesheets, `icon.svg`,
- * and `vendor/` only for commands that assemble served layer files.
- */
-export const readPackageFiles = Effect.fn("layer.readPackageFiles")(function* (
+const readPackageFilesWithSources = Effect.fnUntraced(function* (
   root: string,
   names: ReadonlyArray<string>,
   directories: ReadonlyArray<string>,
-  options?: { readonly shipped?: boolean },
 ): Effect.fn.Return<
-  ReadonlyArray<string>,
+  {
+    readonly files: ReadonlyArray<string>;
+    readonly sources: ReadonlyMap<string, string>;
+  },
   RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const shipped = options?.shipped ?? (yield* isShippedPackage(root));
   const files: Array<string> = [];
+  const sources = new Map<string, string>();
 
   for (const name of names) {
     const fullPath = pathService.join(root, name);
     let info = yield* inspectEntry(fullPath);
-    if (!info.stands && shipped && name.endsWith(".js")) {
-      info = yield* inspectEntry(`${fullPath.slice(0, -3)}.ts`);
+    let diskName = name;
+    if (!info.stands && name.endsWith(".js")) {
+      diskName = `${name.slice(0, -3)}.ts`;
+      info = yield* inspectEntry(pathService.join(root, diskName));
     }
     if (info.type === "File") {
       files.push(name);
+      if (diskName !== name) sources.set(name, diskName);
     } else if (info.stands) {
       return yield* new RefusedError({ reason: `${fullPath} must be a file` });
     }
@@ -734,12 +763,32 @@ export const readPackageFiles = Effect.fn("layer.readPackageFiles")(function* (
       return yield* new RefusedError({ reason: `${dirPath} must be a directory` });
     }
     if (info.type === "Directory") {
-      const sub = yield* readPackageDir(root, dirName, false, shipped);
+      const sub = yield* readPackageDir(root, dirName, false);
       files.push(...sub.files);
+      for (const [served, disk] of sub.sources) sources.set(served, disk);
     }
   }
 
-  return files;
+  return { files, sources };
+});
+
+/**
+ * Validate and list selected files and subdirectories inside one package root
+ * without reading file contents (mapping `.ts` widget and runtime sources to
+ * served `.js` paths, ignoring `.d.ts`, and leaving `vendor/` plain JS/assets).
+ * Used by `layer-sheets.ts` to validate and discover stylesheets, `icon.svg`,
+ * and `vendor/` only for commands that assemble served layer files.
+ */
+export const readPackageFiles = Effect.fn("layer.readPackageFiles")(function* (
+  root: string,
+  names: ReadonlyArray<string>,
+  directories: ReadonlyArray<string>,
+): Effect.fn.Return<
+  ReadonlyArray<string>,
+  RefusedError | PlatformError.PlatformError,
+  FileSystem.FileSystem | Path.Path
+> {
+  return (yield* readPackageFilesWithSources(root, names, directories)).files;
 });
 
 /**
@@ -761,7 +810,8 @@ export const readPackage = Effect.fn("layer.readPackage")(function* (
     return yield* new RefusedError({ reason: `${root} must be a directory` });
   }
 
-  const files = [...(yield* readPackageFiles(root, ["registry.json"], ["widgets"]))];
+  const base = yield* readPackageFilesWithSources(root, ["registry.json"], ["widgets"]);
+  const files = [...base.files];
   const registryText = files.includes("registry.json")
     ? yield* readUtf8File(pathService.join(root, "registry.json"))
     : undefined;
@@ -782,6 +832,7 @@ export const readPackage = Effect.fn("layer.readPackage")(function* (
     root,
     name: pathService.basename(root),
     files,
+    ...(base.sources.size > 0 ? { sources: base.sources } : {}),
     registryText,
     instructions,
   };
@@ -1107,7 +1158,7 @@ const readPageWidgetPaths = Effect.fnUntraced(function* (
   pageDir: string,
 ): Effect.fn.Return<
   ReadonlyArray<string>,
-  PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
@@ -1116,7 +1167,7 @@ const readPageWidgetPaths = Effect.fnUntraced(function* (
   const entries = yield* fs
     .readDirectoryEntries(widgetsDir)
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-  const found: Array<string> = [];
+  const raw: Array<string> = [];
   for (const entry of entries) {
     if (!PAGE_WIDGET_ENTRY_RE.test(entry.name)) {
       continue;
@@ -1127,10 +1178,12 @@ const readPageWidgetPaths = Effect.fnUntraced(function* (
         (yield* statIfExists(pathService.join(widgetsDir, entry.name)))?.type ===
           "File");
     if (isFile) {
-      found.push(`page/widgets/${entry.name}`);
+      raw.push(entry.name);
     }
   }
-  return found.sort();
+  return [...(yield* servedModules(widgetsDir, raw)).keys()]
+    .map((name) => `page/widgets/${name}`)
+    .sort();
 });
 
 export const parsePackageDeclarations = (
@@ -1207,7 +1260,7 @@ export const composePageFromSnapshots = (options: {
 /**
  * Read the page's live candidate vocabulary, its own declarations, and its
  * layer instructions from one resolved snapshot, enforcing the candidate-only
- * `unnamed-module` check on `page/widgets/lf-*.js`.
+ * `unnamed-module` check on `page/widgets/lf-*.{js,ts}`.
  */
 export const readPageCandidate = Effect.fn("layer.readPageCandidate")(function* (
   pageDir: string,

@@ -2234,7 +2234,9 @@ test("a label press keeps the controls current keyboard location", async ({
   await page.mouse.move(middle[0], middle[1]);
   await page.mouse.down();
   expect(await currentLocationRing(page)).toBeNull();
-  expect(await availableCommands(page)).toEqual(currentLocation);
+  // Reactions follow focus that shows, which the press hides.
+  const { "reaction.open": _, ...unringed } = currentLocation;
+  expect(await availableCommands(page)).toEqual(unringed);
   await expect(
     page.locator("#first-question-decision[data-lf-in-question]"),
   ).toHaveCount(1);

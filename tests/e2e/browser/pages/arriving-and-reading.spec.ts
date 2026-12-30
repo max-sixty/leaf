@@ -28,8 +28,8 @@ test("the handed-over URL opens the latest version", async ({ page, serve }) => 
   // The key leaves the address bar on arrival, which runs the page once and leaves one
   // history entry. Follow the link from another site, as from a chat, since a browser
   // counts a reload of a page another site opened as another site's request. That site
-  // can't send the tab to the page itself: the server's address, which it can guess,
-  // opens the page only for a user who types it.
+  // can't send the tab to the page itself: at the server's address, which it can guess,
+  // the user is asked first, unless they typed the address.
   const served = await serve(
     leafPage("Handover", "<h1>Handover</h1>", {
       head: "<script>sessionStorage.runs = Number(sessionStorage.runs || 0) + 1</script>",
@@ -65,8 +65,11 @@ test("the handed-over URL opens the latest version", async ({ page, serve }) => 
   await expect(page).toHaveURL(elsewhere);
 
   await page.click("#guess");
-  await expect(page.locator("body")).toContainText(NO_KEY);
+  await expect(page.locator("body")).toContainText("Open this page?");
   await consumeBrowserErrors(page, httpErrorConsole(401));
+  await page.getByRole("link", { name: "Open the page" }).click();
+  await waitUntilReady(page);
+  await expect(page).toHaveURL(own);
   await page.goto(guess);
   await waitUntilReady(page);
   await expect(page).toHaveURL(own);

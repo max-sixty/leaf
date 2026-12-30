@@ -19,9 +19,9 @@ import {
   RENDER_PROBES_DIR,
   ServingRuntime,
 } from "../../server/serving/runtime";
+import { readWidgetFixture } from "../../server/source/journey-test-helpers";
 import { loadRevision } from "../../server/source/revisions";
 import { resourceType } from "../../server/source/urls";
-import { pluginRoot } from "../../server/storage/files";
 import { noscriptFallback, writeLiveShell } from "./live-shell";
 import { BASIC_PAGE_HTML, WebsiteTestLayer, initPageFixture } from "./test-fixtures";
 
@@ -342,20 +342,11 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const repoRoot = yield* pluginRoot();
         const { dir: root } = yield* Workspace;
         const pageDir = pathService.join(root, "page");
         const destination = pathService.join(root, "public");
 
-        const selfAddressedWidget = yield* fs.readFileString(
-          pathService.join(
-            repoRoot,
-            "tests",
-            "fixtures",
-            "widgets",
-            "self-addressed-options.js",
-          ),
-        );
+        const selfAddressedWidget = yield* readWidgetFixture("self-addressed-options");
 
         const writePage = Effect.fnUntraced(function* (rel: string, text: string) {
           const target = pathService.join(pageDir, rel);

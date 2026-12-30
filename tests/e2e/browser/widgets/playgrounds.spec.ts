@@ -2714,7 +2714,7 @@ test("reset and a preset rewrite the fields they set", async ({ page, serve }) =
   await expect(accent).toHaveValue("#123456");
 });
 
-test("a preset under the pointer or the keys washes what it would change", async ({
+test("a preset under the pointer or the keys marks all it sets, on already or not", async ({
   page,
   serve,
 }) => {
@@ -2740,18 +2740,19 @@ test("a preset under the pointer or the keys washes what it would change", async
     await test.step(`controls ${controls}`, async () => {
       const pg = page.locator(`#${controls}`);
       const preset = btn(pg, "Loud", true);
-      const readWashed = () =>
-        pg.evaluate((root) =>
-          [...root.querySelectorAll("form label")]
+      const readMarked = () =>
+        pg.evaluate((root) => {
+          const accent = getComputedStyle(root).accentColor;
+          return [...root.querySelectorAll("form label")]
             .filter((l) => {
-              const { borderTopStyle, boxShadow } = getComputedStyle(l);
+              const { borderTopColor, boxShadow } = getComputedStyle(l);
               return l.closest("fieldset")
-                ? borderTopStyle === "dashed"
-                : boxShadow !== "none";
+                ? borderTopColor === accent
+                : boxShadow.includes(accent);
             })
-            .map((l) => l.textContent?.trim() ?? ""),
-        );
-      await expect.poll(readWashed, { message: "on arrival" }).toEqual([]);
+            .map((l) => l.textContent?.trim() ?? "");
+        });
+      await expect.poll(readMarked, { message: "on arrival" }).toEqual([]);
       await pg.evaluate((root) => {
         const words = [...root.querySelectorAll("form label")].find(
           (l) => l.textContent?.trim() === "Large",
@@ -2761,22 +2762,24 @@ test("a preset under the pointer or the keys washes what it would change", async
       });
       await preset.hover();
       await expect
-        .poll(readWashed, { message: "pointer on Loud" })
-        .toEqual(["Large", "Capitals"]);
+        .poll(readMarked, { message: "pointer on Loud" })
+        .toEqual(["Large", "Light", "Capitals"]);
       expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
       await page.mouse.move(0, 0);
-      await expect.poll(readWashed, { message: "pointer left" }).toEqual([]);
+      await expect.poll(readMarked, { message: "pointer left" }).toEqual([]);
       expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
       await tabOnto(preset);
       await expect
-        .poll(readWashed, { message: "Tab on Loud" })
-        .toEqual(["Large", "Capitals"]);
+        .poll(readMarked, { message: "Tab on Loud" })
+        .toEqual(["Large", "Light", "Capitals"]);
       await page.keyboard.press("Tab");
-      await expect.poll(readWashed, { message: "Tab moved on" }).toEqual([]);
+      await expect.poll(readMarked, { message: "Tab moved on" }).toEqual([]);
       await preset.click();
       await expect(pg.getByRole("radio", { name: "Large" })).toBeChecked();
       await expect(pg.getByRole("checkbox", { name: "Capitals" })).toBeChecked();
-      await expect.poll(readWashed, { message: "after Loud applied" }).toEqual([]);
+      await expect
+        .poll(readMarked, { message: "after Loud applied" })
+        .toEqual(["Large", "Light", "Capitals"]);
     });
 });
 

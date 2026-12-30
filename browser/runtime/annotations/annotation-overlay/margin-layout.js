@@ -113,7 +113,6 @@ import {
 import { marks } from "../../state/kernel-facts.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { pagePresented } from "../../base/page-paint.js";
-import { marginLaidOut } from "../page-geometry.js";
 import { hearScrollsIn, watchScrollEnds, watchScrolls } from "../../dom/arrivals.js";
 import { layoutBox, movesOnlyLeaf } from "../../readings/passages.js";
 import {
@@ -140,7 +139,7 @@ import { registry } from "../../state/registry.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
 import { scrollMisplacesAnchors } from "../../dom/css-anchors.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { standMount } from "../../readings/target-paint-geometry.js";
+import { marginLaidOut, standMount } from "../../readings/target-paint-geometry.js";
 import { SURFACES, passFolds, pinSeating, seatEntry } from "./pin-seating.js";
 import { ROOT_LANE, createCarriers, targetBox } from "./margin-carriers.js";
 

@@ -198,7 +198,7 @@ export { chromeRest, PAGE_SCOPE, tabValue } from "./state/storage.js";
 export { documentRuntime } from "./base/effect-runtime.js";
 export { invalidate } from "./base/state-atom.js";
 // Moves as the margin has laid out its rows.
-export { marginLaidOut } from "./annotations/page-geometry.js";
+export { marginLaidOut } from "./readings/target-paint-geometry.js";
 export {
   frameVisibility,
   onFrameVisibility,

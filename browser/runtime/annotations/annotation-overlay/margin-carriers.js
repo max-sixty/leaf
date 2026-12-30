@@ -36,6 +36,7 @@ import {
   headerLevels,
   nameAnchor,
   scrollsWith,
+  stuckOrFixed,
 } from "../../dom/css-anchors.js";
 import {
   clippedRect,
@@ -156,20 +157,15 @@ function scrollSources(node      ) {
 // A row takes a carrier only where the root lane can't carry it. Layout moves the root
 // lane in the task that scrolls the document, but a carrier only as the next frame
 // renders, so until then a script reading the row's box or hit-testing it finds it where
-// it stood. Painting and the user's presses are right either way, so what the root
-// lane buys is a row scripts, Playwright's actions and probes find where it is drawn.
+// it stood. The root lane also keeps a row on its words through a scroll in WebKit, where
+// a carrier trails them (browser/browser-support.md, "A fixed box anchored to what
+// scrolls, in WebKit").
 // Rejected: a carrier anchored to every passage's words, which in
 // Chromium and WebKit also carried a row through a transform moving its words while the
 // transform ran. A row in the root lane trails such a transform, as a row on an element
 // does, and both are placed again once a CSS transition or animation ends. A Web
 // Animations motion (`element.animate`) fires no end event, so rows on what it moves
 // wait for the next pass its owner brings.
-const stuckOrFixed = (node      ) => {
-  let at              = isText(node) ? renderedParent(node) : node;
-  for (; at instanceof Element; at = renderedParent(at))
-    if (/^(sticky|fixed)$/.test(getComputedStyle(at).position)) return true;
-  return false;
-};
 function carrierAnchor(subject                , scroller         )                {
   const inner =
     scrollSources(subject)[0] ?? (scroller === pageScroller ? null : scroller);

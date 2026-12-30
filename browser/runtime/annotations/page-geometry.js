@@ -33,13 +33,11 @@ import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { scheduleDocumentLayout } from "../readings/content-layout.js";
 import { geometryChanged } from "../readings/target-paint.js";
+import { pageLaidOut } from "../readings/target-paint-geometry.js";
 
 export const pageMoved = invalidation();
-export const pageLaidOut = invalidation();
 /** The usable reading boundary changed shape (`refreshLayout`). */
 export const roomChanged = invalidation();
-/** The margin has laid out its rows (annotation-overlay/margin-layout.js). */
-export const marginLaidOut = invalidation();
 
 const pageScrolled = () => {
   invalidate(pageMoved);

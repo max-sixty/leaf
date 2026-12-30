@@ -149,7 +149,7 @@ import {
   closestAcross,
 } from "../../lib/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
-import { marginLaidOut } from "../page-geometry.js";
+import { marginLaidOut } from "../../readings/target-paint-geometry.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";
 import { blurFocused,                       } from "../../dom/focus-targets.js";
 import {

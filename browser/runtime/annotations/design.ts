@@ -7,6 +7,7 @@ import { drawnMarkBox, inkedBox, watchCovers } from "../dom/geometry.js";
 import { layoutPx } from "../lib/keeps.js";
 import {
   drawStands,
+  pageLaidOut,
   paintHomes,
   placement,
   type SetPaint,
@@ -14,7 +15,7 @@ import {
 import { Aim } from "./composing/aim.js";
 import { choosingTarget } from "./composing/select-mode.js";
 import { enterDesignMode, isDesignModeActive } from "./design-mode.js";
-import { pageLaidOut, pageMoved, pageShifted } from "./page-geometry.js";
+import { pageMoved, pageShifted } from "./page-geometry.js";
 import { ADDRESSABLE, isAddressable } from "../readings/anchor-resolution.js";
 import { movesOnlyLeaf } from "../readings/passages.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
@@ -209,6 +210,8 @@ const legendPaint = Atom.make((get): SetPaint => {
         .map(({ target, face }) => ({
           node: face.key,
           target,
+          // Its tag hangs off its corner.
+          overhangs: true,
           rect: ({ rect }) => ({
             left: rect.left - 1,
             top: rect.top - 1,

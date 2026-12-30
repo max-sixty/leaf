@@ -75,7 +75,7 @@ const makePage = (main: string, packages: ReadonlyArray<string> = []) =>
       ...packages.flatMap((name) => ["--package", name]),
     );
     yield* write(document(main));
-    yield* run("page", "stamp", page, "--text", "First");
+    yield* run("page", "publish", page, "--text", "First");
     return { page, run, write, heard, user };
   });
 
@@ -173,7 +173,7 @@ describe("agents/warnings", () => {
                 ' source="essay" preview="markdown"></lf-text-document></section>',
             ),
           );
-          yield* run("page", "stamp", page, "--text", "Essay");
+          yield* run("page", "publish", page, "--text", "Essay");
           const shown = yield* sourceReading(page, "essay", EMPTY_COMPOSED_REGISTRY);
           const select = (quote: string) =>
             user({
@@ -270,7 +270,7 @@ describe("agents/warnings", () => {
                   .join(""),
             );
           yield* write(main("steel bracket", "Seed"));
-          yield* run("page", "stamp", page, "--text", "Feeder");
+          yield* run("page", "publish", page, "--text", "Feeder");
           const shown = yield* sourceReading(page, "essay", EMPTY_COMPOSED_REGISTRY);
           const threads: Array<string> = [];
           for (const anchor of [
@@ -290,7 +290,7 @@ describe("agents/warnings", () => {
             );
           }
           yield* write(main("steel bracket", "Seed", threads));
-          yield* run("page", "stamp", page, "--text", "Terms");
+          yield* run("page", "publish", page, "--text", "Terms");
           for (const i of threads.keys()) {
             yield* user({
               kind: "action",
@@ -301,9 +301,9 @@ describe("agents/warnings", () => {
             });
           }
           yield* write(main("steel bracket", "Seed", threads, " invalidated"));
-          yield* run("page", "stamp", page, "--text", "New terms");
+          yield* run("page", "publish", page, "--text", "New terms");
           yield* write(main("copper hinge", "Grain", threads));
-          yield* run("page", "stamp", page, "--text", "New parts");
+          yield* run("page", "publish", page, "--text", "New parts");
           yield* save("Debugging costs.");
 
           // The check exits 1, for the part not drawn and the widget that draws nothing.

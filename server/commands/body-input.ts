@@ -1,6 +1,6 @@
 /**
  * Shared CLI body reader (`--text`, `--file PATH`/`-`, or piped stdin) and JSON
- * body parser used by `thread`, `page stamp`, and `data set`.
+ * body parser used by `thread`, `page publish`, and `data set`.
  */
 import { Effect, FileSystem, Option, Result, type Stdio } from "effect";
 import { readPipedStdin, systemErrorMessage } from "../platform/fs-ops";

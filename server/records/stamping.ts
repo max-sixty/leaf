@@ -131,7 +131,7 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
 > {
   if (checked.errors.length > 0) {
     return yield* new RefusedError({
-      reason: `refusing to stamp ${source}: ${checked.errors.map((e) => e.text).join("; ")}`,
+      reason: `refusing to publish ${source}: ${checked.errors.map((e) => e.text).join("; ")}`,
       findings: [...checked.errors],
     });
   }
@@ -139,7 +139,7 @@ const stampLocked = Effect.fn("stamping.stampLocked")(function* (
   const existing = stampedVersion(tx.events, revision);
   if (existing !== null) {
     return yield* new RefusedError({
-      reason: `revision r${revision} is already stamped as v${existing}`,
+      reason: `revision r${revision} is already published as v${existing}`,
     });
   }
 

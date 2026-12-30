@@ -5,7 +5,7 @@ lf-text-document {
   min-height: 2px;
 }
 /* The frame, caption and listing are code, in the code's scheme (tokens.css, at
-   --lf-pre-bg). A document that previews its text stands on the page's paper instead,
+   --lf-code-scheme). A document that previews its text stands on the page's paper instead,
    since the preview is prose, so only its Source tab is code (below). */
 lf-text-document:not([preview]) {
   color-scheme: var(--lf-code-scheme, inherit);
@@ -17,10 +17,10 @@ lf-text-document:not([preview]) {
    below the caption and over the preview's first lines. */
 lf-text-document .lf-text-document-view {
   margin: 0;
-  border: 1px solid var(--lf-code-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   overflow: clip;
-  background: var(--lf-pre-bg);
+  background: var(--lf-card);
   --lf-block-frame: 1;
 }
 /* The caption is the header a diff gives a file. A file name can take the frame's full
@@ -34,9 +34,10 @@ html[data-lf-interactive]
   )::before {
   max-inline-size: none;
   padding: 7px 10px;
-  border-block-end: 1px solid var(--lf-code-border);
-  background: var(--lf-code-chrome);
-  color: var(--lf-code-ink);
+  border-block-end: 1px solid var(--lf-rule);
+  --lf-ground: var(--lf-paper);
+  background: var(--lf-ground);
+  color: var(--lf-ink);
   font: var(--lf-font-small);
   font-weight: 600;
   font-family: var(--lf-mono);
@@ -70,8 +71,8 @@ lf-text-document .lf-text-document-listing > pre {
   font-family: var(--lf-mono);
   font-size: var(--lf-code-size);
   line-height: var(--lf-code-line);
-  color: var(--lf-code-ink);
-  background: var(--lf-pre-bg);
+  color: var(--lf-ink);
+  background: var(--lf-card);
   tab-size: 2;
   word-break: break-word;
 }
@@ -112,7 +113,7 @@ lf-text-document .lf-text-document-run > *::before {
   position: absolute;
   inset-inline-start: 2ch;
   inline-size: calc(var(--lf-number-digits) * 1ch);
-  color: var(--lf-code-muted);
+  color: var(--lf-muted);
   text-align: end;
 }
 /* Syntax colour on a listing's text (lib/syntax-tokens.js, `tokenHighlight`): one
@@ -228,10 +229,10 @@ lf-text-document .lf-text-document-view[hidden] {
       :has(> .lf-text-document-view:not([hidden])),
       :has(> .lf-error)
     ) {
-    border: 1px solid var(--lf-code-border);
+    border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
     overflow: clip;
-    background: var(--lf-pre-bg);
+    background: var(--lf-card);
     &::before {
       content: attr(label);
       display: block;
@@ -315,7 +316,7 @@ lf-text-document[preview]
   > lf-tabs
   > lf-tab.lf-text-document-source-tab {
   color-scheme: var(--lf-code-scheme, inherit);
-  background: var(--lf-pre-bg);
+  background: var(--lf-card);
 }
 /* The rendered Markdown is Leaf's reading of the file (`DRAWN_TEXT` in
    server/source/layer-sheets.ts), so it wears Leaf's code and prose faces whatever

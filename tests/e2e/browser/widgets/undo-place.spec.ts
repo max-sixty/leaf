@@ -59,7 +59,7 @@ const watchTints = (page: Page) =>
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (frames, options) {
       const name = this.getAttribute("data-lf-item") ?? this.id;
-      if (name && JSON.stringify(frames).includes("--lf-hi-tint")) tinted.push(name);
+      if (name && JSON.stringify(frames).includes("--lf-warn-tint")) tinted.push(name);
       return animate.call(this, frames, options);
     };
     Object.assign(window, { tinted });

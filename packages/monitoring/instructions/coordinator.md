@@ -8,4 +8,4 @@ that the candidate the option names still receives traffic, and that its stable
 release is still the right target. When you resume after an interruption, look in the deployment system
 for an earlier rollback or its result before starting another. When the rollback
 completes, is refused or stops partway, update the observations it changed and say what
-happened in the stamped version.
+happened in the published version.

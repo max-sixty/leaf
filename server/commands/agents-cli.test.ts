@@ -70,7 +70,7 @@ const stampedPage = Effect.fnUntraced(function* (
   const pathService = yield* Path.Path;
   yield* leafJson(env, "page", "init", "--no-packages", pageDir);
   yield* fs.writeFileString(pathService.join(pageDir, "index.html"), SERVED_PAGE);
-  yield* leafJson(env, "page", "stamp", pageDir, "--text", "First");
+  yield* leafJson(env, "page", "publish", pageDir, "--text", "First");
   return yield* canonicalPath(pageDir);
 });
 
@@ -1409,7 +1409,7 @@ withAgentsCli(SUITE, (it) => {
     () =>
       Effect.gen(function* () {
         const { env, leaf, pageDir } = yield* madePage("<p>Some words.</p>");
-        yield* leaf("page", "stamp", pageDir, "--text", "First");
+        yield* leaf("page", "publish", pageDir, "--text", "First");
         yield* leaf("page", "claim", pageDir);
         const text =
           'Which feeder first?\n\n<lf-options id="feeder"><lf-option id="north" label="North">North</lf-option><lf-option id="south" label="South">South</lf-option></lf-options>';
@@ -1576,7 +1576,7 @@ withAgentsCli(SUITE, (it) => {
       pathService.join(page, "index.html"),
       `<!doctype html><html lang="en"><head><title>T</title></head><body><main class="layout-column"><h1 id="top">T</h1>${body}</main></body></html>`,
     );
-    yield* run("page", "stamp", page, "--text", "First");
+    yield* run("page", "publish", page, "--text", "First");
     yield* run("page", "claim", page);
     const { record } = yield* withPageTransaction(page, {}, (txn) =>
       txn.appendAdmitted({
@@ -1855,7 +1855,7 @@ withAgentsCli(SUITE, (it) => {
           '<lf-group id="ask" label="Which drink?"><lf-options id="drink"><lf-option id="tea" label="Tea">Tea</lf-option></lf-options></lf-group>' +
           "</main></body></html>",
       );
-      const stamped = yield* run("page", "stamp", page, "--text", "Second");
+      const stamped = yield* run("page", "publish", page, "--text", "Second");
       const { record } = yield* withPageTransaction(page, {}, (txn) =>
         txn.appendAdmitted({
           kind: "action",
@@ -2239,9 +2239,9 @@ withAgentsCli(SUITE, (it) => {
   it.effect("a message can't take an id that an earlier version of the page held", () =>
     Effect.gen(function* () {
       const { leaf, pageDir, write } = yield* madePage('<p id="gone">Hello</p>');
-      yield* leaf("page", "stamp", pageDir, "--text=First");
+      yield* leaf("page", "publish", pageDir, "--text=First");
       yield* write('<p id="kept">Hello</p>');
-      yield* leaf("page", "stamp", pageDir, "--text=Second");
+      yield* leaf("page", "publish", pageDir, "--text=Second");
       const refused = yield* leaf(
         ...["thread", "create", pageDir, "--title=T"],
         '--text=<b id="gone">x</b>',
@@ -2830,7 +2830,7 @@ withAgentsCli(SUITE, (it) => {
         const stamped = yield* leafJson(
           env,
           "page",
-          "stamp",
+          "publish",
           page,
           "--text",
           "first cut",
@@ -2842,13 +2842,13 @@ withAgentsCli(SUITE, (it) => {
         );
 
         const duplicateStamp = yield* runMainCli(
-          ["page", "stamp", page, "--text", "again"],
+          ["page", "publish", page, "--text", "again"],
           { env },
         );
         assert.strictEqual(duplicateStamp.exitCode, 1);
         assert.include(
           JSON.parse(duplicateStamp.stdout).error,
-          "already stamped as v1",
+          "already published as v1",
         );
 
         const claimed = yield* leafJson(env, "page", "claim", page);
@@ -3099,7 +3099,7 @@ withAgentsCli(SUITE, (it) => {
   it.effect("answers an update with one emoji, and with nothing beside it", () =>
     Effect.gen(function* () {
       const { env, pageDir, leaf } = yield* madePage("<p>Hello</p>");
-      yield* leaf("page", "stamp", pageDir, "--text=v1");
+      yield* leaf("page", "publish", pageDir, "--text=v1");
       const thanks = yield* comment(pageDir, "Thanks!");
       const reply = ["thread", "reply", answerRef(pageDir, thanks.id, null), "--done"];
       const both = yield* leaf(...reply, "--emoji=👍", "--text=Glad.");

@@ -99,14 +99,14 @@ td.lf-table-answer {
 /* A theme's column-head look stops at a generated cell, so this one says it again. */
 th.lf-table-answer {
   padding: 20px var(--lf-sp-1) 8px;
-  border-block-end-color: var(--lf-border);
+  border-block-end-color: var(--lf-rule);
   color: var(--lf-muted);
   font-weight: 600;
   white-space: nowrap;
 }
 /* The end of a row that takes no answer, such as a group's heading. */
 .lf-table-answer:empty {
-  border-block-end-color: var(--lf-border);
+  border-block-end-color: var(--lf-rule);
 }
 .lf-table-answer > .lf-key-badge {
   position: absolute;

@@ -114,7 +114,7 @@ lf-open-items .lf-oi-filter {
 
 .lf-oi-section[data-lf-oi-kind="call"] .lf-oi-section-title,
 .lf-oi-section[data-lf-oi-kind="proposal"] .lf-oi-section-title {
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 
 .lf-oi-section[data-lf-oi-kind="done"] .lf-oi-section-title {
@@ -201,7 +201,7 @@ lf-open-item + lf-open-item {
 
 .lf-oi-mark[data-lf-oi-kind="call"],
 .lf-oi-mark[data-lf-oi-kind="proposal"] {
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 
 .lf-oi-mark[data-lf-oi-kind="done"] {

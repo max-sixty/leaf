@@ -10,7 +10,7 @@
  * Leaf apparatus never enters the path. An empty path names a native semantic target.
  * Without `frame`, the semantic target itself supplies the local frame.
  * `box` is that frame's size at the latest capture, and `excerpt` the page's words the
- * drawing stands over. `viewport` and `scheme` record the window for `leaf page picture`.
+ * drawing stands over. `viewport` and `scheme` record the window for `leaf page render-drawing`.
  * Layout growth adds HTML pixels without stretching existing ink. Resizing an intrinsic
  * visual scales its content and ink together. Scroll and transforms carry either frame.
  *

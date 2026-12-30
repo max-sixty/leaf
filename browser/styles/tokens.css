@@ -182,8 +182,8 @@
      draws there: the panel, thread cards, widgets and controls. A page with no theme
      keeps the browser's own canvas and text, in whichever scheme `color-scheme` picks,
      and the `reading` theme sets its warm paper (packages/reading). A colour that states
-     both schemes does so in one `light-dark()`. Code keeps a white editor canvas and
-     quiet grey chrome, so source stays distinct from the document's fields.
+     both schemes does so in one `light-dark()`. Code stands on the same surfaces, a card
+     for its canvas and the paper for its gutter and head (below, at --lf-code-scheme).
 
      Each derived neutral is a step from the paper toward the ink, in OKLab, where equal
      steps look equal: the light scheme's step, then the dark's, which is longer for the
@@ -214,7 +214,7 @@
      their turn, the bar beside a question, an unread dot on what waits on them, the count
      of what waits on them, a text box's Send, a rewrite's Save, and a user's given answer
      (a picked lf-option, a chosen panel answer, a pressed Done, or a reaction in force),
-     with --lf-ok-ink for words and --lf-ok-wash for a ground. Blue (--lf-accent) is the
+     with --lf-ok-ink for words and --lf-ok-tint for a ground. Blue (--lf-accent) is the
      agent's and the interface's own state: an answer the agent recommends, a thread's
      marker, the agent at work on the icon and in the bar beside a block, a plan's
      progress, an unread dot for other agent news, and active UI toggles and current rows
@@ -222,7 +222,7 @@
      comment's, from the Alt aim that previews it through its draft to its thread, so a
      comment keeps one colour while it is written and sent. Ink records what changed or is
      archived: what changed since the version compared wears --lf-muted, and a resolved
-     thread's Reopen disc wears --lf-ink-2 on --lf-chip. Trouble wears --lf-warn and
+     thread's Reopen disc wears --lf-ink on --lf-chip. Trouble wears --lf-warn and
      --lf-danger.
      So where the user stands beside where the agent works, the two read as two
      parties, as a collaborator's cursor does beside one's own. The user chose this over
@@ -454,7 +454,6 @@
      rules cannot reach, so each construct reads in the draft the way it will in the
      sent message. */
   --lf-code-inline-size: 82%;
-  --lf-code-inline-pad: 1px 5px;
   --lf-quote-style: italic;
   --lf-quote-inset: 18px;
   --lf-pre-inset: 14px;
@@ -510,20 +509,18 @@
   /* A tooltip's room (components/preview.css, `.lf-preview-face`): enough that a preview of several
      lines, such as a thread's, reads as a passage rather than a label. */
   --lf-tip-pad: 6px 10px;
-  /* A code block's colours. Each code surface's own sheet sets `color-scheme:
-     var(--lf-code-scheme, inherit)`, so a theme or page that sets --lf-code-scheme to
-     `dark` or `light` draws its code in that scheme whatever the page's is: every
-     light-dark() token inside the block, these, the syntax colours, the status inks and
-     the paper a thread among the code's rows stands on, takes that scheme's branch.
-     Unset, the block inherits the scheme of whatever holds it, which a page may set on
-     any part of itself, so the token has no value here: one naming the root's scheme
-     would draw light code in a page's dark panel. Chromium, Firefox and WebKit all read
-     `inherit` as a var() fallback. */
-  --lf-pre-bg: light-dark(#fff, #1b1b1a);
-  --lf-code-chrome: light-dark(#f6f8fa, #222220);
-  --lf-code-ink: light-dark(#24292f, #e8e7e3);
-  --lf-code-muted: light-dark(#57606a, #9b9992); /* near-neutral, as its canvas is */
-  --lf-code-border: light-dark(#d0d7de, #3b3a37);
+  /* A code block stands on the page's own surfaces and has no colours of its own: a
+     card for its canvas, the paper for its gutter and head, the line for its edges, and
+     the page's two inks for its words and its line numbers. Each code surface's own
+     sheet sets `color-scheme: var(--lf-code-scheme, inherit)`, so a theme or page whose
+     `--lf-paper` and `--lf-ink` are `light-dark()` pairs can set `--lf-code-scheme` to
+     `dark` or `light` and draw its code in that scheme regardless of the page's own: every
+     `light-dark()` token inside the block, those surfaces, the syntax colours, the status
+     inks and the paper a thread among the code's rows stands on, takes that scheme's
+     branch. Unset, the block inherits the scheme of whatever holds it, which a page may
+     set on any part of itself, so the token has no value here: one naming the root's
+     scheme would draw light code in a page's dark panel. Chromium, Firefox and WebKit all
+     read `inherit` as a var() fallback. */
   /* Comments use violet so their marks remain distinct from links, focus, and the
      semantic status colors. One hue at two strengths says a comment's words are at
      rest or lit, as they are while the user points at the comment or is in its thread,
@@ -697,9 +694,8 @@
     )
   );
   /* A neutral chip's ground, which inline code and neutral controls stand on too.
-     Inline code stands on it rather than on the white code canvas: GitHub's #f6f8fa
-     over the reading theme's ivory is 1.01:1, so the chip would vanish and its side
-     padding read as double spaces around every span. */
+     Inline code stands on it rather than on `--lf-card`: on the reading theme's ivory
+     a pale grey box blends into paper, so the chip keeps inline spans distinct. */
   --lf-chip: light-dark(
     oklab(
       from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 5.9%) l
@@ -745,49 +741,22 @@
         calc(b * min(1.8, 1 + 0.014 / hypot(a, b)))
     )
   );
-  /* A step dimmer than --lf-muted, for words that stand in for what isn't there yet: an
-     empty box's prompt and its keys, and the floating panel's status. Ink at 62% is
-     as dim as WCAG AA's 4.5:1 lets text be on the page's paper in the light scheme,
-     where it reads 4.8:1; 48% reads 3.1:1. */
-  --lf-quiet: color-mix(in srgb, var(--lf-ink) 62%, transparent);
+  /* The one line: a hairline between rows or parts and a control's or a box's edge
+     alike. It stands nearer the weight an edge needs than a hairline's, since a
+     control has to show its frame on a card and on a tinted ground. */
   --lf-rule: light-dark(
     oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 8.6%) l
-        calc(a * min(2.6, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(2.6, 1 + 0.014 / hypot(a, b)))
+      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 14%) l
+        calc(a * min(3.2, 1 + 0.014 / hypot(a, b)))
+        calc(b * min(3.2, 1 + 0.014 / hypot(a, b)))
     ),
     oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 14.8%) l
-        calc(a * min(1.6, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(1.6, 1 + 0.014 / hypot(a, b)))
+      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 20.4%) l
+        calc(a * min(2.1, 1 + 0.014 / hypot(a, b)))
+        calc(b * min(2.1, 1 + 0.014 / hypot(a, b)))
     )
   );
   --lf-quote-rule: 2px solid var(--lf-rule);
-  --lf-ink-2: light-dark(
-    oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 83.7%) l
-        calc(a * min(1.6, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(1.6, 1 + 0.014 / hypot(a, b)))
-    ),
-    oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 85.8%) l
-        calc(a * min(1.6, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(1.6, 1 + 0.014 / hypot(a, b)))
-    )
-  );
-  /* A control's or a box's edge, a step stronger than --lf-rule's hairline. */
-  --lf-border: light-dark(
-    oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 16.6%) l
-        calc(a * min(3.4, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(3.4, 1 + 0.014 / hypot(a, b)))
-    ),
-    oklab(
-      from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 22.8%) l
-        calc(a * min(2.3, 1 + 0.014 / hypot(a, b)))
-        calc(b * min(2.3, 1 + 0.014 / hypot(a, b)))
-    )
-  );
   /* The wash a generated press takes under the pointer. As a shadow it can follow a
      control's visible face inside a larger hit target; a row lays it over its own
      ground as an image (controls.css, `.lf-row`). */
@@ -795,14 +764,14 @@
   --lf-offer-hover-shadow: inset 0 0 0 100px var(--lf-offer-hover);
   /* Subordinate 1.5px reference ink for margin traces, change entries, and action targets
      (element-marks.css). */
-  --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink-2) 42%, var(--lf-paper));
-  /* --lf-faint is the neutral step between --lf-border and --lf-muted that holds 3:1
+  --lf-target-trace-ink: color-mix(in srgb, var(--lf-ink) 42%, var(--lf-paper));
+  /* --lf-faint is the neutral step between --lf-rule and --lf-muted that holds 3:1
      against the panel's ground in either scheme, the least WCAG 1.4.11 asks of a mark
      the user must see. A press that starts a thread draws its bubble in it, and every
      put-away draft's dot wears it where nothing is unread (on the icon, a thread's
      margin entry, a standalone margin-rail draft, and a widget's Thread button), since
      at a dot's size the muted ink is hard to tell from news's. A draft's own bubble
-     uses standing ink (`--lf-ink-2` / `--lf-ink`). Both rules are in controls.css. */
+     uses standing ink (`--lf-ink`). Both rules are in controls.css. */
   --lf-faint: light-dark(
     oklab(
       from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 44%) l
@@ -855,15 +824,6 @@
       oklch(from var(--lf-ok) 0.44 0.163 calc(h + 3))
     )
   );
-  /* The lighter green ground behind the user's marks and given answers (a picked
-     lf-option, a chosen panel answer, a pressed Done, a reaction in force, and a
-     user-turn margin entry): blended toward achromatic paper lightness in light so it
-     stays lighter than --lf-chip, and lifted from achromatic card lightness in dark so it
-     stands clearly above cards and the panel while staying green on chromatic surfaces. */
-  --lf-ok-wash: light-dark(
-    color-mix(in srgb, var(--lf-ok-tint) 52%, oklab(from var(--lf-paper) l 0 0)),
-    color-mix(in oklab, oklab(from var(--lf-card) l 0 0) 86%, var(--lf-ok))
-  );
   --lf-warn-tint: color-mix(
     in oklab,
     oklab(from var(--lf-paper) l 0 0) 70%,
@@ -879,11 +839,6 @@
       oklch(from var(--lf-danger) 0.79 0.084 calc(h - 4)),
       oklch(from var(--lf-danger) 0.43 0.157 calc(h - 1))
     )
-  );
-  --lf-hi-tint: color-mix(
-    in oklab,
-    oklab(from var(--lf-paper) l 0 0) 70%,
-    light-dark(oklch(0.95 0.207 101), oklch(0.51 0.122 94))
   );
   --lf-focus-ring: var(--lf-focus-ring-w) solid var(--lf-ok);
   /* A forced palette replaces the ring's colour with its own ink for every outline, so the

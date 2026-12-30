@@ -444,7 +444,7 @@ describe("authoring", () => {
         yield* runArmLeaf(REPO_ROOT, at.state, ["data", "set", page, "config"], {
           stdin: '"ttl = 5"',
         });
-        yield* leaf(at, "page", "stamp", page, "--text", "First");
+        yield* leaf(at, "page", "publish", page, "--text", "First");
         serving = yield* serveAt({ ...at, page });
         expect((yield* Effect.promise(() => fetch(serving))).ok).toBe(true);
       }),
@@ -864,7 +864,7 @@ describe("usability", () => {
           const now = fs.readFileSync(path.join(page, "index.html"), "utf8");
           const mended = now.replace(/<p id="approach-deadline">.*?<\/p>/, "");
           fs.writeFileSync(path.join(page, "index.html"), mended);
-          yield* leaf(at, "page", "stamp", page, "--text", "Batches of 200");
+          yield* leaf(at, "page", "publish", page, "--text", "Batches of 200");
           // As a session's claim on the page does.
           fs.symlinkSync(page, path.join(at.state, "leaf", "claim.json"));
           yield* say(done("Dropped it to 200.", { total_cost_usd: 0.75 }));
@@ -908,7 +908,7 @@ describe("usability", () => {
   /** Serve the fixture before the session opens, and say so once it has. */
   const handOver = ({ page, at }: PlayedAgent) =>
     Effect.gen(function* () {
-      yield* leaf(at, "page", "stamp", page, "--text", "Handed over").pipe(
+      yield* leaf(at, "page", "publish", page, "--text", "Handed over").pipe(
         Effect.ignore,
       );
       yield* serveAt(at);

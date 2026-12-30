@@ -84,9 +84,9 @@ The script prints its result as JSON. Answer with how it sent the message (`sent
 
 ## The summary
 
-Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. A question that takes one pick shows its choices, and a press on one answers it on its own page, whose agent takes it from there. Any other question is answered on its page. Beside them is a chat with you: this page's own threads, by title, with the one the user picked open under them.
+Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. A question that takes one pick shows its choices, and a press on one answers it on its own page, whose agent takes it from there. Any other question is answered on its page. Beside them is a chat with you: this page's own threads in a list, each with your latest words under its title, and the one the user picks open in the list's place.
 
-The user asks quick questions there, about one session or across all of them. A thread on a goal or a question carries, as its anchor's `item`, the goal's `id`, or the question's page key and id with a colon between. Open with the answer itself in one or two sentences. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked.
+The user asks quick questions there, about one session or across all of them. A thread on a goal or a question carries, as its anchor's `item`, the goal's `id`, or the question's page key and id with a colon between. Open with the answer itself in one or two sentences, which the thread's row in the list shows. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked.
 
 ## Main and its threads
 
@@ -104,7 +104,7 @@ EOF
 
 Then answer the message in Main with one line that says where the subject went, linking the thread by the id `create` printed: `This has its own thread: [Slow photo count](#thread=<id>).` One reply in Main can answer several of their messages, and a message holding several subjects can go to several threads. Where a message in Main is about a thread that exists, answer a quick question in Main with the thread's link, and take anything more to that thread.
 
-When the work in a thread is finished, or stops until the user does something, say that in Main too, in one line with the link. Leave its progress in the thread.
+The list tells the user where each thread stands, so Main needs no word of it. A thread whose latest question is theirs to answer comes first, marked Your turn, until they answer it, so ask with `--question`. While you work on one, its row shows the line you gave with `--running`.
 
 Do what the user says about their threads: rename one, give part of one a thread of its own, or join two. To join two, keep the one holding the work: write in it what the other settled and left open, link it from the other's last message, and resolve the other. Offer to join two when they turn out to be one piece of work, and wait for their word, since they may be reading either.
 

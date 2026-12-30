@@ -68,13 +68,13 @@ lf-new {
  * underlined, which still tells them apart where paper or a forced palette drops the
  * tint. The underline is a border, so it also runs under a formula or an inline widget.
  *
- * --lf-ink-2, not --lf-muted: the strike and the tint already say retired, and muted on
+ * --lf-ink, not --lf-muted: the strike and the tint already say retired, and muted on
  * the danger tint reads 4.8:1 in light, close to the 4.5:1 the contrast sweep holds
  * every user-facing word to. */
 lf-old,
 .lf-redline del {
   background: var(--lf-danger-tint);
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   text-decoration: line-through var(--lf-danger);
 }
 lf-new,

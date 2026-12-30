@@ -22,7 +22,12 @@ import {
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { Claims } from "../agents/claims";
 import { writeRollout } from "../agents/claims-wait-test-helpers";
-import { Delivery, type DeliveryBatch, inlineDelivery } from "../agents/delivery";
+import {
+  Delivery,
+  type DeliveryBatch,
+  inlineDelivery,
+  pointedDeliveryId,
+} from "../agents/delivery";
 import { killServerProcs, runLeaf } from "../agents/journeys-test-helpers";
 import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
@@ -357,15 +362,26 @@ describe.concurrent("integration/codex-adapter", () => {
       yield* task.comment("Why thistle?");
 
       const again = yield* task.codex;
-      const told = yield* again.inCodex(...hook("UserPromptSubmit", "turn-2"));
-      assert.include(told, "Why thistle?");
-      const [delivery] = inlineDelivery(hookContext(told)) ?? [];
+      const told = hookContext(
+        yield* again.inCodex(...hook("UserPromptSubmit", "turn-2")),
+      );
+      // A hook that spends its confirm budget, as on a loaded machine, hands a pointer
+      // to the same delivery instead (`HookTransport.buildDeliveryMessage`).
+      const [inline] = inlineDelivery(told) ?? [];
+      const pointed = pointedDeliveryId(told);
+      const delivery =
+        inline ??
+        (JSON.parse(
+          yield* again.inCodex(["delivery", "read", pointed ?? "<no delivery>"]),
+        ) as Readonly<Record<string, unknown>>);
       const { id, batches } = delivery as {
         readonly id: string;
         readonly batches: ReadonlyArray<DeliveryBatch>;
       };
-      const { ref } = batches[0]?.events[0]?.["answer"] as { readonly ref: string };
-      yield* task.leaf(["delivery", "ack", id]);
+      const handed = batches[0]?.events[0];
+      assert.strictEqual(handed?.["text"], "Why thistle?");
+      const { ref } = handed?.["answer"] as { readonly ref: string };
+      if (inline !== undefined) yield* task.leaf(["delivery", "ack", id]);
       yield* task.leaf([
         "thread",
         "reply",
@@ -978,7 +994,7 @@ describe.concurrent("integration/codex-adapter", () => {
         const task = yield* codexTask({ autoStart: false, codexMode: "no-queue" });
 
         // Start a persistent server first (no claim, no adapter needed), then claim directly and run `leaf wait`.
-        yield* task.leaf(["page", "stamp", task.page, "--text", "ready"]);
+        yield* task.leaf(["page", "publish", task.page, "--text", "ready"]);
         yield* Effect.acquireRelease(
           task.inCodex(["server", "start", "--lifetime", "persistent", task.page]),
           () => task.inCodexRun(["server", "stop", task.page]).pipe(Effect.ignore),

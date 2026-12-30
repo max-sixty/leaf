@@ -37,9 +37,11 @@ export const ANNOTATIONS = new Set([
 function reference(ref) {
   const [uri, pointer = ""] = ref.split("#");
   if (!uri) {
+    if (pointer.startsWith("/$api/")) return `Api${pointer.slice("/$api/".length)}`;
     const [name, ...fields] = pointer.replace("/$defs/", "").split("/properties/");
     return `Served${name || "State"}${fields.map((field) => `[${JSON.stringify(field)}]`).join("")}`;
   }
+  if (uri === "leaf:browser-command") return "BrowserCommand";
   const named =
     uri === "leaf:event"
       ? "Event"
@@ -57,6 +59,10 @@ function typeOf(input, referenceName = reference) {
   if (Object.keys(schema).length === 0) return "unknown";
   if ("const" in schema) return JSON.stringify(schema.const);
   if (schema.enum) return schema.enum.map(JSON.stringify).join(" | ");
+  if (schema.allOf) {
+    const { allOf, ...rest } = schema;
+    return typeOf(Object.assign(rest, ...allOf), referenceName);
+  }
   if (schema.anyOf || schema.oneOf) {
     const { anyOf, oneOf, ...base } = schema;
     return (anyOf ?? oneOf)
@@ -206,7 +212,21 @@ function servedTypes(schema) {
   return `${definitions.join("\n")}\nexport type ServedState = ${typeOf(state)};\n`;
 }
 
-// The schemas whose home is `server/`: the served state, `ElementDeclarationSchema`
+function apiTypes({ requests, endpoints }) {
+  const declarations = Object.entries(requests).map(
+    ([name, schema]) => `export type Api${name} = ${typeOf(schema)};`,
+  );
+  const contracts = Object.entries(endpoints).map(([route, { request, response }]) => {
+    const members = [];
+    if (request !== undefined) members.push(`"request": ${typeOf(request)};`);
+    members.push(`"response": ${response !== undefined ? typeOf(response) : "void"};`);
+    return `${JSON.stringify(route)}: { ${members.join(" ")} };`;
+  });
+  return `${declarations.join("\n")}\nexport interface ApiContracts { ${contracts.join(" ")} }\n`;
+}
+
+// The schemas whose home is `server/`: the served state, HTTP API contracts
+// (`server/serving/api-schemas.ts`), `ElementDeclarationSchema`
 // (`server/source/registry.ts`), and `layer.json`'s schema
 // (`build/browser/server-schemas.mjs`).
 function serverSchemas(root) {
@@ -230,11 +250,11 @@ function serverSchemas(root) {
 
 /** Every schema the generated types and the page protocol read (`protocol.mjs`): the
  * kernel event records and browser commands (`$events`), `$authored`, `layer.json`,
- * `drafts.json`, the served state, and a widget declaration. */
+ * `drafts.json`, the served state, HTTP API contracts, and a widget declaration. */
 export async function protocolSchemas(root) {
   const read = async (file) => JSON.parse(await readFile(new URL(file, root), "utf8"));
   const { $events, $authored } = await read("browser/runtime/kernel-registry.json");
-  const { served, layer, widget, records } = serverSchemas(root);
+  const { served, api, layer, widget, records } = serverSchemas(root);
   return {
     protocol: $events.protocol,
     events: { ownership: $events.ownership, kinds: $events.kinds },
@@ -242,6 +262,7 @@ export async function protocolSchemas(root) {
     drafts: records.drafts,
     authored: $authored,
     served,
+    api,
     widget,
   };
 }
@@ -290,8 +311,8 @@ export function kernelTypes({ events, authored }) {
   return `/* Generated from kernel-registry.json by build/browser/contract-types.mjs. */\n${eventTypes(events)}${authoredTypes(authored)}`;
 }
 
-/** The types the browser reads: the kernel's, and those of the served state, a widget
- * declaration and package data. */
-export async function contractTypes(root, { served, widget }) {
-  return `/* Generated from served-state.ts, VerbSpecSchema and package registries by build/browser/contract-types.mjs. */\nimport type { Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
+/** The types the browser reads: the kernel's, and those of the served state, HTTP API
+ * contracts, a widget declaration and package data. */
+export async function contractTypes(root, { served, api, widget }) {
+  return `/* Generated from served-state.ts, api-schemas.ts, VerbSpecSchema and package registries by build/browser/contract-types.mjs. */\nimport type { BrowserCommand, Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}${apiTypes(api)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
 }

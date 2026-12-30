@@ -6,7 +6,7 @@
  * disk reads use Effect `FileSystem`, `Path`, and `platform/fs-ops`'s
  * `readRegularFileNoFollow`. Zero global caches.
  */
-import { Effect, FileSystem, Path, type PlatformError, Result, Schema } from "effect";
+import { Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
 import { errorMessage } from "../platform/refusals";
 import { shellQuote } from "../platform/util";
 import {
@@ -57,16 +57,20 @@ export class FileBindingError extends Schema.TaggedError<
   access: Schema.Boolean,
 }) {}
 
+export const FileSnapshotSchema = Schema.Struct({
+  label: Schema.String,
+  text: Schema.String,
+  revision: Schema.String,
+});
+
+export type FileSnapshot = typeof FileSnapshotSchema.Type;
+
 export class StaleFileError extends Schema.TaggedError<
   StaleFileError,
   { readonly brand: unique symbol }
 >()("StaleFileError", {
   message: Schema.String,
-  current: Schema.Struct({
-    label: Schema.String,
-    text: Schema.String,
-    revision: Schema.String,
-  }),
+  current: FileSnapshotSchema,
 }) {}
 
 export interface NamedFileBinding {
@@ -78,12 +82,6 @@ export interface GrantedFileEntry {
   readonly path: string;
   readonly label?: string;
   readonly error?: string;
-}
-
-export interface FileSnapshot {
-  readonly label: string;
-  readonly text: string;
-  readonly revision: string;
 }
 
 const textEncoder = new TextEncoder();
@@ -438,13 +436,11 @@ const pathLockFile = Effect.fnUntraced(function* (filePath: string) {
   return pathService.join(dir, `${sha256Hex(filePath)}.lock`);
 });
 
-const SaveFilePayloadSchema = Schema.Struct({
+export const SaveFilePayloadSchema = Schema.Struct({
   revision: Schema.String,
   text: Schema.String,
 });
-const decodeSaveFilePayload = Schema.decodeUnknownResult(SaveFilePayloadSchema, {
-  onExcessProperty: "error",
-});
+export type SaveFilePayload = typeof SaveFilePayloadSchema.Type;
 
 /**
  * Compare revision and atomically replace one bound text file, preserving
@@ -453,20 +449,13 @@ const decodeSaveFilePayload = Schema.decodeUnknownResult(SaveFilePayloadSchema, 
 export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
   pageDir: string,
   binding: string,
-  posted: Readonly<Record<string, unknown>>,
+  payload: SaveFilePayload,
 ): Effect.fn.Return<
   FileSnapshot,
   FileBindingError | StaleFileError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
-  const parsed = decodeSaveFilePayload(posted);
-  if (Result.isFailure(parsed)) {
-    return yield* new FileBindingError({
-      message: "Save requires only revision and text strings.",
-      access: false,
-    });
-  }
-  const { revision, text } = parsed.success;
+  const { revision, text } = payload;
   if (!REVISION_HEX_RE.test(revision)) {
     return yield* new FileBindingError({
       message: "Invalid file revision.",

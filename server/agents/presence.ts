@@ -24,7 +24,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { Leases, SERVER_LOCK, SERVING_LOCK, WAITER_LOCK } from "../platform/leases";
+import { Leases, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import type { RefusedError, RecordCorruptError } from "../platform/refusals";
 import {
   type PresenceReading,
@@ -389,10 +389,7 @@ export const verifyLiveCandidate = Effect.fn("presence.verifyLiveCandidate")(fun
       const heldId = yield* fs.readFileString(serverLock);
       return heldId === candidate.serverId ? candidate : undefined;
     }
-    if (
-      pruneStale &&
-      !(yield* fileLock.probeHeld(pathService.join(candidate.page, SERVING_LOCK)))
-    ) {
+    if (pruneStale) {
       yield* fs.remove(candidate.filePath, { force: true }).pipe(Effect.ignore);
     }
     return undefined;
@@ -701,12 +698,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         for (const candidate of candidates) {
           if (seen.has(candidate.page)) continue;
           const serverLock = pathService.join(candidate.page, SERVER_LOCK);
-          const servingLock = pathService.join(candidate.page, SERVING_LOCK);
-          const [held, changing] = yield* Effect.all([
-            fileLock.probeHeld(serverLock),
-            fileLock.probeHeld(servingLock),
-          ]);
-          if (!held && !changing) continue;
+          if (!(yield* fileLock.probeHeld(serverLock))) continue;
           seen.add(candidate.page);
           live.push([candidate.page, candidate.listing] as const);
         }

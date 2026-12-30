@@ -50,9 +50,9 @@ import { tellAgent } from "./agent-queue";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken } from "./codex";
 import {
+  ensureAdapter,
   makeOffers,
   type OffersHandle,
-  preparingAdapter,
   runAdapter,
 } from "./codex-adapter";
 import {
@@ -1090,7 +1090,10 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
           const logPath = home.sessionCodexLogPath(SESSION_ID);
           yield* fs.makeDirectory(pathService.dirname(logPath), { recursive: true });
           yield* fs.writeFileString(logPath, "started\n");
-          assert.strictEqual(yield* runAdapter(CODEX_HARNESS, "codex"), 0);
+          assert.strictEqual(
+            yield* runAdapter(CODEX_HARNESS, "codex", { emptyGraceMs: 0 }),
+            0,
+          );
           assert.isFalse(yield* fs.exists(logPath));
           const entries = yield* fs.readDirectory(home.sessionsDir);
           assert.include(
@@ -2569,37 +2572,66 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
       ),
   );
 
-  it.live("keeps a same-copy adapter in preparingAdapter", () =>
-    withCodexTask({}, () =>
-      Effect.scoped(preparingAdapter(CODEX_HARNESS, Duration.seconds(5))),
-    ),
+  it.live("keeps a same-copy adapter in ensureAdapter", () =>
+    withCodexTask({}, () => ensureAdapter(CODEX_HARNESS, Duration.seconds(5))),
   );
 
-  it.effect(
-    "preparingAdapter refuses with start-lock path and lsof hint after LIFECYCLE_WAIT_TIMEOUT",
-    () =>
-      withCodexTask({}, () =>
-        Effect.gen(function* () {
-          const fileLock = yield* FileLock;
-          const home = yield* StateHome;
-          const startPath = home.sessionStartLockPath(SESSION_ID);
-          const heldScope = yield* Scope.make();
-          yield* fileLock.acquireForStart(startPath).pipe(Scope.provide(heldScope));
-          const waiting = yield* Effect.scoped(preparingAdapter(CODEX_HARNESS)).pipe(
-            Effect.flip,
-            Effect.forkChild,
-          );
-          const err = yield* TestClock.adjust("1 second").pipe(
-            Effect.andThen(TestClock.withLive(Effect.sleep("1 millis"))),
-            Effect.forever,
-            Effect.raceFirst(Fiber.join(waiting)),
-          );
-          assert.instanceOf(err, RefusedError);
-          assert.include(err.reason, startPath);
-          assert.include(err.reason, "lsof");
-          yield* Scope.close(heldScope, Exit.void);
-        }),
-      ),
+  it.live(
+    "runAdapter holds its wait lease across startup grace, picks up a later claim, and retires once empty past emptyGraceMs",
+    () => {
+      const queuedIds: Array<string> = [];
+      let signalQueued: (() => void) | undefined;
+      return withCodexTask(
+        {
+          claim: false,
+          onSpawn: (_cmd, args) => {
+            if (args[0] === "queue" && args[1] === "--help") {
+              return Effect.succeed({ exitCode: 0 });
+            }
+            if (args[0] === "queue" && args[1] === "--thread") {
+              queuedIds.push(args[2] ?? "");
+              signalQueued?.();
+              return Effect.succeed({ exitCode: 0 });
+            }
+            return Effect.succeed({ exitCode: 0 });
+          },
+        },
+        (t) =>
+          Effect.gen(function* () {
+            const home = yield* StateHome;
+            const fileLock = yield* FileLock;
+            const claims = yield* Claims;
+            const waitPath = home.sessionLeasePath(SESSION_ID, "wait");
+            const ready = yield* Deferred.make<void>();
+            const queued = yield* Deferred.make<void>();
+            signalQueued = () => {
+              Deferred.doneUnsafe(queued, Exit.void);
+            };
+
+            const adapterFiber = yield* runAdapter(CODEX_HARNESS, "codex", {
+              emptyGraceMs: 300,
+              onReady: () => Deferred.succeed(ready, undefined).pipe(Effect.asVoid),
+            }).pipe(Effect.forkChild);
+
+            yield* Deferred.await(ready);
+            assert.isTrue(yield* fileLock.probeHeld(waitPath));
+
+            // Publishing a claim and commenting while the adapter is in startup grace
+            // keeps it alive and delivers the comment.
+            const claim = yield* claims.prepare(CODEX_HARNESS, t.pageDir, t.dir);
+            yield* claims.publish(t.pageDir, claim);
+            yield* t.comment("arrived after startup grace");
+            yield* Deferred.await(queued);
+            assert.deepStrictEqual(queuedIds, [SESSION_ID]);
+            assert.isTrue(yield* fileLock.probeHeld(waitPath));
+
+            // Removing the claim lets the adapter retire after emptyGraceMs.
+            yield* claims.remove(t.pageDir);
+            assert.strictEqual(yield* Fiber.join(adapterFiber), 0);
+            assert.isFalse(yield* fileLock.probeHeld(waitPath));
+          }),
+      );
+    },
   );
 
   it.live(

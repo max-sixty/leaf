@@ -3761,7 +3761,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
           }).pipe(inSession(stateHome, { session: "s-ps" }));
 
           for (const kind of ["renamed-type", "missing-revisions"] as const) {
-            let servingTouched = false;
+            let logTouched = false;
             yield* Effect.gen(function* () {
               const page = yield* initPage(at(`unrd-${kind}`));
               yield* (yield* Sessions).recordHookSeen("s-ur", yield* pluginRoot());
@@ -3781,12 +3781,12 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               yield* vendoredAtProtocol(page);
               const bytes = yield* fs.readFile(p.join(page, LAYER_FILE));
               const harness = yield* (yield* Harnesses).fromEnv;
-              servingTouched = false;
+              logTouched = false;
               const err = yield* renewLayer(page, harness).pipe(Effect.flip);
               assert.instanceOf(err, RefusedError);
               assert.isFalse(
-                servingTouched,
-                "serving lock was acquired for unreadable page",
+                logTouched,
+                "event log lock was acquired for unreadable page",
               );
               assert.deepStrictEqual(
                 yield* fs.readFile(p.join(page, LAYER_FILE)),
@@ -3795,18 +3795,17 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             }).pipe(
               inSession(stateHome, {
                 session: "s-ur",
-                wrapLeases: (real) => ({
+                wrapFileLock: (real) => ({
                   ...real,
-                  acquireServing: (dirPath, opts) => {
-                    servingTouched = true;
-                    return real.acquireServing(dirPath, opts);
+                  withLock: (filePath, use, opts) => {
+                    if (filePath.endsWith(EVENTS_FILE)) logTouched = true;
+                    return real.withLock(filePath, use, opts);
                   },
                 }),
               }),
             );
           }
 
-          let acquireCalls = 0;
           let logLocks = 0;
           let twoRenewPage = "";
           let firstAcquired: Deferred.Deferred<void> | undefined;
@@ -3828,7 +3827,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               Fiber.join(secondFiber),
             ]);
             assert.deepStrictEqual([first, second], [null, null]);
-            assert.strictEqual(logLocks, 1);
+            assert.strictEqual(logLocks, 2);
             assert.isNull(yield* writeRefusal(page));
           }).pipe(
             inSession(stateHome, {
@@ -3836,30 +3835,24 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               wrapFileLock: (real) => ({
                 ...real,
                 withLock: (filePath, use, opts) => {
-                  if (filePath === p.join(twoRenewPage, EVENTS_FILE)) logLocks += 1;
-                  return real.withLock(filePath, use, opts);
-                },
-              }),
-              wrapLeases: (real) => ({
-                ...real,
-                acquireServing: (dirPath, opts) => {
-                  if (dirPath !== twoRenewPage) {
-                    return real.acquireServing(dirPath, opts);
+                  if (filePath !== p.join(twoRenewPage, EVENTS_FILE)) {
+                    return real.withLock(filePath, use, opts);
                   }
-                  acquireCalls += 1;
-                  const callNum = acquireCalls;
+                  logLocks += 1;
+                  const callNum = logLocks;
                   if (callNum === 1) {
-                    return real.acquireServing(dirPath, opts).pipe(
-                      Effect.tap(() =>
-                        Effect.gen(function* () {
-                          yield* Deferred.succeed(firstAcquired!, undefined);
-                          yield* Deferred.await(secondWaiting!);
-                        }),
-                      ),
+                    return real.withLock(
+                      filePath,
+                      (lock) =>
+                        Deferred.succeed(firstAcquired!, undefined).pipe(
+                          Effect.andThen(Deferred.await(secondWaiting!)),
+                          Effect.andThen(use(lock)),
+                        ),
+                      opts,
                     );
                   }
                   return Deferred.succeed(secondWaiting!, undefined).pipe(
-                    Effect.andThen(real.acquireServing(dirPath, opts)),
+                    Effect.andThen(real.withLock(filePath, use, opts)),
                   );
                 },
               }),

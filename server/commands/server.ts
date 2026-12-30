@@ -21,7 +21,7 @@ import {
   startPage,
   startTemporaryPageServer,
 } from "../pages/hosting";
-import { multiValueFlags, printsItself, starterFlag } from "../platform/cli-presenter";
+import { printsItself, starterFlag } from "../platform/cli-presenter";
 import { jsonlLine, resultCommand } from "../platform/command-result";
 import { withAnswering } from "../platform/detached";
 import { writeFdLineQuiet } from "../platform/fs-ops";
@@ -65,6 +65,7 @@ const ServePayloadSchema = Schema.fromJsonString(
     bind: Schema.String,
     port: Schema.optionalKey(Schema.Int),
     lifetime: Schema.Literals(["session", "persistent"]),
+    requireEnabled: Schema.optionalKey(Schema.Boolean),
   }),
 );
 
@@ -253,7 +254,6 @@ const serverServeCommand = Command.make(
       Effect.gen(function* () {
         const signalExit = yield* SignalExit;
         yield* signalExit.setExitCode(["SIGINT", "SIGTERM"], 0);
-        const [answerFd, lockFd] = starter;
         const pageDir = yield* resolvePageDir(page);
         const decoded = yield* Schema.decodeEffect(ServePayloadSchema)(service).pipe(
           Effect.mapError(
@@ -266,21 +266,26 @@ const serverServeCommand = Command.make(
           bind: decoded.bind,
           ...(decoded.port !== undefined ? { port: decoded.port } : {}),
           lifetime: decoded.lifetime,
+          ...(decoded.requireEnabled !== undefined
+            ? { requireEnabled: decoded.requireEnabled }
+            : {}),
         };
-        const handle = yield* withAnswering(answerFd, lockFd, (ready) =>
-          Effect.gen(function* () {
-            const started = yield* startManagedPageServer(pageDir, opts);
-            yield* ready({ url: started.url });
-            return started;
-          }),
+        const handle = yield* withAnswering(starter, (ready) =>
+          startManagedPageServer(pageDir, opts).pipe(
+            Effect.tap((started) => ready({ url: started.url })),
+            Effect.catchTag("ServerSupersededError", () =>
+              ready({ url: "", superseded: true }).pipe(Effect.as(undefined)),
+            ),
+          ),
         );
-        yield* handle.waitUntilEnded;
+        if (handle !== undefined) {
+          yield* handle.waitUntilEnded;
+        }
       }),
     ).pipe(Effect.provide(ServerLayer)),
 ).pipe(
   Command.unlisted,
   printsItself,
-  multiValueFlags({ "--starter": 2 }),
   Command.withDescription("Detached managed page server process."),
 );
 

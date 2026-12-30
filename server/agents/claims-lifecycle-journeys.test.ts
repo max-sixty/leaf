@@ -30,7 +30,7 @@ import {
   runScrubbed,
   writeStub,
 } from "../platform/launcher-test-helpers";
-import { Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { RefusedError } from "../platform/refusals";
 import {
@@ -156,38 +156,40 @@ describe("agents/claims-lifecycle-journeys", () => {
     { tags: ["integration"] },
   );
 
-  it.live("concurrent fresh page init serializes under serving.lock", () =>
+  it.live("concurrent fresh page init serializes under events.jsonl", () =>
     withJourney("leaf-claims-init-race-", ({ root, env, p, fs }) =>
       Effect.gen(function* () {
         const page = yield* canonicalPath(p.join(root, "concurrent-page"));
-        const servingLockPath = p.join(page, SERVING_LOCK);
+        const eventsLockPath = p.join(page, EVENTS_FILE);
         const entered = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
-        const holdingLeases = Layer.effect(
-          Leases,
+        const holdingFileLock = Layer.effect(
+          FileLock,
           Effect.gen(function* () {
-            const real = yield* Leases;
+            const real = yield* FileLock;
             let held = false;
-            return Leases.of({
+            return FileLock.of({
               ...real,
-              acquireServing: (dirPath, opts) =>
-                real.acquireServing(dirPath, opts).pipe(
-                  Effect.tap(() =>
-                    !held && dirPath === page
-                      ? Effect.gen(function* () {
-                          held = true;
-                          yield* Deferred.succeed(entered, undefined);
-                          yield* Deferred.await(release);
-                        })
-                      : Effect.void,
-                  ),
-                ),
+              withLock: (filePath, use, opts) =>
+                !held && filePath === eventsLockPath
+                  ? real.withLock(
+                      filePath,
+                      (lock) => {
+                        held = true;
+                        return Deferred.succeed(entered, undefined).pipe(
+                          Effect.andThen(Deferred.await(release)),
+                          Effect.andThen(use(lock)),
+                        );
+                      },
+                      opts,
+                    )
+                  : real.withLock(filePath, use, opts),
             });
           }),
-        ).pipe(Layer.provide(Leases.layer));
+        ).pipe(Layer.provide(FileLock.layer));
 
         const firstFiber = yield* cmdInit(page).pipe(
-          Effect.provide(Layer.merge(makeRealLiveLayer(env), holdingLeases), {
+          Effect.provide(Layer.merge(makeRealLiveLayer(env), holdingFileLock), {
             local: true,
           }),
           Effect.forkScoped,
@@ -199,21 +201,19 @@ describe("agents/claims-lifecycle-journeys", () => {
 import { Effect, Layer } from "effect";
 import { LiveLayer } from "./server/live-layer.ts";
 import { FileLock } from "./server/platform/file-lock.ts";
-import { Leases } from "./server/platform/leases.ts";
 import { cmdInit } from "./server/pages/vendoring.ts";
 let hit = false;
-const intercepted = Layer.effect(Leases, Effect.gen(function* () {
-  const real = yield* Leases;
-  const locks = yield* FileLock;
-  return Leases.of({ ...real, acquireServing: (dirPath, opts) => Effect.gen(function* () {
-    if (!hit && dirPath === ${JSON.stringify(page)}) {
+const intercepted = Layer.effect(FileLock, Effect.gen(function* () {
+  const real = yield* FileLock;
+  return FileLock.of({ ...real, withLock: (filePath, use, opts) => Effect.gen(function* () {
+    if (!hit && filePath === ${JSON.stringify(eventsLockPath)}) {
       hit = true;
-      if (!(yield* locks.probeHeld(${JSON.stringify(servingLockPath)}))) throw new Error("bypassed serving.lock");
+      if (!(yield* real.probeHeld(${JSON.stringify(eventsLockPath)}))) throw new Error("bypassed events.jsonl lock");
       yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
     }
-    return yield* real.acquireServing(dirPath, opts);
+    return yield* real.withLock(filePath, use, opts);
   }) });
-})).pipe(Layer.provide(Layer.mergeAll(Leases.layer, FileLock.layer).pipe(Layer.provide(BunServices.layer))));
+})).pipe(Layer.provide(FileLock.layer.pipe(Layer.provide(BunServices.layer))));
 const layer = Layer.merge(LiveLayer.pipe(Layer.provideMerge(BunServices.layer)), intercepted);
 await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(layer)));`;
         const second = yield* spawnBunProbe(probeScript, { env });
@@ -650,7 +650,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
   );
 
   it.live(
-    "async prompt start avoids duplicates, respects stop, stays quiet under serving.lock, and recovers killed replacement",
+    "async prompt start deduplicates to one survivor, respects stop, and recovers killed replacement",
     () =>
       withJourney("leaf-lifecycle-async-", ({ root, env, p }) =>
         Effect.gen(function* () {
@@ -669,9 +669,10 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             for (let i = 0; i < 3; i++) {
               assert.strictEqual(yield* withExpiredBudget(promptHook()), "", then);
             }
+            // Superseded detached starters exit via `service.json.serverId`, leaving one survivor.
             const pids = yield* eventually(
               serverPidsFor(page).pipe(
-                Effect.map((l) => (l.length > 0 ? l : undefined)),
+                Effect.map((l) => (l.length === 1 ? l : undefined)),
               ),
             );
             assert.strictEqual(pids.length, 1, `duplicate server for ${then}`);
@@ -693,37 +694,19 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             }
           }
 
-          const watchPage = yield* createJourneyPage(p.join(root, "watching"));
-          yield* claimSession(watchPage);
-          yield* writeServiceRecord(watchPage, freeLoopbackPort());
-          const watchOut = yield* Effect.scoped(
-            Effect.gen(function* () {
-              yield* (yield* Leases).acquireServing(watchPage);
-              const emitted = yield* withExpiredBudget(promptHook());
-              assert.isUndefined(yield* svcs.runningServer(watchPage));
-              return emitted;
-            }),
-          );
-          assert.strictEqual(watchOut, "");
-
           const killed = yield* createJourneyPage(p.join(root, "killed"));
           yield* stopOnScopeExit(killed);
           yield* claimSession(killed);
           yield* leafOk(["server", "start", killed], env);
           const before = (yield* svcs.runningServer(killed))!;
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const lock = yield* (yield* Leases).acquireServing(killed);
-              const clear = svcs
-                .readService(killed)
-                .pipe(
-                  Effect.flatMap((s) =>
-                    svcs.writeService(killed, { ...s!, enabled: false, serverId: "" }),
-                  ),
-                );
-              yield* withRestartingServer(killed, lock, clear);
-            }),
-          );
+          const clear = svcs
+            .readService(killed)
+            .pipe(
+              Effect.flatMap((s) =>
+                svcs.writeService(killed, { ...s!, enabled: false, serverId: "" }),
+              ),
+            );
+          yield* withRestartingServer(killed, clear);
           const cur = (yield* svcs.readService(killed))!;
           yield* svcs.writeService(killed, { ...cur, enabled: true, serverId: "" });
           assert.isUndefined(yield* svcs.runningServer(killed));

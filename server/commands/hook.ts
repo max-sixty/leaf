@@ -8,12 +8,7 @@ import { Hooks } from "../agents/hooks";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { Sessions } from "../agents/sessions";
 import { LiveLayer } from "../live-layer";
-import {
-  multiValueFlags,
-  printsItself,
-  starterFlag,
-  usageExitCode,
-} from "../platform/cli-presenter";
+import { printsItself, starterFlag, usageExitCode } from "../platform/cli-presenter";
 import { withAnswering } from "../platform/detached";
 import { ExitStatusError, RefusedError, asRefusal } from "../platform/refusals";
 import { readStdin } from "../platform/util";
@@ -150,7 +145,6 @@ const codexRunCommand = Command.make(
   },
   ({ codexPath, harness, starter }) =>
     Effect.gen(function* () {
-      const [answerFd, lockFd] = starter;
       const parsed = parseHarnessArg(harness);
       if (parsed === undefined) {
         return yield* new RefusedError({
@@ -159,7 +153,7 @@ const codexRunCommand = Command.make(
         });
       }
       yield* loadHosting;
-      const exitCode = yield* withAnswering(answerFd, lockFd, (ready) =>
+      const exitCode = yield* withAnswering(starter, (ready) =>
         runAdapter(parsed, codexPath, { onReady: () => ready({}) }),
       );
       if (exitCode !== 0) {
@@ -168,7 +162,6 @@ const codexRunCommand = Command.make(
     }).pipe(Effect.provide(OutlivingLayer)),
 ).pipe(
   printsItself,
-  multiValueFlags({ "--starter": 2 }),
   Command.withDescription("Run the detached Codex delivery adapter."),
 );
 

@@ -2,7 +2,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path } from "effect";
 import { FileLock } from "../platform/file-lock";
-import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { SERVER_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -375,20 +375,29 @@ describe("serving/service-record", () => {
             }),
           );
 
-          // Hold server.lock with mismatched serverId -> undefined.
+          // Hold server.lock with mismatched serverId -> not running, but restarting while enabled.
           yield* fs.writeFileString(serverLock, "other-inc");
           yield* locks.withLock(serverLock, () =>
             Effect.gen(function* () {
               assert.isUndefined(yield* svc.runningServer(pageDir));
+              const restarting = yield* svc.restartingService(pageDir);
+              assert.strictEqual(restarting?.port, 51234);
             }),
           );
 
-          // Hold serving.lock -> restartingService returns record.
-          const servingLock = pathService.join(pageDir, SERVING_LOCK);
-          yield* locks.withLock(servingLock, () =>
+          // Disabled service is never restarting even while server.lock drains.
+          yield* svc.writeService(pageDir, {
+            host: "127.0.0.1",
+            bind: "127.0.0.1",
+            port: 51234,
+            enabled: false,
+            lifetime: "session",
+            runtime: { protocol: 1 },
+            serverId: "",
+          });
+          yield* locks.withLock(serverLock, () =>
             Effect.gen(function* () {
-              const restarting = yield* svc.restartingService(pageDir);
-              assert.strictEqual(restarting?.port, 51234);
+              assert.isUndefined(yield* svc.restartingService(pageDir));
             }),
           );
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));

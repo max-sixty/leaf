@@ -20,7 +20,7 @@ import { DeadHttpLayer } from "../agents/test-helpers";
 import { runLeafCommand } from "../platform/cli-presenter";
 import { HARNESS_IDENTITY_ENV_VARS, SANDBOX_ENV_VARS } from "../platform/env";
 import { FileLock } from "../platform/file-lock";
-import { Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { Leases, SERVER_LOCK } from "../platform/leases";
 import { ProcessInfo } from "../platform/process-info";
 import { withActivatedPage } from "../records/activation";
 import { withPageTransaction } from "../records/transaction";
@@ -167,7 +167,7 @@ describe("commands/page-list", () => {
           const fileLock = yield* FileLock;
           const token = "state-access-token";
 
-          // 1. Unclaimed persistent page whose server is restarting (SERVING_LOCK held).
+          // 1. Unclaimed persistent page whose server is replacing (SERVER_LOCK held by draining incarnation).
           const persistent = yield* canonicalPath(pathService.join(dir, "persistent"));
           yield* fs.makeDirectory(persistent);
           for (const [revision, title] of [
@@ -203,9 +203,11 @@ describe("commands/page-list", () => {
           );
 
           // Without access.json, a restarting page reports restarting=true and url=null without minting a key.
+          const persistentLockPath = pathService.join(persistent, SERVER_LOCK);
           const noKeyRestart = yield* Effect.scoped(
             Effect.gen(function* () {
-              yield* fileLock.acquire(pathService.join(persistent, SERVING_LOCK));
+              yield* fs.writeFileString(persistentLockPath, "srv-p0");
+              yield* fileLock.acquire(persistentLockPath);
               return yield* pageList();
             }),
           );
@@ -284,7 +286,8 @@ describe("commands/page-list", () => {
           const presence = yield* Presence;
           const { duringLocks, midScan } = yield* Effect.scoped(
             Effect.gen(function* () {
-              yield* fileLock.acquire(pathService.join(persistent, SERVING_LOCK));
+              yield* fs.writeFileString(persistentLockPath, "srv-p0");
+              yield* fileLock.acquire(persistentLockPath);
 
               const freshLockPath = pathService.join(fresh, SERVER_LOCK);
               yield* fs.writeFileString(freshLockPath, "srv-fresh");

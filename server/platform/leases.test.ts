@@ -4,7 +4,6 @@ import {
   Deferred,
   Effect,
   Exit,
-  Fiber,
   FileSystem,
   Layer,
   Option,
@@ -13,17 +12,8 @@ import {
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
-import { TestClock } from "effect/testing";
 import { FileLock } from "./file-lock";
-import {
-  KERNEL_PROTOCOL,
-  LIFECYCLE_WAIT_TIMEOUT,
-  Leases,
-  SERVING_LOCK,
-  ServerChangingError,
-  WAITER_LOCK,
-  readAdapterLeaf,
-} from "./leases";
+import { KERNEL_PROTOCOL, Leases, WAITER_LOCK, readAdapterLeaf } from "./leases";
 
 const TestLayer = Leases.layer.pipe(
   Layer.provideMerge(FileLock.layer),
@@ -131,94 +121,49 @@ await Effect.runPromise(
       }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 
-  it.live(
-    "supports acquireServing (with ServerChangingError) and adapter lease provenance",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const leases = yield* Leases;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-lease-ops-" });
-        const pageDir = pathService.join(dir, "page");
-        yield* fs.makeDirectory(pageDir);
+  it.live("supports adapter lease provenance and protocol checks", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const pathService = yield* Path.Path;
+      const leases = yield* Leases;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-lease-ops-" });
 
-        // acquireServing holds serving.lock as a StartLock and maps timeout to ServerChangingError.
-        const serveScope = yield* Scope.make();
-        const startLock = yield* leases
-          .acquireServing(pageDir)
-          .pipe(Scope.provide(serveScope));
-        assert.strictEqual(startLock._tag, "StartLock");
-        const err = yield* leases
-          .acquireServing(pageDir, { deadline: "30 millis" })
-          .pipe(Effect.scoped, Effect.flip);
-        assert.instanceOf(err, ServerChangingError);
-        assert.include(err.message, pageDir);
-        assert.include(err.message, SERVING_LOCK);
-        assert.include(err.message, "lsof");
-        yield* Scope.close(serveScope, Exit.void);
-
-        // Adapter provenance stored on the `.wait` lease speaks KERNEL_PROTOCOL and exposes provenance;
-        // a foreign protocol keeps provenance readable while failing `leaseSpeaksHere`.
-        const waitPath = pathService.join(dir, "sess.wait");
-        const adapterScope = yield* Scope.make();
-        yield* leases
-          .supersede(waitPath, {
-            commit: "abc123",
-            root: "/leaf",
-            protocol: KERNEL_PROTOCOL,
-          })
-          .pipe(Scope.provide(adapterScope));
-        assert.isTrue(yield* leases.leaseSpeaksHere(waitPath));
-        assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+      // Adapter provenance stored on the `.wait` lease speaks KERNEL_PROTOCOL and exposes provenance;
+      // a foreign protocol keeps provenance readable while failing `leaseSpeaksHere`.
+      const waitPath = pathService.join(dir, "sess.wait");
+      const adapterScope = yield* Scope.make();
+      yield* leases
+        .supersede(waitPath, {
           commit: "abc123",
           root: "/leaf",
           protocol: KERNEL_PROTOCOL,
-        });
-        yield* Scope.close(adapterScope, Exit.void);
-        assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
-        assert.isUndefined(yield* readAdapterLeaf(waitPath));
+        })
+        .pipe(Scope.provide(adapterScope));
+      assert.isTrue(yield* leases.leaseSpeaksHere(waitPath));
+      assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+        commit: "abc123",
+        root: "/leaf",
+        protocol: KERNEL_PROTOCOL,
+      });
+      yield* Scope.close(adapterScope, Exit.void);
+      assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
+      assert.isUndefined(yield* readAdapterLeaf(waitPath));
 
-        const foreignScope = yield* Scope.make();
-        yield* leases
-          .supersede(waitPath, {
-            commit: "old123",
-            root: "/old",
-            protocol: KERNEL_PROTOCOL - 1,
-          })
-          .pipe(Scope.provide(foreignScope));
-        assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
-        assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+      const foreignScope = yield* Scope.make();
+      yield* leases
+        .supersede(waitPath, {
           commit: "old123",
           root: "/old",
           protocol: KERNEL_PROTOCOL - 1,
-        });
-        yield* Scope.close(foreignScope, Exit.void);
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
-  );
-
-  it.effect(
-    "acquireServing refuses with ServerChangingError after the default LIFECYCLE_WAIT_TIMEOUT",
-    () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const leases = yield* Leases;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-lease-def-" });
-        const pageDir = pathService.join(dir, "page");
-        yield* fs.makeDirectory(pageDir);
-
-        const heldScope = yield* Scope.make();
-        yield* leases.acquireServing(pageDir).pipe(Scope.provide(heldScope));
-        const waiting = yield* leases
-          .acquireServing(pageDir)
-          .pipe(Effect.scoped, Effect.flip, Effect.forkChild);
-        yield* Effect.yieldNow;
-        yield* TestClock.adjust(LIFECYCLE_WAIT_TIMEOUT);
-        const err = yield* Fiber.join(waiting);
-        assert.instanceOf(err, ServerChangingError);
-        assert.include(err.message, SERVING_LOCK);
-        assert.include(err.message, "lsof");
-        yield* Scope.close(heldScope, Exit.void);
-      }).pipe(Effect.scoped, Effect.provide(TestLayer)),
+        })
+        .pipe(Scope.provide(foreignScope));
+      assert.isFalse(yield* leases.leaseSpeaksHere(waitPath));
+      assert.deepStrictEqual(yield* readAdapterLeaf(waitPath), {
+        commit: "old123",
+        root: "/old",
+        protocol: KERNEL_PROTOCOL - 1,
+      });
+      yield* Scope.close(foreignScope, Exit.void);
+    }).pipe(Effect.scoped, Effect.provide(TestLayer)),
   );
 });

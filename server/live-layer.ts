@@ -14,7 +14,6 @@ import { Hooks } from "./agents/hooks";
 import { LiveAgentsLayer } from "./agents/live-layer";
 import { Reconnect } from "./agents/reconnect";
 import { ServerControl } from "./agents/server-control";
-import { Leases } from "./platform/leases";
 import { PageServices } from "./serving/service-record";
 
 const LazyServerControlLayer: Layer.Layer<
@@ -22,7 +21,6 @@ const LazyServerControlLayer: Layer.Layer<
   never,
   | FileSystem.FileSystem
   | Path.Path
-  | Leases
   | PageServices
   | Claims
   | ChildProcessSpawner.ChildProcessSpawner
@@ -32,7 +30,6 @@ const LazyServerControlLayer: Layer.Layer<
     const deps = yield* Effect.context<
       | FileSystem.FileSystem
       | Path.Path
-      | Leases
       | PageServices
       | Claims
       | ChildProcessSpawner.ChildProcessSpawner
@@ -46,9 +43,9 @@ const LazyServerControlLayer: Layer.Layer<
             provide(hosting.revivePage(pageDir, harness ?? null, options)),
           ),
         ),
-      moveServer: (pageDir, lock) =>
+      moveServer: (pageDir) =>
         Effect.promise(() => import("./pages/hosting")).pipe(
-          Effect.flatMap((hosting) => provide(hosting.movePageServer(pageDir, lock))),
+          Effect.flatMap((hosting) => provide(hosting.movePageServer(pageDir))),
         ),
     });
   }),

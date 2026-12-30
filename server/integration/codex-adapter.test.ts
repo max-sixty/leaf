@@ -12,7 +12,6 @@ import {
   ConfigProvider,
   Effect,
   Exit,
-  Fiber,
   FileSystem,
   Layer,
   Path,
@@ -29,7 +28,6 @@ import { Presence } from "../agents/presence";
 import { Sessions } from "../agents/sessions";
 import { claimPage, eventually, hookContext } from "../agents/test-helpers";
 import { LiveLayer } from "../live-layer";
-import { FileLock } from "../platform/file-lock";
 import { KERNEL_PROTOCOL, Leases, readAdapterLeaf } from "../platform/leases";
 import { randomHex, shellQuote } from "../platform/util";
 import { acknowledged, readEvents } from "../records/events";
@@ -398,31 +396,21 @@ describe.concurrent("integration/codex-adapter", () => {
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("starts anew for a task that comes back while its adapter is ending", () =>
+  it.live("starts anew for a task that comes back after its adapter retires", () =>
     Effect.gen(function* () {
       const task = yield* codexTask();
-      const starting = yield* Scope.fork(yield* Scope.Scope);
       const waiting = yield* Scope.fork(yield* Scope.Scope);
-      const comeBack = yield* Effect.gen(function* () {
+      yield* Effect.gen(function* () {
         const home = yield* StateHome;
         const leases = yield* Leases;
-        const fileLock = yield* FileLock;
         yield* leases
           .supersede(home.sessionLeasePath(task.session, "wait"))
           .pipe(Scope.provide(waiting));
         yield* eventually(task.noAdapter);
-        yield* fileLock
-          .acquireForStart(home.sessionStartLockPath(task.session))
-          .pipe(Scope.provide(starting));
-        // An ending adapter lets go of its wait lease, then the start lock.
-        return yield* Effect.forkScoped(task.inCodex(["server", "start", task.page]));
       }).pipe(Effect.provide(task.context));
 
-      yield* Fiber.join(comeBack).pipe(Effect.timeoutOption("3 seconds"));
       yield* Scope.close(waiting, Exit.void);
-      yield* Scope.close(starting, Exit.void);
-      yield* Fiber.join(comeBack);
-
+      yield* task.inCodex(["server", "start", task.page]);
       assert.isDefined(yield* task.adapter);
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

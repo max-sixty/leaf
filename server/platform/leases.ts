@@ -3,10 +3,9 @@
  *
  * Thin `FileLock` pass-throughs (`probeHeld`, `withLock`, `takeLease`,
  * `supersede`) live on `FileLock` directly. This module owns the Leaf-specific
- * semantics layered on top: bounded `acquireServing` (`ServerChangingError`),
- * writing protocol or adapter provenance metadata into a lease (`takeLease`,
- * `supersede`), verifying protocol currency (`leaseSpeaksHere`), and reading
- * held adapter provenance (`readAdapterLeaf`).
+ * semantics layered on top: writing protocol or adapter provenance metadata
+ * into a lease (`takeLease`, `supersede`), verifying protocol currency
+ * (`leaseSpeaksHere`), and reading held adapter provenance (`readAdapterLeaf`).
  */
 import {
   Context,
@@ -21,14 +20,12 @@ import {
 } from "effect";
 import { errorMessage } from "./refusals";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { FileLock, FileLockError, type HeldLock, type StartLock } from "./file-lock";
-import { shellQuote } from "./util";
+import { FileLock, FileLockError, type HeldLock } from "./file-lock";
 
 export const SERVER_LOCK = "server.lock";
-export const SERVING_LOCK = "serving.lock";
 export const WAITER_LOCK = "waiter.lock";
 
-/** Default budget for cross-process lifecycle ownership waits (`serving.lock`, `.start`, detached starts, bridge). */
+/** Default budget for cross-process lifecycle waits (detached startup answers, bridge address discovery). */
 export const LIFECYCLE_WAIT_TIMEOUT = Duration.seconds(30);
 
 export const KERNEL_PROTOCOL: number = kernelRegistry.$events.protocol;
@@ -39,18 +36,6 @@ export type AdapterLeaseContent = {
 };
 
 export type LeaseContent = string | AdapterLeaseContent;
-
-export class ServerChangingError extends Schema.TaggedError<
-  ServerChangingError,
-  { readonly brand: unique symbol }
->()("ServerChangingError", {
-  pageDir: Schema.String,
-  reason: Schema.String,
-}) {
-  override get message(): string {
-    return this.reason;
-  }
-}
 
 const decodeJsonObject = Schema.decodeUnknownOption(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
@@ -94,10 +79,6 @@ const encodeContent = (content: LeaseContent | undefined): string => {
 };
 
 export interface LeasesService {
-  readonly acquireServing: (
-    pageDir: string,
-    options?: { readonly deadline?: Duration.Input | undefined },
-  ) => Effect.Effect<StartLock, ServerChangingError | FileLockError, Scope.Scope>;
   /**
    * Acquire a metadata-bearing lease (wait or fork-lane) when unheld, ensuring
    * its parent directory exists. Defaults to writing `KERNEL_PROTOCOL`.
@@ -148,27 +129,6 @@ export class Leases extends Context.Service<Leases, LeasesService>()(
             ),
           );
 
-      const acquireServing = Effect.fn("Leases.acquireServing")(function* (
-        pageDir: string,
-        options?: { readonly deadline?: Duration.Input | undefined },
-      ): Effect.fn.Return<StartLock, ServerChangingError | FileLockError, Scope.Scope> {
-        const lockPath = pathService.join(pageDir, SERVING_LOCK);
-        return yield* locks
-          .acquireForStart(lockPath, {
-            deadline: options?.deadline ?? LIFECYCLE_WAIT_TIMEOUT,
-          })
-          .pipe(
-            Effect.catchTag(
-              "LockTimeoutError",
-              () =>
-                new ServerChangingError({
-                  pageDir,
-                  reason: `another change to ${pageDir}'s server is still under way (${lockPath} is held; inspect it with \`lsof ${shellQuote(lockPath)}\`)`,
-                }),
-            ),
-          );
-      });
-
       const takeLease = Effect.fn("Leases.takeLease")(function* (
         leasePath: string,
         content?: LeaseContent,
@@ -197,7 +157,6 @@ export class Leases extends Context.Service<Leases, LeasesService>()(
       });
 
       return Leases.of({
-        acquireServing,
         takeLease,
         supersede,
         leaseSpeaksHere,

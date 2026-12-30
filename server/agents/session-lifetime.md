@@ -325,7 +325,7 @@ replacing another leaves it saying to serve the page throughout, so a replacemen
 short at any point leaves what a server's death does. The record names the server that
 has the page, and a server that finds itself no longer named there exits. Stopping or
 replacing a server waits up to 10 s for `server.lock` to clear, then refuses with the
-lock path instead of holding `serving.lock` indefinitely.
+lock path and an `lsof` hint.
 
 If a server dies while `service.json` still says to serve the page, the session's
 watcher revives it, whether that is a background watch, the Codex adapter or a
@@ -414,47 +414,38 @@ endpoint records whose process has exited.
 `leaf server start` first sets up what carries input to the session, such as Codex's
 adapter, then starts the server, and publishes the claim last. So a start that is
 refused or cancelled takes the page from nobody. The new server loads its Leaf, judges
-the page and opens any new port before it ends the one it replaces, so a refusal of
-those leaves the page with the server it has, and the page is down only while one stops
-and the other takes over. A start cancelled or left at a deadline can still bring its
-server up at the address it was given; a `session` one then retires unless a session
-holds the page. A persistent serve, or one from a bare shell, claims nothing and sets up
-no delivery.
+the page and opens any new port before it writes `service.json` to end the one it
+replaces, so a refusal of those leaves the page with the server it has, and the page is
+down only while one stops and the other takes over. After acquiring `server.lock`, the
+new server rechecks `service.json` so a concurrent stop or newer start wins cleanly. A
+start cancelled or left at a deadline can still bring its server up at the address it
+was given; a `session` one then retires unless a session holds the page. A persistent
+serve, or one from a bare shell, claims nothing and sets up no delivery.
 
-Preparing a harness's delivery comes before every lock below, except that the prompt
-hook, which takes back pages already its session's, claims them first. On Codex it takes
-the adapter's start lock (`preparingAdapter`) and keeps it until the claim is published,
-so that the adapter doesn't retire because the session owns no page yet. A command that
-claims a page takes the page's serving lock while it holds this one, so taking the two
-the other way round can deadlock.
+On Codex, `ensureAdapter` starts the detached adapter when no live `.wait` lease for
+this Leaf is held. The adapter keeps running across a startup grace window
+(`LIFECYCLE_WAIT_TIMEOUT`) until a claim is published, and retires once the session's
+owner ends or no live claims remain for its empty-grace window (`1 s`).
 
-Then locks are taken in this order, and nothing is taken under the last:
+Locks are taken in this two-level order, and nothing is taken under the second:
 
-1. the page's serving lock (`acquireServing`). Whatever initializes a page, changes its
-   server or changes which session holds it takes this lock before reading the state it
-   decides from, and keeps it until the change is complete, so a second change starts
-   from what the first left. The process it starts holds the lock too, until it is
-   serving or has refused, so a start whose starter was killed or left at its deadline
-   is still the only change under way;
-2. the log's lock (`events.jsonl`), which page transactions (`records/transaction.ts`),
-   re-init, claim drop, file-binding grants, and connection grants hold;
-3. the session lock (`sessions/<key>.delivery.lock`), taken only by `Sessions` methods
+1. the log's lock (`events.jsonl`), which page transactions (`records/transaction.ts`),
+   fresh initialization, re-init, claim publish/drop, file-binding grants, and
+   connection grants hold;
+2. the session lock (`sessions/<key>.delivery.lock`), taken only by `Sessions` methods
    to serialize writes to a session's lifecycle and state records (including when a
    page transaction records a wake or moved page).
 
-Page claims are written and removed atomically without a global claims lock.
+Page claims are written and removed atomically without a global claims lock. Process
+leases (`server.lock`, `.wait`, `waiter.lock`, `.fork-lane`, `bridge/<key>.lock`) are
+independent daemon leases never nested with the two-level data lock order above.
 
-Cross-process lifecycle ownership waits use finite budgets rather than waiting
-indefinitely: stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`)
-for `server.lock` and refuses with the lock path and an `lsof` hint; `acquireServing`,
-`preparingAdapter`, and sandbox bridge startup/coordination default to 30 s
-(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline) and refuse with the lock path
-and `lsof` hint; detached child startup answer waits also default to 30 s and report
-that startup is still under way.
+Cross-process lifecycle waits use finite budgets rather than waiting indefinitely:
+stopping or replacing a server waits up to 10 s (`SERVER_STOP_TIMEOUT`) for
+`server.lock` and refuses with the lock path and an `lsof` hint; detached child startup
+answer waits and sandbox bridge address discovery default to 30 s
+(`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).
 
-A page's own server never waits for the serving lock to exit, since a change holding it
-waits for that server. One that finds nobody holding its page retires only where it gets
-the lock at once and confirms that the page is still unheld and still uses `session`
-lifetime. It then holds the serving lock until its listening socket and `server.lock`
-are closed. A hook that needs the serving lock waits no longer than its own deadline
-allows.
+A page's own server that finds nobody holding its page waits its orphan grace window
+(`1 s`), rechecks `service.json` (`enabled`, `serverId`, `lifetime`) and
+`claims.holder`, and then clears `server.lock`, closes its listening socket, and exits.

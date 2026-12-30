@@ -16,7 +16,6 @@ import {
 import type { ChildProcessSpawner } from "effect/process";
 import type { TestOptions } from "vitest";
 import { cmdClaim, revivePage } from "../pages/hosting";
-import type { Leases } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { withActivatedPage } from "../records/activation";
 import { type EventRecord, readEvents } from "../records/events";
@@ -122,7 +121,6 @@ export const reviveServerControl = (delay?: {
       const ctx = yield* Effect.context<
         | FileSystem.FileSystem
         | Path.Path
-        | Leases
         | PageServices
         | Claims
         | ChildProcessSpawner.ChildProcessSpawner

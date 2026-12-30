@@ -741,22 +741,20 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
               .owner(hooked)
               .pipe(Effect.catchTag("RefusedError", () => Effect.undefined));
             if (owner !== undefined) {
-              yield* Effect.scoped(
-                Effect.gen(function* () {
-                  const lease = yield* sandboxBridge.ensureSession(
-                    hooked.name,
-                    hooked.session,
-                    owner,
-                  );
-                  if (Option.isSome(lease)) {
-                    yield* sandboxBridge.startDetachedServer(hooked.name, lease.value);
-                  }
-                }),
-              ).pipe(
+              yield* Effect.gen(function* () {
+                const needsStart = yield* sandboxBridge.ensureSession(
+                  hooked.name,
+                  hooked.session,
+                  owner,
+                );
+                if (needsStart) {
+                  yield* sandboxBridge.startDetachedServer(hooked.name);
+                }
+              }).pipe(
                 // Bridge startup on PreToolUse is opportunistic: startup races/timeouts
                 // must not block the tool call.
                 Effect.catchTag(
-                  ["StillStartingError", "DetachedStartError", "LockTimeoutError"],
+                  ["StillStartingError", "DetachedStartError"],
                   () => Effect.void,
                 ),
               );

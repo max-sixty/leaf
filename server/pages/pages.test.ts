@@ -41,7 +41,6 @@ import { AdviceCollector } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
 import { writeFiles } from "../platform/fs-test-helpers";
 import * as fsOps from "../platform/fs-ops";
-import { Leases } from "../platform/leases";
 import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
@@ -490,14 +489,9 @@ describe("server/pages/hosting", () => {
               }
 
               // A hook with no time left to replace the server leaves it serving.
-              const late = yield* Effect.scoped(
-                Effect.gen(function* () {
-                  const lock = yield* (yield* Leases).acquireServing(canonDir);
-                  return yield* withRestartingServer(canonDir, lock, Effect.void, {
-                    deadline: Duration.zero,
-                  }).pipe(Effect.flip);
-                }),
-              ).pipe(Effect.timeoutOption("20 seconds"));
+              const late = yield* withRestartingServer(canonDir, Effect.void, {
+                deadline: Duration.zero,
+              }).pipe(Effect.flip, Effect.timeoutOption("20 seconds"));
               expect(Option.getOrThrow(late).message).toContain("no time left");
               expect(yield* pageServices.runningServer(canonDir)).toBeDefined();
 
@@ -515,18 +509,11 @@ describe("server/pages/hosting", () => {
           expect(yield* cmdStop(canonDir)).toBe(false);
 
           // withRestartingServer runs cleanly over a stopped server via noteFindings
-          const leases = yield* Leases;
-          yield* Effect.scoped(
+          yield* withRestartingServer(
+            canonDir,
             Effect.gen(function* () {
-              const lock = yield* leases.acquireServing(canonDir);
-              yield* withRestartingServer(
-                canonDir,
-                lock,
-                Effect.gen(function* () {
-                  const rec = yield* pageServices.readService(canonDir);
-                  expect(rec?.enabled).toBe(false);
-                }),
-              );
+              const rec = yield* pageServices.readService(canonDir);
+              expect(rec?.enabled).toBe(false);
             }),
           );
 
@@ -626,26 +613,31 @@ describe("server/pages/hosting", () => {
     inOwnHome((temp) =>
       Effect.gen(function* () {
         const claims = yield* Claims;
-        const leases = yield* Leases;
+        const fileLock = yield* FileLock;
         const pageDir = `${temp}/page`;
         yield* cmdInit(pageDir, { selected: [] });
         const canonDir = yield* canonicalPath(pageDir);
+        const eventsPath = `${canonDir}/${EVENTS_FILE}`;
+        let claimed = false;
 
         const refused = yield* cmdInit(pageDir, { selected: ["reading"] }).pipe(
-          Effect.provideService(Leases, {
-            ...leases,
-            acquireServing: (page, options) =>
-              claims
-                .prepare(
-                  { name: "claude-code", session: "sess-b", agent: "Claude" },
-                  canonDir,
-                  temp,
-                )
-                .pipe(
-                  Effect.flatMap((claim) => claims.publish(canonDir, claim)),
-                  Effect.orDie,
-                  Effect.andThen(leases.acquireServing(page, options)),
-                ),
+          Effect.provideService(FileLock, {
+            ...fileLock,
+            withLock: (filePath, use, opts) =>
+              !claimed && filePath === eventsPath
+                ? claims
+                    .prepare(
+                      { name: "claude-code", session: "sess-b", agent: "Claude" },
+                      canonDir,
+                      temp,
+                    )
+                    .pipe(
+                      Effect.flatMap((claim) => claims.publish(canonDir, claim)),
+                      Effect.tap(() => Effect.sync(() => (claimed = true))),
+                      Effect.orDie,
+                      Effect.andThen(fileLock.withLock(filePath, use, opts)),
+                    )
+                : fileLock.withLock(filePath, use, opts),
           }),
           Effect.flip,
         );
@@ -1459,55 +1451,57 @@ describe("server/pages/hosting", () => {
         const pathService = yield* Path.Path;
         const fileLock = yield* FileLock;
 
-        // 1. Concurrent fresh `cmdInit` serializes under `serving.lock` and creates
-        //    `events.jsonl` exclusively (`wx`) without truncating an existing log.
+        // 1. Concurrent fresh `cmdInit` serializes under `events.jsonl` and `startLog`
+        //    creates `events.jsonl` exclusively (`wx`) without truncating an existing log.
         const racePage = pathService.join(temp, "race-page");
         yield* fs.makeDirectory(racePage);
         const canonRace = yield* canonicalPath(racePage);
         const raceEvents = pathService.join(canonRace, EVENTS_FILE);
-        const leases = yield* Leases;
+        const raceLayer = pathService.join(canonRace, "layer.json");
         const firstInLock = yield* Deferred.make<void>();
         const secondWaiting = yield* Deferred.make<void>();
         const releaseFirst = yield* Deferred.make<void>();
         let lockCalls = 0;
 
-        const tracedLeases = Layer.succeed(Leases, {
-          ...leases,
-          acquireServing: (dirPath, opts) => {
-            if (dirPath !== canonRace) {
-              return leases.acquireServing(dirPath, opts);
+        const tracedLocks = Layer.succeed(FileLock, {
+          ...fileLock,
+          withLock: (filePath, use, opts) => {
+            if (filePath !== raceEvents) {
+              return fileLock.withLock(filePath, use, opts);
             }
             const callNum = ++lockCalls;
             if (callNum === 1) {
-              return leases.acquireServing(dirPath, opts).pipe(
-                Effect.tap(() =>
-                  Effect.gen(function* () {
-                    yield* Deferred.succeed(firstInLock, undefined);
-                    yield* Deferred.await(releaseFirst);
-                  }),
-                ),
+              return fileLock.withLock(
+                filePath,
+                (lock) =>
+                  Deferred.succeed(firstInLock, undefined).pipe(
+                    Effect.andThen(Deferred.await(releaseFirst)),
+                    Effect.andThen(use(lock)),
+                  ),
+                opts,
               );
             }
             return Deferred.succeed(secondWaiting, undefined).pipe(
-              Effect.andThen(leases.acquireServing(dirPath, opts)),
+              Effect.andThen(fileLock.withLock(filePath, use, opts)),
             );
           },
         });
 
         const f1 = yield* Effect.forkChild(
-          cmdInit(racePage).pipe(Effect.provide(tracedLeases)),
+          cmdInit(racePage).pipe(Effect.provide(tracedLocks)),
         );
         yield* Deferred.await(firstInLock);
         const f2 = yield* Effect.forkChild(
-          cmdInit(racePage).pipe(Effect.provide(tracedLeases)),
+          cmdInit(racePage).pipe(Effect.provide(tracedLocks)),
         );
         yield* Deferred.await(secondWaiting);
-        expect(yield* fs.exists(raceEvents)).toBe(false);
+        expect(yield* fs.exists(raceLayer)).toBe(false);
         yield* Deferred.succeed(releaseFirst, undefined);
         yield* Fiber.join(f1);
         yield* Fiber.join(f2);
         expect(lockCalls).toBe(2);
         expect(yield* fs.exists(raceEvents)).toBe(true);
+        expect(yield* fs.exists(raceLayer)).toBe(true);
         // Exclusive creation never truncates a live log.
         const existingLog = '{"id":"keep"}\n';
         yield* fs.writeFileString(raceEvents, existingLog);

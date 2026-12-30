@@ -2,11 +2,10 @@
  * Server lifetime supervision (`watchServiceLifetime`), page scope keying, and
  * diagnostic fault/exit recording backed by `PageServices`.
  */
-import { Clock, Duration, Effect, Exit, FileSystem, Path, Scope } from "effect";
+import { Clock, Duration, Effect, FileSystem, Path, type Scope } from "effect";
 import { Claims } from "../agents/claims";
 import type { ResolvedClaim } from "../agents/schemas";
 import { FileLock } from "../platform/file-lock";
-import { SERVING_LOCK } from "../platform/leases";
 import { errorClassName, errorMessage } from "../platform/refusals";
 import { appendObservations } from "../records/observations";
 import { canonicalPath, initialized } from "../storage/files";
@@ -121,9 +120,7 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
     never,
     Scope.Scope | FileSystem.FileSystem | Path.Path | FileLock | PageServices | Claims
   > {
-    const scope = yield* Scope.Scope;
     const pathService = yield* Path.Path;
-    const fileLock = yield* FileLock;
     const pageServices = yield* PageServices;
     const claims = yield* Claims;
     const canonicalDir = yield* canonicalPath(pageDir).pipe(
@@ -186,36 +183,7 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
           return null;
         }
         if (nowMs - orphanedAtMs >= orphanGraceMs) {
-          const servingLockPath = pathService.join(canonicalDir, SERVING_LOCK);
-          // Hold `serving.lock` in the server's Scope once orphan status is confirmed,
-          // so no start reads the server as running before it stops naming itself.
-          const lockScope = yield* Scope.fork(scope);
-          const acquired = yield* fileLock
-            .acquire(servingLockPath, { deadline: "0 millis" })
-            .pipe(
-              Scope.provide(lockScope),
-              Effect.as(true),
-              Effect.orElseSucceed(() => false),
-            );
-          if (acquired) {
-            const decision = yield* Effect.gen(function* () {
-              const latest = yield* pageServices.readService(canonicalDir);
-              if (latest === undefined || !latest.enabled) return "stopped" as const;
-              if (latest.serverId !== serverId) return "replaced" as const;
-              if (latest.lifetime === "persistent") {
-                orphanedAtMs = null;
-                return null;
-              }
-              return (yield* needed) ? null : ("orphaned" as const);
-            }).pipe(Effect.onError(() => Scope.close(lockScope, Exit.void)));
-            if (decision === "orphaned") {
-              return "orphaned" as const;
-            }
-            yield* Scope.close(lockScope, Exit.void);
-            if (decision !== null) return decision;
-          } else {
-            yield* Scope.close(lockScope, Exit.void);
-          }
+          return "orphaned" as const;
         }
         return null;
       }).pipe(Effect.result);

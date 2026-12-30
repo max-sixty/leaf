@@ -34,7 +34,7 @@ import {
   readEnv,
   shellQuote,
 } from "../platform/util";
-import { SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
+import { SERVER_LOCK } from "../platform/leases";
 import { RefusedError, type RecordCorruptError } from "../platform/refusals";
 import { readMachineSettings, settingsPath } from "../source/layer";
 import { canonicalPath, isAbsentError } from "../storage/files";
@@ -374,9 +374,9 @@ export class PageServices extends Context.Service<PageServices, PageServicesServ
         canonicalPageDir: string,
       ): Effect.fn.Return<ServiceRecord | undefined, PlatformError.PlatformError> {
         const service = yield* readService(canonicalPageDir);
-        if (service === undefined) return undefined;
+        if (service === undefined || !service.enabled) return undefined;
         const held = yield* fileLock.probeHeld(
-          pathService.join(canonicalPageDir, SERVING_LOCK),
+          pathService.join(canonicalPageDir, SERVER_LOCK),
         );
         return held ? service : undefined;
       });

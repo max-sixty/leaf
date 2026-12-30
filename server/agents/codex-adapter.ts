@@ -1,5 +1,5 @@
 /**
- * Codex delivery adapter (`Offers`, `preparingAdapter`, `startAdapter`, and
+ * Codex delivery adapter (`Offers`, `ensureAdapter`, `startAdapter`, and
  * `runAdapter`).
  */
 import {
@@ -21,10 +21,9 @@ import {
   FileLock,
   type FileLockError,
   type LockTimeoutError,
-  type StartLock,
 } from "../platform/file-lock";
 import { isDarwin, writeFdLine } from "../platform/fs-ops";
-import { readEnv, retryDelaySeconds, shellQuote } from "../platform/util";
+import { readEnv, retryDelaySeconds } from "../platform/util";
 import { findExecutable } from "../platform/which";
 import {
   KERNEL_PROTOCOL,
@@ -54,12 +53,14 @@ import { agentFindings } from "./page-ops";
 import { Presence } from "./presence";
 import { sameSessionStamp } from "./schemas";
 import { ServerControl } from "./server-control";
-import { Sessions, isTurnOpen, turnIdOf } from "./sessions";
+import { Sessions, isSessionLive, isTurnOpen, turnIdOf } from "./sessions";
 import { checkServerState, REVIVAL_CHECK_INTERVAL, type ServerStatus } from "./watch";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
 const POINTER_WINDOW_MS = 60_000;
 const TURN_CHECK_INTERVAL: Duration.Duration = Duration.seconds(1);
+const STARTUP_GRACE_MS = Duration.toMillis(LIFECYCLE_WAIT_TIMEOUT);
+const EMPTY_GRACE_MS = 1_000;
 
 /** Say on stderr, which is the task's `codex.log`, what went wrong. */
 const note = (line: string) => writeFdLine(2, line).pipe(Effect.ignore);
@@ -210,11 +211,10 @@ export const makeOffers = (
   return { sessionId, step, settle };
 };
 
-/** Spawn detached `leaf codex run` inheriting `lock`. */
+/** Spawn detached `leaf codex run`. */
 const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
   harness: HarnessInstance,
   codexPath: string,
-  lock: StartLock,
   deadline?: Duration.Input,
 ): Effect.fn.Return<
   void,
@@ -237,7 +237,6 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
       serializeHarnessArg(harness),
     ],
     what: "Codex delivery",
-    lock,
     cwd: home.root,
     answerSchema: Schema.Record(Schema.String, Schema.Unknown),
     env: detachedEnvOverlay(harness),
@@ -253,11 +252,11 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
 });
 
 /**
- * Acquire the session start lock and ensure a live Codex delivery adapter is
- * running while the caller commits page ownership. Where no adapter could reach the
- * task, start none and tell the agent to wait for the user's input itself.
+ * Ensure a live Codex delivery adapter is running for `harness`. Where no
+ * adapter could reach the task, start none and tell the agent to wait for the
+ * user's input itself.
  */
-export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(function* (
+export const ensureAdapter = Effect.fn("codexAdapter.ensureAdapter")(function* (
   harness: HarnessInstance,
   deadline?: Duration.Input,
 ): Effect.fn.Return<
@@ -272,9 +271,7 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
   | Harnesses
   | Claims
   | ChildProcessSpawner.ChildProcessSpawner
-  | Scope.Scope
 > {
-  const fileLock = yield* FileLock;
   const leases = yield* Leases;
   const home = yield* StateHome;
   const sessions = yield* Sessions;
@@ -286,21 +283,6 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
   if ((yield* harnesses.transcriptPath(harness)) === undefined) {
     return yield* noteFindings(agentFindings.turnNotOpened());
   }
-
-  const startLockPath = home.sessionStartLockPath(harness.session);
-  const startLock = yield* fileLock
-    .acquireForStart(startLockPath, {
-      deadline: deadline ?? LIFECYCLE_WAIT_TIMEOUT,
-    })
-    .pipe(
-      Effect.catchTag(
-        "LockTimeoutError",
-        () =>
-          new RefusedError({
-            reason: `the task's Codex delivery is still being prepared (${startLockPath} is held; inspect it with \`lsof ${shellQuote(startLockPath)}\`)`,
-          }),
-      ),
-    );
 
   const waitPath = home.sessionLeasePath(harness.session, "wait");
   const runningLeaf = yield* readAdapterLeaf(waitPath);
@@ -327,7 +309,6 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
   yield* startAdapter(
     harness,
     executable,
-    startLock,
     runningLeaf !== undefined && deadline !== undefined ? Duration.zero : deadline,
   );
 });
@@ -335,13 +316,16 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
 /**
  * Run the long-lived Codex delivery adapter loop, superseding any earlier wait
  * lease with adapter provenance, tracking terminal dialogs, and offering
- * waiting deliveries between turns.
+ * waiting deliveries between turns. Retires once the session owner has ended or
+ * zero held claims persist for the grace window (`STARTUP_GRACE_MS` before the
+ * first claim lands, `EMPTY_GRACE_MS` thereafter, or `options.emptyGraceMs`).
  */
 export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   harness: HarnessInstance,
   codexPath: string,
   options?: {
     readonly onReady?: (() => Effect.Effect<void>) | undefined;
+    readonly emptyGraceMs?: number | undefined;
   },
 ): Effect.fn.Return<
   number,
@@ -352,6 +336,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   | Leases
   | StateHome
   | Sessions
+  | Harnesses
   | Claims
   | Presence
   | Delivery
@@ -360,10 +345,10 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const fs = yield* FileSystem.FileSystem;
-  const fileLock = yield* FileLock;
   const leases = yield* Leases;
   const home = yield* StateHome;
   const sessions = yield* Sessions;
+  const harnesses = yield* Harnesses;
   const claims = yield* Claims;
   const presence = yield* Presence;
   const delivery = yield* Delivery;
@@ -376,7 +361,6 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const waitPath = home.sessionLeasePath(harness.session, "wait");
-      const startLockPath = home.sessionStartLockPath(harness.session);
 
       const watch = yield* Scope.fork(yield* Scope.Scope);
       const waitLease = yield* leases
@@ -393,6 +377,8 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
       const servers = new Map<string, ServerStatus>();
       const loggedErrors = new Set<string>();
       let failures = 0;
+      let seenClaim = false;
+      let emptySinceMs: number | null = null;
 
       while (true) {
         const waitStillNamed = yield* waitLease.stillNamed.pipe(
@@ -403,33 +389,48 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         }
         yield* feed.reset;
         const pass = yield* Effect.gen(function* () {
-          const held = yield* fileLock
-            .withLock(
-              startLockPath,
-              () =>
-                claims.held(harness.session).pipe(
-                  Effect.tap((pages) =>
-                    // A claim that takes this lock next must find no adapter to join.
-                    pages.length > 0
-                      ? Effect.void
-                      : Scope.close(watch, Exit.void).pipe(
-                          Effect.andThen(
-                            fs.remove(home.sessionCodexLogPath(harness.session), {
-                              force: true,
-                            }),
-                          ),
-                          Effect.ignore,
-                        ),
+          const held = yield* claims.held(harness.session);
+          if (held.length === 0) {
+            const known = yield* sessions.readLifecycle(harness.session);
+            const ownerGone =
+              known !== null &&
+              (!isSessionLive(known) ||
+                !(yield* harnesses.ownerLives(known.owner, known, harness.session)));
+            const nowMs = yield* Clock.currentTimeMillis;
+            if (emptySinceMs === null) emptySinceMs = nowMs;
+            const graceMs =
+              options?.emptyGraceMs ?? (seenClaim ? EMPTY_GRACE_MS : STARTUP_GRACE_MS);
+            if (ownerGone || nowMs - emptySinceMs >= graceMs) {
+              if ((yield* claims.held(harness.session)).length === 0) {
+                yield* Scope.close(watch, Exit.void).pipe(
+                  Effect.andThen(
+                    fs.remove(home.sessionCodexLogPath(harness.session), {
+                      force: true,
+                    }),
                   ),
-                ),
-              { deadline: LIFECYCLE_WAIT_TIMEOUT },
-            )
-            .pipe(Effect.catchTag("LockTimeoutError", () => Effect.succeed(null)));
-          if (held === null) return "quiet" as const;
-          if (held.length === 0) return "retired" as const;
+                  Effect.ignore,
+                );
+                return "retired" as const;
+              }
+              seenClaim = true;
+              emptySinceMs = null;
+            } else {
+              yield* feed.sync({
+                pageDirs: [],
+                extraDirs: [home.claimsHome],
+                files: [waitPath, sessions.lifecycleFile(harness.session)],
+              });
+              return "empty" as const;
+            }
+          }
+          seenClaim = true;
+          emptySinceMs = null;
+          const activeHeld =
+            held.length > 0 ? held : yield* claims.held(harness.session);
+          if (activeHeld.length === 0) return "empty" as const;
           const known = yield* sessions.readLifecycle(harness.session);
           yield* feed.sync({
-            pageDirs: held.map(({ claim }) => claim.page),
+            pageDirs: activeHeld.map(({ claim }) => claim.page),
             extraDirs: [home.claimsHome],
             files: [
               waitPath,
@@ -440,7 +441,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
             ],
           });
           let waits = false;
-          for (const { claim } of held) {
+          for (const { claim } of activeHeld) {
             const { revive } = yield* checkServerState(
               claim.page,
               servers,
@@ -493,6 +494,22 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         }
         if (pass.value === "retired") return 0;
         failures = 0;
+
+        if (pass.value === "empty") {
+          const nowMs = yield* Clock.currentTimeMillis;
+          const graceMs =
+            options?.emptyGraceMs ?? (seenClaim ? EMPTY_GRACE_MS : STARTUP_GRACE_MS);
+          const remainingMs =
+            emptySinceMs === null
+              ? graceMs
+              : Math.max(10, graceMs - (nowMs - emptySinceMs));
+          yield* feed.awaitChange(
+            Duration.millis(
+              Math.min(Duration.toMillis(TURN_CHECK_INTERVAL), remainingMs),
+            ),
+          );
+          continue;
+        }
 
         const turnOpen = isTurnOpen(yield* sessions.readLifecycle(harness.session));
         if (turnOpen) {

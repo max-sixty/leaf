@@ -120,7 +120,6 @@ export type ServerControlLayer = Layer.Layer<
   never,
   | FileSystem.FileSystem
   | Path.Path
-  | Leases
   | PageServices
   | Claims
   | ChildProcessSpawner.ChildProcessSpawner

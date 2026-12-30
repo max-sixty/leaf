@@ -90,7 +90,6 @@ export const PAGE_STATE_FILES: ReadonlySet<string> = new Set([
   "files.json",
   "drafts.json",
   "waiter.lock",
-  "serving.lock",
   "reader.json",
   "drafts.lock",
   "service.json",

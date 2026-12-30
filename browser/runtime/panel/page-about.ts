@@ -302,25 +302,24 @@ const factsView = (h: H, facts: readonly (typeof AboutRow.Type)[]) =>
   h.dl.class("lf-facts").children(facts.map((fact) => rowView(h, fact)));
 
 const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
-  h.div
-    .children(
-      h.dt.children(label),
-      h.dd.children(
-        h.span.children(value),
-        copies
-          ? actionPress(
-              h,
-              "symbol",
-              "",
-              `Copy ${label.toLowerCase()}`,
-              { key: `copy:${label}`, action: copies },
-              (press) =>
-                press.onMount(PresentCopy({ value, noun: label, action: copies })),
-            )
-          : null,
-        note ? h.small.children(note) : null,
-      ),
-    );
+  h.div.children(
+    h.dt.children(label),
+    h.dd.children(
+      h.span.children(value),
+      copies
+        ? actionPress(
+            h,
+            "symbol",
+            "",
+            `Copy ${label.toLowerCase()}`,
+            { key: `copy:${label}`, action: copies },
+            (press) =>
+              press.onMount(PresentCopy({ value, noun: label, action: copies })),
+          )
+        : null,
+      note ? h.small.children(note) : null,
+    ),
+  );
 
 export const AboutPage = Html.component({
   name: "AboutPage",

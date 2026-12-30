@@ -29,11 +29,11 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   Focus,
   RecordAction,
   UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
@@ -604,11 +604,12 @@ const Screening = Html.component({
     sought: { provider: SCREENING_KEPT.sought, select: (_model, props) => props },
     draft: { provider: SCREENING_KEPT.draft, select: (_model, props) => props },
     threads: Threads,
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({

@@ -29,7 +29,6 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  Busy,
   itemMarks,
   defineWidget,
   Draft,
@@ -37,10 +36,11 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
+  Tell,
   UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
@@ -1082,11 +1082,12 @@ const Rehearsal = Html.component({
       provider: Draft,
       select: (_model, props) => ({ id: props.id ?? "", verb: "mark" }),
     },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -1736,7 +1737,12 @@ const Rehearsal = Html.component({
     const data = dataOf(h.props);
     if (!data || !model.book)
       return renderHost(h, (root) =>
-        root.children(h.div.key("scores").class("scores").children(Busy(h, {}))),
+        root.children(
+          h.div
+            .key("scores")
+            .class("scores")
+            .children(Tell(h, { props: { busy: true } })),
+        ),
       );
     const reading = readingOf(h.props, model);
     return withKeys(
@@ -1756,7 +1762,9 @@ const Rehearsal = Html.component({
                 .class("scores")
                 .onMount(Measure())
                 .children(
-                  model.drawings[layoutOf(model)] ? null : Busy(h, {}),
+                  model.drawings[layoutOf(model)]
+                    ? null
+                    : Tell(h, { props: { busy: true } }),
                   data.pieces.map((piece) => sheet(h, model, reading, piece)),
                 ),
               side(h, model, reading),

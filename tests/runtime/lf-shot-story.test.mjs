@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
-import { Busy, ShowFailure } from "/runtime/effect-widget.js";
+import { Tell } from "/runtime/effect-widget.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
@@ -187,23 +187,29 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     story.send({ _tag: "OutlinesChanged", outlines: false });
     settleKept(story, {});
 
-    // In Scene, Busy stays in view while capture, active reading, or active mask is
-    // waiting, and a refused pair reports through ShowFailure.
+    // In Scene, Tell reports busy while capture, active reading, or active mask is
+    // waiting, and reports failure for a refused pair.
+    const busyTells = (view) =>
+      Scene.children(view, Tell).filter(({ props }) => props.busy === true);
+    const failureTells = (view) =>
+      Scene.children(view, Tell)
+        .map(({ props }) => props.failure)
+        .filter(Boolean);
     const scene = Scene.start(Shot, props("pixels"));
     scene.shared(ShotKept, {});
     scene.shared(ScopeBindings, {});
     scene.shared(AdvertisesKeys, true);
-    assert.equal(Scene.children(scene.view, Busy).length, 1);
+    assert.equal(busyTells(scene.view).length, 1);
     scene.loaded("capture", captureOf(attrs()));
-    assert.equal(Scene.children(scene.view, Busy).length, 1);
+    assert.equal(busyTells(scene.view).length, 1);
     scene.loaded("mask", mask);
-    assert.deepEqual(Scene.children(scene.view, Busy), []);
+    assert.deepEqual(busyTells(scene.view), []);
     scene.props(props("pixels", revised));
-    assert.equal(Scene.children(scene.view, Busy).length, 1);
+    assert.equal(busyTells(scene.view).length, 1);
     scene.loaded("capture", captureOf(revised));
-    assert.equal(Scene.children(scene.view, Busy).length, 1);
+    assert.equal(busyTells(scene.view).length, 1);
     scene.loaded("mask", mask);
-    assert.deepEqual(Scene.children(scene.view, Busy), []);
+    assert.deepEqual(busyTells(scene.view), []);
     for (const side of ["before", "after"])
       scene.expectMount(ReadingRegion({ name: side }));
     scene.expectMount(
@@ -214,20 +220,19 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
     );
     scene.props(props("pixels", attrs("/wide.png")));
     scene.loadFailed("capture", "a screenshot didn’t load");
-    assert.deepEqual(
-      Scene.children(scene.view, ShowFailure).map(({ props }) => props),
-      [{ reason: "a screenshot didn’t load" }],
-    );
+    assert.deepEqual(failureTells(scene.view), [
+      { reason: "a screenshot didn’t load" },
+    ]);
 
     const outlined = Scene.start(Shot, props());
     outlined.shared(ShotKept, { outlines: true });
     outlined.shared(ScopeBindings, {});
     outlined.shared(AdvertisesKeys, true);
-    assert.equal(Scene.children(outlined.view, Busy).length, 1);
+    assert.equal(busyTells(outlined.view).length, 1);
     outlined.loaded("capture", captureOf(attrs()));
-    assert.equal(Scene.children(outlined.view, Busy).length, 1);
+    assert.equal(busyTells(outlined.view).length, 1);
     outlined.loaded("reading", reading);
-    assert.deepEqual(Scene.children(outlined.view, Busy), []);
+    assert.deepEqual(busyTells(outlined.view), []);
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the slider toggles its endpoints without undoing a drag or forgetting its position", () =>

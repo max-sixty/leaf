@@ -10,7 +10,7 @@
  * being pulled stays in the Model and is recorded as the hand lets go. What the column
  * shows, the places held side by side and the letters being edited are this tab's
  * (`kept`). Each place is a datum under its id, so a comment names it, and a link or a
- * thread opens it (`WidgetReveal`). */
+ * thread opens it (`Leaf`). */
 import {
   Atom,
   Html,
@@ -27,11 +27,11 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   Focus,
   RecordAction,
   UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
@@ -598,11 +598,12 @@ const Hunt = Html.component({
     sort: { provider: HUNT_KEPT.sort, select: (_model, props) => props },
     letters: { provider: HUNT_KEPT.letters, select: (_model, props) => props },
     threads: Threads,
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({

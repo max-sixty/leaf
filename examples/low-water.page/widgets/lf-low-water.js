@@ -14,9 +14,9 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
@@ -310,11 +310,12 @@ const LowWater = Html.component({
     at: { provider: LOW_WATER_KEPT.at, select: (_model, props) => props },
     typed: { provider: LOW_WATER_KEPT.typed, select: (_model, props) => props },
     talked: { provider: ShoreThreads, select: (_model, props) => props.id ?? "" },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({

@@ -24,7 +24,7 @@
  * navigator beside it lists them, and the open file's name and its text as the reader
  * has it, saved or not, as its `text` output, so a reading bound to it, such as a
  * Markdown preview, follows their typing once it rests (`heldText`). Both are
- * published through `WidgetOutput` (`filesOf`, `textOf`). A reveal of a
+ * published through `Leaf` (`filesOf`, `textOf`). A reveal of a
  * binding (`Navigate`, a link to `#<editor>:<binding>`) opens that file. Which
  * file is open is how this tab looks at the files, not a change to them, so it enters
  * no log; a reload opens the one its address names, else the one open as the page went
@@ -107,18 +107,17 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Announce,
-  Busy,
   defineWidget,
   Draft as LeafDraft,
   type RenderedKeys,
   renderHost,
   Focus,
   Kept as KeptInTab,
+  Leaf,
   ReadFile,
   SaveFile,
-  WidgetOutput,
+  Tell,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { boundFile, onLocationChange } from "/runtime/widget-api.js";
@@ -187,7 +186,7 @@ const Props = Schema.Struct({
   drafts: Schema.optional(Schema.Record(Schema.String, Schema.ObjectKeyword)),
 });
 type Props = typeof Props.Type;
-// A trip to a file, and to a line of it (`WidgetReveal`), and the trip's answer.
+// A trip to a file, and to a line of it (`Leaf`), and the trip's answer.
 const Jump = Schema.Struct({ id: Schema.Number, line: Schema.NullOr(Schema.Number) });
 const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 const Model = Schema.Struct({
@@ -700,19 +699,18 @@ export const FileEditor = Html.component({
   model: Model,
   message: Msg,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Asked({ id: ask.id, key: ask.key }) : undefined,
       report: (model, props) => ({
-        files: filesOf(model, props),
-        text: textOf(model, props),
+        outputs: {
+          files: filesOf(model, props),
+          text: textOf(model, props),
+        },
+        shown: model.shown,
       }),
-    },
-    reveal: {
-      provider: WidgetReveal,
-      optional: true,
-      onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
-      report: (model) => model.shown,
     },
   },
 }).make({
@@ -1202,7 +1200,8 @@ function draw(h: Html.H<Msg>, model: Model, props: Props) {
       .attr("data-lf-gen", "1")
       .attr("data-lf-address", open.binding)
       .children(
-        model.initialRead === "waiting" && Busy(h, {}),
+        model.initialRead === "waiting" &&
+          Tell(h, { key: "busy", props: { busy: true } }),
         h.div.class("lf-file-editor-head").children(
           h.span
             .class("lf-file-editor-name")

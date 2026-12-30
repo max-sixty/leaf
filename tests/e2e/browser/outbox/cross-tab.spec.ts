@@ -1,15 +1,15 @@
-/** What one tab keeps and shows as another tab, or a server that refuses its key, changes
- *  what the log says of its gestures. */
+/** Real-browser cross-tab smokes: cookie-jar key refusal and recovery via new tab, and
+ *  a focused `<lf-draft>` editor surviving another tab's undo. Superseded move undo and
+ *  pinned cross-version undo live in `tests/runtime/outbox-undo.test.mjs`. */
 import {
   PANEL_THREAD,
   pageComment,
   setVisibility,
   undo,
-  undoOffered,
   writeField,
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { BOARD_PAGE, UNDO_PAGE } from "../../harness/pages.ts";
+import { UNDO_PAGE } from "../../harness/pages.ts";
 import {
   draftControl,
   openPage,
@@ -18,13 +18,11 @@ import {
   readTraffic,
   roundTrip,
   told,
-  waitForRevision,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
-import { REPLAYED_PAGE } from "../aim/helpers.ts";
-import { cutOff, heardDraftSettled } from "../drafts/helpers.ts";
+import { heardDraftSettled } from "../drafts/helpers.ts";
 import { INLINE_PAGE } from "../navigation/helpers.ts";
-import { actions, cardsIn, moveCard } from "./helpers.ts";
+import { actions } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -83,44 +81,6 @@ test("a tab whose key is refused keeps its comment and pick, and sends them once
   );
 });
 
-test("undoing a move another tab has moved past leaves the later move in every tab", async ({
-  browser,
-  serve,
-}) => {
-  const served = await serve(BOARD_PAGE);
-  const open = async () => openPage(await browser.newPage(), served.url);
-  const [stale, mover] = [await open(), await open()];
-  await moveCard(stale, "card-baffle", "ArrowRight");
-  await roundTrip(stale);
-  await expect(mover.locator("#col-done #card-baffle")).toHaveCount(1);
-
-  // The first tab hears no more, so its undo names the move it knows about.
-  const cut = await cutOff(stale);
-  // Above its neighbour: neither where the first move put it nor where the author did,
-  // so restoring either one shows.
-  await mover.locator("#card-baffle .lf-grip").focus();
-  for (const key of ["Enter", "ArrowLeft", "ArrowUp", "Enter"])
-    await mover.keyboard.press(key);
-  await roundTrip(mover);
-  const inForce = ["card-baffle", "card-heater"];
-  expect(await cardsIn(mover, "col-todo")).toEqual(inForce);
-  // This tab reads the later move from the log rather than making it.
-  const heard = await open();
-  expect(await cardsIn(heard, "col-todo")).toEqual(inForce);
-
-  await undoOffered(stale);
-  const taken = stale.waitForResponse("**/api/event");
-  await stale.keyboard.press("ControlOrMeta+z");
-  expect((await taken).ok()).toBe(true);
-  cut.restore();
-  for (const tab of [heard, mover, stale]) {
-    await told(tab);
-    await expect.poll(() => cardsIn(tab, "col-todo")).toEqual(inForce);
-  }
-  expect((await served.readEvents()).at(-1)!.kind).toBe("undo");
-  expect(await cardsIn(await open(), "col-todo")).toEqual(inForce);
-});
-
 test("another tab's undo reaches a draft under its open editor, which keeps its words", async ({
   browser,
   serve,
@@ -152,27 +112,4 @@ test("another tab's undo reaches a draft under its open editor, which keeps its 
   await pressDraftControl(two, "cancel", "note-cli");
   await expect(editor).toHaveCount(0);
   expect(await two.locator(body).innerText()).toBe(authored);
-});
-
-test("a tab on a later version hears an undo made on the version before", async ({
-  browser,
-  serve,
-}) => {
-  const served = await serve(REPLAYED_PAGE);
-  const pinned = await openPage(await browser.newPage(), `${served.url}&pin`);
-  const movedOn = await openPage(await browser.newPage(), served.baseUrl);
-  const picked = movedOn.locator("lf-option[selected]");
-
-  await pinned.locator("#opt-shim").click();
-  await roundTrip(pinned);
-  await expect(picked).toHaveAttribute("id", "opt-shim");
-  await served.publish(2, REPLAYED_PAGE, "unchanged");
-  await waitForRevision(movedOn, 2);
-  await expect(movedOn).not.toHaveURL(/\/versions\//);
-  await expect(pinned).toHaveURL(/v1/);
-  await expect(picked).toHaveAttribute("id", "opt-shim");
-
-  await undo(pinned);
-  await told(movedOn);
-  await expect(picked).toHaveCount(0);
 });

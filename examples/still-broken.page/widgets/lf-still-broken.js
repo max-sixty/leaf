@@ -31,12 +31,12 @@ import {
   renderSource,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
   Focus,
   ScrollIntoView,
   UndoAction,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, OpenThread, readThreads } from "/runtime/threads.js";
@@ -681,11 +681,12 @@ const Widget = Html.component({
     at: { provider: STILL_BROKEN_KEPT.at, select: (_model, props) => props },
     notes: { provider: STILL_BROKEN_KEPT.notes, select: (_model, props) => props },
     words: { provider: STILL_BROKEN_KEPT.words, select: (_model, props) => props },
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? Msg.Travelled(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? Msg.Travelled({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
     threads: {
       provider: PileThreads,

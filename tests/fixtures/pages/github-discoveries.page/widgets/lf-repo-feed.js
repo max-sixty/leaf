@@ -36,9 +36,8 @@ import {
   HoldReading,
   InputReading,
   Kept,
-  WidgetOutput,
+  Leaf,
   widgetProps,
-  WidgetReveal,
 } from "/runtime/effect-widget.js";
 import { pageLinks } from "/runtime/widget-api.js";
 import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
@@ -132,7 +131,7 @@ const RepoFeedModel = Schema.Struct({
   exhausted: Schema.Boolean,
   scan: Scan,
   opened: Schema.Array(Schema.String),
-  // The last trip Leaf made to a story here (`WidgetReveal`) and its answer.
+  // The last trip Leaf made to a story here (`Leaf`) and its answer.
   trip: Schema.NullOr(Schema.Struct({ id: Schema.Number, key: Schema.String })),
   shown: Schema.NullOr(
     Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
@@ -380,18 +379,17 @@ export const RepoFeed = Html.component({
       provider: DatumThreads,
       select: (_model, props) => props.id,
     },
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: ({ reading }) => ({
-        stories: reading.shown.value,
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? M.RequestedReveal({ id: ask.id, key: ask.key })
+          : undefined,
+      report: (model) => ({
+        outputs: { stories: model.reading.shown.value },
+        shown: model.shown,
       }),
-    },
-    reveal: {
-      provider: WidgetReveal,
-      optional: true,
-      onChange: (trip) => (trip ? M.RequestedReveal(trip) : undefined),
-      report: (model) => model.shown,
     },
   },
 }).make({

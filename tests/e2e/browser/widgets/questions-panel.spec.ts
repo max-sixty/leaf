@@ -1078,7 +1078,7 @@ test("a choice asked in a thread answers on its card", async ({ page, serve }) =
     await openQuestions(page);
     await showTasks(page);
     await expect(card).toHaveAttribute("data-lf-list", "done");
-    await expect(card.locator(".lf-fp-work-said")).toHaveText("Answered: Ship Friday");
+    await expect(card.locator(".lf-fp-said")).toHaveText("Answered: Ship Friday");
   };
   await page.keyboard.press("Escape");
   await panelSettled(page, false);
@@ -1611,9 +1611,13 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
       .locator(".lf-fp-work-steps .lf-fp-work-item"),
     ".lf-fp-work-name",
   );
-  expect(inPanel).toHaveLength(4);
+  expect(inPanel).toHaveLength(8);
   const onPage = await marksOf(checks!.locator(".lf-plan-line"), ".lf-plan-title");
-  for (const step of inPanel) expect(onPage).toContainEqual(step);
+  // The panel goes by the thread's title, and the plan by what it asks.
+  const asked = "Whose certificate do we sign with?";
+  expect(
+    inPanel.map(([name, ...mark]) => [name === "Certificate" ? asked : name, ...mark]),
+  ).toEqual(onPage);
   await page.keyboard.press("Escape");
 
   await served.run([

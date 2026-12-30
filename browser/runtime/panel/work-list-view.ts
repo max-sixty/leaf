@@ -287,15 +287,6 @@ const lineView = <Msg>(
       "data-lf-whole": line.whole ? "" : undefined,
     })
     .children(
-      waits &&
-        actionPress(
-          h,
-          "symbol",
-          "lf-fp-work-waits",
-          `Question: ${inlineText(waits.title)}`,
-          { action: "question", key: `waits:${key}` },
-          (press) => press.on("click", PanelEvents.PressedShow({ key: waits.key })),
-        ),
       tooltip(
         h,
         h.button
@@ -331,6 +322,15 @@ const lineView = <Msg>(
           ].filter((part) => part),
         },
       ),
+      waits &&
+        actionPress(
+          h,
+          "symbol",
+          "lf-fp-work-waits",
+          `Question: ${inlineText(waits.title)}`,
+          { action: "question", key: `waits:${key}` },
+          (press) => press.on("click", PanelEvents.PressedShow({ key: waits.key })),
+        ),
       steps.length
         ? h.div
             .key("steps")

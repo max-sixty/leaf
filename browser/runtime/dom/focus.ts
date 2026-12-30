@@ -543,7 +543,7 @@ function placeOn(node: Element, showFocus: boolean): Element | null {
   const target = nativeFocusTarget(node);
   // Focusing an element that already has focus is a no-op, so when a closing dialog
   // already returned unringed focus to `node`, blur first so Firefox applies `focusVisible`.
-  if (shows && landedOn(node) && !node.matches(SHOWS_FOCUS)) target.blur();
+  if (showFocus && landedOn(node) && !node.matches(SHOWS_FOCUS)) target.blur();
   target.focus(options);
   // A control that would not take focus is disabled, inert or hidden, which a stop
   // doesn't change.

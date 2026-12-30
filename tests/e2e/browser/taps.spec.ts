@@ -1,7 +1,10 @@
-/** A finger's tap on things that aren't buttons, whose click an iPhone may hold back. */
+/** A finger's tap on things that aren't buttons, whose click an iPhone may hold back or
+ *  drop. */
+import { openPanelThread } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { interactionLogged } from "../harness/interaction-log.ts";
-import { rendered } from "../harness/waits.ts";
+import { leafPage, postUserEvent, runLeaf } from "../harness/serve.ts";
+import { allowClipboard, openTouchPage, rendered } from "../harness/waits.ts";
 import { openShots, shotOf, shotPage } from "./shot-and-commands/helpers.ts";
 
 // Notes each timer of 400 ms or less that begins while the page hears a finger land or the
@@ -64,4 +67,49 @@ ${shotOf("shot", undefined, 'view="slider"')}
       () => (window as unknown as { __lfShortTimers: string[] }).__lfShortTimers,
     ),
   ).toEqual([]);
+});
+
+// Safari on an iPhone sends a tap no click where a control comes into view before it, and
+// `mousedown` is the last the page hears before the click.
+test("a tap in a message with code shows Copy only for the code", async ({
+  browser,
+  isolatedSession,
+  serve,
+}) => {
+  const served = await serve(leafPage("Tides", '<p id="ferry">The ferry waits.</p>'));
+  const { id } = await postUserEvent(served.baseUrl, {
+    kind: "comment",
+    revision: 1,
+    text: "How long does it wait?",
+    anchor: { element: "ferry" },
+  });
+  const reply =
+    "```\ntides --at dover\n```\n\n<details><summary>How it reads them</summary><p>From the harbour.</p></details>";
+  await runLeaf(["thread", "reply", served.pageDir, id, "--text", reply], isolatedSession.env);
+  const page = await openTouchPage(browser, served.baseUrl, { isMobile: true });
+  await allowClipboard(page.context());
+  const message = (await openPanelThread(page, id)).locator(".lf-msg-body", {
+    has: page.locator("details"),
+  });
+  const copy = message.locator(".lf-code-copy");
+  await expect(copy).toHaveCount(1);
+  await expect(copy).toBeHidden();
+  await copy.evaluate((button) =>
+    addEventListener(
+      "mousedown",
+      () => {
+        button.dataset["shownAtPress"] = String(button.checkVisibility());
+      },
+      { capture: true, once: true },
+    ),
+  );
+  await message.locator("summary").tap();
+  await expect(copy).toHaveAttribute("data-shown-at-press", "false");
+  await expect(message.locator("details")).toHaveAttribute("open");
+
+  await message.locator("pre").tap();
+  await expect(copy).toBeVisible();
+  await copy.tap();
+  await expect(copy).toHaveAccessibleName("Code copied");
+  await expect(copy).toBeVisible();
 });

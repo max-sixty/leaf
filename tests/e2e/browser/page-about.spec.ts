@@ -328,9 +328,10 @@ test("about in a sample keeps the words a refused copy leaves", async ({
   await expect(aboutRow).toBeVisible();
   await aboutRow.click();
   const dialog = child.getByRole("dialog", { name: "About this page", exact: true });
-  const copy = dialog.getByRole("button", { name: "Copy details", exact: true });
-  await copy.click();
-  await expect(copy).toHaveAttribute("data-lf-copy-status", "error");
+  await dialog.getByRole("button", { name: "Copy details", exact: true }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Details not copied", exact: true }),
+  ).toBeVisible();
   await consumeBrowserErrors(
     page,
     "Permissions policy violation: The Clipboard API has been blocked",

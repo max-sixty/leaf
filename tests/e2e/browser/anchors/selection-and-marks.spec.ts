@@ -894,17 +894,29 @@ test("floating comment box keeps one compact face, retains passage on focus, and
       const keyFace = (sel: string) => {
         const key = document.querySelector<HTMLElement>(sel)!;
         const { color, backgroundColor, border, font } = getComputedStyle(key);
-        return { color, backgroundColor, border, font, height: key.offsetHeight };
+        return { color, backgroundColor, border, font };
       };
+      const pressRect = document
+        .querySelector<HTMLElement>(".lf-fp-field .lf-compose-press")!
+        .getBoundingClientRect();
+      const keyRect = document
+        .querySelector<HTMLElement>(".lf-fp-field .lf-compose-press kbd")!
+        .getBoundingClientRect();
       return {
         hint: ink(".lf-response-control .lf-compose-placeholder"),
         key: keyFace(".lf-response-control .lf-compose-placeholder > kbd"),
         placeholder: ink(".lf-fp-field .lf-compose-placeholder"),
         pressKey: keyFace(".lf-fp-field .lf-compose-press kbd"),
+        inset: Math.min(
+          keyRect.top - pressRect.top,
+          pressRect.right - keyRect.right,
+          pressRect.bottom - keyRect.bottom,
+        ),
       };
     });
     expect(resting.hint).toBe(resting.placeholder);
-    expect(resting.key).toEqual(resting.pressKey);
+    expect(resting.pressKey).toEqual(resting.key);
+    expect(resting.inset).toBeGreaterThanOrEqual(4);
 
     const readFamily = (locator: ReturnType<Page["locator"]>) =>
       locator.evaluate((el) => {

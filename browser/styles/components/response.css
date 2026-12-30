@@ -53,6 +53,9 @@ leaf-composition-field,
   );
   /* From the field's end edge to the start of the action in its corner. */
   --lf-compose-corner: calc(var(--lf-symbol-action-hit) + var(--lf-compose-action-end));
+  /* A theme's colour for boxes reaches a field a widget draws in the page (tokens.css,
+     `--lf-box-paper`). */
+  --lf-card: var(--lf-box-card, inherit);
   --lf-field-ground: var(--lf-card);
   /* A field: the ring a surface draws round it for the words being typed stands on
      its edge (tokens.css, "Where it stands"). */

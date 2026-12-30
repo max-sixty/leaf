@@ -33,7 +33,7 @@ const Level = Html.component({
   init: () => ({ localValue: null }),
   update: {
     Changed: ($, { value }) => {
-      if ($.props.exhibit) return $.model;
+      if ($.props.readonly) return $.model;
       if ($.props.state) {
         if (!$.props.state.set?.available) return $.model;
         return $.run(

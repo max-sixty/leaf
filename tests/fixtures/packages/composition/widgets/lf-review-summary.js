@@ -45,7 +45,7 @@ const ReviewSummary = Html.component({
         : outcome === "fail"
           ? "Failed review"
           : "Not reviewed";
-    const exhibit = Boolean(h.props.exhibit);
+    const exhibit = Boolean(h.props.readonly);
     // Each key presses its button's click, and wears its key on the button's corner.
     const rows = exhibit
       ? []

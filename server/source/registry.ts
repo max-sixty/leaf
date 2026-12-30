@@ -378,7 +378,7 @@ export const ElementDeclarationSchema = Schema.Struct({
   ),
   verbs: Schema.optionalKey(nonEmptyRecord(HtmlName, VerbSpecSchema)),
   question: Schema.optionalKey(HtmlName),
-  exhibit: Schema.optionalKey(ConditionalTrue),
+  demo: Schema.optionalKey(ConditionalTrue),
   owners: Schema.optionalKey(nonEmptyArray(WidgetName)),
   refers: Schema.optionalKey(nonEmptyRecord(HtmlName, EmptyObject)),
   "reading-role": Schema.optionalKey(Schema.Literals(["pane", "group"])),
@@ -397,7 +397,7 @@ export const ElementDeclarationSchema = Schema.Struct({
   ),
   views: Schema.optionalKey(Schema.Struct({ members: Schema.NonEmptyString })),
   space: Schema.optionalKey(Schema.Literals(["content", "wide", "available"])),
-  bound: Schema.optionalKey(Schema.Literals(["start", "end"])),
+  scrollable: Schema.optionalKey(Schema.Literals(["start", "end"])),
   flow: Schema.optionalKey(ConditionalTrue),
   inputs: Schema.optionalKey(nonEmptyRecord(HtmlName, InputSpecSchema)),
   outputs: Schema.optionalKey(
@@ -1601,7 +1601,7 @@ const validateWidgetRelationsEntry = (
 
   // Predicates (dereferenced against the full `attributes` resource graph so attribute $refs resolve)
   const conditions: Array<readonly [string, AwaitingCondition]> = [];
-  for (const markKey of ["exhibit", "flow"] as const) {
+  for (const markKey of ["demo", "flow"] as const) {
     const value = decl[markKey];
     if (Predicate.isObject(value)) conditions.push([markKey, value.when]);
   }

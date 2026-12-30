@@ -161,7 +161,7 @@ const Select = Html.component({
     },
     Chose: ($, { value }) => {
       const closed = $.evolve({ open: false });
-      if ($.props.exhibit) return closed;
+      if ($.props.readonly) return closed;
       if ($.props.state) {
         if (!$.props.state.choose?.available) return closed;
         return closed.run(

@@ -1302,7 +1302,7 @@ test("an export draws the widgets its markup names and brings no others", async 
     leafPage(
       "Reachable modules",
       '<h1>Reachable</h1><lf-chart id="c"><pre>{ariaLabel: "one bar of 3", marks: [Plot.barY([3])]}</pre></lf-chart>' +
-        '<lf-code id="m" hi="1"><pre><code class="language-python">ship()</code></pre></lf-code>',
+        '<lf-code id="m" highlight="1"><pre><code class="language-python">ship()</code></pre></lf-code>',
     ),
   );
   const root = await served.appendEvent({

@@ -836,7 +836,11 @@ for (const [label, preview, height] of [
       leafPage(
         "Stable document readings",
         `<h1>Inspect evidence</h1><lf-text-document id="document" source="document-text" preview="${preview}" label="Evidence"></lf-text-document><p id="following">The following passage.</p>`,
-        { head: height ? `<style>#document { --lf-bound: ${height}px; }</style>` : "" },
+        {
+          head: height
+            ? `<style>#document { --lf-scroll-height: ${height}px; }</style>`
+            : "",
+        },
       ),
     );
     await served.setData("document-text", longText);
@@ -974,8 +978,8 @@ test("a document source follows appends only while its reader is at the end", as
   const served = await serve(
     leafPage(
       "Following source evidence",
-      '<h1>Evidence</h1><lf-text-document id="document" source="document-text" preview="markdown" data-bound="end"></lf-text-document>',
-      { head: "<style>#document { --lf-bound: 240px; }</style>" },
+      '<h1>Evidence</h1><lf-text-document id="document" source="document-text" preview="markdown" data-scrollable="end"></lf-text-document>',
+      { head: "<style>#document { --lf-scroll-height: 240px; }</style>" },
     ),
   );
   let text = `${Array.from({ length: 80 }, (_, i) => `Evidence line ${i}`).join("\n")}\n`;
@@ -1040,7 +1044,7 @@ test("a hidden document preview opens at its fragment without resizing", async (
       "Reveal document evidence",
       '<h1>Evidence</h1><p><a href="#document--preview">Read the preview</a></p>' +
         '<lf-text-document id="document" source="document-text" preview="markdown"></lf-text-document><p id="following">Following.</p>',
-      { head: "<style>#document { --lf-bound: 240px; }</style>" },
+      { head: "<style>#document { --lf-scroll-height: 240px; }</style>" },
     ),
   );
   await served.setData(
@@ -1886,7 +1890,7 @@ test("an excerpt shows and answers to its source line numbers", async ({
       `
 <h1 id="t">Runs</h1>
 <p id="lede">The loop that finds each run.</p>
-<lf-code id="walk" lines="1505-1507,1550-1552" hi="1550"><pre><code class="language-rust">
+<lf-code id="walk" lines="1505-1507,1550-1552" highlight="1550"><pre><code class="language-rust">
 fn merge_sort()
 {
     let len = v.len();
@@ -1924,7 +1928,10 @@ only
             ]
           : r.classList.contains("lf-code-note")
             ? ["note"]
-            : [getComputedStyle(r, "::before").content, r.hasAttribute("data-lf-hi")],
+            : [
+                getComputedStyle(r, "::before").content,
+                r.hasAttribute("data-lf-highlighted"),
+              ],
       ),
     ),
   ).toEqual([

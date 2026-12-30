@@ -177,7 +177,7 @@ for (const reading of ["markdown", "boxed-tab", "page-tab"] as const) {
     } else {
       content =
         `<lf-tabs id="readings"${reading === "page-tab" ? ' flow="page"' : ""}>` +
-        `<lf-tab id="log" label="Log" data-bound="start"><pre>${code}</pre></lf-tab>` +
+        `<lf-tab id="log" label="Log" data-scrollable="start"><pre>${code}</pre></lf-tab>` +
         '<lf-tab id="notes" label="Notes"><p>Notes.</p></lf-tab></lf-tabs>';
       if (reading === "boxed-tab") content = `<section>${content}</section>`;
       ident = "log";

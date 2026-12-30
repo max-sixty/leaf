@@ -200,7 +200,7 @@ const Chat = Html.component({
             h.ol
               .key("said")
               .class("stream")
-              .pipe(asReadingRegion({ name: "chat", bound: "end" }))
+              .pipe(asReadingRegion({ name: "chat", scrollable: "end" }))
               .children(
                 said.map((one, at) => {
                   const place =

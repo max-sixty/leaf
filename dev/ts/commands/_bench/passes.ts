@@ -68,12 +68,19 @@ const readLoad = async (page: Playwright.Page): Promise<Record<string, number>> 
     string,
     number | null
   >;
+  // `startup.js` counts only `resource` entries; add the navigation document itself.
+  const navBytes = await page.evaluate(() => {
+    const nav = performance.getEntriesByType("navigation")[0] as
+      | PerformanceNavigationTiming
+      | undefined;
+    return nav?.encodedBodySize ?? 0;
+  });
   const out: Record<string, number> = {
     "load ttfb": startup["htmlFirstByteMs"]!,
     "load upgraded": startup["upgradedMs"]!,
     "load presented": startup["presentedMs"]!,
-    "load requests": startup["requestsAtPresentation"]!,
-    "load KB": startup["bytesAtPresentation"]! / 1000,
+    "load requests": 1 + startup["requestsAtPresentation"]!,
+    "load KB": (navBytes + startup["bytesAtPresentation"]!) / 1000,
   };
   const fcp = startup["firstContentfulPaintMs"];
   if (fcp !== null && fcp !== undefined) out["load fcp"] = fcp;

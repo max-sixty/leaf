@@ -135,6 +135,7 @@ import {
   type WidgetKeys,
   withKeys,
 } from "/runtime/effect-widget.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import {
   actionPress,
@@ -144,7 +145,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { noop } from "/runtime/lib/effect-helpers.js";
+import { noop, objectRef } from "/runtime/lib/effect-helpers.js";
 import { onPressOutside } from "/runtime/lib/press-outside.js";
 import { type ParkedMap, readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
@@ -370,6 +371,7 @@ type FleetModel = typeof FleetModel.Type;
 
 const FleetProps = Schema.Struct({
   ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-fleet">>()),
   order: Schema.optional(InputReading<DataFleetOrder>()),
   answers: Schema.optional(InputReading<DataFleetAnswers>()),
   sessions: Schema.optional(InputReading<DataFleetSessions>()),

@@ -33,6 +33,8 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
+import { objectRef } from "/runtime/lib/effect-helpers.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import {
   buttonAttributes,
   radioGroup,
@@ -84,7 +86,10 @@ const InboxModel = Schema.Struct({
 });
 type InboxModel = typeof InboxModel.Type;
 
-const InboxProps = Schema.Struct(widgetProps);
+const InboxProps = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-inbox">>()),
+});
 type InboxProps = typeof InboxProps.Type;
 
 const InboxMessage = UiSchema.TaggedEnum({

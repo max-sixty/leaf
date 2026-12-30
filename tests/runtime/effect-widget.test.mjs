@@ -84,9 +84,9 @@ import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
-import { authorWrote, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
+import { isAuthoredNode, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
-import { onCurrentLocation } from "/runtime/dom/focus.js";
+import { onFocusChange } from "/runtime/dom/focus.js";
 import {
   authored,
   pageText,
@@ -2532,9 +2532,9 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     const repAuth = repEl.querySelector('[data-lf-authored="text"]')?.firstChild;
     assert.ok(repGen && repAuth);
     assert.equal(authored(repEl)(repGen), false);
-    assert.equal(authorWrote(repGen), false);
+    assert.equal(isAuthoredNode(repGen), false);
     assert.equal(authored(repEl)(repAuth), true);
-    assert.equal(authorWrote(repAuth), true);
+    assert.equal(isAuthoredNode(repAuth), true);
     assert.equal(quoteFrom(textNodesUnder(repEl, "wrote")), "Draft");
 
     // Adjacent widget prefix directly before authored text: does not coalesce, and only
@@ -2545,9 +2545,9 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     const adjAuth = adjEl.querySelector('[data-lf-authored="text"]')?.firstChild;
     assert.ok(adjGen && adjAuth);
     assert.equal(authored(adjEl)(adjGen), false);
-    assert.equal(authorWrote(adjGen), false);
+    assert.equal(isAuthoredNode(adjGen), false);
     assert.equal(authored(adjEl)(adjAuth), true);
-    assert.equal(authorWrote(adjAuth), true);
+    assert.equal(isAuthoredNode(adjAuth), true);
     assert.equal(quoteFrom(textNodesUnder(adjEl, "wrote")), "Draft");
 
     const reading = pageText(mountedTree.host);
@@ -3549,7 +3549,7 @@ test("a row its own message takes away leaves the user where its update's HtmlCo
   const { row, close } = await mountRows();
   /** @type {[Element | null, string][]} */
   const heard = [];
-  const stop = onCurrentLocation((node, cause) => heard.push([node, cause]));
+  const stop = onFocusChange((node, cause) => heard.push([node, cause]));
   const { focus } = HTMLElement.prototype;
   /** @type {[HTMLElement, FocusOptions | undefined][]} */
   const asked = [];
@@ -3753,7 +3753,7 @@ test("a views widget's activeView names no member until one is shown, and keeps 
 test("a page's views widget that shows another member once a revision takes its own away adds no step for Back", async () => {
   const { el, id, close } = await viewer();
   const before = location.href;
-  el.setAttribute("data-lf-page-views", "");
+  el.setAttribute("data-lf-top-level-views", "");
   const [a, b] = el.querySelectorAll("section");
   try {
     Effect.runSync(viewsOf(el).show(b));
@@ -3812,7 +3812,7 @@ test("a views widget's own redraw after it shows the view it opened on never len
 
 const GeneratedMessage = UiSchema.TaggedEnum({ Bumped: {} });
 
-// A widget that draws a view holder of its own (`data-lf-gen`, `data-lf-views`) with no
+// A widget that draws a view switcher of its own (`data-lf-gen`, `data-lf-views`) with no
 // `id`, and a button that draws it again.
 const GeneratedViews = Html.component({
   name: "GeneratedViews",
@@ -3841,7 +3841,7 @@ const GeneratedViews = Html.component({
     ),
 });
 
-test("a view holder a widget draws with no id shows the member asked for, reveals one travel reaches, and keeps it through a redraw", async () => {
+test("a view switcher a widget draws with no id shows the member asked for, reveals one travel reaches, and keeps it through a redraw", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, GeneratedViews);
   const id = `generated-${tags}`;
   const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
@@ -4446,8 +4446,8 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   }
 });
 
-test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate from the widget's identity", async () => {
-  const { leafServicesLayer, Navigate, TakeBack, ThreadAction } =
+test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Navigate from the widget's identity", async () => {
+  const { leafServicesLayer, Navigate, UndoAction, ThreadAction } =
     await import("/runtime/host/leaf-services.js");
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
@@ -4524,7 +4524,7 @@ test("leafServicesLayer routes RecordAction, TakeBack, ThreadAction and Navigate
     assert.equal(
       await Effect.runPromise(
         Effect.provide(
-          Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" })),
+          Effect.flatMap(UndoAction, (invoke) => invoke({ verb: "choose" })),
           serviceLayer,
         ),
       ),
@@ -4599,7 +4599,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
     ComposeThread,
     Navigate,
     OpenThread,
-    TakeBack,
+    UndoAction,
     ThreadAction,
   } = await import("/runtime/host/leaf-services.js");
   const { DocumentConfig } = await import("/runtime/state/context.js");
@@ -4673,7 +4673,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
       yield* Effect.flatMap(RecordAction, (invoke) =>
         invoke({ verb: "choose", detail: { value: "a" } }),
       );
-      yield* Effect.flatMap(TakeBack, (invoke) => invoke({ verb: "choose" }));
+      yield* Effect.flatMap(UndoAction, (invoke) => invoke({ verb: "choose" }));
       yield* Effect.flatMap(Navigate, (invoke) => invoke({ to: { work: "work-2" } }));
     }).pipe(Effect.provide(serviceLayer)),
   );
@@ -4930,7 +4930,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
       false,
     );
 
-    // Rebuilding from an open hold to an unheld Seat presents without inheriting the
+    // Rebuilding from an open hold to an unclaimed Seat presents without inheriting the
     // discarded layer's hold.
     tree.revise([makeNode("held-next", true)]);
     await settled();

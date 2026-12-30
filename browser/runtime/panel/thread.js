@@ -42,7 +42,7 @@ import {
 import { Atom, Effect } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 import { sameFields } from "../base/snapshot.js";
-import { currentLocationIn } from "../dom/focus.js";
+import { isFocusWithin } from "../dom/focus.js";
 import { scrollToEnd } from "../dom/scrolling.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { annotationInventory } from "../features/annotation-inventory.js";
@@ -268,7 +268,7 @@ export const createPanelThread = Effect.gen(function* () {
 
   // Opening a thread in the view shows what the card the view draws holds back, as
   // opening a thread does (records/thread/held-news.ts, `showHeld`), while the panel is
-  // the page's primary reader; a seat drawing the same thread keeps what it holds back.
+  // the page's primary thread view; a seat drawing the same thread keeps what it holds back.
   // The view's arrival does this once it stands (panel-nav.js, `viewArrival`).
   function showOpened() {
     const id = packageReads() ? null : drawnThreadId(threadView());
@@ -343,8 +343,7 @@ export const createPanelThread = Effect.gen(function* () {
     const field = panelNodes()?.field;
     if (
       (wanted?.key ?? null) !== (shown ?? null) &&
-      ((field && currentLocationIn(readAtom, field)) ||
-        (!panelSearch() && hasFieldDraft()))
+      ((field && isFocusWithin(readAtom, field)) || (!panelSearch() && hasFieldDraft()))
     )
       return Promise.resolve(false);
     if (wanted) return showThread(wanted.key, { focus: false });

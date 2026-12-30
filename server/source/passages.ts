@@ -663,7 +663,7 @@ export const countPageWords = (document: SourceDocument, registry: PageRegistryM
     coverage: [
       `shown and collapsed count words in blocks of ${SENTENCE_WORDS} or more, such as paragraphs and table cells or list items that hold sentences; scanned counts the words shown on arrival in shorter blocks, such as headings, labels and short cells.`,
       "Code in a <pre> isn't counted, nor are a widget's drawn labels and data notation.",
-      "A widget that hides content, such as a view holder's other tabs, counts it as shown.",
+      "A widget that hides content, such as a view switcher's other tabs, counts it as shown.",
     ],
   };
 };

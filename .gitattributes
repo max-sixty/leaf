@@ -37,5 +37,5 @@ dev/in_page/*.js linguist-generated=true
 /packages/tsconfig.json export-ignore
 /worker/** export-ignore
 
-# The archive's commit and date (`server/source/layer.ts:payloadProvenance`).
+# The archive's commit and date (`server/source/layer.ts:installProvenance`).
 /server/source/archived.txt export-subst

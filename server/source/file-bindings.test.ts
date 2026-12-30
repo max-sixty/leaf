@@ -26,7 +26,7 @@ import { activateSource } from "../records/activation";
 import { readEvents } from "../records/events";
 import { cmdDataClear, cmdDataSet } from "../records/page-data";
 import { cmdStamp } from "../records/stamping";
-import { unleasedPageReadingMeta } from "../serving/page-inputs";
+import { unleasedPageFingerprintMeta } from "../serving/page-inputs";
 import { startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { NoopWakeLayer } from "../serving/serving-test-helpers";
@@ -727,8 +727,8 @@ describe("source/file-bindings — live HTTP door & sources", () => {
               if (binding === "notes") continue;
               for (const suffix of [
                 "",
-                "/beside?path=outside.txt",
-                `/beside?path=${encodeURIComponent(outside)}`,
+                "/relative?path=outside.txt",
+                `/relative?path=${encodeURIComponent(outside)}`,
               ]) {
                 const text = yield* ask(`/api/files/${binding}${suffix}`).pipe(
                   Effect.flatMap(readText),
@@ -749,14 +749,14 @@ describe("source/file-bindings — live HTTP door & sources", () => {
             assert.notInclude(JSON.stringify(state.data.sources), "kept");
             assert.strictEqual(state.data.sources["notes"]?.value?.text, "notes\n");
 
-            const okBeside = yield* ask("/api/files/notes/beside?path=beside.txt");
+            const okBeside = yield* ask("/api/files/notes/relative?path=beside.txt");
             assert.strictEqual(okBeside.status, 200);
             assert.strictEqual(yield* readText(okBeside), "beside\n");
 
             for (const escaped of [outside, relOutside, "linked.txt"]) {
               assert.strictEqual(
                 (yield* ask(
-                  `/api/files/notes/beside?path=${encodeURIComponent(escaped)}`,
+                  `/api/files/notes/relative?path=${encodeURIComponent(escaped)}`,
                 )).status,
                 404,
                 escaped,
@@ -792,7 +792,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
               "other",
             ]);
 
-            const before = (yield* unleasedPageReadingMeta(pageDir)).reading;
+            const before = (yield* unleasedPageFingerprintMeta(pageDir)).reading;
             for (let i = 0; i < 2; i++) {
               const unbound = yield* runMainCli(["file", "unbind", pageDir, "notes"]);
               assert.strictEqual(unbound.exitCode, 0, unbound.stderr || unbound.stdout);
@@ -802,7 +802,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
               });
             }
             assert.notStrictEqual(
-              (yield* unleasedPageReadingMeta(pageDir)).reading,
+              (yield* unleasedPageFingerprintMeta(pageDir)).reading,
               before,
             );
 
@@ -974,7 +974,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           Effect.gen(function* () {
             const byQuery = yield* Effect.promise(() =>
               fetch(
-                `${origin}${pageRoot}/api/files/readme/beside?path=../logo.svg&t=${token}`,
+                `${origin}${pageRoot}/api/files/readme/relative?path=../logo.svg&t=${token}`,
               ),
             );
             assert.strictEqual(byQuery.status, 200);
@@ -988,21 +988,23 @@ describe("source/file-bindings — live HTTP door & sources", () => {
             );
 
             assert.strictEqual(
-              (yield* ask("/api/files/readme/beside?path=../logo.svg", { auth: false }))
-                .status,
+              (yield* ask("/api/files/readme/relative?path=../logo.svg", {
+                auth: false,
+              })).status,
               401,
             );
             assert.strictEqual(
-              (yield* ask("/api/files/readme/beside?path=missing.png")).status,
+              (yield* ask("/api/files/readme/relative?path=missing.png")).status,
               404,
             );
             assert.strictEqual(
-              (yield* ask(`/api/files/readme/beside?path=${encodeURIComponent(kept)}`))
-                .status,
+              (yield* ask(
+                `/api/files/readme/relative?path=${encodeURIComponent(kept)}`,
+              )).status,
               404,
             );
             const sharedRes = yield* ask(
-              `/api/files/readme/beside?path=${encodeURIComponent(shared)}`,
+              `/api/files/readme/relative?path=${encodeURIComponent(shared)}`,
             );
             assert.strictEqual(sharedRes.status, 200);
             assert.strictEqual(yield* readText(sharedRes), "shared\n");
@@ -1040,11 +1042,12 @@ describe("source/file-bindings — live HTTP door & sources", () => {
             const moves = (change: Effect.Effect<void, unknown>) =>
               Effect.gen(function* () {
                 const ranBefore = (yield* readSourceState()).run;
-                const readingBefore = (yield* unleasedPageReadingMeta(pageDir)).reading;
+                const readingBefore = (yield* unleasedPageFingerprintMeta(pageDir))
+                  .reading;
                 yield* change;
                 const after = yield* readSourceState();
                 assert.notStrictEqual(
-                  (yield* unleasedPageReadingMeta(pageDir)).reading,
+                  (yield* unleasedPageFingerprintMeta(pageDir)).reading,
                   readingBefore,
                 );
                 assert.notStrictEqual(after.run, ranBefore);
@@ -1052,10 +1055,10 @@ describe("source/file-bindings — live HTTP door & sources", () => {
               });
 
             const firstRun = (yield* readSourceState()).run;
-            const firstReading = (yield* unleasedPageReadingMeta(pageDir)).reading;
+            const firstReading = (yield* unleasedPageFingerprintMeta(pageDir)).reading;
             assert.strictEqual((yield* readSourceState()).run, firstRun);
             assert.strictEqual(
-              (yield* unleasedPageReadingMeta(pageDir)).reading,
+              (yield* unleasedPageFingerprintMeta(pageDir)).reading,
               firstReading,
             );
 
@@ -1203,7 +1206,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
                 at: ReadonlyArray<string>;
                 value?: Record<string, unknown>;
               }>;
-            }>("/api/state", { headers: { "Leaf-Held-Basis": held } });
+            }>("/api/state", { headers: { "Leaf-State-Key": held } });
             const valueChange = tail.patch.find(
               (c) => c.at.join(".") === "data.sources.readme.value",
             );

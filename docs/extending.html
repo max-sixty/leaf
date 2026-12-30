@@ -63,8 +63,8 @@
           grid-template-columns: minmax(0, 1fr);
         }
       }
-      /* "Rule precedence": a band per rule in tier order, the card beside them. Each
-         switch turns on a rule in the tier it names (lf-base, lf-overrides, or the page's
+      /* "Rule precedence": a band per rule in cascade-layer order, the card beside them. Each
+         switch turns on a rule in the cascade layer it names (lf-base, lf-overrides, or the page's
          unlayered sheet), so the card shows what the real cascade picks; the
          highest rule that is on is outlined. */
       .try {
@@ -592,7 +592,7 @@ leaf package check packages/signoff --render</code></pre>
                 <tr>
                   <td>Give a button Leaf’s look</td>
                   <td>
-                    <code>.attrs(pressAttributes("answer"))</code> for an answer,
+                    <code>.attrs(buttonAttributes("answer"))</code> for an answer,
                     <code>"word"</code> for any other press, <code>"commit"</code> for
                     the one that submits
                   </td>
@@ -602,7 +602,7 @@ leaf package check packages/signoff --render</code></pre>
             <p id="module-state">
               The Leaf names in this table come from
               <code>/runtime/effect-widget.js</code>, and
-              <code>pressAttributes</code> from <code>/runtime/lib/controls.js</code>.
+              <code>buttonAttributes</code> from <code>/runtime/lib/controls.js</code>.
               Build elements as <code>h.div</code> or <code>h.button</code>, with
               <code>.attr</code>, <code>.class</code>, <code>.on</code> and
               <code>.children</code>, which takes an array too.
@@ -988,7 +988,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <li><a href="#styles-tokens">Tokens</a></li>
                 <li><a href="#styles-packages">Nested widgets</a></li>
                 <li><a href="#styles-try-title">Rule precedence</a></li>
-                <li><a href="#styles-tiers">The tiers</a></li>
+                <li><a href="#styles-cascade-layers">Cascade layers</a></li>
               </ul>
             </nav>
           </details>
@@ -1111,9 +1111,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
             <p id="styles-buttons">
               A rule such as <code>lf-signoff button</code> restyles the buttons you
-              draw with <code>pressAttributes</code>, except the colors of a chosen one.
-              To adjust one button, give it a class,
-              <code>pressAttributes("answer", "step")</code>, and style
+              draw with <code>buttonAttributes</code>, except the colors of a chosen
+              one. To adjust one button, give it a class,
+              <code>buttonAttributes("answer", "step")</code>, and style
               <code>lf-signoff .step</code>.
             </p>
             <h2 id="styles-packages">Nested widgets</h2>
@@ -1125,9 +1125,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
             <h2 id="styles-try-title">Rule precedence</h2>
             <p id="styles-try-lede">
-              Leaf sorts stylesheets into tiers (CSS cascade layers), and a rule in a
-              higher tier wins however specific the other rule’s selector is. Each
-              switch turns on one rule for the same card.
+              Leaf sorts stylesheets into CSS cascade layers (<code>@layer</code>), and
+              a rule in a higher cascade layer wins however specific the other rule’s
+              selector is. Each switch turns on one rule for the same card.
             </p>
             <figure id="styles-try">
               <div class="try">
@@ -1163,18 +1163,19 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 </div>
               </div>
               <figcaption>
-                <strong>Rules in tier order, highest first.</strong> The card takes its
-                padding from the highest rule that is on, which is outlined.
+                <strong>Rules in cascade-layer order, highest first.</strong> The card
+                takes its padding from the highest rule that is on, which is outlined.
               </figcaption>
             </figure>
             <p id="styles-ranking">
-              Within a tier, the more specific selector wins, then the later rule. Avoid
-              <code>!important</code>, which reverses the order of the tiers.
+              Within a cascade layer, the more specific selector wins, then the later
+              rule. Avoid
+              <code>!important</code>, which reverses cascade-layer order.
             </p>
 
-            <h2 id="styles-tiers">The tiers</h2>
+            <h2 id="styles-cascade-layers">Cascade layers</h2>
             <p id="styles-tiers-lede">
-              Highest first, Leaf’s own tiers are <code>lf-state</code>,
+              Highest first, Leaf’s own cascade layers are <code>lf-state</code>,
               <code>lf-overrides</code> (<code>overrides.css</code>),
               <code>lf-layouts</code>, <code>lf-base</code> (<code>defaults.css</code>),
               <code>lf-theme</code> (<code>theme.css</code>) and <code>lf-reset</code>.
@@ -1190,7 +1191,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   style="min-width: 760px"
                   viewBox="0 0 760 310"
                   role="img"
-                  aria-label="The page document's cascade tiers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
+                  aria-label="The page document's CSS cascade layers, highest first: the page's unlayered rules; any other layer the page names, where Tailwind's theme, components and utilities go; Leaf's widgets, controls, Layouts and drawn text; the page's base layer, where Tailwind puts preflight and the author's base rules; the theme the page selects; Leaf's clearing of form controls; and the page's reset layer, where a page can import preflight instead."
                 >
                   <defs>
                     <marker
@@ -1214,7 +1215,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                     wins
                   </text>
-                  <text class="small strong" x="48" y="26">Tier</text>
+                  <text class="small strong" x="48" y="26">Cascade layer</text>
                   <text class="small strong" x="198" y="26">What goes there</text>
                   <text class="small strong" x="528" y="26">Tailwind 4 puts here</text>
                   <g id="cascade-unlayered">
@@ -1293,9 +1294,9 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 </svg>
               </div>
               <figcaption>
-                <strong>The page's document, highest first.</strong> Leaf's tiers are
-                tinted. Leaf's panel and thread cards are unlayered too, and come after
-                the page's rules, so they win a tie.
+                <strong>The page's document, highest first.</strong> Leaf's cascade
+                layers are tinted. Leaf's panel and thread cards are unlayered too, and
+                come after the page's rules, so they win a tie.
               </figcaption>
             </figure>
             <details id="styles-tailwind">
@@ -1749,7 +1750,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <li><a href="#column">The reading column</a></li>
                 <li><a href="#region-in-view">A region kept in view</a></li>
                 <li><a href="#workspace">Workspace</a></li>
-                <li><a href="#page-tabs">Tabs and page views</a></li>
+                <li><a href="#page-tabs">Tabs and top-level views</a></li>
                 <li><a href="#narrow">Narrow windows</a></li>
               </ul>
             </nav>
@@ -2355,7 +2356,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
             </p>
           </section>
           <section id="page-tabs">
-            <h2>Tabs and page views</h2>
+            <h2>Tabs and top-level views</h2>
             <p id="page-tabs-what">
               An <code>lf-tabs</code> at the top of a page creates tabs like the ones on
               this page. A strip whose names fit on one line stays at the window's top
@@ -2368,7 +2369,7 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               <code>lf-tabs</code> directly inside it, and put each tab’s Layout class
               on a child of its <code>lf-tab</code>. The
               <a
-                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#page-views"
+                href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/page-layout.md#top-level-views"
                 >page-layout reference</a
               >
               gives the markup.

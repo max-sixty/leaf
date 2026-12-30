@@ -407,11 +407,11 @@ const formatJsLintText = (
     case "js-children-spread":
       return `${file}:${line}: pass the array directly to \`.children(rows)\` rather than spreading \`...rows\`; Effect UI flattens one level of arrays`;
     case "js-focus-listener":
-      return `${file}:${line}: a \`${String(v["event"])}\` listener on the ${String(v["target"])} misses moves inside shadow trees; read where the user is from \`onCurrentLocation\` (\`/runtime/widget-api.js\`), or hear focus on your own elements with the view's \`.on("${String(v["event"])}", …)\``;
+      return `${file}:${line}: a \`${String(v["event"])}\` listener on the ${String(v["target"])} misses moves inside shadow trees; read where the user is from \`onFocusChange\` (\`/runtime/widget-api.js\`), or hear focus on your own elements with the view's \`.on("${String(v["event"])}", …)\``;
     case "js-widget-component":
       return v["kind"] === "lit-class"
         ? `${file}:${line}: write drawing widgets with \`defineWidget\` rather than \`${String(v["name"])}\``
-        : `${file}:${line}: widgets draw in light DOM via \`defineWidget\`; use \`shadowStage\` when wrapping a library that requires a shadow root`;
+        : `${file}:${line}: widgets draw in light DOM via \`defineWidget\`; use \`mountShadowRoot\` when wrapping a library that requires a shadow root`;
     case "js-widget-state":
       return `${file}:${line}: keep persistent user state in Leaf (\`verbs\` + \`RecordAction\`) and tab view state in \`kept\` members rather than \`${String(v["name"])}\`; Leaf has no place for what a failed \`SaveFile\` leaves unsaved, so that may go in \`localStorage\``;
     case "js-widget-keyboard":

@@ -24,7 +24,7 @@
      (`ResolutionPress`), stands the reply box in its field and reports the thread's keys
      under its own scopes (`PanelThread`). An answer the agent owes the user shows at
      once there, since the view makes room for it itself;
-   - a primary reader's whole thread (`reader`, primary-reader.ts) draws as a seat does,
+   - a primary thread view's whole thread (`reader`, primary-reader.ts) draws as a seat does,
      where the reader's view draws its part.
 
    The card's Mount measures each reading as it comes against what the card draws, since
@@ -76,10 +76,10 @@ import { excerptWords } from "../../lib/words.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { growthIsSeen } from "../../dom/geometry.js";
 import {
-  currentLocationIn,
+  isFocusWithin,
   focusDestination,
   focused,
-  onCurrentLocation,
+  onFocusChange,
 } from "../../dom/focus.js";
 import { afterPress } from "../../dom/press.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
@@ -573,7 +573,7 @@ const CardWork = Mount.makeStream(
                   resolution: Boolean(
                     change?.news.settled && resolution && growthIsSeen(resolution),
                   ),
-                  inside: currentLocationIn(readAtom, node),
+                  inside: isFocusWithin(readAtom, node),
                   seen: seen(),
                   folded: next.folded,
                   kept: keptOpen(node, drawn ?? plain(next.reading), next.reading),
@@ -594,7 +594,7 @@ const CardWork = Mount.makeStream(
               decided = null;
               decideFor(current);
             };
-            // The hold an arrival on a control in the card takes (`onCurrentLocation`
+            // The hold an arrival on a control in the card takes (`onFocusChange`
             // below), kept once the card draws what the thread held.
             let keepPlace: (() => void) | null = null;
             yield* Effect.addFinalizer(() => Effect.sync(() => keepPlace?.()));
@@ -627,7 +627,7 @@ const CardWork = Mount.makeStream(
                 const sent = next.sent;
                 if (sent && sent.n !== landed) {
                   landed = sent.n;
-                  if (currentLocationIn(readAtom, node)) landSend(node, sent.foot);
+                  if (isFocusWithin(readAtom, node)) landSend(node, sent.foot);
                 }
                 if (panel) {
                   panel.drawn(key);
@@ -672,9 +672,9 @@ const CardWork = Mount.makeStream(
             // thread. A focus Leaf restores or drops is no arrival. A head line's row
             // dropping to one thread takes its steps away, and a user it drops from one
             // goes on to Close, the line's next control.
-            let inside = currentLocationIn(readAtom, node);
+            let inside = isFocusWithin(readAtom, node);
             yield* registered(() =>
-              onCurrentLocation((at, cause, left) => {
+              onFocusChange((at, cause, left) => {
                 const was = inside;
                 inside = Boolean(at && node.contains(at));
                 if (
@@ -800,7 +800,7 @@ function pressResolution(
       threadPart(wholeThread(node), "controls"),
       threadPart(node, "reply"),
     ].filter((place) => place !== null);
-    const within = () => places.find((at) => currentLocationIn(readAtom, at));
+    const within = () => places.find((at) => isFocusWithin(readAtom, at));
     const mayLand = retainUserIntent({
       source: within() ?? node,
       available: () => node.isConnected,

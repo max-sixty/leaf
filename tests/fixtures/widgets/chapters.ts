@@ -87,7 +87,7 @@ const Chapters = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(ChaptersRoot)
-        .attr("data-lf-page-views", "")
+        .attr("data-lf-top-level-views", "")
         .onMount(TrackChapters({}))
         .children(
           h.nav.attr("data-lf-gen", "1").children(

@@ -9,7 +9,7 @@
    every key, as Go-to does, ends as they step in, so its reading is passed over. */
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { onCurrentLocation, pressLed } from "../dom/focus.js";
+import { onFocusChange, pressLed } from "../dom/focus.js";
 import { locatedIn } from "../dom/keyboard/key-location.js";
 import type { KeyCommand } from "../dom/keyboard/key-reading.js";
 import { keyReading } from "../dom/keyboard/shown-keys.js";
@@ -43,7 +43,7 @@ export function followPagePlace() {
   });
   // Stepping in from nowhere but by a press holds no place. A row the panel just took
   // away came from the panel, though it is no longer under it, and changes nothing.
-  const stop = onCurrentLocation((node, _cause, left) => {
+  const stop = onFocusChange((node, _cause, left) => {
     if (!underPanel(node)) return;
     if (!left && !(pressed && pressLed())) pagePlace.set(null);
     else if (left?.isConnected && !underPanel(left)) keep(left);

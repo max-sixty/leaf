@@ -367,7 +367,7 @@ describe.concurrent("integration/pi-extension", () => {
           ] as ReadonlyArray<Words>;
           assert.strictEqual(workflows.length, 1);
           assert.deepStrictEqual(
-            [workflows[0]!["state"], workflows[0]!["taken_in"]],
+            [workflows[0]!["state"], workflows[0]!["delivered"]],
             ["waiting", true],
           );
 
@@ -396,7 +396,7 @@ describe.concurrent("integration/pi-extension", () => {
           Effect.map((st) => {
             const workflows = st["workflows"] as ReadonlyArray<Words>;
             assert.strictEqual(workflows.length, 1);
-            return Boolean(workflows[0]!["taken_in"]);
+            return Boolean(workflows[0]!["delivered"]);
           }),
         );
 

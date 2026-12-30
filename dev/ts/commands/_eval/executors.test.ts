@@ -721,7 +721,9 @@ describe("usability", () => {
         );
         const inForce = ({ state }: typeof reading) =>
           state.state.map(({ widget, detail }) => [widget, detail]);
-        expect(inForce(reading)).toEqual([["cutover-mode", { value: ["mode-shard"] }]]);
+        expect(inForce(reading)).toEqual([
+          ["cutover-mode", { value: ["mode-shard"] }],
+        ]);
         expect(reading.events.at(-1)!.kind).toBe("undo");
 
         const [rerun, batch] = resume.events.filter(({ kind }) => kind === "comment");

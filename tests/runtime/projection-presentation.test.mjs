@@ -147,7 +147,7 @@ test("a seated widget draws and clears restated, user-override, and reported mar
     assert.equal(choice.getAttribute("data-lf-reported"), "1");
     assert.ok(originIds().includes("state-origin:reported:choice"));
 
-    applicationState.adopt(reading(withReport, [], { inForce: false }));
+    applicationState.adopt(reading(withReport, [], { in_force: false }));
     await whenApplicationPresented();
     await afterDraw(() => {});
     assert.equal(choice.hasAttribute("data-lf-reported"), false);

@@ -26,9 +26,9 @@
  * again once the root has drawn the revision, or once a widget's state moves, and its
  * bars stand until the new reading replaces them.
  *
- * Executable identity (`executableIdentity` in server/source/revisions.ts) selects the
+ * Reload digest (`reloadDigest` in server/source/revisions.ts) selects the
  * install. An unchanged package selection, page declarations, module graph and script
- * elements permit an in-place revision, which Leaf's root draws; changed executable
+ * elements permit an in-place revision, which Leaf's root draws; changed reload-digest
  * inputs require a fresh document. Prose, styles, and media can change without
  * reloading.
  *
@@ -134,7 +134,7 @@ import {
   runtimeAtoms,
 } from "../state/context.js";
 import { Clock } from "../state/clock.js";
-import { servedExecutable } from "../state/document-identity.js";
+import { servedReloadDigest } from "../state/document-identity.js";
 import { runtimeRootState } from "../state/root-state.js";
 import {
   applicationState,
@@ -1081,7 +1081,7 @@ export class Versions extends Context.Service                           ()(
           };
         }
 
-        // Changed executable identity requires a fresh document.
+        // A changed reload digest requires a fresh document.
         const reloadInto = (target                )                       =>
           Effect.sync(() => {
             latestAsked.set(false);
@@ -1104,7 +1104,7 @@ export class Versions extends Context.Service                           ()(
         // Null where there is nothing to follow — no newer revision, or a document that
         // failed to load, which is reported; the commit's own render then lights the
         // chip as the way to try again. A new package selection arrives here as a
-        // revision whose executable changed, since the server answers this tab in its
+        // revision whose reload_digest changed, since the server answers this tab in its
         // revision's layer (`resolveNamedLayer` in server/serving/page-server.ts).
         // Where a package of that layer was installed or copied anew, this page can't
         // read the answer, and the probe of the document source has it reload
@@ -1152,7 +1152,7 @@ export class Versions extends Context.Service                           ()(
               registry.set(heldBy, holds ? hold : null);
               return holds ? null : { revision: target.revision, install };
             };
-          if (!servedExecutable || target.executable !== servedExecutable)
+          if (!servedReloadDigest || target.reload_digest !== servedReloadDigest)
             return admitted(
               (get) => host.midComposition(get) || typesText(focused(get)),
               midUse,
@@ -1209,7 +1209,7 @@ export class Versions extends Context.Service                           ()(
         // clock by it (host/state-application.js), and the answer in hand is as old as
         // the hold. The hold is read as each move of it is delivered, once the script
         // that moved it has ended, so focus a script passes through on its way to
-        // another editor ends none (dom/focus.js, `onCurrentLocation`).
+        // another editor ends none (dom/focus.js, `onFocusChange`).
         const rereads = Atom.toStream(heldBy).pipe(
           Stream.switchMap((hold) =>
             hold === null

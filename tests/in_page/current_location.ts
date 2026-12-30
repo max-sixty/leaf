@@ -1,9 +1,9 @@
 /* What a reader of the user's current location hears (dom/focus.ts,
-   `onCurrentLocation`): each move, by the id of the element the user is on and the cause
+   `onFocusChange`): each move, by the id of the element the user is on and the cause
    that moved them. */
-import { onCurrentLocation } from "/runtime/check-api.js";
+import { onFocusChange } from "/runtime/check-api.js";
 
-type Cause = Parameters<Parameters<typeof onCurrentLocation>[0]>[1];
+type Cause = Parameters<Parameters<typeof onFocusChange>[0]>[1];
 
 // What moved the user (dom/focus.ts, `CurrentLocationCause`), in the words the tests
 // compare: the table names every cause the runtime's type allows, so one it renames or
@@ -19,12 +19,12 @@ const CAUSE = {
 let heardMoves: [string | null, (typeof CAUSE)[Cause]][] = [];
 let stop: (() => void) | null = null;
 
-/** Start hearing the user's current location afresh, as a reader `onCurrentLocation`
+/** Start hearing the user's current location afresh, as a reader `onFocusChange`
  *  tells, for `heard`. */
 export function listen(): void {
   stop?.();
   const moves: typeof heardMoves = (heardMoves = []);
-  const unsubscribe = onCurrentLocation((node, cause) => {
+  const unsubscribe = onFocusChange((node, cause) => {
     moves.push([node?.id ?? null, CAUSE[cause]]);
   });
   stop = () => void unsubscribe();

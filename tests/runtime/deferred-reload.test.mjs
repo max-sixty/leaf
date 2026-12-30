@@ -44,7 +44,7 @@ const { getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
 await import("./page-inputs.mjs");
-const { onCurrentLocation, midUse } = await import("/runtime/dom/focus.js");
+const { onFocusChange, midUse } = await import("/runtime/dom/focus.js");
 const { hold } = await import("/runtime/lib/widget-events.js");
 const { Atom, Effect } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
@@ -63,11 +63,11 @@ function within(promise, what) {
   return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
 }
 
-// The next move of the user's that Leaf hears (`onCurrentLocation`), and the task after
+// The next move of the user's that Leaf hears (`onFocusChange`), and the task after
 // it. Ask for it before the move: Leaf hears focus land on a node as it lands.
 function nextLocation() {
   const { promise, resolve } = Promise.withResolvers();
-  const stop = onCurrentLocation(() => {
+  const stop = onFocusChange(() => {
     stop();
     setTimeout(resolve);
   });

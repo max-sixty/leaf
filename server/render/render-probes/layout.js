@@ -709,11 +709,11 @@ function misplacements() {
   /** @type {(Misplacement & {code: string, at: string, place: ReturnType<typeof place>})[]} */
   const found = [];
   /** @type {Element[]} */
-  const standingOut = [];
+  const overflowing = [];
   /** @param {Element} el @param {string} code @param {Misplacement} values */
   const report = (el, code, values) => {
     found.push({ code, at: at(el), place: place(el), ...values });
-    if ("past" in values) standingOut.push(el);
+    if ("past" in values) overflowing.push(el);
   };
   // A box the page's source didn't write is a module's, so the remedy for it is the
   // package's (`built`): the page's own scroll class names the page's boxes only. With
@@ -903,5 +903,5 @@ function misplacements() {
     const key = JSON.stringify(finding);
     return !seen.has(key) && seen.add(key);
   });
-  return { found: distinct, named: standingOut };
+  return { found: distinct, named: overflowing };
 }

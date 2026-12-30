@@ -34,7 +34,7 @@ import {
   InputReading,
   Kept,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
   WidgetReveal,
   withKeys,
@@ -1642,7 +1642,7 @@ const Rehearsal = Html.component({
       const last = $.model.turns.at(-1);
       if (!last) return $;
       return $.evolve({ turns: $.model.turns.slice(0, -1) }).run(
-        TakeBack.make(last).pipe(Command.asNoop),
+        UndoAction.make(last).pipe(Command.asNoop),
         ShowLetter.make({ to: last.unit ?? "" }),
       );
     },

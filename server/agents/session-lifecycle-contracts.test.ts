@@ -27,7 +27,7 @@ import { acknowledged, readEvents } from "../records/events";
 import { appendComment as addComment } from "../records/test-helpers";
 import { withPageTransaction } from "../records/transaction";
 import { PageServices, PREVIEW, PREVIEW_FILE } from "../serving/service-record";
-import { payloadProvenance } from "../source/layer";
+import { installProvenance } from "../source/layer";
 import { canonicalPath, pluginRoot, recordName } from "../storage/files";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
@@ -972,7 +972,7 @@ describe("agents/session-lifecycle contracts", () => {
       const oldInstalledDir = p.join(dir, "plugins/cache/leaf/leaf/0a0a0a0a0a0a");
       yield* fs.makeDirectory(p.join(checkoutDir, ".git"), { recursive: true });
       yield* fs.makeDirectory(oldInstalledDir, { recursive: true });
-      const currentRuntime = yield* payloadProvenance({ includePath: true });
+      const currentRuntime = yield* installProvenance({ includePath: true });
 
       const cases = [
         ["another installed copy", true],

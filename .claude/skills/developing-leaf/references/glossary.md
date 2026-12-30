@@ -6,9 +6,10 @@ the words that name it in each layer (`code` in the event log, the served state,
 or a module; “quoted” on the page). The module or reference named above a table owns the
 concept's rules.
 
-A concept with no row takes the name the web platform or UI design already has for it,
-such as a drawer, qualified where Leaf uses that word for something else (the version
-picker). Give it a row here once current behavior gives it a stable identity.
+A concept with no row takes the name the web platform, UI design or software engineering
+already has for it, such as a drawer, qualified where Leaf or the platform uses that word
+for something else (the version picker). Use one word for one concept. Give it a row here
+once current behavior gives it a stable identity.
 
 Where an existing name disagrees with its row, rename it rather than adding an alias.
 Change the row, then every layer, then prose, CLI help and visible copy. Search with
@@ -62,29 +63,29 @@ questions and tasks, and the lists that show them are the work lists.
 | **Update's task** | A task to answer the user's update: a comment, a reply, a reaction, or a press that answers a widget's question or gives the agent work (`task: true`). The agent's reply ends it, whether or not the work is done, or `task status … done` where the update is a press on a page widget. Updates waiting in one thread share one task, under the newest's id, and an edit that answers no question opens none | `source.kind: "update"`, `thread reply`; “Reply” in Tasks |
 | **Press on a page widget** | An update that answers a page widget's question or gives the agent work, a task of its own. A press on a widget in a message isn't one, since a reply answers it | `answer.kind: "status"`, `task status`; “Answer” in Tasks |
 | **Own task** | A task the agent opened itself, for work that outlasts its reply to an update. Only the agent ends it | `task`, `source.kind: "task"`, `task create`, `--task` |
-| **Answers owed** | The answers the agent owes on its open update tasks | `activity.answers` |
+| **Answers owed** | The answers the agent owes on its open update's tasks | `activity.answers` |
 | **Quiet act** | A user's act through a widget that neither answers its question nor gives the agent work. It goes along with the next delivery | `isQuiet`, `sent: false` |
 | **Work list** | Questions, what waits on the user, or Tasks, the agent's open tasks | `work_lists.questions`, `work_lists.tasks`; “Questions”, “Tasks” |
 | **Done items** | Ended questions and tasks, at the foot of the tabbed view | `work_lists.done`; “Done” |
-| **Resend** | The task of an update a harness handed back, for the user to send again | `reason: "handed_back"`; “Not answered”, “Send it again” |
+| **Resend** | The task of an update a harness failed to deliver, for the user to send again | `reason: "pickup_failed"`; “Not answered”, “Send it again” |
 | **Goal** | An own task that other records opened under | `parent_task`, `--parent`, `goal` |
 | **Step** | A task or question under a goal | `steps` |
 | **Plan** | Goals with their steps, as drawn | `lf-work-plan`; “Plan”, “Not in the plan” |
 | **Tally** | How many of a region's questions each side has left to answer | `lf-tally`; “2 left to answer · 1 waiting on Claude” |
 | **Deck** | Cards worked through one at a time, each with its questions | `lf-deck` |
 
-## Standing and the agent's line
+## Work status and the agent's line
 
-`server/records/standing.ts` owns where work stands and what each value means,
+`server/records/work-status.ts` owns work status and what each value means,
 `server/records/activity.ts` what the claim and the harness add, and
 `records/thread/workflow.ts` the words on the page.
 
 | Name | What it is | In each layer |
 |---|---|---|
-| **Standing** | Where a piece of work stands: its next actor, state, reason and outcome | |
+| **Work status** | The status of a piece of work: its next actor, state, reason and outcome | `WorkStatus` |
 | **Next actor** | Whose turn it is: the user's, the agent's or nobody's | `next_actor`; “Your turn”, “Waiting on me”, “Waiting on Claude” |
 | **State** | `waiting`, `running`, `stalled`, `later`, `on_hold` or `ended`; a page that owes nothing reads `idle` | `state`; “On it”, “Still to do”, “Later”; Tasks' “Running”, “Stalled”, “Up next”, “On hold” |
-| **Reason** | What the state leaves out: `terminal`, `handed_back`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
+| **Reason** | What the state leaves out: `awaiting_user`, `pickup_failed`, `stopped`, `quiet` or `undelivered` | `reason`; “Waiting for you in Claude”, “Not answered”, “Stopped”, “Claude went quiet”, “Still queued for Claude” |
 | **Outcome** | How an ended item ended: `done`, `failed` or `dropped` | `outcome` |
 | **Intervention** | What the page asks the user to do for the agent's session | `activity.intervention` (`nudge`, `reclaim`); “Won't wake Claude — ask in Claude” |
 | **Start** | The agent's word that it has an item in hand | `start`, `started_by`, `task status … running`, `--running`; “On it” |
@@ -101,7 +102,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 
 | Name | What it is | In each layer |
 |---|---|---|
-| **Receipt** | What the page shows of how far an update has got | `workflows`, `taken_in`, `counts.undelivered`; “Waiting to send”, “Queued for Claude”, “Still queued for Claude”, “Saved — ask in Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick |
+| **Receipt** | What the page shows of how far an update has got | `workflows`, `delivered`, `counts.undelivered`; “Waiting to send”, “Queued for Claude”, “Still queued for Claude”, “Saved — ask in Claude”, “No agent”, “Delivered”, “Starting the agent” on leaf.page; one or two ticks on a pick |
 | **Delivery** | The updates handed to an agent under one id, one batch a page | `leaf wait`, `leaf delivery read`, `<leaf-delivery>` |
 | **Pickup** | The record that updates reached the Codex queue, entered a turn or were given up | `pickup` (`queued`, `opened`, `failed`), `delivery_seq` |
 | **Ack** | The confirmation that a whole delivery reached the agent's context | `ack`, `cursor`, `unacknowledged`, `leaf delivery ack`, `--no-ack` |
@@ -125,7 +126,7 @@ nudges, and `server/agents/agent-context.md` every path into an agent's context.
 | **Hold** | A session holds a page while its live claim names the page | `page list` |
 | **Presence** | Whether anyone is there to take input: `here`, `away` or `gone` | `activity.presence`; “Away”, “No agent”, and “Page offline — ask Claude to bring it back” once the server is gone too |
 | **Harness turn** | One turn of a session's harness | `turn`, `live_turn` |
-| **Step** | What the harness shows the session doing now, on whichever of its pages: at work, at work in the background, or at a dialog in its own window | `activity.step` (`working`, `background`, `terminal`); “Working”, “Waiting for you in Claude” |
+| **Step** | What the harness shows the session doing now, on whichever of its pages: at work, at work in the background, or at a dialog in its own window | `activity.step` (`working`, `background`, `awaiting_user`); “Working”, “Waiting for you in Claude” |
 | **Worker** | A helper the agent starts, which writes as the agent | `report`, `page report` |
 | **Fork** | A background model call Leaf starts from a session's conversation: the turn-end check, or a line, summary or repair fork | |
 
@@ -183,8 +184,8 @@ protocol and each record's format.
 | **Source revision** | A digest of one data source's value | `source_revision` |
 | **Layer identity** | A digest of the packages a page's layer composes | `layer.identity`, `Leaf-Layer`, `data-lf-layer` |
 | **Execution identity** | A digest of what a revision's document can load | `/revisions/<identity>/` |
-| **Executable digest** | A digest of what an open tab can't update without reloading, such as scripts | `active.executable`, `lf-executable` |
-| **Server incarnation** | One run of a page's server | `server_id`, `Leaf-Server` |
+| **Reload digest** | A digest of what an open tab can't update without reloading, such as scripts | `active.reload_digest`, `lf-reload-digest` |
+| **Server instance** | One run of a page's server | `server_id`, `Leaf-Server` |
 | **Release** | One build of leaf.page | `release`, `Leaf-Release` |
 
 ## The user's input
@@ -248,8 +249,8 @@ page's own boxes.
 | **Bounded block** | A block that keeps its own height and scrolls inside it | `bound`, `data-bound` |
 | **Workspace** | A page on `main.layout-workspace` | |
 | **Full-height** | A workspace that exactly fills the window | `--lf-full-height` |
-| **View holder** | An element that shows one of its direct members at a time | `views`, `lf-tabs` |
-| **Page views** | The panels of a view holder directly in a `main` with no Layout, each with its own page Layout; not a floating panel's **view** | |
+| **View switcher** | An element that shows one of its direct members at a time | `views`, `lf-tabs` |
+| **Top-level views** | The panels of a view switcher directly in a `main` with no Layout, each with its own page Layout; not a floating panel's **view** | `data-lf-top-level-views` |
 | **Pane** | One reading region with an optional header, one body and an optional footer | |
 | **Reading region** | A stable place that navigation and reading-position recovery use | |
 | **Effective reading scroller** | The container that currently scrolls one reading region | |
@@ -275,8 +276,8 @@ page's own boxes.
 | **Panel's comment field** | The comment field in the panel's row, for a page comment or the open thread's reply | |
 | **Anchored comment box** | The comment box beside selected words or the focused target; before the user writes, it **rests** there empty | `CommentBox`, `boxAnchor` in its own modules |
 | **Thread card** | A thread open beside its words | “Open in panel”, “Show on page” |
-| **Beacon** | The mark at the window's edge pointing to a comment box scrolled out of view | `writing-beacon.ts` |
-| **Details shelf** | The chrome container for the notes an element names through `aria-details` | |
+| **Writing beacon** | The pill at the window's edge pointing to a comment box scrolled out of view | `writing-beacon.ts` |
+| **Details host** | The chrome container for the notes an element names through `aria-details` | `aria-details-host.ts` |
 | **Layer stack** | Leaf's ordered record of the popovers and dialogs open over the page | `dom/layer-stack.ts` |
 
 ## The margin and Page Map
@@ -319,7 +320,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Draw mode** | Pointer input becomes a drawing | `w`; “Draw” |
 | **Changes** | The version comparison | `panel/page-walk-keys.ts`; “Changes” |
 | **Select mode** | Shows addressable elements until the user picks one | `s`; “Select” |
-| **Held target** | The picture, or the part of a chart or drawing, that a finger last held, which the panel's field offers to comment on | `heldTarget`; “Comment on …” |
+| **Long-press target** | The picture, or the part of a chart or drawing, that a finger last held, which the panel's field offers to comment on | `longPressTarget`; “Comment on …” |
 | **Page search** | Filters or steps through text matches | `/` |
 | **Capture area** | The user picks an area of the window to attach as a picture | “Capture area” |
 | **Go-to sequence** | The `g` keys, which paint hint codes on targets and go to the one whose code the user types | `g`; “Go to” |
@@ -330,7 +331,7 @@ and two views read it: the margin beside the page and the Page Map dialog.
 | **Travel** | One move to a place on the page: reveal, scroll, focus and history | `features/anchor-travel.ts` |
 | **Arrival** | Where travel lands the user: focus, caret, selection and scroll | `dom/arrival-plan.ts` |
 | **Navigation step** | The history entry a route adds once it lands | `records/history.ts` |
-| **Current location** | The destination the user is at, directly or through a control inside it. *Focus* is the browser's own state | |
+| **Current location** | The destination the user is at, directly or through a control inside it. *Focus* is the browser's own state | `onFocusChange`, `isFocusWithin` |
 | **Current target** | The addressable element the user is at, whether focus is on it or on its margin row, note or thread card | `records/current-target.ts` |
 | **Escape step** | What one Escape closes | |
 | **Landing** | Where an Escape step leaves the user | |

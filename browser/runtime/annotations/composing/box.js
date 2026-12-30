@@ -38,13 +38,13 @@ import {
 
   until,
 } from "../../base/state-atom.js";
-import { currentLocationIn, focusDestination, focused } from "../../dom/focus.js";
+import { isFocusWithin, focusDestination, focused } from "../../dom/focus.js";
 import { letGo } from "../../readings/let-go.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
 import { keyReading } from "../../dom/keyboard/shown-keys.js";
-import { pageModeStands } from "../../dom/page-modes.js";
+import { isPageModeActive } from "../../dom/page-modes.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import {
   restrictUserIntent,
@@ -155,8 +155,8 @@ import { Notifications } from "../../transport/notifications.js";
 
 
 
-const standing = createStateAtom          ({ on: null, rest: null, leaving: null });
-export const box                         = standing;
+const boxState = createStateAtom          ({ on: null, rest: null, leaving: null });
+export const box                         = boxState;
 
 /** A passage's draft as the store keeps it, its words beside the rest, or null. */
 const keptDraft = (get          , ctx        ) => {
@@ -338,7 +338,7 @@ export const placedBy = (made              ) => {
 };
 /** Whether the open box's field stands where its seat says and shows there, so it can take
  *  the user. */
-export const boxStands = Atom.make((get) => {
+export const isBoxOpen = Atom.make((get) => {
   const { on } = get(box.atom);
   const field = get(boxField);
   if (!on || !field) return false;
@@ -448,7 +448,7 @@ const offerNow = (get          ) => {
     draft?.anchor?.quote &&
     !draft.about &&
     !draft.drawing &&
-    !pageModeStands(get, "design"),
+    !isPageModeActive(get, "design"),
   );
   const stands =
     suggest || (get(runtimeAtoms.hostAvailable) && reactionEmoji().length > 0);
@@ -518,7 +518,7 @@ const heldDraft = Atom.make((get)       => {
 });
 // The wait an arrival makes: true once the box stands, or false where the user is no
 // longer on their way into it.
-const ready = (get          ) => (get(arriving) ? get(boxStands) || null : false);
+const ready = (get          ) => (get(arriving) ? get(isBoxOpen) || null : false);
 
 const make = Effect.gen(function* () {
   const registry = yield* AtomRegistry.AtomRegistry;
@@ -555,7 +555,7 @@ const make = Effect.gen(function* () {
       if (!heldAt()) sessions.leave(draft);
     });
   const arrive = (on         , intent = retainUserIntent()) => {
-    standing.set({ on, arriving: intent });
+    boxState.set({ on, arriving: intent });
     run(arrival(on.draft, intent));
   };
   // The user a box held as a draw took its field goes on in the next one, once its Mount
@@ -565,7 +565,7 @@ const make = Effect.gen(function* () {
       const { on } = get(box.atom);
       if (!on || !field || get(inField) || !get(userInAtom(on.draft))) return;
       const intent = retainUserIntent();
-      standing.set({ on, arriving: intent });
+      boxState.set({ on, arriving: intent });
       run(Effect.andThen(Effect.yieldNow, arrival(on.draft, intent)));
     }),
   );
@@ -573,11 +573,11 @@ const make = Effect.gen(function* () {
   yield* registered(() =>
     registry.subscribe(inField, (entered) => {
       const at = get(box.atom);
-      if (entered && at.on && at.arriving) standing.set({ on: at.on, arriving: null });
+      if (entered && at.on && at.arriving) boxState.set({ on: at.on, arriving: null });
     }),
   );
   // The node the user is on while the box holds them, else null.
-  const heldAt = () => (currentLocationIn(get, boxElement(get)) ? focused(get) : null);
+  const heldAt = () => (isFocusWithin(get, boxElement(get)) ? focused(get) : null);
 
   // ---------- going ----------
   // The box goes, with where a user it held goes. Its words stay the passage's draft, but
@@ -591,7 +591,7 @@ const make = Effect.gen(function* () {
     sessions.cancelDictation(on.draft);
     sessions.keepSend(on.draft, null);
     if (!unchanged && (draft?.text || draft?.drawing)) noticeDraftKept(on.draft);
-    standing.set({ on: null, rest: null, leaving });
+    boxState.set({ on: null, rest: null, leaving });
     sessions.leave(on.draft);
     if (unchanged) clearDraft(on.draft);
   };
@@ -603,16 +603,16 @@ const make = Effect.gen(function* () {
   const putAway = () => shut(leavingFor(returnPlaces(get, boxAnchor(get))));
   /** The box gives way to a press away, a page mode, or a reading or writing surface, and
    *  lets a user it still holds go onto the page. */
-  const standDown = () => shut(leavingFor([]));
+  const dismiss = () => shut(leavingFor([]));
   /** Rests a shut box beside `target`, or nowhere. */
   const rest = (target         ) => {
     const at = get(box.atom);
-    if (!at.on) standing.set({ ...at, rest: target });
+    if (!at.on) boxState.set({ ...at, rest: target });
   };
   yield* registered(() =>
     registry.subscribe(heldDraft, (now) => {
       // The user may be typing here yet, whatever another device sent or discarded.
-      if (now?.gone && !(get(inField) && document.hasFocus())) standDown();
+      if (now?.gone && !(get(inField) && document.hasFocus())) dismiss();
     }),
   );
 
@@ -648,7 +648,7 @@ const make = Effect.gen(function* () {
       to && (begun ? { ...to, ...(begun.shown && { shown: begun.shown }) } : shown(to));
     const at = get(box.atom);
     const same = at.on && at.on.draft === draft ? at : null;
-    const about = pageModeStands(get, "design") ? ("design"         ) : null;
+    const about = isPageModeActive(get, "design") ? ("design"         ) : null;
     if (!same) {
       shut();
       if (!loadDraft(draft)) sessions.restart(draft);
@@ -663,7 +663,7 @@ const make = Effect.gen(function* () {
       captured: captured || (same?.on.captured ?? false),
     };
     if (takes) arrive(on);
-    else standing.set({ on, arriving: same?.arriving ?? null });
+    else boxState.set({ on, arriving: same?.arriving ?? null });
     if (drawing) {
       setDrawing(anchor, drawing);
       // The box on the drawing's draft stands as the box draws it, after this.
@@ -733,7 +733,7 @@ const make = Effect.gen(function* () {
       open: () => {
         open(draft.anchor, { revision: draft.revision, focus: false });
         const { on } = get(box.atom);
-        if (on) standing.set({ on, arriving: retainUserIntent() });
+        if (on) boxState.set({ on, arriving: retainUserIntent() });
       },
       present: () => until(ready),
     };
@@ -923,7 +923,7 @@ const make = Effect.gen(function* () {
     enter,
     rest,
     putAway,
-    standDown,
+    dismiss,
     saveWords,
     setDrawing,
     toggleSuggest,

@@ -37,7 +37,7 @@ import { Atom, Equal,             } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
 import {                readAtom } from "../base/state-atom.js";
 import {               landingNode } from "../dom/arrival-plan.js";
-import { currentLocationIn, onCurrentLocation } from "../dom/focus.js";
+import { isFocusWithin, onFocusChange } from "../dom/focus.js";
 import { letGo } from "../readings/let-go.js";
 import { typesText } from "../dom/focus-targets.js";
 import { covered, hiddenByCovers, placeBox, placeHolder } from "../dom/geometry.js";
@@ -121,7 +121,7 @@ export function createPanelKeys(
     // away as it always has.
     const item = get(workLists.open);
     const host = panelNodes()?.host;
-    if (item && panelShows("work-list", get) && host && currentLocationIn(get, host))
+    if (item && panelShows("work-list", get) && host && isFocusWithin(get, host))
       return step("panel.item.collapse", "collapse card", () =>
         workLists.foldItem(item),
       );
@@ -324,7 +324,7 @@ export function createPanelKeys(
   // control mostly beside the row folds it too, as the let-go would otherwise read it out
   // of sight.
   // A place the user is held at elsewhere folds nothing. The readers hear only a script's last move (dom/focus.js,
-  // `onCurrentLocation`), so a script that passes focus through a place on its way
+  // `onFocusChange`), so a script that passes focus through a place on its way
   // elsewhere folds nothing. Rejected: a fold that comes back once focus leaves the
   // place, which would carry the row back over the page between two Tabs.
   function giveWay(node         ) {
@@ -336,7 +336,7 @@ export function createPanelKeys(
     announce(FOLDED);
   }
   const giveWayAt = () =>
-    onCurrentLocation((node, cause) => {
+    onFocusChange((node, cause) => {
       if (!node || cause === "drop" || underPanel(node)) return;
       if (cause === "return" || (cause === "move" && typesText(node)))
         clearFor({ where: node, focus: node }, landedBox(node));

@@ -50,10 +50,10 @@ import { questionScope } from "../state/work/source.js";
 
 import {            Component, Effect,            Mount } from "/vendor/effect-ui.js";
 import { agentSays, leafSays, voicedNodes } from "../base/voice.js";
-import { actionPress, pressAttributes } from "../lib/controls.js";
+import { actionPress, buttonAttributes } from "../lib/controls.js";
 import { drawInline,             } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
-import { standingSvg,                   } from "../lib/standing-mark.js";
+import { statusSvg,                 } from "../lib/status-mark.js";
 import { capitalized } from "../lib/words.js";
 import { threadHeadingNodes } from "../records/thread/messages.js";
 import {
@@ -97,7 +97,7 @@ const planStepView =      (
         .class("lf-fp-plan-mark")
         .attr("role", "img")
         .attr("aria-label", step.word)
-        .children(standingSvg(h, step.standing)),
+        .children(statusSvg(h, step.standing)),
       h.span.class("lf-fp-plan-title").children(drawInline(h, step.title)),
       step.standing === "user"
         ? actionPress(
@@ -382,7 +382,7 @@ const workListItemView =      (
         .children(
           h.button
             .ref(PanelRowRef.at(`card:${key}`))
-            .attrs(pressAttributes("row", "lf-fp-work-go"))
+            .attrs(buttonAttributes("row", "lf-fp-work-go"))
             .attrs(walkRow(`card:${key}`, stop === `card:${key}`))
             .attr("aria-disabled", item.canShow ? undefined : "true")
             .on("click", PanelEvents.PressedShow({ key }))
@@ -480,7 +480,7 @@ const workListItemView =      (
         h,
         h.button
           .ref(PanelRowRef.at(`line:${item.key}`))
-          .attrs(pressAttributes("row", "lf-fp-item lf-fp-work-line"))
+          .attrs(buttonAttributes("row", "lf-fp-item lf-fp-work-line"))
           .attrs(walkRow(`line:${item.key}`, stop === `line:${item.key}`))
           .attr("aria-expanded", item.opened ? "true" : "false")
           .attr(

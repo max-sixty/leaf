@@ -61,7 +61,7 @@ import { selectEnds, selectionAtom } from "../../dom/native-selection.js";
 import {
   pageModeHandBack,
   PageModes,
-  pageModeStands,
+  isPageModeActive,
   takeHandBack,
 
 } from "../../dom/page-modes.js";
@@ -144,7 +144,7 @@ const search = createStateAtom        (NONE);
 /** The key scope the search's field names. */
 export const PAGE_SEARCH = "page-search";
 /** Whether page search stands, which takes the floating panel's field. */
-export const pageSearchOpen = (get          ) => pageModeStands(get, "page-search");
+export const pageSearchOpen = (get          ) => isPageModeActive(get, "page-search");
 /** The search as widgets read it. Stepping keeps `matches` the same list. */
 export const PageSearch                                               = UiAtom.share(
   Atom.make((get)                  => {
@@ -308,7 +308,7 @@ const scopes = Atom.make((get)                      => {
       repeatRow(get, "previous"),
     ],
   };
-  const selecting = pageModeStands(get, "select-mode");
+  const selecting = isPageModeActive(get, "select-mode");
   if (pageSearchOpen(get))
     return [
       page,
@@ -655,7 +655,7 @@ export class PageFinder extends Context.Service                               ()
           say.announce("Search the page.");
         },
         back: () => {
-          const over = pageModeStands(read, "select-mode");
+          const over = isPageModeActive(read, "select-mode");
           const after = reselect;
           modes.leave("page-search", { back: !over, after });
           if (over) {

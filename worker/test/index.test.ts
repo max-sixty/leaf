@@ -168,7 +168,7 @@ type CarriedAnswer = {
 
 // An author's own element spelled as the one Leaf writes in the head, and no JSON.
 const AUTHORED_ANSWER =
-  '<script type="application/json" data-lf-first-answer data-lf-runtime>{ mine</script>';
+  '<script type="application/json" data-lf-initial-state data-lf-runtime>{ mine</script>';
 
 // A document as the container composes it, carrying `answer` as the tab's first state
 // answer.
@@ -176,7 +176,7 @@ function servedDocument(answer: unknown, headers: Record<string, string> = {}) {
   const json = JSON.stringify(answer).replaceAll("<", "\\u003c");
   return new Response(
     "<!doctype html><html><head>" +
-      `<script type="application/json" data-lf-first-answer data-lf-runtime>${json}</script>` +
+      `<script type="application/json" data-lf-initial-state data-lf-runtime>${json}</script>` +
       `</head><body><template id="lf-source">${AUTHORED_ANSWER}</template></body></html>`,
     { headers: { "Content-Type": "text/html; charset=utf-8", ...headers } },
   );
@@ -187,7 +187,7 @@ function servedDocument(answer: unknown, headers: Record<string, string> = {}) {
 async function carriedAnswer(document: Response): Promise<CarriedAnswer> {
   const html = await document.text();
   const element =
-    /<script type="application\/json" data-lf-first-answer data-lf-runtime>(.*?)<\/script>/su.exec(
+    /<script type="application\/json" data-lf-initial-state data-lf-runtime>(.*?)<\/script>/su.exec(
       html,
     );
   expect(element).not.toBeNull();
@@ -475,7 +475,7 @@ describe("product-site delivery", () => {
         {
           headers: {
             Origin: "null",
-            "Access-Control-Request-Headers": "Leaf-Held-Basis",
+            "Access-Control-Request-Headers": "Leaf-State-Key",
           },
         },
       ),
@@ -484,9 +484,7 @@ describe("product-site delivery", () => {
     );
     expect(response.status).toBe(500);
     expect(response.headers.get("Access-Control-Allow-Origin")).toBe("*");
-    expect(response.headers.get("Access-Control-Allow-Headers")).toBe(
-      "Leaf-Held-Basis",
-    );
+    expect(response.headers.get("Access-Control-Allow-Headers")).toBe("Leaf-State-Key");
     expect(await response.text()).toBe("Lost the container's connection: reset");
   });
 

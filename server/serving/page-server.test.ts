@@ -53,7 +53,7 @@ import { FILE_BINDINGS_FILE, PACKAGES_DIR, canonicalPath } from "../storage/file
 import { StateHome } from "../storage/state-home";
 import { writeDraft } from "./drafts";
 import { cmdMedia } from "./media";
-import { unleasedPageReadingMeta } from "./page-inputs";
+import { unleasedPageFingerprintMeta } from "./page-inputs";
 import {
   type PageHttpApp,
   type PageServerHandle,
@@ -238,7 +238,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           const docHtml = yield* Effect.promise(() => docRes.text());
           expect(docHtml).toContain("data-lf-live");
           expect(docHtml).toContain(`data-lf-page-scope="${server.pageScope}"`);
-          expect(docHtml).toContain("data-lf-first-answer");
+          expect(docHtml).toContain("data-lf-initial-state");
           expect(docHtml).toContain('id="lf-drafts"');
           expect(docHtml).not.toContain("data-lf-interaction-log");
 
@@ -345,7 +345,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           }
 
           // 4. H1: state.taken is wall-clock epoch seconds, monotonic across updates;
-          // TailStore Leaf-Held-Basis patch + Leaf-Data-Version elision work cleanly
+          // DeltaStore Leaf-State-Key patch + Leaf-Data-Version elision work cleanly
           const firstStateRes = yield* Effect.promise(() =>
             fetch(`${server.origin}${server.pageRoot}/api/state`, {
               headers: { Cookie: cookieHeader },
@@ -367,7 +367,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             fetch(`${server.origin}${server.pageRoot}/api/state`, {
               headers: {
                 Cookie: cookieHeader,
-                "Leaf-Held-Basis": firstState.browser.basis.key,
+                "Leaf-State-Key": firstState.browser.basis.key,
               },
             }),
           );
@@ -587,7 +587,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
 
           const besideRes = yield* Effect.promise(() =>
             fetch(
-              `${server.origin}${server.pageRoot}/api/files/note/beside?path=diagram.svg`,
+              `${server.origin}${server.pageRoot}/api/files/note/relative?path=diagram.svg`,
               { headers: { Cookie: cookieHeader } },
             ),
           );
@@ -1602,7 +1602,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
           yield* fs.makeDirectory(notes);
           for (const text of ["# Version 4\n", "# Version 5 (longer)\n"]) {
             yield* fs.writeFileString(notePath, text);
-            const { reading } = yield* unleasedPageReadingMeta(
+            const { reading } = yield* unleasedPageFingerprintMeta(
               yield* canonicalPath(pageDir),
             );
             let heard = "";
@@ -1628,7 +1628,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             `${server.origin}${server.pageRoot}/api/news`,
             { Cookie: `${server.cookieName}=${server.token}` },
           );
-          const reading = unleasedPageReadingMeta(pageDir).pipe(
+          const reading = unleasedPageFingerprintMeta(pageDir).pipe(
             Effect.map((meta) => meta.reading),
           );
           const hears = Effect.gen(function* () {
@@ -1767,7 +1767,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
                 style,
                 `/* ${replaced}: ${"+".repeat(save)} */`,
               );
-              const { reading } = yield* unleasedPageReadingMeta(pageDir);
+              const { reading } = yield* unleasedPageFingerprintMeta(pageDir);
               let told = "";
               while (!told.startsWith(reading)) {
                 const frame = yield* nextNews;
@@ -2083,7 +2083,7 @@ describe("what a live page's server answers", () => {
       ({ ask, tempRoot }) =>
         Effect.gen(function* () {
           const beside = (path: string) =>
-            ask(`/api/files/note/beside?path=${encodeURIComponent(path)}`);
+            ask(`/api/files/note/relative?path=${encodeURIComponent(path)}`);
           const found = yield* beside(`${tempRoot}/tool.py`);
           expect(found.status).toBe(200);
           expect(yield* Effect.promise(() => found.text())).toBe("print(1)\n");
@@ -2098,11 +2098,11 @@ describe("what a live page's server answers", () => {
           const status = (path: string) =>
             ask(`/api/files/${path}`).pipe(Effect.map((response) => response.status));
           expect(yield* status("own")).toBe(200);
-          expect(yield* status("own/beside?path=beside.md")).toBe(200);
-          expect(yield* status("own/beside?path=../tool.py")).toBe(404);
-          expect(yield* status("later/beside?path=beside.md")).toBe(200);
+          expect(yield* status("own/relative?path=beside.md")).toBe(200);
+          expect(yield* status("own/relative?path=../tool.py")).toBe(404);
+          expect(yield* status("later/relative?path=beside.md")).toBe(200);
           expect(yield* json(yield* ask("/api/files/linked"))).toBeNull();
-          expect(yield* status("linked/beside?path=tool.py")).toBe(404);
+          expect(yield* status("linked/relative?path=tool.py")).toBe(404);
           const { linked } = yield* grantedFiles(pageDir);
           expect(linked?.error).toContain("leaf file bind");
         }),
@@ -2155,7 +2155,7 @@ describe("what a live page's server answers", () => {
             "/page/clip.mp4",
             "/clip.mp4",
             pinned,
-            "/api/files/note/beside?path=clip.mp4",
+            "/api/files/note/relative?path=clip.mp4",
           ]) {
             const whole = yield* ask(path);
             expect(whole.headers.get("accept-ranges"), path).toBe("bytes");
@@ -2242,7 +2242,7 @@ describe("what a live page's server answers", () => {
           expect(yield* typeOf("/page/data.unknown")).toBe("application/octet-stream");
 
           const beside = (name: string) =>
-            typeOf(`/api/files/note/beside?path=${name}`);
+            typeOf(`/api/files/note/relative?path=${name}`);
           const plain = "text/plain; charset=utf-8";
           for (const name of [
             "tool.py",
@@ -2505,7 +2505,7 @@ describe("what a live page's server answers", () => {
           const executing = yield* runtime.executing(loaded.artifact, pageDir);
           const marker =
             `<meta name="lf-revision" content="1" data-lf-runtime>` +
-            `<meta name="lf-executable" content="${executing.executable}" data-lf-runtime>` +
+            `<meta name="lf-reload-digest" content="${executing.reloadDigest}" data-lf-runtime>` +
             `<meta name="lf-version" content="1" data-lf-runtime>`;
           const assetRoot = `${server.pageRoot}/revisions/${executing.identity}`;
           const entry = `<script type="module" src="${assetRoot}/leaf.js" data-lf-runtime></script>`;

@@ -100,7 +100,7 @@ const responseFailures = (workflows                          ) =>
   new Set(
     workflows.flatMap(
       ({ reason, failure }) =>
-        (reason === "handed_back" && failure && identity(failure)) || [],
+        (reason === "pickup_failed" && failure && identity(failure)) || [],
     ),
   );
 

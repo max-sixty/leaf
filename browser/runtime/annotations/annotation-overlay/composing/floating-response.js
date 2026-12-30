@@ -156,7 +156,7 @@ export const placeComment = Effect.fnUntraced(function* (boxElement             
   });
   yield* Atom.mount(placed.atom);
   // The box shows before anything hears that it stands, since a field still hidden takes
-  // no user (box.js, `boxStands`).
+  // no user (box.js, `isBoxOpen`).
   const standAt = (placement               ) => {
     keeps(boxElement, "data-lf-placement", placement);
     placed.set(placement === null ? null : { by: standsBy(get), at: placement });

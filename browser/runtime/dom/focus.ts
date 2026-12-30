@@ -30,7 +30,7 @@
    stop lent as a placement's is (`lendStop`), since moving focus after a press would end
    a drag's selection.
 
-   **Hearing it move.** `onCurrentLocation(read)` hears each move once the script that made
+   **Hearing it move.** `onFocusChange(read)` hears each move once the script that made
    it ends, and hears only that script's last one, as `read(node, cause, left)`. A reader
    that moves them on leaves the readers after it to hear both:
 
@@ -243,7 +243,7 @@ export const focusLost = (get: AtomRead) => {
   return !at || at === document.body || !drawn(at);
 };
 /** Whether the user is in `scope`, across every shadow tree between them. */
-export const currentLocationIn = (get: AtomRead, scope: Node | null) => {
+export const isFocusWithin = (get: AtomRead, scope: Node | null) => {
   const at = focused(get);
   return Boolean(at) && at !== document.body && renderedUnder(at, scope);
 };
@@ -285,7 +285,7 @@ export const pressedAt = Atom.make((get) => {
 });
 
 /** Hears each move (see the header) until the returned stop. */
-export const onCurrentLocation = (read: LocationReader) =>
+export const onFocusChange = (read: LocationReader) =>
   documentRuntime.registry.subscribe(told.atom, ({ node, cause, left }) => {
     try {
       read(node, cause, left?.deref() ?? null);

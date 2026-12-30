@@ -99,7 +99,7 @@ import { createStateAtom, readAtom,               } from "../../base/state-atom.
 import { chosenMatch, steppedMatch, wireCombobox } from "../panel-helpers.js";
 import {
   offerAttributes,
-  pressAttributes,
+  buttonAttributes,
   searchFieldMarks,
   searchFieldView,
 } from "../../lib/controls.js";
@@ -878,7 +878,7 @@ const EntryView = (
         h.button
           .ref(RowRef.at(entry.id))
           .attrs(
-            pressAttributes(
+            buttonAttributes(
               "row",
               "lf-command-reference-row lf-command-reference-command",
             ),

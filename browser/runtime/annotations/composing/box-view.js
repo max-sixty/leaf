@@ -56,7 +56,7 @@ import { stepFocus } from "../../dom/keyboard/bindings.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { runsIf,             } from "../../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
-import { actionPress, pressAttributes } from "../../lib/controls.js";
+import { actionPress, buttonAttributes } from "../../lib/controls.js";
 import { contents, keepsFocus, noop } from "../../lib/effect-helpers.js";
 import { actionSvg } from "../../lib/symbols.js";
 import { drawInline, inlineText } from "../../lib/inline.js";
@@ -258,7 +258,7 @@ export class BoxAct extends Command.Service        ()("leaf/AnchoredCommentBox.a
  *  (document-root.js, `ChromeRoot`). The chrome does it rather than the box, since a box
  *  put away from a widget's outlet is drawn afresh at its home, and a view hears no change
  *  to what it read as it was first drawn. */
-export const BoxStands = UiAtom.share(
+export const IsBoxOpen = UiAtom.share(
   Atom.make((get) => get(box.atom).on !== null),
   { name: "AnchoredCommentBox.stands", schema: Schema.Boolean },
 );
@@ -300,7 +300,7 @@ const FloatingPlace = Mount.make(
 // their symbol (symbols.js, `ACTIONS`); its label is its accessible name and tooltip.
 const responsePress = (h   , cls        , { action, glyph, label }      ) =>
   h.button
-    .attrs(pressAttributes("response", `${cls} lf-response-action`))
+    .attrs(buttonAttributes("response", `${cls} lf-response-action`))
     .attr("data-lf-behavior", "action")
     .attr("aria-label", label)
     .attr("title", label)
@@ -609,7 +609,7 @@ export const AnchoredCommentBox = Html.component({
       // focus on its target until the press opens the field.
       h.button
         .key("rest")
-        .attrs(pressAttributes("response", "lf-anchored-comment-box-rest"))
+        .attrs(buttonAttributes("response", "lf-anchored-comment-box-rest"))
         .attr("tabindex", "-1")
         .attr("aria-description", rest?.label ? `Comment on ${rest.label}` : undefined)
         .on("mousedown", () => undefined, keepsFocus)

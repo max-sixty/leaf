@@ -67,7 +67,7 @@ type CarrierStand = {
    holding its rows, its carriers and its runs of header frames in document order. Each
    frame, run and carrier keeps its key from pass to pass, so the rail keeps its box. The
    rail draws the boxes; the layout writes where each stands, as it measures it each pass,
-   on the box the rail draws for its key (margin-layout.js, `StandHome`), so a scroll that
+   on the box the rail draws for its key (margin-layout.js, `MountMarginHome`), so a scroll that
    moves no row to another home redraws nothing. */
 export type CarrierHome = {
   readonly kind: "carrier";

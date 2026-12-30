@@ -8,7 +8,7 @@
    page's box or leaves a reply for no view as a draw takes the reply away
    (`leavesReply`). */
 import { fieldEditor, inPanel, panelNodes,                 } from "./panel-nodes.js";
-import { currentLocationIn, focusDestination } from "../dom/focus.js";
+import { isFocusWithin, focusDestination } from "../dom/focus.js";
 import { clearPanelRow, putAwayThen } from "./panel-nav.js";
 import { boxPointedAtom, sendShows } from "./box-motion.js";
 import { Atom, Component, Effect, Mount } from "/vendor/effect-ui.js";
@@ -18,7 +18,10 @@ import {
   offeredWords,
   offersToFinger,
 } from "../annotations/composing/page-selection.js";
-import { heldTarget, letHeldGo } from "../annotations/composing/held.js";
+import {
+  longPressTarget,
+  clearLongPressTarget,
+} from "../annotations/composing/long-press.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
 import {
@@ -123,7 +126,7 @@ const LEAF_UPDATED = "Leaf updated";
 // The page's box while it stands in the field, from its mount until it goes
 // (panel-view.js, `fieldBox`), which Resume writing waits on (`present`).
 const pageBox = createStateAtom                    (null);
-export const StandPageBox = Mount.make(
+export const MountPageComposer = Mount.make(
   "FloatingPanel.pageBox",
   { beforeCommit: true },
   (box             ) =>
@@ -340,7 +343,7 @@ export const createField = Effect.fnUntraced(function* (
 
   // Where the user stands on the page, which leads the page field's words for as long
   // as the user's own choice stands (field-readings.js, `lead`), each fact with its
-  // words in the order they are said (`STANDING_PARTS`): that a Leaf update waits to
+  // words in the order they are said (`STATUS_PREFIX_PARTS`): that a Leaf update waits to
   // reload the page (transport/server-client.js, `reloadOwedAtom`), the newer revision
   // ready on the live page, or the revision a pinned page shows where it is older than the
   // latest (features/version-picker.js, `ready`, `shownBehind`), how many
@@ -354,7 +357,7 @@ export const createField = Effect.fnUntraced(function* (
   // separator after each part that something follows, in the part's own speaker's face,
   // so words all Leaf's keep the native placeholder (field-readings.js, `separated`;
   // `fieldHint`). A mode is named in the row's mode chip (`modeName`).
-  const STANDING_PARTS
+  const STATUS_PREFIX_PARTS
 
 
       = [
@@ -383,7 +386,7 @@ export const createField = Effect.fnUntraced(function* (
       (get) => (get(annotationsHiddenAtom) ? leafSays("Annotations hidden") : null),
     ],
   ];
-  const STANDING = new Set(STANDING_PARTS.map(([about]) => about));
+  const STANDING = new Set(STATUS_PREFIX_PARTS.map(([about]) => about));
   // The newer page that waits for the user, in the words that say it is ready, or null: a
   // reload a new Leaf owes, or a revision held while they work. The field then says it and
   // offers Open latest, and the agent's status, which beside it would read as news of that
@@ -415,7 +418,7 @@ export const createField = Effect.fnUntraced(function* (
     };
   }
   function standing(get          ) {
-    return STANDING_PARTS.map(([, words]) => words(get)).filter(
+    return STATUS_PREFIX_PARTS.map(([, words]) => words(get)).filter(
       (part) => part !== null,
     );
   }
@@ -564,7 +567,7 @@ export const createField = Effect.fnUntraced(function* (
     const error = fault && errorFace(fault, fault.draft !== null);
     const offers = page || !holdsDraft(get, replyContext(key));
     const picked = offers && (page || offersToFinger(get)) ? get(offeredWords) : null;
-    const held = offers && !picked ? get(heldTarget) : null;
+    const held = offers && !picked ? get(longPressTarget) : null;
     const pageOffer = page ? get(heldOfferAtom) : null;
     const reading = readField({
       thread: !page,
@@ -601,7 +604,7 @@ export const createField = Effect.fnUntraced(function* (
         thread && (drawn ?? thread).resolved ? reopenPress(get) : null,
     });
     const commentOnHeld = () => {
-      letHeldGo();
+      clearLongPressTarget();
       if (held) comment.commentOn(held);
     };
     return { ...reading, pips, opens: held ? commentOnHeld : (notice?.opens ?? null) };
@@ -640,7 +643,10 @@ export const createField = Effect.fnUntraced(function* (
 
      = (h, { standing: lead, rest }) => [
     lead.length
-      ? h.span.key("standing").class("lf-fp-standing").children(statusNodes(h, lead))
+      ? h.span
+          .key("standing")
+          .class("lf-fp-status-prefix")
+          .children(statusNodes(h, lead))
       : null,
     ...statusNodes(h, rest),
   ];
@@ -903,7 +909,7 @@ export const createField = Effect.fnUntraced(function* (
     const seat = panelNodes()?.editorSeat;
     return Boolean(
       seat?.querySelector(".lf-fp-reply-outlet") &&
-      currentLocationIn(readAtom, seat) &&
+      isFocusWithin(readAtom, seat) &&
       !panelTop()?.thread &&
       !panelSearch() &&
       toPage.peek() !== panelNow().opening,

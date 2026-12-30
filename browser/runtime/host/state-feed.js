@@ -177,7 +177,7 @@ const fromStore = (load                             ) =>
 
 // The page's first answer: the state answer the document carries, a reading or the
 // fault the server met taking one, which the server that served it wrote as it served it
-// (`data-lf-first-answer`), or an export's reading.
+// (`data-lf-initial-state`), or an export's reading.
 // It goes through the gate every answer passes (`admitResponse`) and completes as a
 // fetched answer would. The element goes once read, so the page holds the reading once.
 //
@@ -196,7 +196,7 @@ export const documentRead
   const config = yield* DocumentConfig;
   if (config.offlineInteractive) return { state: config.offlineState, fault: null };
   const carried = document.querySelector                   (
-    'script[type="application/json"][data-lf-runtime][data-lf-first-answer]',
+    'script[type="application/json"][data-lf-runtime][data-lf-initial-state]',
   );
   if (!carried) throw new Error("the page's document carries no state answer");
   carried.remove();

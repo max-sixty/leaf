@@ -1172,7 +1172,7 @@ function runStart(source: Element | null, key: string, last: Element) {
   return first && first !== last && drawnTogether(first, last) ? first : null;
 }
 
-// Whether `part` stands in a non-first view of a generated view holder inside `section`.
+// Whether `part` stands in a non-first view of a generated view switcher inside `section`.
 function inSecondaryGeneratedView(part: Element, section: Element): boolean {
   const view = closestAcross(part, "[data-lf-view]");
   const holder = view && viewHolder(view);
@@ -1188,7 +1188,7 @@ function inSecondaryGeneratedView(part: Element, section: Element): boolean {
 // document's preview draws from its data: where `section`'s own words hold no copy, the
 // one copy its data shows, found in that datum's words as a quote anchored there is. A
 // selection, which stores its neighbours, names a copy outside the data. A widget's
-// generated view holder (`data-lf-gen`, such as a Markdown document's Preview and Source
+// generated view switcher (`data-lf-gen`, such as a Markdown document's Preview and Source
 // tabs) draws one text twice. A quote that names no datum is looked for only in the
 // holder's first view (`inSecondaryGeneratedView`), so travel to it never opens Source; an
 // anchor naming `datum: "source"` still resolves there. Among the remaining datums, the

@@ -1143,7 +1143,7 @@ export const changesSince = (
     if (event.kind === "undo") undos.set(event.undoes, event);
   }
 
-  const standingThrough = (through: number) =>
+  const activeThrough = (through: number) =>
     actionsInForce(
       events.filter((e) => e.seq <= through),
       durable.within,
@@ -1165,8 +1165,8 @@ export const changesSince = (
     }
   }
 
-  const then = standingThrough(toldSeq);
-  const now = standingThrough(events[events.length - 1]!.seq);
+  const then = activeThrough(toldSeq);
+  const now = activeThrough(events[events.length - 1]!.seq);
   const answeredAt = new Map<string, number>();
   for (const { widget, meaning, seq } of now.values()) {
     if (meaning.answer !== undefined) answeredAt.set(widget, seq);

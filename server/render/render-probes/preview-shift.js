@@ -18,7 +18,7 @@
  * blocks and sibling controls inside a tuning host, are held stiller than that rule asks,
  * because the user switches states specifically to compare them. */
 import {
-  authorWrote,
+  isAuthoredNode,
   inPage,
   LEAF_DRAWN,
   pageDocument,
@@ -94,7 +94,7 @@ function dialogFormOf(el) {
 /** Whether `el` belongs to the page or a non-chrome stage widget inside `host`.
  * @param {Element} el @param {Element | null} host */
 const inTargetTree = (el, host) =>
-  authorWrote(el) ||
+  isAuthoredNode(el) ||
   Boolean(
     host &&
     host.contains(el) &&
@@ -133,7 +133,7 @@ function controlLabel(el) {
 
 /** @param {HTMLInputElement | HTMLSelectElement} el */
 const eligibleNative = (el) =>
-  !el.disabled && inLivePage(el) && authorWrote(el) && controlVisible(el);
+  !el.disabled && inLivePage(el) && isAuthoredNode(el) && controlVisible(el);
 
 /** Whether `btn` is a switchable toggle button (even if disabled while watched).
  * @param {HTMLButtonElement} btn @param {Element | null} host */
@@ -142,7 +142,7 @@ const isSwitchButton = (btn, host) =>
   !(btn.form && (btn.type === "submit" || btn.type === "reset")) &&
   inLivePage(btn) &&
   (inTargetTree(btn, host) ||
-    Boolean(host && btn.parentElement && authorWrote(btn.parentElement)));
+    Boolean(host && btn.parentElement && isAuthoredNode(btn.parentElement)));
 
 /** @param {HTMLButtonElement} btn @param {Element | null} host */
 const eligibleToggleButton = (btn, host) =>

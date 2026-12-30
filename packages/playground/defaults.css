@@ -866,12 +866,12 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
   & > .lf-playground-outcome {
     grid-area: 1 / 1;
 
-    &:not([data-lf-pointed], [data-lf-playground-stands]) {
+    &:not([data-lf-pointed], [data-lf-playground-selected]) {
       visibility: hidden;
     }
   }
-  &:has([data-lf-playground-stands])
-    > [data-lf-pointed]:not([data-lf-playground-stands]) {
+  &:has([data-lf-playground-selected])
+    > [data-lf-pointed]:not([data-lf-playground-selected]) {
     grid-column: 2;
   }
 }
@@ -905,7 +905,7 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
     border-color: var(--lf-accent);
     border-style: dashed;
   }
-  [data-lf-playground-stands] > & {
+  [data-lf-playground-selected] > & {
     border-color: var(--lf-accent);
     border-style: solid;
   }

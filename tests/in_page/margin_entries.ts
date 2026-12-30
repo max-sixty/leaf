@@ -81,7 +81,7 @@ export function contributeFaces(): void {
       subject: { kind: "widget", id: "delivered" },
       state: "waiting",
       reason: null,
-      taken_in: true,
+      delivered: true,
     }),
   });
 }

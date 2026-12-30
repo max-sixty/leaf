@@ -322,7 +322,10 @@ lf-fleet {
     border: 1.5px solid var(--lf-accent);
   }
 
-  .lf-fleet-mark:is([data-lf-mark-kind="terminal"], [data-lf-mark-kind="failed"]) {
+  .lf-fleet-mark:is(
+    [data-lf-mark-kind="awaiting_user"],
+    [data-lf-mark-kind="failed"]
+  ) {
     background: var(--lf-danger);
     border-radius: 0;
     transform: rotate(45deg);
@@ -387,7 +390,7 @@ lf-fleet {
     min-inline-size: var(--lf-fleet-count-size);
   }
 
-  .lf-fleet-count[data-lf-count-kind="terminal"] {
+  .lf-fleet-count[data-lf-count-kind="awaiting_user"] {
     background: var(--lf-danger-tint);
     color: var(--lf-danger-ink);
   }
@@ -1020,7 +1023,7 @@ lf-fleet {
     overflow-wrap: anywhere;
   }
 
-  .lf-fleet-pop-standing {
+  .lf-fleet-pop-status {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);

@@ -1,10 +1,10 @@
 /**
- * Unified standing vocabulary for questions, tasks, deliveries, and threads.
+ * Unified work status vocabulary for questions, tasks, deliveries, and threads.
  *
  * Pure TypeScript functions with zero I/O or mutable state.
  */
 import { Predicate } from "effect";
-import { isTask } from "../../browser/runtime/lib/work-standing";
+import { isTask } from "../../browser/runtime/lib/work-status";
 import type {
   ServedEventReference,
   ServedOutcome,
@@ -19,16 +19,16 @@ export type DistributiveOmit<T, K extends PropertyKey> = T extends unknown
   : never;
 
 export type Actor = "user" | "agent" | null;
-export type StandingState = ServedRecordState;
+export type WorkStatusState = ServedRecordState;
 
-interface Standing {
+interface WorkStatus {
   readonly next_actor: Actor;
   readonly state: ServedRecordState;
   readonly reason: ServedWorkReason;
   readonly outcome: ServedOutcome;
 }
 
-export interface WorkRecord extends Standing {
+export interface WorkRecord extends WorkStatus {
   readonly id: string;
   readonly source: Readonly<{
     readonly kind: string;
@@ -56,7 +56,7 @@ export interface WorkRecord extends Standing {
       readonly author: string;
     }>;
   }> | null;
-  readonly taken_in?: boolean;
+  readonly delivered?: boolean;
   readonly seq?: number;
 }
 
@@ -113,10 +113,10 @@ export const answered = (
   record.state === "ended" && record.outcome === "done" && record.end === null;
 
 export const strength = (
-  standing: Readonly<{ readonly state: string; readonly taken_in?: unknown }>,
+  status: Readonly<{ readonly state: string; readonly delivered?: unknown }>,
 ): readonly [number, number] => [
-  STATE_RANK[standing.state] ?? 0,
-  standing.taken_in ? 1 : 0,
+  STATE_RANK[status.state] ?? 0,
+  status.delivered ? 1 : 0,
 ];
 
 export const compareTuples = (

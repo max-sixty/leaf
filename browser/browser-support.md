@@ -536,7 +536,7 @@ rule reads.
 ### Shared constructed stylesheets in shadow roots in Chromium
 
 Blink merges a constructed stylesheet again for each shadow root that adopts it, but
-merges identical `<style>` elements once in total. `shadow-stage.ts` therefore gives
+merges identical `<style>` elements once in total. `shadow-root.ts` therefore gives
 each shadow stage the theme as a `<style>`, which cut the CPU a 256-section page took to
 load from 4.2 s to 2.4 s. Recheck by adopting one constructed sheet there and running
 `dev/leaf-dev bench diffs --read cpu --sizes 64,256 --rounds 3 --base`; the gap
@@ -837,8 +837,8 @@ the row to the top in the same task.
 ### Clearing a shadow host unloads its frames in WebKit
 
 `replaceChildren()` on an element with a shadow root unloads every frame in that shadow
-tree, as `textContent = ""` does where the element has children, so `shadowStage`
-(`browser/runtime/shadow-stage.ts`) removes a host's children one by one. Recheck with
+tree, as `textContent = ""` does where the element has children, so `mountShadowRoot`
+(`browser/runtime/shadow-root.ts`) removes a host's children one by one. Recheck with
 `test_a_diff_revision_leaves_a_line_thread_where_it_stands`.
 
 ### A non-inheriting property taken with `inherit` in WebKit

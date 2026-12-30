@@ -14,7 +14,7 @@ import {
   LAYER_FILE,
   layerWidgets,
   packageStamp,
-  payloadProvenance,
+  installProvenance,
   readLayerPackages,
   readLayerRecord,
   readPackage,
@@ -90,7 +90,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           assert.include(dupErr.reason, "unique");
         }
 
-        // Higher protocol (even with moved `packages` -> `selection`) -> newer-layer
+        // Higher protocol (even with moved `packages` -> `selection`) -> newer-protocol
         yield* writeJson(fs, layerPath, {
           format: `leaf-layer/${KERNEL_PROTOCOL + 1}`,
           selection: { packages: ["reading"] },
@@ -100,10 +100,10 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         if (newerErr._tag === "RefusedError") {
           assert.include(newerErr.reason, "Use a newer Leaf");
           assert.notInclude(newerErr.reason, "leaf page init");
-          assert.strictEqual(newerErr.findings?.[0]?.code, "newer-layer");
+          assert.strictEqual(newerErr.findings?.[0]?.code, "newer-protocol");
         }
 
-        // Lower protocol -> foreign-layer with recorded protocol number
+        // Lower protocol -> older-protocol with recorded protocol number
         yield* writeJson(fs, layerPath, {
           format: "leaf-layer/36",
           packages: ["reading"],
@@ -113,7 +113,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         if (foreignErr._tag === "RefusedError") {
           assert.include(foreignErr.reason, "page protocol 36");
           const f = foreignErr.findings?.[0];
-          assert.strictEqual(f?.code, "foreign-layer");
+          assert.strictEqual(f?.code, "older-protocol");
           assert.strictEqual(
             (f?.values as Record<string, unknown> | undefined)?.["recorded"],
             36,
@@ -790,7 +790,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         pathService.join(sourceDir, "archived.txt"),
         "4cb17dc60870abcdef1234567890abcdef123456 2026-12-25T08:00:00-08:00\n",
       );
-      assert.deepStrictEqual(yield* payloadProvenance({ root }), {
+      assert.deepStrictEqual(yield* installProvenance({ root }), {
         commit: "4cb17dc60870",
         committed: "2026-12-25T08:00:00-08:00",
         dirty: false,
@@ -801,7 +801,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         pathService.join(sourceDir, "archived.txt"),
         "$Format:%H %cI$\n",
       );
-      const fallback = yield* payloadProvenance({ root });
+      const fallback = yield* installProvenance({ root });
       assert.isUndefined(fallback.commit);
       assert.strictEqual(fallback.dirty, false);
       assert.isString(fallback.installed);
@@ -821,8 +821,8 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
       ]);
       assert.isTrue(archive.success, archive.stderr.toString());
       yield* Effect.promise(() => new Bun.Archive(archive.stdout).extract(archived));
-      const checkout = yield* payloadProvenance({ root: repoRoot });
-      assert.deepStrictEqual(yield* payloadProvenance({ root: archived }), {
+      const checkout = yield* installProvenance({ root: repoRoot });
+      assert.deepStrictEqual(yield* installProvenance({ root: archived }), {
         ...checkout,
         dirty: false,
       });
@@ -830,7 +830,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
   );
 
   it.live(
-    "payloadProvenance ignores enclosing repos, leaves git index & fsmonitor alone, reads Codex & Claude cache installs",
+    "installProvenance ignores enclosing repos, leaves git index & fsmonitor alone, reads Codex & Claude cache installs",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -874,7 +874,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         );
         git(outer, "init", "-q");
         yield* commitFile(outer, "tracked", "outer\n");
-        const nonGit = yield* payloadProvenance({ root: plugin });
+        const nonGit = yield* installProvenance({ root: plugin });
         assert.isUndefined(nonGit.commit);
         assert.strictEqual(nonGit.dirty, false);
         assert.isString(nonGit.installed);
@@ -898,13 +898,13 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         const committed = git(repo, "show", "--no-patch", "--format=%cI", "HEAD");
         const clean = { path: repo, commit: head, committed, dirty: false };
         assert.deepStrictEqual(
-          yield* payloadProvenance({ includePath: true, root: repo }),
+          yield* installProvenance({ includePath: true, root: repo }),
           clean,
         );
 
         yield* fs.writeFileString(pathService.join(repo, "payload"), "changed\n");
         assert.deepStrictEqual(
-          yield* payloadProvenance({ includePath: true, root: repo }),
+          yield* installProvenance({ includePath: true, root: repo }),
           { ...clean, dirty: true },
         );
         assert.deepStrictEqual((yield* fs.stat(indexPath)).mtime, indexBefore);
@@ -928,7 +928,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           "{}\n",
         );
         assert.deepStrictEqual(
-          yield* payloadProvenance({ includePath: true, root: codex }),
+          yield* installProvenance({ includePath: true, root: codex }),
           { ...clean, path: codex },
         );
 
@@ -953,7 +953,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         yield* fs.makeDirectory(
           pathService.join(pathService.dirname(claudeCache), "ffffffffffff"),
         );
-        const cachedProv = yield* payloadProvenance({
+        const cachedProv = yield* installProvenance({
           includePath: true,
           root: claudeCache,
         });

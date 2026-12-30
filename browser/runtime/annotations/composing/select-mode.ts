@@ -20,7 +20,7 @@ import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { runsIf, type KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
 import { hearScrollsAround } from "../../dom/arrivals.js";
 import { releaseFocus } from "../../dom/focus-layers.js";
-import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.js";
+import { PageModes, isPageModeActive, type PageMode } from "../../dom/page-modes.js";
 import { union } from "../../lib/rect.js";
 import { under } from "../../lib/shadow-tree.js";
 import { counted } from "../../lib/words.js";
@@ -51,10 +51,10 @@ type Candidate = AimTarget & {
   rect: Box & { width: number; height: number };
 };
 
-const searchStandsOver = (get: AtomRead) => pageModeStands(get, "page-search");
+const searchStandsOver = (get: AtomRead) => isPageModeActive(get, "page-search");
 /** Whether the letters stand with nothing over them, which arms the page (aim.js). */
 export const choosingTarget = (get: AtomRead) =>
-  pageModeStands(get, "select-mode") && !searchStandsOver(get);
+  isPageModeActive(get, "select-mode") && !searchStandsOver(get);
 
 const letters = hintState<Candidate>({
   id: "select.mode.hint",
@@ -202,7 +202,7 @@ export const selectDoor = (get: AtomRead): KeyRow => ({
   description: "Comment on an element",
   keys: ["s"],
   touch: { words: "Select mode", group: "annotate" },
-  does: runsIf(anchoringIsReady(get) && !pageModeStands(get, "select-mode")),
+  does: runsIf(anchoringIsReady(get) && !isPageModeActive(get, "select-mode")),
 });
 /** The mode's keys while it chooses a target, with page search's way in among them. Escape
  *  takes back a typed letter in a row of its own, so the way out always says what it

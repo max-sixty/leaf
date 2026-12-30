@@ -24,7 +24,7 @@ import { agentSays, runOf,               } from "../base/voice.js";
 import { elementMatrix } from "../dom/element-axes.js";
 import { pressLed } from "../dom/focus.js";
 import { inlineText, joinInline,             } from "../lib/inline.js";
-import { stepStanding,                   } from "../lib/standing-mark.js";
+import { stepStatus,                 } from "../lib/status-mark.js";
 import { capitalized } from "../lib/words.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
@@ -108,7 +108,7 @@ const ageProps = (ts        , get           = readAtom)           => ({
 
 // What a step's mark reads as to assistive tech, which hears no mark: how it ended,
 // whose turn its question is, or the word its task says on every other surface.
-const planWord = ({ outcome, lead }          , standing              , agent        ) =>
+const planWord = ({ outcome, lead }          , standing            , agent        ) =>
   outcome
     ? capitalized(outcome)
     : standing === "user"
@@ -131,7 +131,7 @@ function planProgress(goals                     ) {
 
 function planStepProps(step          , get          )                {
   const { record, steps } = step;
-  const standing = stepStanding(step);
+  const standing = stepStatus(step);
   const start = "start" in record ? record.start : null;
   const runningText = start?.text || null;
   return {

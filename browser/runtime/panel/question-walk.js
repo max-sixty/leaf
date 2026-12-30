@@ -21,7 +21,7 @@
    Experimental: change this freely. */
 import { Atom, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom, weakFamily,               } from "../base/state-atom.js";
-import { onCurrentLocation } from "../dom/focus.js";
+import { onFocusChange } from "../dom/focus.js";
 import { createQuestionArrival } from "../features/question-view.js";
 import { PageNavigation, AnchorTravel } from "../records/app-services.js";
 import { retainUserIntent } from "../dom/user-intent.js";
@@ -164,7 +164,7 @@ function seatAt(get          , at                   ) {
 
 
 // The walk, or as much of it as `region` holds.
-const walkOver = (region                )               => {
+const walkOver = (region                )             => {
   const seats = Atom.make((get) => {
     const all = get(seatsAtom);
     if (!region) return all;
@@ -241,12 +241,12 @@ export const pageNavigationLayer = Layer.effect(
     // they went anywhere else. Tab passes over what it crosses, so it changes neither.
     let last                = null;
     yield* registered(() =>
-      onCurrentLocation((node, cause) => {
+      onFocusChange((node, cause) => {
         if (cause !== "step" && node)
           last = QUESTION_WALK.on(readAtom, locationAt(node, placeOf(readAtom, node)));
       }),
     );
-    const arriving = (walk              )                   => ({
+    const arriving = (walk            )                   => ({
       ...walk,
       arrive: (stop) => Effect.promise(() => arriveAt(stop)),
     });

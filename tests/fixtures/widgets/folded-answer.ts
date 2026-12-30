@@ -17,7 +17,7 @@ const Message = UiSchema.TaggedEnum({
   Sent: {},
   Discarded: {},
 });
-const SaveWords = Command.make(
+const SaveDraft = Command.make(
   "test/SaveAnswer",
   { args: { id: Schema.String, text: Schema.String } },
   ({ id, text }) =>
@@ -51,7 +51,7 @@ const FoldedAnswer = Html.component({
   update: {
     Toggled: ($) => $.evolve({ open: (open) => !open }),
     Edited: ($, { value }) =>
-      $.run(SaveWords.make({ id: $.props.id ?? "", text: value })),
+      $.run(SaveDraft.make({ id: $.props.id ?? "", text: value })),
     Sent: ($) => $.model,
     Discarded: ($) =>
       $.evolve({ open: false }).run(DiscardWords.make({ id: $.props.id ?? "" })),

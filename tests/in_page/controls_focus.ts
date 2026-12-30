@@ -4,7 +4,7 @@ import {
   handBack,
   holdFocus,
   move,
-  onCurrentLocation,
+  onFocusChange,
   setChildren,
 } from "/runtime/check-api.js";
 
@@ -144,10 +144,10 @@ export function retained(frame: HTMLIFrameElement): {
 const heard: [string | null, string][] = [];
 
 /** Listen to the readers of where the user stands (dom/focus.ts,
- *  `onCurrentLocation`), for `locationsHeard`: each place by id, or `reference` for a
+ *  `onFocusChange`), for `locationsHeard`: each place by id, or `reference` for a
  *  dialog, with what moved the user there. */
 export function listenToLocation(): void {
-  onCurrentLocation((node, cause) =>
+  onFocusChange((node, cause) =>
     heard.push([node?.matches("dialog") ? "reference" : (node?.id ?? null), cause]),
   );
 }

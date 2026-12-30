@@ -1,4 +1,4 @@
-/* Compiled from work-standing.ts by build/typescript.mjs; edit that file. */ /* Standing vocabulary for questions and tasks, read alike by the server and the browser. */
+/* Compiled from work-status.ts by build/typescript.mjs; edit that file. */ /* Work status vocabulary for questions and tasks, read alike by the server and the browser. */
 
 
 /** Whether a work record is a task on the agent's side rather than a question. */
@@ -7,11 +7,11 @@ export const isTask =                                                           
 )                                                                          =>
   record.source.kind === "update" || record.source.kind === "task";
 
-/** The standing of something open on `actor`, before anyone is seen at work on it. */
+/** The status of something open on `actor`, before anyone is seen at work on it. */
 export const on = (actor                              ) =>
   ({ next_actor: actor, state: "waiting", reason: null, outcome: null })         ;
 
-/** The standing of something that ended with `outcome`. */
+/** The status of something that ended with `outcome`. */
 export const ended = (outcome                            ) =>
   ({ next_actor: null, state: "ended", reason: null, outcome })         ;
 

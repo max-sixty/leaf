@@ -15,7 +15,7 @@ import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { getService } from "/runtime/base/document-context.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { mountChrome } from "./chrome-root.mjs";
-import { viewStanding } from "/runtime/panel/panel-nodes.js";
+import { activeView } from "/runtime/panel/panel-nodes.js";
 import {
   ActiveIcon,
   FloatingPanelView,
@@ -689,7 +689,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
     Atom.make({}),
   );
   try {
-    assert.equal(viewStanding()?.opening, "4");
+    assert.equal(activeView()?.opening, "4");
     assert.ok(host.querySelector(".lf-fp-opened[data-lf-resolved]"));
     const joined = host.querySelector(".lf-fp-joined .lf-thread-news");
     assert.equal(joined?.textContent, "1 new");
@@ -720,7 +720,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
       }),
     );
     await root.committed();
-    assert.equal(viewStanding()?.opening, "5");
+    assert.equal(activeView()?.opening, "5");
     assert.equal(host.querySelector("time")?.textContent, "2m");
   } finally {
     root.close();

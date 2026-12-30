@@ -13,7 +13,7 @@ import { inSample } from "../base/sample-port.js";
 import { agentSays, leafSays, waitsInAgent, wordsText } from "../base/voice.js";
 import type { ServedActivity, ServedReading } from "../../types/contract.js";
 import type { Immutable } from "../base/snapshot.js";
-import { isUnheld } from "./unheld.js";
+import { isUnclaimed } from "./unclaimed.js";
 import type { CurrentWorkListItem, Reach } from "./semantic-application.js";
 import type { Said as VoiceSaid } from "../base/voice.js";
 
@@ -53,7 +53,7 @@ const atWork = ({ state, step }: Pick<Activity, "state" | "step">) =>
 
 // The icon's tone for where the agent's side stands (server/records/activity.ts):
 // at work (including while held by a dialog in its own window); there with nothing
-// stalled; stalled, between turns, or unheld with an update unanswered; and no tone
+// stalled; stalled, between turns, or unclaimed with an update unanswered; and no tone
 // where no session holds the page otherwise.
 const toneOf = (activity: Activity) =>
   atWork(activity)
@@ -84,7 +84,7 @@ function activityFacts(
   { activity, agent }: { activity: Activity; agent: string },
 ) {
   const { counts } = activity;
-  const waits = activity.step?.kind === "terminal";
+  const waits = activity.step?.kind === "awaiting_user";
   return Object.freeze({
     tone: toneOf(activity),
     working: atWork(activity),
@@ -332,7 +332,7 @@ export function pageStatus(
             ];
     return {
       kind: "unreachable",
-      tone: isUnheld(state) ? "" : "blocked",
+      tone: isUnclaimed(state) ? "" : "blocked",
       summary,
       explanation: adds ? after(summary, adds) : summary,
       adds,
@@ -348,7 +348,7 @@ export function pageStatus(
   const onCall = Boolean(publication) && !facts.working;
   const presence = onCall ? "here" : activity.presence;
   const stalled = !onCall && activity.state === "stalled";
-  const unheldWaiting = presence === "gone" && activity.intervention === "reclaim";
+  const unclaimedWaiting = presence === "gone" && activity.intervention === "reclaim";
   const kind = statusKind(presence, facts.working, stalled);
   // The line of work a quiet copy's last session left no longer stands.
   const detail = onCall ? "" : activity.detail;
@@ -393,7 +393,7 @@ export function pageStatus(
   // and the disclosure holds the step proving the session is still moving.
   if (activity.step?.kind === "background") append("in the background", true);
   if (facts.waiting && ["working", "ready"].includes(kind)) append(`${facts.waiting}.`);
-  const actionableWork = facts.waits ? "terminal" : null;
+  const actionableWork = facts.waits ? "awaiting_user" : null;
   // An approval or a question the agent's own window holds is answered there, which
   // the work's words say (`activityFacts`), and the page is the one place the user may
   // be looking instead, so the status asks.
@@ -407,7 +407,7 @@ export function pageStatus(
     explanationParts,
     adds: wordsText(addsParts),
     addsParts,
-    asks: asked || waitsThere || unheldWaiting,
+    asks: asked || waitsThere || unclaimedWaiting,
     actionableWork,
   };
 }
@@ -486,7 +486,7 @@ const statusKind = (
   blocked: boolean,
 ) =>
   presence === "gone"
-    ? "unheld"
+    ? "unclaimed"
     : working
       ? "working"
       : presence === "here"

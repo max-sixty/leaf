@@ -32,7 +32,7 @@ import {
   InputReading,
   Kept,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
   WidgetReveal,
   withKeys,
@@ -736,7 +736,7 @@ const Widget = Html.component({
       return opened($, n, inside ? $ : alone($, issue)).run(ShowCase.make({ n }));
     },
     TookBack: ($, { n }) =>
-      $.run(TakeBack.make({ verb: "settle", unit: String(n) }).pipe(Command.asNoop)),
+      $.run(UndoAction.make({ verb: "settle", unit: String(n) }).pipe(Command.asNoop)),
     Unranged: ($) => filtered($, { range: null }),
     Opened: ($, { n }) => {
       const issue = pileOf($.props)?.byNumber.get(n);
@@ -777,7 +777,7 @@ const Widget = Html.component({
         return $;
       const unit = String(issue.n);
       if (settledOn(props, issue.n) === does)
-        return $.run(TakeBack.make({ verb: "settle", unit }).pipe(Command.asNoop));
+        return $.run(UndoAction.make({ verb: "settle", unit }).pipe(Command.asNoop));
       const words = wordsOn(props, model, issue.n).trim();
       const next = $.run(
         record(

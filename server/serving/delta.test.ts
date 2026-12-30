@@ -1,10 +1,10 @@
 /**
- * Prototype-safe diffing tests for `server/serving/tail.ts`: own
+ * Prototype-safe diffing tests for `server/serving/delta.ts`: own
  * `Object.prototype` keys (`__proto__`, `constructor`, `toString`,
  * `hasOwnProperty`) add, modify, and delete cleanly in objects and list items.
  */
 import { describe, expect, it } from "vitest";
-import { type TailPatchOp, makeTailStore } from "./tail";
+import { type DeltaPatchOp, makeDeltaStore } from "./delta";
 
 const withOwnKey = (key: string, value: unknown): Record<string, unknown> =>
   Object.defineProperty({}, key, {
@@ -25,14 +25,14 @@ const reading = (seq: number, value: Record<string, unknown>) => ({
   events: [{ id: `e${seq}`, seq }],
 });
 
-const patchKey = (patch: ReadonlyArray<TailPatchOp>): string =>
+const patchKey = (patch: ReadonlyArray<DeltaPatchOp>): string =>
   (
     patch.find((op) => "value" in op && op.at.join(".") === "browser.basis.key") as {
       readonly value: string;
     }
   ).value;
 
-describe("server/serving/tail prototype-key safety", () => {
+describe("server/serving/delta prototype-key safety", () => {
   for (const key of [
     "__proto__",
     "constructor",
@@ -40,15 +40,15 @@ describe("server/serving/tail prototype-key safety", () => {
     "hasOwnProperty",
   ] as const) {
     it(`adds, modifies, and deletes own "${key}" key`, () => {
-      const store = makeTailStore();
+      const store = makeDeltaStore();
       const first = store.formatDelivery(reading(1, {}));
       const key1 = (first["browser"] as { readonly basis: { readonly key: string } })
         .basis.key;
 
-      const step = (seq: number, value: Record<string, unknown>, heldBasis: string) =>
-        store.formatDelivery(reading(seq, value), { heldBasis })[
+      const step = (seq: number, value: Record<string, unknown>, stateKey: string) =>
+        store.formatDelivery(reading(seq, value), { stateKey })[
           "patch"
-        ] as ReadonlyArray<TailPatchOp>;
+        ] as ReadonlyArray<DeltaPatchOp>;
 
       const addPatch = step(2, withOwnKey(key, { n: 1 }), key1);
       expect(addPatch).toContainEqual({

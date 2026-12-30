@@ -3,7 +3,7 @@
  * Leaf serves a widget's module at `widgets/<tag>.js`. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const tag =
   new URL(import.meta.url).pathname.split("/").at(-1)?.replace(/\.js$/, "") ?? "";
@@ -14,7 +14,7 @@ const StageWord = Mount.make("test/ShadowWord", { args: {} }, (node             
     if (!host || host.shadowRoot) return Component.noop;
     const word = document.createElement("span");
     word.textContent = tag;
-    shadowStage(host, [word]);
+    mountShadowRoot(host, [word]);
     return Component.noop;
   }),
 );

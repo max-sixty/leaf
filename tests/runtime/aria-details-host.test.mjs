@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, Html, Schema } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { relatedNote } from "/runtime/features/details-shelf.js";
+import { relatedNote } from "/runtime/features/aria-details-host.js";
 import { mountChrome } from "./chrome-root.mjs";
 
 test("a view's notes stand after authored details, which come back with the last", async (t) => {
@@ -37,7 +37,7 @@ test("a view's notes stand after authored details, which come back with the last
     init: () => null,
     update: {},
     view: (h) =>
-      h.div.class("lf-details-shelf").children(
+      h.div.class("lf-aria-details-host").children(
         h.props.keys.map((key) =>
           h.button
             .key(key)

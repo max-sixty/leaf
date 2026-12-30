@@ -172,7 +172,7 @@ export const refuseAsInit =
   <A, R>(reading: Effect.Effect<A, RefusedError | PlatformError.PlatformError, R>) =>
     reading.pipe(
       Effect.tapError((error) =>
-        error._tag === "RefusedError" && error.findings?.[0]?.code === "foreign-layer"
+        error._tag === "RefusedError" && error.findings?.[0]?.code === "older-protocol"
           ? refuseUnreadable(pageDir)
           : Effect.void,
       ),
@@ -197,8 +197,8 @@ const planPage = Effect.fn("vendoring.planPage")(function* (
       Effect.catchTag("RefusedError", (err) => {
         const codes = (err.findings ?? []).map((f) => f.code);
         // Naming the packages afresh replaces a record that can't be read.
-        const replaces = named || codes.includes("foreign-layer");
-        return codes.includes("newer-layer") || !replaces
+        const replaces = named || codes.includes("older-protocol");
+        return codes.includes("newer-protocol") || !replaces
           ? Effect.fail(err)
           : Effect.succeed(null);
       }),

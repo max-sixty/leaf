@@ -56,7 +56,7 @@ const applicationState = [
   "state/thread/model.js",
   "state/thread/identity.js",
   "state/kernel-facts.js",
-  "state/unheld.js",
+  "state/unclaimed.js",
   "state/registry-contract.js",
   "base/anchor-coordinate.js",
 ];

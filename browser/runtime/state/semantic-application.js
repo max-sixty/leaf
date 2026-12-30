@@ -17,8 +17,8 @@ import {
 } from "./work/source.js";
 import { foldedRecordValue } from "../lib/question.js";
 import { turnMessage } from "../lib/thread-readings.js";
-import { collection, ended, on, rowList } from "../lib/work-standing.js";
-import { isAway, isUnheld } from "./unheld.js";
+import { collection, ended, on, rowList } from "../lib/work-status.js";
+import { isAway, isUnclaimed } from "./unclaimed.js";
 import { AtomRegistry } from "/vendor/effect-ui.js";
 import { createApplicationPublisher } from "../base/snapshot.js";
 import {
@@ -436,7 +436,7 @@ function localUpdates(workflows                     ) {
     const owner = newest.get(workflow.thread) ;
     const id = owner.id;
     // The task stands where its workflow does (server/records/activity.ts,
-    // `standRecords`).
+    // `resolveRecordStatuses`).
     if (owner === workflow)
       records.push({
         ...updateTask(
@@ -507,7 +507,7 @@ const deliveredAnswers = ({ effective }              )                      => {
     const event = item.answered && hasSource(item, "widget") && item.answer?.event;
     if (!event) continue;
     const workflow = byInput.get(event.id);
-    const taken = workflow?.taken_in && workflow.reason !== "handed_back";
+    const taken = workflow?.delivered && workflow.reason !== "pickup_failed";
     if (!workflow || taken) delivered.add(item.source.id);
   }
   return delivered;
@@ -768,7 +768,7 @@ export function createSemanticApplication({
       const thread = threadOfEntry(entry);
       return thread ? [thread] : [];
     };
-    const unheld = isUnheld(state);
+    const unclaimed = isUnclaimed(state);
     const away = isAway(state);
     // A send this tab has not delivered, in the served workflow's shape. It serves a task
     // of its own until `localUpdates` names the thread's newest.
@@ -788,7 +788,7 @@ export function createSemanticApplication({
         task: id,
         state: "waiting",
         reason: null,
-        taken_in: false,
+        delivered: false,
         ts: turn.ts ?? null,
         detail: null,
         detail_seq: null,
@@ -801,7 +801,7 @@ export function createSemanticApplication({
         failure: null,
         started_by: [],
         launching: entry.launching,
-        unheld,
+        unclaimed,
         away,
         unsent:
           SENDING.has(entry.state) &&
@@ -814,8 +814,8 @@ export function createSemanticApplication({
       stands(input),
     );
     const sends = localUpdates([
-      ...(unheld || away
-        ? servedWorkflows.map((workflow) => ({ ...workflow, unheld, away }))
+      ...(unclaimed || away
+        ? servedWorkflows.map((workflow) => ({ ...workflow, unclaimed, away }))
         : servedWorkflows),
       ...local.flatMap((entry) => localWorkflow(entry) ?? []),
     ]);

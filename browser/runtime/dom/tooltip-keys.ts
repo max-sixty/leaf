@@ -1,5 +1,5 @@
 /* Escape's first step while a tooltip stands (lib/tooltip.js): the page's side of
-   `StandingTooltips`, which each root that draws tooltips provides, the document's
+   `OpenTooltips`, which each root that draws tooltips provides, the document's
    (document-root.js) and each thread card's (records/thread/card.js).
 
    Every tooltip under a root reports its turn while it stands, and the root tells the
@@ -29,7 +29,7 @@ import {
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { contents, registered } from "../lib/effect-helpers.js";
-import { nextTurn, StandingTooltips } from "../lib/tooltip.js";
+import { nextTurn, OpenTooltips } from "../lib/tooltip.js";
 import { KEY_SCOPE } from "./keyboard/key-location.js";
 import { KeyScope } from "./keyboard/key-reading.js";
 import { KeyScopeRows } from "./keyboard/key-scopes.js";
@@ -42,7 +42,7 @@ const HINT: KeyScope = {
   rows: [
     {
       command: "hint.dismiss",
-      title: "put the tooltip away",
+      title: "dismiss tooltip",
       keys: ["Escape"],
       does: "runs",
     },
@@ -65,7 +65,7 @@ const putAwayBelow = Atom.family((_root: number) => Atom.make(0));
 const PutAwayBelow = UiAtom.family(putAwayBelow, { name: "TooltipsPutAway" });
 const Standing = UiAtom.share(
   Atom.make((get) => get(standing.atom).size > 0),
-  { name: "TooltipsStanding" },
+  { name: "OpenTooltipsAtom" },
 );
 
 // Whether a tooltip stands under `root`, and, where two do, puts away all but the newest.
@@ -95,12 +95,12 @@ let roots = 0;
 /** The tooltips standing under a root, and the turn below which they are put away. Its
  *  Model is the root's number. */
 export const TooltipDismissal = Component.define({
-  name: "StandingTooltips",
+  name: "OpenTooltips",
   model: Schema.Number,
   message: RootMessage,
   reads: { putAway: { provider: PutAwayBelow, select: (root) => root } },
   shares: {
-    key: StandingTooltips,
+    key: OpenTooltips,
     schema: Schema.Number,
     value: ({ reads }) => reads.putAway,
     collects: { schema: Schema.Number, onChange: () => RootMessage.Reported() },

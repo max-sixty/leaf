@@ -76,7 +76,7 @@
    no spot and nothing to flush. */
 import { createStateAtom, invalidate } from "../../base/state-atom.js";
 import { Atom, Effect, Equal } from "/vendor/effect-ui.js";
-import { onCurrentLocation } from "../../dom/focus.js";
+import { onFocusChange } from "../../dom/focus.js";
 import { afterScript } from "../../base/rendering.js";
 import {
   cancelRender,
@@ -611,7 +611,7 @@ export const marginSpot = (
 ) => marginLayoutNow()?.spot(target, point, passage) ?? null;
 /** A frame or carrier box the rail draws, standing as its key's: the style the layout's
  *  last pass measured for that key (margin-carriers.js, `createCarriers`). */
-export const StandHome = standMount("MarginRail.home", (key, node) =>
+export const MountMarginHome = standMount("MarginRail.home", (key, node) =>
   marginLayoutNow()?.standHome(key, node),
 );
 
@@ -1689,7 +1689,7 @@ function standLayout(
     },
     { signal },
   );
-  const stopFollowing = onCurrentLocation((node) => {
+  const stopFollowing = onFocusChange((node) => {
     const row = node && closestAcross(node, ROW);
     if (row instanceof HTMLElement && seatings.get(row)?.moved) layoutMarginRows();
   });

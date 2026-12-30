@@ -239,7 +239,7 @@ function joinedWords(parts, visitorKeys, seen) {
 const ROLE_BUILDERS = new Set([
   "offerActionElement",
   "offerContentElement",
-  "pressAttributes",
+  "buttonAttributes",
   "actionClass",
 ]);
 const MAKERS = new Set(["offer", "el", "createElement"]);
@@ -260,7 +260,7 @@ const EFFECT_UI_METHODS = new Set([
 const SELECTABLE_FACE = new Map([["selectableAttributes", 2]]);
 
 const PRESS_MESSAGE =
-  "Build every press by role with pressAttributes, actionPress, offerActionElement, or a selectable offer's face (control-faces.js, `ACTION_FACES`).";
+  "Build every press by role with buttonAttributes, actionPress, offerActionElement, or a selectable offer's face (control-faces.js, `ACTION_FACES`).";
 
 export const pressRoleRule = {
   meta: { type: "problem", schema: [] },

@@ -38,7 +38,7 @@ import { withPageTransaction } from "../records/transaction";
 import { launcher } from "../storage/files";
 import { openWatchFeed } from "../serving/page-inputs";
 import { PageServices } from "../serving/service-record";
-import { isRunningLeaf, payloadProvenance } from "../source/layer";
+import { isRunningLeaf, installProvenance } from "../source/layer";
 import { StateHome } from "../storage/state-home";
 import { Claims } from "./claims";
 import { needsTurn, recordTaken, waitingDelivery } from "./codex";
@@ -379,7 +379,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   const pageServices = yield* PageServices;
   const serverControl = yield* ServerControl;
 
-  const provenance = yield* payloadProvenance({ includePath: true });
+  const provenance = yield* installProvenance({ includePath: true });
   yield* checkQueueCommand(codexPath);
 
   return yield* Effect.scoped(

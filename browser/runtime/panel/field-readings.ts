@@ -213,7 +213,7 @@ const FIELD_READINGS: readonly FieldReading[] = Object.freeze([
   // rest, which the user chose over c alone after the quote. Where the page shows no
   // keys, as to a finger, that end is blank, so the words say Comment themselves. Under
   // a draft the mode chip names them. What a finger held that has no words under it
-  // (annotations/composing/held.ts) is offered the same way.
+  // (annotations/composing/long-press.ts) is offered the same way.
   {
     says: "selection",
     claims: (f) =>

@@ -7,7 +7,7 @@ import {
   defineWidget,
   drawRoot,
   RecordAction,
-  TakeBack,
+  UndoAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -47,7 +47,7 @@ const OfflineTest = Html.component({
         }).pipe(
           Command.map((outcome) => Message.Attempted({ kind: "choose", outcome })),
         ),
-        TakeBack.make({ verb: "choose" }).pipe(
+        UndoAction.make({ verb: "choose" }).pipe(
           Command.map((outcome) => Message.Attempted({ kind: "undo", outcome })),
         ),
       ),

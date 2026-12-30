@@ -19,7 +19,7 @@
  * thread further up names it, and one written on a goal or a question names it. What the user
  * writes starts a thread, or, once they press Reply, answers that one: the box at the foot
  * is one or the other, so writing moves nothing they read. While the view shows it is the
- * page's reader (`PrimaryReader`), so each way Leaf has to reach a thread lands here: a
+ * page's reader (`PrimaryThreadView`), so each way Leaf has to reach a thread lands here: a
  * link, `t`, a comment just sent on a goal. Showing a page ends the view, and Leaf's own
  * panel has the threads again.
  *
@@ -46,12 +46,12 @@ import {
 } from "/runtime/effect-widget.js";
 import {
   OpenThread,
-  PrimaryReader,
+  PrimaryThreadView,
   readThreads,
   ThreadAction,
   ThreadPart,
 } from "/runtime/threads.js";
-import { pressAttributes, radioGroup } from "/runtime/lib/controls.js";
+import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { inlineText, quotedInline } from "/runtime/lib/inline.js";
@@ -152,7 +152,7 @@ const Events = UiSchema.TaggedEnum({
 /** The page's threads as they stand, news the reader holds back included: each one's name,
  *  the goal or question it is about, by its label as the comment was made and the words
  *  quoted there, and the versions of its messages. */
-const Standing = UiAtom.share(
+const WorkStatus = UiAtom.share(
   Atom.make((get) =>
     Object.fromEntries(
       readThreads(get).threads.map((thread) => [
@@ -169,7 +169,7 @@ const Standing = UiAtom.share(
       ]),
     ),
   ),
-  { name: "FleetSummary.standing" },
+  { name: "FleetSummary.threadStatus" },
 );
 
 const box = (widget: string) => draft(widget, "question");
@@ -278,7 +278,7 @@ export const Summary = Html.component({
   message: Message,
   events: Events,
   reads: {
-    standing: { provider: Standing, onChange: () => Message.Arrived() },
+    standing: { provider: WorkStatus, onChange: () => Message.Arrived() },
   },
 }).make({
   onPropsChange: (props, previous) =>
@@ -380,7 +380,7 @@ export const Summary = Html.component({
     const { narrow } = model;
     const shows = drawnOf(h.props.shows, narrow);
     const word = (name: string, message: Message) =>
-      h.button.attrs(pressAttributes("word", name)).on("click", message);
+      h.button.attrs(buttonAttributes("word", name)).on("click", message);
     const asked = questionsOf(goals);
     // A press here stands over the list until the list has it.
     const has = ({ key, left }: SummaryQuestion) => {
@@ -415,7 +415,7 @@ export const Summary = Html.component({
         .attr("tabindex", "-1")
         .children(
           h.button
-            .attrs(pressAttributes("inline", "lf-fleet-asks-open"))
+            .attrs(buttonAttributes("inline", "lf-fleet-asks-open"))
             .attr("aria-description", gone ? "Off your list" : undefined)
             .attr("data-lf-hint", "")
             .on("click", open)
@@ -436,7 +436,7 @@ export const Summary = Html.component({
                 ? one.offer.choices.map(({ id, name, recommended }) =>
                     h.button
                       .key(id)
-                      .attrs(pressAttributes("answer"))
+                      .attrs(buttonAttributes("answer"))
                       .attr("aria-pressed", id === picked ? "true" : "false")
                       .attr("disabled", gone ? "" : undefined)
                       // The second click of a double one would take the answer back.
@@ -453,7 +453,7 @@ export const Summary = Html.component({
                       ),
                   )
                 : h.button
-                    .attrs(pressAttributes("inline"))
+                    .attrs(buttonAttributes("inline"))
                     .on("click", open)
                     .children("Open its page"),
             ),
@@ -540,7 +540,7 @@ export const Summary = Html.component({
 
     const chat = model.earlier ? model.chat : model.chat.slice(-SHOWN);
     const replying = model.replying === null ? null : h.reads.standing[model.replying];
-    const reader = PrimaryReader({
+    const reader = PrimaryThreadView({
       ready: model.ready,
       release: model.release,
       keeps: true,

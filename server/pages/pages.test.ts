@@ -59,7 +59,7 @@ import {
   LAYER_FILE,
   cmdReference,
   isRunningLeaf,
-  payloadProvenance,
+  installProvenance,
   readLayerPackages,
   readLayerPackagesRaw,
   readLayerRecord,
@@ -351,8 +351,8 @@ describe("server/pages/hosting", () => {
           yield* hideFromGit(pageDir);
           const canonDir = yield* canonicalPath(pageDir);
 
-          // Lifecycle parity #2 + #3: payloadProvenance reads git checkout & isRunningLeaf matches it
-          const prov = yield* payloadProvenance({ includePath: true });
+          // Lifecycle parity #2 + #3: installProvenance reads git checkout & isRunningLeaf matches it
+          const prov = yield* installProvenance({ includePath: true });
           expect(typeof prov.path).toBe("string");
           expect(typeof prov.commit).toBe("string");
           expect(yield* isRunningLeaf(prov)).toBe(true);
@@ -372,7 +372,7 @@ describe("server/pages/hosting", () => {
             pathService.join(fakeCopy, "server", "source", "layer.ts"),
             "// copied install\n",
           );
-          const copyProv = yield* payloadProvenance({ root: fakeCopy });
+          const copyProv = yield* installProvenance({ root: fakeCopy });
           expect(copyProv.dirty).toBe(false);
           expect(copyProv.commit).toBe("0123456789ab");
           expect(copyProv.installed).toMatch(
@@ -691,7 +691,7 @@ describe("server/pages/hosting", () => {
         const original = yield* readLayerRecord(page);
         expect(original).toEqual({ packages: ["reading", "diff"] });
 
-        // Older shape with extra fields -> writeRefusal says foreign-layer(36), `page init` renews keeping packages.
+        // Older shape with extra fields -> writeRefusal says older-protocol(36), `page init` renews keeping packages.
         yield* fs.writeFileString(
           layerPath,
           JSON.stringify({
@@ -703,7 +703,7 @@ describe("server/pages/hosting", () => {
           }),
         );
         const foreign = yield* writeRefusal(page);
-        expect(foreign?.code).toBe("foreign-layer");
+        expect(foreign?.code).toBe("older-protocol");
         expect(foreign?.values["recorded"]).toBe(36);
 
         yield* cmdInit(page);
@@ -720,7 +720,7 @@ describe("server/pages/hosting", () => {
         );
         const recordedBytes = yield* fs.readFile(layerPath);
         const newer = yield* writeRefusal(page);
-        expect(newer?.code).toBe("newer-layer");
+        expect(newer?.code).toBe("newer-protocol");
         for (const cmd of ["check", "init", "state", "reference"] as const) {
           const res = yield* runMainCli(["page", cmd, page], { env });
           expect(res.exitCode, cmd).not.toBe(0);

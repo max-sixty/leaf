@@ -115,7 +115,7 @@ export interface LoadedRevision {
   readonly name: string;
   readonly activatedAt: string;
   readonly htmlRelPath: string;
-  readonly executable: string;
+  readonly reloadDigest: string;
   readonly artifact: RevisionArtifact;
   readonly reading: SourceReading;
 }
@@ -644,7 +644,7 @@ const DRAWN_TYPES = [
  * script, each file the script may read, such as JSON or CSV, since nothing tells it to
  * read the file again.
  */
-export const executableIdentity = (
+export const reloadDigest = (
   document: SourceDocument,
   artifact: Pick<RevisionArtifact, "packages" | "hasLayerPackages" | "resources">,
 ): string => {
@@ -1017,17 +1017,17 @@ export const revisionDescriptor = (
   version: stampedVersion(events, loaded.revision),
   url: `/${revisionDocument(loaded.name)}`,
   label: revisionLabels(events, [loaded.revision])[loaded.revision]!,
-  executable: loaded.executable,
+  reload_digest: loaded.reloadDigest,
   activated_at: loaded.activatedAt,
 });
 
 /** Build a `LoadedRevision` from an already-parsed `SourceReading` and `RevisionArtifact`. */
 export const buildLoadedRevision = (
-  params: Omit<LoadedRevision, "htmlRelPath" | "executable">,
+  params: Omit<LoadedRevision, "htmlRelPath" | "reloadDigest">,
 ): LoadedRevision => ({
   ...params,
   htmlRelPath: `${REVISIONS_DIR}/${params.reading.document.digest.slice("sha256:".length)}.html`,
-  executable: executableIdentity(params.reading.document, params.artifact),
+  reloadDigest: reloadDigest(params.reading.document, params.artifact),
 });
 
 const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")(

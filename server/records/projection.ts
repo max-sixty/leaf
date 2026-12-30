@@ -154,7 +154,7 @@ export interface CanonicalReport {
   readonly seq: number;
   readonly agent: string | null;
   readonly session: string | null;
-  readonly disposition: "effective" | "outranked" | "settled";
+  readonly disposition: "effective" | "superseded" | "settled";
 }
 
 export const canonicalReports = (
@@ -165,9 +165,9 @@ export const canonicalReports = (
   for (const entries of projection.reports.values()) {
     for (const entry of entries) unsettled.add(entry.event.id);
   }
-  const effective = new Set<string>();
+  const inForce = new Set<string>();
   for (const entry of projection.desired.values()) {
-    if (entry.event.kind === "report") effective.add(entry.event.id);
+    if (entry.event.kind === "report") inForce.add(entry.event.id);
   }
   const reports: Array<CanonicalReport> = [];
   for (const { event } of projection.classified.values()) {
@@ -184,10 +184,10 @@ export const canonicalReports = (
       seq: event.seq,
       agent: agentName(event),
       session: event.session ?? null,
-      disposition: effective.has(event.id)
+      disposition: inForce.has(event.id)
         ? "effective"
         : unsettled.has(event.id)
-          ? "outranked"
+          ? "superseded"
           : "settled",
     });
   }

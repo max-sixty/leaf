@@ -674,11 +674,11 @@ describe.concurrent("integration/codex-adapter", () => {
         ) as {
           readonly workflows: ReadonlyArray<{
             readonly state: string;
-            readonly taken_in: boolean;
+            readonly delivered: boolean;
           }>;
         };
         assert.deepStrictEqual(
-          beforeRead.workflows.map((w) => [w.state, w.taken_in]),
+          beforeRead.workflows.map((w) => [w.state, w.delivered]),
           [["waiting", false]],
         );
 
@@ -697,11 +697,11 @@ describe.concurrent("integration/codex-adapter", () => {
         ) as {
           readonly workflows: ReadonlyArray<{
             readonly state: string;
-            readonly taken_in: boolean;
+            readonly delivered: boolean;
           }>;
         };
         assert.deepStrictEqual(
-          afterRead.workflows.map((w) => [w.state, w.taken_in]),
+          afterRead.workflows.map((w) => [w.state, w.delivered]),
           [["waiting", true]],
         );
 

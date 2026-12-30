@@ -63,7 +63,7 @@ they are in and the secondary controls named below.
   re-render, so a draw keeps the nodes it doesn't change. Where anchoring can't,
   `runtime/readings/user-place.js` does through a re-render and
   `runtime/readings/reading-place.js` through a revision or a change of layout. Add no
-  such scroll beyond `meetRow` (`packages/diff/widgets/lf-diff.ts`) and `standAgain`
+  such scroll beyond `meetRow` (`packages/diff/widgets/lf-diff.ts`) and `restoreScrollTop`
   (`runtime/records/thread/answers.ts`).
 - **Nothing Leaf draws moves the page's content.** No pin, mark, control or panel pads,
   narrows or re-wraps the page's blocks. The page lays out in the whole window. The
@@ -266,7 +266,7 @@ The author's CSS, anchors and printed page all rely on the structure they wrote.
   emphasis: read them as `Inline` and draw them with `drawInline`
   (`runtime/lib/inline.js`).
 - Widgets draw in the same document as the author's elements, so code that collects the
-  page's blocks, headings or words asks `authorWrote` (`runtime/base/ui-marks.js`) of
+  page's blocks, headings or words asks `isAuthoredNode` (`runtime/base/ui-marks.js`) of
   each.
 
 ## The widget vocabulary stays open

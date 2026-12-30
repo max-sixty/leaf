@@ -2260,7 +2260,7 @@ test("a thread URL says when the threads could not be loaded", async ({
   const failingDocument = await page.route("**/versions/v1.html*", async (route) => {
     const response = await route.fetch();
     const html = (await response.text()).replace(
-      /(<script[^>]*data-lf-first-answer[^>]*>)([\s\S]*?)(<\/script>)/,
+      /(<script[^>]*data-lf-initial-state[^>]*>)([\s\S]*?)(<\/script>)/,
       (_, open: string, raw: string, close: string) => {
         const answer = JSON.parse(raw) as { headers: Record<string, string> };
         return `${open}${JSON.stringify({ status: 500, headers: answer.headers, body: brokenState })}${close}`;

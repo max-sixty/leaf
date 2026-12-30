@@ -6,7 +6,7 @@
    that reading (state-atom.js, `until`). */
 import {                createStateAtom, readAtom } from "../base/state-atom.js";
 import { TEXT_FIELD } from "../dom/control-selectors.js";
-import { currentLocationIn, pressedAt } from "../dom/focus.js";
+import { isFocusWithin, pressedAt } from "../dom/focus.js";
 import { renderedUnder } from "../lib/shadow-tree.js";
 
 
@@ -50,7 +50,7 @@ export const drawnPanelIcon = (get           = readAtom) => get(icon.atom);
 // (panel-view.js, `PresentView`). Each mount stands apart, so a view drawn afresh for the
 // same opening, as a work list turned to the other is, stands as the one it replaces goes.
 
-const shown = createStateAtom                     (null);
+const shown = createStateAtom                   (null);
 /** The view `view` of `opening` stands until what this returns takes it away. */
 export function standView(opening        , view        ) {
   const at = { opening, view };
@@ -60,7 +60,7 @@ export function standView(opening        , view        ) {
   };
 }
 /** The view standing in the box, or null: followed through `get`, or as it stands now. */
-export const viewStanding = (get           )                      =>
+export const activeView = (get           )                    =>
   get ? get(shown.atom) : shown.peek();
 
 /** The view standing open. */
@@ -85,4 +85,4 @@ export const underPanel = (node             ) =>
 /** Whether the user stands in the panel, by focus or by a press the browser gave no
  *  focus, as Safari gives a button's none (dom/focus.ts, `pressedAt`). */
 export const inPanel = (get           = readAtom) =>
-  parts(get).some((part) => currentLocationIn(get, part)) || underPanel(get(pressedAt));
+  parts(get).some((part) => isFocusWithin(get, part)) || underPanel(get(pressedAt));

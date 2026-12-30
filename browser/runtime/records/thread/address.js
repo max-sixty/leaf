@@ -56,7 +56,7 @@
    on from it. Where the URL also names an
    element, which places the page, the thread opens beside it without focus, moving
    nothing. An element holding the thread's passage doesn't place the page, so a widget
-   that names the view it opens in the fragment, as a view holder names the panel the
+   that names the view it opens in the fragment, as a view switcher names the panel the
    passage stands in, leaves an address a copied link still reaches the thread by.
 
    A message's Copy link (messages.js) copies `messageLink`: the page's address naming

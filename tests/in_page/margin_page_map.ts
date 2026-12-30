@@ -9,16 +9,16 @@ import {
   stand,
   standAt,
 } from "../../dev/in_page/contributions.js";
-import { contributionEntries, onCurrentLocation } from "/runtime/check-api.js";
+import { contributionEntries, onFocusChange } from "/runtime/check-api.js";
 
-type Cause = Parameters<Parameters<typeof onCurrentLocation>[0]>[1];
+type Cause = Parameters<Parameters<typeof onFocusChange>[0]>[1];
 let heard: [Element | null, Cause][] | null = null;
 
 /** Start recording every reading of where the user is, from here on (dom/focus.ts,
- *  `onCurrentLocation`), for `heardSince`. */
+ *  `onFocusChange`), for `heardSince`. */
 export function hear(): void {
   const readings: [Element | null, Cause][] = (heard = []);
-  onCurrentLocation((node, cause) => void readings.push([node, cause]));
+  onFocusChange((node, cause) => void readings.push([node, cause]));
 }
 
 /** What the readers heard since the last call, each as the place the user was put and

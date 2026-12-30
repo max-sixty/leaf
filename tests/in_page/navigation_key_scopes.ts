@@ -3,12 +3,8 @@
    native layers it opens, where it hears the user go and their focus show, the keys the
    page's own listeners answer, and the browser's own back. A run of most commands here
    counts in its element's `data-runs`, which the test reads with `expect`. */
-import {
-  documentRuntime,
-  nativeLayers,
-  onCurrentLocation,
-} from "/runtime/check-api.js";
-import { shadowStage, shownFocus } from "/runtime/widget-api.js";
+import { documentRuntime, nativeLayers, onFocusChange } from "/runtime/check-api.js";
+import { mountShadowRoot, shownFocus } from "/runtime/widget-api.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { ids } from "./commands_ran.js";
 import { giveKeys } from "./keyboard.js";
@@ -155,10 +151,10 @@ export function ran(): string[] {
   return recorded;
 }
 
-/** Move `host`'s children into a widget's shadow stage on it (`shadowStage`), which
+/** Move `host`'s children into a widget's shadow stage on it (`mountShadowRoot`), which
  *  hears the native layers that open in it. */
 export function stageChildren(host: Element): void {
-  shadowStage(host, [...host.childNodes]);
+  mountShadowRoot(host, [...host.childNodes]);
 }
 
 const topLayer = () => nativeLayers().at(-1)?.root ?? null;
@@ -229,7 +225,7 @@ export function reopenStagedPopover(): {
   const popover = document.createElement("div");
   popover.popover = "auto";
   popover.textContent = "Reopened popover";
-  shadowStage(host, [popover]);
+  mountShadowRoot(host, [popover]);
   document.body.append(host);
   popover.showPopover();
   const declared = topLayer() === popover;
@@ -244,11 +240,11 @@ export function reopenStagedPopover(): {
 
 let arrivals: [string | null, string][] | null = null;
 
-/** Start recording each change of where the user is (`onCurrentLocation`), as whether
+/** Start recording each change of where the user is (`onFocusChange`), as whether
  *  it put them on a datum's line and what moved them there, for `arrivalsHeard`. */
 export function hearArrivals(): void {
   const heard: [string | null, string][] = (arrivals = []);
-  onCurrentLocation((node, cause) =>
+  onFocusChange((node, cause) =>
     heard.push([node?.matches("[data-lf-datum]") ? "line" : null, cause]),
   );
 }

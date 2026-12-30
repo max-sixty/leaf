@@ -8,7 +8,7 @@ import {
   drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { motion, shadowStage } from "/runtime/widget-api.js";
+import { motion, mountShadowRoot } from "/runtime/widget-api.js";
 
 const DriftMount = Mount.make(
   "test/Drift",
@@ -29,7 +29,7 @@ const DriftMount = Mount.make(
           // `bare` stages the words with no element over them — the page refuses that,
           // and the refusal is what one of the tests reads. `drawSource` sets each run
           // of the page's text in its own element, so the run is staged as its text.
-          shadowStage(
+          mountShadowRoot(
             host,
             [...host.childNodes].map((child) =>
               child instanceof HTMLElement && child.dataset.lfAuthored === "text"
@@ -40,7 +40,7 @@ const DriftMount = Mount.make(
         } else {
           const held = document.createElement("div");
           held.append(...host.childNodes);
-          shadowStage(host, [held]);
+          mountShadowRoot(host, [held]);
           held.animate([{ transform: "translateY(120px)" }, { transform: "none" }], {
             duration: 30000,
           });

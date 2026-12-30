@@ -27,8 +27,8 @@ import { answerAction, offerOf } from "./choices";
 import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
 import type { ServedQuestion } from "./served-readings";
-import { collection } from "../../browser/runtime/lib/work-standing";
-import { answered } from "./standing";
+import { collection } from "../../browser/runtime/lib/work-status";
+import { answered } from "./work-status";
 import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
 import { pageWork } from "./workflows";
 
@@ -1355,7 +1355,10 @@ describe("records/questions", () => {
     const [held, tasks] = lists(foldReading(FRAMED, [asked, ownTask]));
     assert.notInclude(held!, "message:q");
     assert.deepStrictEqual(tasks, ["t1"]);
-    assert.include(lists(foldReading(FRAMED, [asked, ownTask, end]))[0]!, "message:q");
+    assert.include(
+      lists(foldReading(FRAMED, [asked, ownTask, end]))[0]!,
+      "message:q",
+    );
   });
 
   test("a reply after a thread question is the agent's turn until the agent replies or a gate ends", () => {

@@ -100,7 +100,7 @@ import {
   recordedOwner,
 } from "./projection";
 import { questionsInWords } from "./questions";
-import { type DistributiveOmit, isOpen } from "./standing";
+import { type DistributiveOmit, isOpen } from "./work-status";
 import { parentTaskError } from "./goals";
 import { readContractError } from "./read-state";
 import { type TaskReading } from "./tasks";
@@ -377,7 +377,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
 
 /**
  * Check whether this Leaf may write events to `pageDir`: returns the
- * `foreign-layer` or `newer-layer` finding from `readLayerRecord` when
+ * `older-protocol` or `newer-protocol` finding from `readLayerRecord` when
  * `layer.json` is at another page protocol, else `null`.
  */
 export const writeRefusal = Effect.fn("admission.writeRefusal")(function* (
@@ -393,7 +393,7 @@ export const writeRefusal = Effect.fn("admission.writeRefusal")(function* (
       const first = err.findings?.[0];
       if (
         first !== undefined &&
-        (first.code === "foreign-layer" || first.code === "newer-layer")
+        (first.code === "older-protocol" || first.code === "newer-protocol")
       ) {
         return Effect.succeed(toStructuredFinding(first));
       }
@@ -1182,7 +1182,7 @@ const taskError = (
 
   if (running) {
     if (!agentInputs(work).has(identity)) {
-      return makeFinding("unowed-start", { item: identity });
+      return makeFinding("not-pending-start", { item: identity });
     }
     if (gates === undefined) return null;
   }
@@ -1209,7 +1209,7 @@ const taskError = (
     ) {
       return null;
     }
-    return makeFinding("unowed-update", { item: identity });
+    return makeFinding("not-pending-update", { item: identity });
   }
   return makeFinding("unknown-task", named);
 };

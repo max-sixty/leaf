@@ -51,7 +51,7 @@ test("the Summary's last finished item follows its widget's words as a revision 
     state: "ended",
     reason: null,
     outcome: "done",
-    taken_in: true,
+    delivered: true,
     workflow: null,
     answered: false,
   };

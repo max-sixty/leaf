@@ -208,7 +208,7 @@ export const writeLiveShell = Effect.fn("liveShell.writeLiveShell")(
         document: exec.document,
         revision,
         version,
-        executable: exec.executable,
+        reloadDigest: exec.reloadDigest,
         resources: exec.resources,
         registry: exec.registry,
         delivery: {

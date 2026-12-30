@@ -26,12 +26,7 @@ import {
   entryEngaged,
   optionsOffered,
 } from "../../features/margin-model.js";
-import {
-  focusDestination,
-  focused,
-  onCurrentLocation,
-  pressLed,
-} from "../../dom/focus.js";
+import { focusDestination, focused, onFocusChange, pressLed } from "../../dom/focus.js";
 import { onLanding } from "../../dom/focus-layers.js";
 import { focusElement } from "../../dom/focus-targets.js";
 import { rove } from "../../lib/roving.js";
@@ -297,7 +292,7 @@ export function createMarginRoving({
       )
         revealHost(null);
     };
-    const stops = [onCurrentLocation(at), onLanding(at)];
+    const stops = [onFocusChange(at), onLanding(at)];
     return () => stops.forEach((stop) => stop());
   };
 
@@ -345,7 +340,7 @@ export function createMarginRoving({
     });
   }
   const enterCluster = () =>
-    onCurrentLocation((node, cause, left) => {
+    onFocusChange((node, cause, left) => {
       if (!node) return;
       const row = rowOf(node);
       if (row) arriveAtCluster(row, node, cause, left);
@@ -355,7 +350,7 @@ export function createMarginRoving({
   // edge since, where a Shift+Tab straight back would land on it. Focus coming to
   // another marker than the one the stop holds moves the stop to it.
   const followStop = () =>
-    onCurrentLocation((node, _cause, left) => {
+    onFocusChange((node, _cause, left) => {
       const layout = marginLayoutNow();
       const rail = layout?.nav ?? null;
       if (left && under(left, rail) && !(node && under(node, rail))) {
@@ -368,7 +363,7 @@ export function createMarginRoving({
   // render that removed it hands them on to its replacement, often a frame later, so it
   // folds nothing. A window losing focus moves no one.
   const leaveCluster = () =>
-    onCurrentLocation((node, _cause, left) => {
+    onFocusChange((node, _cause, left) => {
       if (!left) return;
       const row = rowOf(left);
       if (!row || (node && under(node, row.element))) return;

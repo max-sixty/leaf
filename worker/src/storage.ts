@@ -58,7 +58,7 @@ import * as Schema from "effect/Schema";
 import { createTarPacker } from "modern-tar";
 import type { ServedState } from "../../browser/types/contract.js";
 import {
-  FIRST_ANSWER_OPEN,
+  INITIAL_STATE_OPEN,
   SOURCE_TEMPLATE_OPEN,
   jsonScript,
 } from "../../server/serving/document-markers";
@@ -170,11 +170,11 @@ export async function deliverDocumentAnswer(
   };
   if (document.body === null) return delivered(null);
   const html = await document.text();
-  const opening = html.indexOf(FIRST_ANSWER_OPEN);
+  const opening = html.indexOf(INITIAL_STATE_OPEN);
   // A document can carry none, and the author's own markup can hold such an element.
   if (opening === -1 || opening > html.indexOf(SOURCE_TEMPLATE_OPEN))
     return delivered(html);
-  const start = opening + FIRST_ANSWER_OPEN.length;
+  const start = opening + INITIAL_STATE_OPEN.length;
   const end = html.indexOf("</script>", start);
   if (end === -1) return delivered(html);
   const answer = decodeDocumentAnswer(html.slice(start, end));
@@ -183,7 +183,7 @@ export async function deliverDocumentAnswer(
   deliver(headers, answer.body as unknown as ServedState);
   const json = jsonScript({ ...answer, headers: Object.fromEntries(headers) });
   return delivered(
-    html.slice(0, opening) + head + FIRST_ANSWER_OPEN + json + html.slice(end),
+    html.slice(0, opening) + head + INITIAL_STATE_OPEN + json + html.slice(end),
   );
 }
 

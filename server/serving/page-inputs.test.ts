@@ -53,9 +53,9 @@ import {
   WATCH_FALLBACK_INTERVAL,
   isPageInput,
   openWatchFeed,
-  pageReading,
-  sourceReading,
-  unleasedPageReadingMeta,
+  pageFingerprint,
+  sourceFingerprint,
+  unleasedPageFingerprintMeta,
 } from "./page-inputs";
 
 describe("server/serving/page-inputs", () => {
@@ -606,7 +606,7 @@ await Effect.runPromise(
     );
   });
 
-  it("ignores observations.jsonl and staged .tmp files in pageReading/sourceReading and waits out an active append lock", async () => {
+  it("ignores observations.jsonl and staged .tmp files in pageFingerprint/sourceFingerprint and waits out an active append lock", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -635,8 +635,8 @@ await Effect.runPromise(
             );
             yield* startLog(pageDir);
 
-            const beforePage = yield* pageReading(pageDir);
-            const beforeSource = yield* sourceReading(pageDir);
+            const beforePage = yield* pageFingerprint(pageDir);
+            const beforeSource = yield* sourceFingerprint(pageDir);
 
             // Interaction trace appends and atomic staging temp files leave both readings unchanged.
             for (const seq of [1, 2]) {
@@ -652,24 +652,24 @@ await Effect.runPromise(
                   },
                 ]),
               );
-              expect(yield* pageReading(pageDir)).toBe(beforePage);
-              expect(yield* sourceReading(pageDir)).toBe(beforeSource);
+              expect(yield* pageFingerprint(pageDir)).toBe(beforePage);
+              expect(yield* sourceFingerprint(pageDir)).toBe(beforeSource);
             }
             yield* fs.writeFileString(
               pathService.join(pageDir, ".leaf-01234567.tmp"),
               "{}",
             );
-            expect(yield* pageReading(pageDir)).toBe(beforePage);
+            expect(yield* pageFingerprint(pageDir)).toBe(beforePage);
 
             // Editing index.html moves both readings.
             yield* fs.writeFileString(
               pathService.join(pageDir, "index.html"),
               "<!doctype html><html><head><title>T</title></head><body><main><p>Revised</p></main></body></html>",
             );
-            expect(yield* pageReading(pageDir)).not.toBe(beforePage);
-            expect(yield* sourceReading(pageDir)).not.toBe(beforeSource);
+            expect(yield* pageFingerprint(pageDir)).not.toBe(beforePage);
+            expect(yield* sourceFingerprint(pageDir)).not.toBe(beforeSource);
 
-            // pageReading waits out an active flock on events.jsonl so it never sees a half-written append.
+            // pageFingerprint waits out an active flock on events.jsonl so it never sees a half-written append.
             const realLock = yield* FileLock;
             const contenderBlocked = yield* Deferred.make<void>();
             let lockCalls = 0;
@@ -702,7 +702,7 @@ await Effect.runPromise(
               (lock) =>
                 Effect.gen(function* () {
                   yield* appendFdAtomic(lock.fd, firstHalf, 0);
-                  lookFiber = yield* pageReading(pageDir).pipe(
+                  lookFiber = yield* pageFingerprint(pageDir).pipe(
                     Effect.provideService(FileLock, observingLock),
                     Effect.forkChild,
                   );
@@ -714,7 +714,7 @@ await Effect.runPromise(
             );
 
             const named = yield* Fiber.join(lookFiber!);
-            expect(named).toBe(yield* pageReading(pageDir));
+            expect(named).toBe(yield* pageFingerprint(pageDir));
             const events = yield* readEvents(pageDir);
             expect(events.at(-1)?.text).toBe("half");
           }).pipe(Effect.provide(stateLayer));
@@ -723,7 +723,7 @@ await Effect.runPromise(
     );
   });
 
-  it("agrees between unleasedPageReadingMeta and openWatchFeed across page inputs, bound files, claim transfers, and unwatched noise", async () => {
+  it("agrees between unleasedPageFingerprintMeta and openWatchFeed across page inputs, bound files, claim transfers, and unwatched noise", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -819,7 +819,7 @@ await Effect.runPromise(
               },
             });
 
-            const metaOf = unleasedPageReadingMeta(pageDir, { canonical: true });
+            const metaOf = unleasedPageFingerprintMeta(pageDir, { canonical: true });
             const feed = yield* openWatchFeed({
               pageDirs: [pageDir],
               files: (yield* metaOf).files,
@@ -914,7 +914,7 @@ await Effect.runPromise(
     );
   });
 
-  it("advances pageReading and live revision on a same-size mtime-restored rewrite", async () => {
+  it("advances pageFingerprint and live revision on a same-size mtime-restored rewrite", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -953,7 +953,7 @@ await Effect.runPromise(
           yield* Effect.gen(function* () {
             const source = yield* makeLivePageSource(pageDir);
             expect((yield* source.stateFor(undefined)).active?.revision).toBe(1);
-            const beforeReading = yield* pageReading(pageDir);
+            const beforeReading = yield* pageFingerprint(pageDir);
             const beforeCtime = (yield* fileCtimeMs(indexPath))!;
 
             // Wait one filesystem tick so restoring mtime still advances ctimeMs.
@@ -970,7 +970,7 @@ await Effect.runPromise(
             );
             yield* fs.utimes(indexPath, fixedMtime, fixedMtime);
 
-            expect(yield* pageReading(pageDir)).not.toBe(beforeReading);
+            expect(yield* pageFingerprint(pageDir)).not.toBe(beforeReading);
             expect((yield* source.stateFor(undefined)).active?.revision).toBe(2);
           }).pipe(Effect.provide(liveLayer));
         }),

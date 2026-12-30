@@ -2,12 +2,12 @@
 import { assert, describe, it } from "@effect/vitest";
 import { Clock, DateTime, Duration, Effect, Equal } from "effect";
 import { TestClock } from "effect/testing";
-import { waitsOnStep } from "../../browser/runtime/lib/work-standing";
+import { waitsOnStep } from "../../browser/runtime/lib/work-status";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { type CanonicalActivity, workLists } from "../records/activity";
 import { UNNAMED_AGENT, readEvents } from "../records/events";
-import { STRANDED } from "../records/standing";
+import { STRANDED } from "../records/work-status";
 import { answerRef } from "../records/tasks";
 import { withPageTransaction } from "../records/transaction";
 import { makeLivePageSource } from "../serving/page-source";
@@ -247,10 +247,10 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   // The dialog is the session's, and leaves the page with a comment nobody has started.
   const w1 = yield* actOf(p1);
   expectFields(w1, { state: "running", reason: null });
-  assert.strictEqual(w1.step?.kind, "terminal");
-  expectFields(w1.answers[0]!, { state: "waiting", reason: "terminal" });
+  assert.strictEqual(w1.step?.kind, "awaiting_user");
+  expectFields(w1.answers[0]!, { state: "waiting", reason: "awaiting_user" });
   // A dialog open past the working grace still holds the turn.
-  assert.strictEqual((yield* actOf(p1, 30)).step?.kind, "terminal");
+  assert.strictEqual((yield* actOf(p1, 30)).step?.kind, "awaiting_user");
 
   for (const idle of ["shell", "idle"] as const) {
     yield* setReg("s1", idle);
@@ -265,7 +265,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   yield* hook("claude-code", "UserPromptSubmit", "s1");
   const ren = yield* actOf(p1);
   assert.strictEqual(ren.state, "running");
-  expectFields(ren.answers[0]!, { state: "waiting", taken_in: true });
+  expectFields(ren.answers[0]!, { state: "waiting", delivered: true });
 
   yield* setReg("s1", "idle", { ago: 5 });
   yield* startItem(p1, c1.id, "Cutting the lede", "s1", "Claude");
@@ -274,7 +274,7 @@ const testClaudeCodeRegistryAndCoordinator = Effect.fnUntraced(function* ({
   yield* setReg("s1", "waiting");
   expectFields((yield* actOf(p1)).answers[0]!, {
     state: "running",
-    reason: "terminal",
+    reason: "awaiting_user",
   });
   yield* setReg("s1", "idle");
   const e1 = yield* actOf(p1);
@@ -417,7 +417,7 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   yield* delivery.cmdDeliveryAck(String((waited.delivery as { id: string }).id));
   const aD = yield* actOf(pD);
   assert.strictEqual(aD.state, "running");
-  expectFields(aD.answers[0]!, { state: "waiting", taken_in: true });
+  expectFields(aD.answers[0]!, { state: "waiting", delivered: true });
   expectFields(((yield* cmdPageState(pD)) as WholePageState).activity, {
     presence: aD.presence,
     state: aD.state,
@@ -602,8 +602,8 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   );
   assert.strictEqual(overdueCount(str), 1);
 
-  // 5. Unheld page drops interaction claims from the same reading.
-  const pU = yield* initPage(path.join(dir, "unheld"));
+  // 5. Unclaimed page drops interaction claims from the same reading.
+  const pU = yield* initPage(path.join(dir, "unclaimed"));
   yield* claimSession(pU, { id: "s-u" });
   const cU = yield* appendComment(pU, "new input");
   yield* startItem(pU, cU.id, "reading it", "s-u", "Claude");
@@ -623,7 +623,7 @@ const testCoordinationFlows = Effect.fnUntraced(function* ({
   });
   assert.deepStrictEqual(
     Object.fromEntries(
-      u20.workflows.map((w) => [w.input, [w.state, w.reason, w.taken_in]]),
+      u20.workflows.map((w) => [w.input, [w.state, w.reason, w.delivered]]),
     ),
     {
       [cU.id]: ["stalled", "undelivered", false],
@@ -1099,7 +1099,7 @@ describe("agents/activity-contracts", () => {
   );
 
   it.effect(
-    "direct delivery, takeover, silent Codex turn, overdue nudge, unheld drops, and missed wakes",
+    "direct delivery, takeover, silent Codex turn, overdue nudge, unclaimed drops, and missed wakes",
     () =>
       withAgentEnv(
         {

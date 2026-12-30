@@ -81,7 +81,7 @@ import {
   ServedNewsEvent,
   ServedPagesEvent,
   ServedState,
-  ServedTail,
+  ServedDelta,
   ServedViewResponse,
   servedStateJsonSchema,
 } from "./served-state";
@@ -240,7 +240,7 @@ const browserObs = (
 
 const carriedAnswer = (html: string): Record<string, unknown> | null => {
   const match =
-    /<script type="application\/json" data-lf-first-answer data-lf-runtime>([\s\S]*?)<\/script>[\s\S]*?<template id="lf-source">/.exec(
+    /<script type="application\/json" data-lf-initial-state data-lf-runtime>([\s\S]*?)<\/script>[\s\S]*?<template id="lf-source">/.exec(
       html,
     );
   return match === null
@@ -665,7 +665,7 @@ describe("document delivery, caching, page files, and single-revision consistenc
         const own = computePageRoot(pageDir, server.token);
 
         const state1 = yield* c.json<{
-          active: { revision: number; executable: string; url: string };
+          active: { revision: number; reload_digest: string; url: string };
         }>("/api/state");
         const revUrl = state1.active.url;
         for (const addr of ["/", "/versions/v1.html", revUrl]) {
@@ -677,7 +677,7 @@ describe("document delivery, caching, page files, and single-revision consistenc
             '<meta name="lf-revision" content="1" data-lf-runtime>',
           );
           expect(html, addr).toContain(
-            `<meta name="lf-executable" content="${state1.active.executable}" data-lf-runtime>`,
+            `<meta name="lf-reload-digest" content="${state1.active.reload_digest}" data-lf-runtime>`,
           );
           const entry = /data-lf-entry="([^"]+)"/.exec(html)![1]!;
           expect(
@@ -692,17 +692,17 @@ describe("document delivery, caching, page files, and single-revision consistenc
           carriedAnswer(yield* c.text(revUrl, { "Leaf-Page": server.pageScope })),
         ).toBeNull();
 
-        // Prose edit keeps executable; adding a script changes it.
+        // Prose edit keeps reload_digest; adding a script changes it.
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
           BASE_HTML.replace("<h2>Plan</h2>", "<h2>The plan, restated</h2>"),
         );
         const reworded = yield* c.json<{
-          active: { revision: number; executable: string };
+          active: { revision: number; reload_digest: string };
         }>("/api/state");
         expect(reworded.active).toMatchObject({
           revision: 2,
-          executable: state1.active.executable,
+          reload_digest: state1.active.reload_digest,
         });
 
         yield* fs.writeFileString(
@@ -713,12 +713,12 @@ describe("document delivery, caching, page files, and single-revision consistenc
           ),
         );
         const recoded = yield* c.json<{
-          active: { revision: number; executable: string };
+          active: { revision: number; reload_digest: string };
         }>("/api/state");
         expect(recoded.active.revision).toBe(3);
-        expect(recoded.active.executable).not.toBe(reworded.active.executable);
+        expect(recoded.active.reload_digest).not.toBe(reworded.active.reload_digest);
         expect(yield* c.text("/")).toContain(
-          `<meta name="lf-executable" content="${recoded.active.executable}" data-lf-runtime>`,
+          `<meta name="lf-reload-digest" content="${recoded.active.reload_digest}" data-lf-runtime>`,
         );
 
         // Concurrent edit/stamp right after stateFor never splits revision, version, or embedded answer.
@@ -1723,9 +1723,9 @@ describe("event door, state schema, data patches, layers, and source errors", ()
         yield* cmdDataSet(pageDir, "builds", { main: "red" });
         const [, tail] = yield* c.getJson("/api/state", {
           "Leaf-Data-Version": dataObj.version,
-          "Leaf-Held-Basis": heldKey,
+          "Leaf-State-Key": heldKey,
         });
-        decodeStrict(ServedTail, tail);
+        decodeStrict(ServedDelta, tail);
         expect(tail["since"]).toEqual({ key: heldKey });
         expect("data" in tail).toBe(false);
         const patches = tail["patch"] as ReadonlyArray<{
@@ -2027,7 +2027,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           .key;
         yield* sessions.closeTurn(sid, { turnId: "turn-1" });
         expect(yield* newsReading()).not.toBe(beforeNews);
-        const tail = yield* c.json("/api/state", { "Leaf-Held-Basis": basisKey });
+        const tail = yield* c.json("/api/state", { "Leaf-State-Key": basisKey });
         const errPatch = (
           tail["patch"] as Array<{ at: string[]; value?: unknown }>
         ).filter((p) => p.at.join(".") === "source_error");
@@ -2249,7 +2249,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           ]).toEqual([200, quote]);
         }
 
-        // 5. Own words action + retry + forged meaning; Leaf-Held-Basis tail on POST /api/event;
+        // 5. Own words action + retry + forged meaning; Leaf-State-Key tail on POST /api/event;
         //    undo head action summary vs prior winner omitting action; comparison view at the stamp.
         const ownWordsCmd = {
           kind: "action",
@@ -2279,7 +2279,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           ),
         ).toBe("invalid-event");
 
-        const heldBasis = (yield* c.json<{ browser: { basis: { key: string } } }>(
+        const stateKey = (yield* c.json<{ browser: { basis: { key: string } } }>(
           "/api/state",
         )).browser.basis.key;
         const [p1St, p1Body] = yield* postEv(
@@ -2291,7 +2291,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
             detail: { value: ["delivery-now"] },
             attempt: "attempt_pick_winner_1",
           },
-          { "Leaf-Held-Basis": heldBasis },
+          { "Leaf-State-Key": stateKey },
         );
         expect(p1St).toBe(200);
         const p1State = p1Body["state"] as {
@@ -2299,7 +2299,7 @@ describe("event door, state schema, data patches, layers, and source errors", ()
           events: Array<{ id: string; seq: number }>;
           patch: Array<{ at: string[] }>;
         };
-        expect([p1State.since.key, p1State.events.length]).toEqual([heldBasis, 1]);
+        expect([p1State.since.key, p1State.events.length]).toEqual([stateKey, 1]);
         expect(
           p1State.patch.some((p) => p.at.join(".") === "browser.views.1.undo"),
         ).toBe(true);

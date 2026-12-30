@@ -12,12 +12,7 @@ import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-a
 import { readPageControls } from "../base/page-controls.js";
 import { coarsePointer } from "../base/pointer.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
-import {
-  currentLocationIn,
-  focusDestination,
-  focused,
-  pressLed,
-} from "../dom/focus.js";
+import { isFocusWithin, focusDestination, focused, pressLed } from "../dom/focus.js";
 import { letGo } from "../readings/let-go.js";
 import { getService } from "../base/document-context.js";
 import { PageModes } from "../dom/page-modes.js";
@@ -56,14 +51,14 @@ import {
   panelTop,
   panelTrail,
   restPanel,
-  viewStands,
+  isViewOpen,
 } from "./panel-state.js";
 import {
   drawnPanelIcon,
   inPanel,
   panelNodes,
   shownView,
-  viewStanding,
+  activeView,
 } from "./panel-nodes.js";
 
 export type ListPlace = { row: string | null; rowTop: number | null; scroll: number };
@@ -218,7 +213,7 @@ export function openPanel(
  *  once the thread's view stands. */
 export function giveWayToThread(stood: () => void) {
   const parent = panelTrail().at(-2);
-  const standing = viewStanding();
+  const standing = activeView();
   const at = parent && standing?.view === parent.view ? listPlace() : null;
   if (parent && at) keepPlace(parent, at);
   else if (standing?.view !== "thread") place.set(null);
@@ -287,7 +282,7 @@ export function goBack(recorded: ListPlace | null = null) {
 // leaving focus on nothing as the view goes. One standing anywhere else stays there.
 export function putPanelAway() {
   const opened = panelNodes()?.opened;
-  if (opened && currentLocationIn(readAtom, opened)) letGo();
+  if (opened && isFocusWithin(readAtom, opened)) letGo();
   closePanel();
 }
 export function closePanel() {
@@ -329,7 +324,7 @@ export function setPanelRest(rest: ChromeRest, { here = false } = {}) {
 export function viewArrival() {
   const { opening } = panelNow();
   return until((get) =>
-    get(panelAtom).opening !== opening ? false : viewStands(get) ? true : null,
+    get(panelAtom).opening !== opening ? false : isViewOpen(get) ? true : null,
   );
 }
 // The act that left `before` standing no more, resolving as the view it shows arrives

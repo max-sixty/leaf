@@ -881,7 +881,7 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
           for (const id of [asked.id, second.id]) {
             const wf = work2.workflows.find((w) => w.input === id)!;
             assert.deepStrictEqual(
-              [wf.state, wf.reason, wf.taken_in],
+              [wf.state, wf.reason, wf.delivered],
               ["waiting", null, true],
             );
           }
@@ -1117,7 +1117,7 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
             ["queued", null, [lastAsked.id]],
           ]);
 
-          // 2. Adapter retiring with no held pages removes codex.log and leaves unheld files.
+          // 2. Adapter retiring with no held pages removes codex.log and leaves unclaimed files.
           yield* claims.remove(replaced);
           yield* claims.remove(kept);
           const logPath = home.sessionCodexLogPath(SESSION_ID);
@@ -2018,7 +2018,7 @@ describe("codex adapter contracts — desktop wake, partial ack, pointer windows
               (yield* (yield* Presence).readWork(
                 t.pageDir,
                 yield* readEvents(t.pageDir),
-              )).work.answers.map((a) => [a.state, a.taken_in]),
+              )).work.answers.map((a) => [a.state, a.delivered]),
               [["waiting", false]],
             );
 
@@ -2431,21 +2431,21 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
             );
             yield* Deferred.await(ready);
 
-            yield* waitForStanding(["terminal", "waiting", "terminal"]);
+            yield* waitForStanding(["awaiting_user", "waiting", "awaiting_user"]);
 
-            // A tool hook renewing the turn preserves the terminal approval wait.
+            // A tool hook renewing the turn preserves the prompt approval wait.
             yield* t.hook("PostToolUse", "user-turn");
             assert.deepStrictEqual(yield* standing(), [
-              "terminal",
+              "awaiting_user",
               "waiting",
-              "terminal",
+              "awaiting_user",
             ]);
 
             activeFlags.length = 0;
             yield* waitForStanding([null, "waiting", null]);
 
             activeFlags.push("waitingOnUserInput");
-            yield* waitForStanding(["terminal", "waiting", "terminal"]);
+            yield* waitForStanding(["awaiting_user", "waiting", "awaiting_user"]);
 
             yield* Fiber.interrupt(adapterFiber);
             assert.deepStrictEqual(yield* standing(), [null, "waiting", null]);

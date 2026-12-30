@@ -1,5 +1,5 @@
-/* Compiled from standing-mark.ts by build/typescript.mjs; edit that file. */ /* The mark of where a question or a task stands: one symbol and one tone for each
-   standing, wherever Leaf draws one (the panel's plan, `lf-work-plan`, `lf-tabs`). The
+/* Compiled from status-mark.ts by build/typescript.mjs; edit that file. */ /* Status mark for a question or task: one symbol and one tone for each status,
+   wherever Leaf renders one (the panel's plan, `lf-work-plan`, `lf-tabs`). The
    tone says whose it is (styles/tokens.css, "Leaf's own marks"), so a question that
    waits on the agent's work is the agent's blue, and amber is left for trouble. The
    words beside a mark are its surface's own. */
@@ -37,22 +37,22 @@ const MARKS
   failed: { symbol: "cross", tone: "danger" },
 };
 
-/** Where a step of the plan stands, by how it ended and the record that speaks for it
- *  while it is open (state/work-list-api.ts, `PlanStep`). */
-export function stepStanding({
+/** The status mark for a step in the plan, from how it ended and the record that
+ *  represents it while open (state/work-list-api.ts, `PlanStep`). */
+export function stepStatus({
   outcome,
   lead: { next_actor, source, state },
 }
 
 
- )               {
+ )             {
   if (outcome) return outcome;
   if (next_actor === "user") return "user";
   if (source.kind === "widget" || source.kind === "message") return "agent";
   return state === "ended" ? "done" : state;
 }
 
-export const standingSvg =      (h             , standing              ) => {
-  const { symbol, tone } = MARKS[standing];
+export const statusSvg =      (h             , status            ) => {
+  const { symbol, tone } = MARKS[status];
   return symbolSvg(h, symbol, "lf-action-symbol").attr("data-lf-tone", tone);
 };

@@ -30,7 +30,7 @@ import {
   isPermissionDenied,
   launcher,
 } from "../storage/files";
-import { type LockedRecordError, pageStands } from "../storage/records";
+import { type LockedRecordError, pageExists } from "../storage/records";
 import { StateHome } from "../storage/state-home";
 import { Harnesses, type HarnessInstance } from "./harnesses/index";
 import { PAGE_CLAIM, type PageClaim, type ResolvedClaim } from "./schemas";
@@ -318,7 +318,7 @@ export class Claims extends Context.Service<Claims, ClaimsService>()(
         for (const { claim, payloadPath } of yield* withFsPath(
           readClaims(home, sessionId),
         )) {
-          if (!(yield* withFsPath(pageStands(claim.page)))) {
+          if (!(yield* withFsPath(pageExists(claim.page)))) {
             yield* retireClaim(payloadPath, claim);
             continue;
           }

@@ -16,7 +16,7 @@
      another, as sequential navigation reveals the control it reaches. Left unrevealed,
      the next key would let go of a control the user can't see (panel/page-keys/controller.js)
      and land them where Tab reaches it again. Focus otherwise arriving from outside is
-     a landing, and a return (dom/focus.js, `onCurrentLocation`), such as a node the runtime
+     a landing, and a return (dom/focus.js, `onFocusChange`), such as a node the runtime
      replaced handing focus to its successor, is no move of the user's. Nor is a press:
      the pointer found the control where it stands, so a click into a card's reply
      leaves the page, and the box under the pointer, still. The first word typed
@@ -62,7 +62,7 @@ import { AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { coarsePointer } from "../base/pointer.js";
 
 import { watchScrolls } from "../dom/arrivals.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
+import { focused, onFocusChange } from "../dom/focus.js";
 import { typesText } from "../dom/focus-targets.js";
 import { layoutWindow, seenRect, shownWindow } from "../dom/geometry.js";
 import { userCaret } from "../dom/native-selection.js";
@@ -186,7 +186,7 @@ export function declareOffFlowSurface(
 }
 // A Tab reaching a surface, or a move within it, a widget's shadow tree inside it
 // included.
-onCurrentLocation((node, cause, left) => {
+onFocusChange((node, cause, left) => {
   if (!node || cause === "return" || cause === "press") return;
   for (const reading of surfaces.values()) {
     const { surface } = reading;

@@ -108,12 +108,12 @@ const AWAITING_PAGE = leafPage(
 const LISTING_PAGE = leafPage(
   "listing",
   '<h1 id="t">Listing</h1><x-listing id="listing"></x-listing><details id="folded"><summary>More</summary></details>' +
-    '<script type="module">\nimport { dressCode } from "/runtime/widget-api.js";\n' +
+    '<script type="module">\nimport { highlightCode } from "/runtime/widget-api.js";\n' +
     'const block = (id) => { const code = document.createElement("code"); code.className = "language-python"; ' +
     'code.textContent = "def load(path):\\n    return path\\n"; const pre = Object.assign(document.createElement("pre"), { id }); ' +
     "pre.append(code); return pre; };\n" +
     'for (const [parent, id] of [[document.getElementById("listing"), "in-element"], [document.body, "in-body"], [document.getElementById("folded"), "in-fold"]]) {\n' +
-    "  const pre = block(id); parent.append(pre); dressCode(pre);\n}\n</script>",
+    "  const pre = block(id); parent.append(pre); highlightCode(pre);\n}\n</script>",
 );
 
 const KEEP_ROOTS = `(() => {

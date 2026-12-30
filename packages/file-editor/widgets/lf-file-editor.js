@@ -122,7 +122,7 @@ import {
   boundFile,
   draft,
   focusDestination,
-  onCurrentLocation,
+  onFocusChange,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
@@ -1021,7 +1021,7 @@ const BindEditor = Mount.makeStream(
 
         // Under a finger, focus in the words would raise the keyboard over the line the
         // link names, so focus stays on `view` until the user taps to edit.
-        const stopLanding = onCurrentLocation((at) => {
+        const stopLanding = onFocusChange((at) => {
           if (!at || at !== view) return;
           if (matchMedia("(pointer: coarse)").matches) editor.revealCaret();
           else returnToEditor();

@@ -550,7 +550,7 @@ export const makeT3CodeRuntime = (deps: T3CodeDeps) =>
         if (snapshot.hasPendingRequest) {
           const since =
             snapshot.pendingRequestSince ?? snapshot.latestRun?.requestedAt ?? null;
-          return since !== null ? { state: "terminal", since } : null;
+          return since !== null ? { state: "awaiting_user", since } : null;
         }
         const run = snapshot.latestRun;
         if (run === null) return null;

@@ -206,7 +206,7 @@ function sessionDoing(pages: Session["pages"]): string {
   if (step === null) return "";
   const when = age(step.since);
   return (
-    (step.kind === "terminal"
+    (step.kind === "awaiting_user"
       ? " · stopped at a question in its terminal"
       : " · working") + (when ? ` (began ${when})` : "")
   );

@@ -71,7 +71,7 @@ function groupHolding(get          , node         ) {
   return answering ? null : group;
 }
 
-function heldTarget(get          ) {
+function activeCommentTarget(get          ) {
   const held = focused(get);
   if (!held || held === document.body) return null;
   // Each draw of its parts a widget says on or inside the node, for a part only the
@@ -95,4 +95,4 @@ function heldTarget(get          ) {
 }
 
 /** The target a comment or reaction at current focus acts on, read through `get`. */
-export const commentTarget = (get          ) => captured(heldTarget(get));
+export const commentTarget = (get          ) => captured(activeCommentTarget(get));

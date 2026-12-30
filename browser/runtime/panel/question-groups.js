@@ -10,7 +10,7 @@ import { documentRuntime } from "../base/effect-runtime.js";
 import { inChrome } from "../base/ui-marks.js";
 
 import { byRenderedOrder } from "../lib/shadow-tree.js";
-import { isTask } from "../lib/work-standing.js";
+import { isTask } from "../lib/work-status.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
 import { answeredInWords } from "../records/questions/model.js";
 import { questionWord } from "../records/questions/answer.js";

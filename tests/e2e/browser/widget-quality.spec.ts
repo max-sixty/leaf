@@ -41,7 +41,7 @@ const VIEW_HOLDERS = `
     <p id="far-more">Another line.</p>
   </lf-tab>
 </lf-tabs>
-<p id="after">Text after the view holders.</p>
+<p id="after">Text after the view switchers.</p>
 `;
 
 const INITIAL_DRAWING_PAGE = `

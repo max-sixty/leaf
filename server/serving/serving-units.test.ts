@@ -49,7 +49,7 @@ import { parseByteRange } from "./http-policy";
 import { watchServiceLifetime } from "./lifetime";
 import {
   pageListingPath,
-  pagesReading,
+  pagesFingerprint,
   startListingPublisher,
   unreadThreadHeaders,
 } from "./listing-publisher";
@@ -65,13 +65,13 @@ import {
   inDirectory,
   noopWakeLayer,
 } from "./serving-test-helpers";
-import { REMEMBERED, type TailPatchOp, makeTailStore } from "./tail";
+import { REMEMBERED, type DeltaPatchOp, makeDeltaStore } from "./delta";
 
 const BaseDeps = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
 
-describe("server/serving/tail", () => {
+describe("server/serving/delta", () => {
   it("produces incremental structural list patches, elides unchanged data, and evicts past REMEMBERED", () => {
-    const store = makeTailStore();
+    const store = makeDeltaStore();
     const state1 = {
       now: "2026-06-01T12:00:00Z",
       data: {
@@ -117,11 +117,11 @@ describe("server/serving/tail", () => {
     };
 
     const second = store.formatDelivery(state2, {
-      heldBasis: key1,
+      stateKey: key1,
     });
     expect(second["since"]).toEqual({ key: key1 });
     expect(second["events"]).toEqual([{ id: "e2", seq: 2 }]);
-    const patch = second["patch"] as ReadonlyArray<TailPatchOp>;
+    const patch = second["patch"] as ReadonlyArray<DeltaPatchOp>;
     expect(
       patch.some(
         (op) => op.at.join(".") === "browser.flag" && "value" in op && op.value === 0,
@@ -143,7 +143,7 @@ describe("server/serving/tail", () => {
       });
     }
     const evicted = store.formatDelivery(state1, {
-      heldBasis: key1,
+      stateKey: key1,
       heldDataVersion: "dv-1",
     });
     expect("since" in evicted).toBe(false);
@@ -501,7 +501,7 @@ describe("server/serving/listing-publisher & lifetime", () => {
           expect(neighbors.every((n) => !("page" in n) && !("server_id" in n))).toBe(
             true,
           );
-          expect(pagesReading(neighbors)).toMatch(/^[0-9a-f]{16}$/);
+          expect(pagesFingerprint(neighbors)).toMatch(/^[0-9a-f]{16}$/);
 
           // Lifetime supervision exits cleanly when service.json changes serverId
           const pageServices = yield* PageServices;
@@ -1232,7 +1232,7 @@ describe("server/serving/delivery unavailable assets", () => {
       document: parseSourceDocument(html),
       revision: 1,
       version: null,
-      executable: "exec-1",
+      reloadDigest: "exec-1",
       resources: new Map(),
       registry: {},
       delivery: {
@@ -1273,7 +1273,7 @@ describe("server/serving/delivery unavailable assets", () => {
       ),
       revision: 1,
       version: null,
-      executable: "exec-1",
+      reloadDigest: "exec-1",
       resources: new Map(),
       registry: {},
       delivery: {

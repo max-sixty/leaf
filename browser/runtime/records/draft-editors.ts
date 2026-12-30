@@ -19,7 +19,7 @@
 import { Atom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { randomId } from "../base/ids.js";
-import { currentLocationIn, focusDestination, focused } from "../dom/focus.js";
+import { isFocusWithin, focusDestination, focused } from "../dom/focus.js";
 import {
   followKeys,
   invalidate,
@@ -317,7 +317,7 @@ export function draftDestination(ctx: string): EditorDestination | null {
 // page. The walk puts it away once it has taken the user on to another stop
 // (`closeDraft`), keeping its words, as `c` into a thread does.
 export function standsAtDraft(ctx: string, get: AtomRead = readAtom) {
-  return currentLocationIn(get, draftDestination(ctx)?.frame?.() ?? null);
+  return isFocusWithin(get, draftDestination(ctx)?.frame?.() ?? null);
 }
 export const closeDraft = (ctx: string) => draftDestination(ctx)?.close?.();
 

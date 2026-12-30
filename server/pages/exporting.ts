@@ -541,7 +541,7 @@ const composeOffline = (options: {
     document,
     revision,
     version,
-    executable: executing.executable,
+    reloadDigest: executing.reloadDigest,
     resources,
     registry: executing.registry,
     delivery: {
@@ -632,7 +632,7 @@ const exportDocument = Effect.fn("exporting.exportDocument")(function* (options:
     document,
     revision,
     version,
-    executable: executing.executable,
+    reloadDigest: executing.reloadDigest,
     resources,
     registry: executing.registry,
     delivery: {

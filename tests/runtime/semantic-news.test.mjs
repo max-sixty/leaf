@@ -69,7 +69,7 @@ const kinds = (result) => result.news.map((item) => item.kind);
 const about = (result) =>
   result.news.map(({ kind, message }) => [kind, message?.id ?? message]);
 // An update's workflow that the harness gave up on, or that went quiet.
-const responseFailure = (source, reason = "handed_back") =>
+const responseFailure = (source, reason = "pickup_failed") =>
   servedWorkflow({
     id: "input",
     input: "input",
@@ -78,9 +78,9 @@ const responseFailure = (source, reason = "handed_back") =>
     coordinate: ["thread", "t"],
     seq: 3,
     task: "input",
-    state: reason === "handed_back" ? "waiting" : "stalled",
+    state: reason === "pickup_failed" ? "waiting" : "stalled",
     reason,
-    taken_in: true,
+    delivered: true,
     failure: source,
   });
 

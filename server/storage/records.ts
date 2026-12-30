@@ -283,7 +283,7 @@ export const defineRecord = <
  * cannot stat (such as `PermissionDenied`) as standing so unreadable paths are
  * never retired.
  */
-export const pageStands = Effect.fn("records.pageStands")(function* (
+export const pageExists = Effect.fn("records.pageExists")(function* (
   pageDir: string,
 ): Effect.fn.Return<boolean, never, FileSystem.FileSystem> {
   const fs = yield* FileSystem.FileSystem;

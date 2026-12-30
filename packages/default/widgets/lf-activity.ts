@@ -308,7 +308,7 @@ const fragmentExists = (get: typeof readAtom, fragment: string): boolean => {
 // Which of those fragments name an element standing in the document as it is now, read
 // reactively so the reading follows each revision and covers both held rows and live
 // history from the first frame.
-export const Standing = UiAtom.family(
+export const LiveFragments = UiAtom.family(
   Atom.family((heldFragments: string) =>
     Atom.make((get) => {
       const history = readHistory(get);
@@ -325,7 +325,7 @@ export const Standing = UiAtom.family(
       return [...candidates].filter((fragment) => fragmentExists(get, fragment));
     }).pipe(Atom.withEquality(Equal.equals)),
   ),
-  { name: "ActivityStanding" },
+  { name: "ActivityLiveFragments" },
 );
 
 // While newer rows are pending, wait until drawing them would leave the reader's
@@ -349,8 +349,8 @@ export const Activity = Html.component({
   message: ActivityMessage,
   reads: {
     history: ActivityHistory,
-    standing: {
-      provider: Standing,
+    liveFragments: {
+      provider: LiveFragments,
       select: (model, props) => {
         const kept = keptPresentation(props);
         const rows = model.shown ?? kept?.shown ?? [];
@@ -407,7 +407,7 @@ export const Activity = Html.component({
     const { printing } = model;
     const { rows, news, held } = reading(model, history);
     const hidden = !model.open && !printing;
-    const live = new Set(h.reads.standing);
+    const live = new Set(h.reads.liveFragments);
     const target = (row: ActivityRow) => {
       // When the row happened, as the age at its end says it to a pointer, since the
       // keyboard reaches the target and not the age.

@@ -265,11 +265,11 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         }),
       );
       const state = yield* run(["page", "state", pageDir]);
-      assert.strictEqual(state.activity.step?.kind, "terminal");
+      assert.strictEqual(state.activity.step?.kind, "awaiting_user");
       const [task] = state.tasks;
       assert.deepStrictEqual(
         [task.id, task.state, task.reason],
-        [reply.id, "running", "terminal"],
+        [reply.id, "running", "awaiting_user"],
       );
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

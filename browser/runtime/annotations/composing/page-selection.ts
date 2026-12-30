@@ -18,7 +18,7 @@ import { coarsePointer, eventSource } from "../../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import { inChrome } from "../../base/ui-marks.js";
 import { CARET_KEYS, PRESSES, selectsAll } from "../../dom/control-selectors.js";
-import { currentLocationIn, focused, focusLost } from "../../dom/focus.js";
+import { isFocusWithin, focused, focusLost } from "../../dom/focus.js";
 import { landAtReading } from "../../readings/let-go.js";
 import { takesLetters } from "../../dom/focus-targets.js";
 import { placeBox } from "../../dom/geometry.js";
@@ -38,7 +38,7 @@ import {
   pressRecords,
 } from "../../dom/press.js";
 import { nativeLayers } from "../../dom/layer-stack.js";
-import { pageModeStands } from "../../dom/page-modes.js";
+import { isPageModeActive } from "../../dom/page-modes.js";
 import { retainUserIntent, type UserIntent } from "../../dom/user-intent.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../../lib/frame-pass.js";
@@ -183,7 +183,7 @@ export const commentOnWords = (comment: Comment, settled: Quoted | null = null) 
 
 /** Whether the box holds the user, or focus on its way to them, read through `get`. */
 export const boxHoldsUser = (get: AtomRead) =>
-  get(takingFocus) || currentLocationIn(get, boxElement(get));
+  get(takingFocus) || isFocusWithin(get, boxElement(get));
 /** The passage the box stands beside while the user has neither entered nor written in
  *  it, read through `get`: its box is the browser selection's, and stands only while the
  *  browser still holds those words. Focusing the field captures the passage, and a
@@ -415,8 +415,8 @@ function letGoAtClick(ev: MouseEvent) {
 // light dismissal, and the box behind it stays inert.
 function pressedAway([origin]: EventTarget[]) {
   if (
-    pageModeStands(readAtom, "draw") ||
-    pageModeStands(readAtom, "capture-area") ||
+    isPageModeActive(readAtom, "draw") ||
+    isPageModeActive(readAtom, "capture-area") ||
     nativeLayers().some((layer) => layer.kind === "modal")
   )
     return false;
@@ -492,6 +492,6 @@ export const selectionLayer = Layer.effectDiscard(
         null,
       ),
     );
-    yield* registered(() => onPressAway(pressedAway, comment.standDown));
+    yield* registered(() => onPressAway(pressedAway, comment.dismiss));
   }),
 );

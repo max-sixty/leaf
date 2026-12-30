@@ -62,7 +62,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
-import { standingSvg,                   } from "/runtime/lib/standing-mark.js";
+import { statusSvg,                 } from "/runtime/lib/status-mark.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline, InlineSchema, inlineText } from "/runtime/lib/inline.js";
 import { PRESS } from "/runtime/lib/keys.js";
@@ -193,7 +193,7 @@ export function rowFacts(
   const mine = questions || onUser > 0;
   const answer = total === 1 && !open ? words : "";
   const shown = side && !answer && face === undefined;
-  const standing                      = mine
+  const standing                    = mine
     ? "user"
     : open
       ? "agent"
@@ -502,7 +502,7 @@ const Tab = (
           .class("lf-tab-status")
           .attr("aria-hidden", "true")
           .attr("title", row.status)
-          .children(standingSvg(h, row.standing)),
+          .children(statusSvg(h, row.standing)),
     );
 };
 
@@ -549,7 +549,7 @@ const Bar = (
                 h.span
                   .class("lf-tab-status lf-tabbar-question")
                   .attr("aria-hidden", "true")
-                  .children(standingSvg(h, row.standing)),
+                  .children(statusSvg(h, row.standing)),
               panel &&
                 h.span.class("lf-tabbar-count").children(`${at + 1}/${panels.length}`),
               symbolSvg(h, "down", "lf-tabbar-chevron"),
@@ -698,7 +698,7 @@ export const TabViews = Html.component({
               id: side ? stripId : undefined,
               role: "tablist",
               "aria-label": label || undefined,
-              "data-lf-page-views": root ? "" : undefined,
+              "data-lf-top-level-views": root ? "" : undefined,
             })
             .onMount(FollowStrip({ side }));
           return side

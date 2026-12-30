@@ -1,5 +1,5 @@
-/* The mark of where a question or a task stands: one symbol and one tone for each
-   standing, wherever Leaf draws one (the panel's plan, `lf-work-plan`, `lf-tabs`). The
+/* Status mark for a question or task: one symbol and one tone for each status,
+   wherever Leaf renders one (the panel's plan, `lf-work-plan`, `lf-tabs`). The
    tone says whose it is (styles/tokens.css, "Leaf's own marks"), so a question that
    waits on the agent's work is the agent's blue, and amber is left for trouble. The
    words beside a mark are its surface's own. */
@@ -14,7 +14,7 @@ import { symbolSvg } from "./symbols.js";
 
 /** Whose turn an open question is, where the agent is with an open task, or how either
  *  ended. */
-export type StandingMark =
+export type StatusMark =
   | "user"
   | "agent"
   | Exclude<ServedRecordState, "ended">
@@ -22,7 +22,7 @@ export type StandingMark =
 
 // The tones' colours are in styles/components/controls.css, beside the symbols' stroke.
 const MARKS: Record<
-  StandingMark,
+  StatusMark,
   { symbol: string; tone: "ok" | "accent" | "warn" | "danger" | "muted" }
 > = {
   user: { symbol: "inbox", tone: "ok" },
@@ -37,22 +37,22 @@ const MARKS: Record<
   failed: { symbol: "cross", tone: "danger" },
 };
 
-/** Where a step of the plan stands, by how it ended and the record that speaks for it
- *  while it is open (state/work-list-api.ts, `PlanStep`). */
-export function stepStanding({
+/** The status mark for a step in the plan, from how it ended and the record that
+ *  represents it while open (state/work-list-api.ts, `PlanStep`). */
+export function stepStatus({
   outcome,
   lead: { next_actor, source, state },
 }: {
   readonly outcome: ServedOutcome;
   readonly lead: Pick<ServedQuestion | ServedTask, "next_actor" | "source" | "state">;
-}): StandingMark {
+}): StatusMark {
   if (outcome) return outcome;
   if (next_actor === "user") return "user";
   if (source.kind === "widget" || source.kind === "message") return "agent";
   return state === "ended" ? "done" : state;
 }
 
-export const standingSvg = <Msg>(h: Html.H<Msg>, standing: StandingMark) => {
-  const { symbol, tone } = MARKS[standing];
+export const statusSvg = <Msg>(h: Html.H<Msg>, status: StatusMark) => {
+  const { symbol, tone } = MARKS[status];
   return symbolSvg(h, symbol, "lf-action-symbol").attr("data-lf-tone", tone);
 };

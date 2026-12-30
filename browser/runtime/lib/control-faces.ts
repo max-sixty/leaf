@@ -112,7 +112,7 @@
      the ring on visible focus, since a press on the phrase focuses it too (gloss.css);
      a note or a picture's proxy stands on the details shelf, apart from the page,
      which nothing but the keys or assistive technology reaches, so any focus on it
-     rings its target and brings the target into view (features/details-shelf.js).
+     rings its target and brings the target into view (features/aria-details-host.js).
 
    A toolbar whose marks join into one control says so with `data-lf-joined`, as a
    block's does (controls.css).

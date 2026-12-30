@@ -47,7 +47,7 @@ import { TEXT_FIELD, WORD_FIELD } from "../../dom/control-selectors.js";
 import { takesWords } from "../../dom/focus-targets.js";
 import { closestAcross } from "../../lib/shadow-tree.js";
 import { shownScheme } from "../../base/color-scheme.js";
-import { PageModes, pageModeStands, type PageMode } from "../../dom/page-modes.js";
+import { PageModes, isPageModeActive, type PageMode } from "../../dom/page-modes.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import { sayKeys } from "../../dom/keyboard/shown-keys.js";
 import { runsIf, type KeyRow, type KeyScope } from "../../dom/keyboard/key-reading.js";
@@ -317,7 +317,7 @@ const DRAW_SAID = ["draw.mode.undo", "draw.mode.exit"].map((command) => ({
   command,
 }));
 const drawScopes = Atom.make((get): readonly KeyScope[] => {
-  const on = pageModeStands(get, "draw");
+  const on = isPageModeActive(get, "draw");
   const door: KeyScope = {
     scope: "page",
     stands: "page",

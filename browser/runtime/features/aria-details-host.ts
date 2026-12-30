@@ -1,4 +1,4 @@
-/* Compiled from details-shelf.ts by build/typescript.mjs; edit that file. */ /* Runtime apparatus about an authored element, kept out of the page's structure.
+/* Runtime apparatus about an authored element, kept out of the page's structure.
  *
  * Some of what the runtime says about an element is a control a screen reader must be
  * able to reach from that element: a commented block's note, a drawing's "Respond to…"
@@ -8,7 +8,7 @@
  * the apparatus stood (browser/AGENTS.md, "The page holds still under the user's aim").
  *
  * So each such note stands on a shelf in the chrome, which the view drawing it draws
- * (`.lf-details-shelf`), and its element names it as its details, ARIA's relation for an
+ * (`.lf-aria-details-host`), and its element names it as its details, ARIA's relation for an
  * annotation, which the browser exposes on the element's accessibility node; screen
  * readers differ in how they announce it and whether they offer a move to its target.
  * That relation is the only trace on the element. It is written through element
@@ -23,7 +23,7 @@
  * attribute empty, so an attribute that is anything else was written by the page: first
  * as authored, or by a revision that keeps the element and patches its attributes to the
  * new source, which takes the relation off with it. So each element names its notes again
- * once a revision of the page's source has drawn (`ShelfRelations`), and the value it
+ * once a revision of the page's source has drawn (`DetailsHostRelations`), and the value it
  * finds is the authored one to keep ahead of the notes and to restore when the last of
  * them goes.
  *
@@ -53,7 +53,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { RUNTIME_PROJECTED_ATTRIBUTE } from "../base/page-paint.js";
 import { declareSide } from "../records/current-target.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
+import { focused, onFocusChange } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { visualAt } from "../readings/anchor-resolution.js";
 import { paintProxyRing } from "../readings/target-paint.js";
@@ -66,18 +66,18 @@ import { flushSubscription } from "../readings/authored-tree.js";
 import { pageSourceAtom } from "../state/page-source.js";
 import { followLayout } from "../readings/passages.js";
 
-
-
-
+type ShelfRecord = { notes: Element[]; authored: string | null };
+type StandsFor = (node: Element) => Element | null;
+type ShelfOwner = { element: Element; standsFor: StandsFor; presents: boolean };
 
 // element -> { notes, authored }; a note -> its element and the reading of what a
 // node in it stands for.
-const records = new Map                      ();
-const owners = new WeakMap                  ();
+const records = new Map<Element, ShelfRecord>();
+const owners = new WeakMap<Node, ShelfOwner>();
 
 // How the note a node on a shelf is in was related, or null for a node off the shelves.
-function noteOf(node         ) {
-  let at                 = node;
+function noteOf(node: Element) {
+  let at: Element | null = node;
   for (; at; at = upFrom(at)) {
     const owner = owners.get(at);
     if (owner) return owner;
@@ -87,16 +87,16 @@ function noteOf(node         ) {
 // What a node on the shelf stands for: what its note's owner reads for the node, such as
 // one of a picture's parts for that part's proxy, else the element naming the note.
 // Null for a node off the shelf.
-function standsFor(node         ) {
+function standsFor(node: Element) {
   const owner = noteOf(node);
   return owner && (owner.standsFor(node) ?? owner.element);
 }
 declareSide((_get, node) => standsFor(node));
 // A proxy shows nothing of its own, so the user is where what it stands for is.
-standsAt(".lf-details-shelf *", standsFor);
+standsAt(".lf-aria-details-host *", standsFor);
 
 // The element the proxy ring stands round, null while it stands nowhere.
-let ringed                 = null;
+let ringed: Element | null = null;
 // Ring what the focused node on the shelf stands for, or nothing where focus is off
 // it. Asked on each focus move and each shelving, which is where what a focused note
 // stands for can change.
@@ -108,7 +108,7 @@ function ring() {
   const part = target && visualAt(target, { unclaimed: false })?.part;
   paintProxyRing("shelf", target, part?.element === target ? part.surface : target);
 }
-onCurrentLocation((node) => {
+onFocusChange((node) => {
   if (node && noteOf(node)?.presents && standsFor(node)) {
     reveal(standsFor(node), retainUserIntent());
     // What the reveal opened may have drawn the target anew.
@@ -117,11 +117,11 @@ onCurrentLocation((node) => {
   ring();
 });
 
-const same =    (left              , right              ) =>
+const same = <T>(left: readonly T[], right: readonly T[]) =>
   left.length === right.length && left.every((node, index) => node === right[index]);
 
 // The elements an authored `aria-details` names, looked up where the element stands.
-const authoredDetails = (element         , value               ) => {
+const authoredDetails = (element: Element, value: string | null) => {
   const root = element.getRootNode();
   if (!("getElementById" in root)) return [];
   return (value ?? "")
@@ -137,9 +137,9 @@ const { details: DETAILS } = RUNTIME_PROJECTED_ATTRIBUTE;
 
 // The relation this module wrote still stands where the attribute is the empty value
 // writing it leaves.
-const written = (element         ) => element.getAttribute(DETAILS) === "";
+const written = (element: Element) => element.getAttribute(DETAILS) === "";
 
-function name(element         , record             ) {
+function name(element: Element, record: ShelfRecord) {
   if (!written(element)) record.authored = element.getAttribute(DETAILS);
   const wanted = [...authoredDetails(element, record.authored), ...record.notes];
   if (written(element) && same(element.ariaDetailsElements ?? [], wanted)) return;
@@ -149,9 +149,9 @@ function name(element         , record             ) {
 // Have `element` name `note`, a node a view draws on a shelf of its own
 // (`relatedNote`). Asked again under another element, it names the note there instead.
 function relateNote(
-  element         ,
-  note         ,
-  standsFor            = () => null,
+  element: Element,
+  note: Element,
+  standsFor: StandsFor = () => null,
   { presents = true } = {},
 ) {
   const before = owners.get(note)?.element;
@@ -168,7 +168,7 @@ function relateNote(
 }
 
 // Take `note` out of its element's relation, leaving the node to whoever drew it.
-function unrelateNote(note         ) {
+function unrelateNote(note: Element) {
   const owner = owners.get(note);
   if (owner) forget(owner.element, note);
   owners.delete(note);
@@ -180,11 +180,11 @@ function unrelateNote(note         ) {
  *  element itself, and `presents: false` leaves showing that place on focus to the
  *  note's owner (header). */
 export const relatedNote = (
-  name        ,
-  elements                                         ,
-  { standsFor, presents }                                                = {},
+  name: string,
+  elements: Atom.Atom<ReadonlyMap<string, Element>>,
+  { standsFor, presents }: { standsFor?: StandsFor; presents?: boolean } = {},
 ) =>
-  Mount.make(name, { args: { key: Schema.String } }, (note         , { key }) =>
+  Mount.make(name, { args: { key: Schema.String } }, (note: Element, { key }) =>
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
       const stop = registry.subscribe(
@@ -220,7 +220,7 @@ const focusedStandsFor = Atom.make((get) => {
 /** Each element names its notes again once a revision of the page's source has drawn,
  *  since a revision writing the element's `aria-details` takes the relation off; and the
  *  ring follows what the focused note stands for (`focusedStandsFor`). */
-export const ShelfRelations = flushSubscription(
+export const DetailsHostRelations = flushSubscription(
   "leaf/DetailsShelf",
   (registry) => {
     let revised = false;
@@ -240,7 +240,7 @@ export const ShelfRelations = flushSubscription(
 
 // Take `note` out of `element`'s relation. The element's authored `aria-details` comes
 // back with its last note.
-function forget(element         , note         ) {
+function forget(element: Element, note: Element) {
   const record = records.get(element);
   if (record?.notes.includes(note)) {
     record.notes = record.notes.filter((held) => held !== note);

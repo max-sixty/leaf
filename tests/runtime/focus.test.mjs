@@ -29,7 +29,7 @@ const {
   focused,
   inputInFrame,
   lastPlace,
-  onCurrentLocation,
+  onFocusChange,
   pressedAt,
   pressLed,
   shownFocus,
@@ -56,7 +56,7 @@ provideDocumentLayer(document, coreServicesLayer);
 let stopInputs = provideDocumentLayer(document, userInputsLayer);
 
 const heard = [];
-onCurrentLocation((node, cause) => heard.push([node, cause]));
+onFocusChange((node, cause) => heard.push([node, cause]));
 
 // A reading through `get`, kept mounted as a key's predicate is: it answers what a
 // one-shot read answers at every step, or it has missed a move.
@@ -114,7 +114,7 @@ const click = (target) =>
     ),
   );
 // The readers hear a script's last move once the script ends (dom/focus.js,
-// `onCurrentLocation`), at the microtask checkpoint after it.
+// `onFocusChange`), at the microtask checkpoint after it.
 const readersHeard = () => Promise.resolve();
 // Focus that a frame's own document takes, which reaches this one as no event.
 const unheard = (move) => {
@@ -354,7 +354,7 @@ test("a Tab or a placement into a frame keeps its cause where the browser names 
 test("a departing package releases its current location reader", async () => {
   const { first, second } = scene();
   const places = [];
-  const stop = onCurrentLocation((node) => places.push(node));
+  const stop = onFocusChange((node) => places.push(node));
   focusDestination(first, "move");
   await readersHeard();
   stop();
@@ -1737,7 +1737,7 @@ test("landAtReading tells the readers the user is at nothing, as a move, and voi
   await readersHeard();
   const restore = holdFocus(box);
   const seen = [];
-  const stop = onCurrentLocation((node, cause, left) => {
+  const stop = onFocusChange((node, cause, left) => {
     seen.push({ node, cause, left });
   });
   try {

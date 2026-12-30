@@ -52,7 +52,7 @@ import { syncScheduler, unhandledRunner } from "../base/effect-runtime.js";
 import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { afterSettling, preparingAtom } from "../base/rendering.js";
 import { drawLater, setScroll, watchScrollEnds } from "../dom/arrivals.js";
-import { focusDestination, focused, onCurrentLocation } from "../dom/focus.js";
+import { focusDestination, focused, onFocusChange } from "../dom/focus.js";
 import { seenRect } from "../dom/geometry.js";
 import { inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
@@ -1046,7 +1046,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
       const pane = paneBeside(at);
       if (pane) recordLocation(pane);
     };
-    whileOpen(onCurrentLocation(recordCurrentLocation));
+    whileOpen(onFocusChange(recordCurrentLocation));
     whileOpen(onReadingInput(recordCurrentLocation));
     // Caret and selection keys are work in the same focused destination even
     // when they change no text and produce no input or focus event.
@@ -1134,7 +1134,7 @@ export const createVersionContinuity = Effect.fnUntraced(function* ({
     // earlier visible `aria-details` subject's start when both fit the band — taken in the
     // geometry of that step, so an already-aligned target stays where it is. The fragment
     // is read before widgets upgrade, since the page's open view is then named in the URL
-    // (records/views.js, as a root view holder's open panel), and that is display state, not a
+    // (records/views.js, as a root view switcher's open panel), and that is display state, not a
     // destination. A reload or history traversal returns to its entry's record instead
     // (records/history.js), and input during the arrival ends it. A URL naming a widget's
     // key asks the widget to draw the key's part (`revealFragment`) where the page doesn't

@@ -265,7 +265,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
             ? record.turn.openedAt
             : dialogSince,
         );
-        return { state: "terminal", since };
+        return { state: "awaiting_user", since };
       });
 
     const transcriptPath = (

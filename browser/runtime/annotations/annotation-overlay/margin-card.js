@@ -216,7 +216,7 @@ import { motionEasing, motionTime } from "../../lib/motion-timing.js";
 import { spokenSubject } from "../../base/contribution-model.js";
 import { labelWords } from "../../lib/words.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
-import { focusDestination, onCurrentLocation, focused } from "../../dom/focus.js";
+import { focusDestination, onFocusChange, focused } from "../../dom/focus.js";
 import { afterPress } from "../../dom/press.js";
 import { leaveCommand,              } from "../../records/dialog-opening.js";
 import { holdFocus } from "../../dom/focus-holds.js";
@@ -795,7 +795,7 @@ export function createMarginCard({
                     MarginCardMessage.MovedFocus({ first: firstIn(card, node) }),
                   );
                 moved(focused(readAtom));
-                return onCurrentLocation((node) => moved(node));
+                return onFocusChange((node) => moved(node));
               });
               // The opacity fade-out wait on the card. Reopening while fading replaces
               // `currentFade` and cancels completion.
@@ -1352,7 +1352,7 @@ export function createMarginCard({
                 // of its reply places it again, as the line it keeps still may change.
                 const typed = () => clearMotion();
                 card.addEventListener("input", typed);
-                const stopLocation = onCurrentLocation((node, cause, left) => {
+                const stopLocation = onFocusChange((node, cause, left) => {
                   const into =
                     node &&
                     under(node, card) &&

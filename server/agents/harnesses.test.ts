@@ -791,7 +791,7 @@ describe("agents/harnesses", () => {
           // liveTurn for Claude Code (`waiting` -> `terminal`).
           const ccLive = yield* harnesses.liveTurn(detected!);
           assert.isNotNull(ccLive);
-          assert.strictEqual(ccLive!.state, "terminal");
+          assert.strictEqual(ccLive!.state, "awaiting_user");
 
           // Nudge delivers auth + user NDJSON frames to Unix peer socket.
           const nudged = yield* harnesses.nudge(detected!, () => "leaf wake: hello", {

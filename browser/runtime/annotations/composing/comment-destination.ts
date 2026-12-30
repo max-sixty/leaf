@@ -194,7 +194,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
             travel: false,
           }));
         if (!at) return;
-        comment.standDown();
+        comment.dismiss();
         landInThread(at);
       },
     };

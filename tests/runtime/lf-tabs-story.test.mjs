@@ -1,4 +1,4 @@
-/* The view holder's update as a story (`Story`, effect/ui/testing): which panel each
+/* The view switcher's update as a story (`Story`, effect/ui/testing): which panel each
    act opens, what each tab says of its panel, and which panel a search match counts in,
    with no Leaf page behind them. What each Command does is the browser suite's. */
 import assert from "node:assert/strict";

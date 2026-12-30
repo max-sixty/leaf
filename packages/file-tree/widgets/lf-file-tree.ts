@@ -12,7 +12,7 @@
  * folders Trees shows. What the reader types in Trees' search lives in Trees' model,
  * which the mount keeps across redraws.
  *
- * Trees draws into a shadow root on the container, staged as Leaf's (`shadowStage`) so
+ * Trees draws into a shadow root on the container, staged as Leaf's (`mountShadowRoot`) so
  * Leaf's focus and arrival observers see its controls; Leaf's sheets go back on it
  * after Trees adopts its own. One model survives updates while the element stands.
  * Identical paths leave it untouched; changed paths retain the surviving focus,
@@ -64,9 +64,9 @@ import type { FileTreeDirectoryHandle } from "@pierre/trees";
 import { FileTree as Trees } from "/vendor/pierre-trees.esm.js";
 import {
   focusDestination,
-  onCurrentLocation,
+  onFocusChange,
   scrollIntoView,
-  shadowStage,
+  mountShadowRoot,
 } from "/runtime/widget-api.js";
 import { registered } from "/runtime/lib/effect-helpers.js";
 import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
@@ -199,7 +199,7 @@ const DrawTrees = Mount.makeStream(
     Stream.callback<FileTreeMessage>((queue) =>
       Effect.gen(function* () {
         const send = (message: FileTreeMessage) => Queue.offerUnsafe(queue, message);
-        const stage = shadowStage(node, []);
+        const stage = mountShadowRoot(node, []);
         let listed = new Map<string, File>();
         // How many rows Trees shows with every folder open.
         let unfolded = 0;
@@ -234,7 +234,7 @@ const DrawTrees = Mount.makeStream(
           );
           for (const child of nodes)
             if (child instanceof Element) child.classList.toggle("lf-ui", true);
-          shadowStage(node, nodes);
+          mountShadowRoot(node, nodes);
         };
         const apply = (
           last: typeof DrawTreesArgs.Type | undefined,
@@ -253,7 +253,7 @@ const DrawTrees = Mount.makeStream(
           if (!paths.length) {
             if (tree.getFileTreeContainer()) {
               tree.unmount();
-              shadowStage(node, []);
+              mountShadowRoot(node, []);
               node.removeAttribute("data-lf-all-in-view");
             }
             return;
@@ -406,7 +406,7 @@ const DrawTrees = Mount.makeStream(
         // there would move the row from under the pointer before the mouseup, which
         // would fall on another row and open neither.
         yield* registered(() =>
-          onCurrentLocation((place, cause) => {
+          onFocusChange((place, cause) => {
             if (isRow(place) && stage.contains(place) && cause !== "press")
               scrollIntoView(place, { block: "nearest" });
           }),

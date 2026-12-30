@@ -34,7 +34,7 @@ import {
   pluginRoot,
   recordSince,
 } from "../storage/files";
-import { type LockedRecordError, pageStands } from "../storage/records";
+import { type LockedRecordError, pageExists } from "../storage/records";
 import type { RecordCorruptError } from "../platform/refusals";
 import { sessionKey, StateHome } from "../storage/state-home";
 import { makeCodexTranscripts } from "./codex-transcript";
@@ -495,7 +495,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           return paths;
         });
 
-      const hasStandingClaim = (
+      const hasExistingClaim = (
         sessionId: string,
       ): Effect.Effect<boolean, PlatformError.PlatformError> =>
         withFsPath(
@@ -503,7 +503,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             const moved = (yield* readState(sessionId))?.movedPages ?? [];
             const named = yield* readClaims(home, sessionId);
             for (const page of [...moved, ...named.map(({ claim }) => claim.page)]) {
-              if (yield* pageStands(page)) return true;
+              if (yield* pageExists(page)) return true;
             }
             return false;
           }),
@@ -524,7 +524,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
         sessionId: string,
       ): Effect.Effect<void, RecordCorruptError | PlatformError.PlatformError> =>
         Effect.gen(function* () {
-          if (yield* hasStandingClaim(sessionId)) {
+          if (yield* hasExistingClaim(sessionId)) {
             yield* pruneStateForRestartLocked(sessionId);
             return;
           }
@@ -1208,7 +1208,7 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
           const live = isSessionLive(record);
           if (
             (live && record.owner.kind === "unowned") ||
-            (yield* hasStandingClaim(record.id))
+            (yield* hasExistingClaim(record.id))
           ) {
             continue;
           }

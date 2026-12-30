@@ -55,6 +55,7 @@ import {
   HtmlHead,
   Layer,
   Queue,
+  Scheduler,
   Schema,
   Scope,
   Stream,
@@ -162,6 +163,7 @@ import {
 import { PageMapDialog } from "./panel/page-map-dialog.js";
 import { MediaKeys, MediaViewerDialog } from "./records/media.js";
 import { Errors } from "./transport/errors.js";
+import { syncScheduler } from "./base/effect-runtime.js";
 import { openDocumentLayer } from "./base/document-context.js";
 import { InteractionLog } from "./transport/interaction-log.js";
 import { ServerClient } from "./transport/server-client.js";
@@ -702,7 +704,11 @@ export const mountDocument = <Provided = never>(
       TreeProvided
     >(
       document,
+      // Build `ChromeFeature` on Effect UI's sync Scheduler so its Subscriptions, Mounts
+      // and Commands match the root (application.ts, `applicationLayer`), while
+      // `rootLayers` and `rootLayer` keep the document's async Scheduler.
       ChromeFeature.toLayer(ChromeRoot).pipe(
+        Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
         Layer.provideMerge(rootLayers(connection?.port)),
         Layer.provideMerge(rootLayer),
       ),

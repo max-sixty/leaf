@@ -21,7 +21,7 @@
  *
  * Beyond HTML and CSS, this module does what the browser can't: it puts each value where
  * CSS can read it (`data-lf-playground-field-*` and `--lf-playground-field-*`, on the tag
- * and on live samples), fills `<output for>`, marks what a preset would change, and
+ * and on live samples), fills `<output for>`, marks what a preset sets, and
  * records, so that Undo takes back a reset too. A radio button's label and a preset hold
  * the properties of what they set, so that a style query, which takes the nearest value,
  * draws what is in them as it would stand once picked. */
@@ -1432,7 +1432,9 @@ export const PlaygroundMessage = UiSchema.TaggedEnum({
   /** A finger that went on to scroll left a slider as it was, with what `mine` had. */
   LeftAlone: { name: Schema.String, had: Settings },
   PressedPreset: { query: Schema.String },
-  AimedPreset: { query: Schema.NullOr(Schema.String) },
+  AimedPreset: { query: Schema.String },
+  /** The pointer or the keys left a preset, perhaps for one already aimed at. */
+  LeftPreset: { query: Schema.String },
   AimedOption: { tip: Schema.NullOr(Tip) },
   /** Escape, a press or another tooltip puts away one whose turn is before `below`. */
   PutAway: { below: Schema.Number },
@@ -1810,6 +1812,8 @@ export const Playground = Html.component({
       return $.set({ ...next, tip: null, pictured: null }).run(...commands);
     },
     AimedPreset: ($, { query }) => $.evolve({ aimed: query }),
+    LeftPreset: ($, { query }) =>
+      $.model.aimed === query ? $.evolve({ aimed: null }) : $,
     // Keep open frames across options of the same setting while shown, and keep "same"
     // when nothing in the setting differs; reset "empty" so siblings try again.
     AimedOption: ($, { tip }) =>
@@ -2041,11 +2045,11 @@ export const Playground = Html.component({
         .on("pointerenter", ({ pointerType }) =>
           pointerType === "touch" ? undefined : Message.AimedPreset({ query }),
         )
-        .on("pointerleave", Message.AimedPreset({ query: null }))
+        .on("pointerleave", Message.LeftPreset({ query }))
         .on("focus", ({ focusVisible }) =>
           focusVisible ? Message.AimedPreset({ query }) : undefined,
         )
-        .on("blur", Message.AimedPreset({ query: null }));
+        .on("blur", Message.LeftPreset({ query }));
     };
 
     // The setting the user aims at, its options, and whether to show one card or all.

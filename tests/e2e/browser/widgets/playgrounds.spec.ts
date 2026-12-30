@@ -2732,7 +2732,9 @@ test("a preset under the pointer or the keys fades all it leaves out", async ({
 <fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small</label><label><input type="radio" name="size" value="large"> Large</label></fieldset>
 <fieldset><legend>Weight</legend><label><input type="radio" name="weight" value="light" checked> Light</label><label><input type="radio" name="weight" value="bold"> Bold</label></fieldset>
 <fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>
-<label><input type="checkbox" name="caps"> Capitals</label><label><input type="checkbox" name="numbers" checked> Page numbers</label><button>Use these settings</button></form><p>Preview</p>
+<label><input type="checkbox" name="caps"> Capitals</label><label><input type="checkbox" name="numbers" checked> Page numbers</label>
+<div><label for="${controls}-gap">Gap</label><output for="gap"></output><input id="${controls}-gap" type="range" name="gap" min="1" max="9" value="4"></div>
+<button id="${controls}-plain" commandfor="${controls}" command="--set" value="face=sans">Plain</button><button>Use these settings</button></form><p>Preview</p>
 <output name="summary">Use <output for="size"></output>.</output></lf-playground></lf-group>`,
       )
       .join(""),
@@ -2743,11 +2745,24 @@ test("a preset under the pointer or the keys fades all it leaves out", async ({
       const preset = btn(pg, "Loud", true);
       const readFaded = () =>
         pg.evaluate((root) =>
-          [...root.querySelectorAll("form :is(legend, label)")]
-            .filter((each) => getComputedStyle(each).opacity !== "1")
+          [...root.querySelectorAll("form :is(legend, label, div > output)")]
+            .filter((each) => {
+              let at: Element | null = each;
+              while (at && getComputedStyle(at).opacity === "1") at = at.parentElement;
+              return at !== null;
+            })
             .map((each) => each.textContent?.trim() ?? ""),
         );
-      const leftOut = ["Small", "Bold", "Face", "Sans", "Serif", "Page numbers"];
+      const leftOut = [
+        "Small",
+        "Bold",
+        "Face",
+        "Sans",
+        "Serif",
+        "Page numbers",
+        "Gap",
+        "4",
+      ];
       await expect.poll(readFaded, { message: "on arrival" }).toEqual([]);
       await pg.evaluate((root) => {
         const words = [...root.querySelectorAll("form label")].find(
@@ -2770,6 +2785,23 @@ test("a preset under the pointer or the keys fades all it leaves out", async ({
       await expect(pg.getByRole("radio", { name: "Large" })).toBeChecked();
       await expect(pg.getByRole("checkbox", { name: "Capitals" })).toBeChecked();
       await expect.poll(readFaded, { message: "after Loud applied" }).toEqual(leftOut);
+      // Pressing the next preset takes focus from the last one, and leaves the fade.
+      await btn(pg, "Plain", true).click();
+      await expect
+        .poll(readFaded, { message: "after Plain applied" })
+        .toEqual([
+          "Size",
+          "Small",
+          "Large",
+          "Weight",
+          "Light",
+          "Bold",
+          "Serif",
+          "Capitals",
+          "Page numbers",
+          "Gap",
+          "4",
+        ]);
     });
 });
 

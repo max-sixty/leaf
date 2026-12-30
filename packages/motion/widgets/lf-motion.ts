@@ -1,7 +1,7 @@
 /* lf-motion: one transport for page-authored illustrations and compared video
  * recordings, drawn by an Effect UI component (runtime/effect-widget.js) in the page's
- * own tree: `<lf-motion>`, which the view draws itself (`drawRoot`), holding a transport
- * above the authored previews it draws via `drawSource`.
+ * own tree: `<lf-motion>`, which the view draws itself (`renderHost`), holding a transport
+ * above the authored previews it draws via `renderSource`.
  *
  * The Model is what the user does with the study: the clock's time, its speed and
  * whether it plays, and what it was told by the page around it (reduced motion, whether
@@ -53,9 +53,9 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Kept,
   type SourceNode,
   SourceNodes,
@@ -238,7 +238,7 @@ const setClock = ($: MotionUpdate, change: Partial<MotionModel>) => {
 // The study's Play command, named by the word its button says now. A row with no run
 // names the press its control makes (dom/keyboard/bindings.js).
 // Play binds no key; `?` lists it for the study, and runs it as a click does.
-const motionKeys = (word: string, canPlay: boolean): DrawnKeys<MotionMessage> => ({
+const motionKeys = (word: string, canPlay: boolean): RenderedKeys<MotionMessage> => ({
   title: "In a motion study",
   at: "host",
   rows: [
@@ -538,7 +538,7 @@ export const Motion = Html.component({
     const word = model.playing ? "Pause" : model.reduced ? "Show end" : "Play";
     const canPlay = playable(model);
     const children = h.props.children ?? NO_CHILDREN;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(MotionRoot)
         .onMount(
@@ -634,7 +634,7 @@ export const Motion = Html.component({
             view: () =>
               contents(
                 h,
-                children.map((node) => drawSource(h, node)),
+                children.map((node) => renderSource(h, node)),
               ),
           }),
         ),

@@ -106,7 +106,7 @@ import { offerAttributes, buttonAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../shared/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { clamp } from "../../lib/rect.js";
-import { counted } from "../../lib/words.js";
+import { counted } from "../../lib/text-format.js";
 import { focusDestination, focusLost, lastPlace } from "../../dom/focus.js";
 import { letGo } from "../../readings/let-go.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";

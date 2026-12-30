@@ -27,7 +27,7 @@ import { threadName } from "../records/thread/messages.js";
 import { sourceNodeById } from "../state/widget-output.js";
 import { authoredTitleAtom, type SourceElement } from "../state/page-source.js";
 import type { Inline } from "../lib/inline.js";
-import { labelWords } from "../lib/words.js";
+import { labelWords } from "../lib/text-format.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { ThreadRecord } from "../records/thread/workflow.js";
 import type { Question, Task } from "../state/semantic-application.js";

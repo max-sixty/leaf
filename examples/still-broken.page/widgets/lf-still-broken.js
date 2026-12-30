@@ -27,8 +27,8 @@ import {
   asReadingRegion,
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   RecordAction,
@@ -934,8 +934,8 @@ const Widget = Html.component({
     const { props } = h;
     const pile = pileOf(props);
     if (!pile)
-      return drawRoot(h, (root) =>
-        root.children((props.children ?? []).map((child) => drawSource(h, child))),
+      return renderHost(h, (root) =>
+        root.children((props.children ?? []).map((child) => renderSource(h, child))),
       );
     const threads = h.reads.threads;
     const verdictOf = verdictIn(props);
@@ -974,7 +974,7 @@ const Widget = Html.component({
     ];
     const lot = lotOf(props, model, pile);
     // A press on plain text leaves the focus in the page, where the keys still work.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.attr("tabindex", "-1").children(
         withKeys(h, { title: "Going through the issues", rows, at: "host" }, (keys) => [
           top(h, model, pile, verdictOf, threads),

@@ -13,7 +13,7 @@
  * reads it, so a row says what its owner reports now.
  */
 import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
-import { capitalized } from "../../lib/words.js";
+import { capitalized } from "../../lib/text-format.js";
 import { registerPageControl } from "../../base/page-controls.js";
 import { History, type HistoryService } from "../../records/history.js";
 import { quickShortcutsAtom, spell } from "../../dom/keyboard/bindings.js";

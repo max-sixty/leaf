@@ -17,7 +17,7 @@ import { mountTree } from "./mount-tree.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { observePreparations, renderingState } from "/runtime/base/rendering.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { drawRoot, drawSource, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { seatLayer } from "/runtime/host/widget-seat.js";
@@ -66,10 +66,10 @@ for (const tag of Object.keys(declarations))
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.output.children(h.props.value?.value ?? ""),
-            drawSource(h, h.props.children ?? []),
+            renderSource(h, h.props.children ?? []),
           ),
         ),
     }),
@@ -271,7 +271,7 @@ test("a custom element's failed drawing shows in the element until its next, and
       init: () => null,
       update: {},
       view: (h) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div.children(
               h

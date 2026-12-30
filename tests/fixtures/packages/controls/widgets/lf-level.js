@@ -2,7 +2,7 @@
 import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -49,7 +49,7 @@ const Level = Html.component({
       ? String(h.props.state.set?.value ?? attrs.value ?? "")
       : (model.localValue ?? attrs.value ?? "");
     const value = clampValue(raw, attrs.min, attrs.max);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.input
           .attr("type", "range")

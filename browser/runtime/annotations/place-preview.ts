@@ -98,8 +98,8 @@ import {
   headingAfter,
   partOver,
 } from "../records/thread/placement.js";
-import { leafSays, voicedNodes } from "../base/voice.js";
-import { capitalized, counted, labelWords } from "../lib/words.js";
+import { leafText, voicedNodes } from "../base/voice.js";
+import { capitalized, counted, labelWords } from "../lib/text-format.js";
 import type { Words } from "../base/voice.js";
 import type { Naming } from "../readings/addressable-names.js";
 import type { ActionSpec } from "../../types/domain.js";
@@ -338,7 +338,7 @@ function drawn(ctx: Reading, element: Element, parts: Part[]) {
     figurePart(ctx, element, parts);
   else if (element.localName === "pre") {
     // Its first lines, and where the block runs on, the ellipsis cut prose ends in
-    // (lib/words.js, `excerptWords`).
+    // (lib/text-format.js, `excerptWords`).
     const { text, cut } = said(ctx, element, "lines", ctx.whole, CODE);
     const all = text.trimEnd();
     const lines = all.split("\n").slice(0, LINES).join("\n").trimEnd();
@@ -531,7 +531,7 @@ function question(element: Element): { words: Words; settled: boolean } | null {
   if (!hasSource(item, "widget")) return null;
   if (item.state === "ended") return { words: questionEnding(item), settled: true };
   return item.next_actor === "user"
-    ? { words: leafSays("Waiting on me"), settled: false }
+    ? { words: leafText("Waiting on me"), settled: false }
     : null;
 }
 

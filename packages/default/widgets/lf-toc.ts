@@ -36,7 +36,7 @@ import {
 import { readThreads } from "/runtime/threads.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   Focus,
   Kept,
   ScrollIntoView,
@@ -52,7 +52,7 @@ import { layoutPx } from "/runtime/lib/keeps.js";
 import { clamp, overlapsAcross } from "/runtime/lib/rect.js";
 import { childElements, elementChildren } from "/runtime/lib/source-nodes.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { searchCounts } from "./search-counts.js";
 
 type Key = Readonly<{ id: string; maxLevel: number }>;
@@ -649,7 +649,7 @@ export const Toc = Html.component({
       "data-lf-toc-empty": rows.length ? undefined : "",
       "data-lf-toc-covered": model.covered ? "" : undefined,
     };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.attrs(marked).children(
         h.nav
           .class("lf-toc-nav lf-ui")

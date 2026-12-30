@@ -32,7 +32,7 @@ import {
   asReadingRegion,
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   Kept,
   Navigate,
@@ -43,7 +43,7 @@ import { valueDigest } from "/runtime/lib/digest.js";
 import { objectRef } from "/runtime/lib/effect-helpers.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { codePieces } from "/runtime/lib/syntax-tokens.js";
-import { counted, signedCount } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/text-format.js";
 import type {
   DataCalldiff,
   DataCalldiffNode,
@@ -415,7 +415,7 @@ export const CallDiff = Html.component({
   view: (h, model) => {
     const { capture } = model;
     if (!capture)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           h.div
             .class("lf-call-line lf-call-missing")
@@ -431,7 +431,7 @@ export const CallDiff = Html.component({
     const roots = groups.length;
     const closedSet = new Set(model.closed);
     const expand = groups.some(({ root }) => closedSet.has(root.key));
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.ref(HostRef).children(
         h.div
           .key("tools")

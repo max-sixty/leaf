@@ -26,8 +26,8 @@ import {
 import {
   AgentName,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Focus,
   Kept,
   Navigate,
@@ -51,7 +51,7 @@ import {
 } from "/runtime/lib/inline.js";
 import { statusSvg, type StatusMark } from "/runtime/lib/status-mark.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { labelWords } from "/runtime/lib/words.js";
+import { labelWords } from "/runtime/lib/text-format.js";
 import {
   describeTaskRow,
   gatingTasks,
@@ -638,7 +638,7 @@ const OpenItems = Html.component({
     const needsUser = counts.decision + counts.recommended;
 
     // ---- Shared row and button builders ----
-    type DrawResult = ReturnType<typeof drawSource<Message>>;
+    type DrawResult = ReturnType<typeof renderSource<Message>>;
     type NodePart =
       | View.Content<Message>
       | DrawResult
@@ -725,7 +725,7 @@ const OpenItems = Html.component({
       standing?: StatusMark,
     ) => {
       const refLabel = item.forId ? forLabels[item.forId] : null;
-      return drawSource(h, item.node, {
+      return renderSource(h, item.node, {
         attrs: {
           "data-lf-oi-state": stateAttr,
           "data-lf-oi-kind": markKind,
@@ -752,7 +752,7 @@ const OpenItems = Html.component({
                 : null,
               headExtra,
             ),
-          ...item.node.children.map((child) => drawSource(h, child)),
+          ...item.node.children.map((child) => renderSource(h, child)),
           h.div
             .key("actions")
             .class("lf-oi-actions")
@@ -892,7 +892,7 @@ const OpenItems = Html.component({
           }
         : null;
 
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(OpenItemsRoot)
         .attr("role", "region")

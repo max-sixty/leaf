@@ -1,10 +1,10 @@
-/* A widget that bounds each authored child through `drawSource`'s overrides, marking it
+/* A widget that bounds each authored child through `renderSource`'s overrides, marking it
  * `data-lf-scrollable="end"`. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -19,7 +19,7 @@ export default defineWidget(
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span
             .attr("data-lf-authored", "")
@@ -28,7 +28,7 @@ export default defineWidget(
               (h.props.children ?? []).map((child) =>
                 typeof child === "string"
                   ? child
-                  : drawSource(h, child, { attrs: { "data-lf-scrollable": "end" } }),
+                  : renderSource(h, child, { attrs: { "data-lf-scrollable": "end" } }),
               ),
             ),
         ),

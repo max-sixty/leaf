@@ -84,7 +84,7 @@ import { agentAtom } from "../state/semantic-state.js";
 import { contributionItemKey, KINDS } from "../base/contribution-model.js";
 import { marginMapGroups } from "../features/margin-map-model.js";
 import { loadDraft } from "../records/drafts.js";
-import { excerptWords } from "../lib/words.js";
+import { excerptWords } from "../lib/text-format.js";
 import { threadRowParts, threadRowWords } from "../records/thread/messages.js";
 import { closestAcross, isHTML } from "../shared/shadow-tree.js";
 import { flushSubscription } from "../readings/authored-tree.js";

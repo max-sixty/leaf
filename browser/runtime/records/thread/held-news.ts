@@ -152,7 +152,7 @@
    A fixed-height box that scrolls the rows is no answer: a scroller shows no edge until
    it is scrolled, so nothing tells the reader a row is cut off. */
 import { alike } from "../../base/snapshot.js";
-import { counted } from "../../lib/words.js";
+import { counted } from "../../lib/text-format.js";
 import {
   type ClipCache,
   growthAfterIsSeen,

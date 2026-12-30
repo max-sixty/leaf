@@ -40,9 +40,9 @@ import {
 import {
   AgentName,
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Focus,
   ReadingRegions,
   type ScopeKeysParts,
@@ -72,7 +72,7 @@ import {
   viewChildren,
 } from "/runtime/lib/source-nodes.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { tally } from "/runtime/lib/tally.js";
 import { TitleWhereCut } from "/runtime/lib/tooltip.js";
 import {
@@ -399,7 +399,7 @@ function tabKeys(
   { facts: { panels }, side }: TabViewsProps,
   { focused, rtl, drawerOpen }: TabsModel,
   open: string,
-): DrawnKeys<Msg> {
+): RenderedKeys<Msg> {
   const from = focused || open;
   const { previous, next } = ListNavigation.arrowKeys("horizontal", rtl);
   const step = (name: string, keys: string[], id: string | undefined) => ({
@@ -731,10 +731,10 @@ export const TabViews = Html.component({
       side && Bar(h, h.props, open, stripId),
       strip,
       ...(children?.map((child) => {
-        if (!isViewElement(child)) return drawSource(h, child);
+        if (!isViewElement(child)) return renderSource(h, child);
         const { id = "", label = "", ...attrs } = child.attrs;
         const panel = tabPanelAttrs(id, label);
-        return drawSource(h, child, {
+        return renderSource(h, child, {
           attrs: {
             ...panel,
             "aria-labelledby": attrs["aria-labelledby"] ?? panel["aria-labelledby"],
@@ -828,7 +828,7 @@ export const Tabs = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (host) =>
+    renderHost(h, (host) =>
       host.attr("data-lf-focus-face", "over").children(
         TabViews(h, {
           key: "views",

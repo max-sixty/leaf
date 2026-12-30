@@ -103,7 +103,7 @@ import {
   workflowWord,
   hasWorkflowLine,
 } from "./workflow.js";
-import { leafSays } from "../../base/voice.js";
+import { leafText } from "../../base/voice.js";
 import { type AtomRead } from "../../base/state-atom.js";
 import type { ResolutionProps } from "./thread-head.js";
 import { partTrail, placedThread } from "./placement.js";
@@ -192,11 +192,11 @@ export function quoteReading(get: AtomRead, thread: ThreadRecord) {
   const status = detached
     ? thread.anchor && !gone && repeated
       ? null
-      : leafSays("Not on the page now")
+      : leafText("Not on the page now")
     : anchored && placement?.status === "outdated"
-      ? leafSays("Earlier data")
+      ? leafText("Earlier data")
       : changed
-        ? leafSays("Changed")
+        ? leafText("Changed")
         : null;
   const quoteInline =
     !moved && words && placement?.kind === "passage"
@@ -404,7 +404,7 @@ export function threadReading(thread: ThreadRecord, agent: string): ThreadReadin
       .map((task) => [task.id, task]),
   );
   const leaves = (message: ThreadRecord["msgs"][number]) => {
-    if (asking.has(message.id)) return { word: leafSays("Waiting on me"), task: null };
+    if (asking.has(message.id)) return { word: leafText("Waiting on me"), task: null };
     const task = message.task ? openOwnTasks.get(message.id) : undefined;
     if (!task) return null;
     return { word: ownTaskWord(task, agent), task: waitsOnStep(task) ? null : task.id };

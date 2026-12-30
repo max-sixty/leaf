@@ -23,7 +23,7 @@ import {
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   ScrollIntoView,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -192,7 +192,7 @@ const Chat = Html.component({
             }),
       ),
     );
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div
           .class("chat")

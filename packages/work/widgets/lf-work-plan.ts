@@ -5,7 +5,7 @@ import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   AgentName,
   defineWidget,
-  drawRoot,
+  renderHost,
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -155,7 +155,7 @@ export const WorkPlan = Html.component({
     Open: ($, { id }) => $.run(Navigate.make({ to: { work: id } })),
   },
   view: (h) =>
-    drawRoot(h, (root) => {
+    renderHost(h, (root) => {
       const { phase, groups, agent } = h.reads.work;
       const body = root.attr("role", "region").attr("aria-label", "Plan");
       if (!groups.length)

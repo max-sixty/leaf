@@ -24,8 +24,8 @@ import {
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   Focus,
@@ -835,8 +835,8 @@ const Hunt = Html.component({
     const found = surveyOf(h.props, model);
     const [title, about, seat] = (h.props.children ?? []).filter((node) => node.tag);
     if (!found)
-      return drawRoot(h, (root) =>
-        root.children((h.props.children ?? []).map((child) => drawSource(h, child))),
+      return renderHost(h, (root) =>
+        root.children((h.props.children ?? []).map((child) => renderSource(h, child))),
       );
     const reading = {
       ...found,
@@ -865,7 +865,7 @@ const Hunt = Html.component({
       ],
     };
     return withKeys(h, keys, () =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.onMount(PressFocus()).children(
           chart(h, reading, plan, face, open),
           rulers(h, reading),
@@ -1614,7 +1614,7 @@ function everyPlace(h, reading, title, about) {
       .key("top")
       .class("top")
       .children(
-        title ? drawSource(h, title) : null,
+        title ? renderSource(h, title) : null,
         h.p
           .class("when")
           .children(
@@ -1794,7 +1794,7 @@ function everyPlace(h, reading, title, about) {
     folded(h, "far", `Too far or too much, ${far.length}`, () =>
       sorted(far, sort).map((home) => row(h, home, reading, null, false)),
     ),
-    about ? h.div.key("about").class("about").children(drawSource(h, about)) : null,
+    about ? h.div.key("about").class("about").children(renderSource(h, about)) : null,
   ];
 }
 
@@ -3056,7 +3056,7 @@ function foot(h, reading, plan, face, seat) {
       tab("saturday", day, plan.stops.length),
       tab("letters", "Letters", plan.mail.length),
       tab("beside", "Compare", reading.held.length),
-      seat ? drawSource(h, seat) : null,
+      seat ? renderSource(h, seat) : null,
     );
 }
 

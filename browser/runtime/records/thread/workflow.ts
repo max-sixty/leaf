@@ -21,8 +21,8 @@
    application-facing caller, so this model stays free of application state. */
 import {
   ageSince,
-  agentSays,
-  leafSays,
+  agentText,
+  leafText,
   type Said,
   waitsInAgent,
   type Words,
@@ -30,7 +30,7 @@ import {
 import type { ServedRecordState } from "../../../types/contract.js";
 import type { Workflow } from "../../../types/domain.js";
 import type { Immutable } from "../../base/snapshot.js";
-import { capitalized } from "../../lib/words.js";
+import { capitalized } from "../../lib/text-format.js";
 import type { readThreadRecords } from "../../state/thread/model.js";
 
 export type ThreadRecord = Immutable<ReturnType<typeof readThreadRecords>[number]>;
@@ -74,10 +74,10 @@ const REASON_WORDS: Record<
 });
 
 // A failed response's word, on its workflow and on the failure reply that reports it.
-export const NOT_ANSWERED = leafSays("Not answered");
-const UNCLAIMED = leafSays("No agent");
+export const NOT_ANSWERED = leafText("Not answered");
+const UNCLAIMED = leafText("No agent");
 // A thread settled, wherever its state is said.
-export const RESOLVED = leafSays("Resolved");
+export const RESOLVED = leafText("Resolved");
 
 // A workflow's word, or null where it says none. An update still waiting past the
 // pickup grace (`activity.PICKUP_GRACE`) says so, one held by a dialog the user answers
@@ -87,25 +87,25 @@ export const RESOLVED = leafSays("Resolved");
 // in the agent. A send the server hasn't taken says so while it can't get through.
 export const workflowWord = (workflow: Workflow | null | undefined, agent: string) => {
   if (!workflow) return null;
-  if (workflow.unsent) return leafSays("Waiting to send");
+  if (workflow.unsent) return leafText("Waiting to send");
   const { state, reason } = workflow;
   if (reason === "awaiting_user") return waitsInAgent(agent);
   const waitingWord = workflow.unclaimed
     ? UNCLAIMED
     : workflow.away
-      ? leafSays(`Saved — ask in ${agent}`)
+      ? leafText(`Saved — ask in ${agent}`)
       : null;
   if (state === "stalled")
     return reason === "undelivered"
-      ? (waitingWord ?? leafSays(REASON_WORDS.undelivered(agent)))
-      : leafSays(REASON_WORDS[reason ?? "quiet"](agent));
-  if (state === "running") return agentSays("On it");
+      ? (waitingWord ?? leafText(REASON_WORDS.undelivered(agent)))
+      : leafText(REASON_WORDS[reason ?? "quiet"](agent));
+  if (state === "running") return agentText("On it");
   if (reason === "delivery_failed") return NOT_ANSWERED;
   return workflow.delivered
-    ? leafSays("Delivered")
+    ? leafText("Delivered")
     : workflow.launching
-      ? leafSays("Starting the agent")
-      : (waitingWord ?? leafSays(`Queued for ${agent}`));
+      ? leafText("Starting the agent")
+      : (waitingWord ?? leafText(`Queued for ${agent}`));
 };
 
 // When the agent last said it is at work on what its word reads On it for: the start or
@@ -165,7 +165,7 @@ export const isWorkflowProgress = (workflow: Workflow | null | undefined) =>
 // none.
 export const workflowStep = (workflow: Workflow | null | undefined) =>
   progressFace(workflow) === "working" && workflow?.detail
-    ? agentSays(workflow.detail)
+    ? agentText(workflow.detail)
     : null;
 
 export const isPageWidgetWorkflow = (workflow: Workflow, revision: number | null) =>
@@ -200,10 +200,10 @@ export const ownTaskWord = (
   task.reason === "awaiting_user"
     ? waitsInAgent(agent)
     : task.reason !== null
-      ? leafSays(REASON_WORDS[task.reason](agent))
+      ? leafText(REASON_WORDS[task.reason](agent))
       : task.state === "stalled"
-        ? leafSays(REASON_WORDS.quiet(agent))
-        : agentSays(
+        ? leafText(REASON_WORDS.quiet(agent))
+        : agentText(
             task.state === "running"
               ? "On it"
               : task.state === "on_hold"
@@ -244,8 +244,8 @@ export function threadLeading(thread: ThreadRecord, agent: string) {
       state: record.state,
       word:
         record.source.kind === "update"
-          ? leafSays("Send it again")
-          : agentSays("Your turn"),
+          ? leafText("Send it again")
+          : agentText("Your turn"),
       workflow,
       since: null,
     });
@@ -258,7 +258,7 @@ export function threadLeading(thread: ThreadRecord, agent: string) {
       record.source.kind === "task"
         ? ownTaskWord(record, agent)
         : (workflowWord(workflow, agent) ??
-          leafSays(record.state === "stalled" ? "Uncertain" : "Waiting")),
+          leafText(record.state === "stalled" ? "Uncertain" : "Waiting")),
     since:
       record.source.kind === "task" ? ownTaskSince(record) : workflowSince(workflow),
     workflow,

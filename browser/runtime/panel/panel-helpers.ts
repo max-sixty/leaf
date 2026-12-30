@@ -3,7 +3,7 @@
    `work-list-view.ts`, `errors-list.ts`, `versions-list.ts`):
 
    - `StatusWord`: a schema for speaker-attributed runs (`base/voice.js`,
-     `state/activity-words.js`) so panel views receive pure, structurally comparable
+     `state/status-copy.js`) so panel views receive pure, structurally comparable
      props.
    - `statusNodes`: draws the agent's status line, whose exposure read tracking watches
      (records/thread/read.js, `Exposure`).

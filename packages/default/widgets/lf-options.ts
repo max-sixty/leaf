@@ -49,9 +49,9 @@ import {
 import {
   defineWidget,
   Draft,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Focus,
   Kept,
   RecordAction,
@@ -69,7 +69,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { addressableWord } from "/runtime/lib/element-word.js";
+import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   inlineFromHtml,
   inlineText,
@@ -476,7 +476,7 @@ const groupKeys = (
   config: GroupConfig,
   props: OptionsProps,
   drawnOptions: readonly DrawnOption[],
-): DrawnKeys<OptionsMessage> => {
+): RenderedKeys<OptionsMessage> => {
   const { offered, multiple, choosable } = config;
   const choosing = available(props.state);
   if (!choosable) return { title: SECTION, rows: [] };
@@ -622,7 +622,7 @@ const renderGroupChildren = (
           offered,
           collapsed,
         })
-      : drawSource(h, child);
+      : renderSource(h, child);
   });
 };
 
@@ -808,7 +808,7 @@ export const Options = Html.component({
       };
     });
 
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(OptionsRoot)
         .onMount(

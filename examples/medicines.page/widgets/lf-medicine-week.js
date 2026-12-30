@@ -25,7 +25,7 @@ import {
   itemMarks,
   defineWidget,
   Draft,
-  drawRoot,
+  renderHost,
   Focus,
   InputReading,
   Kept,
@@ -586,11 +586,11 @@ const Week = Html.component({
   },
   view: (h, model) => {
     const page = pageOf(h.props, model);
-    if (!page) return drawRoot(h, (root) => root);
+    if (!page) return renderHost(h, (root) => root);
     const live = !h.props.readonly;
     const threads = h.reads.threads ?? [];
     const ui = { h, model, page, live, threads, id: h.props.id ?? "pillbox" };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(PressFocus())
         .children(

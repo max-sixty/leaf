@@ -33,8 +33,8 @@ import {
   asReadingRegion,
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   RecordAction,
@@ -929,15 +929,15 @@ const Correspondence = Html.component({
   view: (h, model) => {
     const post = postOf(h.props);
     if (!post)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           (h.props.children ?? []).map((child) =>
-            child.tag === "lf-icon" ? null : drawSource(h, child),
+            child.tag === "lf-icon" ? null : renderSource(h, child),
           ),
         ),
       );
     const letter = post.byId.get(model.at) ?? null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.onMount(Arrive()).children(
         withKeys(
           h,
@@ -1064,7 +1064,7 @@ const settledAll = (post, state) =>
 // The page seats Leaf's own button in the list, or in the bar on a phone, off the letters.
 const seat = (h, name) => {
   const node = (h.props.children ?? []).find((each) => each.attrs?.class === name);
-  return node ? drawSource(h, node) : null;
+  return node ? renderSource(h, node) : null;
 };
 
 function list(h, model, post) {

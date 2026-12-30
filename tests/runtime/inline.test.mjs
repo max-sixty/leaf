@@ -28,7 +28,7 @@ import {
   sourceInline,
   textNodesUnder,
 } from "/runtime/readings/passages.js";
-import { excerptWords } from "/runtime/lib/words.js";
+import { excerptWords } from "/runtime/lib/text-format.js";
 import {
   addressableLabelWith,
   sectionLabelWith,

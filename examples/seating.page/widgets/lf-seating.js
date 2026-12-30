@@ -20,8 +20,8 @@ import {
 import {
   Announce,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   Focus,
@@ -1354,8 +1354,8 @@ const Seating = Html.component({
   view: (h, model) => {
     const reading = readFor(h.props);
     if (!reading)
-      return drawRoot(h, (root) =>
-        root.children((h.props.children ?? []).map((child) => drawSource(h, child))),
+      return renderHost(h, (root) =>
+        root.children((h.props.children ?? []).map((child) => renderSource(h, child))),
       );
     const threads = h.reads.talked ? JSON.parse(h.reads.talked) : [];
     const talked = new Set(threads.map(({ item }) => item));
@@ -1413,7 +1413,7 @@ const Seating = Html.component({
         message: Msg.Escaped(),
       },
     ];
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(Width())
         .class(

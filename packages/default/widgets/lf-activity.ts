@@ -35,7 +35,7 @@ import {
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   HoldReading,
   Kept,
   PageHistory,
@@ -43,7 +43,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
-import { addressableWord } from "/runtime/lib/element-word.js";
+import { addressableWord } from "/runtime/lib/element-label.js";
 import {
   drawInline,
   excerptInline,
@@ -53,7 +53,7 @@ import {
   type Inline,
 } from "/runtime/lib/inline.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
-import { excerptWords } from "/runtime/lib/words.js";
+import { excerptWords } from "/runtime/lib/text-format.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
@@ -462,7 +462,7 @@ export const Activity = Html.component({
             ),
           )
         : null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       (hold ? root.onMount(hold) : root).children(
         h.div.class("lf-activity-head").children(
           actionPress(

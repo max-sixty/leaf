@@ -71,7 +71,7 @@ import {
   objectSchema,
   registered,
 } from "../../lib/effect-helpers.js";
-import { excerptWords } from "../../lib/words.js";
+import { excerptWords } from "../../lib/text-format.js";
 import { REOPEN_HINT, REPLY_HINT } from "../../base/voice.js";
 import { growthIsSeen } from "../../dom/geometry.js";
 import {
@@ -215,7 +215,7 @@ export class FloatingThread extends Context.Service<
 /** The thread as a card draws it, held news included, which its reply box's words read:
  *  whether it is resolved and by which agent, and whose turn it is (workflow.js,
  *  `threadLeading`). */
-export type DrawnThread = Pick<ThreadReading, "resolved" | "resolvedBy" | "leading">;
+export type RenderedThread = Pick<ThreadReading, "resolved" | "resolvedBy" | "leading">;
 /** What a card the floating panel's view draws, and the view's head line, read of the
  *  panel (panel/thread.ts): what the view does each time the card has
  *  drawn the thread, before the card fits its answer: it lands the reader where its

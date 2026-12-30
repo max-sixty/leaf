@@ -5,7 +5,7 @@ import { readWork } from "/runtime/widget-api.js";
 import {
   AgentName,
   defineWidget,
-  drawRoot,
+  renderHost,
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -48,7 +48,7 @@ export const AgentWork = Html.component({
       $.run(OpenThread.make({ thread, ...(message && { message }) })),
   },
   view: (h) =>
-    drawRoot(h, (root) => {
+    renderHost(h, (root) => {
       const { agent, phase, open, results } = h.reads.work;
       const line = (row: (typeof open)[number]) => {
         const { id, title, answer, status, detail, time, thread, message } = row;

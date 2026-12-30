@@ -19,7 +19,7 @@ import {
   typesetFormula,
 } from "./formulas.js";
 import { PendingTaskEvent } from "./pending-task.js";
-import { capitalized, excerptEnd, excerptWords } from "./words.js";
+import { capitalized, excerptEnd, excerptWords } from "./text-format.js";
 
 /** Non-interactive HTML phrasing elements safe inside buttons, links, tooltips, and
  *  single-line chrome rows. Interactive tags (`<a>`, `<button>`, `<label>`, form fields)

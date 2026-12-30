@@ -11,7 +11,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   Kept,
   widgetProps,
   WidgetReveal,
@@ -19,7 +19,7 @@ import {
 import { ComposeThread } from "/runtime/threads.js";
 import { PresentCopy } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({
@@ -226,7 +226,7 @@ const Log = Html.component({
         if (open) body.push(queryDetail(h, item, bySql.get(item.r.statement)));
       }
     }
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.p
           .key("sub")

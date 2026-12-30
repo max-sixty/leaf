@@ -2,9 +2,9 @@
  *
  * Single-tree Effect UI:
  * - `<lf-dial id="...">` wraps its governed sections as authored children (`content: "markup"`).
- * - The view draws `<lf-dial>` itself (`drawRoot`): the bar (`.lf-dial-bar`, carrying
+ * - The view draws `<lf-dial>` itself (`renderHost`): the bar (`.lf-dial-bar`, carrying
  *   `data-lf-root-header`) holding the control and its hang preview panel, followed by all
- *   governed `Source` children drawn directly via `drawSource` (no wrapper).
+ *   governed `Source` children drawn directly via `renderSource` (no wrapper).
  * - `planSkim` reads Skim's plan purely over `Source` and the open awaiting questions:
  *   the blocks the page breaks into, which of them Skim keeps, and the runs it folds.
  *   `DialReading` reads what in the dial asks the user something, and derives the plan
@@ -42,8 +42,8 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Focus,
   Kept,
   type SourceElement,
@@ -1007,23 +1007,23 @@ const Dial = Html.component({
 
     type GovernedChild =
       | ReturnType<typeof drawGapMarker>
-      | ReturnType<typeof drawSource<Msg>>;
+      | ReturnType<typeof renderSource<Msg>>;
     const drawGoverned = (nodes: readonly SourceNode[]): GovernedChild[] => {
       const out: GovernedChild[] = [];
       for (const child of nodes) {
         if (typeof child === "string") {
-          out.push(drawSource(h, child));
+          out.push(renderSource(h, child));
           continue;
         }
         const attrs = drawing.attrs.get(child);
         const nested = drawing.dirty.has(child);
         out.push(
           attrs || nested
-            ? drawSource(h, child, {
+            ? renderSource(h, child, {
                 ...(attrs && { attrs }),
                 ...(nested && { children: drawGoverned(child.children) }),
               })
-            : drawSource(h, child),
+            : renderSource(h, child),
         );
         const run = drawing.markers.get(child);
         if (run) out.push(drawGapMarker(h, run, drawing.gapGhost));
@@ -1083,7 +1083,7 @@ const Dial = Html.component({
           ),
       );
 
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(DialPage({ turn, turned, layout: plan.layout }))
         .children(bar, drawGoverned(children)),

@@ -24,8 +24,8 @@ import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   widgetProps,
@@ -518,10 +518,10 @@ const Explorer = Html.component({
     const planets = planetsOf(h.props);
     const reading = readingOf(planets, model.filters);
     if (!planets.length)
-      return drawRoot(h, (root) =>
-        root.children((h.props.children ?? []).map((child) => drawSource(h, child))),
+      return renderHost(h, (root) =>
+        root.children((h.props.children ?? []).map((child) => renderSource(h, child))),
       );
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         chart(h, model, reading, planets),
         h.div

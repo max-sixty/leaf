@@ -37,7 +37,7 @@ import { announces } from "../shared/thread-readings.js";
 import { NOT_ANSWERED } from "../records/thread/workflow.js";
 import { openingLine } from "../records/thread/messages.js";
 import { inlineText } from "../lib/inline.js";
-import { counted, excerptWords } from "../lib/words.js";
+import { counted, excerptWords } from "../lib/text-format.js";
 import { NO_QUESTIONS } from "../state/work-lists.js";
 import { messageKey } from "../state/thread/model.js";
 

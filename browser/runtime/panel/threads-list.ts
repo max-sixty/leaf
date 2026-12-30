@@ -8,7 +8,7 @@
    and counts from `threads.ts` (`threadsListing`, `draftsListing`), plus
    pre-computed relative resolved ages, so the panel's reading follows the clock. */
 import type { Effect, Html } from "/vendor/effect-ui.js";
-import { leafSays, voicedNodes } from "../base/voice.js";
+import { leafText, voicedNodes } from "../base/voice.js";
 import { buttonAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { drawInline, inlineText } from "../lib/inline.js";
@@ -64,7 +64,7 @@ const DraftRowView = <Msg>(
               .class("lf-fp-note")
               .children(
                 gone
-                  ? voicedNodes(h, leafSays(inlineText(about)))
+                  ? voicedNodes(h, leafText(inlineText(about)))
                   : [drawInline(h, about)],
               ),
           ),

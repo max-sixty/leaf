@@ -18,8 +18,8 @@
 import { Component, Html, Mount, Option, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Kept,
   type SourceElement,
   type SourceNode,
@@ -38,7 +38,7 @@ import {
 } from "/runtime/lib/controls.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { labelWords } from "/runtime/lib/words.js";
+import { labelWords } from "/runtime/lib/text-format.js";
 import {
   ANY,
   bare,
@@ -698,11 +698,11 @@ export const Filter = Html.component({
         ? {}
         : { "data-lf-filter-hidden": node.key, hidden: "until-found" };
     const groups = new Set([...(directRows?.values() ?? [])].map(({ group }) => group));
-    const draw = (node: SourceNode): ReturnType<typeof drawSource<Msg>> => {
-      if (typeof node === "string") return drawSource(h, node);
-      if (directRows?.has(node)) return drawSource(h, node, { attrs: attrs(node) });
-      if (!held?.holders.has(node)) return drawSource(h, node);
-      return drawSource(h, node, {
+    const draw = (node: SourceNode): ReturnType<typeof renderSource<Msg>> => {
+      if (typeof node === "string") return renderSource(h, node);
+      if (directRows?.has(node)) return renderSource(h, node, { attrs: attrs(node) });
+      if (!held?.holders.has(node)) return renderSource(h, node);
+      return renderSource(h, node, {
         attrs: groups.has(node) ? attrs(node) : {},
         children: node.children.map(draw),
       });
@@ -720,9 +720,9 @@ export const Filter = Html.component({
                 Collected: ({ reports: next }) =>
                   Message.Reported({ key: node.key, reports: next }),
               },
-              view: () => drawSource(h, node),
+              view: () => renderSource(h, node),
             })
-          : drawSource(h, node);
+          : renderSource(h, node);
       }
       return draw(node);
     });
@@ -737,7 +737,7 @@ export const Filter = Html.component({
         : [];
     })[0];
 
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.onMount(Watch(unread ? { unread } : {})).children(tools, renderedChildren),
     );
   },

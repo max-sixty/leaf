@@ -3,8 +3,8 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -21,9 +21,9 @@ const TestWorker = Html.component({
     const stateWord =
       typeof verb?.value === "string" ? verb.value : (h.props.attrs?.state ?? "");
     const note = typeof verb?.detail?.text === "string" ? verb.detail.text : "";
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.attr("data-state", stateWord || undefined).children(
-        drawSource(h, h.props.children ?? []),
+        renderSource(h, h.props.children ?? []),
         h.div
           .key("line")
           .attr("data-lf-gen", "1")

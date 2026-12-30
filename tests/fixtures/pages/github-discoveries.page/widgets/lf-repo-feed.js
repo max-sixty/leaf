@@ -30,7 +30,7 @@ import {
   Clock,
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   FetchFromConnection,
   Generate,
   HoldReading,
@@ -543,7 +543,7 @@ export const RepoFeed = Html.component({
       ),
     );
     if (!shown)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root
           .onMount(hold)
           .children(
@@ -559,7 +559,7 @@ export const RepoFeed = Html.component({
       ? pending.items.filter((item) => !known.has(item.id)).length
       : 0;
     const expanded = new Set(opened);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(hold)
         .children(

@@ -566,7 +566,7 @@ padding from buttons.
   block's anchor name is written into its style (`records/block-controls.ts`).
 - **`:has()` over `:empty` isn't rechecked** when text arrives in the empty element, though
   one over an attribute is. So the boxes an option's digit stands in are always
-  positioned (`options-drawn.css`).
+  positioned (`packages/default/styles/options.css`).
 - **`@container style()` is lost for the children of an element** that restyles inside a
   `display: contents` parent. The contents map's rows are boxes instead (`toc.css`).
 

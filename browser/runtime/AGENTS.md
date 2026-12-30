@@ -52,7 +52,7 @@ widget's need of Leaf", says.
   packages share it. The runtime imports `lib/` and `shared/` modules by relative path
   and never re-exports a `lib/` module (lint, `../../.config/eslint.config.mjs`).
 - leaf.page compiles the public library into one chunk that every page's boot
-  loads (the `lib` group in `../../build/runtime-bundle.mjs`), so a `/vendor/` bundle a
+  loads (the `lib` group in `../../build/runtime-bundle.ts`), so a `/vendor/` bundle a
   library module imports statically loads with every page, as the Markdown parser does
   (`lib/markdown.js`), and one only some pages need is imported lazily.
 

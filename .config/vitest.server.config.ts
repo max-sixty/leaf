@@ -5,7 +5,7 @@ const failing = `${import.meta.dirname}/../tests/fixtures/programs/failing`;
 export default {
   resolve: {
     // The bundle `bin/leaf` loads. The copy in `node_modules` leaves a clone of Chrome
-    // behind at each launch on macOS (`build/vendor.mjs`).
+    // behind at each launch on macOS (`build/vendor.ts`).
     alias: {
       "playwright-core": `${import.meta.dirname}/../server/vendor/playwright-core.js`,
     },

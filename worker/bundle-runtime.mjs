@@ -16,7 +16,7 @@ import { promisify } from "node:util";
 import { brotliCompress } from "node:zlib";
 import { JSDOM } from "jsdom";
 
-import { EFFECT_UI, bundleRuntime } from "../build/runtime-bundle.mjs";
+import { EFFECT_UI, bundleRuntime } from "../build/runtime-bundle.ts";
 import { OVERLAY, runtimeEntries } from "../server/platform/runtime-entries.ts";
 import { widgetImports } from "../browser/runtime/state/widget-imports.js";
 

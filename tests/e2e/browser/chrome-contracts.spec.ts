@@ -4003,6 +4003,7 @@ test(
         expect(await pressed([ROW_START, ROW_START, ROW_START]), source).toEqual([
           2, 0, 0,
         ]);
+        await page.keyboard.press(ROW_END);
       }
     });
   },

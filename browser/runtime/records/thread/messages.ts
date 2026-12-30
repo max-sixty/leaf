@@ -43,7 +43,7 @@ import {
   turns,
 } from "../../state/thread/model.js";
 import {
-  drawInline,
+  renderInline,
   excerptInline,
   inlineFromNodes,
   inlineText,
@@ -379,7 +379,7 @@ export function messageWords(
 }
 
 // A thread's name, as every surface reads it: its title, else its opening message's words
-// (`messageWords`). A surface clips it to its own room, draws it with `drawInline` or
+// (`messageWords`). A surface clips it to its own room, draws it with `renderInline` or
 // `threadHeadingNodes`, and reads `inlineText` for search, accessible names, and logs.
 export const threadName = (thread: {
   readonly title: string | null;
@@ -470,7 +470,7 @@ export const threadHeadingNodes = <Msg>(
           .children("Naming thread…"),
         h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]
-    : [drawInline(h, name)];
+    : [renderInline(h, name)];
 
 /** What a thread's row wears in Threads and Page Map, for a view that draws it later
  *  (`threadRowParts`). */
@@ -695,13 +695,13 @@ export const ThreadsSay = Html.component({
       h,
       said
         ? tooltipFace(h, {
-            name: drawInline(h, said.name),
+            name: renderInline(h, said.name),
             detail: said.lines.map((line) =>
               isThreadLine(line)
                 ? h.span
                     .attr("data-lf-turn", line.turn ?? undefined)
-                    .children(drawInline(h, line.lead), voicedNodes(h, line.words))
-                : drawInline(h, line),
+                    .children(renderInline(h, line.lead), voicedNodes(h, line.words))
+                : renderInline(h, line),
             ),
           })
         : [],

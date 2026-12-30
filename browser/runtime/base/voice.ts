@@ -18,7 +18,7 @@
    So a seat never decides a voice: each word reaches it with its speaker, or as the
    interface's own. */
 import type { Html } from "/vendor/effect-ui.js";
-import { drawInline, inlineText, type Inline } from "../lib/inline.js";
+import { renderInline, inlineText, type Inline } from "../lib/inline.js";
 
 // What an empty comment box says, in every box, at rest and with the caret in, in
 // Leaf's voice. The user chose these, with the ellipsis a box that prompts for words
@@ -41,7 +41,7 @@ export type KeyPart = { readonly keys: readonly string[] };
  * middle dot, as Leaf's own ticking age (`lf-age`, age.js), and a reading of the words
  * as one line leaves out whole. */
 export type AgePart = { readonly since: string };
-/** Echoed authored inline markup rendered via `drawInline` inside a voiced run. */
+/** Echoed authored inline markup rendered via `renderInline` inside a voiced run. */
 type InlinePart = { readonly inline: Inline };
 export type WordPart = string | Said | KeyPart | AgePart | InlinePart;
 /** What a seat shows: the interface's own words, one part said, keycaps, or a run of them. */
@@ -119,7 +119,7 @@ export const voicedNodes = <Msg>(h: Html.H<Msg>, words: Words) =>
     typeof part === "string"
       ? part
       : "inline" in part
-        ? drawInline(h, part.inline)
+        ? renderInline(h, part.inline)
         : "keys" in part
           ? part.keys.join(" ")
           : "since" in part

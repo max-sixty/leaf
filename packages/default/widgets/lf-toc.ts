@@ -47,7 +47,7 @@ import {
 import { hostIn } from "/runtime/lib/composed-tree.js";
 import { SECTION_TAGS } from "/runtime/lib/element-title.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { drawInline, type Inline } from "/runtime/lib/inline.js";
+import { renderInline, type Inline } from "/runtime/lib/inline.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { clamp, overlapsAcross } from "/runtime/lib/rect.js";
 import { childElements, elementChildren } from "/runtime/lib/source-nodes.js";
@@ -639,7 +639,7 @@ export const Toc = Html.component({
               : link.on("click", () => TocMessage.Chose({ row: index }), {
                   preventDefault: "always",
                 })
-            ).children(drawInline(h, label)),
+            ).children(renderInline(h, label)),
             { key: `row:${key}`, side: "inline-end", detail: [marksWords(held)] },
           ),
           h.span.class("lf-toc-marker").attr("aria-hidden", "true"),

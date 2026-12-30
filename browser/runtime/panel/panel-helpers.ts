@@ -31,7 +31,7 @@ import { buttonAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { Exposure, type ReadTracking } from "../records/thread/read.js";
-import { drawInline, InlineSchema, inlineText, type Inline } from "../lib/inline.js";
+import { renderInline, InlineSchema, inlineText, type Inline } from "../lib/inline.js";
 
 export const PanelRowRef = Html.ref("FloatingPanel.row", "button");
 export const ListboxRef = Html.ref("FloatingPanel.listbox", "div");
@@ -242,14 +242,14 @@ export const BandedGroups = <Msg, T, R = never>(
                   .class("lf-row-main")
                   .attr("dir", "auto")
                   .children(
-                    drawInline(h, group.title),
+                    renderInline(h, group.title),
                     group.count === undefined ? null : "\u00a0",
                   ),
                 group.count === undefined
                   ? null
                   : h.span.class("lf-row-end").children(String(group.count)),
               )
-          : h.span.class("lf-row-main").children(drawInline(h, group.title)),
+          : h.span.class("lf-row-main").children(renderInline(h, group.title)),
       );
     const rows = folded ? [] : group.items.map((item) => renderRow(item, group));
     return listbox

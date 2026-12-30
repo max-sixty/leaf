@@ -24,7 +24,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
-import { drawInline, InlineSchema, type Inline } from "/runtime/lib/inline.js";
+import { renderInline, InlineSchema, type Inline } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { renderMarkdown } from "/runtime/lib/markdown.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
@@ -244,7 +244,7 @@ const Reference = <Msg>(
       .attr("part", "ref")
       .attr("href", `#${target}`),
     `${option}:${target}`,
-  ).children(drawInline(h, text));
+  ).children(renderInline(h, text));
 
 export const OptionItem = <Msg>(
   h: Html.H<Msg>,

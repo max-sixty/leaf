@@ -44,7 +44,7 @@ import { nameOf, readWork, sourceById } from "/runtime/widget-api.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import {
-  drawInline,
+  renderInline,
   inlineText,
   joinInline,
   type Inline,
@@ -677,7 +677,7 @@ const OpenItems = Html.component({
         .attr("data-lf-oi-focus", opts?.focusKey)
         .attr("disabled", readonly ? "" : undefined)
         .on("click", msg)
-        .children(drawInline(h, title));
+        .children(renderInline(h, title));
 
     const drawRow = (opts: {
       key: string;
@@ -748,7 +748,7 @@ const OpenItems = Html.component({
                 ? h.a
                     .class("lf-oi-ref")
                     .attr("href", `#${item.forId}`)
-                    .children("§ ", drawInline(h, refLabel))
+                    .children("§ ", renderInline(h, refLabel))
                 : null,
               headExtra,
             ),
@@ -849,12 +849,12 @@ const OpenItems = Html.component({
         head: [
           rec
             ? titleLink(entry.title, msg, { focusKey: entry.id })
-            : h.span.class("lf-oi-item-title").children(drawInline(h, entry.title)),
+            : h.span.class("lf-oi-item-title").children(renderInline(h, entry.title)),
           entry.context
-            ? h.span.class("lf-oi-context").children(drawInline(h, entry.context))
+            ? h.span.class("lf-oi-context").children(renderInline(h, entry.context))
             : null,
         ],
-        body: entry.summary ? drawInline(h, entry.summary) : null,
+        body: entry.summary ? renderInline(h, entry.summary) : null,
         actions: rec
           ? h.button
               .attrs(buttonAttributes("answer", "lf-oi-take"))
@@ -1017,7 +1017,9 @@ const OpenItems = Html.component({
                 ...(task.linked ? { onClick: msg } : {}),
                 mark: statusSvg(h, task.standing),
                 head: [
-                  h.span.class("lf-oi-item-title").children(drawInline(h, task.title)),
+                  h.span
+                    .class("lf-oi-item-title")
+                    .children(renderInline(h, task.title)),
                   task.status
                     ? h.span
                         .class("lf-oi-status")
@@ -1031,12 +1033,12 @@ const OpenItems = Html.component({
                         task.answer
                           ? h.span
                               .class("lf-oi-answer")
-                              .children(drawInline(h, task.answer))
+                              .children(renderInline(h, task.answer))
                           : null,
                         task.detail
                           ? h.span
                               .class("lf-oi-detail")
-                              .children(drawInline(h, task.detail))
+                              .children(renderInline(h, task.detail))
                           : null,
                         task.time ? h.el("lf-age").attr("datetime", task.time) : null,
                       ]
@@ -1060,10 +1062,12 @@ const OpenItems = Html.component({
                 onClick: msg,
                 mark: statusSvg(h, entry.standing),
                 head: [
-                  h.span.class("lf-oi-item-title").children(drawInline(h, entry.title)),
+                  h.span
+                    .class("lf-oi-item-title")
+                    .children(renderInline(h, entry.title)),
                   h.span.class("lf-oi-status").children(entry.status),
                 ],
-                body: entry.detail ? drawInline(h, entry.detail) : null,
+                body: entry.detail ? renderInline(h, entry.detail) : null,
                 actions: h.span
                   .class("lf-oi-cue")
                   .children("Open", h.span.attr("aria-hidden", "true").children("→")),
@@ -1206,13 +1210,17 @@ const OpenItems = Html.component({
                     ? titleLink(rec.title, msg, { muted: true })
                     : h.span
                         .class("lf-oi-item-title")
-                        .children(drawInline(h, rec.title)),
+                        .children(renderInline(h, rec.title)),
                   body: [
                     rec.answer
-                      ? h.span.class("lf-oi-answer").children(drawInline(h, rec.answer))
+                      ? h.span
+                          .class("lf-oi-answer")
+                          .children(renderInline(h, rec.answer))
                       : h.span.class("lf-oi-status").children(rec.status),
                     rec.detail
-                      ? h.span.class("lf-oi-detail").children(drawInline(h, rec.detail))
+                      ? h.span
+                          .class("lf-oi-detail")
+                          .children(renderInline(h, rec.detail))
                       : null,
                     rec.time ? h.el("lf-age").attr("datetime", rec.time) : null,
                   ],
@@ -1305,11 +1313,11 @@ const OpenItems = Html.component({
                         head: [
                           h.span
                             .class("lf-oi-item-title")
-                            .children(drawInline(h, rec.title)),
+                            .children(renderInline(h, rec.title)),
                           rec.answer
                             ? h.span
                                 .class("lf-oi-context")
-                                .children(drawInline(h, rec.answer))
+                                .children(renderInline(h, rec.answer))
                             : h.span.class("lf-oi-status").children(rec.status),
                           rec.time
                             ? h.span

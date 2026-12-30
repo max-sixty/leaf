@@ -34,7 +34,7 @@ import type { Question, Task } from "../state/semantic-application.js";
 
 /** The name Leaf gives `thing`, preserving safe inline markup (`lib/inline.js`), or ""
  *  where it gives none. Accepts a `SourceElement`, an element id string, a live
- *  `Element`, `Document`, `ThreadRecord`, or `Question | Task`. Draw with `drawInline`
+ *  `Element`, `Document`, `ThreadRecord`, or `Question | Task`. Draw with `renderInline`
  *  or read plain text with `inlineText`. */
 export function nameOf(
   get: AtomRead,

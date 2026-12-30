@@ -88,7 +88,7 @@ export { LivePages } from "./host/live-pages.js";
 export { ShownFocus } from "./dom/focus.js";
 export { renderSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
-export { SourceElementRef, type RenderOverrides } from "./readings/seat.js";
+export { SourceElementRef } from "./readings/seat.js";
 export { type SourceElement, type SourceNode } from "./state/page-source.js";
 export type { DataOrigin };
 

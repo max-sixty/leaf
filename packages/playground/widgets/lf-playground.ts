@@ -70,7 +70,7 @@ import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
-import { drawInline } from "/runtime/lib/inline.js";
+import { renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
 import { keeps, keepsText } from "/runtime/lib/keeps.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
@@ -2098,7 +2098,7 @@ export const Playground = Html.component({
               .children(
                 h.div.class("lf-playground-picture"),
                 h.b.children(
-                  drawInline(
+                  renderInline(
                     h,
                     sourceInline({
                       ...node,
@@ -2106,7 +2106,7 @@ export const Playground = Html.component({
                     }),
                   ),
                 ),
-                small && drawInline(h, sourceInline(small)),
+                small && renderInline(h, sourceInline(small)),
               ),
           ),
           selectedAt < 0 &&
@@ -2247,7 +2247,7 @@ export const Playground = Html.component({
                     })`,
                     side: "bottom",
                     hoverable: true,
-                    detail: [drawInline(h, sourceInline(small))],
+                    detail: [renderInline(h, sourceInline(small))],
                     dismissed: Message.PutAway({ below: Infinity }),
                   }),
               ]),

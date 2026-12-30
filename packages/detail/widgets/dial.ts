@@ -64,7 +64,7 @@ import {
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { keepsFocus } from "/runtime/lib/effect-helpers.js";
-import { drawInline, type Inline } from "/runtime/lib/inline.js";
+import { renderInline, type Inline } from "/runtime/lib/inline.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { motionTime } from "/runtime/lib/motion-timing.js";
 import {
@@ -822,7 +822,7 @@ const drawGapMarker = (
           key: `gap:${run.token}`,
           action: "more",
           detail: [
-            ...listed.map((item) => drawInline(h, item)),
+            ...listed.map((item) => renderInline(h, item)),
             rest > 0 && `and ${rest} more`,
           ],
         },

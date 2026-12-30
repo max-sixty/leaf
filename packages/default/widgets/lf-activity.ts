@@ -45,7 +45,7 @@ import {
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import { addressableWord } from "/runtime/lib/element-label.js";
 import {
-  drawInline,
+  renderInline,
   excerptInline,
   inlineFromHtml,
   InlineSchema,
@@ -425,11 +425,11 @@ export const Activity = Html.component({
               .attr("data-lf-echo", "")
               .attr("data-lf-carry", `row-${row.id}`)
               .on("click", ActivityMessage.ClickedThread({ id: thread }))
-              .children(drawInline(h, row.label)),
+              .children(renderInline(h, row.label)),
         );
       if (!row.widget && !row.label) return null;
       if (!row.widget)
-        return h.span.class("lf-activity-target").children(drawInline(h, row.label));
+        return h.span.class("lf-activity-target").children(renderInline(h, row.label));
       const fragment = `#${encodeURIComponent(row.widget)}`;
       const href = live.has(fragment) ? fragment : undefined;
       // Works around Effect: Effect UI removes dropped attributes before setting others.
@@ -447,7 +447,7 @@ export const Activity = Html.component({
           .attr("data-lf-carry", `row-${row.id}`)
           .attr("tabindex", href ? "0" : "-1")
           .attr("href", href)
-          .children(drawInline(h, row.label)),
+          .children(renderInline(h, row.label)),
         { key: `target:${row.id}`, detail: [when] },
       );
     };
@@ -534,7 +534,7 @@ export const Activity = Html.component({
                   row.excerpt
                     ? h.p
                         .class("lf-activity-excerpt")
-                        .children(drawInline(h, row.excerpt))
+                        .children(renderInline(h, row.excerpt))
                     : null,
                 ),
             ),

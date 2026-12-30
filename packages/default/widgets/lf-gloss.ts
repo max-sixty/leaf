@@ -44,7 +44,7 @@ import {
 import { aimedAt } from "/runtime/widget-api.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { drawInline, inlineText, type Inline } from "/runtime/lib/inline.js";
+import { renderInline, inlineText, type Inline } from "/runtime/lib/inline.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -253,8 +253,8 @@ export const Gloss = Html.component({
               : {
                   key: "mark",
                   forParent: true,
-                  name: drawInline(h, phrase),
-                  detail: [drawInline(h, words)],
+                  name: renderInline(h, phrase),
+                  detail: [renderInline(h, words)],
                 },
           ),
           rendered,

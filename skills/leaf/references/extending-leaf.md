@@ -350,7 +350,7 @@ before the widget's `reads` are bound.
   records it as a press there. If it refuses, the Command fails with words to show.
 
 `sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
-Draw them with `drawInline` from `/runtime/lib/inline.js`.
+Draw them with `renderInline` from `/runtime/lib/inline.js`.
 
 Words drawn inside a control are left out of comments and search unless the element has
 `data-lf-said`.

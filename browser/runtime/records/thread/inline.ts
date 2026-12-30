@@ -47,7 +47,7 @@ import { threadCollectionAtom } from "./state.js";
 import { threadKey } from "../../state/thread/model.js";
 import { threadName } from "./messages.js";
 import {
-  drawInline,
+  renderInline,
   InlineSchema,
   joinInline,
   normalizeInline,
@@ -329,7 +329,7 @@ export const SeatThreads = Html.component({
                   .children(
                     "Resolved · ",
                     settled.length > 1 ? `${settled.length} · ` : "",
-                    drawInline(h, names),
+                    renderInline(h, names),
                   ),
                 settled.map(({ key }) => h.children.cards(key)),
               )

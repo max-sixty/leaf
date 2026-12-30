@@ -30,7 +30,7 @@ import {
 import { PrimaryThreadView, readThreads, ThreadPart } from "/runtime/threads.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
-import { drawInline, quotedInline } from "/runtime/lib/inline.js";
+import { renderInline, quotedInline } from "/runtime/lib/inline.js";
 import { nameOf } from "/runtime/widget-api.js";
 
 const Said = Schema.Struct({
@@ -167,7 +167,7 @@ const Chat = Html.component({
         .key("place")
         .class("place")
         .attr("href", `#${place.id}`)
-        .children(drawInline(h, place.name));
+        .children(renderInline(h, place.name));
     const reader = PrimaryThreadView({
       ready: model.ready,
       release: model.release,
@@ -254,7 +254,7 @@ const Chat = Html.component({
                           : h.span
                               .key("name")
                               .class("place")
-                              .children(drawInline(h, h.reads.standing[to].name)),
+                              .children(renderInline(h, h.reads.standing[to].name)),
                         h.button
                           .attrs(buttonAttributes("word", "back"))
                           .on("click", Message.Returned())

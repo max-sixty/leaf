@@ -169,7 +169,7 @@ where a package answers with the browser's own call instead.
 | What the floating panel's empty field says, for how long, and what its end offers                          | `panel/field-readings.js` `readField`                                                     |
 | Who says a word a seat shows about the work, and the face it says it in                                    | `base/voice.js` `agentText`, `leafText`, `voicedNodes`                                    |
 | Words as a label reads them, a count with its noun, and a label opening a sentence                         | `lib/text-format.js` `labelWords`, `counted`, `capitalized`                               |
-| Safe echoed inline markup: extract, truncate, draw in `.lf-phrasing`, read plain text                      | `lib/inline.js` `inlineFromHtml`, `drawInline`, `inlineText`                              |
+| Safe echoed inline markup: extract, truncate, draw in `.lf-phrasing`, read plain text                      | `lib/inline.js` `inlineFromHtml`, `renderInline`, `inlineText`                            |
 | Stateless LaTeX formula typesetting via lazy Temml (`code.language-math`)                                  | `lib/formulas.js` `loadFormulas`, `formulaElement`, `typesetFormula`                      |
 | The word for an element's kind, a widget's own word for it included                                        | `lib/element-label.js` `addressableWord`                                                  |
 | The order a position container lists its units in, and the rank that puts a unit at an index               | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                          |

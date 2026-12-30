@@ -38,7 +38,7 @@ import { handBack } from "../readings/let-go.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { symbolSvg } from "../lib/symbols.js";
-import { drawInline } from "../lib/inline.js";
+import { renderInline } from "../lib/inline.js";
 import { askKey, KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { ScopeKeys } from "../dom/keyboard/shown-keys.js";
@@ -756,7 +756,7 @@ const groupView = (
       h.h3
         .class("lf-rows-head")
         .children(
-          h.span.class("lf-row-main").children(drawInline(h, group.entry.title)),
+          h.span.class("lf-row-main").children(renderInline(h, group.entry.title)),
         ),
       h.lazy(groupRows, group, threads, agent),
     );

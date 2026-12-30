@@ -71,7 +71,7 @@ import {
 } from "/runtime/effect-widget.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import {
-  drawInline,
+  renderInline,
   inlineText,
   joinInline,
   type Inline,
@@ -1224,10 +1224,10 @@ export const Deck = Html.component({
                 .children(
                   h.a
                     .attr("href", entry.href ?? undefined)
-                    .children(drawInline(h, entry.name)),
+                    .children(renderInline(h, entry.name)),
                   h.span
                     .attr("data-lf-voice", entry.voice)
-                    .children(drawInline(h, entry.words)),
+                    .children(renderInline(h, entry.words)),
                 ),
             ];
           })

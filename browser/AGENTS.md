@@ -268,7 +268,7 @@ The author's CSS, anchors and printed page all rely on the structure they wrote.
   the structure only where the element's job is to change it, as when a card moves
   between a board's columns or Markdown is drawn.
 - Words shown away from where the author wrote them keep their markup, such as code and
-  emphasis: read them as `Inline` and draw them with `drawInline`
+  emphasis: read them as `Inline` and draw them with `renderInline`
   (`runtime/lib/inline.js`).
 - Widgets draw in the same document as the author's elements, so code that collects the
   page's blocks, headings or words asks `isAuthoredNode` (`runtime/base/ui-marks.js`) of

@@ -133,6 +133,8 @@ import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { InteractionLog } from "../transport/interaction-log.js";
 import { exceptionError, exceptionRecord } from "../lib/exception.js";
 import { deferredArrival, onAllNear } from "../readings/presentation.js";
+import {
+  emitSampleStep,
 
 
 
@@ -147,8 +149,7 @@ import { deferredArrival, onAllNear } from "../readings/presentation.js";
 
 
 
-
-
+} from "../base/sample-protocol.js";
 
 
 
@@ -684,14 +685,7 @@ export class SampleRuntime extends Context.Service
               failure(alloc, exceptionError(data.detail));
             } else if (data.type === "return")
               frame.dispatchEvent(new Event("lf-sample-return"));
-            else if (data.type === "step")
-              frame.dispatchEvent(
-                new CustomEvent("lf-sample-step", {
-                  bubbles: true,
-                  composed: true,
-                  detail: data.detail,
-                }),
-              );
+            else if (data.type === "step") emitSampleStep({ frame, ...data.detail });
             else if (data.type === "input") {
               const { type } = data.detail;
               inputInFrame(frame, type);

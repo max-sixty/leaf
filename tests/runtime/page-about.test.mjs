@@ -122,7 +122,6 @@ test("the longest report still fits the address GitHub opens", () =>
         key: 1,
         report: aboutReport(get, raised(8, "價".repeat(400))),
         rows: [],
-        returnTo: null,
         place: null,
       },
     });

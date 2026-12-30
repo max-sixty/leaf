@@ -12,6 +12,7 @@ import { mountChrome } from "./chrome-root.mjs";
 import { HoldMenuLines, MenuStatus, menuView } from "/runtime/panel/menu-view.js";
 import { PanelEvents } from "/runtime/panel/panel-events.js";
 import { workListView, WalkedCard } from "/runtime/panel/work-list-view.js";
+import { MeasureParts } from "/runtime/records/thread/message-part.js";
 import { threadsListView } from "/runtime/panel/threads-list.js";
 import { NamePending } from "/runtime/records/thread/messages.js";
 import { Exposure } from "/runtime/records/thread/read.js";
@@ -384,6 +385,14 @@ test("WorkListView draws a question's way to its place, its answer with Undo and
     },
   });
   scene(WorkListView, workListOf([choice, answered]), (s) => {
+    s.expectMount(
+      MeasureParts({
+        threads: [
+          { thread: "t-carry", messages: ["m-2"] },
+          { thread: "t-2", messages: ["m-1"] },
+        ],
+      }),
+    );
     s.expectMount(WalkedCard());
     assert.equal(
       s.get(Locator.attr("data-lf-key", "ob-1")).attrs["data-lf-walked"],
@@ -442,6 +451,7 @@ test("WorkListView draws a question's way to its place, its answer with Undo and
     answers: { kind: "reply", thread: "t-msg" },
   });
   scene(WorkListView, workListOf([asked]), (s) => {
+    s.expectMount(MeasureParts({ threads: [{ thread: "t-2", messages: ["m-1"] }] }));
     const reply = s.get(HtmlLocator.role("button", { name: "Reply" }));
     assert.ok(Locator.get(reply, Locator.attr("data-lf-symbol", "reply")));
     s.expect(HtmlLocator.role("button", { name: "Show" })).toExist();

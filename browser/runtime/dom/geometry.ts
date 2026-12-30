@@ -1338,15 +1338,18 @@ export function frameView(frame: HTMLIFrameElement, within: Box) {
 // closing, which changes what a modal admits (`watchLayerChanges`); and chrome the room
 // is measured against changing the box it covers (`watchCovers`). Returns the call that
 // stops watching.
-const ROOM_MOVED = "lf-room-moved";
-export const announceRoom = (target: EventTarget = document) =>
-  target.dispatchEvent(new Event(ROOM_MOVED, { bubbles: true, composed: true }));
+const coverListeners = new Set<() => void>();
+export const announceRoom = () => {
+  for (const listener of [...coverListeners]) listener();
+};
 // Chrome the room is measured against changing the box it covers, which its owner
 // announces (`announceRoom`): what a box placed in that room hears beside the scrolls
 // and resizes around itself, which it follows on its own (floating.js).
 export function watchCovers(callback: () => void) {
-  document.addEventListener(ROOM_MOVED, callback, true);
-  return () => document.removeEventListener(ROOM_MOVED, callback, true);
+  coverListeners.add(callback);
+  return () => {
+    coverListeners.delete(callback);
+  };
 }
 export function watchRoom(callback: () => void) {
   const viewport = visualViewport;

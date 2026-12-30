@@ -97,3 +97,52 @@
 
 
 // What a sample shows: a declared template or a whole document, as a block or a window.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+/** A live sample's spent reading step, handed on to the containing page
+ *  (`host/sample.ts` -> `panel/reading-steps.ts`) without eagerly importing the sample
+ *  host. */
+
+
+
+
+
+const stepListeners = new Set                            ();
+export const emitSampleStep = (step            ) => {
+  for (const listener of [...stepListeners]) listener(step);
+};
+export const onSampleStep = (listener                            ) => {
+  stepListeners.add(listener);
+  return () => {
+    stepListeners.delete(listener);
+  };
+};

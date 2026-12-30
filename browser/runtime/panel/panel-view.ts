@@ -141,7 +141,6 @@ import { PanelSeat } from "./icon.js";
 import { CommentField, StandsWhereTheUserIs } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
-import type { PartCommands } from "../records/thread/message-part.js";
 import {
   chosenMatch,
   ListboxRef,
@@ -177,12 +176,6 @@ const IconSaysProps = Schema.Struct({
   dot: Schema.String,
   status: Schema.NullOr(Schema.Array(StatusWord)),
 });
-
-export interface PanelCallbacks {
-  // What the messages Questions draws of threads act by (records/thread/message-part.js,
-  // `partCommands`).
-  readonly partCommands?: PartCommands;
-}
 
 type FieldFace = FloatingPanelProps["field"];
 type PanelHeadProps = NonNullable<FloatingPanelProps["head"]>;
@@ -959,7 +952,6 @@ const stageView = (
   h: H,
   stage: PanelStageProps,
   thread: OpenThread,
-  callbacks: PanelCallbacks | null,
   selection: {
     readonly mode: string;
     readonly selectedKey: string | null;
@@ -1001,9 +993,7 @@ const stageView = (
       }),
     );
   if (body.kind === "work-list")
-    return base.children(
-      workListView(h, body.props, callbacks?.partCommands ?? null, selection.stop),
-    );
+    return base.children(workListView(h, body.props, selection.stop));
   // The thread's card, as every surface draws one, which this view scrolls and whose
   // head and reply box it draws apart (records/thread/card.ts, `PanelThread`).
   return base.children(
@@ -1834,7 +1824,6 @@ export const FloatingPanelView = (
         icon,
         badges,
         peek,
-        callbacks,
       } = props;
       const searchLabel = `Search ${searchMode}`;
       const roomLabel = expanded ? "Less room to write" : "More room to write";
@@ -1917,7 +1906,6 @@ export const FloatingPanelView = (
                     h,
                     stage,
                     props.thread,
-                    callbacks,
                     { mode: searchMode, selectedKey: activeKey, stop },
                     regions,
                   ),

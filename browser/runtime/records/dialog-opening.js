@@ -65,9 +65,11 @@ import { clearSelection } from "../dom/native-selection.js";
 
 import { readAtom,               } from "../base/state-atom.js";
 import { actionPress } from "../lib/controls.js";
-import { contents, strictRef } from "../lib/effect-helpers.js";
+import { contents } from "../lib/effect-helpers.js";
 import { onPressOutside } from "../lib/press-outside.js";
+import { CaretSchema,            } from "../base/held-place.js";
 
+export { CaretSchema };
 
 /** The key of the history entry the user stands on. */
 export const EntryPlaceSchema = Schema.NullOr(Schema.String);
@@ -148,10 +150,37 @@ export const leaveCommand =                    (
     }),
   );
 
-/** A selection in a text field, as `readCaret` reads one (dom/focus-targets.js). */
-export const CaretSchema = strictRef       ((value)                 =>
-  Array.isArray(value),
-);
+/** Host-side handles for an opening of a modal dialog, keyed by its opening key, so
+ *  live DOM elements and callbacks stay out of Effect UI Atoms, Models, Props and
+ *  Command args (mirroring `Leaving`). */
+
+
+
+
+
+
+
+export function openingHandles   ()                    {
+  let next = 0;
+  const entries = new Map           ();
+  return {
+    open(value) {
+      const key = ++next;
+      entries.clear();
+      entries.set(key, value);
+      return key;
+    },
+    get: (key) => entries.get(key),
+    update(key, f) {
+      const current = entries.get(key);
+      if (current !== undefined) entries.set(key, f(current));
+    },
+    clear(key) {
+      if (key === undefined) entries.clear();
+      else entries.delete(key);
+    },
+  };
+}
 
 /** The words a dialog's search held as a move ended its opening, with their selection. */
 
@@ -161,7 +190,7 @@ export const CaretSchema = strictRef       ((value)                 =>
  *  (`place`, defaulting to `opening.place`): it closes the `<dialog>` and sets the
  *  opening to what `end` makes of it and the words in its `search` (defaulting to
  *  `null`). It also cancels the `<dialog>` at the click of a press outside it
- *  (lib/press-outside.js). */
+ *  (lib/press-outside.js), and clears `handles` for `key` when the dialog unmounts. */
 export const keepPlace =
 
  (
@@ -171,7 +200,9 @@ export const keepPlace =
     search,
     place = (current) => current.place,
     end = () => null,
+    handles,
   }
+
 
 
 
@@ -204,9 +235,10 @@ export const keepPlace =
           yield* Effect.abortSignal,
         );
         yield* Effect.addFinalizer(() =>
-          Effect.sync(() =>
-            navigation?.removeEventListener("currententrychange", left),
-          ),
+          Effect.sync(() => {
+            navigation?.removeEventListener("currententrychange", left);
+            handles?.clear(key);
+          }),
         );
         left();
         return Component.noop;

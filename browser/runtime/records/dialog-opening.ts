@@ -65,9 +65,11 @@ import { clearSelection } from "../dom/native-selection.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { actionPress } from "../lib/controls.js";
-import { contents, strictRef } from "../lib/effect-helpers.js";
+import { contents } from "../lib/effect-helpers.js";
 import { onPressOutside } from "../lib/press-outside.js";
-import type { Caret } from "../base/held-place.js";
+import { CaretSchema, type Caret } from "../base/held-place.js";
+
+export { CaretSchema };
 
 /** The key of the history entry the user stands on. */
 export const EntryPlaceSchema = Schema.NullOr(Schema.String);
@@ -148,10 +150,37 @@ export const leaveCommand = <L extends Element>(
     }),
   );
 
-/** A selection in a text field, as `readCaret` reads one (dom/focus-targets.js). */
-export const CaretSchema = strictRef<Caret>((value): value is Caret =>
-  Array.isArray(value),
-);
+/** Host-side handles for an opening of a modal dialog, keyed by its opening key, so
+ *  live DOM elements and callbacks stay out of Effect UI Atoms, Models, Props and
+ *  Command args (mirroring `Leaving`). */
+export interface OpeningHandles<T> {
+  readonly open: (value: T) => number;
+  readonly get: (key: number) => T | undefined;
+  readonly update: (key: number, f: (current: T) => T) => void;
+  readonly clear: (key?: number) => void;
+}
+
+export function openingHandles<T>(): OpeningHandles<T> {
+  let next = 0;
+  const entries = new Map<number, T>();
+  return {
+    open(value) {
+      const key = ++next;
+      entries.clear();
+      entries.set(key, value);
+      return key;
+    },
+    get: (key) => entries.get(key),
+    update(key, f) {
+      const current = entries.get(key);
+      if (current !== undefined) entries.set(key, f(current));
+    },
+    clear(key) {
+      if (key === undefined) entries.clear();
+      else entries.delete(key);
+    },
+  };
+}
 
 /** The words a dialog's search held as a move ended its opening, with their selection. */
 type HeldWords = { readonly query: string; readonly caret: Caret | null };
@@ -161,7 +190,7 @@ type HeldWords = { readonly query: string; readonly caret: Caret | null };
  *  (`place`, defaulting to `opening.place`): it closes the `<dialog>` and sets the
  *  opening to what `end` makes of it and the words in its `search` (defaulting to
  *  `null`). It also cancels the `<dialog>` at the click of a press outside it
- *  (lib/press-outside.js). */
+ *  (lib/press-outside.js), and clears `handles` for `key` when the dialog unmounts. */
 export const keepPlace = <
   O extends { readonly key: number; readonly place?: EntryPlace },
 >(
@@ -171,10 +200,12 @@ export const keepPlace = <
     search,
     place = (current) => current.place,
     end = () => null,
+    handles,
   }: {
     readonly search?: Renderer.Ref<HTMLInputElement>;
     readonly place?: (current: O) => EntryPlace | undefined;
     readonly end?: (current: O, words: HeldWords) => O | null;
+    readonly handles?: Pick<OpeningHandles<never>, "clear">;
   } = {},
 ) =>
   Mount.make(
@@ -204,9 +235,10 @@ export const keepPlace = <
           yield* Effect.abortSignal,
         );
         yield* Effect.addFinalizer(() =>
-          Effect.sync(() =>
-            navigation?.removeEventListener("currententrychange", left),
-          ),
+          Effect.sync(() => {
+            navigation?.removeEventListener("currententrychange", left);
+            handles?.clear(key);
+          }),
         );
         left();
         return Component.noop;

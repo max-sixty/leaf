@@ -612,18 +612,6 @@ const RevealRequest = Mount.make("Fleet.revealRequest", {}, (row             ) =
   }),
 );
 
-// The reader leaving the window. Focus moving into the framed page, as a press on a row
-// moves it with the pointer still on the rail, blurs the window too but leaves the
-// document focused.
-const LeftWindow = Subscription.make("Fleet.leftWindow", null, () =>
-  listenEvents              ((send, signal) => {
-    const left = () => {
-      if (!document.hasFocus()) send(FleetMessage.Settle({ glide: true }));
-    };
-    window.addEventListener("blur", left, { signal });
-  }),
-);
-
 const StageMount = makeStageMount              ({
   onReturn: () => FleetMessage.ReturnedFromPage(),
   onFocus: (surface              ) => FleetMessage.FocusChanged({ surface }),
@@ -2125,9 +2113,13 @@ const Fleet = Html.component({
   },
   // Leaving the window or hiding the tab is the reader looking away from the rail even
   // with the pointer on it, so the rows held there move; a hidden tab draws no glide.
+  // Focus moving into the framed page, as a press on a row moves it with the pointer
+  // still on the rail, blurs the window too but leaves the document focused (`within`).
   subscriptions: () => [
     InitialPages,
-    LeftWindow,
+    HtmlSubscription.onWindow("blur", ({ within }) =>
+      within ? undefined : FleetMessage.Settle({ glide: true }),
+    ),
     HtmlSubscription.onVisibility((visible) =>
       visible ? undefined : FleetMessage.Settle({ glide: false }),
     ),

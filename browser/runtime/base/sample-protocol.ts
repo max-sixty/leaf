@@ -127,3 +127,22 @@ export type SampleRuntimeService = Readonly<{
     landed?: (() => void) | null,
   ) => SampleHost;
 }>;
+
+/** A live sample's spent reading step, handed on to the containing page
+ *  (`host/sample.ts` -> `panel/reading-steps.ts`) without eagerly importing the sample
+ *  host. */
+export type SampleStep = Readonly<{
+  frame: HTMLIFrameElement;
+  amount: number;
+  unit: "page" | "pixel";
+}>;
+const stepListeners = new Set<(step: SampleStep) => void>();
+export const emitSampleStep = (step: SampleStep) => {
+  for (const listener of [...stepListeners]) listener(step);
+};
+export const onSampleStep = (listener: (step: SampleStep) => void) => {
+  stepListeners.add(listener);
+  return () => {
+    stepListeners.delete(listener);
+  };
+};

@@ -13,9 +13,11 @@
    a fresh load. A step up does so only where the window holds all of `main`; elsewhere
    there is nothing above to read, and moving a log would stop it following its newest
    entry. The page stays ahead of a region chosen this way until the user acts there. */
-import { Effect, Layer } from "/vendor/effect-ui.js";
+import { Layer } from "/vendor/effect-ui.js";
 import { sendToHost } from "../base/sample-port.js";
+import { onSampleStep } from "../base/sample-protocol.js";
 import { readAtom } from "../base/state-atom.js";
+import { registered } from "../lib/effect-helpers.js";
 import { pageSelection } from "../annotations/composing/capture.js";
 import { finishGlides } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
@@ -166,16 +168,10 @@ function stepAlong(from         , amount        , unit                  ) {
 /** A live sample's spent step, which its frame hands on (host/sample.ts) while the user
  *  is still in that frame. */
 export const sampleStepsLayer = Layer.effectDiscard(
-  Effect.map(Effect.abortSignal, (signal) =>
-    document.addEventListener(
-      "lf-sample-step",
-      (event) => {
-        const frame = event.composedPath()[0];
-        if (frame instanceof Element && focused(readAtom) === frame)
-          stepAlong(frame, event.detail.amount, event.detail.unit);
-      },
-      { signal },
-    ),
+  registered(() =>
+    onSampleStep(({ frame, amount, unit }) => {
+      if (focused(readAtom) === frame) stepAlong(frame, amount, unit);
+    }),
   ),
 );
 

@@ -113,6 +113,7 @@ import {
   closeRewrite,
   discardRewrite,
   enterRewrite,
+  hasUserWords,
   holdShown,
   keepRewrite,
   landRewrite,
@@ -1703,7 +1704,7 @@ export const ThreadMessages = Html.component({
     const { messages, summaries, keptOpen, working, surface, arrived, awaited, keys } =
       h.props;
     const rows = transcriptRows(messages, summaries, working);
-    let previousEditable                = null;
+    let lastUserWithWords                        = null;
     // The messages each copy key acts on while the user is in none: the latest for Copy,
     // the opening one for Copy link (thread-keys.ts, `MessageKeys`).
     const latest = rows.findLast((row) => row.kind === "message");
@@ -1744,8 +1745,11 @@ export const ThreadMessages = Html.component({
             }
           : ALONE;
         const folded = row.summary !== null && !expanded.has(row.summary);
-        const previous = row.message.editable ? previousEditable : null;
-        if (row.message.editable) previousEditable = row.message.key;
+        const previous =
+          row.message.editable && lastUserWithWords?.editable
+            ? lastUserWithWords.key
+            : null;
+        if (hasUserWords(row.message)) lastUserWithWords = row.message;
         return ThreadMessage(h, {
           key: `message:${row.message.key}`,
           props: {

@@ -279,6 +279,11 @@ export async function openRewriteAt(landed: Element, key: string, thread: string
   return field ?? null;
 }
 
+/** Whether `item` is a user message with words — the stop `previousEditableMessage`
+ *  lands on before checking whether those words can currently be rewritten. */
+export const hasUserWords = (item: MessageReading) =>
+  item.author === "user" && item.body.kind !== "reaction" && Boolean(item.body.text);
+
 /** The user's latest editable words before message `before` in `messages`, which ↑
  *  opens from the start of a rewrite already open. A message with no words, such as a
  *  bare drawing, is passed over; none while the words found cannot be rewritten (such as
@@ -288,14 +293,7 @@ export function previousEditableMessage(
   before: string,
 ) {
   const end = messages.findIndex(({ key }) => key === before);
-  const message = messages
-    .slice(0, Math.max(end, 0))
-    .findLast(
-      (item) =>
-        item.author === "user" &&
-        item.body.kind !== "reaction" &&
-        Boolean(item.body.text),
-    );
+  const message = messages.slice(0, Math.max(end, 0)).findLast(hasUserWords);
   return message?.editable ? message : null;
 }
 

@@ -92,9 +92,11 @@ const DataFileSchema = Schema.Struct({
   value: Schema.Unknown,
 });
 
-const OwedAnswersSchema = Schema.Struct({
-  activity: Schema.Struct({ answers: Schema.Array(Schema.Unknown) }),
-});
+const OwedAnswersSchema = Schema.fromJsonString(
+  Schema.Struct({
+    activity: Schema.Struct({ answers: Schema.Array(Schema.Unknown) }),
+  }),
+);
 
 const TestLayer = Layer.mergeAll(
   SiteServingLayer,
@@ -457,8 +459,8 @@ describe("built site and edge shells", () => {
             expect(acks[0]!["through"], stem).toBe(Number(acks[0]!["seq"]) - 1);
             // A visitor's first input hands the demo agent every answer the page owes, so
             // one left open in the page's own history is worked on at each visit.
-            const { activity } = Schema.decodeUnknownSync(OwedAnswersSchema)(
-              JSON.parse(yield* runLeaf(["page", "state", pageDir])),
+            const { activity } = yield* Schema.decodeEffect(OwedAnswersSchema)(
+              yield* runLeaf(["page", "state", pageDir]),
             );
             expect(
               activity.answers,

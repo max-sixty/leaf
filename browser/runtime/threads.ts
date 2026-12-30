@@ -88,7 +88,7 @@ import {
   markedOutletOf,
   spokenContext,
   unreadIn,
-  unreadOnUser,
+  unreadUserTurn,
   type ThreadChoice,
 } from "./features/margin-model.js";
 import { actionPress } from "./lib/controls.js";
@@ -326,7 +326,7 @@ const ThreadMarkControl = Html.component({
             .children(
               entryFace(h, entry, {
                 unread: unreadIn(items) > 0,
-                unreadOnUser: unreadOnUser(items),
+                unreadUserTurn: unreadUserTurn(items),
                 draft: hasDrafts(items) || reading?.draft === "away",
               }),
             ),

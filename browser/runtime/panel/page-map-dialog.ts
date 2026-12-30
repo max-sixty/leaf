@@ -87,7 +87,7 @@ import { marginMapGroups } from "../features/margin-map-model.js";
 import { loadDraft } from "../records/drafts.js";
 import { excerptWords } from "../lib/words.js";
 import { threadRowParts, threadRowWords } from "../records/thread/messages.js";
-import { closestAcross, isHTML } from "../lib/shadow-tree.js";
+import { closestAcross, isHTML } from "../shared/shadow-tree.js";
 import { flushSubscription } from "../readings/authored-tree.js";
 import { holdUserPlace } from "../readings/user-place.js";
 import { Margin } from "../annotations/overlay.js";

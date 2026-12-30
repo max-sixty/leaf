@@ -6262,6 +6262,27 @@ test(
   },
 );
 
+test("a playground in a live sample shows an option's words on hover, without pictures", async ({
+  page,
+  serve,
+}) => {
+  await openDoc(
+    serve,
+    page,
+    "A sample",
+    `<lf-sample id="look-sample" label="look sample"><template id="look-page" data-sample>
+<h1>Look</h1><style>${GOLD}</style>
+<lf-playground id="look" label="Which look?" controls="top" settled><form>
+<fieldset><legend>Tone</legend><label id="calm"><input type="radio" name="tone" value="calm" checked>Calm <small>Quiet words</small></label><label id="loud"><input type="radio" name="tone" value="loud">Loud <small>Gold words</small></label></fieldset>
+<button>Use it</button></form><p id="said">Words</p></lf-playground>
+</template></lf-sample>`,
+  );
+  const sample = page.frameLocator("#look-sample iframe");
+  await sample.locator("#loud").hover();
+  await expect(sample.locator(".lf-preview")).toContainText("Gold words");
+  await expect(sample.locator(PICTURES)).toHaveCount(0);
+});
+
 test("an option shows alone and roomy by default, flips to the legend strip and back without reloading or drifting scrolled frames, and data-pictures=all shows all on option hover", async ({
   page,
   serve,

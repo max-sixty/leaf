@@ -8,12 +8,12 @@ import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { Kept } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import {
   Activity,
   ActivityHistory,
+  ActivityKept,
   LiveFragments,
 } from "../../packages/default/widgets/lf-activity.js";
 import { servedState } from "../served.mjs";
@@ -31,26 +31,17 @@ const row = (id) => ({
   withdrawn: false,
 });
 const first = [row("a")];
-/** The feed's presentation as the tab kept it. @param {boolean} open */
-const kept = (open) => ({
-  presentation: {
-    open,
-    shown: first,
-  },
-});
-const props = {
-  id: "activity",
-  kept: kept(false),
-};
+const props = { id: "activity" };
 
-/** @param {boolean} open @param {readonly object[]} shown */
-const keepCommand = (open, shown) =>
-  Kept.set({ id: "activity", name: "presentation", scope: undefined }, { open, shown });
+/** @param {boolean} open @param {readonly object[] | null} shown */
+const keepCommand = (open, shown) => ActivityKept.set(props, { open, shown });
 
-/** @param {(s: any) => void} steps @param {object} [given] */
-const story = (steps, given = {}) =>
+/** @param {(s: any) => void} steps @param {boolean} [open] */
+const story = (steps, open = false) =>
   Effect.gen(function* () {
-    steps(yield* Story.make(Activity, { ...props, ...given }));
+    const s = yield* Story.make(Activity, props);
+    s.shared(ActivityKept, { open, shown: first });
+    steps(s);
   }).pipe(Effect.scoped, Effect.runSync);
 
 test("the fold opens a shut feed onto the latest rows", () =>
@@ -60,50 +51,41 @@ test("the fold opens a shut feed onto the latest rows", () =>
     s.send({ _tag: "ClickedToggle", ready: true, current: arrived })
       .expectExact(keep)
       .resolve(keep, Component.noop);
-    assert.deepEqual(s.model, { open: true, shown: arrived, printing: false });
   }));
 
 test("closing an open feed keeps the rows it showed, to count arrivals against", () =>
-  story(
-    (s) => {
-      const keep = keepCommand(false, first);
-      s.send({ _tag: "ClickedToggle", ready: true, current: [row("b"), ...first] })
-        .expectExact(keep)
-        .resolve(keep, Component.noop);
-      assert.deepEqual(s.model, { open: false, shown: first, printing: false });
-    },
-    { kept: kept(true) },
-  ));
+  story((s) => {
+    const keep = keepCommand(false, first);
+    s.send({ _tag: "ClickedToggle", ready: true, current: [row("b"), ...first] })
+      .expectExact(keep)
+      .resolve(keep, Component.noop);
+  }, true));
 
 for (const open of [false, true])
   test(`the press announcing held news shows it, from ${open ? "an open" : "a shut"} feed`, () =>
-    story(
-      (s) => {
-        const arrived = [row("b"), ...first];
-        const keep = keepCommand(true, arrived);
-        s.send({ _tag: "ClickedNews", current: arrived });
-        assert.deepEqual(settleHtmlCommands(s), [
-          ["HtmlCommand.focus", "Activity.toggle"],
-        ]);
-        s.expectExact(keep).resolve(keep, Component.noop);
-        assert.deepEqual(s.model, { open: true, shown: arrived, printing: false });
-      },
-      { kept: kept(open) },
-    ));
+    story((s) => {
+      const arrived = [row("b"), ...first];
+      const keep = keepCommand(true, arrived);
+      s.send({ _tag: "ClickedNews", current: arrived });
+      assert.deepEqual(settleHtmlCommands(s), [
+        ["HtmlCommand.focus", "Activity.toggle"],
+      ]);
+      s.expectExact(keep).resolve(keep, Component.noop);
+    }, open));
 
 test("the tab keeps the presentation on transitions, and leaves it alone while printing", () => {
   const served = [row("b"), ...first];
-  const given = { ...props, kept: kept(true) };
   story((s) => {
     const keep = keepCommand(true, served);
     s.send({ _tag: "ShowCurrent", current: served })
       .expectExact(keep)
       .resolve(keep, Component.noop);
+    s.shared(ActivityKept, { open: true, shown: served });
     s.send({ _tag: "ChangedPrinting", printing: true });
     s.send({ _tag: "ShowCurrent", current: first });
     s.send({ _tag: "ClickedToggle", ready: true, current: served });
     assert.equal(s.model.printing, true);
-  }, given);
+  }, true);
 });
 
 test("a thread's row asks Leaf to open that thread", () =>
@@ -117,6 +99,7 @@ test("paper shows the history as served, before it is ready and past held rows",
   Effect.gen(function* () {
     const served = [row("b"), ...first];
     const s = yield* HtmlScene.make(Activity, props);
+    s.shared(ActivityKept, { open: false, shown: first });
     // The rows link nowhere: a thread's row is a button, and no row names a widget.
     s.shared(ActivityHistory, { ready: false, current: served });
     s.shared(LiveFragments, []);
@@ -155,10 +138,9 @@ test("a held pick keeps its historical wording and drops its link once evicted f
     };
     const newer = Array.from({ length: 50 }, (_, index) => row(`later-${index + 1}`));
     // Mount an already-open feed holding the pick from r1 while LiveFragments includes `#route`.
-    const s = yield* HtmlScene.make(Activity, {
-      id: "feed",
-      kept: { presentation: { open: true, shown: [pick] } },
-    });
+    const feedProps = { id: "feed" };
+    const s = yield* HtmlScene.make(Activity, feedProps);
+    s.shared(ActivityKept, { open: true, shown: [pick] });
     s.shared(ActivityHistory, { ready: true, current: [pick] });
     s.shared(LiveFragments, ["#route"]);
     s.expect(Locator.className("lf-activity-row")).toHaveCount(1);
@@ -203,10 +185,9 @@ test("arrivals while away stay held against kept rows, stay counted when closed,
     const r1 = row("first");
     const r2 = row("second");
     const r3 = row("while-away");
-    const s = yield* HtmlScene.make(Activity, {
-      id: "feed",
-      kept: { presentation: { open: true, shown: [r2, r1] } },
-    });
+    const feedProps = { id: "feed" };
+    const s = yield* HtmlScene.make(Activity, feedProps);
+    s.shared(ActivityKept, { open: true, shown: [r2, r1] });
     s.shared(ActivityHistory, { ready: true, current: [r3, r2, r1] });
     s.shared(LiveFragments, []);
     if (s.view.mount) s.expectMount(s.view.mount);
@@ -215,24 +196,20 @@ test("arrivals while away stay held against kept rows, stay counted when closed,
     s.expect(Locator.className("lf-activity-row")).toHaveCount(2);
 
     // Closing the feed hides its rows while keeping "Show 1 new" counted.
-    const keepClosed = Kept.set(
-      { id: "feed", name: "presentation", scope: undefined },
-      { open: false, shown: [r2, r1] },
-    );
+    const keepClosed = ActivityKept.set(feedProps, { open: false, shown: [r2, r1] });
     s.click(Locator.className("lf-activity-toggle"))
       .expectExact(keepClosed)
       .resolve(keepClosed, Component.noop);
+    s.shared(ActivityKept, { open: false, shown: [r2, r1] });
     s.expect(Locator.className("lf-activity-list")).toHaveAttribute("hidden", "");
     s.expect(Locator.className("lf-activity-news")).toHaveText("Show 1 new");
 
     // Reopening reveals all 3 rows and clears "Show 1 new".
-    const keepOpen = Kept.set(
-      { id: "feed", name: "presentation", scope: undefined },
-      { open: true, shown: [r3, r2, r1] },
-    );
+    const keepOpen = ActivityKept.set(feedProps, { open: true, shown: [r3, r2, r1] });
     s.click(Locator.className("lf-activity-toggle"))
       .expectExact(keepOpen)
       .resolve(keepOpen, Component.noop);
+    s.shared(ActivityKept, { open: true, shown: [r3, r2, r1] });
     s.expect(Locator.className("lf-activity-list")).toHaveAttribute("hidden", false);
     s.expect(Locator.className("lf-activity-row")).toHaveCount(3);
     s.expect(Locator.className("lf-activity-news")).toHaveCount(0);

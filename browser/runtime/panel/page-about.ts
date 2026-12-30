@@ -1,10 +1,11 @@
 /* About this page: a dialog that says where the page is and whose it is, and the page
  * details a user pastes where they tell of a fault. The details (`pageDetails`) are
  * which Leaf, browser and page they have, the errors they were shown and how far the
- * page runs past the window. They stand folded, and the dialog's foot copies them, a
- * line each (`detailsText`), or fills an issue with them. They may be posted in public,
- * so they never say what the page is or where: its link and session are rows of their
- * own, and `redacted` takes those, its title and any path out of an error's words. */
+ * page runs past the window. They stand folded unless the page has raised an error, and
+ * the dialog's foot copies them, a line each (`detailsText`), or fills an issue with
+ * them. They may be posted in public, so they never say what the page is or where: its
+ * link and session are rows of their own, and `redacted` takes those, its title and any
+ * path out of an error's words. */
 import {
   Atom,
   Command,
@@ -177,7 +178,7 @@ export const detailsText = (details: readonly Fact[]) =>
 
 const issueAddress = (details: string) =>
   `${NEW_ISSUE}?${new URLSearchParams({
-    body: `What were you doing when this happened?\n\n\n\`\`\`\n${details}\n\`\`\``,
+    body: `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${details}\n\`\`\``,
   })}`;
 
 // What names the page and its session, which stays out of the page details.
@@ -225,6 +226,8 @@ const AboutRow = Schema.Struct({
 const AboutOpeningSchema = Schema.Struct({
   key: Schema.Number,
   details: Schema.Array(FactSchema),
+  /** Whether the page has raised an error, which the details then open to show. */
+  failed: Schema.Boolean,
   rows: Schema.Array(AboutRow),
   place: EntryPlaceSchema,
 });
@@ -237,10 +240,12 @@ const openingAbout = Atom.writable(
   () => null,
   (context, _: null) => {
     const get: AtomRead = (atom) => context.get(atom);
+    const errors = get(errorsAtom);
     context.set(aboutReturn, focused(get));
     context.set(aboutOpening, {
       key: (context.get(aboutOpening)?.key ?? 0) + 1,
-      details: pageDetails(get, get(errorsAtom)),
+      details: pageDetails(get, errors),
+      failed: errors.length > 0,
       rows: aboutRows(get),
       place: placeHere(),
     });
@@ -325,7 +330,7 @@ export const AboutPage = Html.component({
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
   },
   view: (h, { closing }) => {
-    const { key, details, rows } = h.props.opening;
+    const { key, details, failed, rows } = h.props.opening;
     const copied = detailsText(details);
     return modalDialog(h, {
       ref: DialogRef,
@@ -349,7 +354,7 @@ export const AboutPage = Html.component({
         .class("lf-about-body")
         .children(
           rows.length ? factsView(h, rows) : null,
-          h.details.children(
+          (failed ? h.details.attr("open", "") : h.details).children(
             h.summary
               .attrs(offerAttributes("summary", "lf-disclosure-marker"))
               .children("Details"),

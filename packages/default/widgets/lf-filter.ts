@@ -15,7 +15,7 @@
  * - `<lf-filter>` wraps only direct `<lf-options>` children in `FilterScope`, known
  *   statically on first render, so sibling headers stay untouched and questions nested
  *   inside filtered rows (`<details>`, `<lf-group>`, etc.) never hijack the outer filter. */
-import { Component, Html, Mount, Option, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Component, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   drawRoot,
@@ -100,7 +100,12 @@ const searchMarks = searchFieldMarks("lf-filter-search", {
 });
 
 const empty: Criteria = { query: "", fields: {}, ranges: {}, state: "all" };
-const read = Schema.decodeUnknownOption(Criteria);
+
+const FilterKept = Kept.atom({
+  key: "filter",
+  schema: Criteria,
+  defaultValue: () => empty,
+});
 
 const Message = UiSchema.TaggedEnum({
   Changed: { criteria: Criteria },
@@ -351,11 +356,6 @@ function renderFacetMenu(h: Html.H<Msg>, facet: FacetInfo) {
     ]);
 }
 
-const keptCriteria = (
-  props: { readonly id?: string | undefined; readonly scope?: string | undefined },
-  criteria: Criteria,
-) => Kept.set({ id: props.id ?? "", name: "filter", scope: props.scope }, criteria);
-
 const isOptions = (node: SourceNode): node is SourceElement =>
   typeof node !== "string" && node.tag === "lf-options";
 
@@ -375,7 +375,6 @@ const nextHeldHidden = (
 
 const FilterProps = Schema.Struct(widgetProps);
 const FilterModel = Schema.Struct({
-  criteria: Criteria,
   revealed: Schema.Array(Schema.String),
   reports: Schema.Record(Schema.String, FilterReports),
   heldHidden: Schema.NullOr(Schema.Array(Schema.String)),
@@ -386,9 +385,7 @@ type FilterStep = Component.Step<typeof FilterModel.Type, Msg, never> & {
 
 const applyCriteria = ($: FilterStep, criteria: Criteria) => {
   const heldHidden = nextHeldHidden($.props.children, $.model.reports, criteria.state);
-  return $.evolve({ criteria, revealed: [], heldHidden }).run(
-    keptCriteria($.props, criteria),
-  );
+  return $.evolve({ revealed: [], heldHidden }).run(FilterKept.set($.props, criteria));
 };
 
 export const Filter = Html.component({
@@ -396,9 +393,14 @@ export const Filter = Html.component({
   props: FilterProps,
   model: FilterModel,
   message: Message,
+  reads: {
+    criteria: {
+      provider: FilterKept,
+      select: (_model, props) => props,
+    },
+  },
 }).make({
-  init: ({ props }) => ({
-    criteria: Option.getOrElse(read(props.kept?.filter), () => empty),
+  init: () => ({
     revealed: [],
     reports: {},
     heldHidden: null,
@@ -406,29 +408,29 @@ export const Filter = Html.component({
   update: {
     Changed: ($, { criteria }) => applyCriteria($, criteria),
     ToggleValue: ($, { field, value }) => {
-      const prev = $.model.criteria.fields[field] ?? [];
+      const prev = $.reads.criteria.fields[field] ?? [];
       const nextVals = prev.includes(value)
         ? prev.filter((v) => v !== value)
         : [...prev, value];
       const nextFields: Record<string, readonly string[]> = {
-        ...$.model.criteria.fields,
+        ...$.reads.criteria.fields,
         [field]: nextVals,
       };
       if (!nextVals.length) delete nextFields[field];
-      return applyCriteria($, { ...$.model.criteria, fields: nextFields });
+      return applyCriteria($, { ...$.reads.criteria, fields: nextFields });
     },
     ClearField: ($, { field }) => {
-      if (!$.model.criteria.fields[field]?.length) return $.model;
+      if (!$.reads.criteria.fields[field]?.length) return $.model;
       const nextFields: Record<string, readonly string[]> = {
-        ...$.model.criteria.fields,
+        ...$.reads.criteria.fields,
       };
       delete nextFields[field];
-      return applyCriteria($, { ...$.model.criteria, fields: nextFields });
+      return applyCriteria($, { ...$.reads.criteria, fields: nextFields });
     },
     Ranged: ($, { field, range }) => {
-      const { [field]: _, ...ranges } = $.model.criteria.ranges;
+      const { [field]: _, ...ranges } = $.reads.criteria.ranges;
       return applyCriteria($, {
-        ...$.model.criteria,
+        ...$.reads.criteria,
         ranges: isOn(range) ? { ...ranges, [field]: range } : ranges,
       });
     },
@@ -442,12 +444,13 @@ export const Filter = Html.component({
       const nextReports = { ...$.model.reports, [key]: reports };
       const heldHidden =
         $.model.heldHidden === null
-          ? nextHeldHidden($.props.children, nextReports, $.model.criteria.state)
+          ? nextHeldHidden($.props.children, nextReports, $.reads.criteria.state)
           : $.model.heldHidden;
       return $.evolve({ reports: nextReports, heldHidden });
     },
   },
-  view: (h, { criteria, revealed, reports, heldHidden }) => {
+  view: (h, { revealed, reports, heldHidden }) => {
+    const criteria = h.reads.criteria;
     const nodes = h.props.children ?? [];
     // A field of numbers has a unit, if only an empty one.
     const fields: { name: string; unit?: string }[] = [
@@ -743,4 +746,4 @@ export const Filter = Html.component({
   },
 });
 
-export default defineWidget("lf-filter", Filter, { kept: ["filter"] });
+export default defineWidget("lf-filter", Filter);

@@ -81,7 +81,7 @@ export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch } from "./annotations/composing/page-search.js";
 export type { PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/clock.js";
-export { Kept } from "./state/tab-store.js";
+export { Kept } from "./state/storage.js";
 export { Draft } from "./records/draft-delivery.js";
 export { AgentName, PageHistory } from "./state/semantic-state.js";
 export { LivePages } from "./host/live-pages.js";
@@ -114,7 +114,6 @@ export const widgetProps = {
   attrs: Schema.optional(strictRef<Readonly<Record<string, string>>>(isStringRecord)),
   children: Schema.optional(SourceNodes),
   state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
-  kept: Schema.optional(strictRef<Readonly<Record<string, unknown>>>(isRecord)),
   readonly: Schema.optional(Schema.Boolean),
   surface: Schema.optional(Schema.Literals(["page", "message"])),
   scope: Schema.optional(Schema.String),
@@ -638,7 +637,7 @@ const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
   return guarded;
 };
 
-/** Define a Leaf widget component for `tag`: registers `options` (`kept`, `select`, `word`,
+/** Define a Leaf widget component for `tag`: registers `options` (`select`, `word`,
  *  `says`, `itemLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
  *  descriptor table, checks that `tag` is declared in the composed registry, that no
  *  declared input's `property` collides with `widgetProps`, and that Leaf fills every

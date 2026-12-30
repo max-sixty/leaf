@@ -75,6 +75,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
       live_turn: null,
       session_name: "Demo",
       input_wakes: true,
+      session_open: true,
     });
     const fp2 = presenceFingerprint({
       listening: true,
@@ -83,6 +84,7 @@ describe("agents/presence, agent-queue, session-changes", () => {
       live_turn: null,
       session_name: "Demo",
       input_wakes: true,
+      session_open: true,
     });
     assert.strictEqual(fp1.length, 8);
     assert.notStrictEqual(fp1, fp2);

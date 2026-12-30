@@ -577,17 +577,23 @@ export class Sessions extends Context.Service<Sessions, SessionsService>()(
             }
             const opened = yield* DateTime.now;
             const next = makeNewSession(sessionId, owner, opened);
+            // The Antigravity app opened again with the conversation, and so with its pages.
+            const reopened =
+              isSessionLive(record) &&
+              record.owner.kind === "antigravity" &&
+              owner.kind === "antigravity";
             // Hooks that ran in an earlier process say nothing of this one's.
             yield* pruneStateForRestartLocked(sessionId);
             return yield* writeLifecycleLocked(
               {
                 ...next,
+                ...(reopened ? { generation: record.generation } : {}),
                 ...(owner.kind === "codex-chat" && record?.transcriptPath !== undefined
                   ? { transcriptPath: record.transcriptPath }
                   : {}),
                 turn: { kind: "open", id: randomHex(8), openedAt: opened },
               },
-              1,
+              reopened ? record.revision + 1 : 1,
             );
           }),
         );

@@ -213,6 +213,9 @@ export interface LiveFacts {
   readonly live_turn: LiveTurn | null;
   readonly session_name: string | null;
   readonly input_wakes: boolean;
+  /** Whether a process has the session open, so that a wake it couldn't take is sent
+   *  again once one does. */
+  readonly session_open: boolean;
 }
 
 export interface PagePresence extends Omit<PresenceReading, "live_turn">, LiveFacts {
@@ -273,6 +276,7 @@ export const presenceFingerprint = (facts: LiveFacts): string =>
       facts.live_turn,
       facts.session_name,
       facts.input_wakes,
+      facts.session_open,
     ]),
   ).slice(0, 8);
 
@@ -450,25 +454,29 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const liveTurn =
           activeHarness !== null ? yield* harnesses.liveTurn(activeHarness) : null;
 
-        const [listening, sessionState, sessionName, inputWakes] = yield* Effect.all(
-          [
-            withProcess
-              ? waitIsLive(pageDir, active !== null ? active.claim.id : null)
-              : Effect.succeed(false),
-            active !== null
-              ? sessions
-                  .readState(active.claim.id)
-                  .pipe(Effect.orElseSucceed(() => null))
-              : Effect.succeed(null),
-            resolved !== null
-              ? harnesses.sessionName(resolved.claim, resolved.session)
-              : Effect.succeed(null),
-            activeHarness !== null
-              ? harnesses.inputWakes(activeHarness)
-              : Effect.succeed(false),
-          ],
-          { concurrency: "unbounded" },
-        );
+        const [listening, sessionState, sessionName, inputWakes, open] =
+          yield* Effect.all(
+            [
+              withProcess
+                ? waitIsLive(pageDir, active !== null ? active.claim.id : null)
+                : Effect.succeed(false),
+              active !== null
+                ? sessions
+                    .readState(active.claim.id)
+                    .pipe(Effect.orElseSucceed(() => null))
+                : Effect.succeed(null),
+              resolved !== null
+                ? harnesses.sessionName(resolved.claim, resolved.session)
+                : Effect.succeed(null),
+              activeHarness !== null
+                ? harnesses.inputWakes(activeHarness)
+                : Effect.succeed(false),
+              activeHarness !== null
+                ? harnesses.sessionOpen(activeHarness)
+                : Effect.succeed(false),
+            ],
+            { concurrency: "unbounded" },
+          );
 
         const wake =
           active !== null && active.session !== null
@@ -485,6 +493,7 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
           live_turn: liveTurn,
           session_name: sessionName,
           input_wakes: inputWakes || opening,
+          session_open: open,
         };
       });
 

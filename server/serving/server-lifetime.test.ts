@@ -19,6 +19,7 @@ import {
   Layer,
   Path,
   PlatformError,
+  Ref,
   Schedule,
   Scope,
   Stream,
@@ -821,6 +822,52 @@ describe("serving/server-lifetime contracts", () => {
           assert.isFalse(yield* fs.exists(tracePath));
         }).pipe(Effect.provide(layer));
       }),
+  );
+
+  it.live(
+    "serves a page nobody attends for a while, and one no session holds for a moment",
+    () =>
+      withDir("leaf-lt-attended-", (dir, _fs, p) =>
+        Effect.gen(function* () {
+          const page = yield* initPage(p.join(dir, "page"));
+          yield* writeService(page, { lifetime: "session" });
+          yield* claimPage(page, "reader-away");
+          const attended = yield* Ref.make(true);
+          const looks = yield* Ref.make(0);
+          const watch = (unattendedGraceMs: number) =>
+            watchServiceLifetime(page, "fixture-server", {
+              pollMs: 10,
+              orphanGraceMs: 20,
+              unattendedGraceMs,
+              attended: ({ claim }) => {
+                assert.strictEqual(claim.id, "reader-away");
+                return Ref.update(looks, (n) => n + 1).pipe(
+                  Effect.andThen(Ref.get(attended)),
+                );
+              },
+            }).pipe(Effect.scoped);
+          const looksOn = Effect.gen(function* () {
+            const from = yield* Ref.get(looks);
+            yield* eventually(
+              Ref.get(looks).pipe(Effect.map((n) => (n > from + 5 ? n : undefined))),
+            );
+          });
+
+          // Attended, it goes on; unattended, it ends once the grace is over.
+          const served = yield* Effect.forkChild(watch(20));
+          yield* looksOn;
+          assert.isUndefined(served.pollUnsafe());
+          yield* Ref.set(attended, false);
+          assert.strictEqual(yield* Fiber.join(served), "orphaned");
+
+          // Within the grace it goes on, unless the session ends.
+          const waiting = yield* Effect.forkChild(watch(3_600_000));
+          yield* looksOn;
+          assert.isUndefined(waiting.pollUnsafe());
+          yield* (yield* Sessions).endSession("reader-away");
+          assert.strictEqual(yield* Fiber.join(waiting), "orphaned");
+        }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: p.join(dir, "state") }))),
+      ),
   );
 
   it.live(

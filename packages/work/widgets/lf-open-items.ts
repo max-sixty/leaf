@@ -25,9 +25,11 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  AgentName,
   defineWidget,
   drawRoot,
   drawSource,
+  Focus,
   Kept,
   Navigate,
   RecordAction,
@@ -39,13 +41,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
-import {
-  agentName,
-  focusDestination,
-  nameOf,
-  readWork,
-  sourceById,
-} from "/runtime/widget-api.js";
+import { nameOf, readWork, sourceById } from "/runtime/widget-api.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import {
@@ -224,7 +220,7 @@ type AuthoredEntry = Readonly<{
 
 const WorkReading = UiAtom.share(
   Atom.make((get) => {
-    const agent = agentName(get);
+    const agent = get(AgentName.atom);
     const { phase, work, unanswered } = readWork(get);
     const goals = get(goalNames);
     const gates = get(gatingTasks);
@@ -346,7 +342,7 @@ const FocusAfter = Command.make(
           ) ??
           root.querySelector<HTMLElement>(".lf-oi-dismissed > summary") ??
           root.querySelector<HTMLElement>("button:not(:disabled)");
-        if (el) focusDestination(el, "return");
+        if (el) Focus.to(el, "return");
       });
     }),
 );

@@ -3697,8 +3697,8 @@ flowchart TD
               <p id="updates-silence-lede" class="gist">
                 The server combines the agent’s latest start with observed session,
                 turn, and watcher activity; browser tabs,
-                <code>leaf page state</code>, and <code>readLivePages</code> all read
-                the same result.
+                <code>leaf page state</code>, and <code>LivePages</code> all read the
+                same result.
               </p>
               <figure id="updates-decision" class="diagram-figure gist">
                 <lf-diagram id="updates-decision-diagram">
@@ -6761,9 +6761,9 @@ flowchart TD
                       >Tokens<span popover
                         >Page freshness covers file stamps plus session and watcher
                         presence. The live-pages list rides the same stream only while a
-                        reader subscribes to <code>readLivePages</code>, so another
-                        page’s change re-reads only that list. A page in a frame keeps
-                        its stream while its frame is hidden; a live sample holds
+                        reader subscribes to <code>LivePages</code>, so another page’s
+                        change re-reads only that list. A page in a frame keeps its
+                        stream while its frame is hidden; a live sample holds
                         none.</span
                       ></lf-gloss
                     >

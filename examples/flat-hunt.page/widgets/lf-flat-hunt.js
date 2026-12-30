@@ -28,6 +28,7 @@ import {
   drawSource,
   InputReading,
   Kept,
+  Focus,
   RecordAction,
   UndoAction,
   widgetProps,
@@ -40,7 +41,6 @@ import {
   readThreads,
   ThreadCards,
 } from "/runtime/threads.js";
-import { focusDestination } from "/runtime/widget-api.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { hold } from "/runtime/lib/widget-events.js";
@@ -320,13 +320,13 @@ const PressFocus = Mount.makeStream("lf-flat-hunt/PressFocus", {}, (host) =>
     const land = (control) => {
       const held = document.activeElement;
       if (control?.isConnected && held !== control && held.contains(control))
-        focusDestination(control, "press");
+        Focus.to(control, "press");
     };
     const keep = () =>
       nextFrame(() => {
         const column = host.querySelector(".scroll[tabindex]");
         if (column && !pressed && document.activeElement === document.body)
-          focusDestination(column, "press");
+          Focus.to(column, "press");
       });
     const on = (target, type, act) =>
       target.addEventListener(type, act, { signal, capture: true });

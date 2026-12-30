@@ -24,13 +24,14 @@ import {
   asReadingRegion,
   defineWidget,
   drawRoot,
+  ScrollIntoView,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { PrimaryThreadView, readThreads, ThreadPart } from "/runtime/threads.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
 import { drawInline, quotedInline } from "/runtime/lib/inline.js";
-import { nameOf, scrollIntoView } from "/runtime/widget-api.js";
+import { nameOf } from "/runtime/widget-api.js";
 
 const Said = Schema.Struct({
   thread: Schema.String,
@@ -103,7 +104,7 @@ const ShowNewest = Command.make(
   ({ id }) =>
     Effect.gen(function* () {
       yield* nextDraw;
-      scrollIntoView(stream(id)?.lastElementChild, { block: "end" });
+      ScrollIntoView.to(stream(id)?.lastElementChild, { block: "end" });
       return Component.noop;
     }),
 );

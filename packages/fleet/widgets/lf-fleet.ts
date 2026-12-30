@@ -1,6 +1,6 @@
 /* `<lf-fleet>`: experimental live-pages rail and framed viewer.
  *
- * Reads this machine's other live pages reactively from `readLivePages` (zero extra
+ * Reads this machine's other live pages reactively from `LivePages` (zero extra
  * polling), saying the pages are loading until the list's first answer. Layout adapts
  * between a docked sidebar and an overlay drawer via CSS container queries alone
  * (`defaults.css`, `@container (width < 61.25rem)`, below which a framed page would clip its own wide
@@ -108,6 +108,7 @@ import {
   ListNavigation,
   Mount,
   Option,
+  Queue,
   Renderer,
   Schema,
   Stream,
@@ -120,12 +121,16 @@ import {
   Announce,
   asReadingRegion,
   defineWidget,
+  Draft,
   type DrawnKeys,
   drawRoot,
   drawSource,
+  Focus,
   InputReading,
   Kept,
+  LivePages as SharedLivePages,
   RecordAction,
+  ScrollIntoView,
   widgetProps,
   type WidgetKeys,
   withKeys,
@@ -139,20 +144,13 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { listenEvents, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
+import { noop } from "/runtime/lib/effect-helpers.js";
 import { onPressOutside } from "/runtime/lib/press-outside.js";
 import { type ParkedMap, readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
 import { counted, signedCount } from "/runtime/lib/words.js";
-import {
-  backgroundFlash,
-  draft,
-  focusDestination,
-  readLivePages,
-  scrollIntoView,
-  WidgetField,
-} from "/runtime/widget-api.js";
+import { backgroundFlash, WidgetField } from "/runtime/widget-api.js";
 import {
   addressedPage,
   agentOrder,
@@ -219,7 +217,7 @@ import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
 
 const LivePages = UiAtom.share(
   Atom.make((get) => {
-    const pages = readLivePages(get);
+    const pages = get(SharedLivePages.atom);
     return pages === null ? null : normalizePages(pages, location);
   }),
   { name: "Fleet.livePages" },
@@ -406,8 +404,7 @@ const FleetMessage = UiSchema.TaggedEnum({
   DismissOverlayOrSearch: {},
   OpenComposer: {},
   CloseComposer: {},
-  PromptEdited: { value: Schema.String },
-  SendLaunch: {},
+  SendLaunch: { prompt: Schema.String, attempt: Schema.String },
   LaunchReady: {
     attempt: Schema.String,
     asked: Schema.String,
@@ -427,57 +424,24 @@ const HideRailRef = Html.ref("Fleet.hideRail", "button");
 const ShowRailRef = Html.ref("Fleet.showRail", "button");
 
 // Puts the user in the summary, as picking a page puts them in its frame.
-const FocusSummary = Command.make("Fleet.focusSummary", {}, () =>
-  Effect.gen(function* () {
-    yield* nextDraw;
-    const refs = yield* Renderer.Refs;
-    const host = Option.getOrNull(yield* refs.lookup(HostRef));
-    const summary = host?.querySelector(".lf-fleet-summary");
-    if (summary) focusDestination(summary, "move");
-    return Component.noop;
-  }),
-);
+const focusSummary = () =>
+  Focus.make({
+    ref: HostRef,
+    selector: ".lf-fleet-summary",
+    cause: "move",
+  });
 
-const FocusHostCmd = Command.make(
-  "Fleet.focusHost",
-  { args: { cause: Schema.Literals(["move", "return", "press"]) } },
-  ({ cause }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const host = Option.getOrNull(yield* refs.lookup(HostRef));
-      if (host) focusDestination(host, cause);
-      return Component.noop;
-    }),
-);
+const focusHost = (cause: "move" | "return" | "press") =>
+  Focus.make({ ref: HostRef, cause });
 
-const FocusRowCmd = Command.make(
-  "Fleet.focusRow",
-  { args: { key: Schema.String } },
-  ({ key }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const row = Option.getOrNull(yield* refs.lookup(RowRef.at(key)));
-      if (row?.checkVisibility()) {
-        focusDestination(row, "move");
-        scrollIntoView(row, { block: "nearest" });
-      }
-      return Component.noop;
-    }),
-);
+const focusRow = (key: string) => [
+  Focus.make({ ref: RowRef.at(key), cause: "move" }),
+  ScrollIntoView.make({ ref: RowRef.at(key), block: "nearest" }),
+];
 
 // Shows the row of a page the user picked elsewhere, as in the summary or by a Sweep.
-const ShowRow = Command.make(
-  "Fleet.showRow",
-  { args: { key: Schema.String } },
-  ({ key }) =>
-    Effect.gen(function* () {
-      yield* nextDraw;
-      const refs = yield* Renderer.Refs;
-      const row = Option.getOrNull(yield* refs.lookup(RowRef.at(key)));
-      if (row?.checkVisibility()) scrollIntoView(row, { block: "nearest" });
-      return Component.noop;
-    }),
-);
+const showRow = (key: string) =>
+  ScrollIntoView.make({ ref: RowRef.at(key), block: "nearest" });
 
 // Moves focus along the rows the rail shows (`keys`, in order) from the row the user is
 // on, wrapping at either end, except that ArrowUp from the first row returns to a filter
@@ -505,14 +469,14 @@ const StepRowFocusCmd = Command.make(
       if (at === 0 && delta < 0 && toFilter) {
         const input = Option.getOrNull(yield* refs.lookup(SearchRef));
         if (input?.checkVisibility()) {
-          focusDestination(input, "move");
+          Focus.to(input, "move");
           return Component.noop;
         }
       }
       const next = rows[ListNavigation.step(at, rows.length - 1, delta > 0 ? 1 : -1)];
       if (next?.checkVisibility()) {
-        focusDestination(next, "move");
-        scrollIntoView(next, { block: "nearest" });
+        Focus.to(next, "move");
+        ScrollIntoView.to(next, { block: "nearest" });
       }
       return Component.noop;
     }),
@@ -526,7 +490,7 @@ const FocusSearchCmd = Command.make(
       const refs = yield* Renderer.Refs;
       const input = Option.getOrNull(yield* refs.lookup(SearchRef));
       if (input?.checkVisibility()) {
-        focusDestination(input, "move", { caret: [0, input.value.length] });
+        Focus.to(input, "move", { caret: [0, input.value.length] });
         return Component.noop;
       }
       return openIfHidden ? FleetMessage.OpenOverlayForSearch() : Component.noop;
@@ -546,54 +510,44 @@ const ComposerMount = Mount.makeStream(
   "Fleet.composer",
   { args: { widget: Schema.String } },
   (dialog: HTMLDialogElement, { widget }: { readonly widget: string }) =>
-    listenEvents<FleetMessage>((send, signal) => {
-      const stopResume = draft(widget, "launch").watch(() => {}, {
-        resume: () => ({
-          where: dialog.open ? dialog : (dialog.closest("lf-fleet") ?? dialog),
-          input: () =>
-            dialog.querySelector<HTMLElement & { value: string }>('[name="prompt"]'),
-          open: () => send(FleetMessage.OpenComposer()),
-          present: () =>
-            dialog.open ||
-            new Promise<void>((shown) =>
-              dialog.addEventListener("toggle", () => shown(), { once: true }),
-            ),
-        }),
-      });
-      onPressOutside(dialog, () => send(FleetMessage.CloseComposer()), signal);
-      return stopResume;
-    }),
-);
-
-const SaveLaunchPrompt = Command.make(
-  "Fleet.saveLaunchPrompt",
-  { args: { widget: Schema.String, text: Schema.String } },
-  ({ widget, text }) =>
-    Effect.sync(() => {
-      const kept = draft(widget, "launch");
-      if (text || kept.read()) kept.save(text);
-      return Component.noop;
-    }),
+    Stream.callback<FleetMessage>((queue) =>
+      Effect.gen(function* () {
+        const signal = yield* Effect.abortSignal;
+        const send = (message: FleetMessage) => Queue.offerUnsafe(queue, message);
+        yield* Draft.register(
+          { id: widget, verb: "launch" },
+          {
+            resume: () => ({
+              where: dialog.open ? dialog : (dialog.closest("lf-fleet") ?? dialog),
+              input: () =>
+                dialog.querySelector<HTMLElement & { value: string }>(
+                  '[name="prompt"]',
+                ),
+              open: () => send(FleetMessage.OpenComposer()),
+              present: () =>
+                dialog.open ||
+                new Promise<void>((shown) =>
+                  dialog.addEventListener("toggle", () => shown(), { once: true }),
+                ),
+            }),
+          },
+        );
+        onPressOutside(dialog, () => send(FleetMessage.CloseComposer()), signal);
+      }),
+    ),
 );
 
 const isoNow = Effect.clockWith((clock) => clock.currentTimeMillis).pipe(
   Effect.map((ms) => new Date(ms).toISOString()),
 );
 
-/* Reads the launch the draft holds, to be sent as that generation of it. */
-const ReadLaunch = Command.make(
-  "Fleet.readLaunch",
-  { args: { widget: Schema.String } },
-  ({ widget }) =>
-    Effect.gen(function* () {
-      const generation = draft(widget, "launch").read();
-      if (!generation) return Component.noop;
-      return FleetMessage.LaunchReady({
-        attempt: generation.attempt,
-        asked: yield* isoNow,
-        prompt: generation.text,
-      });
-    }),
+const DateLaunch = Command.make(
+  "Fleet.dateLaunch",
+  { args: { attempt: Schema.String, prompt: Schema.String } },
+  ({ attempt, prompt }) =>
+    isoNow.pipe(
+      Effect.map((asked) => FleetMessage.LaunchReady({ attempt, asked, prompt })),
+    ),
 );
 
 /* Dates a request about one page or session, its `subject`, and makes its id of both. */
@@ -613,7 +567,10 @@ const DateRequest = Command.make(
 // gone.
 const RevealRequest = Mount.make("Fleet.revealRequest", {}, (row: HTMLElement) =>
   Effect.sync(() => {
-    scrollIntoView(row, { block: "nearest", including: row.closest(".lf-fleet-band") });
+    ScrollIntoView.to(row, {
+      block: "nearest",
+      including: row.closest(".lf-fleet-band"),
+    });
     backgroundFlash(row);
     return FleetMessage.RequestShown();
   }),
@@ -918,7 +875,7 @@ function parking(reading: RailReading, entry: RailEntry) {
   return {
     fields,
     record: recordPark(entry, as),
-    focus: next ? FocusRowCmd.make({ key: next.page_key }) : null,
+    focus: next ? focusRow(next.page_key) : [],
   };
 }
 
@@ -1809,8 +1766,10 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
                 sends: "start session",
               },
               onEmit: {
-                Edited: ({ value }) => FleetMessage.PromptEdited({ value }),
-                RequestedSend: () => FleetMessage.SendLaunch(),
+                RequestedSend: ({ text, attempt }) =>
+                  attempt
+                    ? FleetMessage.SendLaunch({ prompt: text, attempt })
+                    : undefined,
               },
             }),
         ),
@@ -1896,10 +1855,10 @@ const Fleet = Html.component({
       const pages = $.reads.pages ?? NO_PAGES;
       if (!pages.some((entry) => entry.page_key === pageKey)) return $.model;
       return $.evolve(showing($.model, pageKey, { target, thread, focus: true })).run(
-        ShowRow.make({ key: pageKey }),
+        showRow(pageKey),
       );
     },
-    ShowSummary: ($) => $.evolve(showing($.model, SUMMARY)).run(FocusSummary.make({})),
+    ShowSummary: ($) => $.evolve(showing($.model, SUMMARY)).run(focusSummary()),
     StepPage: ($, { delta, enter }) => {
       const { visible, selectedKey, rows } = railOf($);
       const order = [
@@ -1910,8 +1869,8 @@ const Fleet = Html.component({
       const next = order[ListNavigation.step(at, order.length - 1, delta > 0 ? 1 : -1)];
       if (!next) return $.model;
       const step = $.evolve(showing($.model, next, { focus: enter }));
-      if (!enter) return step.run(FocusRowCmd.make({ key: next }));
-      return next === SUMMARY ? step.run(FocusSummary.make({})) : step;
+      if (!enter) return step.run(...focusRow(next));
+      return next === SUMMARY ? step.run(focusSummary()) : step;
     },
     StepRowFocus: ($, { delta }) =>
       $.evolve({}).run(
@@ -1924,7 +1883,7 @@ const Fleet = Html.component({
     FocusRowAt: ($, { last }) => {
       const { rows } = railOf($);
       const key = last ? rows.at(-1) : rows[0];
-      return key ? $.evolve({}).run(FocusRowCmd.make({ key })) : $.model;
+      return key ? $.evolve({}).run(...focusRow(key)) : $.model;
     },
     OpenFirstMatch: ($) => {
       const { sections, entries, requests } = railOf($);
@@ -1997,8 +1956,7 @@ const Fleet = Html.component({
       const entry = railOf($).entries.find((each) => each.key === key);
       if (!entry) return $.model;
       const { fields, record, focus } = parking($, entry);
-      const step = $.evolve(fields).run(record);
-      return focus ? step.run(focus) : step;
+      return $.evolve(fields).run(record, ...focus);
     },
     // End session names one of the session's pages, by which Fleet's agent finds the
     // session (`scripts/end.ts`).
@@ -2056,7 +2014,7 @@ const Fleet = Html.component({
       const stops = sweepStops(entries, parked);
       if (stops.length === 0) return $.model;
       return $.evolve(sweepStopFields(pages, $.model, stops, 0)).run(
-        ShowRow.make({ key: stops[0]!.pageKey }),
+        showRow(stops[0]!.pageKey),
       );
     },
     StepSweep: ($, { delta }) => {
@@ -2066,18 +2024,18 @@ const Fleet = Html.component({
       const index = nextSweepStop(sweep.stops, sweep.index, delta > 0 ? 1 : -1, shut);
       if (index === null) return $.evolve({ sweep: null });
       return $.evolve(sweepStopFields(pages, $.model, sweep.stops, index)).run(
-        ShowRow.make({ key: sweep.stops[index]!.pageKey }),
+        showRow(sweep.stops[index]!.pageKey),
       );
     },
     FocusPage: ($) => {
       const { selectedKey } = railOf($);
       if (selectedKey === null) return $.model;
-      if (selectedKey === SUMMARY) return $.run(FocusSummary.make({}));
+      if (selectedKey === SUMMARY) return $.run(focusSummary());
       return $.evolve(showing($.model, selectedKey, { focus: true }));
     },
     FocusHub: ($) =>
       $.evolve({ focusSurface: "hub", target: null, thread: null }).run(
-        FocusHostCmd.make({ cause: "press" }),
+        focusHost("press"),
       ),
     FocusSearch: ($) => $.evolve({}).run(FocusSearchCmd.make({ openIfHidden: true })),
     OpenOverlayForSearch: ($) =>
@@ -2118,19 +2076,15 @@ const Fleet = Html.component({
     },
     ReturnedFromPage: ($) =>
       $.evolve({ focusSurface: "hub", target: null, thread: null }).run(
-        FocusHostCmd.make({ cause: "return" }),
+        focusHost("return"),
       ),
     // The drawer stays open behind the dialog, so closing it returns the user to New.
     OpenComposer: ($) => $.evolve({ composerOpen: true, popover: null }),
     // Closing keeps what the dialog holds, which is the draft's.
     CloseComposer: ($) => $.evolve({ composerOpen: false }),
-    PromptEdited: ($, { value }) =>
-      $.props.id
-        ? $.run(SaveLaunchPrompt.make({ widget: $.props.id, text: value }))
-        : $.model,
-    SendLaunch: ($) =>
+    SendLaunch: ($, { prompt, attempt }) =>
       $.props.id && $.props.state?.launch?.available
-        ? $.run(ReadLaunch.make({ widget: $.props.id }))
+        ? $.run(DateLaunch.make({ attempt, prompt }))
         : $.model,
     LaunchReady: ($, { attempt, asked, prompt }) =>
       $.evolve({ composerOpen: false, revealed: attempt, search: "" }).run(
@@ -2152,9 +2106,7 @@ const Fleet = Html.component({
     DismissOverlayOrSearch: ($) => {
       if ($.model.search) return $.evolve({ search: "" });
       if ($.model.railOverlayOpen) {
-        return $.evolve({ railOverlayOpen: false }).run(
-          FocusHostCmd.make({ cause: "press" }),
-        );
+        return $.evolve({ railOverlayOpen: false }).run(focusHost("press"));
       }
       if ($.model.sweep) return $.evolve({ sweep: null });
       return $.model;

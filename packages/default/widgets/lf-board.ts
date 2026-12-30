@@ -51,13 +51,14 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { focusDestination, onLocationChange } from "/runtime/widget-api.js";
+import { onLocationChange } from "/runtime/widget-api.js";
 import {
   Announce,
   asReadingRegion,
   defineWidget,
   drawRoot,
   drawSource,
+  Focus,
   RecordAction,
   type SourceElement,
   SourceElementRef,
@@ -881,13 +882,13 @@ const TrackCards = Mount.makeStream(
               if (!grip) return;
               if (event._tag === "Started") {
                 cancelRender(returning);
-                focusDestination(grip, "press");
+                Focus.to(grip, "press");
                 grip.blur();
               }
               if (ended)
                 returning = nextFrame(() => {
                   if (document.activeElement === document.body)
-                    focusDestination(grip, "return");
+                    Focus.to(grip, "return");
                 });
             }),
           ),

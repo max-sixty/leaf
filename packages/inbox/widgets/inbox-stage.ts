@@ -5,8 +5,8 @@
  * `{ type: "leaf-embed", kind: "focus", target, expanded, land }` directive with zero
  * reload, while the next 1–2 live neighbor pages warm in the background. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
+import { Focus } from "/runtime/effect-widget.js";
 import { createEmbedStagePool } from "/runtime/lib/embed-stage.js";
-import { focusDestination } from "/runtime/widget-api.js";
 
 const PrefetchEntrySchema = Schema.Struct({
   pageKey: Schema.String,
@@ -32,7 +32,7 @@ export function createInboxStage(options: {
   readonly signal: AbortSignal;
   readonly onReturn: () => void;
 }) {
-  const focusFrame = (iframe: HTMLIFrameElement) => focusDestination(iframe, "move");
+  const focusFrame = (iframe: HTMLIFrameElement) => Focus.to(iframe, "move");
   // Start at 0 rather than `initial.focusSeq` so the first decision opened in Queue
   // layout (which mounts the stage with `focusSeq === 1`) still focuses its iframe and
   // lands on its question.

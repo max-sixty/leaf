@@ -37,17 +37,13 @@ import {
   drawRoot,
   InputReading,
   Kept,
+  ScrollIntoView,
   type SourceNode,
   widgetProps,
   WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
-import {
-  alreadyShown,
-  onUserInput,
-  scopedMediaUrl,
-  scrollIntoView,
-} from "/runtime/widget-api.js";
+import { alreadyShown, onUserInput, scopedMediaUrl } from "/runtime/widget-api.js";
 import {
   actionPress,
   offerAttributes,
@@ -433,11 +429,13 @@ const ShowEvidence = Command.make(
       const node = row && Option.getOrNull(yield* refs.lookup(RowRef.at(row)));
       const viewport = Option.getOrNull(yield* refs.lookup(ViewportRef));
       if (open && tree && !tree.open) tree.open = true;
-      if (travel && node) scrollIntoView(node, { block: "nearest" });
+      if (travel && node) ScrollIntoView.to(node, { block: "nearest" });
       else if (travel && viewport && !alreadyShown(viewport)) {
         // A narrow player's stage has no box of its own.
         const stage = viewport.closest(".lf-trace-stage")!;
-        scrollIntoView(stage.checkVisibility() ? stage : viewport, { block: "center" });
+        ScrollIntoView.to(stage.checkVisibility() ? stage : viewport, {
+          block: "center",
+        });
       }
       return Component.noop;
     }),

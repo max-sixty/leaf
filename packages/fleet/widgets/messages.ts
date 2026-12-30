@@ -31,7 +31,13 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { asReadingRegion, datumMarks, withKeys } from "/runtime/effect-widget.js";
+import {
+  asReadingRegion,
+  datumMarks,
+  Focus,
+  ScrollIntoView,
+  withKeys,
+} from "/runtime/effect-widget.js";
 import {
   OpenThread,
   PrimaryThreadView,
@@ -43,13 +49,7 @@ import { buttonAttributes } from "/runtime/lib/controls.js";
 import { nextDraw } from "/runtime/lib/effect-helpers.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import {
-  draft,
-  focusDestination,
-  nameOf,
-  scrollIntoView,
-  WidgetField,
-} from "/runtime/widget-api.js";
+import { nameOf, WidgetField } from "/runtime/widget-api.js";
 import { GlideRows } from "./glide.js";
 import { statusMark } from "./marks.js";
 
@@ -73,7 +73,6 @@ const Message = UiSchema.TaggedEnum({
   WantedMain: {},
   WantedReply: {},
   WantedBox: {},
-  Wrote: { text: Schema.String },
   Asked: { text: Schema.String, attempt: Schema.String },
   Arrived: {},
   StoodAtEnd: {},
@@ -128,24 +127,21 @@ const Talks = UiAtom.share(
   { name: "FleetMessages.talks" },
 );
 
-const box = (widget: string) => draft(widget, "question");
-const KeepWords = Command.make(
-  "FleetMessages.keepWords",
-  { args: { widget: Schema.String, text: Schema.String } },
-  ({ widget, text }) =>
-    Effect.sync(() => {
-      box(widget).save(text);
-      return Component.noop;
-    }),
-);
-const FocusBox = Command.make("FleetMessages.focusBox", {}, () =>
-  Effect.gen(function* () {
-    yield* nextDraw;
-    const field = document.querySelector(".lf-fleet-chat leaf-text");
-    if (field) focusDestination(field, "press");
-    return Component.noop;
-  }),
-);
+const ChatRef = Html.ref("FleetMessages.chat", "div");
+const TalksRef = Html.ref("FleetMessages.talks", "nav");
+const focusBox = () =>
+  Focus.make({
+    ref: ChatRef,
+    selector: "leaf-text",
+    cause: "press",
+  });
+// Brings the shown thread's row into sight in a list longer than its room.
+const showRow = () =>
+  ScrollIntoView.make({
+    ref: TalksRef,
+    selector: "[aria-current]",
+    block: "nearest",
+  });
 // Leaf holds back news that would move what the user reads. At the end of a thread that is
 // what they are there for, so it shows as it comes.
 const AtEnd = Command.make("FleetMessages.atEnd", {}, () =>
@@ -154,15 +150,6 @@ const AtEnd = Command.make("FleetMessages.atEnd", {}, () =>
     return log && log.scrollHeight - log.clientHeight - log.scrollTop < 24
       ? Message.StoodAtEnd()
       : Component.noop;
-  }),
-);
-// Brings the shown thread's row into sight in a list longer than its room.
-const ShowRow = Command.make("FleetMessages.showRow", {}, () =>
-  Effect.gen(function* () {
-    yield* nextDraw;
-    const row = document.querySelector(".lf-fleet-talks [aria-current]");
-    if (row) scrollIntoView(row, { block: "nearest" });
-    return Component.noop;
   }),
 );
 // A send draws the thread it starts in place of the box, and taking that thread back draws
@@ -235,7 +222,7 @@ export const Messages = Html.component({
       const open = shownTalk($.reads.talks, shown);
       return open
         ? $.run(OpenThread.make({ thread: open.key }).pipe(Command.asNoop))
-        : $.evolve({ shown }).emit(Events.Showed({ shown })).run(FocusBox.make({}));
+        : $.evolve({ shown }).emit(Events.Showed({ shown })).run(focusBox());
     },
     WantedMain: ($) => {
       const { main } = $.reads.talks;
@@ -246,7 +233,7 @@ export const Messages = Html.component({
         : $.evolve({ shown: MAIN })
             .emit(Events.Showed({ shown: MAIN }))
             .emit(Events.Reached())
-            .run(FocusBox.make({}));
+            .run(focusBox());
     },
     WantedReply: ($) => {
       const open = shownTalk($.reads.talks, $.model.shown);
@@ -254,10 +241,9 @@ export const Messages = Html.component({
         ? $.run(
             OpenThread.make({ thread: open.key, part: "reply" }).pipe(Command.asNoop),
           )
-        : $.run(FocusBox.make({}));
+        : $.run(focusBox());
     },
-    Wrote: ($, { text }) => $.run(KeepWords.make({ widget: $.props.widget, text })),
-    WantedBox: ($) => $.run(FocusBox.make({})),
+    WantedBox: ($) => $.run(focusBox()),
     Asked: ($, { text, attempt }) =>
       $.evolve({ asked: true }).run(
         ThreadAction.make({
@@ -298,7 +284,7 @@ export const Messages = Html.component({
         drew: true,
         ready: Math.max($.model.ready, token),
       })
-        .run(ShowRow.make({}))
+        .run(showRow())
         .emit(Events.Showed({ shown }))
         .emit(Events.Reached());
       return asked ? step.run(StayInBox.make({})) : step;
@@ -374,11 +360,13 @@ export const Messages = Html.component({
       (keys) =>
         keys
           .scope(h.div)
+          .ref(ChatRef)
           .class("lf-fleet-chat")
           .onMount(reader)
           .children(
             h.nav
               .key("talks")
+              .ref(TalksRef)
               .class("lf-fleet-talks")
               .attr("aria-label", "Threads")
               .onMount(
@@ -462,11 +450,8 @@ export const Messages = Html.component({
                         sends: "send",
                       },
                       onEmit: {
-                        Edited: ({ value }) => Message.Wrote({ text: value }),
-                        RequestedSend: ({ text }) => {
-                          const attempt = box(widget).read()?.attempt;
-                          return attempt ? Message.Asked({ text, attempt }) : undefined;
-                        },
+                        RequestedSend: ({ text, attempt }) =>
+                          attempt ? Message.Asked({ text, attempt }) : undefined,
                       },
                     }),
                   )

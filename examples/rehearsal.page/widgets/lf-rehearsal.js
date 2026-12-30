@@ -15,13 +15,16 @@
  * open are this tab's. */
 import {
   Atom,
+  AtomRegistry,
   Command,
   Component,
   Effect,
   Html,
   HtmlCommand,
   Mount,
+  Queue,
   Schema,
+  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -29,6 +32,7 @@ import {
   Busy,
   datumMarks,
   defineWidget,
+  Draft,
   drawRoot,
   drawSource,
   InputReading,
@@ -46,7 +50,6 @@ import { PRESS } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { counted } from "/runtime/lib/words.js";
 import { hold } from "/runtime/lib/widget-events.js";
-import { draft } from "/runtime/widget-api.js";
 import {
   barWords,
   better,
@@ -709,13 +712,17 @@ const FieldDraft = Mount.makeStream(
   "lf-rehearsal/FieldDraft",
   { args: { id: Schema.String } },
   (input, { id }) =>
-    listenEvents((send) =>
-      draft(id, "mark").watch(
-        (words) => {
-          if (words !== null) send(Msg.Recalled({ words }));
-        },
-        { input },
-      ),
+    Stream.callback((queue) =>
+      Effect.gen(function* () {
+        const registry = yield* AtomRegistry.AtomRegistry;
+        const key = { id, verb: "mark" };
+        yield* Draft.register(key, { input });
+        const stop = registry.subscribe(Draft.family(key), (next) => {
+          if (next?.text !== undefined)
+            Queue.offerUnsafe(queue, Msg.Recalled({ words: next.text }));
+        });
+        yield* Effect.addFinalizer(() => Effect.sync(stop));
+      }),
     ),
 );
 
@@ -725,16 +732,19 @@ const NoteAgain = Mount.makeStream(
   "lf-rehearsal/NoteAgain",
   { args: { id: Schema.String } },
   (header, { id }) =>
-    listenEvents((send) =>
-      draft(id, "mark").watch(() => {}, {
-        resume: () => ({
-          where: header,
-          input: () => header.parentElement.querySelector(".write input"),
-          open: () => {
-            send(Msg.Called());
-          },
-        }),
-      }),
+    Stream.callback((queue) =>
+      Draft.register(
+        { id, verb: "mark" },
+        {
+          resume: () => ({
+            where: header,
+            input: () => header.parentElement.querySelector(".write input"),
+            open: () => {
+              Queue.offerUnsafe(queue, Msg.Called());
+            },
+          }),
+        },
+      ),
     ),
 );
 
@@ -959,29 +969,16 @@ const ShowCard = Command.make("lf-rehearsal/ShowCard", {}, () =>
  * latest as the mark's draft, which outlives the tab. */
 const noteKey = ({ piece, from, to }) => `${piece} ${from} ${to}`;
 const letterKey = (to) => `letter ${to}`;
-const draftFor = (id, key) => {
-  const now = id ? draft(id, "mark").read() : null;
-  return now?.text && now.payload?.at === key ? now : null;
+const draftFor = (now, key) => (now?.text && now.payload?.at === key ? now : null);
+const keepWords = ($, at, text) => {
+  const key = { id: $.props.id ?? "", verb: "mark" };
+  if (text) return [Draft.set(key, { text, payload: { at } })];
+  return draftFor($.reads.markDraft, at) ? [Draft.set(key, null)] : [];
 };
-const KeepWords = Command.make(
-  "lf-rehearsal/KeepWords",
-  { args: { id: Schema.String, at: Schema.String, text: Schema.String } },
-  ({ id, at, text }) =>
-    Effect.sync(() => {
-      if (text) draft(id, "mark").save(text, { at });
-      else if (draftFor(id, at)) draft(id, "mark").clear();
-      return Component.noop;
-    }),
-);
-const DropWords = Command.make(
-  "lf-rehearsal/DropWords",
-  { args: { id: Schema.String, at: Schema.String } },
-  ({ id, at }) =>
-    Effect.sync(() => {
-      if (draftFor(id, at)) draft(id, "mark").discard();
-      return Component.noop;
-    }),
-);
+const dropWords = ($, at) =>
+  draftFor($.reads.markDraft, at)
+    ? [Draft.discard({ id: $.props.id ?? "", verb: "mark" })]
+    : [];
 
 const Field = Html.ref("lf-rehearsal/Field", "input");
 const Sheet = Html.ref("lf-rehearsal/Sheet", "div");
@@ -1059,6 +1056,10 @@ const Rehearsal = Html.component({
   message: Msg,
   reads: {
     spoken: { provider: Spoken, select: () => "page" },
+    markDraft: {
+      provider: Draft,
+      select: (_model, props) => ({ id: props.id ?? "", verb: "mark" }),
+    },
     reveal: {
       provider: WidgetReveal,
       optional: true,
@@ -1106,7 +1107,7 @@ const Rehearsal = Html.component({
       // Words she hadn't finished are still with the bars she was writing on, and the box is
       // open if she had it open.
       const { notes: held = {}, writing = false } = $.props.kept?.notes ?? {};
-      const drafted = $.props.id ? draft($.props.id, "mark").read() : null;
+      const drafted = $.reads.markDraft;
       const notes =
         drafted?.text && drafted.payload?.at
           ? { [drafted.payload.at]: drafted.text, ...held }
@@ -1290,19 +1291,20 @@ const Rehearsal = Html.component({
       const notes = noted($.model, at, value);
       return $.evolve({ notes: () => notes }).run(
         keepNotes($, notes, true),
-        KeepWords.make({ id: $.props.id, at, text: value }),
+        ...keepWords($, at, value),
       );
     },
     Recalled: ($, { words }) => {
       const at = noteKey($.model.chosen);
-      return words === wordsOf($.model) || !draftFor($.props.id, at)
+      return words === wordsOf($.model) || !draftFor($.reads.markDraft, at)
         ? $
         : $.evolve({ notes: () => noted($.model, at, words) });
     },
     Writing: ($, { on }) => {
       const at = noteKey($.model.chosen);
       // A note thrown away and called back by Undo is Leaf's to give.
-      const words = wordsOf($.model) || (on ? draftFor($.props.id, at)?.text : "");
+      const words =
+        wordsOf($.model) || (on ? draftFor($.reads.markDraft, at)?.text : "");
       const notes = noted($.model, at, words);
       return $.evolve({ writing: on, notes: () => notes }).run(
         keepNotes($, notes, on),
@@ -1310,7 +1312,7 @@ const Rehearsal = Html.component({
       );
     },
     Called: ($) => {
-      const now = draft($.props.id, "mark").read();
+      const now = $.reads.markDraft;
       const [piece, from, to] = (now?.payload?.at ?? "").split(" ");
       if (!now?.text || !$.model.book?.[piece]) return $;
       const stretch = { piece, from: Number(from), to: Number(to) };
@@ -1336,7 +1338,7 @@ const Rehearsal = Html.component({
       const notes = noted($.model, at, "");
       return $.evolve({ writing: false, notes: () => notes }).run(
         keepNotes($, notes, false),
-        DropWords.make({ id: $.props.id, at }),
+        ...dropWords($, at),
         HtmlCommand.focus(WriteButton, noop, { preventScroll: true }),
       );
     },
@@ -1377,7 +1379,7 @@ const Rehearsal = Html.component({
           reading,
           mark,
           "Wrote on the score",
-          draftFor($.props.id, at)?.attempt,
+          draftFor($.reads.markDraft, at)?.attempt,
         ),
         HtmlCommand.focus(WriteButton, noop, { preventScroll: true }),
       );

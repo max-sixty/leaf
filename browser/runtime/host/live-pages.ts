@@ -1,4 +1,4 @@
-/* The pages served on this machine now (`readLivePages`).
+/* The pages served on this machine now (`LivePages`).
 
    The list is the machine's, not the page's, so it travels apart from the page's
    state, and nothing this page reads waits for it or agrees with it. While a reactive
@@ -20,7 +20,7 @@
    would then have two sources, this list and the framed page, and the framing page
    would need ordered updates to tell which is newer. If this list proves slow in use,
    that route is worth trying. */
-import { Atom } from "/vendor/effect-ui.js";
+import { Atom, UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
   type AtomRead,
@@ -50,14 +50,20 @@ const watched = Atom.make((get) => {
   });
 });
 
-/** The machine's other live pages, read through `get` (widget-api.js, `readLivePages`),
- *  or null until the list has been heard. One-shot reads (`readAtom`, lacking
- *  `addFinalizer` as in `followKeys`) return the list already held without asking for
- *  it. */
+/** The machine's other live pages, read through `get`, or null until the list has been
+ *  heard. One-shot reads (`readAtom`, lacking `addFinalizer` as in `followKeys`) return
+ *  the list already held without asking for it. */
 export const readLivePages = (get: AtomRead) => {
   if ("addFinalizer" in get) get(watched);
   return get(held.atom).pages;
 };
+
+/** Shared `UiAtom` of this machine's other live pages (`effect-widget.js`, `LivePages`),
+ *  or null until the list has been heard. Subscribing asks the news stream for it. */
+export const LivePages = UiAtom.share(
+  Atom.make((get) => readLivePages(get)),
+  { name: "leaf/LivePages" },
+);
 
 /** Whether a reactive reader follows the list, so the news stream asks for it. */
 export const pagesFollowedAtom = Atom.make((get) => {

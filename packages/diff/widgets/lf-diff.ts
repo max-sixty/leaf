@@ -118,13 +118,11 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   afterPresentation,
-  focusDestination,
   langForPath,
   onLocationChange,
   onPress,
   retainUserIntent,
   scrollerFor,
-  scrollIntoView,
 } from "/runtime/widget-api.js";
 import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
@@ -136,8 +134,10 @@ import {
   type DrawnKeys,
   drawRoot,
   drawSource,
+  Focus,
   InputReading,
   Kept,
+  ScrollIntoView,
   ShowFailure,
   type SourceElement,
   SourceElementRef,
@@ -1619,9 +1619,9 @@ function placeNotes(props: DiffProps, entries: readonly Entry[]): NotePlace[] {
 
 // The diff's own element, `<lf-diff>`, which a step reads the user's place in and the
 // keyboard returns to.
-const DiffRoot = Renderer.ref<HTMLElement>("Diff.root");
+export const DiffRoot = Renderer.ref<HTMLElement>("Diff.root");
 const BodyRef = Html.ref("Diff.body", "div");
-const SearchRef = Html.ref("Diff.search", "input");
+export const SearchRef = Html.ref("Diff.search", "input");
 
 const SEARCH = searchFieldMarks("lf-diff-tools lf-diff-search", {
   name: "diff-search",
@@ -1650,8 +1650,8 @@ const beyond = (node: Node, here: Node | null, back: boolean) =>
 // file step aligns the file's box rather than its header: a header pinned at the
 // window's top is already where it is going.
 function land(box: Element, node: Element) {
-  scrollIntoView(box, { block: "start", sideways: false });
-  focusDestination(node, "move");
+  ScrollIntoView.to(box, { block: "start", sideways: false });
+  Focus.to(node, "move");
 }
 
 // A file's entry. Each entry is drawn by a component of its own (`DiffFile`), and a
@@ -1741,22 +1741,7 @@ export const FocusRow = Command.make(
           ? `[data-lf-gap="${CSS.escape(gap)}"] [data-lf-expand="both"]`
           : `[data-lf-hunk-row] > [data-lf-datum="${CSS.escape(line ?? "")}"]`,
       );
-      if (target) focusDestination(target, "return");
-      return Component.noop;
-    }),
-);
-
-/** Hand the user back to the filter, or to the patch it filters: a blur alone would
- *  drop them out of this widget's scope with no ring anywhere. */
-export const ReturnFocus = Command.make(
-  "ReturnDiffFocus",
-  { args: { toSearch: Schema.Boolean } },
-  ({ toSearch }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const search = toSearch ? Option.getOrNull(yield* refs.lookup(SearchRef)) : null;
-      const to = search ?? Option.getOrNull(yield* refs.lookup(DiffRoot));
-      if (to) focusDestination(to, "return");
+      if (target) Focus.to(target, "return");
       return Component.noop;
     }),
 );
@@ -1956,7 +1941,7 @@ const Connect = Mount.makeStream(
           for (const path of nearest) {
             const file = fileIn(body, path);
             const head = file && !file.hidden ? headerOf(file) : null;
-            if (head && focusDestination(head, "return")) return;
+            if (head && Focus.to(head, "return")) return;
           }
           // Nothing of the diff stands to take them: a later patch leaves them where the
           // browser put them.
@@ -3410,10 +3395,10 @@ export const Diff = Html.component({
       ),
     PressedClearFilter: ($) =>
       $.evolve({ query: "", hold: "" }).run(
-        ReturnFocus.make({ toSearch: true }),
+        Focus.make({ ref: SearchRef, cause: "return" }),
         ...keepDiff($.props, "filter", ""),
       ),
-    PressedLeaveFilter: ($) => $.run(ReturnFocus.make({ toSearch: false })),
+    PressedLeaveFilter: ($) => $.run(Focus.make({ ref: DiffRoot, cause: "return" })),
     PressedFoldAll: ($) => {
       const derived = derive($.props, $.model);
       const textual = derived.shown.filter((entry) => entry.textual);

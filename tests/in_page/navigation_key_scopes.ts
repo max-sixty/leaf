@@ -4,8 +4,8 @@
    page's own listeners answer, and the browser's own back. A run of most commands here
    counts in its element's `data-runs`, which the test reads with `expect`. */
 import { documentRuntime, nativeLayers, onLocationChange } from "/runtime/check-api.js";
-import { mountShadowRoot, shownFocus } from "/runtime/widget-api.js";
-import { Atom } from "/vendor/effect-ui.js";
+import { ShownFocus } from "/runtime/effect-widget.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 import { ids } from "./commands_ran.js";
 import { giveKeys } from "./keyboard.js";
 
@@ -258,7 +258,7 @@ export function arrivalsHeard(): [string | null, string][] {
 /** Follow where the page shows the user's keyboard focus (`shownFocus`) through `get`
  *  for the rest of the page's life, as a widget that rings by it does. */
 export function followShownFocus(): void {
-  documentRuntime.registry.mount(Atom.make(shownFocus));
+  documentRuntime.registry.mount(ShownFocus.atom);
 }
 
 let answered = 0;

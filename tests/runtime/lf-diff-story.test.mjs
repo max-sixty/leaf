@@ -12,7 +12,7 @@ import { View } from "effect/ui";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { Announce, Busy, Kept } from "/runtime/effect-widget.js";
+import { Announce, Busy, Focus, Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
@@ -25,9 +25,10 @@ import {
   Diff,
   DiffFile,
   DiffMessage,
+  DiffRoot,
   FindPlace,
   Land,
-  ReturnFocus,
+  SearchRef,
   expansionForLine,
   foldsOf,
   pressLanding,
@@ -335,7 +336,9 @@ test("a file in file view collapses when toggled closed", () => {
 /** Resolve the return of focus the story's last message asked for, after checking
  *  where it goes. @param {any} s @param {boolean} toSearch */
 const returned = (s, toSearch) =>
-  s.expectExact(ReturnFocus.make({ toSearch })).resolve(ReturnFocus, Component.noop);
+  s
+    .expectExact(Focus.make({ ref: toSearch ? SearchRef : DiffRoot, cause: "return" }))
+    .resolve(Focus, Component.noop);
 
 test("Escape clears a live query and returns to the filter, then leaves it", () =>
   story((s) => {

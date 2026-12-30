@@ -26,9 +26,9 @@ const { StateFeed, documentRead, readState } =
   await import("/runtime/host/state-feed.js");
 const { readingIsContinuous, readingReturn, completeReadingReturn } =
   await import("/runtime/base/reading-continuity.js");
-const { Atom } = await import("/vendor/effect-ui.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-const { readLivePages } = await import("/runtime/widget-api.js");
+const { LivePages } = await import("/runtime/effect-widget.js");
+const { readLivePages } = await import("/runtime/host/live-pages.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { DocumentConfig, runtimeAtoms } = await import("/runtime/state/context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
@@ -1038,10 +1038,7 @@ test("a reader of the other live pages follows them on the page's news stream", 
   );
 
   // A reactive reader has the page follow its news on a stream that asks for the list.
-  const stop = documentRuntime.registry.subscribe(
-    Atom.make((get) => readLivePages(get)),
-    () => {},
-  );
+  const stop = documentRuntime.registry.subscribe(LivePages.atom, () => {});
   await settle();
   assert.ok(
     server.streams[0].signal.aborted,

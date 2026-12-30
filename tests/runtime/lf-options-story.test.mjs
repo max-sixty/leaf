@@ -7,18 +7,20 @@ import test from "node:test";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { Component, Effect, Html, Schema } from "/vendor/effect-ui.js";
 import {
+  Draft,
+  Focus,
   Kept,
   RecordAction,
+  ScrollIntoView,
   UndoAction,
   WidgetOutput,
 } from "/runtime/effect-widget.js";
 import {
   GroupPageFacts,
   Options,
-  ReachField,
-  StandOnQuestion,
-  ReadUnsent,
+  OptionsRoot,
   StandOnPick,
+  WriteCell,
 } from "../../packages/default/widgets/lf-options.js";
 import { playTest } from "./effect-test.mjs";
 
@@ -75,7 +77,7 @@ const makeProps = ({ multiple = false, settled = false, ...rest } = {}) => ({
 /** @param {object} given @param {(s: any) => void} story */
 const tell = (given, story) =>
   Effect.gen(function* () {
-    const { asking = false, ...rest } = /** @type {any} */ (given);
+    const { asking = false, unsent = null, ...rest } = /** @type {any} */ (given);
     const s = yield* Story.make(Options, makeProps(rest));
     s.shared(GroupPageFacts, {
       asking,
@@ -83,8 +85,15 @@ const tell = (given, story) =>
       refs: {},
       labels: { ship: "Ship it", hold: "Hold it" },
     });
+    s.shared(Draft, unsent);
     story(s);
   }).pipe(Effect.scoped, Effect.runSync);
+
+const reachField = [
+  Focus.make({ ref: WriteCell, selector: "leaf-text", cause: "move" }),
+  ScrollIntoView.make({ ref: WriteCell, selector: "leaf-text", block: "nearest" }),
+];
+const standOnQuestion = Focus.make({ ref: OptionsRoot, cause: "return" });
 
 /** @param {string} verb */
 const records =
@@ -142,18 +151,21 @@ test("dropping one of several names the option dropped", () =>
       .resolve(RecordAction, Component.noop),
   ));
 
-const GROUP = "ship-or-hold";
-
 test("words sent on a question taking one answer replace the pick, and a pick replaces the words", () => {
-  tell({ state: reading(["ship"], {}, ["Neither"]) }, (s) =>
-    s
-      .send({ _tag: "Sent", text: "Ship half", attempt: "a".repeat(32) })
-      .expectExact(
-        chose([], "Ship half", ["Ship half"], "a".repeat(32)),
-        StandOnQuestion.make(),
-      )
-      .resolve(RecordAction, Component.noop)
-      .resolve(StandOnQuestion, Component.noop),
+  tell(
+    {
+      state: reading(["ship"], {}, ["Neither"]),
+      unsent: { text: "Ship half", attempt: "a".repeat(32) },
+    },
+    (s) =>
+      s
+        .send({ _tag: "Sent" })
+        .expectExact(
+          chose([], "Ship half", ["Ship half"], "a".repeat(32)),
+          standOnQuestion,
+        )
+        .resolve(RecordAction, Component.noop)
+        .resolve(Focus, Component.noop),
   );
   tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
     s
@@ -165,32 +177,36 @@ test("words sent on a question taking one answer replace the pick, and a pick re
 });
 
 test("a press on the circle beside the field answers with the words in it, or reaches the empty field", () => {
-  tell({}, (s) =>
+  tell({ unsent: { text: "Ship half" } }, (s) =>
     s
-      .send({ _tag: "Sent", text: "Ship half" })
-      .expectExact(chose([], "Ship half", ["Ship half"]), StandOnQuestion.make())
+      .send({ _tag: "Sent" })
+      .expectExact(chose([], "Ship half", ["Ship half"]), standOnQuestion)
       .resolve(RecordAction, Component.noop)
-      .resolve(StandOnQuestion, Component.noop),
+      .resolve(Focus, Component.noop),
   );
   tell({}, (s) =>
     s
-      .send({ _tag: "Sent", text: "" })
-      .expectExact(ReachField.make())
-      .resolve(ReachField, Component.noop),
+      .send({ _tag: "Sent" })
+      .expectExact(...reachField)
+      .resolve(Focus, Component.noop)
+      .resolve(ScrollIntoView, Component.noop),
   );
 });
 
 test("words sent on a question taking several stand beside its picks and earlier words", () => {
   const state = marked(["ship"], ["Ask Ana", "Ask Ben"]);
-  tell({ multiple: true, state }, (s) =>
-    s
-      .send({ _tag: "Sent", text: "Ask Ana", attempt: "a".repeat(32) })
-      .expectExact(
-        marks(["ship"], "Added “Ask Ana”", ["Ask Ben", "Ask Ana"], "a".repeat(32)),
-        ReachField.make(),
-      )
-      .resolve(RecordAction, Component.noop)
-      .resolve(ReachField, Component.noop),
+  tell(
+    { multiple: true, state, unsent: { text: "Ask Ana", attempt: "a".repeat(32) } },
+    (s) =>
+      s
+        .send({ _tag: "Sent" })
+        .expectExact(
+          marks(["ship"], "Added “Ask Ana”", ["Ask Ben", "Ask Ana"], "a".repeat(32)),
+          ...reachField,
+        )
+        .resolve(RecordAction, Component.noop)
+        .resolve(Focus, Component.noop)
+        .resolve(ScrollIntoView, Component.noop),
   );
   tell({ multiple: true, state }, (s) =>
     s
@@ -204,21 +220,20 @@ test("a press on the user's own words takes them out of the answer", () =>
   tell({ multiple: true, state: marked(["ship"], ["Ask Ana", "Ask Ben"]) }, (s) =>
     s
       .send({ _tag: "PressedOwn", index: 0 })
-      .expectExact(
-        marks(["ship"], "Took back “Ask Ana”", ["Ask Ben"]),
-        ReachField.make(),
-      )
+      .expectExact(marks(["ship"], "Took back “Ask Ana”", ["Ask Ben"]), ...reachField)
       .resolve(RecordAction, Component.noop)
-      .resolve(ReachField, Component.noop),
+      .resolve(Focus, Component.noop)
+      .resolve(ScrollIntoView, Component.noop),
   ));
 
 test("a press on the user's own words that answer a question clears the answer", () =>
   tell({ state: reading([], {}, ["Ship half"]) }, (s) =>
     s
       .send({ _tag: "PressedOwn", index: 0 })
-      .expectExact(cleared("Took back “Ship half”"), ReachField.make())
+      .expectExact(cleared("Took back “Ship half”"), ...reachField)
       .resolve(RecordAction, Component.noop)
-      .resolve(ReachField, Component.noop),
+      .resolve(Focus, Component.noop)
+      .resolve(ScrollIntoView, Component.noop),
   ));
 
 // What the press logs is what Questions shows as the answer (`questionEnding`): the
@@ -231,7 +246,7 @@ test("an answer says its picks in the group's order, then the user's words as th
     },
     (s) =>
       s
-        .send({ _tag: "Finished", text: "" })
+        .send({ _tag: "PressedDone" })
         .expectExact(
           chose(["hold", "ship"], "Ship it, Hold it, or never, ---", [
             "or **never**",
@@ -286,14 +301,12 @@ test("an asked pick answers with the option holding its value, and an empty one 
   );
 });
 
-const read = ReadUnsent.make({ group: GROUP, verb: "mark" });
 /** Presses Done, with `text` left in the field, and tells what it records.
  * @param {any} s @param {string} [text] */
-const finish = (s, text = "") =>
-  s
-    .send({ _tag: "PressedDone" })
-    .expectExact(read)
-    .resolve(ReadUnsent, { _tag: "Finished", text });
+const finish = (s, text = "") => {
+  s.shared(Draft, text ? { text, attempt: "a1", payload: undefined } : null);
+  return s.send({ _tag: "PressedDone" });
+};
 
 test("Done answers with every pick marked, and with the words left in the field", () => {
   // An empty set is an answer too.
@@ -305,7 +318,7 @@ test("Done answers with every pick marked, and with the words left in the field"
   tell({ multiple: true, state: marked(["ship"], ["Ask Ana"]) }, (s) =>
     finish(s, "Ask Ben")
       .expectExact(
-        marks(["ship"], "Added “Ask Ben”", ["Ask Ana", "Ask Ben"]),
+        marks(["ship"], "Added “Ask Ben”", ["Ask Ana", "Ask Ben"], "a1"),
         chose(["ship"], "Ship it, Ask Ana, Ask Ben", ["Ask Ana", "Ask Ben"]),
       )
       .resolve(RecordAction, Component.noop)
@@ -332,7 +345,7 @@ test("a second press on Done leaves the answer while the picks are what it sent"
     finish(s, "Ask Ben")
       .expectExact(
         cleared("Took back the answer"),
-        marks(["ship"], "Added “Ask Ben”", ["Ask Ben"]),
+        marks(["ship"], "Added “Ask Ben”", ["Ask Ben"], "a1"),
         chose(["ship"], "Ship it, Ask Ben", ["Ask Ben"]),
       )
       .resolve(RecordAction, Component.noop)
@@ -405,8 +418,9 @@ test("the settled disclosure opens from where this tab left it, and holds each f
 test("the field's key puts the user in it", () =>
   tell({}, (s) => {
     s.send({ _tag: "ReachedField" })
-      .expectExact(ReachField.make())
-      .resolve(ReachField, Component.noop);
+      .expectExact(...reachField)
+      .resolve(Focus, Component.noop)
+      .resolve(ScrollIntoView, Component.noop);
   }));
 
 test("Options draws Done pressed state and reports one choice or none", () => {

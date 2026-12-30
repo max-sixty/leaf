@@ -1,7 +1,7 @@
 /* `<lf-inbox>`: cross-page Decision Inbox widget.
  *
  * Lists every open decision (`questions`) across this machine's live Leaf pages
- * directly from `readLivePages` (zero extra server endpoint or polling), and opens each
+ * directly from `LivePages` (zero extra server endpoint or polling), and opens each
  * decision inside a warm `?focus=` frame of its own page. Focus lands straight on the
  * asking question so every native Leaf control, digit shortcut (`1`–`9`), anchored
  * comment draft, and `⌘Z` undo works unchanged.
@@ -11,7 +11,7 @@
  * quiet `Left queue` badge and a `Next` control, and `Escape` returns focus cleanly to the
  * queue list so `j`/`k`/`Enter` stay alive. */
 import {
-  Atom,
+  type Atom,
   Command,
   Component,
   Effect,
@@ -19,7 +19,6 @@ import {
   Option,
   Renderer,
   Schema,
-  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -27,7 +26,9 @@ import {
   type DrawnKeys,
   drawRoot,
   drawSource,
+  Focus,
   Kept,
+  LivePages,
   RecordAction,
   widgetProps,
   withKeys,
@@ -41,7 +42,6 @@ import {
 import { readParked } from "/runtime/lib/parked.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import { focusDestination, readLivePages } from "/runtime/widget-api.js";
 import {
   buildFocusUrl,
   buildOpenPageUrl,
@@ -58,11 +58,6 @@ import {
 import { makeInboxStageMount } from "./inbox-stage.js";
 
 const KEPT_KEYS = ["layout", "parkedOpen"] as const;
-
-const LivePagesAtom = UiAtom.share(
-  Atom.make((get) => readLivePages(get)),
-  { name: "Inbox.livePages" },
-);
 
 const LayoutSchema = Schema.Literals(["queue", "split"]);
 const ViewModeSchema = Schema.Literals(["queue", "focus"]);
@@ -116,7 +111,7 @@ const FocusQueue = Command.make("Inbox.FocusQueue", {}, () =>
   Effect.gen(function* () {
     const shell = Option.getOrNull(yield* (yield* Renderer.Refs).lookup(Shell));
     if (shell)
-      focusDestination(
+      Focus.to(
         shell.querySelector<HTMLElement>('.lf-inbox-row[aria-current="true"]') ??
           shell.querySelector<HTMLElement>(".lf-inbox-row") ??
           shell,
@@ -142,7 +137,7 @@ function partitionOf({
 }: {
   readonly model: InboxModel;
   readonly props: InboxProps;
-  readonly reads: { readonly livePages: ReturnType<typeof readLivePages> };
+  readonly reads: { readonly livePages: Atom.Type<typeof LivePages.atom> };
 }) {
   const all = reads.livePages ? flattenLiveDecisions(reads.livePages) : [];
   const parked = readParked(props.state);
@@ -181,7 +176,7 @@ export const Inbox = Html.component({
   message: InboxMessage,
   reads: {
     livePages: {
-      provider: LivePagesAtom,
+      provider: LivePages,
       onChange: () => InboxMessage.SyncOpen(),
     },
   },

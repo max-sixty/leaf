@@ -44,6 +44,7 @@ import {
 import {
   drawRoot,
   drawSource,
+  Focus,
   Kept,
   type SourceElement,
   type SourceNode,
@@ -52,7 +53,6 @@ import {
 } from "/runtime/effect-widget.js";
 import {
   drawnFrom,
-  focusDestination,
   holdPlace,
   motion,
   named,
@@ -631,7 +631,7 @@ function prepareTurn(host: HTMLElement, layout: DialLayout, turn: Turn): () => v
     const run = layout.runs.find(({ token }) => token === turn.gap);
     const first = run && drawn.get(run.first);
     return () => {
-      if (first instanceof HTMLElement) focusDestination(first, "return");
+      if (first instanceof HTMLElement) Focus.to(first, "return");
       glide(blocks, before);
     };
   }

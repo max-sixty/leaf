@@ -49,11 +49,13 @@ import {
   type SourceElement,
   type SourceNode,
   sourceText,
+  Focus,
+  ScrollIntoView,
   type WidgetKeys,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { focusDestination, rowWalk, scrollIntoView } from "/runtime/widget-api.js";
+import { rowWalk } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -175,8 +177,8 @@ const Walk = Command.make(
       const from = document.activeElement?.closest<HTMLElement>(ROW) ?? null;
       const done = root.querySelector<HTMLElement>(".lf-table-done");
       if (binding === "Enter" && done && rows().at(-1) === from) {
-        focusDestination(done, "move");
-        scrollIntoView(done, { block: "nearest" });
+        Focus.to(done, "move");
+        ScrollIntoView.to(done, { block: "nearest" });
         return;
       }
       rowWalk({ id: "table", noun: "Row", rows, from: () => from })(

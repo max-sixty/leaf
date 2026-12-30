@@ -16,9 +16,11 @@ import {
   PlatformError,
   Queue,
   Ref,
+  Result,
+  Schema,
   Stream,
 } from "effect";
-import { HttpClient, HttpClientResponse } from "effect/http";
+import { HttpClient, HttpClientResponse, HttpServerRequest } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
 import { describe, expect, it } from "vitest";
@@ -43,6 +45,7 @@ import { StateHome } from "../storage/state-home";
 import { parseSourceDocument } from "../source/html";
 import { handOn } from "./answers";
 import { bindConnection, ConnectionHttpClient, fetchConnection } from "./connections";
+import { decodeJsonSchema, readJsonObject } from "./context";
 import { writeDraft } from "./drafts";
 import { composeDocument, rebaseCss } from "./delivery";
 import { acceptEvent } from "./event-endpoint";
@@ -57,7 +60,7 @@ import {
 } from "./listing-publisher";
 import { type NewsFrame, makeLivePageSource } from "./page-source";
 import { makeSampleRegistry } from "./samples";
-import { noKeyHtml } from "./security";
+import { BODY_TOO_LARGE, MAX_BODY_SIZE, noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
 import { WakeNotifier } from "./services";
 import {
@@ -526,12 +529,15 @@ describe("server/serving/listing-publisher & lifetime", () => {
 
           // Inference.generateForPage fails cleanly with InferenceError on an unclaimed page
           const llmFail = yield* Inference.pipe(
-            Effect.flatMap((inf) => inf.generateForPage(canonB, { prompt: "hi" })),
+            Effect.flatMap((inf) =>
+              inf.generateForPage(canonB, { input: "hi", schema: { type: "object" } }),
+            ),
             Effect.result,
           );
           expect(llmFail._tag).toBe("Failure");
           if (llmFail._tag === "Failure") {
             expect(llmFail.failure).toBeInstanceOf(InferenceError);
+            expect(llmFail.failure.status).toBe(503);
           }
 
           // #11434 parity: noKeyHtml renders inline SVG + button.firstElementChild + say("copy", "Copy code")
@@ -1431,5 +1437,75 @@ describe("server/serving/samples", () => {
         }),
       ).pipe(Effect.provide(BaseDeps)),
     );
+  });
+});
+
+describe("server/serving/context oversized JSON body drain", () => {
+  const makeOversizedRequest = () => {
+    const chunk = new Uint8Array(1024 * 1024).fill(0x78);
+    const totalChunks = 11;
+    let chunksSent = 0;
+    let drained = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        if (chunksSent < totalChunks) {
+          chunksSent += 1;
+          controller.enqueue(chunk);
+          return;
+        }
+        drained = true;
+        controller.close();
+      },
+    });
+    const request = HttpServerRequest.fromWeb(
+      new Request("http://leaf.test/api/event", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(chunk.byteLength * totalChunks),
+        },
+        body,
+      }),
+    );
+    return {
+      request,
+      totalChunks,
+      state: () => ({ chunksSent, drained }),
+    };
+  };
+
+  it("drains the request stream to EOF before returning 413 when Content-Length exceeds MaxBodySize", async () => {
+    const eventPost = makeOversizedRequest();
+    const eventOutcome = await readJsonObject.pipe(
+      Effect.provideService(HttpServerRequest.HttpServerRequest, eventPost.request),
+      Effect.provideService(HttpServerRequest.MaxBodySize, MAX_BODY_SIZE),
+      Effect.result,
+      Effect.runPromise,
+    );
+    expect(eventOutcome).toEqual(Result.fail({ status: 413, message: BODY_TOO_LARGE }));
+    expect(eventPost.state()).toEqual({
+      chunksSent: eventPost.totalChunks,
+      drained: true,
+    });
+
+    const typedPost = makeOversizedRequest();
+    const typedOutcome = await decodeJsonSchema(
+      Schema.Struct({ ok: Schema.Boolean }),
+      "invalid",
+    ).pipe(
+      Effect.provideService(HttpServerRequest.HttpServerRequest, typedPost.request),
+      Effect.provideService(HttpServerRequest.MaxBodySize, MAX_BODY_SIZE),
+      Effect.result,
+      Effect.runPromise,
+    );
+    expect(typedOutcome._tag).toBe("Failure");
+    if (typedOutcome._tag === "Failure") {
+      expect(typedOutcome.failure.status).toBe(413);
+      expect(typedOutcome.failure.headers["connection"]).toBe("close");
+    }
+    expect(typedPost.state()).toEqual({
+      chunksSent: typedPost.totalChunks,
+      drained: true,
+    });
   });
 });

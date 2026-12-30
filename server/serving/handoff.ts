@@ -29,7 +29,7 @@ import {
   type LockTimeoutError,
 } from "../platform/file-lock";
 import type { RefusedError } from "../platform/refusals";
-import { elapsedMs, readEnv, retryDelaySeconds } from "../platform/util";
+import { elapsedMs, providing, readEnv, retryDelaySeconds } from "../platform/util";
 import {
   type Activation,
   activateSource,
@@ -298,14 +298,14 @@ export const startHandoffPass = Effect.fn("handoff.startHandoffPass")(
   > {
     const scope = yield* Scope.Scope;
     const presence = yield* Presence;
-    const deps = yield* Effect.context<
-      | FileSystem.FileSystem
-      | Path.Path
-      | FileLock
-      | RevisionCache
-      | Presence
-      | ChildProcessSpawner.ChildProcessSpawner
-    >();
+    const provideDeps = yield* providing(
+      FileSystem.FileSystem,
+      Path.Path,
+      FileLock,
+      RevisionCache,
+      Presence,
+      ChildProcessSpawner.ChildProcessSpawner,
+    );
 
     const quietMs = options.quietMs ?? QUIET_MS;
     const movedQueue = yield* Queue.sliding<void>(1);
@@ -330,7 +330,7 @@ export const startHandoffPass = Effect.fn("handoff.startHandoffPass")(
       }
       settledSource = sourceToken;
       return null;
-    }).pipe(Effect.provideContext(deps));
+    }).pipe(provideDeps);
 
     const disabled = (yield* readEnv(HANDOVER_PASS_ENV)) === "off";
 

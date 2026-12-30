@@ -1,6 +1,15 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { DateTime, Duration, Effect, FileSystem, Path } from "effect";
+import {
+  DateTime,
+  Deferred,
+  Duration,
+  Effect,
+  Fiber,
+  FileSystem,
+  Path,
+  PlatformError,
+} from "effect";
 import { TestClock } from "effect/testing";
 import type { PresenceReading } from "../records/activity";
 import { canonicalPath, EVENTS_FILE, startLog } from "../storage/files";
@@ -139,6 +148,92 @@ describe("agents/presence, agent-queue, session-changes", () => {
           assert.notStrictEqual(refreshed, first);
           const full = yield* presence.presence(pageDir, []);
           assert.strictEqual(full.session_alive, false);
+        }).pipe(Effect.provide(layer));
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
+
+  it.effect(
+    "deduplicates concurrent presenceReading lookups and does not cache lookup failures",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-pres-conc-" });
+        const stateHome = pathService.join(dir, "state");
+        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        yield* fs.makeDirectory(pageDir, { recursive: true });
+        yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
+
+        const env = {
+          XDG_STATE_HOME: stateHome,
+          CLAUDE_CODE_SESSION_ID: "sess-conc",
+          CLAUDE_PID: String(process.pid),
+        };
+
+        const started = yield* Deferred.make<void>();
+        const release = yield* Deferred.make<void>();
+        let liveTurnCalls = 0;
+        let failNext = false;
+
+        const layer = makeAgentTestLayer(env, {
+          wrapHarnesses: (real) =>
+            Harnesses.of({
+              ...real,
+              liveTurn: (harness) =>
+                Effect.gen(function* () {
+                  liveTurnCalls += 1;
+                  if (failNext) {
+                    failNext = false;
+                    return yield* PlatformError.systemError({
+                      _tag: "Unknown",
+                      module: "FileSystem",
+                      method: "readFile",
+                      pathOrDescriptor: pageDir,
+                      description: "transient read failure",
+                    });
+                  }
+                  if (liveTurnCalls === 1) {
+                    yield* Deferred.succeed(started, undefined);
+                    yield* Deferred.await(release);
+                  }
+                  return yield* real.liveTurn(harness);
+                }),
+            }),
+        });
+
+        yield* Effect.gen(function* () {
+          const presence = yield* Presence;
+          const claims = yield* Claims;
+          const harnesses = yield* Harnesses;
+
+          const harness = (yield* harnesses.fromEnv)!;
+          const claim = yield* claims.prepare(harness, pageDir, dir);
+          yield* claims.publish(pageDir, claim);
+
+          // Concurrent lookups for the same key coalesce into one liveFacts evaluation.
+          const first = yield* Effect.forkChild(
+            presence.presenceReading(pageDir, "stamp-shared"),
+          );
+          yield* Deferred.await(started);
+          const second = yield* Effect.forkChild(
+            presence.presenceReading(pageDir, "stamp-shared"),
+          );
+          yield* Effect.yieldNow;
+          yield* Deferred.succeed(release, undefined);
+
+          const [fp1, fp2] = yield* Effect.all([Fiber.join(first), Fiber.join(second)]);
+          assert.strictEqual(fp1, fp2);
+          assert.strictEqual(liveTurnCalls, 1);
+
+          // A transient lookup failure is not cached across immediate retries.
+          failNext = true;
+          const failed = yield* Effect.flip(
+            presence.presenceReading(pageDir, "stamp-fail"),
+          );
+          assert.strictEqual(failed._tag, "PlatformError");
+          const recovered = yield* presence.presenceReading(pageDir, "stamp-fail");
+          assert.strictEqual(recovered, fp1);
+          assert.strictEqual(liveTurnCalls, 3);
         }).pipe(Effect.provide(layer));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

@@ -23,7 +23,7 @@ import {
 import { turnMessage } from "../../browser/runtime/lib/thread-readings";
 import { actingOn, noteFindings } from "../platform/command-result";
 import { FileLock } from "../platform/file-lock";
-import { getOrInsert, randomHex } from "../platform/util";
+import { getOrInsert, providing, randomHex } from "../platform/util";
 import { Leases } from "../platform/leases";
 import { RefusedError, errorMessage } from "../platform/refusals";
 import { type WorkState, answerCommand } from "../records/activity";
@@ -73,7 +73,7 @@ import {
   withPageTransaction,
 } from "../records/transaction";
 import { asksAgent } from "../source/registry";
-import type { RevisionCache } from "../source/revisions";
+import { RevisionCache } from "../source/revisions";
 import { canonicalPath, isAbsentError } from "../storage/files";
 import { type LockedRecordError, pageExists } from "../storage/records";
 import { StateHome } from "../storage/state-home";
@@ -1086,7 +1086,6 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
   > = Layer.effect(
     Delivery,
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -1094,15 +1093,16 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       const claims = yield* Claims;
       const presence = yield* Presence;
 
-      const withFsPathLock = Effect.provideContext(
-        yield* Effect.context<
-          FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
-        >(),
+      const withFsPathLock = yield* providing(
+        FileSystem.FileSystem,
+        Path.Path,
+        FileLock,
+        RevisionCache,
       );
 
       const batchData: DeliveryService["batchData"] = Effect.fn("Delivery.batchData")(
         function* (pageDir, log, batch, options) {
-          const canonical = yield* withFsPathLock(canonicalPath(pageDir));
+          const canonical = yield* canonicalPath(pageDir);
           const reading =
             options?.reading ?? (yield* presence.readWork(canonical, log.events));
           const work = reading.work;
@@ -1224,6 +1224,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             ),
           };
         },
+        withFsPathLock,
       );
 
       const recordDelivery: DeliveryService["recordDelivery"] = Effect.fn(
@@ -1240,11 +1241,9 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             )
             .map((e) => ({ id: e.id, seq: e.seq })),
         }));
-        yield* withFsPathLock(
-          DELIVERY.write(home.deliveryPath(id), { id, batches: named }),
-        );
+        yield* DELIVERY.write(home.deliveryPath(id), { id, batches: named });
         return { id, batches: list };
-      });
+      }, withFsPathLock);
 
       const recordedDelivery: DeliveryService["recordedDelivery"] = Effect.fn(
         "Delivery.recordedDelivery",
@@ -1254,9 +1253,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             reason: `invalid delivery id ${JSON.stringify(deliveryId)}`,
           });
         }
-        const record = yield* withFsPathLock(
-          DELIVERY.read(home.deliveryPath(deliveryId)),
-        );
+        const record = yield* DELIVERY.read(home.deliveryPath(deliveryId));
         if (record === undefined) {
           return yield* new RefusedError({
             reason:
@@ -1268,45 +1265,41 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           yield* actingOn(batch.page);
         }
         return record;
-      });
+      }, withFsPathLock);
 
       const pointedDelivery: DeliveryService["pointedDelivery"] = Effect.fn(
         "Delivery.pointedDelivery",
       )(function* (text) {
         const id = pointedDeliveryId(text);
         if (id === undefined) return null;
-        const found = yield* withFsPathLock(DELIVERY.read(home.deliveryPath(id)));
+        const found = yield* DELIVERY.read(home.deliveryPath(id));
         return found ?? null;
-      });
+      }, withFsPathLock);
 
       const retireGoneDeliveries: DeliveryService["retireGoneDeliveries"] = Effect.gen(
         function* () {
-          const files = yield* withFsPathLock(DELIVERY.glob(home.deliveriesDir));
+          const files = yield* DELIVERY.glob(home.deliveriesDir);
           let retired = 0;
           for (const file of files) {
-            const record = yield* withFsPathLock(DELIVERY.read(file)).pipe(
+            const record = yield* DELIVERY.read(file).pipe(
               Effect.orElseSucceed(() => undefined),
             );
             if (record === undefined) continue;
             let anyExists = false;
             for (const batch of record.batches) {
-              if (
-                yield* pageExists(batch.page).pipe(
-                  Effect.provideService(FileSystem.FileSystem, fs),
-                )
-              ) {
+              if (yield* pageExists(batch.page)) {
                 anyExists = true;
                 break;
               }
             }
             if (!anyExists) {
-              yield* withFsPathLock(DELIVERY.remove(file));
+              yield* DELIVERY.remove(file);
               retired += 1;
             }
           }
           return retired;
         },
-      );
+      ).pipe(withFsPathLock);
 
       const readBatch: DeliveryService["readBatch"] = Effect.fn("Delivery.readBatch")(
         function* (txn, named, options) {
@@ -1336,18 +1329,16 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         for (const batch of record.batches) {
           const namedIds = new Set(batch.events.map((e) => e.id));
           yield* presence.readAhead(batch.page);
-          const readOne = yield* withFsPathLock(
-            withPageTransaction(batch.page, {}, (txn) =>
-              Effect.gen(function* () {
-                const events = txn.events.filter((e) => namedIds.has(e.id));
-                if (events.length === 0) {
-                  return yield* new DeliveryRefusedError({
-                    reason: "its log has been replaced",
-                  });
-                }
-                return yield* readBatch(txn, events);
-              }),
-            ),
+          const readOne = yield* withPageTransaction(batch.page, {}, (txn) =>
+            Effect.gen(function* () {
+              const events = txn.events.filter((e) => namedIds.has(e.id));
+              if (events.length === 0) {
+                return yield* new DeliveryRefusedError({
+                  reason: "its log has been replaced",
+                });
+              }
+              return yield* readBatch(txn, events);
+            }),
           ).pipe(
             Effect.catchTag(["DeliveryRefusedError", "RefusedError"], (err) =>
               noteFindings(
@@ -1368,7 +1359,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           });
         }
         return { id: deliveryId, batches };
-      });
+      }, withFsPathLock);
 
       const recordPickup: DeliveryService["recordPickup"] = Effect.fn(
         "Delivery.recordPickup",
@@ -1413,32 +1404,29 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         }
 
         if (fresh.length === 0) return null;
-        const { record } = yield* withFsPathLock(
-          txn.appendAdmitted({
-            kind: "delivery",
-            author: "page",
-            events: fresh,
-            phase,
-            session,
-            turn,
-            ...(options?.failure !== undefined ? { failure: options.failure } : {}),
-            ...(options?.reminder ? { reminder: true } : {}),
-          }),
-        );
+        const { record } = yield* txn.appendAdmitted({
+          kind: "delivery",
+          author: "page",
+          events: fresh,
+          phase,
+          session,
+          turn,
+          ...(options?.failure !== undefined ? { failure: options.failure } : {}),
+          ...(options?.reminder ? { reminder: true } : {}),
+        });
         return record;
-      });
+      }, withFsPathLock);
 
       const recordAck: DeliveryService["recordAck"] = Effect.fn("Delivery.recordAck")(
         function* (txn, through) {
           if (through <= txn.cursor) return;
-          yield* withFsPathLock(
-            txn.appendAdmitted({
-              kind: "ack",
-              author: "page",
-              through,
-            }),
-          );
+          yield* txn.appendAdmitted({
+            kind: "ack",
+            author: "page",
+            through,
+          });
         },
+        withFsPathLock,
       );
 
       const receivePassed: DeliveryService["receivePassed"] = Effect.fn(
@@ -1483,7 +1471,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
       const awaitingAck: DeliveryService["awaitingAck"] = Effect.fn(
         "Delivery.awaitingAck",
       )(function* (pageDir, events, cursor) {
-        const canonical = yield* withFsPathLock(canonicalPath(pageDir));
+        const canonical = yield* canonicalPath(pageDir);
         const holder = yield* claims.holder(canonical);
         if (holder === null) return new Set<string>();
 
@@ -1534,7 +1522,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
         }
         return confirmed;
-      });
+      }, withFsPathLock);
 
       const deliverable: DeliveryService["deliverable"] = Effect.fn(
         "Delivery.deliverable",
@@ -1566,7 +1554,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         }
 
         if (pending.length === 0 && owed.length === 0 && !options?.along) return [];
-        const refusal = yield* withFsPathLock(writeRefusal(log.pageDir)).pipe(
+        const refusal = yield* writeRefusal(log.pageDir).pipe(
           Effect.catchTag("RefusedError", () => Effect.succeed(null)),
         );
         if (refusal !== null) return [];
@@ -1582,7 +1570,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           merged.set(ev.id, ev);
         }
         return [...merged.values()].sort((a, b) => a.seq - b.seq);
-      });
+      }, withFsPathLock);
 
       const confirmEntered: DeliveryService["confirmEntered"] = Effect.fn(
         "Delivery.confirmEntered",
@@ -1592,7 +1580,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
         const held = yield* claims.list(harness.session);
         for (const resolved of held) {
-          const canonical = yield* withFsPathLock(canonicalPath(resolved.claim.page));
+          const canonical = yield* canonicalPath(resolved.claim.page);
           const entered = new Set<string>();
           for (const b of shown) {
             if (b["page"] !== canonical) continue;
@@ -1605,28 +1593,26 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
           if (entered.size === 0) continue;
 
-          yield* withFsPathLock(
-            withPageTransaction(canonical, {}, (txn) =>
-              Effect.gen(function* () {
-                const current = yield* claims.read(canonical);
-                if (current === null) return;
-                if (!(yield* claims.namesSession(current.claim, harness.session))) {
-                  return;
-                }
-                const handed = new Set<string>();
-                for (const pickup of selectPickups(txn.events, { phase: "opened" })) {
-                  if (pickup.session !== harness.session) continue;
-                  for (const id of pickup.events) handed.add(id);
-                }
-                const unhanded = txn.events.filter(
-                  (e) => e.seq > txn.cursor && entered.has(e.id) && !handed.has(e.id),
-                );
-                if (unhanded.length > 0) {
-                  yield* recordPickup(txn, unhanded, { session: harness.session });
-                }
-                yield* receivePassed(txn, entered);
-              }),
-            ),
+          yield* withPageTransaction(canonical, {}, (txn) =>
+            Effect.gen(function* () {
+              const current = yield* claims.read(canonical);
+              if (current === null) return;
+              if (!(yield* claims.namesSession(current.claim, harness.session))) {
+                return;
+              }
+              const handed = new Set<string>();
+              for (const pickup of selectPickups(txn.events, { phase: "opened" })) {
+                if (pickup.session !== harness.session) continue;
+                for (const id of pickup.events) handed.add(id);
+              }
+              const unhanded = txn.events.filter(
+                (e) => e.seq > txn.cursor && entered.has(e.id) && !handed.has(e.id),
+              );
+              if (unhanded.length > 0) {
+                yield* recordPickup(txn, unhanded, { session: harness.session });
+              }
+              yield* receivePassed(txn, entered);
+            }),
           ).pipe(
             Effect.catchTags({
               RefusedError: () => Effect.void,
@@ -1634,7 +1620,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
             Effect.catchIf(isAbsentError, () => Effect.void),
           );
         }
-      });
+      }, withFsPathLock);
 
       const receiveBatch: DeliveryService["receiveBatch"] = (
         txn,
@@ -1806,26 +1792,24 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
 
           for (const batch of payload.batches) {
             if (options?.reads) yield* presence.readAhead(batch.page);
-            const outcome = yield* withFsPathLock(
-              withPageTransaction(batch.page, {}, (txn) =>
-                Effect.gen(function* () {
-                  const received = yield* receiveOne(txn, batch, sessionId, {
-                    unseen: options?.unseen,
-                    reads: options?.reads,
-                  });
-                  if (sessionId !== null) {
-                    const ids = new Set(batch.events.map((e) => e["id"]));
-                    const [earlier, owed] = yield* earlierPickup(
-                      txn,
-                      txn.events.filter((e) => ids.has(e.id)),
-                      sessionId,
-                    );
-                    for (const turn of earlier) turns.add(turn);
-                    answers.push(...owed);
-                  }
-                  return received;
-                }),
-              ),
+            const outcome = yield* withPageTransaction(batch.page, {}, (txn) =>
+              Effect.gen(function* () {
+                const received = yield* receiveOne(txn, batch, sessionId, {
+                  unseen: options?.unseen,
+                  reads: options?.reads,
+                });
+                if (sessionId !== null) {
+                  const ids = new Set(batch.events.map((e) => e["id"]));
+                  const [earlier, owed] = yield* earlierPickup(
+                    txn,
+                    txn.events.filter((e) => ids.has(e.id)),
+                    sessionId,
+                  );
+                  for (const turn of earlier) turns.add(turn);
+                  answers.push(...owed);
+                }
+                return received;
+              }),
             ).pipe(
               Effect.map((ok) => ({ ok: true as const, value: ok })),
               Effect.catchTags({
@@ -1861,6 +1845,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           }
           return batches;
         },
+        withFsPathLock,
       );
 
       const receiveHeld: DeliveryService["receiveHeld"] = Effect.fn(
@@ -1869,13 +1854,11 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
         const recorded: Array<DeliveryBatch> = [];
         for (const batch of payload.batches) {
           const deadline = yield* options?.remaining ?? Effect.undefined;
-          const ok = yield* withFsPathLock(
-            withPageTransaction(batch.page, { deadline }, (txn) =>
-              receiveOne(txn, batch, sessionId, {
-                expected,
-                confirm: options?.confirm ?? true,
-              }),
-            ),
+          const ok = yield* withPageTransaction(batch.page, { deadline }, (txn) =>
+            receiveOne(txn, batch, sessionId, {
+              expected,
+              confirm: options?.confirm ?? true,
+            }),
           ).pipe(
             Effect.as(true),
             Effect.orElseSucceed(() => false),
@@ -1883,7 +1866,7 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           if (ok) recorded.push(batch);
         }
         return recorded;
-      });
+      }, withFsPathLock);
 
       const receiveDelivery: DeliveryService["receiveDelivery"] = Effect.fn(
         "Delivery.receiveDelivery",

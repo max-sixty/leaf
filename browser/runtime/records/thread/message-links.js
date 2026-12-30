@@ -11,7 +11,11 @@
    A drawing's own link (`drawingLink`) goes to what it was drawn on: on the version
    shown, or on the version it was drawn on once this one no longer shows it. */
 import { Atom, UiAtom } from "/vendor/effect-ui.js";
-import { fragmentId, fragmentOf, fragmentThread } from "../../base/anchor-coordinate.js";
+import {
+  fragmentId,
+  fragmentOf,
+  fragmentThread,
+} from "../../base/anchor-coordinate.js";
 import { fragmentAddress } from "../../readings/anchor-resolution.js";
 import { elementByIdWith, settledAway } from "../../readings/passages.js";
 import { pageUrl } from "../../state/context.js";

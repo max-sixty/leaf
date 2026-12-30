@@ -100,8 +100,9 @@ test(
       ),
     );
     await openPage(page, served.url);
+    // The page's own stops: the panel may offer a press for the ringed `#top`.
     const stops = () =>
-      page.evaluate(() => document.querySelectorAll("[tabindex]").length);
+      page.evaluate(() => document.querySelectorAll("main [tabindex]").length);
     const before = await stops();
     for (const words of ["plain", "panel", "inner", "scrolled", "alone"]) {
       await page.locator("#top").focus();

@@ -15,11 +15,15 @@ const utf8Strict = new TextDecoder("utf-8", { fatal: true });
 const md = new MarkdownIt();
 
 function exportedNames(filePath) {
-  const parsed = parseSync(filePath, readFileSync(filePath, "utf8"), {
+  const sourcePath =
+    statSync(filePath, { throwIfNoEntry: false })?.isFile() || !filePath.endsWith(".js")
+      ? filePath
+      : `${filePath.slice(0, -3)}.ts`;
+  const parsed = parseSync(sourcePath, readFileSync(sourcePath, "utf8"), {
     sourceType: "module",
   });
   if (parsed.errors.length > 0) {
-    throw new Error(`${filePath}: ${parsed.errors[0].message}`);
+    throw new Error(`${sourcePath}: ${parsed.errors[0].message}`);
   }
   return new Set(
     parsed.module.staticExports.flatMap((exp) =>

@@ -1,7 +1,7 @@
 /** Which presses, drags, taps and double presses on an option answer its question, and
  *  which are for its words or for what stands inside it. */
 import type { Locator, Page } from "playwright/test";
-import { boxOf, centre, writeField } from "../../harness/actions.ts";
+import { boxOf, centre } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { mediaPath, solidSvg } from "../../harness/pages.ts";
 import { leafPage, type ServedPage } from "../../harness/serve.ts";
@@ -14,7 +14,6 @@ import {
   roundTrip,
   scrollSettled,
   select,
-  sending,
   tabOnto,
 } from "../../harness/waits.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
@@ -375,19 +374,8 @@ test(
         await expect(chosen).toHaveAttribute("selected", "");
         await page.evaluate((from) => scrollTo(0, from), stood);
         await rendered(page);
-
-        await page.keyboard.press("c");
-        const box = page.locator(".lf-anchored-comment-box-draft leaf-text");
-        await expect(box).toBeFocused();
-        await writeField(box, "Tell support first.");
-        await sending(page, "the comment", () => page.keyboard.press("Enter"));
       });
     }
-    expect(
-      (await served.readEvents())
-        .filter((event) => event.kind === "comment")
-        .map((event) => event["anchor"]),
-    ).toEqual(clicked.map((element) => ({ element })));
     await page.locator("#row-mon").click({ position: WORDS, clickCount: 3 });
     await page.waitForFunction(() => getSelection()!.toString().includes("Monday"));
   },

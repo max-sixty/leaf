@@ -9,11 +9,9 @@ import { fileURLToPath } from "node:url";
 import { cssLanguageOptions, cssRules } from "./eslint-css-rules.mjs";
 import { extraArchitectureRules } from "./eslint-js-rules.mjs";
 import { publicRuntimeEntries } from "../server/platform/runtime-entries.ts";
-import { compiledModules } from "../build/typescript.mjs";
-import { PAGE_PAINT_ATTRIBUTE } from "../browser/runtime/base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../browser/runtime/base/page-paint.ts";
 
 const repoRoot = path.dirname(import.meta.dirname);
-const compiledJs = await compiledModules();
 const sourcePattern = (name) => name.replace(/\.js$/, ".ts");
 
 /** Unwrap TypeScript type assertions (`as`, `!`, `satisfies`) around an expression. */
@@ -384,7 +382,7 @@ const ownerRuntimeSyntax = [
     selector:
       ":matches(ExportNamedDeclaration, ExportAllDeclaration)[source.value=/(?:^|\\/)lib\\/[^\\/]+$/]",
     message:
-      "Nothing re-exports the library: each module that uses a library module imports it by its own path (browser/runtime/AGENTS.md, “The library of shared web code”).",
+      "Nothing re-exports the library: each module that uses a library module imports it by its own path (browser/runtime/AGENTS.md, “The public library”).",
   },
 ];
 
@@ -414,12 +412,12 @@ const ownerBoundary = {
   "no-restricted-syntax": ["error", ...ownerRuntimeSyntax],
 };
 
-// What a module of the library (browser/runtime/lib/) may import: a /vendor/ bundle or
-// a module beside it in that flat directory, by a path with no `..`, written or
-// percent-encoded, to climb out of either.
-const librarySpecifier = "(?:/vendor/(?!.*(?:\\.\\.|%))|\\./[^/\\\\%]+$)";
-const LIBRARY_MESSAGE =
-  "The library imports only /vendor/ bundles and its own modules (browser/runtime/AGENTS.md, “The library of shared web code”): code that needs the runtime is not library code.";
+// What a module of the public library (`lib/`) or internal shared helpers (`shared/`)
+// may import: a /vendor/ bundle, or a module in either directory, with no traversal out.
+const statelessSpecifier =
+  "(?:/vendor/(?!.*(?:\\.\\.|%))|(?:\\.|\\.\\./(?:lib|shared))/[^/\\\\%]+$)";
+const STATELESS_MESSAGE =
+  "Modules in lib/ and shared/ import only /vendor/ bundles and modules of the two (browser/runtime/AGENTS.md, “The public library”): code that needs a runtime owner does not belong in either directory.";
 
 const runtimeRoot = fileURLToPath(new URL("../browser/runtime/", import.meta.url));
 const runtimeName = (file) =>
@@ -431,8 +429,8 @@ const runtimeName = (file) =>
 // root (`application.js`) form the top layer at the runtime's top level, since pages,
 // packages, the server and the render probes load entries by served path and
 // `application.js` constructs owners across all layers. Each other layer is a directory
-// of the runtime. The library
-// of shared web code (`lib/`) keeps its served path and belongs to the bottom layer.
+// of the runtime. The public library (`lib/`) keeps its served path, and both `lib/`
+// and `shared/` belong to the bottom layer.
 // A module anywhere else fails too: move it into a layer no higher than any module that
 // names it and no lower than any module it names.
 //
@@ -477,13 +475,13 @@ const runtimeLayers = [
     paths: runtimePrimitives.filter((name) => name.startsWith("dom/")),
   },
   { name: "State and registry", paths: ["state/"] },
-  { name: "Primitives and the library", paths: ["base/", "lib/"] },
+  { name: "Primitives and the library", paths: ["base/", "lib/", "shared/"] },
 ];
 // A layer naming a module that no longer exists would place a later file of that name,
 // so each name is checked against the directory as the config loads.
 for (const { paths } of runtimeLayers)
   for (const name of paths)
-    if (!fs.existsSync(path.join(runtimeRoot, name)))
+    if (!fs.existsSync(path.join(runtimeRoot, sourcePattern(name))))
       throw new Error(`eslint.config.mjs places a missing runtime module: ${name}`);
 // The layer a module stands in, by its path under `runtime/`: exact file paths win
 // over directory prefixes, and more specific directory prefixes win over broader ones.
@@ -1001,10 +999,36 @@ const cssPlugin = {
   meta: { name: "leaf-css", version: rulesVersion },
   rules: cssRules,
 };
+const browserImportExtensionRule = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const check = (node) => {
+      const value = node.source?.type === "Literal" ? node.source.value : null;
+      if (
+        typeof value === "string" &&
+        /^\.\.?\//.test(value) &&
+        !/\.(?:js|json)$/.test(value)
+      ) {
+        context.report({
+          node: node.source,
+          message: `Browser relative imports must end in \`.js\` (or \`.json\`): ${value}`,
+        });
+      }
+    };
+    return {
+      ImportDeclaration: check,
+      ImportExpression: check,
+      ExportNamedDeclaration: check,
+      ExportAllDeclaration: check,
+    };
+  },
+};
+
 const architecturePlugin = {
   meta: { name: "leaf-architecture", version: rulesVersion },
   rules: {
     ...extraArchitectureRules,
+    "browser-import-extension": browserImportExtensionRule,
     "native-layers": nativeLayersRule,
     "scroll-ends": scrollEndsRule,
     "current-location-reads": currentLocationReadsRule,
@@ -1334,7 +1358,6 @@ export default [
       "**/*.d.ts",
       // Ambient browser/module declarations and generated contract/kernel types (`tsc` checks them).
       "browser/types/*.ts",
-      ...compiledJs,
     ],
   },
   { linterOptions: { noInlineConfig: true } },
@@ -1596,18 +1619,14 @@ export default [
     },
   },
   {
-    files: [
-      "tests/in_page/*.ts",
-      "dev/in_page/*.ts",
-      "tests/fixtures/widgets/*.ts",
-      "tests/fixtures/packages/*/widgets/*.ts",
-    ],
+    files: ["tests/in_page/*.ts", "dev/in_page/*.ts", "tests/fixtures/widgets/*.ts"],
     plugins: { architecture: architecturePlugin },
     rules: {
       // What the type check holds a test's page code to stays held: no suppression,
       // no `any`, and no cast through `unknown` (dev/in_page/AGENTS.md).
       "architecture/no-ts-suppression": "error",
       "architecture/no-unsafe-cast": "error",
+      "architecture/browser-import-extension": "error",
       "no-restricted-syntax": [
         "error",
         { selector: "TSAnyKeyword", message: "Name the type the page code reads." },
@@ -1676,7 +1695,7 @@ export default [
   {
     files: [
       "browser/**/*.ts",
-      "browser/runtime/lib/syntax-languages.js",
+      "browser/runtime/shared/syntax-languages.js",
       "packages/*/**/*.ts",
     ],
     ignores: ["packages/*/scripts/**/*.ts"],
@@ -1684,6 +1703,7 @@ export default [
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/browser-globals": "error",
+      "architecture/browser-import-extension": "error",
       "architecture/press-role": "error",
       "architecture/no-get-animations-mutation": "error",
     },
@@ -1720,14 +1740,14 @@ export default [
     },
   },
   {
-    files: ["browser/runtime/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
+    files: ["browser/runtime/**/*.ts", "browser/runtime/shared/syntax-languages.js"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/motion-plays": "error",
     },
   },
   {
-    files: ["browser/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
+    files: ["browser/**/*.ts", "browser/runtime/shared/syntax-languages.js"],
     plugins: { architecture: architecturePlugin },
     rules: {
       "architecture/kernel-selector-boundaries": "error",
@@ -1736,7 +1756,7 @@ export default [
   {
     files: [
       "browser/**/*.ts",
-      "browser/runtime/lib/syntax-languages.js",
+      "browser/runtime/shared/syntax-languages.js",
       "packages/*/**/*.ts",
     ],
     ignores: ["packages/*/scripts/**/*.ts"],
@@ -1841,9 +1861,10 @@ export default [
         "\\.",
       );
     };
-    const allowed = `^(?:/vendor/|${relative("lib")}/[^/\\\\%]+$|(?:${runtimePrimitives
-      .map(relative)
-      .join("|")})$)`.replaceAll("/", "\\/");
+    const allowed =
+      `^(?:/vendor/|(?:${relative("lib")}|${relative("shared")})/[^/\\\\%]+$|(?:${runtimePrimitives
+        .map(relative)
+        .join("|")})$)`.replaceAll("/", "\\/");
     return {
       files: [`browser/runtime/${sourcePattern(name)}`],
       rules: {
@@ -1857,36 +1878,41 @@ export default [
           {
             selector: `ImportDeclaration[importKind!="type"]:not([source.value=/${allowed}/])`,
             message:
-              "Runtime primitives must remain independent of other owners; only a /vendor/ bundle, a library module (lib/) or another primitive may be imported.",
+              "Runtime primitives must remain independent of other owners; only a /vendor/ bundle, a library module (lib/), a shared helper (shared/), or another primitive may be imported.",
           },
         ],
       },
     };
   }),
   {
-    // The library of shared web code holds none of the page's state and reaches none
-    // of Leaf's (browser/runtime/AGENTS.md, "The library of shared web code"), so a module of
-    // it names only a /vendor/ bundle and the modules beside it, whether it imports
-    // statically or lazily. That keeps out the runtime, and with it the kernel registry,
-    // which is not in the graph the import graph's check reads. A module holds one
-    // concern, so none gathers the others' exports. Type-only imports erase at compile time and load nothing in the browser.
-    files: ["browser/runtime/lib/**/*.ts", "browser/runtime/lib/syntax-languages.js"],
+    // The public library (`lib/`) and internal pure helpers (`shared/`) hold none of the
+    // page's state and reach no runtime owner (browser/runtime/AGENTS.md, "The public
+    // library"), so a module in either names only a /vendor/ bundle or a module in the
+    // two, whether imported statically or lazily. That keeps out the runtime, and with
+    // it the kernel registry, which is not in the graph the import graph's check reads.
+    // A module holds one concern, so none gathers the others' exports. Type-only imports
+    // erase at compile time and load nothing in the browser.
+    files: [
+      "browser/runtime/lib/**/*.ts",
+      "browser/runtime/shared/**/*.ts",
+      "browser/runtime/shared/syntax-languages.js",
+    ],
     rules: {
       "no-restricted-syntax": [
         "error",
         ...ownerRuntimeSyntax,
         {
-          selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${librarySpecifier.replaceAll("/", "\\/")}/])`,
-          message: LIBRARY_MESSAGE,
+          selector: `ImportDeclaration[importKind!="type"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
+          message: STATELESS_MESSAGE,
         },
         {
-          selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${librarySpecifier.replaceAll("/", "\\/")}/])`,
-          message: LIBRARY_MESSAGE,
+          selector: `ImportExpression[source.type="Literal"]:not([source.value=/^${statelessSpecifier.replaceAll("/", "\\/")}/])`,
+          message: STATELESS_MESSAGE,
         },
         {
           selector: "ExportAllDeclaration, ExportNamedDeclaration[source]",
           message:
-            "A library module re-exports nothing: its importer names the module that holds what it needs.",
+            "Modules in lib/ and shared/ re-export nothing: each importer names the module that holds what it needs.",
         },
       ],
     },
@@ -1894,8 +1920,8 @@ export default [
   {
     // Thread folding accepts values; it must not obtain them from browser
     // stores or painters. The current derived reading has the same dependency floor.
-    // Of the library, a fold reaches only modules both runtimes share, which take
-    // values too. Type-only imports erase at compile time and add no runtime edge.
+    // Outside `state/` and `base/`, a fold reaches only pure cross-runtime modules,
+    // which take values too. Type-only imports erase at compile time and add no runtime edge.
     files: [
       "browser/runtime/state/projection/model.ts",
       "browser/runtime/records/projection/state.ts",
@@ -1908,7 +1934,7 @@ export default [
         "error",
         {
           selector:
-            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/(?:question|rank|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
+            'ImportDeclaration[importKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportNamedDeclaration[source][exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/]), ExportAllDeclaration[exportKind!="type"]:not([source.value=/^(?:\\.\\.\\/\\.\\.\\/(?:base\\/anchor-coordinate|state\\/semantic-state|lib\\/rank|shared\\/(?:question|thread-readings))\\.js$|\\.\\.\\/(?:kernel-facts|thread\\/identity)\\.js$|\\.\\/identity\\.js$)/])',
           message: "Thread readings depend only on pure record operations.",
         },
         {
@@ -2045,10 +2071,6 @@ export default [
             // Speculative fold preview uses a dashed accent outline (detail/defaults.css).
             'details:not([open])[data-lf-dial-ghost="comes"] > summary',
             '.lf-dial-more[data-lf-dial-ghost="comes"]',
-            // A field changed since it was sent, whose own box shadow may be in use
-            // (playground/defaults.css).
-            '[data-lf-playground-changed]:not( [type="hidden"], [type="radio"]:not(:checked), :focus-visible )',
-            'fieldset > label:has( > [type="radio"][data-lf-playground-changed]:checked:not(:focus-visible) )',
           ],
         },
       ],

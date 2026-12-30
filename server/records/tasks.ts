@@ -5,7 +5,7 @@
  * mutation of shared readings.
  */
 import type { Types } from "effect";
-import { ended, on } from "../../browser/runtime/lib/work-status";
+import { ended, on } from "../../browser/runtime/shared/work-status";
 import { quotePath } from "../source/urls";
 import { sessionKey } from "../storage/state-home";
 import type { EventMap, EventRecord } from "./events";

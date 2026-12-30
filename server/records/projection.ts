@@ -6,9 +6,9 @@
  * Pure TypeScript functions with zero I/O, zero Effect, and zero global caches.
  */
 import { Equal, Predicate } from "effect";
-import { foldedRecordValue, givesAnswer } from "../../browser/runtime/lib/question";
+import { foldedRecordValue, givesAnswer } from "../../browser/runtime/shared/question";
 import { authoredRank, byRank } from "../../browser/runtime/lib/rank";
-import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
+import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { getOrInsert } from "../platform/util";
 import { dataDocumentReadings, mergeDataDocumentReadings } from "../source/data";
 import type { LfElementRecord, SourceDocument } from "../source/html";
@@ -239,10 +239,7 @@ export const stateProjection = (
       definition =
         spec === null || regEntry === undefined
           ? null
-          : [
-              spec,
-              stateDefinition(rec.tag, regEntry, spec, { attrs: rec.attrs, registry }),
-            ];
+          : [spec, stateDefinition(rec.tag, regEntry, spec)];
       definitions.set(verbKey, definition);
     }
     if (definition === null) continue;

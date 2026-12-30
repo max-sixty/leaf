@@ -7,7 +7,7 @@ import { selectPart } from "./semantic-state.js";
 import type { AtomRead } from "../base/state-atom.js";
 import type { AuthoredAllocations } from "../../types/contract.js";
 
-export type DocumentDelivery = Readonly<{
+type DocumentDelivery = Readonly<{
   layer: string | undefined;
   release: string | undefined;
   runtime: string | undefined;

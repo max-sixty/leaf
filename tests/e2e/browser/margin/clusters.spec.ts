@@ -25,6 +25,7 @@ import {
   resized,
   roundTrip,
   sending,
+  tabOnto,
   told,
   waitForRevision,
   waitUntilReady,
@@ -605,6 +606,8 @@ test("one target has one primary margin entry and inline secondary margin entrie
   await expect(reject).toBeFocused();
 
   await test.step("Escape from reactions raised over open options returns to the option", async () => {
+    // A key shows the focus the click left unringed, which `e` follows.
+    await page.keyboard.press("Shift");
     await page.keyboard.press("e");
     await expect(responseEntries.first()).toBeVisible();
     await expect(reject).toHaveCount(0);
@@ -792,6 +795,8 @@ test(
           await row.locator("[data-lf-margin-entry-key=accept]").focus();
         } else {
           await row.locator(":scope > .lf-margin-more").click();
+          // By key, so focus on the option shows, which `e` follows.
+          await tabOnto(row.locator("[data-lf-margin-entry-key=reject]"));
         }
         const reactions = row.locator('[data-lf-margin-entry-owner="responses"]');
         // None is chosen as they open, so the press that would have taken the action

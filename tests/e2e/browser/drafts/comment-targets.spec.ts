@@ -1,7 +1,5 @@
 /** Which passage an unsent comment belongs to as the user selects, retargets, revisits
  *  or moves to another location, and where Threads, Margin, and Page Map list it. */
-import fs from "node:fs";
-import path from "node:path";
 import type { Page } from "playwright/test";
 import type * as DraftsCommentTargets from "../../../in_page/drafts_comment_targets.ts";
 import {
@@ -21,7 +19,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
 import { tokenColour } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   compose,
   draftControl,
@@ -59,10 +57,7 @@ test.use({ watchShifts: false });
 const draftsCommentTargets = inPage<typeof DraftsCommentTargets>(
   "tests/in_page/drafts_comment_targets.js",
 );
-const DRAFT_SUBJECT_WIDGET = fs.readFileSync(
-  path.join(REPO_ROOT, "tests", "fixtures", "widgets", "draft-subject.js"),
-  "utf8",
-);
+const DRAFT_SUBJECT_WIDGET = widgetFixture("draft-subject");
 const DRAFT_SUBJECT_REGISTRY = JSON.stringify({
   "lf-draft-subject": {
     description: "A datum whose words can change.",

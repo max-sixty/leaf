@@ -90,6 +90,8 @@ lf-open-items .lf-oi-filter {
   min-block-size: var(--lf-aim-floor);
   padding-block-end: var(--lf-sp-1);
   padding-inline: var(--lf-sp-1);
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
 }
 
 .lf-oi-section-title {
@@ -132,11 +134,6 @@ lf-open-items .lf-oi-bulk {
   min-block-size: var(--lf-aim-floor);
   padding-block: 0;
   padding-inline: var(--lf-sp-2);
-  font: var(--lf-font-small);
-}
-
-.lf-oi-bulk-text {
-  color: var(--lf-muted);
 }
 
 .lf-oi-list {
@@ -145,7 +142,8 @@ lf-open-items .lf-oi-bulk {
 }
 
 .lf-oi-row,
-lf-open-item {
+lf-open-item,
+lf-open-items .lf-oi-row-btn {
   display: grid;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   grid-template-areas:
@@ -158,15 +156,20 @@ lf-open-item {
   inline-size: 100%;
   padding-block: var(--lf-sp-2);
   padding-inline: var(--lf-sp-1);
-  border-radius: calc(var(--lf-r) / 2);
   overflow-wrap: anywhere;
+}
+
+lf-open-items .lf-oi-row-btn {
+  font: var(--lf-font-ui);
+  text-align: start;
+}
+
+.lf-oi-row,
+lf-open-item {
   transition: background var(--lf-motion-disclosure) ease-out;
 }
 
-.lf-oi-row + .lf-oi-row,
-.lf-oi-row + lf-open-item,
-lf-open-item + .lf-oi-row,
-lf-open-item + lf-open-item {
+.lf-oi-list > :not(:first-child) {
   border-block-start: 1px solid color-mix(in srgb, var(--lf-rule) 72%, transparent);
 }
 
@@ -215,20 +218,20 @@ lf-open-item + lf-open-item {
   align-items: baseline;
   gap: 0 var(--lf-sp-2);
   min-inline-size: 0;
+  font: var(--lf-font-ui);
+  font-weight: 500;
+  color: var(--lf-ink);
 }
 
 .lf-oi-item-title {
   margin: 0;
-  font: var(--lf-font-ui);
-  font-weight: 500;
-  color: var(--lf-ink);
   min-inline-size: 0;
 }
 
-.lf-oi-row[data-lf-oi-state="done"] .lf-oi-item-title,
-lf-open-item[data-lf-oi-state="done"] .lf-oi-item-title,
-.lf-oi-row[data-lf-oi-state="dismissed"] .lf-oi-item-title,
-lf-open-item[data-lf-oi-state="dismissed"] .lf-oi-item-title {
+.lf-oi-row[data-lf-oi-state="done"] .lf-oi-head,
+lf-open-item[data-lf-oi-state="done"] .lf-oi-head,
+.lf-oi-row[data-lf-oi-state="dismissed"] .lf-oi-head,
+lf-open-item[data-lf-oi-state="dismissed"] .lf-oi-head {
   font: var(--lf-font-ui);
   color: var(--lf-muted);
 }
@@ -299,16 +302,16 @@ lf-open-item > details > summary {
   color: var(--lf-muted);
 }
 
-.lf-oi-row[data-lf-tone="active"] .lf-oi-status,
-.lf-oi-row[data-lf-tone="active"] .lf-oi-detail {
+lf-open-items [data-lf-tone="active"] .lf-oi-status,
+lf-open-items [data-lf-tone="active"] .lf-oi-detail {
   color: var(--lf-accent);
 }
 
-.lf-oi-row[data-lf-tone="held"] .lf-oi-status {
+lf-open-items [data-lf-tone="held"] .lf-oi-status {
   color: var(--lf-warn-ink);
 }
 
-.lf-oi-row[data-lf-tone="failed"] .lf-oi-status {
+lf-open-items [data-lf-tone="failed"] .lf-oi-status {
   color: var(--lf-danger-ink);
 }
 
@@ -336,23 +339,24 @@ lf-open-item > details > summary {
   align-self: start;
 }
 
-.lf-oi-take-wrap {
+.lf-oi-cue {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-}
-
-.lf-oi-take-hint {
+  gap: 4px;
+  block-size: 1lh;
+  padding-inline: var(--lf-sp-2);
   font: var(--lf-font-small);
   font-weight: 500;
-  color: var(--lf-accent);
+  color: var(--lf-muted);
+  white-space: nowrap;
 }
 
-.lf-oi-take-check {
-  inline-size: 13px;
-  block-size: 13px;
+.lf-oi-cue[data-lf-oi-kind="decision"] {
+  color: var(--lf-ok-ink);
+}
+
+.lf-oi-take-prefix {
   flex: none;
-  color: var(--lf-accent);
 }
 
 lf-open-items .lf-oi-btn,
@@ -372,34 +376,10 @@ lf-open-items .lf-oi-take {
 }
 
 .lf-oi-take-label {
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-lf-open-items .lf-oi-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-block-size: var(--lf-aim-floor);
-  padding-inline: var(--lf-sp-1);
-  font: var(--lf-font-small);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.lf-oi-link-text {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.lf-oi-link-text[data-lf-oi-kind="decision"] {
-  color: var(--lf-ok-ink);
-}
-
-.lf-oi-link-text[data-lf-oi-kind="recommended"] {
-  color: var(--lf-accent);
 }
 
 .lf-oi-dismissed {
@@ -420,6 +400,8 @@ lf-open-items .lf-oi-link {
   justify-content: flex-end;
   padding-inline: var(--lf-sp-1);
   padding-block-end: var(--lf-sp-1);
+  font: var(--lf-font-small);
+  color: var(--lf-muted);
 }
 
 .lf-oi-dismissed .lf-oi-mark {
@@ -460,7 +442,6 @@ lf-open-items .lf-oi-link {
     max-inline-size: 100%;
   }
 
-  lf-open-items .lf-oi-link,
   lf-open-items .lf-oi-btn {
     padding-inline-start: 0;
   }

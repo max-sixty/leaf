@@ -146,7 +146,7 @@ button[command="--set"][data-lf-playground-sent]:not([aria-pressed="true"]) {
  * on what it sets. */
 lf-playground form {
   & :is(legend, label) {
-    transition: opacity 120ms ease;
+    transition: opacity var(--lf-motion-disclosure) ease;
   }
   &:has([data-lf-playground-aimed]) {
     & fieldset:has(label):not(:has([data-lf-playground-aimed])) > legend,

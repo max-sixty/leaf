@@ -14,8 +14,8 @@ import {
   inSeatingOrder,
   packRow,
   rowPlacement,
-  seatRow,
-  seatsBy,
+  placeRow,
+  candidatesBy,
   shiftedPin,
 } from "/runtime/annotations/annotation-overlay/margin-placement.js";
 
@@ -167,7 +167,7 @@ const seatRows = (pins, { gap, occupied = [] }) => {
   const placed = new Footprints(occupied);
   return new Map(
     inSeatingOrder(pins.map((pin) => ({ ...pin, rect: pin.seats.home }))).map((pin) => {
-      const seat = seatRow(pin, { gap, occupied: placed });
+      const seat = placeRow(pin, { gap, occupied: placed });
       placed.add(seat.rect);
       return [pin.key, seat];
     }),
@@ -293,7 +293,7 @@ test("a pin with no clear seat covers a drawing before any words", () => {
   const ask = box(330, 104, 362, 140);
   const askAbove = box(330, 60, 362, 92);
   const cover = [label, bar, figure, ask, askAbove];
-  const { along } = seatsBy(
+  const { along } = candidatesBy(
     [box(24, 100, 362, 144)],
     corner,
     false,
@@ -385,7 +385,7 @@ test("a seat beside its subject is offered only where no other block stands leve
     beside: (rect) => standing.some((block) => overlaps(block, rect)),
   });
   const seats = (room, bounds = box(0, 0, 400, 1000)) =>
-    seatsBy(lines, home, true, true, room, {
+    candidatesBy(lines, home, true, true, room, {
       size: 44,
       gap: 4,
       inset: 0,
@@ -426,11 +426,11 @@ test("a block's below seat is omitted when its bottom lies past floor", () => {
     lane: box(8, 0, 11, 0),
   };
   assert.equal(
-    seatsBy(tall, home, false, false, room, { ...space, floor: 500 }).after[1],
+    candidatesBy(tall, home, false, false, room, { ...space, floor: 500 }).after[1],
     null,
   );
   assert.deepEqual(
-    seatsBy(tall, home, false, false, room, { ...space, floor: 900 }).after[1],
+    candidatesBy(tall, home, false, false, room, { ...space, floor: 900 }).after[1],
     box(256, 904, 300, 948),
   );
 });
@@ -636,7 +636,7 @@ test("a block's above seat slides left past a corner control while keeping its i
     bounds: box(4, -Infinity, 386, Infinity),
     lane: box(8, 0, 11, 0),
   };
-  const seats = seatsBy(
+  const seats = candidatesBy(
     target,
     home,
     false,
@@ -647,7 +647,7 @@ test("a block's above seat slides left past a corner control while keeping its i
   assert.equal(seats.after.length, 2);
   assert.deepEqual(seats.after[0], box(286, 52, 330, 96));
   // Passages keep their hanging above seat untouched.
-  const passage = seatsBy(
+  const passage = candidatesBy(
     target,
     home,
     true,
@@ -705,7 +705,7 @@ test("a seat before its target stands clear of the bars' lane", () => {
   const price = [box(340, 145, 372, 172)];
   const home = box(338, 145, 369, 171);
   const seats = (lane, { edge = 4, right = 800, passage = false, standing } = {}) =>
-    seatsBy(
+    candidatesBy(
       price,
       home,
       false,
@@ -795,7 +795,7 @@ test("a block's above seat slides left past any cover, not only controls", () =>
     bounds: box(4, -Infinity, 386, Infinity),
     lane: box(8, 0, 11, 0),
   };
-  const seats = seatsBy(
+  const seats = candidatesBy(
     target,
     home,
     false,

@@ -116,7 +116,7 @@
    block, and its anchor carries it through every scroll. Document controls stand in the
    chrome's view of them (records/block-controls.js) beneath everything else the chrome
    draws, so every margin row paints over them; a margin pin keeps clear of Copy where
-   it stands (pin-seating.js, `coverIn`). */
+   it stands (pin-placement.js, `coverIn`). */
 .lf-block-control-cut {
   pointer-events: none;
 }

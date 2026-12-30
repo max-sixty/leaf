@@ -1273,8 +1273,8 @@ export async function goTo(page: Playwright.Page): Promise<void> {
 export async function selectMode(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("s");
   await page.waitForFunction(() =>
-    [...document.querySelectorAll(".lf-select-mode-hints .lf-chip-seat")].some((seat) =>
-      seat.checkVisibility(),
+    [...document.querySelectorAll(".lf-select-mode-hints .lf-badge-slot")].some(
+      (seat) => seat.checkVisibility(),
     ),
   );
 }

@@ -13,7 +13,7 @@
 
    Element dispatch:
    - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
-     `SeatFeature` (`Feature.Service`), provided by the document's `seatLayer`.
+     `WidgetHostFeature` (`Feature.Service`), provided by the document's `widgetHostLayer`.
    - Declared tag with no module: ordinary element with declared marks.
    - Any non-opaque named group (`reading-role: group`), plain or upgraded, carries the
      key scope of the question it stands for, read from the questions' state
@@ -79,7 +79,11 @@ import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js"
 import { dressEach } from "./code-highlighting.js";
 import { hearLayers } from "../dom/layer-stack.js";
 import { isFormula } from "../lib/formulas.js";
-import { IconFeature, SeatFeature, type DrawOverrides } from "./seat.js";
+import {
+  IconFeature,
+  WidgetHostFeature,
+  type DrawOverrides,
+} from "./widget-host-feature.js";
 import { ReadingRegion, ReadingRegions, regionArgs } from "./reading-regions.js";
 
 export type ExtractedScript = Readonly<{
@@ -615,11 +619,11 @@ type MountRequirements<D> =
   D extends Mount.Definition<any, any, any, infer R> ? Exclude<R, Scope.Scope> : never;
 
 /** What the authored nodes a view draws ask of the tree they draw in: the seats of their
- *  widgets and Leaf's icon (`SeatFeature`, `IconFeature`), whose implementations the
+ *  widgets and Leaf's icon (`WidgetHostFeature`, `IconFeature`), whose implementations the
  *  document's root provides, and what the groups, regions and Mounts they draw need. The
  *  drawers below recurse through untyped Source, so this names their pieces. */
 export type AuthoredRequirements =
-  | SeatFeature
+  | WidgetHostFeature
   | IconFeature
   | Component.Headless.Requirements<typeof AskingGroup | typeof ReadingRegions>
   | MountRequirements<
@@ -690,7 +694,7 @@ const drawResolved = (
   overrides?: DrawOverrides,
 ): unknown => {
   if (!node.opaque && upgrades(node.tag))
-    return SeatFeature.render(h, {
+    return WidgetHostFeature.render(h, {
       key: node.key,
       props: { node, overrides },
       fallback: () => drawPlainElement(h, node, overrides) as never,

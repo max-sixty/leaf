@@ -4,8 +4,8 @@
    A widget offers an outlet by drawing `ThreadCards` (threads.ts) where it shows the
    threads about a datum it draws, or about itself. The outlet reports what it offers
    (`SeatOffer`): its element's id, the datum, and the hold a comment box standing in it
-   offers as a second send. The widget's seat collects those reports (`SeatOutlets`,
-   which `Seat` hosts, host/widget-seat.ts) and holds them under the widget's id
+   offers as a second send. The widget's seat collects those reports (`WidgetOutlets`,
+   which `Seat` hosts, host/widget-host.ts) and holds them under the widget's id
    (`outletsOf`), for as long as the outlets stand. So an outlet offers exactly while
    the widget draws it: a widget that shows a datum's threads only in some states, as a
    diff shows none on a line of a file the reader closed, offers no outlet there, and the
@@ -25,7 +25,7 @@
    Only a widget of the page offers outlets: an anchor names its section by an id of the
    page, so a widget in an agent's message has no place of its own for one to name. A
    page widget that draws `ThreadCards` with no id fails, once, since no thread could
-   name it (`SeatOutlets`). An exported page offers none, as it seats no thread. */
+   name it (`WidgetOutlets`). An exported page offers none, as it seats no thread. */
 import {
   Atom,
   Component,
@@ -89,7 +89,7 @@ const isSeat = (offer: ThreadOutlet): offer is SeatOffer =>
   !isPart(offer) && !isMark(offer);
 
 /** The outlets a view's subtree draws, which an outlet reports to: a page widget's seat
- *  (`SeatOutlets`). Its shared value is the page widget's id (`""` when unnamed, `null`
+ *  (`WidgetOutlets`). Its shared value is the page widget's id (`""` when unnamed, `null`
  *  for a widget in a thread message). */
 export const ThreadOutlets = Component.sharedKey({
   name: "ThreadOutlets",
@@ -114,7 +114,9 @@ export const widgetOutletsAtom = Atom.family((_widget: string) => {
   ).pipe(Atom.keepAlive);
   return held;
 });
-const WidgetOutlets = UiAtom.family(widgetOutletsAtom, { name: "WidgetOutlets" });
+const WidgetOutletsAtom = UiAtom.family(widgetOutletsAtom, {
+  name: "WidgetOutletsAtom",
+});
 const outletsAtom = Atom.family((widget: string) =>
   Atom.make((get): Offers => get(widgetOutletsAtom(widget)).offers).pipe(
     Atom.withEquality(Equal.equals),
@@ -155,7 +157,7 @@ const OutletsEvents = UiSchema.TaggedEnum({
  *  and holds them under the widget's id while the seat stands: `widget` is the id of a
  *  page widget, null for a widget in a message, and "" for a page widget with none, which
  *  an outlet fails once. `seat` tells this seat from another under the same id. */
-export const SeatOutlets = Html.component({
+export const WidgetOutlets = Html.component({
   name: "ThreadOutlets",
   props: Schema.Struct({
     widget: Schema.NullOr(Schema.String),
@@ -181,7 +183,7 @@ export const SeatOutlets = Html.component({
         return $.collected.length && !$.model.unnamed
           ? $.set({ unnamed: true }).emit(OutletsEvents.Unnamed())
           : $.model;
-      return $.run(WidgetOutlets.set(widget, { seat, offers: $.collected }));
+      return $.run(WidgetOutletsAtom.set(widget, { seat, offers: $.collected }));
     },
   },
   // A seat that leaves takes its outlets with it.

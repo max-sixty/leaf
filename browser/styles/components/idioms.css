@@ -331,7 +331,7 @@
   lf-icon[hidden] {
     display: none;
   }
-  lf-icon[data-lf-panel-seat] {
+  lf-icon[data-lf-panel-anchor] {
     anchor-name: --lf-icon;
   }
 }

@@ -98,7 +98,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // target wears.
   elementMark: "data-lf-mark",
   projectedMark: "data-lf-projected-mark",
-  // Seat arrival and failure marks set on declared widget host elements (host/widget-seat.ts).
+  // Seat arrival and failure marks set on declared widget host elements (host/widget-host.ts).
   rendered: "data-lf-rendered",
   failed: "data-lf-failed",
 });

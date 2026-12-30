@@ -134,8 +134,8 @@ import {
 } from "./panel-events.js";
 import { DoPress } from "./presses.js";
 import { AnchoredCommentBox } from "../annotations/composing/box-view.js";
-import { CommentSeat } from "../annotations/composing/box.js";
-import { PanelSeat } from "./icon.js";
+import { CommentOutlet } from "../annotations/composing/box.js";
+import { PanelAnchor } from "./icon.js";
 import { CommentField, StandsWhereTheUserIs } from "../records/comment-field.js";
 import { PAGE_DRAFT } from "../records/drafts.js";
 import { ReplyBox } from "../records/thread/reply-box.js";
@@ -1567,8 +1567,8 @@ export const FloatingPanelView = (
       // The keys that run the panel's own commands now, which it names to assistive
       // technology (`aria-keyshortcuts`), as its search field names its own (`ScopeKeys`).
       panelKeys: { provider: ScopeBindings, select: () => ({ scope: PANEL_SCOPE }) },
-      comment: CommentSeat,
-      seat: PanelSeat,
+      comment: CommentOutlet,
+      seat: PanelAnchor,
     },
   }).make({
     init: () => ({ searchSelection: null, focus: NOWHERE, stop: null }),

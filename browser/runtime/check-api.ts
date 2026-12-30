@@ -235,7 +235,7 @@ export { THREAD, SAY_BOX } from "./records/thread/selectors.js";
 export { registerSampleCommand } from "./host/sample-child.js";
 // What a live sample's private port carries each way.
 export type { ChildMessage, ParentMessage } from "./base/sample-protocol.js";
-export { replayWidgets } from "./host/widget-seat.js";
+export { replayWidgets } from "./host/widget-host.js";
 export { bringBackSurfaceOf } from "./readings/off-flow.js";
 export { DIRECT_PRESSES, TEXT_BOX, WORKS } from "./dom/control-selectors.js";
 export {

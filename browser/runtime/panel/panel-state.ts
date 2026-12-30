@@ -33,7 +33,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { sameFields } from "../base/snapshot.js";
 import { type AtomRead, readAtom, stateUntil } from "../base/state-atom.js";
-import { box as commentBox, commentSeat } from "../annotations/composing/box.js";
+import { box as commentBox, commentOutlet } from "../annotations/composing/box.js";
 import {
   offeredWords,
   offersToFinger,
@@ -606,7 +606,7 @@ const makePanelStoreService = Effect.gen(function* () {
   });
   const row = (get: AtomRead = read) => {
     const anchored = get(panelAnchoredAtom);
-    const response = get(commentBox.atom).on !== null && get(commentSeat) === "panel";
+    const response = get(commentBox.atom).on !== null && get(commentOutlet) === "panel";
     const inMode = modeSays(get) !== null;
     const bare = !top(get) && !search(get) && !response;
     // A page mode holds the row up while it stands, so its name and ✕ show (panel.ts,

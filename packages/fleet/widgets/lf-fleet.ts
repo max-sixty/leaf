@@ -2638,7 +2638,7 @@ const Fleet = Html.component({
           // through them; a Fleet shown inside another page takes no focus.
           .attr("autofocus", readonly ? undefined : "")
           .attr("data-lf-focus-surface", model.focusSurface)
-          .attr("data-lf-has-seat", hasSeat ? "1" : undefined)
+          .attr("data-lf-has-icon-slot", hasSeat ? "1" : undefined)
           .attr("data-lf-rail-hidden", model.railHidden ? "1" : "0")
           .attr("data-lf-rail-overlay", model.railOverlayOpen ? "1" : "0")
           .children(
@@ -2648,7 +2648,7 @@ const Fleet = Html.component({
               .children(
                 hasSeat
                   ? h.div
-                      .class("lf-fleet-seat")
+                      .class("lf-fleet-icon-slot")
                       .attr("data-lf-authored", "")
                       .children(drawSource(h, iconNodes))
                   : null,

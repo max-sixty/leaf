@@ -20,7 +20,7 @@ import { createStateAtom } from "/runtime/base/state-atom.js";
 import { drawRoot, drawSource, widgetProps } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
-import { seatLayer } from "/runtime/host/widget-seat.js";
+import { widgetHostLayer } from "/runtime/host/widget-host.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
@@ -222,10 +222,9 @@ test("each drawing of one message holds its own custom element's work", async ()
   document.body.append(host);
   const scope = Scope.makeUnsafe();
   Effect.runSync(
-    mountRoot(Component.provide(Copies, seatLayer), {}, host, { key: "copies" }).pipe(
-      Effect.provideContext(documentContextFor(document)),
-      Scope.provide(scope),
-    ),
+    mountRoot(Component.provide(Copies, widgetHostLayer), {}, host, {
+      key: "copies",
+    }).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
   );
   try {
     await settled();

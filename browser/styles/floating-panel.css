@@ -2254,12 +2254,12 @@
   }
   /* ---------- anchored to a page-owned `<lf-icon>` seat ---------- */
   /* The active `<lf-icon>` owns the seat's outer box (`idioms.css`,
-     `panel/icon.js`) and renders `<span class="lf-chrome lf-fp-seat">` wrapping
+     `panel/icon.js`) and renders `<span class="lf-chrome lf-fp-anchor">` wrapping
      the real `.lf-fp-icon` button (`panel/panel.js`, `Icon`), so the button
      sits as a descendant of `.lf-chrome` (matching this block, `chrome-guard.css`,
      `page-control-face.css`, and `inChrome()`) while forwarding `color-scheme`, custom
      properties, `border-radius`, `:hover`, Tab order, and stacking from the seat. */
-  &.lf-chrome.lf-fp-seat {
+  &.lf-chrome.lf-fp-anchor {
     display: flex;
     inline-size: 100%;
     block-size: 100%;
@@ -2269,7 +2269,7 @@
     color-scheme: inherit;
     transition: background-color var(--lf-motion-disclosure);
   }
-  &.lf-fp-seat[data-lf-cleared] {
+  &.lf-fp-anchor[data-lf-cleared] {
     background: var(--lf-ok-tint);
   }
   .lf-fp-icon[data-lf-seated] {

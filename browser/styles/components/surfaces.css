@@ -197,7 +197,7 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   white-space: pre-wrap;
 }
 /* Preserved unsent drafts inside a failed widget (`SeatDrafts`,
- * `runtime/host/widget-seat.ts`), separated onto `--lf-card` with a copy button so the
+ * `runtime/host/widget-host.ts`), separated onto `--lf-card` with a copy button so the
  * user's prose stays selectable and distinct from error text. */
 .lf-error-draft {
   margin-block-start: var(--lf-sp-3);
@@ -258,7 +258,7 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
 }
 /* A key badge beside a control takes no part in flow, whether empty or filled, and no
    pointer, so a press on it lands on what it stands over. */
-.lf-binding-seat {
+.lf-binding-slot {
   position: absolute;
   pointer-events: none;
 }

@@ -2067,7 +2067,7 @@ test("taking a hint leaves a pressed chip afterimage without delay", async ({
     `${CHIPS}[data-lf-go-to-kind="Field"][data-lf-hint-code="C"]`,
   );
   await expect(commentChip).toBeVisible();
-  const commentSeat = await commentChip.evaluate((chip) => {
+  const commentOutlet = await commentChip.evaluate((chip) => {
     const rect = chip.getBoundingClientRect();
     return { cx: (rect.left + rect.right) / 2, cy: (rect.top + rect.bottom) / 2 };
   });
@@ -2077,8 +2077,8 @@ test("taking a hint leaves a pressed chip afterimage without delay", async ({
   const commentConfirms = await readConfirms();
   expect(commentConfirms).toHaveLength(1);
   expect(commentConfirms[0]!.code).toBe("C");
-  expect(Math.abs(commentConfirms[0]!.cx - commentSeat.cx)).toBeLessThanOrEqual(1);
-  expect(Math.abs(commentConfirms[0]!.cy - commentSeat.cy)).toBeLessThanOrEqual(1);
+  expect(Math.abs(commentConfirms[0]!.cx - commentOutlet.cx)).toBeLessThanOrEqual(1);
+  expect(Math.abs(commentConfirms[0]!.cy - commentOutlet.cy)).toBeLessThanOrEqual(1);
   expect(commentConfirms[0]!.caps.map((c) => [c.text, c.state, c.bg])).toEqual([
     ["C", "pressed", okBg],
   ]);

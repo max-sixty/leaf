@@ -50,7 +50,7 @@ where a package answers with the browser's own call instead.
 | Whether keyboard input currently reaches this document (focused, and not inside a child frame)             | `dom/focus.js` `documentHoldsKeys`, `documentHoldsKeysAtom`                               |
 | Whether a person has the page on screen, and whether they are reading it                                   | `transport/person-reading.js` `personSeesPage`, `personIsReading`                         |
 | Whether this document currently shows (visible tab and containing frame)                                   | `base/frame-visibility.js` `pageShows`                                                    |
-| Whether a visible `<lf-icon>` seats the floating panel                                                     | `panel/icon.js` `PanelSeat`, `panelAnchoredAtom`                                          |
+| Whether a visible `<lf-icon>` seats the floating panel                                                     | `panel/icon.js` `PanelAnchor`, `panelAnchoredAtom`                                        |
 | The button the panel's icon stands as, in its row or a page's seat                                         | `panel/panel-nodes.js` `drawnPanelIcon`                                                   |
 | Which end of a phone's window a thread in the panel stands at, and how far it reaches                      | `panel/thread-place.js` `makeThreadPlace`                                                 |
 | Whether the user is inside a scope, across shadow trees and slots                                          | `dom/focus.js` `isLocationWithin` (_lint_)                                                |

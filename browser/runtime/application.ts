@@ -42,7 +42,7 @@ import { readTrackingLayer } from "./host/read-tracking.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
 import { sayLeftDraft } from "./panel/left-drafts.js";
-import { refuseData, seatLayer } from "./host/widget-seat.js";
+import { refuseData, widgetHostLayer } from "./host/widget-host.js";
 import { walkPublication } from "./records/walk-position.js";
 import { Walks } from "./records/walks.js";
 import { ThreadWalk } from "./panel/thread-walk.js";
@@ -128,7 +128,7 @@ import {
 import { type MarginChrome, noMarginChrome } from "./annotations/margin-chrome.js";
 import { Margin } from "./annotations/overlay.js";
 import { hiddenIconLayer } from "./readings/authored-tree.js";
-import type { IconFeature } from "./readings/seat.js";
+import type { IconFeature } from "./readings/widget-host-feature.js";
 import { createPanel } from "./panel/panel.js";
 import { PanelActs, viewChannel } from "./panel/panel-events.js";
 import { PanelBox } from "./panel/box-motion.js";
@@ -567,11 +567,11 @@ export function applicationLayer({
       // Commands run on the Scheduler of the context its Layer is built in, rather than
       // of the root that draws it, so the views are built on Effect UI's sync Scheduler,
       // as the root draws: a seat holds its region from the flush that first draws it
-      // (host/widget-seat.js, `makeSeatLayer`), and what the user types in a field
+      // (host/widget-host.js, `makeWidgetHostLayer`), and what the user types in a field
       // reaches its draft in the task they type in. The owners keep the document's async
       // Scheduler (base/effect-runtime.js).
       return Layer.mergeAll(marginChrome, floatingPanel.features.panel, icon).pipe(
-        Layer.provideMerge(seatLayer),
+        Layer.provideMerge(widgetHostLayer),
         Layer.provide(Layer.succeed(Scheduler.Scheduler, syncScheduler)),
         Layer.provideMerge(heard),
       );

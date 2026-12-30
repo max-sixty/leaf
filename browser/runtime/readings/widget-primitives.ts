@@ -1,5 +1,5 @@
 /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
-   `host/widget-seat.ts` (Leaf's `Seat`). */
+   `host/widget-host.ts` (Leaf's `Seat`). */
 import {
   Cause,
   Component,
@@ -23,7 +23,7 @@ import { ReadingRegions, regionArgs } from "./reading-regions.js";
  *  `drawRoot`'s reading regions and `withKeys`'s key scope. Every child component is a
  *  failure boundary, so a fault in the drawing would fail only that child and leave the
  *  drawing's place empty; thrown on, it fails the widget, whose seat shows the failure,
- *  tells the page and tries the widget again (host/widget-seat.ts). */
+ *  tells the page and tries the widget again (host/widget-host.ts). */
 export const failWidget = ({
   cause,
 }: {
@@ -82,7 +82,7 @@ export const DrawingScope = Html.component({
   }),
 });
 
-/** A failure a failure view stands for: the try of the widget that failed (`SeatInner`'s
+/** A failure a failure view stands for: the try of the widget that failed (`WidgetHostInner`'s
  *  attempt) and what the widget's code or module threw. */
 export const FailureRef = Schema.Struct({
   attempt: Schema.Number,
@@ -91,7 +91,7 @@ export const FailureRef = Schema.Struct({
 export type Failure = typeof FailureRef.Type;
 
 /** What a seated widget's subtree reports to its `Seat`: what the seat's reading held as
- *  its place last drew (`drew`, a `DerivedExternal` of host/widget-seat.ts), what it drew
+ *  its place last drew (`drew`, a `DerivedExternal` of host/widget-host.ts), what it drew
  *  in the last draw the seat knew to have committed (`committed`), `"root"` while
  *  `drawRoot`'s element stands mounted (`RootStands`), `"loading"` while the
  *  loading view stands in the widget's place, the `failed` failure while the failure

@@ -452,7 +452,7 @@ export const Inbox = Html.component({
             .children(
               hasSeat
                 ? h.div
-                    .class("lf-inbox-seat")
+                    .class("lf-inbox-icon-slot")
                     .attr("data-lf-authored", "")
                     .children(drawSource(h, iconNodes))
                 : null,

@@ -1,5 +1,5 @@
-/* Seat feature contract (`SeatFeature`) shared between `authored-tree` (`readings/`)
-   and `Seat` (`host/widget-seat.ts`). */
+/* Seat feature contract (`WidgetHostFeature`) shared between `authored-tree` (`readings/`)
+   and `Seat` (`host/widget-host.ts`). */
 import { Feature, Schema } from "/vendor/effect-ui.js";
 import { objectRef } from "../lib/effect-helpers.js";
 import type { SourceElement } from "../state/page-source.js";
@@ -19,9 +19,12 @@ const ElementProps = Schema.Struct({
   overrides: Schema.UndefinedOr(objectRef<DrawOverrides>()),
 });
 
-export class SeatFeature extends Feature.Service<SeatFeature>()("leaf/Seat", {
-  props: ElementProps,
-}) {}
+export class WidgetHostFeature extends Feature.Service<WidgetHostFeature>()(
+  "leaf/WidgetHost",
+  {
+    props: ElementProps,
+  },
+) {}
 
 /** Built-in `<lf-icon>` feature contract, provided by `panel/panel.ts`
  *  so `authored-tree` (`readings/`) renders the icon inside the single document root

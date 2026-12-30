@@ -2,7 +2,7 @@
    `ShowFailure`, `InputReading`, `itemMarks`, `WidgetReveal`, `withKeys`,
    `declare`, `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
    `PageSearch`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
-   (`host/widget-seat.ts`) places each widget component on a Leaf page, and the widget
+   (`host/widget-host.ts`) places each widget component on a Leaf page, and the widget
    draws its own `<tag>`. */
 import type { View } from "effect/ui";
 import {
@@ -79,7 +79,10 @@ export { Clock } from "./state/clock.js";
 export { Kept } from "./state/tab-store.js";
 export { drawSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
-export { SourceElementRef, type DrawOverrides } from "./readings/seat.js";
+export {
+  SourceElementRef,
+  type DrawOverrides,
+} from "./readings/widget-host-feature.js";
 export { type SourceElement, type SourceNode } from "./state/page-source.js";
 export type { DataOrigin };
 

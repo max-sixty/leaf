@@ -283,10 +283,10 @@ export const HOME = annotationMode === "overlay" ? "floating" : "panel";
 /** Where the box stands: in the outlet whose element wears this id, else at its home,
  *  `"floating"` (document-root.ts, `ChromeRoot`) or `"panel"` (panel/panel-view.ts).
  *  An export draws no box. */
-export const commentSeat = Atom.make((get) =>
+export const commentOutlet = Atom.make((get) =>
   get(runtimeAtoms.hostAvailable) ? (get(commentSeatAtom)?.outlet ?? HOME) : null,
 );
-export const CommentSeat = UiAtom.share(commentSeat, { name: "CommentSeat" });
+export const CommentOutlet = UiAtom.share(commentOutlet, { name: "CommentOutlet" });
 
 /** The open box's field, from when it registers as its draft's editor until it goes. */
 export const boxField = Atom.make((get): InputField | null => {

@@ -2,7 +2,7 @@
  *  the panel says: every key a surface names is one that works, every key the runtime
  *  binds is named somewhere, news keeps its order, and a page at rest repaints nothing. */
 import type { Page } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/in_page/panel_seat.ts";
+import type * as PanelAnchor from "../../../../dev/in_page/panel_status.ts";
 import type * as NavigationKeySurfaces from "../../../in_page/navigation_key_surfaces.ts";
 import type * as Notices from "../../../in_page/notices.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
@@ -35,7 +35,7 @@ const navigationKeySurfaces = inPage<typeof NavigationKeySurfaces>(
 );
 const notices = inPage<typeof Notices>("tests/in_page/notices.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-const panelSeat = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
+const panelSeat = inPage<typeof PanelAnchor>("dev/in_page/panel_status.js");
 
 interface RestProbeWindow extends Window {
   __lfProbe?: { frames: number; paints: number };

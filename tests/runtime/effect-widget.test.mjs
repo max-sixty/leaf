@@ -1,5 +1,5 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
-   runtime/host/widget-seat.js): seated mounts, WidgetState and data
+   runtime/host/widget-host.js): seated mounts, WidgetState and data
    updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `WidgetOutput`,
    `drawSource` / `data-lf-authored`, `withKeys`, `HtmlCommand`,
    `Busy`, `ShowFailure`, `drawRoot`, `declare()`, `Kept` tab storage, and
@@ -1918,7 +1918,7 @@ test("a view that gives drawRoot what stands in the root, not the root, is told 
   }
 });
 
-test("a widget that omits drawRoot or returns another Html.Element fails into SeatFailure and recovers when it draws its root", async () => {
+test("a widget that omits drawRoot or returns another Html.Element fails into WidgetHostFailure and recovers when it draws its root", async () => {
   const OmitRoot = Html.component({
     name: "OmitRoot",
     props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
@@ -1967,7 +1967,7 @@ test("a widget that omits drawRoot or returns another Html.Element fails into Se
     assert.equal(errors.length, 1);
     assert.match(errors[0], new RegExp(`<${tag}>.*drawRoot`));
 
-    // Returning a different Html.Element from drawRoot's callback also fails into SeatFailure.
+    // Returning a different Html.Element from drawRoot's callback also fails into WidgetHostFailure.
     await pushData({ [id]: "impostor" });
     await whenApplicationPresented();
     assert.equal(
@@ -1977,7 +1977,7 @@ test("a widget that omits drawRoot or returns another Html.Element fails into Se
     assert.equal(errors.length, 2);
     assert.match(errors[1], new RegExp(`<${tag}>.*drawRoot`));
 
-    // Calling drawRoot and discarding its return value also fails into SeatFailure.
+    // Calling drawRoot and discarding its return value also fails into WidgetHostFailure.
     await pushData({ [id]: "discard" });
     await whenApplicationPresented();
     assert.equal(
@@ -1995,7 +1995,7 @@ test("a widget that omits drawRoot or returns another Html.Element fails into Se
     assert.equal(recovered.hasAttribute("data-lf-rendered"), true);
     assert.equal(shown(recovered), "ok");
 
-    // Dropping drawRoot on a later update transitions back into SeatFailure.
+    // Dropping drawRoot on a later update transitions back into WidgetHostFailure.
     await pushData({ [id]: "omit" });
     await whenApplicationPresented();
     const failedAgain = mountedTree.host.querySelector(tag);

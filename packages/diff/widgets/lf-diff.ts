@@ -1248,7 +1248,7 @@ const DiffProps = Schema.Struct({
   collapsed: Schema.Boolean,
   pinned: Schema.Boolean,
   commentable: Schema.Boolean,
-  seatDatums: Schema.optional(Schema.Array(Schema.String)),
+  outletDatums: Schema.optional(Schema.Array(Schema.String)),
   unresolvedDatums: Schema.optional(Schema.Array(Schema.String)),
   value: Schema.optional(InputReading<DataUnifiedDiff>()),
   beforeText: Schema.optional(InputReading<DataTextDocument>()),
@@ -2668,7 +2668,7 @@ function files(
       heads: onFile ? null : placed.ends,
     };
   const seats = Map.groupBy(
-    (props.seatDatums ?? []).flatMap((key) => {
+    (props.outletDatums ?? []).flatMap((key) => {
       const path = readDiffCoordinate(key)?.path;
       return path === undefined ? [] : [{ path, key }];
     }),
@@ -3550,7 +3550,7 @@ const DiffThreads = UiAtom.family(
       if (item && element === regionId) seats.add(item);
       return {
         commentable,
-        seatDatums: [...seats].sort(),
+        outletDatums: [...seats].sort(),
         unresolvedDatums: [...unresolved].sort(),
       };
     }).pipe(Atom.withEquality(Equal.equals)),
@@ -3589,7 +3589,7 @@ const DiffHost = Html.component({
       Object.hasOwn(attrs, "before") && hasPre
         ? "a diff comparing two texts holds no patch <pre>"
         : null;
-    const { commentable, seatDatums, unresolvedDatums } = h.reads.threads;
+    const { commentable, outletDatums, unresolvedDatums } = h.reads.threads;
     return Diff(h, {
       key: "diff",
       props: {
@@ -3600,7 +3600,7 @@ const DiffHost = Html.component({
         // Pin file headers only on the page (`styles/diff-drawn.css`).
         pinned: (props.surface ?? "page") !== "message",
         commentable,
-        seatDatums,
+        outletDatums,
         unresolvedDatums,
       },
     });

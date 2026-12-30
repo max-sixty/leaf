@@ -251,7 +251,7 @@ export const payloadError = (
   return null;
 };
 
-interface DataBindingSeat {
+interface DataBindingSite {
   readonly ordinal: number;
   readonly record: Pick<LfElementRecord, "tag" | "line" | "attrs">;
   readonly input: string;
@@ -262,7 +262,7 @@ interface DataBindingSeat {
 export function* dataBindings(
   lfElements: ReadonlyArray<Pick<LfElementRecord, "tag" | "line" | "attrs">>,
   registry: ComposedRegistry,
-): Generator<DataBindingSeat> {
+): Generator<DataBindingSite> {
   for (let ordinal = 0; ordinal < lfElements.length; ordinal++) {
     const rec = lfElements[ordinal]!;
     const inputs = elementDeclaration(registry, rec.tag)?.inputs;

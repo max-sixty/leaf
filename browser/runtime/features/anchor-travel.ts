@@ -375,7 +375,7 @@ const arrive = Effect.fnUntraced(function* (
     const shown = focus && reveal(focusElement(focus), intent).ready;
     if (shown) yield* Effect.promise(() => shown).pipe(endUnless(intent));
   }
-  // Nothing in a widget still loading takes focus (host/widget-seat.js), so where the
+  // Nothing in a widget still loading takes focus (host/widget-host.js), so where the
   // destination's focus stands in one, the arrival asks for the whole widget and puts
   // the user there once its trip ends, while the gesture is still theirs.
   const focusOn = ({ focus, caret, focusVisible }: Arrival, drawn = false) => {
@@ -941,7 +941,7 @@ export const anchorTravelLayer = Layer.effect(
     return travel;
   }),
 ).pipe(
-  // On Effect UI's sync Scheduler, as the seats' is (host/widget-seat.js, `seatLayer`):
+  // On Effect UI's sync Scheduler, as the seats' is (host/widget-host.js, `widgetHostLayer`):
   // a route resumes in the task its wait ends in, and a seat that lets go of a thread
   // the user writes in takes their box in the draw that moved it, so they go on in the
   // card or the panel in that task and no task finds them on the page with their words

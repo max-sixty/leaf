@@ -57,8 +57,8 @@ import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
 import { WatchCopy } from "/runtime/transport/copy-control.js";
-import { CommentSeat } from "/runtime/annotations/composing/box.js";
-import { PanelSeat } from "/runtime/panel/icon.js";
+import { CommentOutlet } from "/runtime/annotations/composing/box.js";
+import { PanelAnchor } from "/runtime/panel/icon.js";
 import { settled } from "./timing.mjs";
 import {
   findCommands,
@@ -186,8 +186,8 @@ const scene = (props, steps) =>
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
     // No comment box stands in the panel's row (box.js).
-    s.shared(CommentSeat, null);
-    s.shared(PanelSeat, null);
+    s.shared(CommentOutlet, null);
+    s.shared(PanelAnchor, null);
     const listSearching = props.searchMode === "menu" || props.searchMode === "threads";
     const optionKeys =
       props.searchMode === "menu" && props.stage?.body.kind === "menu"

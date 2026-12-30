@@ -67,14 +67,14 @@ lf-inbox {
   }
 
   /* The icon stands in this corner over whichever bar is at the top. */
-  .lf-inbox-seat {
+  .lf-inbox-icon-slot {
     position: absolute;
     inset-block-start: 0;
     inset-inline-start: var(--lf-sp-1);
     display: inline-flex;
   }
 
-  .lf-inbox-seat > lf-icon {
+  .lf-inbox-icon-slot > lf-icon {
     inline-size: 2.75rem;
     block-size: 2.75rem;
   }

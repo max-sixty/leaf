@@ -79,6 +79,7 @@ import {
   Effect,
   Html,
   HtmlCommand,
+  HtmlMount,
   Layer,
   Mount,
   Option,
@@ -106,7 +107,7 @@ import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, noop, Press } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
-import { nextFrame, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { plainClick } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
@@ -395,17 +396,6 @@ const AnnounceLayout = Mount.makeStream(
       Stream.tap(() => Effect.sync(() => layoutChanged(stage))),
       Stream.drain,
     ),
-);
-// Hears which of its two names shot.css shows a capture by, its frame's or the header's;
-// both captures' change together.
-export const WatchName = Mount.makeStream("WatchShotName", {}, (label             ) =>
-  listenEvents     ((send) => {
-    const size = sizeObserver(() =>
-      send(Message.NamesMoved({ named: label.checkVisibility() })),
-    );
-    size.observe(label);
-    return () => size.disconnect();
-  }),
 );
 const SyncPanes = Mount.makeStream("SyncShotPanes", {}, (canvas                ) =>
   listenEvents       ((_send, signal) => {
@@ -855,6 +845,18 @@ function shotFrame(
   const name = h.div
     .class("lf-shot-frame-label")
     .attrs({ ...generated, "data-lf-state": side });
+  // Hears which of its two names shot.css shows a capture by, its frame's or the
+  // header's; both captures' change together.
+  const watched =
+    side === "before"
+      ? name.onMount(
+          HtmlMount.Size().pipe(
+            Mount.map(({ width, height }) =>
+              Message.NamesMoved({ named: width > 0 || height > 0 }),
+            ),
+          ),
+        )
+      : name;
   return (
     model.view === "slider"
       ? frame.on("click", (press) =>
@@ -862,9 +864,7 @@ function shotFrame(
         )
       : frame
   ).children(
-    (side === "before" ? name.onMount(WatchName()) : name).children(
-      caption(h, side, label, model.named),
-    ),
+    watched.children(caption(h, side, label, model.named)),
     shotViewport(h, side, label, model, shown, alt),
   );
 }

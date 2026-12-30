@@ -16,6 +16,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlMount,
   Mount,
   Option,
   Queue,
@@ -33,8 +34,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { cancelRender, nextRender } from "/runtime/lib/frame-pass.js";
 import { labelWords } from "/runtime/lib/words.js";
 
 // Room for a 15px overlay track plus the drawing's stroke. CSS lets a native classic
@@ -165,24 +165,18 @@ export function widthToDraw(
 // drawing lays out in the frame after a change, never in the size delivery the drawing
 // would resize.
 const rooms = (node             ) =>
-  listenEvents        ((send) => {
-    let room                    ;
-    let frame = 0;
-    const sizes = sizeObserver((entries) => {
-      const next = Math.floor(entries.at(-1)?.contentRect.width ?? 0);
-      if (room === next) return;
-      room = next;
-      frame ||= nextRender(() => {
-        frame = 0;
-        if (room !== undefined) send(room);
-      });
-    });
-    sizes.observe(node);
-    return () => {
-      sizes.disconnect();
-      cancelRender(frame);
-    };
-  });
+  HtmlMount.size(node).pipe(
+    Stream.map(({ width }) => Math.floor(width)),
+    Stream.changes,
+    Stream.switchMap((room) =>
+      Stream.fromEffect(
+        Effect.callback        ((resume) => {
+          const frame = nextRender(() => resume(Effect.succeed(room)));
+          return Effect.sync(() => cancelRender(frame));
+        }),
+      ),
+    ),
+  );
 
 function installDrawing(
   node             ,

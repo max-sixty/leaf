@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
-import { AsyncResult, Component, Effect } from "/vendor/effect-ui.js";
+import { AsyncResult, Component, Effect, HtmlMount } from "/vendor/effect-ui.js";
 import { Busy, Kept, ShowFailure } from "/runtime/effect-widget.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import { ThreadMark } from "/runtime/threads.js";
@@ -11,7 +11,6 @@ import {
   inspectionOf,
   readAttributes,
   Shot,
-  WatchName,
 } from "../../packages/default/widgets/shot-component.js";
 
 const metadata = { pixelRatio: 2, focus: undefined };
@@ -207,7 +206,7 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
       Locator.className("lf-shot-frame-label").pipe(
         Locator.and(Locator.attr("data-lf-state", "before")),
       ),
-      WatchName(),
+      HtmlMount.Size(),
     );
     scene.props(props(undefined, "pixels", attrs("/wide.png")));
     scene.loadFailed("capture", "a screenshot didn’t load");

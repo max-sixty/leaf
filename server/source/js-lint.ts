@@ -399,7 +399,9 @@ const formatJsLintText = (
       return `${file}:${line}: widgets declaring \`"scrollable": "end"\` follow new entries automatically; omit manual \`${name}()\` scrolling`;
     }
     case "js-rendering-global":
-      return `${file}:${line}: use \`nextRender\`, \`nextFrame\`, \`cancelRender\`, or \`sizeObserver\` (\`/runtime/lib/frame-pass.js\`) instead of \`${String(v["name"])}\` so Leaf's settled reading tracks rendering work`;
+      return v["name"] === "ResizeObserver"
+        ? `${file}:${line}: use \`HtmlMount.Size\` (\`/vendor/effect-ui.js\`) for one element's content box, or \`sizeObserver\` (\`/runtime/lib/frame-pass.js\`) instead of \`ResizeObserver\` so Leaf's settled reading tracks rendering work`
+        : `${file}:${line}: use \`nextRender\`, \`nextFrame\`, or \`cancelRender\` (\`/runtime/lib/frame-pass.js\`) instead of \`${String(v["name"])}\` so Leaf's settled reading tracks rendering work`;
     case "js-random-uuid":
       return `${file}:${line}: mint ids with a counter or \`crypto.getRandomValues\` (Leaf's own runtime has \`randomId()\` in \`base/ids.js\`) rather than \`crypto.randomUUID\`, which a page served over plain HTTP lacks`;
     case "js-top-level-await":

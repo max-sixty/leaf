@@ -32,8 +32,10 @@ import {
   Component,
   Effect,
   Html,
+  HtmlMount,
   Mount,
   Schema,
+  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -53,7 +55,6 @@ import {
 } from "/runtime/threads.js";
 import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, nextDraw } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { inlineText, quotedInline } from "/runtime/lib/inline.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/words.js";
@@ -215,16 +216,14 @@ const KeepsPlace = Mount.makeStream(
     }),
 );
 // Whether the summary has room for the goals beside the chat, by the width of its head.
-const Room = Mount.makeStream("FleetSummary.room", {}, (head             ) =>
-  listenEvents         ((send) => {
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const size = sizeObserver(() =>
-      send(Message.Narrowed({ narrow: head.offsetWidth < 50 * rem })),
-    );
-    size.observe(head);
-    return () => size.disconnect();
-  }),
-);
+const Room = Mount.makeStream("FleetSummary.room", {}, (head             ) => {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return HtmlMount.size(head).pipe(
+    Stream.map(() => head.offsetWidth < 50 * rem),
+    Stream.changes,
+    Stream.map((narrow) => Message.Narrowed({ narrow })),
+  );
+});
 // The message the user stands on, or else the newest.
 const ReplyHere = Command.make(
   "FleetSummary.replyHere",

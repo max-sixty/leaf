@@ -19,6 +19,7 @@ import {
   Component,
   Effect,
   Html,
+  HtmlMount,
   ListNavigation,
   Mount,
   Option,
@@ -60,8 +61,7 @@ import {
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
-import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { contents } from "/runtime/lib/effect-helpers.js";
 import { statusSvg, type StatusMark } from "/runtime/lib/status-mark.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { drawInline, InlineSchema, inlineText } from "/runtime/lib/inline.js";
@@ -342,32 +342,32 @@ export const FollowStrip = Mount.makeStream(
   (strip: HTMLElement, { side }) => {
     const host = strip.parentElement;
     if (!host) return Stream.empty;
-    return Stream.merge(
-      viewsOf(host).reveals.pipe(
-        Stream.map(({ id }) => Msg.Opened({ id, how: "reveal" })),
-      ),
-      listenEvents<Msg>((send) => {
-        send(Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") }));
-        const top = (tab: Element | null) => tab?.getBoundingClientRect().top;
-        let height = strip.clientHeight;
-        const measure = () => {
-          if (!side) {
-            const wrapped =
-              top(strip.firstElementChild) !== top(strip.lastElementChild);
-            send(Msg.Wrapped({ wrapped }));
-            return;
-          }
-          const was = height;
-          height = strip.matches(":popover-open") ? 0 : strip.clientHeight;
-          if (strip.previousElementSibling?.checkVisibility()) return;
-          const open = strip.querySelector('[aria-selected="true"]');
-          const at = top(open)! - top(strip)!;
-          if (!was || (at >= 0 && at < was)) send(Msg.Resized());
-        };
-        const sizes = sizeObserver(measure);
-        sizes.observe(strip);
-        return () => sizes.disconnect();
+    const top = (tab: Element | null) => tab?.getBoundingClientRect().top;
+    let height = strip.clientHeight;
+    const sizes = HtmlMount.size(strip).pipe(
+      Stream.map((): Msg | null => {
+        if (!side) {
+          const wrapped = top(strip.firstElementChild) !== top(strip.lastElementChild);
+          return Msg.Wrapped({ wrapped });
+        }
+        const was = height;
+        height = strip.matches(":popover-open") ? 0 : strip.clientHeight;
+        if (strip.previousElementSibling?.checkVisibility()) return null;
+        const open = strip.querySelector('[aria-selected="true"]');
+        const at = top(open)! - top(strip)!;
+        return !was || (at >= 0 && at < was) ? Msg.Resized() : null;
       }),
+      Stream.filter((message): message is Msg => message !== null),
+    );
+    return Stream.mergeAll(
+      [
+        Stream.sync(() => Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") })),
+        viewsOf(host).reveals.pipe(
+          Stream.map(({ id }) => Msg.Opened({ id, how: "reveal" })),
+        ),
+        sizes,
+      ],
+      { concurrency: "unbounded" },
     );
   },
 );

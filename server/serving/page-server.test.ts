@@ -2466,9 +2466,7 @@ it.layer(PageServerTestLayer, {
             >;
           };
         }>(yield* ask("/api/state"));
-        const stampEv = (yield* readEvents(pageDir)).find(
-          (e) => e.kind === "version",
-        )!;
+        const stampEv = (yield* readEvents(pageDir)).find((e) => e.kind === "version")!;
         expect(stateBody.versions).toEqual([
           { version: 1, revision: 1, url: "/versions/v1.html", ts: stampEv.ts },
         ]);

@@ -1,5 +1,9 @@
-/** Root tabs, page tabs, side lists and a page's parts: switching views, fragments and
- *  history, the stuck strip and the headers stacked under it, and queue rows and groups. */
+/** Root tabs, page tabs, side lists and a page's parts in a real browser: sticky
+ *  headers, scroll offsets, container-query drawers, RTL layout, fragments and history,
+ *  and `@firefox`/`@webkit` checks. Pure state-machine update/exploration, `<template>`
+ *  faces, question/withdrawal status, revision persistence, `WalkStop`, tablist naming,
+ *  sibling drawer ids, and drawer focus containment live in
+ *  `tests/runtime/lf-tabs-story.test.mjs`. */
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
@@ -39,7 +43,6 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { panelSays } from "../drafts/helpers.ts";
 import { scrollInstant } from "../margin/helpers.ts";
 import { waitNavIdle } from "../threads/support.ts";
 import { displayed, rep } from "./helpers.ts";
@@ -720,133 +723,6 @@ for (const { id, side } of [
   });
 }
 
-test("a queue entry shows the face its item opens with", async ({ page, serve }) => {
-  const queue = (added: number) =>
-    leafPage(
-      "Faces",
-      '<h1 id="title">Review</h1><lf-tabs id="queue" list="side">' +
-        '<lf-tab id="plain" label="Overview" summary="What changed">' +
-        '<p id="p-plain">Overview.</p></lf-tab>' +
-        '<lf-tab id="file" label="README.md" summary="+120 −45 lines">' +
-        `<template><code>README.md</code> <span class="added">+${added}</span></template>` +
-        '<p id="p-file">The install section.</p></lf-tab></lf-tabs>',
-    );
-
-  const served = await serve(queue(120));
-  await openPage(page, served.baseUrl);
-  const tabs = page.locator("#queue").getByRole("tab");
-  await expect(tabs.nth(1)).toHaveAccessibleName("README.md");
-  await expect(tabs.nth(1)).toHaveAccessibleDescription("+120 −45 lines");
-  await expect(tabs.nth(1).locator("code")).toHaveText("README.md");
-  await expect(tabs.nth(1).locator(".added")).toHaveText("+120");
-  await expect(tabs.nth(1).locator(".lf-tab-summary")).toHaveCount(0);
-  await expect(tabs.nth(0).locator(".lf-tab-summary")).toHaveText("What changed");
-  await tabs.nth(1).click();
-  await expect(page.locator("#p-file")).toBeVisible();
-  await expect(page.locator("#file")).not.toContainText("+120");
-
-  const next = await served.publish(2, queue(130), "Rerun");
-  await waitForRevision(page, next.revision);
-  await expect(tabs.nth(1).locator(".added")).toHaveText("+130");
-});
-
-test("side tabs distinguish withdrawn questions from answers", async ({
-  page,
-  serve,
-}) => {
-  const source = leafPage(
-    "Question outcomes",
-    '<lf-tabs id="queue" list="side">' +
-      '<lf-tab id="only" label="Only withdrawn">' +
-      '<lf-group id="only-options-q" label="Keep it?"><lf-options id="only-options"><lf-option id="only-pick">Only</lf-option></lf-options></lf-group>' +
-      '</lf-tab><lf-tab id="mixed" label="Answer and withdrawal">' +
-      '<lf-group id="answered-options-q" label="Keep it?"><lf-options id="answered-options"><lf-option id="answered-pick">Keep</lf-option></lf-options></lf-group>' +
-      '<lf-group id="withdrawn-options-q" label="Retire it?"><lf-options id="withdrawn-options"><lf-option id="withdrawn-pick">Retire</lf-option></lf-options></lf-group>' +
-      "</lf-tab></lf-tabs>",
-  );
-  const served = await serve(source);
-  await served.postEvent({
-    kind: "action",
-    revision: 1,
-    widget: "answered-options",
-    verb: "choose",
-    detail: { value: ["answered-pick"] },
-    summary: "Keep",
-  });
-  await openPage(page, served.baseUrl);
-  const rows = page.locator("#queue").getByRole("tab");
-  await expect(rows.locator("[data-lf-symbol=inbox]")).toHaveCount(2);
-  await expect(rows.first().locator(".lf-tab-answer")).toHaveCount(0);
-  await expect(rows.first()).toHaveAccessibleDescription("Waiting on me");
-
-  await served.publish(
-    2,
-    source
-      .replace('id="only-options"', 'id="only-options" settled')
-      .replace('id="withdrawn-options"', 'id="withdrawn-options" settled'),
-    "Retire unanswered requests",
-  );
-  await waitForRevision(page, 2);
-  await expect(rows.first().locator(".lf-tab-status")).toHaveCount(0);
-  await expect(rows.last().locator("[data-lf-symbol=check]")).toBeVisible();
-  await expect(rows.last().locator(".lf-tab-answer")).toHaveText("Keep");
-});
-
-test("a set keeps the tab last shown through a revision", async ({ page, serve }) => {
-  const pageWith = (tabs: readonly string[]) =>
-    leafPage(
-      "Kept tab",
-      '<h1>Kept tab</h1><lf-tabs id="set">' +
-        tabs
-          .map(
-            (tab) =>
-              `<lf-tab id="${tab}" label="${tab.toUpperCase()}"><p>${tab} words.</p></lf-tab>`,
-          )
-          .join("") +
-        "</lf-tabs>",
-    );
-
-  const served = await serve(pageWith(["a", "b"]));
-  await openPage(page, served.baseUrl);
-  await page.locator("#set").getByRole("tab", { name: "B" }).click();
-  await expect(page.locator("#b")).toBeVisible();
-  await served.publish(2, pageWith(["a", "b", "c"]), "Add a tab");
-  await waitForRevision(page, 2);
-  await expect(page.locator("#set").getByRole("tab")).toHaveCount(3);
-  await expect(page.locator("#b")).toBeVisible();
-  await expect(page.locator("#a")).toBeHidden();
-});
-
-test("a revision that adds a question marks its side tab open", async ({
-  page,
-  serve,
-}) => {
-  const source = leafPage(
-    "Questions arrive",
-    '<lf-tabs id="queue" list="side">' +
-      '<lf-tab id="first" label="First"><p>Nothing to decide.</p></lf-tab>' +
-      '<lf-tab id="last" label="Last"><p id="last-words">Nothing yet.</p></lf-tab>' +
-      "</lf-tabs>",
-  );
-  const served = await serve(source);
-  await openPage(page, served.baseUrl);
-  const rows = page.locator("#queue").getByRole("tab");
-  await expect(rows).toHaveCount(2);
-  await expect(page.locator("#queue .lf-tab-answer")).toHaveCount(0);
-  await served.publish(
-    2,
-    source.replace(
-      '<p id="last-words">Nothing yet.</p>',
-      '<lf-group id="ask" label="Go?"><h3 id="ask-h">Go?</h3>' +
-        '<lf-options id="pick"><lf-option id="pick-a">Go</lf-option></lf-options></lf-group>',
-    ),
-    "Ask the first question",
-  );
-  await waitForRevision(page, 2);
-  await expect(rows.nth(1).locator("[data-lf-symbol=inbox]")).toBeVisible();
-  await expect(rows.nth(0).locator(".lf-tab-answer")).toHaveCount(0);
-});
-
 test("a queue row names an answer whose widget module arrives last", async ({
   page,
   serve,
@@ -963,42 +839,6 @@ test("a scrolling queue brings a group's heading in with its first item", async 
       tab.bottom <= band.bottom + 0.5
     );
   });
-});
-
-test("a tab strip's place goes as a press takes the user to another tab", async ({
-  page,
-  serve,
-}) => {
-  const views = rep(
-    40,
-    (i) =>
-      `<lf-tab id="view-${i + 1}" label="View ${i + 1}"><p id="view-${i + 1}-p">Words of view ${i + 1}.</p></lf-tab>`,
-  );
-  const served = await serve(
-    leafPage(
-      "a long list of tabs",
-      `<h1 id="t">Views</h1><lf-tabs id="views" list="side">${views}</lf-tabs>`,
-    ),
-  );
-  await page.clock.install();
-  await openPage(page, served.url);
-  const tabs = page.locator("#views [role=tab]");
-  await tabs.nth(0).click();
-  await expect(tabs.nth(0)).toBeFocused();
-  await rendered(page);
-
-  await page.clock.pauseAt(Date.now() + 1_000);
-  await page.keyboard.press("ArrowRight");
-  await page.clock.runFor(100);
-  await expect(tabs.nth(1)).toBeFocused();
-  expect(await panelSays(page)).toContain("Tab 2 of 40");
-  await tabs.nth(3).click();
-  await page.clock.runFor(100);
-  await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
-  expect(
-    await panelSays(page),
-    "the panel names the tab the keys left the user on, with another tab pressed",
-  ).not.toContain("Tab 2 of 40");
 });
 
 test("a tab strip shows every name and sticks while they fit one row", async ({
@@ -1219,54 +1059,6 @@ test("a side list keeps its open row in view in its column and drawer", async ({
   expect(flipped.stripHeight).toBeGreaterThan(150);
   await page.keyboard.press("Escape");
   await expect(queueStrip).toBeHidden();
-});
-
-test("Tab reaches the open panel and no closed one", async ({ page, serve }) => {
-  const views = rep(
-    4,
-    (i) =>
-      `<lf-tab id="item-${i}" label="Item ${i}"><p>Item ${i} is prose.</p></lf-tab>`,
-  );
-  const served = await serve(
-    leafPage(
-      "Queue walk",
-      `<h1 id="title">Queue</h1><lf-tabs id="queue" list="side">${views}</lf-tabs>` +
-        '<p><button id="after">After the queue</button></p>',
-    ),
-  );
-  await openPage(page, served.url);
-  await resized(page, 1200, 900);
-  const tabs = page.locator("#queue").getByRole("tab");
-
-  for (const opened of [0, 2]) {
-    await tabs.nth(opened).click();
-    await expect(tabs.nth(opened)).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.locator(`#item-${opened}`)).toBeFocused();
-    await page.keyboard.press("Tab");
-    await expect(page.locator("#after")).toBeFocused();
-  }
-});
-
-test("a tab strip is named as the chrome names its set", async ({ page, serve }) => {
-  const served = await serve(
-    leafPage(
-      "Kitchen plan",
-      '<h1>Redo the kitchen</h1><lf-tabs id="views">' +
-        '<lf-tab id="view-plan" label="Plan"><p>Cabinets first.</p></lf-tab>' +
-        '<lf-tab id="view-costs" label="Costs"><p>Under budget.</p></lf-tab></lf-tabs>' +
-        '<section id="finishes"><h2>Finishes</h2><lf-tabs id="finish-sets">' +
-        '<lf-tab id="finish-oak" label="Oak"><p>Warm.</p></lf-tab>' +
-        '<lf-tab id="finish-ash" label="Ash"><p>Pale.</p></lf-tab></lf-tabs>' +
-        '<lf-tabs id="handle-sets" aria-label="Handles">' +
-        '<lf-tab id="handle-bar" label="Bar"><p>Long.</p></lf-tab>' +
-        '<lf-tab id="handle-knob" label="Knob"><p>Round.</p></lf-tab></lf-tabs></section>',
-    ),
-  );
-  await openPage(page, served.url);
-  for (const name of ["Kitchen plan", "Finishes", "Handles"]) {
-    await expect(page.getByRole("tablist", { name, exact: true })).toHaveCount(1);
-  }
 });
 
 test("root tab targets remain global", async ({ browser, serve }) => {
@@ -2065,30 +1857,6 @@ test("views shell pins header on desktop and scrolls it on phones", async ({
   expect(phone.stripTop).toBe(0);
 });
 
-test("two side lists each open their own drawer", async ({ browser, serve }) => {
-  const sets = (["first", "second"] as const)
-    .map(
-      (name) =>
-        `<lf-tabs id="${name}" list="side">` +
-        `<lf-tab id="${name}-a" label="${name} one"><p>${name} one.</p></lf-tab>` +
-        `<lf-tab id="${name}-b" label="${name} two"><p>${name} two.</p></lf-tab></lf-tabs>`,
-    )
-    .join("");
-  const served = await serve(leafPage("Two side lists", sets, { layout: null }));
-  const page = await browser.newPage({ viewport: { width: 543, height: 996 } });
-  await openPage(page, served.url);
-  for (const [opened, other] of [
-    ["first", "second"],
-    ["second", "first"],
-  ] as const) {
-    await page.locator(`#${opened} > .lf-tabbar .lf-tabbar-toggle`).click();
-    await expect(page.locator(`#${opened} > .lf-tabstrip`)).toBeVisible();
-    await expect(page.locator(`#${other} > .lf-tabstrip`)).toBeHidden();
-    await page.keyboard.press("Escape");
-    await expect(page.locator(`#${opened} > .lf-tabstrip`)).toBeHidden();
-  }
-});
-
 test(
   "a tap on the page a side list's drawer shades only closes the drawer",
   { tag: "@webkit" },
@@ -2124,40 +1892,6 @@ test(
     await expect(later).toHaveAttribute("selected");
   },
 );
-
-test("a side list's drawer takes focus only from inside its set", async ({
-  browser,
-  serve,
-}) => {
-  const source = leafPage(
-    "Side list drawer focus",
-    '<button id="outside">Outside</button>' +
-      '<lf-tabs id="views" list="side">' +
-      '<lf-tab id="one" label="One"><p>One.</p></lf-tab>' +
-      '<lf-tab id="two" label="Two"><p>Two.</p></lf-tab></lf-tabs>',
-    { layout: null },
-  );
-  const served = await serve(source);
-  const page = await browser.newPage({ viewport: { width: 543, height: 996 } });
-  await openPage(page, served.url);
-  const toggle = page.locator("#views > .lf-tabbar .lf-tabbar-toggle");
-  const strip = page.locator("#views > .lf-tabstrip");
-  const openTab = strip.getByRole("tab", { name: "One" });
-
-  await toggle.focus();
-  await page.keyboard.press("Enter");
-  await expect(strip).toBeVisible();
-  await expect(openTab).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(strip).toBeHidden();
-
-  const outside = page.locator("#outside");
-  await outside.focus();
-  await strip.evaluate((node) => (node as HTMLElement).showPopover());
-  await expect(strip).toBeVisible();
-  await rendered(page);
-  await expect(outside).toBeFocused();
-});
 
 test("narrow side list keeps panel flush and toggle still on press", async ({
   browser,

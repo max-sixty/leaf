@@ -25,7 +25,7 @@ import { getService } from "/runtime/base/document-context.js";
 import { Errors, errorsAtom } from "/runtime/transport/errors.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { EditorSessions } from "/runtime/records/editor-sessions.js";
-import { mountChrome } from "./chrome-root.mjs";
+import { mountChrome, withKeyboard } from "./chrome-root.mjs";
 import { effectTest, playTest } from "./effect-test.mjs";
 import { activeView } from "/runtime/panel/panel-nodes.js";
 import {
@@ -1574,4 +1574,57 @@ test("peek renders waiting revisions and staying errors with clickable presses",
       ),
     },
   );
+});
+
+test("work-list keeps exactly one roving tab stop across folding an open line and stepping with ArrowDown", async (t) => {
+  const workStage = (firstOpen) => ({
+    openingKey: "w-roving",
+    route: "work-list",
+    body: {
+      kind: "work-list",
+      props: workListOf([
+        questionLine("q-1", { opened: firstOpen, name: "Can you check this part?" }),
+        questionLine("q-2", { goes: true, name: "Bring item 1?" }),
+        questionLine("q-3", { goes: true, name: "Bring item 2?" }),
+      ]),
+    },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const props = createStateAtom(baseProps({ rest: "open", stage: workStage(true) }));
+  const root = mountChrome(
+    withKeyboard(PanelViewHere(props.atom)),
+    host,
+    Atom.make({}),
+  );
+  t.after(() => {
+    root.close();
+    props.dispose();
+    host.remove();
+  });
+  const zeroStops = () =>
+    [...host.querySelectorAll('.lf-fp-work-line[tabindex="0"]')].map((el) =>
+      el.getAttribute("data-lf-walk-key"),
+    );
+
+  await settled();
+  assert.deepEqual(zeroStops(), ["line:q-1"]);
+
+  // Folding line 0 closed keeps exactly one roving tab stop on line:q-1.
+  props.set(baseProps({ rest: "open", stage: workStage(false) }));
+  await settled();
+  assert.deepEqual(zeroStops(), ["line:q-1"]);
+
+  // Pressing ArrowDown moves focus and the single tabindex="0" stop to line:q-2.
+  const first = host.querySelector('[data-lf-walk-key="line:q-1"]');
+  assert.ok(first);
+  first.focus();
+  first.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+  await settled();
+  first.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }),
+  );
+  await settled();
+  assert.deepEqual(zeroStops(), ["line:q-2"]);
+  assert.equal(document.activeElement?.getAttribute("data-lf-walk-key"), "line:q-2");
 });

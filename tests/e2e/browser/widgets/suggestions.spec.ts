@@ -1,14 +1,11 @@
-/** Suggestions: margin controls and labels, accepting/rejecting/undoing a change,
- *  folding a decided change away, and recovering from a refused or ambiguous decision. */
-import type { Page, Route } from "playwright/test";
+/** Suggestions in a real browser: margin layout and pin geometry, print media for
+ *  proposed labels, inline display, card moves, folded animation (`@firefox`), and
+ *  comment/version survival (`@firefox @webkit`). State-machine, highlight threshold,
+ *  Accept all, margin digit keys, focus handoff, reduced motion, and optimistic/refusal/
+ *  retry delivery live in `tests/runtime/lf-suggestion-story.test.mjs`. */
+import type { Page } from "playwright/test";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
-import {
-  appendComment,
-  boxOf,
-  expectCommentNotes,
-  panelField,
-  undo,
-} from "../../harness/actions.ts";
+import { appendComment, boxOf, panelField, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import {
@@ -22,12 +19,9 @@ import {
   expectNear,
   type HeldMotionWindow,
   HOLD_MOTION,
-  holdMatching,
   holdRoutes,
   marginsLaidOut,
   openPage,
-  panelMenu,
-  refuse,
   rendered,
   resized,
   rootOverflow,
@@ -37,7 +31,6 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { consumeBrowserErrors, httpErrorConsole } from "../../harness/watches.ts";
 import { claimPage, rowFor } from "../margin/helpers.ts";
 import { unfoldedButton } from "../projection/helpers.ts";
 import { openMarginCard } from "../threads/support.ts";
@@ -374,24 +367,6 @@ test("an undone suggestion stays inline among the words", async ({ page, serve }
   expect(await display()).toBe("inline");
 });
 
-test("a whole swap paints no emphasis", async ({ page, serve }) => {
-  const served = await serve(
-    leafPage(
-      "swap",
-      `<h1 id="h">Feeder notes</h1>
-<p id="swapped">Plans changed. <lf-suggestion id="sug-swap"><lf-old>Refill every feeder each morning.</lf-old><lf-new>The cameras watch seed levels overnight instead.</lf-new></lf-suggestion></p>`,
-    ),
-  );
-  await openPage(page, served.url);
-  expect(
-    await page.evaluate(
-      () =>
-        (CSS.highlights.get("lf-sug-del")?.size ?? 0) +
-        (CSS.highlights.get("lf-sug-ins")?.size ?? 0),
-    ),
-  ).toBe(0);
-});
-
 test("a row waits for the change it decides to be on screen", async ({
   page,
   serve,
@@ -546,23 +521,6 @@ test("accepting a suggestion settles it and reaches Claude", async ({
       .filter((e) => e.kind === "action")
       .map((e) => [e["widget"], e["verb"], e["author"]]),
   ).toEqual([["sug-refill", "decide", "user"]]);
-});
-
-test("a pointer decision announces without needing button focus", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(SUGGESTION_PAGE);
-  await openPage(page, served.url);
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(
-    true,
-  );
-  await marginBtn(page, "sug-refill", "accept").evaluate((b: HTMLElement) => b.click());
-  await expect(marginBtn(page, "sug-refill", "undo")).toBeFocused();
-  await expect(page.locator(".lf-live")).toHaveText(
-    /^Accepted suggested change: Refill a feeder when/,
-  );
-  await expectNoNotice(page, "Accepted");
 });
 
 test("a change after one that wraps keeps its controls beside its words", async ({
@@ -747,111 +705,6 @@ test("a settled boxless suggestion keeps its own margin identity", async ({
   await expect(item.locator(".lf-margin-receipt")).toHaveCount(0);
 });
 
-test("a refused Undo keeps the outcome and its Undo", async ({ page, serve }) => {
-  const served = await serve(SHORT_SUGGESTION);
-  await openPage(page, served.url);
-  const row = rowFor(page, "sug");
-  const reject = row.locator("[data-lf-margin-entry-key=reject]");
-  await sending(page, "the decision to be withdrawn", async () => {
-    await (await unfoldedButton(reject)).click();
-  });
-  await expect(reject).toHaveCount(0);
-  const undoButton = row.getByRole("button", {
-    name: "Undo rejecting the suggested change: Retry three times.",
-    exact: true,
-  });
-  await expect(undoButton).toHaveAttribute("data-lf-margin-entry-primary", "");
-  await expect(undoButton).toBeFocused();
-  await expect(row.locator("[data-lf-margin-entry-key=accept]")).toBeHidden();
-  await expect(row.locator(".lf-margin-receipt")).toHaveCount(0);
-  await expect(row).not.toContainText("Rejected");
-
-  const decision = (await served.readEvents()).find(
-    (e) =>
-      e.kind === "action" &&
-      (e["detail"] as Record<string, unknown> | undefined)?.["outcome"] === "reject",
-  )!;
-  const refused: Array<Record<string, unknown>> = [];
-  const disposable = await page.route("**/api/event", async (route) => {
-    const event = route.request().postDataJSON() as Record<string, unknown>;
-    if (event["kind"] !== "undo") {
-      await route.continue();
-      return;
-    }
-    refused.push(event);
-    await route.fulfill({
-      status: 400,
-      json: { ok: false, final: true, error: "refused before append" },
-    });
-  });
-  try {
-    await sending(page, "the refused withdrawal", () =>
-      row.getByRole("button", { name: /^Undo rejecting/ }).click(),
-    );
-  } finally {
-    await disposable.dispose();
-  }
-  expect(refused.map((e) => [e["kind"], e["undoes"]])).toEqual([
-    ["undo", decision["id"]],
-  ]);
-  await expect(page.locator("#sug")).toHaveAttribute("data-lf-state", "reject");
-  await expect(row.locator(".lf-margin-receipt")).toHaveCount(0);
-  await expect(panelField(page)).toHaveAttribute("placeholder", /Undo failed/);
-  await consumeBrowserErrors(page, httpErrorConsole(400));
-
-  await sending(page, "the repeated withdrawal", () =>
-    row.getByRole("button", { name: /^Undo rejecting/ }).click(),
-  );
-  await expect(page.locator("#sug")).not.toHaveAttribute("data-lf-state", /.+/);
-  await expect(marginBtn(page, "sug", "accept")).toBeVisible();
-  expect(
-    (await served.readEvents())
-      .filter((e) => e.kind === "undo")
-      .map((e) => e["undoes"]),
-  ).toEqual([decision["id"]]);
-});
-
-test("a digit answers a suggestion from its margin controls", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(SHORT_SUGGESTION);
-  await openPage(page, served.url);
-  const row = rowFor(page, "sug");
-  await marginBtn(page, "sug", "accept").focus();
-  await sending(page, "the rejection", () => page.keyboard.press("2"));
-  await expect(page.locator("#sug")).toHaveAttribute("data-lf-state", "reject");
-  await expect(row.getByRole("button", { name: /^Undo rejecting/ })).toBeFocused();
-  await sending(page, "the withdrawal", () => page.keyboard.press("1"));
-  await expect(page.locator("#sug")).not.toHaveAttribute("data-lf-state", /.+/);
-});
-
-test("a decision from another tab hands a user in the retired slot to Undo", async ({
-  context,
-  page,
-  serve,
-}) => {
-  const served = await serve(
-    leafPage(
-      "a control in a slot",
-      `<h1 id="t">Feeder</h1>
-<lf-suggestion id="sug">
-  <lf-old><p>Fill the feeder. <button id="was" type="button">Log a fill</button></p></lf-old>
-  <lf-new><p>Fill the feeder when half-empty. <button id="now" type="button">Log a check</button></p></lf-new>
-</lf-suggestion>`,
-    ),
-  );
-  await openPage(page, served.url);
-  const control = page.locator("#now");
-  await control.focus();
-  const other = await openPage(await context.newPage(), served.url);
-  await sending(other, "the other tab's rejection", async () => {
-    await (await unfoldedButton(marginBtn(other, "sug", "reject"))).click();
-  });
-  await expect(marginBtn(page, "sug", "undo")).toBeFocused();
-  await expect(control).toBeHidden();
-});
-
 test("a comment box stays beside a suggestion another device rejects", async ({
   browser,
   page,
@@ -877,43 +730,6 @@ test("a comment box stays beside a suggestion another device rejects", async ({
     "value",
     "Three is plenty",
   );
-});
-
-test("a widget naming its own words does not read the runtime's", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(SHORT_SUGGESTION, {
-    events: [
-      {
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "Comment on retry.",
-        anchor: { element: "now", quote: "Retry three times" },
-      },
-    ],
-  });
-  await openPage(page, served.url);
-  await page.waitForFunction(() => (CSS.highlights.get("lf-mark")?.size ?? 0) > 0);
-  await expectCommentNotes(page, "lf-new #now", 1);
-
-  for (const [outcome, verb, folded] of [
-    ["accept", "Accepted", false],
-    ["reject", "Rejected", true],
-  ] as const) {
-    const control = marginBtn(page, "sug", outcome);
-    await (folded ? await unfoldedButton(control) : control).click();
-    await expect(page.locator(".lf-live")).toHaveText(
-      `${verb} suggested change: Retry three times.`,
-    );
-    await expectNoNotice(page, verb);
-    await roundTrip(page);
-    if (outcome === "accept") {
-      await undo(page);
-      await expect(page.locator("#sug")).not.toHaveAttribute("data-lf-state", /.+/);
-    }
-  }
 });
 
 test(
@@ -1076,179 +892,3 @@ test(
     await expect(old).toBeVisible();
   },
 );
-
-test("a user who asked for less motion gets the collapse at once", async ({
-  browser,
-  serve,
-}) => {
-  const served = await serve(SHORT_SUGGESTION);
-  const page = await browser.newPage({ reducedMotion: "reduce" });
-  await page.addInitScript(HOLD_MOTION);
-  await openPage(page, served.url);
-  await marginBtn(page, "sug", "accept").click();
-  await roundTrip(page);
-  await expect(page.locator("#sug lf-old")).toBeHidden();
-  expect(await page.evaluate(() => (window as SugWindow).__lfHeld!.length)).toBe(0);
-});
-
-test("Accept all decides every pending suggestion", async ({ page, serve }) => {
-  const served = await serve(SUGGESTION_PAGE);
-  await openPage(page, served.url);
-  await expectAcceptAll(page, 3);
-
-  await marginBtn(page, "sug-refill", "accept").click();
-  await expect(
-    rowFor(page, "sug-refill").getByRole("button", { name: /^Undo accepting/ }),
-  ).toBeEnabled();
-  await expectAcceptAll(page, 2);
-  await (
-    await panelMenu(page)
-  )
-    .locator('.lf-fp-item[data-lf-row="accept-all"]')
-    .click();
-
-  for (const widget of ["sug-refill", "sug-thistle", "sug-in-card"]) {
-    await expect(page.locator(`#${widget} lf-new`)).toBeVisible();
-    const undoBtn = rowFor(page, widget).getByRole("button", {
-      name: /^Undo accepting/,
-    });
-    await expect(undoBtn).toBeVisible();
-    await expect(undoBtn).toBeEnabled();
-    await expect(rowFor(page, widget).locator(".lf-margin-receipt")).toHaveCount(0);
-  }
-  for (const widget of ["sug-refill", "sug-in-card"]) {
-    await expect(page.locator(`#${widget} lf-old`)).toBeHidden();
-  }
-  await expectAcceptAll(page, 0);
-  await roundTrip(page);
-  expect(await readDecisions(served)).toEqual([
-    ["sug-refill", "accept"],
-    ["sug-thistle", "accept"],
-    ["sug-in-card", "accept"],
-  ]);
-});
-
-test("a refused decision returns to pending", async ({ page, serve }) => {
-  const served = await serve(SUGGESTION_PAGE);
-  await openPage(page, served.url);
-  const item = rowFor(page, "sug-refill");
-
-  const held = Promise.withResolvers<Route>();
-  await page.route(
-    "**/api/event",
-    (route) => {
-      held.resolve(route);
-    },
-    { times: 1 },
-  );
-  const [route] = await Promise.all([
-    held.promise,
-    marginBtn(page, "sug-refill", "accept").click(),
-  ]);
-  await expect(page.locator("#sug-refill lf-old")).toBeHidden();
-  await expect(page.locator("#sug-refill lf-new")).toBeVisible();
-  await expect(page.locator("#sug-refill")).toHaveAttribute("data-lf-state", "accept");
-  await expect(item.locator(".lf-margin-receipt")).toHaveCount(0);
-  await expect(item.getByText("Accepted", { exact: true })).toHaveCount(0);
-  await route.fulfill({
-    status: 400,
-    json: { ok: false, error: "refused before append", final: true },
-  });
-
-  await expect(page.locator("#sug-refill lf-old")).toBeVisible();
-  expect(await page.locator("#sug-refill").getAttribute("data-lf-state")).toBeNull();
-  await expect(item.locator(".lf-margin-receipt")).toHaveCount(0);
-  await expect(marginBtn(page, "sug-refill", "accept")).toBeVisible();
-  await expect(page.locator("#sug-refill")).not.toHaveAttribute("aria-busy", "true");
-  await expectAcceptAll(page, 3);
-  await expect(panelField(page)).toHaveAttribute(
-    "placeholder",
-    /Not saved: Accepted .+ —/,
-  );
-  expect(await readDecisions(served)).toEqual([]);
-
-  await marginBtn(page, "sug-refill", "accept").click();
-  await roundTrip(page);
-  expect(await readDecisions(served)).toEqual([["sug-refill", "accept"]]);
-  await undo(page);
-  await expect(page.locator("#sug-refill lf-old")).toBeVisible();
-  await consumeBrowserErrors(page, httpErrorConsole(400));
-});
-
-test("an ambiguous decision stays one gesture while retrying", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(SUGGESTION_PAGE);
-  await openPage(page, served.url);
-
-  const requests: Array<Record<string, unknown>> = [];
-  const accepted: number[] = [];
-  await page.route("**/api/state*", refuse);
-  await page.route("**/api/event", async (route) => {
-    requests.push(route.request().postDataJSON() as Record<string, unknown>);
-    if (requests.length === 1) {
-      const response = await route.fetch();
-      accepted.push(response.status());
-      await response.dispose();
-      await refuse(route);
-    } else {
-      await route.continue();
-    }
-  });
-
-  const accept = marginBtn(page, "sug-refill", "accept");
-  await Promise.all([
-    page.waitForEvent("requestfailed", (req) => req.url().includes("/api/event")),
-    accept.click(),
-  ]);
-  await expect(page.locator("#sug-refill lf-old")).toBeHidden();
-  await expect(page.locator("#sug-refill lf-new")).toBeVisible();
-  await expect(accept).toHaveCount(0);
-  await expect(marginBtn(page, "sug-refill", "reject")).toHaveCount(0);
-
-  await expect.poll(() => requests.length).toBeGreaterThanOrEqual(2);
-  await roundTrip(page);
-  expect(accepted).toEqual([200]);
-  expect(requests).toHaveLength(2);
-  expect(new Set(requests.map((r) => r["attempt"])).size).toBe(1);
-  expect(await readDecisions(served)).toEqual([["sug-refill", "accept"]]);
-  await undo(page);
-  await expect(page.locator("#sug-refill lf-old")).toBeVisible();
-});
-
-test("an optimistic decision stays plain while delivery waits", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(SUGGESTION_PAGE);
-  await openPage(page, served.url);
-  const row = rowFor(page, "sug-refill");
-  const accept = marginBtn(page, "sug-refill", "accept");
-  const resting = await boxOf(accept);
-
-  const held = await holdMatching(page, () => true);
-  try {
-    await accept.click();
-    await expect.poll(() => held.pending).toBeGreaterThan(0);
-    await expect(accept).toHaveCount(0);
-    await expect(marginBtn(page, "sug-refill", "reject")).toHaveCount(0);
-    expect(held.pending).toBe(1);
-    const sug = page.locator("#sug-refill");
-    await expect(sug.locator("lf-old")).toBeHidden();
-    await expect(sug.locator("lf-new")).toBeVisible();
-    await expect(sug).not.toHaveAttribute("aria-busy", "true");
-    await expect(sug).toHaveCSS("opacity", "1");
-    const pendingUndo = row.getByRole("button", { name: /^Undo accepting/ });
-    expect(await boxOf(pendingUndo)).toEqual(resting);
-    await expect(pendingUndo).toBeEnabled();
-    await expect(pendingUndo).not.toHaveAttribute("aria-busy", "true");
-  } finally {
-    await held.release();
-  }
-
-  await roundTrip(page);
-  await expect(page.locator("#sug-refill[data-lf-state='accept']")).toHaveCount(1);
-  await expect(page.locator("#sug-refill")).not.toHaveAttribute("aria-busy", "true");
-  expect(await readDecisions(served)).toEqual([["sug-refill", "accept"]]);
-});

@@ -35,6 +35,7 @@ import { exampleMediaDir } from "../../harness/session.ts";
 import { changeBar } from "../../harness/change-bars.ts";
 import {
   allowClipboard,
+  availableCommands,
   compareWith,
   copiedText,
   draftControl,
@@ -62,11 +63,14 @@ import {
 import {
   consumeBrowserErrors,
   httpErrorConsole,
+  takeBrowserErrors,
   withLaunchedWatchedBrowser,
 } from "../../harness/watches.ts";
 import { holdSelection } from "../navigation/helpers.ts";
 import {
   expectErrorWaitsInMenu,
+  fieldPress,
+  heardDraft,
   postDraftEdit,
   readCaret,
   setCaret,
@@ -407,8 +411,27 @@ const COPIED_DRAFT = leafPage(
   oneDraft("Copied draft", "note", "Saved words."),
 );
 
+const PRICE_EMAIL = `Hi all,
+
+Prices go up on 1 February.
+
+Wages are up 22%. We open late on Sundays.
+
+We have put in a training board.
+
+Jo`;
+const BOARD = "We have put in a training board.\n\n";
 const emailPage = (words: string) =>
   leafPage("Email", oneDraft("Email", "email", words));
+
+async function editEmail(page: Page, before: string): Promise<Locator> {
+  const editor = await openEdit(page, "email");
+  await setCaret(editor, indexOfExact(PRICE_EMAIL, before) + before.length);
+  return editor;
+}
+
+const saveLetter = (page: Page) =>
+  sending(page, "the save", () => pressDraftControl(page, "save", "email"));
 
 const HIDING_PLACES: Readonly<Record<string, readonly [string, string]>> = {
   "a wrapped line": ["We moved^\nand it helped.", " it now"],
@@ -2331,6 +2354,245 @@ test("saved words stand over a rewrite by an agent that hasn't read them, until 
   await undo(page);
   await expect(shown).toHaveText("Rent rises by ten.");
 });
+
+test("a discarded draft edit comes back", async ({ page, serve }) => {
+  const served = await serveDraft(
+    serve,
+    page,
+    "Discarded draft",
+    oneDraft(
+      "Discarded draft",
+      "note",
+      "Saved words.",
+      '<lf-draft id="other"><pre>Other words.</pre></lf-draft>',
+    ),
+  );
+  const typed = "Words typed, then thrown away.";
+  const editor = await openEdit(page, "note");
+  await writeField(editor, typed);
+  await pressDraftControl(page, "cancel", "note");
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator("#note .lf-draft-body")).toHaveText("Saved words.");
+  await expectPanelSays(page, "Edit discarded");
+  const btn = fieldPress(page);
+  await expect(btn.locator(".lf-compose-press-word")).toHaveText("Undo");
+  await expect(btn.locator("kbd")).toHaveText(/^(⌘z|Ctrl\+z)$/);
+  await btn.click();
+  await expect(editor).toBeFocused();
+  await expectVal(editor, typed);
+  await expectPanelSays(page, "Undone: discarded an edit of the draft");
+  await expectPanelSays(page, "Edit discarded", false);
+
+  await pressDraftControl(page, "cancel", "note");
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator("#note")).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toBeFocused();
+  await expectVal(editor, typed);
+  expect(await actionValues(served)).toEqual([]);
+
+  await pressDraftControl(page, "cancel", "note");
+  await openEdit(page, "note");
+  await expectVal(editor, "Saved words.");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toBeFocused();
+  await expectVal(editor, typed);
+
+  await pressDraftControl(page, "cancel", "note");
+  await openEdit(page, "note");
+  await page.keyboard.type(" Fresh");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expectVal(editor, "Saved words.");
+  await pressDraftControl(page, "cancel", "note");
+  await expect(editor).toHaveCount(0);
+
+  const other = await openEdit(page, "other");
+  await writeField(other, "Other words, saved.");
+  await sending(page, "the save", () => pressDraftControl(page, "save", "other"));
+  await expect(page.locator("#other .lf-draft-body")).toHaveText("Other words, saved.");
+  await draftControl(page, "edit", "note").focus();
+  await undo(page);
+  await expect(page.locator("#other .lf-draft-body")).toHaveText("Other words.");
+  await expect(editor).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toBeFocused();
+  await expectVal(editor, typed);
+
+  await pressDraftControl(page, "cancel", "note");
+  await openEdit(page, "other");
+  await writeField(other, "Second discarded edit.");
+  await pressDraftControl(page, "cancel", "other");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(other).toBeFocused();
+  await expectVal(other, "Second discarded edit.");
+  await writeField(other, "Other words.");
+  await page.keyboard.press("Escape");
+  await expect(other).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toBeFocused();
+  await expectVal(editor, typed);
+
+  await writeField(editor, "Saved words.");
+  await pressDraftControl(page, "cancel", "note");
+  await expect(editor).toHaveCount(0);
+  expect(await availableCommands(page)).not.toHaveProperty(["history.undo"]);
+});
+
+test("a save holds the user's words and a version's changes", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage(PRICE_EMAIL));
+  await openPage(page, served.baseUrl);
+  const editor = await editEmail(page, "We open la");
+  await page.keyboard.type("XX");
+  const own = PRICE_EMAIL.replace("late", "laXXte");
+  await expectVal(editor, own);
+  const revised = `${PRICE_EMAIL.replace(BOARD, "")}\n\nAsk us anything.`;
+  await served.publish(2, emailPage(revised), "Board out");
+  await waitForRevision(page, 2);
+  await expectVal(editor, own);
+  await page.keyboard.type("YY");
+  await expectVal(editor, own.replace("XX", "XXYY"));
+  await roundTrip(page);
+  await page.reload();
+  await waitUntilReady(page);
+  await pressDraftControl(page, "save", "email");
+  await roundTrip(page);
+  expect(await actionValues(served)).toEqual([revised.replace("late", "laXXYYte")]);
+});
+
+test("undoing a save in its reopened editor leaves its words to Resume writing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.url);
+  const editor = await openEdit(page, "email");
+  await writeField(editor, "Open Tuesday.");
+  await sending(page, "the save", () => page.locator("h1").click());
+  await page.reload();
+  await waitUntilReady(page);
+  await openEdit(page, "email");
+  await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
+  await expect(editor).toBeFocused();
+  await expectVal(editor, "Open Tuesday.");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
+  await page.keyboard.press("g");
+  await page.keyboard.press("i");
+  await expect(editor).toBeFocused();
+  await expectVal(editor, "Open Tuesday.");
+});
+
+for (const [label, act, saved] of [
+  ["save", (page: Page) => pressDraftControl(page, "save", "email"), "Open Tuesday."],
+  ["a click away", (page: Page) => page.locator("h1").click(), "Open Tuesday."],
+] as const)
+  test(`${label} keeps typed words another device saved and undid`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const served = await serve(emailPage("Open Monday."));
+    await openPage(page, served.baseUrl);
+    const other = await openPage(await browser.newPage(), served.baseUrl);
+    const editor = await openEdit(page, "email");
+    await writeField(editor, saved);
+    await heardDraft(other, "widget:edit:email", saved);
+    await openEdit(other, "email");
+    await saveLetter(other);
+    await undo(other);
+    await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
+    await expectVal(editor, saved);
+    await sending(page, "the save", () => act(page));
+    await expect(editor).toHaveCount(0);
+    await expect(page.locator("#email .lf-draft-body")).toHaveText(saved);
+  });
+
+for (const [label, typed] of [
+  ["a cut", "One."],
+  ["the same words", "One. Two. Three."],
+] as const)
+  test(`${label} typed offline outlasts words saved and undone meanwhile`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const served = await serve(emailPage("One. Two."));
+    await openPage(page, served.baseUrl);
+    const other = await openPage(await browser.newPage(), served.baseUrl);
+    await page.context().setOffline(true);
+    const editor = await openEdit(page, "email");
+    await writeField(editor, typed);
+    await writeField(await openEdit(other, "email"), "One. Two. Three.");
+    await saveLetter(other);
+    await undo(other);
+    await page.context().setOffline(false);
+    await heardDraft(other, "widget:edit:email", typed);
+    await expectVal(editor, typed);
+    await saveLetter(page);
+    expect(await actionValues(served)).toEqual(["One. Two. Three.", typed]);
+    takeBrowserErrors(page);
+    await pressKeys(other, "g", "i");
+    await expectVal(other.locator("#email leaf-text"), "One. Two. Three.");
+  });
+
+test("two saves undone at once on two devices stay out of the letter unasked", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  const served = await serve(emailPage("Open Monday."));
+  await openPage(page, served.baseUrl);
+  const other = await openPage(await browser.newPage(), served.baseUrl);
+  for (const words of ["Open Tuesday.", "Open Tuesday. Bring a coat."]) {
+    await writeField(await openEdit(other, "email"), words);
+    await saveLetter(other);
+  }
+  const letter = page.locator("#email .lf-draft-body");
+  await expect(letter).toHaveText("Open Tuesday. Bring a coat.");
+  const reads = await holdMatching(other, () => true, "**/api/drafts*");
+  await undo(page);
+  await expect(other.locator("#email .lf-draft-body")).toHaveText("Open Tuesday.");
+  await undo(other);
+  await reads.release();
+  await roundTrip(other);
+  await page.reload();
+  await waitUntilReady(page);
+  await expect(letter).toHaveText("Open Monday.");
+  await expect(page.locator("#email leaf-text")).toHaveCount(0);
+  await page.locator("h1").click();
+  await roundTrip(page);
+  expect(await actionValues(served)).toHaveLength(2);
+  await pressKeys(page, "g", "i");
+  await expectVal(page.locator("#email leaf-text"), "Open Tuesday. Bring a coat.");
+});
+
+for (const [label, first, typed] of [
+  ["typed over them", "Open Tuesday.", "Open Friday."],
+  ["that only begins alike", "No", "Not yet"],
+] as const)
+  test(`words another device takes back wait beside a letter ${label}`, async ({
+    browser,
+    page,
+    serve,
+  }) => {
+    const served = await serve(emailPage("Open Monday."));
+    await openPage(page, served.baseUrl);
+    const other = await openPage(await browser.newPage(), served.baseUrl);
+    const editor = await openEdit(page, "email");
+    await writeField(editor, first);
+    await saveLetter(page);
+    await writeField(await openEdit(page, "email"), typed);
+    await heardDraft(other, "widget:edit:email", typed);
+    await undo(other);
+    await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
+    await expectVal(editor, typed);
+    await saveLetter(page);
+    await pressKeys(other, "g", "i");
+    await expectVal(other.locator("#email leaf-text"), first);
+  });
 
 // A letter whose draft holds words typed and not saved, as a reload finds it, with room
 // to scroll past it.

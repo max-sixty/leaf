@@ -48,7 +48,7 @@ const {
   Focus,
   RecordAction,
 } = await import("/runtime/effect-widget.js");
-const { getService, provideDocumentLayer } =
+const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
@@ -62,6 +62,7 @@ const { stageWidgetDescriptors } =
   await import("/runtime/records/widget-descriptors.js");
 const { Delivery, sendingLayer } = await import("/runtime/host/delivery.js");
 const { StateApplication } = await import("/runtime/host/state-application.js");
+const { readState } = await import("/runtime/host/state-feed.js");
 const { noticeReadingAtom } = await import("/runtime/transport/notifications.js");
 const { MAC } = await import("/runtime/lib/keys.js");
 const { wordsText } = await import("/runtime/base/voice.js");
@@ -74,14 +75,8 @@ const { AnchorTravel, Sending, Undo, WritingResume } =
   await import("/runtime/records/app-services.js");
 const { commandDispatchLayer } = await import("/runtime/records/pending/dispatch.js");
 const { UndoKeys, undoLayer } = await import("/runtime/records/undo.js");
-const {
-  Drafts,
-  RESUME_WRITING,
-  loadDraft,
-  resumeWritingPlace,
-  undoneDrafts,
-  widgetDraft,
-} = await import("/runtime/records/drafts.js");
+const { Drafts, RESUME_WRITING, resumeWritingPlace, widgetDraft } =
+  await import("/runtime/records/drafts.js");
 const { ResumeWritingKeys, writingResumeLayer } =
   await import("/runtime/records/draft-resume.js");
 const { AdvertisesKeys } = await import("/runtime/dom/keyboard/shown-keys.js");
@@ -865,10 +860,9 @@ async function mountDraftApp(t, initialDrafts) {
   const server = createPageServer({ html: draftMarkup(initialDrafts) });
   const peer = server.peer();
   let http = server.createHttp();
+  let offline = false;
   /** @type {ReturnType<typeof http.hold> | null} */
   let eventHold = null;
-  /** @type {ReturnType<typeof http.hold> | null} */
-  let draftReadHold = null;
   let inFlight = 0;
 
   const trackClient = (/** @type {typeof http.client} */ base) =>
@@ -1017,8 +1011,7 @@ async function mountDraftApp(t, initialDrafts) {
   startDocumentLayers();
   await mountView();
 
-  const heldCount = () =>
-    (eventHold?.queued.length ?? 0) + (draftReadHold?.queued.length ?? 0);
+  const heldCount = () => eventHold?.queued.length ?? 0;
 
   const flushAll = async () => {
     for (let i = 0; i < 40; i += 1) {
@@ -1035,7 +1028,6 @@ async function mountDraftApp(t, initialDrafts) {
     closed = true;
     if (activeAppCleanup === cleanup) activeAppCleanup = null;
     eventHold?.release();
-    draftReadHold?.release();
     http.closeStreams();
     chrome?.close();
     chrome = null;
@@ -1149,8 +1141,6 @@ async function mountDraftApp(t, initialDrafts) {
     await settled();
     eventHold?.release();
     eventHold = null;
-    draftReadHold?.release();
-    draftReadHold = null;
     http.closeStreams();
     chrome?.close();
     tree?.close();
@@ -1159,6 +1149,7 @@ async function mountDraftApp(t, initialDrafts) {
     documentRuntime.registry.reset();
     documentRuntime.registry.mount(Atom.make((get) => get(errorsAtom)));
     http = server.createHttp();
+    offline = false;
     inFlight = 0;
     const served = document.createElement("script");
     served.id = "lf-drafts";
@@ -1174,7 +1165,14 @@ async function mountDraftApp(t, initialDrafts) {
     await flushAll();
   };
 
-  const syncDraftsFromServer = async () => {
+  // Deliver server changes strictly over the tab's HTTP transport (`GET /api/state` and
+  // `GET /api/drafts`). An offline tab hears nothing until it reconnects.
+  const syncFromServer = async () => {
+    if (offline) return;
+    const { state } = await Effect.runPromise(
+      readState.pipe(Effect.provideContext(documentContextFor(document))),
+    );
+    if (state) applicationState.adopt(state);
     const { store, version } = server.readDrafts();
     getService(Drafts).syncDrafts({ store, version });
     await flushAll();
@@ -1195,29 +1193,14 @@ async function mountDraftApp(t, initialDrafts) {
       { summary: "Edited the draft", attempt },
     );
     assert.equal(status, 200, JSON.stringify(body));
-    applicationState.adopt(body.state);
-    await syncDraftsFromServer();
+    await syncFromServer();
     return body.event;
   };
 
-  const remoteUndo = async (
-    /** @type {any} */ targetEvent,
-    /** @type {{ storeUndone?: { text: string, over: string, unmerged?: any[] } }} */ opts = {},
-  ) => {
+  const remoteUndo = async (/** @type {any} */ targetEvent) => {
     const [status, body] = peer.undo(targetEvent.id);
     assert.equal(status, 200, JSON.stringify(body));
-    if (opts.storeUndone) {
-      const uCtx = `widget:undone ${targetEvent.attempt ?? targetEvent.id} edit:${targetEvent.widget}`;
-      peer.writeDraft(uCtx, opts.storeUndone.text, {
-        payload: {
-          over: opts.storeUndone.over,
-          ...(opts.storeUndone.unmerged ? { unmerged: opts.storeUndone.unmerged } : {}),
-        },
-        broadcast: false,
-      });
-    }
-    applicationState.adopt(body.state);
-    await syncDraftsFromServer();
+    await syncFromServer();
   };
 
   const remoteWriteDraft = async (
@@ -1226,7 +1209,7 @@ async function mountDraftApp(t, initialDrafts) {
     /** @type {object | undefined} */ payload,
   ) => {
     peer.writeDraft(ctx, text, { payload, broadcast: false });
-    await syncDraftsFromServer();
+    await syncFromServer();
   };
 
   const actionEvents = () => server.events.filter((e) => e.kind === "action");
@@ -1248,7 +1231,7 @@ async function mountDraftApp(t, initialDrafts) {
     resume,
     publish,
     reopen,
-    syncDraftsFromServer,
+    syncFromServer,
     remoteSave,
     remoteUndo,
     remoteWriteDraft,
@@ -1268,15 +1251,8 @@ async function mountDraftApp(t, initialDrafts) {
       }
     },
     setOffline: (/** @type {boolean} */ on) => {
+      offline = on;
       http.setOffline(on);
-    },
-    setHoldDraftReads: (/** @type {boolean} */ on) => {
-      if (on) {
-        if (!draftReadHold) draftReadHold = http.hold("/api/drafts");
-      } else {
-        draftReadHold?.release();
-        draftReadHold = null;
-      }
     },
     admitHeld: async (/** @type {number} */ index = 0) => {
       const next = eventHold?.queued.splice(index, 1)[0];
@@ -1308,24 +1284,36 @@ test("in-flight save taken back before refusal leaves no failed save, and a save
   await app.write("taken", "Changed words.");
   app.setHoldEvents(true);
   await app.pressTool("taken", "save");
-  assert.equal(app.heldEvents.length, 1);
+  assert.deepEqual(
+    app.heldEvents.map((h) => h.body.kind),
+    ["action"],
+  );
   assert.equal(app.bodyEl("taken").textContent?.trim(), "Changed words.");
 
   await app.undo();
   assert.equal(app.bodyEl("taken").textContent?.trim(), "Original words.");
+  assert.deepEqual(
+    app.heldEvents.map((h) => h.body.kind),
+    ["action"],
+    "withdrawing an in-flight save queues no undo POST ahead of its answer",
+  );
   await app.openEdit("taken");
   await app.write("taken", "Other words.");
   await app.refuseHeld("refused first edit", 0);
-  // Refuse any queued undo before releasing the hold.
-  while (app.heldEvents.length) await app.refuseHeld("already gone", 0);
+  assert.deepEqual(
+    app.heldEvents,
+    [],
+    "refusing a withdrawn save sends no follow-up undo event",
+  );
   app.setHoldEvents(false);
 
   assert.equal(app.toolBtn("taken", "save").getAttribute("aria-label"), "Save");
   assert.equal(app.editorEl("taken")?.value, "Other words.");
   assert.equal(
-    readAtom(errorsAtom).some(({ message }) => /Not saved/.test(message)),
+    readAtom(errorsAtom).some(({ message }) => /Not saved|Undo failed/.test(message)),
     false,
   );
+  assert.doesNotMatch(wordsText(readAtom(noticeReadingAtom).message), /Undo failed/);
   // Revert to saved before closing so no discard entry leaks into module-level undo state.
   await app.write("taken", "Original words.");
   await app.pressTool("taken", "cancel");
@@ -1335,11 +1323,20 @@ test("in-flight save taken back before refusal leaves no failed save, and a save
   await app.write("saved", "Changed words.");
   app.setHoldEvents(true);
   await app.pressTool("saved", "save");
+  assert.deepEqual(
+    app.heldEvents.map((h) => h.body.kind),
+    ["action"],
+  );
   assert.equal(app.bodyEl("saved").textContent?.trim(), "Changed words.");
   await app.undo();
   assert.equal(app.bodyEl("saved").textContent?.trim(), "Original words.");
-  await app.admitHeld(0); // save admitted
+  await app.admitHeld(0); // save admitted -> follow-up undo now in flight
+  assert.deepEqual(
+    app.heldEvents.map((h) => h.body.kind),
+    ["undo"],
+  );
   await app.refuseHeld("refused undo", 0); // undo refused
+  assert.deepEqual(app.heldEvents, []);
   app.setHoldEvents(false);
 
   assert.equal(app.bodyEl("saved").textContent?.trim(), "Changed words.");
@@ -1837,72 +1834,8 @@ test("unmerged agent changes propagate across undo/resume, reload, double-undo, 
   assert.match(last, /Bring a hat\./);
 });
 
-test("multi-device & offline races: typed words survive remote save/undo, concurrent undos stay closed, remote undo waits beside newer edits, and Resume writing never joins undone with unsent", async (t) => {
-  // 1. Save AND click-away keep typed words another device saved and undid.
-  for (const mode of ["save", "away"]) {
-    const app = await mountDraftApp(t, { email: "Open Monday." });
-    const ed = await app.openEdit("email");
-    await app.write("email", "Open Tuesday.");
-    ed.focus();
-    const ev = await app.remoteSave("email", "Open Tuesday.");
-    await app.remoteUndo(ev, {
-      storeUndone: { text: "Open Tuesday.", over: "Open Monday." },
-    });
-    assert.equal(app.bodyEl("email").textContent?.trim(), "Open Monday.");
-    assert.equal(app.editorEl("email")?.value, "Open Tuesday.");
-    if (mode === "save") await app.pressTool("email", "save");
-    else await app.pressAway();
-    assert.equal(app.editorEl("email"), null);
-    assert.equal(app.bodyEl("email").textContent?.trim(), "Open Tuesday.");
-  }
-
-  // 2. Offline typed cut ("One.") and same words ("One. Two. Three.") outlast remote save+undo.
-  for (const typed of ["One.", "One. Two. Three."]) {
-    const app = await mountDraftApp(t, { email: "One. Two." });
-    app.setOffline(true);
-    const ed = await app.openEdit("email");
-    await app.write("email", typed);
-    const ev = await app.remoteSave("email", "One. Two. Three.");
-    await app.remoteUndo(ev, {
-      storeUndone: { text: "One. Two. Three.", over: "One. Two." },
-    });
-    app.setOffline(false);
-    await app.syncDraftsFromServer();
-    assert.equal(ed.value, typed);
-    await app.pressTool("email", "save");
-    assert.deepEqual(app.actionValues(), ["One. Two. Three.", typed]);
-    const waiting = undoneDrafts(widgetDraft("email", "edit")).filter(
-      (u) => loadDraft(u) !== null,
-    );
-    assert.equal(waiting.length, 1);
-    await app.resume(waiting[0]);
-    assert.equal(app.editorEl("email")?.value, "One. Two. Three.");
-  }
-
-  // 3. Two saves undone at once while /api/drafts read is held stay out of the letter unasked.
-  const concApp = await mountDraftApp(t, { email: "Open Monday." });
-  for (const words of ["Open Tuesday.", "Open Tuesday. Bring a coat."]) {
-    await concApp.openEdit("email");
-    await concApp.write("email", words);
-    await concApp.pressTool("email", "save");
-  }
-  const [ev1] = concApp.actionEvents();
-  concApp.setHoldDraftReads(true);
-  await concApp.undo(); // undoes ev2 ("Open Tuesday. Bring a coat.")
-  await concApp.remoteUndo(ev1, {
-    storeUndone: { text: "Open Tuesday.", over: "Open Monday." },
-  });
-  concApp.setHoldDraftReads(false);
-  await concApp.flushAll();
-  await concApp.reopen();
-  assert.equal(concApp.bodyEl("email").textContent?.trim(), "Open Monday.");
-  assert.equal(concApp.editorEl("email"), null);
-  await concApp.pressAway();
-  assert.equal(concApp.actionValues().length, 2);
-  await concApp.resume();
-  assert.equal(concApp.editorEl("email")?.value, "Open Tuesday. Bring a coat.");
-
-  // 4. One undo shows the letter another device's save replaced.
+test("remote saves and separate unsent drafts: one undo restores the replaced letter, offline stays isolated until reconnect, and Resume writing never joins undone with unsent", async (t) => {
+  // 1. One undo shows the letter another device's save replaced.
   const prevApp = await mountDraftApp(t, { email: "Open Monday." });
   await prevApp.openEdit("email");
   await prevApp.write("email", "Open Tuesday.");
@@ -1912,34 +1845,22 @@ test("multi-device & offline races: typed words survive remote save/undo, concur
   await prevApp.undo();
   assert.equal(prevApp.bodyEl("email").textContent?.trim(), "Open Tuesday.");
 
-  // 5. Words another device takes back wait in `undone:` beside newer typed words (overwriting or sharing prefix).
-  for (const [first, typed] of [
-    ["Open Tuesday.", "Open Friday."],
-    ["No", "Not yet"],
-  ]) {
-    const waitApp = await mountDraftApp(t, { email: "Open Monday." });
-    await waitApp.openEdit("email");
-    await waitApp.write("email", first);
-    await waitApp.pressTool("email", "save");
-    const firstEv = waitApp.actionEvents()[0];
-    const ed = await waitApp.openEdit("email");
-    await waitApp.write("email", typed);
-    ed.focus();
-    await waitApp.remoteUndo(firstEv, {
-      storeUndone: { text: first, over: "Open Monday." },
-    });
-    assert.equal(waitApp.bodyEl("email").textContent?.trim(), "Open Monday.");
-    assert.equal(waitApp.editorEl("email")?.value, typed);
-    await waitApp.pressTool("email", "save");
-    const waiting = undoneDrafts(widgetDraft("email", "edit")).filter(
-      (u) => loadDraft(u) !== null,
-    );
-    assert.equal(waiting.length, 1);
-    await waitApp.resume(waiting[0]);
-    assert.equal(waitApp.editorEl("email")?.value, first);
-  }
+  // 2. While offline, a remote save + undo on the server does NOT reach the tab until it reconnects.
+  const offApp = await mountDraftApp(t, { email: "Open Monday." });
+  offApp.setOffline(true);
+  const ev = await offApp.remoteSave("email", "Open Wednesday.");
+  assert.equal(offApp.bodyEl("email").textContent?.trim(), "Open Monday.");
+  offApp.setOffline(false);
+  await offApp.syncFromServer();
+  assert.equal(offApp.bodyEl("email").textContent?.trim(), "Open Wednesday.");
+  offApp.setOffline(true);
+  await offApp.remoteUndo(ev);
+  assert.equal(offApp.bodyEl("email").textContent?.trim(), "Open Wednesday.");
+  offApp.setOffline(false);
+  await offApp.syncFromServer();
+  assert.equal(offApp.bodyEl("email").textContent?.trim(), "Open Monday.");
 
-  // 6. Resume writing never joins an undone letter to an unsent one (one device and two devices).
+  // 3. Resume writing never joins an undone letter to an unsent one (one device and two devices).
   for (const twoDevices of [false, true]) {
     const sepApp = await mountDraftApp(t, { email: "Open Monday." });
     await sepApp.openEdit("email");

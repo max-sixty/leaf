@@ -1,8 +1,9 @@
 /** Suggestions in a real browser: margin layout and pin geometry, print media for
- *  proposed labels, inline display, card moves, folded animation (`@firefox`), and
- *  comment/version survival (`@firefox @webkit`). State-machine, highlight threshold,
- *  Accept all, margin digit keys, focus handoff, reduced motion, and optimistic/refusal/
- *  retry delivery live in `tests/runtime/lf-suggestion-story.test.mjs`. */
+ *  proposed labels, inline display, card moves, cross-tab focus handoff to Undo, folded
+ *  animation (`@firefox`), and comment/version survival (`@firefox @webkit`).
+ *  State-machine, highlight threshold, Accept all, margin digit keys, reduced motion,
+ *  and optimistic/refusal/retry delivery live in
+ *  `tests/runtime/lf-suggestion-story.test.mjs`. */
 import type { Page } from "playwright/test";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import { appendComment, boxOf, panelField, undo } from "../../harness/actions.ts";
@@ -703,6 +704,32 @@ test("a settled boxless suggestion keeps its own margin identity", async ({
   await marginBtn(page, "sug", "accept").click();
   await expect(item.getByRole("button", { name: /^Undo accepting/ })).toBeVisible();
   await expect(item.locator(".lf-margin-receipt")).toHaveCount(0);
+});
+
+test("a decision from another tab hands a user in the retired slot to Undo", async ({
+  context,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "a control in a slot",
+      `<h1 id="t">Feeder</h1>
+<lf-suggestion id="sug">
+  <lf-old><p>Fill the feeder. <button id="was" type="button">Log a fill</button></p></lf-old>
+  <lf-new><p>Fill the feeder when half-empty. <button id="now" type="button">Log a check</button></p></lf-new>
+</lf-suggestion>`,
+    ),
+  );
+  await openPage(page, served.url);
+  const control = page.locator("#now");
+  await control.focus();
+  const other = await openPage(await context.newPage(), served.url);
+  await sending(other, "the other tab's rejection", async () => {
+    await (await unfoldedButton(marginBtn(other, "sug", "reject"))).click();
+  });
+  await expect(marginBtn(page, "sug", "undo")).toBeFocused();
+  await expect(control).toBeHidden();
 });
 
 test("a comment box stays beside a suggestion another device rejects", async ({

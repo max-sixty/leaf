@@ -1,9 +1,9 @@
 /** Root tabs, page tabs, side lists and a page's parts in a real browser: sticky
  *  headers, scroll offsets, container-query drawers, RTL layout, fragments and history,
- *  and `@firefox`/`@webkit` checks. Pure state-machine update/exploration, `<template>`
- *  faces, question/withdrawal status, revision persistence, `WalkStop`, tablist naming,
- *  sibling drawer ids, and drawer focus containment live in
- *  `tests/runtime/lf-tabs-story.test.mjs`. */
+ *  real Tab/ArrowRight focus order, and `@firefox`/`@webkit` checks. Pure state-machine
+ *  update/exploration, `<template>` faces, question/withdrawal status, revision
+ *  persistence, `WalkStop`, tablist naming, sibling drawer ids, and drawer focus
+ *  containment live in `tests/runtime/lf-tabs-story.test.mjs`. */
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
@@ -43,6 +43,7 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
+import { panelSays } from "../drafts/helpers.ts";
 import { scrollInstant } from "../margin/helpers.ts";
 import { waitNavIdle } from "../threads/support.ts";
 import { displayed, rep } from "./helpers.ts";
@@ -922,6 +923,69 @@ test("a tab strip shows every name and sticks while they fit one row", async ({
 
   await resized(page, 1200, 900);
   expect(await rows("framed")).toBe(1);
+});
+
+test("a tab strip's place goes as a press takes the user to another tab", async ({
+  page,
+  serve,
+}) => {
+  const views = rep(
+    40,
+    (i) =>
+      `<lf-tab id="view-${i + 1}" label="View ${i + 1}"><p id="view-${i + 1}-p">Words of view ${i + 1}.</p></lf-tab>`,
+  );
+  const served = await serve(
+    leafPage(
+      "a long list of tabs",
+      `<h1 id="t">Views</h1><lf-tabs id="views" list="side">${views}</lf-tabs>`,
+    ),
+  );
+  await page.clock.install();
+  await openPage(page, served.url);
+  const tabs = page.locator("#views [role=tab]");
+  await tabs.nth(0).click();
+  await expect(tabs.nth(0)).toBeFocused();
+  await rendered(page);
+
+  await page.clock.pauseAt(Date.now() + 1_000);
+  await page.keyboard.press("ArrowRight");
+  await page.clock.runFor(100);
+  await expect(tabs.nth(1)).toBeFocused();
+  expect(await panelSays(page)).toContain("Tab 2 of 40");
+  await tabs.nth(3).click();
+  await page.clock.runFor(100);
+  await expect(tabs.nth(3)).toHaveAttribute("aria-selected", "true");
+  expect(
+    await panelSays(page),
+    "the panel names the tab the keys left the user on, with another tab pressed",
+  ).not.toContain("Tab 2 of 40");
+});
+
+test("Tab reaches the open panel and no closed one", async ({ page, serve }) => {
+  const views = rep(
+    4,
+    (i) =>
+      `<lf-tab id="item-${i}" label="Item ${i}"><p>Item ${i} is prose.</p></lf-tab>`,
+  );
+  const served = await serve(
+    leafPage(
+      "Queue walk",
+      `<h1 id="title">Queue</h1><lf-tabs id="queue" list="side">${views}</lf-tabs>` +
+        '<p><button id="after">After the queue</button></p>',
+    ),
+  );
+  await openPage(page, served.url);
+  await resized(page, 1200, 900);
+  const tabs = page.locator("#queue").getByRole("tab");
+
+  for (const opened of [0, 2]) {
+    await tabs.nth(opened).click();
+    await expect(tabs.nth(opened)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.locator(`#item-${opened}`)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(page.locator("#after")).toBeFocused();
+  }
 });
 
 test("a queue of fourteen shows every row in a laptop's window", async ({

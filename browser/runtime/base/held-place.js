@@ -3,3 +3,14 @@
    (dom/focus-targets.js, `readCaret`), where a thread view was being read
    (records/thread/reply-landing.js, `readingIn`), and the working place the menu holds
    for a press (records/history.js, `readPlace`, `returnPlace`). */
+
+import { Schema } from "/vendor/effect-ui.js";
+
+const CaretDirectionSchema = Schema.Literals(["forward", "backward", "none"]);
+
+/** A selection in a text field, as `readCaret` reads one (dom/focus-targets.js). */
+export const CaretSchema = Schema.Tuple([
+  Schema.Int,
+  Schema.Int,
+  Schema.optionalKey(CaretDirectionSchema),
+]);

@@ -109,7 +109,7 @@ test("a tally's Next question looks as the floating panel's does", async ({
     "font-weight",
     "height",
   ];
-  const look = (press: Locator) => styleOf(press.locator("> :first-child"), ...face);
+  const look = (press: Locator) => styleOf(press, ...face);
   expect(await look(pageOwn)).toEqual(await look(panel));
   await pageOwn.hover();
   const hovered = await look(pageOwn);

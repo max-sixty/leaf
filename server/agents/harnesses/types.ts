@@ -176,6 +176,12 @@ export interface HarnessRuntime {
     harness: HarnessInstance,
   ) => Effect.Effect<string | null, RefusedError>;
   readonly inputWakes?: (harness: HarnessInstance) => Effect.Effect<boolean>;
+  /**
+   * Whether a process has the session open now, on a harness whose sessions can outlive
+   * their process. A page of one that no process has open is served only while it is
+   * read (`watchServiceLifetime`).
+   */
+  readonly sessionOpen?: (harness: HarnessInstance) => Effect.Effect<boolean>;
   readonly normalizeHookPayload?: (
     payload: HookPayload,
   ) => Effect.Effect<HookPayload, PlatformError.PlatformError>;

@@ -7,12 +7,8 @@
 lf-text-document .lf-text-document-bar {
   position: absolute;
   z-index: 1;
-  inset-block-start: calc(
-    var(--lf-block-control-inset) - var(--lf-corner-bar-border, 0px)
-  );
-  inset-inline-end: calc(
-    var(--lf-block-control-inset) - var(--lf-corner-bar-border, 0px)
-  );
+  inset-block-start: calc(5px - var(--lf-corner-bar-border, 0px));
+  inset-inline-end: calc(5px - var(--lf-corner-bar-border, 0px));
   opacity: 0;
   pointer-events: none;
 }

@@ -8,8 +8,14 @@
 // overflow, so paint containment and content-visibility clip a ring away with nothing
 // said, and measuring the padding box with the scrollbar's gutter still in it. These
 // are the page's own check API, as its runtime has it.
-import { fitsWhole, ringBox, shownBand } from "/runtime/check-api.js";
-import { isHTML, renderedParent, renderedUnder } from "/runtime/lib/shadow-tree.js";
+import {
+  fitsWhole,
+  ringBox,
+  shownBand,
+  isHTML,
+  renderedParent,
+  renderedUnder,
+} from "/runtime/check-api.js";
 import { named } from "./control_name.js";
 
 type Edges = { top: number; left: number; bottom: number; right: number };

@@ -78,7 +78,7 @@ import { contents, listenEvents, Press } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
 import { layoutPx } from "../lib/keeps.js";
 import { hasArea, union } from "../lib/rect.js";
-import { drawn } from "../lib/shadow-tree.js";
+import { drawn } from "../shared/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
@@ -597,7 +597,7 @@ export const BlockControls = Html.component({
  *  it (pin-seating.js, `coverIn`) and takes no press meant for it: at the block's
  *  top-right corner, `--lf-block-control-inset` inside both edges, at the size its rules
  *  give it (integration.css, `.lf-code-copy`). A block the browser doesn't draw, as in a
- *  closed disclosure, has none, and is asked nothing (lib/shadow-tree.js, `drawn`). A
+ *  closed disclosure, has none, and is asked nothing (shared/shadow-tree.js, `drawn`). A
  *  heading's link has none, since a pin keeping clear of it would move as the pointer
  *  passed. */
 export function blockControlBoxes() {

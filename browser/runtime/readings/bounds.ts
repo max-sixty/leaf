@@ -49,14 +49,14 @@
    rather than at its top and then jumping.
 
    A block in content the browser skips, a hidden tab's panel or a shut disclosure, is
-   left without layout reads until it is drawn (lib/shadow-tree.js, `skipped`). Finding
+   left without layout reads until it is drawn (shared/shadow-tree.js, `skipped`). Finding
    its end reads layout, which makes the browser style and lay out the hidden subtree
    first; Chromium has left style elsewhere on the page stale after that forced pass.
    Each skipped sync renews the block's size observation, whose first delivery comes once
    the block is drawn and asks again. A bound panel can keep the same box while its hidden
    attribute changes, so that change also asks again. A log that grew while hidden then
    opens on its newest entry. */
-import { skipped } from "../lib/shadow-tree.js";
+import { skipped } from "../shared/shadow-tree.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { inlineStyle, keeps } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";

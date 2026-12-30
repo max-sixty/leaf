@@ -33,7 +33,7 @@
    property keeps its text verbatim instead, so the same drift there is a write of
    different text; a measured length written to one goes through `layoutPx` too. */
 
-import { builtIn } from "./shadow-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 
 // Set attribute `name` on `node` to `value` as a string, or remove it for null or
 // undefined, writing only where the attribute would read back differently. Pass a

@@ -251,10 +251,6 @@ export const runningServerUrl = Effect.fnUntraced(function* (pageDir: string) {
     : pageUrl(pageDir, r.host, r.port, yield* svcs.hostKey);
 });
 
-export const makeDeadPid = Effect.sync(
-  () => Bun.spawnSync([process.execPath, "-e", ""]).pid,
-);
-
 export const serverProcsFor = (pageDir: string) =>
   listProcesses.pipe(
     Effect.map((procs) =>

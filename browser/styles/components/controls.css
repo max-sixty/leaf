@@ -450,10 +450,10 @@ input[data-lf-voice="leaf"]::placeholder {
   margin-inline-end: 6px;
   color: var(--lf-muted);
 }
-/* The unread dot: news's one mark, wherever it is marked, a reply, a row of Threads,
-   the icon, a margin entry and a widget's list of pages. Blue (`--lf-accent`) for agent
-   news that needs no move, and green (`--lf-ok`) where what is unread waits on the user
-   (tokens.css, "Leaf's own marks"). */
+/* The unread dot: news's one mark across Leaf's chrome — a reply, a row of Threads,
+   the icon, and a margin entry. Blue (`--lf-accent`) for agent news that needs no move,
+   and green (`--lf-ok`) where what is unread waits on the user (tokens.css, "Leaf's own
+   marks"). */
 .lf-unread-dot {
   flex: none;
   width: 6px;
@@ -471,17 +471,17 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-unread-dot[data-lf-drafts] {
   background: var(--lf-faint);
 }
-/* The count: a number's pill, on the icon, a margin entry and a widget's list of pages.
-   It is ink unless what it counts has a colour, as a thread's count on its margin entry
-   wears the thread's accent blue, and green (`--lf-ok-ink`) where it counts what waits on
-   the user (tokens.css, "Leaf's own marks"). */
+/* The count: a number on a filled square, on the icon, a margin entry and a widget's
+   list of pages. It is ink unless what it counts has a colour, as a thread's count on
+   its margin entry wears the thread's accent blue, and green (`--lf-ok-ink`) where it
+   counts what waits on the user (tokens.css, "Leaf's own marks"). */
 .lf-badge-count {
   flex: none;
   min-width: var(--lf-badge-count);
   height: var(--lf-badge-count);
-  padding: 0 5px;
+  padding: 0 4px;
   box-sizing: border-box;
-  border-radius: 999px;
+  border-radius: var(--lf-r-s);
   display: grid;
   place-items: center;
   background: var(--lf-ink);

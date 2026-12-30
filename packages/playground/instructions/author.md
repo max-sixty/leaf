@@ -13,11 +13,12 @@ playground that only explores has no submit button at all: mark it `settled`, so
 asks nothing. In page state, `scripted` names the settings of either form that your
 script worked out, not the reader.
 
-A preset is a whole proposal, set by one button with `command="--set"`. In Leaf's
-layout, give each setting a `<fieldset>` of its own with radio buttons, all in view,
-rather than a `<select>`. Name an option in a few words, and put what it means or costs
-in a `<small>` after them, in plain words, which stands under its name on a touch screen.
-The example of `lf-playground` has all of these.
+A preset is a bundle: one button with `command="--set"` that sets several choices
+together, for a whole proposal that no single option gives. In Leaf's layout, give each
+setting a `<fieldset>` of its own with radio buttons, all in view, rather than a
+`<select>`. Name an option in a few words, and put what it means or costs in a `<small>`
+after them, in plain words, which stands under its name on a touch screen. The example
+of `lf-playground` has all of these.
 
 With `controls`, write `data-pictures="all"` on a setting's `<fieldset>` where its
 options are broad visual changes better compared together at once, such as colour or

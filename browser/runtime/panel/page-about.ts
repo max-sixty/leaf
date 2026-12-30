@@ -27,7 +27,7 @@ import { layoutWindow } from "../dom/geometry.js";
 import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { actionPress, offerAttributes, buttonAttributes } from "../lib/controls.js";
-import { actionClass } from "../lib/control-faces.js";
+import { actionClass } from "../shared/control-faces.js";
 import { noop } from "../lib/effect-helpers.js";
 import { actionSvg } from "../lib/symbols.js";
 import {

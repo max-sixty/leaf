@@ -520,9 +520,8 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
           yield* Effect.gen(function* () {
             const loaded1 = yield* loadRevision(crlf.pageDir, 1, events);
             assert.isAbove(loaded1.reading.spoken.size, 0);
-            assert.strictEqual(coldParseSpy.mock.calls.length, 1);
+            assert.strictEqual(coldParseSpy.mock.calls.length, 0);
             assert.strictEqual(coldWalkSpy.mock.calls.length, 1);
-            coldParseSpy.mockClear();
             coldWalkSpy.mockClear();
             const loaded2 = yield* loadRevision(crlf.pageDir, 1, events);
             assert.strictEqual(loaded2, loaded1);

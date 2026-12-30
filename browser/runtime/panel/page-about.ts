@@ -28,7 +28,7 @@ import type { KeyScope } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
 import { actionPress, offerAttributes, buttonAttributes } from "../lib/controls.js";
 import { actionClass } from "../lib/control-faces.js";
-import { elementRef, noop } from "../lib/effect-helpers.js";
+import { noop } from "../lib/effect-helpers.js";
 import { actionSvg } from "../lib/symbols.js";
 import {
   DialogEvents,
@@ -220,27 +220,26 @@ const AboutRow = Schema.Struct({
   note: Schema.optional(Schema.String),
 });
 
-const ElementRefSchema = elementRef();
 const AboutOpeningSchema = Schema.Struct({
   key: Schema.Number,
   details: Schema.Array(FactSchema),
   rows: Schema.Array(AboutRow),
-  returnTo: Schema.NullOr(ElementRefSchema),
   place: EntryPlaceSchema,
 });
 type AboutOpening = typeof AboutOpeningSchema.Type;
 const aboutOpening = Atom.make<AboutOpening | null>(null).pipe(Atom.keepAlive);
+// Where dismissal hands the user back to: a live node, so it stays out of the opening.
+const aboutReturn = Atom.make<Element | null>(null).pipe(Atom.keepAlive);
 
 const openingAbout = Atom.writable(
   () => null,
   (context, _: null) => {
     const get: AtomRead = (atom) => context.get(atom);
-    const current = context.get(aboutOpening);
+    context.set(aboutReturn, focused(get));
     context.set(aboutOpening, {
-      key: (current?.key ?? 0) + 1,
+      key: (context.get(aboutOpening)?.key ?? 0) + 1,
       details: pageDetails(get, get(errorsAtom)),
       rows: aboutRows(get),
-      returnTo: focused(get),
       place: placeHere(),
     });
   },
@@ -289,13 +288,10 @@ const CloseRef = Html.ref("About.close", "button");
 
 export const KeepPlace = keepPlace("About.place", aboutOpening);
 
-const DismissAbout = Command.make(
-  "About.dismiss",
-  { args: { returnTo: Schema.NullOr(ElementRefSchema) } },
-  ({ returnTo }) =>
-    handOn(readAtom, DialogRef, () => handBack(returnTo)).pipe(
-      Effect.as(Component.noop),
-    ),
+const DismissAbout = Command.make("About.dismiss", { args: {} }, () =>
+  handOn(readAtom, DialogRef, () => handBack(readAtom(aboutReturn))).pipe(
+    Effect.as(Component.noop),
+  ),
 );
 
 const factsView = (h: H, facts: readonly (typeof AboutRow.Type)[]) =>
@@ -334,9 +330,7 @@ export const AboutPage = Html.component({
     Dismissed: ($) =>
       $.model.closing
         ? $.model
-        : $.evolve({ closing: true }).run(
-            DismissAbout.make({ returnTo: $.props.opening.returnTo }),
-          ),
+        : $.evolve({ closing: true }).run(DismissAbout.make({})),
     Closed: ($) => $.emit(DialogEvents.RequestedClose()),
     Folded: ($) => $.evolve({ unfolded: !$.model.unfolded }),
   },

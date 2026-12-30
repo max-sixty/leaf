@@ -47,7 +47,6 @@ import {
   Effect,
   Equal,
   Html,
-  HtmlCommand,
   Mount,
   Option,
   Queue,
@@ -66,7 +65,6 @@ import {
 import { randomId } from "../../base/ids.js";
 import { sameFields } from "../../base/snapshot.js";
 import {
-  callbackRef,
   contents,
   objectRef,
   objectSchema,
@@ -92,7 +90,7 @@ import { threadNamed, threadStateAtom } from "./state.js";
 import { hasUnread } from "../../state/thread/model.js";
 import { ThreadActions } from "./actions.js";
 import { OpenFirstUnread, ReadTracking } from "./read.js";
-import { LISTED_NAME, type MessageCommands } from "./messages.js";
+import { LISTED_NAME } from "./messages.js";
 import {
   quoteReading,
   resolutionProps,
@@ -126,7 +124,7 @@ import {
 } from "./held-news.js";
 import { dismissReply } from "./replies.js";
 import { replyShrink } from "./reply-box.js";
-import { threadRewrites } from "./message-edit.js";
+import { openRewrite } from "./message-edit.js";
 import { changeResolution, type Landing } from "./folding.js";
 import { landInThread, PANEL_MESSAGES_SCOPE, sayAlreadyResolved } from "./landing.js";
 import {
@@ -150,6 +148,7 @@ import { inHandAtom } from "../editor-sessions.js";
 import {
   askedQuestion,
   drawingScopes,
+  messageAround,
   messageScopes,
   nameDrawing,
   threadQuestion,
@@ -246,11 +245,6 @@ export class PanelThread extends Context.Service<
 
 const ShownSchema = objectRef<ShownThread>();
 
-/** What the card acts by beside its view (`CardWork`): what its transcript acts by, with
- *  its rewrites of the user's own messages. */
-type Helpers = Readonly<{
-  transcript: MessageCommands;
-}>;
 // A press the card's Mount answers (`asked`): New reply, or a jump to the messages'
 // start or end, numbered so a repeated press asks again.
 const Asked = Schema.Struct({
@@ -261,7 +255,6 @@ const Asked = Schema.Struct({
 // reading it sent into (`sent`): where the box stood as the user sent, numbered so each
 // send lands once.
 const Sent = Schema.Struct({ foot: SendFootSchema, n: Schema.Number });
-const HelpersSchema = objectRef<Helpers>();
 
 const CardRef = Html.ref("ThreadCard.node", "div");
 
@@ -269,8 +262,6 @@ const ReadingSchema = objectRef<ThreadReading>();
 const ThreadCardMessage = UiSchema.TaggedEnum({
   // What the thread's places show changed.
   PlacesChanged: {},
-  // What the card acts by stands (`CardWork`).
-  Acquired: { helpers: HelpersSchema },
   // Its view asked for one of the thread's acts.
   Heard: {
     event: objectSchema<ThreadCardEvent>(),
@@ -404,8 +395,6 @@ const CardWork = Mount.makeStream(
     args: {
       key: Schema.String,
       scope: Schema.String,
-      // The scope its messages report under, which names the drawing to a rewrite.
-      messages: Schema.String,
       reading: ReadingSchema,
       shown: Schema.NullOr(ShownSchema),
       standing: Schema.NullOr(ReadingSchema),
@@ -422,7 +411,6 @@ const CardWork = Mount.makeStream(
   (node: HTMLElement, args, changes) =>
     Stream.unwrap(
       Effect.gen(function* () {
-        const { commands } = yield* ThreadActions;
         const { afterPass } = yield* ReadTracking;
         const surface = Option.getOrNull(yield* Effect.serviceOption(FloatingThread));
         const panel =
@@ -453,23 +441,7 @@ const CardWork = Mount.makeStream(
                 });
               }),
             );
-            const drawn = () => current.shown ?? plain(current.reading);
-            const { edit } = threadRewrites({
-              messages: () => drawn().messages.filter((message) => !message.progress),
-              drawing: () => args.messages,
-              box: () => threadPart(node, "reply"),
-              home: () => node,
-            });
-            // A press on a reply's reactions is the user acting in the thread, so what it
-            // holds shows with it.
-            const helpers: Helpers = {
-              transcript: {
-                ...commands,
-                reaction: { ...commands.reaction, pressed: release },
-                edit,
-              },
-            };
-            offer(ThreadCardMessage.Acquired({ helpers }));
+            offer(ThreadCardMessage.Viewed());
             // The thread's reply row, which shrinks as a send's words leave it
             // (reply-box.ts, `replyShrink`): the card's own, or the panel's field, which
             // draws the reply to the thread its view shows.
@@ -482,8 +454,8 @@ const CardWork = Mount.makeStream(
                     ?.closest(SAY_ROW) ?? null)
                 : node.querySelector(THREAD_SAY_ROW);
 
-            // The transcript the view draws once the card's acts stand, and the box that
-            // scrolls it, where one does (`boxed`): its own, or the panel's view.
+            // The transcript the view draws, and the box that scrolls it, where one does
+            // (`boxed`): its own, or the panel's view.
             let list: HTMLElement | null = null;
             const transcript = () =>
               (list ??= node.querySelector<HTMLElement>(
@@ -745,13 +717,18 @@ const ViewDrawn = Command.make("ThreadCard.viewDrawn", { args: {} }, () =>
   }),
 );
 
-// ↑ from the reply box rewrites the user's message `id` names.
+// ↑ from the reply box rewrites the user's message `id` names, where this card draws it.
 const EditMessage = Command.make(
   "ThreadCard.editMessage",
-  { args: { id: Schema.String, walk: callbackRef<(id: string) => void>() } },
-  ({ id, walk }) =>
-    Effect.sync(() => {
-      walk(id);
+  { args: { id: Schema.String, thread: Schema.String } },
+  ({ id, thread }) =>
+    Effect.gen(function* () {
+      const node = yield* cardNode;
+      const message = node?.querySelector(
+        `.lf-msg[data-lf-message="${CSS.escape(id)}"]`,
+      );
+      const drawing = messageAround(message ?? null)?.scope;
+      if (drawing) openRewrite(id, drawing, thread, { walked: true });
       return Component.noop;
     }),
 );
@@ -893,7 +870,6 @@ const ThreadCardNoDeps = Html.component({
     region: Schema.optional(Schema.NullOr(Schema.String)),
   }),
   model: Schema.Struct({
-    helpers: Schema.NullOr(HelpersSchema),
     // Whether the thread stood resolved as the card last told its surface, null
     // before it first shows the thread.
     told: Schema.NullOr(Schema.Boolean),
@@ -920,7 +896,6 @@ const ThreadCardNoDeps = Html.component({
   },
 }).make({
   init: () => ({
-    helpers: null,
     told: null,
     unreadSeat: false,
     awaited: false,
@@ -945,12 +920,7 @@ const ThreadCardNoDeps = Html.component({
             }),
           );
     },
-    // The view first draws the thread in the draw this update starts; once that draw
-    // has committed, what the view draws next arrives (`arrived`).
-    Acquired: ($, { helpers }) =>
-      $.evolve({ helpers: () => helpers }).run(
-        HtmlCommand.measure(CardRef, () => ThreadCardMessage.Viewed()),
-      ),
+    // Once the first draw has committed, what the view draws next arrives (`arrived`).
     Viewed: ($) =>
       $.model.arrived
         ? $.model
@@ -1001,14 +971,7 @@ const ThreadCardNoDeps = Html.component({
             ? $.emit(ThreadCardEvents.ReplyChanged())
             : $.model;
         case "RequestedEditLast":
-          return $.model.helpers
-            ? $.run(
-                EditMessage.make({
-                  id: event.id,
-                  walk: $.model.helpers.transcript.edit.walk,
-                }),
-              )
-            : $.model;
+          return $.run(EditMessage.make({ id: event.id, thread: thread.key }));
         case "ReplySent":
           return $.evolve({
             sent: (was) => ({ foot: event.foot, n: (was?.n ?? 0) + 1 }),
@@ -1033,7 +996,6 @@ const ThreadCardNoDeps = Html.component({
     const apart = surface === PANEL;
     const scope = `thread.${h.id("keys")}`;
     const messages = apart ? PANEL_MESSAGES_SCOPE : `${scope}.messages`;
-    const helpers = model.helpers;
     const quote = source.quote;
     const resolution = apart ? null : resolutionProps(drawn);
     const line = h.props.line ?? null;
@@ -1073,7 +1035,6 @@ const ThreadCardNoDeps = Html.component({
           CardWork({
             key: drawn.key,
             scope,
-            messages,
             reading: live,
             shown,
             standing,
@@ -1087,47 +1048,44 @@ const ThreadCardNoDeps = Html.component({
             sent: model.sent,
           }),
         )
-        // The view draws once the card's acts stand, in the flush after its node.
         .children(
-          helpers &&
-            ThreadCardView(h, {
-              key: "view",
-              props: {
-                line,
-                scrolls,
-                quote,
-                // The panel's view stands away from the words the thread is about, so it
-                // quotes them over the messages.
-                quoteShown: Boolean(quote && (apart || quote.unmarked)),
-                quoteTrail: apart,
-                quoteId: h.id("quote"),
-                news: apart ? null : drawn.news,
-                resolution,
-                unread: line && model.unreadSeat ? hasUnread(drawn.source) : null,
-                reply: apart
-                  ? null
-                  : {
-                      hint: drawn.resolved ? REOPEN_HINT : REPLY_HINT,
-                      releases: surface === SEAT,
-                    },
-                keys: { scope, of: drawn.id, replies: !apart },
-                transcript: {
-                  leaving: h.props.leaving,
-                  thread: drawn.key,
-                  messages: drawn.messages,
-                  summaries: drawn.summaries,
-                  keptOpen: drawn.keptOpen,
-                  working: drawn.working,
-                  surface,
-                  arrived: model.arrived,
-                  awaited: model.awaited,
-                  region,
-                  keys: { scope: messages, of: drawn.id, at: apart ? "" : scope },
-                  commands: helpers.transcript,
-                },
+          ThreadCardView(h, {
+            key: "view",
+            props: {
+              line,
+              scrolls,
+              quote,
+              // The panel's view stands away from the words the thread is about, so it
+              // quotes them over the messages.
+              quoteShown: Boolean(quote && (apart || quote.unmarked)),
+              quoteTrail: apart,
+              quoteId: h.id("quote"),
+              news: apart ? null : drawn.news,
+              resolution,
+              unread: line && model.unreadSeat ? hasUnread(drawn.source) : null,
+              reply: apart
+                ? null
+                : {
+                    hint: drawn.resolved ? REOPEN_HINT : REPLY_HINT,
+                    releases: surface === SEAT,
+                  },
+              keys: { scope, of: drawn.id, replies: !apart },
+              transcript: {
+                leaving: h.props.leaving,
+                thread: drawn.key,
+                messages: drawn.messages,
+                summaries: drawn.summaries,
+                keptOpen: drawn.keptOpen,
+                working: drawn.working,
+                surface,
+                arrived: model.arrived,
+                awaited: model.awaited,
+                region,
+                keys: { scope: messages, of: drawn.id, at: apart ? "" : scope },
               },
-              onEmit: (event) => ThreadCardMessage.Heard({ event }),
-            }),
+            },
+            onEmit: (event) => ThreadCardMessage.Heard({ event }),
+          }),
         )
     );
   },

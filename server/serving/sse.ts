@@ -48,6 +48,7 @@ export const buildNewsResponse = Effect.fn("sse.buildNewsResponse")(function* (
         ),
         { haltStrategy: "left" },
       ),
+      Stream.tap(() => ctx.noteRequest ?? Effect.void),
       Stream.filterMap((item) => {
         if (item === "tick") {
           if (emittedSinceTick) {

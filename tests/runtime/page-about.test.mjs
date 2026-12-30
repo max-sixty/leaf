@@ -123,7 +123,6 @@ test("the longest details still fit the address GitHub opens", () =>
         key: 1,
         details: pageDetails(get, raised(8, "價".repeat(400))),
         rows: [],
-        returnTo: null,
         place: null,
       },
     });

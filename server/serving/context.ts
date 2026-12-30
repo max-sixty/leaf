@@ -27,6 +27,8 @@ export interface PageRequestContext {
   readonly serverId: string;
   readonly token: string;
   readonly shutdownSignal: Deferred.Deferred<void>;
+  /** Says that a browser is still there, for a response that outlasts its request. */
+  readonly noteRequest?: Effect.Effect<void> | undefined;
   readonly noteEventFindings: ((codes: ReadonlyArray<string>) => void) | undefined;
   readonly extraHead?: string | undefined;
   readonly assetRoot?:

@@ -2165,6 +2165,53 @@ test.describe("the summary", () => {
     await expect(box).toBeFocused();
   });
 
+  test("on Fleet's own page, every box stands on the one colour that tells it from the page", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serve(
+      ORDERED.replace("<html", '<html class="fleet-page"'),
+      ON_FLEET,
+    );
+    await askEarlier(served, ["did it merge?"]);
+    await appendAgentReply(served, "asked-0", "Yes, at noon.");
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, box, said } = summaryOf(page);
+    /** The ground `field` is written on, held by whichever box round it paints one. */
+    const ground = (field: Locator) =>
+      field.evaluate((node) => {
+        const clear = "rgba(0, 0, 0, 0)";
+        let at: Element = node;
+        while (getComputedStyle(at).backgroundColor === clear) at = at.parentElement!;
+        return getComputedStyle(at).backgroundColor;
+      });
+    const chat = await ground(box);
+    await said("Yes, at noon.").getByRole("button", { name: "Reply" }).click();
+    const reply = await ground(textField(view, { name: "Reply", exact: true }));
+    await page.getByRole("button", { name: "New session" }).click();
+    const dialog = page.getByRole("dialog", { name: "New session" });
+    const launch = await ground(textField(dialog, { name: "Prompt", exact: true }));
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+
+    await page.locator(".lf-fp-icon").click();
+    const field = page.locator(".lf-fp-field leaf-text").filter({ visible: true });
+    await field.click();
+    await expect(field).toBeFocused();
+    const panel = await ground(field);
+    expect({ chat, reply, launch }).toEqual({
+      chat: panel,
+      reply: panel,
+      launch: panel,
+    });
+
+    // The colour is Fleet's page's own, so without its mark no box wears it.
+    await page.evaluate(() => document.documentElement.classList.remove("fleet-page"));
+    await expect.poll(() => ground(field)).not.toBe(panel);
+    expect(await ground(view.locator("leaf-text"))).toBe(await ground(field));
+  });
+
   for (const name of ["Message", "Reply"] as const)
     test(`undo in the box a send emptied takes the words back to it (${name})`, async ({
       page,

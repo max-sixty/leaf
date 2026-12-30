@@ -12,7 +12,8 @@
      arriving in another's place plays once it stands (panel-state.js, `viewStands`),
      fading in as the box moves to it, but for the one a send shows (`sendShows`), whose
      turn arrives by itself. At rest the box stands at `height: auto`, so typing lands in
-     one frame, and an input cancels any motion under way.
+     one frame, and an input ends any height motion under way while the box goes on to
+     its width and place (`settleHeight`).
    - Cover registration (`declareCover`, `announceReach`): tells `dom/geometry.js` what
      the panel covers now and at rest, and notifies room watchers on the next frame.
    - View-height holds (`held`): keeps controls under the pointer and holds standing
@@ -221,6 +222,10 @@ export function standBox({ host, card, restBox, field }            , read       
   let pending                                               = null;
   let captured                                      = null;
   let boxAnimation                   = null;
+  // The view's contents held at the destination width while the box widens, which
+  // runs as long as the box's own motion (`settleHeight`).
+  let widthHold                   = null;
+  // The holds of the card's and row's heights and the row's padding.
   const innerMotions              = [];
   // Whether the draw under way changes what the open list shows, after which the list
   // takes its room again once it stands at what it then fits (`refit`).
@@ -270,18 +275,33 @@ export function standBox({ host, card, restBox, field }            , read       
     delete host.dataset.lfExpandMotion;
   };
 
-  const clearBoxMotion = () => {
+  const clearHeightMotion = () => {
     endExpandMotion();
-    boxAnimation?.cancel();
-    boxAnimation = null;
     for (const anim of innerMotions.splice(0)) anim.cancel();
   };
 
-  const cancelMotion = () => {
+  const clearBoxMotion = () => {
+    clearHeightMotion();
+    boxAnimation?.cancel();
+    boxAnimation = null;
+    widthHold?.cancel();
+    widthHold = null;
+  };
+
+  // An input ends what holds the box's height, so the lines it adds show in the frame it
+  // lands in. The box goes on moving to its width and place, carrying the field with it:
+  // ending that motion would snap the field to its destination and jump it sideways under
+  // the words being typed.
+  const settleHeight = () => {
     pending = null;
     captured = null;
-    clearBoxMotion();
+    clearHeightMotion();
     heightMotion.cancel();
+  };
+
+  const cancelMotion = () => {
+    settleHeight();
+    clearBoxMotion();
   };
 
   // Whether the view standing is of a thread the reading has moved to the page, which
@@ -387,7 +407,10 @@ export function standBox({ host, card, restBox, field }            , read       
       // jump its end-aligned controls, such as Close, to their destination at once.
       if (from?.box && to.box && to.box.width > from.box.width) {
         const width = `${to.box.width}px`;
-        hold(host.querySelector(".lf-fp-opened"), [{ width }, { width }]);
+        const opened = host.querySelector(".lf-fp-opened");
+        widthHold = opened
+          ? tweenMotion(opened, [{ width }, { width }], { duration, easing })
+          : null;
       }
       if (kind === "expand") {
         // Hold equal-height expand/collapse moves (e.g. wrapped draft matching `6lh`) at
@@ -506,9 +529,7 @@ export function standBox({ host, card, restBox, field }            , read       
     announceReach();
   });
 
-  // Typing in any text field cancels an in-flight container transition so edits always land
-  // in one frame with no lag.
-  host.addEventListener("input", cancelMotion, { signal });
+  host.addEventListener("input", settleHeight, { signal });
 
   // The box stands over the window's foot, the row and any view open above it: what it
   // covers reads as unseen (dom/geometry.js, `declareCover`), and a landing stands clear

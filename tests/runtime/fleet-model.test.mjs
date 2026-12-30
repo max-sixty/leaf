@@ -251,10 +251,19 @@ test("what a session is doing shows on its own row, once, and on none of its pag
     [">_"],
   );
 
-  // The filter finds a session by how its row says it stands.
-  const shown = (search) =>
-    railRows(buildRailSections([stopped], { ...OPTIONS, search })).length > 0;
-  assert.deepEqual([shown("waiting for you"), shown("idle")], [true, false]);
+  // The filter finds a session by how its row says it stands, and by the name its harness
+  // shows, which a row named for its one page leaves out.
+  const finds = (entry, search) =>
+    railRows(buildRailSections([entry], { ...OPTIONS, search })).length > 0;
+  assert.deepEqual(
+    [finds(stopped, "waiting for you"), finds(stopped, "idle")],
+    [true, false],
+  );
+  const [named] = entriesOf([
+    livePage({ title: "Count badge shape", session_name: "Rectangular buttons" }),
+  ]);
+  assert.equal(named.title, "Count badge shape");
+  assert.ok(finds(named, "rectangular"));
 });
 
 test("a session's pages make one entry, standing where its most urgent page would", () => {

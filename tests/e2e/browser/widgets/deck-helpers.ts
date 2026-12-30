@@ -110,13 +110,6 @@ export async function forward(page: Page, title: string): Promise<void> {
   await control.click();
 }
 
-export async function again(page: Page, words: string): Promise<void> {
-  await page
-    .locator("lf-deck .lf-deck-end")
-    .getByRole("button", { name: words })
-    .click();
-}
-
 export async function pip(page: Page, index: number): Promise<void> {
   await page.locator("lf-deck .lf-deck-pip").nth(index).click();
 }

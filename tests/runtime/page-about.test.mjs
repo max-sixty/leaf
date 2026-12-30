@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { Locator } from "effect/ui/testing";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { Effect, HtmlCommand } from "/vendor/effect-ui.js";
+import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
 import {
   AboutPage,
   KeepPlace,
@@ -10,8 +11,9 @@ import {
   pageDetails,
   redacted,
 } from "/runtime/panel/page-about.js";
-import { shareUrl } from "/runtime/state/context.js";
+import { runtimeAtoms, shareUrl } from "/runtime/state/context.js";
 import { PresentCopy } from "/runtime/transport/copy-control.js";
+import { sceneTest } from "./effect-test.mjs";
 
 const get = /** @type {any} */ (() => null);
 /** @param {number} count @param {string} message */
@@ -136,3 +138,91 @@ test("the longest details still fit the address GitHub opens", () =>
     // page adds to these, its Leaf, browser and packages, takes a few hundred.
     assert.ok(String(link.attrs.href).length < 7_600, String(link.attrs.href).length);
   }).pipe(Effect.scoped, Effect.runSync));
+
+test("a clean page produces four details lines, toggles Details, wires Copy and issue link, and dismisses", () => {
+  const cleanGet = /** @type {any} */ (
+    (atom) => {
+      if (atom === runtimeAtoms.state)
+        return {
+          layer: {
+            producer: { commit: "abcdef1234567890", committed: "2026-12-23T12:00:00Z" },
+            packages: ["reading", "diff"],
+          },
+        };
+      if (atom === runtimeAtoms.revision) return 1;
+      return null;
+    }
+  );
+  const details = pageDetails(cleanGet, []);
+  assert.deepEqual(
+    details.map(({ label }) => label),
+    ["Leaf", "Browser", "Page", "Packages"],
+  );
+  assert.equal(details[2].value, "r1");
+  assert.equal(details[3].value, "reading, diff");
+
+  const copied = detailsText(details);
+  sceneTest(AboutPage, { opening: { key: 1, details, rows: [], place: null } }, (s) => {
+    // Opens with Close focused and Details collapsed.
+    s.expectExact(HtmlCommand.Focus);
+    assert.match(JSON.stringify(s.pending[0].command), /About\.close/);
+    s.resolve(HtmlCommand.Focus, { found: true });
+    s.expectMount(KeepPlace({ key: 1 }));
+    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+
+    const detailsButton = HtmlLocator.role("button", { name: "Details" });
+    assert.equal(s.get(detailsButton).attrs["aria-expanded"], "false");
+    assert.equal(s.all(Locator.tag("dl")).length, 0);
+
+    // Clicking Details unfolds the 4 facts; clicking again collapses them.
+    s.click(detailsButton);
+    s.expectMount(KeepPlace({ key: 1 }));
+    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+    assert.equal(s.get(detailsButton).attrs["aria-expanded"], "true");
+    assert.equal(s.all(Locator.tag("dt")).length, 4);
+
+    s.click(detailsButton);
+    s.expectMount(KeepPlace({ key: 1 }));
+    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+    assert.equal(s.get(detailsButton).attrs["aria-expanded"], "false");
+    assert.equal(s.all(Locator.tag("dl")).length, 0);
+
+    // Open an issue link carries target, rel, and the exact fenced details body.
+    const link = s.get(HtmlLocator.role("link", { name: "Open an issue" }));
+    assert.equal(link.attrs.target, "_blank");
+    assert.equal(link.attrs.rel, "noreferrer");
+    const issue = new URL(String(link.attrs.href));
+    assert.equal(
+      issue.origin + issue.pathname,
+      "https://github.com/max-sixty/leaf/issues/new",
+    );
+    assert.equal(
+      issue.searchParams.get("body"),
+      `What were you doing when this happened?\n\n\n\`\`\`\n${copied}\n\`\`\``,
+    );
+
+    // Clicking Close triggers Dismissed -> About.dismiss, then dialog close emits RequestedClose.
+    s.click(HtmlLocator.role("button", { name: "Close About this page" }));
+    assert.equal(s.pending.length, 1);
+    assert.equal(s.pending[0].command.name, "About.dismiss");
+    s.resolve(s.pending[0].command, Component.noop);
+    s.expectMount(KeepPlace({ key: 1 }));
+    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+    s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
+  });
+
+  // Escape (`cancel` on the dialog) also triggers Dismissed -> About.dismiss (not Folded).
+  sceneTest(AboutPage, { opening: { key: 2, details, rows: [], place: null } }, (s) => {
+    s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
+    s.expectMount(KeepPlace({ key: 2 }));
+    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+    s.fire(Locator.tag("dialog"), "cancel");
+    assert.equal(s.pending.length, 1);
+    assert.equal(s.pending[0].command.name, "About.dismiss");
+    assert.equal(s.all(Locator.tag("dl")).length, 0);
+    s.resolve(s.pending[0].command, Component.noop);
+    s.expectMount(KeepPlace({ key: 2 }));
+    s.expectMount(PresentCopy({ value: copied, noun: "details" }));
+    s.fire(Locator.tag("dialog"), "close").emitted({ _tag: "RequestedClose" });
+  });
+});

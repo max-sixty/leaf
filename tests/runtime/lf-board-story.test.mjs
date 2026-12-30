@@ -6,14 +6,17 @@
    browser suite's. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
+import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { Announce, RecordAction } from "/runtime/effect-widget.js";
+import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import {
   Board,
   BoardMessage,
   ChooseShown,
 } from "../../packages/default/widgets/lf-board.js";
+import { BoardCardShare, Card } from "../../packages/default/widgets/lf-card.js";
+import { sceneTest } from "./effect-test.mjs";
 
 /** @param {Record<string, string[]>} value */
 const reading = (value) => ({
@@ -367,9 +370,242 @@ test("a card showing a choice stands where the choice puts it, whatever the boar
       grab(s, "rail", "rail grabbed — Doing, position 1 of 1");
       assert.deepEqual(s.model.drag.placement, { todo: [], doing: ["rail"], done: [] });
       s.send(BoardMessage.PressedCancel()).resolve(Announce, Component.noop);
-      // A pointer changes only its column: "soon" isn't a value one option carries.
+      // A later board move on the log cannot displace a card whose choice places it.
+      s.props(
+        makeProps({
+          cards: [card("rail", { shows: "rail-choice", choice: choice("next") })],
+          state: reading({ todo: [], doing: [], done: ["rail"] }),
+        }),
+      );
+      grab(s, "rail", "rail grabbed — Doing, position 1 of 1");
+      assert.deepEqual(s.model.drag.placement, { todo: [], doing: ["rail"], done: [] });
+      s.send(BoardMessage.PressedCancel()).resolve(Announce, Component.noop);
+      // A pointer changes only its column: "later" isn't a value one option carries.
       drag(s, "rail", place("doing")).over("done");
       assert.equal(s.model.drag.to, null);
+    },
+  ));
+
+test("a choice naming no column or no unique destination stands with the undecided and enables moves once placed", () => {
+  // Choice naming a value no column carries ("someday") or empty ("") stands in the
+  // undecided column (`value: ""`).
+  const allAmbiguous = (/** @type {string} */ value) => ({
+    value,
+    options: [
+      { value: "next", label: "Now" },
+      { value: "next", label: "Soon" },
+      { value: "later", label: "Q3" },
+      { value: "later", label: "Q4" },
+    ],
+    disabled: false,
+  });
+  tell(
+    {
+      cards: [
+        card("rail", {
+          shows: "rail-choice",
+          choice: {
+            value: "someday",
+            options: [
+              { value: "next", label: "Next" },
+              { value: "later", label: "Later" },
+              { value: "someday", label: "Someday" },
+            ],
+            disabled: false,
+          },
+        }),
+        card("pager", { shows: "pager-choice", choice: allAmbiguous("") }),
+      ],
+      state: reading({ todo: [], doing: ["rail", "pager"], done: [] }),
+    },
+    (s) => {
+      // `rail` stands in Todo (undecided) because no column carries "someday".
+      grab(s, "rail", "rail grabbed — Todo, position 1 of 2");
+      assert.deepEqual(s.model.drag.placement, {
+        todo: ["rail", "pager"],
+        doing: [],
+        done: [],
+      });
+      s.send(BoardMessage.PressedCancel()).resolve(Announce, Component.noop);
+
+      // `pager` in Todo cannot grab while every other column has two options naming it.
+      s.send(BoardMessage.PressedGrab({ card: "pager" }));
+      assert.equal(s.model.drag, null);
+
+      // Once `pager` picks an option naming Doing, it stands in Doing and can move back
+      // to Todo (undecided), while still refusing Done (two options name "later").
+      s.send(BoardMessage.CardChoice({ card: "pager", choice: allAmbiguous("next") }));
+      grab(s, "pager", "pager grabbed — Doing, position 1 of 1");
+      s.send(step(1));
+      assert.deepEqual(s.model.drag.to, { column: "doing", index: 0 });
+      s.send(step(-1))
+        .expectExact(said("pager — Todo, position 2 of 2"))
+        .resolve(Announce, Component.noop);
+      s.send(BoardMessage.PressedDrop())
+        .expectExact(
+          ChooseShown.make({
+            shows: "pager-choice",
+            value: "",
+            words: "Moved “pager” to Todo",
+          }),
+        )
+        .resolve(ChooseShown, Component.noop);
+    },
+  );
+});
+
+test("Board buildFaces computes offered destinations and movable state for choice-bound cards", () => {
+  const allAmbiguous = (/** @type {string} */ value) => ({
+    value,
+    options: [
+      { value: "next", label: "Now" },
+      { value: "next", label: "Soon" },
+      { value: "later", label: "Q3" },
+      { value: "later", label: "Q4" },
+    ],
+    disabled: false,
+  });
+  const columns = [
+    { id: "todo", label: "Todo", value: "" },
+    { id: "soon", label: "Soon", value: "soon" },
+    { id: "doing", label: "Doing", value: "next" },
+    { id: "done", label: "Done", value: "later" },
+  ];
+  const cards = [
+    card("rail", { shows: "rail-choice" }),
+    card("pager", { shows: "pager-choice" }),
+  ];
+  sceneTest(
+    Board,
+    makeProps({
+      columns,
+      cards,
+      state: reading({ todo: ["rail", "pager"], soon: [], doing: [], done: [] }),
+    }),
+    (s) => {
+      const ackMounts = () => {
+        if (s.view.mount) s.expectMount(s.view.mount);
+      };
+      const slotFor = (/** @type {string} */ id) =>
+        Scene.children(s.view).find((child) => child.key === id);
+      const offeredFor = (/** @type {string} */ id) =>
+        slotFor(id).props.face.destinations.map(
+          (/** @type {any} */ { column, offered }) => [column, offered],
+        );
+
+      ackMounts();
+      const railSlot = slotFor("rail");
+      const pagerSlot = slotFor("pager");
+      // Before any choice arrives, neither shows-card is movable or offers any column.
+      assert.equal(railSlot.props.face.movable, false);
+      assert.deepEqual(offeredFor("rail"), [
+        ["todo", false],
+        ["soon", false],
+        ["doing", false],
+        ["done", false],
+      ]);
+
+      // `rail` has one option for Doing ("next"), two for Soon ("soon"), and none for
+      // Done ("later"): only Doing is offered, while Soon and Done stay unoffered.
+      s.childEmit(railSlot.component, "rail", {
+        _tag: "ChoiceChanged",
+        card: "rail",
+        choice: choice(""),
+      });
+      ackMounts();
+      assert.equal(slotFor("rail").props.face.movable, true);
+      assert.deepEqual(offeredFor("rail"), [
+        ["todo", false],
+        ["soon", false],
+        ["doing", true],
+        ["done", false],
+      ]);
+
+      // `pager` in Todo has two options for Doing and two for Done, so no other column
+      // uniquely takes it: `movable` is false and every destination stays unoffered.
+      s.childEmit(pagerSlot.component, "pager", {
+        _tag: "ChoiceChanged",
+        card: "pager",
+        choice: allAmbiguous(""),
+      });
+      ackMounts();
+      assert.equal(slotFor("pager").props.face.movable, false);
+      assert.deepEqual(offeredFor("pager"), [
+        ["todo", false],
+        ["soon", false],
+        ["doing", false],
+        ["done", false],
+      ]);
+
+      // Once `pager` stands in Doing, Todo (undecided) is uniquely reachable so
+      // `movable` turns true and only Todo is offered.
+      s.childEmit(pagerSlot.component, "pager", {
+        _tag: "ChoiceChanged",
+        card: "pager",
+        choice: allAmbiguous("next"),
+      });
+      ackMounts();
+      assert.equal(slotFor("pager").props.face.movable, true);
+      assert.deepEqual(offeredFor("pager"), [
+        ["todo", true],
+        ["soon", false],
+        ["doing", false],
+        ["done", false],
+      ]);
+    },
+  );
+});
+
+test("a card disables its grip and hides move targets when no column takes it", () =>
+  sceneTest(
+    Card,
+    {
+      id: "card-rail",
+      attrs: { id: "card-rail", label: "Keep the rail" },
+      children: [{ tag: "strong", key: "t", attrs: {}, children: ["Keep the rail"] }],
+    },
+    (s) => {
+      const face = (
+        /** @type {boolean} */ movable,
+        /** @type {Array<{ column: string, label: string, offered: boolean }>} */ destinations,
+      ) => ({
+        title: "Keep the rail",
+        column: movable ? "Later" : "Undecided",
+        movable,
+        held: false,
+        shows: true,
+        rtl: false,
+        open: { grab: movable, held: false },
+        destinations,
+      });
+
+      s.shared(ScopeBindings, {});
+      s.shared(AdvertisesKeys, true);
+      s.shared(
+        BoardCardShare,
+        face(false, [
+          { column: "col-open", label: "Undecided", offered: false },
+          { column: "col-next", label: "Next", offered: false },
+        ]),
+      );
+      s.expect(Locator.attr("class", /\blf-grip\b/)).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      s.expect(Locator.attr("role", "group")).toHaveAttribute("hidden", "");
+
+      s.shared(
+        BoardCardShare,
+        face(true, [
+          { column: "col-open", label: "Undecided", offered: true },
+          { column: "col-next", label: "Next", offered: false },
+        ]),
+      );
+      s.expect(Locator.attr("class", /\blf-grip\b/)).toHaveAttribute(
+        "aria-disabled",
+        "false",
+      );
+      s.expect(Locator.attr("role", "group")).toHaveAttribute("hidden", false);
     },
   ));
 

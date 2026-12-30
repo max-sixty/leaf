@@ -1041,7 +1041,7 @@ test("a chart refuses an interval over dates written as strings, whatever else i
 });
 
 // Plot sorts an axis of names by spelling, which stands April before January and draws
-// a line through the months doubling back (build/vendor.mjs, `plot`).
+// a line through the months doubling back (build/vendor.ts, `plot`).
 test("names stand along an axis in the order the data gives them", () => {
   /** @param {any[]} values @param {string} scale */
   const domain = (values, scale) =>

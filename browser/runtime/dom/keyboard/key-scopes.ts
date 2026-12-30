@@ -203,7 +203,7 @@ const KeysMessage = UiSchema.TaggedEnum({
  *  the chrome draws it, and runs `press` for each press of one: the keys of a page mode,
  *  a walk or the page itself, which draw nothing of their own. `press` gives null where
  *  no press runs anything, as for a row the browser answers. */
-export const reportedKeys = <R>(
+export const reportedKeys = <R = never>(
   name: string,
   scopes: Atom.Atom<readonly KeyScope[]>,
   press: (

@@ -61,7 +61,13 @@ import { acceptEvent, eventFault, eventRejection, withState } from "./event-endp
 import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
 import { storeUploadedMedia } from "./media";
 import { BROWSER_DIRS, LAYER_TOP_FILES, RENDER_PROBES_DIR } from "./runtime";
-import { READ_ONLY_MESSAGE, parseUploadedMedia, readBoundedBody } from "./security";
+import {
+  MAX_LOCAL_IMAGE_BYTES,
+  MAX_POSTED_BYTES,
+  READ_ONLY_MESSAGE,
+  readBoundedBody,
+  readUploadedImage,
+} from "./security";
 import {
   ServedRefusal,
   ServedStaleFile,
@@ -666,7 +672,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* requireWritable;
         const request = yield* HttpServerRequest.HttpServerRequest;
         const media = yield* fromValidation(
-          parseUploadedMedia(yield* readBoundedBody(request)),
+          yield* readUploadedImage(
+            request,
+            ctx.release === null ? MAX_LOCAL_IMAGE_BYTES : MAX_POSTED_BYTES,
+          ),
         );
         const storedPath = yield* storeUploadedMedia(
           ctx.source.pageDir,

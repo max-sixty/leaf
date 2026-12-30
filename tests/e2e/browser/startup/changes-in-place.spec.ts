@@ -989,7 +989,7 @@ test("a left draft's note is heard as it shows, keyed by its place, and pressed 
     const note = page.getByRole("button", { name: "Draft “Say why not”" });
     await expect(note).toBeVisible();
     const reach = await note.evaluate((button) => {
-      (button as HTMLElement).style.setProperty("--lf-aim-floor", "44px");
+      (button as HTMLElement).style.setProperty("--lf-target-min", "44px");
       const { left, top, height } = button.getBoundingClientRect();
       const middle = top + height / 2;
       return [-21, 21].map((off) =>

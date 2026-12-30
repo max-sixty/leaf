@@ -47,7 +47,7 @@ html:not([data-lf-interactive]) lf-chart .lf-chart-drawing svg {
   height: auto;
 }
 lf-chart .lf-chart-drawing svg[role="img"] {
-  --plot-background: var(--lf-ground);
+  --plot-background: var(--lf-surface);
 }
 /* The legend has room for the label face. Inside the plot, weight distinguishes
    axis titles from tick labels without increasing the type size. */
@@ -86,7 +86,7 @@ lf-chart .lf-chart-at {
   pointer-events: none;
 }
 lf-chart .lf-chart-at circle {
-  fill: var(--lf-ground);
+  fill: var(--lf-surface);
   stroke: var(--lf-ink);
   stroke-width: 1.5px;
 }
@@ -122,11 +122,11 @@ lf-chart .lf-chart-reach {
   pointer-events: none;
 }
 lf-chart .lf-chart-reach circle {
-  r: calc(var(--lf-aim-floor) / 2);
+  r: calc(var(--lf-target-min) / 2);
 }
 lf-chart .lf-chart-reach path {
   fill: none;
-  stroke-width: var(--lf-aim-floor);
+  stroke-width: var(--lf-target-min);
   stroke-linecap: round;
   stroke-linejoin: round;
 }

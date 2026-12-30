@@ -66,7 +66,7 @@
      `beforematch`, and covered rewrites, so a move between surfaces keeps them. An
      explicit summary that arrives over a message
      the user is on or reads stays open until the user closes it (`keptOpen`,
-     held-news.js).
+     deferred-updates.js).
    - A message that leaves the thread, as a refused or withdrawn reply does, goes in the
      same frame. */
 import {
@@ -84,7 +84,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { counted } from "../../lib/words.js";
+import { counted } from "../../lib/text-format.js";
 import { focusDestination } from "../../dom/focus.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { layoutPx } from "../../lib/keeps.js";
@@ -102,7 +102,7 @@ import { pageLinks } from "../page-markdown.js";
 import { facePlaces, foldsAtom, type Folds, summaryRanges } from "./summary-ranges.js";
 import { revealEditor, scrollThreadIntoView } from "./reply-landing.js";
 import { voicedNodes } from "../../base/voice.js";
-import { SaidTime } from "../../state/clock-words.js";
+import { SaidTime } from "../../state/clock-tooltip.js";
 import { namesMoment } from "../../state/clock.js";
 import { PresentCopy } from "../../transport/copy-control.js";
 import { Errors } from "../../transport/errors.js";
@@ -135,7 +135,12 @@ import { landSent } from "./landing.js";
 import { THREAD } from "./selectors.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { NOT_ANSWERED } from "./workflow.js";
-import { newsNoticeView, showHeld, ShowHeld } from "./held-news.js";
+import {
+  heldNoticeView,
+  HeldNoticeSchema,
+  showHeld,
+  ShowHeld,
+} from "./deferred-updates.js";
 import { Exposure } from "./read.js";
 import {
   DELETED,
@@ -430,7 +435,7 @@ const ThreadMessagePropsSchema = Schema.Struct({
   arrived: Schema.Boolean,
   // The notice of what a standalone part's reader holds of its thread, which the first
   // message part draws in its head (primary-reader.ts).
-  news: Schema.NullOr(Schema.Struct({ text: Schema.String, label: Schema.String })),
+  news: Schema.NullOr(HeldNoticeSchema),
   // The message's copy keys: the scope the drawing's messages report under, the thread
   // they act in, the drawing whose place the user may stand at, and whether it is the
   // drawing's latest message (thread-keys.ts, `MessageKeys`).
@@ -1324,7 +1329,7 @@ const ThreadMessageNoDeps = Html.component({
         meta,
         " ",
         news
-          ? newsNoticeView(h, {
+          ? heldNoticeView(h, {
               news,
               pressed: ThreadMessageMessage.ClickedNews(),
               primary: true,

@@ -16,14 +16,14 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { walkSourceElements } from "/runtime/lib/source-nodes.js";
-import { counted, signedCount } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/text-format.js";
 import { DiffSummaryReport, DiffSummaryShare, type DiffSummary } from "./lf-diff.js";
 
 const COUNT_ATTRS = ["files", "additions", "deletions", "binary-files"] as const;
@@ -175,7 +175,7 @@ export const Worktree = Html.component({
     // Counts already say a row changed; only Clean/Unavailable need another word.
     const word =
       status === "clean" ? "Clean" : status === "unavailable" ? "Unavailable" : null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.onMount(ReportMissingCounts({ missing })).children(
         WorktreeCounts(h, {
           key: "counts",
@@ -214,7 +214,7 @@ export const Worktree = Html.component({
                 h.div
                   .attr("data-lf-authored", "")
                   .style({ display: "contents" })
-                  .children(drawSource(h, h.props.children ?? [])),
+                  .children(renderSource(h, h.props.children ?? [])),
               ),
         }),
       ),

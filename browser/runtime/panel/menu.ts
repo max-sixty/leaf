@@ -11,7 +11,7 @@ import type { AtomRead } from "../base/state-atom.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
 import { versionsAtom } from "../features/version-picker.js";
 import { inlineText } from "../lib/inline.js";
-import { capitalized } from "../lib/words.js";
+import { capitalized } from "../lib/text-format.js";
 import { standsAtItsBox } from "../records/comment-field.js";
 import { threadName } from "../records/thread/messages.js";
 import { threadStateAtom } from "../records/thread/state.js";
@@ -30,26 +30,25 @@ import { pressedVersion, versionKey } from "./versions-list.js";
 
 type Control = ReturnType<typeof pageControls>[number];
 
-// The menu's arrangement: the tools that mark up the page, each by the word its press in
-// the strip at the menu's head wears; then the rows, a part to each kind of thing the
-// user comes to the menu for, with a rule between parts.
+// The menu's arrangement: the tools that mark up the page, each by the action whose
+// symbol and word its press in the bar at the menu's head wears; then the rows, a part to
+// each kind of thing the user comes to the menu for, with a rule between parts.
 const TOOLS: ReadonlyMap<string, string> = new Map([
-  ["command:comment.page", "Comment"],
-  ["command:select.mode.open", "Select"],
-  ["command:draw.mode.enter", "Draw"],
-  ["command:design.mode.enter", "Design"],
-  ["command:capture.area.open", "Capture"],
+  ["command:comment.page", "comment"],
+  ["command:select.mode.open", "select"],
+  ["command:draw.mode.enter", "draw"],
+  ["command:design.mode.enter", "design"],
+  ["command:capture.area.open", "capture"],
 ]);
 const PARTS: readonly (readonly string[])[] = [
   ["errors", "command:history.undo", "accept-all", "command:annotations.toggle"],
   [
     "command:page.search.open",
     "map",
-    "command:reading.align.top",
     "command:selection.restore",
     "command:writing.resume",
   ],
-  ["versions", "latest", "share", "about"],
+  ["versions", "latest", "about"],
   ["keyboard", `command:${FOLD}`],
 ];
 
@@ -60,26 +59,14 @@ export const errorsWaiting = (get: AtomRead, said: RaisedError | null = null) =>
   );
 
 export function createMenu(panel: PanelStoreService) {
-  // A row the menu lists: not a mode's way out, at the panel's row's end. A copy
-  // shortcut is one only where a copy can work (transport/copy-control.js, `canCopy`).
-  const listed = (entry: Control) => !entry.exit && (!entry.copies || canCopy());
-
-  // A page control as a row: a copy shortcut copies; any other control carries its
-  // value, its keys and whether pressing it opens a view over the menu. Its keys are
-  // those that run it from where focus stands now, read as a field's end reads them
-  // (`pressesOf`): the keys of the command it shows keys for (`keysOf`) where those run,
-  // else its own command's. So while the user types in the menu's search, which keeps
-  // every letter and ⌘-letter for its own editing, no row shows a key.
+  // A page control as a row: its value, its keys and whether pressing it opens a view over
+  // the menu. Its keys are those that run it from where focus stands now, read as a
+  // field's end reads them (`pressesOf`): the keys of the command it shows keys for
+  // (`keysOf`) where those run, else its own command's. So while the user types in the
+  // menu's search, which keeps every letter and ⌘-letter for its own editing, no row
+  // shows a key.
   function controlRow(entry: Control, get: AtomRead): MenuItem {
     const { key, label, disabled, command } = entry;
-    if (entry.copies)
-      return {
-        key,
-        label: `Copy ${label}`,
-        disabled,
-        copies: { words: entry.copies, name: label },
-        detail: entry.title || entry.value || null,
-      };
     const borrowed = entry.keysOf ? pressesOf(get, entry.keysOf) : [];
     const steps = borrowed.length || !command ? borrowed : pressesOf(get, command);
     return {
@@ -117,7 +104,8 @@ export function createMenu(panel: PanelStoreService) {
       [
         ...errorRows(get),
         ...readPageControls(get)
-          .filter(listed)
+          // A mode's way out stands at the panel's row's end.
+          .filter((entry) => !entry.exit)
           .map((entry) => controlRow(entry, get)),
       ].map((row) => [row.key, row]),
     );

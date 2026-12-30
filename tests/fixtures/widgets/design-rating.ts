@@ -4,7 +4,7 @@ import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   RecordAction,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
@@ -31,7 +31,7 @@ const Rating = Html.component({
   },
   view: (h) => {
     const rate = h.props.state?.rate;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.class("ratings").children(
         VALUES.map((value) =>
           h.button

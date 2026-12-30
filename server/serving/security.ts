@@ -11,6 +11,10 @@ import { sha256Hex } from "../storage/state-home";
 
 export const MAX_BODY_SIZE = ByteSize.mebibytes(10);
 export const MAX_POSTED_BYTES = ByteSize.toNumberUnsafe(MAX_BODY_SIZE);
+/** The largest picture a page on the user's own machine takes, since a full-screen
+ *  screenshot runs past `MAX_POSTED_BYTES`. That stays the limit on `leaf.page`, where
+ *  anyone can upload. */
+export const MAX_LOCAL_IMAGE_BYTES = ByteSize.toNumberUnsafe(ByteSize.mebibytes(50));
 export const KEY_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 
 export const NO_KEY_MESSAGE = "open the link your agent gave you; it carries the key";
@@ -19,8 +23,9 @@ export const ANOTHER_PAGE_MESSAGE =
 export const READ_ONLY_MESSAGE = "the preview server is read-only";
 
 export const NOT_JSON = "request body must be sent as application/json";
-const TOO_LARGE = `exceeds the ${MAX_POSTED_BYTES / (1024 * 1024)} MiB limit`;
-export const BODY_TOO_LARGE = `request body ${TOO_LARGE}`;
+const tooLarge = (limit: number): string =>
+  `exceeds the ${limit / (1024 * 1024)} MiB limit`;
+export const BODY_TOO_LARGE = `request body ${tooLarge(MAX_POSTED_BYTES)}`;
 
 /** Refuse missing or non-JSON `Content-Type` headers (CSRF preflight gate). */
 export const requireJsonContentType = (
@@ -61,16 +66,16 @@ export const readBoundedBody = (
     Effect.orElseSucceed(() => new Uint8Array(0)),
   );
 
-/**
- * Validate one bounded uploaded raster image body.
- */
-export const parseUploadedMedia = (
-  body: Uint8Array | null,
-): Result.Result<Uint8Array, string> => {
-  if (body === null) return Result.fail(`image ${TOO_LARGE}`);
-  if (body.byteLength === 0) return Result.fail("image body is empty");
-  return Result.succeed(body);
-};
+/** Read one uploaded raster image of at most `limit` bytes, or say why not. */
+export const readUploadedImage = (
+  request: HttpServerRequest.HttpServerRequest,
+  limit: number,
+): Effect.Effect<Result.Result<Uint8Array, string>> =>
+  Effect.map(readBoundedBody(request, limit), (body) => {
+    if (body === null) return Result.fail(`image ${tooLarge(limit)}`);
+    if (body.byteLength === 0) return Result.fail("image body is empty");
+    return Result.succeed(body);
+  });
 
 export const keyCookieName = (token: string): string =>
   `lf_key_${sha256Hex(token).slice(0, 32)}`;

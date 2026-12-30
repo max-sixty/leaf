@@ -33,16 +33,22 @@ export const commandsBefore: Atom.Atom<readonly KeyCommand[]> = Atom.make(
   },
 );
 // Where the user's focus last showed outside the panel, or null once they stood there
-// unringed. A step into the panel is heard after focus has left the node it names.
-const shownBefore: Atom.Atom<Element | null> = Atom.make((get): Element | null => {
-  const at = focused(get);
-  return at === document.body || underPanel(at)
-    ? Option.getOrElse(get.self<Element | null>(), () => null)
-    : shownFocus(get);
-});
+// unringed. A step into the panel is heard after focus has left the node it names. The
+// node is held weakly, as the held place holds it, since a revision can remove it while
+// focus rests on the body.
+const shownBefore: Atom.Atom<WeakRef<Element> | null> = Atom.make(
+  (get): WeakRef<Element> | null => {
+    const at = focused(get);
+    if (at === document.body || underPanel(at))
+      return Option.getOrElse(get.self<WeakRef<Element> | null>(), () => null);
+    const shown = shownFocus(get);
+    return shown && new WeakRef(shown);
+  },
+);
 const placeBeforeAtom = Atom.make((get): WorkingPlace | null => {
   const held = get(pagePlace.atom)?.held ?? null;
-  return held && { ...held, shown: get(shownBefore) === held.focus?.deref() };
+  const at = held?.focus?.deref();
+  return held && { ...held, shown: !!at && get(shownBefore)?.deref() === at };
 });
 export const placeBefore = () => readAtom(placeBeforeAtom);
 const keep = (at?: Element | null) =>

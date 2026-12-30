@@ -22,7 +22,7 @@
   ) {
     z-index: var(--lf-z-margin-raised);
   }
-  /* The beacon (writing-beacon.js) wears a thread entry's face at the aim floor, with an
+  /* The beacon (writing-beacon.js) wears a thread entry's face at the target minimum, with an
      arrowhead inside it on the side toward the comment box. It stands in the box's
      column, inside the window, and in from the edge it points at by what the page shows
      there: at the head below a page's sticky tab strip, at the foot above what the
@@ -32,11 +32,11 @@
     --lf-beacon-arrow: 4px;
     position: fixed;
     z-index: var(--lf-z-margin-preview);
-    left: clamp(0px, var(--lf-beacon-left), calc(100% - var(--lf-aim-floor)));
-    width: var(--lf-aim-floor);
-    min-width: var(--lf-aim-floor);
-    height: var(--lf-aim-floor);
-    min-height: var(--lf-aim-floor);
+    left: clamp(0px, var(--lf-beacon-left), calc(100% - var(--lf-target-min)));
+    width: var(--lf-target-min);
+    min-width: var(--lf-target-min);
+    height: var(--lf-target-min);
+    min-height: var(--lf-target-min);
     pointer-events: auto;
   }
   .lf-writing-beacon > .lf-margin-entry-symbol {
@@ -226,7 +226,7 @@
      offsets. Only the pictures take presses, so the padding over page text takes
      none. Under the field, the marks on the pictures' top corners face it, so the
      pictures stand clear of the box's carry band (`.lf-surface-grip`) below it by the
-     marks' reach, which a finger's aim floor makes wider than the gap. So a press on
+     marks' reach, which a finger's target minimum makes wider than the gap. So a press on
      the band, or a finger's tap at the field's foot that Chromium moves onto it, is the
      band's, and a press across a mark's reach is the mark's. */
   .lf-anchored-comment-box:not([data-lf-presentation="inline"])
@@ -450,7 +450,7 @@
   .lf-margin-thread-controls:has(.lf-margin-preview-nav) .lf-next-unread {
     justify-content: center;
     gap: 0;
-    inline-size: var(--lf-aim-floor);
+    inline-size: var(--lf-target-min);
     padding-inline: 0;
     font-size: 0;
     @media (pointer: coarse) {
@@ -618,7 +618,7 @@
      ellipsis. A notice of held news stands first among the presses; the card keeps its
      width while it holds news, so the notice takes its room from the title, and the
      presses after it keep their places. It says one count of all that waits
-     (held-news.js, `NewsNotice`), whole. Rejected: the notice cut to the room the words
+     (deferred-updates.js, `HeldNotice`), whole. Rejected: the notice cut to the room the words
      before it left, which at a card's least width beside Previous and Next read "2 …"
      with blank room before it. The presses end `--lf-margin-symbol-end` inside the line
      (above). */

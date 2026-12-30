@@ -20,8 +20,8 @@ import {
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Kept,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -128,30 +128,31 @@ function lagOf(readings) {
   };
 }
 
+const ShardsNoteHidden = Kept.atom({
+  key: "noteHidden",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+
 const Shards = Html.component({
   name: "lf-orders-shards",
   props: Props,
   model: Schema.Struct({
     at: Schema.NullOr(Schema.Number),
-    noteHidden: Schema.Boolean,
   }),
   message: Msg,
+  reads: {
+    noteHidden: { provider: ShardsNoteHidden, select: (_model, props) => props },
+  },
 }).make({
-  init: ({ props }) => ({ at: null, noteHidden: props.kept?.noteHidden === true }),
+  init: () => ({ at: null }),
   update: {
     Pointed: ($, { at }) => ($.model.at === at ? $ : $.evolve({ at })),
     Asked: ($, { item }) => $.run(ComposeThread.make({ item })),
-    ToggledNote: ($) => {
-      const noteHidden = !$.model.noteHidden;
-      return $.evolve({ noteHidden }).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "noteHidden", scope: $.props.scope },
-          noteHidden,
-        ),
-      );
-    },
+    ToggledNote: ($) => $.run(ShardsNoteHidden.set($.props, !$.reads.noteHidden)),
   },
   view: (h, model) => {
+    const { noteHidden } = h.reads;
     const readings = h.props.metrics?.value ?? null;
     const origin = h.props.metrics?.origin ?? null;
     const log = h.props.log?.value ?? null;
@@ -179,7 +180,7 @@ const Shards = Html.component({
         h.span.attr("aria-hidden", "true"),
       );
     if (!readings)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           head,
           h.p.key("wait").class("empty").children("Waiting for the first readings."),
@@ -204,7 +205,7 @@ const Shards = Html.component({
           start,
           span,
           note,
-          model,
+          noteHidden,
         }),
       );
       if (note)
@@ -213,12 +214,12 @@ const Shards = Html.component({
             .key(`note:${s}`)
             .class("note-slot")
             .attr("role", "row")
-            .attr("hidden", model.noteHidden ? "until-found" : undefined)
+            .attr("hidden", noteHidden ? "until-found" : undefined)
             .on("beforematch", Msg.ToggledNote())
-            .children(h.div.attr("role", "cell").children(drawSource(h, note))),
+            .children(h.div.attr("role", "cell").children(renderSource(h, note))),
         );
     });
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .class(idx != null && "hover")
         .style({ "--xh": String(idx == null ? 0 : idx / (lag.n - 1)) })
@@ -240,7 +241,7 @@ function nowHead(h, readings, at) {
 
 function shardRow(
   h,
-  { s, k, readings, origin, lag, idx, log, start, span, note, model },
+  { s, k, readings, origin, lag, idx, log, start, span, note, noteHidden },
 ) {
   const m = readings.metrics;
   const disk = m[`shard_disk.${s}`];
@@ -262,7 +263,7 @@ function shardRow(
   if (st === "warn") cls.push("disk-warn");
   if (st === "crit") cls.push("disk-crit");
   if (quiet) cls.push("quiet");
-  if (note && !model.noteHidden) cls.push("noted");
+  if (note && !noteHidden) cls.push("noted");
   const clip = `over30-${s}`;
   return h.div
     .key(`row:${s}`)
@@ -357,7 +358,7 @@ function shardRow(
               h.button
                 .class("mark")
                 .attr("type", "button")
-                .attr("aria-expanded", String(!model.noteHidden))
+                .attr("aria-expanded", String(!noteHidden))
                 .attr("aria-label", `The agent’s note on ${s}’s replica lag`)
                 .on("click", Msg.ToggledNote())
                 .children(icon(h, "i-agent"), h.b.children("!")),
@@ -395,4 +396,4 @@ function axis(h, lag) {
   ];
 }
 
-export default defineWidget("lf-orders-shards", Shards, { kept: ["noteHidden"] });
+export default defineWidget("lf-orders-shards", Shards);

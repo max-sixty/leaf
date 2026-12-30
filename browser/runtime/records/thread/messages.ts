@@ -43,14 +43,14 @@ import {
   turns,
 } from "../../state/thread/model.js";
 import {
-  drawInline,
+  renderInline,
   excerptInline,
   inlineFromNodes,
   inlineText,
   joinInline,
   type Inline,
 } from "../../lib/inline.js";
-import { counted, excerptWords, labelWords } from "../../lib/words.js";
+import { counted, excerptWords, labelWords } from "../../lib/text-format.js";
 import {
   isCanonicalMediaUrl,
   readAttachedMedia,
@@ -70,8 +70,8 @@ import {
 } from "./workflow.js";
 import {
   ageSince,
-  agentSays,
-  leafSays,
+  agentText,
+  leafText,
   runOf,
   voicedNodes,
   wordsText,
@@ -103,7 +103,7 @@ import {
   LABEL_WORDS,
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
-import { addressableWord } from "../../lib/element-word.js";
+import { addressableWord } from "../../lib/element-label.js";
 import { itemLabel } from "../../readings/anchor-resolution.js";
 import { visualPartLabel } from "../../state/visual-parts.js";
 import { warmWidgetModules } from "../widget-loader.js";
@@ -327,7 +327,7 @@ function proseReading(message: Parameters<typeof messageText>[0]): ProseReading 
 // Authored messages hold the complete captured reading of their words.
 // Other messages and summaries still need their prose rendered here.
 // What a deleted message reads in its place, in Leaf's voice, as what the user did.
-export const DELETED = leafSays("Deleted");
+export const DELETED = leafText("Deleted");
 
 export function messageText(message: {
   readonly id?: string;
@@ -379,7 +379,7 @@ export function messageWords(
 }
 
 // A thread's name, as every surface reads it: its title, else its opening message's words
-// (`messageWords`). A surface clips it to its own room, draws it with `drawInline` or
+// (`messageWords`). A surface clips it to its own room, draws it with `renderInline` or
 // `threadHeadingNodes`, and reads `inlineText` for search, accessible names, and logs.
 export const threadName = (thread: {
   readonly title: string | null;
@@ -470,7 +470,7 @@ export const threadHeadingNodes = <Msg>(
           .children("Naming thread…"),
         h.span.class("lf-quiet").children(` ${inlineText(name)}`),
       ]
-    : [drawInline(h, name)];
+    : [renderInline(h, name)];
 
 /** What a thread's row wears in Threads and Page Map, for a view that draws it later
  *  (`threadRowParts`). */
@@ -499,7 +499,7 @@ export const threadRowParts = <Msg>(
 
 // What the head line over a thread's view reads where no title is on its way, in
 // Leaf's voice, as Deleted is.
-const UNTITLED = leafSays("Untitled");
+const UNTITLED = leafText("Untitled");
 
 // The heading on the head line over a view of the thread, the floating panel's or a
 // margin card's: its heading (`threadHeadingNodes`) where it has a title or one is on
@@ -564,10 +564,10 @@ function threadStands(
   const saidParts = new Set(said ? runOf(said).map(wordsText) : []);
   const parts = [
     ...(word ? [word] : []),
-    ...(detail ? [agentSays(labelWords(detail))] : []),
-    ...(unread ? [leafSays(`${unread} unread`)] : []),
-    ...(hasDraft ? [leafSays("Draft")] : []),
-    leafSays(counted(turns(thread).length, "message")),
+    ...(detail ? [agentText(labelWords(detail))] : []),
+    ...(unread ? [leafText(`${unread} unread`)] : []),
+    ...(hasDraft ? [leafText("Draft")] : []),
+    leafText(counted(turns(thread).length, "message")),
   ].filter((part) => !saidParts.has(wordsText(part)));
   // The age an On it carries follows its word, where the line says the word at all.
   const dated = since && word && parts[0] === word;
@@ -628,7 +628,7 @@ function threadsSaid(
               {
                 turn: null,
                 lead: "",
-                words: leafSays(
+                words: leafText(
                   `and ${counted(threads.length - LISTED, "more thread", "more threads")}`,
                 ),
               },
@@ -695,13 +695,13 @@ export const ThreadsSay = Html.component({
       h,
       said
         ? tooltipFace(h, {
-            name: drawInline(h, said.name),
+            name: renderInline(h, said.name),
             detail: said.lines.map((line) =>
               isThreadLine(line)
                 ? h.span
                     .attr("data-lf-turn", line.turn ?? undefined)
-                    .children(drawInline(h, line.lead), voicedNodes(h, line.words))
-                : drawInline(h, line),
+                    .children(renderInline(h, line.lead), voicedNodes(h, line.words))
+                : renderInline(h, line),
             ),
           })
         : [],

@@ -94,7 +94,7 @@ export const makeThreadActs = Effect.gen(function* () {
   };
 
   // A thread that already stands as asked, such as one resolved elsewhere while its
-  // card still draws it open (held-news.js), sends nothing.
+  // card still draws it open (deferred-updates.js), sends nothing.
   const setResolved = (
     key: string,
     resolved: boolean,

@@ -30,7 +30,7 @@ lf-motion {
     margin-block-end: var(--lf-sp-3);
     box-sizing: border-box;
     block-size: var(--lf-motion-toolbar-height);
-    background: var(--lf-ground);
+    background: var(--lf-surface);
     --lf-head-inset: 8px;
     font: var(--lf-font-small);
   }

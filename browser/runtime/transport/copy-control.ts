@@ -8,7 +8,7 @@
  * notice rather than standing as an error. */
 import { actionSymbol, setSymbol } from "../lib/symbols.js";
 import { keeps } from "../lib/keeps.js";
-import { capitalized } from "../lib/words.js";
+import { capitalized } from "../lib/text-format.js";
 import { Notifications, type NotificationsService } from "./notifications.js";
 import { focused, focusDestination } from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
@@ -201,8 +201,8 @@ export const PresentCopy = Mount.make(
 );
 
 /** Stream Mount wiring Leaf's copy behavior on a `<button>` and emitting `"copied"` or
- *  `"error"` on each press, for views that update their own state after a copy (such as
- *  closing the floating panel's menu). */
+ *  `"error"` on each press, for a view that acts on the outcome (such as the floating
+ *  panel, which opens About this page where the browser refuses). */
 export const WatchCopy = Mount.makeStream(
   "WatchCopy",
   { args: CopyMountArgs },

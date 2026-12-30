@@ -8,8 +8,8 @@
 import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   HoldReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -121,7 +121,7 @@ export const AtlasWorker = Html.component({
                 .key("name")
                 .attr("data-lf-authored", "")
                 .style({ display: "contents" })
-                .children(drawSource(h, name))
+                .children(renderSource(h, name))
             : id,
           h.span
             .class("atlas-worker-state")
@@ -144,10 +144,10 @@ export const AtlasWorker = Html.component({
               .key("remit")
               .attr("data-lf-authored", "")
               .style({ display: "contents" })
-              .children(drawSource(h, remit)),
+              .children(renderSource(h, remit)),
           ),
       );
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.onMount(SyncWorker({ pending })).children(disclosure),
     );
   },

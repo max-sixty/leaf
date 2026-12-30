@@ -11,7 +11,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   Kept,
   widgetProps,
   WidgetReveal,
@@ -19,7 +19,7 @@ import {
 import { ComposeThread } from "/runtime/threads.js";
 import { PresentCopy } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";
 
 const Msg = UiSchema.TaggedEnum({
@@ -37,12 +37,23 @@ const Msg = UiSchema.TaggedEnum({
 const Shown = Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) });
 
 const Props = Schema.Struct({ ...widgetProps, log: Schema.optional(Delivered) });
+const LOG_KEPT = {
+  view: Kept.atom({
+    key: "view",
+    schema: Schema.Literals(["time", "dur", "sql"]),
+    defaultValue: () => "time",
+  }),
+  client: Kept.atom({ key: "client", schema: Schema.String, defaultValue: () => "" }),
+  shard: Kept.atom({ key: "shard", schema: Schema.String, defaultValue: () => "" }),
+  query: Kept.atom({ key: "query", schema: Schema.String, defaultValue: () => "" }),
+  open: Kept.atom({
+    key: "open",
+    schema: Schema.Array(Schema.String),
+    defaultValue: () => [],
+  }),
+};
+const keep = ($, name, value) => LOG_KEPT[name].set($.props, value);
 const Model = Schema.Struct({
-  view: Schema.String,
-  client: Schema.String,
-  shard: Schema.String,
-  query: Schema.String,
-  open: Schema.Array(Schema.String),
   shown: Schema.NullOr(Shown),
 });
 
@@ -81,11 +92,6 @@ const niceTop = (v) => {
   return [1, 2, 5, 10].map((m) => m * step).find((top) => top >= v);
 };
 
-const kept = (props, name, fallback) => {
-  const v = props.kept?.[name];
-  return v === undefined ? fallback : v;
-};
-
 const Log = Html.component({
   name: "lf-orders-log",
   props: Props,
@@ -94,6 +100,11 @@ const Log = Html.component({
   // Leaf asks the log to draw a query a link or a thread names (`#log-table:q-123`):
   // where the filters hide it, the log clears them and opens that row.
   reads: {
+    view: { provider: LOG_KEPT.view, select: (_model, props) => props },
+    client: { provider: LOG_KEPT.client, select: (_model, props) => props },
+    shard: { provider: LOG_KEPT.shard, select: (_model, props) => props },
+    query: { provider: LOG_KEPT.query, select: (_model, props) => props },
+    open: { provider: LOG_KEPT.open, select: (_model, props) => props },
     reveal: {
       provider: WidgetReveal,
       optional: true,
@@ -102,31 +113,17 @@ const Log = Html.component({
     },
   },
 }).make({
-  init: ({ props }) => ({
-    view: kept(props, "view", "time"),
-    client: kept(props, "client", ""),
-    shard: kept(props, "shard", ""),
-    query: kept(props, "query", ""),
-    open: kept(props, "open", []),
+  init: () => ({
     shown: null,
   }),
   update: {
-    Chose: ($, { field, value }) =>
-      $.evolve({ [field]: value }).run(
-        Kept.set({ id: $.props.id ?? "", name: field, scope: $.props.scope }, value),
-      ),
-    ShowRuns: ($, { query }) =>
-      $.evolve({ view: "dur", query }).run(
-        Kept.set({ id: $.props.id ?? "", name: "view", scope: $.props.scope }, "dur"),
-        Kept.set({ id: $.props.id ?? "", name: "query", scope: $.props.scope }, query),
-      ),
+    Chose: ($, { field, value }) => $.run(keep($, field, value)),
+    ShowRuns: ($, { query }) => $.run(keep($, "view", "dur"), keep($, "query", query)),
     Toggled: ($, { key }) => {
-      const open = $.model.open.includes(key)
-        ? $.model.open.filter((k) => k !== key)
-        : [...$.model.open, key];
-      return $.evolve({ open }).run(
-        Kept.set({ id: $.props.id ?? "", name: "open", scope: $.props.scope }, open),
-      );
+      const open = $.reads.open.includes(key)
+        ? $.reads.open.filter((k) => k !== key)
+        : [...$.reads.open, key];
+      return $.run(keep($, "open", open));
     },
     Asked: ($, { item }) => $.run(ComposeThread.make({ item })),
     Travelled: ($, { id, key }) => {
@@ -134,7 +131,7 @@ const Log = Html.component({
         (r) => r.kind !== "control" && `q-${r.id}` === key,
       );
       if (!run) return $.evolve({ shown: () => ({ id, at: null }) });
-      const { view, client, shard, query } = $.model;
+      const { view, client, shard, query } = $.reads;
       const shown = () => ({ id, at: key });
       if (
         view !== "sql" &&
@@ -144,16 +141,15 @@ const Log = Html.component({
       )
         return $.evolve({ shown });
       const row = `q:${run.id}`;
-      const open = $.model.open.includes(row) ? $.model.open : [...$.model.open, row];
+      const open = $.reads.open.includes(row) ? $.reads.open : [...$.reads.open, row];
       const cleared = { view: "time", client: "", shard: "", query: "", open };
-      return $.evolve({ ...cleared, shown }).run(
-        ...Object.entries(cleared).map(([name, value]) =>
-          Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value),
-        ),
+      return $.evolve({ shown }).run(
+        ...Object.entries(cleared).map(([name, value]) => keep($, name, value)),
       );
     },
   },
-  view: (h, model) => {
+  view: (h) => {
+    const { view, client, shard, query, open: opened } = h.reads;
     const log = h.props.log?.value ?? null;
     const origin = h.props.log?.origin ?? null;
     const rows = log?.rows ?? [];
@@ -163,13 +159,13 @@ const Log = Html.component({
     const clients = [...counts.keys()].sort(
       (a, b) => counts.get(b) - counts.get(a) || a.localeCompare(b),
     );
-    const kinds = [
-      ...new Set([...(model.query ? [model.query] : []), ...queries.map(kind)]),
-    ].sort((a, b) => named(a).localeCompare(named(b)));
+    const kinds = [...new Set([...(query ? [query] : []), ...queries.map(kind)])].sort(
+      (a, b) => named(a).localeCompare(named(b)),
+    );
     const match = (r) =>
-      (!model.client || r.client === model.client) &&
-      (!model.shard || r.shard === model.shard) &&
-      (!model.query || kind(r) === model.query);
+      (!client || r.client === client) &&
+      (!shard || r.shard === shard) &&
+      (!query || kind(r) === query);
     const picked = queries.filter(match);
     const maxDur = Math.max(10, ...queries.map((q) => q.seconds));
     const bySql = new Map();
@@ -179,7 +175,7 @@ const Log = Html.component({
     }
     let list;
     let count;
-    if (model.view === "sql") {
+    if (view === "sql") {
       const groups = new Map();
       for (const q of picked) {
         const k = kind(q);
@@ -197,9 +193,9 @@ const Log = Html.component({
       count = counted(list.length, "kind of query", "kinds of query");
     } else {
       list = rows.filter((r) =>
-        r.kind === "control" ? !model.client && !model.shard && !model.query : match(r),
+        r.kind === "control" ? !client && !shard && !query : match(r),
       );
-      if (model.view === "dur")
+      if (view === "dur")
         list = list
           .filter((r) => r.kind !== "control")
           .sort((x, y) => y.seconds - x.seconds);
@@ -213,10 +209,10 @@ const Log = Html.component({
           ? ""
           : `${picked.length} of ${queries.length} queries`;
     }
-    const [a, b, c, d] = HEAD[model.view];
+    const [a, b, c, d] = HEAD[view];
     const body = [];
     for (const item of list) {
-      const open = model.open.includes(item.key);
+      const open = opened.includes(item.key);
       if (item.kind === "control") body.push(controlRow(h, item));
       else if (item.kind === "group") {
         body.push(groupRow(h, item, maxDur, open));
@@ -226,7 +222,7 @@ const Log = Html.component({
         if (open) body.push(queryDetail(h, item, bySql.get(item.r.statement)));
       }
     }
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.p
           .key("sub")
@@ -243,7 +239,7 @@ const Log = Html.component({
               "view",
               "Show",
               VIEWS.map(([v, label]) => [v, label, null]),
-              model.view,
+              view,
             ),
             seg(
               h,
@@ -253,7 +249,7 @@ const Log = Html.component({
                 ["", "All clients", queries.length],
                 ...clients.map((cl) => [cl, cl, counts.get(cl)]),
               ],
-              model.client,
+              client,
             ),
             pick(
               h,
@@ -261,7 +257,7 @@ const Log = Html.component({
               "Query",
               "All queries",
               kinds.map((k) => [k, named(k)]),
-              model.query,
+              query,
             ),
             pick(
               h,
@@ -269,7 +265,7 @@ const Log = Html.component({
               "Shard",
               "All shards",
               SHARDS.map((s) => [s, s]),
-              model.shard,
+              shard,
             ),
             h.p.class("count").children(count),
           ),
@@ -622,6 +618,4 @@ function groupDetail(h, { key, runs }) {
     );
 }
 
-export default defineWidget("lf-orders-log", Log, {
-  kept: ["view", "client", "shard", "query", "open"],
-});
+export default defineWidget("lf-orders-log", Log);

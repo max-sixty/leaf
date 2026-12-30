@@ -32,7 +32,7 @@
    resolved thread too, where a reply reopens the thread, as a card's reply row does.
 
    The reader's card of a thread and its parts of it are each a place of the thread
-   (held-news.ts, `READER` and `PARTS`), which holds back news that would move what the
+   (deferred-updates.ts, `READER` and `PARTS`), which holds back news that would move what the
    reader reads. The card measures for itself; the reader measures its parts across
    them (message-part.ts, `measuringParts`, run by threads.js, `PrimaryThreadView`). The view
    is told each thread as its card or its parts show it (`heldThreadsAtom`), so it lays
@@ -79,7 +79,14 @@ import {
   wholeThread,
 } from "./selectors.js";
 import { threadReplyInput } from "./focus.js";
-import { PartNews, PARTS, placesAtom, READER, showHeld, shownIn } from "./held-news.js";
+import {
+  PartHeldNotice,
+  PARTS,
+  placesAtom,
+  READER,
+  showHeld,
+  shownIn,
+} from "./deferred-updates.js";
 import { MessagePart, PartsShown, partsReply, partsShownAtom } from "./message-part.js";
 import { partsOf } from "./outlets.js";
 import { threadScopes } from "./thread-keys.js";
@@ -184,7 +191,7 @@ export const heldThreadsAtom = Atom.family((widget: string) =>
 );
 
 /** Shows what the places of each thread a reader draws (`ReaderParts`) hold, its
- *  card's and its parts' (held-news.ts, `showHeld`), as its view asks
+ *  card's and its parts' (deferred-updates.ts, `showHeld`), as its view asks
  *  (threads.js, `PrimaryThreadView`'s `release`). A seat drawing the same thread keeps what
  *  it holds back, so its words stay where the user reads them. */
 export const showReaderHeld = ({ whole, parted }: ReaderParts) => {
@@ -349,7 +356,7 @@ const ReplyPartNoDeps = Html.component({
           },
         }),
         h.div.key("news").children(
-          PartNews(h, {
+          PartHeldNotice(h, {
             key: "news",
             props: { news: notice ? shown.news : null, thread },
           }),

@@ -10,7 +10,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { MotionClock } from "/widgets/lf-motion.js";
 
@@ -245,7 +245,7 @@ const MotionStudy = Html.component({
     const study = h.props.attrs?.study ?? "fold";
     const time = (h.reads.clock?.time ?? 0) - 250;
     const draw = study === "arrival" ? arrivalFigure : foldFigure;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .class("study-pair")
         .onMount(MeasurePair())

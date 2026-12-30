@@ -4,7 +4,7 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import { selectableAttributes } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
-import { drawInline, InlineSchema, inlineText, joinInline } from "../lib/inline.js";
+import { renderInline, InlineSchema, inlineText, joinInline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 
 /** One stop of a walk as its pip marks it, in Leaf's marks (tokens.css, "Leaf's own
@@ -173,7 +173,7 @@ export const StopPips = <Msg>(
               .on("mousedown", () => undefined, keepsFocus)
               .on("click", onPress(destination))
               .children(stopBar(h, stop, index === at)),
-            { key: destination, name: drawInline(h, title) },
+            { key: destination, name: renderInline(h, title) },
           );
           return [...leftAhead(destination), pip];
         }),

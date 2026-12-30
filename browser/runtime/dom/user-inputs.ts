@@ -244,7 +244,7 @@ export type UserInputsService = Readonly<{
     change, so the arrival puts back words in the fields the user didn't touch, where
     they see them come back. A carry lets a control go once its words have gone
     elsewhere, and adopts one that holds them now (records/carry.js, `keepTyped`). Each
-    draw of the page reads the set whole (records/typed-words.js).
+    draw of the page reads the set whole (records/typed-inputs.js).
 
     The fields that have held a secret (`secret`; lib/secret-field.js says which do) keep
     the words typed in them out of everything Leaf carries or records, though a

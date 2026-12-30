@@ -19,12 +19,12 @@ import { PanelNav } from "./panel-nav.js";
 import { Atom, AtomRegistry, Option, Effect, PubSub } from "/vendor/effect-ui.js";
 import { PanelAct, PanelActs } from "./panel-events.js";
 import { type AtomRead, readAtom } from "../base/state-atom.js";
-import { agentSays, inlineWords, runOf, type WordPart } from "../base/voice.js";
+import { agentText, inlineWords, runOf, type WordPart } from "../base/voice.js";
 import { focused, pressLed } from "../dom/focus.js";
 import { inlineText, type Inline } from "../lib/inline.js";
 import { closestAcross } from "../shared/shadow-tree.js";
 import { stepStatus, type StatusMark } from "../lib/status-mark.js";
-import { capitalized } from "../lib/words.js";
+import { capitalized } from "../lib/text-format.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { addressableLabelWith } from "../readings/addressable-names.js";
@@ -217,7 +217,7 @@ const workOn = (item: CurrentWorkListItem, agent: string) => ({
   word: workStatus(item, agent),
   ...(item.kind === "task" && item.record.source.kind === "task"
     ? {
-        line: item.record.start?.text ? agentSays(item.record.start.text) : null,
+        line: item.record.start?.text ? agentText(item.record.start.text) : null,
         since: item.record.start?.ts ?? null,
       }
     : {

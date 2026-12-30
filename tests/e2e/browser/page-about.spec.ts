@@ -64,7 +64,7 @@ const detailsOf = (about: Locator) => about.locator("details dl");
 const foldOf = (about: Locator) => about.locator("summary", { hasText: "Details" });
 
 async function unfoldDetails(about: Locator): Promise<Locator> {
-  await foldOf(about).click();
+  if (!(await detailsOf(about).isVisible())) await foldOf(about).click();
   await expect(detailsOf(about)).toBeVisible();
   return detailsOf(about);
 }
@@ -91,7 +91,7 @@ async function detailsIn(about: Locator): Promise<string[]> {
     "https://github.com/max-sixty/leaf/issues/new",
   );
   expect(issue.searchParams.get("body")).toBe(
-    `What were you doing when this happened?\n\n\n\`\`\`\n${copied}\n\`\`\``,
+    `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${copied}\n\`\`\``,
   );
   return lines;
 }
@@ -127,7 +127,10 @@ test(
     });
     expect(past).toBeGreaterThan(0);
 
+    // An error is what brings the user here, so it shows without a press.
     const about = await openAbout(page);
+    await expect(detailsOf(about)).toBeVisible();
+    await expect(detailsOf(about)).toContainText("Image not added");
     const lines = await detailsIn(about);
     expect(lines).toHaveLength(6);
     for (const [at, line] of OPENING.entries()) expect(lines[at]).toMatch(line);

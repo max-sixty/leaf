@@ -5,9 +5,9 @@ import { objectRef } from "../lib/effect-helpers.js";
 import type { SourceElement } from "../state/page-source.js";
 
 /** What a view draws of an authored element in place of what its Source says
- *  (readings/authored-tree.js, `drawSource`): attributes over the authored ones, and the
+ *  (readings/authored-tree.js, `renderSource`): attributes over the authored ones, and the
  *  children in place of the authored ones or the markup the element holds. */
-export type DrawOverrides = Readonly<{
+export type RenderOverrides = Readonly<{
   attrs?: Readonly<Record<string, string | boolean | null | undefined>>;
   children?: unknown;
 }>;
@@ -16,7 +16,7 @@ export const SourceElementRef = objectRef<SourceElement>();
 
 const ElementProps = Schema.Struct({
   node: SourceElementRef,
-  overrides: Schema.UndefinedOr(objectRef<DrawOverrides>()),
+  overrides: Schema.UndefinedOr(objectRef<RenderOverrides>()),
 });
 
 export class SeatFeature extends Feature.Service<SeatFeature>()("leaf/Seat", {

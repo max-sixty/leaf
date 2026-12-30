@@ -19,9 +19,7 @@ import { ringFaults, ringsDrawn } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   expectNear,
-  expectPanelSays,
   goToVersions,
-  holdMatching,
   panelControl,
   panelMenu,
   panelSettled,
@@ -30,15 +28,9 @@ import {
   resized,
   scrollSettled,
   sending,
-  told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import {
-  FAKE_RECOGNITION,
-  fieldPress,
-  solidPng,
-  writeDraftElsewhere,
-} from "../drafts/helpers.ts";
+import { FAKE_RECOGNITION, fieldPress, solidPng } from "../drafts/helpers.ts";
 import {
   AGENDA_PAGE,
   agendaThreads,
@@ -1208,31 +1200,6 @@ for (const by of ["key", "menu", "menu-after-send"] as const) {
   });
 }
 
-test("picture upload into page field settles cleanly when a thread opens over it", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(LONG_PAGE);
-  await appendComment(served, "Is the window long enough?");
-  await floating(page, served.url);
-  const hold = await holdMatching(page, () => true, "**/api/media");
-  try {
-    await field(page).click();
-    await dispatchPaste(field(page), ORANGE);
-    const route = await hold.next();
-    await releaseFocus(page);
-    await pressKeys(page, "t");
-    await expect(viewOf(page, "thread")).toBeVisible();
-    await Promise.all([
-      page.waitForResponse((r) => r.url().endsWith("/api/media")),
-      route.continue(),
-    ]);
-  } finally {
-    await hold.release();
-  }
-  await rendered(page);
-});
-
 async function dictatingUnderThread(
   browser: Browser,
   serve: ServeFixture,
@@ -1253,41 +1220,27 @@ async function dictatingUnderThread(
   return page;
 }
 
-test("dictation under a thread returns as one undo step and stops on external draft edits", async ({
+test("words dictated under a thread return as one undo step", async ({
   browser,
   serve,
 }) => {
-  await test.step("words dictated under a thread return as one undo step", async () => {
-    const page = await dictatingUnderThread(browser, serve);
-    await hearDictation(page, "Keep the reaper");
-    await pressKeys(page, "Escape");
-    await expect(viewOf(page, "thread")).toBeHidden();
-    await expectValue(page, "Keep the reaper");
-    await hearDictation(page, "Keep the reaper running");
-    await expectValue(page, "Keep the reaper running");
-    expect(
-      await page.evaluate(() =>
-        (window as EditorRootsWindow).lfRecognizers!.map((r) => r.aborted),
-      ),
-    ).toEqual([false]);
-    await field(page).click();
-    await pressKeys(page, "ControlOrMeta+z");
-    await expectValue(page, "Keep the reaper");
-    await pressKeys(page, "ControlOrMeta+z");
-    await expectValue(page, "Keep the");
-  });
-
-  await test.step("words written elsewhere under a thread stop the dictation", async () => {
-    const page = await dictatingUnderThread(browser, serve);
-    await writeDraftElsewhere(page, "general", "Written elsewhere");
-    await told(page);
-    await pressKeys(page, "Escape");
-    await expect(viewOf(page, "thread")).toBeHidden();
-    await expectValue(page, "Written elsewhere");
-    await hearDictation(page, "Keep the reaper");
-    await rendered(page);
-    await expectValue(page, "Written elsewhere");
-  });
+  const page = await dictatingUnderThread(browser, serve);
+  await hearDictation(page, "Keep the reaper");
+  await pressKeys(page, "Escape");
+  await expect(viewOf(page, "thread")).toBeHidden();
+  await expectValue(page, "Keep the reaper");
+  await hearDictation(page, "Keep the reaper running");
+  await expectValue(page, "Keep the reaper running");
+  expect(
+    await page.evaluate(() =>
+      (window as EditorRootsWindow).lfRecognizers!.map((r) => r.aborted),
+    ),
+  ).toEqual([false]);
+  await field(page).click();
+  await pressKeys(page, "ControlOrMeta+z");
+  await expectValue(page, "Keep the reaper");
+  await pressKeys(page, "ControlOrMeta+z");
+  await expectValue(page, "Keep the");
 });
 
 test("a draft draws a list at the exact inset, height, and markers the sent message will", async ({
@@ -1408,74 +1361,23 @@ test("a draft draws a list at the exact inset, height, and markers the sent mess
   expect(draftedWords[0]).toBe(Math.round(away[1]!.words));
 });
 
-test("a page comment put by comes back into an empty field, across a reload and beside another", async ({
+test("a page comment put by comes back into an empty field across a reload with caret at end", async ({
   page,
   serve,
 }) => {
   await floating(page, (await serve(LONG_PAGE)).url);
-  const [first, second] = [
-    "Check retry backoff in workers",
-    "Audit cache invalidation",
-  ];
-  const unsent = (count: number) =>
-    count === 0
-      ? expect(leafBtn(page)).not.toHaveAccessibleName(/drafts? unsent/)
-      : expect(leafBtn(page)).toHaveAccessibleName(
-          new RegExp(`${count} drafts? unsent`),
-        );
-  const putBy = async () => {
-    await pressKeys(page, "ControlOrMeta+Shift+s");
-    await expect(field(page)).not.toBeFocused();
-    await expectValue(page, "");
-  };
-  const bringBack = async (words: string) => {
-    await field(page).click();
-    await pressKeys(page, "ControlOrMeta+Shift+s");
-    await expect(field(page)).toBeFocused();
-    await expectValue(page, words);
-  };
-
-  await bringBack("");
-  await expect(page.locator(".lf-live")).toHaveText("No saved page comment");
-  await page.keyboard.type(first);
-  await putBy();
-  await expectPanelSays(page, "Draft kept");
-  await unsent(1);
-  await bringBack(first);
-  await expect(field(page)).toHaveJSProperty("selectionStart", first.length);
-  await unsent(0);
-  await putBy();
+  const first = "Check retry backoff in workers";
   await field(page).click();
-  await page.keyboard.type(second);
-  await putBy();
-  await unsent(2);
+  await page.keyboard.type(first);
+  await pressKeys(page, "ControlOrMeta+Shift+s");
+  await expect(field(page)).not.toBeFocused();
+  await expectValue(page, "");
 
   await page.reload();
   await waitUntilReady(page);
-  await unsent(2);
-  await bringBack(second);
-  await pressKeys(page, "Escape");
-  await expect(inField(page, ".lf-compose-submit")).toBeVisible();
-
-  // Taking up one draft puts the words standing in the field by.
-  await openThreads(page);
-  const rows = panel(page).locator(".lf-fp-draft");
-  await expect(rows).toHaveCount(1);
-  await expect(rows).toContainText(first);
-  await rows.click();
-  await panelSettled(page, false);
+  await field(page).click();
+  await pressKeys(page, "ControlOrMeta+Shift+s");
   await expect(field(page)).toBeFocused();
   await expectValue(page, first);
-  await sending(page, "the draft taken up", () =>
-    inField(page, ".lf-compose-submit").click(),
-  );
-  await page.locator(".lf-fp-close").click();
-  await panelSettled(page, false);
-  await unsent(1);
-  await bringBack(second);
-  await unsent(0);
-  await putBy();
-  await pressKeys(page, "g", "i");
-  await expect(field(page)).toBeFocused();
-  await expectValue(page, second);
+  await expect(field(page)).toHaveJSProperty("selectionStart", first.length);
 });

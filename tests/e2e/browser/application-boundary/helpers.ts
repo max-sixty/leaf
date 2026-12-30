@@ -1,7 +1,7 @@
 /** The pages, packages and in-page modules that the application-boundary specs share. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Page, Route } from "playwright/test";
+import type { Page } from "playwright/test";
 import type * as Boundary from "../../../in_page/render_application_boundary.ts";
 import type * as WidgetPreparation from "../../../in_page/widget_preparation.ts";
 import { inPage } from "../../harness/in-page.ts";
@@ -107,15 +107,6 @@ export const LOCAL_DECLARATION = {
 export const LOCAL_FILES = pageWidgets(LOCAL_DECLARATION, {
   "lf-local.js": widgetFixture("local-widget"),
 });
-
-/** Answer a held event as a server that refused it before its append. */
-export function refuseEvent(route: Route, error: string): Promise<void> {
-  const { attempt } = route.request().postDataJSON() as { attempt: string };
-  return route.fulfill({
-    status: 200,
-    json: { ok: false, attempt, error, final: true },
-  });
-}
 
 /** Hold the next event the page sends while `act` runs and `whileHeld` looks at what the
  *  page drew of it, then let the server admit it. Returns what `whileHeld` read. */

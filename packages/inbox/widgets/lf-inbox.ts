@@ -320,7 +320,7 @@ export const Inbox = Html.component({
           summary: nowParked
             ? `Parked ${decision.title}`
             : `Unparked ${decision.title}`,
-        }).pipe(Command.asNoop),
+        }),
       );
     },
 

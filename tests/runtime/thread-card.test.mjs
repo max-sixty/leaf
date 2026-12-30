@@ -1,11 +1,34 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Atom, Effect, Exit, Scope } from "/vendor/effect-ui.js";
+import { Story } from "effect/ui/testing";
+import { Atom, Component, Effect, Exit, Scope } from "/vendor/effect-ui.js";
 import "./boot.mjs";
+import {
+  AlreadyResolved,
+  CardSource,
+  ResolutionPress,
+  ThreadCard,
+} from "/runtime/records/thread/card.js";
+import { ShowHeld, ThreadPlaces } from "/runtime/records/thread/deferred-updates.js";
+import { OpenFirstUnread } from "/runtime/records/thread/read.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
-import { ALONE, ThreadMessage } from "/runtime/records/thread/transcript.js";
+import {
+  ALONE,
+  ThreadMessage,
+  transcriptRows,
+} from "/runtime/records/thread/transcript.js";
+import * as editing from "/runtime/records/thread/message-edit.js";
+import {
+  authoredChange,
+  prepareAuthoredMessage,
+} from "/runtime/records/thread/messages.js";
+import { widgetHostLayer } from "/runtime/host/widget-host.js";
+import { adoptRegistry } from "/runtime/state/registry.js";
+import { defineTestWidget } from "./test-widgets.mjs";
+import { Options } from "../../packages/default/widgets/lf-options.js";
+import { servedGestureCases } from "../served.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { scopesNamed } from "/runtime/dom/keyboard/key-scopes.js";
 import { whenApplicationPresented } from "/runtime/state/semantic-state.js";
@@ -654,6 +677,8 @@ test("the page presents a thread message once its code is dressed, and again aft
       by: "agent",
       author: "agent",
       version: 1,
+      text: "Hello",
+      markdown: "Hello",
       editable: false,
       reactions: null,
       body: {
@@ -709,4 +734,463 @@ test("the page presents a thread message once its code is dressed, and again aft
   assert.equal(editedCode?.textContent, '{"c": 3}\n');
   assert.equal(editedCode?.getAttribute("data-lf-syntax"), "json");
   assert.ok(editedCode && hasTokensIn(editedCode));
+});
+
+test("Story.explore: ThreadCard arrival, deduplicated Shown/OfferedUnread, surface ReplyChanged, and resolution routing invariants", () => {
+  const reading = {
+    key: "k1",
+    id: "t1",
+    name: "Thread one",
+    resolved: false,
+    resolvedBy: null,
+    leading: null,
+    attempt: "",
+    source: { id: "t1", unread: [] },
+    messages: [],
+    summaries: [],
+    keptOpen: [],
+    working: null,
+    news: null,
+  };
+  const shown = { ...reading, held: false };
+  const places = {
+    places: {
+      margin: { seen: true, standing: reading, shown },
+      panel: { seen: false, standing: reading, shown },
+    },
+  };
+  const cardCmds = [
+    [{ name: "ThreadCard.viewDrawn" }, { success: () => [Component.noop] }],
+    [{ name: "ThreadCard.landInReply" }, { success: () => [Component.noop] }],
+    [{ name: "ThreadCard.editMessage" }, { success: () => [Component.noop] }],
+    [OpenFirstUnread, { success: () => [Component.noop] }],
+    [ShowHeld, { success: () => [Component.noop] }],
+    [AlreadyResolved, { success: () => [Component.noop] }],
+    [ResolutionPress, { success: () => [Component.noop] }],
+  ];
+
+  for (const surface of ["margin", "panel"]) {
+    const explored = Story.explore(
+      ThreadCard,
+      { thread: "k1", surface, folded: false },
+      {
+        shared: [
+          [CardSource, { reading, quote: null, held: null }],
+          [ThreadPlaces, places],
+        ],
+        messages: [
+          { _tag: "Viewed" },
+          { _tag: "PlacesChanged" },
+          { _tag: "UnreadSeat", offered: true },
+          { _tag: "UnreadSeat", offered: false },
+          { _tag: "Awaits", stands: true },
+          { _tag: "Awaits", stands: false },
+          { _tag: "Heard", event: { _tag: "PressedNewReply" } },
+          { _tag: "Heard", event: { _tag: "RequestedJump", to: "end" } },
+          { _tag: "Heard", event: { _tag: "RequestedResolution", reopen: false } },
+          { _tag: "Heard", event: { _tag: "RequestedResolution", reopen: true } },
+          { _tag: "Heard", event: { _tag: "RequestedAlreadyResolved" } },
+          { _tag: "Heard", event: { _tag: "RequestedNews" } },
+          { _tag: "Heard", event: { _tag: "ReplyChanged" } },
+          {
+            _tag: "Heard",
+            event: { _tag: "ReplySent", foot: { foot: 200, within: 40 } },
+          },
+        ],
+        commands: cardCmds,
+        transition: ({ before, message, after }) => {
+          // arrived is strictly monotonic (false -> true).
+          if (before.arrived) assert.equal(after.arrived, true);
+          // asked.n and sent.n strictly advance when set.
+          if (before.asked !== null) {
+            assert.ok(after.asked !== null && after.asked.n >= before.asked.n);
+          }
+          if (before.sent !== null) {
+            assert.ok(after.sent !== null && after.sent.n >= before.sent.n);
+          }
+          if (message._tag === "Heard" && message.event._tag === "ReplySent") {
+            assert.equal(after.sent?.n, (before.sent?.n ?? 0) + 1);
+          }
+        },
+        invariant: ({ emitted, pending }) => {
+          // Only floating margin cards forward ReplyChanged to resize their frame.
+          if (surface !== "margin") {
+            assert.equal(
+              emitted.some((e) => e._tag === "ReplyChanged"),
+              false,
+              `${surface} card never emits ReplyChanged`,
+            );
+          }
+          // Every ResolutionPress command carries this card's exact key, id, and surface.
+          for (const { command } of pending) {
+            if (command.name !== ResolutionPress.key) continue;
+            assert.equal(command.args.key, "k1");
+            assert.equal(command.args.id, "t1");
+            assert.equal(command.args.surface, surface);
+            assert.equal(typeof command.args.reopen, "boolean");
+          }
+        },
+        depth: 3,
+      },
+    );
+    assert.ok(
+      explored.states > 40,
+      `explored ${explored.states} ThreadCard (${surface}) states`,
+    );
+  }
+});
+
+test("an agent edit swapping plain text and widget islands keeps the exact .lf-msg DOM node", async (t) => {
+  const { registry } = servedGestureCases();
+  const optionsRegistry = {
+    ...registry,
+    $modules: { "lf-options": "widgets/lf-options.js" },
+  };
+  adoptRegistry(optionsRegistry);
+  defineTestWidget("lf-options", Options, { kept: ["settledOpen"] });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const SeatedMessage = Component.provide(ThreadMessage, widgetHostLayer);
+  const makeMsg = (text, version, html = false) => {
+    const raw = {
+      id: "m-swap",
+      author: "agent",
+      text,
+      ...(html ? { html: true } : {}),
+    };
+    const prepared = html ? prepareAuthoredMessage(raw, "t-swap") : null;
+    if (prepared) authoredChange([{ message: raw, prepared }]).commit();
+    return {
+      message: {
+        key: "m-swap",
+        id: "m-swap",
+        thread: "t-swap",
+        by: "agent",
+        author: "agent",
+        version,
+        markdown: text,
+        editable: false,
+        reactions: null,
+        body: prepared
+          ? {
+              kind: "authored",
+              authored: true,
+              html: "",
+              links: [],
+              codeBlocks: [],
+              plainText: prepared.body.text,
+              document: prepared.body.document,
+            }
+          : {
+              kind: "prose",
+              authored: false,
+              html: `<p>${text}</p>`,
+              links: [],
+              codeBlocks: [],
+              plainText: text,
+            },
+      },
+      place: ALONE,
+      folded: false,
+      arrived: false,
+      news: null,
+      copying: null,
+      keys: null,
+    };
+  };
+  const scope = Scope.makeUnsafe();
+  const root = Effect.runSync(
+    mountRoot(SeatedMessage, makeMsg("Plain first", 1, false), host).pipe(
+      Effect.provideContext(documentContextFor(document)),
+      Scope.provide(scope),
+    ),
+  );
+  t.after(() => {
+    authoredChange([{ message: { id: "m-swap" }, prepared: null }]).commit();
+    void Effect.runFork(Scope.close(scope, Exit.void));
+    host.remove();
+  });
+  await drawn();
+  await whenApplicationPresented();
+  const initialNode = host.querySelector('.lf-msg[data-lf-message="m-swap"]');
+  assert.ok(initialNode);
+  assert.equal(initialNode.querySelector("lf-options"), null);
+
+  root.setProps(
+    makeMsg(
+      'Pick one.\n\n<lf-options id="reply-choice"><lf-option id="c1">One</lf-option></lf-options>',
+      2,
+      true,
+    ),
+  );
+  await drawn();
+  await whenApplicationPresented();
+  assert.equal(host.querySelector('.lf-msg[data-lf-message="m-swap"]'), initialNode);
+  assert.ok(initialNode.querySelector("#reply-choice"));
+
+  root.setProps(
+    makeMsg(
+      'Pick another.\n\n<lf-options id="reply-later"><lf-option id="c2">Two</lf-option></lf-options>',
+      3,
+      true,
+    ),
+  );
+  await drawn();
+  await whenApplicationPresented();
+  assert.equal(host.querySelector('.lf-msg[data-lf-message="m-swap"]'), initialNode);
+  assert.equal(initialNode.querySelector("#reply-choice"), null);
+  assert.ok(initialNode.querySelector("#reply-later"));
+
+  authoredChange([{ message: { id: "m-swap" }, prepared: null }]).commit();
+  root.setProps(makeMsg("Plain again", 4, false));
+  await drawn();
+  await whenApplicationPresented();
+  assert.equal(host.querySelector('.lf-msg[data-lf-message="m-swap"]'), initialNode);
+  assert.equal(initialNode.querySelector("lf-options"), null);
+  assert.match(initialNode.textContent ?? "", /Plain again/);
+});
+
+test("ThreadMessage renders .lf-msg-leaves as plain text when unlinked and as a button when actionable, guards dblclick targets, and hides edit on deleted messages", async (t) => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const baseProps = (overrides = {}) => ({
+    message: {
+      key: "m-leaf",
+      id: "m-leaf",
+      thread: "t-leaf",
+      by: "agent",
+      author: "agent",
+      version: 1,
+      text: "Hello",
+      markdown: "Hello",
+      editable: false,
+      reactions: null,
+      leaves: null,
+      opens: "Open Tasks",
+      body: {
+        kind: "prose",
+        authored: false,
+        html: '<p>Hello</p><button class="lf-code-copy">Copy</button>',
+        links: [],
+        codeBlocks: [],
+        plainText: "Hello",
+      },
+      ...overrides,
+    },
+    place: ALONE,
+    folded: false,
+    arrived: false,
+    news: null,
+    copying: { scope: "m-scope", of: "t-leaf", at: "t-scope", latest: true },
+    keys: { thread: "t-scope", messages: "m-scope", of: "t-leaf", replies: false },
+  });
+  const scope = Scope.makeUnsafe();
+  const root = Effect.runSync(
+    mountRoot(
+      ThreadMessage,
+      baseProps({
+        leaves: {
+          word: { text: "Still to do", parts: [{ text: "Still to do" }] },
+          task: null,
+        },
+      }),
+      host,
+    ).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
+  );
+  t.after(() => {
+    void Effect.runFork(Scope.close(scope, Exit.void));
+    host.remove();
+  });
+  await drawn();
+  // Unlinked goal waiting on child step: plain span, 0 buttons.
+  assert.equal(host.querySelector(".lf-msg-leaves")?.localName, "span");
+  assert.equal(host.querySelector("button.lf-msg-leaves"), null);
+
+  // Unblocked goal: renders button with accessible name.
+  root.setProps(
+    baseProps({
+      leaves: {
+        word: { text: "Still to do", parts: [{ text: "Still to do" }] },
+        task: "goal-1",
+      },
+    }),
+  );
+  await drawn();
+  const btn = host.querySelector("button.lf-msg-leaves");
+  assert.ok(btn);
+  assert.equal(btn.getAttribute("aria-label"), "Still to do, Open Tasks");
+
+  // Deleted user message renders .lf-msg-deleted with no edit button.
+  root.setProps(
+    baseProps({
+      author: "user",
+      by: "user",
+      editable: true,
+      leaves: null,
+      body: {
+        kind: "prose",
+        authored: false,
+        html: '<p class="body-p">Hello</p><button class="lf-code-copy">Copy</button>',
+        links: [],
+        codeBlocks: [],
+        plainText: "Hello",
+        text: "Hello",
+      },
+    }),
+  );
+  await drawn();
+  // Double-clicking a code copy button ignores edit; double-clicking body opens it.
+  const ownerOf = () => readAtom(editing.RewriteOwner.family("m-leaf"));
+  try {
+    host
+      .querySelector(".lf-code-copy")
+      ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await drawn();
+    assert.equal(ownerOf(), null);
+    host
+      .querySelector(".body-p")
+      ?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await drawn();
+    assert.ok(ownerOf());
+  } finally {
+    editing.closeRewrite("m-leaf", { discard: true });
+  }
+
+  root.setProps(
+    baseProps({
+      author: "user",
+      by: "user",
+      editable: false,
+      leaves: null,
+      body: {
+        kind: "deleted",
+        authored: false,
+        html: "",
+        links: [],
+        codeBlocks: [],
+        plainText: "",
+      },
+    }),
+  );
+  await drawn();
+  assert.ok(host.querySelector(".lf-msg-deleted"));
+  assert.equal(host.querySelector(".lf-msg-edit"), null);
+});
+
+test("transcriptRows places a standing working face before later user turns and preserves older answer beside newer live work", () => {
+  const msg = (id, seq, extra = {}) => ({
+    id,
+    key: id,
+    sequence: seq,
+    author: "agent",
+    by: "agent",
+    timestamp: "2026-03-01T12:00:00Z",
+    progress: false,
+    body: { plainText: id },
+    ...extra,
+  });
+
+  // 1. A standing progress step before a later user turn hosts the single live working face
+  //    before the later user turn, with zero summary disclosures.
+  const rows = transcriptRows(
+    [
+      msg("u1", 1, { author: "user", by: "user" }),
+      msg("p2", 3, { progress: true, body: { plainText: "Newest step." } }),
+      msg("u2", 4, { author: "user", by: "user" }),
+    ],
+    [],
+    {
+      position: 3,
+      words: "Newest step",
+      live: true,
+      condition: null,
+      who: "agent",
+      timestamp: null,
+      feedback: null,
+    },
+  );
+  const faces = rows.filter((r) => r.kind === "face");
+  assert.equal(faces.length, 1);
+  assert.equal(faces[0].words, "Newest step");
+  assert.ok(
+    rows.indexOf(faces[0]) <
+      rows.findIndex((r) => r.kind === "message" && r.message.id === "u2"),
+    "working face stands before later user turn",
+  );
+  assert.equal(rows.filter((r) => r.kind === "summary").length, 0);
+
+  // 2. Older answer to root stays a message while newer turn's live progress stays the single face.
+  const interleaved = transcriptRows(
+    [
+      msg("root", 1, { author: "user", by: "user" }),
+      msg("newer", 2, { author: "user", by: "user" }),
+      msg("p-new", 3, { progress: true, body: { plainText: "Working on newer." } }),
+      msg("ans-root", 4, { body: { plainText: "Answer to root." } }),
+    ],
+    [],
+    {
+      position: 3,
+      words: "Working on newer",
+      live: true,
+      condition: null,
+      who: "agent",
+      timestamp: null,
+      feedback: null,
+    },
+  );
+  assert.ok(
+    interleaved.some((r) => r.kind === "message" && r.message.id === "ans-root"),
+  );
+  const liveFaces = interleaved.filter((r) => r.kind === "face");
+  assert.equal(liveFaces.length, 1);
+  assert.equal(liveFaces[0].live, true);
+  assert.equal(liveFaces[0].words, "Working on newer");
+  assert.equal(
+    interleaved.some((r) => r.kind === "message" && r.message.id === "p-new"),
+    false,
+  );
+});
+
+test("MessageKeys lists message.copy before message.link in the active message scope", async () => {
+  const { MessageKeys, messageScopes, nameMessage } =
+    await import("/runtime/records/thread/thread-keys.js");
+  const { scopesNamed } = await import("/runtime/dom/keyboard/key-scopes.js");
+  const { KEY_SCOPE } = await import("/runtime/dom/keyboard/key-location.js");
+  const { focusDestination } = await import("/runtime/dom/focus.js");
+  const host = document.createElement("div");
+  host.dataset.lfThread = "t-keys";
+  host.setAttribute(KEY_SCOPE, messageScopes("card"));
+  const msgEl = document.createElement("div");
+  msgEl.dataset.lfMessage = "m-keys";
+  nameMessage(msgEl, "m-keys", "card");
+  msgEl.tabIndex = -1;
+  host.append(msgEl);
+  document.body.append(host);
+  focusDestination(msgEl, "move");
+  const view = mountChrome(
+    MessageKeys,
+    msgEl,
+    Atom.make({
+      scope: "card",
+      of: "t-keys",
+      at: "",
+      message: { id: "m-keys", key: "m-keys", copies: true, links: true },
+      latest: true,
+    }),
+  );
+  try {
+    await view.committed();
+    const scopes = scopesNamed(readAtom, messageScopes("card").split(" "));
+    const active = scopes.find((s) => s.scope === "card");
+    assert.ok(active, "card message scope is published");
+    const commands = active.rows.map((r) => r.command);
+    assert.ok(
+      commands.indexOf("message.copy") >= 0 &&
+        commands.indexOf("message.link") > commands.indexOf("message.copy"),
+      `expected message.copy before message.link, got ${JSON.stringify(commands)}`,
+    );
+  } finally {
+    view.close();
+    host.remove();
+  }
 });

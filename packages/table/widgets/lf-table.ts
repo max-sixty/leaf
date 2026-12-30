@@ -253,7 +253,7 @@ const takeBack = () =>
     verb: "done",
     detail: { value: null },
     summary: "Took back the answers",
-  }).pipe(Command.asNoop);
+  });
 
 // Gives the row `answer`, or clears the one it has, once the answers Done sent are taken back.
 const rule = (props: TableProps, row: Row, answer: string | null) =>
@@ -264,7 +264,7 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
           verb: "mark",
           detail: { row: row.id, answer },
           summary: `${answer ?? "Cleared"}: ${row.name}`,
-        }).pipe(Command.asNoop),
+        }),
       ]
     : [];
 
@@ -333,7 +333,7 @@ export const Table = Html.component({
             ),
           },
           summary: tally,
-        }).pipe(Command.asNoop),
+        }),
       );
     },
   },

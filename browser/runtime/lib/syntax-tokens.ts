@@ -85,7 +85,7 @@ const languagesReady: Map<string, ReturnType<typeof tokenizer>> = new Map();
 // language is a bundle mismatch, not a reason to silently color a declared language as
 // plain text. An absent language prepares only the theme, for a diff of an unknown file
 // type.
-export function ensureSyntaxLanguage(lang: string | null | undefined) {
+function loadSyntaxLanguage(lang: string | null | undefined) {
   if (!lang) return tokenizer();
   let ready = languagesReady.get(lang);
   if (!ready) {
@@ -101,6 +101,18 @@ export function ensureSyntaxLanguage(lang: string | null | undefined) {
   return ready;
 }
 
+interface SyntaxLanguageHandle {
+  readonly themeName: string;
+  readonly foreground: string;
+  readonly maxLineLength: number;
+}
+
+export function ensureSyntaxLanguage(
+  lang: string | null | undefined,
+): Promise<SyntaxLanguageHandle> {
+  return loadSyntaxLanguage(lang);
+}
+
 // Code as `{tokens, state}`: `tokens` is [{text, style}], a flat run in source order
 // carrying Shiki's themed CSS declarations directly, whose CSS variables inherit the
 // page's palette. A list rather than markup because callers paint different shapes from
@@ -112,7 +124,11 @@ export function ensureSyntaxLanguage(lang: string | null | undefined) {
 // `state` it continues another source from there, so a long text colored a part at a
 // time, each part from the state the part before it ended in, is colored as the whole
 // text would be. Begun afresh, a part starting inside a docstring read its rest as code.
-export async function syntax(source: string, lang: string, state?: SyntaxState) {
+export async function syntax(
+  source: string,
+  lang: string,
+  state?: SyntaxState,
+): Promise<Tokenized> {
   return (await syntaxNow(lang)).tokenize(source, state);
 }
 
@@ -120,13 +136,16 @@ export async function syntax(source: string, lang: string, state?: SyntaxState) 
 // declaration a token's style can hold (`declarations`, `[property, value]` pairs), for
 // a caller that colors text as it lays it out and names each declaration once, as the
 // file editor's highlighter does a line at a time.
-export async function syntaxNow(lang: string) {
-  const shared = await ensureSyntaxLanguage(lang);
+export async function syntaxNow(lang: string): Promise<{
+  readonly declarations: readonly (readonly [string, string])[];
+  readonly tokenize: (source: string, state?: SyntaxState) => Tokenized;
+}> {
+  const shared = await loadSyntaxLanguage(lang);
   const tokenize = await shared.tokenizer(lang);
   return {
     declarations: shared.tokenDeclarations(),
     tokenize(source: string, state?: SyntaxState): Tokenized {
-      const tokenized = tokenize(source, state);
+      const tokenized = tokenize(source, state as Parameters<typeof tokenize>[1]);
       // The vendored tokenizer's output is data entering, so it is checked once, here,
       // and indexed everywhere after: that the tokens partition the source exactly.
       // Three things rest on it — lf-code numbers its lines by counting newlines in
@@ -142,9 +161,27 @@ export async function syntaxNow(lang: string) {
   };
 }
 
-type Tokenized = Awaited<ReturnType<typeof import("/vendor/syntax.esm.js").tokenize>>;
-type SyntaxState = NonNullable<Tokenized["state"]>;
-type SyntaxToken = Tokenized["tokens"][number];
+type SyntaxStyle = {
+  readonly color?: string | undefined;
+  readonly bgColor?: string | undefined;
+  readonly fontStyle?: string | number | undefined;
+  readonly fontWeight?: string | undefined;
+  readonly textDecoration?: string | undefined;
+  readonly htmlStyle?: Readonly<Record<string, string>> | undefined;
+  readonly htmlAttrs?: Readonly<Record<string, string>> | undefined;
+};
+type SyntaxToken = { readonly text: string; readonly style: SyntaxStyle };
+type SyntaxState = {
+  readonly lang: string;
+  readonly theme: string;
+  readonly themes: string[];
+  readonly getInternalStack: (theme?: string) => unknown;
+  readonly getScopes: (theme?: string) => string[] | undefined;
+};
+type Tokenized = {
+  readonly tokens: SyntaxToken[];
+  readonly state: SyntaxState | undefined;
+};
 
 // Each token color's CSS Custom Highlight, registered lazily in `CSS.highlights` as
 // `${prefix}${var}`: `lf-token-<var>` for windowed text documents (`text-document.css`)

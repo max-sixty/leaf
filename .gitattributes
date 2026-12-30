@@ -1,5 +1,6 @@
 # Generated vendor bundles and styles (build/browser/build.ts).
 browser/vendor/** linguist-generated=true
+browser/types/public/** linguist-generated=true
 packages/*/vendor/** linguist-generated=true
 server/vendor/** linguist-generated=true
 browser/styles/vendor/** linguist-generated=true

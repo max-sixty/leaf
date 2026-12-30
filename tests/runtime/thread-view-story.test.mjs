@@ -70,3 +70,43 @@ test("the quote's label opens and folds the quote, and its measure says whether 
     s.send({ _tag: "MeasuredQuote", cut: false });
     assert.deepEqual(s.model, { quoteOpen: false, quoteCut: false });
   }));
+
+test("Story.explore: ThreadCardView resolution command and key invariants", () => {
+  for (const resolution of [
+    null,
+    { reopen: false, label: "Resolve" },
+    { reopen: true, label: "Reopen" },
+  ]) {
+    const explored = Story.explore(
+      ThreadCardView,
+      { ...props, resolution },
+      {
+        messages: [
+          { _tag: "PressedResolution" },
+          { _tag: "PressedKey", command: "thread.resolution.resolve" },
+          { _tag: "PressedKey", command: "thread.resolution.reopen" },
+          { _tag: "PressedKey", command: "thread.resolution.already-resolved" },
+          { _tag: "PressedKey", command: "thread.primary" },
+          { _tag: "PressedKey", command: "thread.move" },
+          { _tag: "PressedKey", command: "thread.news" },
+        ],
+        invariant: ({ emitted }) => {
+          for (const ev of emitted) {
+            if (ev._tag !== "RequestedResolution") continue;
+            assert.ok(
+              resolution !== null,
+              "no RequestedResolution when resolution is absent",
+            );
+            assert.equal(
+              ev.reopen,
+              resolution.reopen,
+              "RequestedResolution always matches drawn resolution state",
+            );
+          }
+        },
+        depth: 2,
+      },
+    );
+    assert.equal(explored.closed, true);
+  }
+});

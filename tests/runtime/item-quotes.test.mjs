@@ -17,8 +17,11 @@ import {
   aimTargetAt,
   anchorForRange,
   captured,
+  itemLabel,
   resolveAnchor,
+  withShown,
 } from "/runtime/readings/anchor-resolution.js";
+import { readAtom } from "/runtime/base/state-atom.js";
 import { findQuote, pageText, readingParts } from "/runtime/readings/passages.js";
 import { registry } from "/runtime/state/registry.js";
 import { mountShadowRoot } from "/runtime/shadow-root.js";
@@ -293,26 +296,29 @@ const spanning = (from, start, to, end) => {
 const words = (segments) =>
   segments?.map(({ node, start, end }) => node.data.slice(start, end));
 
-// A sentence a diff wraps across two lines is one passage: the comment names the line it
-// starts on and the line it ends on, which the thread stands beside, and is found again
-// over the words between.
+// A selection across two of a widget's data names both and is found again, and
+// retains its shown.label once the second datum leaves the DOM.
 test("a selection across two of a widget's data names both and is found again", () => {
   Object.assign(registry, { $layer: { identity: "datum-run" } });
   const [first, second] = linesPage([
     "Text must reach a reader who has only",
     "that text and the files it points to.",
   ]);
+  const rows = [...document.querySelectorAll("[data-lf-item]")];
+  rows[0].setAttribute("data-lf-item-label", "Service api");
+  rows[1].setAttribute("data-lf-item-label", "Service worker");
   const range = spanning(
     first,
     first.data.indexOf("reach"),
     second,
     "that text".length,
   );
-  const anchor = anchorForRange(range);
+  const anchor = withShown(readAtom, anchorForRange(range));
   assert.equal(anchor?.detached, undefined);
   assert.equal(anchor?.item, "2");
   assert.equal(anchor?.from, "1");
   assert.equal(anchor?.quote, "reach a reader who has only that text");
+  assert.equal(anchor?.shown?.label, "Service api – Service worker");
   const resolved = resolveAnchor(anchor);
   assert.equal(resolved?.kind, "passage");
   assert.equal(resolved.exact, true);
@@ -320,6 +326,9 @@ test("a selection across two of a widget's data names both and is found again", 
     "reach a reader who has only",
     "that text",
   ]);
+  // Removing the second row preserves the captured two-row label via anchor.shown.label.
+  rows[1].remove();
+  assert.equal(itemLabel(readAtom, anchor), "Service api – Service worker");
 });
 
 // Words a line says once more after a copy of them that ends on the next line are told

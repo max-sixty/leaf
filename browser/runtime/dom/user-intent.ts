@@ -59,13 +59,13 @@ export type UserIntent = {
 export function retainUserIntent({
   source = focused(readAtom),
   available = () => true,
-  fallback = null,
+  fallback = () => null,
   count = inputCount,
   since = count(),
 }: {
   source?: unknown;
   available?: () => boolean;
-  fallback?: Element | null;
+  fallback?: () => Element | null;
   count?: () => number;
   since?: number;
 } = {}): UserIntent {
@@ -81,7 +81,10 @@ export function retainUserIntent({
     return Boolean(
       available() &&
       retained === count() &&
-      (at === document.body || at === fallback || withinSource || displaced(from, at)),
+      (at === document.body ||
+        at === fallback() ||
+        withinSource ||
+        displaced(from, at)),
     );
   };
   // The surface the work belongs to still stands, whoever holds focus.

@@ -666,9 +666,7 @@ const alone = ($, issue) =>
   });
 
 const record = (verb, detail, says) =>
-  RecordAction.make({ verb, detail, ...(says && { summary: says }) }).pipe(
-    Command.asNoop,
-  );
+  RecordAction.make({ verb, detail, ...(says && { summary: says }) });
 
 const Widget = Html.component({
   name: "lf-still-broken",
@@ -758,8 +756,7 @@ const Widget = Html.component({
       ).issues.includes(issue);
       return opened($, n, inside ? $ : alone($, issue)).run(ShowCase.make({ n }));
     },
-    TookBack: ($, { n }) =>
-      $.run(UndoAction.make({ verb: "settle", unit: String(n) }).pipe(Command.asNoop)),
+    TookBack: ($, { n }) => $.run(UndoAction.make({ verb: "settle", unit: String(n) })),
     Unranged: ($) => filtered($, { range: null }),
     Opened: ($, { n }) => {
       const issue = pileOf($.props)?.byNumber.get(n);
@@ -807,7 +804,7 @@ const Widget = Html.component({
         return $;
       const unit = String(issue.n);
       if (settledOn(props, issue.n) === does)
-        return $.run(UndoAction.make({ verb: "settle", unit }).pipe(Command.asNoop));
+        return $.run(UndoAction.make({ verb: "settle", unit }));
       const words = wordsOn(props, kept, issue.n).trim();
       const next = $.run(
         record(

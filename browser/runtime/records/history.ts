@@ -203,6 +203,7 @@ import {
   revealFragment,
 } from "../readings/anchor-resolution.js";
 import { targetSegments } from "../readings/resolved-target.js";
+import { fragmentId } from "../base/anchor-coordinate.js";
 import { pageWords } from "../readings/passages.js";
 import { focusByKey, focusKey } from "./form-preservation.js";
 import { draftFocus } from "./draft-editors.js";
@@ -778,6 +779,7 @@ export class History extends Context.Service<History, HistoryService>()(
       function beginRestoration(
         record: EntryRecord | null,
         since: number,
+        fallback: () => Element | null = () => null,
       ): Restoration {
         restoring?.abort();
         let ended = false;
@@ -786,7 +788,7 @@ export class History extends Context.Service<History, HistoryService>()(
         // what the restoration owes both read.
         let idle = 0;
         const count = () => entryInputCount() - idle;
-        const intent = retainUserIntent({ count, since });
+        const intent = retainUserIntent({ count, since, fallback });
         const moved = () => count() !== since;
         const stands = () => !ended && !moved();
         const settled: PromiseWithResolvers<void> = Promise.withResolvers();
@@ -845,7 +847,17 @@ export class History extends Context.Service<History, HistoryService>()(
           isRestoredNavigation(navigation) && kept
             ? ((currentEntry?.getState() as EntryRecord | null | undefined) ?? null)
             : null;
-        return beginRestoration(record, 0);
+        // Firefox focuses a focusable element the address's fragment names just after the
+        // document's `load`, which boot doesn't wait for, and a render may have drawn that
+        // element anew by then. Focus on whichever element bears the id is the arrival's
+        // own, so it leaves the arrival's intent standing (browser/browser-support.md,
+        // "Firefox focuses a loaded document's fragment target").
+        const { hash } = location;
+        return beginRestoration(
+          record,
+          0,
+          hash ? () => document.getElementById(fragmentId(hash)) : undefined,
+        );
       }
 
       // The thread view `url` names opened or put away by its claim (thread/address.js), then

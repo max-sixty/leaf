@@ -1263,3 +1263,166 @@ test("hunk lines with embedded CR or Unicode line separators cannot corrupt diff
     }
   }
 });
+
+test("Story.explore: Diff range merging, pending step handoffs, folds, and single-file invariants", () => {
+  const exploreProps = {
+    id: "patch",
+    refusal: null,
+    singleFile: false,
+    collapsed: true,
+    pinned: true,
+    commentable: true,
+    value: { value: patch("a.py", 3) + patch("b.py", 3), origin: null },
+  };
+  const keptCmds = [
+    { name: DiffFilter.set(exploreProps, "").name },
+    { name: DiffFolds.set(exploreProps, {}).name },
+    { name: DiffExpanded.set(exploreProps, {}).name },
+    { name: DiffActive.set(exploreProps, null).name },
+  ].map((cmd) => [cmd, { success: () => [Component.noop] }]);
+  const explored = Story.explore(Diff, exploreProps, {
+    messages: (model) => [
+      DiffMessage.Searched({ query: "a.py", hold: "120px" }),
+      DiffMessage.PressedClearFilter(),
+      DiffMessage.PressedFoldAll(),
+      DiffMessage.ToggledFile({ path: "a.py", open: true }),
+      DiffMessage.ToggledFile({ path: "a.py", open: false }),
+      DiffMessage.PressedExpand({
+        path: "a.py",
+        gapKey: "before:54",
+        direction: "up",
+        start: 10,
+        end: 20,
+      }),
+      DiffMessage.PressedExpand({
+        path: "a.py",
+        gapKey: "before:54",
+        direction: "down",
+        start: 22,
+        end: 30,
+      }),
+      DiffMessage.PressedExpand({
+        path: "a.py",
+        gapKey: "before:54",
+        direction: "both",
+        start: 21,
+        end: 21,
+      }),
+      found({ path: "a.py" }),
+      DiffMessage.CheckedStep({ id: (model.pending?.id ?? 0) + 99, stands: true }),
+      ...(model.pending
+        ? [
+            DiffMessage.CheckedStep({ id: model.pending.id, stands: false }),
+            DiffMessage.CheckedStep({ id: model.pending.id, stands: true }),
+          ]
+        : []),
+    ],
+    commands: [
+      [Announce, { success: () => [Component.noop] }],
+      [Focus, { success: () => [Component.noop] }],
+      [FindPlace, { success: () => [found({ path: "b.py" })] }],
+      [
+        Land,
+        {
+          success: (args) => [DiffMessage.Landed(args)],
+        },
+      ],
+      ...keptCmds,
+    ],
+    transition: ({ before, message, after }) => {
+      assert.ok(after.steps >= before.steps, "step counter is monotonic");
+      if (message._tag === "PressedClearFilter") {
+        assert.deepEqual([after.query, after.hold], ["", ""]);
+      }
+      // A stale CheckedStep id never clears or supersedes the standing pending step.
+      if (
+        message._tag === "CheckedStep" &&
+        before.pending !== null &&
+        message.id !== before.pending.id
+      ) {
+        assert.deepEqual(after.pending, before.pending);
+      }
+      // Expanded line coverage never shrinks across folds, filters, or steps.
+      for (const [path, ranges] of Object.entries(before.expanded)) {
+        for (const r of ranges) {
+          const covered = (after.expanded[path] ?? []).some(
+            (next) => next.start <= r.start && next.end >= r.end,
+          );
+          assert.ok(
+            covered,
+            `expanded range ${r.start}..${r.end} survived ${message._tag}`,
+          );
+        }
+      }
+    },
+    invariant: ({ model, pending, subscriptions }) => {
+      const activeSubs = subscriptions();
+      // Every file's expanded ranges stay strictly sorted, disjoint, and non-adjacent.
+      for (const ranges of Object.values(model.expanded)) {
+        for (let i = 0; i < ranges.length; i += 1) {
+          assert.ok(ranges[i].start <= ranges[i].end);
+          if (i > 0) {
+            assert.ok(
+              ranges[i - 1].end + 1 < ranges[i].start,
+              "adjacent or overlapping expanded ranges must merge",
+            );
+          }
+        }
+      }
+      // Every pending step has a valid id <= steps and holds its step-hold subscription.
+      if (model.pending !== null) {
+        assert.ok(model.pending.id <= model.steps);
+        assert.ok(
+          activeSubs.includes(`step-hold:${model.pending.id}`),
+          "pending step holds its intent subscription",
+        );
+      }
+      // Default-matching folds (collapsed: true => false) are never persisted by foldsOf.
+      for (const value of Object.values(foldsOf(model, exploreProps))) {
+        assert.equal(
+          value,
+          true,
+          "collapsed diff only persists explicitly opened folds",
+        );
+      }
+      // No CheckedStep(stands: false) ever issues Land (checked via pending when model.pending cleared).
+      for (const { command } of pending) {
+        if (command.name === Land.key) {
+          assert.equal(model.pending, null);
+        }
+      }
+    },
+    depth: 3,
+    states: 15_000,
+  });
+  assert.ok(explored.states > 100, `explored ${explored.states} diff states`);
+
+  // Single-file mode renders at most one active file across reveals, steps, and folds.
+  const singleFile = Story.explore(
+    Diff,
+    { ...exploreProps, singleFile: true, collapsed: false },
+    {
+      messages: [
+        DiffMessage.RevealedFile({ path: "a.py" }),
+        DiffMessage.RevealedFile({ path: "b.py" }),
+        DiffMessage.ToggledFile({ path: "a.py", open: false }),
+        DiffMessage.ToggledFile({ path: "b.py", open: false }),
+        DiffMessage.Asked({ id: 1, key: JSON.stringify(["b.py", "file"]) }),
+        DiffMessage.Asked({ id: 2, key: JSON.stringify(["a.py", "file"]) }),
+      ],
+      commands: keptCmds,
+      invariant: ({ subscriptions }) => {
+        const renderingFiles = subscriptions().filter((s) => s.startsWith("render:"));
+        assert.ok(
+          renderingFiles.length <= 1,
+          `singleFile renders at most one file, saw ${renderingFiles.join(", ")}`,
+        );
+      },
+      depth: 3,
+    },
+  );
+  assert.ok(
+    singleFile.states > 20,
+    `explored ${singleFile.states} single-file diff states`,
+  );
+});

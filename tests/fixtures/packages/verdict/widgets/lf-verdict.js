@@ -4,7 +4,7 @@
 // choice, as the source its `source` names delivers. A press records `decide` via
 // `RecordAction`, and each choice carries `data-lf-part`, making it a comment target.
 // Off a Leaf page `state` is undefined and the choices stay unavailable.
-import { Command, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
   renderHost,
@@ -44,7 +44,7 @@ const Verdict = Html.component({
               verb: "decide",
               detail: { value },
               summary: label,
-            }).pipe(Command.asNoop),
+            }),
           )
         : $.model,
   },

@@ -413,3 +413,103 @@ test("a finished line follows its widget's words as a revision changes them", as
   revise('<main><p id="w1">Renamed widget text</p></main>');
   assert.equal(read().done?.items[0]?.name.name, "Renamed widget text");
 });
+
+test("Tasks status words name Stopped, On it, Waiting on reason, and Done, and message questions update when re-asked", async (t) => {
+  const { wordsText } = await import("/runtime/base/voice.js");
+  const { servedMessage, servedThread } = await import("../served.mjs");
+
+  serve({
+    tasks: [
+      task("stopped", { state: "stalled", text: "Porting" }),
+      task("running", { state: "running", text: "Drafting" }),
+      { ...task("held", { state: "on_hold" }), detail: "its review" },
+      task("done", { outcome: "done" }),
+    ],
+  });
+  const { read: readTasks } = await listsOver(t, "agent");
+  const { lines, done } = readTasks();
+  assert.deepEqual(keys(lines), ["stopped", "running", "held"]);
+  assert.match(lines[0].word, /Stopped|went quiet/i);
+  assert.match(wordsText(lines[0].said), /Porting/);
+  assert.equal(lines[1].word, "On it");
+  assert.match(wordsText(lines[1].said), /Drafting/);
+  assert.equal(lines[2].word, "Waiting on its review");
+  assert.equal(done?.count, 1);
+  panelStore().toggleUnfolded("done");
+  assert.equal(readTasks().done?.items[0]?.word, "Done");
+
+  // Message-question card holds its row while open, clears on reopen once answered, and
+  // replaces its message when the agent re-asks in the same thread.
+  const serveThreadsAndQuestions = (
+    /** @type {any[]} */ msgs,
+    /** @type {any[]} */ questions,
+  ) => {
+    const state = servedState({ taken: ++taken });
+    const view = state.browser.views[1];
+    view.questions = questions;
+    view.thread = { threads: [servedThread(msgs)] };
+    view.work_lists.questions = questions
+      .filter(({ next_actor }) => next_actor)
+      .map((record) => servedWorkListRow(record, { kind: "question", owner: "user" }));
+    view.work_lists.done = questions
+      .filter(({ next_actor }) => !next_actor)
+      .map((record) => servedWorkListRow(record, { kind: "question", owner: "user" }));
+    applicationState.identify(1);
+    applicationState.adopt(state);
+  };
+  const msgQ = (/** @type {string} */ msgId, text, answered = false) => ({
+    id: `message:${msgId}`,
+    source: { kind: "message", id: msgId, thread: "t-msgq" },
+    thread: "t-msgq",
+    message: msgId,
+    prompt: { text, target: null },
+    answer: answered ? { event: { id: "u-ans" } } : null,
+    next_actor: answered ? null : "user",
+    state: answered ? "ended" : "waiting",
+    reason: null,
+    outcome: answered ? "done" : null,
+    answered,
+  });
+
+  const q1 = servedMessage("t-msgq", {
+    kind: "comment",
+    author: "agent",
+    text: "Which branch should we target?",
+  });
+  serveThreadsAndQuestions([q1], [msgQ("t-msgq", q1.text)]);
+  const { read: readQ } = await listsOver(t, "user");
+  assert.equal(readQ().lines.length, 1);
+  assert.equal(readQ().lines[0].message?.messageKey, "t-msgq");
+  assert.equal(readQ().lines[0].answers.kind, "reply");
+
+  // Re-asking in the same thread supersedes the earlier question and shows the new message.
+  const q2 = servedMessage("m-reask", {
+    seq: 2,
+    parent: "t-msgq",
+    author: "agent",
+    text: "Actually, target main or release?",
+  });
+  serveThreadsAndQuestions(
+    [q1, q2],
+    [msgQ("t-msgq", q1.text, true), msgQ("m-reask", q2.text, false)],
+  );
+  panelStore().closeRoutes();
+  panelStore().pushRoute({ view: "work-list" });
+  assert.deepEqual(keys(readQ().lines), ["message:m-reask"]);
+  assert.equal(readQ().lines[0].message?.messageKey, "m-reask");
+
+  // Answering clears it on reopen into Done (shown on Tasks tab).
+  const ans = servedMessage("u-ans", {
+    seq: 3,
+    parent: "t-msgq",
+    author: "user",
+    text: "Target main.",
+  });
+  serveThreadsAndQuestions([q1, q2, ans], [msgQ("m-reask", q2.text, true)]);
+  assert.equal(readQ().lines[0].answers.kind, "answered");
+  panelStore().closeRoutes();
+  panelStore().pushRoute({ view: "work-list" });
+  assert.equal(readQ().lines.length, 0);
+  panelStore().selectWorkListTab("agent");
+  assert.equal(readQ().done?.count, 1);
+});

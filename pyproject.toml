@@ -20,6 +20,7 @@ ignore-hidden = false
 extend-exclude = [
   ".git",
   "browser/vendor/**",
+  "browser/types/public/**",
   "packages/**/vendor/**",
   "server/vendor/**",
   "examples/data-explorer.data.json",

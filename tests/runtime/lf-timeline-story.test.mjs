@@ -72,9 +72,10 @@ test("A row, a mark or a comment's event moves the step without a word", () => {
       .resolve(keepLast, Component.noop);
     s.shared(TimelineKept, 4200);
     const keepFirst = keepTime(0);
-    s.send(TimelineMessage.RevealedEvent({ step: 0 }))
+    s.send(TimelineMessage.RevealedEvent({ trip: 1, key: "event:a-read" }))
       .expectExact(keepFirst)
       .resolve(keepFirst, Component.noop);
+    assert.deepEqual(s.model.shown, { id: 1, at: "event:a-read" });
   });
 });
 

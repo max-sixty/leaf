@@ -571,16 +571,21 @@ const HostState = Schema.Struct({
   holds: Schema.Array(Schema.String),
   failure: Schema.NullOr(FailureBeside),
   keyScope: Schema.NullOr(Schema.String),
+  shows: Schema.Boolean,
 });
 type HostState = typeof HostState.Type;
-const EMPTY_HOST: HostState = { holds: [], failure: null, keyScope: null };
+const EMPTY_HOST: HostState = {
+  holds: [],
+  failure: null,
+  keyScope: null,
+  shows: false,
+};
 
 const collectHost = (reports: readonly LeafReport[]): HostState => ({
-  holds: reports.flatMap(({ busy }) =>
-    typeof busy === "string" ? [busy] : busy ? ["widget"] : [],
-  ),
+  holds: reports.flatMap(({ busy }) => (busy ? [busy] : [])),
   failure: reports.find(({ failure }) => failure)?.failure ?? null,
   keyScope: reports.flatMap(({ keyScope }) => keyScope ?? []).join(" ") || null,
+  shows: reports.some((report) => "shown" in report),
 });
 
 const WidgetHostLeafEvent = UiSchema.TaggedEnum({
@@ -663,7 +668,7 @@ const WidgetHostMsg = UiSchema.TaggedEnum({
   // What the widget's subtree reports, what it says of itself as a whole, or why no
   // comment can name one row of its data (`refuseData`), changed.
   PresentationChanged: {},
-  // `SeatLeaf` reported changed `busy` holds, `failure`, or `keyScope`.
+  // `WidgetHostLeaf` reported changed `busy` holds, `failure`, `keyScope`, or `shows`.
   HostChanged: { host: HostState },
   // The draw in which the seat's place reported `drew` has committed (`MarkRendered`).
   Committed: { drew: Schema.Any },
@@ -672,7 +677,7 @@ const WidgetHostMsg = UiSchema.TaggedEnum({
   Unnamed: {},
 });
 
-const WidgetHostInnerMsg = UiSchema.TaggedEnum({
+export const WidgetHostInnerMsg = UiSchema.TaggedEnum({
   // The widget's own code threw while it drew `props` (Effect UI's `onFailure`).
   Failed: { props: Schema.Any },
   // What the widget would draw may have changed since it failed.
@@ -688,7 +693,7 @@ const WidgetHostModel = Schema.Struct({
   told: Schema.NullOr(FailureRef),
   // The widget shows threads but has no id for a thread to name it by.
   unnamed: Schema.Boolean,
-  // Current `busy` holds, `failure`, and `keyScope` collected by `SeatLeaf`.
+  // Current `busy` holds, `failure`, `keyScope`, and `shows` collected by `WidgetHostLeaf`.
   host: HostState,
 });
 type WidgetHostModel = typeof WidgetHostModel.Type;
@@ -1127,7 +1132,7 @@ type LazyWidgetComponent = Component.Lazy<any, any, LeafServices | PressMark>;
 // its props issue (`claiming`): while it is `drawing` and for each busy `Tell`
 // (`holds`), so each producer owns its own hold. It reports the reading it drew
 // (`drew`), so the host hears it back with whatever the widget's draw of it holds.
-const WidgetHostInner = Html.component({
+export const WidgetHostInner = Html.component({
   name: "leaf/WidgetHostInner",
   props: Schema.Struct({
     ext: ExtRef,
@@ -1205,7 +1210,7 @@ const canRenderNow = (
 
 // Where the seat stands with what its widget's place reports, what the widget says of
 // itself and its data, and whether it is marked rendered.
-const widgetHostPhase = (
+export const widgetHostPhase = (
   model: WidgetHostModel,
   ext: DerivedExternal,
   reports: readonly PresentationReport[],
@@ -1389,6 +1394,7 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
         widget: {
           data: ext.data,
           standIn: ext.standIn,
+          shows: model.host.shows,
           refusal: dataRefusal(widgetHostAt(node, drawing)),
         },
         quiet: ext.quietWords,

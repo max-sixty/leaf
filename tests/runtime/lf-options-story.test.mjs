@@ -562,3 +562,184 @@ test("a settled group names its authored selected option when prior picks are in
         yield* play.expect(Locator.attr("id", "c-pg")).toHaveAttribute("hidden", false);
       }),
   ));
+
+test("Story.explore: Options pick, undo-reopen, Done, own-words, and settled disclosure invariants", () => {
+  const multipleProps = makeProps({
+    multiple: true,
+    settled: true,
+    state: marked(["ship"], ["Ask Ana"], sent(["ship"])),
+  });
+  const keptCmd = { name: OptionsKept.set(multipleProps, true).name };
+  for (const settledOpen of [false, true]) {
+    const multiple = Story.explore(Options, multipleProps, {
+      shared: [
+        [
+          GroupPageFacts,
+          {
+            asking: false,
+            changes: 0,
+            refs: {},
+            labels: { ship: "Ship it", hold: "Hold it" },
+          },
+        ],
+        [Draft, { text: "Ask Ben", attempt: "a1", payload: undefined }],
+        [OptionsKept, settledOpen],
+      ],
+      messages: [
+        { _tag: "Picked", id: "hold" },
+        { _tag: "Picked", id: "ship" },
+        { _tag: "ReachedForWords" },
+        { _tag: "PressedOwn", index: 0 },
+        { _tag: "Sent" },
+        { _tag: "PressedDone" },
+        { _tag: "ToggledSettled" },
+        { _tag: "Revealed" },
+      ],
+      commands: [
+        [RecordAction, { success: () => [Component.noop] }],
+        [UndoAction, { success: () => [Component.noop] }],
+        [Focus, { success: () => [Component.noop] }],
+        [ScrollIntoView, { success: () => [Component.noop] }],
+        [StandOnPick, { success: () => [Component.noop] }],
+        [keptCmd, { success: () => [Component.noop] }],
+      ],
+      transition: ({ message, after }) => {
+        // Picked on an already-answered multiple group marks reopened so a
+        // double-click ReachedForWords undoes both mark and choose.
+        if (message._tag === "Picked") {
+          assert.equal(after.reopened, true);
+        }
+      },
+      invariant: ({ model, pending }) => {
+        for (const { command } of pending) {
+          if (command.name !== keptCmd.name) continue;
+          // Any OptionsKept update flips away from the current settledOpen reading.
+          assert.equal(command.args.value, !settledOpen);
+        }
+        const undos = pending
+          .filter((p) => p.command.name === UndoAction.key)
+          .map((p) => p.command.args.verb);
+        // In multiple mode, choose is never undone before a prior pick reopened Done's answer.
+        if (undos.includes("choose")) {
+          assert.equal(
+            model.reopened,
+            true,
+            "choose is undone only after a pick reopened a Done answer",
+          );
+        }
+      },
+      depth: 3,
+    });
+    assert.ok(
+      multiple.states > 10,
+      `explored ${multiple.states} multiple-options states (settledOpen=${settledOpen})`,
+    );
+  }
+  // Revealed never closes an already-open settled disclosure.
+  Story.explore(Options, multipleProps, {
+    shared: [
+      [
+        GroupPageFacts,
+        {
+          asking: false,
+          changes: 0,
+          refs: {},
+          labels: { ship: "Ship it", hold: "Hold it" },
+        },
+      ],
+      [Draft, { text: "Ask Ben", attempt: "a1", payload: undefined }],
+      [OptionsKept, true],
+    ],
+    messages: [{ _tag: "Revealed" }],
+    invariant: ({ pending }) => {
+      assert.deepEqual(pending, []);
+    },
+    depth: 2,
+  });
+
+  // Single-choice from either an existing own-words answer or an existing pick: picks and
+  // own words stay mutually exclusive and never emit `mark`.
+  for (const state of [reading([], {}, ["Existing"]), reading(["ship"])]) {
+    const single = Story.explore(Options, makeProps({ state }), {
+      shared: [
+        [
+          GroupPageFacts,
+          {
+            asking: true,
+            changes: 0,
+            refs: {},
+            labels: { ship: "Ship it", hold: "Hold it" },
+          },
+        ],
+        [Draft, { text: "Custom", attempt: "a2", payload: undefined }],
+        [OptionsKept, false],
+      ],
+      messages: [
+        { _tag: "Picked", id: "ship" },
+        { _tag: "Picked", id: "hold" },
+        { _tag: "Sent" },
+        { _tag: "PressedOwn", index: 0 },
+        { _tag: "Asked", value: "wait", words: "Wait" },
+        { _tag: "Asked", value: "", words: "Clear" },
+        { _tag: "ReachedForWords" },
+      ],
+      commands: [
+        [RecordAction, { success: () => [Component.noop] }],
+        [UndoAction, { success: () => [Component.noop] }],
+        [Focus, { success: () => [Component.noop] }],
+        [ScrollIntoView, { success: () => [Component.noop] }],
+        [StandOnPick, { success: () => [Component.noop] }],
+      ],
+      invariant: ({ pending }) => {
+        for (const { command } of pending) {
+          if (command.name !== RecordAction.key) continue;
+          assert.equal(command.args.verb, "choose");
+          const { value, words } = command.args.detail;
+          assert.equal(
+            Boolean(value?.length && words?.length),
+            false,
+            "single-choice pick and own words are mutually exclusive",
+          );
+        }
+      },
+      depth: 2,
+    });
+    assert.ok(single.states > 5, `explored ${single.states} single-options states`);
+  }
+
+  // Unavailable or readonly options never record any action across any message interleaving.
+  const locked = Story.explore(
+    Options,
+    makeProps({
+      readonly: true,
+      state: { ...reading(["ship"]), choose: { available: false } },
+    }),
+    {
+      shared: [
+        [
+          GroupPageFacts,
+          {
+            asking: false,
+            changes: 0,
+            refs: {},
+            labels: { ship: "Ship it", hold: "Hold it" },
+          },
+        ],
+        [Draft, { text: "Blocked", attempt: "a3", payload: undefined }],
+        [OptionsKept, false],
+      ],
+      messages: [
+        { _tag: "Picked", id: "ship" },
+        { _tag: "Sent" },
+        { _tag: "PressedOwn", index: 0 },
+        { _tag: "PressedDone" },
+        { _tag: "Asked", value: "wait", words: "Wait" },
+      ],
+      invariant: ({ pending }) => {
+        assert.deepEqual(pending, []);
+      },
+      depth: 3,
+    },
+  );
+  assert.equal(locked.closed, true);
+});

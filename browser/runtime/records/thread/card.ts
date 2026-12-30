@@ -190,7 +190,7 @@ export const panelDrawnAtom = Atom.family((key: string) =>
     return reading && (shownIn(get(placesAtom(key)), PANEL) ?? plain(reading));
   }),
 );
-const CardSource = UiAtom.family(sourceAtom, { name: "ThreadCardSource" });
+export const CardSource = UiAtom.family(sourceAtom, { name: "ThreadCardSource" });
 
 /** Moves as a card's node comes onto the page or leaves it, and as its view first draws
  *  the thread there, so a reading of the node a surface draws for a thread

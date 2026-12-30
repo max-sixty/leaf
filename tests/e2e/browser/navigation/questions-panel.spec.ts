@@ -112,12 +112,9 @@ const ONE_DECISION_PAGE = leafPage(
 const NO_DECISIONS_PAGE = leafPage("No decisions", "<h1>No decisions remain</h1>");
 
 const LEAF_MOTIONS: Readonly<Record<string, string>> = {
-  "rotate(-12deg) scale(1.15)": "nod",
-  "translateX(-3px) rotate(-5deg)": "shake",
-  "translateY(-3px) scale(1.14)": "perk",
-  "rotate(10deg)": "sway",
-  "rotate(180deg) scale(1.15)": "twirl",
-  "rotate(14deg) translateX(1px)": "beckon",
+  "rotate(-6.2deg)": "notice",
+  "rotate(2.8deg)": "walk",
+  "rotate(-10deg) scale(1.08)": "questions-empty",
 };
 
 const askedThread = (
@@ -1444,7 +1441,10 @@ test("the Leaf answers each moment with its gesture", async ({
     (window as QuestionsWindow).__lfLeaf = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (keyframes, options) {
-      if (this.matches(".lf-fp-icon > svg") && Array.isArray(keyframes)) {
+      if (
+        this.matches('.lf-fp-icon > svg [data-lf-part="leaf"]') &&
+        Array.isArray(keyframes)
+      ) {
         const t = (keyframes[1] as Keyframe | undefined)?.transform;
         if (typeof t === "string") (window as QuestionsWindow).__lfLeaf!.push(t);
       }
@@ -1463,9 +1463,9 @@ test("the Leaf answers each moment with its gesture", async ({
 
   await page.keyboard.press("q");
   await expect(page.locator("#only-decision")).toBeFocused();
-  expect(await gestures(1)).toEqual(["nod"]);
+  expect(await gestures(1)).toEqual(["walk"]);
   await page.keyboard.press("q");
-  expect(await gestures(2)).toEqual(["nod", "nod"]);
+  expect(await gestures(2)).toEqual(["walk", "walk"]);
 
   await page.keyboard.press("Tab");
   await expect(page.locator("#only .lf-pick").first()).toBeFocused();
@@ -1476,7 +1476,7 @@ test("the Leaf answers each moment with its gesture", async ({
   await expect(
     page.locator('.lf-fp-badge > svg[data-lf-symbol="check"]'),
   ).toBeVisible();
-  expect(await gestures(3)).toEqual(["nod", "nod", "twirl"]);
+  expect(await gestures(3)).toEqual(["walk", "walk", "questions-empty"]);
   await page.clock.runFor(1_200);
   await expect(page.locator(".lf-fp-icon")).not.toHaveAttribute("data-lf-cleared", "");
   await expect(page.locator(".lf-fp-badge")).toBeHidden();
@@ -1490,7 +1490,7 @@ test("the Leaf answers each moment with its gesture", async ({
 
   await page.keyboard.press("q");
   await expectPanelSays(page, "No questions");
-  expect(await gestures(4)).toEqual(["nod", "nod", "twirl", "nod"]);
+  expect(await gestures(4)).toEqual(["walk", "walk", "questions-empty", "notice"]);
 
   await page.locator("h1").selectText();
   await expectPanelSays(page, "One decision");
@@ -1502,7 +1502,7 @@ test("the Leaf answers each moment with its gesture", async ({
         requestAnimationFrame(() => requestAnimationFrame(() => r())),
       ),
   );
-  expect(await gestures(4)).toEqual(["nod", "nod", "twirl", "nod"]);
+  expect(await gestures(4)).toEqual(["walk", "walk", "questions-empty", "notice"]);
 });
 
 test("emptying Questions pulses seated Leaf without peek and clears on undo", async ({

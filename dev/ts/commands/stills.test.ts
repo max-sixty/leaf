@@ -277,7 +277,11 @@ describe("leaf-dev stills", () => {
   );
 
   it("resolves state windows, --viewport, --touch, and refuses unknown states/viewports", async () => {
-    const names = ["security-boundary", "playground-short-window", "margin-gallery"];
+    const names = [
+      "security-boundary",
+      "playground-short-window",
+      "plan-thread-in-panel",
+    ];
     const resolveWindows = async (viewport: string | null, touch: boolean | null) => {
       const resolved = await Effect.runPromise(
         resolveStates(names, viewport, touch).pipe(Effect.provide(BunServices.layer)),
@@ -299,27 +303,27 @@ describe("leaf-dev stills", () => {
     expect(got["default"]).toEqual({
       "security-boundary": { size: [1440, 900], touch: false },
       "playground-short-window": { size: [844, 390], touch: false },
-      "margin-gallery": { size: [390, 844], touch: true },
+      "plan-thread-in-panel": { size: [390, 844], touch: true },
     });
     expect(got["dims"]).toEqual({
       "security-boundary": { size: [390, 844], touch: false },
       "playground-short-window": { size: [390, 844], touch: false },
-      "margin-gallery": { size: [390, 844], touch: false },
+      "plan-thread-in-panel": { size: [390, 844], touch: false },
     });
     expect(got["phone"]).toEqual({
       "security-boundary": { size: [390, 844], touch: true },
       "playground-short-window": { size: [390, 844], touch: true },
-      "margin-gallery": { size: [390, 844], touch: true },
+      "plan-thread-in-panel": { size: [390, 844], touch: true },
     });
     expect(got["touch"]).toEqual({
       "security-boundary": { size: [1440, 900], touch: true },
       "playground-short-window": { size: [844, 390], touch: true },
-      "margin-gallery": { size: [390, 844], touch: true },
+      "plan-thread-in-panel": { size: [390, 844], touch: true },
     });
     expect(got["no_touch"]).toEqual({
       "security-boundary": { size: [1440, 900], touch: false },
       "playground-short-window": { size: [844, 390], touch: false },
-      "margin-gallery": { size: [390, 844], touch: false },
+      "plan-thread-in-panel": { size: [390, 844], touch: false },
     });
 
     const h = createHarness();

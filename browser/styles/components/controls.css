@@ -1527,7 +1527,7 @@ input[data-lf-voice="leaf"]::placeholder {
    modules find an entry by `.lf-margin-entry` and never by this face's class.
 
    Here with the other faces, page-side rather than in chrome.css, because a margin
-   entry stands in the page's own margin and a package contributes to it: adopted
+   entry stands in the page's own margin: adopted
    after the theme, its face in chrome.css would beat the rules beside it by nothing
    better than arriving last, so the `…` would never take the ink its own rule asks
    for on hover. The states below stay in document order, each reading the one above it.

@@ -1271,7 +1271,6 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
       Effect.gen(function* () {
         const { at } = yield* Workspace;
         const sentAgain = yield* Deferred.make<void>();
-        let asked = 0;
         let sent = 0;
         const wakeLayer = noopWakeLayer({
           wakeInterrupted: () =>
@@ -1282,7 +1281,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
                 : Effect.void;
             }),
           // The harness tells of the failure once the look that sent the wake is over.
-          wakeRetryAt: () => Effect.sync(() => (asked++ === 0 ? null : 0)),
+          wakeRetryAt: () => Effect.sync(() => (sent === 0 ? null : 0)),
           titleUntitledThreads: () => Effect.succeed(true),
         });
         yield* TestClock.setTime(

@@ -24,7 +24,9 @@ import {
   Cause,
   Context,
   Effect,
+  FetchHttpClient,
   FiberSet,
+  HttpClientResponse,
   Latch,
   Layer,
   Schedule,
@@ -45,7 +47,6 @@ import {
   stateApplying,
 } from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
-import { executeHttp, received, streamHttp } from "../transport/http.js";
 import { describeFailure } from "../lib/exception.js";
 import { Drafts } from "../records/drafts.js";
 import {
@@ -115,44 +116,53 @@ export const readState: Effect.Effect<
         // stops answering cannot own the page's single read slot. Network absence is a
         // completed answer so the offline authored page stays honest; malformed JSON or
         // state decoding escapes so the caller retains the recovery boundary.
-        const fetched = yield* executeHttp(
-          config.pageUrl("api/state"),
-          {
-            // While Chrome restores a tab it answers any other cache mode from its disk,
-            // which would draw questions answered since as open, for the user to answer
-            // over.
-            cache: "no-store",
-            headers: serverClient.documentHeaders(heldHeaders(held)),
-          },
-          (res) =>
-            Effect.gen(function* () {
-              if (!serverClient.admitResponse(res))
-                return { kind: "done", value: NOTHING } as const;
-              // A refusal is not state: the server answers a missing key with error-shaped JSON
-              // at 401. A live server refusing the key and a dead one both leave the page
-              // unreachable from here; the page status says which, since only the refused key has a
-              // recourse the user takes (`serverClient.keyRefused()`). A gateway answering for a server
-              // behind it that isn't there, such as the website's edge while a container starts,
-              // is no answer either. Any other failure is the live server's own, which names
-              // itself (server/serving/page-server.ts): the page says that fault rather
-              // than calling the server offline, and asks again as it would of an
-              // absent one.
-              if (!res.ok) {
-                if (res.status === 401 || NO_SERVER_BEHIND.has(res.status))
-                  return { kind: "done", value: NOTHING } as const;
-                const answer = yield* Effect.tryPromise(() => res.json()).pipe(
-                  Effect.orElseSucceed(() => null),
-                );
-                return {
-                  kind: "done",
-                  value: { state: null, fault: answer?.error ?? `HTTP ${res.status}` },
-                } as const;
-              }
-              // Receiving headers does not complete delivery: the body can still be lost.
-              // Keep transport failure separate from parsing a fully delivered answer.
-              const text = yield* received(() => res.text());
-              return { kind: "text", text } as const;
-            }),
+        const fetched = yield* Effect.scoped(
+          serverClient.admittedHttp
+            .get(config.pageUrl("api/state"), {
+              headers: heldHeaders(held),
+            })
+            .pipe(
+              // While Chrome restores a tab it answers any other cache mode from its disk,
+              // which would draw questions answered since as open, for the user to answer
+              // over.
+              Effect.provideService(FetchHttpClient.RequestInit, {
+                cache: "no-store",
+              }),
+              Effect.flatMap((res) =>
+                Effect.gen(function* () {
+                  // A refusal is not state: the server answers a missing key with error-shaped JSON
+                  // at 401. A live server refusing the key and a dead one both leave the page
+                  // unreachable from here; the page status says which, since only the refused key has a
+                  // recourse the user takes (`serverClient.keyRefused()`). A gateway answering for a server
+                  // behind it that isn't there, such as the website's edge while a container starts,
+                  // is no answer either. Any other failure is the live server's own, which names
+                  // itself (server/serving/page-server.ts): the page says that fault rather
+                  // than calling the server offline, and asks again as it would of an
+                  // absent one.
+                  if (res.status < 200 || res.status >= 300) {
+                    if (res.status === 401 || NO_SERVER_BEHIND.has(res.status))
+                      return { kind: "done", value: NOTHING } as const;
+                    const answer = (yield* res.json.pipe(
+                      Effect.orElseSucceed(() => null),
+                    )) as { error?: unknown } | null;
+                    return {
+                      kind: "done",
+                      value: {
+                        state: null,
+                        fault:
+                          typeof answer?.error === "string"
+                            ? answer.error
+                            : `HTTP ${res.status}`,
+                      },
+                    } as const;
+                  }
+                  // Receiving headers does not complete delivery: the body can still be lost.
+                  // Keep transport failure separate from parsing a fully delivered answer.
+                  const text = yield* res.text;
+                  return { kind: "text", text } as const;
+                }),
+              ),
+            ),
         ).pipe(
           serverClient.whileAnswering,
           Effect.orElseSucceed(() => ({ kind: "done", value: NOTHING }) as const),
@@ -201,18 +211,18 @@ export const documentRead: Effect.Effect<
   if (!carried) throw new Error("the page's document carries no state answer");
   carried.remove();
   const { status, headers, body } = JSON.parse(carried.textContent ?? "");
-  const answer = new Response(null, { status, headers });
+  const answer = { status, headers: Object.fromEntries(new Headers(headers)) };
   const [load] = performance.getEntriesByType(
     "navigation",
   ) as PerformanceNavigationTiming[];
   if (
     (load && fromStore(load)) ||
-    (config.delivery.release && !answer.headers.has("Leaf-Release"))
+    (config.delivery.release && answer.headers["leaf-release"] === undefined)
   )
     return yield* readState;
   const serverClient = yield* ServerClient;
   if (!serverClient.admitResponse(answer)) return NOTHING;
-  if (!answer.ok) return { state: null, fault: body.error };
+  if (status < 200 || status >= 300) return { state: null, fault: body.error };
   return {
     state: completeState(body as StateResponse, serverClient.heldReading()),
     fault: null,
@@ -388,21 +398,6 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           return null;
         return get(pagesFollowedAtom) ? "api/news?pages=1" : "api/news";
       });
-      const admit = (response: Response) =>
-        Effect.gen(function* () {
-          const admitted = yield* Effect.try({
-            try: () => serverClient.admitResponse(response),
-            catch: (cause) => new NewsError({ message: describeFailure(cause) }),
-          });
-          if (!admitted)
-            return yield* new LayerRefused({
-              message: "news belongs to another delivery",
-            });
-          if (!response.ok)
-            return yield* new NewsError({
-              message: `news returned HTTP ${response.status}`,
-            });
-        });
       // What the page does with the news its stream brings: the page's own reading
       // and the user's drafts, or the machine's other live pages.
       const hear = (event: Sse.Event) =>
@@ -437,10 +432,17 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
       // mutates session state, abandons a request, or reschedules.
       const follow = (path: string) =>
         Effect.suspend(() =>
-          streamHttp(
-            config.pageUrl(path),
-            { headers: serverClient.documentHeaders() },
-            admit,
+          HttpClientResponse.stream(
+            serverClient.admittedHttp.get(config.pageUrl(path)).pipe(
+              // The request bypasses the HTTP cache. Firefox holds a second request
+              // for an address until the cache entry the first request is writing
+              // completes, and a held answer never completes, so another tab of the
+              // page would hear nothing.
+              Effect.provideService(FetchHttpClient.RequestInit, {
+                cache: "no-store",
+              }),
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+            ),
           ).pipe(
             Stream.timeoutOrElse({
               duration: SILENCE_MS,
@@ -452,6 +454,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             Stream.runForEach(hear),
           ),
         ).pipe(
+          Effect.scoped,
           // A server that answered in another delivery's name still answers, and may
           // be taking the gestures a reload onto it waits for.
           Effect.tapError((error) =>

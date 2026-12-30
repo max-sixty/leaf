@@ -29,7 +29,7 @@
  */
 import { kindWord } from "../readings/addressable-names.js";
 import { objectIds } from "../base/ids.js";
-import { Effect, Schema } from "/vendor/effect-ui.js";
+import { Effect, HttpClientResponse, Schema } from "/vendor/effect-ui.js";
 import { diffArrays } from "/vendor/jsdiff.esm.js";
 import { drawnFrom, inChrome } from "../base/ui-marks.js";
 import { queryAllUnder } from "../dom/shadow.js";
@@ -69,7 +69,6 @@ import {
 } from "../state/registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";
 import { projectDocument, readApplication } from "../state/semantic-state.js";
-import { executeHttp, received } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";
 import type { ServedRevision, ServedViewResponse } from "../../types/contract.js";
 import type { Anchor, ProjectionEntry } from "../../types/domain.js";
@@ -298,17 +297,21 @@ function baseReading(
     });
   const at = through == null ? "" : `&through_seq=${through}`;
   return Effect.flatMap(ServerClient, (client) =>
-    executeHttp(pageUrl(`api/view?revision=${revision}${at}`), {}, (res) =>
-      Effect.gen(function* () {
-        // The reading is another revision's, so only its server is held to this document's.
-        if (!client.admitReading(res))
-          return yield* new LayerRefused({
-            message: "Leaf changed while comparing",
-          });
-        if (!res.ok) return yield* failed();
-        return yield* received(() => res.json() as Promise<ServedViewResponse>);
-      }),
-    ).pipe(Effect.catchTag("HttpError", (err) => Effect.fail(failed(err)))),
+    Effect.scoped(
+      client.pageHttp.get(pageUrl(`api/view?revision=${revision}${at}`)).pipe(
+        Effect.flatMap((res) =>
+          Effect.gen(function* () {
+            // The reading is another revision's, so only its server is held to this document's.
+            if (!client.admitReading(res))
+              return yield* new LayerRefused({
+                message: "Leaf changed while comparing",
+              });
+            yield* HttpClientResponse.filterStatusOk(res);
+            return (yield* res.json) as ServedViewResponse;
+          }),
+        ),
+      ),
+    ).pipe(Effect.catchTag("HttpClientError", (err) => Effect.fail(failed(err)))),
   );
 }
 
@@ -912,7 +915,9 @@ export function diffWith(
 // in-flight fetches.
 export function loadBase(
   base: ComparisonBase,
-  fetchDocument: (url: string) => Effect.Effect<Document, VersionLoadError>,
+  fetchDocument: (
+    url: string,
+  ) => Effect.Effect<Document, VersionLoadError, ServerClient>,
 ) {
   return Effect.gen(function* () {
     const [doc, { document }] = yield* Effect.all(

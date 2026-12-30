@@ -1168,9 +1168,9 @@ export function createHintSession<C extends { code: string }>(
     say.announce(armed ? `${wordsText(said)}. The current hints are unchanged.` : said);
     say.notice(said, {
       announce: false,
+      moment: "miss",
       stands: (get) => get(miss.atom) === stamp,
     });
-    say.gesture("error");
   }
 
   function type(key: string, say: Say) {

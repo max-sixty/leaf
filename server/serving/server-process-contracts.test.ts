@@ -1774,6 +1774,7 @@ it.layer(ProcessContractsLayer, {
           Effect.provideService(Presence, {
             ...realPresence,
             otherPages: () => Effect.die("state/event must never scan neighbor pages"),
+            otherPage: () => Effect.die("state/event must never scan neighbor pages"),
           }),
         );
       }),

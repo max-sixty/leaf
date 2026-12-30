@@ -128,6 +128,7 @@ export const changeResolution = Effect.fnUntraced(function* ({
   const back = undo.offerUndo(attempt);
   notifications.notice(said, {
     about: "resolution",
+    moment: resolved ? "notice" : "resolve",
     stands: (get) => back.stands(get) && !(all && anyOpenThread(get)),
     press: next?.press
       ? { ...next.press, stands: back.stands }

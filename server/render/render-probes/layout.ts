@@ -512,8 +512,8 @@ type MisplacementFinding = Misplacement & {
 
 function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // shownBand is the runtime's own: what a container lets the user see of what it
-  // holds, or nothing where it shows all of it. Imported rather than invalidated, so the
-  // band a handoff is refused against and the band the page paints to cannot come
+  // holds, or nothing where it shows all of it. Imported rather than restated, so the
+  // band a handover is refused against and the band the page paints to cannot come
   // apart — and because `overflow` is one of three ways to draw nothing past an edge.
   const main = layoutBox();
   if (!main) return { found: [], named: [] };

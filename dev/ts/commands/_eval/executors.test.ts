@@ -1006,7 +1006,7 @@ describe("usability", () => {
       }),
     );
     const response = await run(
-      hastened(executeUsabilityScenario("render-after-handoff", REPO_ROOT, work)),
+      hastened(executeUsabilityScenario("render-after-handover", REPO_ROOT, work)),
     );
     expect(response.metadata.checks).toEqual({ completed: true, delivered: true });
     expect(response).not.toHaveProperty("error");
@@ -1029,7 +1029,7 @@ describe("usability", () => {
       ({ say }) => say(toolResult("0", "served"), done("Served.")),
     );
     const response = await run(
-      hastened(executeUsabilityScenario("render-after-handoff", REPO_ROOT, work)),
+      hastened(executeUsabilityScenario("render-after-handover", REPO_ROOT, work)),
     );
     expect(response.metadata.checks).toEqual({ completed: true, delivered: false });
     expect(response.metadata.diagnostics.driver).toContainEqual(

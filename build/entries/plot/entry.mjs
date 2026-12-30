@@ -1,7 +1,7 @@
 // Plot under its own name, the `Plot` an author's chart reads, with the module's
 // other exports taken out of it: the channels a mark's tip says and the lines it says
 // them in, which Plot works out only inside its tip's drawing (`getSourceChannels`,
-// `formatChannels`), and where its pointer reads a item: a mark's frame anchor, and a
+// `formatChannels`), and where its pointer reads a datum: a mark's frame anchor, and a
 // datum's place along x and y (`applyFrameAnchor`, `anchorX`, `anchorY`). lf-chart reads
 // Plot's answers through them rather than keeping a copy of Plot's rules. Plot's module
 // keeps them all private, so none has a declaration; the plot row's adaptation in

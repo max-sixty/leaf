@@ -422,12 +422,12 @@ describe("Event admission refusal classes & enrichment", () => {
         anchor: { element: "s" },
       },
     );
-    expect(Result.getOrThrow(onLong).facts?.element?.summary).toBe(
+    expect(Result.getOrThrow(onLong).facts?.element?.excerpt).toBe(
       `${"🍃".repeat(9)}${" 😀".repeat(199)}…`,
     );
   });
 
-  test("widget action/report blocks: sender, verb, detail, exhibit, members, positions, slots", () => {
+  test("widget action/report gates: sender, verb, detail, demo, members, positions, slots", () => {
     const view = makeView();
     expectRefused(
       admit(view, [], {

@@ -209,7 +209,7 @@ describe("agents/warnings", () => {
   );
 
   it.live(
-    "names a thread that a invalidated element reopened, wherever a check reads threads",
+    "names a thread that an invalidated element reopened, wherever a check reads threads",
     () =>
       scoped(
         Effect.gen(function* () {

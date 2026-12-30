@@ -6,7 +6,7 @@
 # This case doesn't reproduce that failure, which came with much longer notes, a
 # user's global instructions and xhigh effort, so it guards the default.
 # SKILL.md routes measured facts to authoring-evidence.md's line on charting quantities.
-description: Mechanism proposal handoff
+description: Mechanism proposal handover
 metadata:
   purpose: "Show the subject: a page handing over a proposed mechanism charts the
     timings measured against today's and draws the path a request takes through it."

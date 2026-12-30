@@ -1151,7 +1151,7 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
             String(threadMsgs(pickBatch.threads[0]!)[0]!["text"]),
             'id="m-cap"',
           );
-          assert.deepStrictEqual(pickBatch.events[0]!["summaries"], {
+          assert.deepStrictEqual(pickBatch.events[0]!["excerpts"], {
             "m-cap": "Cap retries Bound retry load.",
           });
           assert.deepStrictEqual(pickBatch.events[0]!["names"], {
@@ -1436,9 +1436,9 @@ describe("delivery contracts — thread context, sent widgets & omission", () =>
 const SUGGESTION = (id: string) =>
   `<lf-suggestion id="${id}">\n<lf-old><p>Lock the gate at dusk.</p></lf-old><lf-new><p>Lock the gate at 8 pm.</p></lf-new></lf-suggestion>`;
 const DECIDED = (id: string, outcome: string) =>
-  ` The user sent {"widget":"${id}","verb":"decide","detail":{"outcome":"${outcome}"},"summaries":{"${id}":"Lock the gate at dusk. Lock the gate at 8 pm."}}`;
+  ` The user sent {"widget":"${id}","verb":"decide","detail":{"outcome":"${outcome}"},"excerpts":{"${id}":"Lock the gate at dusk. Lock the gate at 8 pm."}}`;
 const TABLE_ANSWERED =
-  '{"widget":"branches","verb":"done","detail":{"answered":{"csv":"Delete","nav":"Keep"},"changed":[],"left":{}},"summaries":{"branches":"Branch csv-import new-nav"}}';
+  '{"widget":"branches","verb":"done","detail":{"answered":{"csv":"Delete","nav":"Keep"},"changed":[],"left":{}},"excerpts":{"branches":"Branch csv-import new-nav"}}';
 
 type WakeAct = "undo" | readonly [string, string, Rec];
 const TABLE_ACTS: ReadonlyArray<WakeAct> = [
@@ -1481,7 +1481,7 @@ const WAKE_LINE_CASES: ReadonlyArray<
   [
     "form-send",
     [["look", "choose", { values: { tone: "loud" }, changed: ["tone"] }]],
-    ' The user sent {"widget":"look","verb":"choose","detail":{"values":{"tone":"loud"},"changed":["tone"]},"summaries":{"look":"Tone Use it"}}',
+    ' The user sent {"widget":"look","verb":"choose","detail":{"values":{"tone":"loud"},"changed":["tone"]},"excerpts":{"look":"Tone Use it"}}',
   ],
   [
     "second-pick-before-heard",
@@ -1503,7 +1503,7 @@ const WAKE_LINE_CASES: ReadonlyArray<
   [
     "done-with-nothing-ticked",
     [["crops", "choose", { value: [] }]],
-    ' The user sent {"widget":"crops","verb":"choose","detail":{"value":[]},"summaries":{}}',
+    ' The user sent {"widget":"crops","verb":"choose","detail":{"value":[]},"excerpts":{}}',
   ],
 ];
 
@@ -1736,7 +1736,7 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
                 (yield* p.act("sug", "decide", {
                   outcome: "reject",
                 })) as EventMap["action"]
-              ).facts?.summaries,
+              ).facts?.excerpts,
               { sug: "Old rate New rate" },
             );
             const cardMove = yield* p.act("moves", "move", {
@@ -1745,18 +1745,18 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
               rank: "n",
             });
             assert.deepStrictEqual(
-              (yield* p.freeze([cardMove])).batch.events[0]!["summaries"],
+              (yield* p.freeze([cardMove])).batch.events[0]!["excerpts"],
               { card: "Pay by 15 January." },
             );
             assert.strictEqual(
               (yield* threadSvc.cmdComment(p.pageDir, "Is this date right?", {
                 element: "letter",
                 title: "Letter",
-              })).facts?.element?.summary,
+              })).facts?.element?.excerpt,
               "Pay by 15 January.",
             );
 
-            // Playground excerpt stays bounded (< 1500 chars) and `tune` omits `summaries`.
+            // Playground excerpt stays bounded (< 1500 chars) and `tune` omits `excerpts`.
             yield* p.act("kitchen", "choose", {
               values: { worktop: "quartz" },
               changed: ["worktop"],
@@ -1773,11 +1773,11 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
               (e) => e["widget"] === "kitchen" && e["verb"] === "tune",
             )!;
             assert.isTrue(
-              String(recAt(sentK, "summaries")["kitchen"]).startsWith(
+              String(recAt(sentK, "excerpts")["kitchen"]).startsWith(
                 "Every worktop is priced",
               ),
             );
-            assert.isUndefined(tunedK["summaries"]);
+            assert.isUndefined(tunedK["excerpts"]);
             assert.isBelow(JSON.stringify(sentK).length, 1500);
             assert.isBelow(JSON.stringify(tunedK).length, 1500);
 
@@ -1790,7 +1790,7 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
               id: "empty-opts",
             });
             assert.deepStrictEqual(emptyEv["detail"], { value: [] });
-            assert.isUndefined(emptyEv["summaries"]);
+            assert.isUndefined(emptyEv["excerpts"]);
             assert.isUndefined(emptyEv["names"]);
 
             // Versioned choice + agent reply restating a draft.
@@ -1822,14 +1822,14 @@ describe("delivery contracts — waking lines, descriptions, reactions & success
                 element: "letter",
                 done: true,
                 text: "Made it formal.",
-              })).facts?.element?.summary,
+              })).facts?.element?.excerpt,
               "Dear Mr Lee,",
             );
             assert.strictEqual(
               (yield* p.comment("Shorter.", {
                 revision: 2,
                 anchor: { element: "letter" },
-              })).facts?.element?.summary,
+              })).facts?.element?.excerpt,
               "Dear Mr Lee,",
             );
 
@@ -2412,7 +2412,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
   };
 
   it.live(
-    "tells table answers until their Done, parked fleet words and picks less a invalidated one, names untitled columns, and keeps typed words across restate",
+    "tells table answers until their Done, parked fleet words and picks less an invalidated one, names untitled columns, and keeps typed words across restate",
     () =>
       Effect.gen(function* () {
         const fullReg = yield* loadRegistry("default", "table", "fleet", "playground");
@@ -2519,7 +2519,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
           fullReg,
         );
         assert.deepStrictEqual(pf.events[0]!.facts, {
-          summaries: {},
+          excerpts: {},
           names: {},
           sent: false,
         });
@@ -2548,7 +2548,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
           ["Two", "empty"],
         );
         assert.deepStrictEqual(
-          bf.events.map((e) => e.facts?.summaries),
+          bf.events.map((e) => e.facts?.excerpts),
           [{ a: "One" }, { a: "One" }],
         );
 

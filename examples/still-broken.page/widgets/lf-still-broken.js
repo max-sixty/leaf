@@ -8,7 +8,7 @@
  *
  * What the user settles is a verb's state, one for each issue, so Undo takes back one
  * decision at a time. A note or a few words being typed are this tab's (`Kept`) until the
- * field is left, which records them. `handoff` holds the whole lot as it stood, so what
+ * field is left, which records them. `handover` holds the whole lot as it stood, so what
  * was handed over stays readable whatever is settled later.
  *
  * `../pile.js` works out everything that isn't drawing. */
@@ -303,7 +303,7 @@ const PARTS = {
 };
 const LOT = [...new Set(Object.values(PARTS)), "corrected"];
 
-/** Everything settled, as `handoff` takes it. */
+/** Everything settled, as `handover` takes it. */
 function lotOf(props, model, pile) {
   const lot = Object.fromEntries(LOT.map((part) => [part, []]));
   const decided = decidedIn(props);
@@ -341,7 +341,7 @@ const sumOf = (lot) =>
     .map(([part, words]) => `${lot[part].length} ${words}`)
     .join(", ");
 /** Each issue in a lot, with what was decided and a mark that changes with any of it. A
- *  handoff carries this for all that stands, so the next one can hold only what differs. */
+ *  handover carries this for all that stands, so the next one can hold only what differs. */
 function ledgerOf(lot) {
   const ledger = new Map();
   for (const part of LOT)
@@ -359,7 +359,7 @@ function ledgerOf(lot) {
     }
   return ledger;
 }
-/** What differs from the last handoff: a lot of only those, and what it takes back. */
+/** What differs from the last handover: a lot of only those, and what it takes back. */
 function changesSince(sent, lot) {
   const now = ledgerOf(lot);
   const was = new Map((sent?.handed_over ?? []).map((each) => [each.issue, each]));
@@ -890,12 +890,12 @@ const Widget = Html.component({
       const sent = sentOf(props);
       const since = changesSince(sent, lot);
       if (!since.changed.length || (!sent && !settledIn(lot))) return $;
-      if (!available(props, "handoff")) return $;
+      if (!available(props, "handover")) return $;
       const many = settledIn(since.lot);
       const before = since.standing.length - (since.changed.length - since.back.length);
       return $.run(
         record(
-          "handoff",
+          "handover",
           {
             summary: [
               many &&
@@ -1837,8 +1837,8 @@ function decision(h, props, model, issue, keys) {
         .class("words")
         .attr("type", "text")
         .attr("name", "pile-words")
-        .attr("aria-label", "Note for handoff")
-        .attr("placeholder", "Note for handoff")
+        .attr("aria-label", "Note for handover")
+        .attr("placeholder", "Note for handover")
         .attr("autocomplete", "off")
         .value(wordsOn(props, model, n))
         .on("input", ({ value }) => Msg.Worded({ n, words: value }))
@@ -1897,7 +1897,7 @@ const FOOT = [
 ];
 
 const sentOf = (props) =>
-  props.state?.handoff?.action ? props.state.handoff.detail : null;
+  props.state?.handover?.action ? props.state.handover.detail : null;
 const clock = (iso) => {
   const at = new Date(iso);
   const two = (n) => String(n).padStart(2, "0");

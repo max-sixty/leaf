@@ -177,7 +177,7 @@ export interface PageView {
 export interface MemoryPageViewOptions {
   readonly revisions?: ReadonlyMap<number, SourceReading>;
   readonly resources?: ReadonlyMap<number, Resources>;
-  /** Every live revision, where `revisions` holds only those the blocks read. */
+  /** Every live revision, where `revisions` holds only those the gates read. */
   readonly live?: ReadonlyArray<number>;
   /** Shorthand for a single revision `[1]`. */
   readonly document?: SourceDocument;
@@ -310,7 +310,7 @@ export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(
       batch.some((event) => event["undoes"] === id),
     );
     const named = [...batch, ...withdrawn].map((event) => event["revision"]);
-    // The sources these events' blocks read: an anchor's, and each one that the widget of
+    // The sources these events' gates read: an anchor's, and each one that the widget of
     // an undone action draws (`writtenSince`).
     const read = new Set<string>();
     for (const event of batch) {
@@ -750,7 +750,7 @@ export const browserCommandError = (
 };
 
 // ============================================================================
-// Semantic admission blocks (operating on narrowed `AdmittableCommand` values)
+// Semantic admission gates (operating on narrowed `AdmittableCommand` values)
 // ============================================================================
 
 const declaredEventError = (

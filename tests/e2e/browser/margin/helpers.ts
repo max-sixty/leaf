@@ -52,7 +52,7 @@ export const ACTION_ON_QUESTION = {
   widget: "bracket",
   verb: "choose",
   detail: { value: ["br-steel"] },
-  facts: { summaries: {}, names: {} },
+  facts: { excerpts: {}, names: {} },
   meaning: {
     scope: "page",
     unit: "bracket",

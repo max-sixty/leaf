@@ -148,7 +148,7 @@ const PageSourceSchema = Schema.Struct({
   }),
 }).annotate({ identifier: "PageSource" });
 
-const HandoverSchema = Schema.Struct({
+const HandoffSchema = Schema.Struct({
   ts: Schema.optionalKey(Schema.String),
 }).annotate({
   identifier: "Handoff",
@@ -361,7 +361,7 @@ export const WholePageStateSchema = Schema.Struct({
   }),
   versions: Schema.Array(VersionEntrySchema),
   source: PageSourceSchema,
-  handoff: HandoverSchema,
+  handoff: HandoffSchema,
   listening: Schema.Boolean,
   cursor: Schema.Int,
   user_unacknowledged: Schema.Int,

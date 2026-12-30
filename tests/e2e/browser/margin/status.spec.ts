@@ -701,7 +701,7 @@ test("unread dots wear the user's green only on threads waiting on the user", as
     "Unread dot turns",
     '<p id="asking">A paragraph with a question thread.</p>' +
       '<p id="fyi">A paragraph with a finished reply.</p>' +
-      '<p id="working">A paragraph with only progress progress.</p>',
+      '<p id="working">A paragraph with only progress.</p>',
   );
   const longBody = Array.from(
     { length: 14 },

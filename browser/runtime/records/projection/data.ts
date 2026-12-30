@@ -56,7 +56,7 @@
    detaches rather than guessing; its other items stay data. A row with an empty key
    names no datum, so a comment on it keeps only its element and words. A selection running from one datum into a later one the widget drew
    from the same value, as a drag across lines of a diff does, names the datum it ends
-   in as `datum`, beside which a widget that seats threads by its data seats the thread,
+   in as `item`, beside which a widget that seats threads by its data seats the thread,
    and the one it starts in as `from`. Its `prefix` is read from the first datum's words
    and its `suffix` from the last's, and it is found again in the words from the one to
    the other. Any other selection crossing a datum's edge is kept as a detached quote

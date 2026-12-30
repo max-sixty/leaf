@@ -436,7 +436,7 @@ test("summaries fold originals, support ArrowUp editing, and fold progress witho
   });
 });
 
-test("progress progress hides when completed and stays hidden when an enclosing summary expands", async ({
+test("progress hides when completed and stays hidden when an enclosing summary expands", async ({
   browser,
   serve,
 }) => {

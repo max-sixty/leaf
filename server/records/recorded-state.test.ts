@@ -702,7 +702,7 @@ describe("records/vocabulary history, wakeups, and revised state definitions", (
           created: true,
         });
 
-        // 3. Removing a invalidated page widget & module activates r3 while r1 history keeps the action.
+        // 3. Removing an invalidated page widget & module activates r3 while r1 history keeps the action.
         const remDir = path.join(tmp, "remove");
         yield* writePage(remDir, {
           html: localHtml,

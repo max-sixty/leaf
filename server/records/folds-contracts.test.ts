@@ -1,6 +1,6 @@
 /**
  * Served-reading fold contracts: summaries, message/reply/rewrite/reaction
- * withdrawals, progress progress completions, resolve targets, default
+ * withdrawals, progress completions, resolve targets, default
  * "Agent" naming, non-holding board moves, multi-revision gesture sequences
  * & draft labels, thread/widget questions, and served-state tail diffing /
  * per-page memory isolation.
@@ -398,7 +398,7 @@ describe("summaries, withdrawals, and settled turns", () => {
   });
 });
 
-describe("progress progress completions and unread tracking", () => {
+describe("progress completions and unread tracking", () => {
   test("user reply holds prior step open until agent answers; completions survive edits and summaries", () => {
     const id = { ...CODEX, turn: "turn-1" };
     const log = [

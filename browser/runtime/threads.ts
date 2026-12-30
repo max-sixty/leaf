@@ -8,11 +8,11 @@
    - `OpenThread`: Command service opening a thread, optionally at `"reply"` or at a
      specific `message` turn.
    - `ComposeThread`: element-bound Command service opening Leaf's comment box on this
-     widget, or on the row or the part of its picture that `datum` names.
+     widget, or on the row or the part of its picture that `item` names.
    - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
      `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
    - `ThreadCards`: an outlet in a widget's view, which offers it for the threads about the
-     widget or its `datum` and the comment box written on them, and draws them.
+     widget or its `item` and the comment box written on them, and draws them.
    - `ThreadMark`: a widget's Thread button, in a margin entry's face, so a thread's mark
      looks the same on a widget as in the margin. At rest (no standing threads or draft on
      the widget) it is a Comment press that opens Leaf's comment box; `aria-expanded`
@@ -137,10 +137,10 @@ export function readThreads(
 const NO_THREADS: readonly never[] = Object.freeze([]);
 
 /** An outlet in a widget's view where Leaf draws the threads about the widget, or about
- *  its `datum`, and the comment box being written on it:
- *  `ThreadCards(h, { key, props: { datum?, hold?, class? } })`. Drawing it offers the
- *  outlet (records/thread/outlets.js), so a widget draws one where it shows a datum's
- *  threads now, and one for each datum. `hold` labels the second send a comment box
+ *  its `item`, and the comment box being written on it:
+ *  `ThreadCards(h, { key, props: { item?, hold?, class? } })`. Drawing it offers the
+ *  outlet (records/thread/outlets.js), so a widget draws one where it shows an item's
+ *  threads now, and one for each item. `hold` labels the second send a comment box
  *  standing in it offers, which holds the widget while the thread is open. It draws
  *  the threads seated in it (records/thread/inline.js, `SeatThreads`), then the row the
  *  comment box stands in. */

@@ -178,7 +178,7 @@ const appendCarriedLogRecord = Effect.fnUntraced(function* (
     record["revision"] = 1;
   }
   if (contract?.verb_writer !== undefined && !("facts" in record)) {
-    record["facts"] = { summaries: {}, names: {} };
+    record["facts"] = { excerpts: {}, names: {} };
   }
   const current = yield* fs.readFileString(logPath);
   yield* fs.writeFileString(logPath, `${current}${JSON.stringify(record)}\n`);

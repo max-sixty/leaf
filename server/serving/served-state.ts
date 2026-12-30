@@ -71,7 +71,7 @@ const ServedThread = named(
         Schema.Struct({
           tag: Schema.String,
           name: Schema.String,
-          summary: Schema.String,
+          excerpt: Schema.String,
         }),
       ),
       "The element the thread is about, where the active revision doesn't hold it, as the message that placed the thread on it recorded it (`activity.goneElement`); else null.",

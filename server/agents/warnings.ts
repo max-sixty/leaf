@@ -31,7 +31,7 @@ import { walkDirectoryFiles } from "../storage/files";
  * Open threads that revisions after `after`, or activating `checked`, moved and
  * that still stand where the move left them.
  */
-export const movedThreadEntries = Effect.fn("advice.movedThreadEntries")(function* (
+export const movedThreadEntries = Effect.fn("warnings.movedThreadEntries")(function* (
   pageDir: string,
   events: ReadonlyArray<EventRecord>,
   after: number,
@@ -236,7 +236,7 @@ const otherServingLeaf = Effect.fnUntraced(function* (pageDir: string) {
   ];
 });
 
-const sourceAdvice = Effect.fnUntraced(function* (
+const sourceWarnings = Effect.fnUntraced(function* (
   pageDir: string,
   { reading: { document }, registry, declarations, notes }: SourceCheck,
 ) {
@@ -268,7 +268,7 @@ const sourceAdvice = Effect.fnUntraced(function* (
  * live; `after` is the last revision the author has heard about; `settled` is a
  * thread they are placing or closing in this same write.
  */
-export const revisionWarnings = Effect.fn("advice.revisionWarnings")(function* (
+export const revisionWarnings = Effect.fn("warnings.revisionWarnings")(function* (
   pageDir: string,
   checked: SourceCheck,
   {
@@ -305,6 +305,6 @@ export const revisionWarnings = Effect.fn("advice.revisionWarnings")(function* (
   return [
     ...threads,
     ...(yield* coveredRewrites(pageDir, log, after, checked)),
-    ...(yield* sourceAdvice(pageDir, checked)),
+    ...(yield* sourceWarnings(pageDir, checked)),
   ];
 });

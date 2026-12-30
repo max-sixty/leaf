@@ -1206,7 +1206,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
             thread: null,
             subject: { kind: "widget", id: "g1" },
             threads: [],
-            summaries: { "o-shim": "Shim it Fastest to ship." },
+            excerpts: { "o-shim": "Shim it Fastest to ship." },
             names: { "o-shim": "Shim it" },
           },
         ]);
@@ -1545,7 +1545,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
           (e) => e["id"] === doneEv.id,
         )!;
         expect([
-          deliveredDone["summaries"],
+          deliveredDone["excerpts"],
           deliveredDone["names"],
           deliveredDone["detail"],
         ]).toEqual([words, { ...words, flag: "Flag first" }, steps]);
@@ -1553,7 +1553,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
         expect(before.history[0]!.action).toEqual(expectedAnswer);
         expect(
           Object.fromEntries(
-            before.state.map((e) => [e.verb, [e.summaries, e.words ?? null, e.detail]]),
+            before.state.map((e) => [e.verb, [e.excerpts, e.words ?? null, e.detail]]),
           ),
         ).toEqual({
           choose: [words, null, steps],

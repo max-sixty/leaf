@@ -474,12 +474,12 @@ test("a drawing says the words it stands over and the box it was drawn in", asyn
   expect(firstEvent["anchor"]).toEqual({ element: "line" });
   const firstDrawing = firstEvent["drawing"] as DrawingPayload;
   expect(firstDrawing.strokes).toHaveLength(2);
-  expect(firstDrawing.summary).toBe("bravo charlie delta echo foxtrot");
+  expect(firstDrawing.excerpt).toBe("bravo charlie delta echo foxtrot");
   const lineBox = await boxOf(line);
   expectNearArray(firstDrawing.box, [lineBox.width, lineBox.height], 0.01);
 
   await strike(page, "#line", "delta", 3);
-  expect(((await sent("the underline"))["drawing"] as DrawingPayload).summary).toBe(
+  expect(((await sent("the underline"))["drawing"] as DrawingPayload).excerpt).toBe(
     "delta",
   );
 
@@ -493,7 +493,7 @@ test("a drawing says the words it stands over and the box it was drawn in", asyn
     [first.x + 2, first.y + first.height / 2],
     [paraBox.x + paraBox.width - 2, paraBox.y + paraBox.height - first.height / 2],
   ]);
-  const capture = ((await sent("the arrow"))["drawing"] as DrawingPayload).summary;
+  const capture = ((await sent("the arrow"))["drawing"] as DrawingPayload).excerpt;
   expect(typeof capture).toBe("string");
   expect(capture!.startsWith("Arrow ")).toBe(true);
   expect(whole.startsWith(capture!.replace(/…$/, ""))).toBe(true);
@@ -519,7 +519,7 @@ test("a drawing says the words it stands over and the box it was drawn in", asyn
     [u.x + 2, u.y + 4],
   ]);
   expect(
-    ((await sent("the ring under cut-away rows"))["drawing"] as DrawingPayload).summary,
+    ((await sent("the ring under cut-away rows"))["drawing"] as DrawingPayload).excerpt,
   ).toBe("India juliet kilo.");
 });
 

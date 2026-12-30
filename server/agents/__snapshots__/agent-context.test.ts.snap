@@ -52,10 +52,10 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
     },
     "typical_delivery_envelope_bytes": {
       "action_page_question": {
-        "events_bytes": 771,
+        "events_bytes": 770,
         "handling_bytes": 1828,
         "threads_bytes": 2,
-        "total_bytes": 3019,
+        "total_bytes": 3018,
       },
       "comment_single": {
         "events_bytes": 517,
@@ -126,7 +126,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
         "handling.comment",
       ],
       "chars": 724,
-      "opening": "The user drew on the page. \`drawing.summary\`, when",
+      "opening": "The user drew on the page. \`drawing.excerpt\`, when",
       "when": [
         {
           "required": [

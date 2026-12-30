@@ -326,7 +326,7 @@ and `facts.ts` says what the words of an action are. Nothing a tab is sent carri
 `facts`; only the raw log (`GET /api/events`) does.
 
 - An `action` or `report` records the words, cut short where they are long, and the
-  names of the elements it names (`summaries`, `names`). A quiet action records that it isn't
+  names of the elements it names (`excerpts`, `names`). A quiet action records that it isn't
   `sent`.
 - A message records the element its anchor names (`element`), or the names of the
   elements in its `viewing` (`names`).
@@ -374,7 +374,7 @@ the user's decisions:
    refused (`staleDecisionError`), so the tab gives the user back what they did, and so
    is an edit of a widget's words that the live revision no longer holds.
 3. **A restating revision asks again.** The question of a widget that is invalidated, or
-   that holds a invalidated element, is open until an answer made on that revision or a
+   that holds an invalidated element, is open until an answer made on that revision or a
    later one. A thread that the answer had closed opens with it. An action made on an earlier revision that arrives
    late doesn't answer it, and nor does an undo that leaves no action made since, even
    where an older decision stands again. Editing the markup without `invalidated` asks

@@ -96,7 +96,7 @@ export const untold = (
   return out;
 };
 
-type HandoverError =
+type HandoffError =
   | RefusedError
   | FileLockError
   | LockTimeoutError
@@ -122,7 +122,7 @@ const unreadDigest = Effect.fnUntraced(function* (
   pageDir: string,
 ): Effect.fn.Return<
   string | null,
-  HandoverError,
+  HandoffError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
 > {
   const activation = yield* activateSource(pageDir);
@@ -140,7 +140,7 @@ const tellFindings = Effect.fn("handoff.tellFindings")(function* (
   visuals: Readonly<Record<string, DrawnVisual>>,
 ): Effect.fn.Return<
   ReadonlyArray<Readonly<Record<string, unknown>>>,
-  HandoverError,
+  HandoffError,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | WakeNotifier
 > {
   const wake = yield* WakeNotifier;
@@ -270,11 +270,11 @@ const readInChild = Effect.fn("handoff.readInChild")(function* (pageDir: string)
   }
 });
 
-export interface HandoverPassHandle {
+export interface HandoffPassHandle {
   /** Signal that page inputs or presence moved (`PageListingPublisher.moved`). */
   readonly notifyMoved: Effect.Effect<void>;
   /** Inspect once whether a handoff render pass is due right now (returns ms to wait or null). */
-  readonly look: Effect.Effect<number | null, HandoverError>;
+  readonly look: Effect.Effect<number | null, HandoffError>;
 }
 
 /**
@@ -286,7 +286,7 @@ export const startHandoffPass = Effect.fn("handoff.startHandoffPass")(
     readonly pageDir: string;
     readonly quietMs?: number | undefined;
   }): Effect.fn.Return<
-    HandoverPassHandle,
+    HandoffPassHandle,
     never,
     | Scope.Scope
     | FileSystem.FileSystem
@@ -311,7 +311,7 @@ export const startHandoffPass = Effect.fn("handoff.startHandoffPass")(
     const movedQueue = yield* Queue.sliding<void>(1);
     let settledSource: string | null = null;
 
-    const look: Effect.Effect<number | null, HandoverError> = Effect.gen(function* () {
+    const look: Effect.Effect<number | null, HandoffError> = Effect.gen(function* () {
       const sourceToken = yield* sourceFingerprint(options.pageDir);
       if (sourceToken === settledSource) return null;
       const events = yield* readEvents(options.pageDir);

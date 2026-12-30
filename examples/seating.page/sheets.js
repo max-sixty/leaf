@@ -34,7 +34,7 @@ export function paper(h, Msg, context) {
 }
 
 // What was handed over, and what has changed in it since.
-function handed(h, Msg, { id, text, reading, did, sendWords, copied, datum = null }) {
+function handed(h, Msg, { id, text, reading, did, sendWords, copied, item = null }) {
   const sent = reading.sent[id];
   const changed = sent ? changedLines(sent.text, text) : [];
   return h.div
@@ -83,10 +83,10 @@ function handed(h, Msg, { id, text, reading, did, sendWords, copied, datum = nul
             .on("click", Msg.Copied({ paper: id, text }))
             .children(copied === id ? "Copied" : "Copy"),
           print(h, Msg),
-          datum
+          item
             ? press(h, "link")
                 .key("comment")
-                .on("click", Msg.Commented({ item: datum }))
+                .on("click", Msg.Commented({ item }))
                 .children("Comment")
             : null,
           sent

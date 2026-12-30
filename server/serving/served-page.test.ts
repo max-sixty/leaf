@@ -680,7 +680,7 @@ const FLAG =
 const FLAG_FIRST = {
   tag: "lf-option",
   name: "Flag first",
-  summary: "effort: low Flag first Ship dark.",
+  excerpt: "effort: low Flag first Ship dark.",
 };
 const planPage = (flag: string) =>
   `<!doctype html><html lang="en"><head><title>t</title></head><body><main>

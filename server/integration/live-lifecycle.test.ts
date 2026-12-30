@@ -1438,7 +1438,7 @@ describe("integration/live-lifecycle", () => {
         );
         const stateHome = pathService.join(tmpRoot, "state");
         const configHome = pathService.join(tmpRoot, "config");
-        const ephemeralCwd = pathService.join(tmpRoot, "progress-plugin");
+        const ephemeralCwd = pathService.join(tmpRoot, "ephemeral-plugin");
         yield* fs.makeDirectory(ephemeralCwd, { recursive: true });
 
         const cliEnv: Record<string, string> = {
@@ -1527,7 +1527,7 @@ describe("integration/live-lifecycle", () => {
         assert.strictEqual(stateServer.runtime.path, yield* fs.realPath(rootDir));
         assert.strictEqual(stateServer.url, reading.url);
 
-        // Detached `_serve` runs in stateHome, NOT the progress caller cwd or page dir!
+        // Detached `_serve` runs in stateHome, NOT the ephemeral caller cwd or page dir!
         const expectedStateRoot = yield* fs.realPath(
           yield* inFast(StateHome.useSync((h) => h.root)),
         );

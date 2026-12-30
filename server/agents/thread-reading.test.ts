@@ -322,7 +322,7 @@ const testEmptyFold = (label: string | undefined) =>
 const testHintsAndDigests = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx) {
   const thread = yield* Thread;
 
-  // 1. Passes over progress progress and leaves newest exchange whole.
+  // 1. Passes over progress and leaves newest exchange whole.
   const p1 = yield* initTestPage(dir, "pass-progress");
   const r1 = yield* say(p1, "user", "x".repeat(1000));
   yield* say(p1, "agent", "Checking details.", { parent: r1.id, progress: true });

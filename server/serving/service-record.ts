@@ -125,7 +125,7 @@ export const pageRoot = (canonicalPageDir: string, token: string): string => {
   return `/${tag.slice(0, 16)}`;
 };
 
-/** Handoff URL carrying the machine's access token. */
+/** Handover URL carrying the machine's access token. */
 export const pageUrl = (
   canonicalPageDir: string,
   host: string,

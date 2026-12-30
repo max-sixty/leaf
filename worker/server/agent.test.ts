@@ -378,7 +378,7 @@ describe("worker/server/agent", () => {
 
               const events = yield* readEvents(pageDir);
               const replies = events.filter((e) => e.kind === "reply");
-              // Contains progress progress + real answer, and NO failure or "Done." reply.
+              // Contains progress + real answer, and NO failure or "Done." reply.
               expect(
                 replies.some((r) => r.text === CROWDED && r.progress === true),
               ).toBe(true);
@@ -434,7 +434,7 @@ describe("worker/server/agent", () => {
                     r["completed"] === true,
                 ),
               ).toBe(true);
-              // Progress progress saw both CROWDED and commentary (or at least recorded them before answer).
+              // Progress replies saw both CROWDED and commentary (or at least recorded them before answer).
               expect(CROWDED.length).toBeGreaterThan(0);
 
               // Closing harness scope releases the waiter lease.

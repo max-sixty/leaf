@@ -33,7 +33,7 @@ export type UndoCandidate = Atom.Type<
   ReturnType<Application["selectWidget"]>["atom"]
 >["actions"][string]["undo"][number];
 /** A widget's command (`action` or `undo`). Admission judges each registry-declared
- * detail schema. An action's `says` names the gesture in the widget's words: the one
+ * detail schema. An action's `summary` names the gesture in the widget's words: the one
  * name Leaf acknowledges it by once the log admits it, and names it by when the user
  * undoes it. */
 export type WidgetCommand =

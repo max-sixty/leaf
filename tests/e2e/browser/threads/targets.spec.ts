@@ -875,7 +875,7 @@ test("a comment on an item keeps the words drawn when it was begun, and nothing 
   );
   expect((await lastComment(served)).anchor["shown"]).toEqual({
     label: "Old plan",
-    summary: "111",
+    excerpt: "111",
   });
   await page.keyboard.press("Escape");
 
@@ -891,7 +891,7 @@ test("a comment on an item keeps the words drawn when it was begun, and nothing 
   await show("New plan", "283");
   await altClick(row);
   await openCompactComment(page);
-  expect((await send())["shown"]).toEqual({ label: "Old plan", summary: "275" });
+  expect((await send())["shown"]).toEqual({ label: "Old plan", excerpt: "275" });
 
   const comment = async (at: Locator) => {
     await altClick(at);
@@ -904,7 +904,7 @@ test("a comment on an item keeps the words drawn when it was begun, and nothing 
   await row.evaluate((el) => el.append(document.querySelector("#note")!));
   expect((await comment(row.locator("b")))["shown"]).toEqual({
     label: "New plan",
-    summary: "7 up",
+    excerpt: "7 up",
   });
   await draw('<b>Notes</b> <span contenteditable="true">My secret</span>');
   expect((await comment(row.locator("b")))["shown"]).toEqual({ label: "New plan" });

@@ -96,7 +96,7 @@ questions and tasks, and the lists that show them are the work lists.
 
 ## Delivery
 
-`server/agents/delivery.ts` owns deliveries, pickups and acks,
+`server/agents/delivery.ts` owns deliveries, delivery receipts and acks,
 `server/records/workflows.ts` receipts, `server/agents/session-lifetime.md` wakes and
 nudges, and `server/agents/agent-context.md` every path into an agent's context.
 

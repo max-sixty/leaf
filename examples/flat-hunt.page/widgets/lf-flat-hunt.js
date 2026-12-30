@@ -208,7 +208,7 @@ const chosen = (reading, what) =>
 const compared = (state) => state.compare?.places ?? [];
 
 /* Saturday and the letters as they stand. `told` is what every agent has been told so
- * far, which the last handoff holds, and `mail` the letters that would bring it up to
+ * far, which the last handover holds, and `mail` the letters that would bring it up to
  * date (../letters.js). `typing` holds a letter being edited, until its field is left. */
 let lastPlan = { key: [], plan: null };
 const NOBODY = Object.freeze({});
@@ -216,7 +216,7 @@ function planOf(reading, state, typing, moving) {
   const key = [reading, state, typing, moving];
   if (key.every((part, i) => part === lastPlan.key[i])) return lastPlan.plan;
   const { hunt, homes, settings } = reading;
-  const sent = state.handoff ?? null;
+  const sent = state.handover ?? null;
   const told = sent?.standing ?? NOBODY;
   const count = sent?.count ?? 0;
   const see = chosen(reading, "see");
@@ -768,11 +768,11 @@ const Hunt = Html.component({
     Rested: ($) => settled($),
     Mend: ($, { name }) => $.run(HtmlCommand.focus(Letter.at(name), noop)),
     Sent: ($) =>
-      $.run(record("handoff", planNow($).detail)).run(
+      $.run(record("handover", planNow($).detail)).run(
         HtmlCommand.focus(Head.at("head"), noop),
       ),
     // What was handed over before this still stands.
-    Unsent: ($) => $.run(UndoAction.make({ verb: "handoff" }).pipe(Command.asNoop)),
+    Unsent: ($) => $.run(UndoAction.make({ verb: "handover" }).pipe(Command.asNoop)),
     Asked: ($, { id }) => $.run(ComposeThread.make({ item: id })),
     Thread: ($, { id }) => $.run(OpenThread.make({ thread: id }).pipe(Command.asNoop)),
     Travelled: ($, { id, key }) => {
@@ -843,7 +843,7 @@ const Hunt = Html.component({
       model,
       threads: h.reads.threads ?? [],
       held: compared(decisions(h.props.state)),
-      told: decisions(h.props.state).handoff?.standing ?? NOBODY,
+      told: decisions(h.props.state).handover?.standing ?? NOBODY,
     };
     const plan = planOf(found, decisions(h.props.state), model.letters, model.moving);
     const open = model.face === "place" ? reading.by.get(model.open) : null;

@@ -23,7 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Predicate } from "effect";
 import type { TraceSummary } from "../../lib/harnesses/traces.ts";
-import type { Handoff } from "./eval-pages.ts";
+import type { Handover } from "./eval-pages.ts";
 import type { JudgedWidths } from "./pane-readings.ts";
 
 /** The task a sample was authored for, which every judge of it holds to. */
@@ -51,7 +51,7 @@ interface Diagnostics {
   readonly criterion?: string | null;
   readonly comparison?: Comparison;
   readonly phases?: Readonly<Record<string, SavedPhase>>;
-  readonly decision?: Handoff | null;
+  readonly decision?: Handover | null;
   /** The windows to judge the page in, where they aren't its grader's own. */
   readonly widths?: JudgedWidths;
 }

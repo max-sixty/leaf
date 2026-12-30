@@ -23,7 +23,7 @@
    "Reader-facing words"). A thread goes by its name as it stands now, a rewrite
    by the words it replaced, a message by the words it was sent with and a reaction by
    where it stands, all of which the page already holds. An action goes by the words its
-   widget gave it (`says`), else by its verb's own name. The age is the gesture's own
+   widget gave it (`summary`), else by its verb's own name. The age is the gesture's own
    `ts`, worded by the page's one clock (`ago`).
    Where the agent hears of an undo though it was never told of the gesture, as once the
    widget's data or markup was written since and may hold the gesture already
@@ -97,7 +97,7 @@
    keeping with the gesture the reader the resolution was made in, a second record of
    where the thread opens beside the user's choice.
 
-   A widget's gesture is logged with the words the widget named it by (`says`), and its
+   A widget's gesture is logged with the words the widget named it by (`summary`), and its
    undo is said in them in every tab, the name its own announcement used: "Fast",
    then "Undone: Fast just now". A resolution's mark and the draft a widget's action or
    comment was sent from (below) stay with the tab that made the gesture, over a reload,

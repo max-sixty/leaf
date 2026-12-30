@@ -264,7 +264,7 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
     SHOWN_WORDS,
   );
   const says = holdsEditedValue(said) ? "" : excerptWords(quoteFrom(said), SHOWN_WORDS);
-  const shown = { ...(label && { label }), ...(says && { summary: says }) };
+  const shown = { ...(label && { label }), ...(says && { excerpt: says }) };
   return label || says ? { ...anchor, shown } : anchor;
 }
 

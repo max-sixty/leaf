@@ -77,7 +77,7 @@ const inWidgetBox = (el: Element | null) => {
 // paragraph.
 //
 export function trappedMargins() {
-  // Which document each box is in is openRoots', imported rather than invalidated: the
+  // Which document each box is in is openRoots', imported rather than restated: the
   // runtime's layer holds shadow roots of its own, and a `closest` written out here
   // stops at the first of them and calls what it finds the page's.
   const px = (v: string) => parseFloat(v) || 0;

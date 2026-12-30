@@ -1,7 +1,7 @@
 /* Operations on durable anchor coordinates. */
 
 // Anchors are shallow records of primitive coordinates. When an emitter identifies a
-// subject, source_revision and datum describe the observed rendering; identity names
+// subject, source_revision and item describe the observed rendering; identity names
 // the subject across replacements. `shown`, which isn't primitive, is what the user saw
 // there and names nothing. Every other field still distinguishes coordinates:
 // a whole visual is not its part, and one quoted passage is not another.

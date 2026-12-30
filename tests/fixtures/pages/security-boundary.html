@@ -192,7 +192,7 @@ flowchart TD
             socket is a new B3 gateway; none is admitted initially.
           </p>
           <aside class="lf-callout" id="security-trust-assumptions">
-            The trusted computing base is GitHub’s progress runner VM, the runner
+            The trusted computing base is GitHub’s ephemeral runner VM, the runner
             process, Tend’s pinned launcher/policy/collector, and SRT. The separate
             sandbox UID remains: SRT constrains filesystem, network, and descendants;
             the UID keeps the agent from inspecting or signalling runner-owned proxy

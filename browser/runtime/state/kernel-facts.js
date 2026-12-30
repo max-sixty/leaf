@@ -72,7 +72,7 @@ export const drawingSchema = kernel.$events.kinds.comment.record.properties.draw
 // How long the words are that a comment keeps of what the user saw (`anchor.shown`).
 export const SHOWN_WORDS =
   kernel.$events.kinds.comment.record.properties.anchor.properties.shown.properties
-    .summary.maxLength;
+    .excerpt.maxLength;
 
 // Marks an anchored comment box's draft payload apart from a widget's own payload.
 export const DRAFT_FORMAT = "leaf-draft";

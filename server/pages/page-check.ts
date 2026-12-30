@@ -703,7 +703,7 @@ const buildExamplePages = (
 
 /**
  * `leaf package check PACKAGE --render`: runs static checks, then serves worked
- * examples in-process over progress preview `PageServer`s and runs Playwright
+ * examples in-process over ephemeral preview `PageServer`s and runs Playwright
  * widget quality checks.
  */
 export const cmdPackageCheckRender = Effect.fn("pageCheck.cmdPackageCheckRender")(

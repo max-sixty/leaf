@@ -1126,7 +1126,7 @@ export function goneLabel(thread: Standing & Pick<Thread, "gone_element">) {
   if (!element || !section || addressableAt(section)) return undefined;
   const words = registeredTag(element.tag)
     ? ""
-    : excerptWords(element.summary, LABEL_WORDS);
+    : excerptWords(element.excerpt, LABEL_WORDS);
   return [tagWord(element.tag), element.name || words].filter(Boolean).join(" · ");
 }
 

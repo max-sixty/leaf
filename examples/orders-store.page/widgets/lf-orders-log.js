@@ -5,7 +5,7 @@
  *
  * The view, filters and open rows are this tab's (`kept`), keyed by query id, so a new
  * delivery of the log redraws the rows around an open one and leaves it open. Each query
- * row is a item: Ask opens Leaf's comment box on it, and Leaf marks and opens its
+ * row is an item: Ask opens Leaf's comment box on it, and Leaf marks and opens its
  * conversations beside the row. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {

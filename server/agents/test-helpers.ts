@@ -705,7 +705,7 @@ export const checkoutProvenance: Effect.Effect<PayloadProvenance> = Effect.promi
     )),
 );
 
-/** Reserve and immediately release an progress loopback TCP port. */
+/** Reserve and immediately release an ephemeral loopback TCP port. */
 export const freeLoopbackPort = (): number => {
   const probe = Bun.serve({
     hostname: "127.0.0.1",

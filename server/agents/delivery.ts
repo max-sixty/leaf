@@ -398,10 +398,10 @@ export const quotedInput = (
       } else {
         const summary = actionSummary(acted);
         if ("chosen" in summary && summary.chosen.length > 0) {
-          const summaries = acted.facts?.summaries
-            ? Object.values(acted.facts.summaries)
+          const excerpts = acted.facts?.excerpts
+            ? Object.values(acted.facts.excerpts)
             : summary.chosen;
-          if (summaries.length > 0) parts.push(["chose", formatQuotedWords(summaries)]);
+          if (excerpts.length > 0) parts.push(["chose", formatQuotedWords(excerpts)]);
           const own = ownWords(acted);
           if (own.length > 0) parts.push(["wrote", formatQuotedWords(own)]);
         } else {
@@ -410,8 +410,8 @@ export const quotedInput = (
             verb: acted.verb,
             detail: acted.detail,
           };
-          if (acted.facts?.summaries !== undefined)
-            act["summaries"] = acted.facts.summaries;
+          if (acted.facts?.excerpts !== undefined)
+            act["excerpts"] = acted.facts.excerpts;
           parts.push(["sent", JSON.stringify(act)]);
         }
       }

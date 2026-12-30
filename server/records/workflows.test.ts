@@ -1715,7 +1715,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
 
 describe("records/workflows — --no-reply, reaction chip quietness, and kept fold", () => {
   it.live(
-    "reaction on a question hands back to agent, and --no-reply settles quietly, clears progress progress, titles, omits history, and refuses invalid reuse",
+    "reaction on a question hands back to agent, and --no-reply settles quietly, clears progress, titles, omits history, and refuses invalid reuse",
     () =>
       Effect.gen(function* () {
         const threadSvc = yield* Thread;
@@ -1751,7 +1751,7 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
         assert.isTrue(quietThread!.msgs.every((m) => m.id !== settled.id));
         assert.deepStrictEqual(quietThread!.unread, {});
 
-        // 2. Quiet --no-reply clears earlier progress progress (`completed_by: null`).
+        // 2. Quiet --no-reply clears earlier progress (`completed_by: null`).
         const ephDir = yield* makePageDir();
         const root = yield* comment(ephDir, "Thanks!");
         const step = yield* threadSvc.postReply(

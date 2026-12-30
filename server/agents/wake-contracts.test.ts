@@ -236,7 +236,7 @@ describe("agents/wake-contracts — pure state machines", () => {
     }
   });
 
-  it("keeps a thread correction owed over a invalidated start", () => {
+  it("keeps a thread correction owed over an invalidated start", () => {
     const base = DateTime.makeUnsafe("2026-12-12T00:00:00.000Z");
     const at = (m: number) =>
       DateTime.formatIso(DateTime.addDuration(base, Duration.minutes(m)));

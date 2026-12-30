@@ -700,7 +700,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                       <tr>
                         <td>
                           <code>subject</code>, <code>threads</code>,
-                          <code>says</code>
+                          <code>excerpts</code>
                         </td>
                         <td>
                           The affected page, thread or widget, its discussion context,
@@ -2153,10 +2153,10 @@ flowchart TD
                   <strong>Stateless completions</strong> use each harness’s own login:
                   <code>$.model.complete</code> on Claude Code,
                   <code>ctx.modelRegistry.streamSimple</code> on Pi (on the active
-                  model), an progress App Server thread on Codex, <code>agy</code> on
+                  model), an ephemeral App Server thread on Codex, <code>agy</code> on
                   Antigravity, and on T3 Code the thread’s active provider CLI (<code
                     >claude -p</code
-                  >, progress Codex App Server, or <code>agy</code>) read from
+                  >, ephemeral Codex App Server, or <code>agy</code>) read from
                   <code>statev2.sqlite</code>.
                 </p>
                 <p id="harness-forks-summary">
@@ -3094,7 +3094,7 @@ flowchart TD
        "additionalProperties": false}},
    "answer": null},
  "attention": true,
- "facts": {"summaries": {}, "names": {}},
+ "facts": {"excerpts": {}, "names": {}},
  "seq": 2}
 {"author": "user", "kind": "action", "revision": 1, "widget": "ship", "verb": "choose",
  "detail": {"value": ["ship-later"]},
@@ -3117,7 +3117,7 @@ flowchart TD
        "additionalProperties": false}},
    "answer": null},
  "attention": true,
- "facts": {"summaries": {"ship-later": "Later Next week, after the load test."},
+ "facts": {"excerpts": {"ship-later": "Later Next week, after the load test."},
    "names": {"ship-later": "Later"}},
  "seq": 3}
 {"author": "user", "kind": "undo", "attempt": "abec07d894a0444733756c659d4edafe", "undoes": "0450d79c",
@@ -3127,7 +3127,7 @@ flowchart TD
                   <lf-note at="1"
                     >The browser sent <code>kind</code>, <code>revision</code>,
                     <code>widget</code>, <code>verb</code>, <code>detail</code>,
-                    <code>says</code>, the widget's name for what the user did, which
+                    <code>summary</code>, the widget's name for what the user did, which
                     Undo and Questions show, and <code>attempt</code>, its retry key.
                     Leaf added the remaining fields. <code>attention</code> records
                     whether the agent must hear of the event, as it must of an
@@ -4808,7 +4808,7 @@ leaf thread create ./review --title "Queue limit" --question --parent &lt;task> 
                 <summary>Title backends, fallback labels, and the prompt</summary>
                 <p id="titles-model">
                   <strong>Backends:</strong> Haiku via Claude Code’s live session
-                  client, the active model via Pi’s extension, an progress App Server
+                  client, the active model via Pi’s extension, an ephemeral App Server
                   request in Codex, or <code>agy</code> on Helium in Antigravity. While
                   a title is on its way, the thread reads “Naming thread…”. If the
                   request fails, the thread takes its opening words, or the words it
@@ -7528,9 +7528,9 @@ export default defineWidget("lf-verdict", Verdict);
                     <code>decide</code>. For a verb with a <code>record</code>, the
                     action’s <code>detail</code> is the value to record, under the key
                     <code>value</code>, which Leaf then sets as
-                    <code>decide.value</code>. <code>says</code> names the press in the
-                    widget’s words. A screen reader says them as Leaf acknowledges the
-                    press, and Undo names the press with them in this tab.</lf-note
+                    <code>decide.value</code>. <code>summary</code> names the press in
+                    the widget’s words. A screen reader says them as Leaf acknowledges
+                    the press, and Undo names the press with them in this tab.</lf-note
                   >
                   <lf-note at="35"
                     >Leaf has set the new <code>state</code> before the Command ends, so

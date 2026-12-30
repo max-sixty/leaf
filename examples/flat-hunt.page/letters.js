@@ -1,8 +1,8 @@
 /* What each letting agent still has to be told.
  *
- * A handoff carries `standing`: for every place an agent has been written to about, the
+ * A handover carries `standing`: for every place an agent has been written to about, the
  * time the pair said they'd come, if any, and the questions already put. What the pair
- * want now is compared with that, so the next handoff holds only what is new, moved or
+ * want now is compared with that, so the next handover holds only what is new, moved or
  * called off, in one letter an agent. `compose` writes a letter from those changes.
  *
  * The pair can put a letter in their own words. Their version is kept with the letter it
@@ -36,7 +36,7 @@ export const askedBefore = ({ place, asks }, told) => {
   return asks.filter((key) => before.has(key));
 };
 
-/** The changes since the last handoff, one entry a place, and what will stand once they
+/** The changes since the last handover, one entry a place, and what will stand once they
  *  are handed over. `stops` is the round, `asking` the places only asked about. */
 export function changes(stops, asking, homes, told) {
   const about = [];

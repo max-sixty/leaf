@@ -386,7 +386,7 @@ const withoutMembers = (
     },
     facts: {
       ...action.facts,
-      summaries: filterStringMap(action.facts?.summaries, gone),
+      excerpts: filterStringMap(action.facts?.excerpts, gone),
       names: filterStringMap(action.facts?.names, gone),
     },
   };

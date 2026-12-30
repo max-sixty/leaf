@@ -355,7 +355,7 @@ const pendingOf = ({ notes }) =>
 const itemsOf = (data, state, model) =>
   model.trial ?? state?.plan?.detail?.items ?? data.plan;
 const sentOf = (state) =>
-  state?.handoff?.detail?.letters ? state.handoff.detail : null;
+  state?.handover?.detail?.letters ? state.handover.detail : null;
 const homeOf = (state) => state?.home?.detail?.items ?? [];
 
 // Everything the view and the updates work from, read once for each pair of props and
@@ -1666,13 +1666,13 @@ const Rehearsal = Html.component({
         ...putDown($),
         keepNotes($, notes, $.model.writing),
         record(
-          "handoff",
+          "handover",
           {
             says: `${what} The order: ${planWords(reading.data, reading.book, reading.items)}`,
             at: `${now.getHours() % 12 || 12}.${String(now.getMinutes()).padStart(2, "0")}`,
             letters: all,
           },
-          "the handoff",
+          "the handover",
         ),
         HtmlCommand.focus(HandButton, noop, { preventScroll: true }),
       );

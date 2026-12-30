@@ -26,14 +26,14 @@ variants:
     metadata:
       scenario: handoff
       purpose: Hand off and answer successive user rounds.
-  render-after-handoff:
+  render-after-handover:
     metadata:
-      scenario: render-after-handoff
-      purpose: Fix a render failure delivered after a quick handoff.
-  render-after-handoff-quick:
+      scenario: render-after-handover
+      purpose: Fix a render failure delivered after a quick handover.
+  render-after-handover-quick:
     metadata:
-      scenario: render-after-handoff-quick
-      purpose: Fix a render failure delivered after a quick handoff, unprompted to inspect.
+      scenario: render-after-handover-quick
+      purpose: Fix a render failure delivered after a quick handover, unprompted to inspect.
   render-advice-with-comment:
     metadata:
       scenario: render-advice-with-comment

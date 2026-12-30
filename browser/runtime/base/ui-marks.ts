@@ -43,6 +43,10 @@ export const standInsFor = (element: Element, key: string) => {
   return widget?.standIn?.(key, widget.data);
 };
 
+/** Whether the widget `element` is the `<tag>` of answers `Leaf`'s `Show`. */
+export const answersShows = (element: Element) =>
+  Boolean(element.lfDrawn?.widget?.shows);
+
 // Which document an element is in is not a question about looks at all, so the class
 // `.lf-ui` doesn't answer it. The runtime's layer is one container, so a
 // widget inside a reply — markup the log carries, and no revision — is exactly

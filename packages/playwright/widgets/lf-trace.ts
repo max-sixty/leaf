@@ -199,7 +199,7 @@ const Message = UiSchema.TaggedEnum({
   MovedImage: { factor: Schema.Number, from: Spot, to: Spot },
   PannedImage: Spot.fields,
   ZoomedImage: { factor: Schema.NullOr(Schema.Number) },
-  Revealed: { id: Schema.String, trip: Schema.optional(Schema.Number) },
+  Revealed: { id: Schema.String, trip: Schema.Number },
   SyncedComparison: { shared: TraceCompareState },
 });
 type Msg = typeof Message.Type;
@@ -607,7 +607,6 @@ const ConnectTrace = Mount.makeStream(
             ),
           label: (id: string) =>
             (args.reading as Reading | null)?.targets.get(id)?.label ?? null,
-          reveal: (id: string) => send(Message.Revealed({ id })),
         },
       });
     });
@@ -1362,14 +1361,13 @@ export const Trace = Html.component({
       if (!reading || !target)
         return commit($, {
           ...paused($.model),
-          ...(trip !== undefined && { trip: null, answered: { id: trip, at: null } }),
+          trip: null,
+          answered: { id: trip, at: null },
         });
       const model = goToTarget(reading, $.model, id);
       return commit(
         $,
-        trip === undefined
-          ? model
-          : { ...model, trip: { id: trip, key: id, selected: target.point.id } },
+        { ...model, trip: { id: trip, key: id, selected: target.point.id } },
         { row: target.node ? id : null },
       );
     },

@@ -5,16 +5,18 @@ declare global {
     type LeafActionRole = "symbol" | "word" | "commit" | "mark" | "inline" | "row" | "answer" | "entry" | "reaction" | "response" | "gutter" | "picture" | "fold" | "proxy";
     interface Element {
         /** The authored `SourceElement` this element was drawn from, and for a widget's
-         *  `<tag>`, the data its seat hands the widget, its module's `standIn` option and the
-         *  atom by which a reader of the page tells the seat of its drawing:
-         *  every element `renderSource` draws (`readings/authored-tree.js`, `withSource`). The
-         *  runtime reads it through `drawnFrom`, `isWidgetTag` and `standInsFor`, and a
-         *  package through `drawnFrom` (`base/ui-marks.js`). */
+         *  `<tag>`, the data its host hands the widget, its module's `standIn` option,
+         *  whether it answers `Leaf` `Show` requests (`shows`), and the atom by which a
+         *  reader of the page tells the host of its drawing: every element `renderSource`
+         *  draws (`readings/authored-tree.js`, `withSource`). The runtime reads it through
+         *  `drawnFrom`, `isWidgetTag`, `standInsFor` and `answersShows`, and a package
+         *  through `drawnFrom` (`base/ui-marks.js`). */
         lfDrawn?: Readonly<{
             source: import("./runtime/_internal/browser/runtime/state/page-source.js").SourceElement;
             widget?: Readonly<{
                 data: Readonly<Record<string, unknown>>;
                 standIn: import("./runtime/_internal/browser/runtime/state/widget-output.js").StandIn | undefined;
+                shows: boolean;
                 refusal?: import("./deps/effect/dist/reactivity/index.js").Atom.Writable<string | null> | undefined;
             }> | undefined;
         }>;

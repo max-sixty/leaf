@@ -27,7 +27,7 @@ export declare const Leaf: Component.SharedKey<"leaf/Leaf", {
         readonly id: number;
         readonly at: string | null;
     } | null | undefined;
-    readonly busy?: string | boolean | undefined;
+    readonly busy?: string | undefined;
     readonly failure?: {
         readonly reason: unknown;
         readonly source?: string | undefined;

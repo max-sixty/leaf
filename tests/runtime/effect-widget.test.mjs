@@ -5815,3 +5815,74 @@ test("Tell reports view-derived outputs from view", async () => {
     mounted.close();
   }
 });
+
+test("visual widget reporting shown on Leaf satisfies drawsAbsentParts and receives Show even for visible parts", async () => {
+  const { revealAddressed } = await import("/runtime/readings/anchor-resolution.js");
+  const { drawsAbsentParts, visualPart } =
+    await import("/runtime/state/visual-parts.js");
+  /** @type {string[]} */
+  const asked = [];
+  const Msg = UiSchema.TaggedEnum({
+    Asked: { id: Schema.Number, key: Schema.String },
+  });
+  const Visual = Html.component({
+    name: "LeafVisualReveal",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({
+      active: Schema.String,
+      shown: Schema.NullOr(
+        Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+      ),
+    }),
+    message: Msg,
+    reads: {
+      leaf: {
+        provider: Leaf,
+        optional: true,
+        onChange: (ask) =>
+          ask?._tag === "Show" ? Msg.Asked({ id: ask.id, key: ask.key }) : undefined,
+        report: (model) => ({ shown: model.shown }),
+      },
+    },
+  }).make({
+    init: () => ({ active: "frame:1", shown: null }),
+    update: {
+      Asked: ($, { id, key }) => {
+        asked.push(key);
+        const valid = key === "frame:1" || key === "frame:2";
+        return $.evolve({
+          active: valid ? key : $.model.active,
+          shown: () => ({ id, at: valid ? key : null }),
+        });
+      },
+    },
+    view: (h, model) =>
+      renderHost(h, (root) =>
+        root.children(h.span.attr("data-lf-part", model.active).children(model.active)),
+      ),
+  });
+
+  const tag = registerWidget(`lf-effect-${++tags}`, Visual, {
+    decl: { visual: { prefixes: ["frame:"] } },
+  });
+  const id = `visual-reveal-${tags}`;
+  const mounted = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const el = /** @type {HTMLElement} */ (mounted.host.querySelector(tag));
+    assert.equal(drawsAbsentParts(el), true);
+
+    // Asking for an already-visible part still reaches Leaf Show (e.g. pausing playback).
+    await revealAddressed(el, { id, scope: PAGE_OUTPUT_SCOPE }, "frame:1", () => true);
+    assert.deepEqual(asked, ["frame:1"]);
+
+    // Asking for an absent part waits for Leaf Show and draws it into DOM.
+    assert.equal(visualPart(el, "frame:2"), null);
+    await revealAddressed(el, { id, scope: PAGE_OUTPUT_SCOPE }, "frame:2", () => true);
+    assert.deepEqual(asked, ["frame:1", "frame:2"]);
+    assert.equal(visualPart(el, "frame:2")?.id, "frame:2");
+  } finally {
+    mounted.close();
+  }
+});

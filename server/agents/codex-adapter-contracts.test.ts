@@ -43,7 +43,6 @@ import { writeRefusal } from "../records/admission";
 import { acknowledged, type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
-import { payloadProvenance } from "../source/layer";
 import { type RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -73,7 +72,7 @@ import { CODEX_SPEC } from "./harnesses/codex";
 import { fitsHookContext, type HarnessInstance } from "./harnesses/index";
 import { HookTransport } from "./hook-transport";
 import { Hooks } from "./hooks";
-import { makeAgentTestLayer } from "./test-helpers";
+import { checkoutProvenance, makeAgentTestLayer } from "./test-helpers";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import {
@@ -454,7 +453,7 @@ const withCodexTask = <A, E, R>(
         yield* claimPage(pageDir, "acq-codex");
         yield* sessions.closeTurn(SESSION_ID);
         yield* sessions.syncTranscriptTurn(SESSION_ID, rollout.path);
-        const provenance = yield* payloadProvenance({ includePath: true });
+        const provenance = yield* checkoutProvenance;
         yield* leases
           .takeLease(home.sessionLeasePath(SESSION_ID, "wait"), { supersede: true })
           .pipe(Scope.provide(adapterScope));

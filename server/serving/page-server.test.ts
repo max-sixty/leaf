@@ -62,7 +62,12 @@ import {
 } from "./page-server";
 import { type ExecutingArtifact, ServingRuntime, browserRegistry } from "./runtime";
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
-import { NoopWakeLayer, noopWakeLayer, openSseReader } from "./serving-test-helpers";
+import {
+  NoopWakeLayer,
+  SharedServingRuntimeLayer,
+  noopWakeLayer,
+  openSseReader,
+} from "./serving-test-helpers";
 
 const MINIMAL_PNG = Uint8Array.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
@@ -124,7 +129,7 @@ const makeTestLayer = (overrides?: {
         )
       : Layer.empty;
 
-  return Layer.mergeAll(ServingRuntime.layer, wakeLayer, inferenceOverride).pipe(
+  return Layer.mergeAll(SharedServingRuntimeLayer, wakeLayer, inferenceOverride).pipe(
     Layer.provideMerge(base),
   );
 };
@@ -1116,7 +1121,9 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             );
             expect(theme(yield* open(third))).toContain("crimson");
           }).pipe(
-            Effect.provide(Layer.mergeAll(ServingRuntime.layer, RevisionCache.layer)),
+            Effect.provide(
+              Layer.mergeAll(SharedServingRuntimeLayer, RevisionCache.layer),
+            ),
           );
         }),
       ).pipe(
@@ -1193,7 +1200,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
               ),
           ),
       })),
-    ).pipe(Layer.provide(ServingRuntime.layer));
+    ).pipe(Layer.provide(SharedServingRuntimeLayer));
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -1278,7 +1285,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
         }),
       ).pipe(
         Effect.provide(
-          Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
+          Layer.mergeAll(SharedServingRuntimeLayer, NoopWakeLayer).pipe(
             Layer.provideMerge(LiveAgentsLayer),
             Layer.provideMerge(BunServices.layer),
           ),

@@ -238,24 +238,29 @@ const readServedTree = Effect.fn("servingRuntime.readServedTree")(function* (
   if (info?.type !== "Directory") return new Map();
 
   const relFiles = yield* readPackageFiles(root, names, dirs, options);
-  const resources = new Map<string, ServingResource>();
-  for (const rel of relFiles) {
-    const logical = `/${rel}`;
-    if (options?.skip?.has(logical)) continue;
-    if (rel.endsWith(".css")) {
-      const expanded = yield* expandCssSheet(root, rel);
-      resources.set(logical, {
-        data: textEncoder.encode(expanded),
-        mime: "text/css",
-      });
-    } else {
-      resources.set(logical, {
-        data: yield* readShipped(pathService.join(root, rel)),
-        mime: resourceType(logical),
-      });
-    }
-  }
-  return resources;
+  const included = relFiles.filter((rel) => !options?.skip?.has(`/${rel}`));
+  const pairs = yield* Effect.forEach(
+    included,
+    Effect.fnUntraced(function* (rel: string) {
+      const logical = `/${rel}`;
+      if (rel.endsWith(".css")) {
+        const expanded = yield* expandCssSheet(root, rel);
+        return [
+          logical,
+          { data: textEncoder.encode(expanded), mime: "text/css" } as ServingResource,
+        ] as const;
+      }
+      return [
+        logical,
+        {
+          data: yield* readShipped(pathService.join(root, rel)),
+          mime: resourceType(logical),
+        } as ServingResource,
+      ] as const;
+    }),
+    { concurrency: 16 },
+  );
+  return new Map(pairs);
 });
 
 const readProbes = Effect.fn("servingRuntime.readProbes")(function* (
@@ -458,16 +463,23 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
     shipped: true,
     skip: kernel !== undefined ? replaces : undefined,
   });
-  const kernelBrowserFiles = new Map<string, Uint8Array>();
-  for (const rel of yield* readPackageFiles(
+  const kernelFileList = yield* readPackageFiles(
     assetsDir,
     KERNEL_BROWSER_FILES,
     ["widgets"],
     { shipped: true },
-  )) {
-    const data = yield* readShipped(pathService.join(assetsDir, rel));
-    kernelBrowserFiles.set(rel, data);
-  }
+  );
+  const kernelBrowserFiles = new Map<string, Uint8Array>(
+    yield* Effect.forEach(
+      kernelFileList,
+      (rel) =>
+        Effect.map(
+          readShipped(pathService.join(assetsDir, rel)),
+          (data) => [rel, data] as const,
+        ),
+      { concurrency: 16 },
+    ),
+  );
   yield* collectImportedSheets(assetsDir, kernelBrowserFiles);
 
   const identityInputs = new Map<string, Uint8Array>();
@@ -486,19 +498,25 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
   const pkgEntries = yield* fs
     .readDirectoryEntries(bundledPackagesDir)
     .pipe(Effect.catchIf(isAbsentError, () => Effect.succeed([] as const)));
-  for (const pkgName of pkgEntries
+  const pkgNames = pkgEntries
     .filter((entry) => entry.type === "Directory")
     .map((entry) => entry.name)
-    .sort()) {
-    // A misshapen package stops only the pages that select it.
-    const bytes = yield* readBrowserFiles(
-      pathService.join(bundledPackagesDir, pkgName),
-      { shipped: true },
-    ).pipe(
-      Effect.catchTag("RefusedError", () =>
-        Effect.succeed(new Map<string, Uint8Array>()),
+    .sort();
+  const bundledFiles = yield* Effect.forEach(
+    pkgNames,
+    (pkgName) =>
+      // A misshapen package stops only the pages that select it.
+      readBrowserFiles(pathService.join(bundledPackagesDir, pkgName), {
+        shipped: true,
+      }).pipe(
+        Effect.catchTag("RefusedError", () =>
+          Effect.succeed(new Map<string, Uint8Array>()),
+        ),
+        Effect.map((bytes) => [pkgName, bytes] as const),
       ),
-    );
+    { concurrency: 16 },
+  );
+  for (const [pkgName, bytes] of bundledFiles) {
     for (const [rel, data] of bytes) {
       identityInputs.set(`layer:/${pkgName}/${rel}`, data);
     }
@@ -506,6 +524,15 @@ const readRuntimeSnapshot = Effect.fn("servingRuntime.readRuntimeSnapshot")(func
   const identity = filesIdentity(identityInputs).slice(7, 23);
   return { rootDir, source, kernel, replaces, identity };
 });
+
+export interface RuntimeSnapshot {
+  readonly source: ReadonlyMap<string, ServingResource>;
+  readonly kernel: ReadonlyMap<string, ServingResource> | undefined;
+  readonly replaces: ReadonlySet<string>;
+  readonly identity: string;
+  readonly probes: ReadonlyMap<string, Uint8Array>;
+  readonly producer: Effect.Effect<PayloadProvenance>;
+}
 
 /** Current serving runtime identity read fresh from disk (browser + bundled packages). */
 export const readServingIdentity: Effect.Effect<
@@ -525,21 +552,32 @@ export class ServingRuntime extends Context.Service<
   > = Layer.effect(ServingRuntime, ServingRuntime.make());
 
   /**
-   * Read `browser/`, `packages/`, and `server/render/render-probes/` from
-   * `explicitRootDir` (`pluginRoot()` by default), and `dist/kernel/` from there or from
-   * what that copy compiled (`platform/compiled.ts`). `resources` is for the
-   * distribution checks and no part of the service.
+   * Read the immutable shipped browser runtime, compiled kernel (when current),
+   * bundled package identity, and render probes from `explicitRootDir`
+   * (`pluginRoot()` by default).
    */
-  static make(explicitRootDir?: string) {
+  static readSnapshot(explicitRootDir?: string) {
     return Effect.gen(function* () {
-      const {
-        rootDir,
-        source,
-        kernel,
-        replaces,
-        identity: runtimeIdentity,
-      } = yield* readRuntimeSnapshot(explicitRootDir);
+      const { rootDir, ...rest } = yield* readRuntimeSnapshot(explicitRootDir);
       const probes = yield* readProbes(rootDir);
+      const fsCtx = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
+      const producer = yield* Effect.cached(
+        Effect.provideContext(payloadProvenance({ root: rootDir }), fsCtx).pipe(
+          Effect.orElseSucceed(() => ({})),
+        ),
+      );
+      return { ...rest, probes, producer } satisfies RuntimeSnapshot;
+    });
+  }
+
+  /**
+   * Build a `ServingRuntime` over a previously captured `RuntimeSnapshot`,
+   * binding fresh per-instance layer/execution caches to the caller's
+   * `FileSystem`, `Path`, and `ConfigProvider`.
+   */
+  static fromSnapshot(snapshot: RuntimeSnapshot) {
+    return Effect.gen(function* () {
+      const { source, kernel, replaces, identity: runtimeIdentity, probes } = snapshot;
 
       const probeResources = new Map<string, ServingResource>();
       for (const [logical, data] of probes) {
@@ -797,11 +835,7 @@ export class ServingRuntime extends Context.Service<
 
       return {
         identity: runtimeIdentity,
-        producer: yield* Effect.cached(
-          provideFs(payloadProvenance({ root: rootDir })).pipe(
-            Effect.orElseSucceed(() => ({})),
-          ),
-        ),
+        producer: snapshot.producer,
         source,
         probes,
         resources: selectResources,
@@ -810,5 +844,17 @@ export class ServingRuntime extends Context.Service<
         layerMetadata,
       };
     });
+  }
+
+  /**
+   * Read `browser/`, `packages/`, and `server/render/render-probes/` from
+   * `explicitRootDir` (`pluginRoot()` by default), and `dist/kernel/` from there or from
+   * what that copy compiled (`platform/compiled.ts`). `resources` is for the
+   * distribution checks and no part of the service.
+   */
+  static make(explicitRootDir?: string) {
+    return Effect.flatMap(ServingRuntime.readSnapshot(explicitRootDir), (snapshot) =>
+      ServingRuntime.fromSnapshot(snapshot),
+    );
   }
 }

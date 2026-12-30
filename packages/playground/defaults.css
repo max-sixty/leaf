@@ -922,8 +922,9 @@ lf-playground[controls] > .lf-playground-pictures {
   }
 }
 /* The option aimed at, sized by the browser to its preview and the free space (the live
- * preview holds the currently selected option). The others wait behind it so switching
- * options keeps the open frames. */
+ * preview holds the currently selected option). It wears no frame, as no other picture
+ * shows to tell it from. The others wait behind it so switching options keeps the open
+ * iframes. */
 lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
   --lf-playground-wide: min(
     var(--lf-playground-fit, 100dvw),
@@ -954,6 +955,7 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
     & > .lf-playground-picture {
       flex: 1 1 auto;
       min-block-size: 0;
+      border: 0;
     }
 
     &:not([data-lf-pointed]) {

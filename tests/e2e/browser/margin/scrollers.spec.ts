@@ -829,6 +829,35 @@ test(
   },
 );
 
+// WebKit draws a scroll before its main thread hears of it, and moves an anchored box only
+// once it has (browser/browser-support.md, "A fixed box anchored to what scrolls, in
+// WebKit"). Only a Mac shows this: Playwright's WebKit on Linux passes with the bar
+// anchored too, so the run that can catch it is `test-macos`.
+test(
+  "a question's bar scrolls with the page in every frame",
+  { tag: "@webkit" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "A question down the page",
+        `<h1>Work</h1><p>Before it.</p><lf-group id="ask"><h2>Which part first?</h2>
+<lf-options id="pick"><lf-option id="one" label="One">The first.</lf-option><lf-option id="two" label="Two">The second.</lf-option></lf-options></lf-group>${"<p>After the question, so the page scrolls.</p>".repeat(60)}`,
+        {
+          head:
+            `<style>#ask { background: ${SUBJECT_MARK}; }` +
+            ` .lf-question-bar { background: ${FOLLOWER_MARK} !important;` +
+            ` outline: 6px solid ${FOLLOWER_MARK} !important; }</style>`,
+        },
+      ),
+    );
+    await openPage(page, served.url);
+    await expect(page.locator(".lf-question-bar")).toBeVisible();
+    await rendered(page);
+    await page.mouse.move(600, 500);
+    await assertFollowsInEveryFrame(page, ":root");
+  },
+);
+
 test("a pin in a pane paints in the frame its target scrolls", async ({
   page,
   serve,

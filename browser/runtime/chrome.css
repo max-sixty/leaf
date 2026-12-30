@@ -394,10 +394,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
       --lf-comment-frame-bottom: 0px;
     }
   }
-  /* Each drawing stands in a paint stand over what it was drawn on (drawing-ink.js),
-     anchored to it, so a stroke crosses content boundaries without becoming part of the
-     document's scrollable overflow, scrolls with what it marks, and is cut where a pane
-     cuts that. A mark turns with its frame about the corner it stands at. */
+  /* Each drawing stands in a paint stand over what it was drawn on (drawing-ink.js), so
+     it scrolls with what it marks and is cut where a pane cuts that. A stroke that
+     passes the page's edge stands out of the document (target-paint-geometry.js,
+     `onPage`), so it adds nothing for the page to scroll to. A mark turns with its frame about the corner it stands at. */
   .lf-drawings {
     pointer-events: none;
   }

@@ -68,9 +68,9 @@ export type RaisedError = Readonly<{
 
 /** What an error about a draft adds where no box on screen holds the draft: words after
  *  its own, and a press that reaches the draft. */
-export type ErrorAway = Readonly<{ words: string | null; press: NoticePress | null }>;
-export type ErrorHandle = Readonly<{ id: number; clear: () => void }>;
-export type RaiseErrorOptions = {
+type ErrorAway = Readonly<{ words: string | null; press: NoticePress | null }>;
+type ErrorHandle = Readonly<{ id: number; clear: () => void }>;
+type RaiseErrorOptions = {
   subject?: string | null;
   draft?: string | null;
   away?: ErrorAway | null;

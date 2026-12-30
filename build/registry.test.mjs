@@ -39,7 +39,9 @@ import {
   isTokenIdent,
   isTokenString,
 } from "@csstools/css-tokenizer";
+import { buildSync } from "esbuild";
 import { parseSync, Visitor } from "oxc-parser";
+import { isShippedAssetPath } from "../server/platform/ts-names.ts";
 import {
   cssNodes,
   isDelim,
@@ -79,9 +81,10 @@ const server = tracked("server/*.ts", "server/*.js").filter(
 const browser = tracked(
   "browser/*.css",
   "browser/*.js",
+  "browser/*.ts",
   "packages/*.css",
-  "packages/*.js",
-);
+  "packages/*.ts",
+).filter(isShippedAssetPath);
 
 // Each `data-lf-` name the files spell, as markup or a selector writes it or as an
 // element's `dataset` reads it, with the files that spell it.
@@ -222,7 +225,15 @@ test("a suggestion slot's phrasing content is the kernel's", async () => {
 const selectorKey = (selector) => selector.replaceAll("'", '"').replaceAll(" ", "");
 
 test("the boxes whose marks stand at a control's gap are the runtime's presses", async () => {
-  const { PRESSES } = await import(`${root}browser/runtime/dom/control-selectors.js`);
+  const { outputFiles } = buildSync({
+    entryPoints: [`${root}browser/runtime/dom/control-selectors.ts`],
+    bundle: true,
+    write: false,
+    format: "esm",
+  });
+  const { PRESSES } = await import(
+    `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`
+  );
   const sheet = await readFile(
     `${root}browser/styles/components/element-marks.css`,
     "utf8",

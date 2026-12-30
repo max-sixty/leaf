@@ -6,25 +6,17 @@ import * as fs from "node:fs";
 import * as nodeModule from "node:module";
 import * as path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import type * as Amaro from "amaro";
 import { findPluginRootSync } from "./fast-entry";
 
-interface BunTranspilerGlobal {
-  readonly Bun?: {
-    readonly Transpiler: new (options: { readonly loader: "ts" }) => {
-      transformSync(code: string): string;
-    };
-  };
-}
-
-const bun = (globalThis as BunTranspilerGlobal).Bun;
-const transpiler = bun && new bun.Transpiler({ loader: "ts" });
-
-/** Strip TypeScript types from `source`, using `Bun.Transpiler` in Bun and
- *  `node:module`'s `stripTypeScriptTypes` in Node. */
+/** Strip TypeScript types from `source` with 1:1 line numbers and preserved comments,
+ *  using `node:module`'s `stripTypeScriptTypes` in Node and lazy vendored `amaro`
+ *  (`mode: "strip-only"`) in Bun. */
 export const stripTypeScript = (source: string): string =>
-  transpiler
-    ? transpiler.transformSync(source)
-    : nodeModule.stripTypeScriptTypes(source);
+  typeof nodeModule.stripTypeScriptTypes === "function"
+    ? nodeModule.stripTypeScriptTypes(source, { mode: "strip" })
+    : (require("amaro") as typeof Amaro).transformSync(source, { mode: "strip-only" })
+        .code;
 
 const renderProbePath = (name: string): string => {
   // Walked up to, since a bundle of this module stands in another folder.

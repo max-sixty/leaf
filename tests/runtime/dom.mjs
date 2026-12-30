@@ -389,10 +389,6 @@ export const testWidgets = new Map();
 function sourceOf(specifier, parent) {
   const file =
     served(specifier, parent) ??
-    // A new `.ts` module works even before its `.js` is compiled.
-    (specifier.endsWith(".js")
-      ? served(`${specifier.slice(0, -3)}.ts`, parent)
-      : undefined) ??
     (specifier.startsWith(".") ? resolve(dirname(parent), specifier) : undefined);
   return file === BUNDLE ? EFFECT_UI : file && typescriptSource(file);
 }

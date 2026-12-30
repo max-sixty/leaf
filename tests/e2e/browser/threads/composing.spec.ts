@@ -949,8 +949,8 @@ test("seated boxes at the window foot and in bounded blocks stay in view on send
       const served = await serve(
         leafPage(
           "bounded seat",
-          `<h1 id="h">Three jobs</h1>${FILLER}<lf-test-plan id="hub" label="Before the frost" data-bound="${bound}">${tasks}<lf-test-task id="jobs" status="active" talk><strong>Which jobs?</strong> Mounts came down.</lf-test-task></lf-test-plan>${FILLER}`,
-          { head: "<style>#hub { --lf-bound: 18rem; }</style>" },
+          `<h1 id="h">Three jobs</h1>${FILLER}<lf-test-plan id="hub" label="Before the frost" data-scrollable="${bound}">${tasks}<lf-test-task id="jobs" status="active" talk><strong>Which jobs?</strong> Mounts came down.</lf-test-task></lf-test-plan>${FILLER}`,
+          { head: "<style>#hub { --lf-scroll-height: 18rem; }</style>" },
         ),
       );
       const page = await openPage(await browser.newPage(), served.url);

@@ -856,7 +856,7 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // The theme scrolls a <pre> or table sideways only, so one given just a max-height
   // clips every line past it, and the reader sees a log end where it doesn't. Read down
   // as well as across, rather than taking a box cut off below as cut on purpose: what
-  // cuts on purpose says so. A bounded block scrolls (data-bound); a closed disclosure
+  // cuts on purpose says so. A bounded block scrolls (data-scrollable); a closed disclosure
   // skips its content, which checkVisibility() reads; a line clamp and text-overflow
   // mark the cut on the axis each marks; and a box under two pixels either way shows
   // nothing to cut from: a hidden tab, size-contained to no height, and the words a

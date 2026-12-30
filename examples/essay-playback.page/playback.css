@@ -1,0 +1,296 @@
+/* The page's own words are set in the theme's serif, above the frame. The frame holds only
+   what was written while the essay was drafted, and its messages are set in sans. */
+#playback-page {
+  max-width: 1120px;
+  margin-inline: auto;
+  padding: 28px 32px 56px;
+  --cut: light-dark(#a8361f, #f09a86);
+  --put: light-dark(#17683a, #7fd3a0);
+}
+#playback-head,
+#your-turn {
+  max-width: 760px;
+}
+#playback-title {
+  margin: 0 0 8px;
+  font-size: 34px;
+  line-height: 1.15;
+}
+#playback-lede {
+  margin: 0;
+  font-size: 18px;
+  color: var(--lf-muted);
+}
+#playback {
+  margin-top: 20px;
+}
+#playback-over {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 32px;
+  margin-bottom: 14px;
+}
+#playback-tells {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  margin: 0;
+  max-width: 780px;
+  min-height: 4.2em;
+  font-size: 21px;
+  line-height: 1.4;
+}
+#playback-tells .count,
+#playback-where,
+#playback-bar,
+#playback-controls,
+#playback-thread {
+  font-family: var(--lf-sans);
+}
+#playback-tells .count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--lf-muted);
+}
+#playback-controls {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+#playback-controls button {
+  min-width: 38px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--lf-rule);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--lf-ink);
+  font: 500 15px var(--lf-sans);
+  cursor: pointer;
+}
+#playback-controls button:disabled {
+  color: var(--lf-muted);
+  cursor: default;
+  opacity: 0.5;
+}
+#playback-controls #playback-play {
+  min-width: 76px;
+}
+#playback-controls button:enabled:hover {
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+#playback-frame {
+  overflow: hidden;
+  border: 1px solid var(--lf-rule);
+  border-radius: 12px;
+  background: light-dark(#fff, #1d1d1b);
+}
+#playback-bar {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+  padding: 8px 18px;
+  border-bottom: 1px solid var(--lf-rule);
+  background: color-mix(in srgb, var(--lf-ink) 5%, transparent);
+  color: var(--lf-muted);
+  font-size: 13px;
+}
+/* Room for the tallest step, so what stands below stays put while it plays. */
+#playback-stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 312px;
+  gap: 36px;
+  box-sizing: border-box;
+  min-height: 350px;
+  padding: 24px 22px 24px 28px;
+}
+/* Bars stand for the rest of the essay's page under a short passage. */
+#playback-stage .sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+#playback-stage .sheet:has(p)::after {
+  content: "";
+  flex: 1;
+  background: repeating-linear-gradient(
+    color-mix(in srgb, var(--lf-ink) 4%, transparent) 0 10px,
+    transparent 10px 34px
+  );
+}
+#playback-passage {
+  margin: 0;
+  max-width: none;
+  font-size: 21px;
+  line-height: 1.6;
+}
+#playback-passage .at {
+  border-radius: 3px;
+  transition:
+    background-color 0.25s,
+    box-shadow 0.25s;
+}
+#playback-passage .at.on {
+  background: color-mix(in srgb, #e8a317 34%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, #e8a317 34%, transparent);
+}
+#playback-passage del {
+  color: var(--cut);
+}
+#playback-passage ins {
+  padding: 0 2px;
+  border-radius: 3px;
+  background: color-mix(in srgb, #2f9e5b 15%, transparent);
+  color: var(--put);
+  text-decoration: none;
+}
+#playback-passage del + ins {
+  margin-left: 4px;
+}
+#playback-passage img {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 540px;
+  height: auto;
+  aspect-ratio: auto 553 / 274;
+  padding: 4px;
+  background: #fff;
+}
+#playback-thread {
+  align-self: start;
+  padding: 14px 16px 15px;
+  border: 1px solid var(--lf-rule);
+  border-radius: 10px;
+  background: var(--lf-paper);
+  box-shadow: 0 6px 22px rgb(0 0 0 / 8%);
+  font-size: 15px;
+  line-height: 1.42;
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity 0.3s,
+    transform 0.3s;
+}
+#playback-thread.on {
+  opacity: 1;
+  transform: none;
+}
+#playback-thread .who {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 3px;
+  color: var(--lf-muted);
+  font-size: 13px;
+}
+#playback-thread .who b {
+  color: var(--lf-ink);
+}
+#playback-thread .said {
+  margin: 0;
+}
+#playback-thread .reply {
+  margin-top: 13px;
+  padding-top: 11px;
+  border-top: 1px solid var(--lf-rule);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+#playback-thread .reply.on {
+  opacity: 1;
+}
+#playback-thread .reply .who b {
+  color: var(--put);
+}
+#playback-where {
+  margin: 22px 0 -6px;
+  color: var(--lf-muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+#playback-time svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+#playback-time .dot {
+  fill: color-mix(in srgb, var(--lf-ink) 26%, transparent);
+}
+#playback-time .dot.past {
+  fill: color-mix(in srgb, var(--lf-ink) 62%, transparent);
+}
+#playback-time .pick {
+  fill: #d98a00;
+  cursor: pointer;
+}
+#playback-time .pick.now {
+  fill: var(--put);
+}
+#playback-time .day {
+  fill: var(--lf-muted);
+  font: 13px var(--lf-sans);
+}
+#playback-time .rule {
+  stroke: var(--lf-rule);
+}
+#your-turn {
+  margin-top: 44px;
+}
+#your-turn-ask {
+  color: var(--lf-muted);
+}
+#first-draft {
+  margin-top: 18px;
+  font-size: 21px;
+  line-height: 1.6;
+}
+/* Too narrow for that room to hold the first step: the thread goes under the passage. */
+@media (width <= 72rem) {
+  #playback-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    min-height: 0;
+  }
+  #playback-stage .sheet::after {
+    display: none;
+  }
+}
+@media (width <= 51.25rem) {
+  #playback-page {
+    padding: 22px 16px 40px;
+  }
+  #playback-title {
+    font-size: 27px;
+  }
+  #playback-lede {
+    font-size: 16px;
+  }
+  #playback-over {
+    flex-direction: column-reverse;
+    align-items: start;
+    gap: 12px;
+  }
+  #playback-tells {
+    justify-content: start;
+    min-height: 5.6em;
+    font-size: 18px;
+  }
+  #playback-stage {
+    padding: 16px;
+  }
+  #playback-passage,
+  #first-draft {
+    font-size: 18px;
+    line-height: 1.5;
+  }
+  #playback-time .day {
+    font-size: 26px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #playback * {
+    transition: none !important;
+  }
+}

@@ -181,6 +181,7 @@ lf-fleet {
     flex: none;
     align-items: center;
     gap: 2px;
+    anchor-name: --lf-fleet-new;
   }
 
   .lf-fleet-search {
@@ -909,17 +910,17 @@ lf-fleet {
   /* A message is as wide whatever it says and whichever marks it wears, so it holds still
    * as it sends. */
   .lf-fleet-said {
-    margin-inline-end: 10%;
     display: flex;
     flex-direction: column;
   }
 
+  /* The user's messages wear the ground they wear in Leaf's own threads, across the whole
+   * chat. */
   .lf-fleet-said[data-lf-by="user"] {
-    margin-inline: 10% 0;
-    padding: 0.25rem 0.5rem;
-    border-radius: var(--lf-r);
+    margin-inline: -1rem;
+    padding: 0.5rem 1rem;
     /* The message's controls stand on a band of the ground they are over. */
-    --lf-ground: var(--lf-ok-wash);
+    --lf-ground: var(--lf-card);
     background: var(--lf-ground);
   }
 
@@ -1155,21 +1156,36 @@ lf-fleet {
     text-decoration: none;
   }
 
-  /* The New session dialog: Leaf's comment box near the window's top, with the pictures
-   * pasted into it hung below, as a comment on a page hangs them. */
+  /* The New session dialog: Leaf's comment box beside the New button, its first line
+   * level with the button's word, or across the window under the button where less than
+   * its least width is left beside it. The pictures pasted into it hang below, as a
+   * comment on a page hangs them. The sidebar can be put away when Resume writing opens
+   * the box, which then stands under the ribbon. The page behind it stays bright, so the
+   * user can read it as they write. */
   .lf-fleet-composer {
     position: fixed;
-    inset: max(10dvh, 12px) 0 auto;
-    inline-size: min(34rem, calc(100% - 24px));
-    margin: 0 auto;
+    position-anchor: --lf-fleet-new;
+    top: calc(anchor(center, 5rem) - 1lh);
+    left: anchor(right, 0px);
+    right: 12px;
+    bottom: auto;
+    position-try-fallbacks: --lf-fleet-composer-under;
+    inline-size: auto;
+    min-inline-size: 18rem;
+    max-inline-size: 34rem;
+    margin: 0 0 0 var(--lf-sp-4);
     padding: 0;
     overflow: visible;
     border: 0;
     background: none;
   }
 
+  .lf-fleet-composer .lf-compose-field {
+    box-shadow: var(--lf-raise-2);
+  }
+
   .lf-fleet-composer::backdrop {
-    background: var(--lf-shade);
+    background: none;
   }
 }
 
@@ -1256,13 +1272,13 @@ lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-shell {
   }
 }
 
-/* Inside an exhibit (the element around the fleet carries the mark): no hover reveals,
+/* Inside a readonly demo (the element around the fleet carries the mark): no hover reveals,
    and the row keeps what stands where the ··· would show. */
-[data-lf-exhibit] lf-fleet .lf-fleet-more-slot {
+[data-lf-readonly] lf-fleet .lf-fleet-more-slot {
   display: none;
 }
 
-[data-lf-exhibit] lf-fleet .lf-fleet-row-shell {
+[data-lf-readonly] lf-fleet .lf-fleet-row-shell {
   --lf-fleet-end-opacity: 1;
   --lf-fleet-end-mask: none;
 }
@@ -1277,6 +1293,12 @@ lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-shell {
   top: anchor(bottom);
   left: anchor(left);
   margin: 2px 0;
+}
+
+@position-try --lf-fleet-composer-under {
+  top: anchor(bottom);
+  left: 12px;
+  margin: var(--lf-sp-1) 0 0;
 }
 
 /* Definite-height host: fill viewport height and scroll the rail list in place. */

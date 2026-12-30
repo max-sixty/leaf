@@ -1,4 +1,4 @@
-/* lf-code rendered form: numbered lines, hi ranges, elided rows, notes docked at their
+/* lf-code rendered form: numbered lines, highlight ranges, elided rows, notes docked at their
    line. The gutter is as wide as the block's widest number (--lf-code-digits, which the
    module sets), and never narrower than two digits' worth. Registered as a length so it
    resolves in the code's face on the source and a note inherits that width, not its own
@@ -161,12 +161,12 @@ lf-code[inert][aria-busy] > pre {
   content: "—\00a0";
 }
 /* The lines the widget a block follows is at (`playhead`): the number reversed out of an
-   accent cell, so they read apart from an hi line by more than hue, and an accent wash
-   that an hi line's own tint keeps. */
+   accent cell, so they read apart from a highlighted line by more than hue, and an accent wash
+   that a highlighted line's own tint keeps. */
 :is(.lf-code-line, .lf-code-elided)[data-lf-at] {
   background: var(--lf-accent-tint);
 }
-:is(.lf-code-line, .lf-code-elided)[data-lf-hi] {
+:is(.lf-code-line, .lf-code-elided)[data-lf-highlighted] {
   &,
   &::before {
     background: var(--lf-hi-tint);

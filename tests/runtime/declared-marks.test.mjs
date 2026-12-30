@@ -69,7 +69,7 @@ test("declared marks on message surface omit space and flow while keeping inline
     nodes,
     {
       "lf-board": { space: "wide" },
-      "lf-feed": { bound: "end" },
+      "lf-feed": { scrollable: "end" },
       "lf-zone": { "reading-role": "pane" },
     },
     "message",
@@ -82,7 +82,7 @@ test("declared marks on message surface omit space and flow while keeping inline
   for (const node of nodes) collect(node);
   assert.deepEqual(byId.get("s"), {});
   assert.deepEqual(byId.get("b"), {});
-  assert.deepEqual(byId.get("f"), { "data-lf-bound": "end" });
+  assert.deepEqual(byId.get("f"), { "data-lf-scrollable": "end" });
   assert.deepEqual(byId.get("z"), {
     "data-lf-reading-role": "pane",
     role: "region",

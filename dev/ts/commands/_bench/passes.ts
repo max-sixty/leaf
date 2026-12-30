@@ -408,12 +408,13 @@ const serving = Effect.fn("bench.serving")(function* (
   arm: ArmName,
   scratch: string,
   authored: boolean,
+  traceFile?: string | undefined,
 ) {
   const { directory } = arms[arm]!;
   const served = path.join(scratch, "page");
   if (n === null) {
     const source = yield* armSource(arms, arm, yield* namedSource(name), authored);
-    return yield* serveArmSource(directory, source, served);
+    return yield* serveArmSource(directory, source, served, undefined, { traceFile });
   }
   const collection = COLLECTIONS[name]!;
   const source = path.join(scratch, "source", "page.html");
@@ -437,7 +438,7 @@ const serving = Effect.fn("bench.serving")(function* (
       "utf8",
     );
   });
-  return yield* serveArmSource(directory, source, served, seed);
+  return yield* serveArmSource(directory, source, served, seed, { traceFile });
 });
 
 /** Measure every round of page `name` at `sizes` (or once for an authored page) across `arms`. */
@@ -452,6 +453,7 @@ export const measurePage = Effect.fn("bench.measurePage")(function* (
     readonly rounds: number;
     readonly run: string;
     readonly profile: boolean;
+    readonly trace?: boolean | undefined;
     readonly authored: boolean;
   },
 ) {
@@ -484,8 +486,11 @@ export const measurePage = Effect.fn("bench.measurePage")(function* (
     for (const [read, [times, pass]] of Object.entries(passes)) {
       if (!reads.has(read) || round >= times) continue;
       const scratch = path.join(pageDir, `${read}-${round}`);
+      const traceFile = options.trace
+        ? path.join(pageDir, `${read}-${round}.server.trace.json`)
+        : undefined;
       yield* Effect.scoped(
-        serving(name, size, arms, arm, scratch, options.authored).pipe(
+        serving(name, size, arms, arm, scratch, options.authored, traceFile).pipe(
           Effect.flatMap((served) =>
             pass({ browser, served, inputs, record, profiles }),
           ),

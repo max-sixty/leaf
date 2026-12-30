@@ -1,4 +1,4 @@
-/* A widget that hands its bound to an inner box with `data-lf-bound-box` alone; that
+/* A widget that hands its bound to an inner box with `data-lf-scroll-box` alone; that
  * box, which scrolls the bound, holds words wider than itself. */
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
@@ -22,12 +22,12 @@ export default defineWidget(
       drawRoot(h, (root) =>
         root.children(
           h.section
-            .pipe(asReadingRegion({ name: "", bound: "start" }))
+            .pipe(asReadingRegion({ name: "", scrollable: "start" }))
             .children(
               h.p.children("Toggle"),
               h.div
                 .attr("id", "inner")
-                .attr("data-lf-bound-box", "")
+                .attr("data-lf-scroll-box", "")
                 .attr("style", "width:140px;white-space:nowrap")
                 .children(
                   h.span

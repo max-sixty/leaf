@@ -231,21 +231,40 @@ function changesIn(
   return looks.length ? looks : words;
 }
 
-// Maximum preview height, and padding left around the cropped difference.
+// Maximum preview height in the all-options strip, and padding left around the cropped
+// difference. A single picture lets CSS `position-area` and `max-block-size` supply the
+// space free on the taller side of the form or setting.
 const TALL = 220;
 const CROP_PADDING = 14;
 
-/** Show in `frames` what differs between `copies` of a playground, each in its own frame's
- *  page, and return whether anything differs. */
+/** Whether any of `copies` visibly differs from the others. */
+export function differs(copies                        )          {
+  const corners = copies.map((copy) => copy.getBoundingClientRect());
+  return (
+    changesIn(copies, corners, false).length > 0 ||
+    changesIn(copies, corners, true).length > 0
+  );
+}
+
+/** Show in `frames` what differs across `compare` (defaulting to `copies`), framing and
+ *  sizing to `copies` alone, and return whether anything differs. When `room` holds a
+ *  popover's inner height already measured from CSS `max-block-size`, reuses it without
+ *  re-stretching the popover. */
 export function framePreviews(
   frames                        ,
   copies                        ,
+  compare                         = copies,
+  room                           ,
 )          {
-  const corners = copies.map((copy) => copy.getBoundingClientRect());
-  let changes = changesIn(copies, corners, false);
-  if (!changes.length) changes = changesIn(copies, corners, true);
+  const compareCorners = compare.map((copy) => copy.getBoundingClientRect());
+  let changes = changesIn(compare, compareCorners, false);
+  if (!changes.length) changes = changesIn(compare, compareCorners, true);
 
-  // The preview, and the room that keeps what stands at its edge clear of the frame.
+  const corners =
+    compare === copies
+      ? compareCorners
+      : copies.map((copy) => copy.getBoundingClientRect());
+  // The preview of `copies`, and the room that keeps what stands at its edge clear.
   const all = union(
     copies.flatMap((copy, at) =>
       boxesOf(
@@ -262,21 +281,52 @@ export function framePreviews(
     bottom: all.bottom + CROP_PADDING,
   };
 
-  // As large as holds `part`, though a tall one is cut before it is a sliver, and none is
-  // so small that the preview leaves the frame's sides bare.
+  const one = frames.length === 1;
+  const pop = frames[0] .closest             (".lf-playground-pictures");
+  const popStyle = pop ? getComputedStyle(pop) : null;
+  if (pop && popStyle) {
+    if (one) {
+      const edges =
+        parseFloat(popStyle.paddingInlineStart) +
+        parseFloat(popStyle.paddingInlineEnd) +
+        (frames[0] .offsetWidth - frames[0] .clientWidth);
+      const fit = `${Math.ceil(wideOf(whole) + edges)}px`;
+      if (pop.style.getPropertyValue("--lf-playground-fit") !== fit)
+        pop.style.setProperty("--lf-playground-fit", fit);
+    } else if (pop.style.getPropertyValue("--lf-playground-fit"))
+      pop.style.removeProperty("--lf-playground-fit");
+  }
+  let capTall = TALL;
+  if (one && pop && popStyle) {
+    let inner = room?.inner ?? null;
+    if (inner === null) {
+      const stretch = pop.hasAttribute("data-lf-playground-drawn");
+      if (stretch) pop.style.blockSize = "100dvh";
+      const pad =
+        parseFloat(popStyle.paddingBlockStart) + parseFloat(popStyle.paddingBlockEnd);
+      inner = Math.max(0, pop.clientHeight - pad);
+      if (stretch) pop.style.blockSize = "";
+      if (room) room.inner = inner;
+    }
+    const outcome = frames[0] .closest             (".lf-playground-outcome");
+    const chrome = outcome
+      ? Math.max(0, outcome.offsetHeight - frames[0] .clientHeight)
+      : 0;
+    capTall = Math.max(0, inner - chrome) || TALL;
+  }
   const wide = frames[0] .clientWidth;
   const scaleOf = (part     ) => {
     const across = wide / (wideOf(part) + 2 * CROP_PADDING);
-    const down = TALL / (tallOf(part) + 2 * CROP_PADDING);
-    return Math.max(
-      wide / wideOf(whole),
-      Math.min(1, across, Math.max(down, across / 2)),
+    const down = capTall / (tallOf(part) + 2 * CROP_PADDING);
+    return Math.min(
+      1,
+      Math.max(wide / wideOf(whole), Math.min(across, Math.max(down, across / 2))),
     );
   };
   const frameOf = (part     ) => {
     const scale = scaleOf(part);
     const tall = Math.min(
-      TALL,
+      capTall,
       tallOf(whole) * scale,
       innerHeight * scale,
       Math.max((tallOf(part) + 2 * CROP_PADDING) * scale, wide * 0.6),
@@ -306,7 +356,7 @@ export function framePreviews(
   // frame; then bring in nearby changes, most-distinguishing first, that keep every chosen
   // change visible in the frame and the anchor at least half as large.
   const tells = (some                   ) =>
-    new Set(copies.map((_, at) => some.map(({ as }) => as[at]).join("\0"))).size;
+    new Set(compare.map((_, at) => some.map(({ as }) => as[at]).join("\0"))).size;
   const ordered = [...changes].sort((a, b) => tells([b]) - tells([a]));
   let taken = ordered.slice(0, 1);
   let part = taken[0] .box;
@@ -329,12 +379,17 @@ export function framePreviews(
   const { scale, tall, x, y } = frameOf(part);
   for (const [at, copy] of copies.entries()) {
     const page = copy.ownerDocument.defaultView ;
-    const [left, top] = [corners[at] .left + x, corners[at] .top + y];
+    const [left, top] = [
+      page.scrollX + corners[at] .left + x,
+      page.scrollY + corners[at] .top + y,
+    ];
     if (scrollMoves(page.document.documentElement, { left, top }))
       page.scrollTo({ left, top, behavior: "instant" });
-    frames[at] .style.blockSize = `${tall}px`;
-    (page.frameElement               ).style.transform =
-      `scale(${scale}) translate(${page.scrollX - left}px, ${page.scrollY - top}px)`;
+    const size = `${tall}px`;
+    if (frames[at] .style.blockSize !== size) frames[at] .style.blockSize = size;
+    const shift = `scale(${scale}) translate(${page.scrollX - left}px, ${page.scrollY - top}px)`;
+    const view = page.frameElement               ;
+    if (view.style.transform !== shift) view.style.transform = shift;
   }
   return true;
 }

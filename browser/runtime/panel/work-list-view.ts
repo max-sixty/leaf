@@ -16,11 +16,7 @@
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import type { createWorkLists, WorkLine } from "./work-lists.js";
 import { PanelEvents } from "./panel-events.js";
-import {
-  MeasureParts,
-  MessagePart,
-  type PartCommands,
-} from "../records/thread/message-part.js";
+import { MeasureParts, MessagePart } from "../records/thread/message-part.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { questionScope } from "../state/work/source.js";
 import type { View } from "effect/ui";
@@ -137,9 +133,9 @@ export const WalkedCard = Mount.make(
     }),
 );
 
-// The message parts the list draws, as it draws them: what they act by, and each
-// thread's messages by key in the order they stand.
-type Parts = Readonly<{ commands: PartCommands; drawn: Map<string, string[]> }>;
+// The message parts the list draws, as it draws them: each thread's messages by key in
+// the order they stand.
+type Parts = Map<string, string[]>;
 // The question a message asks, drawn as that message, a part of its thread
 // (records/thread/message-part.js), in a box the list's measure of its thread's news
 // finds it by (`data-lf-part-of`), keyed `${keyed}:` thread and message. A message
@@ -149,40 +145,34 @@ const askedMessage = <Msg>(
   h: Html.H<Msg>,
   threadKey: string,
   messageKey: string,
-  parts: Parts | null,
+  parts: Parts,
   keyed = "asked",
 ) => {
-  const drawn = parts?.drawn.get(threadKey);
+  const drawn = parts.get(threadKey);
   if (drawn?.includes(messageKey)) return null;
-  parts?.drawn.set(threadKey, [...(drawn ?? []), messageKey]);
+  parts.set(threadKey, [...(drawn ?? []), messageKey]);
   return h.div
     .key(`${keyed}:${threadKey}:${messageKey}`)
     .class("lf-fp-asked")
     .attr("data-lf-part-of", threadKey)
     .attr("data-lf-message", messageKey)
     .children(
-      parts &&
-        MessagePart(h, {
-          key: messageKey,
-          props: {
-            thread: threadKey,
-            message: messageKey,
-            notice: !drawn,
-            replies: false,
-            commands: parts.commands,
-            name: h.id(`asked:${threadKey}:${messageKey}`),
-          },
-        }),
+      MessagePart(h, {
+        key: messageKey,
+        props: {
+          thread: threadKey,
+          message: messageKey,
+          notice: !drawn,
+          replies: false,
+          name: h.id(`asked:${threadKey}:${messageKey}`),
+        },
+      }),
     );
 };
 
 // What a line that is no goal opens to: its words whole, then what answers it, with the
 // ways to its thread and its place at the end.
-const bodyView = <Msg>(
-  h: Html.H<Msg | PanelEvents>,
-  line: WorkLine,
-  parts: Parts | null,
-) => {
+const bodyView = <Msg>(h: Html.H<Msg | PanelEvents>, line: WorkLine, parts: Parts) => {
   const { key, message, answers, discussThread } = line;
   const words = (text: string | ReturnType<typeof saidInRoom<Msg>>, at: string) =>
     h.p.key(at).class("lf-fp-work-words").children(text);
@@ -243,7 +233,7 @@ const bodyView = <Msg>(
 const lineView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
   line: WorkLine,
-  parts: Parts | null,
+  parts: Parts,
   stop: string | null,
 ): View.Content<
   Msg | PanelEvents,
@@ -366,10 +356,9 @@ export const questionWalkStops = ({ lines, done }: WorkListReading): string[] =>
 export const workListView = <Msg>(
   h: Html.H<Msg | PanelEvents>,
   { empty, lines, done }: WorkListReading,
-  commands: PartCommands | null,
   stop: string | null = null,
 ) => {
-  const parts: Parts | null = commands && { commands, drawn: new Map() };
+  const parts: Parts = new Map();
   const row = (line: WorkLine) => lineView(h, line, parts, stop);
   const rows = [
     ...lines.map(row),
@@ -381,7 +370,7 @@ export const workListView = <Msg>(
       { stop },
     ),
   ];
-  const threads = [...(parts?.drawn ?? [])].map(([thread, messages]) => ({
+  const threads = [...parts].map(([thread, messages]) => ({
     thread,
     messages,
   }));

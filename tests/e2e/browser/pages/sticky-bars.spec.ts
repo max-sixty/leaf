@@ -1,7 +1,8 @@
 /** Sticky widget bars, flowing workspace headers and pinned table row names cover the
  *  lifted content of their own scrolling regions and pass under earlier sticky page
- *  controls. */
+ *  controls. A bar inside a dial sticks below it. */
 import type { Page } from "playwright/test";
+import { boxOf } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { openPage } from "../../harness/waits.ts";
@@ -17,21 +18,16 @@ const overlap = (
     under: string;
     scrollTo: string;
     offset: number;
-    clearOf?: readonly [left: string, right: string];
   },
 ) =>
-  page.evaluate(({ over, under, scrollTo, offset, clearOf }) => {
+  page.evaluate(({ over, under, scrollTo, offset }) => {
     const box = (selector: string) =>
       document.querySelector(selector)!.getBoundingClientRect();
     window.scrollTo({ top: 0, behavior: "instant" });
     window.scrollTo({ top: box(scrollTo).top + offset, behavior: "instant" });
     const [o, u] = [box(over), box(under)];
-    let left = Math.max(o.left, u.left);
-    let right = Math.min(o.right, u.right);
-    if (clearOf) {
-      left = Math.max(left, box(clearOf[0]).right + 12);
-      right = Math.min(right, box(clearOf[1]).left - 12);
-    }
+    const left = Math.max(o.left, u.left);
+    const right = Math.min(o.right, u.right);
     const top = Math.max(o.top, u.top);
     const bottom = Math.min(o.bottom, u.bottom);
     const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
@@ -156,21 +152,17 @@ test(
             under: content,
             scrollTo: content,
             offset: 120,
-            clearOf: ["#outer-sticky", DIAL],
           }),
         ).toEqual(COVERS);
       });
       // In this narrow window the settings stand at its lower edge, away from the dial.
       if (content === "#pg-z3") continue;
-      await test.step(`the dial covers ${bar}`, async () => {
-        expect(
-          await overlap(page, {
-            over: DIAL,
-            under: bar,
-            scrollTo: content,
-            offset: 120,
-          }),
-        ).toEqual(COVERS);
+      await test.step(`${bar} sticks below the dial`, async () => {
+        const [dial, stuck] = await Promise.all([
+          boxOf(page.locator(DIAL)),
+          boxOf(page.locator(bar)),
+        ]);
+        expect(stuck.y).toBeCloseTo(dial.y + dial.height, 0);
       });
     }
 

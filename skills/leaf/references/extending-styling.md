@@ -131,6 +131,10 @@ Leaf's own surfaces take the role tokens, the colour scheme and the text directi
 Leaf derives other tokens, such as `--lf-card` or `--lf-ok-tint`, again on each part, so
 set one there as well as on `:root`.
 
+To give every box one colour apart from the page's, set `--lf-box-paper` on `:root`. The
+three parts take it as their `--lf-paper`, and the fields that widgets draw stand on it
+too.
+
 Any other rule for them goes in `chrome.css`, which Leaf nests in `.lf-chrome`. Reach
 the page around it as `html.dark & [part~="panel"]`. Pills, dots and round marks don't
 follow `--lf-r`, so a theme with square corners everywhere sets `border-radius: 0` there

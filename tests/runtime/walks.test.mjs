@@ -500,9 +500,9 @@ test("closing a thread question parks the walk on it and the next step returns t
   assert.equal(positionOf(walk, readAtom)?.position, 2);
   inSurface("t2");
 
-  // Escape closes the thread surface (`letGo`), leaving the walk parked on `t2` with count resting.
+  // Escape closes the thread surface (`blurToReading`), leaving the walk parked on `t2` with count resting.
   press("Escape");
-  letGo();
+  blurToReading();
   assert.equal(walkOrigin().kind, "at");
   assert.equal(walkOrigin().thread, "t2");
   assert.equal(restingWalk(readAtom)?.text, "2 questions");

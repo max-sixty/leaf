@@ -33,7 +33,7 @@ export const ANNOTATIONS = new Set([
   "$comment",
 ]);
 
-export interface JsonSchemaObject {
+interface JsonSchemaObject {
   readonly $ref?: string;
   readonly $defs?: Readonly<Record<string, JsonSchema>>;
   readonly const?: unknown;
@@ -65,7 +65,7 @@ interface EventContract {
   readonly [key: string]: unknown;
 }
 
-export interface EventsSection {
+interface EventsSection {
   readonly ownership: Readonly<Record<string, readonly string[]>>;
   readonly kinds: Readonly<Record<string, EventContract>>;
 }

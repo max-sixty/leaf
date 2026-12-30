@@ -8,8 +8,6 @@
   white-space: inherit;
   background-color: #0000;
   border: 1px solid #0000;
-  justify-content: center;
-  align-items: center;
   padding-block-start: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
   padding-block-end: max(4px, (var(--lf-control-height) - 1lh) / 2 - 1px);
   padding-inline-start: var(--lf-control-pad);

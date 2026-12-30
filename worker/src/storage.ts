@@ -15,7 +15,7 @@
  * one whose answer the container never heard, finds a newer store and changes
  * nothing; the answer is the store held, which the container then works from. No page
  * commit carries it, so no commit puts an older store back, and a saved `api/drafts`
- * answer, or the one update event a saved `api/stream` response says, is served with the
+ * answer, or the one freshness event a saved `api/stream` response says, is served with the
  * stored drafts in place of those it was captured with. Drafts carry no version. A stored
  * draft that doesn't fit `DraftsStoreSchema` fails the request, so a change that breaks
  * the schema moves `STORE_FORMAT`.

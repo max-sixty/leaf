@@ -190,7 +190,7 @@ export interface PageSource {
   readonly notifyChanged: Effect.Effect<void>;
   /** Push a drafts update directly to all open SSE tabs with zero extra file reads. */
   readonly notifyDrafts: (drafts: DraftsSummary) => Effect.Effect<void>;
-  /** Subscribe to the shared single-reading SSE update/pages broadcaster. */
+  /** Subscribe to the shared single-reading SSE freshness/pages broadcaster. */
   readonly subscribeStream: (options: {
     readonly includePages: boolean;
     readonly isSample: boolean;

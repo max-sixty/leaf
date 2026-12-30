@@ -408,10 +408,10 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
               hearPages(pages);
               return;
             }
-            const { reading: named, drafts: draftsUpdate }: ServedFreshnessEvent =
+            const { reading: named, drafts: draftsFreshness }: ServedFreshnessEvent =
               JSON.parse(event.data);
             // The user's drafts, followed on their own.
-            drafts.hearDrafts(draftsUpdate);
+            drafts.hearDrafts(draftsFreshness);
             const held = readingInHand();
             const isNew = named !== registry.get(heard)?.named;
             registry.set(heard, { named, held });

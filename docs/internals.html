@@ -772,7 +772,7 @@ leaf task status ./review &lt;event-id&gt; done --text "Applied drop-oldest poli
                   widget state change while the user reads. The browser fetches the
                   revised document and state when the server reports a change (<a
                     href="#browser-freshness"
-                    >News and state reads</a
+                    >Stream and state reads</a
                   >).
                 </p>
                 <pre
@@ -6528,7 +6528,7 @@ sequenceDiagram
                 <li><a href="#loading-stages">Page loading</a></li>
                 <li><a href="#browser-updates">Pending browser updates</a></li>
                 <li>
-                  <a href="#browser-freshness">News and state reads</a>
+                  <a href="#browser-freshness">Stream and state reads</a>
                 </li>
                 <li><a href="#browser-drawing">Drawing current state</a></li>
                 <li><a href="#browser-local">Browser-owned state</a></li>
@@ -6754,7 +6754,7 @@ flowchart TD
                 </tr>
               </thead>
               <tbody>
-                <tr id="browser-news">
+                <tr id="browser-stream">
                   <th scope="row">Visible tab</th>
                   <td>
                     Holds one request open, which the server writes to when the page

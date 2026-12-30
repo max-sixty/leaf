@@ -31,7 +31,7 @@ import {
   scrollsContent,
   shownBox,
 } from "../dom/geometry.js";
-import { hasArea, intersect } from "../lib/rect.js";
+import { contains, hasArea, intersect } from "../lib/rect.js";
 import { pageScroller } from "../dom/scrolling.js";
 import { objectIds } from "../base/ids.js";
 import { afterScript } from "../base/rendering.js";
@@ -181,16 +181,21 @@ function anchorLevels(
 
 // How the boxes of a stand over `levels`, whose levels carry their holders' anchors
 // (`anchorLevels`), stand: anchored where `anchored` says they will be and every frame's
-// holder can be, else where the window holds them, written from `origin`, the client
-// point the carrier's corner stands at (`boxStyle`); and the levels its frames cut at,
+// holder can be, else where the window holds them, or the document where `page` gives its
+// corner, written from `origin`, the client point the carrier's corner stands at
+// (`boxStyle`); and the levels its frames cut at,
 // each anchored as its boxes are. It reads neither style nor layout, so a pass can stand
 // many stands after its writes begin.
-function standing(levels: (Level & AnchorLevel)[], anchored: boolean) {
+function standing(
+  levels: (Level & AnchorLevel)[],
+  anchored: boolean,
+  page: Point | null,
+) {
   anchored &&= levels.every(({ holder, anchor }) => !holder || anchor !== null);
   const band = levels.at(-1)?.band;
   const stood: Stood = anchored
     ? { anchored: true, origin: null }
-    : { anchored: false, origin: { x: band?.left ?? 0, y: band?.top ?? 0 } };
+    : { anchored: false, origin: page ?? { x: band?.left ?? 0, y: band?.top ?? 0 } };
   const cuts = levels.map(({ anchor, at, reading, band, axes }) => ({
     anchor: anchored ? anchor : null,
     at: anchored ? at : null,
@@ -202,25 +207,12 @@ function standing(levels: (Level & AnchorLevel)[], anchored: boolean) {
 }
 
 // Whether a box over `target`, at `box`, cut by `levels`, stands in the document: nothing
-// but the page's scroll moves the target, and the box lies inside `page`, the page's own
-// extent, which a box in the document would lengthen by reaching past it.
+// but the page's scroll moves the target, and the box lies inside `page`, the root
+// element's own box, which a box in the document would lengthen the page by passing.
 const onPage = (target: Element, box: StandRect, levels: Level[], page: Box) =>
   !levels.length &&
-  box.left >= page.left &&
-  box.top >= page.top &&
-  (box.right ?? Infinity) <= page.right &&
-  (box.bottom ?? Infinity) <= page.bottom &&
+  contains(page, { right: Infinity, bottom: Infinity, ...box }) &&
   !stuckOrFixed(target);
-// The page's extent, in client coordinates.
-function pageExtent(): Box {
-  const { left, right } = pageScroller.getBoundingClientRect();
-  return {
-    left,
-    top: -scrollY,
-    right,
-    bottom: pageScroller.scrollHeight - scrollY,
-  };
-}
 
 // The style that stands a box over `rect` in a stand `stood` answered: anchored to
 // `anchor`, read at `at` as `rect` was, or from `stood.origin`, the client point its
@@ -329,7 +321,7 @@ const keyOf = (
 // target's nearness through `near`, and stops watching those no item names.
 function readItems(
   items: readonly PaintItem[],
-  root: Element,
+  root: HTMLElement,
   near: ReturnType<typeof nearTargets>,
   clips: ClipCache,
 ): ReadPaint[] {
@@ -341,13 +333,10 @@ function readItems(
     near.keep(targets);
     return [];
   }
-  // The page's extent, and the corner a box in the document stands from, that of the
+  // The page's own box, and the corner a box in the document stands from, that of the
   // box holding `root`.
-  const extent = pageExtent();
-  const { x, y } = (
-    (root instanceof HTMLElement && root.offsetParent) ||
-    pageScroller
-  ).getBoundingClientRect();
+  const pageBox = pageScroller.getBoundingClientRect();
+  const { x, y } = root.offsetParent?.getBoundingClientRect() ?? pageBox;
   const read = items.map((item): ReadPaint => {
     const { node, held = false, anchor, plane = "page" } = item;
     const { cut = true } = item;
@@ -395,7 +384,7 @@ function readItems(
           .map((level) => ({ ...level, axes: { x: false, y: true } })),
       };
     const page =
-      framed && !item.overhangs && onPage(target, box, placed.levels, extent)
+      framed && !item.overhangs && onPage(target, box, placed.levels, pageBox)
         ? { x, y }
         : null;
     const carriedBy = page
@@ -544,7 +533,7 @@ export function paintHomes(name: string) {
   }
 
   function place(
-    root: Element,
+    root: HTMLElement,
     items: readonly PaintItem[],
     clips: ClipCache = new Map(),
   ) {
@@ -558,9 +547,11 @@ export function paintHomes(name: string) {
       const { key, anchor, plane, framed, page } = item;
       let how = stood.get(key);
       if (!how) {
-        const { stood: standsAs, cuts } = page
-          ? { stood: { anchored: false, origin: page } as const, cuts: [] }
-          : standing(item.placed.levels, Boolean(anchor));
+        const { stood: standsAs, cuts } = standing(
+          item.placed.levels,
+          Boolean(anchor),
+          page,
+        );
         how = { ...standsAs, visibility: visibilityOf(framed) };
         stood.set(key, how);
         const frames = cuts.map((cut, i) => {

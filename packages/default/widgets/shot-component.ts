@@ -68,6 +68,12 @@
  * script restating a pair in place reaches, so that path redraws instead.
  * The props are data: the pair's facts as its attributes state them. Refusals report
  * through `ShowFailure`.
+ * Each picture takes comments of its own, as the part `image:before` or `image:after`, in
+ * any view that shows it, and the user going to such a comment has its picture shown
+ * (`PictureRevealed`). In Slider a picture's window is its side of the divider, so a press
+ * there names the picture it lands on and the comment's brackets close on that side.
+ * Pixels paints the two as one picture, so a comment there is on the pair, as one from the
+ * toolbar's button is in any view.
  * Pair's images are original-image links using the shared viewer; dragging or
  * scrolling them never opens the viewer. Image options holds scale, outlines and the
  * pixel key, so the row holds only the views and nothing there reads as a fourth one.
@@ -94,6 +100,7 @@ import { ThreadMark } from "/runtime/threads.js";
 import {
   asReadingRegion,
   Busy,
+  declare,
   drawRoot,
   Kept,
   ReadingRegions,
@@ -183,6 +190,7 @@ const Message = UiSchema.TaggedEnum({
   DividerRead: { position: Schema.Number },
   DividerPressed: {},
   SliderClicked: {},
+  PictureRevealed: { part: Schema.String },
 });
 type Msg = typeof Message.Type;
 type Capture = typeof Capture.Type;
@@ -377,23 +385,33 @@ export const shotQueries = Layer.suspend(() => {
   );
 });
 
-// The stage can keep its box while the frames in it move, so the shot says so when its
-// captures or the reader's inspection change.
-const AnnounceLayout = Mount.makeStream(
-  "AnnounceShotLayout",
+// The part of the shot a comment on one capture's picture names.
+const partOf = (side: typeof Side.Type) => `image:${side}`;
+// Shows a comment's picture as the user goes to it, and, since the stage can keep its box
+// while the frames in it move, says so when its captures or the reader's inspection change.
+const OfferPictures = Mount.makeStream(
+  "OfferShotPictures",
   {
     args: {
       source: SourceGeometry,
       view: View,
       scale: Scale,
       full: Schema.Boolean,
+      position: Schema.Number,
     },
   },
   (stage: HTMLElement, _initial, changes) =>
-    changes.pipe(
-      Stream.drop(1),
-      Stream.tap(() => Effect.sync(() => layoutChanged(stage))),
-      Stream.drain,
+    Stream.merge(
+      listenEvents<Msg>((send) =>
+        declare(stage, {
+          lfParts: { reveal: (part) => send(Message.PictureRevealed({ part })) },
+        }),
+      ),
+      changes.pipe(
+        Stream.drop(1),
+        Stream.tap(() => Effect.sync(() => layoutChanged(stage))),
+        Stream.drain,
+      ),
     ),
 );
 // Hears which of its two names shot.css shows a capture by, its frame's or the header's;
@@ -547,6 +565,14 @@ export function evidenceOf(queries: {
         .find((reason) => reason !== null) ?? null,
   };
 }
+// Whether a view shows a capture's picture: Pixels shows neither, and the slider's
+// divider at one end hides the other's.
+const showsPicture = (
+  { view, position }: Pick<Model, "view" | "position">,
+  side: typeof Side.Type,
+) =>
+  view === "pair" ||
+  (view === "slider" && position !== (side === "before" ? 0 : 100));
 // Shot owns the two frames while its view moves them between Pair and Slider.
 const ShotFrame = Html.component({
   name: "ShotFrame",
@@ -621,6 +647,15 @@ export const Shot = Html.component({
     DividerRead: ($, { position }) => choose($, { position, dragged: true }),
     SliderClicked: ($) =>
       $.model.dragged ? $ : choose($, { position: $.model.position > 50 ? 0 : 100 }),
+    PictureRevealed: ($, { part }) => {
+      const side = sides.find((side) => partOf(side) === part);
+      if (!side || showsPicture($.model, side)) return $;
+      const { view, position } = $.model;
+      return choose(
+        $,
+        view === "slider" ? { position: 100 - position } : { view: "pair" },
+      );
+    },
   },
   view: (h, inspected) => {
     // The options popover, named by an id no other shot gives its own.
@@ -760,11 +795,12 @@ export const Shot = Html.component({
                   "aria-description": shown.reading?.description,
                 })
                 .onMount(
-                  AnnounceLayout({
+                  OfferPictures({
                     source,
                     view: model.view,
                     scale: model.scale,
                     full: model.full,
+                    position: model.position,
                   }),
                 )
                 .children(
@@ -902,7 +938,6 @@ function shotViewport(
       "data-lf-media-caption": `${label}: ${alt}`,
       "aria-label": `Open ${label} image — ${alt}`,
       href: pair ? source : undefined,
-      tabindex: pair ? undefined : "-1",
     })
     .children(
       h.div
@@ -928,6 +963,7 @@ function shotViewport(
     .attrs({
       ...generated,
       "data-lf-focus-face": "",
+      "data-lf-part": showsPicture(model, side) ? partOf(side) : undefined,
       role: "region",
       "aria-label": `${label} — ${alt}`,
     })
@@ -1017,11 +1053,11 @@ function toolbar(
           h.span.attrs(offer("span", "")).children("Changed pixels"),
         ),
     );
-  const end = (position: number) =>
-    model.view === "slider" && model.position === position;
+  const hidden = (side: typeof Side.Type) =>
+    model.view === "slider" && !showsPicture(model, side);
   const { alt, labels } = attributesOf(props);
   return h.div.attrs(offer("div", "lf-shot-toolbar lf-ui")).children(
-    caption(h, "before", labels.before, !model.named, alt, end(0)),
+    caption(h, "before", labels.before, !model.named, alt, hidden("before")),
     h.div.attrs(offer("div", "lf-shot-actions")).children(
       aligned &&
         radioGroup(h, {
@@ -1052,7 +1088,7 @@ function toolbar(
           aligned && options,
         ),
     ),
-    caption(h, "after", labels.after, !model.named, alt, end(100)),
+    caption(h, "after", labels.after, !model.named, alt, hidden("after")),
   );
 }
 

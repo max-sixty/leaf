@@ -2142,7 +2142,7 @@ describe("live HTTP release journey against local server", () => {
               );
               yield* runArmLeaf(REPO_ROOT, state, [
                 "page",
-                "stamp",
+                "publish",
                 pageDir,
                 "--text",
                 "Recorded.",

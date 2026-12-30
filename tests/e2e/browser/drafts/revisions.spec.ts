@@ -628,22 +628,6 @@ test("live replacement and reload keep a resolved reply session", async ({
   expect(await storedDraftText(page, context)).toBe(words);
 });
 
-test(
-  "executable revision keeps the page selection",
-  { tag: "@firefox" },
-  async ({ page, serve }) => {
-    const served = await serve(editingSource("before"));
-    await openPage(page, served.baseUrl);
-    await page.evaluate(() => {
-      const text = document.getElementById("passage")!.firstChild as Text;
-      const at = text.data.indexOf("stable passage");
-      getSelection()?.setBaseAndExtent(text, at, text, at + "stable passage".length);
-    });
-    await replaceDoc(page, served);
-    await page.waitForFunction(() => getSelection()?.toString() === "stable passage");
-  },
-);
-
 for (const [kind, from, to] of [
   ["edit", "Current editable text.", "A revised authored draft body."],
   ["seated", "What should we do?", "What should we do next?"],

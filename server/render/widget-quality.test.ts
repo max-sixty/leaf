@@ -23,7 +23,7 @@ interface PackageCheckReport {
     readonly asked: ReadonlyArray<string>;
     readonly ran: ReadonlyArray<string>;
     readonly browser: string | null;
-    readonly screens?: {
+    readonly screenshots?: {
       readonly directory: string;
       readonly views: ReadonlyArray<{
         readonly shows: string;
@@ -84,7 +84,7 @@ describe("render/widget-quality (`package check --render`)", () => {
       const report = JSON.parse(ran.stdout) as PackageCheckReport;
       assert.strictEqual(report.status, 0);
       assert.isNotNull(report.browser);
-      const screens = report.browser!.screens!;
+      const screens = report.browser!.screenshots!;
       assert.isDefined(screens);
       assert.deepStrictEqual(
         {

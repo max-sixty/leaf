@@ -18,7 +18,7 @@ export const pageCheckCommand = resultCommand(
     render: Flag.Boolean("render").pipe(
       Flag.withDefault(false),
       Flag.withDescription(
-        "also check the drawn page's layout, from a phone to a wide window, and save more screens, which takes longer",
+        "also check the drawn page's layout, from a phone to a wide window, and save more screenshots, which takes longer",
       ),
     ),
   },
@@ -33,7 +33,7 @@ export const pageCheckCommand = resultCommand(
   Command.withShortDescription("Check the saved page source."),
   Command.withDescription(
     "Check PAGE/index.html without making it live.\n\n" +
-      "Prints `findings`, each an `error`, which exits 1, or `warning`. Reads the markup, then draws the page in a browser, which runs its code and saves pictures of it as it opens, up to eight screens down, in the user's window and at a phone's width, named in `browser.screens`. " +
+      "Prints `findings`, each an `error`, which exits 1, or `warning`. Reads the markup, then draws the page in a browser, which runs its code and saves pictures of it as it opens, up to eight screens down, in the user's window and at a phone's width, named in `browser.screenshots`. " +
       `The browser is Firefox where the user last viewed the page in it and this host has it, else the executable ${BROWSER_EXECUTABLE_VARS.join(" or ")} names, else the installed Chrome, else the first browser on PATH. ` +
       "`browser` says what ran there, and is null where an error left nothing to draw.",
   ),

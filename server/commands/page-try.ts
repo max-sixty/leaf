@@ -28,7 +28,7 @@ export const pageTryCommand = resultCommand(
     }).pipe(Effect.provide(LiveServingLayer)),
   { exitCode: (report) => report.status },
 ).pipe(
-  Command.withShortDescription("Press, measure and picture a page with a script."),
+  Command.withShortDescription("Press, measure, and screenshot a page with a script."),
   Command.withDescription(
     "Run a Playwright script on a copy of the saved page, so nothing it presses there is recorded on PAGE. A link to another served page opens the real one.\n\n" +
       "    export default async (page) => {\n" +

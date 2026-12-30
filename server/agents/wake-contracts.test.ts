@@ -1050,7 +1050,7 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live(
+  it.effect(
     "deduplicates concurrent sibling wakes serialized under the session lock",
     () =>
       Effect.gen(function* () {
@@ -1091,14 +1091,14 @@ describe("agents/wake-contracts — lifecycle, hooks, revival, and multi-page wa
               yield* claimSession(pB, { id: "sib-race" });
               yield* sessions.promptTurn("sib-race");
               yield* sessions.closeTurn("sib-race");
-              yield* Effect.sleep(Duration.millis(5));
+              yield* TestClock.adjust(Duration.seconds(1));
               idleSince = DateTime.formatIso(yield* DateTime.now);
 
               yield* appendComment(pA, "Initial.");
               assert.isTrue(yield* wake.wakePendingPage(pA));
               yield* appendComment(pA, "Second A.");
               yield* appendComment(pB, "Second B.");
-              yield* Effect.sleep(Duration.millis(5));
+              yield* TestClock.adjust(Duration.seconds(1));
               idleSince = DateTime.formatIso(yield* DateTime.now);
 
               holdFirst = true;

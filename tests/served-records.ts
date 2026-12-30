@@ -590,6 +590,10 @@ const build = Effect.gen(function* () {
     state: yield* servedAnswer(),
     activity: ((yield* servedReading(PAGE, [], { presence: HELD })) as ServedReading)
       .activity,
+    registry: {
+      ...(yield* Effect.promise(() => loadComposedRegistry(["table", "playground"]))),
+      $layer: { packages: ["table", "playground"], identity: "0".repeat(16) },
+    },
     gestures: yield* gestureSequence,
     gesture_cases: yield* gestureCases,
     tails: yield* tailCases,

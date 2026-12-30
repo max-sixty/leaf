@@ -539,7 +539,7 @@ describe("source/product-page contracts", () => {
           "widget",
           "verb",
           "detail",
-          "says",
+          "summary",
           "attempt",
         ] as const;
         const ids = new Map<string, string>();

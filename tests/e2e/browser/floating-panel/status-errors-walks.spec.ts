@@ -144,7 +144,7 @@ for (const shownBy of ["placeholder", "menu", "peek"] as const) {
     const progress = await codexSay(
       { responds: root },
       "Reading the diagnostic transport.",
-      { ephemeral: true },
+      { progress: true },
     );
     await told(page);
 
@@ -314,7 +314,7 @@ test("working status sheen animates words only and responds to media preferences
     await fn(page, inField(page, ".lf-compose-placeholder-words"), served);
   };
 
-  await test.step("empty field sheen respects reduced motion, forced colors, color scheme, focus, and handover", async () => {
+  await test.step("empty field sheen respects reduced motion, forced colors, color scheme, focus, and handoff", async () => {
     await withWorking(LONG_PAGE, async (page, words, served) => {
       const status = /Drafting the rollout/;
       await expectPlaceholder(page, status);
@@ -445,7 +445,7 @@ test("a refused key stands as an error in the field and menu", async ({
     route.fulfill({ status: 401, body: "{}" }),
   );
   try {
-    await served.appendEvent({ kind: "handover", author: "agent" });
+    await served.appendEvent({ kind: "handoff", author: "agent" });
     await expectSays(page, "error");
     await expectPlaceholder(page, /^Lost access/);
     const found = /\/\s*([\d.]+)\)$/.exec(
@@ -1055,7 +1055,7 @@ test("the folded icon's status keeps its words while shown and reads the current
   await floating(page, served.url);
   await fromBody(page, ".");
   const progress = await say({ responds: root }, "Reading the diagnostic transport.", {
-    ephemeral: true,
+    progress: true,
   });
   await told(page);
   const peek = page.locator(PREVIEW);
@@ -1085,7 +1085,7 @@ test("the folded icon's status keeps its words while shown and reads the current
   await expectHeldForAMinute();
   await showAgain("(1m ago)");
   await say({ responds: root }, "Tracing the reply acknowledgements.", {
-    ephemeral: true,
+    progress: true,
   });
   await told(page);
   await expect(peek).toContainText("(1m ago)");

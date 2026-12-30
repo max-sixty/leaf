@@ -52,7 +52,7 @@ const freshVocabulary = (drawn = false) =>
   });
 
 const datum = (id, inner) =>
-  `<div id="${id}" data-lf-projection="w" data-lf-datum="${id}">${inner}</div>`;
+  `<div id="${id}" data-lf-projection="w" data-lf-item="${id}">${inner}</div>`;
 
 // Prose, three parts, a datum standing inside a line (which reads with the line), and a
 // declared tree holding two parts whose slots show the host's light children, one of
@@ -70,7 +70,7 @@ const page = (drawn = false) => {
       '<h3>Inside heading</h3><p>Beta one</p><figure aria-label="Figure">' +
         '<figcaption>Caption</figcaption><p id="b2">Beta two</p></figure>',
     ) +
-    '<p>Words <span data-lf-projection="w" data-lf-datum="i">inline datum</span> after</p>' +
+    '<p>Words <span data-lf-projection="w" data-lf-item="i">inline datum</span> after</p>' +
     datum("c", "<ul><li>Gamma one</li><li>Gamma two</li></ul>") +
     '</section><lf-staged id="host"></lf-staged><p id="outro">Outro</p></main>';
   const host = document.querySelector("#host");
@@ -111,7 +111,7 @@ const assertPieces = (what) => {
     facts(whole.segments.filter((segment) => !inPart(segment))),
     `${what}: the prose`,
   );
-  for (const root of elements().filter((element) => element.matches("[data-lf-datum]")))
+  for (const root of elements().filter((element) => element.matches("[data-lf-item]")))
     assert.deepEqual(
       facts(pageText(root).segments),
       facts(whole.segments.filter(({ node }) => standsUnder(node, root))),
@@ -221,8 +221,8 @@ const changes = (host) => {
     ["a part added", () => by("s1").append(fresh(datum("d", "<p>Delta</p>")))],
     ["a part removed", () => by("a").remove()],
     ["prose edited", () => (by("intro").firstChild.data = "Intro rewritten")],
-    ["a part's own marker taken off", () => by("c").removeAttribute("data-lf-datum")],
-    ["prose made a part", () => by("between").setAttribute("data-lf-datum", "between")],
+    ["a part's own marker taken off", () => by("c").removeAttribute("data-lf-item")],
+    ["prose made a part", () => by("between").setAttribute("data-lf-item", "between")],
     [
       "words edited in the part it became",
       () => (by("between").firstChild.data = "Edited"),
@@ -231,7 +231,7 @@ const changes = (host) => {
       "a part comes to stand inside a new part",
       () => {
         by("s1").setAttribute("data-lf-projection", "w");
-        by("s1").setAttribute("data-lf-datum", "s1");
+        by("s1").setAttribute("data-lf-item", "s1");
       },
     ],
     [
@@ -240,7 +240,7 @@ const changes = (host) => {
     ],
     [
       "the outer part's marker taken off",
-      () => by("s1").removeAttribute("data-lf-datum"),
+      () => by("s1").removeAttribute("data-lf-item"),
     ],
     [
       "words a part's slot shows edited",
@@ -272,7 +272,7 @@ const changes = (host) => {
       () => {
         const shows = host.shadowRoot.querySelector("#w");
         shows.setAttribute("data-lf-projection", "w");
-        shows.setAttribute("data-lf-datum", "w");
+        shows.setAttribute("data-lf-item", "w");
       },
     ],
     ["words edited in the part it shows", () => (by("u1").firstChild.data = "Shown")],
@@ -580,7 +580,7 @@ const drawnChanges = () => [
     "an element in chrome between two runs of a line's words stamped a datum",
     () => {
       by("mid").setAttribute("data-lf-projection", "w");
-      by("mid").setAttribute("data-lf-datum", "mid");
+      by("mid").setAttribute("data-lf-item", "mid");
     },
   ],
   [
@@ -594,7 +594,7 @@ const drawnChanges = () => [
   ],
   [
     "a datum in the page's chrome unmarked",
-    () => by("fd").removeAttribute("data-lf-datum"),
+    () => by("fd").removeAttribute("data-lf-item"),
   ],
   [
     "an element over a staged widget in the page's chrome made editable",
@@ -631,14 +631,14 @@ const drawnChanges = () => [
     "a widget's words made a datum",
     () => {
       by("w1b").setAttribute("data-lf-projection", "w");
-      by("w1b").setAttribute("data-lf-datum", "w1b");
+      by("w1b").setAttribute("data-lf-item", "w1b");
     },
   ],
   [
     "words edited in a datum a widget holds",
     () => (by("d1a").firstChild.data = "Edited"),
   ],
-  ["a datum's marker taken off", () => by("d1").removeAttribute("data-lf-datum")],
+  ["a datum's marker taken off", () => by("d1").removeAttribute("data-lf-item")],
   [
     "a widget replaced",
     () => by("w3").replaceWith(fresh('<lf-w id="w3">Again</lf-w>')),
@@ -660,7 +660,7 @@ const drawnChanges = () => [
   ],
   [
     "the datum around a widget unmarked",
-    () => by("p1").removeAttribute("data-lf-datum"),
+    () => by("p1").removeAttribute("data-lf-item"),
   ],
   ["words edited in the widget it held", () => (by("w5a").firstChild.data = "Freed")],
   [
@@ -687,14 +687,14 @@ const drawnChanges = () => [
     "a datum unmarked as chrome goes over it, then its words edited",
     () => {
       by("dwrap").classList.add("lf-ui");
-      by("dd").removeAttribute("data-lf-datum");
+      by("dd").removeAttribute("data-lf-item");
       by("ddp").firstChild.data = "Edited";
     },
   ],
   [
     "a datum unmarked as its wrapper is carried into a message, then its words edited",
     () => {
-      by("dd2").removeAttribute("data-lf-datum");
+      by("dd2").removeAttribute("data-lf-item");
       by("message").append(by("dwrap2"));
       by("dd2p").firstChild.data = "Edited in a message";
     },
@@ -703,7 +703,7 @@ const drawnChanges = () => [
     "a slot's wrapper made a datum as another child of its tree takes a slot name, then the words it shows edited",
     () => {
       const root = /** @type {ShadowRoot} */ (by("promo").shadowRoot);
-      /** @type {HTMLElement} */ (root.getElementById("pwrap")).dataset.lfDatum =
+      /** @type {HTMLElement} */ (root.getElementById("pwrap")).dataset.lfItem =
         "pwrap";
       /** @type {HTMLElement} */ (root.getElementById("phr")).slot = "unused";
       readEverything();
@@ -818,10 +818,7 @@ test("a change over a slot reaches the parts another slot passes on to it", () =
   assert.deepEqual(readingParts(), [by("x")]);
   const holder = inner.shadowRoot.getElementById("holder");
   const steps = [
-    [
-      "what holds the slot made a part",
-      () => holder.setAttribute("data-lf-datum", "h"),
-    ],
+    ["what holds the slot made a part", () => holder.setAttribute("data-lf-item", "h")],
     ["words edited in the part passed on", () => (by("x1").firstChild.data = "Edited")],
   ];
   holder.setAttribute("data-lf-projection", "w");
@@ -901,11 +898,11 @@ for (const [what, markup] of [
   ],
   [
     "standing in a line",
-    '<p>Words <span id="d" data-lf-projection="w" data-lf-datum="d">alpha beta gamma</span></p>',
+    '<p>Words <span id="d" data-lf-projection="w" data-lf-item="d">alpha beta gamma</span></p>',
   ],
   [
     "that is a heading",
-    '<h2 id="d" data-lf-projection="w" data-lf-datum="d">alpha beta gamma</h2>',
+    '<h2 id="d" data-lf-projection="w" data-lf-item="d">alpha beta gamma</h2>',
   ],
 ])
   test(`a quote in a datum ${what} changes when its words move`, () => {

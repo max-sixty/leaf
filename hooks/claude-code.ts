@@ -581,7 +581,7 @@ async function payloadOf($: EngineInterface, event: string, during = turnOf($)) 
   };
 }
 
-// The last handover begun. They run one at a time, since Leaf reads what waits before
+// The last handoff begun. They run one at a time, since Leaf reads what waits before
 // it records what it handed over, so two at once would hand over the same input, and
 // in the order of their events, since a turn's Stop run after the next turn's prompt
 // would close that next turn.

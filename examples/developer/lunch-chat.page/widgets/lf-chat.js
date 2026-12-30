@@ -54,7 +54,7 @@ const Message = UiSchema.TaggedEnum({
 
 /** A thread's messages, with what the agent said of its progress only while that is the
  *  last thing it said. */
-const spoken = (turns) => turns.filter((turn, at) => !turn.ephemeral || !turns[at + 1]);
+const spoken = (turns) => turns.filter((turn, at) => !turn.progress || !turns[at + 1]);
 /** The element a thread stands on, named by the words quoted there or else as Leaf names
  *  it. */
 const placeOf = (get, anchor) =>

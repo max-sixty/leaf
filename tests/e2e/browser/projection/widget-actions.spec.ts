@@ -176,7 +176,7 @@ test("a user verb and an agent verb fold independently on one widget and undo re
         "lf-tally": {
           description: "A count a user sets and an agent observes.",
           attributes: {
-            properties: { count, seen: count, restated: flag, overruled: flag },
+            properties: { count, seen: count, invalidated: flag, superseded: flag },
             required: ["id"],
           },
           content: "markup",
@@ -246,7 +246,7 @@ test("parent move executes before destination renders selection and clears moved
         "lf-zone": {
           ...OWNED_PARTS["lf-zone"],
           attributes: {
-            properties: { restated: { type: "boolean" } },
+            properties: { invalidated: { type: "boolean" } },
             required: ["id"],
           },
           verbs: {

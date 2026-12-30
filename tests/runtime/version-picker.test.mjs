@@ -16,6 +16,7 @@ const versions = Array.from({ length: 10 }, (_, at) => ({
   version: at + 1,
   revision: at + 1,
   url: `/versions/v${at + 1}.html`,
+  ts: `2026-12-${String(at + 10).padStart(2, "0")}T18:00:00.000Z`,
 }));
 let taken = 0;
 
@@ -52,6 +53,7 @@ test("versions run newest first past v9, and each page starts from the one befor
   );
   assert.equal(newest.selection.offered, 9);
   assert.equal(newest.latest.news, false);
+  assert.equal(newest.rows[0].ts, versions[9].ts);
 
   const oldest = pinnedTo(1);
   assert.equal(oldest.selection.offered, null);

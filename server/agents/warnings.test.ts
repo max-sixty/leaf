@@ -83,7 +83,7 @@ const scoped = <A, E>(
   effect: Effect.Effect<A, E, Layer.Success<typeof BunServices.layer> | Scope.Scope>,
 ) => effect.pipe(Effect.scoped, Effect.provide(BunServices.layer));
 
-describe("agents/advice", () => {
+describe("agents/warnings", () => {
   it.live(
     "names a thread the change moved and words the user's edit hides, in the check and the first reply",
     () =>
@@ -118,7 +118,7 @@ describe("agents/advice", () => {
           assert.deepStrictEqual(heard(yield* reply(other)), []);
           assert.deepStrictEqual(yield* check, [moved, covered]);
 
-          yield* write(document(main("brass hinge", "Friday", " restated")));
+          yield* write(document(main("brass hinge", "Friday", " invalidated")));
           const placed = yield* reply(quoted, "--quote", "brass hinge");
           assert.deepStrictEqual(heard(placed), []);
           assert.deepStrictEqual(yield* check, []);
@@ -182,7 +182,7 @@ describe("agents/advice", () => {
               text: "Is this right?",
               anchor: {
                 element: "doc",
-                datum: "preview",
+                item: "preview",
                 source: "essay",
                 source_revision: shown!.revision,
                 identity: "preview:essay",
@@ -209,7 +209,7 @@ describe("agents/advice", () => {
   );
 
   it.live(
-    "names a thread that a restated element reopened, wherever a check reads threads",
+    "names a thread that an invalidated element reopened, wherever a check reads threads",
     () =>
       scoped(
         Effect.gen(function* () {
@@ -277,7 +277,7 @@ describe("agents/advice", () => {
             { element: "intro", quote: "steel bracket" },
             {
               element: "doc",
-              datum: "preview",
+              item: "preview",
               source: "essay",
               source_revision: shown!.revision,
               identity: "preview:essay",
@@ -300,7 +300,7 @@ describe("agents/advice", () => {
               detail: {},
             });
           }
-          yield* write(main("steel bracket", "Seed", threads, " restated"));
+          yield* write(main("steel bracket", "Seed", threads, " invalidated"));
           yield* run("page", "stamp", page, "--text", "New terms");
           yield* write(main("copper hinge", "Grain", threads));
           yield* run("page", "stamp", page, "--text", "New parts");
@@ -627,7 +627,7 @@ describe("agents/advice", () => {
   );
 
   it.live(
-    "reports covered-rewrite (with stale-restated marked flag) on reply and check until fresh restated or matching text",
+    "reports covered-rewrite (with stale-invalidated marked flag) on reply and check until fresh invalidated or matching text",
     () =>
       scoped(
         Effect.gen(function* () {
@@ -683,24 +683,24 @@ describe("agents/advice", () => {
           yield* writeDraft("Ship it to **everyone**.");
           assert.deepStrictEqual(yield* heardMarked, [false]);
           yield* user({
-            kind: "pickup",
+            kind: "delivery",
             author: "page",
             events: [cut],
             phase: "opened",
             session: null,
             turn: null,
           });
-          yield* writeDraft("Ship it to a tenth.", " restated");
+          yield* writeDraft("Ship it to a tenth.", " invalidated");
           assert.deepStrictEqual(yield* heardMarked, []);
 
           yield* edit("Ship it on Monday.");
-          yield* writeDraft("Ship it to a half.", " restated");
+          yield* writeDraft("Ship it to a half.", " invalidated");
           yield* edit("Ship it on Tuesday.");
           assert.deepStrictEqual(yield* heardMarked, [true]);
           yield* writeDraft("Ship it on Tuesday.");
           assert.deepStrictEqual(yield* heardMarked, []);
 
-          yield* writeDraft("Ship it next year.", " restated");
+          yield* writeDraft("Ship it next year.", " invalidated");
           yield* edit("Ship it next May.");
           assert.deepStrictEqual(yield* heardMarked, [true]);
         }),

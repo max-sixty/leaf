@@ -26,7 +26,7 @@ test.use({ viewport: { width: 1280, height: 800 } });
 const INTRO = "The beds run along the fence.";
 const ADDED = "Water the new bed twice a week.";
 const PARAGRAPH = "The soil near the fence stays damp well into spring. ".repeat(6);
-const GATE = `<lf-group id="gate"><h3>Which gate?</h3><lf-options id="gates"><lf-option id="oak" label="Oak">Oak lasts.</lf-option><lf-option id="pine" label="Pine">Pine is cheap.</lf-option></lf-options></lf-group>`;
+const GATE = `<lf-group id="gate"><h3>Which gate?</h3><lf-options id="blocks"><lf-option id="oak" label="Oak">Oak lasts.</lf-option><lf-option id="pine" label="Pine">Pine is cheap.</lf-option></lf-options></lf-group>`;
 const garden = (added = "", asks = "") =>
   leafPage(
     "Garden plan",

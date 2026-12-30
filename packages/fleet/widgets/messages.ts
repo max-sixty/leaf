@@ -31,7 +31,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { asReadingRegion, datumMarks, withKeys } from "/runtime/effect-widget.js";
+import { asReadingRegion, itemMarks, withKeys } from "/runtime/effect-widget.js";
 import {
   OpenThread,
   PrimaryThreadView,
@@ -57,15 +57,15 @@ import { statusMark } from "./marks.js";
  *  thread. */
 export const MAIN = "main";
 const NEW = "new";
-/** The datum Main's thread is about. No goal's id holds a colon, and a question's starts
+/** The item Main's thread is about. No goal's id holds a colon, and a question's starts
  *  with its page's key. */
-const MAIN_DATUM = "chat:main";
+const MAIN_ITEM = "chat:main";
 /** Marks an element Fleet always draws and never shows as what Main's thread is about. Its
  *  row would do, but Leaf would put a mark for the thread beside the row, and only the
  *  Summary draws it, though Leaf's panel can show the thread over any page. */
-export const mainMarks = datumMarks(MAIN_DATUM, null, {
+export const mainMarks = itemMarks(MAIN_ITEM, null, {
   label: "Main",
-  identity: MAIN_DATUM,
+  identity: MAIN_ITEM,
 });
 
 const Message = UiSchema.TaggedEnum({
@@ -94,7 +94,7 @@ type Talk = Readonly<{
   open: boolean;
   unread: boolean;
   turn: "user" | "agent" | null;
-  about: { datum: string; label: string } | null;
+  about: { item: string; label: string } | null;
   answered: boolean;
   // The versions of its messages, so each one arriving is a change (`Arrived`).
   said: string;
@@ -107,21 +107,21 @@ const Talks = UiAtom.share(
     // box that started it stands ready for them here, with its words.
     const standing = threads.filter(({ root }) => !root.withdrawing);
     const talks = standing.map((thread): Talk => {
-      const { datum, shown } = thread.anchor ?? {};
+      const { item, shown } = thread.anchor ?? {};
       return {
         key: thread.key,
         name: inlineText(nameOf(get, thread)),
         open: !thread.resolved,
         unread: thread.unread.length > 0,
         turn: thread.resolved ? null : (thread.leading?.next_actor ?? null),
-        about: datum ? { datum, label: shown?.label ?? datum } : null,
+        about: item ? { item, label: shown?.label ?? item } : null,
         answered: thread.turns.some(({ author }) => author === "user"),
         said: thread.turns.map((turn) => turn.content_version).join(" "),
       };
     });
     return {
       ready: phase === "ready",
-      main: talks.findLast(({ about }) => about?.datum === MAIN_DATUM),
+      main: talks.findLast(({ about }) => about?.item === MAIN_ITEM),
       talks,
     };
   }),
@@ -265,7 +265,7 @@ export const Messages = Html.component({
             kind: "start",
             text,
             attempt,
-            ...($.model.shown === MAIN && { datum: MAIN_DATUM }),
+            ...($.model.shown === MAIN && { item: MAIN_ITEM }),
           },
         }).pipe(Command.asNoop),
       ),
@@ -432,8 +432,8 @@ export const Messages = Html.component({
                         .class("lf-fleet-about")
                         .attr(
                           "href",
-                          linked.includes(open.about.datum)
-                            ? `#${widget}:${open.about.datum}`
+                          linked.includes(open.about.item)
+                            ? `#${widget}:${open.about.item}`
                             : undefined,
                         )
                         .children(open.about.label)

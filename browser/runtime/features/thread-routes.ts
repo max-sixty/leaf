@@ -333,7 +333,7 @@ export function createThreadRoutes(
         const placement = opening.placedAt(readAtom, id);
         return Boolean(
           placement &&
-          (anchor?.datum || anchor?.part) &&
+          (anchor?.item || anchor?.part) &&
           (awaitsDrawing(anchor, placement) || !opening.placeDrawn(readAtom, id)),
         );
       };
@@ -833,7 +833,7 @@ export function createThreadRoutes(
   // another drawn node since stays there.
   type Seats = ReadonlyMap<string, SeatOffer>;
   const sameSeat = (a: SeatOffer | undefined, b: SeatOffer | undefined) =>
-    a?.outlet === b?.outlet && a?.datum === b?.datum;
+    a?.outlet === b?.outlet && a?.item === b?.item;
   type Work = Effect.Effect<void, never, AtomRegistry.AtomRegistry>;
   const goOn = (thread: ThreadRecord, on: UserOn, seated: boolean): Work =>
     Effect.gen(function* () {

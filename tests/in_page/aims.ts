@@ -518,7 +518,7 @@ export async function offeredAims({
     if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
       continue;
     if (style.display === "inline") continue;
-    // The option mark is the one control held out, and it is a handover rather than an
+    // The option mark is the one control held out, and it is a handoff rather than an
     // exemption: its box is being rewritten alongside the group's pressable rule, and
     // this line goes with that change. It stands at 11x11 today.
     if (el.classList.contains("lf-pick")) continue;

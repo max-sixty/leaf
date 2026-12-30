@@ -417,6 +417,6 @@ export const pressAndHead = (page: Page, toggleSelector: string) =>
   );
 
 export async function writeHandoverAndTell(served: ServedPage, page: Page) {
-  await served.appendEvent({ kind: "handover", author: "agent" });
+  await served.appendEvent({ kind: "handoff", author: "agent" });
   await told(page);
 }

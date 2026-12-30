@@ -86,11 +86,11 @@ The script prints its result as JSON. Answer with how it sent the message (`sent
 
 Summary, the sidebar's first row, shows the goals you give with your order ("Ordering the sidebar"), what stands in each, and the questions its sessions ask, which Fleet takes from the listing. A question that takes one pick shows its choices, and a press on one answers it on its own page, whose agent takes it from there. Any other question is answered on its page. Beside them is a chat with you: this page's own threads, by title, with the one the user picked open under them.
 
-The user asks quick questions there, about one session or across all of them. A thread on a goal or a question carries, as its anchor's `datum`, the goal's `id`, or the question's page key and id with a colon between. Open with the answer itself in one or two sentences. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked.
+The user asks quick questions there, about one session or across all of them. A thread on a goal or a question carries, as its anchor's `item`, the goal's `id`, or the question's page key and id with a colon between. Open with the answer itself in one or two sentences. Find it out yourself where you can: `leaf page state <directory>` on the session's page, its branch and pull requests, its status line. Ask the session only for what those don't say, since a message interrupts its work, and tell the user in the thread that you have asked.
 
 ## Main and its threads
 
-Main is the first thread in the chat, the one whose anchor's `datum` is `chat:main`. The user says anything there without choosing where it belongs, and you keep it readable by giving a subject a thread of its own once it needs one. Main then holds quick answers, and a line for each subject that went elsewhere.
+Main is the first thread in the chat, the one whose anchor's `item` is `chat:main`. The user says anything there without choosing where it belongs, and you keep it readable by giving a subject a thread of its own once it needs one. Main then holds quick answers, and a line for each subject that went elsewhere.
 
 Answer in Main what one answer settles. Where a message there asks for work, or raises a subject you will both come back to, open a thread for it before you start. Quote the user's words at its top, since they wrote them in Main, say what you are doing about it, and post what you find there as a reply:
 

@@ -87,7 +87,7 @@ const PUT_LIVE_FIELDS: ReadonlySet<string> = new Set([
   "revision",
   "activation",
   "replaced",
-  "restated",
+  "invalidated",
 ]);
 
 const HEADING_TAGS: ReadonlySet<string> = new Set([

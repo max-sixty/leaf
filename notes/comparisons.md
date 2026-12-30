@@ -53,7 +53,7 @@ them, or part of one, and none describes all three:
   anyone can write. Open Artifacts and Artideck have nine formats each, one to an
   artifact, with free-form HTML as one of them.
 - **A decision stays in force when the agent rewrites the page around it**, unless the
-  user takes it back or the agent marks the changed element as asked again (`restated`).
+  user takes it back or the agent marks the changed element as asked again (`invalidated`).
   Artideck says this of its HTML bench, a page of controls for tuning one thing: the
   values the user set stay put. Chopin and Plannotator protect a
   decision from being overwritten, and a Pi Roam widget can keep values that carry over

@@ -253,7 +253,7 @@ const takeBack = () =>
   RecordAction.make({
     verb: "done",
     detail: { value: null },
-    says: "Took back the answers",
+    summary: "Took back the answers",
   }).pipe(Command.asNoop);
 
 // Gives the row `answer`, or clears the one it has, once the answers Done sent are taken back.
@@ -264,7 +264,7 @@ const rule = (props: TableProps, row: Row, answer: string | null) =>
         RecordAction.make({
           verb: "mark",
           detail: { row: row.id, answer },
-          says: `${answer ?? "Cleared"}: ${row.name}`,
+          summary: `${answer ?? "Cleared"}: ${row.name}`,
         }).pipe(Command.asNoop),
       ]
     : [];
@@ -333,7 +333,7 @@ const Table = Html.component({
               left.map(({ id, recommended }) => [id, recommended || null]),
             ),
           },
-          says: tally,
+          summary: tally,
         }).pipe(Command.asNoop),
       );
     },
@@ -386,7 +386,9 @@ const Table = Html.component({
             .attr("aria-disabled", takes ? undefined : "true")
             .on("click", TableMessage.Answered({ row: row.id, answer }))
             .children(
-              picked ? symbolSvg(h, delivered ? "pickup" : "check", "lf-picked") : null,
+              picked
+                ? symbolSvg(h, delivered ? "delivered" : "check", "lf-picked")
+                : null,
               takes && row === stop && recommended && !row.ruling
                 ? keys.badge(h.kbd, "table.agree")
                 : null,

@@ -10,6 +10,7 @@ import {
   openPage,
   resized,
   sending,
+  tabOnto,
   told,
 } from "../../harness/waits.ts";
 import { rowFor } from "../margin/helpers.ts";
@@ -24,7 +25,7 @@ const choicesIn = (scope: Page | Locator) =>
   scope.locator(`${MARGIN_RESPONSES}:visible`);
 
 /** Stand on an item without opening its margin disclosure. A second stand on one item
- *  leaves the stop the first lent it, which a restated value would rewrite. */
+ *  leaves the stop the first lent it, which an invalidated value would rewrite. */
 async function focusItem(page: Page, selector: string): Promise<void> {
   const item = page.locator(selector);
   await item.evaluate((node: HTMLElement) => {
@@ -73,9 +74,7 @@ for (const scheme of ["light", "dark"] as const) {
     const item = rowFor(page, "reaction-target");
     const reaction = button(item, "👍");
     const reopen = async (pressed: boolean) => {
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-      await tabInto(page, entry(item, "accept"));
-      await expect(entry(item, "accept")).toBeFocused();
+      await tabOnto(entry(item, "accept"));
       await page.keyboard.press("e");
       await expect(choicesIn(item)).toHaveCount(6);
       await expect(reaction).toBeVisible();
@@ -283,9 +282,7 @@ test("putting a reaction down folds back only the cluster it unfolded", async ({
   // A raise that finds the fold already open leaves it open.
   await more.click();
   await expect(item).toHaveAttribute("data-lf-options-open", "");
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await tabInto(page, entry(item, "accept"));
-  await expect(entry(item, "accept")).toBeFocused();
+  await tabOnto(entry(item, "accept"));
   await page.keyboard.press("e");
   await expect(choicesIn(item)).toHaveCount(6);
   await expect(item).toHaveAttribute("data-lf-options-open", "");

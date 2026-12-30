@@ -31,7 +31,7 @@ const Verdict = Html.component({
             RecordAction.make({
               verb: "decide",
               detail: { value },
-              says: label,
+              summary: label,
             }).pipe(Command.asNoop),
           ),
   },
@@ -50,7 +50,7 @@ const Verdict = Html.component({
             .on("click", Message.Chose({ value, label }))
             .children(
               pressed
-                ? symbolSvg(h, decide?.delivered ? "pickup" : "check", "lf-picked")
+                ? symbolSvg(h, decide?.delivered ? "delivered" : "check", "lf-picked")
                 : null,
               label,
             );

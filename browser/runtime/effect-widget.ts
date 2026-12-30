@@ -1,5 +1,5 @@
 /* Public widget runtime API (`defineWidget`, `drawRoot`, `widgetProps`, `WidgetOutput`,
-   `ShowFailure`, `InputReading`, `datumMarks`, `WidgetReveal`, `withKeys`, `Contribute`,
+   `ShowFailure`, `InputReading`, `itemMarks`, `WidgetReveal`, `withKeys`, `Contribute`,
    `declare`, `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Clock`,
    `PageSearch`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) places each widget component on a Leaf page, and the widget
@@ -88,7 +88,7 @@ export { SourceElementRef, type DrawOverrides } from "./readings/seat.js";
 export { type SourceElement, type SourceNode } from "./state/page-source.js";
 export type { DataOrigin };
 
-export { datumMarks } from "./records/projection/data.js";
+export { itemMarks } from "./records/projection/data.js";
 export { sourceInline, sourceText };
 export type { WidgetState };
 
@@ -120,7 +120,7 @@ export const widgetProps = {
 
 /** The schema of a declared input's prop, `Schema.optional(InputReading<T>())`: the
  *  input's reading (host/data.js, `InputReading`), whose origin the widget draws on each
- *  item it shows from the value (`datumMarks`). */
+ *  item it shows from the value (`itemMarks`). */
 export type InputReading<T = unknown> = Reading<T>;
 export const InputReading = <T = unknown>() =>
   strictRef(
@@ -710,7 +710,7 @@ type WidgetRequirements =
 // asked for it, and the agent is told once the drawing that asks is done.
 const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
   const guarded: Record<string, unknown> = { ...options };
-  for (const name of ["word", "says", "datumLabel", "standIn"] as const) {
+  for (const name of ["word", "says", "itemLabel", "standIn"] as const) {
     const says = options[name] as ((...given: unknown[]) => unknown) | undefined;
     if (!says) continue;
     guarded[name] = (...given: unknown[]) => {
@@ -727,7 +727,7 @@ const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
 };
 
 /** Define a Leaf widget component for `tag`: registers `options` (`kept`, `select`, `word`,
- *  `says`, `datumLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
+ *  `says`, `itemLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
  *  descriptor table, checks that `tag` is declared in the composed registry, that no
  *  declared input's `property` collides with `widgetProps`, and that Leaf fills every
  *  prop `component` names, and returns `component` (export the return value as

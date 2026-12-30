@@ -121,7 +121,7 @@ export const acknowledged = (events: ReadonlyArray<EventRecord>): number => {
 export const knownInput = (events: ReadonlyArray<EventRecord>): Set<string> =>
   new Set(
     events.flatMap((event) =>
-      event.kind === "pickup" && event.phase === "opened"
+      event.kind === "delivery" && event.phase === "opened"
         ? event.events
         : event.kind === "task_status"
           ? [event.item]

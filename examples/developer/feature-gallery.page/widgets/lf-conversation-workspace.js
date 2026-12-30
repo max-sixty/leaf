@@ -408,7 +408,7 @@ function indexReading(get) {
   const answered = all.filter((item) => item.answered);
   const labels = answered
     .filter((item) => item.source.kind === "widget")
-    .map((item) => item.answer?.says ?? "")
+    .map((item) => item.answer?.summary ?? "")
     .filter(Boolean);
   const counts = [
     counted(user.length, "question"),

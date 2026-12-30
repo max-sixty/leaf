@@ -540,7 +540,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
   });
   assert.isTrue(
     (yield* stateOf(p4)).workflows.some(
-      (w) => w["input"] === first.id && w["reason"] === "pickup_failed",
+      (w) => w["input"] === first.id && w["reason"] === "delivery_failed",
     ),
   );
   yield* taskDone(p4, first.id);
@@ -643,7 +643,7 @@ const testPagePickSettlementMatrix = Effect.fnUntraced(function* ({
 
 describe("agents/stop-guard", () => {
   it.live(
-    "foreign bare leases, watcher rules, multi-page dedup, previews, broken layers, and restated picks",
+    "foreign bare leases, watcher rules, multi-page dedup, previews, broken layers, and invalidated picks",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -840,7 +840,7 @@ describe("agents/stop-guard", () => {
               revision: 3,
               text: rewritten ? "rewrote the first option" : "tidied prose",
               attention: false,
-              ...(rewritten ? { restated: ["flag-first"] } : {}),
+              ...(rewritten ? { invalidated: ["flag-first"] } : {}),
             });
             yield* receiveLatest(page, sid);
 

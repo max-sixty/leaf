@@ -278,7 +278,7 @@ svg[data-lf-symbol] {
   block-size: 16px;
 }
 /* An answer the user picked, as a mark a widget draws where the answer's ring stood: one
-   tick (`check`) until the agent has the answer and a messenger's two (`pickup`) from
+   tick (`check`) until the agent has the answer and a messenger's two (`delivered`) from
    then on, larger and thinner than the one, so the two stay apart at 18px. The ticks are
    the ground's colour, as if cut out of the green. A forced palette drops the green, so
    there the mark takes the palette's own colours. */
@@ -292,7 +292,7 @@ svg.lf-picked {
   background: var(--lf-ok);
   color: var(--lf-ground);
   stroke-width: 2.25;
-  &[data-lf-symbol="pickup"] {
+  &[data-lf-symbol="delivered"] {
     padding: 0.075em;
     stroke-width: 1.75;
   }

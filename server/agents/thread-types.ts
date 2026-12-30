@@ -19,7 +19,7 @@ export interface ReplyOptions {
   readonly emoji?: string | undefined;
   readonly noReply?: boolean | undefined;
   readonly done?: boolean | undefined;
-  readonly ephemeral?: boolean | undefined;
+  readonly progress?: boolean | undefined;
   readonly question?: boolean | ReadonlyArray<string> | undefined;
   readonly task?: Readonly<Record<string, unknown>> | undefined;
   readonly parentTask?: string | undefined;

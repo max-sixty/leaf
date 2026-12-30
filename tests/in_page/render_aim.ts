@@ -18,7 +18,7 @@ import {
 } from "/runtime/check-api.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
 import { inlineText } from "/runtime/lib/inline.js";
-import { upFrom } from "/runtime/lib/shadow-tree.js";
+import { upFrom } from "/runtime/lib/composed-tree.js";
 import { anchorLabel, readAtom, retainUserIntent } from "/runtime/widget-api.js";
 import { quoteRange } from "../../dev/in_page/quotes.js";
 import { bringBack } from "./anchored_box.js";

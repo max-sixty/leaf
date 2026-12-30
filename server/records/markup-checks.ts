@@ -7,7 +7,8 @@
 import { Predicate } from "effect";
 import * as parse5 from "parse5";
 import { authoredInert, bodyIsData } from "../../browser/runtime/shared/declared-fact";
-import { HEADING_TAGS, SECTION_TAGS } from "../../browser/runtime/lib/element-title";
+import { SECTION_TAGS } from "../../browser/runtime/lib/element-title";
+import { HEADING_TAGS } from "../../browser/runtime/shared/element-title";
 import { SLOTS, SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { elementAt, formatQuoted } from "../platform/refusals";
 import { declaredDataBindings } from "../source/data";

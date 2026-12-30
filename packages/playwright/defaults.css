@@ -193,7 +193,7 @@ lf-trace-bookmark {
   inline-size: max(2px, var(--d) * var(--lf-trace-span));
   box-sizing: border-box;
   border: 1px solid var(--lf-trace-mark);
-  border-radius: var(--lf-r-s);
+  border-radius: calc(var(--lf-r) / 2);
 }
 .lf-trace-call-bar {
   inset-block-start: calc(3px + var(--row) * var(--lf-trace-row));
@@ -255,7 +255,7 @@ lf-trace-bookmark {
   box-sizing: border-box;
   block-size: 100%;
   padding: 2px 3px;
-  border-radius: 0 var(--lf-r-s) var(--lf-r-s) 0;
+  border-radius: 0 calc(var(--lf-r) / 2) calc(var(--lf-r) / 2) 0;
   background: var(--lf-ground);
   pointer-events: auto;
 }
@@ -265,7 +265,7 @@ lf-trace-bookmark {
 .lf-trace-lane-input .lf-trace-label {
   margin-inline-start: -4px;
   > span {
-    border-radius: var(--lf-r-s);
+    border-radius: calc(var(--lf-r) / 2);
   }
 }
 .lf-trace-lane-moments .lf-trace-label::before {
@@ -454,8 +454,8 @@ lf-trace-bookmark {
   align-content: center;
   color: var(--lf-accent);
   font: var(--lf-font-small);
-  text-underline-offset: var(--lf-link-underline-offset);
-  text-decoration-color: var(--lf-link-underline);
+  text-underline-offset: 2px;
+  text-decoration-color: color-mix(in srgb, var(--lf-accent) 35%, transparent);
 }
 .lf-trace-full-image {
   margin-inline-start: auto;
@@ -642,13 +642,13 @@ lf-trace-compare > [data-lf-view],
 lf-trace-compare[inert][aria-busy] > * {
   --lf-top: calc(
     var(--lf-trace-compare-top) +
-      var(--lf-trace-compare-head-h, var(--lf-chooser) + 2 * var(--lf-sp-1) + 1px)
+      var(--lf-trace-compare-head-h, var(--lf-line) + 6px + 2 * var(--lf-sp-1) + 1px)
   );
 }
 @media screen {
   lf-trace-compare[inert][aria-busy]::before {
     content: "";
-    block-size: calc(var(--lf-chooser) + 2 * var(--lf-sp-1) + 1px);
+    block-size: calc(var(--lf-line) + 6px + 2 * var(--lf-sp-1) + 1px);
   }
 }
 .lf-trace-compare-controls {

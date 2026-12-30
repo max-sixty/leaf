@@ -85,8 +85,9 @@ they are in and the secondary controls named below.
   quote keeps the new line in it, with its marker or indent, and on a line that holds only
   its marker ends it (`runtime/annotations/composing/text-field.js`). The maintainer chose
   this over more keys that act on a marker as the field draws it, such as a Backspace that
-  takes a bullet whole or a Tab that nests an item. Check: the "Record"
-  rule in `tests/runtime/field-editor.test.mjs`.
+  takes a bullet whole or a Tab that nests an item. Cmd+] and Cmd+[ indent a line and take
+  the indent off, as in a code editor, so Tab leaves the field from a list too. Check: the
+  "Record" rule in `tests/runtime/field-editor.test.mjs`.
 - A box that holds the user's words closes only on a key or press meant to close it, or
   when its subject leaves the document. A scroll, resize, timer or incoming news never
   closes it.
@@ -211,7 +212,7 @@ Each message says what to write. The rest is yours to weigh:
 - A rule that several packages need belongs in the kernel's sheets, never in one
   package's sheet that the others borrow from.
 - **A control wears its role's face.** Code builds a control by its role
-  (`runtime/lib/control-faces.js`). The look of a role, pressed or at rest, changes in
+  (`runtime/shared/control-faces.js`). The look of a role, pressed or at rest, changes in
   that role's rules in `controls.css`, for every surface at once or as a variant the
   role declares. A surface's own sheet sets only type and density, and doesn't change
   the pressed look by setting a variable on a container.

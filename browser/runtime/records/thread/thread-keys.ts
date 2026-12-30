@@ -35,7 +35,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
-import { renderedParent } from "../../lib/shadow-tree.js";
+import { renderedParent } from "../../shared/shadow-tree.js";
 import { focused } from "../../dom/focus.js";
 import {
   selectionAtom,

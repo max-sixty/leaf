@@ -281,8 +281,8 @@ lf-playground[controls="top"] {
     border-block-end: 1px solid var(--lf-border);
   }
   & > form:first-of-type {
-    border-start-start-radius: var(--lf-r-in);
-    border-start-end-radius: var(--lf-r-in);
+    border-start-start-radius: calc(var(--lf-r) - 1px);
+    border-start-end-radius: calc(var(--lf-r) - 1px);
   }
   & > form:has(button:not([type="button"], [type="reset"], [commandfor])) {
     --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
@@ -351,7 +351,7 @@ lf-playground[controls="rail"] {
   }
   :where(fieldset:has(> button)) {
     align-items: center;
-    row-gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap));
+    row-gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-line));
   }
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
@@ -368,7 +368,7 @@ lf-playground[controls="rail"] {
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select) {
     inline-size: 100%;
-    min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
+    min-block-size: max(var(--lf-line) + 6px, var(--lf-aim-floor));
   }
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select),
@@ -440,7 +440,7 @@ lf-playground[controls="rail"] {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap)) var(--lf-sp-2);
+    gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-2);
     anchor-scope: --lf-playground-more;
 
     & > [data-lf-playground-submit] {
@@ -466,6 +466,38 @@ lf-playground[controls="rail"] {
     flex: 1 0 100%;
     box-sizing: border-box;
     margin: 0;
+  }
+}
+
+/* Captions in a `controls` playground span the preview with their summary inline; stop
+ * inside non-caption children and rendered widgets so mockups stay intact. */
+@scope (lf-playground[controls]) to (
+  form,
+  [data-lf-gen],
+  [data-lf-rendered],
+  figure > :not(figcaption) *
+) {
+  :where(figure > figcaption) {
+    max-inline-size: none;
+  }
+  :where(figure > figcaption > strong) {
+    color: var(--lf-ink);
+    font-weight: 600;
+  }
+  :where(figure > figcaption > :not(p) + p) {
+    display: inline;
+    margin: 0 0 0 var(--lf-sp-1);
+    font: var(--lf-font-small);
+  }
+  :where(figure > figcaption > :not(p) + p)::before {
+    content: "— ";
+    color: var(--lf-border);
+  }
+  :where(figure > small) {
+    display: block;
+    margin-block-start: var(--lf-sp-1);
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
   }
 }
 
@@ -756,7 +788,7 @@ lf-playground[controls="rail"] {
     }
     /* A box's own mark stands on the settings' edge, its padding outside it. */
     :where(label:has(> input[type="checkbox"])) {
-      margin-inline-start: calc(-1 * var(--lf-choice-pad));
+      margin-inline-start: calc(-1 * max(var(--lf-sp-1), var(--lf-focus-ring-room)));
     }
     :where(footer) {
       flex: none;
@@ -922,8 +954,9 @@ lf-playground[controls] > .lf-playground-pictures {
   }
 }
 /* The option aimed at, sized by the browser to its preview and the free space (the live
- * preview holds the currently selected option). The others wait behind it so switching
- * options keeps the open frames. */
+ * preview holds the currently selected option). It wears no frame, as no other picture
+ * shows to tell it from. The others wait behind it so switching options keeps the open
+ * iframes. */
 lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
   --lf-playground-wide: min(
     var(--lf-playground-fit, 100dvw),
@@ -954,6 +987,7 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
     & > .lf-playground-picture {
       flex: 1 1 auto;
       min-block-size: 0;
+      border: 0;
     }
 
     &:not([data-lf-pointed]) {

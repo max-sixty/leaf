@@ -137,7 +137,7 @@ import {
   popoverOpener,
   renderedParent,
   renderedUnder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { inChrome } from "../base/ui-marks.js";
 import { motionPlays } from "../dom/motion.js";
 import { finishGlides, glideGoal, glideTo, setScroll } from "../dom/arrivals.js";
@@ -403,7 +403,7 @@ const pagePopover = (shown: Element | Range) => {
     : null;
 };
 // The box in the page a destination in a popover over the page stands at: the box its
-// popover opens beside (lib/shadow-tree.js, `popoverOpener`), and where that box stands
+// popover opens beside (shared/shadow-tree.js, `popoverOpener`), and where that box stands
 // in a popover too, the box that one opens beside, out to a box in no page popover. Null
 // where the destination stands in no page popover, and where the openers lead back to a
 // popover already passed, as a menu's item and its submenu's Back name each other with

@@ -101,7 +101,7 @@ window.HTMLSlotElement.prototype.assignedElements = function (options) {
 };
 // happy-dom shows a dialog modally but matches no `:modal`, which every engine matches
 // while the dialog stands open and modal in the page; the runtime reads a native
-// layer's kind by it (lib/shadow-tree.js, `nativeLayerKind`). Nor does it announce the
+// layer's kind by it (shared/shadow-tree.js, `nativeLayerKind`). Nor does it announce the
 // change with `beforetoggle`, which every engine fires as a dialog opens or closes and
 // the runtime hears a layer by (dom/layer-stack.js, `hearLayers`).
 const shownModally = new WeakSet();
@@ -435,12 +435,3 @@ plugin({
 // (`runtime/prepaint.js`): the page's storage scope, "" for a page at the origin's root.
 document.documentElement.dataset.lfPageScope = "";
 await import("../../browser/runtime/prepaint.js");
-// And the runtime sheets every delivery carries (`deliverySheets` in
-// `server/serving/delivery.ts`), which `runtime/base/stylesheets.js` constructs as it
-// evaluates. Nothing here is laid out, so their rules are empty.
-const sheets = document.createElement("script");
-sheets.type = "application/json";
-sheets.dataset.lfRuntime = "";
-sheets.dataset.lfSheets = "";
-sheets.textContent = JSON.stringify({ chrome: "", marks: "" });
-document.head.append(sheets);

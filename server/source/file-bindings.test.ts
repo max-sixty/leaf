@@ -3,21 +3,19 @@
  * bound-file data sources, and authenticated HTTP door contracts
  * (`server/source/file-bindings.ts`, `server/serving/routes.ts`).
  */
-import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import {
-  ConfigProvider,
   DateTime,
   Deferred,
   Effect,
   Fiber,
   FileSystem,
   Layer,
-  Path,
   Result,
   Schema,
+  type Scope,
 } from "effect";
-import { LiveAgentsLayer } from "../agents/live-layer";
+import { Workspace } from "../agents/test-helpers";
 import { runMainCli } from "../commands/cli-test-helpers";
 import { cmdPageState, type WholePageState } from "../commands/page-state";
 import { capturePageSnapshot } from "../pages/snapshot";
@@ -29,9 +27,11 @@ import { readEvents } from "../records/events";
 import { cmdDataClear, cmdDataSet } from "../records/page-data";
 import { cmdStamp } from "../records/stamping";
 import { unleasedPageFingerprintMeta } from "../serving/page-inputs";
-import { startPageServer } from "../serving/page-server";
-import { ServingRuntime } from "../serving/runtime";
-import { NoopWakeLayer } from "../serving/serving-test-helpers";
+import {
+  openPageApp,
+  type PageAppHandle,
+  servingWorkspaceLayer,
+} from "../serving/serving-test-helpers";
 import {
   FILE_BINDINGS_FILE,
   canonicalPath,
@@ -71,10 +71,7 @@ const PAGE_HTML = `<!doctype html>
 </html>
 `;
 
-const baseLayer = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
-const serverLayer = Layer.mergeAll(ServingRuntime.layer, NoopWakeLayer).pipe(
-  Layer.provideMerge(baseLayer),
-);
+const FileBindingsWorkspaceLayer = servingWorkspaceLayer({ prefix: "leaf-file-" });
 
 const readText = (res: Response) => Effect.promise(() => res.text());
 const readJson = <A>(res: Response) => Effect.promise(() => res.json() as Promise<A>);
@@ -84,14 +81,12 @@ const refused = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.map((err) => assert.isTrue(err instanceof FileBindingError)),
   );
 
-const makeTempPage = Effect.fnUntraced(function* (
-  prefix: string,
-  options?: { readonly html?: string; readonly init?: boolean },
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const pathService = yield* Path.Path;
-  const root = yield* fs.realPath(yield* fs.makeTempDirectoryScoped({ prefix }));
-  const pageDir = pathService.join(root, "page");
+const makeWorkspacePage = Effect.fnUntraced(function* (options?: {
+  readonly html?: string;
+  readonly init?: boolean;
+}) {
+  const { at, dir: root, fs, path: pathService } = yield* Workspace;
+  const pageDir = at("page");
   if (options?.init === false) {
     yield* fs.makeDirectory(pageDir, { recursive: true });
   } else {
@@ -111,7 +106,7 @@ interface AskOptions {
   readonly auth?: boolean;
 }
 
-interface ServerContext {
+interface AppContext {
   readonly origin: string;
   readonly pageRoot: string;
   readonly token: string;
@@ -119,41 +114,30 @@ interface ServerContext {
   readonly askJson: <T>(path: string, options?: AskOptions) => Effect.Effect<T>;
 }
 
-const withServer = <A, E, R, SE, SR>(
-  serverEffect: Effect.Effect<
-    {
-      readonly origin: string;
-      readonly pageRoot: string;
-      readonly cookieName: string;
-      readonly token: string;
-    },
-    SE,
-    SR | import("effect/Scope").Scope
-  >,
-  use: (ctx: ServerContext) => Effect.Effect<A, E, R>,
+const withPageApp = <A, E, R, SE, SR>(
+  appEffect: Effect.Effect<PageAppHandle, SE, SR | Scope.Scope>,
+  use: (ctx: AppContext) => Effect.Effect<A, E, R>,
 ) =>
   Effect.scoped(
     Effect.gen(function* () {
-      const server = yield* serverEffect;
-      const cookie = `${server.cookieName}=${server.token}`;
+      const app = yield* appEffect;
+      const cookie = `${app.cookieName}=${app.token}`;
       const ask = (path: string, options?: AskOptions) =>
-        Effect.promise(() =>
-          fetch(`${server.origin}${server.pageRoot}${path}`, {
-            method: options?.method ?? (options?.body !== undefined ? "POST" : "GET"),
-            headers: {
-              ...(options?.auth === false ? {} : { Cookie: cookie }),
-              ...(options?.body !== undefined
-                ? { "Content-Type": "application/json" }
-                : {}),
-              ...options?.headers,
-            },
-            ...(options?.body !== undefined ? { body: options.body } : {}),
-          }),
-        );
+        app.fetch(`${app.origin}${app.pageRoot}${path}`, {
+          method: options?.method ?? (options?.body !== undefined ? "POST" : "GET"),
+          headers: {
+            ...(options?.auth === false ? {} : { Cookie: cookie }),
+            ...(options?.body !== undefined
+              ? { "Content-Type": "application/json" }
+              : {}),
+            ...options?.headers,
+          },
+          ...(options?.body !== undefined ? { body: options.body } : {}),
+        });
       return yield* use({
-        origin: server.origin,
-        pageRoot: server.pageRoot,
-        token: server.token,
+        origin: app.origin,
+        pageRoot: app.pageRoot,
+        token: app.token,
         ask,
         askJson: <T>(path: string, options?: AskOptions) =>
           ask(path, options).pipe(Effect.flatMap(readJson<T>)),
@@ -161,12 +145,12 @@ const withServer = <A, E, R, SE, SR>(
     }),
   );
 
-const withLiveServer = <A, E, R>(
+const withLiveApp = <A, E, R>(
   pageDir: string,
-  use: (ctx: ServerContext) => Effect.Effect<A, E, R>,
-) => withServer(startPageServer({ pageDir }), use);
+  use: (ctx: AppContext) => Effect.Effect<A, E, R>,
+) => withPageApp(openPageApp({ pageDir }), use);
 
-describe("source/file-bindings", () => {
+describe("source/file-bindings — pure labels", () => {
   it("disambiguates colliding basenames and shared target paths in labels()", () => {
     const out = labels(
       new Map([
@@ -198,15 +182,19 @@ describe("source/file-bindings", () => {
       d: "notes.md",
     });
   });
+});
 
-  it.live(
+it.layer(FileBindingsWorkspaceLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("source/file-bindings", (it) => {
+  it.effect(
     "reads page and host-grant bindings with host grants authorizing page entries",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } = yield* makeTempPage(
-          "leaf-file-bindings-",
-          { init: false },
-        );
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage({
+          init: false,
+        });
         const hostFile = pathService.join(root, "override.txt");
         const ungrantedFile = pathService.join(root, "ungranted space.txt");
         yield* fs.writeFileString(hostFile, "from host\n");
@@ -238,17 +226,16 @@ describe("source/file-bindings", () => {
         });
         assert.include(granted["ungranted"]?.error ?? "", "leaf file bind");
         assert.include(granted["ungranted"]?.error ?? "", `'${ungrantedFile}'`);
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "reads regular UTF-8 files cleanly and refuses missing, symlink, directory, binary, and oversized files",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } = yield* makeTempPage(
-          "leaf-file-read-",
-          { init: false },
-        );
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage({
+          init: false,
+        });
         const textPath = pathService.join(root, "hello.txt");
         const binPath = pathService.join(root, "bin.dat");
         const linkPath = pathService.join(root, "link.txt");
@@ -276,21 +263,23 @@ describe("source/file-bindings", () => {
           const err = yield* readBound(pageDir, target, label).pipe(Effect.flip);
           assert.include(err.message, fragment);
         }
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "binds via CLI, persists page and host grants, saves CRLF losslessly with mode and special bits preserved, and rejects stale writes",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-lossless-");
+        const { env } = yield* Workspace;
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const target = pathService.join(root, "notes.md");
         const initialBytes = utf8Encoder.encode("# café\r\n\r\nhello\r\n");
         yield* fs.writeFile(target, initialBytes);
         yield* fs.chmod(target, 0o640);
 
-        const boundCli = yield* runMainCli(["file", "bind", pageDir, "notes", target]);
+        const boundCli = yield* runMainCli(["file", "bind", pageDir, "notes", target], {
+          env,
+        });
         assert.strictEqual(boundCli.exitCode, 0, boundCli.stderr || boundCli.stdout);
         assert.deepStrictEqual(JSON.parse(boundCli.stdout), {
           binding: "notes",
@@ -350,15 +339,14 @@ describe("source/file-bindings", () => {
           assert.strictEqual(yield* fs.readFileString(execTarget), text);
           assert.strictEqual((yield* fs.stat(execTarget)).mode & 0o7777, mode);
         }
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "updates bound file labels below the shared ancestor and exposes them in page state",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-labels-");
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         yield* fs.makeDirectory(pathService.join(root, "deploy"), { recursive: true });
         yield* fs.makeDirectory(pathService.join(root, "docs"), { recursive: true });
 
@@ -390,15 +378,14 @@ describe("source/file-bindings", () => {
           runbook: { label: "docs/runbook.md", path: runbook },
           values: { label: "deploy/values.yaml", path: values },
         });
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "keeps in-page bindings portable across page directory copies with identical revision digests",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-portable-");
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const target = pathService.join(pageDir, "files", "deploy", "values.yaml");
         yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
         yield* fs.writeFileString(target, "replicas: 3\n");
@@ -429,15 +416,14 @@ describe("source/file-bindings", () => {
           "replicas: 4\n",
         );
         assert.strictEqual(yield* fs.readFileString(target), "replicas: 3\n");
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "keeps outside grants scoped to their page across copy, rebind, directory swap, and re-init",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-scope-");
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const outside = pathService.join(root, "outside.txt");
         const inside = pathService.join(pageDir, "inside.txt");
         yield* fs.writeFileString(outside, "outside\n");
@@ -475,15 +461,14 @@ describe("source/file-bindings", () => {
         yield* fs.remove(pageDir, { recursive: true });
         yield* cmdInit(pageDir, { selected: [] });
         assert.strictEqual((yield* boundPaths(pageDir)).size, 0);
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "refuses unsupported files, invalid binding ids, malformed save bodies, self-grants, and post-bind symlink swaps",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-refuse-");
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const target = pathService.join(root, "file.txt");
 
         for (const content of [
@@ -539,15 +524,14 @@ describe("source/file-bindings", () => {
         );
         assert.strictEqual(yield* fs.readFileString(substitute), "private\n");
         assert.isNull(yield* readFile(pageDir, "other"));
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "changes revision digest on rebinding to an identical other file so old buffers fail as stale",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-rebind-");
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const first = pathService.join(root, "first.txt");
         const second = pathService.join(root, "second.txt");
         yield* fs.writeFileString(first, "same\n");
@@ -566,15 +550,14 @@ describe("source/file-bindings", () => {
           }).pipe(Effect.flip)) instanceof StaleFileError,
         );
         assert.strictEqual(yield* fs.readFileString(second), "same\n");
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "refuses a save when another program writes the file while the new text is being staged",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-overtaken-");
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const target = pathService.join(root, "notes.txt");
         yield* fs.writeFileString(target, "original\n");
         yield* bindFile(pageDir, "notes", target);
@@ -608,24 +591,20 @@ describe("source/file-bindings", () => {
           (yield* fs.readDirectory(root)).filter((name) => name.startsWith(".leaf-")),
           [],
         );
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "serializes concurrent saves from two pages targeting the same file on one shared path lock",
     () =>
       Effect.gen(function* () {
-        const disk = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
+        const { at, fs: disk, path: pathService } = yield* Workspace;
         const realLock = yield* FileLock;
-        const root = yield* disk.realPath(
-          yield* disk.makeTempDirectoryScoped({ prefix: "leaf-file-lock-" }),
-        );
-        const target = pathService.join(root, "shared.txt");
+        const target = at("shared.txt");
         yield* disk.writeFileString(target, "original\n");
 
-        const pageOne = pathService.join(root, "one");
-        const pageTwo = pathService.join(root, "two");
+        const pageOne = at("one");
+        const pageTwo = at("two");
         yield* disk.makeDirectory(pageOne, { recursive: true });
         yield* disk.makeDirectory(pageTwo, { recursive: true });
         yield* startLog(pageOne);
@@ -743,17 +722,14 @@ describe("source/file-bindings", () => {
         assert.strictEqual(refusedSave.access, false);
         assert.include(refusedSave.message, "No file is bound as 'notes'");
         assert.strictEqual(yield* disk.readFileString(target), "first\n");
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+      }),
   );
-});
 
-describe("source/file-bindings — live HTTP door & sources", () => {
-  it.live(
+  it.effect(
     "restricts page-owned files.json grants to files inside the page directory and blocks traversal or symlink escapes",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-own-");
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const outside = pathService.join(root, "outside.txt");
         yield* fs.writeFileString(outside, "kept\n");
         yield* fs.symlink(outside, pathService.join(pageDir, "linked.txt"));
@@ -776,7 +752,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
         );
         yield* activateSource(pageDir);
 
-        yield* withLiveServer(pageDir, ({ ask, askJson }) =>
+        yield* withLiveApp(pageDir, ({ ask, askJson }) =>
           Effect.gen(function* () {
             for (const binding of Object.keys(written)) {
               if (binding === "notes") continue;
@@ -820,15 +796,15 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           }),
         );
         assert.strictEqual(yield* fs.readFileString(outside), "kept\n");
-      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "revokes open editor HTTP access only for the unbound grant on CLI unbind and moves page reading",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-unbind-");
+        const { env } = yield* Workspace;
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const target = pathService.join(root, "notes.txt");
         yield* fs.writeFileString(target, "saved work\n");
 
@@ -837,7 +813,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
         yield* bindFile(pageDir, "other", target);
         yield* activateSource(pageDir);
 
-        yield* withLiveServer(pageDir, ({ ask, askJson }) =>
+        yield* withLiveApp(pageDir, ({ ask, askJson }) =>
           Effect.gen(function* () {
             const stateBefore = yield* askJson<{ files: Record<string, unknown> }>(
               "/api/state",
@@ -849,7 +825,9 @@ describe("source/file-bindings — live HTTP door & sources", () => {
 
             const before = (yield* unleasedPageFingerprintMeta(pageDir)).reading;
             for (let i = 0; i < 2; i++) {
-              const unbound = yield* runMainCli(["file", "unbind", pageDir, "notes"]);
+              const unbound = yield* runMainCli(["file", "unbind", pageDir, "notes"], {
+                env,
+              });
               assert.strictEqual(unbound.exitCode, 0, unbound.stderr || unbound.stdout);
               assert.deepStrictEqual(JSON.parse(unbound.stdout), {
                 binding: "notes",
@@ -885,15 +863,14 @@ describe("source/file-bindings — live HTTP door & sources", () => {
 
         assert.strictEqual(yield* fs.readFileString(target), "saved work\n");
         assert.deepStrictEqual(yield* readFile(pageDir, "other"), original);
-      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "requires the page key on /api/files, allows saves across newer revisions, hides host paths on error, and keeps preview read-only",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-door-");
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const target = pathService.join(root, "notes.txt");
         yield* fs.writeFileString(target, "hello\n");
         yield* bindFile(pageDir, "notes", target);
@@ -905,7 +882,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           text: "edited\n",
         });
 
-        yield* withLiveServer(pageDir, ({ ask }) =>
+        yield* withLiveApp(pageDir, ({ ask }) =>
           Effect.gen(function* () {
             assert.strictEqual(
               (yield* ask("/api/files/notes", { auth: false })).status,
@@ -987,7 +964,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           rev,
           { url: "/", process: false },
         );
-        yield* withServer(startPageServer({ snapshot: snapshot.source }), ({ ask }) =>
+        yield* withPageApp(openPageApp({ snapshot: snapshot.source }), ({ ask }) =>
           Effect.gen(function* () {
             assert.strictEqual((yield* ask("/files.json")).status, 404);
             const prevGet = yield* ask("/api/files/notes");
@@ -999,15 +976,14 @@ describe("source/file-bindings — live HTTP door & sources", () => {
             );
           }),
         );
-      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "serves files beside a bound file above its folder sandboxed while refusing state-home reads and unauthenticated requests",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-beside-");
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         yield* fs.makeDirectory(pathService.join(root, "docs"), { recursive: true });
 
         const readme = pathService.join(root, "docs", "README.md");
@@ -1025,12 +1001,11 @@ describe("source/file-bindings — live HTTP door & sources", () => {
         const shared = pathService.join(root, "shared.txt");
         yield* fs.writeFileString(shared, "shared\n");
 
-        yield* withLiveServer(pageDir, ({ origin, pageRoot, token, ask }) =>
+        yield* withLiveApp(pageDir, ({ token, ask }) =>
           Effect.gen(function* () {
-            const byQuery = yield* Effect.promise(() =>
-              fetch(
-                `${origin}${pageRoot}/api/files/readme/relative?path=../logo.svg&t=${token}`,
-              ),
+            const byQuery = yield* ask(
+              `/api/files/readme/relative?path=../logo.svg&t=${token}`,
+              { auth: false },
             );
             assert.strictEqual(byQuery.status, 200);
             assert.strictEqual(yield* readText(byQuery), svgMarkup);
@@ -1065,15 +1040,14 @@ describe("source/file-bindings — live HTTP door & sources", () => {
             assert.strictEqual(yield* readText(sharedRes), "shared\n");
           }),
         );
-      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "moves page reading and source run on outside writes, identical rewrites, same-size mtime-restored writes, missing files, and symlinked parents",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } =
-          yield* makeTempPage("leaf-file-moves-");
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const folder = pathService.join(root, "notes");
         yield* fs.makeDirectory(folder, { recursive: true });
         const target = pathService.join(folder, "notes.txt");
@@ -1087,7 +1061,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           readonly error?: string;
         }
 
-        yield* withLiveServer(pageDir, ({ askJson }) =>
+        yield* withLiveApp(pageDir, ({ askJson }) =>
           Effect.gen(function* () {
             const readSourceState = () =>
               askJson<{ data: { sources: Record<string, FileSourceState> } }>(
@@ -1170,10 +1144,10 @@ describe("source/file-bindings — live HTTP door & sources", () => {
             assert.strictEqual(restored.value?.text, "BRAVO\n");
           }),
         );
-      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "exposes a bound file as a text-document source with digest parity, held-basis relabel patches, datum comments, and data refusal",
     () =>
       Effect.gen(function* () {
@@ -1181,10 +1155,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           "</main>",
           '<lf-text-document id="readme-preview" source="readme" preview="markdown"></lf-text-document></main>',
         );
-        const { fs, pathService, root, pageDir } = yield* makeTempPage(
-          "leaf-file-source-",
-          { html },
-        );
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage({ html });
         yield* fs.makeDirectory(pathService.join(root, "sub"), { recursive: true });
         const target = pathService.join(root, "sub", "README.md");
         yield* fs.writeFileString(target, "# Notes\n");
@@ -1217,7 +1188,7 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           read.revision,
         );
 
-        yield* withLiveServer(pageDir, ({ ask, askJson }) =>
+        yield* withLiveApp(pageDir, ({ ask, askJson }) =>
           Effect.gen(function* () {
             const comment = (sourceRevision: string, attempt: string) =>
               ask("/api/event", {
@@ -1298,20 +1269,16 @@ describe("source/file-bindings — live HTTP door & sources", () => {
           (yield* cmdDataClear(pageDir, "readme").pipe(Effect.flip)).message,
           "'readme' is a bound file",
         );
-      }).pipe(Effect.scoped, Effect.provide(serverLayer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "changes observedFile when a bound file is rewritten at the same length with its mtime restored",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* fs.realPath(
-          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-file-observed-ctime-" }),
-        );
-        const target = pathService.join(root, "note.txt");
-        const probe = pathService.join(root, "tick.txt");
+        const { at, fs } = yield* Workspace;
+        const target = at("note.txt");
+        const probe = at("tick.txt");
         const fixedMtime = 1_700_000_000;
 
         yield* fs.writeFileString(target, "alpha\n");
@@ -1344,17 +1311,13 @@ describe("source/file-bindings — live HTTP door & sources", () => {
         );
         assert.notStrictEqual(afterStamp, beforeStamp);
         assert.notStrictEqual(after, before);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live("changes observedFile across rapid same-millisecond rewrites", () =>
+  it.effect("changes observedFile across rapid same-millisecond rewrites", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const root = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-file-observed-subms-" }),
-      );
-      const target = pathService.join(root, "note.txt");
+      const { at, fs } = yield* Workspace;
+      const target = at("note.txt");
 
       const mtimePart = (s: string | null) => s?.split(":").slice(0, 5).join(":");
       yield* fs.writeFileString(target, "v0000\n");
@@ -1380,23 +1343,19 @@ describe("source/file-bindings — live HTTP door & sources", () => {
       }
 
       assert.strictEqual(prevObserved, `${prevStamp}:1`);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "returns fallback stamps in observedFile for missing, symlink, directory, and empty paths",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const root = yield* fs.realPath(
-          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-file-observed-fallback-" }),
-        );
-        const target = pathService.join(root, "real.txt");
-        const empty = pathService.join(root, "empty.txt");
-        const link = pathService.join(root, "link.txt");
-        const dir = pathService.join(root, "subdir");
-        const missing = pathService.join(root, "absent.txt");
+        const { at, fs } = yield* Workspace;
+        const target = at("real.txt");
+        const empty = at("empty.txt");
+        const link = at("link.txt");
+        const dir = at("subdir");
+        const missing = at("absent.txt");
 
         yield* fs.writeFileString(target, "hello\n");
         yield* fs.writeFileString(empty, "");
@@ -1407,46 +1366,33 @@ describe("source/file-bindings — live HTTP door & sources", () => {
         assert.strictEqual(yield* observedFile(link), `${yield* fileStamp(link)}:0`);
         assert.strictEqual(yield* observedFile(dir), `${yield* fileStamp(dir)}:1`);
         assert.match(yield* observedFile(empty), /^F:0:\d+:\d+:\d+:\d+(?:\.\d+)?:1$/);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
-  it.live(
+  it.effect(
     "ignores corrupt file-binding grants and replaces them cleanly on rebind",
     () =>
       Effect.gen(function* () {
-        const { fs, pathService, root, pageDir } = yield* makeTempPage(
-          "leaf-file-corrupt-",
-          { init: false },
-        );
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage({
+          init: false,
+        });
         yield* startLog(pageDir);
-        const stateHome = pathService.join(root, "state");
         const second = pathService.join(root, "second.md");
         yield* fs.writeFileString(second, "second\n");
 
         const pageRecord = pathService.join(pageDir, FILE_BINDINGS_FILE);
         yield* fs.writeFileString(pageRecord, "{corrupt");
 
-        yield* Effect.gen(function* () {
-          const hostPath = yield* hostBindingsPath(pageDir);
-          yield* fs.makeDirectory(pathService.dirname(hostPath), { recursive: true });
-          yield* fs.writeFileString(hostPath, "{corrupt");
+        const hostPath = yield* hostBindingsPath(pageDir);
+        yield* fs.makeDirectory(pathService.dirname(hostPath), { recursive: true });
+        yield* fs.writeFileString(hostPath, "{corrupt");
 
-          assert.deepStrictEqual(yield* boundPaths(pageDir), new Map());
-          yield* bindFile(pageDir, "second", second);
-          assert.deepStrictEqual([...(yield* boundPaths(pageDir)).keys()], ["second"]);
+        assert.deepStrictEqual(yield* boundPaths(pageDir), new Map());
+        yield* bindFile(pageDir, "second", second);
+        assert.deepStrictEqual([...(yield* boundPaths(pageDir)).keys()], ["second"]);
 
-          yield* unbindFile(pageDir, "second");
-          assert.deepStrictEqual(yield* boundPaths(pageDir), new Map());
-        }).pipe(
-          Effect.provide(
-            Layer.mergeAll(
-              FileLock.layer,
-              ConfigProvider.layer(
-                ConfigProvider.fromEnvRecord({ XDG_STATE_HOME: stateHome }),
-              ),
-            ),
-          ),
-        );
-      }).pipe(Effect.scoped, Effect.provide(baseLayer)),
+        yield* unbindFile(pageDir, "second");
+        assert.deepStrictEqual(yield* boundPaths(pageDir), new Map());
+      }),
   );
 });

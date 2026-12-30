@@ -288,7 +288,7 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: string }>;
 // Which slot an outcome retires is one rule this and the server's reading
 // (server/source/passages.ts) share (shared/suggestion.js). Which outcome stands is the
 // application's reading of the log and this tab's own gestures, so the readings take it
-// from the publisher, as each widget's `Seat` does (host/widget-host.js,
+// from the publisher, as each widget's `WidgetHost` does (host/widget-host.js,
 // `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a
 // module wrote where the log decided nothing silences no words.
 //

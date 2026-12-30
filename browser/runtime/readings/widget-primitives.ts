@@ -1,5 +1,5 @@
 /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
-   `host/widget-host.ts` (Leaf's `Seat`). */
+   `host/widget-host.ts` (Leaf's `WidgetHost`). */
 import {
   Cause,
   Component,
@@ -36,7 +36,7 @@ const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
 });
 
-/** Share provider mounted by each widget's `Seat`. A widget with declared `outputs` reports
+/** Share provider mounted by each widget's `WidgetHost`. A widget with declared `outputs` reports
  *  its current values through `reads: { output: { provider: WidgetOutput, optional: true,
  *  report: (model, props) => ({ ... }) } }`. */
 export const WidgetOutput = Html.component({
@@ -65,7 +65,7 @@ let nextDrawing = 0;
 /** Share provider mounted around each drawing of a message's authored HTML. It names that
  *  drawing among the copies of the message that stand at once: its Seats read the name
  *  for their presentation regions, their outputs and their services, and its `body` part
- *  wears it, so what a Seat drew is found in its own copy (references.js, `drawnWidget`). */
+ *  wears it, so what a WidgetHost drew is found in its own copy (references.js, `drawnWidget`). */
 export const DrawingScope = Html.component({
   name: "leaf/DrawingScope",
   model: Schema.String,
@@ -90,7 +90,7 @@ export const FailureRef = Schema.Struct({
 });
 export type Failure = typeof FailureRef.Type;
 
-/** What a seated widget's subtree reports to its `Seat`: what the seat's reading held as
+/** What a seated widget's subtree reports to its `WidgetHost`: what the seat's reading held as
  *  its place last drew (`drew`, a `DerivedExternal` of host/widget-host.ts), what it drew
  *  in the last draw the seat knew to have committed (`committed`), `"root"` while
  *  `drawRoot`'s element stands mounted (`RootStands`), `"loading"` while the
@@ -121,7 +121,7 @@ export const failureIn = (reports: readonly PresentationReport[]) =>
       typeof report === "object" && "failed" in report,
   )?.failed;
 
-/** Share provider mounted by `Seat` collecting what its widget's subtree reports
+/** Share provider mounted by `WidgetHost` collecting what its widget's subtree reports
  *  (`PresentationReport`). */
 export const WidgetPresentation = Html.component({
   name: "leaf/WidgetPresentation",
@@ -173,7 +173,7 @@ const mergeHostReports = (collected: readonly (HostReport | null)[]) => {
   return { keyScope: keyScopes.length ? keyScopes.join(" ") : null, failure };
 };
 
-/** Share provider mounted by `Seat` collecting what a widget's subtree says of the widget
+/** Share provider mounted by `WidgetHost` collecting what a widget's subtree says of the widget
  *  as a whole: a failure its view states beside its drawing, and the key scopes Leaf
  *  names on its element. */
 export const HostMarks = Html.component({
@@ -244,7 +244,7 @@ export const quietWord = <Msg>(h: Html.H<Msg>, word: string | null | undefined) 
         .children(word)
     : null;
 
-/** Placed inside `drawRoot`'s element before the callback runs so `Seat` (`Rooted`)
+/** Placed inside `drawRoot`'s element before the callback runs so `WidgetHost` (`Rooted`)
  *  knows the widget mounted the root element it was given. */
 const RootStands = Component.define({
   name: "leaf/RootStands",

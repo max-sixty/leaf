@@ -92,7 +92,7 @@ export function sourceElements(
 export const EMPTY_SOURCE: readonly SourceNode[] = sealed([]);
 
 /** What `indexSource` finds in a source tree: each element with an `id`, by it; every
- *  element, by its stable Seat key (`node.key`); each element's parent; and for each id a
+ *  element, by its stable WidgetHost key (`node.key`); each element's parent; and for each id a
  *  `<label for>` names, the first such label. */
 export type SourceIndex = Readonly<{
   byId: ReadonlyMap<string, SourceElement>;

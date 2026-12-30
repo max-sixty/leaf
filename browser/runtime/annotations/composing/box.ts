@@ -252,7 +252,7 @@ const admits = (element: Element | null, writing: boolean) => {
 type Offered = { draft: string; offer: SeatOffer; takes: boolean } | null;
 // Each outlet is judged once, as it is first offered to the box on this draft, since it
 // grows as it takes the box.
-const offeredSeat = Atom.make((get): Offered => {
+const offeredOutlet = Atom.make((get): Offered => {
   const at = get(box.atom);
   const draft = boxDraftOnPage(get);
   const offer =
@@ -272,7 +272,7 @@ const offeredSeat = Atom.make((get): Offered => {
  *  target, where placement finds that target exactly (records/thread/outlets.js,
  *  `anchoredCommentBoxOutlet`) and the user could see the box there; else null. */
 export const commentOfferAtom = Atom.make((get) => {
-  const offered = get(offeredSeat);
+  const offered = get(offeredOutlet);
   return offered?.takes ? offered.offer : null;
 }).pipe(Atom.withEquality(alike));
 /** Whether the open comment box writes on `widget` itself, read through `get`. */

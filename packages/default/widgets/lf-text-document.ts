@@ -78,7 +78,7 @@
  *   view draws: the runs it draws, their colour, the drawn heights a new size leaves
  *   out of date, and the line length it measures for `update`.
  *
- * `Seat` marks `data-lf-rendered` on the element the view draws once the first drawing
+ * `WidgetHost` marks `data-lf-rendered` on the element the view draws once the first drawing
  * stands.
  *
  * Rejected simpler alternatives (maintainer decision):

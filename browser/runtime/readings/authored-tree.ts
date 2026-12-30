@@ -12,7 +12,7 @@
    draws it as a view member (`data-lf-view`).
 
    Element dispatch:
-   - Declared tag with a widget module (`upgrades(tag)`): delegated to `Seat` via
+   - Declared tag with a widget module (`upgrades(tag)`): delegated to `WidgetHost` via
      `WidgetHostFeature` (`Feature.Service`), provided by the document's `widgetHostLayer`.
    - Declared tag with no module: ordinary element with declared marks.
    - Any non-opaque named group (`reading-role: group`), plain or upgraded, carries the

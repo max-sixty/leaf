@@ -3,7 +3,7 @@
    other stores.
 
    A widget keeps its choices here under its own identity (`widgetKey` / `Kept`): `Kept`
-   is a `UiAtom.family` over the tab's entries, so `Seat` reads declared kept keys into
+   is a `UiAtom.family` over the tab's entries, so `WidgetHost` reads declared kept keys into
    `props.kept` and widgets update them via `$.run(Kept.set({ id, name }, value))`, both
    by the widget's id and scope. A kept value is JSON. */
 import { Atom, UiAtom } from "/vendor/effect-ui.js";

@@ -196,7 +196,7 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   font-family: var(--lf-mono);
   white-space: pre-wrap;
 }
-/* Preserved unsent drafts inside a failed widget (`SeatDrafts`,
+/* Preserved unsent drafts inside a failed widget (`WidgetHostDrafts`,
  * `runtime/host/widget-host.ts`), separated onto `--lf-card` with a copy button so the
  * user's prose stays selectable and distinct from error text. */
 .lf-error-draft {

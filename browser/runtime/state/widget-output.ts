@@ -25,7 +25,7 @@ import { settlementOf } from "./widget-reading.js";
 
 /** Scoped identity of a widget instance: its authored id, declared tag, output scope
  *  (distinguishing page, message, and per-drawing copies of the same id), and optional
- *  Seat `key` (`SourceElement.key`, surviving keyed revisions for un-id'd widgets). */
+ *  WidgetHost `key` (`SourceElement.key`, surviving keyed revisions for un-id'd widgets). */
 export type WidgetIdentity = Readonly<{
   id: string;
   tag: string;

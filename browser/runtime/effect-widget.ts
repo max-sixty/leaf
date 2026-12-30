@@ -110,7 +110,7 @@ const isStringRecord = (value: unknown): value is Readonly<Record<string, string
 const isWidgetState = (value: unknown): value is WidgetState =>
   value !== null && typeof value === "object";
 
-/** Base props every `defineWidget` component receives from `Seat`: `root` is what Leaf
+/** Base props every `defineWidget` component receives from `WidgetHost`: `root` is what Leaf
  *  computes for the widget's own `<tag>`, which its view draws with `drawRoot`. */
 export const widgetProps = {
   id: Schema.optional(Schema.String),

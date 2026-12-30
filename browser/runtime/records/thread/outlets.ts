@@ -5,7 +5,7 @@
    threads about a datum it draws, or about itself. The outlet reports what it offers
    (`SeatOffer`): its element's id, the datum, and the hold a comment box standing in it
    offers as a second send. The widget's seat collects those reports (`WidgetOutlets`,
-   which `Seat` hosts, host/widget-host.ts) and holds them under the widget's id
+   which `WidgetHost` hosts, host/widget-host.ts) and holds them under the widget's id
    (`outletsOf`), for as long as the outlets stand. So an outlet offers exactly while
    the widget draws it: a widget that shows a datum's threads only in some states, as a
    diff shows none on a line of a file the reader closed, offers no outlet there, and the

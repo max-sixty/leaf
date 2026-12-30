@@ -60,7 +60,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import type { FileTreeDirectoryHandle } from "@pierre/trees";
-// Seat loads this module only where a page holds the widget, so Trees comes with it.
+// WidgetHost loads this module only where a page holds the widget, so Trees comes with it.
 import { FileTree as Trees } from "/vendor/pierre-trees.esm.js";
 import { onLocationChange, mountShadowRoot } from "/runtime/widget-api.js";
 import { registered } from "/runtime/lib/effect-helpers.js";

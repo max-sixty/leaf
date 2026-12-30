@@ -335,7 +335,7 @@ const onPagePlace = (item: Question | Task) =>
 // element it stands for or an id, or null for a node no Source drew, such as the
 // page's body or what a widget draws, which is read where the page stands now. A live
 // node's `drawnFrom` stays on the prior revision's Source until Effect UI's draw writes
-// `lfDrawn`, so resolve it through its own scope's reactive index by Seat key first and
+// `lfDrawn`, so resolve it through its own scope's reactive index by WidgetHost key first and
 // then id, without crossing from a message scope into the page scope.
 const regionKey = (
   get: AtomRead,

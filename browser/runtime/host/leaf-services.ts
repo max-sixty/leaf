@@ -1,7 +1,7 @@
 /* Leaf's widget Command services (`Command.Service`) and their internal host layer
    (`leafServicesLayer`). Package authors import the service classes from the public
    entry point `/runtime/effect-widget.js` and issue Commands (`$.run(X.make(args))`),
-   while `Seat` (`host/widget-host.ts`) provides `leafServicesLayer` to each mounted
+   while `WidgetHost` (`host/widget-host.ts`) provides `leafServicesLayer` to each mounted
    widget, from the widget's identity: a service that acts on what the widget drew finds
    it in the widget's own drawing (readings/references.js, `drawnWidget`), so a widget in
    a message drawn twice acts on its own copy. The seat also provides the services of

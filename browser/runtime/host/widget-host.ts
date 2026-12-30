@@ -1,6 +1,6 @@
-/* Leaf page widget `Seat` placed by `drawNodes` (`readings/authored-tree.ts`).
+/* Leaf page widget `WidgetHost` placed by `drawNodes` (`readings/authored-tree.ts`).
 
-   Every declared tag with a widget module renders through one shared `Seat`, which draws
+   Every declared tag with a widget module renders through one shared `WidgetHost`, which draws
    no element of its own, and, after a widget in a thread message, the controls its
    contributions put beside it (features/inline-contributions.js, `InlineContributions`):
    - Places the widget's component, the `export default` of `/widgets/<tag>.js`, as an
@@ -169,8 +169,7 @@ import {
 } from "./presentation-claims.js";
 
 type WidgetHostBoxPhase = "loading" | "settled" | "failed";
-const SeatStatusSchema = Schema.Literals(["loading", "rendered", "failed"]);
-type WidgetHostStatus = typeof SeatStatusSchema.Type;
+type WidgetHostStatus = "loading" | "rendered" | "failed";
 let seatRegions = 0;
 
 // Why no comment can name one row of the data a seat's widget draws, null while each can
@@ -377,7 +376,7 @@ function makeWidgetExternal(errors: ErrorsService, serverClient: ServerClientSer
             ? immutable({ value: dataBody, origin: null })
             : dataBody;
 
-      // Structural equality keeps the reference `Seat` holds as its current snapshot when a
+      // Structural equality keeps the reference `WidgetHost` holds as its current snapshot when a
       // recomputation changes nothing.
       return Atom.make((get): DerivedExternal => {
         const meta = get(widgetMetaAtom(tag));
@@ -511,7 +510,7 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
   const region = named ?? `seat:${identity.tag}:${++seatRegions}`;
   const outputs = registry[identity.tag]?.outputs;
 
-  const seatHost = Effect.gen(function* () {
+  const widgetHost = Effect.gen(function* () {
     const claims = yield* presentationClaims(region);
     const atoms = yield* AtomRegistry.AtomRegistry;
     // Whether the seat stands drawn at what it now reads, which the page's presentation
@@ -576,7 +575,7 @@ const makeWidgetHostLayer = ({ region: named, ...identity }: WidgetHostKey) => {
       ),
     ),
     widgetRevealLayer(identity),
-  ).pipe(Layer.provideMerge(Layer.effect(WidgetHostService, seatHost)));
+  ).pipe(Layer.provideMerge(Layer.effect(WidgetHostService, widgetHost)));
 };
 
 const ExtRef = objectRef<DerivedExternal>();
@@ -1338,7 +1337,7 @@ function makeWidgetHost(errors: ErrorsService, serverClient: ServerClientService
     layer: (key) => makeWidgetHostLayer(key),
   });
 
-  /** Shared `Seat` component rendered by `drawNodes` for every declared widget tag. */
+  /** Shared `WidgetHost` component rendered by `drawNodes` for every declared widget tag. */
   return Html.component({
     name: "leaf/WidgetHost",
     props: WidgetHostFeature.props,

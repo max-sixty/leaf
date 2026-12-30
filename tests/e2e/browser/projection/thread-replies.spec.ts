@@ -1,8 +1,9 @@
 /** Text and widgets inside thread messages: Markdown and verbatim suggestion text,
  *  reply widget module-load races, and interactive thread question smoke flows. */
-import type { Route } from "playwright/test";
+import type { Request, Route } from "playwright/test";
 import type * as Focus from "../../../in_page/focus.ts";
 import type * as ProjectionThreadReplies from "../../../in_page/projection_thread_replies.ts";
+import type * as WalkWords from "../../../in_page/walk_words.ts";
 import {
   openPanelThread,
   PANEL_THREAD,
@@ -13,6 +14,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import type { ServedPage } from "../../harness/serve.ts";
+import { PROBE_POLL_MS } from "../../harness/session.ts";
 import {
   draftControl,
   holdMatching,
@@ -33,6 +35,7 @@ const focusInPage = inPage<typeof Focus>("tests/in_page/focus.js");
 const threadRepliesInPage = inPage<typeof ProjectionThreadReplies>(
   "tests/in_page/projection_thread_replies.js",
 );
+const walkWordsInPage = inPage<typeof WalkWords>("tests/in_page/walk_words.js");
 
 const MARKDOWN_REPLY = `Two things, then the fix — details in https://example.com/notes.
 
@@ -290,6 +293,64 @@ test("a newer response crossing a reply widget module load keeps the widget and 
     ),
   ).toBe(true);
   await expect(page.locator("#delivery-now")).toHaveAttribute("selected", "");
+});
+
+function isGestureRequest(request: Request): boolean {
+  if (!request.url().includes("/api/event")) return false;
+  const payload = request.postDataJSON() as { attempt?: unknown } | null;
+  return Boolean(payload?.attempt);
+}
+
+test("Escape parks on a thread question when its thread closes, and a Done on its way stands through another press", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(REPLY_HOST_PAGE, {
+    events: [
+      agentQuestion("tq-store", "Store", THREAD_QUESTION_SINGLE),
+      agentQuestion("tq-extras", "Extras", THREAD_QUESTION_MULTIPLE),
+    ],
+  });
+  await openPage(page, served.url);
+
+  await page.keyboard.press("q");
+  await expect(page.locator("#tq-one-decision")).toBeFocused();
+  await page.keyboard.press("q");
+  const question = page.locator("#tq-set-decision");
+  await expect(question).toBeFocused();
+
+  await page.keyboard.press("Escape");
+  await expect(question).toHaveCount(0);
+  await walkWordsInPage.waitFor("positionIs", page, ["2 questions"], {
+    polling: PROBE_POLL_MS,
+  });
+
+  await page.keyboard.press("q");
+  await expect(question).toBeFocused();
+  await walkWordsInPage.waitFor("positionIs", page, ["Question 2 of 2"], {
+    polling: PROBE_POLL_MS,
+  });
+
+  const done = page.locator("#tq-set .lf-done");
+  const gestures = await holdMatching(page, isGestureRequest);
+  await done.click();
+  const heldDone = await gestures.next();
+
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  await expect(done).not.toHaveAttribute("aria-busy", "true");
+  await expect(done).toBeEnabled();
+  await done.click();
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+
+  await gestures.release();
+  await heldDone.continue().catch(() => {});
+
+  await roundTrip(page);
+  await expect(done).toHaveAttribute("aria-pressed", "true");
+  const presses = (await served.readEvents()).filter((e) => e["widget"] === "tq-set");
+  expect(presses.map((e) => [e["verb"], e["detail"]])).toEqual([
+    ["choose", { value: [] }],
+  ]);
 });
 
 test("a thread question waits until answered", async ({ browser, page, serve }) => {

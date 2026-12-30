@@ -1,13 +1,29 @@
 /** Real-browser keyboard surface checks: touch/coarse-pointer layout, zero idle panel
- *  repaints, and cross-frame window focus transitions. Pure ARIA/command-reference/menu
- *  shortcut rules live in `tests/runtime/` (`navigation-keys`, `menu-keys`, `notices`). */
+ *  repaints, served command-reference truthfulness across real page/thread/version
+ *  states, and cross-frame window focus transitions. Pure ARIA/shortcut/menu rules
+ *  live in `tests/runtime/` (`navigation-keys`, `menu-keys`, `notices`). */
+import type { Page } from "playwright/test";
+import type * as PanelSeat from "../../../../dev/in_page/panel_seat.ts";
 import type * as Notices from "../../../in_page/notices.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
-import { openPanelThread, pageComment, panelField } from "../../harness/actions.ts";
+import {
+  openPanelThread,
+  pageComment,
+  PANEL_THREAD,
+  panelField,
+} from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { NOTED_PAGE, serveQuestions } from "../../harness/pages.ts";
-import { contentFrameOf, openPage, waitUntilReady } from "../../harness/waits.ts";
+import {
+  availableCommands,
+  contentFrameOf,
+  openPage,
+  rendered,
+  told,
+  waitForRevision,
+  waitUntilReady,
+} from "../../harness/waits.ts";
 import { expectWalkPosition } from "./helpers.ts";
 import { postUserEvent } from "../../harness/serve.ts";
 
@@ -15,6 +31,7 @@ test.use({ watchShifts: false });
 
 const notices = inPage<typeof Notices>("tests/in_page/notices.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
+const panelSeat = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
 
 interface RestProbeWindow extends Window {
   __lfProbe?: { frames: number; paints: number };
@@ -28,6 +45,37 @@ async function seedComments(baseUrl: string, count: number): Promise<void> {
       text: `Comment ${i}. ${"Long enough to wrap. ".repeat(4)}`,
     });
   }
+}
+
+async function shownCommands(page: Page) {
+  const available = await availableCommands(page);
+  const runs = new Set(
+    Object.entries(available)
+      .filter(([, keys]) => keys.length > 0)
+      .map(([command]) => command),
+  );
+  const runsAny = new Set(Object.keys(available));
+
+  const help = page.locator(".lf-command-reference");
+  await page.keyboard.press("?");
+  await expect(help).toBeVisible();
+  const reference = new Set(
+    await help
+      .locator("[role=option][data-lf-command]")
+      .evaluateAll((rows) =>
+        rows.map((r) => (r as HTMLElement).dataset["lfCommand"] ?? ""),
+      ),
+  );
+  const runnable = new Set(
+    await help
+      .locator("button[data-lf-command]")
+      .evaluateAll((buttons) =>
+        buttons.map((b) => (b as HTMLElement).dataset["lfCommand"] ?? ""),
+      ),
+  );
+  await page.keyboard.press("Escape");
+  await expect(help).toBeHidden();
+  return { runs, runsAny, reference, runnable };
 }
 
 test("a coarse pointer keeps useful status without keyboard hints", async ({
@@ -125,6 +173,78 @@ test("a page at rest repaints the panel only when the state moves", async ({
     probe?.paints,
     `the panel repainted without state moving over ${probe?.frames} frames: ${JSON.stringify(probe)}`,
   ).toBeLessThanOrEqual(1);
+});
+
+test("a key on screen is a key that works", async ({ page, serve }) => {
+  const served = await serve(NOTED_PAGE);
+  await openPage(page, served.baseUrl);
+
+  const surfacesNameWhatRuns = async () => {
+    const shown = await shownCommands(page);
+    const unrunnable = [...shown.runnable].filter((cmd) => !shown.runsAny.has(cmd));
+    expect(
+      unrunnable,
+      `the command reference offers ${unrunnable.join(", ")} as runnable, which would not run`,
+    ).toEqual([]);
+    return shown;
+  };
+
+  // No threads and one version: the thread walk still runs, and the page has no thread
+  // scope and no link.
+  let shown = await surfacesNameWhatRuns();
+  expect(shown.runs.has("thread.next")).toBe(true);
+  expect(shown.runs.has("thread.previous")).toBe(true);
+  expect(shown.reference.has("thread.primary")).toBe(false);
+  expect(shown.reference.has("link.follow")).toBe(false);
+
+  // The press says there is nothing to walk and opens no thread.
+  await page.keyboard.press("t");
+  await panelSeat.waitFor("says", page, ["No open threads", true]);
+  await page.keyboard.press("Shift+t");
+  await rendered(page);
+  await expect(page.locator(PANEL_THREAD)).toHaveCount(0);
+
+  // Threads arrive, giving the walk somewhere to go and the page a thread scope.
+  for (const text of ["A thread.", "Another."]) {
+    await served.postEvent({ kind: "comment", revision: 1, text });
+  }
+  await told(page);
+  await threadReading.waitFor("holdsOpenThreads", page, [2]);
+  shown = await surfacesNameWhatRuns();
+  expect(shown.runs.has("thread.next")).toBe(true);
+  expect(shown.runs.has("thread.previous")).toBe(true);
+  // A thread's own commands wait until the user stands in one.
+  expect(shown.reference.has("thread.resolution.resolve")).toBe(false);
+
+  // The walk's key stands the user on a thread open in the panel, where its own commands run.
+  await page.keyboard.press("t");
+  await expect(page.locator(PANEL_THREAD)).toBeFocused();
+  shown = await surfacesNameWhatRuns();
+  expect(shown.runs.has("thread.resolution.resolve")).toBe(true);
+  expect(shown.reference.has("thread.resolution.resolve")).toBe(true);
+  expect(shown.runs.has("thread.resolution.reopen")).toBe(false);
+
+  // A second version gives the versions somewhere to go.
+  await served.publish(2, NOTED_PAGE, "two");
+  await waitForRevision(page, 2);
+  shown = await surfacesNameWhatRuns();
+  // Reached through Go-to (`g V`), so `?` runs it where no key of its own does.
+  expect(shown.runsAny.has("version.open")).toBe(true);
+  expect(shown.reference.has("panel.floating.versions.pick")).toBe(false);
+
+  // With every thread resolved and a resolved one open, the reference still names only
+  // what runs.
+  const threads = await threadReading.call("threadIds", page);
+  for (let i = 0; i < threads.length; i += 1) {
+    await openPanelThread(page, threads[i]!);
+    await page.locator(".lf-fp-thread-controls :is(.lf-resolve, .lf-reopen)").click();
+    await threadReading.waitFor("holdsOpenThreads", page, [threads.length - 1 - i]);
+  }
+  await (await openPanelThread(page, threads[0]!)).focus();
+  shown = await surfacesNameWhatRuns();
+  expect(shown.runs.has("thread.resolution.reopen")).toBe(true);
+  expect(shown.reference.has("thread.resolution.reopen")).toBe(true);
+  expect(shown.reference.has("thread.resolution.resolve")).toBe(false);
 });
 
 test("live key hints leave with the page's focus, moving nothing, and come back with it", async ({

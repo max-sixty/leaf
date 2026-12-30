@@ -645,6 +645,11 @@ summary {
    at the foot while the user reads further up. A widget's seat there leaves its cards'
    boxes in the flow, among the rows they are about. */
 [data-lf-scrollable="end"]
+  .lf-page-thread:not([data-lf-thread-surface] .lf-page-thread) {
+  /* The row ends the box, so it stands at one place at the end and further up. */
+  padding-block-end: 0;
+}
+[data-lf-scrollable="end"]
   .lf-page-thread:not([data-lf-thread-surface] .lf-page-thread)
   .lf-thread-reply {
   position: sticky;

@@ -100,7 +100,7 @@ test("a compact comment carries its box into the inline thread", async ({
     await frame.evaluate((box) => {
       const style = getComputedStyle(box);
       const px = (name: string) => parseFloat(style.getPropertyValue(name));
-      return px("--lf-line") + 2 * px("--lf-thread-pad") + 2;
+      return px("--lf-control-height") + 2 * px("--lf-thread-pad") + 2;
     }),
   );
   const words = "Carry this comment into its thread.";

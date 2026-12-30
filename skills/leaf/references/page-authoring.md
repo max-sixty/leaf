@@ -90,12 +90,13 @@ in the browser's black Times, and a picture shows at its own size however narrow
 Leave about 8px between a table's left and right edges and the words in its first and last
 columns: the user can point at a whole row, and its highlight follows those edges.
 Set `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette through to
-Leaf’s controls. A page with light colours only opens white for someone who keeps their
-browser dark: set `color-scheme: light dark` on `:root` and write each colour as
-`light-dark(<light>, <dark>)`, or, for a palette in one scheme, set `color-scheme` to that
-scheme, so controls, status text and syntax colours match. The font tokens are
-`--lf-serif`, `--lf-sans` and `--lf-mono`, and `$public-styling` in the page reference
-lists the rest.
+Leaf’s controls. Leaf derives `--lf-muted` for secondary text and `--lf-rule` for
+hairlines from `--lf-paper` and `--lf-ink`. A page with light colours only opens white for
+someone who keeps their browser dark: set `color-scheme: light dark` on `:root` and write
+each colour as `light-dark(<light>, <dark>)`, or, for a palette in one scheme, set
+`color-scheme` to that scheme, so controls, status text and syntax colours match. The font
+tokens are `--lf-serif`, `--lf-sans` and `--lf-mono`, and `$public-styling` in the page
+reference lists the rest.
 
 Give your own controls a class and style that (`.card .action`). A bare rule for `button`,
 `details` or `pre` leaves Leaf’s own as they are, but one for `a`, `label` or `code` reaches

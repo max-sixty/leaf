@@ -125,7 +125,7 @@
     );
     min-width: min(var(--lf-thread-card-min), var(--lf-comment-frame-max-width));
     max-width: var(--lf-comment-frame-max-width);
-    --lf-comment-box-h: calc(var(--lf-line) + 2 * var(--lf-thread-frame));
+    --lf-comment-box-h: calc(var(--lf-control-height) + 2 * var(--lf-thread-frame));
     max-height: var(--lf-float-h, calc(100dvh - var(--lf-head-room) - 16px));
     padding: var(--lf-comment-frame-top) 0 var(--lf-comment-frame-bottom);
     pointer-events: none;
@@ -623,7 +623,7 @@
      with blank room before it. The presses end `--lf-margin-symbol-end` inside the line
      (above). */
   .lf-margin-thread-controls {
-    --lf-line: var(--lf-msg-head-height);
+    --lf-control-height: var(--lf-msg-head-height);
     grid-row: 1;
     display: flex;
     align-items: center;

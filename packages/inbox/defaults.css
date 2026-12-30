@@ -300,7 +300,7 @@ lf-inbox {
     display: inline-flex;
     align-items: center;
     padding: 0 var(--lf-sp-2);
-    min-block-size: var(--lf-line);
+    min-block-size: var(--lf-control-height);
     border: 1px solid transparent;
     border-radius: var(--lf-r);
     font: var(--lf-font-ui);

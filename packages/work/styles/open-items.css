@@ -42,7 +42,8 @@ lf-open-items {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-1);
+  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-control-height))
+    var(--lf-sp-1);
   margin-block-end: var(--lf-sp-2);
 }
 
@@ -324,7 +325,8 @@ lf-open-item > details > summary {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-1);
+  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-control-height))
+    var(--lf-sp-1);
   align-self: start;
 }
 

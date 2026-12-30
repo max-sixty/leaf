@@ -185,9 +185,13 @@ describe("site carry", () => {
     head_repository: { id: 42 },
     repository: { id: 42 },
   };
-  const matchingArtifacts = (runId: number): ReadonlyArray<WorkflowArtifact> => [
-    { id: runId * 10, name: "site-assets-live-release" },
-  ];
+  const artifact = (runId: number, extra: Partial<WorkflowArtifact> = {}) => ({
+    id: runId * 10,
+    name: "site-assets-live-release",
+    expired: false,
+    workflow_run: { id: runId },
+    ...extra,
+  });
 
   const badVariants: ReadonlyArray<readonly [string, Partial<WorkflowRun>]> = [
     ["head_repository", { head_repository: { id: 99 } }],
@@ -198,14 +202,26 @@ describe("site carry", () => {
 
   for (const [label, override] of badVariants) {
     it(`rejects artifacts from runs differing in ${label}`, () => {
-      const untrusted: WorkflowRun = { ...baseRun, ...override };
-      const trusted: WorkflowRun = { ...baseRun, id: 2, event: "workflow_dispatch" };
-      expect(savedTree("live-release", [untrusted], matchingArtifacts)).toBeNull();
-      expect(savedTree("live-release", [untrusted, trusted], matchingArtifacts)).toBe(
-        20,
-      );
+      const runs = new Map<number, WorkflowRun>([
+        [1, { ...baseRun, ...override }],
+        [2, { ...baseRun, id: 2, event: "workflow_dispatch" }],
+      ]);
+      const run = (id: number) => runs.get(id)!;
+      expect(savedTree("live-release", [artifact(1)], run)).toBeNull();
+      expect(savedTree("live-release", [artifact(1), artifact(2)], run)).toBe(20);
     });
   }
+
+  it("skips expired artifacts and artifacts of another name", () => {
+    const run = (id: number): WorkflowRun => ({ ...baseRun, id });
+    expect(
+      savedTree(
+        "live-release",
+        [artifact(1, { expired: true }), artifact(2, { name: "site-assets-other" })],
+        run,
+      ),
+    ).toBeNull();
+  });
 
   it("unpacks a single zstd-compressed tar (preserving hard links) and refuses multiple members", async () => {
     const dir = makeTempDir();

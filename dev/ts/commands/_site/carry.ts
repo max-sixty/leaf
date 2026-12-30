@@ -35,6 +35,8 @@ export interface WorkflowRun {
 export interface WorkflowArtifact {
   readonly id: number;
   readonly name: string;
+  readonly expired: boolean;
+  readonly workflow_run: { readonly id: number };
 }
 
 const liveRelease = () =>
@@ -60,23 +62,21 @@ const isTrustedRun = (run: WorkflowRun): boolean =>
   run.head_repository.id === run.repository.id;
 
 /**
- * The artifact holding `release`'s files. Any pull request's run can save an artifact of
- * any name in this repository, and what this returns is served from leaf.page, so only
- * the runs that deploy it are asked for theirs. A push of a tag named `main` would read
- * as one of them; the repository's "Tag operations" ruleset lets only administrators
- * make one.
+ * The artifact holding `release`'s files, among `artifacts`, the repository's unexpired
+ * artifacts of that name. Any pull request's run can save an artifact of any name in this
+ * repository, and what this returns is served from leaf.page, so only an artifact that a
+ * run deploying it saved counts. A push of a tag named `main` would read as one of those
+ * runs; the repository's "Tag operations" ruleset lets only administrators make one.
  */
 export const savedTree = (
   release: string,
-  runs: Iterable<WorkflowRun>,
-  artifacts: (runId: number) => ReadonlyArray<WorkflowArtifact>,
+  artifacts: Iterable<WorkflowArtifact>,
+  run: (runId: number) => WorkflowRun,
 ): number | null => {
   const expected = `site-assets-${release}`;
-  for (const run of runs) {
-    if (!isTrustedRun(run)) continue;
-    for (const artifact of artifacts(run.id)) {
-      if (artifact.name === expected) return artifact.id;
-    }
+  for (const artifact of artifacts) {
+    if (artifact.name !== expected || artifact.expired) continue;
+    if (isTrustedRun(run(artifact.workflow_run.id))) return artifact.id;
   }
   return null;
 };
@@ -114,28 +114,25 @@ const downloadLiveRelease = Effect.fn("site.carry.download")(function* (
       Effect.map((text) => JSON.parse(text) as T),
     );
 
-  const workflow = path.basename(PUBLISH_SITE);
-  const { workflow_runs: runs } = yield* githubJson<{
-    readonly workflow_runs: ReadonlyArray<WorkflowRun>;
-  }>(`workflows/${workflow}/runs?branch=main&per_page=100`);
-
-  const checked: Array<number> = [];
-  for (const run of runs) {
-    if (!isTrustedRun(run)) continue;
-    checked.push(run.id);
-    const { artifacts } = yield* githubJson<{
-      readonly artifacts: ReadonlyArray<WorkflowArtifact>;
-    }>(`runs/${run.id}/artifacts`);
-    const found = savedTree(release, [run], () => artifacts);
-    if (found === null) continue;
-    const zipBytes = yield* runCheckedBytes("gh", [
-      "api",
-      `${actions}/artifacts/${found}/zip`,
-    ]);
-    yield* unpackArtifactZip(zipBytes, tree);
-    return { found: true, checked };
+  // Ask for the artifact by name: the listing of `main`'s publish-site runs can come back
+  // stale, without the run that deployed the live release.
+  const { artifacts } = yield* githubJson<{
+    readonly artifacts: ReadonlyArray<WorkflowArtifact>;
+  }>(`artifacts?name=site-assets-${release}&per_page=100`);
+  const runs = new Map<number, WorkflowRun>();
+  for (const artifact of artifacts) {
+    const id = artifact.workflow_run.id;
+    if (runs.has(id)) continue;
+    runs.set(id, yield* githubJson<WorkflowRun>(`runs/${id}`));
   }
-  return { found: false, checked };
+  const found = savedTree(release, artifacts, (id) => runs.get(id)!);
+  if (found === null) return { found: false, artifacts: artifacts.length };
+  const zipBytes = yield* runCheckedBytes("gh", [
+    "api",
+    `${actions}/artifacts/${found}/zip`,
+  ]);
+  yield* unpackArtifactZip(zipBytes, tree);
+  return { found: true, artifacts: artifacts.length };
 });
 
 /** Count every regular file under `tree`. */
@@ -193,13 +190,10 @@ export const carryCommand = Command.make(
           })
           .pipe(Effect.mapError(asUserError));
         const tree = path.join(scratch, "tree");
-        const { found, checked } = yield* downloadLiveRelease(release, tree);
+        const { found, artifacts } = yield* downloadLiveRelease(release, tree);
         if (!found) {
-          const range = checked.length
-            ? `, ${checked[0]} back to ${checked.at(-1)}`
-            : "";
           return yield* userError(
-            `no publish-site run saved ${release}; checked the artifacts of ${checked.length} main runs${range}`,
+            `no main publish-site run saved ${release}; the repository holds ${artifacts} artifacts of that name, counting expired ones`,
           );
         }
         yield* carryRelease(assets, tree);

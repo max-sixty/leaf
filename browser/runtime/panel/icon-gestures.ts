@@ -1,7 +1,6 @@
 /* The icon's gestures: Living Folio anatomical choreography across the stem,
-   blade, left/right lobes, midrib vein, and four masked paragraph lines when
-   `/icon.svg` supplies `[data-lf-part="leaf"]`, with whole-mark fallback for
-   custom package icons. */
+   blade, left/right lobes, midrib glint, and four masked paragraph lines drawn
+   directly by `lib/symbols.ts` (`SYMBOLS.leaf`). */
 import { AsyncResult, Atom, Effect, Option } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { drawnPanelIcon } from "./panel-nodes.js";
@@ -14,92 +13,11 @@ import {
 } from "../transport/notifications.js";
 import { documentContextFor } from "../base/document-context.js";
 import { documentRuntime } from "../base/effect-runtime.js";
-import { randomId } from "../base/ids.js";
 
 const INK_EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
 const LEAF_EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
 const SOFT_EASE = "cubic-bezier(0.42, 0, 0.2, 1)";
-
-const FALLBACK_MOTIONS = {
-  notice: [
-    { transform: "none", easing: LEAF_EASE },
-    { transform: "rotate(-10deg) scale(1.1)", offset: 0.35, easing: LEAF_EASE },
-    { transform: "rotate(4deg)", offset: 0.72, easing: LEAF_EASE },
-    { transform: "none" },
-  ],
-  shake: [
-    { transform: "none", easing: SOFT_EASE },
-    { transform: "translateX(-2.5px) rotate(-5deg)", offset: 0.18, easing: SOFT_EASE },
-    { transform: "translateX(2.5px) rotate(5deg)", offset: 0.42, easing: SOFT_EASE },
-    { transform: "translateX(-1.5px) rotate(-3deg)", offset: 0.66, easing: SOFT_EASE },
-    { transform: "none" },
-  ],
-  pickup: [
-    { transform: "none", easing: LEAF_EASE },
-    { transform: "translateY(-2.5px) scale(1.1)", offset: 0.4, easing: LEAF_EASE },
-    { transform: "none" },
-  ],
-  sway: [
-    { transform: "none", easing: SOFT_EASE },
-    { transform: "rotate(9deg)", offset: 0.26, easing: SOFT_EASE },
-    { transform: "rotate(-5deg)", offset: 0.6, easing: SOFT_EASE },
-    { transform: "none" },
-  ],
-  beckon: [
-    { transform: "none", easing: SOFT_EASE },
-    { transform: "rotate(12deg)", offset: 0.22, easing: SOFT_EASE },
-    { transform: "none", offset: 0.45, easing: SOFT_EASE },
-    { transform: "rotate(12deg)", offset: 0.7, easing: SOFT_EASE },
-    { transform: "none" },
-  ],
-  clear: [
-    { transform: "none", easing: LEAF_EASE },
-    { transform: "rotate(-10deg) scale(1.1)", offset: 0.38, easing: SOFT_EASE },
-    { transform: "rotate(3deg) scale(1.02)", offset: 0.74, easing: LEAF_EASE },
-    { transform: "none" },
-  ],
-} satisfies Record<string, Keyframe[]>;
-
-const FALLBACK_FOR: Record<Moment, keyof typeof FALLBACK_MOTIONS> = {
-  notice: "notice",
-  walk: "notice",
-  send: "pickup",
-  resolve: "notice",
-  miss: "shake",
-  error: "shake",
-  pickup: "pickup",
-  version: "sway",
-  reply: "sway",
-  "new-question": "beckon",
-  "questions-empty": "clear",
-};
-
 const LINE_IDS = ["line-1", "line-2", "line-3", "line-4"] as const;
-
-/** Clones `/icon.svg`'s anatomical parts into `svg`, assigning a unique `<mask id>`
- *  so multiple inline icons never collide. Leaves `svg` masked when `/icon.svg`
- *  does not supply `[data-lf-part="leaf"]`. */
-export function mountAnatomicalIcon(svg: Element, source: Element): boolean {
-  if (svg.hasAttribute("data-lf-anatomical")) return true;
-  if (!source.querySelector('[data-lf-part="leaf"]')) return false;
-  const clone = source.cloneNode(true) as Element;
-  const defs = clone.querySelector("defs");
-  const leaf = clone.querySelector('[data-lf-part="leaf"]');
-  if (!defs || !leaf) return false;
-  const mask = defs.querySelector("mask[id]");
-  if (mask) {
-    const oldId = mask.id;
-    const newId = `${oldId}-${randomId().slice(0, 8)}`;
-    mask.id = newId;
-    for (const holder of leaf.querySelectorAll(`[mask="url(#${oldId})"]`))
-      holder.setAttribute("mask", `url(#${newId})`);
-  }
-  const owner = svg.ownerDocument;
-  svg.setAttribute("viewBox", source.getAttribute("viewBox") ?? "0 0 32 32");
-  svg.setAttribute("data-lf-anatomical", "");
-  svg.replaceChildren(owner.importNode(defs, true), owner.importNode(leaf, true));
-  return true;
-}
 
 const part = (svg: Element, name: string) =>
   svg.querySelector<SVGElement>(`[data-lf-part="${name}"]`);
@@ -543,8 +461,7 @@ export const clearedAtom = Atom.keepAlive(
 
 const answered = createStateAtom(0);
 
-/** Plays each moment once while `host` stands, using anatomical parts when
- *  `ActiveIcon` has mounted them and whole-mark fallback otherwise. */
+/** Plays each moment once on the anatomical leaf icon while `host` stands. */
 export function followGestures(host: HTMLElement) {
   let playing: Animation[] = [];
   let walkStep = 0;
@@ -558,21 +475,8 @@ export function followGestures(host: HTMLElement) {
       if (!mark) return;
       for (const anim of playing) anim.cancel();
       playing = [];
-      if (mark.hasAttribute("data-lf-anatomical")) {
-        const step = moment === "walk" ? walkStep++ : 0;
-        playing = playAnatomical(mark, moment, mark.parentElement ?? host, step);
-      } else if (motionPlays()) {
-        const fallback = FALLBACK_MOTIONS[FALLBACK_FOR[moment]];
-        const anim = mark.animate(fallback, {
-          duration: motionTime(
-            `--lf-motion-icon-${moment}`,
-            mark.parentElement ?? host,
-          ),
-          easing: "linear",
-          fill: "none",
-        });
-        playing = [anim];
-      }
+      const step = moment === "walk" ? walkStep++ : 0;
+      playing = playAnatomical(mark, moment, mark.parentElement ?? host, step);
     },
     { immediate: true },
   );

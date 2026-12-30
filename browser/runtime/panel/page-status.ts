@@ -93,22 +93,18 @@ function iconUrl(mark: Element, color: string) {
 // browser its icon again at each clock tick (host/state-feed.js, `TICK_MS`). It has the
 // component read the status it mounted with.
 const Message = UiSchema.TaggedEnum({ Read: {}, Stood: {} });
-// Loads `/icon.svg` and parses its document element so both the tab icon and the
-// panel's anatomical icon share one fetch path (the browser HTTP cache serves both).
-export const loadIconSvg: Effect.Effect<Element, unknown> = readServed(
-  runtimeResource("/icon.svg"),
-  (response) => response.text(),
-).pipe(
-  Effect.map(
-    (svg) => new DOMParser().parseFromString(svg, "image/svg+xml").documentElement,
-  ),
-);
 const PaintTab = Mount.make(
   "PageStatus.tab",
   { args: { tone: Schema.String } },
   (mark: HTMLElement, _first, changes) =>
     Effect.gen(function* () {
-      const icon = yield* loadIconSvg;
+      const svg = yield* readServed(runtimeResource("/icon.svg"), (response) =>
+        response.text(),
+      );
+      const icon = new DOMParser().parseFromString(
+        svg,
+        "image/svg+xml",
+      ).documentElement;
       yield* Stream.runForEach(changes, () =>
         Effect.sync(() =>
           keeps(tabLink, "href", iconUrl(icon, getComputedStyle(mark).backgroundColor)),

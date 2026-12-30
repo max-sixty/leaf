@@ -297,16 +297,15 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-dot {
     background: currentColor;
   }
-  /* In the panel, the icon draws the mark as its symbol (symbols.js, `leaf`), in the
-     tone its press carries (`data-lf-tone`). When `icon.svg` supplies named parts,
-     `icon-gestures.ts` mounts them inline with `data-lf-anatomical` and clears the
-     whole-mark mask; custom package marks without those parts keep the mask. */
-  :is(.lf-dot, svg[data-lf-symbol="leaf"]:not([data-lf-anatomical])) {
+  /* The hidden tab-icon tone probe (`.lf-dot`, panel/page-status.js) keeps the mask,
+     while the panel icon draws Leaf's anatomical mark directly (lib/symbols.ts) in
+     the tone its press carries (`data-lf-tone`). */
+  .lf-dot {
     -webkit-mask: url("/icon.svg") center / contain no-repeat;
     mask: url("/icon.svg") center / contain no-repeat;
     color: var(--lf-muted);
   }
-  svg[data-lf-symbol="leaf"][data-lf-anatomical] {
+  svg[data-lf-symbol="leaf"] {
     color: var(--lf-muted);
     overflow: visible;
     stroke: none;

@@ -1461,7 +1461,6 @@ test("the Leaf answers each moment with its gesture", async ({
     );
   };
 
-  await expect(page.locator(".lf-fp-icon > svg[data-lf-anatomical]")).toBeVisible();
   await page.keyboard.press("q");
   await expect(page.locator("#only-decision")).toBeFocused();
   expect(await gestures(1)).toEqual(["walk"]);

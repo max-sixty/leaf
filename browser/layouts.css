@@ -553,7 +553,7 @@
         padding-block-end: var(--lf-sp-2);
       }
     }
-    /* When a page-views header is already pinned above a narrower flowing workspace
+    /* When a top-level-views header is already pinned above a narrower flowing workspace
      * beside a side rail, keep the workspace's inner header in flow instead of
      * stacking a second sticky header or counting `--lf-layout-head-h` twice. */
     @container lf-shell (width >= 44rem) {

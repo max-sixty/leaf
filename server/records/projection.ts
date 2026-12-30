@@ -165,9 +165,9 @@ export const canonicalReports = (
   for (const entries of projection.reports.values()) {
     for (const entry of entries) unsettled.add(entry.event.id);
   }
-  const inForce = new Set<string>();
+  const effective = new Set<string>();
   for (const entry of projection.desired.values()) {
-    if (entry.event.kind === "report") inForce.add(entry.event.id);
+    if (entry.event.kind === "report") effective.add(entry.event.id);
   }
   const reports: Array<CanonicalReport> = [];
   for (const { event } of projection.classified.values()) {
@@ -184,7 +184,7 @@ export const canonicalReports = (
       seq: event.seq,
       agent: agentName(event),
       session: event.session ?? null,
-      disposition: inForce.has(event.id)
+      disposition: effective.has(event.id)
         ? "effective"
         : unsettled.has(event.id)
           ? "superseded"

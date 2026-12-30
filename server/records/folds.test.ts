@@ -1,6 +1,6 @@
 /**
  * Behavioral unit tests for pure domain folds under `server/records/`:
- * - `standing.ts`: standing helpers & `leading` tie-breaking
+ * - `work-status.ts`: status helpers & `leading` tie-breaking
  * - `threads.ts`: `InForce`, undo/reopen/resolve/restated/overruled, `ClosureHistory`,
  *   `activeSummaries`, `progressCompletions`, `settle`, `idSubject`, `sampleEvents`,
  *   all-digit ID order preservation
@@ -662,7 +662,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     expect(tr.get("mv1")).not.toBe("0i");
   });
 
-  test("canonicalReports classifies inForce, superseded, and settled", () => {
+  test("canonicalReports classifies effective, superseded, and settled", () => {
     const doc = parseSourceDocument(`<main><lf-board id="b"></lf-board></main>`);
     const reading = createSourceReading(doc, BOARD_AND_DRAFT_REG);
     const syncSpec = (

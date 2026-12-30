@@ -474,7 +474,7 @@ class PublishOutputs extends Command.Service                ()(
 
 // Says what the seat's place drew, once the flush that drew it has committed, since
 // Effect UI starts a flush's Commands after its commit.
-class MarkRendered extends Command.Service              ()("leaf/SeatStandDrawn", {
+class MarkRendered extends Command.Service              ()("leaf/SeatMarkRendered", {
   args: { external: Schema.Any, drew: Schema.Any, owes: Schema.Boolean },
 }) {}
 

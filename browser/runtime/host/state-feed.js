@@ -69,11 +69,11 @@ class NewsError extends Schema.TaggedError
   message: Schema.String,
 }) {}
 
-/** The page's first answer brought a reading that the page didn't adopt. */
-class FirstAnswerRefused extends Schema.TaggedError
+/** The page's initial state brought a reading that the page didn't adopt. */
+class InitialStateRefused extends Schema.TaggedError
 
 
- ()("FirstAnswerRefused", {
+ ()("InitialStateRefused", {
   message: Schema.String,
 }) {}
 
@@ -534,8 +534,8 @@ export class StateFeed extends Context.Service                             ()(
           if (state) {
             yield* stateApplication.receiveState(state);
             if (!stateApplication.stateInHand())
-              return yield* new FirstAnswerRefused({
-                message: "the page's first state answer was not adopted",
+              return yield* new InitialStateRefused({
+                message: "the page's initial state was not adopted",
               });
           } else readNothing(fault);
           if (config.offlineInteractive) return;

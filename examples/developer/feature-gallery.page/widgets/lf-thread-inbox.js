@@ -40,7 +40,7 @@ import { OpenThread, ThreadAction, readThreads } from "/runtime/threads.js";
 
 const ReactionChoice = Schema.Struct({
   emoji: Schema.String,
-  effective: Schema.Boolean,
+  inForce: Schema.Boolean,
 });
 const Turn = Schema.Struct({
   key: Schema.String,
@@ -373,13 +373,13 @@ export const TurnRow = Html.component({
             .key(`react:${choice.emoji}`)
             .attrs(buttonAttributes("word", "", `React ${choice.emoji}`))
             .attr("aria-label", `React ${choice.emoji}`)
-            .attr("aria-pressed", String(choice.effective))
+            .attr("aria-pressed", String(choice.inForce))
             .attr("disabled", commentable ? undefined : "")
             .on(
               "click",
               TurnRowMessage.ToggledReaction({
                 emoji: choice.emoji,
-                on: !choice.effective,
+                on: !choice.inForce,
               }),
             )
             .children(choice.emoji),
@@ -637,7 +637,7 @@ const projectThread = (thread) => {
       contentVersion: turn.content_version ?? null,
       reactions: (turn.reactions?.choices ?? []).map((choice) => ({
         emoji: choice.emoji,
-        effective: Boolean(choice.effective),
+        inForce: Boolean(choice.inForce),
       })),
     })),
   };

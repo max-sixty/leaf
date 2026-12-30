@@ -1,4 +1,4 @@
-/* The page's primary thread view of threads: the one presentation, a package's or the
+/* The page's primary thread view: the one presentation, a package's or the
    floating panel's, that draws threads, or parts of them (records/thread/destination.js,
    `attachPrimary`, `attachChromePrimary`). Each draws its threads in its own view, in
    the document's tree: the floating panel its card of the open thread (panel/thread.js),

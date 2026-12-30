@@ -376,7 +376,7 @@ export const ThreadMark = Component.provide(
   Layer.succeed(AtomRegistry.AtomRegistry, documentRuntime.registry),
 );
 
-/** A part of a thread in a primary thread view's view, which Leaf draws there:
+/** A part of a thread in a primary thread view, which Leaf draws there:
  *  `ThreadPart(h, { key, props: { kind: "thread" | "message" | "reply", thread,
  *  message?, class? } })`, in an element of its own wearing `class`. `thread` names the
  *  thread by its key, and `message` the turn's `key` where `kind` is `"message"`. A whole

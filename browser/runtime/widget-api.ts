@@ -27,6 +27,7 @@ import { Cause, Effect, Exit, Fiber, type Scope } from "/vendor/effect-ui.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { growthIsSeen } from "./dom/geometry.js";
 import { Margin } from "./annotations/overlay.js";
+import { History } from "./records/history.js";
 import {
   captureDocumentEntry,
   getService,
@@ -39,7 +40,9 @@ import type {
 } from "./base/sample-protocol.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
+import { highlightCode as highlightCodeWith } from "./readings/code-highlighting.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
+import { ServerClient } from "./transport/server-client.js";
 export { frameFor } from "./dom/arrivals.js";
 // What code outside a widget's `inputs` passes in `get`'s place: it reads once and follows
 // nothing (the header).
@@ -53,7 +56,8 @@ export { langForPath } from "./state/registry.js";
 // `replaceEntry(url)`: renames the entry the user is on to `url`, keeping where they were
 // on it, as a widget that names what it shows in the address does (Fleet's `?page=`).
 // It waits for a navigation under way, and writes nothing where nothing would change.
-export { replaceEntry } from "./records/history.js";
+export const replaceEntry = (url?: string | URL | null | undefined, state?: unknown) =>
+  getService(History).replaceEntry(url, state);
 
 // `elementById(get, address, from)`: the element an address names on the page as it
 // stands, including one only the page draws, which has no Source. A widget that follows
@@ -130,7 +134,10 @@ export function PresentCopy({
     noun,
   });
 }
-export { highlightCode } from "./readings/code-highlighting.js";
+export const highlightCode = (root: Document | DocumentFragment | Element) =>
+  highlightCodeWith(root, (err, context) =>
+    getService(ServerClient).reportPageError(err, context),
+  );
 export { readHistory } from "./state/semantic-state.js";
 export { readLivePages } from "./host/live-pages.js";
 export { aimedAt } from "./dom/widget-elements.js";

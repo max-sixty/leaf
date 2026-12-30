@@ -175,7 +175,8 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   font: var(--lf-font-error);
 }
 .lf-error-tag {
-  font: var(--lf-font-code);
+  font: var(--lf-font-small);
+  font-family: var(--lf-mono);
   background: color-mix(in srgb, var(--lf-danger) 12%, transparent);
   border-radius: var(--lf-r-s);
   padding: 1px 5px;
@@ -191,7 +192,8 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   border-radius: var(--lf-r-s);
   background: var(--lf-card);
   color: var(--lf-ink-2);
-  font: var(--lf-font-code);
+  font: var(--lf-font-small);
+  font-family: var(--lf-mono);
   white-space: pre-wrap;
 }
 /* Preserved unsent drafts inside a failed widget (`SeatDrafts`,
@@ -214,7 +216,8 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
 }
 .lf-error-draft-label {
   color: var(--lf-muted);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
 }
 .lf-error > .lf-error-draft > .lf-unsent {
   margin: 0;
@@ -237,7 +240,8 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
   border-radius: var(--lf-r-s);
   background: var(--lf-chip);
   color: var(--lf-ink-2);
-  font: var(--lf-font-code);
+  font: var(--lf-font-small);
+  font-family: var(--lf-mono);
   text-align: center;
   white-space: nowrap;
   display: inline-flex;
@@ -1078,7 +1082,8 @@ summary {
 .lf-summary-header {
   display: flex;
   color: var(--lf-muted);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
 }
 /* The name the agent gave the range, leading its words. */
 .lf-summary-label {
@@ -1407,7 +1412,8 @@ summary {
    (`NEWS_ROOM`, held-news.js; `data-lf-room`, controls.css), so a count that grows
    keeps to that room. */
 button.lf-thread-news {
-  font: var(--lf-font-heading);
+  font: var(--lf-font-small);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 /* On a head line that names the thread, the news takes the size of the name. */
@@ -1476,7 +1482,8 @@ button.lf-thread-news {
   padding-inline-start: var(--lf-thread-text-inset);
   padding-inline-end: 8px;
   color: var(--lf-muted);
-  font: var(--lf-font-status);
+  font: var(--lf-font-small);
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 .lf-thread-quote-head:not([hidden]) {
@@ -1526,5 +1533,5 @@ button.lf-thread-news {
 .lf-quote-label > .lf-quote-expand::before {
   position: absolute;
   inset-block-start: 0;
-  inset-inline-start: calc(var(--lf-thread-text-inset) - 0.9em);
+  inset-inline-start: calc(var(--lf-thread-text-inset) - 1.05em);
 }

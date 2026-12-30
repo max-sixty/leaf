@@ -133,11 +133,10 @@ import { openFoldOver } from "./summary-ranges.js";
 import { messageAround } from "./thread-keys.js";
 import { dismissReply } from "./replies.js";
 import { PENDING } from "../../state/thread/identity.js";
-import { Notifications } from "../../transport/notifications.js";
+import type { NotificationsService } from "../../transport/notifications.js";
 import { sizeObserver } from "../../lib/frame-pass.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { Errors } from "../../transport/errors.js";
-import { getService } from "../../base/document-context.js";
+import type { ErrorsService } from "../../transport/errors.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { readAtom, until } from "../../base/state-atom.js";
 import type { MessageReading } from "./messages.js";
@@ -404,7 +403,12 @@ const rewriteBase = (id: string, base: string) => {
  *  over the user's own edit still sending name it by its pending id, which is no
  *  change of anyone else's. An emptied rewrite keeps no words, so it opens on the
  *  message's own rather than an empty box in its place. */
-export function openedRewrite(id: string, said: string, base: string) {
+export function openedRewrite(
+  id: string,
+  said: string,
+  base: string,
+  errors: ErrorsService,
+) {
   const ctx = rewriteContext(id);
   const kept = loadDraft(ctx);
   if (kept && !draftHasContent(ctx)) {
@@ -414,7 +418,7 @@ export function openedRewrite(id: string, said: string, base: string) {
   const over = rewriteBase(id, base);
   if (!kept || over === base) return;
   if (!over.startsWith(PENDING))
-    getService(Errors).raiseError(
+    errors.raiseError(
       `This message changed since this edit began. It now says: “${said}”`,
     );
   saveDraft(ctx, kept.text, { over: base });
@@ -465,37 +469,46 @@ const leave = (
   discard: boolean,
   landing: (() => unknown) | null,
   says: string | null,
+  notifications: NotificationsService,
 ) => {
   landing?.();
   closeRewrite(id, { discard });
-  if (says) getService(Notifications).announce(says);
+  if (says) notifications.announce(says);
 };
 const finish = (
   { closed }: RewriteEnding,
   discard: boolean,
   fallbackLand: boolean,
   says: string | null,
+  notifications: NotificationsService,
 ) => {
-  if (says) getService(Notifications).announce(says);
+  if (says) notifications.announce(says);
   closed({ discard, fallbackLand });
 };
 
 /** Discard: the editor closes and throws away changed words, which ⌘Z puts back
  *  (records/undo.js, `takeDiscard`); an unchanged one only stops editing. */
-export function discardRewrite(ending: RewriteEnding) {
+export function discardRewrite(
+  ending: RewriteEnding,
+  notifications: NotificationsService,
+) {
   const { id, said, walked, land } = ending;
   const says = rewriteUnchanged(id, said) ? "Stopped editing" : null;
   if (!says) discardDraft(rewriteContext(id));
-  if (walked) return leave(id, true, land, says);
-  finish(ending, true, true, says);
+  if (walked) return leave(id, true, land, says, notifications);
+  finish(ending, true, true, says, notifications);
 }
 
 /** Escape and Back: the editor closes keeping changed words, which the message says it
  *  holds (`KeptRewrite`). */
-export function keepRewrite(ending: RewriteEnding) {
-  if (rewriteUnchanged(ending.id, ending.said)) return discardRewrite(ending);
-  finish(ending, false, false, null);
-  getService(Notifications).notice("Edit kept", { about: "edit" });
+export function keepRewrite(
+  ending: RewriteEnding,
+  notifications: NotificationsService,
+) {
+  if (rewriteUnchanged(ending.id, ending.said))
+    return discardRewrite(ending, notifications);
+  finish(ending, false, false, null, notifications);
+  notifications.notice("Edit kept", { about: "edit" });
 }
 
 /** Save: words the message already says close the editor and send nothing; any others
@@ -509,9 +522,10 @@ export async function sendRewrite(
   { id, said, saved, back }: RewriteEnding,
   base: string,
   send: SendRewrite,
+  notifications: NotificationsService,
 ) {
   const raw = rewriteWords(id, said);
-  if (raw === said) return leave(id, true, saved, "No change to save");
+  if (raw === said) return leave(id, true, saved, "No change to save", notifications);
   const ctx = rewriteContext(id);
   const deleting = !raw.trim();
   const over = rewriteBase(id, base);
@@ -524,7 +538,7 @@ export async function sendRewrite(
       (attempt) => send(deleting ? "" : raw, { attempt, base: over }),
       { back },
     );
-    leave(id, false, saved, deleting ? "Message deleted" : null);
+    leave(id, false, saved, deleting ? "Message deleted" : null, notifications);
   });
   await flight;
 }

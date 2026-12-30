@@ -44,7 +44,7 @@ they are in and the secondary controls named below.
   While an on-screen keyboard is up, the room it leaves belongs to the words being
   written, and a notice that stands until it is answered shows once the keyboard has gone.
 - **Shared containers determine control dimensions.** Where several modes of a surface
-  share a row or a field, a token sets the height of that row or field (`--lf-line` for
+  share a row or a field, a token sets the height of that row or field (`--lf-control-height` for
   one line), and each mode fits in it, whatever its font size.
 - **Incoming thread updates move visible content only in the thread the user is in.**
   There a message draws at once. What they read stays, and the reply box moves down by

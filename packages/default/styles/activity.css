@@ -95,7 +95,7 @@ lf-activity .lf-activity-time::before {
 }
 lf-activity .lf-activity-withdrawn {
   color: var(--lf-muted);
-  font: var(--lf-font-chip);
+  font: var(--lf-font-small);
   border: 1px solid var(--lf-border);
   border-radius: calc(var(--lf-r) / 2);
   padding: 0 8px;

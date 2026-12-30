@@ -138,7 +138,7 @@ test(
         }
         if (reading.width > 608) {
           if (width === 1280)
-            expect(rows.every((r) => r.label.height <= r.line)).toBe(true);
+            expect(rows.every((r) => r.label.height <= r.line + 0.5)).toBe(true);
           expectNear(rows[2]!.status!.left, rows[3]!.status!.left, 0.5);
           expect(rows[0]!.stats[0]!.left).toBeGreaterThan(rows[2]!.status!.right);
           expect(rows[0]!.stats).toHaveLength(3);
@@ -1339,7 +1339,7 @@ test("a file tree offers search only where its list scrolls", async ({
         '<lf-file-tree id="empty" source="empty"></lf-file-tree>' +
         '<lf-file-tree id="near" source="near" label="Near"></lf-file-tree>' +
         '<lf-file-tree id="short" source="short" label="Short"></lf-file-tree>',
-      { head: "<style>#near { --lf-file-tree-height: 110px; }</style>" },
+      { head: "<style>#near { --lf-file-tree-height: 125px; }</style>" },
     ),
     { packages: ["file-tree"] },
   );

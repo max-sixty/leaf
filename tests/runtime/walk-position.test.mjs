@@ -42,6 +42,7 @@ const said = () => walkPosition()?.text ?? null;
  *  @param {Element} stop @param {ReturnType<typeof hunk>} place */
 const stand = (stop, place) =>
   Effect.gen(function* () {
+    yield* provideDocumentTestLayer(walkPublication);
     const places = yield* Queue.unbounded();
     const fiber = yield* Effect.forkScoped(
       Mount.run(WalkStop, {

@@ -18,6 +18,6 @@
  * Reject. Drawing the rail alone would save the pins' seating (`pin-seating.js`), and
  * would leave a thread on a block and a suggestion with no mark on a phone, in a narrow
  * pane or on a workspace page. */
-export { createMarginProjection } from "./margin-projection.js";
+export { MarginOverlay } from "./margin-projection.js";
 export { floatingSelections } from "./floating.js";
 export { anchorBox } from "../../dom/css-anchors.js";

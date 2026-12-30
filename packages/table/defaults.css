@@ -94,7 +94,7 @@ lf-table > table > caption {
 }
 td.lf-table-answer {
   vertical-align: top;
-  font: var(--lf-font-widget);
+  font: var(--lf-font-ui);
 }
 /* A theme's column-head look stops at a generated cell, so this one says it again. */
 th.lf-table-answer {
@@ -170,7 +170,7 @@ lf-table > table > tbody > tr,
 /* What the blue ring means, flush under the answer columns on the Done baseline. */
 .lf-table-key {
   color: var(--lf-muted);
-  font: var(--lf-font-fine);
+  font: var(--lf-font-small);
   &::before {
     content: "";
     display: inline-block;
@@ -316,6 +316,6 @@ lf-table > table > tbody > tr,
   }
   tr[data-lf-row="left"] > .lf-table-answer:has(.lf-recommended)::after {
     content: "Recommended: " attr(data-lf-answer);
-    font: var(--lf-font-fine);
+    font: var(--lf-font-small);
   }
 }

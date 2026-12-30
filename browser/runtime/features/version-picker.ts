@@ -21,14 +21,15 @@
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead } from "../base/state-atom.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { registered } from "../lib/effect-helpers.js";
 import { capitalized } from "../lib/words.js";
 import { LIVE_ROOT, runtimeAtoms, shownActive } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
 import {
+  Versions,
   comparisonSelectionAtom,
   lastSeenAtom,
   revisionWaits,
-  showLatest,
   versionToken,
   type ComparisonSelection,
 } from "./version.js";
@@ -368,14 +369,23 @@ registerPageControl({
   disabled: (get) => !get(versionsAtom).picker.offered,
   group: "page",
 });
-registerPageControl({
-  key: "latest",
-  rank: PAGE_CONTROL_RANK.latest,
-  // Read only while offered, when the latest reading has words.
-  label: (get) => get(versionsAtom).latest.label ?? "",
-  offered: (get) => get(versionsAtom).latest.news,
-  disabled: (get) => get(versionsAtom).latest.disabled,
-  urgent: "new",
-  press: showLatest,
-  group: "page",
-});
+
+/** The "Open latest" row of the page's controls, for as long as the page stands. */
+export const latestVersionRow = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const versions = yield* Versions;
+    yield* registered(() =>
+      registerPageControl({
+        key: "latest",
+        rank: PAGE_CONTROL_RANK.latest,
+        // Read only while offered, when the latest reading has words.
+        label: (get) => get(versionsAtom).latest.label ?? "",
+        offered: (get) => get(versionsAtom).latest.news,
+        disabled: (get) => get(versionsAtom).latest.disabled,
+        urgent: "new",
+        press: versions.showLatest,
+        group: "page",
+      }),
+    );
+  }),
+);

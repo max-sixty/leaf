@@ -115,7 +115,7 @@ import { awaitsDrawing, memberElement } from "../readings/anchor-resolution.js";
 import { elementById } from "../readings/passages.js";
 import { registerDraftHost } from "../records/draft-editors.js";
 import { replyContext, rewriteContext, threadDraft } from "../records/drafts.js";
-import { prepareNavigationStep } from "../records/history.js";
+import type { HistoryService } from "../records/history.js";
 import { openingPart, threadIn } from "../records/thread/focus.js";
 import { chooseThreadsInPanel } from "../records/thread/threads-in-panel.js";
 import { showHeld } from "../records/thread/held-news.js";
@@ -156,6 +156,7 @@ import type {
   ThreadReader,
 } from "../records/thread/destination.js";
 import type { ThreadDestinations } from "../records/app-services.js";
+import type { NotificationsService } from "../transport/notifications.js";
 
 type ThreadRecord = NonNullable<ReturnType<typeof threadNamed>>;
 type Opening = ThreadDestinations["Service"];
@@ -189,12 +190,23 @@ export type TravelSteps = {
     },
   ) => Effect.Effect<boolean>;
   revealThread: (id: string, intent: UserIntent) => Effect.Effect<boolean>;
+  prepareNavigationStep: HistoryService["prepareNavigationStep"];
+  notifications: NotificationsService;
   scope: Scope.Scope;
 };
 
 export function createThreadRoutes(
   opening: Opening,
-  { navigate, travellingTo, arrive, scrollToThread, revealThread, scope }: TravelSteps,
+  {
+    navigate,
+    travellingTo,
+    arrive,
+    scrollToThread,
+    revealThread,
+    prepareNavigationStep,
+    notifications,
+    scope,
+  }: TravelSteps,
 ) {
   // The id a route to `name`, any name of a thread, travels to.
   const threadId = (name: string) =>
@@ -1103,13 +1115,13 @@ export function createThreadRoutes(
     const intent = retainUserIntent();
     if (to === "panel") {
       Atom.batch(() => {
-        chooseThreadsInPanel(true, () => moveThread(key, "page"));
+        chooseThreadsInPanel(true, () => moveThread(key, "page"), notifications);
         record(key, "primary");
       });
       void openPageThread(thread.id, { part, travel: false, intent });
       return;
     }
-    chooseThreadsInPanel(false, () => moveThread(key, "panel"));
+    chooseThreadsInPanel(false, () => moveThread(key, "panel"), notifications);
     const place = opening.placedAt(readAtom, thread.id)?.place;
     if (place) reveal(place, intent);
     void openPageThread(thread.id, { part, intent, reader: "page" });

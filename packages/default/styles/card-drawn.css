@@ -46,11 +46,12 @@ lf-card > .lf-board-destinations {
       display: flex;
       align-items: center;
       flex-wrap: wrap;
-      gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-1);
+      gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-control-height))
+        var(--lf-sp-1);
       padding-top: max(
         var(--lf-sp-2),
         (var(--lf-aim-floor) - var(--lf-symbol-action-face)) / 2 +
-          (var(--lf-aim-floor) - var(--lf-line)) / 2
+          (var(--lf-aim-floor) - var(--lf-control-height)) / 2
       );
       clear: right;
     }

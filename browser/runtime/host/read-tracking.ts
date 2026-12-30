@@ -258,7 +258,7 @@ const tracking = Effect.gen(function* () {
     if (document.visibilityState !== "visible" || sampleBand?.visible === false) return;
     const band = sampleBand ?? layoutWindow();
     const candidates = unreadIn(threadList(get));
-    const mayRead = get(reachAtom).reach === "reached" && personIsReading();
+    const mayRead = get(reachAtom).reach === "reached" && personIsReading(server);
     const clips = new Map();
     const completed = new Map<string, ContentVersion>();
     for (const [body, { items, feedback }] of bodies) {

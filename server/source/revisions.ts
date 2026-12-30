@@ -1036,6 +1036,21 @@ const readRevisionArtifactByActivation = Effect.fnUntraced(function* (
   };
 });
 
+const PAGE_DOCUMENTS_KEPT = 16;
+const pageDocuments = new Map<string, SourceDocument>();
+
+/** A page's HTML parsed once for its check, its stored revision and its delivery. */
+export const pageDocument = (html: string): SourceDocument => {
+  const kept = pageDocuments.get(html);
+  if (kept !== undefined) return kept;
+  const document = parseSourceDocument(html);
+  pageDocuments.set(html, document);
+  if (pageDocuments.size > PAGE_DOCUMENTS_KEPT) {
+    pageDocuments.delete(pageDocuments.keys().next().value!);
+  }
+  return document;
+};
+
 /** Build one revision's public `ServedRevision` descriptor. */
 export const revisionDescriptor = (
   loaded: LoadedRevision,
@@ -1079,7 +1094,7 @@ const loadRevisionByActivation = Effect.fn("revisions.loadRevisionByActivation")
         pageDir,
       );
     }
-    const document = parseSourceDocument(htmlDecoded.success);
+    const document = pageDocument(htmlDecoded.success);
     return buildLoadedRevision({
       revision,
       name: activationName,
@@ -1171,16 +1186,6 @@ export interface RevisionCacheService {
     RefusedError | PlatformError.PlatformError,
     FileSystem.FileSystem | Path.Path
   >;
-  /** Populate the cache and its shared vocabulary entry with an already-parsed revision. */
-  readonly seed: (
-    pageDir: string,
-    loaded: LoadedRevision,
-    composed: ComposedPage,
-  ) => Effect.Effect<
-    LoadedRevision,
-    RefusedError | PlatformError.PlatformError,
-    FileSystem.FileSystem | Path.Path
-  >;
 }
 
 /** Keep successful cache entries indefinitely and drop failures immediately. */
@@ -1252,28 +1257,20 @@ export class RevisionCache extends Context.Service<
         timeToLive: keepSuccess,
       });
 
-      const buildVocabularyKey = Effect.fnUntraced(function* (
-        artifact: RevisionArtifact,
-        pageDir: string,
-        pkgStamp?: string,
-      ) {
+      const vocabulary: RevisionCacheService["vocabulary"] = Effect.fn(
+        "RevisionCache.vocabulary",
+      )(function* (artifact, pageDir) {
         const { declarations, widgets } = yield* artifactVocabularyInputs(
           artifact,
           pageDir,
         );
-        return {
+        const key: VocabularyKey = {
           pageDir: packagesBase(artifact.packages, pageDir),
-          pkgStamp: pkgStamp ?? (yield* packageStamp(artifact.packages, pageDir)),
+          pkgStamp: yield* packageStamp(artifact.packages, pageDir),
           packages: artifact.packages,
           declarations,
           widgets,
-        } satisfies VocabularyKey;
-      });
-
-      const vocabulary: RevisionCacheService["vocabulary"] = Effect.fn(
-        "RevisionCache.vocabulary",
-      )(function* (artifact, pageDir) {
-        const key = yield* buildVocabularyKey(artifact, pageDir);
+        };
         return yield* cacheGetOrLast(
           vocabularies,
           key,
@@ -1324,57 +1321,7 @@ export class RevisionCache extends Context.Service<
         },
       );
 
-      const seed: RevisionCacheService["seed"] = Effect.fn("RevisionCache.seed")(
-        function* (pageDir, loaded, composed) {
-          const resolvedPageDir = yield* canonicalPath(pageDir);
-          const pkgStamp = yield* packageStamp(
-            loaded.artifact.packages,
-            resolvedPageDir,
-          );
-          const vocabKey = yield* buildVocabularyKey(
-            loaded.artifact,
-            resolvedPageDir,
-            pkgStamp,
-          );
-          const existing = yield* Cache.getOption(vocabularies, vocabKey);
-          let canonical = loaded;
-          if (Option.isSome(existing)) {
-            if (loaded.reading.registry !== existing.value.registry) {
-              canonical = buildLoadedRevision({
-                revision: loaded.revision,
-                name: loaded.name,
-                activatedAt: loaded.activatedAt,
-                artifact: loaded.artifact,
-                reading: createSourceReading(
-                  loaded.reading.document,
-                  existing.value.registry,
-                ),
-              });
-            }
-          } else {
-            yield* Cache.set(vocabularies, vocabKey, composed);
-          }
-          yield* Cache.set(
-            manifestPackages,
-            [resolvedPageDir, canonical.name] as const,
-            canonical.artifact.packages,
-          );
-          yield* Cache.set(
-            cache,
-            {
-              pageDir: resolvedPageDir,
-              revision: canonical.revision,
-              activationName: canonical.name,
-              activatedAt: canonical.activatedAt,
-              pkgStamp,
-            },
-            canonical,
-          );
-          return canonical;
-        },
-      );
-
-      return { load, vocabulary, seed };
+      return { load, vocabulary };
     }),
   );
 }

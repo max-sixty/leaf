@@ -467,7 +467,7 @@ export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined>
  * or `null` when absent or unreadable. Includes `ctimeNs` for regular files so
  * mtime-restored and sub-millisecond rewrites move the stamp (see #11790).
  */
-export const statFileStamp = (filePath: string): Effect.Effect<string | null> =>
+export const fileStamp = (filePath: string): Effect.Effect<string | null> =>
   Effect.tryPromise(() => fsPromises.stat(filePath, { bigint: true })).pipe(
     Effect.map((st) => {
       const kind = st.isFile() ? "F" : st.isDirectory() ? "D" : "O";

@@ -28,12 +28,7 @@ import { RefusedError } from "../platform/refusals";
 import { hashKernelInputsFromFs, readShipped } from "../platform/shipped-js";
 import { servedNames } from "../platform/ts-names";
 import { providing } from "../platform/util";
-import {
-  canonicalJsonBytes,
-  parseSourceDocument,
-  sha256Digest,
-  type SourceDocument,
-} from "../source/html";
+import { canonicalJsonBytes, sha256Digest, type SourceDocument } from "../source/html";
 import {
   composePageFromSnapshots,
   INSTRUCTIONS_DIR,
@@ -59,6 +54,7 @@ import {
 import { type ComposedRegistry, MODULES } from "../source/registry";
 import {
   artifactVocabularyInputs,
+  pageDocument,
   cacheGetOrLast,
   type CapturedResource,
   keepSuccess,
@@ -735,7 +731,7 @@ export class ServingRuntime extends Context.Service<
         const browserRegistryBytes = textEncoder.encode(
           JSON.stringify(browserRegistry(registry)),
         );
-        const document = parseSourceDocument(
+        const document = pageDocument(
           Result.getOrElse(decodeUtf8Strict(artifact.html), () => ""),
         );
 

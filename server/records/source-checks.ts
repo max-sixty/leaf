@@ -26,11 +26,7 @@ import {
   parseSourceDocument,
   readIndexHtml,
 } from "../source/html";
-import {
-  type ComposedPage,
-  loadSelectableWidgetPackages,
-  readPageCandidate,
-} from "../source/layer";
+import { loadSelectableWidgetPackages, readPageCandidate } from "../source/layer";
 import { readPublicModules } from "../source/layer-sheets";
 import { parseMarkdownTokens } from "../source/passages";
 import { type SourceReading, createSourceReading } from "../source/reading";
@@ -49,6 +45,7 @@ import {
   captureCandidateArtifact,
   latestRevision,
   loadRevision,
+  pageDocument,
   readRevisionManifestDigest,
   sheetDrops,
   unansweredMedia,
@@ -122,7 +119,6 @@ const FIRST_REVISION: Transition = {
 export interface SourceCheck {
   readonly reading: SourceReading;
   readonly registry: ComposedRegistry | null;
-  readonly composed: ComposedPage | null;
   readonly errors: ReadonlyArray<CheckFinding>;
   /** What the check advises without refusing the source. */
   readonly notes: ReadonlyArray<CheckFinding>;
@@ -933,7 +929,6 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     return {
       reading: EMPTY_READING,
       registry: null,
-      composed: null,
       errors: [error],
       notes: [],
       declarations: {},
@@ -968,7 +963,6 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
           EMPTY_COMPOSED_REGISTRY,
         ),
         registry: null,
-        composed: null,
         errors: typed,
         notes: [],
         declarations: {},
@@ -981,7 +975,7 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
     return yield* candidateResult.failure;
   }
 
-  const document = parseSourceDocument(html);
+  const document = pageDocument(html);
   const reading = createSourceReading(document, registry ?? EMPTY_COMPOSED_REGISTRY);
   const supplied = yield* suppliedSources(pageDir);
 
@@ -1021,7 +1015,6 @@ export const checkSource = Effect.fn("sourceChecks.checkSource")(function* (
   return {
     reading,
     registry,
-    composed: pageCandidate,
     errors,
     notes: allFindings.filter((f) => !f.refuses),
     declarations: pageCandidate?.declarations ?? {},

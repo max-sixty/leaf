@@ -482,10 +482,11 @@ const pageStamps = Effect.fn("pageInputs.pageStamps")(function* (
     }
   }
 
-  const stamps = yield* Effect.forEach(entries, ([, full]) => fileStamp(full), {
-    concurrency: 16,
-  });
-  return entries.map(([name], i) => [name, stamps[i]!] as const);
+  return yield* Effect.forEach(
+    entries,
+    ([name, full]) => Effect.map(fileStamp(full), (stamp) => [name, stamp] as const),
+    { concurrency: 16 },
+  );
 });
 
 /**

@@ -13,18 +13,13 @@ import {
 } from "effect";
 import { actingOn } from "../platform/command-result";
 import { FileLockError } from "../platform/file-lock";
-import {
-  errorCode,
-  fsyncDirectories,
-  homeDir,
-  statFileStamp,
-} from "../platform/fs-ops";
+import { errorCode, fileStamp, fsyncDirectories, homeDir } from "../platform/fs-ops";
 import { KERNEL_PROTOCOL, SERVER_LOCK, WAITER_LOCK } from "../platform/leases";
 import { pluginRoot } from "../platform/plugin-root";
 import { RefusedError } from "../platform/refusals";
 import { getOrInsert } from "../platform/util";
 
-export { pluginRoot };
+export { fileStamp, pluginRoot };
 
 export const EVENTS_FILE = "events.jsonl";
 export const OBSERVATIONS_FILE = "observations.jsonl";
@@ -499,14 +494,6 @@ export const walkDirectoryFiles = Effect.fn("files.walkDirectoryFiles")(function
   return found;
 });
 
-/**
- * Async metadata fingerprint of one path (`kind:size:mtimeMs:ino:mode:ctimeNs`),
- * or `null` when absent. Includes `ctimeNs` (or `-` for non-regular files) so
- * mtime-restored and sub-millisecond writes move the stamp (see #11790).
- */
-export const fileStamp = (filePath: string): Effect.Effect<string | null> =>
-  statFileStamp(filePath);
-
 export interface MetadataStampTarget {
   readonly files?:
     | ReadonlyArray<readonly [label: string, fullPath: string]>
@@ -532,27 +519,19 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const entries: Array<{
-    readonly label: string;
-    readonly type: string | null;
-    readonly fullPath: string;
-  }> = [];
-
-  for (const [label, fullPath] of target.files ?? []) {
-    entries.push({ label, type: null, fullPath });
-  }
+  const files = [...(target.files ?? [])];
 
   const walk = Effect.fnUntraced(function* (
     dirPath: string,
     prefix: string,
   ): Effect.fn.Return<void, never, FileSystem.FileSystem | Path.Path> {
-    const dirEntries = yield* fs.readDirectoryEntries(dirPath).pipe(
+    const entries = yield* fs.readDirectoryEntries(dirPath).pipe(
       Effect.map((list) =>
         [...list].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
       ),
       Effect.orElseSucceed(() => [] as const),
     );
-    for (const entry of dirEntries) {
+    for (const entry of entries) {
       const fullPath = pathService.join(dirPath, entry.name);
       const label = `${prefix}/${entry.name}`;
       if (entry.type === "Directory") {
@@ -560,7 +539,7 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
         continue;
       }
       // The entry's own type tells a file from a link to where that file was moved.
-      entries.push({ label, type: entry.type, fullPath });
+      files.push([`${label}:${entry.type}`, fullPath]);
     }
   });
 
@@ -568,12 +547,11 @@ export const metadataStamp = Effect.fn("files.metadataStamp")(function* (
     yield* walk(dir.path, dir.prefix);
   }
 
-  const stamps = yield* Effect.forEach(entries, ({ fullPath }) => fileStamp(fullPath), {
-    concurrency: 16,
-  });
-  return entries
-    .map(({ label, type }, i) =>
-      type === null ? `${label}:${stamps[i] ?? "-"}` : `${label}:${type}:${stamps[i]}`,
-    )
-    .join("|");
+  const parts = yield* Effect.forEach(
+    files,
+    ([label, fullPath]) =>
+      Effect.map(fileStamp(fullPath), (stamp) => `${label}:${stamp ?? "-"}`),
+    { concurrency: 16 },
+  );
+  return parts.join("|");
 });

@@ -27,7 +27,7 @@
  * sideways place, so a region's sideways offset crosses here like any other box's. A box
  * in skipped content (a tab not chosen, a closed disclosure) carries no offset at all:
  * reading one would make the browser style and lay out all of that content first
- * (`skipped`, lib/shadow-tree.js), a pass per hidden panel on every revision.
+ * (`skipped`, shared/shadow-tree.js), a pass per hidden panel on every revision.
  * Restoring this state creates no event and leaves draft values unsent, but for the
  * second time a reload does it, once the page's scripts have run. Each control the user
  * had changed then sends the `input` and `change` it would for them, before the next is
@@ -73,15 +73,14 @@ import { TEXT_BOX } from "../dom/control-selectors.js";
 import { UserInputs } from "../dom/user-inputs.js";
 import { isAuthoredNode } from "../base/ui-marks.js";
 import { accessibleName } from "../readings/addressable-names.js";
+import { hostIn, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
   closestAcross,
-  hostIn,
   nativeLayerKind,
   renderedUnder,
   skipped,
-  upFrom,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { showNativeLayer } from "../dom/layer-stack.js";
 import { closeNativeLayer } from "../readings/let-go.js";
 import { readingRegions } from "../readings/reading-regions.js";

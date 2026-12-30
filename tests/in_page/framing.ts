@@ -10,8 +10,9 @@ import {
   inChrome,
   LEAF_DRAWN,
   servedElements,
+  builtIn,
 } from "/runtime/check-api.js";
-import { builtIn, upFrom } from "/runtime/lib/shadow-tree.js";
+import { upFrom } from "/runtime/lib/composed-tree.js";
 
 const declared = (el: Element | null) =>
   el !== null && (declarationFor(el) !== undefined || customElements.get(el.localName));

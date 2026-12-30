@@ -40,7 +40,7 @@
    the contribution's reading names the question (features/contributions.js,
    `question`), each surface draws its name among the control's key scopes, and the
    question's digits answer it there as on the widget. */
-import { renderedUnder } from "../lib/shadow-tree.js";
+import { renderedUnder } from "../shared/shadow-tree.js";
 import { symbolSvg } from "../lib/symbols.js";
 import { progressFace, workflowWord } from "../records/thread/workflow.js";
 import { runtimeAtoms } from "../state/context.js";
@@ -79,7 +79,7 @@ import {
   type Renderer,
 } from "/vendor/effect-ui.js";
 import { offerAttributes, buttonAttributes } from "../lib/controls.js";
-import { actionClass } from "../lib/control-faces.js";
+import { actionClass } from "../shared/control-faces.js";
 import { objectSchema } from "../lib/effect-helpers.js";
 
 type Entry = ContributionEntry;

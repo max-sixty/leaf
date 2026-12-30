@@ -281,8 +281,8 @@ lf-playground[controls="top"] {
     border-block-end: 1px solid var(--lf-border);
   }
   & > form:first-of-type {
-    border-start-start-radius: var(--lf-r-in);
-    border-start-end-radius: var(--lf-r-in);
+    border-start-start-radius: calc(var(--lf-r) - 1px);
+    border-start-end-radius: calc(var(--lf-r) - 1px);
   }
   & > form:has(button:not([type="button"], [type="reset"], [commandfor])) {
     --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
@@ -351,7 +351,7 @@ lf-playground[controls="rail"] {
   }
   :where(fieldset:has(> button)) {
     align-items: center;
-    row-gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap));
+    row-gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-line));
   }
   :where(
     label:has(> :is(input:not([type="checkbox"], [type="radio"]), select, textarea))
@@ -368,7 +368,7 @@ lf-playground[controls="rail"] {
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select) {
     inline-size: 100%;
-    min-block-size: max(var(--lf-chooser), var(--lf-aim-floor));
+    min-block-size: max(var(--lf-line) + 6px, var(--lf-aim-floor));
   }
   :where(input:not([type="checkbox"], [type="radio"])),
   :where(select),
@@ -440,7 +440,7 @@ lf-playground[controls="rail"] {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: max(var(--lf-sp-2), var(--lf-wrap-row-gap)) var(--lf-sp-2);
+    gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-2);
     anchor-scope: --lf-playground-more;
 
     & > [data-lf-playground-submit] {
@@ -756,7 +756,7 @@ lf-playground[controls="rail"] {
     }
     /* A box's own mark stands on the settings' edge, its padding outside it. */
     :where(label:has(> input[type="checkbox"])) {
-      margin-inline-start: calc(-1 * var(--lf-choice-pad));
+      margin-inline-start: calc(-1 * max(var(--lf-sp-1), var(--lf-focus-ring-room)));
     }
     :where(footer) {
       flex: none;

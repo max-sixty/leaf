@@ -31,7 +31,7 @@ import { type AtomRead, readAtom } from "../base/state-atom.js";
 import { agentSays, inlineWords, runOf, type WordPart } from "../base/voice.js";
 import { focused, pressLed } from "../dom/focus.js";
 import { inlineText, type Inline } from "../lib/inline.js";
-import { closestAcross } from "../lib/shadow-tree.js";
+import { closestAcross } from "../shared/shadow-tree.js";
 import { stepStatus, type StatusMark } from "../lib/status-mark.js";
 import { capitalized } from "../lib/words.js";
 import { aimTargetAt } from "../readings/anchor-resolution.js";

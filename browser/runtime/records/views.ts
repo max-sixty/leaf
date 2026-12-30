@@ -37,7 +37,7 @@ import { Views } from "../base/views.js";
 import { setScroll } from "../dom/arrivals.js";
 import { focused } from "../dom/focus.js";
 import { visibleBand } from "../dom/geometry.js";
-import { under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
 import { viewChildren } from "../lib/source-nodes.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";

@@ -190,7 +190,7 @@ import {
   watchReadingContinuity,
 } from "../../base/reading-continuity.js";
 import { pagePresented } from "../../base/page-paint.js";
-import { closestAcross, renderedUnder } from "../../lib/shadow-tree.js";
+import { closestAcross, renderedUnder } from "../../shared/shadow-tree.js";
 import { threadReading, type ThreadReading, type ThreadRecord } from "./thread-card.js";
 import type { messageReading } from "./messages.js";
 import { summaryRanges } from "./summary-ranges.js";

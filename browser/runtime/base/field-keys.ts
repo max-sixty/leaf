@@ -40,7 +40,7 @@ import {
   type HtmlSubscription,
 } from "/vendor/effect-ui.js";
 import { composingKey } from "../lib/keys.js";
-import { isHTML } from "../lib/shadow-tree.js";
+import { isHTML } from "../shared/shadow-tree.js";
 
 type Press = HtmlSubscription.GlobalPayload<Html.KeyPayload>;
 type Hearer = (press: Press, heard: () => void) => void;

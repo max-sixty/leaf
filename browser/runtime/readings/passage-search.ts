@@ -14,7 +14,7 @@ import {
   renderedParent,
   skipper,
   viewHolder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { textUnits } from "../lib/text-alignment.js";
 import { excerptWords } from "../lib/words.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
@@ -75,7 +75,7 @@ function foldReading(reading: PageReading) {
 }
 
 // Search counts the words its travel can reveal, but not source data CSS hides. A box
-// that hides itself until travel opens it (lib/shadow-tree.js, `closings`), such as a
+// that hides itself until travel opens it (shared/shadow-tree.js, `closings`), such as a
 // closed popover, a `hidden="until-found"` fold or an unchosen authored view, vetoes no
 // word by the style its closing gives it (`closingStyle`), and a shut details gives
 // what it holds none. A hidden view of a generated view switcher (`data-lf-gen`, such as

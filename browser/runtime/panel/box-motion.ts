@@ -63,7 +63,7 @@ import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { atLayoutPrecision } from "../lib/keeps.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { union } from "../lib/rect.js";
-import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
+import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { drawnNow } from "../records/thread/destination.js";
 import { inRewrite } from "../records/thread/message-edit.js";
 import { holdPlaceOf } from "../readings/user-place.js";

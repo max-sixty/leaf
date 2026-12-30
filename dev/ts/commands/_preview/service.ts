@@ -78,6 +78,7 @@ import {
   PREVIEW_FILE,
 } from "../../../../server/serving/service-record.ts";
 import { WakeNotifier } from "../../../../server/serving/services.ts";
+import { fileTracerLayer, TRACE_FILE_ENV } from "../../../../server/serving/tracer.ts";
 import { LAYER_FILE, layerRoots } from "../../../../server/source/layer.ts";
 import { isWithinDir, PACKAGES_DIR } from "../../../../server/storage/files.ts";
 import { sha256Hex } from "../../../../server/storage/state-home.ts";
@@ -270,7 +271,12 @@ export const makeTemporaryPreview = Effect.fn("preview.makeTemporaryPreview")(
   function* (
     page: string,
     devtools?: DevToolsOverlay | undefined,
-  ): Effect.fn.Return<PreviewService, never, Scope.Scope> {
+    traceFile?: string | undefined,
+  ): Effect.fn.Return<
+    PreviewService,
+    never,
+    Scope.Scope | FileSystem.FileSystem | Path.Path
+  > {
     const stateRef = yield* Ref.make<TemporaryPreviewState>({
       scope: undefined,
       running: false,
@@ -288,6 +294,11 @@ export const makeTemporaryPreview = Effect.fn("preview.makeTemporaryPreview")(
       }
     });
 
+    // Build the opt-in tracer BEFORE registering `closeTemporary` so LIFO teardown
+    // stops the temporary server first and flushes all completed spans afterward.
+    const tracerContext = yield* Layer.build(
+      traceFile !== undefined ? fileTracerLayer(traceFile) : Layer.empty,
+    );
     yield* Effect.addFinalizer(() => closeTemporary);
 
     const startTemporary: Effect.Effect<string, CliError.UserError> = Effect.gen(
@@ -297,7 +308,10 @@ export const makeTemporaryPreview = Effect.fn("preview.makeTemporaryPreview")(
         const servingLayer = Layer.mergeAll(
           ServingRuntime.layer,
           WakeNotifier.liveLayer,
-        ).pipe(Layer.provideMerge(PreviewLiveLayer));
+        ).pipe(
+          Layer.provideMerge(PreviewLiveLayer),
+          Layer.provideMerge(Layer.succeedContext(tracerContext)),
+        );
 
         const started = yield* startTemporaryPageServer(page, {
           ...(address.port !== undefined ? { port: address.port } : {}),
@@ -661,6 +675,7 @@ export const discardPreview = (
 
 export interface ServePreviewOptions {
   readonly devtoolsPort?: number | undefined;
+  readonly traceFile?: string | undefined;
   readonly nextTick?: () => Effect.Effect<void>;
   readonly readWorkerIdentity?: (runtime: string) => string;
   readonly onWatchPaths?: (watched: Watched) => void;
@@ -713,6 +728,7 @@ export const servePreview = (
         options.devtoolsPort !== undefined
           ? yield* startDevTools(REPO_ROOT, options.devtoolsPort)
           : undefined;
+      const traceFile = options.traceFile ?? (yield* readEnv(TRACE_FILE_ENV));
 
       let prepared:
         | { readonly dataSources: number; readonly versions: number }
@@ -744,7 +760,7 @@ export const servePreview = (
         );
         service = user
           ? yield* makeUserPreview(pageDir, launcher, runtime)
-          : yield* makeTemporaryPreview(pageDir, devtools);
+          : yield* makeTemporaryPreview(pageDir, devtools, traceFile);
       }
 
       yield* recordRunContext(pageDir, {
@@ -768,6 +784,9 @@ export const servePreview = (
       process.stdout.write(`${url}\n${readingLine}\n`);
       if (devtools !== undefined) {
         process.stdout.write(`devtools ${devtools.url}\nmcp      ${devtools.mcpUrl}\n`);
+      }
+      if (!user && traceFile !== undefined) {
+        process.stdout.write(`trace    ${traceFile}\n`);
       }
       process.stdout.write(
         `Watching ${source} and ${runtime}; feedback stays in ${pageDir}\n`,

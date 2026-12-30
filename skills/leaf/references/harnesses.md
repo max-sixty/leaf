@@ -72,6 +72,12 @@ child thread of its own.
 Experimental. Pi's extension puts `leaf` on `PATH` and watches after each run; unanswered
 updates return on the next prompt. `pi --print` exits with its run with no later wakes.
 
+## Pi Roam
+
+On This device, the plugin connects the main conversation's Bash commands to Leaf.
+Only the main agent serves and claims pages. A message from the Leaf plugin gives
+you a `leaf delivery read` command. Run it in Bash to receive the updates.
+
 ## Sandboxes
 
 These settings are the user's to make. When a sandbox blocks `leaf`, tell the user which

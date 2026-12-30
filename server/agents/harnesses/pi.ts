@@ -1,4 +1,4 @@
-/** Pi (<https://pi.dev>) harness. */
+/** Pi's terminal extension and Pi Roam's session worker each own their pages by PID. */
 import { Effect } from "effect";
 import type { ProcessInfo } from "../../platform/process-info";
 import { RefusedError } from "../../platform/refusals";
@@ -25,8 +25,23 @@ export const PI_SPEC: HarnessSpec = {
   sandboxBridge: false,
 };
 
-export const makePiRuntime = (proc: ProcessInfo["Service"]): HarnessRuntime => {
-  const processPid = (): Effect.Effect<number | undefined> => readIntEnv("LEAF_PI_PID");
+// A Roam hook returns before the session even accepts the input. Send only
+// a pointer, so the agent's delivery read is what confirms the updates.
+export const ROAM_SPEC: HarnessSpec = {
+  ...PI_SPEC,
+  name: "pi-roam",
+  sessionVariables: ["LEAF_ROAM_SESSION_ID"],
+  identityVariables: ["LEAF_ROAM_SESSION_ID", "LEAF_ROAM_PID"],
+  hookContextBytes: 0,
+  inference: null,
+};
+
+export const makePiRuntime = (
+  proc: ProcessInfo["Service"],
+  spec: HarnessSpec,
+): HarnessRuntime => {
+  const roam = spec.name === "pi-roam";
+  const processPid = () => readIntEnv(roam ? "LEAF_ROAM_PID" : "LEAF_PI_PID");
 
   const owner = Effect.fn("Pi.owner")(function* (): Effect.fn.Return<
     SessionOwner,
@@ -35,24 +50,29 @@ export const makePiRuntime = (proc: ProcessInfo["Service"]): HarnessRuntime => {
     const pid = yield* processPid();
     if (pid === undefined) {
       return yield* new RefusedError({
-        reason:
-          "PI_SESSION_ID names a Pi session but LEAF_PI_PID is unset: Leaf's " +
-          "Pi extension (hooks/pi.ts) is not loaded in it",
+        reason: roam
+          ? "LEAF_ROAM_SESSION_ID names a Pi Roam session but LEAF_ROAM_PID is unset"
+          : "PI_SESSION_ID names a Pi session but LEAF_PI_PID is unset: Leaf's " +
+            "Pi extension (hooks/pi.ts) is not loaded in it",
       });
     }
     return { kind: "pid", pid };
   });
 
   const watchesBetweenTurns = (): Effect.Effect<boolean> =>
-    readEnv("LEAF_PI_WATCH").pipe(Effect.map((v) => v === "1"));
+    roam
+      ? Effect.succeed(true)
+      : readEnv("LEAF_PI_WATCH").pipe(Effect.map((v) => v === "1"));
 
   return {
-    spec: PI_SPEC,
+    spec,
     processPid,
     owner,
     watchesBetweenTurns,
     processRuns: processRunsByPid(processPid, proc),
     inputUnpicked: () =>
-      "Leaf's Pi extension puts them in your context at your next turn.",
+      roam
+        ? "Leaf's Pi Roam plugin sends this session a delivery to read."
+        : "Leaf's Pi extension puts them in your context at your next turn.",
   };
 };

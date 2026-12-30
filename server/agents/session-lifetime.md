@@ -153,6 +153,12 @@ updates that the session holding the page before took and left unanswered.
   plain `claude --print` run has no watch.
 - **Pi**: the same watch, which Leaf's extension (`hooks/pi.ts`) starts as the session
   starts and, in place of the last, as each run settles.
+- **Pi Roam**: the session worker (`../../roam/worker.ts`) runs that watch on This
+  device, and follows `--pages` to drive Pi Roam's embedded Leaf side pane. While it
+  watches, the worker stays alive even with the session tab closed. It sends a delivery
+  pointer to the main conversation, starting a run or joining the running one at its
+  next step. Stop leaves plugin messages queued, so the worker withdraws a pointer still
+  in the queue before watching for unread input again.
 - **Antigravity**: no watch. As the page's server admits the input, it sends an idle
   conversation a message (`agentapi send-message`), and the `PreInvocation` hook hands
   over the input before the turn's first model step. The address it sends to belongs to
@@ -189,9 +195,10 @@ harness behaves rather than comparing names.
 ### The hook
 
 Each harness registers its own hooks: `hooks/claude-code.ts` with `hooks/hooks.json`,
-`hooks/codex.json`, `hooks/pi.ts`, and `hooks.json` for Antigravity. The registration
-names the harness and the payload names the session, because a hook may inherit the
-environment of another harness, as when one was started from inside the other.
+`hooks/codex.json`, `hooks/pi.ts`, the Pi Roam worker, and `hooks.json` for Antigravity.
+The registration names the harness and the payload names the session, because a hook
+may inherit the environment of another harness, as when one was started from inside
+the other.
 `hooks.ts` owns what a hook does before it reads a page, and `hook-transport.ts` what it
 adds to a turn.
 
@@ -225,8 +232,8 @@ the agent starts on it or answers.
 
 **Pickup and acknowledgement are separate.** A pickup says a turn was handed the input.
 An `ack` says the agent's side has it, and only then does the page's acknowledgement
-cursor move past it. Pi and Antigravity have the context once the hook returns, so the
-hook records both. Claude Code and Codex can still drop a hook's output when the user
+cursor move past it. Terminal Pi and Antigravity have the context once the hook returns,
+so the hook records both. Claude Code and Codex can drop a hook's output when the user
 interrupts, so their ack waits until the session's transcript shows the input, and input
 that never appears there becomes deliverable again. A hook that can't show the model a
 whole delivery hands over a pointer, and reading it with `leaf delivery read`
@@ -234,7 +241,8 @@ acknowledges it.
 
 **Lines for the agent's next step.** What Leaf did on the agent's behalf, and what a
 command noted, waits in the session's queue for its next prompt or tool boundary, or on
-Pi for its next input (`agent-queue.ts`). A line never wakes an idle session.
+Pi and Pi Roam for their next page input (`agent-queue.ts`). A line never wakes an idle
+session.
 
 ### Serving again
 

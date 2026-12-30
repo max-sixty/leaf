@@ -1,0 +1,14 @@
+{
+  "name": "leaf.page",
+  "version": "0.1.0",
+  "title": "Leaf",
+  "description": "Use a live Leaf page with the agent in a Pi Roam session.",
+  "requires": [
+    "pi.harness",
+    "pi.environments",
+    "pi.tools",
+    "pi.layout",
+    "pi.transcript",
+    "pi.ports"
+  ]
+}

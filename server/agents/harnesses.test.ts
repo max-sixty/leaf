@@ -28,6 +28,7 @@ import {
   SCRUBBED_IDENTITY_OVERLAY,
   uncountedName,
 } from "./harnesses/index";
+import { ENVIRONMENT_HARNESS_NAMES } from "./harnesses/types";
 import {
   ANTIGRAVITY_ENDPOINT,
   LIFECYCLE_SUFFIX,
@@ -148,13 +149,7 @@ describe("agents/harnesses", () => {
         const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-h-env-" });
         yield* Effect.gen(function* () {
           const harnesses = yield* Harnesses;
-          const names = [
-            "claude-code",
-            "codex",
-            "pi",
-            "antigravity",
-            "t3-code",
-          ] as const;
+          const names = ENVIRONMENT_HARNESS_NAMES;
           const identity = [
             ...names.flatMap((n) => harnesses.spec(n)!.identityVariables),
             "LEAF_AGENT",

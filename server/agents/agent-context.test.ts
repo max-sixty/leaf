@@ -306,7 +306,7 @@ describe("agents/agent-context", () => {
       const mapPath = pathService.join(root, "server/agents/agent-context.md");
       const text = yield* fs.readFileString(mapPath);
 
-      // 1. Delivery paths match every context-carrying hook event across all 4 harnesses (two-way).
+      // 1. Delivery paths match every context-carrying hook event in the registrations (two-way).
       const deliveryPaths = sectionText(text, "Delivery paths");
       const read = (file: string) => fs.readFileString(pathService.join(root, file));
       const claudeModule = yield* read("hooks/claude-code.ts");

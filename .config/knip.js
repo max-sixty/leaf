@@ -66,6 +66,10 @@ export default {
     "evals/**/*.{js,cjs}",
     "hooks/*.ts",
     "hooks/scripts/*.ts",
+    "roam/server.ts",
+    "roam/web.tsx",
+    "roam/worker.ts",
+    "roam/test/*.test.ts",
     "packages/*/scripts/*.ts",
     ".claude/skills/developing-leaf/scripts/*.ts",
     // Ambient declarations, which nothing imports.
@@ -97,6 +101,9 @@ export default {
     "@babel/preset-typescript",
     // Referenced in `worker/tsconfig.json` `compilerOptions.types`.
     "@cloudflare/workers-types",
+    // The running Pi Roam supplies the plugin API and React (roam/web.tsx).
+    "@earendil-works/pi-roam",
+    "react",
     // Transitive TypeScript plugin bundled with `@effect/tsgo` and listed in `tsconfig.json` files.
     "@effect/language-service",
     // Direct version pin for CodeMirror's bundled Lezer core (`browser/vendor/codemirror.esm.js`).

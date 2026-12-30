@@ -611,8 +611,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                     : false;
               }
 
-              const live =
-                claude && heldSet.size > 0 ? yield* presence.livePages(heldSet) : [];
+              const live = heldSet.size > 0 ? yield* presence.livePages(heldSet) : [];
               const liveJson = JSON.stringify(live);
 
               if (changed || liveJson !== lastLiveJson) {

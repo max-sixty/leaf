@@ -169,8 +169,13 @@ export const keyCookieSpecs = (
   const name = keyCookieName(token);
   const dest = headers["sec-fetch-dest"] ?? "";
   const framed = dest === "iframe" || dest === "frame";
+  const site = headers["sec-fetch-site"] ?? "";
   const loopback = namesOwnMachine(headers["host"] ?? "");
-  if (framed && (loopback || headers["sec-fetch-site"] === "cross-site")) {
+  if (
+    framed &&
+    (site === "cross-site" ||
+      (loopback && site !== "same-site" && site !== "same-origin"))
+  ) {
     return [
       {
         name,

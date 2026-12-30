@@ -4,7 +4,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 36,
-    "delivery_clauses_distinct_total_chars": 16291,
+    "delivery_clauses_distinct_total_chars": 16297,
     "delivery_framing_chars": {
       "cut_short": 171,
       "inline_opening": 79,
@@ -52,22 +52,22 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
     },
     "typical_delivery_envelope_bytes": {
       "action_page_question": {
-        "events_bytes": 766,
-        "handling_bytes": 1825,
+        "events_bytes": 770,
+        "handling_bytes": 1828,
         "threads_bytes": 2,
-        "total_bytes": 3011,
+        "total_bytes": 3018,
       },
       "comment_single": {
         "events_bytes": 517,
-        "handling_bytes": 3683,
+        "handling_bytes": 3682,
         "threads_bytes": 454,
-        "total_bytes": 5075,
+        "total_bytes": 5074,
       },
       "reply_with_dead_progress_and_summary": {
         "events_bytes": 486,
-        "handling_bytes": 3820,
+        "handling_bytes": 3819,
         "threads_bytes": 1033,
-        "total_bytes": 5841,
+        "total_bytes": 5840,
       },
       "resolve_only": {
         "events_bytes": 287,
@@ -77,12 +77,12 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       },
     },
     "typical_event_clause_chars": {
-      "action_in_thread": 3789,
-      "action_page_question": 1769,
-      "comment_untitled": 3630,
-      "edit_rewrite": 4035,
-      "reaction_on_reply": 4359,
-      "reply_titled": 3756,
+      "action_in_thread": 3788,
+      "action_page_question": 1772,
+      "comment_untitled": 3629,
+      "edit_rewrite": 4034,
+      "reaction_on_reply": 4358,
+      "reply_titled": 3755,
       "resolve": 317,
     },
     "wakes_chars": {
@@ -125,8 +125,8 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.comment",
       ],
-      "chars": 721,
-      "opening": "The user drew on the page. \`drawing.says\`, when present,",
+      "chars": 724,
+      "opening": "The user drew on the page. \`drawing.excerpt\`, when",
       "when": [
         {
           "required": [
@@ -406,7 +406,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.action",
       ],
-      "chars": 382,
+      "chars": 385,
       "opening": "The user's save left out each change in",
       "when": [
         {
@@ -504,7 +504,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.action",
       ],
-      "chars": 152,
+      "chars": 155,
       "opening": "If you need clarification, ask in a thread on the",
       "when": [
         {
@@ -549,7 +549,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.action",
       ],
-      "chars": 322,
+      "chars": 325,
       "opening": "If you need clarification, ask in a thread on the",
       "when": [
         {
@@ -606,7 +606,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.report",
       ],
-      "chars": 272,
+      "chars": 273,
       "opening": "A worker reported provisional state for a page widget,",
       "when": [
         "always",
@@ -626,7 +626,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "handling.render",
       ],
-      "chars": 266,
+      "chars": 258,
       "opening": "Leaf's render check read the revision you handed over,",
       "when": [
         "always",
@@ -636,7 +636,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 3101,
+      "chars": 3100,
       "opening": "If the event asks for work, first post one line in its",
       "when": [
         "always",
@@ -646,7 +646,7 @@ exports[`agents/agent-context > agent-context catalogue matches snapshot across 
       "applies_to": [
         "answering.reply",
       ],
-      "chars": 829,
+      "chars": 831,
       "opening": "The batch's \`questions\` are what the page still asks the",
       "when": [
         {

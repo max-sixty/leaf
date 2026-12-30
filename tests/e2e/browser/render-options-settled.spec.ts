@@ -243,7 +243,7 @@ test("a settled question names the option chosen in words over a pick made after
     2,
     asked
       .replace('id="cards"', 'id="cards" settled')
-      .replace('id="c-redis"', 'id="c-redis" restated')
+      .replace('id="c-redis"', 'id="c-redis" invalidated')
       .replace('id="c-pg"', 'id="c-pg" selected'),
     "Took Postgres, as you said in chat",
   );

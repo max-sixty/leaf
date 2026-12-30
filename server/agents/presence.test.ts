@@ -44,7 +44,7 @@ describe("agents/presence pure helpers", () => {
       turn: "t-1",
       turn_opened: "2026-12-24T12:05:00.000Z",
       turn_closed: null,
-      handover: {},
+      handoff: {},
       unanswered_wake: null,
       live_turn: { state: "busy", since: "2026-12-24T12:06:00.000Z" },
       cursor: 0,
@@ -441,7 +441,7 @@ it.layer(
         const toldNote = yield* tellAgent("thread create", { id: "m1" }, [
           {
             code: "test-note",
-            severity: "advice",
+            severity: "warning",
             values: {},
             text: "anchor adjusted",
           },

@@ -1198,7 +1198,7 @@ it.layer(FileBindingsWorkspaceLayer, {
                   text: "Say what the notes are for.",
                   anchor: {
                     element: "readme-preview",
-                    datum: "source",
+                    item: "source",
                     source: "readme",
                     source_revision: sourceRevision,
                     quote: "Notes",
@@ -1253,7 +1253,7 @@ it.layer(FileBindingsWorkspaceLayer, {
             const badBody = yield* readJson<{
               findings: ReadonlyArray<{ code: string }>;
             }>(badComment);
-            assert.strictEqual(badBody.findings[0]?.code, "datum-undrawn-source");
+            assert.strictEqual(badBody.findings[0]?.code, "item-undrawn-source");
             assert.strictEqual(
               (yield* comment(read.revision, "file_source_comment_3")).status,
               200,

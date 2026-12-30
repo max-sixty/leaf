@@ -541,7 +541,7 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
           "widget",
           "verb",
           "detail",
-          "says",
+          "summary",
           "attempt",
         ] as const;
         const ids = new Map<string, string>();

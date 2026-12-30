@@ -132,7 +132,7 @@ test("a keyboard grab carried to the next column records one ranked move", () =>
         RecordAction.make({
           verb: "move",
           detail: { unit: "baffle", value: "doing", rank: "b" },
-          says: "Moved to Doing",
+          summary: "Moved to Doing",
         }),
       )
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());
@@ -224,7 +224,7 @@ test("a pointer's drag records where it ends, and nothing outside every column",
         RecordAction.make({
           verb: "move",
           detail: { unit: "heater", value: "doing", rank: "9" },
-          says: "Moved to Doing",
+          summary: "Moved to Doing",
         }),
       )
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());
@@ -257,7 +257,7 @@ test("a drop ranks the card among the neighbours the user saw, though another ta
         RecordAction.make({
           verb: "move",
           detail: { unit: "heater", value: "doing", rank: "b" },
-          says: "Moved to Doing",
+          summary: "Moved to Doing",
         }),
       )
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());
@@ -289,7 +289,7 @@ test("a drag of the grabbed card carries on from where the keys put it, as one m
         RecordAction.make({
           verb: "move",
           detail: { unit: "heater", value: "done", rank: "i" },
-          says: "Moved to Done",
+          summary: "Moved to Done",
         }),
       )
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());
@@ -315,7 +315,7 @@ test("a phone's button moves the card to the end of its column", () =>
         RecordAction.make({
           verb: "move",
           detail: { unit: "heater", value: "doing", rank: "b" },
-          says: "Moved to Doing",
+          summary: "Moved to Doing",
         }),
       )
       .resolve(RecordAction, BoardMessage.CompletedRecordAction());

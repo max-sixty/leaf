@@ -239,7 +239,7 @@ export const executeScenario = Effect.fn("website.executeScenario")(function* (
   const progress = (yield* readArmEvents(at))
     .filter(
       (event) =>
-        event.kind === "reply" && event.ephemeral && inputs.includes(event.start?.item),
+        event.kind === "reply" && event.progress && inputs.includes(event.start?.item),
     )
     .map(({ text }) => ({ text }));
   const response = {

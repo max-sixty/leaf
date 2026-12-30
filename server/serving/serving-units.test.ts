@@ -1,5 +1,5 @@
 /**
- * Unit & subsystem tests for `server/serving/{tail,drafts,handover,listing-publisher,lifetime}.ts`.
+ * Unit & subsystem tests for `server/serving/{tail,drafts,handoff,listing-publisher,lifetime}.ts`.
  */
 import { describe, expect, it } from "@effect/vitest";
 import {
@@ -48,7 +48,7 @@ import { composeDocument, rebaseCss } from "./delivery";
 import { REMEMBERED, type DeltaPatchOp, makeDeltaStore } from "./delta";
 import { writeDraft } from "./drafts";
 import { acceptEvent } from "./event-endpoint";
-import { readAndTell, startHandoverPass, untold } from "./handover";
+import { readAndTell, startHandoffPass, untold } from "./handoff";
 import { parseByteRange } from "./http-policy";
 import { watchServiceLifetime } from "./lifetime";
 import {
@@ -602,7 +602,7 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
           pathService.join(pageDir, "index.html"),
           '<!doctype html><html><head><title>H</title></head><body><main><p id="p1">Hi</p></main></body></html>',
         );
-        const look = startHandoverPass({ pageDir, quietMs: 0 }).pipe(
+        const look = startHandoffPass({ pageDir, quietMs: 0 }).pipe(
           Effect.flatMap((pass) => pass.look),
           Effect.provide(handedOver),
           Effect.provideService(

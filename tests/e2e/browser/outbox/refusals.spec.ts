@@ -150,7 +150,7 @@ test("an outer refusal preserves a different nested widget's state", async ({
     declaration: {
       attributes: {
         type: "object",
-        properties: { restated: { type: "boolean" } },
+        properties: { invalidated: { type: "boolean" } },
         required: ["id"],
         additionalProperties: false,
       },

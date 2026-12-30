@@ -1483,7 +1483,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
       const r = expectOne(
         (yield* eventsOf(held.pageDir, "reply")).filter((e) => e["author"] === "agent"),
       );
-      expect([r["parent"], r["text"], r["session"], r["ephemeral"]]).toEqual([
+      expect([r["parent"], r["text"], r["session"], r["progress"]]).toEqual([
         asked.id,
         said,
         "cc-reply",
@@ -1722,7 +1722,7 @@ withClaudeCode("agents/claude-code-module", (it) => {
         (ctx) => ctx.includes(secondText),
         "main thread calls never brought message",
       );
-      const pickups = yield* eventsOf(held.pageDir, "pickup");
+      const pickups = yield* eventsOf(held.pageDir, "delivery");
       expect(pickups).toHaveLength(2);
       expect(pickups[1]!["events"]).toEqual([secondAsked.id]);
     }),

@@ -39,6 +39,7 @@ import {
   resized,
   scrollSettled,
   sending,
+  tabOnto,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
@@ -948,7 +949,7 @@ test("a card in use survives a bound file edit detaching its anchor", async ({
       const comment = (await served.readEvents())
         .filter((e) => e.kind === "comment")
         .at(-1)!;
-      expect((comment["anchor"] as Record<string, unknown>)["datum"]).toBe("preview");
+      expect((comment["anchor"] as Record<string, unknown>)["item"]).toBe("preview");
       const card = page.locator(".lf-margin-preview");
       await expect(card).toBeVisible();
       await pressVisible(page, textField(card, { name: "Reply", exact: true }));
@@ -1462,9 +1463,7 @@ test("a card is one press to leave however it came to its thread", async ({
 
   const sendFromControl = async (option: string, words: string) => {
     await putCardAway(page);
-    const stood = page.locator(`#${option} .lf-pick`);
-    await stood.focus();
-    await expect(stood).toBeFocused();
+    await tabOnto(page.locator(`#${option} .lf-pick`));
     await page.keyboard.press("c");
     await expect(page.locator(".lf-response-control")).toBeFocused();
     await page.keyboard.type(words);

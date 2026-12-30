@@ -610,7 +610,7 @@ function lineAnchor(segments: Segment[]) {
 // Whether an anchor names its words by themselves: a datum's identity names its own,
 // and a quote the page holds once where the anchor looks for it needs no context.
 const namesOneCopy = (anchor: Anchor & { quote: string }) =>
-  Boolean(anchor.datum || anchor.part || !quoteRepeats(anchor));
+  Boolean(anchor.item || anchor.part || !quoteRepeats(anchor));
 // The box that scrolls `node`'s words on its own, outermost first, between it and `box`,
 // the scroller a place is read for: content taller than its own box, under an overflow
 // the reader can scroll. A box that only clips, as `overflow: hidden` around floats or

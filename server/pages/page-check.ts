@@ -1,6 +1,6 @@
 /**
- * Browser-backed `page check [--render]`, the handover render pass (`page _read`), and
- * `package check --render` wired onto `server/render/` and Wave 3's ephemeral
+ * Browser-backed `page check [--render]`, the handoff render pass (`page _read`), and
+ * `package check --render` wired onto `server/render/` and Wave 3's progress
  * loopback `PageServer`.
  */
 import {
@@ -13,7 +13,7 @@ import {
   Result,
   Schema,
 } from "effect";
-import { revisionAdvice, stoppedActions } from "../agents/advice";
+import { revisionWarnings, stoppedActions } from "../agents/warnings";
 import { launchBrowser } from "../platform/playwright";
 import {
   RefusedError,
@@ -40,7 +40,7 @@ import { RENDER_VIEWPORT, type Viewport } from "../render/probes";
 import { formatScreensJson, type SavedScreens } from "../render/screens";
 import { runWidgetQuality } from "../render/widget-quality";
 import { DRAFTS_RECORD } from "../records/drafts-record";
-import { type RenderPass, readAndTell } from "../serving/handover";
+import { type RenderPass, readAndTell } from "../serving/handoff";
 import { startPageServer } from "../serving/page-server";
 import {
   type ComposedRegistry,
@@ -179,7 +179,7 @@ export const PageCheckCommandResultSchema = Schema.Struct({
     description: "0 when valid, 1 when refused or failed by an error finding.",
   }),
   findings: Schema.Array(SourceFindingSchema).annotateKey({
-    description: "Error and advice findings from static and browser checks.",
+    description: "Error and warning findings from static and browser checks.",
   }),
   browser: Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
     description:
@@ -236,7 +236,7 @@ export const summarizeBrowserCheck = (
   };
   if (run.screens !== null) {
     const next = run.gates.includes("render check")
-      ? 'before handover, follow page-checkpoints.md, "Pre-handover review"'
+      ? 'before handoff, follow page-checkpoints.md, "Pre-handoff review"'
       : "look at them as the page's reader would before you serve the page";
     json["screens"] = formatScreensJson(run.screens, pathService, next);
   }
@@ -383,7 +383,7 @@ const prepareStaticCheck = Effect.fn("pageCheck.prepareStaticCheck")(function* (
   const activation = yield* prospectiveActivation(canonicalDir, events, result).pipe(
     Effect.orElseSucceed(() => null),
   );
-  const advice = yield* revisionAdvice(canonicalDir, result, {
+  const advice = yield* revisionWarnings(canonicalDir, result, {
     events,
     activation,
     after: (latestRevision(events) ?? 0) - 1,
@@ -545,7 +545,7 @@ const checkPage = Effect.fn("pageCheck.checkPage")(function* (
 
 /**
  * `leaf page check PAGE [--render]`: runs static + browser checks and remembers
- * completed `--render` readings for `page state` and the server's handover pass.
+ * completed `--render` readings for `page state` and the server's handoff pass.
  */
 export const cmdPageCheck = Effect.fn("pageCheck.cmdPageCheck")(function* (
   pageDir: string,
@@ -592,7 +592,7 @@ export const overranPass = (deadline: Duration.Input): RenderPass => {
   };
 };
 
-/** Draw the page once for its handover, giving up at `deadline`. */
+/** Draw the page once for its handoff, giving up at `deadline`. */
 const drawForHandover = (pageDir: string, deadline: Duration.Input) =>
   checkPage(pageDir, { render: true, screens: false }).pipe(
     Effect.map(({ report, read }): RenderPass => {
@@ -614,7 +614,7 @@ const drawForHandover = (pageDir: string, deadline: Duration.Input) =>
     Effect.orElseSucceed(() => unreadPass("failed")),
   );
 
-/** `leaf page _read`: the page's handover render pass, in this process. */
+/** `leaf page _read`: the page's handoff render pass, in this process. */
 export const cmdRead = Effect.fn("pageCheck.cmdRead")(function* (
   pageDir: string,
   deadline: Duration.Input = READ_DEADLINE,

@@ -12,7 +12,7 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   Busy,
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   InputReading,
@@ -96,7 +96,7 @@ const PrBrief = Html.component({
           .onMount(Dress({ value }))
           .children(
             h.p
-              .attrs(datumMarks("unavailable", null))
+              .attrs(itemMarks("unavailable", null))
               .children("Waiting for pull request data."),
           ),
       );
@@ -112,7 +112,7 @@ const PrBrief = Html.component({
             "aria-label",
             `${value.repository} pull request ${value.number}: ${value.title}`,
           )
-          .attrs(datumMarks(identity, origin, { identity }))
+          .attrs(itemMarks(identity, origin, { identity }))
           .children(
             dressed !== value && Busy(h, {}),
             h.header.children(

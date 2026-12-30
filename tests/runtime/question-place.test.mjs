@@ -512,7 +512,7 @@ test("a region of the Source holds a message's widget where the widget seating i
     readWork(readAtom, sourceNodeById(readAtom, region)).user.map((item) => item.id);
   try {
     assert.deepEqual([held("tab"), held("other")], [[], []]);
-    offer([{ outlet: "review-outlet", datum: null, hold: null }]);
+    offer([{ outlet: "review-outlet", item: null, hold: null }]);
     assert.deepEqual([held("tab"), held("other")], [["widget:sent"], []]);
     offer([]);
     assert.deepEqual(held("tab"), [], "an outlet withdrawn draws the message nowhere");
@@ -592,7 +592,7 @@ test("a region keeps widget progress in all and actionable Questions rows in use
     end: null,
     next_actor: "user",
     state: "waiting",
-    reason: "pickup_failed",
+    reason: "delivery_failed",
     outcome: null,
   });
   const thread = (id, anchor, leading, resolved = null) =>

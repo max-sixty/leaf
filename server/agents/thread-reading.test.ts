@@ -234,7 +234,7 @@ const testSummaryAdmissionAndReplacement = Effect.fnUntraced(function* ({
   )).findings;
   assert.deepStrictEqual(
     [finding!.code, finding!.severity],
-    ["edit-under-summary", "advice"],
+    ["edit-under-summary", "warning"],
   );
   assert.include(finding!.text, sum.id);
   assert.include(finding!.text, "leaf thread summarize");
@@ -322,12 +322,12 @@ const testEmptyFold = (label: string | undefined) =>
 const testHintsAndDigests = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx) {
   const thread = yield* Thread;
 
-  // 1. Passes over ephemeral progress and leaves newest exchange whole.
+  // 1. Passes over progress and leaves newest exchange whole.
   const p1 = yield* initTestPage(dir, "pass-progress");
   const r1 = yield* say(p1, "user", "x".repeat(1000));
-  yield* say(p1, "agent", "Checking details.", { parent: r1.id, ephemeral: true });
+  yield* say(p1, "agent", "Checking details.", { parent: r1.id, progress: true });
   yield* say(p1, "agent", "y".repeat(1000), { parent: r1.id });
-  yield* say(p1, "agent", "Checking details.", { parent: r1.id, ephemeral: true });
+  yield* say(p1, "agent", "Checking details.", { parent: r1.id, progress: true });
   const said: Array<EventRecord> = [];
   for (let i = 0; i < 4; i += 1) {
     said.push(yield* say(p1, "user", "Next?", { parent: r1.id }));
@@ -343,7 +343,7 @@ const testHintsAndDigests = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx) 
     r2,
     yield* say(p2, "agent", "First pass.", { parent: r2.id }),
   ];
-  yield* say(p2, "agent", "Checking the config.", { parent: r2.id, ephemeral: true });
+  yield* say(p2, "agent", "Checking the config.", { parent: r2.id, progress: true });
   for (let n = 0; n < 8; n += 1) {
     spoken.push(
       yield* say(p2, n % 2 === 1 ? "user" : "agent", `Detail ${n}.`, { parent: r2.id }),
@@ -390,13 +390,13 @@ const testHintsAndDigests = Effect.fnUntraced(function* ({ dir }: AgentsEnvCtx) 
   );
   const superseded = yield* say(p4, "agent", "Working on step 1.", {
     parent: r4.id,
-    ephemeral: true,
+    progress: true,
   });
   const answered = yield* say(p4, "agent", "Step 1 done.", { parent: r4.id });
   const followUp = yield* say(p4, "user", "What about step 2?", { parent: r4.id });
   const standing = yield* say(p4, "agent", "Working on step 2.", {
     parent: r4.id,
-    ephemeral: true,
+    progress: true,
   });
   yield* act(p4, "pick", "choose", { value: ["a"] });
   yield* thread.cmdSummarize(p4, r4.id, answered.id, "Initial discussion and pick.");
@@ -444,7 +444,7 @@ const testSuggestionThresholds = (
       updates.push(
         yield* say(page, "agent", "Checking details.".repeat(100), {
           parent: root.id,
-          ephemeral: true,
+          progress: true,
         }),
       );
     }
@@ -469,7 +469,7 @@ const testSuggestionThresholds = (
     );
     const [digest] = batch.threads;
     const msgs = digest!["messages"] as ReadonlyArray<Record<string, unknown>>;
-    assert.isFalse(msgs.some((m) => m["ephemeral"]));
+    assert.isFalse(msgs.some((m) => m["progress"]));
     for (const u of updates) assert.isFalse(msgs.some((m) => m["id"] === u.id));
 
     assert.strictEqual("summary_hint" in digest!, suggested);

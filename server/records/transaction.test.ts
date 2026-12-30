@@ -513,7 +513,7 @@ describe("withPageTransaction", () => {
         const appended = yield* withPageTransaction(pageDir, {}, (tx) =>
           tx.appendRecords([
             ev({
-              kind: "handover",
+              kind: "handoff",
               id: "h1",
               author: "agent",
               session: "sess-1",

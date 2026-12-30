@@ -79,7 +79,7 @@ const packageCheckCommand = resultCommand(
   Command.withDescription(
     "Check a package on the layer a page would compose it into. " +
       "Prints what `leaf page check` prints and exits 1 on an error. With --render, " +
-      "a finding is advice for the widgets' author unless a widget fails, as where a " +
+      "a finding is a warning for the widgets' author unless a widget fails, as where a " +
       "press throws, and `browser.screens` names the screens saved of each widget.",
   ),
   Command.withShortDescription("Check a package as one unit."),

@@ -30,7 +30,7 @@ import {
 import {
   Announce,
   asReadingRegion,
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   InputReading,
@@ -179,7 +179,7 @@ const marks = (record: CallRecord, source: string | null) => ({
   "data-lf-status": record.status,
   ...(record.root && { "data-lf-root": "" }),
   ...(record.meta && { "data-lf-meta": "" }),
-  ...datumMarks(record.key, source === null ? null : { source, value: record.value }, {
+  ...itemMarks(record.key, source === null ? null : { source, value: record.value }, {
     label: labelOf(record),
   }),
 });
@@ -315,7 +315,7 @@ const ReadFocusedRow = Command.make("ReadFocusedCallRow", { mode: "switch" }, ()
     const focused =
       host
         ?.querySelector(".lf-call-group-body .lf-call-line:focus-within")
-        ?.getAttribute("data-lf-datum") ?? null;
+        ?.getAttribute("data-lf-item") ?? null;
     return CallDiffMessage.AppliedCapture({ focused });
   }),
 );
@@ -404,7 +404,7 @@ export const CallDiff = Html.component({
         Navigate.make({
           to: {
             reference: "for",
-            datum: key,
+            item: key,
             success: `Opened ${text}.`,
             missing: `${text} is not in the patch.`,
             focus: true,
@@ -419,7 +419,7 @@ export const CallDiff = Html.component({
         root.children(
           h.div
             .class("lf-call-line lf-call-missing")
-            .attrs(datumMarks("unavailable", null, { label: "No data yet" }))
+            .attrs(itemMarks("unavailable", null, { label: "No data yet" }))
             .children("No data yet."),
         ),
       );

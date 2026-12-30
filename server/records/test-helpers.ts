@@ -14,7 +14,7 @@ import { loggedIds, toEventRecord } from "./events";
 import { withPageTransaction } from "./transaction";
 
 export const UNCLAIMED: PagePresence = {
-  handover: {},
+  handoff: {},
   listening: false,
   unanswered_wake: null,
   cursor: 0,

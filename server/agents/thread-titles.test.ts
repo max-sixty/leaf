@@ -601,7 +601,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
         assert.strictEqual(comp["maxTokens"], CLAUDE_CODE_MAX_TOKENS);
         assert.strictEqual(comp["timeoutMs"], 55_000);
         assert.strictEqual(startP["model"], CODEX_MODEL);
-        assert.strictEqual(startP["ephemeral"], true);
+        assert.strictEqual(startP["progress"], true);
         assert.strictEqual(startP["approvalPolicy"], "never");
         assert.strictEqual(startP["sandbox"], "read-only");
         assert.strictEqual(turnP["effort"], CODEX_EFFORT);

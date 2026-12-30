@@ -35,7 +35,7 @@ const CheckItem = Html.component({
         RecordAction.make({
           verb: "mark",
           detail: { value },
-          says: `Marked ${value}`,
+          summary: `Marked ${value}`,
         }).pipe(Command.asNoop),
       ),
     Comment: ($) =>

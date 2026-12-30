@@ -112,7 +112,7 @@ const eventEntry = (
     if (kind === "resolve") return entry(at, "user", "resolved the thread", { thread });
     return entry(at, "user", kind, { thread });
   }
-  if (kind === "pickup") {
+  if (kind === "delivery") {
     return entry(
       at,
       "leaf",
@@ -123,7 +123,7 @@ const eventEntry = (
   if (kind === "reply") {
     const said = lines.has(id)
       ? "fork's progress message"
-      : event.ephemeral
+      : event.progress
         ? "progress message"
         : isAnswer(event)
           ? `answer to ${event.responds}`
@@ -148,7 +148,7 @@ const eventEntry = (
   }
   if (kind === "activation")
     return entry(at, "leaf", `revision ${event.revision} live`);
-  if (kind === "handover") return entry(at, "agent", "handed the page over");
+  if (kind === "handoff") return entry(at, "agent", "handed the page over");
   if (kind === "comment" || kind === "version") {
     return entry(at, "agent", `${kind}: “${clip(event.title || event.text, 70)}”`);
   }

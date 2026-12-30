@@ -418,9 +418,9 @@ describe("agents/delivery", () => {
                 verb: "choose",
                 revision: 1,
                 detail: { value: [], words: ["Neither"] },
-                says,
+                summary: says,
               });
-              assert.strictEqual(record["says"], says);
+              assert.strictEqual(record["summary"], says);
               return yield* delivery.batchData(pageDir, txn, [record]);
             }),
           );
@@ -432,7 +432,7 @@ describe("agents/delivery", () => {
   // A widget asks one question about every row, so asking about one of them leaves the
   // rest to answer, and asking about the whole widget hands the question to the agent.
   for (const [where, place, held] of [
-    ["one datum", { datum: "a" }, false],
+    ["one datum", { item: "a" }, false],
     ["one part", { part: "row:a" }, false],
     ["the whole widget", {}, true],
   ] as const)
@@ -565,7 +565,7 @@ describe("agents/delivery", () => {
           text: "Which today?",
         });
         assert.isUndefined(yield* hinted(first));
-        const line = { author: "agent", text: "Looking", ephemeral: true };
+        const line = { author: "agent", text: "Looking", progress: true };
         yield* say({ ...reply, ...line });
         const second = yield* say({
           ...reply,
@@ -927,7 +927,7 @@ describe("what the user changed beside an open question", () => {
             const second = yield* p.ledger("pick", "b");
             const pickup = (phase: string) =>
               p.post({
-                kind: "pickup",
+                kind: "delivery",
                 author: "page",
                 events: [second],
                 phase,

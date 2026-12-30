@@ -28,7 +28,7 @@ built with Effect v4 (pinned in `package.json`) on Bun.
 - `render/`: the Playwright browser render check, page-code gate,
   screenshots, widget quality, drawing-comment pictures, and on-demand visual reads
   (wired into `page check`, `page try`, `package check --render`, `page picture`,
-  `page export`, and isolated `page _read` child processes for handover render passes).
+  `page export`, and isolated `page _read` child processes for handoff render passes).
 - `commands/`: CLI subcommands wired in `server/main.ts`. Each parses its arguments,
   calls the module that owns the work and prints the result.
 

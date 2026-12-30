@@ -141,7 +141,7 @@ const appendCarried = Effect.fnUntraced(function* (
     revision: 1,
     attention: event["author"] !== "agent",
     ...(event["kind"] === "action" || event["kind"] === "report"
-      ? { facts: { says: {}, names: {} } }
+      ? { facts: { excerpts: {}, names: {} } }
       : {}),
     ...event,
   });

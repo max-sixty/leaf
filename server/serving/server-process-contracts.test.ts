@@ -848,7 +848,7 @@ it.layer(ProcessContractsLayer, {
         // Document-only edit shares root1; page/app.js edit rotates root; fresh server serves root1.
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          pageWithExternals.replace("<h2>Plan</h2>", "<h2>Restated plan</h2>"),
+          pageWithExternals.replace("<h2>Plan</h2>", "<h2>Invalidated plan</h2>"),
         );
         const root2 = /data-lf-entry="([^"]+)\/leaf\.js"/
           .exec(yield* c.text("/"))![1]!
@@ -1689,7 +1689,7 @@ it.layer(ProcessContractsLayer, {
         const [stFull, served] = yield* c.getJson("/api/state");
         expect(stFull).toBe(200);
         decodeStrict(ServedState, served);
-        expect(served["handover"]).toEqual({});
+        expect(served["handoff"]).toEqual({});
 
         // The exported JSON Schema reads the same answers, with every reference resolved.
         const exported = withLeafResources(servedStateJsonSchema());
@@ -1965,7 +1965,7 @@ it.layer(ProcessContractsLayer, {
   );
 
   it.effect(
-    "handles bad source saves, mid-turn source_error suppression, handover surfacing, CSS edit recovery, stamped restatement, and broken candidate registry preservation",
+    "handles bad source saves, mid-turn source_error suppression, handoff surfacing, CSS edit recovery, stamped restatement, and broken candidate registry preservation",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -2000,7 +2000,7 @@ it.layer(ProcessContractsLayer, {
         ]).toEqual([2, null]);
 
         // 2. Live claimant mid-turn error is suppressed on /api/state (visible on cmdPageState),
-        //    and surfaced on closeTurn (tail + full + news) AND mid-turn handover (clearing running).
+        //    and surfaced on closeTurn (tail + full + news) AND mid-turn handoff (clearing running).
         const home = yield* StateHome;
         const sessions = yield* Sessions;
         const sid = `midturn-${server.serverId}`;
@@ -2068,7 +2068,7 @@ it.layer(ProcessContractsLayer, {
         ]).toEqual([null, "running"]);
         yield* withPageTransaction(pageDir, {}, (tx) =>
           tx.appendAdmitted({
-            kind: "handover",
+            kind: "handoff",
             author: "agent",
             agent: "Claude",
             session: sid,
@@ -2116,7 +2116,7 @@ it.layer(ProcessContractsLayer, {
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
           cssHtml
-            .replace('<lf-draft id="decision">', '<lf-draft id="decision" restated>')
+            .replace('<lf-draft id="decision">', '<lf-draft id="decision" invalidated>')
             .replace("Ship dark.", "Ship dark, with rollback."),
         );
         const v2 = yield* cmdStamp(pageDir, "corrected");
@@ -2225,7 +2225,7 @@ it.layer(ProcessContractsLayer, {
             text: "exact rev",
             anchor: {
               element: "patch",
-              datum: '["a","new",1]',
+              item: '["a","new",1]',
               source: "review-patch",
               source_revision: p1.revision,
             },
@@ -2239,7 +2239,7 @@ it.layer(ProcessContractsLayer, {
             text: "stale rev ok",
             anchor: {
               element: "patch",
-              datum: '["a","new",1]',
+              item: '["a","new",1]',
               source: "review-patch",
               source_revision: p1.revision,
             },
@@ -2965,7 +2965,7 @@ it.layer(ProcessContractsLayer, {
         );
         const r2Html = r1Html
           .replaceAll("Flag first", "A renamed plan")
-          .replace('id="flag-first"', 'id="flag-first" restated')
+          .replace('id="flag-first"', 'id="flag-first" invalidated')
           .replace("</main>", '<lf-activity id="recent"></lf-activity></main>');
         yield* fs.writeFileString(pathService.join(pageDir, "index.html"), r2Html);
         yield* cmdStamp(pageDir, "v2");
@@ -3153,7 +3153,7 @@ it.layer(ProcessContractsLayer, {
   buildPerTest: true,
 })("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle", (it) => {
   it.effect(
-    "enforces unauthenticated HTML/JSON/1GiB-POST/WebSocket-Upgrade gates, executable managed key notice, cookie scoping/renewal, cross-page shared keys, and non-ASCII refusal",
+    "enforces unauthenticated HTML/JSON/1GiB-POST/WebSocket-Upgrade blocks, executable managed key notice, cookie scoping/renewal, cross-page shared keys, and non-ASCII refusal",
     () =>
       Effect.gen(function* () {
         const { stateHome, path: pathService } = yield* Workspace;

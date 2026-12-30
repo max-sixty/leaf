@@ -41,7 +41,7 @@ import { StateApplication } from "./host/state-application.js";
 import { readTrackingLayer } from "./host/read-tracking.js";
 import { StateFeed } from "./host/state-feed.js";
 import { sinceSeenLayer } from "./host/since-seen.js";
-import { sayLeftDraft } from "./panel/left-drafts.js";
+import { announceSavedDraft } from "./panel/saved-drafts.js";
 import { refuseData, widgetHostLayer } from "./host/widget-host.js";
 import { walkPublication } from "./records/walk-position.js";
 import { Walks } from "./records/walks.js";
@@ -498,7 +498,11 @@ export function applicationLayer({
           markSeen: (revision) =>
             delivery.deliverBookkeeping({ kind: "seen", revision }),
           versionsShown: (get) => panel.shows("versions", get),
-          sayLeftDraft: sayLeftDraft(panel, modes, writingResume.resumeDraft),
+          announceSavedDraft: announceSavedDraft(
+            panel,
+            modes,
+            writingResume.resumeDraft,
+          ),
         }),
         openThreadLayer,
         pressMapItemLayer,

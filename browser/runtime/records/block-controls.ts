@@ -77,7 +77,7 @@ import { PresentCopy } from "../transport/copy-control.js";
 import { actionPress, type PressButton } from "../lib/controls.js";
 import { contents, listenEvents, Press } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { layoutPx } from "../lib/keeps.js";
+import { layoutPx } from "../lib/dom-diff.js";
 import { hasArea, union } from "../lib/rect.js";
 import { drawn } from "../shared/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";

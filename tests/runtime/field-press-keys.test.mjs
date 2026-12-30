@@ -23,7 +23,7 @@ import "./first-answer.mjs";
 /** The page's field, unfolded, with nothing open above it. */
 async function pageField() {
   await standingPanel();
-  panelStore().restPanel("row");
+  panelStore().setRestingState("row");
   return answering(createField(() => {}));
 }
 

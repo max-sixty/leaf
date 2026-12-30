@@ -7,7 +7,7 @@ import {
   renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { keeps } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 
 const ApplyRelative = Mount.make(
   "test/RelativeApply",
@@ -16,7 +16,7 @@ const ApplyRelative = Mount.make(
     Stream.runForEach(changes, ({ state }) =>
       Effect.sync(() => {
         if (!state) return;
-        keeps(
+        setAttrIfChanged(
           host,
           "count",
           Number(host.getAttribute("count")) + Number(state.step.value),

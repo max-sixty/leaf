@@ -38,7 +38,7 @@ const { setTimeout, clearTimeout, setInterval, clearInterval } = globalThis;
 GlobalRegistrator.register({ url: "https://leaf.test/" });
 Object.assign(globalThis, { setTimeout, clearTimeout, setInterval, clearInterval });
 // happy-dom says a script drives it, and Leaf counts nothing such a browser shows as read
-// (transport/person-reading.js). A test drives the page as its user does.
+// (transport/user-attention.js). A test drives the page as its user does.
 Object.defineProperty(window.Navigator.prototype, "webdriver", {
   configurable: true,
   get: () => false,

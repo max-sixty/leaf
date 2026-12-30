@@ -61,7 +61,7 @@ const ALLOW_REVEAL = new Set([
 const ALLOW_SCROLL_ASSIGN = new Set([
   // A carried node's offsets, kept in a record under their own names until its
   // replacement takes them.
-  "browser/runtime/records/carry.ts",
+  "browser/runtime/records/form-preservation.ts",
 ]);
 const ALLOW_RENDERING_GLOBALS = new Set([
   // Owns the frame-pass scheduler and size observer wrappers.

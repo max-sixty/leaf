@@ -199,7 +199,7 @@ const idsInside = (node: SourceElement): string[] =>
  *  (shared/sibling-match.ts, `matchSiblings`): by `id`, by an `id` inside it, by identical
  *  markup read past the delivery roots, and then by its place among siblings of its kind.
  *  A changed link, button or field with no `id` has no kind, so it is drawn anew, and a
- *  page revision moves the words typed into it to the page's draft (records/carry.js). */
+ *  page revision moves the words typed into it to the page's draft (records/form-preservation.js). */
 function matchSourceElements(
   before: readonly SourceNode[],
   after: readonly SourceNode[],

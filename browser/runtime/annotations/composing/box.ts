@@ -38,7 +38,7 @@ import {
   until,
 } from "../../base/state-atom.js";
 import { isLocationWithin, focusDestination, focused } from "../../dom/focus.js";
-import { letGo } from "../../readings/let-go.js";
+import { blurToReading } from "../../readings/focus-return.js";
 import { drawn } from "../../dom/focus-targets.js";
 import { covered, outOfWindow, placeBox, seenRect } from "../../dom/geometry.js";
 import { advertisesKeys, spell } from "../../dom/keyboard/bindings.js";
@@ -67,7 +67,7 @@ import { scrollIntoView } from "../../readings/landing-scroll.js";
 import { bringBackSurfaceOf } from "../../readings/off-flow.js";
 import { passageStart, rangeOf } from "../../readings/passage-geometry.js";
 import { elementById } from "../../readings/passages.js";
-import { commitPoint, livePoint } from "../../readings/pointed-place.js";
+import { commitPoint, livePoint } from "../../readings/anchor-line.js";
 import {
   targetElement,
   targetPlace,
@@ -141,7 +141,7 @@ type Passage = Readonly<{
   over: string | null;
   /** What a draft started while no box shows it keeps beside its words. */
   blank: AnchoredCommentBoxDraft;
-  /** The row inside the target the gesture pointed at (readings/pointed-place.js). */
+  /** The row inside the target the gesture pointed at (readings/anchor-line.js). */
   point: Element | null;
   /** Whether a capture opened it, whose picture of the page is drawn as it stands. */
   captured: boolean;
@@ -407,7 +407,7 @@ const returnPlaces = (get: AtomRead, anchor: Anchor | null) => {
   return [part, targetAt(get, anchor), visualActionAnchor(anchor)];
 };
 // The words of the element a comment was pointed at, as the passage that finds them
-// again once a re-render has replaced the element (readings/pointed-place.js).
+// again once a re-render has replaced the element (readings/anchor-line.js).
 function wordsOf(element: Element) {
   const range = document.createRange();
   range.selectNodeContents(element);
@@ -894,7 +894,8 @@ const make = Effect.gen(function* () {
     // A send that lands the user nowhere, its conversation unshown or a later gesture
     // taking over, lets them go from the box it took down.
     const at = focused(get);
-    if (!get(box.atom).on && from && (at === from || at === document.body)) letGo(from);
+    if (!get(box.atom).on && from && (at === from || at === document.body))
+      blurToReading(from);
   };
 
   return {

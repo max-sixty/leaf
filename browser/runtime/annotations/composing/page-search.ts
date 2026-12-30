@@ -45,7 +45,7 @@ import { coarsePointer } from "../../base/pointer.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import { sameFields } from "../../base/snapshot.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
-import { closeNativeLayer, landAtReading } from "../../readings/let-go.js";
+import { closeNativeLayer, landAtReading } from "../../readings/focus-return.js";
 import type { NavigationStep } from "../../dom/arrival-plan.js";
 import type { Step } from "../../dom/keyboard/bindings.js";
 import { keyLocation } from "../../dom/keyboard/key-location.js";
@@ -66,7 +66,7 @@ import {
   type PageMode,
 } from "../../dom/page-modes.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
-import { keepsOnEach } from "../../lib/keeps.js";
+import { syncAttrMap } from "../../lib/dom-diff.js";
 import { holds } from "../../lib/rect.js";
 import {
   holdingElement,
@@ -228,7 +228,7 @@ type Marks = Pick<Search, "found" | "active">;
 export const searchMarksLayer = Layer.effectDiscard(
   Effect.gen(function* () {
     const registry = yield* AtomRegistry.AtomRegistry;
-    const holders = keepsOnEach(RUNTIME_PAINT_ATTRIBUTE.searchWords);
+    const holders = syncAttrMap(RUNTIME_PAINT_ATTRIBUTE.searchWords);
     let painted: Marks = NONE;
     const paint = ({ found, active }: Marks) => {
       if (found !== painted.found) {
@@ -354,7 +354,7 @@ export class PressPicker extends Command.Service<PressPicker>()("leaf/PressPicke
 export class SearchPage extends Command.Service<SearchPage>()("leaf/SearchPage", {
   args: { value: Schema.String },
 }) {}
-const HandBack = leaveCommand("PickerKeys.handBack", () => {
+const ReturnFocus = leaveCommand("PickerKeys.returnFocus", () => {
   const owed = takeHandBack();
   return owed && { places: [owed.opener], from: null, ...owed };
 });
@@ -382,7 +382,7 @@ export const PickerKeys = Html.component({
   init: () => null,
   update: {
     Pressed: ($, { command, binding }) => $.run(PressPicker.make({ command, binding })),
-    Left: ($) => $.run(HandBack.make({})),
+    Left: ($) => $.run(ReturnFocus.make({})),
   },
   view: (h) =>
     contents(

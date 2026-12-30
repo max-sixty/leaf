@@ -38,7 +38,7 @@ import { labelWords } from "../lib/text-format.js";
 import { contributionEntries, followContributions } from "./contributions.js";
 import { marginRow, threadMarks } from "./margin-model.js";
 import { agentAtom, selectPart } from "../state/semantic-state.js";
-import { livePoint } from "../readings/pointed-place.js";
+import { livePoint } from "../readings/anchor-line.js";
 import { runtimeAtoms } from "../state/context.js";
 import {
   DATUM,
@@ -377,7 +377,7 @@ export function createAnnotationInventory({
       items,
     );
   // One group per target, one more for each row inside it that pointing gestures stood
-  // threads at (readings/pointed-place.js), one more for each passage threads quote, and one more
+  // threads at (readings/anchor-line.js), one more for each passage threads quote, and one more
   // for each part of a picture threads are about (state/visual-parts.js): those threads stand
   // there together, by what they are about, and everything else about the target (its
   // other threads, a question's marker, a widget's actions) keeps the target's own

@@ -225,7 +225,7 @@ import { tabStops, typesText } from "../../dom/focus-targets.js";
 import { inputCount } from "../../dom/user-inputs.js";
 import { focusInSight, standingAt } from "../../readings/user-place.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
-import { keeps, layoutPx } from "../../lib/keeps.js";
+import { setAttrIfChanged, layoutPx } from "../../lib/dom-diff.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import { declareOffFlowSurface } from "../../readings/off-flow.js";
 import { drawnThreadsWithId, THREAD } from "../../records/thread/selectors.js";
@@ -1175,7 +1175,11 @@ export function createMarginCard({
                   (line === "top"
                     ? kept.beside || seat.cramped
                     : line === "foot" && !kept.writing);
-                keeps(card, "data-lf-rises", line !== "top" || rises ? "" : null);
+                setAttrIfChanged(
+                  card,
+                  "data-lf-rises",
+                  line !== "top" || rises ? "" : null,
+                );
                 const signal = yield* Effect.abortSignal;
                 const { reference, placement, middleware, plane } = seat.options({
                   ...place,
@@ -1223,7 +1227,7 @@ export function createMarginCard({
                       active.wide = true;
                       fitted = measure();
                     }
-                    keeps(
+                    setAttrIfChanged(
                       card,
                       "data-lf-widens",
                       roomFor() === narrow && narrow < cardMeasure() ? "" : null,
@@ -1268,7 +1272,7 @@ export function createMarginCard({
                 const reach = region ? shadowReach() : 0;
                 driver.stand(position);
                 carryPlaced?.();
-                keeps(card, "data-lf-thread-placement", THREAD_SIDES[side]);
+                setAttrIfChanged(card, "data-lf-thread-placement", THREAD_SIDES[side]);
                 const box = driver.clientBox(position);
                 if (anew && active.sent)
                   cardMotion.play(box, scale.y, active.sent.field);

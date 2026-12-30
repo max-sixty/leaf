@@ -124,7 +124,7 @@ import {
   type ArrivalOptions,
 } from "../dom/arrival-plan.js";
 import type { UserIntent } from "../dom/user-intent.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 import {
   placedThread,
   threadDestination,
@@ -147,7 +147,7 @@ import { createStateAtom, readAtom } from "../base/state-atom.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { Anchor } from "../../types/domain.js";
 import type { Segment } from "../readings/passages.js";
-import { inlineStyle } from "../lib/keeps.js";
+import { inlineStyle } from "../lib/dom-diff.js";
 import { ThreadDestinations, AnchorTravel } from "../records/app-services.js";
 
 // An earlier visible element in the same tree pointing at `target` through

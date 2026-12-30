@@ -46,7 +46,7 @@ import {
 } from "../../dom/geometry.js";
 import { clippingAxes } from "../../lib/rect.js";
 import { pageScroller } from "../../dom/scrolling.js";
-import { layoutPx } from "../../lib/keeps.js";
+import { layoutPx } from "../../lib/dom-diff.js";
 import { standStore } from "../../readings/target-paint-geometry.js";
 import { isText, renderedParent } from "../../shared/shadow-tree.js";
 

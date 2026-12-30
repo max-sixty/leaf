@@ -19,7 +19,7 @@ export type ThreadReading = { offset: number } & (
   | { message: string }
   | { summary: string }
 );
-export type WorkingPlace = {
+export type SavedPosition = {
   focus: WeakRef<Element> | null;
   place: WeakRef<Element> | null;
   caret: Caret | null;

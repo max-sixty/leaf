@@ -12,7 +12,7 @@
  * their boxes through their own optional painter. */
 
 import { nextRender } from "../lib/frame-pass.js";
-import { keepsOnEach } from "../lib/keeps.js";
+import { syncAttrMap } from "../lib/dom-diff.js";
 import { markedParts, readMarkRoom, shownParts } from "../dom/geometry.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { placement } from "./target-paint-geometry.js";
@@ -31,7 +31,7 @@ function markOne(
 ) {
   let target: Element | null = null;
   let whose = "";
-  const paint = keepsOnEach(attribute);
+  const paint = syncAttrMap(attribute);
   function draw() {
     const boxes = target?.isConnected ? boxesOf(target) : [];
     const room = readMarkRoom(boxes);
@@ -103,7 +103,7 @@ export function paintProxyRing(
 const decisionBoxes = (element: Element) => [element, ...shownParts(element)];
 // `data-lf-in-question` stamps the decision without drawing a ring of its own, so what
 // reads it, such as a landing's scroll clearance (element-marks.css), finds the decision.
-const paintDecision = keepsOnEach(RUNTIME_PAINT_ATTRIBUTE.inQuestion);
+const paintDecision = syncAttrMap(RUNTIME_PAINT_ATTRIBUTE.inQuestion);
 
 // Stamps `element`, the decision the user stands in (features/question-view.js,
 // `stampQuestionHere`), or none. Keyboard focus, explicit travel arrivals, and the

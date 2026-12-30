@@ -124,7 +124,7 @@ export { captureDraftEditing } from "./records/draft-editors.js";
 export { focused, onLocationChange } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
 export { releaseFocus } from "./dom/focus-layers.js";
-export { closeNativeLayer, handBack } from "./readings/let-go.js";
+export { closeNativeLayer, returnFocus } from "./readings/focus-return.js";
 export { ringBox } from "./dom/focus-box.js";
 export { fieldCaret, takesLetters, tabStops, typesText } from "./dom/focus-targets.js";
 export { setChildren } from "./dom/dom-children.js";

@@ -728,7 +728,7 @@ const readMarks = (
       if (method === "setAttribute" || method === "toggleAttribute") {
         attributes(args[0], node.start);
       }
-      if (name === "keeps" || name === "keepsAttribute") {
+      if (name === "setAttrIfChanged") {
         attributes(args[1], node.start);
       }
       if (

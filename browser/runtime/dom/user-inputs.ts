@@ -229,7 +229,7 @@ export type UserInputsService = Readonly<{
 
     The controls the user has changed (`changed`), whose state a reload's arrival leaves
     as they left it (features/version-continuity.js, `installArrival`), and whose words a
-    reload or a revision carries (records/carry.js, `captureTyped`): a field or box a
+    reload or a revision carries (records/form-preservation.js, `captureTyped`): a field or box a
     trusted `beforeinput` or `input` came from, seen as it starts, whatever the page's
     own handlers do with it, and a disclosure whose summary took a trusted `click`,
     which the browser fires for a press, a tap or a key that activates it, and for no
@@ -243,12 +243,12 @@ export type UserInputsService = Readonly<{
     needs such a control and a press during a start; and a form's native Reset is no
     change, so the arrival puts back words in the fields the user didn't touch, where
     they see them come back. A carry lets a control go once its words have gone
-    elsewhere, and adopts one that holds them now (records/carry.js, `keepTyped`). Each
+    elsewhere, and adopts one that holds them now (records/form-preservation.js, `keepTyped`). Each
     draw of the page reads the set whole (records/typed-inputs.js).
 
     The fields that have held a secret (`secret`; lib/secret-field.js says which do) keep
     the words typed in them out of everything Leaf carries or records, though a
-    show-password control has made them text fields since (records/carry.js;
+    show-password control has made them text fields since (records/form-preservation.js;
     transport/interaction-log.js): one its author wrote as such a field, whatever the
     user pressed first, and one a script made such a field, once the user presses, types,
     scrolls or touches in it, or a reader asks of it, while it is one. */

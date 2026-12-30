@@ -495,10 +495,10 @@ export const Activity = Html.component({
               )
             : null,
         ),
-        // A bounded feed marks its list `data-lf-bound-box` so the toggle stays in view.
+        // A bounded feed marks its list `data-lf-scroll-box` so the toggle stays in view.
         h.ol
           .class("lf-activity-list")
-          .attr("data-lf-bound-box", "")
+          .attr("data-lf-scroll-box", "")
           .pipe(asReadingRegion({ name: "" }))
           .attr("data-lf-gen", "1")
           .attr("hidden", hidden ? "" : undefined)

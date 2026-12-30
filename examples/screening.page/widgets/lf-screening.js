@@ -455,7 +455,7 @@ const capital = (words) => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 const settle = ($, to, reason, of = "") => {
   const all = locked($.props);
   const row = all && current($.model, all);
-  if (!row || $.props.exhibit) return $;
+  if (!row || $.props.readonly) return $;
   const { paper } = row;
   // A duplicate is of something. The page knows of what where it has paired the paper with
   // one other, and asks where it hasn't.
@@ -662,7 +662,7 @@ const Screening = Html.component({
     Confirmed: ($) => {
       const all = locked($.props);
       const { desk, pulled } = $.model;
-      if (!all || !isMany(desk) || $.props.exhibit) return $;
+      if (!all || !isMany(desk) || $.props.readonly) return $;
       const papers = twenty(desk, all).map(({ paper }) => paper.id);
       if (!papers.length) return $;
       const back = papers.filter((id) => pulled.includes(id));
@@ -696,7 +696,7 @@ const Screening = Html.component({
     Checked: ($, { said }) => {
       const all = locked($.props);
       const row = all && sampled($.model, all);
-      if (!row || $.props.exhibit) return $;
+      if (!row || $.props.readonly) return $;
       const { paper } = row;
       return $.evolve({ open: null }).run(
         act("check", {
@@ -711,7 +711,7 @@ const Screening = Html.component({
     Corrected: ($, { part, to }) => {
       const all = locked($.props);
       const row = all && current($.model, all);
-      if (!row || !CRITERIA[part]?.letters[to] || $.props.exhibit) return $;
+      if (!row || !CRITERIA[part]?.letters[to] || $.props.readonly) return $;
       const reading = `${row.paper.id}/${part}`;
       return $.evolve({ open: row.paper.id }).run(
         act("correct", {
@@ -741,7 +741,7 @@ const Screening = Html.component({
     Locked: ($) => {
       const all = locked($.props);
       const draft = meant($.model.draft);
-      if (!all || !Object.keys(draft).length || $.props.exhibit) return $;
+      if (!all || !Object.keys(draft).length || $.props.readonly) return $;
       const { changes, words, mention } = parted(draft);
       const touched = touches($.props, draft);
       const moved = touched.filter((each) => each.moves).length;
@@ -792,7 +792,7 @@ const Screening = Html.component({
     },
     Handed: ($, { what }) => {
       const all = locked($.props);
-      if (!all || $.props.exhibit) return $;
+      if (!all || $.props.readonly) return $;
       const papers = all.lanes["in!"].map(({ paper }) => paper.id);
       return $.run(
         act("hand", {

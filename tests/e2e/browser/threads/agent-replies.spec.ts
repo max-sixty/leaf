@@ -922,7 +922,7 @@ test.describe("agent replies", () => {
     const root = await appendComment(served, "What did the deploy do?");
     const markup =
       "<table><caption>Deploy checks</caption><tr><th>Check</th><th>Result</th></tr>" +
-      '<tr><td>Smoke test</td><td>Passed</td></tr></table><details><summary>Deploy log</summary><div data-bound="end">' +
+      '<tr><td>Smoke test</td><td>Passed</td></tr></table><details><summary>Deploy log</summary><div data-scrollable="end">' +
       Array.from(
         { length: 60 },
         (_, n) =>
@@ -942,7 +942,7 @@ test.describe("agent replies", () => {
     await disclosure.press("Space");
     await expect(card.locator(".lf-msg-body details")).not.toHaveAttribute("open", "");
     await disclosure.press("Enter");
-    const log = card.locator(".lf-msg-body [data-lf-bound]");
+    const log = card.locator(".lf-msg-body [data-lf-scrollable]");
     await expect(log).toBeVisible();
     await rendered(page);
     expect(await threadsAgentReplies.call("scrolledToEnd", log)).toEqual({

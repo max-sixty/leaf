@@ -125,7 +125,7 @@ lf-draft .lf-markdown-body {
    draft opened. Its paragraphs and headings break their lines where the field does,
    as the user's own message does (rendered.css, `text-wrap-style`). An exhibit, which
    no field opens, keeps the reading face. */
-lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) .lf-draft-body {
+lf-draft:not(:where([data-lf-readonly], [data-lf-readonly] *)) .lf-draft-body {
   & li::marker {
     line-height: 0;
   }
@@ -167,7 +167,7 @@ lf-draft > pre {
   }
 }
 @media screen {
-  lf-draft:not(:where([data-lf-exhibit], [data-lf-exhibit] *)) {
+  lf-draft:not(:where([data-lf-readonly], [data-lf-readonly] *)) {
     position: relative;
   }
   /* The reading and its editor share a place while the field connects. Stacking

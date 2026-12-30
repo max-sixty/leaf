@@ -366,7 +366,7 @@ const kept = (control: Control) => {
 };
 
 const within = (host: Element, member: Element) =>
-  member.parentElement?.closest("lf-playground, [data-lf-exhibit]") === host;
+  member.parentElement?.closest("lf-playground, [data-lf-readonly]") === host;
 
 const ownIn = <E extends Element>(host: Element, selector: string) =>
   [...host.querySelectorAll<E>(selector)].filter((each) => within(host, each));
@@ -1155,7 +1155,7 @@ const isPreset = (node: SourceElement, id: string | undefined) =>
 const isControl = ({ tag }: SourceElement) =>
   ["input", "select", "textarea"].includes(tag);
 
-function partsOf({ children = [], attrs = {}, exhibit }: Props): Parts {
+function partsOf({ children = [], attrs = {}, readonly }: Props): Parts {
   const all: { node: SourceElement; around: readonly SourceElement[] }[] = [];
   const visit = (nodes: readonly SourceNode[], around: readonly SourceElement[]) => {
     for (const node of nodes) {
@@ -1165,7 +1165,7 @@ function partsOf({ children = [], attrs = {}, exhibit }: Props): Parts {
         node.tag === "lf-playground" ||
         node.tag === "template" ||
         node.opaque ||
-        "data-lf-exhibit" in { ...node.marks, ...node.attrs }
+        "data-lf-readonly" in { ...node.marks, ...node.attrs }
       )
         continue;
       all.push({ node, around });
@@ -1188,7 +1188,7 @@ function partsOf({ children = [], attrs = {}, exhibit }: Props): Parts {
     throw new Error(
       "playground sends one form, and two have a submit button; give each its own lf-playground",
     );
-  if (!submits.length && !exhibit && !Object.hasOwn(attrs, "settled"))
+  if (!submits.length && !readonly && !Object.hasOwn(attrs, "settled"))
     throw new Error(
       "playground asks a question that no button sends; give its <form> a submit button, or mark one that only explores `settled`",
     );
@@ -1427,8 +1427,8 @@ const HELD = ["mine", "logged"] as const;
 /** Keep settings the log has yet to have, with what it held as they were set: each by
  *  itself, so that where the tab's store has no room for both, the user's own are kept. */
 const hold = (props: Props, held: Pick<Model, "mine" | "logged"> | undefined) => {
-  const { id, scope, exhibit } = props;
-  return exhibit || !id
+  const { id, scope, readonly } = props;
+  return readonly || !id
     ? []
     : HELD.map((name) => Kept.set({ id, name, scope }, held?.[name]));
 };
@@ -1792,11 +1792,11 @@ export const Playground = Html.component({
       [JSON.stringify(tunedIn(props.state)), Boolean(props.state?.tune?.available)],
       () => Stream.make(Message.ReadLog()),
     ),
-    !props.exhibit && model.unsent && leaving,
+    !props.readonly && model.unsent && leaving,
   ],
   view: (h, model) => {
     const { props } = h;
-    const interactive = !props.exhibit;
+    const interactive = !props.readonly;
     const { submits, sent: sending, said, picks, drawn, scene } = partsOf(props);
     const children = props.children ?? [];
     const named = Object.hasOwn(props.attrs ?? {}, "controls")

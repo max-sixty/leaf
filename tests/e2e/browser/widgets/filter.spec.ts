@@ -309,7 +309,7 @@ test("filter wraps lf-options with a selection choice, held rows, keyboard, and 
     <lf-group id="pick-group" label="Choose packages">
       <lf-filter id="pick-filter" by="Reason, Kind">
         <header class="cols"><span>Name</span><span>Reason</span></header>
-        <lf-options id="pick-list" multiple closed>
+        <lf-options id="pick-list" multiple no-other>
           <lf-option id="opt-1" selected data-reason="unused" data-kind="app">Alpha</lf-option>
           <lf-option id="opt-2" data-reason="installed" data-kind="app">Beta</lf-option>
           <lf-option id="opt-3" selected data-reason="unused" data-kind="cli">Gamma</lf-option>
@@ -437,11 +437,11 @@ test("filter with two direct lf-options keeps selection filter across reload", a
   const twoGroupsHtml = `
     <lf-group id="two-groups" label="Pick items">
       <lf-filter id="two-filter" by="Kind">
-        <lf-options id="a" multiple closed>
+        <lf-options id="a" multiple no-other>
           <lf-option id="a1" selected data-kind="app">A1</lf-option>
           <lf-option id="a2" data-kind="app">A2</lf-option>
         </lf-options>
-        <lf-options id="b" multiple closed>
+        <lf-options id="b" multiple no-other>
           <lf-option id="b1" selected data-kind="cli">B1</lf-option>
           <lf-option id="b2" data-kind="cli">B2</lf-option>
         </lf-options>
@@ -486,12 +486,12 @@ test("custom runtime filter widget composes with lf-options via FilterShare", as
     description: "Filter child options by minimum size in KB.",
     flow: true,
     example:
-      '<lf-min-size id="s"><lf-options id="o" multiple closed><lf-option id="a" data-size="100">A</lf-option></lf-options></lf-min-size>',
+      '<lf-min-size id="s"><lf-options id="o" multiple no-other><lf-option id="a" data-size="100">A</lf-option></lf-options></lf-min-size>',
   };
   const body = `
     <lf-group id="size-group" label="Choose large items">
       <lf-min-size id="size-filter">
-        <lf-options id="size-opts" multiple closed>
+        <lf-options id="size-opts" multiple no-other>
           <lf-option id="small" selected data-size="12">Small (12 KB)</lf-option>
           <lf-option id="medium" data-size="150">Medium (150 KB)</lf-option>
           <lf-option id="large" selected data-size="800">Large (800 KB)</lf-option>
@@ -586,7 +586,7 @@ test("a filtered list of names takes its ends from the names that show", async (
     leafPage(
       "Filtered names",
       '<lf-group id="ask" label="Which one?">' +
-        '<lf-filter id="names"><lf-options id="picks" closed>' +
+        '<lf-filter id="names"><lf-options id="picks" no-other>' +
         '<lf-option id="one">Alder</lf-option><lf-option id="two">Birch oak</lf-option>' +
         '<lf-option id="three">Cedar oak</lf-option><lf-option id="four">Elm</lf-option>' +
         "</lf-options></lf-filter></lf-group>",

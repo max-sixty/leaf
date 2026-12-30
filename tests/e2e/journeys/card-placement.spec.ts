@@ -66,7 +66,7 @@ const rows = (prefix: string) =>
     (_, n) => `<p id="${prefix}-${n}">The export wrote tenant ${n} to its archive.</p>`,
   ).join("");
 const log = (id: string, prefix: string, bound: number) =>
-  `<div id="${id}" data-bound="start" style="--lf-bound: ${bound}rem">${rows(prefix)}</div>`;
+  `<div id="${id}" data-scrollable="start" style="--lf-scroll-height: ${bound}rem">${rows(prefix)}</div>`;
 const pane = (id: string, label: string, body: string) =>
   `<lf-pane id="${id}" label="${label}"><div id="${id}-body">${body}</div></lf-pane>`;
 const radios = (name: string, labels: string, id: string) =>
@@ -86,7 +86,7 @@ const PLACES = {
       `<h1>Nightly export</h1>${LEAD}<p id="para">The export checks each copy.</p>${LEAD}
 ${log("log", "log", 10)}${LEAD}
 ${pane("notes", "Notes", `<p id="note">Retries land on the largest tenants.</p>${LEAD}`)}${LEAD}
-<div id="outer" data-bound="start" style="--lf-bound: 14rem">${LEAD}${log("inner", "in", 7)}${LEAD.repeat(8)}</div>
+<div id="outer" data-scrollable="start" style="--lf-scroll-height: 14rem">${LEAD}${log("inner", "in", 7)}${LEAD.repeat(8)}</div>
 <lf-group id="tb-q" label="Choose bar"><lf-playground id="tb" data-width="available" controls="top">
 <form>${radios("scenario", "AB", ' id="tb-scen"')}${radios("look", "XY", "")}<button>Use these settings</button></form>
 <p>Stage</p><output name="summary">Use <output for="look"></output>.</output></lf-playground></lf-group>${LEAD.repeat(4)}`,

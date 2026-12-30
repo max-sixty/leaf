@@ -115,7 +115,7 @@ const MyWork = Html.component({
                   .attrs(buttonAttributes("row", "lf-my-work-request"))
                   .attr("data-lf-echo", "")
                   .attr("data-lf-related", related ? "" : undefined)
-                  .attr("disabled", h.props.exhibit ? "" : undefined)
+                  .attr("disabled", h.props.readonly ? "" : undefined)
                   .on("click", Message.Open({ id }))
                   .children(
                     context &&

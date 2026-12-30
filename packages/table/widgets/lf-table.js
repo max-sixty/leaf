@@ -246,8 +246,8 @@ const Attend = Mount.makeStream(
 
 // ---------- The component ----------
 
-const live = ({ exhibit, state }            ) =>
-  !exhibit && Boolean(state?.mark?.available);
+const live = ({ readonly, state }            ) =>
+  !readonly && Boolean(state?.mark?.available);
 
 const takeBack = () =>
   RecordAction.make({
@@ -339,7 +339,7 @@ const Table = Html.component({
     },
   },
   view: (h, { at, hidden }) => {
-    const { exhibit, children } = h.props;
+    const { readonly, children } = h.props;
     const {
       answers,
       table,
@@ -427,7 +427,7 @@ const Table = Html.component({
         attrs: row
           ? {
               "data-lf-row": row.ruling ? "answered" : "left",
-              ...(!exhibit && {
+              ...(!readonly && {
                 ...keys.field,
                 tabindex: row === stop ? "0" : "-1",
                 "aria-label": [row.name, ...says].filter(Boolean).join(", "),
@@ -539,7 +539,7 @@ const Table = Html.component({
                     ? drawSource(h, node, {
                         children: [
                           ...node.children.map(draw),
-                          node === table && !exhibit ? foot : null,
+                          node === table && !readonly ? foot : null,
                         ],
                       })
                     : drawSource(h, node);

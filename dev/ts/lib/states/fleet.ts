@@ -340,27 +340,63 @@ export async function fleetAgentOrder(
   await serveFleetListing(page, ctx, pages);
 }
 
+/** The Summary, with Main open and two threads beside it, the second waiting on the user. */
 export async function fleetSummary(
   page: Playwright.Page,
   ctx: DriveContext,
 ): Promise<void> {
   const served = ctx.requireServed();
-  const ask = (attempt: string, text: string) =>
-    served.client.post({ kind: "comment", attempt, text });
-  await ask("stills-asked-merge", "did anything get merged without a review?");
-  const asked = await ask("stills-asked-slow", "why is the count so slow?");
-  await asAgent(ctx, "thread", "reply", [
-    String(asked["id"]),
-    "--text",
+  const ask = async (attempt: string, text: string, datum?: string) => {
+    const anchor = datum && { anchor: { element: "fleet", datum } };
+    const asked = await served.client.post({
+      kind: "comment",
+      attempt,
+      text,
+      ...anchor,
+    });
+    return String(asked["id"]);
+  };
+  const reply = (to: string, text: string, ...more: ReadonlyArray<string>) =>
+    asAgent(ctx, "thread", "reply", [to, "--text", text, ...more]);
+  const main = await ask(
+    "stills-asked-merge",
+    "did anything get merged without a review? and why is the count so slow?",
+    "chat:main",
+  );
+  const slow = await ask("stills-asked-slow", "why is the count so slow?");
+  await reply(
+    slow,
     "It counts every photo twice. The camera started saving a thumbnail beside each " +
       "photo on Friday, and the count reads both.\n\nSkipping the thumbnails would " +
       "halve what's left, to about an hour.",
-  ]);
+  );
+  await reply(
+    main,
+    "One was: the importer's new column names, last night. Its tests passed.\n\n" +
+      `The count has its own thread: [Why the count is slow](#thread=${slow}).`,
+  );
+  const bracket = await ask(
+    "stills-asked-bracket",
+    "which bracket fits the thick poles?",
+  );
+  await reply(bracket, "The 60 mm one. Shall I order three?", "--question");
   await fleetAgentOrder(page, ctx);
   await page.getByRole("button", { name: "Summary" }).click();
   await ctx
-    .expect(page.getByRole("listitem").filter({ hasText: "counts every photo twice" }))
+    .expect(page.getByRole("link", { name: "Why the count is slow" }))
     .toBeVisible();
+  await settle(page);
+}
+
+/** The Summary's chat over the whole width, with one of its threads open. */
+export async function fleetThread(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetSummary(page, ctx);
+  await page.getByRole("radio", { name: "Chat", exact: true }).click();
+  await page.locator(".lf-fleet-talk", { hasText: "why is the count" }).click();
+  await ctx.expect(page.getByText("counts every photo twice")).toBeVisible();
   await settle(page);
 }
 

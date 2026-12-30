@@ -2416,6 +2416,8 @@ test.describe("the summary", () => {
     // Back closes the thread, then returns to the summary.
     await page.goBack();
     await page.goBack();
+    await expect(view).toBeVisible();
+    await talk("is the sweep on?").click();
     await expect(said("is the sweep on?")).toBeVisible();
   });
 });

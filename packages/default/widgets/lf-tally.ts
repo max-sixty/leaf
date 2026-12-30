@@ -120,7 +120,7 @@ export const Tally = Html.component({
                         .attr("data-lf-tone", "user")
                         .on("mousedown", () => undefined, keepsFocus)
                         .on("click", TallyMessage.ClickedNext())
-                        .children(h.span.children("Next question")),
+                        .children("Next question"),
                   )
                 : null,
               h.span

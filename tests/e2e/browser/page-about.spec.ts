@@ -91,7 +91,7 @@ async function detailsIn(about: Locator): Promise<string[]> {
     "https://github.com/max-sixty/leaf/issues/new",
   );
   expect(issue.searchParams.get("body")).toBe(
-    `What were you doing when this happened?\n\n\n\`\`\`\n${copied}\n\`\`\``,
+    `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${copied}\n\`\`\``,
   );
   return lines;
 }

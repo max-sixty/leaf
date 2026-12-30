@@ -192,7 +192,7 @@ test("a clean page folds four details lines, wires Copy and issue link, and dism
     );
     assert.equal(
       issue.searchParams.get("body"),
-      `What were you doing when this happened?\n\n\n\`\`\`\n${copied}\n\`\`\``,
+      `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${copied}\n\`\`\``,
     );
 
     // Clicking Close triggers Dismissed -> About.dismiss, then dialog close emits RequestedClose.

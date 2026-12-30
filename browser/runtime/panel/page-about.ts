@@ -177,7 +177,7 @@ export const detailsText = (details: readonly Fact[]) =>
 
 const issueAddress = (details: string) =>
   `${NEW_ISSUE}?${new URLSearchParams({
-    body: `What were you doing when this happened?\n\n\n\`\`\`\n${details}\n\`\`\``,
+    body: `What happened, and what did you expect? Paste a screenshot if you can.\n\n\n\`\`\`\n${details}\n\`\`\``,
   })}`;
 
 // What names the page and its session, which stays out of the page details.

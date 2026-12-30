@@ -5818,9 +5818,8 @@ test("Tell reports view-derived outputs from view", async () => {
 
 test("visual widget reporting shown on Leaf satisfies drawsAbsentParts and receives Show even for visible parts", async () => {
   const { revealAddressed } = await import("/runtime/readings/anchor-resolution.js");
-  const { drawsAbsentParts, visualPart } = await import(
-    "/runtime/state/visual-parts.js"
-  );
+  const { drawsAbsentParts, visualPart } =
+    await import("/runtime/state/visual-parts.js");
   /** @type {string[]} */
   const asked = [];
   const Msg = UiSchema.TaggedEnum({

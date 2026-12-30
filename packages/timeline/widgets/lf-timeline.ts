@@ -542,7 +542,9 @@ export const Timeline = Html.component({
     PressedStepControl: ($, { step }) => selectStep($, step, true),
     PickedStep: ($, { step }) => selectStep($, step, false),
     RevealedEvent: ($, { trip, key }) => {
-      const event = readTimeline($.props).events.find(({ id }) => `event:${id}` === key);
+      const event = readTimeline($.props).events.find(
+        ({ id }) => `event:${id}` === key,
+      );
       return $.combine(
         ($) => $.evolve({ shown: { id: trip, at: event ? key : null } }),
         ($) => (event ? selectStep($, event.step, false) : $),

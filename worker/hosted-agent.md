@@ -153,9 +153,9 @@ On the page and in the reply:
 - Where one element draws the page from its data, add no words or elements to
   `index.html`, since they push the page out of shape. Change the data instead: write the
   whole new `value` to a file and store it with
-  `leaf data set . <source> --file <that file>`, where `data/<source>@….json` holds the
-  one it has now. Then check that everything you said you would change did, and that the
-  rest of the data still agrees with it.
+  `leaf data set . <source> --file <that file>`, where `data/<source>.json` holds the one
+  it has now. Then check that everything you said you would change did, and that the rest
+  of the data still agrees with it.
 - You can't see the page or try it. So apart from what an attribute draws, add no mark,
   label or column to what a script draws, and no checkbox, button or other control
   anywhere. Where they ask for one, say in the reply that the agent in their own

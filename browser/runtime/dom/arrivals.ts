@@ -474,7 +474,7 @@ function announceScroll(box: Element | null) {
 //
 // A write that would leave the box where it stands writes nothing
 // (lib/scroll-range.js, `scrollMoves`, says what such a write would do), so a writer may
-// restate a position as often as it likes, as `keeps` lets one restate a DOM value.
+// restate a position as often as it likes, as `setAttrIfChanged` lets one restate a DOM value.
 // Stopping a scroll is a write of its own (`stopWhereItStands`).
 export function setScroll(box: Element, to: { top?: number; left?: number }) {
   const { scrollTop, scrollLeft } = box;

@@ -1,7 +1,7 @@
 /* What tests/e2e/browser/controls/focus.spec.ts and presses.spec.ts do inside the
    page. */
 import {
-  handBack,
+  returnFocus,
   holdFocus,
   move,
   onLocationChange,
@@ -39,8 +39,8 @@ type HandBackStep =
   | "user moved on"
   | "user landed and let go";
 
-/** Close a layer the user stands in and hand them back (readings/let-go.ts,
- *  `handBack`) as `step` says, then answer where they stand two frames later, by id
+/** Close a layer the user stands in and hand them back (readings/focus-return.ts,
+ *  `returnFocus`) as `step` says, then answer where they stand two frames later, by id
  *  or else tag. The layer holds the button they stand on, and hiding it drops their
  *  focus; `#shut` is a hidden button and `#open` a shown one, both at the start of
  *  `main`. */
@@ -61,25 +61,25 @@ export async function handBackAfter(step: HandBackStep): Promise<string> {
   const layer = made("div", "layer");
   made("button", "inside", layer).focus();
   layer.hidden = true;
-  if (step === "first that lands") handBack(shut, open);
+  if (step === "first that lands") returnFocus(shut, open);
   if (step === "disabled first") {
     const disabled = made("button", "disabled");
     disabled.setAttribute("disabled", "");
-    handBack(disabled, open);
+    returnFocus(disabled, open);
   }
-  if (step === "nothing to land on") handBack(document.createElement("button"));
-  if (step === "body") handBack(document.body);
+  if (step === "nothing to land on") returnFocus(document.createElement("button"));
+  if (step === "body") returnFocus(document.body);
   if (step === "shown by the next frame") {
-    handBack(shut);
+    returnFocus(shut);
     shut.hidden = false;
   }
   if (step === "user moved on") {
-    handBack(shut);
+    returnFocus(shut);
     open.focus();
     shut.hidden = false;
   }
   if (step === "user landed and let go") {
-    handBack(shut);
+    returnFocus(shut);
     open.focus();
     open.blur();
     shut.hidden = false;

@@ -19,7 +19,7 @@
  * synchronously so floating boxes follow a live drag in the same frame.
  *
  * `pageMoved` moves on every scroll event, so each reading that follows it writes only
- * what changed (lib/keeps.js). Target paint and the design legend stand in the planes of
+ * what changed (lib/dom-diff.js). Target paint and the design legend stand in the planes of
  * what carries their targets (readings/target-paint-geometry.js, `paintHomes`), where the
  * browser moves them with every scroll, so a scroll finds nothing to write unless it
  * changed what the paint stands over.

@@ -82,7 +82,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { isHTML } from "../../shared/shadow-tree.js";
 import { capitalized, labelWords } from "../../lib/text-format.js";
-import { dismissPopovers, handBack } from "../../readings/let-go.js";
+import { dismissPopovers, returnFocus } from "../../readings/focus-return.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
 import { beginWalk, listWalkPosition } from "../../records/walk-position.js";
 import {
@@ -96,7 +96,11 @@ import { placeable } from "../../dom/focus-targets.js";
 import { presented } from "../../dom/geometry.js";
 import { documentRuntime } from "../../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
-import { CaretSchema, type Caret, type WorkingPlace } from "../../base/held-place.js";
+import {
+  CaretSchema,
+  type Caret,
+  type SavedPosition,
+} from "../../base/saved-position.js";
 import { chosenMatch, steppedMatch, wireCombobox } from "../panel-helpers.js";
 import {
   offerAttributes,
@@ -428,7 +432,7 @@ type ReferenceOpening = typeof ReferenceOpeningSchema.Type;
  *  where a navigation ended it with words typed in its search. */
 const referenceOpening = Atom.make<ReferenceOpening | null>(null).pipe(Atom.keepAlive);
 const referencePlaces = Atom.make<{
-  readonly held: WorkingPlace | null;
+  readonly held: SavedPosition | null;
   readonly returnTo: Element | null;
   readonly origin: Element | null;
 }>({ held: null, returnTo: null, origin: null }).pipe(Atom.keepAlive);
@@ -455,7 +459,7 @@ export function openCommandReference({
   returnTo = null,
   query = "",
 }: {
-  held?: WorkingPlace | null;
+  held?: SavedPosition | null;
   returnTo?: Element | null;
   query?: string;
 } = {}) {
@@ -535,8 +539,8 @@ const SEARCH = searchFieldMarks("lf-command-reference-search", {
  *  so the popovers go first and the catalog is read from where that leaves the user. A
  *  user working from the page stands on `body`, which is no place to hand back to:
  *  focusing it resets the browser's sequential focus navigation starting point to the
- *  top of the document, so closing lands them where they read (readings/let-go.js,
- *  `handBack`). */
+ *  top of the document, so closing lands them where they read (readings/focus-return.js,
+ *  `returnFocus`). */
 export class CaptureReference extends UiCommand.Service<CaptureReference>()(
   "CommandReference.capture",
   { args: { key: Schema.Number } },
@@ -546,7 +550,7 @@ export class CaptureReference extends UiCommand.Service<CaptureReference>()(
  *  started this (records/dialog-opening.js, `handOn`): where it closes for a `picked`
  *  command, to where the user stood (`origin`), and the pick goes back to the reference,
  *  which asks its owner for it there (`HandedBack`); on dismissal, to `returnTo`, else
- *  `origin`, else to the place they read (`handBack`). An opening `key` that no longer
+ *  `origin`, else to the place they read (`returnFocus`). An opening `key` that no longer
  *  stands has ended, as a navigation ends it (`KeepPlace`), so it hands nobody back. */
 export class CloseReference extends UiCommand.Service<CloseReference>()(
   "CommandReference.close",
@@ -635,7 +639,7 @@ export const commandReferenceLayer = Layer.mergeAll(
                 focusDestination(land, "return", { visible: true })
               )
                 return;
-              handBack(land);
+              returnFocus(land);
             },
           );
           return picked;

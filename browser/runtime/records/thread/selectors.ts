@@ -70,7 +70,7 @@ export type ThreadParts = {
 // whole where its pieces stand apart, as the panel's view does for its head and its
 // field (`wholeThread`), and `controls`, the element holding the controls it draws for
 // the thread as its own, as the panel's head holds Close, which focus's identity finds
-// by their keys (records/carry.js, `focusedBy`).
+// by their keys (records/form-preservation.js, `focusedBy`).
 const declaredParts = new WeakMap<Element, ThreadParts>();
 export const declareThreadParts = (thread: Element, parts: ThreadParts) =>
   declaredParts.set(thread, parts);

@@ -23,10 +23,10 @@ type SessionCheck = Pick<ServerClientService, "sessionIsActive">;
 
 /** Whether a person's browser has the page on screen, perhaps beside the window they
  *  are working in. */
-export const personSeesPage = (serverClient: SessionCheck) =>
+export const isUserViewing = (serverClient: SessionCheck) =>
   navigator.webdriver !== true && serverClient.sessionIsActive() && pageShows();
 
 /** Whether a person is in the page: it is on their screen and its window has focus. A
  *  browser standing beside the terminal they type into is seen but not read. */
-export const personIsReading = (serverClient: SessionCheck) =>
-  personSeesPage(serverClient) && document.hasFocus();
+export const isUserFocused = (serverClient: SessionCheck) =>
+  isUserViewing(serverClient) && document.hasFocus();

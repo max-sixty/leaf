@@ -44,7 +44,7 @@ import {
   type WordPart,
   wordsText,
 } from "../base/voice.js";
-import { letGo } from "../readings/let-go.js";
+import { blurToReading } from "../readings/focus-return.js";
 import { readCaret } from "../dom/focus-targets.js";
 import { onUserInput } from "../dom/user-inputs.js";
 import { advertisesKeys, spell } from "../dom/keyboard/bindings.js";
@@ -821,7 +821,7 @@ export const createField = Effect.fnUntraced(function* (
       if (!parked) return;
       noticeDraftKept(parked, notifications);
       const host = panelNodes()?.host;
-      if (host) letGo(host);
+      if (host) blurToReading(host);
       return;
     }
     const saved = latestSavedPageDraft();

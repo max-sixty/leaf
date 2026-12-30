@@ -431,5 +431,5 @@ A page's own server never waits for the serving lock to exit, since a change hol
 waits for that server. One that finds nobody holding its page retires only where it gets
 the lock at once and confirms that the page is still unheld and still uses `session`
 lifetime. It then holds the serving lock until its listening socket and `server.lock`
-are closed. `acquireServing` waits at most 30 s by default, or a hook's shorter deadline,
-and fails with `ServerChangingError` naming `serving.lock` when the lock stays held.
+are closed. A hook that needs the serving lock waits no longer than its own deadline
+allows.

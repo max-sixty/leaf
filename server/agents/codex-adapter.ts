@@ -27,7 +27,7 @@ import {
 import { isDarwin, writeFdLine } from "../platform/fs-ops";
 import { readEnv, retryDelaySeconds } from "../platform/util";
 import { findExecutable } from "../platform/which";
-import { Leases, SERVING_LOCK_DEFAULT_DEADLINE } from "../platform/leases";
+import { Leases } from "../platform/leases";
 import { RefusedError, errorMessage } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { withPageTransaction } from "../records/transaction";
@@ -284,9 +284,7 @@ export const preparingAdapter = Effect.fn("codexAdapter.preparingAdapter")(funct
   }
 
   const startLock = yield* fileLock
-    .acquireForStart(home.sessionStartLockPath(harness.session), {
-      deadline: deadline ?? SERVING_LOCK_DEFAULT_DEADLINE,
-    })
+    .acquireForStart(home.sessionStartLockPath(harness.session), { deadline })
     .pipe(
       Effect.catchTag(
         "LockTimeoutError",

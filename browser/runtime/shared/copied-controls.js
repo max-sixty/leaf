@@ -1,7 +1,7 @@
 /* Compiled from copied-controls.ts by build/typescript.mjs; edit that file. */ /* The controls of an exported page that nothing answers: each stands greyed, and one tip,
    placed by CSS alone, says why at whichever the reader points at. */
-import { actionClass } from "./control-faces.js";
-import { keeps } from "./keeps.js";
+import { actionClass } from "../lib/control-faces.js";
+import { keeps } from "../lib/keeps.js";
 
 const COPY =
   "This is a copy, so its controls don’t work. To answer, reply to the message it came with.";

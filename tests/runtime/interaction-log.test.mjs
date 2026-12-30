@@ -44,7 +44,7 @@ const startLog = (t) =>
 const until = (reached) =>
   Effect.gen(function* () {
     for (let tick = 0; !reached() && tick < 100; tick += 1) {
-      yield* TestClock.adjust(250);
+      yield* TestClock.adjust(500);
     }
     assert.ok(reached(), "interaction log never reached the expected state");
   });
@@ -108,7 +108,7 @@ effectTest("a document whose server marks the interaction log off posts nothing"
     log.record("click", { n: 0 });
     document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     window.dispatchEvent(new Event("pagehide"));
-    yield* TestClock.adjust(250);
+    yield* TestClock.adjust(500);
     assert.equal(state.refusals, 0);
   }),
 );

@@ -10,7 +10,7 @@
    no descriptor behind. A message's markup is bound when each wording is prepared,
    before the thread mounts it, so a module connecting there finds its widget at once. */
 import { runtimeAtoms } from "../state/context.js";
-import { holdsFor } from "../lib/declared-fact.js";
+import { holdsFor } from "../shared/declared-fact.js";
 import { declaredElements, registry } from "../state/registry.js";
 import { inPage } from "../readings/passages.js";
 import { readAtom } from "../base/state-atom.js";

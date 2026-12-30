@@ -28,13 +28,13 @@ import {
 
 
 } from "../state/page-source.js";
-import { stillAsks } from "../lib/question.js";
+import { stillAsks } from "../shared/question.js";
 import { declarationFor, registry } from "../state/registry.js";
 import { whenApplicationPresented } from "../state/semantic-state.js";
 import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
-import { scriptKind } from "../lib/script-kind.js";
+import { scriptKind } from "../shared/script-kind.js";
 import { composedParentNode } from "../lib/shadow-tree.js";
 import { markdownSource, pageLinks } from "./page-markdown.js";
 import { reviseSource,            } from "./source-revision.js";

@@ -242,7 +242,7 @@ once the two agree.
 When `anchor-name` moves from one element to another, or goes, as on `:hover`, the box
 anchored to it stays where it was until something else on the page restyles. An exported
 page's one tip moves this way with no script to restyle anything, so each control it
-names also starts a transition that draws nothing (`lib/copied-controls.ts`). Before
+names also starts a transition that draws nothing (`shared/copied-controls.ts`). Before
 Safari 26 no box can be anchored in CSS, so there the tip never shows. Recheck by
 removing the transition and pointing at two options of an exported page in turn.
 
@@ -661,6 +661,23 @@ user then types, so nothing marks the card the thread keys act on. Leaf leaves t
 it is: `visibleFocus` (`dom/focus.ts`) takes the browser's answer. Recheck on
 `examples/review-a-plan.html`: click the first margin marker, press Shift, and read
 whether the card's `.lf-page-thread` matches `:focus-visible`.
+
+### A tap's click waits for short timers on an iPhone
+
+WebKit on an iPhone holds a tap's click while it looks for anything the tap may have
+brought up, such as a menu that opens under a pointer. It waits 32 ms, and then for each
+timer of 400 ms or less that the page started as it heard the finger land, or the mouse
+move that follows its lift (`ContentChangeObserver`, in WebKit's source). A form control
+and an element with a control's role take their click at once. On a simulated iPhone (iOS
+27.3, December 30, 2026) a 250 ms timer held the click on a picture, a link, an option and
+a fold's summary for some 200 ms after the lift, against 40 ms without it. So no code that
+hears those events starts such a timer: the activity log, which hears them all, waits
+longer (`browser/runtime/transport/interaction-log.ts`, `FLUSH_MS`). Desktop WebKit
+doesn't wait, so `tests/e2e/browser/taps.spec.ts` looks for the timers themselves.
+
+Recheck: on an iPhone, tap a `div` with a `click` listener, on a page whose `pointerdown`
+listener calls `setTimeout(() => {}, 250)`, and read the time from `pointerup` to `click`.
+The gap closes once that is the same without the timer.
 
 ### Selecting words inside a button by mouse in WebKit
 

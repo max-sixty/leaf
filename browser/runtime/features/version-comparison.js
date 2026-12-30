@@ -42,7 +42,7 @@ import { renderMarkdown } from "../lib/markdown.js";
 import { builtIn, byRenderedOrder } from "../lib/shadow-tree.js";
 import { alignInlineText, mostKept } from "../lib/text-alignment.js";
 
-import { bodyIsData } from "../lib/declared-fact.js";
+import { bodyIsData } from "../shared/declared-fact.js";
 import { DRAWING } from "../lib/shown-box.js";
 import { counted } from "../lib/words.js";
 import { ADDRESSABLE, resolveAnchor } from "../readings/anchor-resolution.js";
@@ -67,7 +67,7 @@ import {
   tagsDeclaring,
   upgrades,
 } from "../state/registry.js";
-import { SUGGESTION } from "../lib/suggestion.js";
+import { SUGGESTION } from "../shared/suggestion.js";
 import { projectDocument, readApplication } from "../state/semantic-state.js";
 import { executeHttp, received } from "../transport/http.js";
 import { ServerClient, LayerRefused } from "../transport/server-client.js";

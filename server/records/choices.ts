@@ -23,7 +23,7 @@
  *   say what is sent.
  */
 import { Schema } from "effect";
-import { stillAsks } from "../../browser/runtime/lib/question";
+import { stillAsks } from "../../browser/runtime/shared/question";
 import type { AuthoringElement } from "../source/html";
 import { collapse, elementName } from "../source/passages";
 import { questionSources } from "../source/reading";

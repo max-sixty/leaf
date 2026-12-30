@@ -117,7 +117,7 @@ import { registeredTag, registry } from "../../state/registry.js";
 import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
 import { readAtom,               } from "../../base/state-atom.js";
 
-import { isNews } from "../../lib/thread-readings.js";
+import { isNews } from "../../shared/thread-readings.js";
 
 
 

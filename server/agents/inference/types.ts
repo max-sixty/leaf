@@ -105,6 +105,13 @@ export interface InferenceResult {
   readonly usage: InferenceUsage;
 }
 
+export const LlmRequestSchema = Schema.Struct({
+  input: Schema.String,
+  instructions: Schema.optionalKey(Schema.String),
+  schema: Schema.Record(Schema.String, Schema.Unknown),
+});
+export type LlmRequest = typeof LlmRequestSchema.Type;
+
 export interface InferenceRequest {
   readonly input: string;
   readonly pageDir: string;

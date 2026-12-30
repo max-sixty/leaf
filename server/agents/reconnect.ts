@@ -18,13 +18,14 @@ import { ChildProcessSpawner } from "effect/process";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { RefusedError, type SourceFinding, errorMessage } from "../platform/refusals";
+import { providing } from "../platform/util";
 import { writeRefusal } from "../records/admission";
 import { readEvents } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { renewLayer } from "../pages/renewal";
 import { PageServices } from "../serving/service-record";
 import { isRunningLeaf } from "../source/layer";
-import type { RevisionCache } from "../source/revisions";
+import { RevisionCache } from "../source/revisions";
 import {
   canonicalPath,
   initialized,
@@ -97,20 +98,19 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
   > = Layer.effect(
     Reconnect,
     Effect.gen(function* () {
-      const ctx = yield* Effect.context<
-        | FileSystem.FileSystem
-        | Path.Path
-        | FileLock
-        | Leases
-        | RevisionCache
-        | StateHome
-        | Sessions
-        | Harnesses
-        | Claims
-        | PageServices
-        | ChildProcessSpawner.ChildProcessSpawner
-      >();
-      const provide = Effect.provideContext(ctx);
+      const provide = yield* providing(
+        FileSystem.FileSystem,
+        Path.Path,
+        FileLock,
+        Leases,
+        RevisionCache,
+        StateHome,
+        Sessions,
+        Harnesses,
+        Claims,
+        PageServices,
+        ChildProcessSpawner.ChildProcessSpawner,
+      );
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
       const leases = yield* Leases;
@@ -135,11 +135,11 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             // Skip unreadable held page folders per claim (`session-lifetime.md`).
             const candidate = yield* Effect.gen(function* () {
               if (yield* pageServices.isPreview(pageDir)) return undefined;
-              if (!(yield* provide(initialized(pageDir)))) return undefined;
+              if (!(yield* initialized(pageDir))) return undefined;
               const service = yield* pageServices.readService(pageDir);
               if (service === undefined || !service.enabled) return undefined;
               const active = yield* claims.isActive(resolved);
-              const canonical = yield* provide(canonicalPath(pageDir));
+              const canonical = yield* canonicalPath(pageDir);
               const running = yield* pageServices.runningServer(canonical);
               return !(active && running !== undefined) ? canonical : undefined;
             }).pipe(Effect.catchIf(isPermissionDenied, () => Effect.undefined));
@@ -149,6 +149,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           }
           return pages;
         },
+        provide,
       );
 
       const toMove: ReconnectService["toMove"] = Effect.fn("Reconnect.toMove")(
@@ -160,17 +161,17 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           if (!(yield* claims.isActive(resolved))) return false;
           return yield* Effect.gen(function* () {
             if (yield* pageServices.isPreview(pageDir)) return false;
-            const canonical = yield* provide(canonicalPath(pageDir));
+            const canonical = yield* canonicalPath(pageDir);
             const running = yield* pageServices.runningServer(canonical);
             if (running === undefined) return false;
 
-            const current = yield* provide(isRunningLeaf(running.runtime));
+            const current = yield* isRunningLeaf(running.runtime);
             if (current) return false;
             const runtimePath =
               typeof running.runtime["path"] === "string"
                 ? running.runtime["path"]
                 : undefined;
-            const root = yield* provide(pluginRoot());
+            const root = yield* pluginRoot();
             if (
               runtimePath !== undefined &&
               runtimePath !== root &&
@@ -178,12 +179,13 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             ) {
               if (yield* fs.exists(pathService.join(runtimePath, ".git"))) return false;
             }
-            const refusal = yield* provide(writeRefusal(canonical)).pipe(
+            const refusal = yield* writeRefusal(canonical).pipe(
               Effect.catchTag("RefusedError", () => Effect.succeed(null)),
             );
             return refusal === null;
           }).pipe(Effect.catchIf(isPermissionDenied, () => Effect.succeed(false)));
         },
+        provide,
       );
 
       const moveServers: ReconnectService["moveServers"] = Effect.fn(
@@ -228,36 +230,35 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           return Effect.succeed([{ ...state, movedPages }, undefined] as const);
         });
 
-      const claimFrom = (
-        holder: HarnessInstance,
-        pageDir: string,
-        claim: PageClaim,
-        startedMs: number,
-      ) =>
-        Effect.scoped(
-          Effect.gen(function* () {
-            const nowMs = yield* Clock.currentTimeMillis;
-            yield* leases.acquireServing(pageDir, {
-              deadline: remainingFrom(startedMs, nowMs),
-            });
-            yield* provide(
-              withPageTransaction(pageDir, {}, () =>
-                Effect.gen(function* () {
-                  const current = yield* claims.read(pageDir);
-                  if (!claimantMatches(current?.claim, holder)) {
-                    return yield* new RefusedError({
-                      reason: "another session has taken the page, or it was released",
-                    });
-                  }
-                  if (holder.session !== claim.id)
-                    yield* listMoved(holder.session, pageDir, true);
-                  yield* claims.publish(pageDir, claim);
-                  yield* listMoved(claim.id, pageDir, false);
-                }),
-              ),
-            );
-          }),
-        );
+      const claimFrom = Effect.fnUntraced(
+        function* (
+          holder: HarnessInstance,
+          pageDir: string,
+          claim: PageClaim,
+          startedMs: number,
+        ) {
+          const nowMs = yield* Clock.currentTimeMillis;
+          yield* leases.acquireServing(pageDir, {
+            deadline: remainingFrom(startedMs, nowMs),
+          });
+          yield* withPageTransaction(pageDir, {}, () =>
+            Effect.gen(function* () {
+              const current = yield* claims.read(pageDir);
+              if (!claimantMatches(current?.claim, holder)) {
+                return yield* new RefusedError({
+                  reason: "another session has taken the page, or it was released",
+                });
+              }
+              if (holder.session !== claim.id)
+                yield* listMoved(holder.session, pageDir, true);
+              yield* claims.publish(pageDir, claim);
+              yield* listMoved(claim.id, pageDir, false);
+            }),
+          );
+        },
+        Effect.scoped,
+        provide,
+      );
 
       const serveAgain: ReconnectService["serveAgain"] = Effect.fn(
         "Reconnect.serveAgain",
@@ -311,7 +312,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             const deadline = remainingFrom(startedMs, nowMs);
             const unready = yield* Effect.gen(function* () {
               if (yield* pageServices.isPreview(pageDir)) return null;
-              return yield* provide(renewLayer(pageDir, harness, { deadline }));
+              return yield* renewLayer(pageDir, harness, { deadline });
             }).pipe(
               Effect.catchTag(["RefusedError", "PlatformError"], () =>
                 Effect.succeed(null),
@@ -320,7 +321,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             if (unready !== null && unready.code !== "renewal-refused") {
               found.push(unready);
             }
-            const speaks = yield* provide(writeRefusal(pageDir)).pipe(
+            const speaks = yield* writeRefusal(pageDir).pipe(
               Effect.map((refusal) => refusal === null),
               Effect.catchTag(["RefusedError", "PlatformError"], () =>
                 Effect.succeed(false),
@@ -330,8 +331,8 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           }
           if (speaksAny) {
             const nowMs = yield* Clock.currentTimeMillis;
-            yield* provide(
-              Effect.scoped(preparingAdapter(harness, remainingFrom(startedMs, nowMs))),
+            yield* Effect.scoped(
+              preparingAdapter(harness, remainingFrom(startedMs, nowMs)),
             ).pipe(
               Effect.catchTag(
                 ["RefusedError", "PlatformError", "FileLockError", "LockTimeoutError"],
@@ -345,9 +346,9 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           const nowMs = yield* Clock.currentTimeMillis;
           const deadline = remainingFrom(startedMs, nowMs);
           const ready = yield* Effect.gen(function* () {
-            const unready = yield* provide(renewLayer(pageDir, harness, { deadline }));
+            const unready = yield* renewLayer(pageDir, harness, { deadline });
             if (unready !== null) found.push(unready);
-            yield* provide(readEvents(pageDir));
+            yield* readEvents(pageDir);
             return true as const;
           }).pipe(
             // The hook names a page this Leaf can't read (`HookTransport.carryTurn`).
@@ -365,7 +366,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         }
 
         return [...found, ...(yield* moveServers(harness, startedMs))];
-      });
+      }, provide);
 
       const serveResumed: ReconnectService["serveResumed"] = Effect.fn(
         "Reconnect.serveResumed",
@@ -412,7 +413,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
         const untaken: Array<SourceFinding> = [];
         for (const page of moved) {
           const now = yield* claims.read(page);
-          if (now === null || !(yield* provide(initialized(page)))) continue;
+          if (now === null || !(yield* initialized(page))) continue;
           // A session this process ran before may not have been recorded as ended yet.
           const ended =
             Equal.equals(now.session?.owner, owner) ||
@@ -441,7 +442,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
             .pipe(Effect.ignore);
         }
         return untaken;
-      });
+      }, provide);
 
       return Reconnect.of({
         toServe,

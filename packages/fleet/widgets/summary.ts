@@ -25,6 +25,7 @@ import {
   Html,
   Mount,
   Schema,
+  Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
@@ -35,8 +36,7 @@ import {
   withKeys,
 } from "/runtime/effect-widget.js";
 import { buttonAttributes, radioGroup } from "/runtime/lib/controls.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
-import { sizeObserver } from "/runtime/lib/frame-pass.js";
+import { listenEvents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/words.js";
 import { GlideRows } from "./glide.js";
@@ -124,16 +124,12 @@ const KeepsPlace = Mount.makeStream(
     }),
 );
 // Whether the summary has room for the goals beside the chat, by the width of its head.
-const Room = Mount.makeStream("FleetSummary.room", {}, (head: HTMLElement) =>
-  listenEvents<Message>((send) => {
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    const size = sizeObserver(() =>
-      send(Message.Narrowed({ narrow: head.offsetWidth < 50 * rem })),
-    );
-    size.observe(head);
-    return () => size.disconnect();
-  }),
-);
+const Room = Mount.makeStream("FleetSummary.room", {}, (head: HTMLElement) => {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return observeSize(head).pipe(
+    Stream.map(() => Message.Narrowed({ narrow: head.offsetWidth < 50 * rem })),
+  );
+});
 const questionsOf = (goals: readonly SummaryGoal[] | null) =>
   (goals ?? []).flatMap(({ questions }) => questions);
 
@@ -157,10 +153,10 @@ export const Summary = Html.component({
     shows: SummaryShows,
     // What the chat shows (`messages.ts`).
     thread: Schema.String,
-    // The threads that hold the answers to requests made in the sidebar.
-    receipts: Schema.Array(Schema.String),
     // How far the goals are scrolled.
     at: Schema.Number,
+    // Whether the reader is among Fleet's rows, which hold their places meanwhile.
+    held: Schema.Boolean,
     // Counts each time the rows held under the reader settle (`GlideRows`).
     glide: Schema.Number,
   }),
@@ -414,8 +410,8 @@ export const Summary = Html.component({
                 widget,
                 shown: h.props.thread,
                 asks: model.asks,
+                held: h.props.held,
                 glide: h.props.glide,
-                receipts: h.props.receipts,
                 linked:
                   shows === "both"
                     ? [...goals.map(({ id }) => id), ...asked.map(({ key }) => key)]

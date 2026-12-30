@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Animate the parts of a logo</title>
+    <meta
+      name="description"
+      content="Compare a whole-icon animation against moving the stem, lobes, midrib, and lines independently across 18 page events, scrub any gesture, and pick a motion style."
+    />
+    <link rel="stylesheet" href="/page/logo-motion.css" />
+    <script type="module" src="/page/logo-motion.js"></script>
+  </head>
+  <body>
+    <main class="layout-column">
+      <lf-group id="lm-direction-q" label="Which motion style should the logo wear?">
+        <hgroup id="lm-top">
+          <p>Logo motion</p>
+          <h1>Choose how the logo moves</h1>
+        </hgroup>
+        <p class="lm-lede">
+          Compare a whole-mark wobble against anatomical SVG parts—stem, blade, lobes,
+          midrib, and four paragraph lines—at real sizes, scrub any gesture, or combine
+          the five axes below.
+        </p>
+
+        <lf-playground id="lm-playground">
+          <div class="lm-stage" id="lm-stage" data-width="wide">
+            <div class="lm-stage-head">
+              <div class="lm-stage-title">
+                <strong id="lm-active-name">Work starts</strong>
+                <span id="lm-active-note">Agent takes up work</span>
+              </div>
+              <div class="lm-stage-tools">
+                <button type="button" class="lm-tool-btn" id="lm-btn-replay">
+                  Replay
+                </button>
+                <button
+                  type="button"
+                  class="lm-tool-btn"
+                  id="lm-btn-reel"
+                  aria-pressed="false"
+                >
+                  Play story reel
+                </button>
+              </div>
+            </div>
+
+            <div class="lm-pair">
+              <div class="lm-side" id="lm-side-baseline">
+                <div class="lm-side-head">
+                  <span class="lm-side-title">Whole mask</span>
+                  <span class="lm-side-caption" id="lm-base-side-caption">perk</span>
+                </div>
+                <div class="lm-inspect-row">
+                  <div class="lm-loupe-slot">
+                    <div id="lm-base-loupe"></div>
+                    <span class="lm-loupe-label">88 px loupe</span>
+                  </div>
+                  <div class="lm-small-slots">
+                    <div class="lm-tile-slot">
+                      <div class="lm-folded-tile" id="lm-base-tile">
+                        <span class="lm-tile-dot" id="lm-base-tile-dot"></span>
+                        <span class="lm-tile-badge" id="lm-base-tile-badge"></span>
+                        <div id="lm-base-tile-icon"></div>
+                      </div>
+                      <span class="lm-tile-label">folded</span>
+                    </div>
+                    <div class="lm-tile-slot">
+                      <div class="lm-tab-chip">
+                        <span id="lm-base-tab-icon"></span>
+                        <span>Leaf</span>
+                      </div>
+                      <span class="lm-tile-label">tab</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="lm-panel-mock" id="lm-base-panel">
+                  <span class="lm-panel-status" id="lm-base-panel-status"
+                    >Working on layout pass</span
+                  >
+                  <span class="lm-panel-end">
+                    <span class="lm-panel-size">19 px</span>
+                    <span class="lm-panel-icon-btn" id="lm-base-panel-icon"></span>
+                  </span>
+                </div>
+              </div>
+
+              <div class="lm-side" id="lm-side-proposed">
+                <div class="lm-side-head">
+                  <span class="lm-side-title">Proposed</span>
+                  <span class="lm-side-caption" id="lm-prop-side-caption"
+                    >unfurl · wake</span
+                  >
+                </div>
+                <div class="lm-inspect-row">
+                  <div class="lm-loupe-slot">
+                    <div id="lm-prop-loupe"></div>
+                    <span class="lm-loupe-label">88 px loupe</span>
+                  </div>
+                  <div class="lm-small-slots">
+                    <div class="lm-tile-slot">
+                      <div class="lm-folded-tile" id="lm-prop-tile">
+                        <span class="lm-tile-dot" id="lm-prop-tile-dot"></span>
+                        <span class="lm-tile-badge" id="lm-prop-tile-badge"></span>
+                        <div id="lm-prop-tile-icon"></div>
+                      </div>
+                      <span class="lm-tile-label">folded</span>
+                    </div>
+                    <div class="lm-tile-slot">
+                      <div class="lm-tab-chip">
+                        <span id="lm-prop-tab-icon"></span>
+                        <span>Leaf</span>
+                      </div>
+                      <span class="lm-tile-label">tab</span>
+                    </div>
+                  </div>
+                </div>
+                <div class="lm-panel-mock" id="lm-prop-panel">
+                  <span class="lm-panel-status" id="lm-prop-panel-status"
+                    >Working on layout pass</span
+                  >
+                  <span class="lm-panel-end">
+                    <span class="lm-panel-size">19 px</span>
+                    <span class="lm-panel-icon-btn" id="lm-prop-panel-icon"></span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div class="lm-progress-wrap">
+              <label for="lm-scrubber">Scrub</label>
+              <input
+                type="range"
+                min="0"
+                max="1000"
+                value="0"
+                id="lm-scrubber"
+                class="lm-scrubber"
+              />
+              <span id="lm-progress-ms">0 / 520 ms</span>
+            </div>
+
+            <div class="lm-moments" id="lm-moment-bar">
+              <div class="lm-moment-row">
+                <span class="lm-moment-group">Agent</span>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="delivery"
+                  aria-pressed="true"
+                >
+                  Work starts
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="version"
+                  aria-pressed="false"
+                >
+                  Version
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="reply"
+                  aria-pressed="false"
+                >
+                  Reply
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="new-question"
+                  aria-pressed="false"
+                >
+                  New question
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="questions-empty"
+                  aria-pressed="false"
+                >
+                  Questions empty
+                </button>
+              </div>
+              <div class="lm-moment-row">
+                <span class="lm-moment-group">User</span>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="notice"
+                  aria-pressed="false"
+                >
+                  Notice
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="walk"
+                  aria-pressed="false"
+                >
+                  Walk step
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="send"
+                  aria-pressed="false"
+                >
+                  Send
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="resolve"
+                  aria-pressed="false"
+                >
+                  Resolve
+                </button>
+              </div>
+              <div class="lm-moment-row">
+                <span class="lm-moment-group">State</span>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="working"
+                  aria-pressed="false"
+                >
+                  Working
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="away"
+                  aria-pressed="false"
+                >
+                  Away
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="blocked"
+                  aria-pressed="false"
+                >
+                  Blocked
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="miss"
+                  aria-pressed="false"
+                >
+                  Miss
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="error"
+                  aria-pressed="false"
+                >
+                  Error
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="delivered"
+                  aria-pressed="false"
+                >
+                  Delivered
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="awaiting-user"
+                  aria-pressed="false"
+                >
+                  Awaiting
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="draft-kept"
+                  aria-pressed="false"
+                >
+                  Draft
+                </button>
+                <button
+                  type="button"
+                  class="lm-moment-btn"
+                  data-moment="press"
+                  aria-pressed="false"
+                >
+                  Press
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <form
+            class="lm-scene"
+            id="lm-scene-form"
+            aria-label="Preview scene"
+            data-width="wide"
+          >
+            <fieldset>
+              <legend>Speed</legend>
+              <label><input type="radio" name="speed" value="1" checked /> 1×</label>
+              <label><input type="radio" name="speed" value="0.25" /> 0.25×</label>
+            </fieldset>
+            <fieldset>
+              <legend>Scheme</legend>
+              <label
+                ><input type="radio" name="scheme" value="auto" checked /> Auto</label
+              >
+              <label><input type="radio" name="scheme" value="light" /> Light</label>
+              <label><input type="radio" name="scheme" value="dark" /> Dark</label>
+            </fieldset>
+            <fieldset>
+              <legend>Guides</legend>
+              <label
+                ><input type="radio" name="guides" value="off" checked /> Off</label
+              >
+              <label><input type="radio" name="guides" value="on" /> On</label>
+            </fieldset>
+          </form>
+
+          <form class="lm-choices" id="lm-choices-form" data-width="wide">
+            <fieldset class="lm-presets">
+              <legend>Presets</legend>
+              <div class="lm-preset-grid">
+                <button
+                  type="button"
+                  id="lm-preset-whole"
+                  class="lm-preset-btn"
+                  commandfor="lm-playground"
+                  command="--set"
+                  value="articulation=whole&amp;personality=existing&amp;working=still&amp;coverage=current&amp;glimmer=pure"
+                >
+                  <strong>Whole mask</strong>
+                  <small>Flat silhouette baseline</small>
+                </button>
+                <button
+                  type="button"
+                  id="lm-preset-quiet"
+                  class="lm-preset-btn"
+                  commandfor="lm-playground"
+                  command="--set"
+                  value="articulation=stem&amp;personality=quiet&amp;working=still&amp;coverage=current&amp;glimmer=pure"
+                >
+                  <strong>Pressed Botanical</strong>
+                  <small>Stem pivot · quiet</small>
+                </button>
+                <button
+                  type="button"
+                  id="lm-preset-living"
+                  class="lm-preset-btn"
+                  commandfor="lm-playground"
+                  command="--set"
+                  value="articulation=veins&amp;personality=living&amp;working=sap&amp;coverage=split&amp;glimmer=channel"
+                >
+                  <strong>Living Folio</strong>
+                  <small>Full parts · stepped sap</small>
+                </button>
+                <button
+                  type="button"
+                  id="lm-preset-full"
+                  class="lm-preset-btn"
+                  commandfor="lm-playground"
+                  command="--set"
+                  value="articulation=veins&amp;personality=expressive&amp;working=scan&amp;coverage=full&amp;glimmer=channel"
+                >
+                  <strong>Full Conservatory</strong>
+                  <small>All states · expressive</small>
+                </button>
+              </div>
+            </fieldset>
+
+            <div class="lm-axes-grid">
+              <fieldset class="lm-axis" id="lm-axis-articulation">
+                <legend>1. Articulation (SVG structure)</legend>
+                <label>
+                  <input type="radio" name="articulation" value="whole" />
+                  <span class="lm-axis-title">Whole mask</span>
+                  <small>Moves as one flat square around center</small>
+                </label>
+                <label>
+                  <input type="radio" name="articulation" value="stem" />
+                  <span class="lm-axis-title">Stem + blade</span>
+                  <small>Petiole stays planted; no mask needed</small>
+                </label>
+                <label>
+                  <input type="radio" name="articulation" value="veins" checked />
+                  <span class="lm-axis-title">Full anatomy</span>
+                  <small>Stem, 2 lobes, midrib, and 4 paragraph lines</small>
+                </label>
+              </fieldset>
+
+              <fieldset class="lm-axis" id="lm-axis-personality">
+                <legend>2. Personality (tempo &amp; clear)</legend>
+                <label>
+                  <input type="radio" name="personality" value="existing" />
+                  <span class="lm-axis-title">Simple wobbles</span>
+                  <small>Generic eases, 360° spin on clear</small>
+                </label>
+                <label>
+                  <input type="radio" name="personality" value="quiet" />
+                  <span class="lm-axis-title">Pressed Botanical</span>
+                  <small>Tight, zero overshoot, serene vein align</small>
+                </label>
+                <label>
+                  <input type="radio" name="personality" value="living" checked />
+                  <span class="lm-axis-title lf-recommended">Living Folio</span>
+                  <small>Supple spring, ink writes, bottom-up check</small>
+                </label>
+                <label>
+                  <input type="radio" name="personality" value="expressive" />
+                  <span class="lm-axis-title">Playful Sprout</span>
+                  <small>Bigger flex, joyful flutter-spin on clear</small>
+                </label>
+              </fieldset>
+
+              <fieldset class="lm-axis" id="lm-axis-working">
+                <legend>3. Standing working state</legend>
+                <label>
+                  <input type="radio" name="working" value="still" />
+                  <span class="lm-axis-title">Still</span>
+                  <small>Leaves motion to the text sheen</small>
+                </label>
+                <label>
+                  <input type="radio" name="working" value="sap" checked />
+                  <span class="lm-axis-title">Midrib sap pulse</span>
+                  <small>Stepped 2.2 s pulse up the vein; pauses off-screen</small>
+                </label>
+                <label>
+                  <input type="radio" name="working" value="scan" />
+                  <span class="lm-axis-title">Reading lines 1→4</span>
+                  <small>Soft wave sweeps down the four veins</small>
+                </label>
+                <label>
+                  <input type="radio" name="working" value="breathe" />
+                  <span class="lm-axis-title">Tip breathe</span>
+                  <small>Slow 2° stem sway + lobe breath</small>
+                </label>
+              </fieldset>
+
+              <fieldset class="lm-axis" id="lm-axis-coverage">
+                <legend>4. Event coverage</legend>
+                <label>
+                  <input type="radio" name="coverage" value="current" />
+                  <span class="lm-axis-title">Core 8 moments</span>
+                  <small>version=reply, notice=walk, miss=error</small>
+                </label>
+                <label>
+                  <input type="radio" name="coverage" value="split" checked />
+                  <span class="lm-axis-title">Split core + send/resolve</span>
+                  <small>Separates version, reply, walk, miss, send, resolve</small>
+                </label>
+                <label>
+                  <input type="radio" name="coverage" value="full" />
+                  <span class="lm-axis-title">Full lifecycle + press</span>
+                  <small>Adds delivered, awaiting, draft, blocked, press</small>
+                </label>
+              </fieldset>
+
+              <fieldset class="lm-axis lm-axis-wide" id="lm-axis-glimmer">
+                <legend>5. Negative-space purity</legend>
+                <label>
+                  <input type="radio" name="glimmer" value="pure" />
+                  <span class="lm-axis-title">Pure silhouette</span>
+                  <small>Cutouts stay 100% transparent at all times</small>
+                </label>
+                <label>
+                  <input type="radio" name="glimmer" value="channel" checked />
+                  <span class="lm-axis-title">Brief vein glint</span>
+                  <small
+                    >Subtle highlight runs inside midrib/lines during motion; 0% opacity
+                    at rest</small
+                  >
+                </label>
+              </fieldset>
+            </div>
+
+            <footer class="lm-submit-row">
+              <button type="submit">Use this motion</button>
+              <button type="reset">Reset</button>
+              <output name="summary"
+                ><output for="articulation"></output> ·
+                <output for="personality"></output> · working:<output
+                  for="working"
+                ></output>
+                · <output for="coverage"></output> · <output for="glimmer"></output
+              ></output>
+            </footer>
+          </form>
+        </lf-playground>
+      </lf-group>
+
+      <section id="lm-anatomy">
+        <h2>Resting geometry &amp; parts</h2>
+        <p>
+          Every line starts <code>1.35</code> units right of the midrib; the petiole
+          anchors at <code>(4.55, 29.05)</code> and the blade folds around the
+          <code>41.7°</code> midrib spine. Overlay confirms the split mark matches the
+          static icon at rest.
+        </p>
+        <div class="lm-anatomy-grid">
+          <figure class="lm-anatomy-card" id="lm-card-original">
+            <div id="lm-fig-original"></div>
+            <figcaption>Original compound path</figcaption>
+          </figure>
+          <figure class="lm-anatomy-card" id="lm-card-split">
+            <div id="lm-fig-split"></div>
+            <figcaption>Named parts + guides</figcaption>
+          </figure>
+          <figure class="lm-anatomy-card" id="lm-card-diff">
+            <div class="lm-diff-stack" id="lm-fig-diff"></div>
+            <figcaption>Red (orig) + blue (split)</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="lm-events">
+        <h2>Page events mapped to motion</h2>
+        <p>
+          Press <strong>Play</strong> on any row to preview it both inline and in the
+          stage above.
+        </p>
+        <div class="lf-scroll" data-width="wide">
+          <table class="lm-matrix" id="lm-event-table">
+            <thead>
+              <tr>
+                <th>Event</th>
+                <th>Whole mask</th>
+                <th>Living Folio / Full</th>
+                <th>Preview</th>
+              </tr>
+            </thead>
+            <tbody id="lm-event-matrix-body"></tbody>
+          </table>
+        </div>
+        <h3>Deliberately not animated</h3>
+        <ul id="lm-not-animated-list"></ul>
+      </section>
+    </main>
+  </body>
+</html>

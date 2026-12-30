@@ -236,7 +236,8 @@ async function start(request: unknown, page: string, note: string | null) {
     );
   const { prompt } = request as { readonly prompt?: unknown };
   const repo = field("repo");
-  if (!field("prompt") || !repo) throw new FleetError("`prompt` and `repo` are required");
+  if (!field("prompt") || !repo)
+    throw new FleetError("`prompt` and `repo` are required");
   const words = pageMedia(String(prompt), page);
   const branch = field("branch");
   const model = field("model");
@@ -289,7 +290,10 @@ export async function main(args: readonly string[]): Promise<number> {
   const asked = action === undefined ? undefined : askedBy(page, action);
   const usable = args.length === 1 || (args.length === 2 && asked?.verb === "launch");
   const result = usable
-    ? await launchSession(asked ? { ...Object(request), prompt: asked.detail["prompt"] } : request, page)
+    ? await launchSession(
+        asked ? { ...Object(request), prompt: asked.detail["prompt"] } : request,
+        page,
+      )
     : {
         ok: false as const,
         harness: null,

@@ -17,11 +17,7 @@ import { fieldValues } from "../../browser/runtime/lib/question";
 import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
 import { isReactionChip } from "../../browser/runtime/lib/thread-readings";
 import { drawnMarkup, enclosingIds } from "../source/passages";
-import {
-  type ComposedRegistry,
-  kindsDeclaring,
-  scriptRun,
-} from "../source/registry";
+import { type ComposedRegistry, kindsDeclaring, scriptRun } from "../source/registry";
 import {
   type EventMap,
   type EventRecord,

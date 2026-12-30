@@ -882,7 +882,10 @@ export const pressCommand = Effect.fn("packages.pressCommand")(function* (
   event: string,
 ) {
   const pathService = yield* Path.Path;
-  const packages = yield* readLayerPackages(yield* requireLayerRecord(pageDir), pageDir);
+  const packages = yield* readLayerPackages(
+    yield* requireLayerRecord(pageDir),
+    pageDir,
+  );
   let root: string | undefined;
   for (const pkg of packages) {
     if (Object.hasOwn(yield* packageDeclarations(pkg), tag)) root = pkg.root;

@@ -10,7 +10,8 @@ import {
   writeFakeExe,
 } from "./fleet-test-helpers";
 
-const PROMPT = "/worktrunk:wt-switch-create -- fix the flaky bench test:\n    it hangs  \n";
+const PROMPT =
+  "/worktrunk:wt-switch-create -- fix the flaky bench test:\n    it hangs  \n";
 const SESSION = "1a2b3c4d-0000-4000-8000-000000000000";
 const REFUSAL = "Workspace not trusted. Run `claude` there once, then retry.";
 

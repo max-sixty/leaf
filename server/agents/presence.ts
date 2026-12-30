@@ -146,7 +146,6 @@ export interface LivePageListing {
 export interface PageListingCandidate {
   readonly page: string;
   readonly serverId: string;
-  readonly filePath: string;
   readonly raw: Readonly<Record<string, unknown>>;
   readonly listing: LivePageListing;
 }
@@ -204,7 +203,7 @@ export const readPageListing = Effect.fn("presence.readPageListing")(function* (
     threads: payload.threads,
   };
 
-  return { page, serverId, filePath, raw, listing };
+  return { page, serverId, raw, listing };
 });
 
 // ============================================================================
@@ -349,11 +348,27 @@ export interface PresenceService {
   >;
 }
 
-/** Scan `pageListingsDir` for decodable `*.json` neighbor page listing candidates. */
+/**
+ * Whether a server runs the page, or one is taking over from another, as when a Leaf
+ * update replaces it: a page that restarts keeps its place in a list.
+ */
+const isUp = Effect.fn("presence.isUp")(function* (
+  pageDir: string,
+): Effect.fn.Return<boolean, never, Path.Path | FileLock> {
+  const pathService = yield* Path.Path;
+  const fileLock = yield* FileLock;
+  const held = yield* Effect.all([
+    fileLock.probeHeld(pathService.join(pageDir, SERVER_LOCK)),
+    fileLock.probeHeld(pathService.join(pageDir, SERVING_LOCK)),
+  ]);
+  return held.includes(true);
+});
+
+/** The listing each page that is up last published, removing those of pages that aren't. */
 export const readNeighborCandidates: Effect.Effect<
   ReadonlyArray<PageListingCandidate>,
   PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | StateHome
+  FileSystem.FileSystem | Path.Path | FileLock | StateHome
 > = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
@@ -370,7 +385,9 @@ export const readNeighborCandidates: Effect.Effect<
   const results: Array<PageListingCandidate> = [];
   for (const filePath of jsonFiles) {
     const candidate = yield* readPageListing(filePath);
-    if (candidate !== undefined) results.push(candidate);
+    if (candidate === undefined) continue;
+    if (yield* isUp(candidate.page)) results.push(candidate);
+    else yield* fs.remove(filePath, { force: true }).pipe(Effect.ignore);
   }
   return results;
 });
@@ -378,7 +395,6 @@ export const readNeighborCandidates: Effect.Effect<
 /** Verify that `candidate`'s `server.lock` is held by its recorded `serverId`. */
 export const verifyLiveCandidate = Effect.fn("presence.verifyLiveCandidate")(function* (
   candidate: PageListingCandidate,
-  pruneStale: boolean,
 ): Effect.fn.Return<
   PageListingCandidate | undefined,
   never,
@@ -390,17 +406,9 @@ export const verifyLiveCandidate = Effect.fn("presence.verifyLiveCandidate")(fun
 
   return yield* Effect.gen(function* () {
     const serverLock = pathService.join(candidate.page, SERVER_LOCK);
-    if (yield* fileLock.probeHeld(serverLock)) {
-      const heldId = yield* fs.readFileString(serverLock);
-      return heldId === candidate.serverId ? candidate : undefined;
-    }
-    if (
-      pruneStale &&
-      !(yield* fileLock.probeHeld(pathService.join(candidate.page, SERVING_LOCK)))
-    ) {
-      yield* fs.remove(candidate.filePath, { force: true }).pipe(Effect.ignore);
-    }
-    return undefined;
+    if (!(yield* fileLock.probeHeld(serverLock))) return undefined;
+    const heldId = yield* fs.readFileString(serverLock);
+    return heldId === candidate.serverId ? candidate : undefined;
   }).pipe(Effect.orElseSucceed(() => undefined));
 });
 
@@ -445,7 +453,6 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const fileLock = yield* FileLock;
       const leases = yield* Leases;
       const home = yield* StateHome;
       const sessions = yield* Sessions;
@@ -687,7 +694,8 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
                   );
                 }
               }
-              if (candidate !== undefined) targeted.push(candidate);
+              if (candidate !== undefined && (yield* isUp(candidate.page)))
+                targeted.push(candidate);
             }
             candidates = targeted;
           } else {
@@ -699,13 +707,6 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
 
           for (const candidate of candidates) {
             if (seen.has(candidate.page)) continue;
-            const serverLock = pathService.join(candidate.page, SERVER_LOCK);
-            const servingLock = pathService.join(candidate.page, SERVING_LOCK);
-            const [held, changing] = yield* Effect.all([
-              fileLock.probeHeld(serverLock),
-              fileLock.probeHeld(servingLock),
-            ]);
-            if (!held && !changing) continue;
             seen.add(candidate.page);
             live.push([candidate.page, candidate.listing] as const);
           }
@@ -721,10 +722,9 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const candidates = yield* neighborCandidates;
         const results: Array<Readonly<Record<string, unknown>>> = [];
         for (const candidate of candidates) {
-          const verified = yield* verifyLiveCandidate(candidate, true);
-          if (verified === undefined || verified.page === ownCanonical) continue;
-          if (yield* pageServices.isPreview(verified.page)) continue;
-          results.push(verified.raw);
+          if (candidate.page === ownCanonical) continue;
+          if (yield* pageServices.isPreview(candidate.page)) continue;
+          results.push(candidate.raw);
         }
         results.sort((a, b) => {
           const ta = String(a["title"] ?? "").toLowerCase();
@@ -772,7 +772,7 @@ export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(funct
   // O(1) direct check for a listing published after the initial scan.
   const candidate = yield* readPageListing(home.pageListingPath(canonicalPageDir));
   if (candidate !== undefined && candidate.page === canonicalPageDir) {
-    const verified = yield* verifyLiveCandidate(candidate, false);
+    const verified = yield* verifyLiveCandidate(candidate);
     if (verified !== undefined) {
       return {
         listing: verified.listing,

@@ -66,6 +66,13 @@ export const listenEvents = <Msg>(
 export const registered = (register: () => () => unknown) =>
   Effect.acquireRelease(Effect.sync(register), (withdraw) => Effect.sync(withdraw));
 
+/** Waits for the next render pass (`frame-pass.js`, `nextRender`), cancelling the
+ *  queued frame if interrupted. */
+export const nextPass = Effect.callback<void>((resume) => {
+  const frame = nextRender(() => resume(Effect.void));
+  return Effect.sync(() => cancelRender(frame));
+});
+
 /** Waits, in a Command, until the draw showing what the Command wrote has committed, or
  *  a frame where nothing it wrote is drawn. What follows runs in that commit's own task,
  *  so the gesture that ran the Command is still the one under way. */

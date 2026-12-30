@@ -34,7 +34,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { bodyText } from "/runtime/lib/data-body.js";
-import { cancelRender, nextRender } from "/runtime/lib/frame-pass.js";
+import { nextPass } from "/runtime/lib/effect-helpers.js";
 import { labelWords } from "/runtime/lib/words.js";
 
 // Room for a 15px overlay track plus the drawing's stroke. CSS lets a native classic
@@ -168,14 +168,7 @@ const rooms = (node             ) =>
   HtmlMount.size(node).pipe(
     Stream.map(({ width }) => Math.floor(width)),
     Stream.changes,
-    Stream.switchMap((room) =>
-      Stream.fromEffect(
-        Effect.callback        ((resume) => {
-          const frame = nextRender(() => resume(Effect.succeed(room)));
-          return Effect.sync(() => cancelRender(frame));
-        }),
-      ),
-    ),
+    Stream.tap(() => nextPass),
   );
 
 function installDrawing(

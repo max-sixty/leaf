@@ -59,9 +59,8 @@ import {
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
-import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { nextPass, noop } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { cancelRender, nextRender } from "/runtime/lib/frame-pass.js";
 import { paper } from "/runtime/lib/paper.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
@@ -326,38 +325,26 @@ type TimelineMessage = typeof TimelineMessage.Type;
  * and would otherwise trigger a ResizeObserver loop error. Chromium lays the page out
  * for paper before it prints but runs no size observer there; it does report the print
  * media change, at the paper's width. */
-const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node: HTMLElement) => {
-  const read = () => {
-    if (!node.clientWidth) return null;
-    const style = getComputedStyle(node);
-    return TimelineMessage.MeasuredRuler({
-      width: node.clientWidth,
-      font: `600 ${style.fontSize} ${style.fontFamily}`,
-    });
-  };
-  return Stream.merge(
-    listenEvents<TimelineMessage>((send, signal) => {
-      const measure = () => {
-        const message = read();
-        if (message) send(message);
-      };
-      document.fonts.addEventListener("loadingdone", measure, { signal });
-      paper.addEventListener("change", measure, { signal });
-      measure();
+const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node: HTMLElement) =>
+  Stream.mergeAll(
+    [
+      Stream.succeed(undefined),
+      Stream.fromEventListener(document.fonts, "loadingdone"),
+      Stream.fromEventListener(paper, "change"),
+      HtmlMount.size(node).pipe(Stream.tap(() => nextPass)),
+    ],
+    { concurrency: "unbounded" },
+  ).pipe(
+    Stream.filter(() => node.clientWidth > 0),
+    Stream.map(() => {
+      const style = getComputedStyle(node);
+      return TimelineMessage.MeasuredRuler({
+        width: node.clientWidth,
+        font: `600 ${style.fontSize} ${style.fontFamily}`,
+      });
     }),
-    HtmlMount.size(node).pipe(
-      Stream.switchMap(() =>
-        Stream.fromEffect(
-          Effect.callback<TimelineMessage | null>((resume) => {
-            const frame = nextRender(() => resume(Effect.succeed(read())));
-            return Effect.sync(() => cancelRender(frame));
-          }),
-        ),
-      ),
-      Stream.filter((message): message is TimelineMessage => message !== null),
-    ),
-  );
-});
+  ),
+);
 
 /** The timeline's keys at the step `current`, each row with the step its press goes to,
  * and available only where that step is another. Step -1 is the whole picture, which

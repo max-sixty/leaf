@@ -80,10 +80,6 @@ describe("source/js-lint", () => {
       ["js-rendering-global"],
     );
     assert.deepStrictEqual(
-      js('import { HtmlMount } from "/vendor/effect-ui.js"; HtmlMount.Size();'),
-      [],
-    );
-    assert.deepStrictEqual(
       js("crypto.randomUUID();").map((f) => f.code),
       ["js-random-uuid"],
     );

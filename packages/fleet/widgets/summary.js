@@ -219,9 +219,7 @@ const KeepsPlace = Mount.makeStream(
 const Room = Mount.makeStream("FleetSummary.room", {}, (head             ) => {
   const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
   return HtmlMount.size(head).pipe(
-    Stream.map(() => head.offsetWidth < 50 * rem),
-    Stream.changes,
-    Stream.map((narrow) => Message.Narrowed({ narrow })),
+    Stream.map(() => Message.Narrowed({ narrow: head.offsetWidth < 50 * rem })),
   );
 });
 // The message the user stands on, or else the newest.

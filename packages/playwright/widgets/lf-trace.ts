@@ -510,16 +510,10 @@ const ImageCanvas = Mount.makeStream(
   { args: { drags: Drags } },
   (canvas: HTMLElement, initial, changes) => {
     let { drags } = initial;
-    const measure = () => {
-      const { clientWidth: width, clientHeight: height } = canvas;
-      return width && height ? { width, height } : null;
-    };
-    const sizes = Stream.concat(
-      Stream.sync(measure),
-      HtmlMount.size(canvas).pipe(Stream.map(measure)),
-    ).pipe(
-      Stream.changes,
-      Stream.map((size) => Message.MeasuredCanvas({ canvas: size })),
+    const sizes = HtmlMount.size(canvas).pipe(
+      Stream.map(({ width, height }) =>
+        Message.MeasuredCanvas({ canvas: width && height ? { width, height } : null }),
+      ),
     );
     const gestures = listenEvents<Msg>((send, signal) => {
       const held = new Map<number, typeof Spot.Type>();
@@ -567,9 +561,10 @@ const ImageCanvas = Mount.makeStream(
     const follow = Stream.runForEach(changes, (next) =>
       Effect.sync(() => ({ drags } = next)),
     );
-    return Stream.mergeAll([sizes, gestures, Stream.drain(Stream.fromEffect(follow))], {
-      concurrency: "unbounded",
-    });
+    return Stream.merge(
+      sizes,
+      Stream.merge(gestures, Stream.drain(Stream.fromEffect(follow))),
+    );
   },
 );
 

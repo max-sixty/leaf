@@ -359,15 +359,14 @@ export const FollowStrip = Mount.makeStream(
       }),
       Stream.filter((message)                 => message !== null),
     );
-    return Stream.mergeAll(
-      [
-        Stream.sync(() => Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") })),
-        viewsOf(host).reveals.pipe(
-          Stream.map(({ id }) => Msg.Opened({ id, how: "reveal" })),
-        ),
+    return Stream.merge(
+      viewsOf(host).reveals.pipe(
+        Stream.map(({ id }) => Msg.Opened({ id, how: "reveal" })),
+      ),
+      Stream.concat(
+        Stream.succeed(Msg.DirectionRead({ rtl: host.matches(":dir(rtl)") })),
         sizes,
-      ],
-      { concurrency: "unbounded" },
+      ),
     );
   },
 );

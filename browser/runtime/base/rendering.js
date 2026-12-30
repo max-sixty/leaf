@@ -17,7 +17,10 @@
    belongs to: the runtime, a package or a page's script.
    The lint gate refuses raw browser frames and `ResizeObserver` in both the runtime and
    bundled packages, so the pass and the reading answer for every owner without a list of
-   them. Continuous motion that may run until the user stops it uses `nextAnimation` and
+   them — except single-element widget mounts using `HtmlMount.Size` / `HtmlMount.size`
+   (`/vendor/effect-ui.js`), whose raw `ResizeObserver` deliveries the settled reading
+   misses unless what the widget draws from them schedules through `nextRender`.
+   Continuous motion that may run until the user stops it uses `nextAnimation` and
    `cancelAnimation` from `lib/frame-pass.js`, which bypass the counted queue.
 
    `afterScript` is for a paint that must land before anything else can happen, but only

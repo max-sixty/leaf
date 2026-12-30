@@ -851,9 +851,7 @@ function shotFrame(
     side === "before"
       ? name.onMount(
           HtmlMount.Size().pipe(
-            Mount.map(({ width, height }) =>
-              Message.NamesMoved({ named: width > 0 || height > 0 }),
-            ),
+            Mount.map(({ width }) => Message.NamesMoved({ named: width > 0 })),
           ),
         )
       : name;

@@ -1006,6 +1006,7 @@ test("a list's inset shows only with its bullet or number", async () => {
     "|- |milk\n|  - |oat\n|    1. |one\n  more\n|- |eggs",
     "|1. |nine\n   more\n|2. |ten",
     "> |- |milk\n> |  - |oat",
+    "|- |> milk\n  more",
   ]) {
     const source = marked.replaceAll("|", "");
     const field = await draftField(source, 0, true);
@@ -1059,6 +1060,14 @@ test("a list's inset shows only with its bullet or number", async () => {
       JSON.stringify(source),
     );
   }
+  // Selecting the marker's start to replace it moves nothing.
+  const begun = "- milk\n  -";
+  const selecting = await draftField(begun, begun.length, true);
+  const { boxes } = previewInfo(selecting.view.state);
+  selecting.view.dispatch({
+    selection: { anchor: begun.length, head: begun.length - 1 },
+  });
+  assert.deepEqual(previewInfo(selecting.view.state).boxes, boxes);
   // A blank line of an item's code stays in the code's frame.
   const code = "- ```\n  a\n  \n  ```";
   const fence = await draftField(code, code.indexOf("\n  ```"), true);

@@ -363,27 +363,22 @@ function decorate(state: EditorState, placed: PlacedTokens) {
     level: number;
     line: number;
   }[] = [];
-  const held: { from: number; to: number; kind: "quote" | "item"; level: number }[] =
-    [];
-  // The items' boxes, and the lines drawn as typed: one whose item marker the caret is
-  // in, and one the caret is on that so far holds only a marker's start (`STARTED`). Such
-  // a line shows its indent and markers, and stands in its innermost quote, whose level
-  // `plain` holds by the line's start, and in no item inside that.
-  const listed: {
+  // The containers, and what an item's box wears.
+  const held: {
     from: number;
     to: number;
+    kind: "quote" | "item";
     level: number;
-    attributes: Record<string, string>;
+    attributes?: Record<string, string>;
   }[] = [];
+  // The lines drawn as typed: one whose item marker the caret is in, and one the caret is
+  // on that so far holds only a marker's start (`STARTED`). Such a line shows its indent
+  // and markers, and stands in its innermost quote, whose level this holds by the line's
+  // start, and in no item inside that.
   const plain = new Map<number, number>();
-  const quoteAt = (at: number) =>
-    Math.max(
-      -1,
-      ...held
-        .filter((c) => c.kind === "quote" && c.from <= at && at < c.to)
-        .map((c) => c.level),
-    );
   const typed = (line: number, level: number) => level > (plain.get(line) ?? Infinity);
+  const quoteAt = (at: number) =>
+    held.findLast((c) => c.kind === "quote" && c.from <= at && at < c.to)?.level ?? -1;
   // Where the markers end that open the line starting at `line` for the containers
   // outside `level`: a block inside them starts on that line no earlier.
   const after = (line: number, level: number) =>
@@ -718,17 +713,18 @@ function decorate(state: EditorState, placed: PlacedTokens) {
       );
       const kind =
         number === null ? BULLETS[Math.min(depth, BULLETS.length) - 1] : "lf-md-number";
-      if (reveals(state, start, end, false)) plain.set(head.from, quoteAt(start));
-      listed.push({
+      if (reveals(state, start, end, false))
+        plain.set(head.from, plain.get(head.from) ?? quoteAt(start));
+      held.push({
         from: head.from,
         to: stop,
         level: token.level,
+        kind: "item",
         attributes: {
           class: `lf-md-item lf-md-listed ${kind}`,
           ...(number !== null && { style: `counter-set: list-item ${number}` }),
         },
       });
-      held.push({ from: head.from, to: stop, level: token.level, kind: "item" });
       opening.push({
         from: start,
         to: end,
@@ -739,16 +735,19 @@ function decorate(state: EditorState, placed: PlacedTokens) {
     }
   }
   const drawnWhole = (line: number) => whole.some(([a, b]) => line >= a && line < b);
-  for (const { empty, head } of state.selection.ranges) {
-    const { from, to } = state.doc.lineAt(head);
-    if (!empty || drawnWhole(from)) continue;
-    const level = quoteAt(from);
-    if (STARTED.test(state.sliceDoc(after(from, level + 1), to)))
-      plain.set(from, level);
-  }
+  const caret = state.doc.lineAt(state.selection.main.head);
+  const quote = quoteAt(caret.from);
+  const begun = after(caret.from, quote + 1);
+  if (
+    !plain.has(caret.from) &&
+    !drawnWhole(caret.from) &&
+    STARTED.test(state.sliceDoc(begun, caret.to)) &&
+    reveals(state, begun, caret.to)
+  )
+    plain.set(caret.from, quote);
   // An item's box, parted round the lines in it drawn as typed.
-  const plainLines = [...plain.keys()].sort((a, b) => a - b);
-  for (const { from, to, level, attributes } of listed) {
+  for (const { from, to, level, attributes } of held) {
+    if (!attributes) continue;
     let start = from;
     const part = (end: number) => {
       if (start < end)
@@ -756,11 +755,11 @@ function decorate(state: EditorState, placed: PlacedTokens) {
           box(start, end, level, start === from ? attributes : { class: "lf-md-item" }),
         );
     };
-    for (const line of plainLines) {
-      if (line < start || line >= to || !typed(line, level)) continue;
-      part(line);
-      start = state.doc.lineAt(line).to + 1;
-    }
+    eachLine(state.doc, from, to, (each) => {
+      if (!typed(each.from, level)) return;
+      part(each.from);
+      start = each.to + 1;
+    });
     part(to);
   }
   // The spaces that lead a line, after its containers' markers, the message drops: an

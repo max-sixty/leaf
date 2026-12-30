@@ -1304,7 +1304,7 @@ test(
           ).offsetHeight,
       );
     const tall = await contentHeight();
-    await page.getByRole("button", { name: "Expand composer", exact: true }).click();
+    await page.getByRole("button", { name: "Widen panel", exact: true }).click();
     await panelSettled(page, false);
     await rendered(page);
     expect(await contentHeight()).toBeLessThan(tall);

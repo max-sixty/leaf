@@ -1827,7 +1827,7 @@ export const FloatingPanelView = (
         peek,
       } = props;
       const searchLabel = `Search ${searchMode}`;
-      const roomLabel = expanded ? "Collapse composer" : "Expand composer";
+      const roomLabel = expanded ? "Narrow panel" : "Widen panel";
       const stop = tabStop(stage, searchMode, model);
       const menuSearching = searchMode === "menu";
       const listSearching = isListSearch(searchMode);

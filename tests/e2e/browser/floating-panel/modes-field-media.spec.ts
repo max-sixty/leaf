@@ -981,7 +981,7 @@ test("a long draft shares the window and leaves an open view its head", async ({
       )
       .toEqual([above, below]);
   }
-  await page.getByRole("button", { name: "Expand composer", exact: true }).click();
+  await page.getByRole("button", { name: "Widen panel", exact: true }).click();
   await pressKeys(page, "Escape", "g", "Shift+T");
   const view = viewOf(page, "threads");
   await expect(view).toBeVisible();

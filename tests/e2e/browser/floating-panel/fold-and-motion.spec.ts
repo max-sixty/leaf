@@ -1599,9 +1599,9 @@ test("a long draft offers more room at a press, and a view open over it takes th
     await field(page).click();
   };
   await openThreadsOverDraft();
-  await expect(expand).toHaveAccessibleName("Expand composer");
+  await expect(expand).toHaveAccessibleName("Widen panel");
   await expand.click();
-  await expect(expand).toHaveAccessibleName("Collapse composer");
+  await expect(expand).toHaveAccessibleName("Narrow panel");
   await expect(field(page)).toBeFocused();
   await settled(page);
   expect((await boxOf(panel(page))).width).toBeGreaterThan(narrow.width + 100);

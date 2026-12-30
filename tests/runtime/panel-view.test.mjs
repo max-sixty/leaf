@@ -443,7 +443,7 @@ test("emits dock, tab, search, work list, and thread head events", () => {
       assert.deepEqual(settlePresses(s), [["PressedShow", { key: "widget:rollout" }]]);
       s.click(Locator.attr("data-lf-walk-key", "group:done"));
       assert.deepEqual(settlePresses(s), [["ToggledGroup", { key: "done" }]]);
-      s.click(HtmlLocator.role("button", { name: "Expand composer" }));
+      s.click(HtmlLocator.role("button", { name: "Widen panel" }));
       assert.deepEqual(settlePresses(s), [["ToggledExpand", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads · Idle" }));
       assert.deepEqual(settlePresses(s), [["PressedIcon", {}]]);
@@ -486,7 +486,7 @@ test("expanded thread head and row expand controls both use the collapse icon", 
         Locator.get(headBtn, Locator.tag("svg")).attrs["data-lf-symbol"],
         "collapse",
       );
-      assert.equal(rowBtn.attrs["aria-label"], "Collapse composer");
+      assert.equal(rowBtn.attrs["aria-label"], "Narrow panel");
       assert.equal(
         Locator.get(rowBtn, Locator.tag("svg")).attrs["data-lf-symbol"],
         "collapse",

@@ -29,7 +29,7 @@ html[data-lf-interactive] lf-dial[inert]::before {
      two here take the bar's ground across all of them. */
   margin-inline: inherit;
   padding-inline: inherit;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 }
 /* The depths and the sheets that hang from them, at the column's end. */
 .lf-dial-control {
@@ -179,14 +179,14 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   position-anchor: --lf-dial-all;
 }
 .lf-dial-hang-page {
-  --lf-ground: var(--lf-card);
+  --lf-surface: var(--lf-card);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   padding: 4px 7px;
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   box-shadow: var(--lf-raise-1);
   transition: box-shadow var(--lf-motion-disclosure) ease;
 }
@@ -209,7 +209,7 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
 .lf-dial-hang-bars > span {
   flex: none;
   box-sizing: border-box;
-  border-block-end: 1px solid var(--lf-ground);
+  border-block-end: 1px solid var(--lf-surface);
 }
 .lf-dial-hang-text {
   background: repeating-linear-gradient(
@@ -223,7 +223,7 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   background: currentColor;
 }
 .lf-dial-hang-picture {
-  background: color-mix(in srgb, var(--lf-series-1) 55%, var(--lf-ground));
+  background: color-mix(in srgb, var(--lf-series-1) 55%, var(--lf-surface));
 }
 .lf-dial-hang-frame {
   position: absolute;

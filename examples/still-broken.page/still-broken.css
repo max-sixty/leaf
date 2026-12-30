@@ -24,7 +24,7 @@
 }
 body {
   margin: 0;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
 }
 
@@ -288,7 +288,7 @@ lf-still-broken .year:hover {
 }
 lf-still-broken .year[aria-pressed="true"] {
   background: var(--ink);
-  color: var(--lf-ground);
+  color: var(--lf-surface);
 }
 lf-still-broken .loupe {
   position: absolute;
@@ -397,7 +397,7 @@ lf-still-broken .row:hover {
 }
 lf-still-broken .row[aria-current] {
   background: var(--ink);
-  color: var(--lf-ground);
+  color: var(--lf-surface);
 }
 lf-still-broken .row[aria-current] :is(.num, .mark) {
   color: inherit;
@@ -449,7 +449,7 @@ lf-still-broken .lid {
   top: 0;
   z-index: 1;
   grid-column: 1 / -1;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 }
 lf-still-broken .head {
   display: grid;
@@ -788,7 +788,7 @@ lf-still-broken .rail i {
 }
 lf-still-broken .rail .fails {
   border: 2px solid var(--ink);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 }
 lf-still-broken .rail .works {
   background: var(--on);
@@ -855,7 +855,7 @@ lf-still-broken :is(.is-g .do.close, .is-s .do.test) {
 lf-still-broken .do.do[aria-pressed="true"] {
   border-color: var(--ink);
   background: var(--ink);
-  color: var(--lf-ground);
+  color: var(--lf-surface);
 }
 lf-still-broken .do kbd {
   padding: 0;
@@ -967,7 +967,7 @@ lf-still-broken .bar {
   box-sizing: border-box;
   padding: 0 84px 0 var(--pad);
   border-top: 1px solid var(--ink);
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 }
 lf-still-broken .tally {
   line-height: 1.4;
@@ -991,7 +991,7 @@ lf-still-broken .hand {
   height: 32px;
   padding: 0 14px;
   background: var(--ink);
-  color: var(--lf-ground);
+  color: var(--lf-surface);
   font-weight: 600;
 }
 lf-still-broken :is(.settled, .about) {
@@ -1206,7 +1206,7 @@ lf-still-broken .about h2 {
     grid-auto-columns: minmax(0, 1fr);
     gap: 0;
     border-top: 1px solid var(--ink);
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
   lf-still-broken .do {
     justify-content: center;

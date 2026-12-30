@@ -83,7 +83,7 @@ export const AXIS_LABEL_GAP = 8;
 // What a major tick's label adds to its words in controls.css (`.lf-axis-tick[data-lf-major]`):
 // 1 px stroke and 3 px inline padding.
 const TICK_LABEL_CHROME = 4;
-// Upper bound per character of tabular tick text at `--lf-t-6`, covering both clock and
+// Upper bound per character of tabular tick text at `--lf-text-xs`, covering both clock and
 // elapsed-time labels so adjacent labels never collide.
 const LABEL_ROOM_PER_CHAR = 7;
 const labelRoom = (label: string) =>

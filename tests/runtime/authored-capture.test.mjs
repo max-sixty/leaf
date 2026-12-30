@@ -122,7 +122,7 @@ test("a widget nested inside an exhibit stages its exhibit fence", () => {
   adoptRegistry({
     $layer: { identity: "initial-arrival" },
     "lf-quoted-parent": {
-      exhibit: true,
+      demo: true,
     },
     "lf-arrival": {},
   });

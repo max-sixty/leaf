@@ -356,7 +356,7 @@ test("compact options marked across lay in one row and stack when narrow", async
     leafPage(
       "compact options across",
       '<lf-group id="compact" label="Disposition"><h2 id="compact-h">Disposition</h2>' +
-        '<lf-options id="compact-choice" across closed>' +
+        '<lf-options id="compact-choice" across no-other>' +
         '<lf-option id="c-refund">Refund</lf-option><lf-option id="c-fix" class="lf-recommended">Fix</lf-option>' +
         '<lf-option id="c-escalate">Escalate to engineering</lf-option><lf-option id="c-close">Close</lf-option>' +
         "</lf-options></lf-group>",

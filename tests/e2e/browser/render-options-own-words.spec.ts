@@ -130,8 +130,8 @@ test(
     const attrs = [
       "",
       "multiple",
-      "closed",
-      "closed multiple",
+      "no-other",
+      "no-other multiple",
       "across",
       "across multiple",
       'style="font-size: 13px"',
@@ -974,8 +974,8 @@ test("an arrival cannot hide a question draft", async ({ page, serve }) => {
   );
 });
 
-test("a closed group answers only from its options", async ({ page, serve }) => {
-  await openQ(page, serve, QUESTION_PAGE.replace('id="jobs"', 'id="jobs" closed'));
+test("a no-other group answers only from its options", async ({ page, serve }) => {
+  await openQ(page, serve, QUESTION_PAGE.replace('id="jobs"', 'id="jobs" no-other'));
   await expect(page.locator("#jobs lf-option").first()).toBeVisible();
   await expect(page.locator("#jobs .lf-options-write")).toHaveCount(0);
   await expect(page.locator("#jobs lf-options-done")).toBeVisible();

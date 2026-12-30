@@ -19,13 +19,10 @@ rather than a `<select>`. Name an option in a few words, and put what it means o
 in a `<small>` after them, in plain words, which stands under its name on a touch screen.
 The example of `lf-playground` has all of these.
 
-With `controls`, as the reader points at an option, they see a picture of the preview with
-each option of its setting, over the options' words. A preview that shows a Leaf widget or
-a frame has no pictures, only the words. Where the reader would judge one option better
-large than all of them small, as among many options or fine differences, write
-`data-pictures="one"` on the setting's `<fieldset>`: they see the one they hover,
-beside the currently selected option. A second `<form>` (the scene) shows only each option's
-`<small>` words, with no pictures, since it sits directly above the live preview.
+With `controls`, write `data-pictures="all"` on a setting's `<fieldset>` where its
+options are broad visual changes better compared together at once, such as colour or
+layout. A second `<form>` (the scene) shows only each option's `<small>` words, with no
+pictures, since it sits directly above the live preview.
 
 ## What reaches you
 

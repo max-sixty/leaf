@@ -10,24 +10,25 @@
 
    `LeafDocument` alone writes the document's head (`HtmlHead`): the tab's title, with
    what waits on the user counted in front of the authored one (`tabTitle`), `<html>`'s
-   `lang` and `dir` as the revision shown was written, and in a live sample whether it
-   lays out as a block (`data-lf-sample-block`). The title goes into the authored
-   `<title>`, which a revision leaves to the root, bringing its own title as data
-   (features/version.ts, `versionedHeadNode`). A title the page's own script writes is
-   the page's title from then on (`TitleWrites`), with the count still in front of it.
-   Delivery lists `lang` and `dir` under the head's marker (`composeDocument` in
+   `lang` and `dir` as the revision shown was written, and in a live sample its host's
+   `data-*` attributes and `--*` `:root` custom properties (`appearanceHead`) and
+   whether it lays out as a block (`data-lf-sample-block`). The title goes into the
+   authored `<title>`, which a revision leaves to the root, bringing its own title as
+   data (features/version.ts, `versionedHeadNode`). A title the page's own script writes
+   is the page's title from then on (`TitleWrites`), with the count still in front of
+   it. Delivery lists `lang` and `dir` under the head's marker (`composeDocument` in
    server/serving/delivery.ts), so Effect UI's head takes both as its own from the start
    and removes one the author removes, where it would otherwise put back the delivered
    value (`effect/src/ui/html/internal/head.ts`, `makeSync`). It writes both each time
    the head changes, so a value a page script set there stands until the head next
    changes: a revision, a change in what waits on the user (the count in the tab's
-   title), or a sample changing its layout. It takes the delivered revision's, the count
-   waiting on the user and the settings the sample's host offered with the port as its
-   props (`LeafDocument`), and a revision's from `authoredRootAtom`. In a sample it
-   draws `HostedSample` (host/sample-child.ts), which hears the host for as long as it
-   stands and tells the root when the host asks for a window or a block. Its own `head`
-   stays the only one in the tree, since Effect UI folds the head by walking every
-   instance below the root once any other instance has one
+   title), or a sample changing its layout or appearance. It takes the delivered
+   revision's, the count waiting on the user and the settings the sample's host offered
+   with the port as its props (`LeafDocument`), and a revision's from
+   `authoredRootAtom`. In a live sample it subscribes to `hostMessages`
+   (host/sample-child.ts) to hear appearance, window layout, and other host messages.
+   Its own `head` stays the only one in the tree, since Effect UI folds the head by
+   walking every instance below the root once any other instance has one
    (`effect/src/ui/internal/headRun.ts`, `Folding.run`).
 
    Every chrome surface draws here as a child of `ChromeRoot`, and their order is
@@ -62,7 +63,13 @@ import { labelWords } from "./lib/words.js";
 import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
 
-import { Appearance, HostedSample, hostedSampleLayer } from "./host/sample-child.js";
+import {
+  Appearance,
+  appearanceHead,
+  HearHost,
+  hostMessages,
+  hostedSampleLayer,
+} from "./host/sample-child.js";
 import { currentLocationLayer, steppedOnto } from "./dom/focus.js";
 import { pressLayer } from "./dom/press.js";
 import { placeInputLayer, recentPlaceInput } from "./readings/user-place.js";
@@ -293,6 +300,13 @@ const Authored = Schema.Struct({
   title: Schema.String,
 });
 
+const SampleState = Schema.NullOr(
+  Schema.Struct({
+    window: Schema.Boolean,
+    appearance: Schema.NullOr(Appearance),
+  }),
+);
+
 const DocumentMessage = UiSchema.TaggedEnum({
   // The revision shown says `authored`, as a revision drew it or a page script retitled
   // it.
@@ -302,9 +316,21 @@ const DocumentMessage = UiSchema.TaggedEnum({
   Counted: { waiting: Schema.Number },
   // The page's own script wrote `title` into `document.title` (`TitleWrites`).
   TitleWritten: { title: Schema.String },
+  // The sample's host has the page wear `appearance`.
+  Dressed: { appearance: Schema.NullOr(Appearance) },
   // The sample's host asked that it lay out as a window or a block.
-  Framed: { window: Schema.Boolean },
+  Framed: { window: Schema.Boolean, message: Schema.Unknown },
+  // The sample's host sent a message that the document's head doesn't draw.
+  Heard: { message: Schema.Unknown },
 });
+
+const sampleMessages = hostMessages((message               ) =>
+  message.type === "appearance"
+    ? DocumentMessage.Dressed({ appearance: message.detail ?? null })
+    : message.type === undefined && message.method === "window"
+      ? DocumentMessage.Framed({ window: message.detail.window, message })
+      : DocumentMessage.Heard({ message }),
+);
 
 /** Works around Effect: `HtmlHead.dir` takes only `ltr` and `rtl`.
  *  An author may write any of HTML's `dir` values on `<html>`, `auto` among them, and
@@ -365,14 +391,12 @@ const LeafDocument = Html.component({
   props: Schema.Struct({
     authored: Authored,
     waiting: Schema.Number,
-    sample: Schema.NullOr(
-      Schema.Struct({ window: Schema.Boolean, appearance: Schema.NullOr(Appearance) }),
-    ),
+    sample: SampleState,
   }),
   model: Schema.Struct({
     authored: Authored,
     waiting: Schema.Number,
-    sample: Schema.NullOr(Schema.Struct({ window: Schema.Boolean })),
+    sample: SampleState,
   }),
   message: DocumentMessage,
   reads: {
@@ -392,7 +416,7 @@ const LeafDocument = Html.component({
   init: ({ props }) => ({
     authored: props.authored,
     waiting: props.waiting,
-    sample: props.sample && { window: props.sample.window },
+    sample: props.sample,
   }),
   update: {
     Revised: ($, { authored }) => $.evolve({ authored }),
@@ -405,16 +429,25 @@ const LeafDocument = Html.component({
         ? $.model
         : $.run(AuthoredRootShare.set({ ...$.model.authored, title }));
     },
-    Framed: ($, { window }) =>
-      $.model.sample?.window === window ? $.model : $.evolve({ sample: { window } }),
+    Dressed: ($, { appearance }) =>
+      $.model.sample
+        ? $.evolve({ sample: { ...$.model.sample, appearance } })
+        : $.model,
+    Framed: ($, { window, message }) =>
+      ($.model.sample && $.model.sample.window !== window
+        ? $.evolve({ sample: { ...$.model.sample, window } })
+        : $
+      ).run(HearHost.make({ message })),
+    Heard: ($, { message }) => $.run(HearHost.make({ message })),
   },
-  subscriptions: ({ model: { authored, waiting } }) => [
+  subscriptions: ({ model: { authored, waiting, sample } }) => [
     TitleWrites(tabTitle(waiting, authored.title)),
     hearDocumentLayers,
     KeepTypedWords,
     SourceDrawn,
     DetailsHostRelations,
     ReadingPlace,
+    ...(sample ? [sampleMessages] : []),
   ],
   // The tab's title is drawn from the first draw on, which writes nothing while it is
   // the title delivery wrote, so the head never puts back the title it found
@@ -423,23 +456,12 @@ const LeafDocument = Html.component({
     Head.title(tabTitle(waiting, authored.title)),
     ...(authored.lang === null ? [] : [HtmlHead.lang(authored.lang)]),
     ...(authored.dir === null ? [] : [authoredDir(authored.dir)]),
+    ...(sample ? appearanceHead(sample.appearance) : []),
     ...(sample && !sample.window
       ? [HtmlHead.htmlData("data-lf-sample-block", "")]
       : []),
   ],
-  view: (h, { sample }) =>
-    contents(h, [
-      ...drawNodes(h, h.reads.nodes),
-      sample &&
-        HostedSample(h, {
-          props: {
-            appearance: h.props.sample?.appearance ?? null,
-            window: sample.window,
-          },
-          onEmit: { Framed: ({ window }) => DocumentMessage.Framed({ window }) },
-        }),
-      ChromeRoot(h, {}),
-    ]),
+  view: (h) => contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
 });
 
 // What a tooltip asks of the page as it opens (lib/tooltip.js). A pointer resting on its
@@ -678,9 +700,12 @@ export const mountDocument =                   (
         }),
       ),
       Effect.andThen(
-        // Emptied as it goes: the root's own closures share this function's scope, and
-        // would hold what the body held as parsed for as long as the page stands.
+        // The root's first draw has synced the head (including any sample appearance),
+        // so a framed sample can paint now. `parsed` is emptied as it goes, since the
+        // root's closures share this scope and would otherwise retain it.
         Effect.sync(() => {
+          if (connection)
+            document.documentElement.removeAttribute("data-lf-sample-connecting");
           for (const node of parsed.splice(0)) node.remove();
         }),
       ),

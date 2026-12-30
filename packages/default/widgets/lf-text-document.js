@@ -4,7 +4,7 @@
  * may name its file beside the text, which the caption shows and the readings' identity
  * carries (`marks`). Optional previews switch between Preview and Source tabs with
  * keyboard, reveal, and tab memory. A document takes its text's height,
- * up to `--lf-bound`, and scrolls inside that box past it. A preview's Source tab
+ * up to `--lf-scroll-height`, and scrolls inside that box past it. A preview's Source tab
  * takes the preview's height (`holdSource`), so switching tabs keeps the page still.
  * A document drawn on its Source tab, as after a reload, has not drawn its preview, so
  * its Source tab keeps the box the page first painted, and switching to the preview
@@ -15,7 +15,7 @@
  * find-in-page and copy reach the text as in any box that scrolls. That was the
  * user's choice: a cut that folded the rest `hidden="until-found"`, so travel and find
  * could open it, took about 140 lines and still left text a live edit or a long list
- * could hide. An author sets the bound with `--lf-bound`, in lines with `lh`, or shows
+ * could hide. An author sets the bound with `--lf-scroll-height`, in lines with `lh`, or shows
  * the whole document with `none`. Filling a workspace pane, or following its end as a
  * log does, a document scrolls without the press (text-document.css). Bound text
  * arrives after first paint, so its box changes height as the text arrives and as
@@ -1571,7 +1571,8 @@ export const TextDocument = Html.component({
     const reference = attrs.for ?? null;
     const preview = attrs.preview ?? null;
     const language = languageOf(h.props);
-    const bound = attrs["data-lf-bound"] ?? attrs["data-bound"] ?? "start";
+    const scrollable =
+      attrs["data-lf-scrollable"] ?? attrs["data-scrollable"] ?? "start";
     const value = h.props.value ?? NO_VALUE;
     const shownValue = drawn?.value ?? null;
     const origin = drawn?.origin ?? null;
@@ -1612,7 +1613,7 @@ export const TextDocument = Html.component({
                 "data-lf-focus-face": "control",
                 ...(preview
                   ? marks("source", file, origin)
-                  : { "data-lf-bound-box": "" }),
+                  : { "data-lf-scroll-box": "" }),
               })
               .pipe(asReadingRegion({ name: "" }))
               .children(
@@ -1672,7 +1673,7 @@ export const TextDocument = Html.component({
                 .el("lf-tab")
                 .ref(PreviewTab)
                 .attrs(tabPanelAttrs(previewId, "Preview"))
-                .pipe(asReadingRegion({ name: "", bound }))
+                .pipe(asReadingRegion({ name: "", scrollable }))
                 .children(
                   preview === "html"
                     ? h.iframe
@@ -1692,7 +1693,7 @@ export const TextDocument = Html.component({
                 .ref(SourceTab)
                 .attr("class", "lf-text-document-source-tab")
                 .attrs(tabPanelAttrs(sourceId, "Source"))
-                .pipe(asReadingRegion({ name: "", bound }))
+                .pipe(asReadingRegion({ name: "", scrollable }))
                 .attr(
                   "style",
                   previewBlock ? `--lf-preview-block: ${previewBlock}` : undefined,

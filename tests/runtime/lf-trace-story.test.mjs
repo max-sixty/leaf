@@ -121,7 +121,7 @@ const bookmark = (/** @type {Record<string, string>} */ attrs) => ({
   attrs,
   children: [],
 });
-const props = { id: "walk", value: read(recording), children: [], exhibit: false };
+const props = { id: "walk", value: read(recording), children: [], readonly: false };
 
 /** @param {(s: any) => void} steps @param {object} [given] */
 const story = (steps, given = {}) =>
@@ -634,7 +634,7 @@ test("a recording in a sample takes no press or key", () =>
       for (const name of ["play", "next", "zoom-in"])
         assert.equal(s.drawn(name)[0].attrs.disabled, "", name);
     },
-    { exhibit: true, children: [bookmark({ target: phase("click", "after") })] },
+    { readonly: true, children: [bookmark({ target: phase("click", "after") })] },
   ));
 
 test("the recording is busy until the image it waits for is on screen", () => {

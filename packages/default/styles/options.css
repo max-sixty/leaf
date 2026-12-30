@@ -4,7 +4,7 @@
  * alternatives.
  *
  * Which options take a press is read from what the view drew: a mark that takes one is
- * the part `press`, and a quoted group (`data-lf-exhibit`) and paper have none, so no
+ * the part `press`, and a quoted group (`data-lf-readonly`) and paper have none, so no
  * rule here asks where a group stands. A rule names an option's own parts and the
  * author's own children with a child selector, so it misses a question nested in an
  * option. */
@@ -89,7 +89,7 @@ lf-option {
  * outranks a page's own padding, which would let the mark out of the card: the author's
  * words can be bare text, which nothing but the option's padding sets in. */
 @media screen {
-  lf-options:not(:where([data-lf-exhibit]) *) > lf-option,
+  lf-options:not(:where([data-lf-readonly]) *) > lf-option,
   lf-options:has(> lf-option > [part~="mark"]) > lf-option {
     padding-inline-start: calc(
       var(--lf-option-pad-inline) + var(--lf-option-lead)
@@ -101,14 +101,14 @@ lf-option {
  * in the size a user types in, and for Done. A question in a message has no field, and one
  * quoted on the page has neither. */
 @media screen {
-  lf-options[inert][aria-busy]:not([settled], [data-lf-exhibit] *) {
-    &:not([closed], .lf-ui *)::after {
+  lf-options[inert][aria-busy]:not([settled], [data-lf-readonly] *) {
+    &:not([no-other], .lf-ui *)::after {
       content: "\200b";
       grid-column: 1 / -1;
       padding-block: calc(var(--lf-option-pad) + 1px);
       font-size: max(var(--lf-entry-floor), 1em);
     }
-    &:not([closed], [across], .lf-ui *, :has(> lf-option[label]))::after {
+    &:not([no-other], [across], .lf-ui *, :has(> lf-option[label]))::after {
       margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
     }
     &[multiple] {

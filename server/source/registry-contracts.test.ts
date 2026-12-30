@@ -338,24 +338,24 @@ describe("source/registry contracts", () => {
         "lf-options",
         { when: { pick: [true] } },
         "undeclared-attributes",
-        { key: "exhibit", names: ["pick"] },
+        { key: "demo", names: ["pick"] },
       ],
       [
         "lf-options",
         { when: { settled: ["yes"] } },
         "predicate-schema",
-        { key: "exhibit", attr: "settled", value: "yes" },
+        { key: "demo", attr: "settled", value: "yes" },
       ],
       ["lf-options", { when: { id: [true] } }, null],
       [
         "lf-test-task",
         { when: { status: ["reviewing"] } },
         "predicate-schema",
-        { key: "exhibit", attr: "status", value: "reviewing" },
+        { key: "demo", attr: "status", value: "reviewing" },
       ],
     ];
-    for (const [tag, exhibit, code, values] of preds) {
-      const res = mutate({ [`${tag}.exhibit`]: exhibit });
+    for (const [tag, demo, code, values] of preds) {
+      const res = mutate({ [`${tag}.demo`]: demo });
       if (code === null) ok(res);
       else assert.isDefined(find(refused(res), code, tag, values), tag);
     }

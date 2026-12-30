@@ -159,11 +159,11 @@ Share one page scroll by default; add bounded regions only when independent scro
 positions help the task, preserving reading place and input as content grows.
 
 Give a scrolling box whose contents the user comments on, or that you revise,
-`data-bound` rather than plain CSS overflow. Leaf then keeps the reader's place in it
+`data-scrollable` rather than plain CSS overflow. Leaf then keeps the reader's place in it
 across revisions, keeps margin marks inside it, and scrolls it to reveal a linked
-passage. `data-bound="start"` opens at the top, for a long list, feed or excerpt;
-`data-bound="end"` opens at the newest entry and follows it while the reader is at the
-end, for a log or live stream. Set its height with `max-block-size` or `--lf-bound`
+passage. `data-scrollable="start"` opens at the top, for a long list, feed or excerpt;
+`data-scrollable="end"` opens at the newest entry and follows it while the reader is at the
+end, for a log or live stream. Set its height with `max-block-size` or `--lf-scroll-height`
 (default `28rem`). Plain `max-block-size` and `overflow: auto` suit overflow nobody
 comments on.
 

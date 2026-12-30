@@ -71,7 +71,7 @@ const designScopes = Atom.make((get): readonly KeyScope[] => {
         title: "design mode",
         description: "Comment on how the page looks",
         keys: ["l"],
-        touch: { words: "Design mode", group: "annotate" },
+        touch: { words: "Design mode" },
         does: runsIf(!on),
       },
     ],

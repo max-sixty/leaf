@@ -32,11 +32,7 @@ import {
   readingReturn,
 } from "/runtime/base/reading-continuity.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
-import {
-  PAGE_CONTROL_RANK,
-  readPageControls,
-  registerPageControl,
-} from "/runtime/base/page-controls.js";
+import { readPageControls, registerPageControl } from "/runtime/base/page-controls.js";
 import { clearedAtom } from "/runtime/panel/icon-gestures.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { createPanel } from "/runtime/panel/panel.js";
@@ -322,10 +318,8 @@ test("floating panel tracks dynamic registered page-control rows backed by creat
   const liveCount = createStateAtom("initial-row-value");
   registerPageControl({
     key: "test:dynamic-atom-row",
-    rank: PAGE_CONTROL_RANK.commands,
     label: "Dynamic atom row",
     value: (get) => get(liveCount.atom),
-    group: "page",
     press: () => {},
   });
 
@@ -385,40 +379,25 @@ test("statusEntryAtom deduplicates unchanged clock ticks from the first tick onw
   assert.equal(notifications, 0);
 });
 
-test("readPageControls gates group evaluation and exitOnly filtering", () => {
-  let groupReads = 0;
+test("readPageControls reads no row's fields but an exit's under exitOnly", () => {
   let valueReads = 0;
   registerPageControl({
     key: "test:gated-control",
-    rank: PAGE_CONTROL_RANK.commands,
     label: "Gated control",
     value: () => {
       valueReads += 1;
       return "v";
     },
-    group: () => {
-      groupReads += 1;
-      return "page";
-    },
     press: () => {},
   });
 
-  const derivedExit = Atom.make((get) => readPageControls(get, { exitOnly: true }));
-  documentRuntime.registry.get(derivedExit);
-  assert.equal(groupReads, 0);
+  const exits = Atom.make((get) => readPageControls(get, { exitOnly: true }));
+  documentRuntime.registry.get(exits);
   assert.equal(valueReads, 0);
 
-  const derivedNoGroup = Atom.make((get) => readPageControls(get));
-  documentRuntime.registry.get(derivedNoGroup);
-  assert.equal(groupReads, 0);
+  const every = Atom.make((get) => readPageControls(get));
+  documentRuntime.registry.get(every);
   assert.equal(valueReads, 1);
-
-  const derivedWithGroup = Atom.make((get) =>
-    readPageControls(get, { includeGroup: true }),
-  );
-  documentRuntime.registry.get(derivedWithGroup);
-  assert.equal(groupReads, 1);
-  assert.equal(valueReads, 2);
 });
 
 // A preference the user arranges, under its own key so no other test's write reaches it.

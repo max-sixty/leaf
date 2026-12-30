@@ -74,7 +74,6 @@ const readingKeys = page(
     travels: true,
     touch: {
       words: "Align current item at top",
-      group: "navigate",
       retains: true,
     },
   },

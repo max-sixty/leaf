@@ -255,7 +255,7 @@ test("the menu shows a key only where it runs", async ({ page, serve }) => {
   await expect(search).toBeFocused();
 
   const undo = menu.locator('.lf-fp-item[data-lf-row="command:history.undo"]');
-  await expect(undo.locator(".lf-fp-label")).toContainText("Undo: commented");
+  await expect(undo.locator(".lf-fp-label")).toContainText("Undo commented");
   await expect(menu.locator("kbd.lf-key-badge")).toHaveCount(0);
   expect(await availableCommands(page)).not.toHaveProperty(["history.undo"]);
 

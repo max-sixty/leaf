@@ -1,12 +1,11 @@
 /* The Leaf menu and the lists it leads to, as the floating panel reads and presses them
-   (panel.js): the menu, its groups (Navigate, Annotations) and its search, whose rows
-   menu-view.ts draws; Versions (versions-list.ts); and the errors the user has met
-   (errors-list.ts). Each row carries what its press says (`PanelEvents`), so the view
-   draws every row one way, and the view's update runs what the press does
+   (panel.js): the menu, whose arrangement this module holds (`TOOLS`, `PARTS`), and its
+   search, whose rows menu-view.ts draws; Versions (versions-list.ts); and the errors the
+   user has met (errors-list.ts). Each row carries what its press says (`PanelEvents`),
+   so the view draws every row one way, and the view's update runs what the press does
    (presses.js). */
 import { panelAtom, panelShows } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
-import { annotationsHiddenAtom } from "../annotations/annotation-layer.js";
 import { type pageControls, readPageControls } from "../base/page-controls.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { advertisesKeys } from "../dom/keyboard/bindings.js";
@@ -24,12 +23,36 @@ import { referenceFinds } from "./page-keys/command-reference.js";
 import { pressesOf } from "./page-keys/touch-controls.js";
 import { commandsBefore } from "./page-place.js";
 import { PanelEvents } from "./panel-events.js";
-import { FOLD, GROUPS, HELD_ELSEWHERE } from "./panel-routes.js";
+import { FOLD } from "./panel-routes.js";
 import { panelStatus } from "./page-status.js";
 import { threadHolds } from "./threads.js";
 import { pressedVersion, versionKey } from "./versions-list.js";
 
 type Control = ReturnType<typeof pageControls>[number];
+
+// The menu's arrangement: the tools that mark up the page, each by the word its press in
+// the strip at the menu's head wears; then the rows, a part to each kind of thing the
+// user comes to the menu for, with a rule between parts.
+const TOOLS: ReadonlyMap<string, string> = new Map([
+  ["command:comment.page", "Comment"],
+  ["command:select.mode.open", "Select"],
+  ["command:draw.mode.enter", "Draw"],
+  ["command:design.mode.enter", "Design"],
+  ["command:capture.area.open", "Capture"],
+]);
+const PARTS: readonly (readonly string[])[] = [
+  ["errors", "command:history.undo", "accept-all", "command:annotations.toggle"],
+  [
+    "command:page.search.open",
+    "map",
+    "command:reading.align.top",
+    "command:selection.restore",
+    "command:writing.resume",
+  ],
+  ["versions", "latest", "share", "about"],
+  ["keyboard", `command:${FOLD}`],
+];
+const PLACED = new Set([...TOOLS.keys(), ...PARTS.flat()]);
 
 /** Whether an error waits unseen in the Errors list, but the one the field `said`. */
 export const errorsWaiting = (get: AtomRead, said: RaisedError | null = null) =>
@@ -38,11 +61,9 @@ export const errorsWaiting = (get: AtomRead, said: RaisedError | null = null) =>
   );
 
 export function createMenu() {
-  // A row the menu or a group lists: neither held elsewhere nor a mode's way out, at
-  // the row's end. A copy shortcut is one only where a copy can work
-  // (transport/copy-control.js, `canCopy`).
-  const listed = (entry: Control) =>
-    !entry.exit && !HELD_ELSEWHERE.includes(entry.key) && (!entry.copies || canCopy());
+  // A row the menu lists: not a mode's way out, at the panel's row's end. A copy
+  // shortcut is one only where a copy can work (transport/copy-control.js, `canCopy`).
+  const listed = (entry: Control) => !entry.exit && (!entry.copies || canCopy());
 
   // A page control as a row: a copy shortcut copies; any other control carries its
   // value, its keys and whether pressing it opens a view over the menu. Its keys are
@@ -65,7 +86,7 @@ export function createMenu() {
     return {
       key,
       label,
-      foundBy: entry.foundBy,
+      note: entry.note,
       value: entry.value,
       keys: advertisesKeys(get) ? steps : [],
       command,
@@ -75,19 +96,6 @@ export function createMenu() {
       press: PanelEvents.PressedControl({ key, binding: null }),
     };
   }
-  const controlsAtom = Atom.make((get) =>
-    readPageControls(get, { includeGroup: true }),
-  );
-  const inGroup = (group: string, get: AtomRead) =>
-    get(controlsAtom).filter((entry) => entry.group === group && listed(entry));
-  const groupRows = (get: AtomRead): MenuItem[] =>
-    GROUPS.filter(({ name }) => inGroup(name, get).length).map(({ name, label }) => ({
-      key: `group:${name}`,
-      label,
-      value: name === "annotate" && get(annotationsHiddenAtom) ? "Hidden" : "",
-      opens: true,
-      press: PanelEvents.PressedGroup({ name }),
-    }));
   const errorRows = (get: AtomRead): MenuItem[] => {
     const { length } = get(errorsAtom);
     if (!length) return [];
@@ -103,23 +111,30 @@ export function createMenu() {
     ];
   };
 
-  // Comment on the page leads, then Versions, followed by the rest in rank order.
-  const LEADS = ["command:comment.page", "versions"];
-  const lead = ({ key }: Control) => (LEADS.indexOf(key) + 3) % 3;
-  const offeredAtom = Atom.make((get): MenuItem[] => {
-    const held = (key: string) =>
-      get(controlsAtom)
-        .filter((entry) => entry.key === key)
-        .map((entry) => controlRow(entry, get));
-    return [
+  // Every row the menu can list, in its order: the tools, then each part, in runs a rule
+  // stands between. A control no part places stands at the foot.
+  const partsAtom = Atom.make((get): readonly (readonly MenuItem[])[] => {
+    const rows = [
       ...errorRows(get),
-      ...inGroup("page", get)
-        .sort((a, b) => lead(a) - lead(b))
+      ...readPageControls(get)
+        .filter(listed)
         .map((entry) => controlRow(entry, get)),
-      ...groupRows(get),
-      { key: "rule" },
-      ...held("keyboard"),
-      ...held(`command:${FOLD}`),
+    ];
+    const placed = (keys: Iterable<string>) =>
+      [...keys].flatMap((key) => rows.filter((row) => row.key === key));
+    return [
+      placed(TOOLS.keys()),
+      ...PARTS.map(placed),
+      rows.filter(({ key }) => !PLACED.has(key)),
+    ];
+  });
+  const offeredAtom = Atom.make((get): MenuItem[] => {
+    const [tools = [], ...parts] = get(partsAtom);
+    return [
+      ...tools.map((row) => ({ ...row, tool: TOOLS.get(row.key) })),
+      ...parts
+        .filter((part) => part.length)
+        .flatMap((part, at) => (at ? [{ key: `rule:${at}` }, ...part] : part)),
     ];
   });
 
@@ -136,25 +151,17 @@ export function createMenu() {
     get(openingAtom) === null ? null : get.once(offeredAtom),
   );
 
-  // What the menu's search finds while the field holds words: rows of the menu and its
-  // groups and versions by the words they are named by, threads as Threads' own search
+  // What the menu's search finds while the field holds words: rows of the menu and
+  // versions by the words they are named by, threads as Threads' own search
   // finds them, and the press that hands the words to the command reference or, where
   // nothing holds them, the page's box.
   function found(words: string, get: AtomRead) {
     const holds = (text: string) =>
       text.toLocaleLowerCase().includes(words.toLocaleLowerCase());
-    const reached = get(controlsAtom).filter(
-      (entry) =>
-        !entry.exit &&
-        (listed(entry) || HELD_ELSEWHERE.includes(entry.key)) &&
-        (entry.group === "page" || GROUPS.some(({ name }) => name === entry.group)),
-    );
     const rows: MenuItem[] = [
-      ...[
-        ...errorRows(get),
-        ...groupRows(get).map((row) => ({ ...row, value: "" })),
-        ...reached.map((entry) => controlRow(entry, get)),
-      ].filter((row) => holds(row.foundBy ?? inlineText(row.label))),
+      ...get(partsAtom)
+        .flat()
+        .filter((row) => holds(inlineText(row.label ?? ""))),
       ...get(threadStateAtom)
         .collection.threads.filter((thread) => threadHolds(get, thread, words))
         .map((thread) => ({
@@ -195,7 +202,7 @@ export function createMenu() {
   }
 
   // The menu: the tabbed view's first tab, its state over its seated rows or what its
-  // search finds; and each group's rows.
+  // search finds.
   function menu(get: AtomRead) {
     const words = get(panelAtom).query.trim();
     if (words) return found(words, get);
@@ -218,11 +225,6 @@ export function createMenu() {
       ),
     };
   }
-  const group = (name: string, get: AtomRead) => ({
-    status: null,
-    empty: false,
-    rows: inGroup(name, get).map((entry) => controlRow(entry, get)),
-  });
 
   // The errors the user has met, which the Errors list draws (errors-list.ts) from the
   // errors it opened with, each as it stands now, and whether each can be copied.
@@ -235,5 +237,5 @@ export function createMenu() {
     copies: canCopy(),
   });
 
-  return { menu, group, errors };
+  return { menu, errors };
 }

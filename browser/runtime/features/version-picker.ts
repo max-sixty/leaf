@@ -20,7 +20,7 @@
  */
 import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
 import { type AtomRead } from "../base/state-atom.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { registerPageControl } from "../base/page-controls.js";
 import { capitalized } from "../lib/words.js";
 import { LIVE_ROOT, runtimeAtoms, shownActive } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
@@ -361,21 +361,17 @@ export const latestOffered = ({ latest }: VersionsReading) =>
 // page's controls.
 registerPageControl({
   key: "versions",
-  rank: PAGE_CONTROL_RANK.versions,
   label: "Versions",
   value: (get) => get(versionsAtom).picker.token,
   command: "version.open",
   disabled: (get) => !get(versionsAtom).picker.offered,
-  group: "page",
 });
 registerPageControl({
   key: "latest",
-  rank: PAGE_CONTROL_RANK.latest,
   // Read only while offered, when the latest reading has words.
   label: (get) => get(versionsAtom).latest.label ?? "",
   offered: (get) => get(versionsAtom).latest.news,
   disabled: (get) => get(versionsAtom).latest.disabled,
   urgent: "new",
   press: showLatest,
-  group: "page",
 });

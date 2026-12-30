@@ -1,6 +1,6 @@
-/* The Leaf menu, its search matches, and its group subviews (Navigate, Annotations), as
-   the floating panel draws them (panel/menu.js): the page's status, which the head holds
-   at the lines it first took (`MenuStatus`), over the rows. Every row is one press across
+/* The Leaf menu and its search matches, as the floating panel draws them (panel/menu.js):
+   the page's status, which the head holds at the lines it first took (`MenuStatus`), over
+   a strip of tools and the rows. Every row is one press across
    the panel, naming what it leads to with its end's facts beside it, and carries what its
    press says; a copy shortcut copies where the press lands instead (`WatchCopy`,
    transport/copy-control.ts). A row the menu holds after its item left offer stands
@@ -13,7 +13,8 @@ import {
 } from "../dom/keyboard/key-sequence.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { actionSvg, symbolSvg } from "../lib/symbols.js";
-import { drawInline, type Inline } from "../lib/inline.js";
+import { buttonAttributes } from "../lib/controls.js";
+import { drawInline, inlineText, type Inline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import { WatchCopy } from "../transport/copy-control.js";
 import type { createMenu } from "./menu.js";
@@ -37,9 +38,9 @@ const MenuLines = Schema.Struct({
 export type MenuItem = Readonly<{
   key: string;
   label?: Inline;
-  /** What the menu's search finds it by, where that isn't its label. */
-  foundBy?: string | null;
   note?: string | null;
+  /** The word it wears as a press in the strip of tools, where it stands there. */
+  tool?: string | undefined;
   /** The words at its end, and the keys that run it from where focus stands. */
   value?: string | null | undefined;
   keys?: readonly string[];
@@ -56,7 +57,7 @@ export type MenuItem = Readonly<{
   copies?: Readonly<{ words: string; name: string }>;
   press?: PanelEvents;
 }>;
-type MenuViewProps = ReturnType<ReturnType<typeof createMenu>["menu" | "group"]>;
+type MenuViewProps = ReturnType<ReturnType<typeof createMenu>["menu"]>;
 
 const MenuStatusMessage = UiSchema.TaggedEnum({ HeldLines: MenuLines.fields });
 
@@ -149,30 +150,41 @@ const itemView = <Msg>(
   selectedKey: string | null,
   stop: string | null,
 ) => {
-  const { key, label, note, value, keys, copies, press, disabled = false } = item;
+  const { key, label, note, value, keys, copies, press, tool, disabled = false } = item;
   if (label === undefined)
     return h.hr
       .key(key)
       .class("lf-fp-rule")
       .attr("role", combobox ? "none" : undefined);
-  const row = menuRow(
-    h,
-    [
-      drawInline(h, label),
-      note ? h.span.class("lf-fp-note").children(note) : null,
-      item.dot === undefined
-        ? null
-        : h.span
-            .class("lf-fp-error-dot")
-            .attr("aria-hidden", "true")
-            .attr("data-lf-shown", item.dot ? "" : undefined),
-    ],
-    [
-      value ? h.span.class("lf-fp-value").children(value) : null,
-      keys?.length ? KeySequence(h, keySequenceModel(neutralSteps(keys))) : null,
-      item.opens ? symbolSvg(h, "next", "lf-fp-chevron") : null,
-      copies ? actionSvg(h, "copy-link", "lf-fp-copy-symbol") : null,
-    ],
+  const caps = keys?.length
+    ? KeySequence(h, keySequenceModel(neutralSteps(keys)))
+    : null;
+  const row = (
+    tool === undefined
+      ? menuRow(
+          h,
+          [
+            drawInline(h, label),
+            ...(note ? [" ", h.span.class("lf-fp-note").children(note)] : []),
+            item.dot === undefined
+              ? null
+              : h.span
+                  .class("lf-fp-error-dot")
+                  .attr("aria-hidden", "true")
+                  .attr("data-lf-shown", item.dot ? "" : undefined),
+          ],
+          [
+            value ? h.span.class("lf-fp-value").children(value) : null,
+            caps,
+            item.opens ? symbolSvg(h, "next", "lf-fp-chevron") : null,
+            copies ? actionSvg(h, "copy-link", "lf-fp-copy-symbol") : null,
+          ],
+        )
+      : h.button
+          .attrs(buttonAttributes("inline", "lf-fp-item lf-fp-tool"))
+          .attr("data-lf-control", "")
+          .attr("aria-label", inlineText(label))
+          .children(tool, caps)
   )
     .ref(PanelRowRef.at(key))
     .attrs(optionAttrs(combobox, combobox && key === selectedKey, disabled))
@@ -217,7 +229,19 @@ export const menuView = <Msg>(
     stop = null as string | null,
   } = {},
 ) => {
-  const items = rows.map((item) => itemView(h, item, combobox, selectedKey, stop));
+  const draw = (item: MenuItem) => itemView(h, item, combobox, selectedKey, stop);
+  const tools = rows.filter(({ tool }) => tool !== undefined);
+  const items = [
+    tools.length
+      ? h.div
+          .key("tools")
+          .class("lf-fp-tools")
+          .attr("role", "group")
+          .attr("aria-label", "Tools")
+          .children(tools.map(draw))
+      : null,
+    ...rows.filter(({ tool }) => tool === undefined).map(draw),
+  ];
   return h.div.class("lf-fp-menu").children(
     status ? MenuStatus(h, { key: "state", props: status }) : null,
     empty ? h.p.key("empty").class("lf-rows-empty").children("Nothing matches.") : null,

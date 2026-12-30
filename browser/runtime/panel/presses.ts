@@ -30,7 +30,7 @@ import {
   turnPanelTab,
 } from "./panel-nav.js";
 import { drawnPanelIcon, panelNodes } from "./panel-nodes.js";
-import { FOLD, GROUPS, type PanelTabId } from "./panel-routes.js";
+import { FOLD, type PanelTabId } from "./panel-routes.js";
 import {
   clearFieldExpanded,
   dropErrors,
@@ -116,10 +116,6 @@ const actsOf = (
     PressedErrors: () => {
       openPanel({ view: "errors", errors: get(errorsAtom) });
       getService(Errors).seeErrors();
-    },
-    PressedGroup: ({ name }) => {
-      const group = GROUPS.find((candidate) => candidate.name === name);
-      if (group) openPanel({ view: "group", group });
     },
     PressedControl: ({ key, binding }) => {
       if (key === "versions") {

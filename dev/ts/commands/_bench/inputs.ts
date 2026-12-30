@@ -618,7 +618,6 @@ const openAnnotations = async (tab: Tab): Promise<void> => {
   for (const door of [
     ".lf-fp-icon",
     ".lf-fp-controls .lf-fp-filters > button:first-child",
-    '.lf-fp-item[data-lf-row="group:annotate"]',
   ]) {
     await tab.page.locator(door).first().click();
   }

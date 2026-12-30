@@ -204,16 +204,13 @@ test("Back, Close, ClearRow, and SetRest enforce searching, expand, unfolded, an
   // Opening a non-threads view clears searching; group routes distinguish groups in openingId.
   const leavingThreads = after(s, (acts) => acts.pushRoute({ view: "menu" }));
   assert.equal(leavingThreads.searching, false);
-  const gNav = after(leavingThreads, (acts) =>
-    acts.pushRoute({ view: "group", group: { name: "navigate", label: "Navigate" } }),
+  const versions = after(leavingThreads, (acts) =>
+    acts.pushRoute({ view: "versions" }),
   );
-  const gAnn = after(gNav, (acts) =>
-    acts.pushRoute(
-      { view: "group", group: { name: "annotate", label: "Annotations" } },
-      { replace: true },
-    ),
+  const errors = after(versions, (acts) =>
+    acts.pushRoute({ view: "errors", errors: [] }, { replace: true }),
   );
-  assert.equal(gAnn.openingId, gNav.openingId + 1);
+  assert.equal(errors.openingId, versions.openingId + 1);
 
   // SetRest empties a non-empty trail, clears searching/threadExpanded, keeps unfolded,
   // clears fieldExpanded only for "mark", and preserves empty-trail identity.

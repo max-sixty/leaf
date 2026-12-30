@@ -1896,7 +1896,7 @@ test("a finger's drag captures on its lift, and a tap captures nothing", async (
   const openTouchCaptureArea = async (): Promise<Locator> => {
     await pressVisible(
       page,
-      await panelControl(page, "command:capture.area.open", "annotate", {
+      await panelControl(page, "command:capture.area.open", {
         touch: true,
       }),
       { touch: true },

@@ -215,9 +215,7 @@ test("Design mode from the menu names what a still pointer is over", async ({
   );
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await resized(page, 1280, 800);
-  const row = await boxOf(
-    await panelControl(page, "command:design.mode.enter", "annotate"),
-  );
+  const row = await boxOf(await panelControl(page, "command:design.mode.enter"));
   const [x, y] = [row.x + row.width / 2, row.y + row.height / 2];
   await page.mouse.click(x, y);
   await expectDesignMode(page);

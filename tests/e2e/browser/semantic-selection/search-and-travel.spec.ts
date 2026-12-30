@@ -328,7 +328,7 @@ test("a tapped search match keeps its position and offers a comment", async ({
     }),
     served.url,
   );
-  await (await panelControl(page, "command:page.search.open", "navigate")).tap();
+  await (await panelControl(page, "command:page.search.open")).tap();
   const search = searchBox(page);
   await search.fill("needle");
   await page.getByRole("button", { name: "Next match", exact: true }).tap();

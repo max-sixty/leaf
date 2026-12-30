@@ -154,10 +154,6 @@ const VIEWS: PanelViews = Object.freeze({
     title: () => "Errors",
     launcher: true,
   },
-  group: {
-    title: (route) => route.group.label,
-    launcher: true,
-  },
 });
 const viewOf = <K extends PanelRoute["view"]>(
   route: RouteFor<K>,

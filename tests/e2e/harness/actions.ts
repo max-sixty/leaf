@@ -772,10 +772,7 @@ export async function openCaptureArea(page: Page, nested = false): Promise<Locat
     await goToVersions(page);
     await page.keyboard.press("Escape");
   }
-  await pressVisible(
-    page,
-    await panelControl(page, "command:capture.area.open", "annotate"),
-  );
+  await pressVisible(page, await panelControl(page, "command:capture.area.open"));
   const surface = page.getByRole("region", { name: "Capture area", exact: true });
   await expect(surface).toBeVisible();
   await expect(surface.locator(".lf-region-selection")).toBeHidden();

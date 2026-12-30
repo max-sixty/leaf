@@ -20,7 +20,7 @@ import {
   holdMatching,
   marginsLaidOut,
   openPage,
-  panelMenuAt,
+  panelVersions,
   rendered,
   resized,
   scrollSettled,
@@ -369,7 +369,7 @@ test("a version published under an open menu reaches it", async ({ page, serve }
   const pinnedUrl = `${served.url}${served.url.includes("?") ? "&" : "?"}pin`;
   await openPage(page, pinnedUrl);
 
-  const versions = await panelMenuAt(page, "versions");
+  const versions = await panelVersions(page);
   const rows = versions.locator(".lf-fp-version");
   await expect(rows).toHaveCount(2);
   const focusedRow = rows.first().locator(".lf-fp-item");
@@ -458,7 +458,7 @@ test("the menu compares with any older version and retries after a failed compar
     await menu.getByRole("button", { name: "Hide changes since v1" }).click();
     await expect(changeBars(page)).toHaveCount(0);
 
-    menu = await panelMenuAt(page, "versions");
+    menu = await panelVersions(page);
     await menu
       .locator(".lf-fp-version")
       .filter({ hasText: "v1" })
@@ -519,7 +519,7 @@ test("the menu compares with any older version and retries after a failed compar
       await held.release();
     }
 
-    const menu = await panelMenuAt(page, "versions");
+    const menu = await panelVersions(page);
     const compare = menu.getByRole("button", { name: "Compare with v2" });
     await expect(compare).toHaveAttribute("aria-pressed", "false");
     await compare.click();

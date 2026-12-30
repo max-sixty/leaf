@@ -383,16 +383,16 @@ test("the innermost mode standing names its words and its way out with that row'
 
 test("the page's controls list the rows a finger reaches, the nearer first, once each", () => {
   const near = around("near", [
-    row("a.draw", ["w"], { touch: { words: "Draw on the page", group: "annotate" } }),
+    row("a.draw", ["w"], { touch: { words: "Draw on the page" } }),
     row("a.undo", ["z"], {
-      touch: { words: "Undo", group: "page", retains: true },
+      touch: { words: "Undo", retains: true },
       does: "unavailable",
     }),
   ]);
   const far = page(
-    row("a.draw", ["Shift+w"], { touch: { words: "Draw", group: "annotate" } }),
+    row("a.draw", ["Shift+w"], { touch: { words: "Draw" } }),
     row("a.back", ["Mod+["], {
-      touch: { words: "Back", group: "page" },
+      touch: { words: "Back" },
       does: "browser",
     }),
     row("a.walk", ["t"]),
@@ -401,14 +401,12 @@ test("the page's controls list the rows a finger reaches, the nearer first, once
     {
       at: { scope: "near", command: "a.draw" },
       words: "Draw on the page",
-      group: "annotate",
       retains: false,
       runs: true,
     },
     {
       at: { scope: "near", command: "a.undo" },
       words: "Undo",
-      group: "page",
       retains: true,
       runs: false,
     },

@@ -1052,9 +1052,7 @@ for (const [mode, says] of [
     for (const box of [own, page.locator("#notes")]) {
       await box.click();
       await page.keyboard.type("so");
-      await (
-        await panelControl(page, `command:${mode}.mode.enter`, "annotate")
-      ).click();
+      await (await panelControl(page, `command:${mode}.mode.enter`)).click();
       await rendered(page);
       await expect(page.locator(".lf-fp-mode")).toHaveText(says);
       await modeExit(page).click();

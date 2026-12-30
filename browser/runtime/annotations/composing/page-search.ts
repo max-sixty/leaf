@@ -302,7 +302,7 @@ const scopes = Atom.make((get): readonly KeyScope[] => {
       // A finger can select words it sees, but not find them on a long page.
       {
         ...searchDoor(get),
-        touch: { words: "Search page", group: "navigate", retains: true },
+        touch: { words: "Search page", retains: true },
       },
       repeatRow(get, "next"),
       repeatRow(get, "previous"),

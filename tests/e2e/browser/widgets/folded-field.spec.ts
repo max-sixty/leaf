@@ -13,7 +13,7 @@ import {
   expectPanelSays,
   holdRoutes,
   openPage,
-  panelMenuAt,
+  panelMenu,
   waitUntilReady,
 } from "../../harness/waits.ts";
 import { fieldPress, readCaret } from "../drafts/helpers.ts";
@@ -145,7 +145,7 @@ test("the menu's Resume writing brings them there by finger", async ({
   await halfTyped(page, serve, isolatedSession.dir, "shut");
   await reloaded(page);
   await expectPanelSays(page, "Draft kept");
-  const menu = await panelMenuAt(page, "navigate", { touch: true });
+  const menu = await panelMenu(page, { touch: true });
   await menu.locator(".lf-fp-item", { hasText: "Resume writing" }).tap();
   await inComment(page);
   await page.close();

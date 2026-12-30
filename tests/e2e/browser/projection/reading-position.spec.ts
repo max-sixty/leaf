@@ -20,7 +20,7 @@ import { SERVED_TIMEOUT_MS } from "../../harness/session.ts";
 import {
   holdRoutes,
   openPage,
-  panelMenuAt,
+  panelVersions,
   panelSettled,
   panelView,
   paneScrollBehavior,
@@ -763,7 +763,7 @@ test("a heading scrolled partly past stays put across revisions and version trav
 
   clipped = await clipHeading();
   await (
-    await panelMenuAt(page, "versions")
+    await panelVersions(page)
   )
     .locator(".lf-fp-version")
     .filter({ hasText: /^\s*v1(?!\d)/ })

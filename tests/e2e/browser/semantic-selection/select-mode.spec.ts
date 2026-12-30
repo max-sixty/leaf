@@ -674,7 +674,7 @@ for (const route of ["keyboard", "touch"] as const) {
     const page = await openPage(await browser.newPage({ hasTouch: touch }), served.url);
     const start = page.locator('#flow [data-id="S"]');
     if (touch) {
-      await (await panelControl(page, "command:select.mode.open", "annotate")).tap();
+      await (await panelControl(page, "command:select.mode.open")).tap();
       await start.tap();
     } else {
       await page.keyboard.press("s");

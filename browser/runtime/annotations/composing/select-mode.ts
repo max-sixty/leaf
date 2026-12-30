@@ -192,7 +192,7 @@ export function nearestTarget({ x, y }: { x: number; y: number }) {
 }
 
 const walkRows = hintWalkRows(letters);
-/** The way into Select mode. The user chose a row in the menu's Annotations for every
+/** The way into Select mode. The user chose a place in the menu for every
  *  pointer, since a mouse user who never learns `s` has no other way to comment on a whole
  *  widget or picture; and the name Select mode, beside Draw and Design mode, over Comment
  *  on an element. */
@@ -201,7 +201,7 @@ export const selectDoor = (get: AtomRead): KeyRow => ({
   title: "select mode",
   description: "Comment on an element",
   keys: ["s"],
-  touch: { words: "Select mode", group: "annotate" },
+  touch: { words: "Select mode" },
   does: runsIf(anchoringIsReady(get) && !isPageModeActive(get, "select-mode")),
 });
 /** The mode's keys while it chooses a target, with page search's way in among them. Escape

@@ -76,7 +76,7 @@ test("a finger reaches the page commands its keys reach", async ({
     ["command:draw.mode.enter", "html[data-lf-draw-mode]", "Draw"],
     ["command:design.mode.enter", DESIGN_LEGEND, "Design"],
   ] as const) {
-    await (await panelControl(page, entry, "annotate")).tap();
+    await (await panelControl(page, entry)).tap();
     await expect(page.locator(stands).first()).toBeAttached();
     const wayOut = leave(`Exit ${name} mode`);
     await expect(wayOut).toBeVisible();
@@ -97,7 +97,7 @@ test("a finger reaches the page commands its keys reach", async ({
   await icon.tap();
   await expect(host).not.toHaveAttribute("data-lf-open", /./);
 
-  await (await panelControl(page, "command:design.mode.enter", "annotate")).tap();
+  await (await panelControl(page, "command:design.mode.enter")).tap();
   await expect(page.locator(".lf-live")).toHaveText("Design mode.");
   let exitDesign = leave("Exit Design mode");
 
@@ -147,7 +147,7 @@ test("a finger reaches the page commands its keys reach", async ({
   await exitDesign.tap();
   await expectDesignMode(page, false);
 
-  await (await panelControl(page, "command:page.search.open", "navigate")).tap();
+  await (await panelControl(page, "command:page.search.open")).tap();
   const box = page.getByRole("searchbox", { name: "Search page text" });
   await expect(box).toBeFocused();
   await box.fill("mounts");
@@ -172,7 +172,7 @@ test("a finger reaches the page commands its keys reach", async ({
   await expect(comment).toBeHidden();
 
   // Searching inside Design mode nests over it; searching from Draw mode replaces it.
-  await (await panelControl(page, "command:design.mode.enter", "annotate")).tap();
+  await (await panelControl(page, "command:design.mode.enter")).tap();
   exitDesign = leave("Exit Design mode");
   await expect(exitDesign).toBeVisible();
   await page.keyboard.press("/");
@@ -183,7 +183,7 @@ test("a finger reaches the page commands its keys reach", async ({
   await exitDesign.tap();
   await expectDesignMode(page, false);
 
-  await (await panelControl(page, "command:draw.mode.enter", "annotate")).tap();
+  await (await panelControl(page, "command:draw.mode.enter")).tap();
   await expect(leave("Exit Draw mode")).toBeVisible();
   await page.keyboard.press("/");
   await expect(page.locator("html")).not.toHaveAttribute("data-lf-draw-mode", "");
@@ -191,13 +191,13 @@ test("a finger reaches the page commands its keys reach", async ({
   await expect(leave("Exit Draw mode")).toHaveCount(0);
 
   // Annotations holds Select mode for touch element picking.
-  await (await panelControl(page, "command:select.mode.open", "annotate")).tap();
+  await (await panelControl(page, "command:select.mode.open")).tap();
   const cancel = row.locator(":scope > .lf-fp-exit");
   await expect(row.locator(".lf-fp-mode")).toHaveText("Select");
   await expect(cancel).toBeVisible();
   await cancel.tap();
   await expect(cancel).toHaveCount(0);
-  await (await panelControl(page, "command:select.mode.open", "annotate")).tap();
+  await (await panelControl(page, "command:select.mode.open")).tap();
   await expect(cancel).toBeVisible();
   await page.locator("#note-cli").tap();
   await expect(response).toBeVisible();

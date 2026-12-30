@@ -379,7 +379,7 @@ const doorKeys = (openable: boolean): KeyScope => ({
       command: "capture.area.open",
       title: "Capture area",
       keys: [],
-      touch: { words: "Capture area", group: "annotate", retains: true },
+      touch: { words: "Capture area", retains: true },
       does: runsIf(openable),
     },
   ],

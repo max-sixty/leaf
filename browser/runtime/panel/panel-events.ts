@@ -35,7 +35,6 @@ export const PANEL_EVENTS = {
   // (`binding`).
   PressedErrors: {},
   PressedControl: { key: Schema.String, binding: Schema.NullOr(Schema.String) },
-  Copied: {},
   CopyRefused: {},
   PressedFindCommands: { query: Schema.String },
   PressedAskAgent: { words: Schema.String },

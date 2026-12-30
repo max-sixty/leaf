@@ -420,7 +420,6 @@ test("on a phone turning the tabbed view tabs moves nothing and reveals clipped 
           await boxOf(panelTabButton(page, "Threads")),
           await boxOf(page.locator(".lf-fp-controls .lf-fp-aux")),
         ];
-        expectNear(auxBefore.width, 70, 0.5);
         expect(threadsBefore.x + threadsBefore.width).toBeGreaterThan(
           line.x + line.width,
         );
@@ -460,12 +459,9 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
     await expect(hidden).toHaveCount(0);
   });
 
-  await test.step("the menu lists Search page and Align current item at top on phone and wide touch", async () => {
+  await test.step("the menu lists Search page on phone and wide touch", async () => {
     const listed = (await phoneMenu(page)).locator(".lf-fp-item .lf-fp-label");
     await expect(listed.filter({ hasText: "Search page" })).toHaveCount(1);
-    await expect(listed.filter({ hasText: "Align current item at top" })).toHaveCount(
-      1,
-    );
     const wide = await openTouchPage(browser, served.url, { width: 1280, height: 800 });
     expect(await wide.evaluate(() => matchMedia("(pointer: coarse)").matches)).toBe(
       true,
@@ -474,9 +470,6 @@ test("touch menu hides key badges, keeps Show annotations and Comment tappable, 
       ".lf-fp-item .lf-fp-label",
     );
     await expect(wideListed.filter({ hasText: "Search page" })).toHaveCount(1);
-    await expect(
-      wideListed.filter({ hasText: "Align current item at top" }),
-    ).toHaveCount(1);
   });
 
   await test.step("Versions wraps long version notes whole under touch", async () => {

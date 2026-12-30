@@ -625,7 +625,7 @@ test("Versions travel opens from Menu and g V, aligns columns, and takes version
     );
     await expect(view.locator(".lf-fp-note")).toHaveText(["two", "t"]);
     const first = view.locator(".lf-fp-version .lf-fp-item").first();
-    await expect(first).toHaveAccessibleName("v2 (latest) two");
+    await expect(first).toHaveAccessibleName(/^v2 \(latest\) two (just now|\d+m ago)$/);
     await expect(first).toHaveAccessibleDescription("");
 
     const versions = view.locator(".lf-fp-version > .lf-fp-item");

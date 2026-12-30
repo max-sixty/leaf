@@ -54,7 +54,7 @@ class InteractionPostError extends Schema.TaggedError
 
  ()("InteractionPostError", { status: Schema.Number }) {}
 
-const encoder = new window.TextEncoder();
+const encoder = new TextEncoder();
 const nodeIdentity = objectIds();
 const HOUSEKEEPING_PATHS = new Set(["/api/news", "/api/reader"]);
 

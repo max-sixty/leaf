@@ -32,7 +32,9 @@ class NodeReference {
 }
 const references = new WeakMap();
 let counted = 0;
-const isNode = (value) => value instanceof Node || value === window;
+const isNode = (value) =>
+  (typeof Node !== "undefined" && value instanceof Node) ||
+  (typeof window !== "undefined" && value === window);
 const referenceTo = (node) => {
   if (!references.has(node))
     references.set(node, Object.freeze(new NodeReference(node, ++counted)));

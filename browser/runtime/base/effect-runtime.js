@@ -64,6 +64,7 @@ export class Faults extends Context.Service                            ()(
 // op-budget yields into microtasks) onto document-scoped services, and the fault queue
 // wakes ServerClient's take on it.
 const scheduler = Context.get(Context.empty(), Scheduler.Scheduler);
+const asyncDispatcher = scheduler.makeDispatcher();
 const defaultLoggers = Context.get(Context.empty(), Logger.CurrentLoggers);
 
 const runtimes = new WeakMap                           ();
@@ -78,20 +79,25 @@ export function documentRuntimeFor(doc          )                  {
         Effect.provideService(Scheduler.Scheduler, scheduler),
       ),
     );
-    const failures = Logger.make(({ logLevel, message, cause }) => {
+    const failures = Logger.make(({ logLevel, message, cause, fiber }) => {
       if (logLevel !== "Error" && logLevel !== "Fatal") return;
       if (cause.reasons.length && Cause.hasInterruptsOnly(cause)) return;
       const label = (Array.isArray(message) ? message : [message])
         .map(String)
         .join(" ");
       const reason = cause.reasons.length ? Cause.squash(cause) : label;
-      setTimeout(() => {
+      const fiberScheduler = fiber.getRef(Scheduler.Scheduler);
+      const dispatcher =
+        fiberScheduler.executionMode === "sync"
+          ? asyncDispatcher
+          : fiber.currentDispatcher;
+      dispatcher.scheduleTask(() => {
         if (!reportedFailure(reason))
           Queue.offerUnsafe(faults, {
             label: label || "runtime fiber failed",
             reason,
           });
-      });
+      }, 0);
     });
     const context = Context.empty().pipe(
       Context.add(AtomRegistry.AtomRegistry, registry),
@@ -140,5 +146,23 @@ export const unhandledKeyedRunner =
 /** UI rendering and Component Command scheduler kept strictly on Effect UI roots. */
 export const syncScheduler                      = new Scheduler.MixedScheduler("sync");
 
-/** The current page document's shared Effect runtime. */
-export const documentRuntime                  = documentRuntimeFor(document);
+const headlessDocument = {}            ;
+const currentDocumentRuntime = () =>
+  documentRuntimeFor(typeof document !== "undefined" ? document : headlessDocument);
+
+/** The current page document's shared Effect runtime, resolved lazily so DOM-less
+ *  modules and tests can import the runtime graph without `document`. */
+export const documentRuntime                  = {
+  get registry() {
+    return currentDocumentRuntime().registry;
+  },
+  get reactivity() {
+    return currentDocumentRuntime().reactivity;
+  },
+  get context() {
+    return currentDocumentRuntime().context;
+  },
+  get layer() {
+    return currentDocumentRuntime().layer;
+  },
+};

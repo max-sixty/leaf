@@ -565,6 +565,7 @@ function htmlText(span: string): { text: string; starts: number[]; ends: number[
     }
     const found = next(TEXT)![0];
     if (found.length > 1 && found.startsWith("&")) {
+      const probe = templateProbe();
       probe.innerHTML = found;
       read(probe.content.textContent, start, at);
     } else read(found.startsWith("\r") ? "\n" : found, start, at);
@@ -572,8 +573,14 @@ function htmlText(span: string): { text: string; starts: number[]; ends: number[
   return { text, starts, ends };
 }
 
-const probe = document.createElement("template");
+const probes = new WeakMap<Document, HTMLTemplateElement>();
+const templateProbe = () => {
+  let element = probes.get(document);
+  if (!element) probes.set(document, (element = document.createElement("template")));
+  return element;
+};
 function renderedElement(markup: string, tag: string) {
+  const probe = templateProbe();
   probe.innerHTML = markup;
   const element = probe.content.firstElementChild;
   if (!element || element.localName !== tag)

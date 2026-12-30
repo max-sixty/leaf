@@ -112,8 +112,28 @@ export function readDocumentConfig(doc: Document = document): DocumentConfigShap
   });
 }
 
+const headlessConfig: DocumentConfigShape = Object.freeze({
+  liveRoot: false,
+  pageRoot: null,
+  delivery: Object.freeze({
+    layer: undefined,
+    release: undefined,
+    runtime: undefined,
+    probe: undefined,
+  }),
+  interactionLog: true,
+  shareRoot: undefined,
+  annotationMode: "overlay",
+  offlineInteractive: false,
+  pageUrl: (path) => path,
+  runtimeResource: (path) => path,
+  scopedMediaUrl: (href) => href,
+  offlineState: undefined,
+});
+
 // Read once for legacy synchronous imports; root Layers compose `DocumentConfig.layer`.
-const initialConfig = readDocumentConfig(document);
+const initialConfig =
+  typeof document !== "undefined" ? readDocumentConfig(document) : headlessConfig;
 
 export class DocumentConfig extends Context.Service<
   DocumentConfig,

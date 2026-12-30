@@ -14,7 +14,8 @@
 import { Context, Effect, Layer, Stream } from "/vendor/effect-ui.js";
 import type { ChildMessage, ParentMessage } from "./sample-protocol.js";
 
-const connection = window.lfSampleConnection;
+const connection =
+  typeof window !== "undefined" ? window.lfSampleConnection : undefined;
 
 /** Whether a host frames this document as a live sample. */
 export const inSample = connection !== undefined;

@@ -180,9 +180,10 @@ export function afterOwedFrame()                {
   if (!owedFrame.length) nextRender(() => setTimeout(paintedOwed));
   return new Promise((painted) => owedFrame.push(painted));
 }
-document.addEventListener("visibilitychange", () => {
-  if (!pageShows()) paintedOwed();
-});
+if (typeof document !== "undefined")
+  document.addEventListener("visibilitychange", () => {
+    if (!pageShows()) paintedOwed();
+  });
 
 const owedThisScript                                 = new Map();
 function settleScript() {
@@ -272,4 +273,4 @@ onFrameVisibility((visibility) => {
   if (visibility?.visible) unsettle();
   else paintedOwed();
 });
-unsettle();
+if (typeof requestAnimationFrame === "function") unsettle();

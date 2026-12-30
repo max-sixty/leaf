@@ -11,7 +11,12 @@ import { isElement, isHTML, isSVG, renderedParent } from "../lib/shadow-tree.js"
 import { union } from "../lib/rect.js";
 
 
-const IDENTITY = new window.DOMMatrixReadOnly();
+const identities = new WeakMap                           ();
+const identityMatrix = () => {
+  let matrix = identities.get(window);
+  if (!matrix) identities.set(window, (matrix = new window.DOMMatrixReadOnly()));
+  return matrix;
+};
 
 // Elements CSS draws as one atomic box even where they compute `display: inline`:
 // replaced content and form controls (HTML, "Replaced elements" and "Widgets").
@@ -82,7 +87,7 @@ export function elementMatrix(
   if (drawn)
     return new window.DOMMatrixReadOnly([drawn.a, drawn.b, drawn.c, drawn.d, 0, 0]);
   const parent = renderedParent(source);
-  const outer = above ?? (isElement(parent) ? elementMatrix(parent) : IDENTITY);
+  const outer = above ?? (isElement(parent) ? elementMatrix(parent) : identityMatrix());
   const own = ownTransform(source);
   return own ? outer.multiply(own) : outer;
 }
@@ -104,7 +109,7 @@ export function translateAxes(source         ) {
   const parent = renderedParent(source);
   const zoom = Number(getComputedStyle(source).zoom);
   return axesOf(
-    (isElement(parent) ? elementMatrix(parent) : IDENTITY).scale(zoom, zoom),
+    (isElement(parent) ? elementMatrix(parent) : identityMatrix()).scale(zoom, zoom),
   );
 }
 

@@ -23,14 +23,9 @@
    This is not Chrome, and which readings may be asked of it is `tests/AGENTS.md`'s,
    under "Put each assertion at the boundary that owns it". */
 
-import { dirname, resolve } from "node:path";
 import { TokenType, tokenize } from "@csstools/css-tokenizer";
-import { file, plugin } from "bun";
-import { mock } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
-import { applyEdits, effectUiAdaptations } from "../../build/vendor.mjs";
-import { served, typescriptSource } from "../served-paths.mjs";
-import assert from "./assert.mjs";
+export { testWidgets } from "./resolve.mjs";
 
 // happy-dom's timers run the callbacks due together back to back, where a browser runs
 // each task's microtasks before the next task, as the platform's own timers do.
@@ -375,66 +370,6 @@ window.getComputedStyle = (element, pseudo) => {
 // A box's transforms compute to their initial values where nothing declares them, which
 // a scroll's axes read (dom/element-axes.js) to carry a glide's travel to the window.
 const UNTRANSFORMED = { rotate: "none", scale: "none", transform: "none", zoom: "1" };
-// The bundle a page serves, however a module spells its path, and what a test loads
-// in its place.
-const BUNDLE = served("/vendor/effect-ui.js");
-const EFFECT_UI = resolve(import.meta.dir, "../../build/entries/effect-ui/entry.mjs");
-
-// `/widgets/<tag>.js` as a test registered it (test-widgets.mjs), by tag. Bun keeps a
-// module by its path, so each registration has a path of its own.
-export const testWidgets = new Map();
-
-// The file a specifier written in a test, the runtime or a package names, its `.ts`
-// source where it has one.
-function sourceOf(specifier, parent) {
-  const file =
-    served(specifier, parent) ??
-    // A new `.ts` module works even before its `.js` is compiled.
-    (specifier.endsWith(".js")
-      ? served(`${specifier.slice(0, -3)}.ts`, parent)
-      : undefined) ??
-    (specifier.startsWith(".") ? resolve(dirname(parent), specifier) : undefined);
-  return file === BUNDLE ? EFFECT_UI : file && typescriptSource(file);
-}
-
-// A test's comparisons go through `assert.mjs`, which writes a node as its opening tag. A
-// plugin is never asked for one of Bun's own modules.
-mock.module("node:assert/strict", () => ({ default: assert, ...assert }));
-
-plugin({
-  name: "leaf-served-page",
-  setup(build) {
-    build.onResolve(
-      { filter: /^(?:\/(?:runtime|vendor|widgets)|\.\.?)\// },
-      (asked) => {
-        if (asked.importer.includes("/node_modules/")) return;
-        const [specifier, query] = asked.path.split("?");
-        const tag = /^\/widgets\/([a-z0-9-]+)\.js$/.exec(specifier)?.[1];
-        const registered = testWidgets.get(tag);
-        if (registered)
-          return {
-            path: `${tag}/${registered.registration}`,
-            namespace: "test-widget",
-          };
-        const path = sourceOf(specifier, asked.importer);
-        return path && { path: query ? `${path}?${query}` : path };
-      },
-    );
-    build.onLoad({ filter: /./, namespace: "test-widget" }, ({ path }) => {
-      const tag = path.split("/")[0];
-      const { source, component } = testWidgets.get(tag);
-      return source === undefined
-        ? { loader: "object", exports: { default: component } }
-        : { loader: "js", contents: source };
-    });
-    for (const edit of effectUiAdaptations())
-      build.onLoad({ filter: edit.file }, async ({ path }) => ({
-        loader: "js",
-        contents: applyEdits(await file(path).text(), edit),
-      }));
-  },
-});
-
 // What a delivered document's prepaint declares before any module runs
 // (`runtime/prepaint.js`): the page's storage scope, "" for a page at the origin's root.
 document.documentElement.dataset.lfPageScope = "";

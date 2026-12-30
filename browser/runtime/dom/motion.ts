@@ -34,14 +34,22 @@ import { motionEasing, motionTime } from "../lib/motion-timing.js";
 import { elementBorderFrame } from "./element-axes.js";
 
 // CSS handles its own motion preference. Scripted animations check it here.
-const preference = matchMedia("(prefers-reduced-motion: reduce)");
 const active = new Set<Animation>();
-preference.addEventListener("change", (event) => {
-  // Preference changes apply to motion already under the user as well as the next
-  // gesture. Finishing reaches each caller's ordinary cleanup path; cancelling here
-  // would reject `finished` and strand folds whose end state is installed there.
-  if (event.matches) for (const played of [...active]) played.finish();
-});
+const preferences = new WeakMap<Window, MediaQueryList>();
+const reducedMotion = () => {
+  let query = preferences.get(window);
+  if (!query) {
+    query = matchMedia("(prefers-reduced-motion: reduce)");
+    query.addEventListener("change", (event) => {
+      // Preference changes apply to motion already under the user as well as the next
+      // gesture. Finishing reaches each caller's ordinary cleanup path; cancelling here
+      // would reject `finished` and strand folds whose end state is installed there.
+      if (event.matches) for (const played of [...active]) played.finish();
+    });
+    preferences.set(window, query);
+  }
+  return query;
+};
 
 // Whether motion plays now, which `playMotion` asks before every animation. First replay
 // happens behind the presentation boundary. Its state should be the first frame the
@@ -53,7 +61,9 @@ preference.addEventListener("change", (event) => {
 // curve and a NaN duration. A caller that must choose before it animates, such as one
 // keeping an old view drawn only while it fades, asks this too.
 export const motionPlays = () =>
-  !preference.matches && pagePresented() && document.documentElement.checkVisibility();
+  !reducedMotion().matches &&
+  pagePresented() &&
+  document.documentElement.checkVisibility();
 
 // Web-Animations motion goes through here, so a user who asked for stillness is
 // answered in one place rather than by each widget remembering the check: null under

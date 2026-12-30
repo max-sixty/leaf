@@ -4,13 +4,29 @@
    agree on when printing begins and ends. */
 import { Atom } from "/vendor/effect-ui.js";
 
+const queries = new WeakMap                        ();
+const printQuery = () => {
+  let query = queries.get(window);
+  if (!query) queries.set(window, (query = matchMedia("print")));
+  return query;
+};
+
 /** The print media query, whose `change` says the page went to paper or came back. */
-export const paper = matchMedia("print");
+export const paper = {
+  get matches() {
+    return printQuery().matches;
+  },
+  addEventListener: (...args                                                ) =>
+    printQuery().addEventListener(...args),
+  removeEventListener: (...args                                                   ) =>
+    printQuery().removeEventListener(...args),
+};
 
 /** Whether the page is printing, read through `get`, so a reading follows it. */
 export const onPaper = Atom.make((get) => {
-  const changed = () => Atom.batch(() => get.setSelf(paper.matches));
-  paper.addEventListener("change", changed);
-  get.addFinalizer(() => paper.removeEventListener("change", changed));
-  return paper.matches;
+  const query = printQuery();
+  const changed = () => Atom.batch(() => get.setSelf(query.matches));
+  query.addEventListener("change", changed);
+  get.addFinalizer(() => query.removeEventListener("change", changed));
+  return query.matches;
 });

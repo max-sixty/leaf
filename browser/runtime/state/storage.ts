@@ -21,7 +21,10 @@ import {
 
 // ---------- which page the stores are scoped to ----------
 // Prepaint declares the page scope once; widget state and chrome use that same prefix.
-export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
+export const PAGE_SCOPE =
+  typeof document !== "undefined"
+    ? (document.documentElement.dataset.lfPageScope ?? "")
+    : "";
 
 // ---------- what the page keeps, and what a store may refuse ----------
 // Reading or writing web storage throws outright where the browser has it switched off —
@@ -54,9 +57,12 @@ export const PAGE_SCOPE = document.documentElement.dataset.lfPageScope ?? "";
 // tab-store.js owns, a module reaches its drafts through `draft`, and the chrome the
 // user arranges is the runtime's own.
 const backing = (layer: Layer.Layer<KeyValueStore.KeyValueStore>) =>
-  document.documentElement.hasAttribute("data-lf-sample")
-    ? KeyValueStore.layerMemory
-    : layer.pipe(Layer.catchCause(() => KeyValueStore.layerMemory));
+  Layer.suspend(() =>
+    typeof document === "undefined" ||
+    document.documentElement.hasAttribute("data-lf-sample")
+      ? KeyValueStore.layerMemory
+      : layer.pipe(Layer.catchCause(() => KeyValueStore.layerMemory)),
+  );
 
 // A store, and how its entries hear that another document wrote under a key: `written`
 // subscribes an entry's read of the key to it, so the entry reads the store again.

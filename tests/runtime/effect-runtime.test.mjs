@@ -3,9 +3,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
+import * as TestClock from "effect/testing/TestClock";
 import {
   Atom,
   AtomRegistry,
+  Clock,
   Command,
   Component,
   Context,
@@ -45,6 +47,9 @@ import { FloatingPanel } from "/runtime/panel/panel-view.js";
 import { statusEntryAtom } from "/runtime/panel/page-status.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { mountChrome } from "./chrome-root.mjs";
+import { mountTree } from "./mount-tree.mjs";
+import { effectTest } from "./effect-test.mjs";
+import { handsBusy, userInputsLayer } from "/runtime/dom/user-inputs.js";
 import { EMPTY_PAGE_SEARCH } from "/runtime/state/page-search.js";
 import { PageSearch } from "/runtime/annotations/composing/page-search.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
@@ -631,29 +636,124 @@ test("sinceSeenLayer ignores a window blur into a same-page frame before the nex
 // The icon confirms that Questions emptied for its own time: a moment that says
 // nothing of Questions neither ends that nor starts it over, and something new for the
 // user ends it.
-test("the check for an emptied Questions stands its own time through other moments", (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
-  const say = getService(Notifications);
-  const stop = documentRuntime.registry.subscribe(clearedAtom, () => {});
-  t.after(stop);
-  const cleared = () => readAtom(clearedAtom);
-  assert.equal(cleared(), false);
-  say.gesture("questions-empty");
-  assert.equal(cleared(), true);
-  t.mock.timers.tick(1000);
-  say.gesture("reply");
-  assert.equal(cleared(), true);
-  t.mock.timers.tick(200);
-  assert.equal(cleared(), false);
-  say.gesture("walk");
-  assert.equal(cleared(), false);
-  say.gesture("questions-empty");
-  t.mock.timers.tick(1000);
-  say.gesture("questions-empty");
-  t.mock.timers.tick(1000);
-  assert.equal(cleared(), true);
-  say.gesture("new-question");
-  assert.equal(cleared(), false);
+effectTest(
+  "the check for an emptied Questions stands its own time through other moments",
+  (t) =>
+    Effect.gen(function* () {
+      const clock = yield* Clock.Clock;
+      const testScheduler = yield* Scheduler.Scheduler;
+      t.after(
+        provideDocumentLayer(
+          document,
+          Layer.merge(
+            Layer.succeed(Clock.Clock, clock),
+            Layer.succeed(Scheduler.Scheduler, testScheduler),
+          ),
+        ),
+      );
+      const say = getService(Notifications);
+      const stop = documentRuntime.registry.subscribe(clearedAtom, () => {});
+      t.after(stop);
+      const cleared = () => readAtom(clearedAtom);
+      assert.equal(cleared(), false);
+      say.gesture("questions-empty");
+      assert.equal(cleared(), true);
+      yield* TestClock.adjust(1000);
+      say.gesture("reply");
+      assert.equal(cleared(), true);
+      yield* TestClock.adjust(200);
+      assert.equal(cleared(), false);
+      say.gesture("walk");
+      assert.equal(cleared(), false);
+      say.gesture("questions-empty");
+      yield* TestClock.adjust(1000);
+      say.gesture("questions-empty");
+      yield* TestClock.adjust(1000);
+      assert.equal(cleared(), true);
+      say.gesture("new-question");
+      assert.equal(cleared(), false);
+    }),
+);
+
+effectTest("handsBusy clears on Effect TestClock after 2.5 seconds of quiet", () =>
+  Effect.gen(function* () {
+    const registry = yield* AtomRegistry.AtomRegistry;
+    const stop = registry.mount(Atom.make(handsBusy));
+    yield* Effect.addFinalizer(() => Effect.sync(stop));
+    assert.equal(registry.get(Atom.make(handsBusy)), false);
+    window.dispatchEvent(new window.Event("pointermove"));
+    // Untrusted synthetic events do not count; a trusted or leaf-text input does.
+    const field = document.createElement("leaf-text");
+    document.body.append(field);
+    yield* Effect.addFinalizer(() => Effect.sync(() => field.remove()));
+    field.dispatchEvent(new window.Event("input", { bubbles: true, composed: true }));
+    assert.equal(registry.get(Atom.make(handsBusy)), true);
+    yield* TestClock.adjust(2499);
+    assert.equal(registry.get(Atom.make(handsBusy)), true);
+    yield* TestClock.adjust(1);
+    assert.equal(registry.get(Atom.make(handsBusy)), false);
+  }).pipe(Effect.provide(userInputsLayer.pipe(Layer.provideMerge(AtomRegistry.layer)))),
+);
+
+test("mountChrome and mountTree accept an optional layer merged over the document context", async (t) => {
+  class LabelService extends Context.Service()("test/LabelService") {}
+  const ReadLabel = Command.make("ReadLabel", {}, () =>
+    Effect.gen(function* () {
+      const { label } = yield* LabelService;
+      return Msg.Got({ label });
+    }),
+  );
+  const Msg = UiSchema.TaggedEnum({ Load: {}, Got: { label: Schema.String } });
+  const LabelView = Html.component({
+    name: "LabelView",
+    props: Schema.Struct({}),
+    model: Schema.Struct({ label: Schema.String }),
+    message: Msg,
+  }).make({
+    init: () => ({ label: "" }),
+    update: {
+      Load: ($) => $.run(ReadLabel.make({})),
+      Got: ($, { label }) => $.set({ label }),
+    },
+    view: (h, model) => h.span.children(model.label),
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const chrome = mountChrome(LabelView, host, Atom.make({}), {
+    layer: Layer.succeed(LabelService, { label: "from-layer" }),
+  });
+  t.after(() => {
+    chrome.close();
+    host.remove();
+  });
+  await chrome.send(Msg.Load());
+  await settled();
+  assert.equal(host.textContent, "from-layer");
+
+  // mountTree accepts `{ layer }`, uses its registry for `revise`, and closes it on `close`.
+  const registry = AtomRegistry.make();
+  t.after(() => registry.reset());
+  let layerClosed = false;
+  const treeLayer = Layer.merge(
+    Layer.succeed(AtomRegistry.AtomRegistry, registry),
+    Layer.effectDiscard(
+      Effect.addFinalizer(() => Effect.sync(() => (layerClosed = true))),
+    ),
+  );
+  const treeHost = document.createElement("div");
+  document.body.append(treeHost);
+  const tree = mountTree(treeHost, [], { layer: treeLayer });
+  t.after(() => {
+    tree.close();
+    treeHost.remove();
+  });
+  tree.revise(["from-tree-layer"]);
+  await settled();
+  assert.equal(treeHost.textContent, "from-tree-layer");
+  assert.equal(layerClosed, false);
+  tree.close();
+  await settled();
+  assert.equal(layerClosed, true);
 });
 
 // Threads holds back the rows news brings while it stands, and says so. A press of that

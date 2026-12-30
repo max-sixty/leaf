@@ -1,8 +1,17 @@
 /* Compiled from clock.ts by build/typescript.mjs; edit that file. */ // Every timestamp the page renders was written by its server. Keep the browser's one
 // measured offset here, beside the readings that depend on it, so no seat can
 // accidentally render against a second clock.
-import { Atom, Context, Layer, Schema, UiAtom } from "/vendor/effect-ui.js";
-import {                createStateAtom } from "../base/state-atom.js";
+import {
+  Atom,
+  AtomRegistry,
+  Clock as EffectClock,
+  Context,
+  Effect,
+  Layer,
+  Schema,
+  UiAtom,
+} from "/vendor/effect-ui.js";
+import {                stateOf } from "../base/state-atom.js";
 
 
 // The calibrated server time in epoch milliseconds, as every atom reading of the clock
@@ -10,8 +19,7 @@ import {                createStateAtom } from "../base/state-atom.js";
 // whole second, since a reading made before the server's time arrived answers against
 // the wrong clock. Off
 // Leaf no timer ticks and no server calibrates it, so it holds the time the page loaded.
-const clock = createStateAtom(Date.now());
-const clockAtom = clock.atom;
+const clockAtom = Atom.make(Date.now()).pipe(Atom.keepAlive);
 
 
 
@@ -23,12 +31,17 @@ const clockAtom = clock.atom;
 
 
 
-function createServerClock()                     {
+function createServerClock(
+  effectClock                   ,
+  registry                           ,
+)                     {
   let skew = 0;
   let hasSkew = false;
   // The skew the clock was last set against.
   let notifiedSkew = 0;
-  const wallNow = () => Date.now() + skew;
+  const clock = stateOf(clockAtom, { registry });
+  const nowMillis = () => effectClock.currentTimeMillisUnsafe();
+  const wallNow = () => nowMillis() + skew;
   clock.set(wallNow());
   return {
     // When a gesture was made, on the clock every other reading of a message uses. A
@@ -46,7 +59,7 @@ function createServerClock()                     {
       if (!now) return;
       const parsed = Date.parse(now);
       if (Number.isNaN(parsed)) return;
-      const next = parsed - Date.now();
+      const next = parsed - nowMillis();
       const first = !hasSkew;
       hasSkew = true;
       // Every reading carries the server's time to the millisecond, so the measured skew
@@ -70,7 +83,14 @@ function createServerClock()                     {
 export class ServerClock extends Context.Service                                 ()(
   "leaf/ServerClock",
 ) {
-  static          layer = Layer.sync(ServerClock, createServerClock);
+  static          layer = Layer.effect(
+    ServerClock,
+    Effect.gen(function* () {
+      const effectClock = yield* EffectClock.Clock;
+      const registry = yield* AtomRegistry.AtomRegistry;
+      return createServerClock(effectClock, registry);
+    }),
+  );
 }
 
 /** The document's calibrated clock as a read-only Effect UI shared Atom (epoch

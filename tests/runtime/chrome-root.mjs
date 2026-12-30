@@ -4,15 +4,17 @@
    it draws (dom/tooltip-keys.js, `TooltipDismissal`), and a view drawn `withKeyboard` hears
    the keys, as the document's root draws the keyboard's listener. A root that fails, or an owner's handling of its events that throws, is reported. */
 import {
+  AtomRegistry,
   Cause,
   Component,
+  Context,
   Effect,
   Exit,
   Html,
+  Layer,
   Schema,
   Scope,
 } from "/vendor/effect-ui.js";
-import { documentRuntimeFor } from "/runtime/base/effect-runtime.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
@@ -45,10 +47,16 @@ let chromeMounts = 0;
  *  (an `Atom.Atom`): it draws at once from the atom's current value and exposes `send`,
  *  `committed`, the promise of its latest draw, which a draw started before the last one
  *  committed chains onto, and `close`. Its root takes the services its view needs from
- *  the document's context (`documentContextFor`).
+ *  the document's context (`documentContextFor`), merged with optional `layer` for the
+ *  mount's scope.
  * @param {any} component @param {Element} container @param {any} props
- * @param {{ onFailure?: () => void, onEmit?: (event: any) => void }} [options] */
-export function mountChrome(component, container, props, { onFailure, onEmit } = {}) {
+ * @param {{ onFailure?: () => void, onEmit?: (event: any) => void, layer?: any }} [options] */
+export function mountChrome(
+  component,
+  container,
+  props,
+  { onFailure, onEmit, layer } = {},
+) {
   const scope = Scope.makeUnsafe();
   /** @type {Promise<void> | undefined} */
   let pending;
@@ -61,31 +69,45 @@ export function mountChrome(component, container, props, { onFailure, onEmit } =
     pending = draw;
     return draw;
   };
-  const { registry } = documentRuntimeFor(container.ownerDocument);
-  const initial = registry.get(props);
-  const hosted = Component.provide(component, [TooltipDismissal]);
-  const root = Effect.runSync(
-    mountRoot(hosted, Effect.succeed(initial), container, {
-      onEmit:
-        onEmit &&
-        ((event) => {
-          try {
-            onEmit(event);
-          } catch (error) {
-            reportError(error);
-          }
-        }),
-      key: `chrome-${++chromeMounts}`,
-      fallback: (failure, h) => {
-        onFailure?.();
-        queueMicrotask(() => reportError(Cause.squash(failure.cause)));
-        return h.span;
-      },
-    }).pipe(
-      Effect.provideContext(documentContextFor(container.ownerDocument)),
-      Scope.provide(scope),
-    ),
-  );
+  const base = documentContextFor(container.ownerDocument);
+  let registry;
+  let initial;
+  let root;
+  try {
+    const context = layer
+      ? Effect.runSync(
+          Layer.buildWithScope(
+            layer.pipe(Layer.provideMerge(Layer.succeedContext(base))),
+            scope,
+          ),
+        )
+      : base;
+    registry = Context.get(context, AtomRegistry.AtomRegistry);
+    initial = registry.get(props);
+    const hosted = Component.provide(component, [TooltipDismissal]);
+    root = Effect.runSync(
+      mountRoot(hosted, Effect.succeed(initial), container, {
+        onEmit:
+          onEmit &&
+          ((event) => {
+            try {
+              onEmit(event);
+            } catch (error) {
+              reportError(error);
+            }
+          }),
+        key: `chrome-${++chromeMounts}`,
+        fallback: (failure, h) => {
+          onFailure?.();
+          queueMicrotask(() => reportError(Cause.squash(failure.cause)));
+          return h.span;
+        },
+      }).pipe(Effect.provideContext(context), Scope.provide(scope)),
+    );
+  } catch (error) {
+    void Effect.runFork(Scope.close(scope, Exit.void));
+    throw error;
+  }
   const syncProps = (/** @type {any} */ next) => {
     root.setProps(next);
     void drawn();

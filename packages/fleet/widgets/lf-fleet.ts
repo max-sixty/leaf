@@ -135,6 +135,7 @@ import {
   type WidgetKeys,
   withKeys,
 } from "/runtime/effect-widget.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import {
   actionPress,
@@ -144,7 +145,7 @@ import {
   searchFieldMarks,
   searchFieldView,
 } from "/runtime/lib/controls.js";
-import { noop } from "/runtime/lib/effect-helpers.js";
+import { noop, objectRef } from "/runtime/lib/effect-helpers.js";
 import { onPressOutside } from "/runtime/lib/press-outside.js";
 import { type ParkedMap, readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
@@ -215,7 +216,7 @@ import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
 import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
 
-const LivePages = UiAtom.share(
+export const LivePages = UiAtom.share(
   Atom.make((get) => {
     const pages = get(SharedLivePages.atom);
     return pages === null ? null : normalizePages(pages, location);
@@ -226,7 +227,7 @@ const LivePages = UiAtom.share(
 const NO_PAGES: readonly FleetPage[] = [];
 
 /** How the page's threads stand, for the ones that answer a request. */
-const Threads = UiAtom.share(
+export const Threads = UiAtom.share(
   Atom.make((get): ThreadStatuses =>
     Object.fromEntries(
       readThreads(get).threads.map((thread) => [
@@ -370,6 +371,7 @@ type FleetModel = typeof FleetModel.Type;
 
 const FleetProps = Schema.Struct({
   ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-fleet">>()),
   order: Schema.optional(InputReading<DataFleetOrder>()),
   answers: Schema.optional(InputReading<DataFleetAnswers>()),
   sessions: Schema.optional(InputReading<DataFleetSessions>()),
@@ -1776,7 +1778,7 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
   );
 }
 
-const Fleet = Html.component({
+export const Fleet = Html.component({
   name: "lf-fleet",
   props: FleetProps,
   model: FleetModel,
@@ -2581,7 +2583,7 @@ const Fleet = Html.component({
           // through them; a Fleet shown inside another page takes no focus.
           .attr("autofocus", readonly ? undefined : "")
           .attr("data-lf-focus-surface", model.focusSurface)
-          .attr("data-lf-has-seat", hasSeat ? "1" : undefined)
+          .attr("data-lf-has-icon-slot", hasSeat ? "1" : undefined)
           .attr("data-lf-rail-hidden", h.reads.kept.railHidden ? "1" : "0")
           .attr("data-lf-rail-overlay", model.railOverlayOpen ? "1" : "0")
           .children(
@@ -2591,7 +2593,7 @@ const Fleet = Html.component({
               .children(
                 hasSeat
                   ? h.div
-                      .class("lf-fleet-seat")
+                      .class("lf-fleet-icon-slot")
                       .attr("data-lf-authored", "")
                       .children(renderSource(h, iconNodes))
                   : null,

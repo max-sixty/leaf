@@ -2,8 +2,8 @@
    `InputReading`, `itemMarks`, `withKeys`, `declare`, `HoldReading`, `viewsOf`,
    `renderSource`, `Kept`, `Draft`, `Focus`, `ScrollIntoView`, `Clock`, `PageSearch`,
    `AgentName`, `LivePages`, `PageHistory`, `ShownFocus`, `WalkStop`, and Leaf Command
-   services). Leaf's `Seat` (`host/widget-seat.ts`) places each widget component on a
-   Leaf page, and the widget draws its own `<tag>`. */
+   services). Leaf's `WidgetHost` (`host/widget-host.ts`) places each widget component on
+   a Leaf page, and the widget draws its own `<tag>`. */
 import type { View } from "effect/ui";
 import {
   AtomRegistry,
@@ -85,7 +85,7 @@ export { LivePages } from "./host/live-pages.js";
 export { ShownFocus } from "./dom/focus.js";
 export { renderSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
-export { SourceElementRef } from "./readings/seat.js";
+export { SourceElementRef } from "./readings/widget-host-feature.js";
 export { type SourceElement, type SourceNode } from "./state/page-source.js";
 export type { DataOrigin };
 
@@ -104,7 +104,7 @@ const isStringRecord = (value: unknown): value is Readonly<Record<string, string
 const isWidgetState = (value: unknown): value is WidgetState =>
   value !== null && typeof value === "object";
 
-/** Base props every `defineWidget` component receives from `Seat`: `root` is what Leaf
+/** Base props every `defineWidget` component receives from `WidgetHost`: `root` is what Leaf
  *  computes for the widget's own `<tag>`, which its view draws with `renderHost`. */
 export const widgetProps = {
   id: Schema.optional(Schema.String),

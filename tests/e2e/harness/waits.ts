@@ -16,7 +16,7 @@ import {
 } from "playwright/test";
 import type { ServedState } from "../../../browser/types/contract.ts";
 import type * as LayoutPasses from "../../../dev/in_page/layout_passes.ts";
-import type * as PanelSeat from "../../../dev/in_page/panel_seat.ts";
+import type * as PanelStatus from "../../../dev/in_page/panel_status.ts";
 import type * as CopyOutcomes from "../../in_page/copy_outcomes.ts";
 import type * as Keyboard from "../../in_page/keyboard.ts";
 import type * as Landing from "../../in_page/landing.ts";
@@ -60,7 +60,7 @@ const copyOutcomesInPage = inPage<typeof CopyOutcomes>(
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const landingInPage = inPage<typeof Landing>("tests/in_page/landing.js");
 const panelMotionInPage = inPage<typeof PanelMotion>("tests/in_page/panel_motion.js");
-const panelSeatInPage = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
+const panelSeatInPage = inPage<typeof PanelStatus>("dev/in_page/panel_status.js");
 
 export const PREVIEW = ".lf-preview";
 const PREVIEW_LINES = `${PREVIEW} :is(.lf-preview-word, .lf-preview-detail)`;

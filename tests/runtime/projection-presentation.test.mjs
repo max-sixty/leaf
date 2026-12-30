@@ -12,12 +12,13 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { createAnnotationInventory } from "/runtime/features/annotation-inventory.js";
+import { shallowSigs } from "/runtime/records/projection/presentation.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { afterDraw } from "./chrome-root.mjs";
 import "./boot.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
-import { servedState } from "../served.mjs";
+import { servedGestureCases, servedState } from "../served.mjs";
 
 const RESTATED = "data-lf-invalidated";
 const spec = { unit: "widget" };
@@ -155,4 +156,72 @@ test("a seated widget draws and clears invalidated, user-override, and reported 
   } finally {
     tree.close();
   }
+});
+
+test("replay signatures exclude settlement and runtime paint while detecting real element moves", () => {
+  const { registry: defaultRegistry } = servedGestureCases();
+  adoptRegistry({
+    ...defaultRegistry,
+    $layer: { identity: "projection-presentation-sigs" },
+  });
+  const host = document.createElement("div");
+  host.innerHTML =
+    '<lf-suggestion id="sug-refill" data-lf-state="accept">' +
+    "<lf-old>Refill every feeder each morning.</lf-old>" +
+    "<lf-new>Refill a feeder when its camera shows it half-empty.</lf-new>" +
+    "</lf-suggestion>";
+  document.body.append(host);
+  try {
+    const widget = host.querySelector("#sug-refill");
+    const sig = () => shallowSigs(document.body).get("sug-refill");
+    const decided = sig();
+    assert.equal(typeof decided, "string");
+    widget.setAttribute("data-lf-user-override", "probe");
+    assert.equal(sig(), decided);
+    widget.setAttribute("data-lf-space", "wide");
+    assert.equal(sig(), decided);
+    widget.removeAttribute("data-lf-state");
+    assert.equal(sig(), decided);
+  } finally {
+    host.remove();
+  }
+
+  const root = document.createElement("div");
+  root.id = "signature-root";
+  root.innerHTML =
+    '<i></i><div id="first"><b id="nested"></b></div>' +
+    '<div class="lf-ui" id="runtime-control"></div>' +
+    '<div class="lf-ui" id="runtime-parent">' +
+    '<lf-options id="thread-widget"></lf-options></div>' +
+    '<i></i><div id="second"></div>';
+  const snapshot = () => Object.fromEntries(shallowSigs(root));
+  const before = snapshot();
+
+  // Adding an unnamed sibling and replacing runtime `.lf-ui` chrome controls leaves signatures unchanged.
+  root.insertBefore(document.createElement("i"), root.firstElementChild);
+  root.querySelector("#runtime-parent").id = "replacement-runtime-parent";
+  root.querySelector("#runtime-control").replaceWith(
+    Object.assign(document.createElement("div"), {
+      className: "lf-ui",
+      id: "replacement-runtime-control",
+    }),
+  );
+  const painted = snapshot();
+  assert.deepEqual(painted, before);
+  assert.deepEqual(
+    new Set(Object.keys(before)),
+    new Set(["signature-root", "first", "nested", "thread-widget", "second"]),
+  );
+
+  // Moving `#second` ahead of `#first` changes only `first` and `second`.
+  root.prepend(root.lastElementChild);
+  const moved = snapshot();
+  const changed = new Set(
+    Object.entries(before)
+      .filter(([id, s]) => moved[id] !== s)
+      .map(([id]) => id),
+  );
+  assert.deepEqual(changed, new Set(["first", "second"]));
+  assert.equal(JSON.parse(before.nested).parent, "first");
+  assert.equal(JSON.parse(before["thread-widget"]).parent, "");
 });

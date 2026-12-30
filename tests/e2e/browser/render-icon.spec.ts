@@ -523,8 +523,8 @@ test("the icon inherits styles, tab order, stacking, and hands off", async ({
   const iconA = seatA.locator(".lf-fp-icon");
 
   await expect(panel).toHaveAttribute("data-lf-anchored", "");
-  await expect(seatA).toHaveAttribute("data-lf-panel-seat", "");
-  await expect(seatB).not.toHaveAttribute("data-lf-panel-seat", "");
+  await expect(seatA).toHaveAttribute("data-lf-panel-anchor", "");
+  await expect(seatB).not.toHaveAttribute("data-lf-panel-anchor", "");
   await expect(iconA).toHaveCount(1);
   await expect(seatB.locator(".lf-fp-icon")).toHaveCount(0);
   await expect(panel.locator(".lf-fp-icon")).toHaveCount(0);
@@ -581,8 +581,8 @@ test("the icon inherits styles, tab order, stacking, and hands off", async ({
   await page.setViewportSize({ width: 640, height: 720 });
   await rendered(page);
   await expect(panel).toHaveAttribute("data-lf-anchored", "");
-  await expect(seatA).not.toHaveAttribute("data-lf-panel-seat", "");
-  await expect(seatB).toHaveAttribute("data-lf-panel-seat", "");
+  await expect(seatA).not.toHaveAttribute("data-lf-panel-anchor", "");
+  await expect(seatB).toHaveAttribute("data-lf-panel-anchor", "");
   await expect(seatA.locator(".lf-fp-icon")).toHaveCount(0);
   await expect(seatB.locator(".lf-fp-icon")).toHaveCount(1);
   await expect(seatB.locator(".lf-fp-icon")).toBeFocused();

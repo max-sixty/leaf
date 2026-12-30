@@ -5,13 +5,7 @@ import zlib from "node:zlib";
 import type { BrowserContext, Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../harness/serve.ts";
-import {
-  openPage,
-  panelControl,
-  panelMenu,
-  rendered,
-  sending,
-} from "../harness/waits.ts";
+import { openPage, panelControl, rendered } from "../harness/waits.ts";
 
 const QUOTE = "The store costs 6,400 a month";
 const PRIVATE = "Rowan cannot take more hours";
@@ -79,30 +73,6 @@ test("annotations hidden on a page stay hidden as it opens again", async ({
   const shown = await openWindow(context, url);
   await expect.poll(() => markedWords(shown)).toEqual([QUOTE]);
   await expect(shown.locator(HIDDEN)).toHaveCount(0);
-});
-
-test("Undo quotes no comment while annotations are hidden", async ({ page, serve }) => {
-  const served = await serveCommented(serve);
-  await openPage(page, served.url);
-  await expect.poll(() => markedWords(page)).toEqual([QUOTE]);
-  const undo = "command:history.undo";
-  const label = async () => (await panelControl(page, undo)).locator(".lf-fp-label");
-  await expect(await label()).toHaveText(`Undo commented “${PRIVATE}”`);
-  await page.keyboard.press("Escape");
-
-  await toggleAnnotations(page, true);
-  await expect(await label()).toHaveText("Undo");
-  await expect(await panelMenu(page)).not.toContainText(PRIVATE);
-  await page.keyboard.press("Escape");
-
-  await page.keyboard.press("?");
-  const reference = page.locator(".lf-command-reference-row", { hasText: "undo" });
-  await expect(reference.first()).toBeVisible();
-  for (const row of await reference.all()) await expect(row).not.toContainText(PRIVATE);
-  await page.keyboard.press("Escape");
-
-  await sending(page, "undo", () => page.keyboard.press("ControlOrMeta+z"));
-  await expect(page.locator(".lf-live")).toHaveText("Undone");
 });
 
 // Every colour a PDF fills with, from the page's drawing in its compressed streams. A

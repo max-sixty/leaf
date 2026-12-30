@@ -67,19 +67,19 @@ lf-inbox {
   }
 
   /* The icon stands in this corner over whichever bar is at the top. */
-  .lf-inbox-seat {
+  .lf-inbox-icon-slot {
     position: absolute;
     inset-block-start: 0;
     inset-inline-start: var(--lf-sp-1);
     display: inline-flex;
   }
 
-  .lf-inbox-seat > lf-icon {
+  .lf-inbox-icon-slot > lf-icon {
     inline-size: 2.75rem;
     block-size: 2.75rem;
   }
 
-  .lf-inbox-shell[data-lf-seated] .lf-inbox-bar {
+  .lf-inbox-shell[data-lf-has-icon-slot] .lf-inbox-bar {
     padding-inline-start: calc(2.75rem + var(--lf-sp-3));
   }
 
@@ -395,7 +395,7 @@ lf-inbox {
       gap: var(--lf-sp-1);
     }
 
-    .lf-inbox-shell[data-lf-seated] .lf-inbox-provenance {
+    .lf-inbox-shell[data-lf-has-icon-slot] .lf-inbox-provenance {
       padding-inline-start: calc(2.75rem + var(--lf-sp-2));
     }
 

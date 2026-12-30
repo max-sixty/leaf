@@ -1,9 +1,9 @@
-/** The surfaces that name keys, the command reference and ARIA, and the passing words
- *  the panel says: every key a surface names is one that works, every key the runtime
- *  binds is named somewhere, news keeps its order, and a page at rest repaints nothing. */
+/** Real-browser keyboard surface checks: touch/coarse-pointer layout, zero idle panel
+ *  repaints, served command-reference truthfulness across real page/thread/version
+ *  states, and cross-frame window focus transitions. Pure ARIA/shortcut/menu rules
+ *  live in `tests/runtime/` (`navigation-keys`, `menu-keys`, `notices`). */
 import type { Page } from "playwright/test";
-import type * as PanelSeat from "../../../../dev/in_page/panel_seat.ts";
-import type * as NavigationKeySurfaces from "../../../in_page/navigation_key_surfaces.ts";
+import type * as PanelStatus from "../../../../dev/in_page/panel_status.ts";
 import type * as Notices from "../../../in_page/notices.ts";
 import type * as ThreadReading from "../../../in_page/thread_reading.ts";
 import {
@@ -19,7 +19,6 @@ import {
   availableCommands,
   contentFrameOf,
   openPage,
-  panelMenu,
   rendered,
   told,
   waitForRevision,
@@ -30,12 +29,9 @@ import { postUserEvent } from "../../harness/serve.ts";
 
 test.use({ watchShifts: false });
 
-const navigationKeySurfaces = inPage<typeof NavigationKeySurfaces>(
-  "tests/in_page/navigation_key_surfaces.js",
-);
 const notices = inPage<typeof Notices>("tests/in_page/notices.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
-const panelSeat = inPage<typeof PanelSeat>("dev/in_page/panel_seat.js");
+const panelSeat = inPage<typeof PanelStatus>("dev/in_page/panel_status.js");
 
 interface RestProbeWindow extends Window {
   __lfProbe?: { frames: number; paints: number };
@@ -81,107 +77,6 @@ async function shownCommands(page: Page) {
   await expect(help).toBeHidden();
   return { runs, runsAny, reference, runnable };
 }
-
-test("overlapping identical live announcements are fresh changes", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(NOTED_PAGE);
-  await openPage(page, served.url);
-  await page.locator(".lf-fp-icon").focus();
-  await navigationKeySurfaces.call("hearLiveRegion", page);
-  await navigationKeySurfaces.call("announce", page, "Same update", 2);
-  await navigationKeySurfaces.waitFor("arrived", page, ["Same update", 2]);
-  expect(await navigationKeySurfaces.call("regionAndFocusKept", page)).toBe(true);
-});
-
-test("registered shortcuts are exposed to assistive technology", async ({
-  page,
-  serve,
-}) => {
-  const served = await serveQuestions(serve);
-  await openPage(page, served.url);
-
-  await expect(await pageComment(page)).toHaveAttribute(
-    "aria-keyshortcuts",
-    "Enter Meta+Enter Control+Enter Meta+Shift+s Control+Shift+s",
-  );
-  await page.keyboard.press("Escape");
-
-  // A box names the keys it answers while the user is in it, where they run.
-  const field = page.locator("#live-question .lf-options-write leaf-text");
-  await expect(field).not.toHaveAttribute("aria-keyshortcuts", /.*/);
-  await field.focus();
-  await expect(field).toHaveAttribute(
-    "aria-keyshortcuts",
-    "Enter Meta+Enter Control+Enter",
-  );
-  await page.keyboard.press("Escape");
-  await expect(field).not.toBeFocused();
-
-  // On an option's mark, its walk, its press, and the digit that picks it. In the
-  // command reference the user is on none of them, so the mark names none.
-  const mark = page.locator("#live-question .lf-pick").first();
-  await mark.focus();
-  await expect(mark).toHaveAttribute(
-    "aria-keyshortcuts",
-    "ArrowUp ArrowDown Home End Space 1",
-  );
-
-  await page.keyboard.press("?");
-  await expect(mark).not.toHaveAttribute("aria-keyshortcuts", /.*/);
-  await expect(
-    page
-      .locator(".lf-command-reference [role=option]", { hasText: "Next question" })
-      .locator("kbd"),
-  ).toHaveText("q");
-  await expect(
-    page
-      .locator(".lf-command-reference [role=option]", { hasText: "Previous question" })
-      .locator("kbd"),
-  ).toHaveText("Q");
-  await expect(
-    page.getByRole("button", { name: "Close Keyboard shortcuts" }),
-  ).toHaveAttribute("aria-keyshortcuts", "Escape");
-  await page.keyboard.press("Escape");
-});
-
-test("a key the runtime binds is a key some surface names", async ({ page, serve }) => {
-  const served = await serve(NOTED_PAGE);
-  await openPage(page, served.url);
-
-  await page.keyboard.press("?");
-  await expect(page.locator(".lf-command-reference")).toContainText("Page down");
-  await expect(page.locator(".lf-command-reference")).toContainText("Page up");
-  await expect(page.locator(".lf-command-reference")).toContainText("Caret browsing");
-  await page.keyboard.press("Escape");
-
-  await page.evaluate(() => {
-    const owner = document.createElement("div");
-    owner.id = "native-companion";
-    owner.tabIndex = -1;
-    // In view, where a key acts at the control it is pressed on.
-    owner.style.cssText = "position:fixed;top:0;left:0;width:20px;height:20px";
-    document.body.append(owner);
-    owner.focus();
-  });
-  const owner = page.locator("#native-companion");
-  await navigationKeySurfaces.call("giveNativeCompanion", owner);
-  const prevented = await owner.evaluate((el) => {
-    const event = new KeyboardEvent("keydown", {
-      key: "F2",
-      bubbles: true,
-      cancelable: true,
-    });
-    el.dispatchEvent(event);
-    return event.defaultPrevented;
-  });
-  await navigationKeySurfaces.waitFor("companionRuns", page);
-  expect([await navigationKeySurfaces.call("companionRuns", page), prevented]).toEqual([
-    1,
-    false,
-  ]);
-});
 
 test("a coarse pointer keeps useful status without keyboard hints", async ({
   browser,
@@ -242,31 +137,6 @@ test("a coarse pointer keeps useful status without keyboard hints", async ({
   await reply.focus();
   await expect(reply).not.toHaveAttribute("placeholder", / c$/);
   await expect(badge).toHaveCount(0);
-});
-
-test("the menu shows a key only where it runs", async ({ page, serve }) => {
-  const served = await serve(NOTED_PAGE);
-  await seedComments(served.baseUrl, 1);
-  await openPage(page, served.url);
-
-  const menu = await panelMenu(page);
-  const search = page.getByRole("combobox", { name: "Search menu" });
-  await search.click();
-  await expect(search).toBeFocused();
-
-  const undo = menu.locator('.lf-fp-item[data-lf-row="command:history.undo"]');
-  await expect(undo.locator(".lf-fp-label")).toContainText("Undo commented");
-  await expect(menu.locator("kbd.lf-key-badge")).toHaveCount(0);
-  expect(await availableCommands(page)).not.toHaveProperty(["history.undo"]);
-
-  await page.keyboard.press("Shift+Tab");
-  await expect(search).not.toBeFocused();
-  await expect(menu.locator('[data-lf-row="keyboard"] kbd.lf-key-badge')).toHaveText([
-    "?",
-  ]);
-  await expect(undo.locator("kbd.lf-key-badge")).toHaveText([/^(⌘z|Ctrl\+z)$/]);
-  await page.keyboard.press("ControlOrMeta+z");
-  await expect(page.locator(".lf-live")).toContainText("Undone: commented");
 });
 
 test("a page at rest repaints the panel only when the state moves", async ({

@@ -1,5 +1,5 @@
 /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
-   `host/widget-seat.ts` (Leaf's `Seat`). */
+   `host/widget-host.ts` (Leaf's `WidgetHost`). */
 import {
   Cause,
   Component,
@@ -22,7 +22,7 @@ import { ReadingRegions, regionArgs } from "./reading-regions.js";
  *  `renderHost`'s reading regions and `withKeys`'s key scope. Every child component is a
  *  failure boundary, so a fault in the drawing would fail only that child and leave the
  *  drawing's place empty; thrown on, it fails the widget, whose seat shows the failure,
- *  tells the page and tries the widget again (host/widget-seat.ts). */
+ *  tells the page and tries the widget again (host/widget-host.ts). */
 export const failWidget = ({
   cause,
 }: {
@@ -36,7 +36,7 @@ let nextDrawing = 0;
 /** Share provider mounted around each drawing of a message's authored HTML. It names that
  *  drawing among the copies of the message that stand at once: its Seats read the name
  *  for their presentation regions, their outputs and their services, and its `body` part
- *  wears it, so what a Seat drew is found in its own copy (references.js, `drawnWidget`). */
+ *  wears it, so what a WidgetHost drew is found in its own copy (references.js, `drawnWidget`). */
 export const DrawingScope = Html.component({
   name: "leaf/DrawingScope",
   model: Schema.String,
@@ -53,7 +53,7 @@ export const DrawingScope = Html.component({
   }),
 });
 
-/** A failure a failure view stands for: the try of the widget that failed (`SeatInner`'s
+/** A failure a failure view stands for: the try of the widget that failed (`WidgetHostInner`'s
  *  attempt) and what the widget's code or module threw. */
 export const FailureRef = Schema.Struct({
   attempt: Schema.Number,
@@ -61,9 +61,9 @@ export const FailureRef = Schema.Struct({
 });
 export type Failure = typeof FailureRef.Type;
 
-/** What a seated widget's internal seat subtree reports to its `Seat`: what the seat's
+/** What a seated widget's internal subtree reports to its `WidgetHost`: what the host's
  *  reading held as its place last drew (`drew`, a `DerivedExternal` of
- *  host/widget-seat.ts), what it drew in the last draw the seat knew to have committed
+ *  host/widget-host.ts), what it drew in the last draw the host knew to have committed
  *  (`committed`), `"root"` while `renderHost`'s element stands mounted (`RootStands`),
  *  `"loading"` while the loading view stands in the widget's place, and the `failed`
  *  failure while the failure view stands there. */
@@ -82,7 +82,7 @@ export const failureIn = (reports: readonly PresentationReport[]) =>
       typeof report === "object" && "failed" in report,
   )?.failed;
 
-/** Share provider mounted by `Seat` collecting what its internal seat views report
+/** Share provider mounted by `WidgetHost` collecting what its internal host views report
  *  (`PresentationReport`). */
 export const WidgetPresentation = Html.component({
   name: "leaf/WidgetPresentation",
@@ -122,7 +122,7 @@ const LeafInvoke = Schema.TaggedStruct("Invoke", {
 });
 export type LeafInvoke = typeof LeafInvoke.Type;
 
-/** What a widget's `Seat` asks of the widget through the `Leaf` share: a travel reveal
+/** What a widget's `WidgetHost` asks of the widget through the `Leaf` share: a travel reveal
  *  (`Show`), an HTML `commandfor` invocation (`Invoke`), or `null` at rest. */
 export const LeafAsk = Schema.NullOr(Schema.Union([LeafShow, LeafInvoke]));
 export type LeafAsk = typeof LeafAsk.Type;
@@ -134,9 +134,9 @@ const LeafAnswer = Schema.Struct({
   at: Schema.NullOr(Schema.String),
 });
 
-/** What a widget or its `Tell` / `withKeys` children report upward to its `Seat` through
- *  the `Leaf` share: declared `outputs`, a reveal answer (`shown`), a `busy` flag or
- *  hold id, a `failure` shown beside the drawing, or a host `keyScope` name. */
+/** What a widget or its `Tell` / `withKeys` children report upward to its `WidgetHost`
+ *  through the `Leaf` share: declared `outputs`, a reveal answer (`shown`), a `busy` flag
+ *  or hold id, a `failure` shown beside the drawing, or a host `keyScope` name. */
 export const LeafReport = Schema.Struct({
   outputs: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   shown: Schema.optional(Schema.NullOr(LeafAnswer)),
@@ -146,9 +146,9 @@ export const LeafReport = Schema.Struct({
 });
 export type LeafReport = typeof LeafReport.Type;
 
-/** The shared key between each widget and its `Seat`: downward it delivers the Seat's
- *  current request (`LeafAsk`), and upward it collects `LeafReport` values from the
- *  widget and any `Tell` or `withKeys` children it draws. */
+/** The shared key between each widget and its `WidgetHost`: downward it delivers the
+ *  host's current request (`LeafAsk`), and upward it collects `LeafReport` values from
+ *  the widget and any `Tell` or `withKeys` children it draws. */
 export const Leaf = Component.sharedKey({
   name: "leaf/Leaf",
   schema: LeafAsk,
@@ -208,7 +208,7 @@ export const srOnly = <Msg>(h: Html.H<Msg>, word: string | null | undefined) =>
         .children(word)
     : null;
 
-/** Placed inside `renderHost`'s element before the callback runs so `Seat` (`Rooted`)
+/** Placed inside `renderHost`'s element before the callback runs so `WidgetHost` (`Rooted`)
  *  knows the widget mounted the root element it was given. */
 const RootStands = Component.define({
   name: "leaf/RootStands",

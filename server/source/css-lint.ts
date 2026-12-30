@@ -1083,7 +1083,7 @@ const formatCssLintText = (
     case "css-widget-shadow-scoped":
       return `${sheet}:${line}: rule \`${String(v["selector"])}\` in \`widget-shadow.css\` must name an \`lf-\` element/class or \`:host\``;
     case "css-no-defined-pseudo":
-      return `${sheet}:${line}: avoid \`:defined\` in \`${String(v["selector"])}\` — Leaf widgets render through \`Seat\` rather than custom-element upgrades; match \`[data-lf-rendered]\` instead`;
+      return `${sheet}:${line}: avoid \`:defined\` in \`${String(v["selector"])}\` — Leaf widgets render through \`WidgetHost\` rather than custom-element upgrades; match \`[data-lf-rendered]\` instead`;
   }
 };
 
@@ -1161,7 +1161,7 @@ export const lintCss = (
       add("css-layout-isolation", line, { kind: "layout-class", subject });
     }
     // --- css-no-defined-pseudo ---
-    // Single-tree Effect UI renders widgets through `Seat` rather than registering
+    // Single-tree Effect UI renders widgets through `WidgetHost` rather than registering
     // custom elements on Leaf pages, so `:defined` never matches a Leaf widget and
     // `:not(:defined)` would stay matched forever. Use `[data-lf-rendered]` instead.
     if (trees.some((tree) => hasPseudoClass(tree, "defined"))) {

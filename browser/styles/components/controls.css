@@ -1168,10 +1168,10 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-symbol-action:has(> .lf-badges) {
   background: none;
 }
-/* A symbol seated inside a page-owned box (`data-lf-seated`), as the icon is
+/* A symbol seated inside a page-owned box (`data-lf-anchored`), as the icon is
    inside `<lf-icon>`, inherits its seat's corner radius so its focus ring
    follows the seat's shape. */
-.lf-symbol-action[data-lf-seated] {
+.lf-symbol-action[data-lf-anchored] {
   border-radius: inherit;
 }
 /* #region Face: Toggle */

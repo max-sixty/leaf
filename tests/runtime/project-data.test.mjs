@@ -38,7 +38,7 @@ import {
   walkSource,
 } from "/runtime/readings/authored-tree.js";
 import { DrawingScope } from "/runtime/readings/widget-primitives.js";
-import { seatLayer } from "/runtime/host/widget-seat.js";
+import { widgetHostLayer } from "/runtime/host/widget-host.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
 import { settled } from "./timing.mjs";
 import { mountRoot } from "/runtime/readings/effect-root.js";
@@ -1611,10 +1611,9 @@ test("each drawing of a message answers for the rows it draws", async () => {
   main.addEventListener("error", (event) => event.stopPropagation());
   const scope = Scope.makeUnsafe();
   Effect.runSync(
-    mountRoot(Component.provide(Copies, seatLayer), {}, main, { key: "copies" }).pipe(
-      Effect.provideContext(documentContextFor(document)),
-      Scope.provide(scope),
-    ),
+    mountRoot(Component.provide(Copies, widgetHostLayer), {}, main, {
+      key: "copies",
+    }).pipe(Effect.provideContext(documentContextFor(document)), Scope.provide(scope)),
   );
   const failed = () =>
     [...main.querySelectorAll("lf-own-rows")].map((widget) =>

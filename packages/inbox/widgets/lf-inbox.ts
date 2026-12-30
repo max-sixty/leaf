@@ -57,8 +57,6 @@ import {
 } from "./inbox-model.js";
 import { makeInboxStageMount } from "./inbox-stage.js";
 
-
-
 const LayoutSchema = Schema.Literals(["queue", "split"]);
 type Layout = typeof LayoutSchema.Type;
 const ViewModeSchema = Schema.Literals(["queue", "focus"]);

@@ -112,8 +112,8 @@
      which nothing but the keys or assistive technology reaches, so any focus on it
      rings its target and brings the target into view (features/aria-details-host.js).
 
-   A toolbar whose marks join into one control says so with `data-lf-joined`, as a
-   block's does (controls.css).
+   A toolbar whose marks, or a bar whose rows, join into one control says so with
+   `data-lf-joined`, as a block's toolbar and the Leaf menu's tools do (controls.css).
 
    A difference that was only a past choice is not a role: a symbol once came bordered
    in some widgets and quiet in others, a word framed in some, quiet in others and a

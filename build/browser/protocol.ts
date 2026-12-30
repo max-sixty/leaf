@@ -8,9 +8,9 @@
  * (`server/storage/records.ts`) are unversioned single files with tolerant decoding and
  * are not gated here.
  *
- * Equality, rather than a field-by-field comparison of what each side accepts, costs a
- * protocol bump for an added optional field on a logged event; Leaf spends no code on
- * compatibility with earlier runtimes, so that cost is the one taken. The number stays a
+ * Equality, rather than a field-by-field comparison of what each side accepts, also moves
+ * the protocol for an added optional field on a logged event. That keeps this check
+ * simple, and Leaf spends no code on compatibility with earlier runtimes. The number stays a
  * hand-moved integer rather than a digest of these schemas, since Leaf orders protocols:
  * it refuses a newer Leaf's page and renews an older one.
  *

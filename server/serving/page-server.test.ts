@@ -2202,9 +2202,24 @@ it.layer(PageServerTestLayer, {
       });
       expect(refused.status).toBe(400);
       expect(yield* json(refused)).toEqual({
-        error: "image exceeds the 10 MiB limit",
+        error: "image exceeds the 50 MiB limit",
       });
     }),
+  );
+
+  it.effect("takes a full-screen screenshot larger than any other post", () =>
+    onLivePage(({ ask }) =>
+      Effect.gen(function* () {
+        const screenshot = new Uint8Array(14 * 1024 * 1024);
+        screenshot.set(MINIMAL_PNG);
+        const kept = yield* ask("/api/media", {
+          method: "POST",
+          headers: { "Content-Type": "image/png" },
+          body: screenshot,
+        });
+        expect(kept.status).toBe(200);
+      }),
+    ),
   );
 
   it.effect("names what failed when an event can't be written", () =>

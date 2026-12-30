@@ -95,7 +95,7 @@ they are in and the secondary controls named below.
   `runtime/records/typed-words.js` puts them back, so a view redraws without checking
   whether the user is typing there. A field that a widget or Leaf's chrome draws gets no
   such help. Its owner keeps the words and hands them, with the caret, to whatever
-  replaces the field: a widget through `draft(id, verb)` or `Kept`, Leaf's own boxes
+  replaces the field: a widget through `Draft` or `Kept`, Leaf's own boxes
   through the draft's editing session (`runtime/records/editor-sessions.js`).
 - **Editing something keeps it where it stood and as it read.** An editor shows the
   words where the display showed them, in the same type and with the same line breaks,

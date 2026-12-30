@@ -30,23 +30,23 @@ import {
 } from "/vendor/effect-ui.js";
 import type { View } from "effect/ui";
 import {
-  agentName,
   backgroundFlash,
   comparisonChanges,
-  focusDestination,
   nameOf,
   readWork,
   readPageSource,
-  scrollIntoView,
   sourceById,
 } from "/runtime/widget-api.js";
 import {
+  AgentName,
   defineWidget,
   type DrawnKeys,
   drawRoot,
   drawSource,
+  Focus,
   ReadingRegions,
   type ScopeKeysParts,
+  ScrollIntoView,
   type SourceElement,
   type SourceNode,
   SourceNodes,
@@ -177,7 +177,7 @@ export const TabFacts = UiAtom.family(
           label:
             (set && inlineText(nameOf(get, set))) ||
             (root ? inlineText(nameOf(get, document)) : ""),
-          agent: agentName(get),
+          agent: get(AgentName.atom),
         };
       }),
   ),
@@ -263,7 +263,7 @@ function showTab(tab: HTMLElement, within: Element | null) {
   const including = heading ? document.createRange() : null;
   including?.setStartBefore(heading!);
   including?.setEndAfter(tab);
-  scrollIntoView(tab, { including, block: "nearest", within });
+  ScrollIntoView.to(tab, { including, block: "nearest", within });
 }
 
 const flashes = new WeakMap<Element, Animation>();
@@ -301,7 +301,7 @@ export const OpenPanel = Command.make(
       const tab = yield* drawn(TabRef.at(id));
       if (switched) flashes.get(host)?.cancel();
       if (tab) {
-        if (how === "step") focusDestination(tab, "move");
+        if (how === "step") Focus.to(tab, "move");
         const inDrawer = strip.matches(":popover-open");
         showTab(tab, how === "step" && !inDrawer ? null : strip);
         const flash =
@@ -312,7 +312,7 @@ export const OpenPanel = Command.make(
         if (flash) flashes.set(host, flash);
       }
       if (how !== "step" && strip.matches(":popover-open")) strip.hidePopover();
-      if (pinned) scrollIntoView(host, { block: "start" });
+      if (pinned) ScrollIntoView.to(host, { block: "start" });
       if (switched) layoutChanged(host);
       return Component.noop;
     }),
@@ -327,7 +327,7 @@ export const ShowTab = Command.make(
       const tab = yield* drawn(TabRef.at(id));
       if (!strip || !tab) return Component.noop;
       if (focus && strip.parentElement?.contains(document.activeElement))
-        focusDestination(tab, "move");
+        Focus.to(tab, "move");
       showTab(tab, strip);
       return Component.noop;
     }),

@@ -1339,8 +1339,8 @@
      one the user is nearer. */
   .lf-fp-controls {
     --lf-control-height: var(--lf-fp-press);
-    /* The room the line keeps for a press and Close after the tabs (below). */
-    --lf-fp-aux-room: calc(2 * var(--lf-fp-press) + 2px);
+    /* The room the line keeps for Find, Copy link and Close after the tabs (below). */
+    --lf-fp-aux-room: calc(3 * var(--lf-fp-press) + 4px);
     --lf-fp-controls-gap: 4px;
     display: flex;
     align-items: center;
@@ -1426,9 +1426,10 @@
      wrapping the presses onto a second row (matching `lf-tabs`; the maintainer chose
      scrolling over wrapping or dropping the `On` prefix, and chose fixed insets and gaps
      with no two-digit count reserve for symmetric pills, accepting a ~7px shift across
-     9↔10 and Menu scrolling off-screen below ~386px for `Tasks`). Each tab's view
-     keeps room for one press before Close, Menu's none included, so turning between tabs
-     keeps the strip width and Close fixed. */
+     9↔10 and Menu scrolling off-screen below ~390px for `Tasks`). Each tab's view
+     keeps room for the three presses that can stand at the end, Find, Copy link and
+     Close, a view that offers fewer included, so turning between tabs keeps the strip's
+     width and every press fixed. */
   .lf-fp-controls > .lf-fp-crumb {
     min-height: var(--lf-fp-press);
     align-items: center;
@@ -1477,6 +1478,17 @@
     flex: none;
     padding-inline: calc(var(--lf-thread-text-inset) - 1px);
     font: var(--lf-font-small);
+  }
+  /* Closer on a phone, so every tab fits beside the three presses at 390px. A finger's
+     floor is wider than Menu, whose word stands in the middle of it. */
+  @media (width <= 30rem) {
+    .lf-fp-filters {
+      column-gap: 0;
+    }
+    .lf-fp-filters > .lf-fp-tab {
+      text-align: center;
+      padding-inline: calc(var(--lf-thread-text-inset) - 3px);
+    }
   }
   /* Tabular digits sized to the count's actual width keep single-digit tabs symmetric;
      a count of nothing says 0 in the quieter ink. */
@@ -1598,11 +1610,11 @@
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
-  /* Every row keeps the same final column for its copy symbol or submenu arrow,
-     so its shortcut ends at the same edge even when that column is empty. The column
-     stands centered on the name's first line, its value with its keys and symbols, so
-     the smaller value's baseline stands a little above the name's, a gap Leaf
-     leaves (browser/AGENTS.md, "Words share a baseline by layout alone"). */
+  /* Every row keeps the same final column for its submenu arrow, so its shortcut ends at
+     the same edge even when that column is empty. The column stands centered on the name's
+     first line, its value with its keys and symbols, so the smaller value's baseline
+     stands a little above the name's, a gap Leaf leaves (browser/AGENTS.md, "Words share
+     a baseline by layout alone"). */
   .lf-fp-end {
     display: grid;
     grid-template-columns: auto auto 16px;
@@ -1617,13 +1629,10 @@
   .lf-fp-end > .lf-binding-sequence {
     grid-area: 1 / 2;
   }
-  .lf-fp-end > :is(.lf-fp-chevron, .lf-fp-copy-symbol) {
+  .lf-fp-end > .lf-fp-chevron {
     grid-area: 1 / 3;
     justify-self: center;
     margin-inline-end: 0;
-  }
-  .lf-fp-copy-symbol {
-    color: var(--lf-muted);
   }
   .lf-fp-chevron {
     width: 12px;
@@ -2108,33 +2117,45 @@
     > [data-lf-voice] {
     color: var(--lf-muted);
   }
-  /* The tools that mark up the page (panel/menu.ts, `TOOLS`), one width each, on a second
-     line where the panel hasn't room for all. A word stands at its press's start and its
-     key at the end, as a row's do, so a key that comes or goes as focus moves shifts
-     neither. A finger is shown no keys, so there each press is as wide as its centred
-     word needs, which fits all five on one line of a phone with room round the words. */
+  /* The tools that mark up the page (panel/menu.ts, `TOOLS`), joined in one bar as wide
+     as the rows, which the user chose over a box round each tool, no frame, symbols over
+     words, and symbols alone on the status's line. A tool's key keeps its room while no
+     key shows, so one that comes or goes as focus moves shifts nothing. A finger is
+     shown no keys. */
   .lf-fp-tools {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(7.25em, 1fr));
-    gap: 6px;
-    padding-block: 4px 8px;
-  }
-  .lf-fp-tool.lf-inline-action[data-lf-control] {
     display: flex;
+    flex-wrap: wrap;
+    margin-block: 6px 8px;
+    overflow: clip;
+    border: 1px solid var(--lf-rule);
+    border-radius: var(--lf-r);
+  }
+  .lf-fp-tool {
+    display: flex;
+    flex: auto;
     align-items: center;
-    justify-content: space-between;
-    min-height: max(36px, var(--lf-aim-floor));
-    padding-inline: 8px;
-    font: inherit;
+    gap: 5px;
+    min-height: max(34px, var(--lf-aim-floor));
+    padding-inline: 7px;
+  }
+  .lf-fp-tool-symbol {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    color: var(--lf-muted);
+  }
+  .lf-fp-tool-key {
+    min-width: var(--lf-key-badge-size);
+    margin-inline-start: auto;
   }
   @media (pointer: coarse) {
-    .lf-fp-tools {
-      display: flex;
-      flex-wrap: wrap;
-    }
-    .lf-fp-tool.lf-inline-action[data-lf-control] {
-      flex: auto;
+    .lf-fp-tool {
       justify-content: center;
+      gap: 3px;
+      padding-inline: 2px;
+    }
+    .lf-fp-tool-key {
+      display: none;
     }
   }
   .lf-fp-explain {

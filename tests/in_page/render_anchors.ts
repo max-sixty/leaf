@@ -18,12 +18,9 @@ import {
   ThreadActions,
   whenApplicationPresented,
 } from "/runtime/check-api.js";
+import { Focus } from "/runtime/effect-widget.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
-import {
-  highlightCode,
-  focusDestination,
-  mountShadowRoot,
-} from "/runtime/widget-api.js";
+import { highlightCode, mountShadowRoot } from "/runtime/widget-api.js";
 import { reading, type AnchorReading } from "./anchors.js";
 import { layoutChanged } from "../../dev/in_page/layout_passes.js";
 import { threadRow } from "./thread_reading.js";
@@ -197,7 +194,7 @@ export function enterForwarding(arrival: "native" | "return"): void {
   one.addEventListener("focus", () => root.getElementById("two")?.focus(), {
     once: true,
   });
-  if (arrival === "return") focusDestination(one, "return");
+  if (arrival === "return") Focus.to(one, "return");
   else one.focus();
 }
 

@@ -231,9 +231,13 @@ const collectBindings = (
 ): {
   readonly declaredLocals: ReadonlySet<string>;
   readonly vendorRevealNames: ReadonlySet<string>;
+  readonly effectFocusNames: ReadonlySet<string>;
+  readonly effectScrollNames: ReadonlySet<string>;
 } => {
   const declaredLocals = new Set<string>();
   const vendorRevealNames = new Set<string>();
+  const effectFocusNames = new Set<string>();
+  const effectScrollNames = new Set<string>();
 
   const stack: Array<AstNode> = [program];
   while (stack.length > 0) {
@@ -242,6 +246,7 @@ const collectBindings = (
       case "ImportDeclaration": {
         const source = stringValue(node["source"]);
         const isVendor = source !== undefined && VENDOR_IMPORT_RE.test(source);
+        const isEffectWidget = source === "/runtime/effect-widget.js";
         const specifiers = node["specifiers"];
         if (Array.isArray(specifiers)) {
           for (const spec of specifiers) {
@@ -250,17 +255,24 @@ const collectBindings = (
             if (isAstNode(local) && local.type === "Identifier") {
               const localName = String(local["name"]);
               declaredLocals.add(localName);
-              if (spec.type === "ImportSpecifier" && isVendor) {
+              if (spec.type === "ImportSpecifier" && (isVendor || isEffectWidget)) {
                 const imported = spec["imported"];
                 const importedName =
                   isAstNode(imported) && imported.type === "Identifier"
                     ? String(imported["name"])
                     : stringValue(imported);
                 if (
+                  isVendor &&
                   importedName !== undefined &&
                   VENDOR_REVEAL_IMPORTS.has(importedName)
                 ) {
                   vendorRevealNames.add(localName);
+                }
+                if (isEffectWidget && importedName === "Focus") {
+                  effectFocusNames.add(localName);
+                }
+                if (isEffectWidget && importedName === "ScrollIntoView") {
+                  effectScrollNames.add(localName);
                 }
               }
             }
@@ -294,7 +306,7 @@ const collectBindings = (
     }
   }
 
-  return { declaredLocals, vendorRevealNames };
+  return { declaredLocals, vendorRevealNames, effectFocusNames, effectScrollNames };
 };
 
 /**
@@ -368,6 +380,7 @@ type JsLintCode =
 const formatJsLintText = (
   code: JsLintCode,
   v: Readonly<Record<string, unknown>>,
+  isPackage = true,
 ): string => {
   const file = String(v["file"]);
   const line = String(v["line"]);
@@ -377,21 +390,31 @@ const formatJsLintText = (
     case "js-placement": {
       const kind = String(v["kind"]);
       if (kind === "scroll-into-view") {
-        return `${file}:${line}: reveal with \`scrollIntoView(node, options)\` from \`/runtime/widget-api.js\` or \`HtmlCommand.scrollIntoView\`: native reveal can scroll an enclosing page`;
+        return isPackage
+          ? `${file}:${line}: reveal with \`ScrollIntoView\` from \`/runtime/effect-widget.js\` or \`HtmlCommand.scrollIntoView\`: native reveal can scroll an enclosing page`
+          : `${file}:${line}: reveal with \`scrollIntoView\` from \`readings/landing-scroll.js\` or \`HtmlCommand.scrollIntoView\`: native reveal can scroll an enclosing page`;
       }
       if (kind === "focus-destination-ref") {
-        return `${file}:${line}: call \`focusDestination(node, cause)\` with its cause rather than passing it as a value`;
+        return isPackage
+          ? `${file}:${line}: call \`Focus.to(node, cause)\` with its cause rather than passing it as a value`
+          : `${file}:${line}: call \`focusDestination(node, cause)\` with its cause rather than passing it as a value`;
       }
       if (kind === "focus-destination-cause") {
-        return `${file}:${line}: \`focusDestination\` must name its cause: \`"return"\` where focus goes back, such as to an opener, or \`"move"\``;
+        return isPackage
+          ? `${file}:${line}: \`Focus.to\` must name its cause: \`"return"\` where focus goes back, such as to an opener, or \`"move"\``
+          : `${file}:${line}: \`focusDestination\` must name its cause: \`"return"\` where focus goes back, such as to an opener, or \`"move"\``;
       }
-      return `${file}:${line}: place focus with \`HtmlCommand.focus\` or \`focusDestination(node, cause)\`: a plain \`.focus()\` publishes as the user's own move`;
+      return isPackage
+        ? `${file}:${line}: place focus with \`Focus\` from \`/runtime/effect-widget.js\` or \`HtmlCommand.focus\`: a plain \`.focus()\` publishes as the user's own move`
+        : `${file}:${line}: place focus with \`focusDestination\` from \`dom/focus.js\` or \`HtmlCommand.focus\`: a plain \`.focus()\` publishes as the user's own move`;
     }
     case "js-scroll-write": {
       const kind = String(v["kind"]);
       const name = String(v["name"]);
       if (kind === "assign") {
-        return `${file}:${line}: reveal with \`scrollIntoView(node, options)\` or set an offset with \`scrollTo({top, left, behavior})\` rather than assigning \`${name}\` directly`;
+        return isPackage
+          ? `${file}:${line}: reveal with \`ScrollIntoView\` (\`/runtime/effect-widget.js\`) or set an offset with \`scrollTo({top, left, behavior})\` rather than assigning \`${name}\` directly`
+          : `${file}:${line}: reveal with \`scrollIntoView\` (\`readings/landing-scroll.js\`) or set an offset with \`scrollTo({top, left, behavior})\` rather than assigning \`${name}\` directly`;
       }
       if (kind === "missing-behavior") {
         return `${file}:${line}: pass an explicit \`behavior\` option to \`${name}()\` (such as \`behavior: "instant"\`) so a page's \`scroll-behavior: smooth\` does not override it`;
@@ -495,11 +518,12 @@ export const lintJs = (
       code,
       severity: "warning",
       values: allValues,
-      text: formatJsLintText(code, allValues),
+      text: formatJsLintText(code, allValues, isPackage),
     });
   };
 
-  const { declaredLocals, vendorRevealNames } = collectBindings(program);
+  const { declaredLocals, vendorRevealNames, effectFocusNames, effectScrollNames } =
+    collectBindings(program);
 
   const stack: Array<WalkFrame> = [
     { node: program, parent: undefined, inFunction: false, inPattern: false },
@@ -541,6 +565,18 @@ export const lintJs = (
       }
     } else if (node.type === "MemberExpression") {
       const [objName, propName] = memberParts(node);
+      if (
+        objName !== undefined &&
+        effectFocusNames.has(objName) &&
+        propName === "to" &&
+        !(
+          parent !== undefined &&
+          parent.type === "CallExpression" &&
+          parent["callee"] === node
+        )
+      ) {
+        add("js-placement", line, { kind: "focus-destination-ref" });
+      }
       if (propName === "randomUUID") {
         add("js-random-uuid", line);
       }
@@ -634,7 +670,10 @@ export const lintJs = (
         ) {
           add("js-placement", line, { kind: "scroll-into-view" });
         }
-      } else if (fnIdent === "focusDestination") {
+      } else if (
+        fnIdent === "focusDestination" ||
+        (objName !== undefined && effectFocusNames.has(objName) && propName === "to")
+      ) {
         if (args.length < 2) {
           add("js-placement", line, { kind: "focus-destination-cause" });
         }
@@ -667,7 +706,12 @@ export const lintJs = (
       }
       if (
         isBoundEndWidget &&
-        (called === "scrollTo" || called === "scrollBy" || called === "scrollIntoView")
+        (called === "scrollTo" ||
+          called === "scrollBy" ||
+          called === "scrollIntoView" ||
+          (objName !== undefined &&
+            effectScrollNames.has(objName) &&
+            (propName === "make" || propName === "to")))
       ) {
         if (
           !(
@@ -676,7 +720,13 @@ export const lintJs = (
             vendorRevealNames.has(objName)
           )
         ) {
-          add("js-scroll-write", line, { kind: "bound-end", name: called });
+          add("js-scroll-write", line, {
+            kind: "bound-end",
+            name:
+              objName !== undefined && effectScrollNames.has(objName)
+                ? "ScrollIntoView"
+                : called,
+          });
         }
       }
 

@@ -454,6 +454,17 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
           eventsAfter.filter((e) => e.attempt === "earlier-release-01"),
         ).toHaveLength(1);
 
+        // Anyone can upload to the site, so it takes no picture past 10 MiB.
+        const largePicture = yield* ask("/examples/decision/api/media", {
+          method: "POST",
+          headers: { "Content-Type": "image/png" },
+          body: new Uint8Array(11 * 1024 * 1024),
+        });
+        expect(largePicture.status).toBe(400);
+        expect(yield* Effect.promise(() => largePicture.json())).toEqual({
+          error: "image exceeds the 10 MiB limit",
+        });
+
         // Agent start and fail routes.
         const started = yield* ask(`/examples/decision${AGENT_PATHS.start}`, {
           method: "POST",

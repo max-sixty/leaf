@@ -9,29 +9,27 @@ import {
   defineWidget,
   drawRoot,
   drawSource,
+  type SourceElement,
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
+import { type MarkupReader, openingTitle } from "/runtime/lib/element-title.js";
 import { ThreadMark } from "/runtime/threads.js";
 
-const isVisibleHeading = (node: SourceNode): boolean =>
-  typeof node !== "string" &&
-  !Object.hasOwn(node.attrs, "hidden") &&
-  /^h[1-6]$/.test(node.tag);
-
-// A hidden child ahead of a heading still suppresses the Thread button where `group.css`
-// does not pad the heading clear of it.
-const hasOpeningHeading = (children: readonly SourceNode[]): boolean => {
-  const first = children.find(
-    (child) => typeof child !== "string" || child.trim() !== "",
-  );
-  if (!first || typeof first === "string" || Object.hasOwn(first.attrs, "hidden"))
-    return false;
-  return first.tag === "hgroup"
-    ? first.children.some(isVisibleHeading)
-    : isVisibleHeading(first);
+// Hidden elements keep their slot as `""` so a hidden child ahead of a heading still
+// suppresses the Thread button where `group.css` does not pad the heading clear of it.
+const visibleHeadingReader: MarkupReader<SourceElement> = {
+  tagOf: (node) => (Object.hasOwn(node.attrs, "hidden") ? "" : node.tag),
+  childrenOf: (node) => node.children,
 };
+
+const hasOpeningHeading = (children: readonly SourceNode[]): boolean =>
+  openingTitle(
+    visibleHeadingReader,
+    { tag: "lf-group", key: "", attrs: {}, children },
+    true,
+  ) !== null;
 
 export const Group = Html.component({
   name: "Group",

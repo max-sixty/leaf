@@ -1,8 +1,6 @@
-/* The caption that titles an element by its place in the markup, by one rule over every
-   form Leaf reads markup in: the page's DOM, an authored Source and the server's parse.
-   Each reader says what counts as a child, so the DOM's leaves out the chrome Leaf
-   draws. The rule and what it rejects are explained where the browser names an element
-   (readings/addressable-names.js). */
+/* Internal markup-caption helpers shared by the browser runtime, the server, and
+   `lib/element-title.js`. Public caption rules imported by packages (`SECTION_TAGS`,
+   `openingTitle`) live in `lib/element-title.js`. */
 
 export const HEADING_TAGS: ReadonlySet<string> = new Set([
   "h1",
@@ -12,8 +10,6 @@ export const HEADING_TAGS: ReadonlySet<string> = new Set([
   "h5",
   "h6",
 ]);
-export const SECTION_TAGS: ReadonlySet<string> = new Set(["section", "article"]);
-const SUMMARY_TAGS: ReadonlySet<string> = new Set(["summary"]);
 
 /** How one form of markup is read: an element's tag, and its children in order, a run of
  * text as its words. */
@@ -30,30 +26,6 @@ export function childOf<E extends object>(
 ): E | null {
   for (const child of childrenOf(node))
     if (typeof child !== "string" && wanted.has(tagOf(child))) return child;
-  return null;
-}
-
-/** The caption that titles `node`, or null: a disclosure's first <summary>, an hgroup's
- * heading, or the heading a section, article or `group` opens with, alone or in an
- * <hgroup>. */
-export function openingTitle<E extends object>(
-  reader: MarkupReader<E>,
-  node: E,
-  group: boolean,
-): E | null {
-  const tag = reader.tagOf(node);
-  if (tag === "details") return childOf(reader, node, SUMMARY_TAGS);
-  if (tag === "hgroup") return childOf(reader, node, HEADING_TAGS);
-  if (!SECTION_TAGS.has(tag) && !group) return null;
-  for (const child of reader.childrenOf(node)) {
-    if (typeof child === "string") {
-      if (child.trim()) return null;
-      continue;
-    }
-    const opening = reader.tagOf(child);
-    if (opening === "hgroup") return openingTitle(reader, child, false);
-    return HEADING_TAGS.has(opening) ? child : null;
-  }
   return null;
 }
 

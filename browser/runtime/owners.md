@@ -178,7 +178,8 @@ where a package answers with the browser's own call instead.
 | Work standing: task vs question, open/ended state, collections, goals, and work lists                      | `shared/work-status.js` `isTask`, `on`, `ended`, `collection`, `waitsOnStep`, `rowList`   |
 | Whether a declared fact holds for an element, and why an authored allocation override is inert             | `shared/declared-fact.js` `holdsFor`, `authoredInert`                                     |
 | What kind a `<script>` element's attributes declare, and whether it is executable                          | `shared/script-kind.js` `scriptKind`, `isExecutableScript`                                |
-| The caption that titles an element, over any form of markup                                                | `shared/element-title.js` `openingTitle`, `titleWords`                                    |
+| The caption that titles an element, over any form of markup                                                | `lib/element-title.js` `openingTitle`, `SECTION_TAGS`                                     |
+| Internal heading-tag set, matching child lookup, and title words less popovers and tag chips               | `shared/element-title.js` `HEADING_TAGS`, `childOf`, `titleWords`                         |
 | Whether the page can copy here, with or without the Clipboard API                                          | `transport/copy-control.js` `canCopy`                                                     |
 | How the runtime asks the page's server for anything                                                        | `transport/http.js` `executeHttp`, `readServed`, `streamHttp`                             |
 | A workflow's word, and its progress face on a control; an open task's word                                 | `records/thread/workflow.js` `workflowWord`, `progressFace`, `ownTaskWord`                |

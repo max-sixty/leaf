@@ -42,7 +42,7 @@
  * comment's or a message's being rewritten, by that draft (draft-editors.js, `draftFocus`),
  * since the arriving document draws that box only once its owner's route reopens it,
  * and anywhere else, a thread's reply included, by the identity a revision's reload
- * carries it by, with the caret (carry.js, `focusKey`); and the list
+ * carries it by, with the caret (form-preservation.js, `focusKey`); and the list
  * the floating panel showed, with the row the user was on, which the URL's claim shows
  * again (thread/address.js). Leaving the document, it also holds the values typed into
  * the page's authored controls and their disclosures (records/form-preservation.js, `pageState`),
@@ -547,7 +547,7 @@ export class History extends Context.Service<History, HistoryService>()(
 
       // Put the user back where a record says they were, once the views the entry names
       // stand open and the page stands where the record places it: at the reading
-      // they had in the open thread's view, then on what focus was on (carry.js,
+      // they had in the open thread's view, then on what focus was on (form-preservation.js,
       // `focusByKey`), or, where the page no longer draws it, at the reading place beside the
       // page's landmark, unless focus was in the floating panel's list, which the address's
       // claim has shown standing on its row (thread/address.js). The return settles once they

@@ -20,7 +20,7 @@ export const createIcon = Effect.fnUntraced(function* (
 ) {
   const panel = yield* PanelStore;
   const nav = yield* PanelNav;
-  const leftDraftsAtom = makeSavedDraftsAtom(panel);
+  const savedDraftsAtom = makeSavedDraftsAtom(panel);
   // What the marks count: what waits on the user, the threads with news, and the drafts
   // put away. Where no thread has news, the icon's unread dot turns grey for drafts
   // the user put away (records/draft-editors.js, `putAwayDraftsAtom`), and pressing the
@@ -38,7 +38,7 @@ export const createIcon = Effect.fnUntraced(function* (
       newsUserTurn: news.some(
         (thread) => threadLeading(thread, agent)?.turn === "user",
       ),
-      kept: news.length ? 0 : get(leftDraftsAtom).length,
+      kept: news.length ? 0 : get(savedDraftsAtom).length,
       // Whether an error waits unseen that the field doesn't say.
       unseen: errorsWaiting(get, get(field.said)),
     };

@@ -859,7 +859,7 @@ export const movesRule = {
 // A layer hands the user back as it closes in one act, so the platform's own hand-back
 // and the owner's reach readers once, as where the user ends up. A return made anywhere
 // else is a layer return beside it, which readers hear as a second move and holds read
-// as a newer word. The rule admits `handBack(...)` only in a landing's own body: the
+// as a newer word. The rule admits `returnFocus(...)` only in a landing's own body: the
 // function a view passes as `handOn`'s `land` (records/dialog-opening.js), which runs
 // once the draw that closed the layer has committed. Lint can't tell a Command issued
 // for the user's gesture from one issued for a reading or a mount, so the frame is
@@ -868,7 +868,7 @@ export const movesRule = {
 // `focusDestination(..., "return")` outside a landing is refused too where a statement
 // before it in its function hides something by the platform's means: a layer return
 // spelled out by hand. A hide through an owner's own function, as `showBox(null)`, is
-// out of the rule's sight. `letGo` lands the user on the page by a route, as `g p`
+// out of the rule's sight. `blurToReading` lands the user on the page by a route, as `g p`
 // does, so it is no layer return of itself. The option names the files that may still
 // return the user directly.
 const LAYER_RETURN_MESSAGE =
@@ -974,10 +974,7 @@ export const layerReturnsRule = {
           (parent.type === "CallExpression" && parent.callee === node) ||
           parent.type === "ImportSpecifier" ||
           parent.type === "ExportSpecifier" ||
-          (parent.type === "Property" &&
-            parent.key === node &&
-            !parent.computed &&
-            !parent.shorthand) ||
+          (parent.type === "Property" && parent.key === node) ||
           (parent.type === "MemberExpression" && parent.property === node) ||
           (parent.type === "FunctionDeclaration" && parent.id === node)
         )

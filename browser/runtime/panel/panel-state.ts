@@ -570,8 +570,8 @@ const makePanelStoreService = Effect.gen(function* () {
     foldedOver.set(true);
     store.doneWriting();
   };
-  /** Takes the page's unsent words up again, as the user goes back to write in them. */
-  const focusComposer = () => foldedOver.set(false);
+  /** Unfolds the row standing over the fold the user keeps, as they go back to write in it. */
+  const expandRow = () => foldedOver.set(false);
 
   const trail = (get: AtomRead = read) => get(store.atom).trail;
   const top = (get: AtomRead = read) => trail(get).at(-1);
@@ -665,7 +665,7 @@ const makePanelStoreService = Effect.gen(function* () {
     ...store,
     setRestingState,
     collapseRow,
-    focusComposer,
+    expandRow,
     trail,
     top,
     shows,

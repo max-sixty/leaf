@@ -59,7 +59,7 @@ export const announceSavedDraft = (
   resumeDraft: (context: string) => unknown,
 ) =>
   Effect.gen(function* () {
-    const leftDraftsAtom = makeSavedDraftsAtom(panel);
+    const savedDraftsAtom = makeSavedDraftsAtom(panel);
     // Whether the words have a place to show that hides nothing: no view stands open,
     // where they would cover a thread's own news, the user isn't typing, and the comment
     // field holds no words, which would cover them and take the press.
@@ -76,7 +76,7 @@ export const announceSavedDraft = (
     const read: AtomRead = (atom) => registry.get(atom);
     const known = new Set(registry.get(told));
     const place = currentWritingPlace()?.context;
-    const left = registry.get(leftDraftsAtom).map((draft) => {
+    const left = registry.get(savedDraftsAtom).map((draft) => {
       const { context, part } = draft;
       const { text, payload } = activeDraft(read, context) ?? {};
       const inkAlone = !text?.trim() && draftDrawing(payload);
@@ -119,6 +119,6 @@ export const announceSavedDraft = (
       },
       stands: (get) =>
         get(hasRoomAtom) &&
-        get(leftDraftsAtom).some((draft) => draft.context === context),
+        get(savedDraftsAtom).some((draft) => draft.context === context),
     });
   });

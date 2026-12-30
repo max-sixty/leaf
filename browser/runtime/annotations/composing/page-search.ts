@@ -354,7 +354,7 @@ export class PressPicker extends Command.Service<PressPicker>()("leaf/PressPicke
 export class SearchPage extends Command.Service<SearchPage>()("leaf/SearchPage", {
   args: { value: Schema.String },
 }) {}
-const HandBack = leaveCommand("PickerKeys.returnFocus", () => {
+const ReturnFocus = leaveCommand("PickerKeys.returnFocus", () => {
   const owed = takeHandBack();
   return owed && { places: [owed.opener], from: null, ...owed };
 });
@@ -382,7 +382,7 @@ export const PickerKeys = Html.component({
   init: () => null,
   update: {
     Pressed: ($, { command, binding }) => $.run(PressPicker.make({ command, binding })),
-    Left: ($) => $.run(HandBack.make({})),
+    Left: ($) => $.run(ReturnFocus.make({})),
   },
   view: (h) =>
     contents(

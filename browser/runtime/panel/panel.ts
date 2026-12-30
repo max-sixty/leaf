@@ -595,7 +595,7 @@ const panelCore = Effect.gen(function* () {
       // it, so one they left empty isn't open once a seat takes it.
       const pageBox = fieldEditor(".lf-fp-box");
       if (node && node === pageBox && !pageBox.readOnly) {
-        panel.focusComposer();
+        panel.expandRow();
         nav.clearPanelRow();
       } else if (!underPanel(node) && keptRest(read) === "row") panel.doneWriting();
       if (panel.top(read)?.thread && under(node, boxElement(read))) nav.closePanel();

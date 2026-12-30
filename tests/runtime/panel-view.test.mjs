@@ -56,7 +56,6 @@ import {
 import { KeyScopeRows } from "/runtime/dom/keyboard/key-scopes.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { timeOfDay } from "/runtime/state/clock.js";
-import { WatchCopy } from "/runtime/transport/copy-control.js";
 import { CommentSeat } from "/runtime/annotations/composing/box.js";
 import { PanelSeat } from "/runtime/panel/icon.js";
 import { settled } from "./timing.mjs";
@@ -443,6 +442,7 @@ test("emits dock, tab, search, work list, and thread head events", () => {
           },
         ],
         finding: null,
+        shareRoot: null,
         closeUnoffered: false,
       },
     }),
@@ -578,15 +578,10 @@ test("renders Menu and Threads views inline and emits their events directly", as
           kind: "menu",
           props: menuOf([
             {
-              key: "group:navigate",
-              label: "Navigate",
+              key: "errors",
+              label: "Errors",
               opens: true,
-              press: { _tag: "PressedGroup", name: "navigate" },
-            },
-            {
-              key: "copy:path",
-              label: "Page path",
-              copies: { words: "/tmp/page", name: "Page path" },
+              press: { _tag: "PressedErrors" },
             },
           ]),
         },
@@ -594,16 +589,8 @@ test("renders Menu and Threads views inline and emits their events directly", as
     }),
     (s) => {
       s.expectMount(PresentView({ opening: "5", route: "menu" }));
-      s.expectMount(
-        WatchCopy({
-          value: "/tmp/page",
-          noun: "Page path",
-        }),
-      );
-      s.click(Locator.attr("data-lf-row", "group:navigate"));
-      assert.deepEqual(settlePresses(s), [["PressedGroup", { name: "navigate" }]]);
-      s.mounted(WatchCopy, "copied");
-      assert.deepEqual(settlePresses(s), [["Copied", {}]]);
+      s.click(Locator.attr("data-lf-row", "errors"));
+      assert.deepEqual(settlePresses(s), [["PressedErrors", {}]]);
     },
   );
   scene(
@@ -769,7 +756,7 @@ test("story: list walk skips rules, disabled menu rows, and folded items", () =>
     baseProps({
       stage: {
         openingKey: "g-1",
-        route: "group",
+        route: "menu",
         body: {
           kind: "menu",
           props: menuOf([
@@ -1033,6 +1020,7 @@ test("story: tab turning cycles the tab strip in both directions, reports strip 
           },
         ],
         finding: null,
+        shareRoot: null,
         closeUnoffered: false,
       },
     }),
@@ -1158,6 +1146,7 @@ test("story: Threads' search lands in its field as it opens where Threads stands
   const find = (pressed) => ({
     tabs: [],
     finding: pressed,
+    shareRoot: null,
     closeUnoffered: false,
   });
   const threads = threadsStage("t-find", [["t-first", "First"]]);

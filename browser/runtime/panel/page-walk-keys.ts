@@ -72,11 +72,6 @@ const readingKeys = page(
     through: { command: GO_TO_OPEN, binding: "z" },
     does: "runs",
     travels: true,
-    touch: {
-      words: "Align current item at top",
-      group: "navigate",
-      retains: true,
-    },
   },
 );
 const questionKeys = page(

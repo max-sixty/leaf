@@ -405,7 +405,7 @@ describe("durable website page records", () => {
         const news = { reading: "r1", drafts: { store: "store-1", version: 1 } };
         for (const [path, body] of [
           ["api/drafts", JSON.stringify(captured)],
-          ["api/news", `event: news\ndata: ${JSON.stringify(news)}\n\n`],
+          ["api/stream", `event: freshness\ndata: ${JSON.stringify(news)}\n\n`],
         ] as const)
           publication.responses[path] = {
             headers,
@@ -428,8 +428,8 @@ describe("durable website page records", () => {
       expect(drafts.headers.has("Content-Length")).toBe(false);
       expect(drafts.headers.get("Leaf-Release")).toBe("release");
       const news = { reading: "r1", drafts: { store: "store-1", version: 3 } };
-      expect(await (await get("api/news"))!.text()).toBe(
-        `event: news\ndata: ${JSON.stringify(news)}\n\n`,
+      expect(await (await get("api/stream"))!.text()).toBe(
+        `event: freshness\ndata: ${JSON.stringify(news)}\n\n`,
       );
       // A page whose only write is a draft has no saved document to serve, and its
       // store still restores.

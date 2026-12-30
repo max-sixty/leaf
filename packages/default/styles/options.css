@@ -512,10 +512,17 @@ lf-options > [part~="write"] > [part~="circle"] {
 /* The field for an answer the options don't hold: framed as the options are, its words
  * in their names' column, beside a mark that nothing fills until they are sent. They are
  * set as the answer they become will be, in a row as tall, so they stay where they were
- * written. The field fills the row, so a press anywhere on it puts the user in the field,
- * and one on its mark or digit answers with the words it holds, as on an option's. */
+ * written. A press on its mark or digit answers with the words it holds, as on an
+ * option's. */
 lf-options > [part~="write"] {
+  box-sizing: border-box;
   min-block-size: calc(var(--lf-option-line) + 2 * var(--lf-option-pad) + 2px);
+  /* Subtract `.lf-compose-field`'s default 8px/10px padding (`response.css`). */
+  padding-block: calc(var(--lf-option-pad) - 8px);
+  padding-inline-start: calc(
+    var(--lf-option-pad-inline) + var(--lf-option-lead) - 10px
+  );
+  padding-inline-end: calc(var(--lf-option-pad-inline) - 10px);
   --lf-ring-at: var(--lf-focus-ring-inset);
   position: relative;
   border: 1px solid var(--lf-rule);
@@ -531,14 +538,6 @@ lf-options > [part~="write"] {
     inset-inline-start: var(--lf-option-pad-inline);
     border-radius: 50%;
     pointer-events: none;
-  }
-  & .lf-compose-field {
-    --lf-compose-pad-block: var(--lf-option-pad);
-    --lf-compose-pad-inline-start: calc(
-      var(--lf-option-pad-inline) + var(--lf-option-lead)
-    );
-    --lf-compose-pad-inline-end: var(--lf-option-pad-inline);
-    position: static;
   }
 }
 /* Done ends a question that takes several answers. Its word clears its digit and

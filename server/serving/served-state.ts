@@ -1,6 +1,6 @@
 /**
  * Canonical Effect Schema for every JSON payload Leaf's server serves a page's
- * runtime (`/api/state`, `/api/event`, `/api/view`, `/api/events`, `/api/news`,
+ * runtime (`/api/state`, `/api/event`, `/api/view`, `/api/events`, `/api/stream`,
  * `/api/drafts`, `/api/draft`, `/api/samples`, `/api/media`,
  * `/api/files/<binding>`, `/api/answer`, `/api/pages/<key>/answer`,
  * `/api/connections/<name>`, `/api/llm`) and publishes for neighbor listings.
@@ -463,7 +463,7 @@ export const ServedState = Schema.Struct({
   ),
   reading: doc(
     Schema.String,
-    "The token of the page's own facts this answer read (`page-inputs.joinFingerprint`), which the `reading` a news answer names is compared with. No other page moves it.",
+    "The token of the page's own facts this answer read (`page-inputs.joinFingerprint`), which the `reading` a freshness event names is compared with. No other page moves it.",
   ),
   release: Schema.optionalKey(
     doc(Schema.String, "The leaf.page release that served the page."),
@@ -729,13 +729,13 @@ const ServedLivePage = named(
   "One of the machine's other live pages, with its published listing, stable key and current address (`presence.otherPages`).",
 );
 
-export const ServedNewsEvent = named(
-  "NewsEvent",
+export const ServedFreshnessEvent = named(
+  "FreshnessEvent",
   Schema.Struct({
     reading: Schema.String,
     drafts: Schema.Struct({ store: Schema.String, version: NonNegativeInt }),
   }),
-  "The data of a `news` event on the stream `GET /api/news` holds open (`sse.ts`), sent as the stream opens and whenever either reading moves: two readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` response carries; `drafts` names the store of the user's drafts `/api/drafts` responds with and its version (`drafts.ts`), which a keystroke moves without moving the page's reading.",
+  "The data of a `freshness` event on the stream `GET /api/stream` holds open (`sse.ts`), sent as the stream opens and whenever either reading moves: two readings the tab follows apart. `reading` names the page's own reading, the one an `/api/state` response carries; `drafts` names the store of the user's drafts `/api/drafts` responds with and its version (`drafts.ts`), which a keystroke moves without moving the page's reading.",
 );
 
 const ServedDraft = named(
@@ -786,7 +786,7 @@ export type ServedEventsResponse = typeof ServedEventsResponse.Type;
 export const ServedPagesEvent = named(
   "PagesEvent",
   Schema.Struct({ reading: Schema.String, pages: Schema.Array(ServedLivePage) }),
-  "The data of a `pages` event on the stream `GET /api/news?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesFingerprint`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
+  "The data of a `pages` event on the stream `GET /api/stream?pages=1` holds open (`sse.ts`), sent as the stream opens and whenever the machine's other live pages move: `pages` in title order (`listing-publisher.pagesFingerprint`), and `reading`, the token naming them. It holds no consistency with the page's own reading. A capture, such as an export or a render check's, and a sample list none.",
 );
 
 export const ServedRefusal = named(

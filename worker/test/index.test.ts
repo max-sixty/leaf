@@ -2565,7 +2565,9 @@ describe("website page agent", () => {
       }));
       const session = new VisitorSession(ctx as never, environment());
       const reads = [1, 2, 3].map(() =>
-        session.fetch(new Request("https://leaf.page/examples/triage-board/api/news")),
+        session.fetch(
+          new Request("https://leaf.page/examples/triage-board/api/stream"),
+        ),
       );
       await vi.waitFor(() => expect(checks).toBe(2));
       listening();
@@ -2603,7 +2605,7 @@ describe("website page agent", () => {
       );
       const session = new VisitorSession(ctx as never, environment());
       const news = await session.fetch(
-        new Request("https://leaf.page/examples/triage-board/api/news"),
+        new Request("https://leaf.page/examples/triage-board/api/stream"),
       );
       expect(await news.text()).toBe("container");
       expect(ctx.container.start).toHaveBeenCalledTimes(2);
@@ -2622,7 +2624,7 @@ describe("website page agent", () => {
       }));
       failing.container.monitor.mockRejectedValue(crashed);
       const response = await new VisitorSession(failing as never, environment()).fetch(
-        new Request("https://leaf.page/examples/triage-board/api/news"),
+        new Request("https://leaf.page/examples/triage-board/api/stream"),
       );
       expect(response.status).toBe(500);
       expect(await response.text()).toBe(
@@ -2657,7 +2659,7 @@ describe("website page agent", () => {
           new Error("there is no container instance that can be provided"),
         );
         const exhausted = await new VisitorSession(slow as never, environment()).fetch(
-          new Request("https://leaf.page/examples/triage-board/api/news"),
+          new Request("https://leaf.page/examples/triage-board/api/stream"),
         );
         expect(exhausted.status).toBe(503);
         expect(slow.container.start).toHaveBeenCalledOnce();
@@ -2716,14 +2718,14 @@ describe("website page agent", () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const { session } = await startedSession(storage);
-      const url = "https://leaf.page/examples/triage-board/api/news?private=secret";
+      const url = "https://leaf.page/examples/triage-board/api/stream?private=secret";
       const lost = "Network connection lost.";
       forwardedContainerFetch
         .mockRejectedValueOnce(new Error(lost))
-        .mockResolvedValueOnce(new Response("news"));
+        .mockResolvedValueOnce(new Response("stream"));
       const response = await session.fetch(new Request(url));
       expect(response.status).toBe(200);
-      expect(await response.text()).toBe("news");
+      expect(await response.text()).toBe("stream");
       expect(forwardedContainerFetch).toHaveBeenCalledTimes(2);
       expect(log).toHaveBeenCalledExactlyOnceWith({
         component: "leaf-container",
@@ -2947,7 +2949,7 @@ describe("website page agent", () => {
       const reads = await Promise.all(
         [1, 2, 3].map(() =>
           session.fetch(
-            new Request("https://leaf.page/examples/triage-board/api/news"),
+            new Request("https://leaf.page/examples/triage-board/api/stream"),
           ),
         ),
       );
@@ -3039,7 +3041,7 @@ describe("website page agent", () => {
       const page = "https://leaf.page/examples/triage-board";
       now.mockReturnValue(3 * minute);
       for (const [path, method] of [
-        ["news", "GET"],
+        ["stream", "GET"],
         ["state", "GET"],
         ["reader", "POST"],
       ] as const) {
@@ -3055,7 +3057,7 @@ describe("website page agent", () => {
       expect(ctx.container.destroy).toHaveBeenCalledOnce();
       // A container the tab itself starts, for an answer its page is owed, stops too.
       now.mockReturnValue(20 * minute);
-      await session.fetch(new Request(`${page}/api/news`));
+      await session.fetch(new Request(`${page}/api/stream`));
       expect(ctx.container.running).toBe(true);
       expect(await storage.getAlarm()).toBe(30 * minute);
     } finally {
@@ -3120,7 +3122,7 @@ describe("website page agent", () => {
 
   it("sends a tab whose copy has gone back to the published page, and starts nothing", async () => {
     const answer = await worker.fetch(
-      new Request("https://leaf.page/examples/triage-board/api/news", {
+      new Request("https://leaf.page/examples/triage-board/api/stream", {
         headers: { "Leaf-Release": RELEASE, "Leaf-View-Revision": "9" },
       }),
       environment(),
@@ -3193,7 +3195,7 @@ describe("website page agent", () => {
             sources: { notes: { contract: "text", value: "Saved" } },
           },
         }),
-        "api/news": new Response("saved-reading"),
+        "api/stream": new Response("saved-reading"),
         "revisions/r3-private.html": new Response("<p>Private revision</p>"),
       });
       forwardedContainerFetch.mockClear();
@@ -3210,7 +3212,7 @@ describe("website page agent", () => {
       expect(
         await (
           await session.fetch(
-            new Request("https://leaf.page/examples/triage-board/api/news"),
+            new Request("https://leaf.page/examples/triage-board/api/stream"),
           )
         ).text(),
       ).toBe("saved-reading");
@@ -3241,7 +3243,7 @@ describe("website page agent", () => {
       expect(
         await (
           await session.fetch(
-            new Request("https://leaf.page/examples/triage-board/api/news"),
+            new Request("https://leaf.page/examples/triage-board/api/stream"),
           )
         ).text(),
       ).toBe("container");

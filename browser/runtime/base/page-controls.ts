@@ -1,22 +1,17 @@
 /* The page's controls as the lines of a menu, which the floating panel's menu draws
  * (panel/panel.js) without naming any of them.
  *
- * A module registers each control it offers once, as one row: its `label` (for a row
- * that copies, the text it copies named as it reads mid-sentence, such as "link", which a
- * presentation puts after "Copy" and capitalizes to head a line), a terse `value` such as
- * a count, the `command` its press runs, whose keys the row shows and whose Go-to key it
- * wears (panel/page-keys/go-to-targets.ts, `data-lf-command`), another command whose
- * keys the row shows instead where those keys run (`keysOf`), as Comment on the page
- * shows `c`, which comments on the page when nothing nearer takes it, the `group` of
- * controls it belongs with, what a row that copies grants that its text doesn't say,
- * which a pointer resting on the row reads (`title`), the text it copies where it copies
- * one (`copies`), the words the menu's search finds it by where its label quotes the
- * user's (`foundBy`), whether it is `offered` now, whether its news is `urgent` (the
- * words that say so, or null), whether it is `disabled`, and the `press` that runs it, given the place the
- * presentation held when the user opened it (records/history.js, `readPlace`) and the key
- * that pressed the row, as Enter in the menu's search does, or null. A row that is a
- * view of the panel's own, such as Threads, has no press: the panel opens the view. A
- * row stands until what its registration returns withdraws it.
+ * A module registers each control it offers once, as one row: its `label`, a terse
+ * `value` such as a count, a `note` after its label, the `command` its press runs, whose
+ * keys the row shows and whose Go-to key it wears (panel/page-keys/go-to-targets.ts,
+ * `data-lf-command`), another command whose keys the row shows instead where those keys
+ * run (`keysOf`), as Comment on the page shows `c`, which comments on the page when
+ * nothing nearer takes it, whether it is `offered` now, whether its news is `urgent` (the
+ * words that say so, or null), whether it is `disabled`, and the `press` that runs it,
+ * given the place the presentation held when the user opened it (records/history.js,
+ * `readPlace`) and the key that pressed the row, as Enter in the menu's search does, or
+ * null. A row that is a view of the panel's own, such as Threads, has no press: the panel
+ * opens the view. A row stands until what its registration returns withdraws it.
  *
  * An `exit` row is the way out of the mode the user is in, such as page search or
  * Draw mode (panel/page-keys/touch-controls.js), which stands in the panel's row before the
@@ -28,36 +23,10 @@
  * field reads nothing else that changes. Registering or withdrawing a row moves the
  * rows' invalidation at once (state-atom.js), so an owner that registers several rows
  * together does so in one `Atom.batch`. */
-import { Schema } from "/vendor/effect-ui.js";
 import { type AtomRead, invalidate, invalidation, readAtom } from "./state-atom.js";
 import type { WorkingPlace } from "./held-place.js";
 
-// Where each contributor's rows stand, among the others'.
-export const PAGE_CONTROL_RANK = Object.freeze({
-  comment: 25,
-  about: 32,
-  share: 35,
-  latest: 50,
-  map: 70,
-  // The page's commands reached by pointer here (touch-controls.js), among themselves
-  // in the register's order.
-  commands: 75,
-  blanket: 80,
-  versions: 90,
-  keyboard: 95,
-  // The way out of the mode the user is in.
-  exit: 120,
-});
-
-export const PageControlGroup = Schema.Literals(["page", "navigate", "annotate"]);
-export type PageControlGroup = typeof PageControlGroup.Type;
-
-// What a row is about, which decides where a menu built from rows puts it: on the menu
-// itself (`page`), behind its Navigate or Annotations entry (including navigation
-// conveniences such as Page Map, Resume writing, Restore selection, and Align current
-// item at top so mouse and touch users alike can reach them from the menu).
-const rows: Map<string, PageControl & { sequence: number }> = new Map();
-let sequence = 0;
+const rows: Map<string, PageControl> = new Map();
 const revision = invalidation();
 
 type PageControlField<T> = T | ((get: AtomRead) => T);
@@ -69,15 +38,11 @@ const read = <T extends string | boolean | null | undefined>(
 
 type PageControl = {
   key: string;
-  rank: number;
   label: PageControlField<string>;
-  foundBy?: string;
-  group: PageControlField<PageControlGroup>;
+  note?: PageControlField<string>;
   value?: PageControlField<string>;
-  title?: PageControlField<string>;
   command?: string;
   keysOf?: string;
-  copies?: PageControlField<string>;
   offered?: PageControlField<boolean>;
   urgent?: PageControlField<string | null>;
   disabled?: PageControlField<boolean>;
@@ -88,12 +53,10 @@ type PageControl = {
 
 /** Register one row of the page's controls, until what this returns withdraws it. */
 export function registerPageControl(row: PageControl) {
-  if (!row.key || !Number.isFinite(row.rank) || !row.label)
-    throw new TypeError(
-      `Page control ${row.key} needs a key, a numeric rank and a label`,
-    );
+  if (!row.key || !row.label)
+    throw new TypeError(`Page control ${row.key} needs a key and a label`);
   if (rows.has(row.key)) throw new TypeError(`Page control ${row.key} is registered`);
-  const registered = Object.freeze({ ...row, sequence: sequence++ });
+  const registered = Object.freeze({ ...row });
   rows.set(row.key, registered);
   invalidate(revision);
   return () => {
@@ -103,33 +66,25 @@ export function registerPageControl(row: PageControl) {
   };
 }
 
-/** The rows offered now, in rank order, each read through `get`. A row's group is read
- * only when `includeGroup` is true, since only a menu asks for the group, which can
- * force a layout; `exitOnly` evaluates only mode exit rows so resting modes do not
- * subscribe to menu-only row inputs. */
+/** The rows offered now, each read through `get`; the menu arranges them (panel/menu.ts).
+ * `exitOnly` evaluates only mode exit rows so resting modes do not subscribe to menu-only
+ * row inputs. */
 export function readPageControls(
   get: AtomRead,
-  {
-    includeGroup = false,
-    exitOnly = false,
-  }: { includeGroup?: boolean; exitOnly?: boolean } = {},
+  { exitOnly = false }: { exitOnly?: boolean } = {},
 ) {
   get(revision);
   return [...rows.values()]
     .filter((row) => !exitOnly || Boolean(row.exit))
-    .sort((a, b) => a.rank - b.rank || a.sequence - b.sequence)
     .filter((row) => read(row.offered, get) ?? true)
     .map((row) =>
       Object.freeze({
         key: row.key,
         label: read(row.label, get),
-        foundBy: row.foundBy ?? null,
+        note: read(row.note, get) || null,
         value: read(row.value, get) ?? "",
-        title: read(row.title, get) ?? "",
         command: row.command ?? null,
         keysOf: row.keysOf ?? null,
-        group: includeGroup ? read(row.group, get) : null,
-        copies: read(row.copies, get) ?? "",
         urgent: read(row.urgent, get) ?? null,
         exit: Boolean(row.exit),
         action: read(row.action, get) ?? null,
@@ -140,7 +95,4 @@ export function readPageControls(
 }
 
 /** One-shot read of the offered page controls outside an Effect derivation. */
-export const pageControls = (options?: {
-  includeGroup?: boolean;
-  exitOnly?: boolean;
-}) => readPageControls(readAtom, options);
+export const pageControls = () => readPageControls(readAtom);

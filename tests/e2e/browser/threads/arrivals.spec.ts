@@ -99,7 +99,7 @@ test("returning to a hidden tab reveals held and refreshed replies", async ({
   await holdRoutes(page, "**/api/event*", () =>
     holdRoutes(page, "**/api/state*", async (stateHeld) => {
       served.nudge();
-      const newsReq = page.waitForRequest("**/api/news");
+      const newsReq = page.waitForRequest("**/api/stream");
       await page.evaluate(() => {
         (window as ArrivalWin).__vis = "visible";
         document.dispatchEvent(new Event("visibilitychange"));

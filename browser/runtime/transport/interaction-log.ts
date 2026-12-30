@@ -59,7 +59,7 @@ const repetitive = new Set([
 
 const encoder = new window.TextEncoder();
 const nodeIdentity = objectIds();
-const HOUSEKEEPING_PATHS = new Set(["/api/news", "/api/reader"]);
+const HOUSEKEEPING_PATHS = new Set(["/api/stream", "/api/reader"]);
 
 const timestamp = () => new Date().toISOString();
 const pagePathFor = (root: string, pathname: string) =>
@@ -461,7 +461,7 @@ export class InteractionLog extends Context.Service<
           if (!(resource instanceof PerformanceResourceTiming)) continue;
           if (resource.name.startsWith(url)) continue;
           const resourceUrl = new URL(resource.name);
-          // The news stream and view heartbeats are transport housekeeping; failures
+          // The freshness stream and view heartbeats are transport housekeeping; failures
           // are explained by the server diagnostic. Logging each request would turn
           // quiet clocks into a diagnostic feedback loop.
           if (HOUSEKEEPING_PATHS.has(pagePathFor(root, resourceUrl.pathname))) continue;

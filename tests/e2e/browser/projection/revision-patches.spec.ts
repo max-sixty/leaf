@@ -18,7 +18,7 @@ import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   openPage,
-  panelMenuAt,
+  panelVersions,
   panelSettled,
   panelView,
   rendered,
@@ -1100,7 +1100,7 @@ test("prose revisions keep unaffected selections and match unnamed siblings by c
       "account",
     );
     await expect(
-      (await panelMenuAt(page, "versions")).locator(".lf-fp-version[data-lf-current]"),
+      (await panelVersions(page)).locator(".lf-fp-version[data-lf-current]"),
     ).toContainText("Current · Unpublished after v1");
   });
 

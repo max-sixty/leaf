@@ -21,7 +21,7 @@ import { placeBefore } from "./page-place.js";
 import { PanelEvents } from "./panel-events.js";
 import { PanelNav } from "./panel-nav.js";
 import { drawnPanelIcon, panelNodes } from "./panel-nodes.js";
-import { FOLD, GROUPS, type PanelTabId } from "./panel-routes.js";
+import { FOLD, type PanelTabId } from "./panel-routes.js";
 import { PanelStore } from "./panel-state.js";
 import type { createPanelThread } from "./thread.js";
 import type { createThreads } from "./threads.js";
@@ -107,10 +107,6 @@ export const pressesOn = ({
           nav.openPanel({ view: "errors", errors: get(errorsAtom) });
           errors.seeErrors();
         },
-        PressedGroup: ({ name }) => {
-          const group = GROUPS.find((candidate) => candidate.name === name);
-          if (group) nav.openPanel({ view: "group", group });
-        },
         PressedControl: ({ key, binding }) => {
           if (key === "versions") {
             nav.openPanel({ view: "versions" });
@@ -119,9 +115,8 @@ export const pressesOn = ({
           const entry = pageControls().find((candidate) => candidate.key === key);
           if (entry) nav.putAwayThen(() => entry.press?.(placeBefore(), binding));
         },
-        // A copy row copied, which puts the panel away; or the clipboard refused it, after
-        // which About this page offers the words to copy by hand.
-        Copied: () => nav.putAwayThen(() => {}),
+        // The browser refused to copy the page's link, which About this page then offers to
+        // copy by hand.
         CopyRefused: () => nav.putAwayThen(openAbout),
         PressedFindCommands: ({ query }) =>
           nav.putAwayThen(() =>

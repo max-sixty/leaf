@@ -54,11 +54,14 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  AgentName,
   defineWidget,
   type DrawnKeys,
   drawRoot,
   drawSource,
+  Focus,
   Navigate,
+  ScrollIntoView,
   type SourceElement,
   type SourceNode,
   viewsOf,
@@ -74,15 +77,12 @@ import {
   type Inline,
 } from "/runtime/lib/inline.js";
 import {
-  agentName,
-  focusDestination,
   nameOf,
   onUserInput,
   placeOf,
   type readAtom,
   readWork,
   retainUserIntent,
-  scrollIntoView,
   sourceById,
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
@@ -214,7 +214,7 @@ export const DeckReading = UiAtom.family(
     Atom.make((get): DeckReadingValue => {
       const questions = readWork(get);
       if (questions.phase !== "ready") return null;
-      const agent = agentName(get);
+      const agent = get(AgentName.atom);
       const cards = viewChildren(key.children);
       const selfSource = key.id
         ? (sourceById(get, key.id, key.scope || undefined) as SourceElement | undefined)
@@ -358,7 +358,7 @@ const FocusCard = Command.make(
     Effect.gen(function* () {
       const deck = yield* findDeck;
       const card = deck && cardAt(deck.cards, index);
-      if (card) focusDestination(card, "move");
+      if (card) Focus.to(card, "move");
       return Component.noop;
     }),
 );
@@ -756,12 +756,12 @@ const WatchDeck = Mount.makeStream(
                   if (floor !== next.floor) send(Msg.HeldFloor({ floor }));
                   const pips = [...host.querySelectorAll(PIP)];
                   if (here && pips.includes(here))
-                    focusDestination(pips[move.next ?? pips.length - 1]!, "move");
+                    Focus.to(pips[move.next ?? pips.length - 1]!, "move");
                   if (inside && under(here, host) && canMove())
                     send(Msg.FocusReady({ id: move.id }));
                   layoutChanged(host);
                   if (above && canMove())
-                    scrollIntoView(host, {
+                    ScrollIntoView.to(host, {
                       block: "start",
                     });
                   yield* FiberHandle.run(

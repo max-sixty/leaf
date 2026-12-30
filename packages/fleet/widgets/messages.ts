@@ -43,7 +43,14 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { asReadingRegion, itemMarks, withKeys } from "/runtime/effect-widget.js";
+import {
+  asReadingRegion,
+  Draft,
+  Focus,
+  itemMarks,
+  ScrollIntoView,
+  withKeys,
+} from "/runtime/effect-widget.js";
 import {
   OpenThread,
   PrimaryThreadView,
@@ -61,14 +68,7 @@ import { nextDraw, registered } from "/runtime/lib/effect-helpers.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
-import {
-  draft,
-  focusDestination,
-  nameOf,
-  onLocationChange,
-  scrollIntoView,
-  WidgetField,
-} from "/runtime/widget-api.js";
+import { nameOf, onLocationChange, WidgetField } from "/runtime/widget-api.js";
 import { GlideRows } from "./glide.js";
 import { statusMark } from "./marks.js";
 import type { Unread } from "./model.js";
@@ -218,21 +218,17 @@ export const ChatNews = UiAtom.share(
   { name: "FleetMessages.news" },
 );
 
-// The box that starts a thread keeps its words apart from the one that writes in Main.
-const box = (widget: string, starts: boolean) =>
-  draft(widget, "question", starts ? NEW : undefined);
-const holdsWords = (widget: string) => Boolean(box(widget, true).read()?.text);
-const KeepWords = Command.make(
-  "FleetMessages.keepWords",
-  {
-    args: { widget: Schema.String, starts: Schema.Boolean, text: Schema.String },
-  },
-  ({ widget, starts, text }) =>
-    Effect.sync(() => {
-      box(widget, starts).save(text);
-      return Component.noop;
-    }),
+// Whether the box that starts a new thread holds unsent words. Projecting to a boolean
+// keeps keystrokes inside the field from re-rendering the thread list.
+const HasNewThreadDraft = UiAtom.family(
+  Atom.family((id: string) =>
+    Atom.make((get) =>
+      Boolean(get(Draft.family({ id, verb: "question", unit: NEW }))?.text),
+    ),
+  ),
+  { name: "FleetMessages.hasNewThreadDraft" },
 );
+const StartButtonRef = Html.ref("FleetMessages.startButton", "button");
 const FocusBox = Command.make("FleetMessages.focusBox", {}, () =>
   Effect.gen(function* () {
     yield* nextDraw;
@@ -240,15 +236,7 @@ const FocusBox = Command.make("FleetMessages.focusBox", {}, () =>
     const field = [".lf-fleet-start", ".lf-fleet-log", ".lf-fleet-foot"]
       .map((at) => document.querySelector(`${at} leaf-text`))
       .find((one) => one !== null);
-    if (field) focusDestination(field, "press");
-    return Component.noop;
-  }),
-);
-const FocusStart = Command.make("FleetMessages.focusStart", {}, () =>
-  Effect.gen(function* () {
-    yield* nextDraw;
-    const button = document.querySelector(".lf-fleet-talks-head [aria-expanded]");
-    if (button) focusDestination(button, "return");
+    if (field) Focus.to(field, "press");
     return Component.noop;
   }),
 );
@@ -296,8 +284,8 @@ const ShowRow = Command.make(
       yield* nextDraw;
       const rows = [...document.querySelectorAll<HTMLElement>(".lf-fleet-talk")];
       const row = rows.find(({ dataset }) => dataset.lfKey === key) ?? rows[0];
-      if (row && land) focusDestination(row, "return");
-      if (row) scrollIntoView(row, { block: "nearest" });
+      if (row && land) Focus.to(row, "return");
+      if (row) ScrollIntoView.to(row, { block: "nearest" });
       return Component.noop;
     }),
 );
@@ -310,8 +298,8 @@ const StepRow = Command.make(
       const at = rows.findIndex((row) => row === document.activeElement);
       const next = rows[Math.min(Math.max(at + delta, 0), rows.length - 1)];
       if (next) {
-        focusDestination(next, "move");
-        scrollIntoView(next, { block: "nearest" });
+        Focus.to(next, "move");
+        ScrollIntoView.to(next, { block: "nearest" });
       }
       return Component.noop;
     }),
@@ -378,53 +366,6 @@ const EndNotice = Command.make(
   ({ of }) => Effect.sleep("8 seconds").pipe(Effect.as(Message.EndedNotice({ of }))),
 );
 
-const BoxMessage = UiSchema.TaggedEnum({
-  Wrote: { text: Schema.String },
-  Sent: { text: Schema.String, attempt: Schema.String },
-});
-const BoxEvents = UiSchema.TaggedEnum({
-  Asked: { text: Schema.String, attempt: Schema.String },
-});
-// A box that starts a thread, Main's first message or another's. It stands apart from the
-// list, so a letter typed in it draws no row.
-const StartBox = Html.component({
-  name: "FleetMessages.box",
-  props: Schema.Struct({ widget: Schema.String, starts: Schema.Boolean }),
-  model: Schema.Null,
-  message: BoxMessage,
-  events: BoxEvents,
-}).make({
-  init: () => null,
-  update: {
-    Wrote: ($, { text }) => {
-      const { widget, starts } = $.props;
-      return $.run(KeepWords.make({ widget, starts, text }));
-    },
-    Sent: ($, { text, attempt }) => $.emit(BoxEvents.Asked({ text, attempt })),
-  },
-  view: (h) => {
-    const { widget, starts } = h.props;
-    return WidgetField(h, {
-      key: "ask",
-      props: {
-        widget,
-        verb: "question",
-        ...(starts && { unit: NEW }),
-        name: starts ? "new-thread" : "question",
-        label: starts ? "New thread" : "Message",
-        hint: starts ? "What’s it about?" : ASK,
-        sends: starts ? "start thread" : "send",
-      },
-      onEmit: {
-        Edited: ({ value }) => BoxMessage.Wrote({ text: value }),
-        RequestedSend: ({ text }) => {
-          const attempt = box(widget, starts).read()?.attempt;
-          return attempt ? BoxMessage.Sent({ text, attempt }) : undefined;
-        },
-      },
-    });
-  },
-});
 const Unsent = Html.component({
   name: "FleetMessages.unsent",
   props: Schema.Struct({ thread: Schema.String }),
@@ -484,9 +425,8 @@ export const Messages = Html.component({
     undo: Schema.NullOr(
       Schema.Struct({ thread: Schema.String, name: Schema.String, of: Schema.Number }),
     ),
-    // Whether the box that starts a thread stands open, and whether it holds words.
+    // Whether the box that starts a thread stands open.
     starting: Schema.Boolean,
-    drafts: Schema.Boolean,
     resolved: Schema.Boolean,
     query: Schema.String,
     ready: Schema.Number,
@@ -496,6 +436,10 @@ export const Messages = Html.component({
   events: Events,
   reads: {
     talks: { provider: Talks, onChange: () => Message.Arrived() },
+    newThreadDraft: {
+      provider: HasNewThreadDraft,
+      select: (_model, { widget }) => widget,
+    },
   },
 }).make({
   onPropsChange: (props, previous) =>
@@ -515,7 +459,6 @@ export const Messages = Html.component({
     settled: 0,
     undo: null,
     starting: false,
-    drafts: holdsWords(props.widget),
     resolved: false,
     query: "",
     ready: 0,
@@ -573,8 +516,8 @@ export const Messages = Html.component({
     // Closing the box keeps its words, which the button then says.
     ToggledStarting: ($) =>
       $.model.starting
-        ? $.evolve({ starting: false, drafts: holdsWords($.props.widget) }).run(
-            FocusStart.make({}),
+        ? $.evolve({ starting: false }).run(
+            Focus.make({ ref: StartButtonRef, cause: "return" }),
           )
         : $.evolve({ starting: true }).run(FocusBox.make({})),
     WantedRow: ($) => {
@@ -586,7 +529,7 @@ export const Messages = Html.component({
     Asked: ($, { starts, text, attempt }) =>
       $.evolve({
         asked: true,
-        ...(starts && { starting: false, drafts: false }),
+        ...(starts && { starting: false }),
       }).run(
         ThreadAction.make({
           action: {
@@ -609,12 +552,10 @@ export const Messages = Html.component({
       // started in.
       const gone = leftBox(reading, model.shown);
       const shown = gone ? LIST : model.shown;
-      const drafts = holdsWords($.props.widget);
       const written = main?.written ?? 0;
       const step = $.evolve({
         shown,
-        drafts,
-        ...(gone && drafts && { starting: true }),
+        ...(gone && $.reads.newThreadDraft && { starting: true }),
         opened,
         written,
         drew: Boolean(shownTalk(reading, shown)),
@@ -750,11 +691,20 @@ export const Messages = Html.component({
     };
 
     const startBox = (starts: boolean) =>
-      StartBox(h, {
-        key: "box",
-        props: { widget, starts },
+      WidgetField(h, {
+        key: starts ? "new" : "ask",
+        props: {
+          widget,
+          verb: "question",
+          ...(starts && { unit: NEW }),
+          name: starts ? "new-thread" : "question",
+          label: starts ? "New thread" : "Message",
+          hint: starts ? "What’s it about?" : ASK,
+          sends: starts ? "start thread" : "send",
+        },
         onEmit: {
-          Asked: ({ text, attempt }) => Message.Asked({ starts, text, attempt }),
+          RequestedSend: ({ text, attempt }) =>
+            attempt ? Message.Asked({ starts, text, attempt }) : undefined,
         },
       });
 
@@ -803,13 +753,14 @@ export const Messages = Html.component({
             next,
             h.button
               .key("new")
+              .ref(StartButtonRef)
               .attrs(buttonAttributes("word"))
               .attr("aria-expanded", model.starting ? "true" : "false")
               .on("click", once(Message.ToggledStarting()))
               .children(
                 symbolSvg(h, model.starting ? "cross" : "add", "lf-action-symbol"),
                 model.starting ? "Close" : "New thread",
-                model.drafts && !model.starting
+                h.reads.newThreadDraft && !model.starting
                   ? h.span.class("lf-fleet-talk-draft").children(" Draft")
                   : null,
               ),

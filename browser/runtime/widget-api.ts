@@ -48,10 +48,8 @@ export { frameFor } from "./dom/arrivals.js";
 // nothing (the header).
 export { readAtom } from "./base/state-atom.js";
 export { mountShadowRoot } from "./shadow-root.js";
-export { focusDestination } from "./dom/focus.js";
 export { onUserInput } from "./dom/user-inputs.js";
 export { retainUserIntent } from "./dom/user-intent.js";
-export { scrollIntoView } from "./readings/landing-scroll.js";
 export { langForPath } from "./state/registry.js";
 // `replaceEntry(url)`: renames the entry the user is on to `url`, keeping where they were
 // on it, as a widget that names what it shows in the address does (Fleet's `?page=`).
@@ -88,19 +86,15 @@ export function holdPlace(
 // (`onLocationChange`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).
 export { onLocationChange } from "./dom/focus.js";
-// `shownFocus(get)`: the element that shows the user's keyboard focus, or none, which a
-// widget can't ask of a frame it draws, since a frame matches no focus pseudo-class
-// once its document holds focus.
-export { shownFocus } from "./dom/focus.js";
 export { onPress, onPressAway } from "./dom/press.js";
 // `readWork(get, region?)`: the page's questions and tasks, or those a region of it
 // holds by the rule every count and walk of them reads, with whether the region's
 // markup asks the user something.
 export { readWork } from "./records/work/place.js";
 export { authoredPage, comparisonChanges } from "./features/version.js";
-// The comment box's field, on the draft Leaf keeps for a widget's verb (`draft`): it
-// tells the widget the words as they change and asks it to send them, and Leaf keeps
-// the editing, the errors over the box and the keys that send it.
+// The comment box's field, on the draft Leaf keeps for a widget's verb (`Draft`): it
+// saves typed words to the verb's draft automatically, emits `attempt` on send, and Leaf
+// keeps the editing, the errors over the box and the keys that send it.
 export { WidgetField } from "./records/comment-field.js";
 export { rowWalk } from "./records/walk-position.js";
 export { pageLinks } from "./records/page-markdown.js";
@@ -111,7 +105,6 @@ export { named, phrasing, saysWith as says } from "./readings/passages.js";
 // `drawnFrom(element)`: the authored Source element Leaf drew `element` from, or null.
 export { drawnFrom } from "./base/ui-marks.js";
 export { boundFile } from "./host/file-api.js";
-export { draft } from "./records/draft-delivery.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
 // A package's routes past presentation all declare the arrival, so a widget cannot
 // defer without the page knowing: `afterPresentation` waits for presentation and
@@ -138,8 +131,6 @@ export const highlightCode = (root: Document | DocumentFragment | Element) =>
   highlightCodeWith(root, (err, context) =>
     getService(ServerClient).reportPageError(err, context),
   );
-export { readHistory } from "./state/semantic-state.js";
-export { readLivePages } from "./host/live-pages.js";
 export { aimedAt } from "./dom/widget-elements.js";
 
 // The CodeMirror view class Leaf's own editors use, built over the CodeMirror module
@@ -209,8 +200,6 @@ export const mountSampleEffect = (
     const signal = yield* Effect.abortSignal;
     return yield* acquireSample(frame, { ...options, signal }, entry);
   });
-// What the page calls its agent, for `lf-tally`'s words.
-export { agentName } from "./state/semantic-state.js";
 // The page node the user's current location stands for, through a margin entry or a
 // thread card, as `lf-deck` asks whether the user is on its open card.
 export { placeOf } from "./records/current-target.js";

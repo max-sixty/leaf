@@ -108,7 +108,7 @@ import { plainKey } from "../../lib/keys.js";
 import { tooltip } from "../../lib/tooltip.js";
 import { actionClass } from "../../shared/control-faces.js";
 import { contents, noop, registered } from "../../lib/effect-helpers.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
+import { registerPageControl } from "../../base/page-controls.js";
 import { Keyboard } from "../../dom/keyboard/shown-keys.js";
 import { AskKey, KeyScopeRows, pageCommand } from "../../dom/keyboard/key-scopes.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
@@ -1255,10 +1255,8 @@ export const commandReferenceRow = Layer.effectDiscard(
     yield* registered(() =>
       registerPageControl({
         key: "keyboard",
-        rank: PAGE_CONTROL_RANK.keyboard,
         label: "Keyboard shortcuts",
         keysOf: OPEN.command,
-        group: "page",
         press: (held) => {
           const door = focused(readAtom);
           ready();

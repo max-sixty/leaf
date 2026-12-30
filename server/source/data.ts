@@ -24,7 +24,7 @@ import { getOrInsert } from "../platform/util";
 import { DATA_DIR } from "../storage/files";
 import { defineRecord } from "../storage/records";
 import { sha256Hex } from "../storage/state-home";
-import { FILE_CONTRACT, boundPaths, labels, readBound } from "./file-bindings";
+import { FILE_CONTRACT, boundPaths, labels, readShown } from "./file-bindings";
 import {
   type LfElementRecord,
   type SourceDocument,
@@ -485,7 +485,7 @@ const readFileAsSource = Effect.fnUntraced(function* (
   label: string,
   nowIso: string,
 ): Effect.fn.Return<DataSourceEntry, never, FileSystem.FileSystem | Path.Path> {
-  const read = yield* Effect.result(readBound(pageDir, filePath, label));
+  const read = yield* Effect.result(readShown(pageDir, filePath, label));
   if (Result.isFailure(read)) {
     const errText = read.failure.message;
     return {

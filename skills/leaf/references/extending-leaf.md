@@ -8,12 +8,11 @@ tells you. The rest is in the code under `leaf --root`:
 
 - **What a declaration may hold**: `$keys`, `$attributes` and `$verbs` in
   `browser/registry.json`.
-- **Widgets** (`/runtime/effect-widget.js`): `browser/runtime/effect-widget.ts`, and
+- **Widgets, Commands, and reactive atoms** (`/runtime/effect-widget.js`):
+  `browser/runtime/effect-widget.ts`, `browser/runtime/host/leaf-services.ts`, and
   `WidgetMeta` in `browser/runtime/state/widget-output.ts` for `defineWidget`'s options.
-- **Commands**, such as `RecordAction`, `Navigate` and `Announce`, from
-  `effect-widget.js` too: `browser/runtime/host/leaf-services.ts`.
-- **Typed words, focus, and readings of the page and its work**
-  (`/runtime/widget-api.js`): `browser/runtime/widget-api.ts`.
+- **Page readings and DOM helpers** (`/runtime/widget-api.js`):
+  `browser/runtime/widget-api.ts`.
 - **Threads** (`/runtime/threads.js`): `browser/runtime/threads.ts`.
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, such as `controls.ts` and `digest.ts`.
@@ -142,7 +141,7 @@ rest in the tab.
 | State                                    | Keep it in                                                                          |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `UndoAction` undoes it, `h.props.state` holds it  |
-| Words being typed                        | the verb's draft: `WidgetField`, or `draft(id, verb, unit)`                         |
+| Words being typed                        | the verb's draft: `WidgetField`, or `Draft` (`effect-widget.js`)                    |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
 | Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-top-level-views` for Back            |
@@ -192,75 +191,71 @@ lunch"`, by which Undo names it. For an answer, give its words, as the picked
 names, which Questions shows after "Answered:".
 
 **Typed words.** Draw the field with `WidgetField`. It is Leaf's comment box on the
-verb's draft, so half-typed words survive a reload and its keys, errors, Send, border
-and ring are Leaf's. `framed: false` leaves the last two to a box round it. The widget
-needs an `id`:
+verb's `Draft`, so half-typed words save automatically, survive a reload, and carry
+their `attempt` on `RequestedSend`, while its keys, errors, Send, border and ring are
+Leaf's. `framed: false` leaves the last two to a box round it. The widget needs an `id`:
 
 ```js
-import { Command, Component, Effect, Schema, UiSchema } from "/vendor/effect-ui.js";
+import { Command, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { RecordAction } from "/runtime/effect-widget.js";
-import { draft, WidgetField } from "/runtime/widget-api.js";
+import { WidgetField } from "/runtime/widget-api.js";
 
 const Message = UiSchema.TaggedEnum({
-  Edited: { value: Schema.String },
   Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
 });
-const SaveDraft = Command.make(
-  "SaveDraft",
-  { args: { id: Schema.String, text: Schema.String } },
-  ({ id, text }) =>
-    Effect.sync(() => {
-      draft(id, "answer").save(text);
-      return Component.noop;
-    }),
-);
 
-// in `update`:
-Edited: ($, { value }) => $.run(SaveDraft.make({ id: $.props.id, text: value })),
-Sent: ($, { text, attempt }) =>
-  $.run(
-    RecordAction.make({ verb: "answer", detail: { value: text }, attempt }).pipe(
-      Command.asNoop,
+const update = {
+  Sent: ($, { text, attempt }) =>
+    $.run(
+      RecordAction.make({ verb: "answer", detail: { value: text }, attempt }).pipe(
+        Command.asNoop,
+      ),
     ),
-  ),
+};
 
-// in `view`:
-WidgetField(h, {
-  key: "answer",
-  props: {
-    widget: h.props.id,
-    verb: "answer",
-    name: "answer",
-    label: "Answer",
-    hint: "What should change?",
-    sends: "send answer",
-  },
-  onEmit: {
-    Edited: ({ value }) => Message.Edited({ value }),
-    RequestedSend: ({ text }) =>
-      Message.Sent({ text, attempt: draft(h.props.id, "answer").read()?.attempt }),
-  },
-})
+const view = (h) =>
+  WidgetField(h, {
+    key: "answer",
+    props: {
+      widget: h.props.id,
+      verb: "answer",
+      name: "answer",
+      label: "Answer",
+      hint: "What should change?",
+      sends: "send answer",
+    },
+    onEmit: {
+      RequestedSend: ({ text, attempt }) => Message.Sent({ text, attempt }),
+    },
+  });
 ```
 
-Where a press opens the field, start it open on kept words:
-`open: Boolean(draft(id, "answer").read()?.text)` in `init`.
+To read a verb's draft reactively in a component, add `Draft` from `effect-widget.js`
+under `reads` with `select: (_model, props) => ({ id: props.id ?? "", verb: "answer" })`.
+`Draft.set({ id, verb, unit }, value)` saves words (or `{ text, payload }`, or `null` to
+clear), and `Draft.discard({ id, verb, unit })` discards them so Undo reverses it. A
+field behind a button starts open when its draft holds words: read `Draft` in a wrapper
+component and pass it as a prop to `init` (as `DraftHost` in
+`packages/default/widgets/lf-draft.ts` does), or read `readAtom(Draft.family(key))` once
+in `init`.
 
 Where the verb has a `unit`, such as a letter for each row, each unit has a draft of its
-own: pass `unit`, the value the action's `detail` names, in `WidgetField`'s props and as
-the third argument of each `draft`, or every row shows the same words. Omit it only
-where a field's words start a new unit.
+own: pass `unit`, the value the action's `detail` names, in `WidgetField`'s props and on
+each `Draft` key, or every row shows the same words. Omit it only where a field's words
+start a new unit.
 
 With `attempt`, Leaf empties the field as it sends, and puts the words back if the
 answer is refused. After an undo, a verb with `record: { kind: "body" }` keeps the words
 for Resume writing (`g i`). Any other verb puts them back in the field, but in a tab that
 didn't send them only if it declares `words: true` for words beside what it records.
 
-In a field of your own, call `save(value)` on input and pass the field to
-`watch(callback, { input: field })`, so Resume writing finds it. Set it from
-`draft(id, verb).read()?.text` as it mounts, or the next key there replaces the words
-kept: `watch` calls back only with later changes. A Discard button calls `discard()`,
-which Undo reverses, unlike `clear()`.
+In a field of your own inside a `Mount`, yield `AtomRegistry.AtomRegistry` to read and
+write `Draft.family(key)` (and `registry.subscribe` for changes from other tabs or
+undo), and `yield* Draft.register(key, { input: field })` so Resume writing finds it.
+Seed `field.value` from `registry.get(Draft.family(key))?.text ?? ""` as it mounts, or
+the next key there replaces the words kept. A Discard button runs `Draft.discard(key)`
+from `update` (or `registry.set(Draft.family(key), { discard: true })` inside a `Mount`),
+which Undo reverses, unlike writing `null`.
 
 **Rows of data.** Spread `itemMarks(key, origin, { label, identity })` into each row's
 `.attrs()`, and give the row `.key(key)`, so that the user can comment on it, and Undo of
@@ -343,8 +338,9 @@ before the widget's `reads` are bound.
 - **Threads**: `readThreads(get)` from `threads.js`.
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.
   `readWork` then returns other fields, which `place.ts` lists too.
-- **Other live pages**: `readLivePages(get)` is `null` until read, and only a
-  component's `get` asks for it. `ServedLivePage` in `browser/types/contract.ts` lists
+- **Other live pages**: `LivePages` (`effect-widget.js`) is a `UiAtom` whose value is
+  `null` until read, and subscribing to it under `reads` (or via `get(LivePages.atom)`)
+  asks the page's stream for the list. `ServedLivePage` in `browser/types/contract.ts` lists
   what each page holds. To link to an item, set the URL's fragment to its `target`, or
   to `thread=<id>`. Keep its query, which holds the key that opens the
   page. A question whose `offer` isn't `null` can be answered from here:
@@ -390,8 +386,11 @@ control itself. For a part of a drawing, such as a chart's point, draw `placedTi
 
 Focus stays on a node that a redraw keeps, so key every row. A row that moves from one
 parent to another, such as a card between columns, keeps it only as a bound child
-(`Component.childMany`, as `lf-board.ts` does). Move it with `HtmlCommand.focus` or
-`focusDestination(element, cause)`. When a press removes the control that had focus, or
+(`Component.childMany`, as `lf-board.ts` does). In `update`, use `HtmlCommand.focus` for
+a plain `"move"` to a ref, `Focus.make` when you need `"return"` / `"press"` or a
+descendant `selector`, and `ScrollIntoView.make` to reveal an element; inside a `Mount`
+or DOM callback holding a live node, call `Focus.to(element, cause)` or
+`ScrollIntoView.to(element, options)`. When a press removes the control that had focus, or
 a script closes a popover, send focus somewhere the user expects, such as the opener
 with `"return"`. Popovers are native `<dialog>` or `[popover]` with the `lf-popover`
 class. A widget that steps through stops, such as a diff's hunks, keeps `WalkStop` on
@@ -404,8 +403,8 @@ threads beside it rather than in the margin, once per row, where `item` is the k
 gave `itemMarks`. `ThreadMark` draws the button that starts and opens a thread.
 `ComposeThread.make({ item })` opens the comment box on that row, or on the part with that
 id of a drawing that declares its parts in `visual` (`picture-parts.md`).
-`ThreadCards` folds resolved threads under one line, which you style by
-`.lf-resolved-threads` and `.lf-resolved-summary`.
+`ThreadCards` folds resolved threads under one `<details>` inside
+`[data-lf-thread-surface]`, which you style by `> details > summary`.
 
 To draw whole conversations in a layout of your own, mount
 `PrimaryThreadView({ ready, release })` on an element of the widget's view, and draw a

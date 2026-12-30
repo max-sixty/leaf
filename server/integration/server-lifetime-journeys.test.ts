@@ -1666,7 +1666,7 @@ await watchExited;
           );
           const tab = yield* Effect.abortSignal;
           const news = yield* Effect.promise(() =>
-            fetch(at("api/news"), { signal: tab }),
+            fetch(at("api/stream"), { signal: tab }),
           );
           assert.strictEqual(news.status, 200);
 

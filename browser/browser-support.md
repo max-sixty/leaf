@@ -792,12 +792,13 @@ scrolls elsewhere, and read `document.activeElement` and the offset two frames l
 ### Firefox focuses a loaded document's fragment target
 
 Firefox 162 focuses the element a document's address names by its fragment, where that
-element takes focus, as a tab's panel does, about 50 ms after the document's `load`.
-Leaf's boot doesn't wait for `load`, so that focus can come before the arrival lands or
-after it. `records/history.ts` (`beginArrival`) counts focus there as the arrival's own
-when it comes first. When it comes after, it still takes focus from where the arrival
-put the user, as from a thread the address opened. Recheck: load a page at `#panel`,
-whose element has `tabindex="0"`, and log `focusin` and `load`.
+element takes focus, as a tab's panel does, just after the document's `load`, and
+scrolls to it. Leaf's boot doesn't wait for `load`, so that focus can come before the
+arrival lands or after it. `records/history.ts` (`beginArrival`) counts focus there as
+the arrival's own when it comes first. When it comes after, and the user has done
+nothing since, it puts focus and the page back where the arrival left them, so a
+thread the address opened stays open. Recheck: load a page at `#panel`, whose element
+has `tabindex="0"`, and log `focusin`, `scroll` and `load`.
 
 ### `hashchange` and `:target` for an intercepted traversal
 

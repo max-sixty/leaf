@@ -134,6 +134,54 @@ export interface AcceptEventOptions {
 export type RunScript = (run: ScriptRun, id: string) => Effect.Effect<void>;
 
 /**
+ * Pure front half of `acceptEvent`: validate browser event kind, strip server-owned
+ * fields, stamp `author`, and check schema shape against `now`.
+ */
+export const prepareBrowserEvent = (
+  rawEvent: Readonly<Record<string, unknown>>,
+  now: string,
+):
+  | { readonly ok: true; readonly event: Record<string, unknown> }
+  | { readonly ok: false; readonly rejection: EventEndpointResponse } => {
+  const contracts = kernelEventKinds();
+  const browserKinds = Object.entries(contracts)
+    .filter(([, spec]) => spec.browser !== undefined)
+    .map(([name]) => name)
+    .sort();
+
+  const kind = rawEvent["kind"];
+  if (!Predicate.isString(kind) || !browserKinds.includes(kind)) {
+    const finding = makeFinding("unknown-kind", { kind, kinds: browserKinds });
+    return {
+      ok: false,
+      rejection: eventRejection(rawEvent, {
+        reason: finding.text,
+        findings: [finding],
+      }),
+    };
+  }
+
+  const event: Record<string, unknown> = { ...rawEvent };
+  for (const field of kernelEventOwnership().browser_discard) {
+    delete event[field];
+  }
+  event["author"] = kind === "error" ? "page" : "user";
+
+  const shapeError = browserCommandError(kind, event, now);
+  if (shapeError !== null) {
+    return {
+      ok: false,
+      rejection: eventRejection(event, {
+        reason: shapeError.text,
+        findings: [shapeError],
+      }),
+    };
+  }
+
+  return { ok: true, event };
+};
+
+/**
  * Validate and append one browser event.
  */
 export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
@@ -145,35 +193,10 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
   never,
   FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | WakeNotifier
 > {
-  const contracts = kernelEventKinds();
-  const browserKinds = Object.entries(contracts)
-    .filter(([, spec]) => spec.browser !== undefined)
-    .map(([name]) => name)
-    .sort();
-
-  const kind = rawEvent["kind"];
-  if (!Predicate.isString(kind) || !browserKinds.includes(kind)) {
-    const finding = makeFinding("unknown-kind", { kind, kinds: browserKinds });
-    return eventRejection(rawEvent, {
-      reason: finding.text,
-      findings: [finding],
-    });
-  }
-
-  const event: Record<string, unknown> = { ...rawEvent };
-  for (const field of kernelEventOwnership().browser_discard) {
-    delete event[field];
-  }
-  event["author"] = kind === "error" ? "page" : "user";
-
   const now = yield* localNowIso;
-  const shapeError = browserCommandError(kind, event, now);
-  if (shapeError !== null) {
-    return eventRejection(event, {
-      reason: shapeError.text,
-      findings: [shapeError],
-    });
-  }
+  const prepared = prepareBrowserEvent(rawEvent, now);
+  if (!prepared.ok) return prepared.rejection;
+  const { event } = prepared;
 
   const wake = yield* WakeNotifier;
   const messageKinds = kindsDeclaring("message");
@@ -215,7 +238,7 @@ export const acceptEvent = Effect.fn("eventEndpoint.acceptEvent")(function* (
     if (requiresAgentAttention(admitted)) {
       yield* wake.wakePage(pageDir, admitted);
     }
-    if (messageKinds.has(kind)) {
+    if (messageKinds.has(admitted.kind)) {
       yield* wake.nameAdmittedThread(pageDir, admitted.id);
     }
   }

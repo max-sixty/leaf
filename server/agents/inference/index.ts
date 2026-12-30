@@ -55,6 +55,7 @@ import {
   type InferenceRequest,
   type InferenceResult,
   isCodexRateLimited,
+  type LlmRequest,
   MAX_LLM_INPUT_BYTES,
   parseAndValidateAnswer,
   RateLimitedError,
@@ -68,7 +69,6 @@ export * from "./codex-model";
 const utf8Encoder = new TextEncoder();
 const STDERR_HEAD = 180;
 const STDERR_TAIL = 120;
-const ALLOWED_LLM_KEYS = new Set(["input", "instructions", "schema"]);
 
 const clipStderr = (stderr: string): string => {
   const text = stderr.trim();
@@ -260,10 +260,10 @@ export interface InferenceService {
     endpoint: string,
     request: InferenceRequest,
   ) => Effect.Effect<InferenceResult, RateLimitedError | InferenceError>;
-  /** Validate and dispatch a browser widget LLM request. */
+  /** Validate size/schema and dispatch a decoded browser widget LLM request. */
   readonly generateForPage: (
     pageDir: string,
-    body: Readonly<Record<string, unknown>>,
+    body: LlmRequest,
   ) => Effect.Effect<InferenceResult, InferenceError>;
 }
 
@@ -856,32 +856,6 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
       const generateForPage: InferenceService["generateForPage"] = Effect.fn(
         "Inference.generateForPage",
       )(function* (pageDir, body) {
-        for (const key of Object.keys(body)) {
-          if (!ALLOWED_LLM_KEYS.has(key)) {
-            return yield* new InferenceError({
-              reason: "LLM requests accept only input, instructions and schema.",
-              status: 400,
-            });
-          }
-        }
-        if (typeof body["input"] !== "string") {
-          return yield* new InferenceError({
-            reason: "LLM input must be text.",
-            status: 400,
-          });
-        }
-        if ("instructions" in body && typeof body["instructions"] !== "string") {
-          return yield* new InferenceError({
-            reason: "LLM instructions must be text.",
-            status: 400,
-          });
-        }
-        if (!Predicate.isObject(body["schema"]) || Array.isArray(body["schema"])) {
-          return yield* new InferenceError({
-            reason: "LLM requests require a JSON Schema object.",
-            status: 400,
-          });
-        }
         if (utf8Encoder.encode(JSON.stringify(body)).byteLength > MAX_LLM_INPUT_BYTES) {
           return yield* new InferenceError({
             reason: "LLM input, instructions and schema exceed 64 KiB.",
@@ -889,7 +863,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           });
         }
 
-        const schemaObj = body["schema"] as JsonSchemaObject;
+        const schemaObj = body.schema as JsonSchemaObject;
         const schemaError = validateLlmSchema(schemaObj);
         if (schemaError !== undefined) {
           return yield* new InferenceError({ reason: schemaError, status: 400 });
@@ -912,11 +886,10 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         }
 
         return yield* infer(harness, {
-          input: body["input"],
+          input: body.input,
           pageDir,
           schema: schemaObj,
-          instructions:
-            typeof body["instructions"] === "string" ? body["instructions"] : "",
+          instructions: body.instructions ?? "",
         }).pipe(
           Effect.mapError(
             (err) =>

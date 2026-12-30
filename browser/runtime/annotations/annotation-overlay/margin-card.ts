@@ -234,7 +234,7 @@ import { readWork } from "../../records/work/place.js";
 import { placedThread } from "../../records/thread/placement.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { threadIdNamed, threadStateAtom } from "../../records/thread/state.js";
-import { THREAD_CARD, seatedThreadsAtom } from "../../records/thread/outlets.js";
+import { THREAD_CARD, outletThreadsAtom } from "../../records/thread/outlets.js";
 import {
   anchorLabel,
   threadHeadingWords,
@@ -559,7 +559,7 @@ export function createMarginCard({
   const shownCardAtom: Atom.Atom<ResolvedCard | null> = Atom.make((get) => {
     const place = placed(get);
     return place
-      ? resolveCard(place, get(inventoryAtom), get(seatedThreadsAtom))
+      ? resolveCard(place, get(inventoryAtom), get(outletThreadsAtom))
       : null;
   });
   const placedAtom = Atom.make((get) => placed(get));

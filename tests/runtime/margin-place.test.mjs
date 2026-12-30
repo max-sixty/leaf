@@ -17,7 +17,7 @@ const { engagedAtom } = await import("/runtime/records/editor-sessions.js");
 const { leaveMargin, openingMoves, record } =
   await import("/runtime/records/thread/destination.js");
 const { threadStateAtom } = await import("/runtime/records/thread/state.js");
-const { seatedThreadsAtom } = await import("/runtime/records/thread/outlets.js");
+const { outletThreadsAtom } = await import("/runtime/records/thread/outlets.js");
 
 // The log's threads, the thread `standing` states among them where it isn't withdrawn.
 const serve = (standing) =>
@@ -55,7 +55,7 @@ const decide = ({ standing, editing = false, ...args }) => {
   const registry = AtomRegistry.make({
     initialValues: [
       [threadStateAtom, readAtom(threadStateAtom)],
-      [seatedThreadsAtom, new Map([...args.seated].map((id) => [id, {}]))],
+      [outletThreadsAtom, new Map([...args.seated].map((id) => [id, {}]))],
       [engagedAtom, new Set(editing ? [replyContext(threadKey)] : [])],
     ],
   });

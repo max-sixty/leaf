@@ -160,7 +160,7 @@ const INLINE_SCRIPT_MARK = "leaf.headScript";
  *  each script has started and completed its synchronous prefix, without deadlocking on
  *  a module's top-level `await` for a later script; then say the page's scripts have run
  *  (state/page-source.js, `pageScriptsRan`). A seat's region presents only once the draw
- *  that shows its widget has committed (host/widget-seat.js, `MarkRendered`), and a script
+ *  that shows its widget has committed (host/widget-host.js, `MarkRendered`), and a script
  *  runs in a task after the one that adds it, so the first script reads the page as that
  *  draw left it. By then the document has said `DOMContentLoaded`, and `load` unless a
  *  file is still on its way, and much page code starts on one of them. So what it has

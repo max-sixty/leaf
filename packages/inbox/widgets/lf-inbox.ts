@@ -464,14 +464,14 @@ export const Inbox = Html.component({
             .attr("data-lf-gen", "1")
             .attr("data-lf-layout", layout)
             .attr("data-lf-view", active ? currentView : "queue")
-            .attr("data-lf-seated", hasSeat ? "1" : undefined)
+            .attr("data-lf-has-icon-slot", hasSeat ? "1" : undefined)
             .attr("tabindex", "-1")
             .attr("autofocus", readonly ? undefined : "")
             .ref(Shell)
             .children(
               hasSeat
                 ? h.div
-                    .class("lf-inbox-seat")
+                    .class("lf-inbox-icon-slot")
                     .attr("data-lf-authored", "")
                     .children(renderSource(h, iconNodes))
                 : null,

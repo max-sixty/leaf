@@ -2767,8 +2767,8 @@ test("an unmounted closed document does not spend a deferred draw turn", async (
   }
   await holdDraws(page);
   // Hold an outer widget (`lf-group`, which `lf-text-document` does not import) until
-  // the nested documents mount inside its `SeatLoading` placeholder, then release it so
-  // `SeatLoading` unmounts before presentation. `Readings.close()` must cancel its
+  // the nested documents mount inside its `WidgetHostLoading` placeholder, then release it so
+  // `WidgetHostLoading` unmounts before presentation. `Readings.close()` must cancel its
   // queued `drawLater` entry so the first `drawNext` draws `#doc-1`.
   await confirmingResizeNotices(page, async () => {
     await holdRoutes(page, "**/widgets/lf-group.js", async (heldGroup) => {

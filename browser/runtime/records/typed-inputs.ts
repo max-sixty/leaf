@@ -6,7 +6,7 @@
  * that the user may be writing in what it replaces. The words typed in a field a widget's
  * own view draws are the widget's to keep (`Draft`, `Kept`), and a frame's
  * document is its own, so a view that stands in for a widget while it loads or fails
- * draws each frame without its document (host/widget-seat.ts, `unloaded`).
+ * draws each frame without its document (host/widget-host.ts, `unloaded`).
  *
  * What a page's own script takes out is the page's doing, and stays out. */
 import { Effect } from "/vendor/effect-ui.js";

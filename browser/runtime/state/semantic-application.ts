@@ -1155,7 +1155,7 @@ export function createSemanticApplication({
       return registry.get(widgetsPart.atom);
     },
     // A widget's reading, compared by `Equal.equals` on the reading it returns so a
-    // publication that moves another widget notifies neither this widget nor its Seat.
+    // publication that moves another widget notifies neither this widget nor its WidgetHost.
     selectWidget(descriptor: WidgetDescriptor) {
       return publisher.select((from) => widgetReading(from, descriptor), parts);
     },

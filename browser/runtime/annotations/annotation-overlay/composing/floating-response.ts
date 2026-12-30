@@ -39,7 +39,7 @@ import { pageSelection, selectionAnchor } from "../../composing/capture.js";
 import { drawn } from "../../../dom/focus-targets.js";
 import { type AtomRead, stateOf, until } from "../../../base/state-atom.js";
 import { registered } from "../../../lib/effect-helpers.js";
-import { upFrom } from "../../../lib/shadow-tree.js";
+import { upFrom } from "../../../lib/composed-tree.js";
 import { union } from "../../../lib/rect.js";
 import { floatingPlacement, floatingUi } from "../floating.js";
 import { surfaceGrip } from "../surface-grip.js";

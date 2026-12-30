@@ -1,6 +1,6 @@
 /* The user's pointer: the one unrounded position shared by hit-test consumers, and
    whether it is a finger. */
-import { isNode } from "../lib/shadow-tree.js";
+import { isNode } from "../shared/shadow-tree.js";
 const nowhere = { x: -1, y: -1 };
 let last = {
   ...nowhere,

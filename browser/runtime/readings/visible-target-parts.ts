@@ -10,7 +10,7 @@
    closed tab's panel holds. */
 import { drawn } from "../dom/focus-targets.js";
 import { shownParts } from "../dom/geometry.js";
-import { closedOver, skipped } from "../lib/shadow-tree.js";
+import { closedOver, skipped } from "../shared/shadow-tree.js";
 
 export function visibleTargetParts(target: Element) {
   if (closedOver(target) || skipped(target)) return [];

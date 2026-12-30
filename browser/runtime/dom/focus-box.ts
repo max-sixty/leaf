@@ -15,7 +15,7 @@ import {
   isElement,
   isHTML,
   renderedParent,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES, PRESSES } from "./control-selectors.js";
 
 const FACE = '[data-lf-focus-face=""], [data-lf-focus-face="over"]';

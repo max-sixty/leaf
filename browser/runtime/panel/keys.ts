@@ -56,7 +56,7 @@ import {
   versionsOffered,
 } from "../features/version-picker.js";
 import { overlaps } from "../lib/rect.js";
-import { under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusInSight } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";

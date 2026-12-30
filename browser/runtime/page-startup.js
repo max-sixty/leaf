@@ -134,7 +134,7 @@ const frameAfter = Effect.callback      ((resume) => {
 });
 
 // A fault other than the scope closing, handed to `report`.
-const reporting = (report                          ) =>
+export const reporting = (report                          ) =>
   Effect.catchCauseIf(
     (cause                      ) => !Cause.hasInterruptsOnly(cause),
     (cause) => Effect.sync(() => report(Cause.squash(cause))),

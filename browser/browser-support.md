@@ -208,8 +208,9 @@ card, key chip, Design mode's boxes and Copy, which can reach past the page's ed
 would lengthen the page if they stood in the document.
 
 Recheck: `a pin in a pane paints in the frame its target scrolls`
-(`tests/e2e/browser/margin/scrollers.spec.ts`) fails in WebKit. Once it passes there,
-`onPage` can go, and paint can be anchored everywhere.
+(`tests/e2e/browser/margin/scrollers.spec.ts`) fails in WebKit on a Mac, though not in
+Playwright's WebKit on Linux. Once it passes on a Mac, `onPage` can go, and paint can be
+anchored everywhere.
 
 ### An anchor inside an SVG foreignObject in Chromium
 

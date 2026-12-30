@@ -831,7 +831,8 @@ test(
 
 // WebKit draws a scroll before its main thread hears of it, and moves an anchored box only
 // once it has (browser/browser-support.md, "A fixed box anchored to what scrolls, in
-// WebKit").
+// WebKit"). Only a Mac shows this: Playwright's WebKit on Linux passes with the bar
+// anchored too, so the run that can catch it is `test-macos`.
 test(
   "a question's bar scrolls with the page in every frame",
   { tag: "@webkit" },

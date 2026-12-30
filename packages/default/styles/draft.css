@@ -13,7 +13,7 @@ lf-draft {
   margin: var(--lf-block-gap) 0;
   background: var(--lf-card);
   color: var(--lf-ink);
-  font-size: max(var(--lf-input-font-min), 1em);
+  font-size: max(var(--lf-input-text-min), 1em);
   /* The frame wears its editor's ring inside its edge
      (tokens.css, "Where it stands"). */
   --lf-ring-at: var(--lf-focus-ring-inset);

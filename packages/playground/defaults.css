@@ -437,7 +437,7 @@ lf-playground[controls="rail"] {
     :where(input:not([type="checkbox"], [type="radio"])),
     :where(select),
     :where(textarea) {
-      font-size: max(var(--lf-input-font-min), 1em);
+      font-size: max(var(--lf-input-text-min), 1em);
     }
   }
   :where(input[type="color"]) {

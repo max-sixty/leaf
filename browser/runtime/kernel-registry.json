@@ -47,7 +47,7 @@
       "--lf-holds-edge",
       "--lf-holds-height",
       "--lf-ink",
-      "--lf-input-font-min",
+      "--lf-input-text-min",
       "--lf-keyboard",
       "--lf-landing-room",
       "--lf-measure",

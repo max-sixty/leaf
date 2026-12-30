@@ -294,7 +294,7 @@
      tall, so none of them sizes it. Each reads the token in its own rule, so a place
      that sets it sets it for all it seats. A finger's floor is a control's reach
      (surfaces.css), not a taller control; a finger's control is taller only because its typed
-     words are (`--lf-input-font-min`). */
+     words are (`--lf-input-text-min`). */
   --lf-control-height: 32px;
   /* A view chooser's height: its words a line tall in the radio group's 2px padding and
      1px hairline (controls.css, `.lf-radio-group`), which the group holds from its first
@@ -311,7 +311,7 @@
      the field takes focus. The rule that holds Leaf's fields to it is in surfaces.css,
      and a surface that shows words before opening a field on them holds the same floor
      so the two sizes agree. */
-  --lf-input-font-min: 0px;
+  --lf-input-text-min: 0px;
   /* A margin entry's box: 32px of marker, or the floor where a finger raises it. The
      rail below is sized from the same length. */
   --lf-margin-entry: max(32px, var(--lf-target-min));
@@ -882,11 +882,11 @@
      density the page gives its `main` leaves it alone, and on each of the chrome's
      parts, where a theme may restate the face or the ladder for that surface alone. The
      line is a whole pixel at either size, so a fold opening over several lines moves
-     nothing by a fraction. It keeps the entry floor, since a message turns into the
+     nothing by a fraction. It keeps the input text minimum, since a message turns into the
      editor that rewrites it. Its size is a token of its own, so a measure set in it,
      such as the floating panel's widened field (floating-panel.css,
      `data-lf-expanded`), follows the face. */
-  --lf-msg-size: max(var(--lf-input-font-min), var(--lf-text-sm));
+  --lf-msg-size: max(var(--lf-input-text-min), var(--lf-text-sm));
   --lf-font-message: var(--lf-msg-size) / 1.5 var(--lf-sans);
   /* A name one rung larger than the small words beside it, such as a message's author
      over its time and status, or the page's state over the Leaf menu; it also
@@ -954,14 +954,14 @@ html:not([data-lf-live]) {
     --lf-cell-inset: 8px;
   }
 }
-/* The other half of --lf-target-min and --lf-input-font-min, and the whole of what a coarse pointer
+/* The other half of --lf-target-min and --lf-input-text-min, and the whole of what a coarse pointer
    changes about how small a control, or the words typed in one, may be, with the room
    that follows from it. Every rule that states a floor reads its token, so a control
    joins both answers by joining one of them. */
 @media (pointer: coarse) {
   :root {
     --lf-target-min: 44px;
-    --lf-input-font-min: 16px;
+    --lf-input-text-min: 16px;
     --lf-control-height: 34px;
     --lf-thread-pad: 7px;
     --lf-rail-hang: calc(var(--lf-col-pad) + 10px);

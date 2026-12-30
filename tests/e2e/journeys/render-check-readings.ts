@@ -1090,7 +1090,7 @@ export async function adoptedSheetFindings(page: Page): Promise<string[]> {
   ];
 }
 
-/** Read the layer's canonical aim-floor selector list from the live page's stylesheets. */
+/** Read the layer's canonical target-minimum selector list from the live page's stylesheets. */
 async function aimSelectors(page: Page): Promise<string> {
   const matched = await page.evaluate(() => {
     const selectors = new Set<string>();

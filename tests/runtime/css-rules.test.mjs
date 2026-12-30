@@ -248,7 +248,7 @@ test("font-size-token finds every size of its own however it is written", () => 
     .inherited { font-size: inherit; }
     .ratio code { font-size: 0.9em; }
     .percent { font-size: 82%; }
-    .floored { font-size: max(var(--lf-input-font-min), 1em); }
+    .floored { font-size: max(var(--lf-input-text-min), 1em); }
     .factor { font-size: calc(var(--lf-text-sm) * 1.2); }
     .empty { font-size: 0; }
     .widget { --lf-w-font: var(--lf-text-sm)/1.5 var(--lf-sans); font: var(--lf-w-font); }

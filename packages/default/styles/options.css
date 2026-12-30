@@ -107,7 +107,7 @@ lf-option {
       content: "\200b";
       grid-column: 1 / -1;
       padding-block: calc(var(--lf-option-pad) + 1px);
-      font-size: max(var(--lf-input-font-min), 1em);
+      font-size: max(var(--lf-input-text-min), 1em);
     }
     &:not([no-other], [across], .lf-ui *, :has(> lf-option[label]))::after {
       margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);

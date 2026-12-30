@@ -519,7 +519,7 @@ button.lf-inline-action,
 summary {
   align-content: center;
 }
-/* --lf-input-font-min under each of Leaf's own fields: its comment fields (`leaf-text`, and
+/* --lf-input-text-min under each of Leaf's own fields: its comment fields (`leaf-text`, and
    the box round one, whose actions stand on its line, response.css), and every field in
    its chrome or offered by a widget (`.lf-ui`). iOS Safari zooms the
    page onto a text field set under 16px as the field takes focus, and leaves the page
@@ -545,7 +545,7 @@ summary {
   input.lf-ui:not([type="radio"], [type="checkbox"]),
   textarea.lf-ui,
   select.lf-ui {
-    font-size: max(var(--lf-input-font-min), 1em) !important;
+    font-size: max(var(--lf-input-text-min), 1em) !important;
   }
 }
 /* The shared boxes of a thread a widget seats in an outlet of its own. The same

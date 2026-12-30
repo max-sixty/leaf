@@ -246,6 +246,7 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
 }) + "\\n");`,
   );
   let running: number | undefined;
+  let runState = "RUN_STATE_IDLE";
   const conversationFile = (sid: string) =>
     p.join(appData, "conversations", `${sid}.db`);
   const annotate = (sid: string, text: string) =>
@@ -262,10 +263,11 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
       }),
     annotate,
     remove: (sid: string) => fs.remove(conversationFile(sid)),
-    /** Opens the app as process `pid`, listening on `port`. */
-    open: (pid: number, port: number) =>
+    /** Opens the app as process `pid`, listening on `port`, with its conversations so. */
+    open: (pid: number, port: number, conversations: "IDLE" | "RUNNING") =>
       Effect.gen(function* () {
         running = pid;
+        runState = `RUN_STATE_${conversations}`;
         yield* fs.writeFileString(
           p.join(appData, "daemon", `hub_${port}.json`),
           JSON.stringify({
@@ -311,7 +313,7 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
               body: JSON.stringify({
                 id: "c",
                 annotations: {},
-                state: { runState: "RUN_STATE_IDLE", updateTime: updated },
+                state: { runState, updateTime: updated },
               }),
             },
       ),
@@ -330,7 +332,7 @@ describe("agents/antigravity contracts", () => {
             DateTime.add(yield* DateTime.now, { seconds: 1 }),
           );
           yield* app.keep(sid, quitAt);
-          yield* app.open(first, 58_901);
+          yield* app.open(first, 58_901, "RUNNING");
 
           yield* Effect.gen(function* () {
             const [claims, sessions, harnesses, wake] = [
@@ -377,7 +379,7 @@ describe("agents/antigravity contracts", () => {
             assert.deepStrictEqual(yield* app.sent, []);
 
             // It opens again as another process, at another address.
-            yield* app.open(second, 58_902);
+            yield* app.open(second, 58_902, "IDLE");
             const reopened = yield* factsOnce(true);
             assert.isTrue(yield* wake.wakeInterrupted(canon, reopened));
             const sent = yield* eventually(

@@ -58,10 +58,6 @@ lf-work-plan .lf-plan-line {
   padding: var(--lf-sp-1);
   overflow-wrap: anywhere;
 }
-/* Row buttons already have a leading border. */
-lf-work-plan button.lf-plan-line {
-  padding-inline-start: 2px;
-}
 .lf-plan-steps {
   list-style: none;
   margin: 0;

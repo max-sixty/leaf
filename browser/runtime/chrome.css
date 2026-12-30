@@ -792,7 +792,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      (command-reference.js), so a press anywhere on it runs the command, and the row
      face (controls.css, `.lf-row`) draws its wash and its ring inside it. */
   .lf-command-reference-row:not([hidden]) {
-    position: relative;
     box-sizing: border-box;
     width: 100%;
     display: grid;
@@ -802,8 +801,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     align-content: center;
     column-gap: 10px;
     min-height: var(--lf-aim-floor);
-    /* The row face's stripe room (controls.css, `.lf-row`) takes 2px of the start. */
-    padding-inline: 6px 8px;
+    padding-inline: 8px;
   }
   .lf-command-reference-row > * {
     min-width: 0;

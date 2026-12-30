@@ -33,7 +33,7 @@ import {
   launcher,
 } from "../storage/files";
 import { McpConfig, mcpCommand, mcpRegistrationLayer, runMcpServer } from "./mcp";
-import { testWorkspaceLayer, Workspace } from "./test-helpers";
+import { testWorkspaceLayer, waitForTestClockSleep, Workspace } from "./test-helpers";
 
 const testConfig = (
   overrides: Partial<McpConfig["Service"]> & { readonly launcher: string },
@@ -150,21 +150,6 @@ const waitUntilDead = Effect.fn("test.waitUntilDead")(function* (pid: number) {
   );
   assert.isFalse(yield* procInfo.pidAlive(pid));
 });
-
-const waitForTestClockSleepAt = (targetMillis: number) =>
-  TestClock.testClockWith((clock) =>
-    TestClock.withLive(
-      Effect.sync(() =>
-        clock.stateUnsafe().sleeps.some(([wakeAt]) => wakeAt === targetMillis),
-      ).pipe(
-        Effect.filterOrFail(
-          (scheduled) => scheduled,
-          () => "not-scheduled" as const,
-        ),
-        Effect.retry(Schedule.spaced("5 millis")),
-      ),
-    ),
-  );
 
 const spawnStdioMcpServer = Effect.fn("test.spawnStdioMcpServer")(function* (options: {
   readonly dir: string;
@@ -948,7 +933,7 @@ esac
           );
 
           const pid = yield* TestClock.withLive(waitForPidFile(at("term.pid")));
-          yield* waitForTestClockSleepAt(290_000);
+          yield* waitForTestClockSleep(290_000);
           yield* TestClock.adjust("290 seconds");
 
           const result = yield* Fiber.join(callFiber);
@@ -1000,7 +985,7 @@ esac
           );
 
           const pid = yield* TestClock.withLive(waitForPidFile(at("stubborn.pid")));
-          yield* waitForTestClockSleepAt(290_000);
+          yield* waitForTestClockSleep(290_000);
           yield* TestClock.adjust("290 seconds");
 
           const result = yield* Fiber.join(callFiber);
@@ -1069,7 +1054,7 @@ esac
             assert.isTrue(yield* procInfo.pidAlive(grandchildPid));
 
             const deadlineAt = clockOffset + 290_000;
-            yield* waitForTestClockSleepAt(deadlineAt);
+            yield* waitForTestClockSleep(deadlineAt);
             yield* TestClock.adjust("290 seconds");
             clockOffset = deadlineAt;
 

@@ -109,8 +109,12 @@ function relativeSpecifier(fromOutPath: string, toOutPath: string): string {
   return rel.startsWith(".") ? rel : `./${rel}`;
 }
 
+function asAstNode(value: object): AstNode {
+  return value as AstNode;
+}
+
 function collectSpecifiers(
-  rootNode: AstNode,
+  rootNode: unknown,
   visit: (literal: AstNode, value: string) => void,
   skipSpan: { readonly start: number; readonly end: number } | null = null,
 ): void {
@@ -216,7 +220,7 @@ class NpmDeclarationGraph {
         end: source.length,
       });
       const specs: { literal: AstNode; spec: string }[] = [];
-      collectSpecifiers(parsed.program as unknown as AstNode, (literal, spec) => {
+      collectSpecifiers(parsed.program, (literal, spec) => {
         specs.push({ literal, spec });
       });
       for (const { literal, spec } of specs) {
@@ -263,7 +267,7 @@ async function buildVendorEntryOutputs(
       end: source.length,
     });
     const specs: { literal: AstNode; spec: string }[] = [];
-    collectSpecifiers(parsed.program as unknown as AstNode, (literal, spec) => {
+    collectSpecifiers(parsed.program, (literal, spec) => {
       specs.push({ literal, spec });
     });
     for (const { literal, spec } of specs) {
@@ -298,7 +302,11 @@ interface ParsedDts {
   readonly declByName: ReadonlyMap<string, readonly AstNode[]>;
   readonly reexportsByName: ReadonlyMap<
     string,
-    readonly { readonly stmt: AstNode; readonly spec: string; readonly imported: string }[]
+    readonly {
+      readonly stmt: AstNode;
+      readonly spec: string;
+      readonly imported: string;
+    }[]
   >;
   readonly exportAll: readonly { readonly stmt: AstNode; readonly spec: string }[];
   readonly localExports: ReadonlyMap<
@@ -350,7 +358,9 @@ function isExportedDecl(stmt: AstNode): boolean {
 /** Match `declare const Foo_base: Context.ServiceClass<Foo, "leaf/...", Shape>;`
  *  and return the span of `Shape` so internal-only services do not pull private runtime
  *  types into the shipped declaration graph. */
-function internalServiceShapeSpan(stmt: AstNode): { start: number; end: number } | null {
+function internalServiceShapeSpan(
+  stmt: AstNode,
+): { start: number; end: number } | null {
   const decl =
     stmt.type === "ExportNamedDeclaration" && stmt.declaration
       ? (stmt.declaration as AstNode)
@@ -382,7 +392,10 @@ function collectReferencedNamesAndImports(
   skipSpan: { readonly start: number; readonly end: number } | null,
 ): {
   readonly identifiers: ReadonlySet<string>;
-  readonly importTypes: readonly { readonly spec: string; readonly name: string | null }[];
+  readonly importTypes: readonly {
+    readonly spec: string;
+    readonly name: string | null;
+  }[];
 } {
   const identifiers = new Set<string>();
   const importTypes: { spec: string; name: string | null }[] = [];
@@ -453,7 +466,7 @@ function parseEmittedDts(
     ? realpathSync(sourceCandidate)
     : path.join(root, rel);
 
-  const statements = parsed.program.body as unknown as AstNode[];
+  const statements = parsed.program.body.map(asAstNode);
   const declByName = new Map<string, AstNode[]>();
   const reexportsByName = new Map<
     string,
@@ -543,7 +556,9 @@ async function buildLeafPublicOutputs(
     publicSources.set(src, `/${entry}`);
   }
 
-  const scratch = realpathSync(await mkdtemp(path.join(tmpdir(), "leaf-public-types-")));
+  const scratch = realpathSync(
+    await mkdtemp(path.join(tmpdir(), "leaf-public-types-")),
+  );
   try {
     const outDir = path.join(scratch, "out");
     const tsconfigPath = path.join(scratch, "tsconfig.json");
@@ -647,7 +662,9 @@ async function buildLeafPublicOutputs(
             if (spec.startsWith("."))
               markPublicExport(resolveEmittedDts(file, spec), "*");
           } else if (stmt.type === "ExportNamedDeclaration" && !stmt.declaration) {
-            const spec = stmt.source ? ((stmt.source as AstNode).value as string) : null;
+            const spec = stmt.source
+              ? ((stmt.source as AstNode).value as string)
+              : null;
             for (const specifier of (stmt.specifiers as AstNode[]) ?? []) {
               const local = (specifier.local as AstNode).name as string;
               if (spec) {
@@ -937,12 +954,10 @@ export async function publicTypeOutputs(): Promise<Map<string, Buffer>> {
   const publicUrlOut = new Map<string, string>([
     ["/vendor/effect-ui.js", `${PUBLIC_TYPES_DIR}/vendor/effect-ui.d.ts`],
     ["/vendor/floating-ui.esm.js", `${PUBLIC_TYPES_DIR}/vendor/floating-ui.esm.d.ts`],
-    ...publicRuntimeEntries.map(
-      (entry): readonly [string, string] => [
-        `/${entry}`,
-        `${PUBLIC_TYPES_DIR}/${entry.replace(/\.js$/u, ".d.ts")}`,
-      ],
-    ),
+    ...publicRuntimeEntries.map((entry): readonly [string, string] => [
+      `/${entry}`,
+      `${PUBLIC_TYPES_DIR}/${entry.replace(/\.js$/u, ".d.ts")}`,
+    ]),
   ]);
 
   const api = new API();
@@ -972,9 +987,7 @@ export async function publicTypeOutputs(): Promise<Map<string, Buffer>> {
       outputs.set(outPath, bytes);
     }
 
-    return new Map(
-      [...outputs.entries()].sort(([a], [b]) => codeUnitCompare(a, b)),
-    );
+    return new Map([...outputs.entries()].sort(([a], [b]) => codeUnitCompare(a, b)));
   } finally {
     await api.close();
   }

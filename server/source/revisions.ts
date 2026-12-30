@@ -5,8 +5,10 @@
 import {
   Cache,
   Context,
-  Data,
+  Duration,
   Effect,
+  Equal,
+  Exit,
   FileSystem,
   Layer,
   Option,
@@ -1119,36 +1121,35 @@ export const artifactVocabularyInputs = (
     };
   });
 
-class VocabularyKey extends Data.Class<{
+interface VocabularyKey {
   /** Where a package chosen by path is found, or null where each is chosen by name. */
   readonly pageDir: string | null;
   readonly pkgStamp: string;
-  readonly packages: string;
+  readonly packages: ReadonlyArray<string>;
   readonly declarations: string | undefined;
-  readonly widgets: string;
-}> {}
+  readonly widgets: ReadonlyArray<string>;
+}
 
 const composeVocabulary = Effect.fn("revisions.composeVocabulary")(function* (
   key: VocabularyKey,
 ) {
-  const packageNames = JSON.parse(key.packages) as ReadonlyArray<string>;
   return yield* composePageFromSnapshots({
-    packages: yield* readLayerPackages({ packages: packageNames }, key.pageDir ?? ""),
-    packageNames,
+    packages: yield* readLayerPackages({ packages: key.packages }, key.pageDir ?? ""),
+    packageNames: key.packages,
     rawPageRegistry: key.declarations,
     pageRegistryPath: "page/registry.json",
-    pageWidgets: JSON.parse(key.widgets) as ReadonlyArray<string>,
+    pageWidgets: key.widgets,
     layerPath: LAYER_FILE,
   }).pipe(orLayerUnavailable);
 });
 
-class RevisionCacheKey extends Data.Class<{
+interface RevisionCacheKey {
   readonly pageDir: string;
   readonly revision: number;
   readonly activationName: string;
   readonly activatedAt: string;
   readonly pkgStamp: string;
-}> {}
+}
 
 export interface RevisionCacheService {
   readonly load: (
@@ -1172,11 +1173,16 @@ export interface RevisionCacheService {
   >;
 }
 
+/** Keep successful cache entries indefinitely and drop failures immediately. */
+export const keepSuccess = <A, E>(exit: Exit.Exit<A, E>): Duration.Duration =>
+  Exit.isFailure(exit) ? Duration.zero : Duration.infinity;
+
 /**
- * Look up `key` in `cache`, invalidating failed entries. On `RefusedError`
- * (e.g. a package removed under a running server), return the last cached entry
- * matching `sameTarget(cachedKey, key)` so open tabs stay readable and writable
- * while valid package replacements still refresh immediately.
+ * Look up `key` in `cache` (built with `keepSuccess` so failures aren't
+ * retained). On `RefusedError` (e.g. a package removed under a running server),
+ * return the last cached entry matching `sameTarget(cachedKey, key)` so open
+ * tabs stay readable and writable while valid package replacements still
+ * refresh immediately.
  */
 export const cacheGetOrLast = <K, A, E, R>(
   cache: Cache.Cache<K, A, E, R>,
@@ -1184,7 +1190,6 @@ export const cacheGetOrLast = <K, A, E, R>(
   sameTarget: (cachedKey: K, requestedKey: K) => boolean,
 ): Effect.Effect<A, E, R> =>
   Cache.get(cache, key).pipe(
-    Effect.tapError(() => Cache.invalidate(cache, key)),
     Effect.catchIf(
       (err): err is Extract<E, RefusedError> => err instanceof RefusedError,
       (err) =>
@@ -1216,11 +1221,25 @@ export class RevisionCache extends Context.Service<
     RevisionCache,
     Effect.gen(function* () {
       // Content-addressed `activationName` maps immutably to its `layer.packages`.
-      const manifestPackages = new Map<string, ReadonlyArray<string>>();
-      const vocabularies = yield* Cache.make({
+      const manifestPackages = yield* Cache.makeWith(
+        ([pageDir, activationName]: readonly [
+          pageDir: string,
+          activationName: string,
+        ]) =>
+          Effect.map(
+            readStoredManifest(pageDir, activationName),
+            ({ manifestRecord }) => manifestRecord.layer?.packages ?? [],
+          ),
+        {
+          capacity: 256,
+          requireServicesAt: "lookup",
+          timeToLive: keepSuccess,
+        },
+      );
+      const vocabularies = yield* Cache.makeWith(composeVocabulary, {
         capacity: 16,
         requireServicesAt: "lookup",
-        lookup: composeVocabulary,
+        timeToLive: keepSuccess,
       });
 
       const vocabulary: RevisionCacheService["vocabulary"] = Effect.fn(
@@ -1230,28 +1249,26 @@ export class RevisionCache extends Context.Service<
           artifact,
           pageDir,
         );
-        const key = new VocabularyKey({
+        const key: VocabularyKey = {
           pageDir: packagesBase(artifact.packages, pageDir),
           pkgStamp: yield* packageStamp(artifact.packages, pageDir),
-          packages: JSON.stringify(artifact.packages),
+          packages: artifact.packages,
           declarations,
-          widgets: JSON.stringify(widgets),
-        });
+          widgets,
+        };
         return yield* cacheGetOrLast(
           vocabularies,
           key,
           (a, b) =>
             a.pageDir === b.pageDir &&
-            a.packages === b.packages &&
             a.declarations === b.declarations &&
-            a.widgets === b.widgets,
+            Equal.equals(a.packages, b.packages) &&
+            Equal.equals(a.widgets, b.widgets),
         );
       });
 
-      const cache = yield* Cache.make({
-        capacity: 64,
-        requireServicesAt: "lookup",
-        lookup: (key: RevisionCacheKey) =>
+      const cache = yield* Cache.makeWith(
+        (key: RevisionCacheKey) =>
           loadRevisionByActivation(
             key.pageDir,
             key.revision,
@@ -1259,7 +1276,12 @@ export class RevisionCache extends Context.Service<
             key.activatedAt,
             vocabulary,
           ),
-      });
+        {
+          capacity: 64,
+          requireServicesAt: "lookup",
+          timeToLive: keepSuccess,
+        },
+      );
 
       const load: RevisionCacheService["load"] = Effect.fn("RevisionCache.load")(
         function* (pageDir, revision, events) {
@@ -1268,27 +1290,19 @@ export class RevisionCache extends Context.Service<
           if (revEvent === undefined || revEvent.activation === undefined) {
             return yield* new RefusedError({ reason: `unknown revision r${revision}` });
           }
-          const manifestKey = `${resolvedPageDir}\0${revEvent.activation}`;
-          let pkgs = manifestPackages.get(manifestKey);
-          if (pkgs === undefined) {
-            const { manifestRecord } = yield* readStoredManifest(
-              resolvedPageDir,
-              revEvent.activation,
-            );
-            pkgs = manifestRecord.layer?.packages ?? [];
-            manifestPackages.set(manifestKey, pkgs);
-          }
+          const pkgs = yield* Cache.get(manifestPackages, [
+            resolvedPageDir,
+            revEvent.activation,
+          ]);
           const pkgStamp = yield* packageStamp(pkgs, resolvedPageDir);
-          const key = new RevisionCacheKey({
+          const key: RevisionCacheKey = {
             pageDir: resolvedPageDir,
             revision,
             activationName: revEvent.activation,
             activatedAt: revEvent.ts ?? "",
             pkgStamp,
-          });
-          return yield* Cache.get(cache, key).pipe(
-            Effect.tapError(() => Cache.invalidate(cache, key)),
-          );
+          };
+          return yield* Cache.get(cache, key);
         },
       );
 

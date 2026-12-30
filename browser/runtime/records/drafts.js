@@ -87,7 +87,7 @@ import { registered } from "../lib/effect-helpers.js";
 
 
 
-
+import { CaretSchema,            } from "../base/held-place.js";
 
 
 
@@ -1321,12 +1321,6 @@ export const draftSends = (draft             ) =>
 // earlier places, one per context. The entry lives in `pageEntry` (state/storage.js), so
 // every tab in this browser reads and updates one live stack across `storage` events,
 // though the words are every device's.
-const CaretDirectionSchema = Schema.Literals(["forward", "backward", "none"]);
-const CaretSchema = Schema.Tuple([
-  Schema.Int,
-  Schema.Int,
-  Schema.optionalKey(CaretDirectionSchema),
-]);
 const WritingPlaceSchema = Schema.Struct({
   context: Schema.String,
   selection: Schema.NullOr(CaretSchema),

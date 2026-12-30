@@ -12,6 +12,7 @@ import {
   Predicate,
   Schema,
 } from "effect";
+import type { ChildProcessSpawner } from "effect/process";
 import { turnMessage } from "../../browser/runtime/shared/thread-readings";
 import { actingOn, noteFindings } from "../platform/command-result";
 import {
@@ -272,6 +273,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
     never,
     | FileSystem.FileSystem
     | Path.Path
+    | ChildProcessSpawner.ChildProcessSpawner
     | FileLock
     | RevisionCache
     | Sessions
@@ -286,6 +288,7 @@ export class Thread extends Context.Service<Thread, ThreadService>()(
       const ctx = yield* Effect.context<
         | FileSystem.FileSystem
         | Path.Path
+        | ChildProcessSpawner.ChildProcessSpawner
         | FileLock
         | RevisionCache
         | Harnesses

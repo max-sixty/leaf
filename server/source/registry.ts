@@ -299,6 +299,7 @@ export const VerbSpecSchema = Schema.Struct({
   record: Schema.optionalKey(RecordSpecSchema),
   writer: Schema.optionalKey(Schema.Literal("agent")),
   task: OptTrue,
+  runs: Schema.optionalKey(pattern(/^[^/]+\.(?:py|ts)$/u)),
   text: OptTrue,
   words: OptTrue,
 }).pipe(
@@ -323,9 +324,13 @@ export const VerbSpecSchema = Schema.Struct({
         ) {
           return "agent verb requires an `attribute` or `value` record";
         }
-        if (v.words || v.task) return "agent verb cannot declare `words` or `task`";
+        if (v.words || v.task || v.runs) {
+          return "agent verb cannot declare `words`, `task` or `runs`";
+        }
       } else if (v.text) {
         return "user verb cannot declare `text`";
+      } else if (v.task && v.runs) {
+        return "verb cannot declare both `task` and `runs`: the agent or the script does what the press asks";
       }
       return undefined;
     }),
@@ -614,6 +619,10 @@ const FINDING_TEMPLATES = {
       "Leaf writes $layer when it selects the page's packages; leave it out of this registry",
     GUARANTEES.selected,
   ),
+  "page-runs": declared(
+    (v: { readonly verb: string }) =>
+      `verb \`${v.verb}\` (\`verbs\`) \`runs\` a script, which only a package has; declare the widget in one (\`leaf package init\`)`,
+  ),
   "no-layer": plain(
     (v: { readonly page: string }) =>
       `${v.page} has no layer.json; run \`leaf page init ${v.page}\` first`,
@@ -719,7 +728,7 @@ const FINDING_TEMPLATES = {
   ),
   "question-answer": declared(
     () =>
-      "`question` must name a verb (`verbs`) that the user writes and that keeps one state for the widget",
+      "`question` must name a verb (`verbs`) that the user writes, that keeps one state for the widget and that `runs` no script",
   ),
   "verb-detail-schema": declared(
     (v: SchemaReading & { readonly verb: string }) =>
@@ -1091,19 +1100,40 @@ export const eventSpec = (
   return spec;
 };
 
-export const asksAgent = (
+/** A logged event's verb as its widget's tag declares it, or null for any other event. */
+const loggedVerb = (
   registry: ComposedRegistry | null,
   event: Readonly<{
     readonly kind?: unknown;
     readonly verb?: unknown;
     readonly meaning?: unknown;
   }>,
-): boolean => {
+): { readonly tag: string; readonly spec: VerbSpec } | null => {
   const { meaning } = event;
   const state = Predicate.isObject(meaning) ? meaning["state"] : undefined;
-  const origin = Predicate.isObject(state) ? state["origin"] : undefined;
-  if (registry === null || !Predicate.isString(origin)) return false;
-  return eventSpec(elementDeclaration(registry, origin), event)?.task === true;
+  const tag = Predicate.isObject(state) ? state["origin"] : undefined;
+  if (registry === null || !Predicate.isString(tag)) return null;
+  const spec = eventSpec(elementDeclaration(registry, tag), event);
+  return spec === null ? null : { tag, spec };
+};
+
+export const asksAgent = (
+  ...[registry, event]: Parameters<typeof loggedVerb>
+): boolean => loggedVerb(registry, event)?.spec.task === true;
+
+/** The package script an act runs (`$verbs.runs`), with the tag whose package holds it. */
+export interface ScriptRun {
+  readonly tag: string;
+  readonly script: string;
+}
+
+export const scriptRun = (
+  ...[registry, event]: Parameters<typeof loggedVerb>
+): ScriptRun | null => {
+  const verb = loggedVerb(registry, event);
+  return verb?.spec.runs === undefined
+    ? null
+    : { tag: verb.tag, script: verb.spec.runs };
 };
 
 /** Same fold destination and construction, independent of `detail` payload domain. */
@@ -1609,7 +1639,9 @@ const validateWidgetRelationsEntry = (
   const userVerbs = new Set(stateSpecs(decl, "user").map(([verb]) => verb));
   if (
     decl.question !== undefined &&
-    (!userVerbs.has(decl.question) || decl.verbs![decl.question]!.unit !== "widget")
+    (!userVerbs.has(decl.question) ||
+      decl.verbs![decl.question]!.unit !== "widget" ||
+      decl.verbs![decl.question]!.runs !== undefined)
   ) {
     return fail("question-answer", {});
   }
@@ -1779,6 +1811,14 @@ export const composeRegistry = (options: {
   completeDeclarations(merged);
   const validated = validateRegistry(merged, options.source);
   if (Result.isFailure(validated)) return Result.fail(validated.failure);
+  for (const tag of Object.keys(pageDeclarations)) {
+    const verbs = Object.entries(validated.success[tag]?.verbs ?? {});
+    const running = verbs.find(([, spec]) => spec.runs !== undefined);
+    if (running !== undefined) {
+      const values = { registry: options.source, verb: running[0] };
+      return Result.fail([registryFinding("page-runs", values, tag)]);
+    }
+  }
   stampDerivedStates(merged, validated.success);
 
   const ordered: RegistryObject = {};

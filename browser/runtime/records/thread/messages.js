@@ -117,10 +117,7 @@ import { registeredTag, registry } from "../../state/registry.js";
 import { agentAtom, pageClaimedAtom, reachAtom } from "../../state/semantic-state.js";
 import { readAtom,               } from "../../base/state-atom.js";
 
-
 import { isNews } from "../../shared/thread-readings.js";
-
-
 
 
 
@@ -1030,15 +1027,6 @@ export function messageReading(
     reactions: message.reactions,
   });
 }
-
-
-
-
-
-
-
-
-
 
 // The tint a turn arrives in, a message or a step's face (transcript.js):
 // one phase drives every paint of its ground (surfaces.css, `--lf-msg-arrival`).

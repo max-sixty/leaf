@@ -1,8 +1,0 @@
-/* Distinguish the outer Fleet page's floating chrome from framed child Leaf pages.
- * Only a page that marks its root `fleet-page` wears the tint (Fleet's start page does):
- * the package sits in every example's layer for the corpus, and the tint must not reach
- * their panels, cards and keys. `--lf-fleet-chrome-paper` is declared once on
- * `:root.fleet-page` in `defaults.css` and shared with the start page's seat. */
-:root.fleet-page & :is([part~="panel"], [part~="card"], [part~="comment-box"]) {
-  --lf-paper: var(--lf-fleet-chrome-paper);
-}

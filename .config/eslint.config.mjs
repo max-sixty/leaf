@@ -431,8 +431,8 @@ const runtimeName = (file) =>
 // root (`application.js`) form the top layer at the runtime's top level, since pages,
 // packages, the server and the render probes load entries by served path and
 // `application.js` constructs owners across all layers. Each other layer is a directory
-// of the runtime. The library
-// of shared web code (`lib/`) keeps its served path and belongs to the bottom layer.
+// of the runtime. The public library (`lib/`) keeps its served path, and both `lib/`
+// and `shared/` belong to the bottom layer.
 // A module anywhere else fails too: move it into a layer no higher than any module that
 // names it and no lower than any module it names.
 //

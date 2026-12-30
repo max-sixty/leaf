@@ -1374,7 +1374,7 @@ const withdrawalError = (
   event: AdmittableCommandMap["undo"],
   readings: AdmissionReadings,
 ): AdmissionFinding | null => {
-  const err = undoError(event, readings.events);
+  const err = undoError(event, readings.events, readings.registry);
   if (err !== null) return err;
   const target = readings.events.find((e) => e.id === event.undoes)!;
   const revises = (e: EventRecord) => e.kind === "edit" && e.message === target.id;

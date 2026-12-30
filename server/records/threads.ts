@@ -17,7 +17,7 @@ import { fieldValues } from "../../browser/runtime/shared/question";
 import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { isReactionChip } from "../../browser/runtime/shared/thread-readings";
 import { drawnMarkup, enclosingIds } from "../source/passages";
-import { kindsDeclaring } from "../source/registry";
+import { type ComposedRegistry, kindsDeclaring, scriptRun } from "../source/registry";
 import {
   type EventMap,
   type EventRecord,
@@ -89,8 +89,14 @@ export const contentVersion = (message: FoldedMessage): string =>
 export class UndoReading {
   readonly eventsById: ReadonlyMap<string, EventRecord>;
   readonly withdrawn: ReadonlySet<string>;
+  readonly registry: ComposedRegistry;
 
-  constructor(events: ReadonlyArray<EventRecord>, withdrawn?: ReadonlySet<string>) {
+  constructor(
+    events: ReadonlyArray<EventRecord>,
+    registry: ComposedRegistry,
+    withdrawn?: ReadonlySet<string>,
+  ) {
+    this.registry = registry;
     const byId = new Map<string, EventRecord>();
     for (const event of events) {
       if (Predicate.isString(event.id)) byId.set(event.id, event);
@@ -116,6 +122,10 @@ export class UndoReading {
     if (!undoable.has(target.kind)) {
       return makeFinding("unundoable", { ...named, undoable: [...undoable].sort() });
     }
+    // An undo doesn't take back what a press's script did.
+    if (scriptRun(this.registry, target) !== null) {
+      return makeFinding("ran-script", named);
+    }
     return null;
   }
 }
@@ -123,7 +133,8 @@ export class UndoReading {
 export const undoError = (
   event: Readonly<Record<string, unknown>>,
   events: ReadonlyArray<EventRecord>,
-): AdmissionFinding | null => new UndoReading(events).error(event);
+  registry: ComposedRegistry,
+): AdmissionFinding | null => new UndoReading(events, registry).error(event);
 
 // --- Standing withdrawn messages & thread structure ---
 

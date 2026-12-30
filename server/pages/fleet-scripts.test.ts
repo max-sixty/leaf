@@ -259,11 +259,22 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
   const namedPath = path.join(env.binDir, "named.json");
   const storedPath = path.join(env.binDir, "stored.jsonl");
 
+  // The page holds what `leaf data set` last stored.
+  const { port } = yield* startHttpStub(async () => {
+    const stored = Bun.file(storedPath);
+    const lines = (await stored.exists()) ? (await stored.text()).trim() : "";
+    const value = lines && JSON.parse(lines.split("\n").at(-1)!).value;
+    const sources = value ? { "fleet-sessions": { value } } : {};
+    return Response.json({ data: { sources } });
+  });
+  const served = { server: { url: `http://127.0.0.1:${port}/?t=key` } };
   yield* writeFakeExe(
     env.binDir,
     "leaf",
     `if (argv[0] === "session") {
   process.stdout.write(readFileSync(${JSON.stringify(namedPath)}, "utf8"));
+} else if (argv[0] === "page") {
+  console.log(${JSON.stringify(JSON.stringify(served))});
 } else {
   appendFileSync(${JSON.stringify(storedPath)}, JSON.stringify({ argv, value: JSON.parse(await Bun.stdin.text()) }) + "\\n");
 }`,
@@ -381,7 +392,13 @@ const makeListedFixture = Effect.fnUntraced(function* (dir: string) {
       return { passed, step, lastWords };
     });
 
-  return { ...env, state, makeSession, write, readStored, startWatch };
+  /** Store `value` as another program would. */
+  const store = (value: unknown) =>
+    fs.writeFileString(storedPath, `${JSON.stringify({ argv: [], value })}\n`, {
+      flag: "a",
+    });
+
+  return { ...env, state, makeSession, write, readStored, store, startWatch };
 });
 
 const makeWorkFixture = Effect.fnUntraced(function* (dir: string) {
@@ -821,7 +838,7 @@ describe("packages/fleet/scripts/launch.ts", () => {
       };
       assert.strictEqual(body.projectId, "project-1");
       assert.include(body.prompt[0]!.text, worktree);
-      assert.isTrue(body.prompt[0]!.text.endsWith(PROMPT));
+      assert.isTrue(body.prompt[0]!.text.startsWith(PROMPT));
     },
   );
 });
@@ -1335,12 +1352,18 @@ describe("packages/fleet/scripts/sessions.ts", () => {
       const first = yield* listed.startWatch(page, { CLAUDE_CODE_SESSION_ID: "s1" });
       yield* first.passed;
 
-      for (const next of [[listed.makeSession("s1", null, 2)], []]) {
-        listed.state.sessions = next;
-        yield* listed.write;
-        yield* first.step;
-        yield* first.passed;
-      }
+      const step = (next: typeof listed.state.sessions) =>
+        Effect.gen(function* () {
+          listed.state.sessions = next;
+          yield* listed.write;
+          yield* first.step;
+          yield* first.passed;
+        });
+      yield* step([listed.makeSession("s1", null, 2)]);
+      yield* step([]);
+      // `new-session.ts` listed a session that has ended since.
+      yield* listed.store({ agent: null, sessions: [{ session: "gone" }] });
+      yield* step([]);
       const written = (yield* listed.readStored).map((e) => [e.argv, e.value] as const);
       const later = yield* listed.startWatch(page, { CLAUDE_CODE_SESSION_ID: "s1" });
       yield* later.passed;
@@ -1352,6 +1375,8 @@ describe("packages/fleet/scripts/sessions.ts", () => {
       const session = { harness: "claude-code", session: "s1", name: "s1", cwd: "" };
       assert.deepStrictEqual(written, [
         [dataSet, { agent: "s1", sessions: [{ ...session, changes: [] }] }],
+        [dataSet, { agent: null, sessions: [] }],
+        [[], { agent: null, sessions: [{ session: "gone" }] }],
         [dataSet, { agent: null, sessions: [] }],
       ]);
     },

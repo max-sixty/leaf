@@ -25,12 +25,13 @@ import {
   declare,
   defineWidget,
   drawRoot,
+  ScrollIntoView,
   WidgetOutput,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
 
-import { frameFor, scrollIntoView, shownWindow } from "/runtime/widget-api.js";
+import { frameFor, shownWindow } from "/runtime/widget-api.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { contents, noop } from "/runtime/lib/effect-helpers.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -160,14 +161,14 @@ export const RevealOnPhone = Command.make(
       const settings = Option.getOrNull(yield* refs.lookup(Settings));
       if (settings?.open) settings.open = false;
       if (target === "film") {
-        scrollIntoView(Option.getOrNull(yield* refs.lookup(FilmRoot)), {
+        ScrollIntoView.to(Option.getOrNull(yield* refs.lookup(FilmRoot)), {
           block: "start",
           behavior: "smooth",
         });
       } else {
         const controls = Option.getOrNull(yield* refs.lookup(Controls));
         if (controls)
-          scrollIntoView(controls, { block: "nearest", behavior: "instant" });
+          ScrollIntoView.to(controls, { block: "nearest", behavior: "instant" });
       }
       return Component.noop;
     }),

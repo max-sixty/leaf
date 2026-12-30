@@ -2050,7 +2050,7 @@ test("mounted pre-load form.reset() leaves saved user settings intact, and revis
   }
 });
 
-test("mounted presets accept script clearing, rewrite number/color, ignore repeated Enter, and clear picks on empty values", async () => {
+test("mounted presets accept script clearing, rewrite number/color, ignore repeated Enter, and restore a select's empty prompt", async () => {
   // 1. Script clearing `city` on preset `country=Japan` is accepted (`acted: true`).
   const tripHtml = `<lf-playground id="trip"><form id="trip-form">
     <input name="country" value="France"><input name="city">
@@ -2110,27 +2110,20 @@ test("mounted presets accept script clearing, rewrite number/color, ignore repea
     pg.close();
   }
 
-  // 3. Preset with empty values clears `<select>` to `""` and radio group to none.
+  // 3. Preset with an empty value puts `<select>` back on its disabled empty prompt.
   const tileHtml = `<lf-playground id="tile"><form>
-    <button id="undecided" commandfor="tile" command="--set" value="edge=&amp;glaze=">Undecided</button>
+    <button id="undecided" commandfor="tile" command="--set" value="edge=">Undecided</button>
     <select name="edge"><option value="" disabled selected>Choose</option><option value="Round">Round</option></select>
-    <input type="radio" name="glaze" value="matt"><input type="radio" name="glaze" value="gloss">
     <button>Build it</button></form></lf-playground>`;
   pg = await mountPlayground(tileHtml);
   try {
     const preset = pg.container.querySelector("#undecided");
     const edge = pg.container.querySelector('[name="edge"]');
-    const gloss = pg.container.querySelector('[value="gloss"]');
     assert.equal(preset.getAttribute("aria-pressed"), "true");
     await pg.setField(edge, "Round");
-    await pg.setField(gloss, true);
     assert.equal(preset.getAttribute("aria-pressed"), "false");
     await pg.pressPreset("tile", preset);
     assert.equal(edge.value, "");
-    assert.equal(
-      pg.container.querySelectorAll('input[type="radio"]:checked').length,
-      0,
-    );
     assert.equal(preset.getAttribute("aria-pressed"), "true");
   } finally {
     pg.close();

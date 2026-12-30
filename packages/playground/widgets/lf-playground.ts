@@ -222,7 +222,7 @@ const chosenIn = (controls: readonly Control[]) =>
 const enabled = (control: Control) => !control.matches(":disabled");
 
 const optionsIn = (controls: readonly Control[]) =>
-  !["one", "boxes"].includes(kindOf(controls))
+  kindOf(controls) !== "boxes"
     ? []
     : controls.flatMap((control) =>
         isSelect(control)
@@ -346,9 +346,6 @@ const settingsOf = (
       if (kind === "box" && /^(true|false)$/.test(given[0]!))
         return [[name, given[0] === "true"]];
       if (kind === "number") return [[name, given[0] ? Number(given[0]) : null]];
-      // Nothing given clears the pick, unless an option of its own holds nothing.
-      if (kind === "one")
-        return [[name, given[0] || (options.includes("") ? "" : null)]];
       return [[name, given[0]!]];
     }),
   );
@@ -1098,7 +1095,7 @@ function check(host: HTMLElement) {
         )
       )
         wrong(
-          `preset ${label} sets ${name} to ${data.getAll(name).join(" ")}, which it can't hold${
+          `preset ${label} sets ${name} to ${data.getAll(name).join(" ") || "nothing"}, which it can't hold${
             typeof value === "number" && Number.isFinite(value)
               ? `; its min, max and step make that ${words(read(own))}`
               : ""

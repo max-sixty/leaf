@@ -58,9 +58,8 @@ import {
   offerAttributes,
   selectableAttributes,
 } from "/runtime/lib/controls.js";
-import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
+import { nextPass, noop, observeSize } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { paper } from "/runtime/lib/paper.js";
 import { clamp } from "/runtime/lib/rect.js";
 import { elementChildren } from "/runtime/lib/source-nodes.js";
@@ -326,34 +325,24 @@ type TimelineMessage = typeof TimelineMessage.Type;
  * for paper before it prints but runs no size observer there; it does report the print
  * media change, at the paper's width. */
 const MeasureRuler = Mount.makeStream("MeasureRuler", {}, (node: HTMLElement) =>
-  listenEvents<TimelineMessage>((send, signal) => {
-    let frame = 0;
-    const measure = () => {
-      if (!node.clientWidth) return;
+  Stream.mergeAll(
+    [
+      Stream.succeed(undefined),
+      Stream.fromEventListener(document.fonts, "loadingdone"),
+      Stream.fromEventListener(paper, "change"),
+      observeSize(node).pipe(Stream.tap(() => nextPass)),
+    ],
+    { concurrency: "unbounded" },
+  ).pipe(
+    Stream.filter(() => node.clientWidth > 0),
+    Stream.map(() => {
       const style = getComputedStyle(node);
-      send(
-        TimelineMessage.MeasuredRuler({
-          width: node.clientWidth,
-          font: `600 ${style.fontSize} ${style.fontFamily}`,
-        }),
-      );
-    };
-    const later = () => {
-      frame ||= nextRender(() => {
-        frame = 0;
-        measure();
+      return TimelineMessage.MeasuredRuler({
+        width: node.clientWidth,
+        font: `600 ${style.fontSize} ${style.fontFamily}`,
       });
-    };
-    document.fonts.addEventListener("loadingdone", measure, { signal });
-    paper.addEventListener("change", measure, { signal });
-    const sizes = sizeObserver(later);
-    sizes.observe(node);
-    measure();
-    return () => {
-      sizes.disconnect();
-      cancelRender(frame);
-    };
-  }),
+    }),
+  ),
 );
 
 /** The timeline's keys at the step `current`, each row with the step its press goes to,

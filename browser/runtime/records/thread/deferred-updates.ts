@@ -847,14 +847,14 @@ function holds(place: string, change: ThreadChange, measure: Measure, facts: Fac
   return measure.moves || Boolean(settled && measure.resolution);
 }
 
-/** What the places drawing a thread show once `news` arrives, as they stood as `state`,
+/** What the places drawing a thread show once `event` arrives, as they stood as `state`,
  *  by `facts`. A measure of what a place no longer draws is dropped, for the place to
  *  measure again as it draws anew, and a reading decided as it was leaves `state` as it
  *  was. A drawing that leaves a place another drawing has measured at since leaves it to
  *  that one, as a seat's card leaves its place to the card of the outlet its thread
  *  moved to, which can measure before the first card's end runs. */
-export function decide(state: Places, news: PlaceEvent, facts: Facts): Places {
-  if (news._tag === "Released") {
+export function decide(state: Places, event: PlaceEvent, facts: Facts): Places {
+  if (event._tag === "Released") {
     const entries = Object.entries(state.places);
     if (!state.handed && !entries.some(([, { shown }]) => shown.held)) return state;
     // Each place that holds shows the thread as it stands, with the summaries it measured
@@ -880,7 +880,7 @@ export function decide(state: Places, news: PlaceEvent, facts: Facts): Places {
         Object.fromEntries(
           entries.map(([name, place]) => [
             name,
-            place.shown.held && (!news.places || news.places.includes(name))
+            place.shown.held && (!event.places || event.places.includes(name))
               ? show(place)
               : place,
           ]),
@@ -889,10 +889,10 @@ export function decide(state: Places, news: PlaceEvent, facts: Facts): Places {
       handed: null,
     });
   }
-  if (news._tag === "Left") {
-    const left = state.places[news.place];
-    if (!left || left.by !== news.by) return state;
-    const { [news.place]: _, ...places } = state.places;
+  if (event._tag === "Left") {
+    const left = state.places[event.place];
+    if (!left || left.by !== event.by) return state;
+    const { [event.place]: _, ...places } = state.places;
     // What it held, or the summaries it kept open over what the reader reads, goes to
     // the next place that draws the thread.
     const hands = left.shown.held || left.shown.keptOpen.length > 0;
@@ -901,7 +901,7 @@ export function decide(state: Places, news: PlaceEvent, facts: Facts): Places {
       handed: hands ? left.shown : state.handed,
     });
   }
-  const { place, by, reading, against, change, measure } = news;
+  const { place, by, reading, against, change, measure } = event;
   const drawn = shownIn(state, place);
   if (against !== drawn) return state;
   const held =
@@ -956,12 +956,12 @@ export const placesAtom = Atom.family((key: string) =>
   Atom.writable(
     (get): Places =>
       threadNamed(key, get(threadStateAtom)) ? get(placesValue(key)) : NO_PLACES,
-    (ctx, news: PlaceEvent) => {
+    (ctx, event: PlaceEvent) => {
       const state = ctx.get(threadStateAtom);
       const thread = threadNamed(key, state);
       const was = ctx.get(placesValue(key));
       const next = thread
-        ? decide(was, news, {
+        ? decide(was, event, {
             ready: ctx.get(runtimeAtoms.phase) === "ready",
             continuous: ctx.get(continuousAtom),
             gestured: state.gestured.includes(thread.id),

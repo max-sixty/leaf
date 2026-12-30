@@ -39,15 +39,7 @@ export const headNoticeView = <M>(
   news: HeldNotice,
   pressed: M,
   { key = "news", lands = true }: { key?: string; lands?: boolean } = {},
-) =>
-  heldNoticeView(h, {
-    news,
-    pressed,
-    primary: false,
-    reflows: false,
-    key,
-    lands,
-  });
+) => heldNoticeView(h, { news, pressed, primary: false, reflows: false, key, lands });
 
 const ResolutionEvents = UiSchema.TaggedEnum({ Pressed: {} });
 /** Resolve or Reopen, wherever a thread's drawing places it. Its key is the drawing's to

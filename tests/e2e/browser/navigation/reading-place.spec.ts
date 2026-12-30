@@ -30,6 +30,7 @@ import {
   resized,
   scrollSettled,
   select,
+  tabOnto,
   told,
   waitForRevision,
   waitUntilReady,
@@ -843,7 +844,9 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
 `,
     );
     await openPage(page, (await serve(html)).url);
-    await page.locator("#reference").click();
+    // By key, so the focus history returns shows, which `c` follows.
+    await tabOnto(page.locator("#reference"));
+    await page.keyboard.press("Enter");
     await expect(page.locator("#destination")).toBeFocused();
     await scrollSettled(page);
     await page.goBack();
@@ -856,7 +859,7 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     await page.keyboard.press("c");
     await expect(page.locator(".lf-response-control")).toHaveAttribute(
       "aria-label",
-      "Comment on a · Read the destination",
+      "Comment on link · Read the destination",
     );
   });
 

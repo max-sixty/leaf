@@ -31,6 +31,7 @@ import {
   roundTrip,
   select,
   sending,
+  tabOnto,
   told,
   waitUntilReady,
   wordBox,
@@ -2186,7 +2187,8 @@ test("a call opens its patch line in another tab, and either takes a reaction", 
   };
 
   await test.step("a call's reaction names the value it showed as well as its place", async () => {
-    await link.focus();
+    // By key, after the clicks above, so focus shows, which `e` follows.
+    await tabOnto(link);
     const call = link.locator("xpath=ancestor::*[@data-lf-item][1]");
     const value = await call.getAttribute("data-lf-value");
     expect(value).not.toBeNull();
@@ -2194,7 +2196,7 @@ test("a call opens its patch line in another tab, and either takes a reaction", 
   });
 
   await test.step("the line's address holds its key, and its reaction only that", async () => {
-    await link.focus();
+    await tabOnto(link);
     await page.keyboard.press("Enter");
     await expect(line).toBeFocused();
     const key = `["${file}","source","new",1]`.replaceAll('"', "%22");

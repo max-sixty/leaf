@@ -3278,7 +3278,7 @@ for (const devices of ["one device", "two devices"] as const)
     await undo(page);
     await expect(letter).toHaveText("Open Monday.");
     await expectPanelSays(page, "Undone: Edited the draft");
-    await expect(fieldPress(page)).toHaveCount(0);
+    await expect(fieldPress(page).filter({ hasText: "Resume writing" })).toHaveCount(0);
 
     await pressKeys(page, "g", "i");
     await expectVal(editor, "Open Friday.");

@@ -25,4 +25,6 @@ export type WorkingPlace = {
   caret: Caret | null;
   ends: [[WeakRef<Node>, number], [WeakRef<Node>, number]] | null;
   thread: { id: string; reading: ThreadReading | null } | null;
+  // Whether the user's focus showed there, so a return rings it again.
+  shown: boolean;
 };

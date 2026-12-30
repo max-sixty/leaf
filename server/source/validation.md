@@ -132,11 +132,15 @@ No other website can reach a local page's server. Two things keep it out
   or has bookmarked, and withholds it from a tab another site sends, apart from the
   cases below. Where the browser says who opened the tab (`Sec-Fetch-Site`, which it
   sends over https and to loopback), it must also say that the user did, and the page
-  opened this way shows in no frame. The cookie opens nothing at another page's address,
-  since a port passes to another page's server while a tab of the first page stays open,
-  and reloading that tab would replace its page with this one. A page's own script may
-  spell an address from the server's root: a fetch is answered there, and a tab or
-  frame, which names the page in `Referer`, is sent on to the page's address.
+  opened this way shows in no frame. A browser that sends only the `Lax` cookie there
+  has the key, but may have been sent by another site, or may be a phone restoring a
+  tab. It gets a link to the page's own address, for the user to follow, and the tab that
+  they open that way is restored without asking. The cookie opens nothing at another
+  page's address, since a port passes to another page's server while a tab of the first
+  page stays open, and reloading that tab would replace its page with this one; a browser
+  that has the key is told so. "Key required" is only for a browser without it. A page's
+  own script may spell an address from the server's root: a fetch is answered there, and
+  a tab or frame, which names the page in `Referer`, is sent on to the page's address.
 
 Another site can still open a page in two ways. It can send a tab Back to a page the
 user left in that tab for it, since the browser keeps the page's address. A link that

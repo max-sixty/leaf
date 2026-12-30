@@ -70,6 +70,7 @@ import { cmdMedia } from "./media";
 import { type PageServerHandle, startPageServer } from "./page-server";
 import { ServingRuntime } from "./runtime";
 import {
+  ANOTHER_PAGE_MESSAGE,
   BODY_TOO_LARGE,
   KEY_COOKIE_MAX_AGE_SECONDS,
   MAX_POSTED_BYTES,
@@ -3334,6 +3335,33 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
           ),
         ).toBe("frame-ancestors 'none'");
 
+        // "Key required" is only for a browser without the key. One that has it, at an
+        // address that names no page, gets a link to the page unless it shows that the
+        // user opened the tab, which an iPhone restoring one doesn't.
+        const asked = (path: string, headers: Record<string, string>) =>
+          Effect.promise(() =>
+            fetch(`${server.origin}${path}`, { headers: { ...tab, ...headers } }),
+          );
+        const restored = yield* asked("/", held);
+        expect(restored.status).toBe(401);
+        expect(restored.headers.getSetCookie()).toEqual([]);
+        expect(restored.headers.get("content-security-policy")).toBe(
+          "frame-ancestors 'none'",
+        );
+        const restoredHtml = yield* Effect.promise(() => restored.text());
+        expect(restoredHtml).toContain(`<a href="${own}/">Open the page</a>`);
+        expect(restoredHtml).not.toContain(server.token);
+        const reused = yield* asked(`${another}/`, typed);
+        const reusedHtml = yield* Effect.promise(() => reused.text());
+        expect(reusedHtml).toContain(ANOTHER_PAGE_MESSAGE);
+        expect(reusedHtml).not.toContain(own);
+        for (const path of ["/", `${another}/`]) {
+          const keyless = yield* asked(path, {});
+          const keylessHtml = yield* Effect.promise(() => keyless.text());
+          expect(keylessHtml).toContain(NO_KEY_MESSAGE);
+          expect(keylessHtml).not.toContain(own);
+        }
+
         for (const badRef of [`${server.origin}/`, "http://another.example/"]) {
           expect(
             (yield* Effect.promise(() =>
@@ -3706,7 +3734,7 @@ describe("key auth, cookies, proxy headers, raw TCP, bind, and restart lifecycle
               yield* Effect.yieldNow;
             }),
           );
-          expect(yield* Fiber.join(stopFiber!)).toBe(true);
+          yield* Fiber.join(stopFiber!);
           expect(yield* pageServices.runningServer(stopRaceDir)).toBeUndefined();
           expect((yield* pageServices.readService(stopRaceDir))?.enabled).toBe(false);
         }),

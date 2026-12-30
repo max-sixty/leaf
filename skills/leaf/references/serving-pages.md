@@ -39,7 +39,8 @@ be shared.
 The URL's key, kept in a browser cookie, covers every page on the machine. The rest of
 the URL is the page's own address, which the tab keeps and which opens the page again in
 that browser. The host and port alone open the page too when the user types or bookmarks
-them in that browser, but not from a link on another site. A user who sees "Key
+them in that browser. In a tab that a link on another site or a restarted phone opened
+there, Leaf shows a link to the page for the user to follow. A user who sees "Key
 required" needs the page's URL, which `leaf page list` prints. Leaf opens no public
 tunnel.
 

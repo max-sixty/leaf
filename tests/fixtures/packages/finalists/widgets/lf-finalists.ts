@@ -12,7 +12,7 @@ import {
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 
 // The shortlist's `shortlist` output (shortlist/widgets/lf-shortlist.ts).
 type Shortlist = {
@@ -57,7 +57,7 @@ const Finalists = Html.component({
                   h.span.class("lf-finalists-name").children(candidate.name),
                   h.button
                     .attrs({
-                      ...pressAttributes("word", "lf-finalists-drop"),
+                      ...buttonAttributes("word", "lf-finalists-drop"),
                       ...(target ? { commandfor: target } : {}),
                       command: "--toggle",
                       value: candidate.key,

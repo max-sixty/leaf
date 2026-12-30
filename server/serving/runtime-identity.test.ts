@@ -85,17 +85,21 @@ describe("ServingRuntime.identity", () => {
 
   it.effect.each([
     "packages/ui/instructions/author.md",
-    "server/render/render-probes/layout.js",
+    "server/render/render-probes/layout.ts",
   ])("ignores %s, which no open page runs", (path) =>
     Effect.gen(function* () {
       expect(yield* identity(path)).toBe(yield* identity());
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it.effect("carries no TypeScript source in ServingRuntime.source", () =>
+  it.effect("carries no TypeScript source in ServingRuntime.source or probes", () =>
     ServingRuntime.use((runtime) =>
       Effect.sync(() => {
         expect([...runtime.source.keys()].filter((p) => p.endsWith(".ts"))).toEqual([]);
+        expect([...runtime.probes.keys()].filter((p) => p.endsWith(".ts"))).toEqual([]);
+        expect(runtime.probes.has("/probes/index.js")).toBe(true);
+        expect(runtime.probes.has("/probes/layout.js")).toBe(true);
+        expect(runtime.probes.has("/probes/driver.js")).toBe(false);
       }),
     ).pipe(Effect.provide(Layer.provideMerge(ServingRuntime.layer, BunServices.layer))),
   );
@@ -115,17 +119,17 @@ describe("ServingRuntime.identity", () => {
         "widgets",
         "lf-sample.ts",
       );
-      const probeJs = pathService.join(
+      const probeTs = pathService.join(
         temp,
         "server",
         "render",
         "render-probes",
-        "layout.js",
+        "layout.ts",
       );
       for (const [file, content] of [
         [leafTs, "export const boot: number = 1;\n"],
         [widgetTs, "export const widget: number = 1;\n"],
-        [probeJs, "export const probe = 1;\n"],
+        [probeTs, "export const probe: number = 1;\n"],
       ] as const) {
         yield* fs.makeDirectory(pathService.dirname(file), { recursive: true });
         yield* fs.writeFileString(file, content);

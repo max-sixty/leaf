@@ -92,7 +92,7 @@ import {
 } from "../../features/margin-model.js";
 import { CHANGE_CARD } from "../../features/version.js";
 import {
-  StandHome,
+  MountMarginHome,
   marginHomesAtom,
   supplyMarginLayout,
 
@@ -102,7 +102,7 @@ import { THREAD_CARD } from "../../records/thread/outlets.js";
 import { MARGIN_REACTIONS } from "../margin-reactions.js";
 import { ROOT_LANE,               } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
-import { offerAttributes, pressAttributes } from "../../lib/controls.js";
+import { offerAttributes, buttonAttributes } from "../../lib/controls.js";
 import { actionClass } from "../../lib/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { clamp } from "../../lib/rect.js";
@@ -825,7 +825,7 @@ export function createMarginRail            (host                      ) {
         .key(MORE)
         .ref(MoreRef)
         .attrs({
-          ...pressAttributes("entry", "lf-margin-more lf-margin-entry"),
+          ...buttonAttributes("entry", "lf-margin-more lf-margin-entry"),
           ...entryAttributes(moreRecord, { relation: false }),
           // Folded, the toggle stays while its options are open, after them: a pin
           // unfolds leftward from its right edge, so the toggle stays under the press.
@@ -873,7 +873,7 @@ export function createMarginRail            (host                      ) {
                 .key(SPILL)
                 .ref(SpillRef)
                 .attrs({
-                  ...pressAttributes("entry", "lf-margin-spill lf-margin-entry"),
+                  ...buttonAttributes("entry", "lf-margin-spill lf-margin-entry"),
                   ...entryAttributes(spillRecord, { relation: false }),
                   "data-lf-spill-count": String(spill.count),
                 })
@@ -956,7 +956,7 @@ export function createMarginRail            (host                      ) {
           node = h.div
             .key(frame)
             .class(className)
-            .onMount(StandHome({ key: frame }))
+            .onMount(MountMarginHome({ key: frame }))
             .children(node ?? inner);
         return node;
       };
@@ -968,7 +968,7 @@ export function createMarginRail            (host                      ) {
               ? h.div
                   .key(item.key)
                   .class("lf-ui lf-margin-carrier")
-                  .onMount(StandHome({ key: item.key }))
+                  .onMount(MountMarginHome({ key: item.key }))
                   .children(item.rows.map(row))
               : chain("lf-margin-cut", item.frames, items(item.items)),
         );

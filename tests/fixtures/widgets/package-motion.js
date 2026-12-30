@@ -4,7 +4,7 @@
  * keeps, in `ends`, the pseudo-element of each animation that finishes on it. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const tag =
   new URL(import.meta.url).pathname.split("/").at(-1)?.replace(/\.js$/, "") ?? "";
@@ -26,7 +26,7 @@ const MountMotion = Mount.make(
       button.textContent = "Choose";
       button.onclick = () => button.classList.toggle("chosen");
       const nodes = [pulse, button];
-      if (deep) shadowStage(host, nodes);
+      if (deep) mountShadowRoot(host, nodes);
       else node.replaceChildren(...nodes);
       return Component.noop;
     }),

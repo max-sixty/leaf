@@ -550,7 +550,7 @@ export const closings = (box         , node       )            => {
   else if (hidden !== null && box.hasAttribute("data-lf-view")) found.push("view");
   return found;
 };
-// The view holder (`[data-lf-views]` or `[data-lf-view-members]`) that owns a
+// The view switcher (`[data-lf-views]` or `[data-lf-view-members]`) that owns a
 // `[data-lf-view]` member, or null.
 export const viewHolder = (box         )                 =>
   box.hasAttribute("data-lf-view")

@@ -76,7 +76,7 @@ export function boundFile(get          , binding        ) {
     beside: (path        ) =>
       serverReachable(get)
         ? pageUrl(
-            `api/files/${encodeURIComponent(binding)}/beside?path=${encodeURIComponent(path)}`,
+            `api/files/${encodeURIComponent(binding)}/relative?path=${encodeURIComponent(path)}`,
           )
         : null,
   };

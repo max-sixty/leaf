@@ -1,6 +1,6 @@
 /**
  * Behavioral unit tests for pure domain folds under `server/records/`:
- * - `standing.ts`: standing helpers & `leading` tie-breaking
+ * - `work-status.ts`: status helpers & `leading` tie-breaking
  * - `threads.ts`: `InForce`, undo/reopen/resolve/restated/overruled, `ClosureHistory`,
  *   `activeSummaries`, `progressCompletions`, `settle`, `idSubject`, `sampleEvents`,
  *   all-digit ID order preservation
@@ -25,7 +25,7 @@ import {
   on,
   rowList,
   waitsOnStep,
-} from "../../browser/runtime/lib/work-standing";
+} from "../../browser/runtime/lib/work-status";
 import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { parseSourceDocument } from "../source/html";
 import {
@@ -49,7 +49,7 @@ import {
 } from "../source/revisions";
 import {
   type PresenceReading,
-  TERMINAL,
+  AWAITING_USER,
   answerCommand,
   canonicalActivity,
   claimantTurn,
@@ -102,7 +102,7 @@ import {
   isOpen,
   leading,
   strength,
-} from "./standing";
+} from "./work-status";
 import { goalLeads, goalSteps } from "./goals";
 import { unreadContent } from "./read-state";
 import { TaskReading, answerRef, ownTaskIds } from "./tasks";
@@ -560,7 +560,7 @@ describe("a comment the agent posted a progress line under", () => {
   });
 
   test("an update under the line waits on a dialog the claimant's terminal shows", () => {
-    const standing = (state: "busy" | "terminal") =>
+    const standing = (state: "busy" | "awaiting_user") =>
       workState(
         "/tmp/p",
         [comment, pickup, line],
@@ -570,7 +570,7 @@ describe("a comment the agent posted a progress line under", () => {
         NOW,
       ).workflows.map((item) => [item.state, item.reason]);
     expect(standing("busy")).toEqual([["running", null]]);
-    expect(standing("terminal")).toEqual([["running", "terminal"]]);
+    expect(standing("awaiting_user")).toEqual([["running", "awaiting_user"]]);
   });
 
   test("a real reply holds the thread, and so does the user's reply to the line", () => {
@@ -662,7 +662,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     expect(tr.get("mv1")).not.toBe("0i");
   });
 
-  test("canonicalReports classifies effective, outranked, and settled", () => {
+  test("canonicalReports classifies effective, superseded, and settled", () => {
     const doc = parseSourceDocument(`<main><lf-board id="b"></lf-board></main>`);
     const reading = createSourceReading(doc, BOARD_AND_DRAFT_REG);
     const syncSpec = (
@@ -718,7 +718,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     );
     const reports = canonicalReports(proj);
     expect(reports.map((r) => [r.id, r.disposition])).toEqual([
-      ["rep1", "outranked"],
+      ["rep1", "superseded"],
       ["rep2", "effective"],
     ]);
   });
@@ -812,12 +812,12 @@ describe("tasks, goals, workflows, activity, and facts", () => {
       turn_closed: null,
       handover: {},
       unanswered_wake: null,
-      live_turn: { state: TERMINAL, since: "2026-12-24T11:58:00.000+00:00" },
+      live_turn: { state: AWAITING_USER, since: "2026-12-24T11:58:00.000+00:00" },
       cursor: 10,
     };
     const termTurn = claimantTurn(terminalPresent, [], now);
     expect(termTurn.running).toBe(true);
-    expect(termTurn.step?.kind).toBe("terminal");
+    expect(termTurn.step?.kind).toBe("awaiting_user");
     expect(takesInput(terminalPresent, termTurn)).toBe(true);
     expect(nudgeDue(terminalPresent, termTurn)).toBe(false);
     expect(turnOpen(terminalPresent, "t1")).toBe(true);
@@ -984,7 +984,7 @@ describe("tasks, goals, workflows, activity, and facts", () => {
     expect(endedUnwakingAct.intervention).toBe("nudge");
 
     const termWs = workState("/tmp/p", events, reading, 1, terminalPresent, NOW);
-    expect(termWs.activity.step?.kind).toBe("terminal");
+    expect(termWs.activity.step?.kind).toBe("awaiting_user");
     expect(termWs.replyOwed("c1")?.kind).toBe("reply");
     expect(answerCommand(termWs.answers[0]!.answer, "/tmp/p", true)).toContain(
       "leaf thread reply",

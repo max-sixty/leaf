@@ -294,8 +294,8 @@ test("joins a .ts-only kernel with .js specifiers and matches hashKernelInputs a
     // as soon as a `.ts` source changes.
     await mkdir(join(root, "server", "render", "render-probes"), { recursive: true });
     await writeFile(
-      join(root, "server", "render", "render-probes", "layout.js"),
-      "export const probe = 1;\n",
+      join(root, "server", "render", "render-probes", "layout.ts"),
+      "export const probe: number = 1;\n",
     );
     await mkdir(join(root, "packages"), { recursive: true });
     const makeRuntime = () =>

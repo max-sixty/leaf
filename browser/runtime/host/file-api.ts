@@ -76,7 +76,7 @@ export function boundFile(get: AtomRead, binding: string) {
     beside: (path: string) =>
       serverReachable(get)
         ? pageUrl(
-            `api/files/${encodeURIComponent(binding)}/beside?path=${encodeURIComponent(path)}`,
+            `api/files/${encodeURIComponent(binding)}/relative?path=${encodeURIComponent(path)}`,
           )
         : null,
   };

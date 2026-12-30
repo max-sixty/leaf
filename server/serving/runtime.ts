@@ -23,6 +23,7 @@ import {
 import { compiledFolder } from "../platform/compiled";
 import { RefusedError } from "../platform/refusals";
 import { hashKernelInputsFromFs, readShipped } from "../platform/shipped-js";
+import { servedNames } from "../platform/ts-names";
 import {
   canonicalJsonBytes,
   parseSourceDocument,
@@ -39,7 +40,7 @@ import {
   packagesBase,
   packageStamp,
   type PayloadProvenance,
-  payloadProvenance,
+  installProvenance,
   readLayerPackages,
   readPackageFiles,
 } from "../source/layer";
@@ -56,7 +57,7 @@ import {
   artifactVocabularyInputs,
   cacheGetOrLast,
   type CapturedResource,
-  executableIdentity,
+  reloadDigest,
   type RevisionArtifact,
 } from "../source/revisions";
 import {
@@ -121,7 +122,7 @@ export interface ExecutingArtifact {
   readonly identity: string;
   readonly layerIdentity: string;
   readonly layerDigest: string;
-  readonly executable: string;
+  readonly reloadDigest: string;
   readonly registry: ComposedRegistry;
   readonly browserRegistryBytes: Uint8Array;
   readonly widgetAliases: Readonly<Record<string, string>>;
@@ -275,13 +276,12 @@ const readProbes = Effect.fn("servingRuntime.readProbes")(function* (
   const probeRoot = pathService.join(rootDir, "server", "render", "render-probes");
   const entries = yield* fs.readDirectoryEntries(probeRoot);
   const probes = new Map<string, Uint8Array>();
-  for (const name of entries
-    .filter((entry) => entry.name.endsWith(".js") && entry.name !== "driver.js")
-    .map((entry) => entry.name)
+  for (const name of servedNames(entries.map((entry) => entry.name))
+    .filter((name) => name.endsWith(".js") && name !== "driver.js")
     .sort()) {
     probes.set(
       `/${RENDER_PROBES_DIR}/${name}`,
-      yield* fs.readFile(pathService.join(probeRoot, name)),
+      yield* readShipped(pathService.join(probeRoot, name)),
     );
   }
   if (probes.size === 0) {
@@ -562,7 +562,7 @@ export class ServingRuntime extends Context.Service<
       const probes = yield* readProbes(rootDir);
       const fsCtx = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
       const producer = yield* Effect.cached(
-        Effect.provideContext(payloadProvenance({ root: rootDir }), fsCtx).pipe(
+        Effect.provideContext(installProvenance({ root: rootDir }), fsCtx).pipe(
           Effect.orElseSucceed(() => ({})),
         ),
       );
@@ -760,7 +760,7 @@ export class ServingRuntime extends Context.Service<
               ),
               layerIdentity: layer.identity,
               layerDigest: layer.digest,
-              executable: executableIdentity(document, artifact),
+              reloadDigest: reloadDigest(document, artifact),
               registry,
               browserRegistryBytes,
               widgetAliases,

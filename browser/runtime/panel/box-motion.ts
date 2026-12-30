@@ -9,10 +9,11 @@
      unfolds the box, widens it, opens another view, changes what the open list shows by
      the user's choice or grows the height the view holds (`shape`), the box reads where
      it stands; after the draw commits it plays from there to where it stands now. A view
-     arriving in another's place plays once it stands (panel-state.js, `viewStands`),
+     arriving in another's place plays once it stands (panel-state.js, `isViewOpen`),
      fading in as the box moves to it, but for the one a send shows (`sendShows`), whose
      turn arrives by itself. At rest the box stands at `height: auto`, so typing lands in
-     one frame, and an input cancels any motion under way.
+     one frame, and an input ends any height motion under way while the box goes on to
+     its width and place (`settleHeight`).
    - Cover registration (`declareCover`, `announceReach`): tells `dom/geometry.js` what
      the panel covers now and at rest, and notifies room watchers on the next frame.
    - View-height holds (`held`): keeps controls under the pointer and holds standing
@@ -35,7 +36,6 @@
 import { fieldEditor, shownView, threadView, type PanelNodes } from "./panel-nodes.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { panelAnchoredAtom } from "./icon.js";
-import { agentLayout, chosenGrouping } from "./question-groups.js";
 import {
   listArrived,
   panelAtom,
@@ -43,13 +43,13 @@ import {
   panelNow,
   panelRow,
   panelTop,
-  viewStands,
+  isViewOpen,
 } from "./panel-state.js";
 import { threadPlaceAtom } from "./thread-place.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { setScroll } from "../dom/arrivals.js";
 import { elementBorderFrame } from "../dom/element-axes.js";
-import { focused, onCurrentLocation } from "../dom/focus.js";
+import { focused, onLocationChange } from "../dom/focus.js";
 import { afterPress, pressing } from "../dom/press.js";
 import {
   announceRoom,
@@ -112,18 +112,11 @@ const longDraft = createStateAtom(false);
 export const longDraftAtom = longDraft.atom;
 
 // What the open list shows by the user's own choice, besides which view it is: the work
-// list turned to and how that list is arranged, whether Threads' search stands, and the
-// sections unfolded. A thread's view shows its thread whatever the user chooses.
+// list turned to, whether Threads' search stands, and the sections and lines unfolded. A thread's view shows its thread whatever the user chooses.
 const listShows = (get: AtomRead) => {
-  const { workListTab, searching, unfolded } = get(panelAtom);
+  const { workListTab, searching, unfolded, openItems } = get(panelAtom);
   if (panelTop(get)?.thread) return "";
-  return [
-    workListTab,
-    get(chosenGrouping),
-    get(agentLayout),
-    searching,
-    ...[...unfolded].sort(),
-  ]
+  return [workListTab, searching, ...[...unfolded].sort(), "", ...(openItems ?? [])]
     .map(String)
     .join("\0");
 };
@@ -160,11 +153,6 @@ export const holdThreadView = () => holdThread(heightOf(threadView()));
 export const fitView = () => hold(null);
 /** The user's turn lets go of the height a press, or their caret, held. */
 export const letGoHeight = () => held.set(null);
-/** The view takes `change` more height, or gives it up, which the next draw writes and
- *  the box plays to (`shape`). */
-export const growView = (change: number) =>
-  hold(Math.max(0, (heldHeight() ?? 0) + change));
-
 // The thread a send from the page's box started, and the opening the send left, whose
 // thread's view comes in with its turn rather than fading in as it arrives in that
 // opening's place (`sendShows`).
@@ -221,6 +209,10 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   let pending: { kind: HeightKind; opening: string } | null = null;
   let captured: ReturnType<typeof readParts> | null = null;
   let boxAnimation: Animation | null = null;
+  // The view's contents held at the destination width while the box widens, which
+  // runs as long as the box's own motion (`settleHeight`).
+  let widthHold: Animation | null = null;
+  // The holds of the card's and row's heights and the row's padding.
   const innerMotions: Animation[] = [];
   // Whether the draw under way changes what the open list shows, after which the list
   // takes its room again once it stands at what it then fits (`refit`).
@@ -270,18 +262,33 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
     delete host.dataset.lfExpandMotion;
   };
 
-  const clearBoxMotion = () => {
+  const clearHeightMotion = () => {
     endExpandMotion();
-    boxAnimation?.cancel();
-    boxAnimation = null;
     for (const anim of innerMotions.splice(0)) anim.cancel();
   };
 
-  const cancelMotion = () => {
+  const clearBoxMotion = () => {
+    clearHeightMotion();
+    boxAnimation?.cancel();
+    boxAnimation = null;
+    widthHold?.cancel();
+    widthHold = null;
+  };
+
+  // An input ends what holds the box's height, so the lines it adds show in the frame it
+  // lands in. The box goes on moving to its width and place, carrying the field with it:
+  // ending that motion would snap the field to its destination and jump it sideways under
+  // the words being typed.
+  const settleHeight = () => {
     pending = null;
     captured = null;
-    clearBoxMotion();
+    clearHeightMotion();
     heightMotion.cancel();
+  };
+
+  const cancelMotion = () => {
+    settleHeight();
+    clearBoxMotion();
   };
 
   // Whether the view standing is of a thread the reading has moved to the page, which
@@ -387,7 +394,10 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
       // jump its end-aligned controls, such as Close, to their destination at once.
       if (from?.box && to.box && to.box.width > from.box.width) {
         const width = `${to.box.width}px`;
-        hold(host.querySelector(".lf-fp-opened"), [{ width }, { width }]);
+        const opened = host.querySelector(".lf-fp-opened");
+        widthHold = opened
+          ? tweenMotion(opened, [{ width }, { width }], { duration, easing })
+          : null;
       }
       if (kind === "expand") {
         // Hold equal-height expand/collapse moves (e.g. wrapped draft matching `6lh`) at
@@ -427,7 +437,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   }
 
   // The motion a draw owes plays as the draw commits, but for one from a view another
-  // has replaced, which plays once the view arriving stands (`viewStands`) and has drawn
+  // has replaced, which plays once the view arriving stands (`isViewOpen`) and has drawn
   // what it holds, in the frame that first shows it: a thread's card draws its messages
   // in draws its own mount starts after the one that puts the view up. The draws between
   // play none. The view fades in as the box moves to it, but for the one a send shows
@@ -444,7 +454,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
     arrival ||= nextRender(() => {
       arrival = 0;
       const owed = pending;
-      if (!owed || !viewStands(read)) return;
+      if (!owed || !isViewOpen(read)) return;
       pending = null;
       playHeight(owed.kind);
       const arrived = owed.opening !== panelNow().opening;
@@ -506,9 +516,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
     announceReach();
   });
 
-  // Typing in any text field cancels an in-flight container transition so edits always land
-  // in one frame with no lag.
-  host.addEventListener("input", cancelMotion, { signal });
+  host.addEventListener("input", settleHeight, { signal });
 
   // The box stands over the window's foot, the row and any view open above it: what it
   // covers reads as unseen (dom/geometry.js, `declareCover`), and a landing stands clear
@@ -673,7 +681,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
     } else if (pressing()) afterPress(() => followCaret(focused(read)));
     else held.set(null);
   };
-  const unhear = onCurrentLocation((node, cause) => {
+  const unhear = onLocationChange((node, cause) => {
     if (cause !== "drop") followCaret(node);
   });
 
@@ -692,7 +700,7 @@ export function standBox({ host, card, restBox, field }: PanelNodes, read: AtomR
   function holdRoom() {
     const at = panelTop();
     if (!at || at.thread || heldHeight() !== null || refitting) return;
-    const view = viewStands(read) && listArrived(at.view) ? shownView() : null;
+    const view = isViewOpen(read) && listArrived(at.view) ? shownView() : null;
     if (!view) return;
     const { width, height } = elementBorderFrame(view);
     heldWidth = width;

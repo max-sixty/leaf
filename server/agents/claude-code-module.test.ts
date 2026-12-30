@@ -619,7 +619,7 @@ describe("agents/claude-code-module", () => {
     yield* expectBand(cc, folded);
   });
 
-  test("the band warns when an unheld page needs reclaim", function* () {
+  test("the band warns when an unclaimed page needs reclaim", function* () {
     const pages = [
       samplePage({
         page_key: "k-reclaim",

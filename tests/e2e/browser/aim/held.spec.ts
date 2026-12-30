@@ -1,6 +1,6 @@
 /** Comments on what a finger holds that has no words under it, such as a picture or a
  *  chart's bar: the floating panel offers it, and the next press lets it go
- *  (runtime/annotations/composing/held.ts). Held words are selection-and-marks.spec.ts's. */
+ *  (runtime/annotations/composing/long-press.ts). Held words are selection-and-marks.spec.ts's. */
 import fs from "node:fs";
 import path from "node:path";
 import { selectionField } from "../../harness/actions.ts";

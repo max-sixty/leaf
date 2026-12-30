@@ -2,7 +2,7 @@
  * throws on any reason given. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({ Asked: {}, Gave: { reason: Schema.String } });
 
@@ -27,7 +27,7 @@ const Deletion = Html.component({
               .attr("aria-label", "Reason")
               .on("change", ({ value }) => Message.Gave({ reason: value }))
           : h.button
-              .attrs(pressAttributes("answer"))
+              .attrs(buttonAttributes("answer"))
               .on("click", Message.Asked())
               .children("Delete"),
       ),

@@ -39,6 +39,7 @@ import { openingLine } from "../records/thread/messages.js";
 import { inlineText } from "../lib/inline.js";
 import { counted, excerptWords } from "../lib/words.js";
 import { NO_QUESTIONS } from "../state/work-lists.js";
+import { messageKey } from "../state/thread/model.js";
 
 import type { SemanticNews } from "../../types/domain.js";
 import type { readApplication } from "../state/semantic-state.js";
@@ -50,9 +51,6 @@ export type ObservedNews = {
   questions: Set<string>;
   waiting: number;
 };
-
-const identity = (record: { attempt?: string | null; id?: string | null }) =>
-  record.attempt ?? record.id;
 
 // News reads the shown revision's view: the one the page just presented, whose Questions
 // the floating panel counts. While an activation waits (a gesture defers it, or
@@ -100,7 +98,7 @@ const responseFailures = (workflows: NewsReading["workflows"]) =>
   new Set(
     workflows.flatMap(
       ({ reason, failure }) =>
-        (reason === "handed_back" && failure && identity(failure)) || [],
+        (reason === "pickup_failed" && failure && messageKey(failure)) || [],
     ),
   );
 

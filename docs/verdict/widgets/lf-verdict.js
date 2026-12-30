@@ -5,7 +5,7 @@ import {
   RecordAction,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 
 const CHOICES = [
@@ -42,7 +42,7 @@ const Verdict = Html.component({
         CHOICES.map(([value, label]) => {
           const pressed = decide?.value === value;
           return h.button
-            .attrs(pressAttributes("answer"))
+            .attrs(buttonAttributes("answer"))
             .attr("data-lf-part", `choice:${value}`)
             .attr("aria-pressed", String(pressed))
             .attr("aria-disabled", String(!decide?.available))

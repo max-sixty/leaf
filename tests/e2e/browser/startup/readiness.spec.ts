@@ -914,7 +914,7 @@ test("startup faults leave authored content readable and report the first fault"
       ) {
         const response = await route.fetch();
         const body = (await response.text()).replace(
-          /(<script[^>]*data-lf-first-answer[^>]*>)[\s\S]*?(<\/script>)/,
+          /(<script[^>]*data-lf-initial-state[^>]*>)[\s\S]*?(<\/script>)/,
           "$1not-json$2",
         );
         await route.fulfill({ response, body });

@@ -16,7 +16,7 @@ export const GROUPS = Object.freeze([
 
 
 // The tabbed view's tabs, in their strip's order (`tabsProps`), which ← and → turn
-// (`SteppedTab`/`TurnedTab`, `panel-view.ts`), and the Go-to door to each list
+// (`SteppedTab`, `panel-view.ts`), and the Go-to door to each list
 // (page-keys/go-to-sequence.js), which its tab names.
 export const PANEL_TABS = Object.freeze(["menu", "user", "agent", "threads"]         );
 

@@ -59,7 +59,7 @@ const descriptor = {
   },
   quoted: false,
 };
-// Where a question stands (`server/records/standing.ts`): open on the user, answered, or
+// Where a question stands (`server/records/work-status.ts`): open on the user, answered, or
 // withdrawn.
 const OPEN = {
   next_actor: "user",
@@ -302,7 +302,7 @@ test("a gesture on one widget notifies that widget's selection alone, and droppi
   stopChoice();
   stopOther();
 
-  // Dropping a widget from the document capture removes it from effective widgets.
+  // Dropping a widget from the document capture removes it from inForce widgets.
   const own = AtomRegistry.make();
   const revApp = createSemanticApplication({ registry: own });
   revApp.identify(1);
@@ -628,7 +628,7 @@ test("one publication keeps per-input workflows and the user-first record leadin
   const asked = question("root");
   reading.browser.views[1].questions = [asked];
   reading.workflows = [
-    threadWorkflow("first-work", { state: "running", taken_in: true, seq: 1 }),
+    threadWorkflow("first-work", { state: "running", delivered: true, seq: 1 }),
     threadWorkflow("second-work", { input: "newer", seq: 2 }),
   ];
   app.adopt(reading);
@@ -784,14 +784,14 @@ test("a local send's workflow takes the served workflow's shape", () => {
       ...Object.keys(servedWorkflow()),
       "local",
       "launching",
-      "unheld",
+      "unclaimed",
       "away",
       "unsent",
     ].sort(),
   );
-  assert.equal(send.unheld, true);
+  assert.equal(send.unclaimed, true);
   assert.equal(send.away, false);
-  // Claiming the page (or serving a hosted publication) clears `unheld` on served and
+  // Claiming the page (or serving a hosted publication) clears `unclaimed` on served and
   // local workflows alike; `away` tracks local `presence === "away"` the same way.
   const served = servedWorkflow({ id: "w-served", input: "c1" });
   const unheldState = state(2, [], {
@@ -804,7 +804,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
       .peek()
       .effective.workflows.map((item) => [
         item.id,
-        Boolean(item.unheld),
+        Boolean(item.unclaimed),
         Boolean(item.away),
       ]),
     [
@@ -823,7 +823,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
       .peek()
       .effective.workflows.map((item) => [
         item.id,
-        Boolean(item.unheld),
+        Boolean(item.unclaimed),
         Boolean(item.away),
       ]),
     [
@@ -842,7 +842,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
       .peek()
       .effective.workflows.map((item) => [
         item.id,
-        Boolean(item.unheld),
+        Boolean(item.unclaimed),
         Boolean(item.away),
       ]),
     [
@@ -866,7 +866,7 @@ test("a local send's workflow takes the served workflow's shape", () => {
         .peek()
         .effective.workflows.map((item) => [
           item.id,
-          Boolean(item.unheld),
+          Boolean(item.unclaimed),
           Boolean(item.away),
         ]),
       [

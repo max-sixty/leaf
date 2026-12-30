@@ -7,13 +7,13 @@
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
    head) read and decide: `trail`, `openingId`, `query` (with `queryEdit`, which
    counts its changes), `searching`, `workListTab`, `threadExpanded`, `fieldExpanded`,
-   `unfolded`, and the opening-scoped field `openItem` (reset whenever `openingId`
-   advances); and `unreadSeatAt`, the opening that offers Next unread.
+   `unfolded` and `openItems`; and `unreadSeatAt`, the opening that offers Next unread.
 
    - Each act (`actsOn`) is one pure change of the state, published whole. It keeps the
      parent `PanelRoute`'s identity, for the place kept in each list a view opens over
      (panel-nav.js) and Questions' seating, advances `openingId` where the top route's
-     key changes, and resets the opening-scoped fields with it.
+     key changes, and keeps what the user searched or opened in a list only while that
+     list stands or a view stands over it.
    - `composed(acted, reading)` is the state the panel shows: what its acts left, with
      the thread the reading of where the open thread is drawn puts in its view over
      its lists, and the view's `opening`.
@@ -21,7 +21,7 @@
      (`createStateAtom`) inside `documentRuntimeFor(doc).registry` (so resetting the
      registry resets it cleanly), exposing the composed state as `atom` and
      `peek()`, the acts, and a thread's arrival as `arrive()`. */
-import { drawnPanelIcon, panelNodes, viewStanding } from "./panel-nodes.js";
+import { drawnPanelIcon, panelNodes, activeView } from "./panel-nodes.js";
 import { workListsAtom } from "../state/work-list-api.js";
 import { Atom, Option } from "/vendor/effect-ui.js";
 import { documentRuntimeFor, documentRuntime } from "../base/effect-runtime.js";
@@ -33,10 +33,10 @@ import {
   offersToFinger,
   selectedBox,
 } from "../annotations/composing/page-selection.js";
-import { heldTarget } from "../annotations/composing/held.js";
+import { longPressTarget } from "../annotations/composing/long-press.js";
 import { pageSearchOpen } from "../annotations/composing/page-search.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
-import { pageModesStand } from "../dom/page-modes.js";
+import { hasActivePageModes } from "../dom/page-modes.js";
 import { holdsDraft } from "../records/comment-field.js";
 import { PAGE_DRAFT, replyContext } from "../records/drafts.js";
 import {
@@ -58,6 +58,8 @@ import {
 
   threadOf,
 } from "./panel-routes.js";
+
+
 
 
 
@@ -140,7 +142,7 @@ export const INITIAL_PANEL_STATE               = Object.freeze({
   unreadSeat: false,
   under: null,
   left: null,
-  openItem: null,
+  openItems: null,
   restHere: null,
   entry: null,
 });
@@ -177,6 +179,10 @@ function withTrail(
     // Threads' search lasts while Threads stands in the trail (including a thread opened
     // over it).
     searching: state.searching && trail.some((level) => level.view === "threads"),
+    // As do the lines opened in a work list.
+    openItems: trail.some((level) => level.view === "work-list")
+      ? state.openItems
+      : null,
     threadExpanded: state.threadExpanded && Boolean(after),
     restHere: written(state),
     ...turned,
@@ -184,7 +190,6 @@ function withTrail(
     openingId,
     // A change of view is entered as the act says, or not at all.
     ...(keyChanged && {
-      openItem: null,
       entry: entered ? { ...entered, at: `${openingId}:${state.workListTab}` } : null,
     }),
   };
@@ -275,7 +280,7 @@ export const actsOn =         (act                        ) => ({
         : {
             ...state,
             workListTab: tab,
-            openItem: null,
+            openItems: null,
             entry: entry ? { ...entry, at: `${state.openingId}:${tab}` } : null,
           },
     ),
@@ -300,18 +305,9 @@ export const actsOn =         (act                        ) => ({
         ? state
         : { ...state, unreadSeatAt: state.opening, unreadSeat: true },
     ),
-  toggleOpenItem: (key        ) =>
+  setOpenItems: (keys                   ) =>
     act((state) =>
-      state.trail.at(-1)?.view === "work-list"
-        ? { ...state, openItem: state.openItem === key ? null : key }
-        : state,
-    ),
-  setOpenItem: (key               ) =>
-    act((state) =>
-      key === state.openItem ||
-      (key !== null && state.trail.at(-1)?.view !== "work-list")
-        ? state
-        : { ...state, openItem: key },
+      state.trail.at(-1)?.view === "work-list" ? { ...state, openItems: keys } : state,
     ),
 });
 
@@ -328,7 +324,7 @@ export const actsOn =         (act                        ) => ({
 
 // The reading of where the open thread is drawn, as the panel takes it
 // (records/thread/destination.js): where it is drawn, the move away from the primary
-// the page has taken on (`handedOn`), and whether the panel is the primary reader.
+// the page has taken on (`handedOn`), and whether the panel is the primary thread view.
 
 
 
@@ -368,7 +364,7 @@ const standing = (acted              , reading              )               =>
     : closed({ ...acted, under: null, openingId: acted.openingId + 1 });
 
 /** What the panel shows: what its own acts left (`acted`), and over its lists the
- *  thread the reading puts in its view while the panel is the primary reader: the one
+ *  thread the reading puts in its view while the panel is the primary thread view: the one
  *  the reading puts in the primary, or the one that arrived in the view (`under`) that
  *  the reading has moved to the page, until the page has taken the move on, so the view
  *  the user is in goes only once they have left it; never the reading the panel's own
@@ -511,7 +507,7 @@ export const keptRest = (get           = readAtom)             =>
 const wordsHeld = Atom.make((get) =>
   holdsDraft(get, PAGE_DRAFT)
     ? PAGE_DRAFT
-    : (get(heldTarget) ?? (offersToFinger(get) && get(offeredWords))),
+    : (get(longPressTarget) ?? (offersToFinger(get) && get(offeredWords))),
 );
 // Whether the user folded the row over those words, until they give way to others or
 // go.
@@ -573,8 +569,7 @@ export const {
   clearFieldExpanded,
   toggleUnfolded,
   offerUnread,
-  toggleOpenItem,
-  setOpenItem,
+  setOpenItems,
 } = store;
 const { restRoutes } = store;
 /** A thread the reading of where the open thread is drawn puts in the panel's view. */
@@ -611,7 +606,7 @@ const roomToOffer = Atom.make((get) => {
   get(offeredWords);
   const icon = drawnPanelIcon()?.getBoundingClientRect();
   const words = selectedBox();
-  if (!icon || !words || get(heldTarget)) return true;
+  if (!icon || !words || get(longPressTarget)) return true;
   const reach = get(panelAnchoredAtom) ? SEATED_REACH : HANDLE_REACH;
   return words.bottom <= icon.top - reach || words.top >= icon.bottom + reach;
 });
@@ -626,7 +621,7 @@ export const panelRow = (get           = readAtom) => {
   // it up too, so it says so and offers the latest.
   const { shown, ready } = get(versionsAtom).latest;
   const older = shown !== null && ready === null;
-  const held = pageModesStand(get) || older;
+  const held = hasActivePageModes(get) || older;
   const canClose = !panelSearch(get) && !inMode && !response && !older;
   const words = !get(foldedOver.atom) && get(wordsHeld);
   const stands = words === PAGE_DRAFT || (Boolean(words) && get(roomToOffer));
@@ -677,5 +672,5 @@ export const listArrived = (view                    , get           = readAtom) 
 
 /** Whether the view of the panel's opening stands, which the view's own mount says
  *  (panel-nodes.js, `standView`). */
-export const viewStands = (get          ) =>
-  viewStanding(get)?.opening === get(panelAtom).opening;
+export const isViewOpen = (get          ) =>
+  activeView(get)?.opening === get(panelAtom).opening;

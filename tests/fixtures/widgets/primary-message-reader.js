@@ -1,10 +1,10 @@
-/* Compiled from primary-message-reader.ts by build/typescript.mjs; edit that file. */ /* A primary reader that draws one message of the first thread rather than the whole
+/* Compiled from primary-message-reader.ts by build/typescript.mjs; edit that file. */ /* A primary thread view that draws one message of the first thread rather than the whole
  * thread: the message the reader was last asked to open, else the thread's root. It
  * registers as the reader from its own `<tag>`, which says which message it was asked to
  * open. */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import {                    PrimaryReader, ThreadPart } from "/runtime/threads.js";
+import {                    PrimaryThreadView, ThreadPart } from "/runtime/threads.js";
 
 
 const Threads = Schema.declare((value)                   => Array.isArray(value));
@@ -38,7 +38,7 @@ const MessageReader = Html.component({
       root
         .attr("data-message", model.message ?? "")
         .onMount(
-          PrimaryReader({ ready: model.token }).pipe(
+          PrimaryThreadView({ ready: model.token }).pipe(
             Mount.map((event) =>
               event._tag === "Open"
                 ? Message.Open({ token: event.token, message: event.message })

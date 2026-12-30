@@ -85,7 +85,7 @@ export interface AcquireOptions {
 }
 
 export interface TakeLeaseOptions {
-  /** Runs under a momentary shared lock before promotion to `LOCK_EX`. */
+  /** Runs under the acquired `LOCK_EX` before the lease is returned. */
   readonly prepare?: ((fd: number) => Effect.Effect<void, FileLockError>) | undefined;
 }
 
@@ -378,24 +378,17 @@ export class FileLock extends Context.Service<
               const fd = yield* openScoped(filePath, flags, unlockOnRelease).pipe(
                 Scope.provide(attemptScope),
               );
-              if (options?.prepare !== undefined) {
-                const gotShared = yield* tryLock(fd, filePath, LOCK_SH | LOCK_NB).pipe(
-                  Effect.as(true),
-                  Effect.catchTag("Contended", () => Effect.succeed(false)),
-                );
-                if (!gotShared) return "busy" as const;
-                if (!(yield* checkStillNamed(fd, filePath))) return "retry" as const;
-                yield* options.prepare(fd);
-                yield* retryExclusive(fd, filePath);
-                if (!(yield* checkStillNamed(fd, filePath))) return "retry" as const;
-                return fd;
-              }
               const gotEx = yield* tryLock(fd, filePath, LOCK_EX | LOCK_NB).pipe(
                 Effect.as(true),
                 Effect.catchTag("Contended", () => Effect.succeed(false)),
               );
               if (gotEx) {
-                return (yield* checkStillNamed(fd, filePath)) ? fd : ("retry" as const);
+                if (!(yield* checkStillNamed(fd, filePath))) return "retry" as const;
+                if (options?.prepare !== undefined) {
+                  yield* options.prepare(fd);
+                  if (!(yield* checkStillNamed(fd, filePath))) return "retry" as const;
+                }
+                return fd;
               }
               // Distinguish a live exclusive lease from a momentary probeHeld shared lock.
               const gotSh = yield* tryLock(fd, filePath, LOCK_SH | LOCK_NB).pipe(

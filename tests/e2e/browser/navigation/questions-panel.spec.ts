@@ -1,5 +1,6 @@
 /** What waits on the user: the `q` walk, the panel's Questions count and tabbed view,
  *  section placement updates, `<lf-tally>`, and icon gestures. */
+import { openLine } from "../../harness/panel.ts";
 import { devices, type Locator, type Page } from "playwright/test";
 import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
 import type * as NavigationQuestionsPanel from "../../../in_page/navigation_questions_panel.ts";
@@ -7,7 +8,7 @@ import type * as Revealing from "../../../in_page/revealing.ts";
 import {
   openQuestions,
   saveSource,
-  showDone,
+  showTasks,
   userComment,
   writeField,
 } from "../../harness/actions.ts";
@@ -491,11 +492,11 @@ test("Resolve goes on in the question walk from a card's Show, and by its tick o
   const strip = page.locator(".lf-fp-field .lf-stops");
   await expectQuestions(page, 6);
   await openQuestions(page);
-  await page
-    .locator(`${panelView("work-list")} .lf-fp-work-item`, { hasText: "Fix this cue?" })
-    .first()
-    .locator(".lf-fp-show")
-    .click();
+  const cue = page
+    .locator(`${panelView("work-list")} .lf-fp-work-item`, { hasText: "Look here." })
+    .first();
+  await openLine(cue);
+  await cue.locator(".lf-fp-show").click();
   await expect(strip).toHaveAttribute("aria-label", /^Question \d of 6$/);
   await sending(page, "the resolve", () => page.keyboard.press("r"));
   await expect(strip).toHaveAttribute("aria-label", /^Question \d of 5$/);
@@ -844,7 +845,7 @@ for (const [label, html, walked, phone] of [
         }
         await scrollSettled(page);
       } else {
-        await items.last().locator(".lf-fp-work-go").press("Enter");
+        await items.last().locator(".lf-fp-work-line").press("Enter");
         await expect(page.locator("#foot-ask")).toBeFocused();
       }
       // The last question's third answer is its field for other words.
@@ -1330,7 +1331,7 @@ test("going to a question by name says its place in Questions", async ({
   await expectWalkPosition(page, null);
 });
 
-test("Show on an answered question leaves the walk standing", async ({
+test("going to an answered question from Tasks leaves the walk standing", async ({
   page,
   serve,
 }) => {
@@ -1352,11 +1353,11 @@ test("Show on an answered question leaves the walk standing", async ({
   await expect(page.locator("#ask-2")).toBeFocused();
   await expectWalkPosition(page, "Question 1 of 2");
 
-  const view = await openQuestions(page);
-  await showDone(page);
-  const done = view.locator('.lf-fp-work-item[data-lf-list="done"]');
-  await done.locator("button").first().click();
-  await done.locator(".lf-fp-show").click();
+  await openQuestions(page);
+  await showTasks(page);
+  await page
+    .locator('.lf-fp-work-item[data-lf-key="widget:pick-1"] .lf-fp-work-line')
+    .click();
   await expect(page.locator("#ask-1")).toBeFocused();
   await expectWalkPosition(page, "2 questions");
 });

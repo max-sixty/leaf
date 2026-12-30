@@ -58,7 +58,6 @@ const SHOWN_SOMEWHERE = [
   ".lf-grip",
   ".lf-fp-thread-controls .lf-reopen",
   ".lf-react-strip .lf-react",
-  ".lf-fp-chooser > select",
   '.lf-about-dialog button[aria-label="Copy link"]',
   ".lf-fp-compare",
   ".lf-command-reference-command",

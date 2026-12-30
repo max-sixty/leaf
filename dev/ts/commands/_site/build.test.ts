@@ -58,7 +58,7 @@ const FEATURE_GALLERY = path.join(
 );
 
 const FIRST_ANSWER_RE =
-  /(<script[^>]*data-lf-first-answer[^>]*>)([\s\S]*?)(<\/script>)/;
+  /(<script[^>]*data-lf-initial-state[^>]*>)([\s\S]*?)(<\/script>)/;
 const NOSCRIPT_TAIL_RE =
   /(?<=<\/template>)<noscript data-lf-runtime>[\s\S]*<\/noscript>$/;
 
@@ -91,6 +91,12 @@ const PublishedStateSchema = Schema.Struct({
 const DataFileSchema = Schema.Struct({
   value: Schema.Unknown,
 });
+
+const OwedAnswersSchema = Schema.fromJsonString(
+  Schema.Struct({
+    activity: Schema.Struct({ answers: Schema.Array(Schema.Unknown) }),
+  }),
+);
 
 const TestLayer = Layer.mergeAll(
   SiteServingLayer,
@@ -451,6 +457,15 @@ describe("built site and edge shells", () => {
             }
             expect(acks, stem).toHaveLength(1);
             expect(acks[0]!["through"], stem).toBe(Number(acks[0]!["seq"]) - 1);
+            // A visitor's first input hands the demo agent every answer the page owes, so
+            // one left open in the page's own history is worked on at each visit.
+            const { activity } = yield* Schema.decodeEffect(OwedAnswersSchema)(
+              yield* runLeaf(["page", "state", pageDir]),
+            );
+            expect(
+              activity.answers,
+              `${path.basename(seed)} owes these: add the task_status that ended each`,
+            ).toEqual([]);
           } else {
             expect(acks, stem).toEqual([]);
           }

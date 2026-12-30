@@ -37,7 +37,7 @@ import {
 } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
 import { commandsRan } from "../floating-panel/helpers.ts";
-import { CONTROL_LABEL_PAGE } from "./helpers.ts";
+import { CONTROL_LABEL_PAGE, pageAtRest } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
@@ -1126,6 +1126,71 @@ for (const route of ["a click", "the icon's key", "a Go-to code"] as const)
       });
     },
   );
+
+test(
+  "a band sliding over the stuck one covers it whole",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(
+      leafPage(
+        "two parts",
+        '<h1 id="title">Release plan</h1><lf-group id="ship" label="Ship it?"><h2>Ship it?</h2>' +
+          '<lf-options id="ship-q"><lf-option id="yes">Yes</lf-option><lf-option id="no">No</lf-option><lf-option id="later">Later</lf-option></lf-options></lf-group>',
+      ),
+    );
+    await openPage(page, served.url);
+    await resized(page, 1000, 420);
+    await page.locator("#ship .lf-pick").first().focus();
+    await page.keyboard.press("?");
+    const view = page.locator(".lf-command-reference-results");
+    const bands = view.locator(":scope > .lf-rows-head");
+    await expect(bands.nth(1)).toBeAttached();
+    await pageAtRest(page);
+
+    const place = (distance: number) =>
+      view.evaluate(async (v, dist) => {
+        const incoming = v.querySelectorAll(":scope > .lf-rows-head")[1]!;
+        v.scrollTop +=
+          incoming.getBoundingClientRect().top - v.getBoundingClientRect().top - dist;
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done)),
+        );
+        const box = v.getBoundingClientRect();
+        const top = incoming.getBoundingClientRect().top;
+        return { x: box.left, y: box.top, width: box.width, height: top - box.top };
+      }, distance);
+
+    const words = bands.first();
+    for (const distance of [6, 12, 20, 26]) {
+      const strip = await place(distance);
+      await pageAtRest(page);
+      const shown = await page.screenshot({ clip: strip });
+      await words.evaluate((el: HTMLElement) => {
+        el.style.color = "transparent";
+      });
+      await rendered(page);
+      const hidden = await page.screenshot({ clip: strip });
+      await words.evaluate((el: HTMLElement) => {
+        el.style.color = "";
+      });
+      await rendered(page);
+      expect(shown.equals(hidden), `stuck band shows ${distance}px above`).toBe(true);
+    }
+
+    await place(80);
+    expect(
+      await view.evaluate((v) => {
+        const incoming = v.querySelectorAll(":scope > .lf-rows-head")[1]!;
+        const box = incoming.getBoundingClientRect();
+        return (
+          document
+            .elementFromPoint(box.left + 30, box.top - 6)
+            ?.closest(".lf-rows-head") === incoming
+        );
+      }),
+    ).toBe(false);
+  },
+);
 
 test("the reference lists what the user is on then the page then the browser", async ({
   page,

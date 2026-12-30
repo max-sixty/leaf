@@ -181,8 +181,8 @@ describe("server/serving/distribution", () => {
         );
         const assets = pathService.join(temp, "browser");
         yield* writeTreeFile(
-          pathService.join(temp, "server", "render", "render-probes", "layout.js"),
-          "export const probe = 1;\n",
+          pathService.join(temp, "server", "render", "render-probes", "layout.ts"),
+          "export const probe: number = 1;\n",
         );
         yield* writeTreeFile(
           pathService.join(assets, "base.css"),
@@ -224,9 +224,9 @@ describe("server/serving/distribution", () => {
           "server",
           "render",
           "render-probes",
-          "layout.js",
+          "layout.ts",
         );
-        yield* writeTreeFile(probePath, "export const probe = 1;\n");
+        yield* writeTreeFile(probePath, "export const probe: number = 1;\n");
         yield* fs.makeDirectory(pathService.join(temp, "browser"), {
           recursive: true,
         });
@@ -250,7 +250,7 @@ describe("server/serving/distribution", () => {
 
         const before = (yield* ServingRuntime.make(temp)).identity;
 
-        yield* writeTreeFile(probePath, "export const probe = 2;\n");
+        yield* writeTreeFile(probePath, "export const probe: number = 2;\n");
         expect((yield* ServingRuntime.make(temp)).identity).toBe(before);
 
         yield* writeTreeFile(

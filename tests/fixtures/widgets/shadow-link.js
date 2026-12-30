@@ -2,7 +2,7 @@
  * to that tree when pressed. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const MountShadowLink = Mount.make(
   "test/ShadowLink",
@@ -20,7 +20,7 @@ const MountShadowLink = Mount.make(
         link.textContent = "shadow destination";
         host.shadowRoot?.append(link);
       };
-      shadowStage(host, [button]);
+      mountShadowRoot(host, [button]);
       return Component.noop;
     }),
 );

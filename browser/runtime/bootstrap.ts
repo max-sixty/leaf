@@ -114,7 +114,7 @@ import type {
       );
     });
   }
-  const incarnation = script.dataset.lfServer;
+  const serverId = script.dataset.lfServer;
   const layer = script.dataset.lfLayer;
   const release = script.dataset.lfRelease;
   let recovering = false;
@@ -216,7 +216,7 @@ import type {
           const identity = response.headers.get("Leaf-Layer");
           const currentRelease = response.headers.get("Leaf-Release");
           if (
-            (current && current !== incarnation) ||
+            (current && current !== serverId) ||
             (identity && identity !== layer) ||
             (release && currentRelease && currentRelease !== release)
           ) {

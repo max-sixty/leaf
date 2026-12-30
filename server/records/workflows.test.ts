@@ -64,8 +64,8 @@ import { AdmissionReadings, admitEvent, createMemoryPageView } from "./admission
 import { type EventRecord, readEvents, toEventRecord, unacknowledged } from "./events";
 import { history as logHistory } from "./facts";
 import type { ServedWorkflow } from "./served-readings";
-import { collection, on } from "../../browser/runtime/lib/work-standing";
-import { leading } from "./standing";
+import { collection, on } from "../../browser/runtime/lib/work-status";
+import { leading } from "./work-status";
 import { type AnswerAddress, type UpdateTaskRecord, answerRef } from "./tasks";
 import { attentionReading, pageWork } from "./workflows";
 import {
@@ -693,7 +693,7 @@ describe("records/workflows — pure folds & ordering", () => {
       text: "B",
     };
 
-    // Case 1: older running (taken_in=true) + newer waiting -> older running wins.
+    // Case 1: older running (delivered=true) + newer waiting -> older running wins.
     const runningOlder = standUpdate([
       older,
       {
@@ -714,12 +714,12 @@ describe("records/workflows — pure folds & ordering", () => {
         runningOlder.workflow,
         runningOlder.state,
         runningOlder.reason,
-        runningOlder.taken_in,
+        runningOlder.delivered,
       ],
       ["older", "running", null, true],
     );
 
-    // Case 2: older waiting (taken_in=true via pickup) + newer waiting -> older taken_in wins.
+    // Case 2: older waiting (delivered=true via pickup) + newer waiting -> older delivered wins.
     const pickedOlder = standUpdate([
       older,
       {
@@ -738,7 +738,7 @@ describe("records/workflows — pure folds & ordering", () => {
         pickedOlder.workflow,
         pickedOlder.state,
         pickedOlder.reason,
-        pickedOlder.taken_in,
+        pickedOlder.delivered,
       ],
       ["older", "waiting", null, true],
     );
@@ -805,7 +805,7 @@ describe("records/workflows — pure folds & ordering", () => {
     );
     const cardUpdate = cardAct.records.find((r) => r.id === "card-move")!;
     assert.deepStrictEqual(
-      [cardUpdate.workflow, cardUpdate.state, cardUpdate.reason, cardUpdate.taken_in],
+      [cardUpdate.workflow, cardUpdate.state, cardUpdate.reason, cardUpdate.delivered],
       ["card-move", "running", null, true],
     );
 
@@ -833,7 +833,7 @@ describe("records/workflows — pure folds & ordering", () => {
       seq: number,
       state: ServedWorkflow["state"],
       reason: ServedWorkflow["reason"] = null,
-      opts?: { readonly taken_in?: boolean; readonly task?: string },
+      opts?: { readonly delivered?: boolean; readonly task?: string },
     ): ServedWorkflow => ({
       id,
       input: id,
@@ -856,7 +856,7 @@ describe("records/workflows — pure folds & ordering", () => {
       started_by: [],
       state,
       reason,
-      taken_in: opts?.taken_in ?? true,
+      delivered: opts?.delivered ?? true,
       thread: null,
     });
     const handedBackRecord: UpdateTaskRecord = {
@@ -868,7 +868,7 @@ describe("records/workflows — pure folds & ordering", () => {
       answer: null,
       end: null,
       ...on("user"),
-      taken_in: true,
+      delivered: true,
       workflow: "back",
     };
     const orderingCases: ReadonlyArray<
@@ -889,14 +889,14 @@ describe("records/workflows — pure folds & ordering", () => {
       [
         [
           mkWorkflow("work", 1, "running"),
-          mkWorkflow("back", 2, "waiting", "handed_back", { task: "back" }),
+          mkWorkflow("back", 2, "waiting", "pickup_failed", { task: "back" }),
         ],
         ["back", "work"],
       ],
       [
         [
           mkWorkflow("opened", 1, "waiting"),
-          mkWorkflow("sent", 2, "waiting", null, { taken_in: false }),
+          mkWorkflow("sent", 2, "waiting", null, { delivered: false }),
         ],
         ["opened", "sent"],
       ],
@@ -933,12 +933,12 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         const [wf] = state.work.workflows;
         assert.deepStrictEqual(
           [wf!.input, wf!.task, wf!.state, wf!.reason, wf!.ts],
-          [source.id, source.id, "waiting", "handed_back", failure!.ts],
+          [source.id, source.id, "waiting", "pickup_failed", failure!.ts],
         );
         const [record] = servedUpdates(state.browser);
         assert.deepStrictEqual(
           [record!.id, record!.next_actor, record!.state, record!.reason],
-          [source.id, "user", "waiting", "handed_back"],
+          [source.id, "user", "waiting", "pickup_failed"],
         );
         assert.deepStrictEqual(state.work.answers, []);
         assert.deepStrictEqual(
@@ -965,7 +965,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           ["agent", resent.id],
         );
 
-        // Resolved-first keeps handed_back; resolved-after retires it.
+        // Resolved-first keeps pickup_failed; resolved-after retires it.
         for (const resolvedFirst of [true, false]) {
           const dir = yield* makePageDir();
           yield* stamp(dir);
@@ -986,7 +986,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
           assert.deepStrictEqual(st.work.answers, []);
           assert.deepStrictEqual(
             servedUpdates(st.browser).map((r) => [r.id, r.next_actor, r.reason]),
-            resolvedFirst ? [[msg.id, "user", "handed_back"]] : [],
+            resolvedFirst ? [[msg.id, "user", "pickup_failed"]] : [],
           );
         }
       }).pipe(Effect.scoped, Effect.provide(makeAgentsLayer())),
@@ -1114,7 +1114,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         const [wfFailed] = failed.work.workflows;
         assert.deepStrictEqual(
           [wfFailed!.input, wfFailed!.task, wfFailed!.state, wfFailed!.reason],
-          [answered.id, answered.id, "waiting", "handed_back"],
+          [answered.id, answered.id, "waiting", "pickup_failed"],
         );
         const [failedRec] = servedUpdates(failed.browser);
         assert.deepStrictEqual(
@@ -1233,7 +1233,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
       const initial = yield* readBoth;
       const [wf0] = initial.st.work.workflows;
       assert.deepStrictEqual(
-        [wf0!.input, wf0!.subject, wf0!.state, wf0!.taken_in, wf0!.task],
+        [wf0!.input, wf0!.subject, wf0!.state, wf0!.delivered, wf0!.task],
         [moved.id, { kind: "widget", id: "feeder-board" }, "waiting", false, moved.id],
       );
       assert.deepStrictEqual(
@@ -1276,7 +1276,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
       const afterResolve = yield* readBoth;
       const [wfLater] = afterResolve.st.work.workflows;
       assert.deepStrictEqual(
-        [wfLater!.input, wfLater!.state, wfLater!.taken_in, wfLater!.task],
+        [wfLater!.input, wfLater!.state, wfLater!.delivered, wfLater!.task],
         [later.id, "waiting", false, later.id],
       );
     }).pipe(
@@ -1314,7 +1314,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
               (yield* readServedState(dupDir)).work.workflows.map((w) => [
                 w.input,
                 w.state,
-                w.taken_in,
+                w.delivered,
               ]),
               [
                 ["c1", "running", true],
@@ -1385,7 +1385,7 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
         );
         const [turnWf] = (yield* readServedState(turnDir)).work.workflows;
         assert.deepStrictEqual(
-          [turnWf!.state, turnWf!.reason, turnWf!.taken_in],
+          [turnWf!.state, turnWf!.reason, turnWf!.delivered],
           ["stalled", "quiet", true],
         );
       }).pipe(
@@ -1601,8 +1601,8 @@ describe("records/workflows — failure recovery, resolve/reopen, thread widgets
               failed.workflows.map((w) => [w["input"], [w["task"], w["reason"]]]),
             ),
             {
-              [picked.id]: [message.id, "handed_back"],
-              [message.id]: [message.id, "handed_back"],
+              [picked.id]: [message.id, "pickup_failed"],
+              [message.id]: [message.id, "pickup_failed"],
             },
           );
           const retry =

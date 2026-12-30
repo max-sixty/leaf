@@ -12,7 +12,7 @@ import {
   Schema,
 } from "effect";
 import { canonicalPath } from "./files";
-import { defineRecord, pageStands, tolerantOptional } from "./records";
+import { defineRecord, pageExists, tolerantOptional } from "./records";
 import { RecordCorruptError } from "../platform/refusals";
 import {
   holdMode,
@@ -325,7 +325,7 @@ describe("storage/state-home and storage/records", () => {
   );
 
   it.live(
-    "pageStands treats missing/ENOTDIR/regular files as gone and PermissionDenied as standing",
+    "pageExists treats missing/ENOTDIR/regular files as gone and PermissionDenied as standing",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -336,10 +336,10 @@ describe("storage/state-home and storage/records", () => {
         yield* fs.makeDirectory(subDir);
         yield* fs.writeFileString(regularFile, "hi");
 
-        assert.isTrue(yield* pageStands(subDir));
-        assert.isFalse(yield* pageStands(regularFile));
-        assert.isFalse(yield* pageStands(pathService.join(dir, "missing")));
-        assert.isFalse(yield* pageStands(pathService.join(regularFile, "child")));
+        assert.isTrue(yield* pageExists(subDir));
+        assert.isFalse(yield* pageExists(regularFile));
+        assert.isFalse(yield* pageExists(pathService.join(dir, "missing")));
+        assert.isFalse(yield* pageExists(pathService.join(regularFile, "child")));
 
         const deniedFs = FileSystem.layerNoop({
           stat: (p) =>
@@ -352,7 +352,7 @@ describe("storage/state-home and storage/records", () => {
               }),
             ),
         });
-        assert.isTrue(yield* pageStands("/secret/page").pipe(Effect.provide(deniedFs)));
+        assert.isTrue(yield* pageExists("/secret/page").pipe(Effect.provide(deniedFs)));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

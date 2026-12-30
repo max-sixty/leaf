@@ -325,7 +325,7 @@ export function createThreadRoutes(
           (awaitsDrawing(anchor, placement) || !opening.placeDrawn(readAtom, id)),
         );
       };
-      // The registered primary reader, which the opening now puts the thread in: the
+      // The registered primary thread view, which the opening now puts the thread in: the
       // route records it, so the primary draws it, and lands the user there. The open
       // ends once the route ends, as a newer navigation interrupting it does, or once
       // the reader gives up its place, which ends the route's waits on it too.
@@ -502,7 +502,7 @@ export function createThreadRoutes(
         // drawn target, after departure is planned. A thread opened where the user is
         // reveals it here, opening the tab or disclosure that holds it, unless the caller
         // keeps every scroller still, since a tab switch scrolls its strip. A passage that
-        // stays hidden leaves the thread to the primary reader.
+        // stays hidden leaves the thread to the primary thread view.
         if (
           preview &&
           navigationStep &&
@@ -927,7 +927,7 @@ export function createThreadRoutes(
 
   // A change of the opening's reading (destination.js, `moves`) under the same request
   // is a move Leaf makes (`leafMove`), which `carry` follows: into or out of the primary
-  // or into a seat; into another primary reader, as a revision replacing the owner of a
+  // or into a seat; into another primary thread view, as a revision replacing the owner of a
   // package's reader hands its threads to the reader it draws in its place; and into
   // any reader once none drew the thread, as the panel once a package's reader has left
   // with none in its place. A press that chooses where threads open, as the card's Open

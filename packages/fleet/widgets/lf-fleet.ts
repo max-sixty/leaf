@@ -135,7 +135,7 @@ import { OpenThread, readThreads } from "/runtime/threads.js";
 import {
   actionPress,
   type PressButton,
-  pressAttributes,
+  buttonAttributes,
   radioGroup,
   searchFieldMarks,
   searchFieldView,
@@ -187,8 +187,8 @@ import {
   rowSubtitle,
   rowTooltipDetail,
   nextSweepStop,
-  type Standing,
-  type StandingMark,
+  type WorkStatus,
+  type StatusMark,
   type SweepStop,
   sweepStopLeft,
   sessionKey,
@@ -199,7 +199,7 @@ import {
   summaryGoals,
   sweepStops,
   syncRailOrder,
-  type ThreadStandings,
+  type ThreadStatuses,
   type Unread,
   unreadIn,
   visiblePagesInSections,
@@ -212,7 +212,7 @@ import type {
 } from "../../../browser/types/contract.js";
 import { GlideRows } from "./glide.js";
 import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
-import { standingMark, waitingMarks } from "./marks.js";
+import { statusMark, waitingMarks } from "./marks.js";
 import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
 
 const LivePages = UiAtom.share(
@@ -227,7 +227,7 @@ const NO_PAGES: readonly FleetPage[] = [];
 
 /** How the page's threads stand, for the ones that answer a request. */
 const Threads = UiAtom.share(
-  Atom.make((get): ThreadStandings =>
+  Atom.make((get): ThreadStatuses =>
     Object.fromEntries(
       readThreads(get).threads.map((thread) => [
         thread.id,
@@ -702,7 +702,7 @@ type RailReading = {
   readonly props: FleetProps;
   readonly reads: {
     readonly pages: readonly FleetPage[] | null;
-    readonly threads: ThreadStandings;
+    readonly threads: ThreadStatuses;
   };
 };
 
@@ -943,7 +943,7 @@ const lineCounts = (h: Html.H<FleetMessage>, added: number, removed: number) => 
 ];
 
 type RowLines = {
-  readonly mark: StandingMark | "asked" | "failed" | null;
+  readonly mark: StatusMark | "asked" | "failed" | null;
   readonly title: string;
   readonly unread?: Unread;
   readonly counters?: readonly PriorityCounter[];
@@ -986,7 +986,7 @@ function rowLines(h: Html.H<FleetMessage>, row: RowLines, beneath = false) {
     h.div
       .class("lf-fleet-row-main")
       .children(
-        mark === null ? null : standingMark(h, mark),
+        mark === null ? null : statusMark(h, mark),
         h.span.class("lf-fleet-row-title").children(title),
         beneath ? words : null,
         waitingMarks(h, unread, counters),
@@ -1022,7 +1022,7 @@ function menuHead(
   h: Html.H<FleetMessage>,
   title: string,
   meta: readonly string[],
-  standing: Standing | null,
+  standing: WorkStatus | null,
 ) {
   const age = liveAge(h, standing?.ts ?? null);
   return h.div
@@ -1036,9 +1036,9 @@ function menuHead(
         : null,
       standing
         ? h.div
-            .class("lf-fleet-pop-standing")
+            .class("lf-fleet-pop-status")
             .children(
-              standingMark(h, standing.mark),
+              statusMark(h, standing.mark),
               h.span
                 .attr("data-lf-voice", standing.voice)
                 .children(
@@ -1098,7 +1098,7 @@ const menuAct = (
   }: { readonly exhibit: boolean; readonly pending?: boolean },
 ) =>
   h.button
-    .attrs(pressAttributes("word", "lf-fleet-pop-act"))
+    .attrs(buttonAttributes("word", "lf-fleet-pop-act"))
     .attrs({ popovertarget: popId, popovertargetaction: "hide" })
     .attr("disabled", exhibit ? "" : undefined)
     .attr("aria-disabled", pending ? "true" : undefined)
@@ -1206,7 +1206,7 @@ const rowPress = (
 ) =>
   h.button
     .ref(RowRef.at(key))
-    .attrs(pressAttributes("row", "lf-fleet-row"))
+    .attrs(buttonAttributes("row", "lf-fleet-row"))
     .attr("data-lf-pill", "")
     .attr("data-lf-attention", attention ? "1" : undefined)
     .attr("disabled", exhibit ? "" : undefined)
@@ -1237,7 +1237,7 @@ function drawRow(
     };
     /** What the menu holds: its head, what waits on the user, what changed and its acts. */
     readonly meta: readonly string[];
-    readonly standing?: Standing | null;
+    readonly standing?: WorkStatus | null;
     readonly items?: (popId: string) => View.Input<FleetMessage>;
     readonly acts: (popId: string) => View.Children<FleetMessage, never>;
   },
@@ -1290,7 +1290,7 @@ function drawRow(
         ? h.div.class("lf-fleet-parked-bar").children(
             face(),
             h.button
-              .attrs(pressAttributes("word", "lf-fleet-unpark-btn"))
+              .attrs(buttonAttributes("word", "lf-fleet-unpark-btn"))
               .attr("disabled", exhibit ? "" : undefined)
               .on("click", FleetMessage.TogglePark({ key: unparks.key }))
               .children("Unpark"),
@@ -1380,7 +1380,8 @@ function renderPageRow(
       unparks: entry?.options.showInlineUnpark ? entry.entry : null,
       press: {
         page,
-        attention: needsAttention(page) || entry?.entry.standing.mark === "terminal",
+        attention:
+          needsAttention(page) || entry?.entry.standing.mark === "awaiting_user",
         held: entry?.options.held,
         own: true,
         // One line has little room for the agent's words.
@@ -1409,7 +1410,7 @@ function renderPageRow(
 }
 
 /** A session holding several pages: its own row, with its mark and status line
- *  (`sessionStanding`) or the agent's reason, over a one-line row for each page. A
+ *  (`sessionWorkStatus`) or the agent's reason, over a one-line row for each page. A
  *  press on its row opens the shown page where that is one of its own, and its first
  *  page otherwise. Its menu holds what the session has changed, and Park and End session
  *  for all of it. */
@@ -1439,7 +1440,7 @@ function renderSession(
         unparks: options.showInlineUnpark ? entry : null,
         press: {
           page: pages.find((page) => page.page_key === options.selectedKey) ?? pages[0],
-          attention: pages.some(needsAttention) || standing.mark === "terminal",
+          attention: pages.some(needsAttention) || standing.mark === "awaiting_user",
           held: options.held,
           own: false,
           says: entryPlaceParts(entry).join(" · "),
@@ -1558,7 +1559,7 @@ function pageMenuItems(
   popId: string,
   exhibit: boolean,
 ) {
-  const waits = entry?.standing.mark === "terminal" ? entry.standing.text : null;
+  const waits = entry?.standing.mark === "awaiting_user" ? entry.standing.text : null;
   const unread = dedupedUnreadThreads(page);
   const item = (
     key: string,
@@ -1569,7 +1570,7 @@ function pageMenuItems(
   ) =>
     h.button
       .key(key)
-      .attrs(pressAttributes("row", "lf-fleet-pop-item"))
+      .attrs(buttonAttributes("row", "lf-fleet-pop-item"))
       .attrs({ popovertarget: popId, popovertargetaction: "hide" })
       .attr("disabled", exhibit ? "" : undefined)
       .on("click", FleetMessage.SelectPage({ pageKey: page.page_key, ...place }))
@@ -1577,7 +1578,7 @@ function pageMenuItems(
         h.span.class("lf-fleet-pop-glyph").attr("aria-hidden", "true").children(glyph),
         h.span
           .class("lf-fleet-pop-text")
-          .attr("data-lf-voice", key === "terminal" ? "leaf" : undefined)
+          .attr("data-lf-voice", key === "awaiting_user" ? "leaf" : undefined)
           .children(text),
         kind && h.span.class("lf-fleet-pop-kind").children(kind),
       );
@@ -1591,7 +1592,7 @@ function pageMenuItems(
             .attr("data-lf-tone", "ok")
             .children("Questions"),
           waits !== null
-            ? item("terminal", ">_", waits, null, {
+            ? item("awaiting_user", ">_", waits, null, {
                 target: null,
                 thread: null,
               })
@@ -1641,7 +1642,7 @@ function bandToggle(
   exhibit: boolean,
 ) {
   return h.button
-    .attrs(pressAttributes("fold", "lf-fleet-band-toggle"))
+    .attrs(buttonAttributes("fold", "lf-fleet-band-toggle"))
     .attr("data-lf-band", "")
     .attr("data-lf-glide", `band:${band.id}`)
     .attr("aria-expanded", band.open ? "true" : "false")
@@ -1721,7 +1722,7 @@ function renderSweep(
         // (`parking`).
         entry && !isParked(entry, parked)
           ? h.button
-              .attrs(pressAttributes("word", "lf-fleet-sweep-park"))
+              .attrs(buttonAttributes("word", "lf-fleet-sweep-park"))
               .attr("disabled", exhibit ? "" : undefined)
               .on("click", FleetMessage.TogglePark({ key: entry.key }))
               .children("Park")
@@ -2331,7 +2332,7 @@ const Fleet = Html.component({
     const drawSummaryRow = (shownRow: WidgetKeys) => {
       const row = h.button
         .ref(RowRef.at(SUMMARY))
-        .attrs(pressAttributes("row", "lf-fleet-row"))
+        .attrs(buttonAttributes("row", "lf-fleet-row"))
         .attr("data-lf-pill", "")
         .attr("disabled", exhibit ? "" : undefined)
         .attr(
@@ -2503,7 +2504,7 @@ const Fleet = Html.component({
                 ),
             ),
             h.button
-              .attrs(pressAttributes("word", "lf-fleet-new"))
+              .attrs(buttonAttributes("word", "lf-fleet-new"))
               .attr("aria-haspopup", "dialog")
               .attr("aria-label", "New session")
               .attr("disabled", exhibit ? "" : undefined)
@@ -2532,7 +2533,7 @@ const Fleet = Html.component({
                           searching
                             ? h.button
                                 .attrs(
-                                  pressAttributes("inline", "lf-fleet-clear-filter"),
+                                  buttonAttributes("inline", "lf-fleet-clear-filter"),
                                 )
                                 .attr("disabled", exhibit ? "" : undefined)
                                 .on("click", FleetMessage.ClearFilter())
@@ -2602,7 +2603,7 @@ const Fleet = Html.component({
                       (press) => keys.control(press, "fleet.sidebar").ref(ShowRailRef),
                     ),
                     h.button
-                      .attrs(pressAttributes("word", "lf-fleet-ribbon-trigger"))
+                      .attrs(buttonAttributes("word", "lf-fleet-ribbon-trigger"))
                       .attr("aria-expanded", model.railOverlayOpen ? "true" : "false")
                       .attr("disabled", exhibit ? "" : undefined)
                       .on("click", FleetMessage.ToggleRailOverlay({ open: null }))

@@ -30,7 +30,7 @@ import { withActivatedPage } from "../records/activation";
 import { appendEvent } from "../records/test-helpers";
 import { PageServices, type ServiceRecord } from "../serving/service-record";
 import { WakeNotifier } from "../serving/services";
-import { type PayloadProvenance, payloadProvenance } from "../source/layer";
+import { type PayloadProvenance, installProvenance } from "../source/layer";
 import { RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -686,7 +686,7 @@ let checkoutProvenancePromise: Promise<PayloadProvenance> | undefined;
 export const checkoutProvenance: Effect.Effect<PayloadProvenance> = Effect.promise(
   () =>
     (checkoutProvenancePromise ??= Effect.runPromise(
-      payloadProvenance({ includePath: true }).pipe(Effect.provide(BunServices.layer)),
+      installProvenance({ includePath: true }).pipe(Effect.provide(BunServices.layer)),
     )),
 );
 

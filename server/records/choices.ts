@@ -32,7 +32,7 @@ import { sha256Hex } from "../storage/state-home";
 import { projectedActionHolders, recordedOwner } from "./projection";
 import type { QuestionRecord } from "./questions";
 import type { OfferSchema } from "./served-readings";
-import { answered } from "./standing";
+import { answered } from "./work-status";
 import type { WorkReading } from "./workflows";
 
 type Offer = typeof OfferSchema.Type;

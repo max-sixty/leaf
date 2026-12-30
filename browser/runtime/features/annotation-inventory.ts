@@ -488,7 +488,7 @@ export function createAnnotationInventory({
           ? "waiting"
           : receipt.state === "running"
             ? "activity"
-            : receipt.taken_in
+            : receipt.delivered
               ? "pickup"
               : "sent",
       word,
@@ -826,7 +826,7 @@ export function createAnnotationInventory({
       // (`delivered`).
       const drawn =
         ["sent", "pickup"].includes(face.kind) &&
-        !receipt.unheld &&
+        !receipt.unclaimed &&
         declarationFor(byId(entry.e.widget))?.question === entry.e.verb &&
         answers(entry);
       add(collecting, target, {

@@ -42,10 +42,10 @@ import {
 } from "../transport/notifications.js";
 import { getService } from "../base/document-context.js";
 import {
-  currentLocationIn,
+  isLocationWithin,
   focusDestination,
   focused,
-  onCurrentLocation,
+  onLocationChange,
 } from "../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
 import { motionPlays } from "../dom/motion.js";
@@ -435,7 +435,7 @@ export const WalkStop = Mount.make(
         jump: null,
         mode: null,
       };
-      said = { walk, held: currentLocationIn(readAtom, node) };
+      said = { walk, held: isLocationWithin(readAtom, node) };
       stepTo(walk, endsOf(node, place.list));
     };
     // Focus leaving a stop that has held it is the user leaving the place said there.
@@ -450,7 +450,7 @@ export const WalkStop = Mount.make(
     };
     return Effect.acquireUseRelease(
       Effect.sync(() => {
-        const unfocus = onCurrentLocation(left);
+        const unfocus = onLocationChange(left);
         const unmoment = registry.subscribe(answeringStepAtom, (active) => {
           if (!active) end();
         });

@@ -32,7 +32,7 @@ import {
 } from "../source/registry";
 import {
   captureCandidateArtifact,
-  executableIdentity,
+  reloadDigest,
   loadRevision,
 } from "../source/revisions";
 import { dependencyReference, resolveDependency } from "../source/urls";
@@ -153,7 +153,7 @@ const compose = (
     document: parseSourceDocument(html),
     revision: 1,
     version: null,
-    executable: "sha256:fixture",
+    reloadDigest: "sha256:fixture",
     resources: opts?.resources ?? new Map(),
     registry: opts?.registry ?? {},
     delivery,
@@ -1203,7 +1203,7 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
       }),
     ));
 
-  it("enforces executable identity boundaries, cross-Leaf digest parity, jsonScript escaping, host marks, source template wrapping, and plain-text <pre> rewrites", () =>
+  it("enforces reload-digest boundaries, cross-Leaf digest parity, jsonScript escaping, host marks, source template wrapping, and plain-text <pre> rewrites", () =>
     runTemp((dir) =>
       Effect.gen(function* () {
         const hostile = "</script><!--<script>alert(1)</script>";
@@ -1322,7 +1322,7 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
         const cap = (markup: string, reg: ComposedRegistry = EMPTY_COMPOSED_REGISTRY) =>
           Effect.map(capture(dir, markup, reg), (art) => ({
             digest: art.digest,
-            exec: executableIdentity(parseSourceDocument(markup), art),
+            exec: reloadDigest(parseSourceDocument(markup), art),
           }));
 
         const script =

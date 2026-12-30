@@ -334,7 +334,7 @@ test("a row's menu says how its session or page stands, each only of itself", as
     });
     const menu = await openRowMenu(page, row, title);
     await expect(menu).toBeVisible();
-    const words = await menu.locator(".lf-fleet-pop-standing").allInnerTexts();
+    const words = await menu.locator(".lf-fleet-pop-status").allInnerTexts();
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
     return words;
@@ -559,7 +559,7 @@ test("a launch the page can't take leaves the dialog open on its words", async (
     async (route) => {
       const response = await route.fetch();
       const body = (await response.text()).replace(
-        /(<script[^>]*data-lf-first-answer[^>]*>)[\s\S]*?(<\/script>)/,
+        /(<script[^>]*data-lf-initial-state[^>]*>)[\s\S]*?(<\/script>)/,
         `$1${JSON.stringify({ status: 500, headers: {}, body: { error: "No log." } })}$2`,
       );
       await route.fulfill({ response, body });
@@ -1340,7 +1340,7 @@ test("the address names the shown page and a Sweep steps through what waits", as
   await listPages(page, [
     listed(importer, "Cut the importer over", { questions: ["q1", "q2"] }),
     listed(baffles, "Fit the baffles", {
-      step: { kind: "terminal", since: null },
+      step: { kind: "awaiting_user", since: null },
     }),
     listed(survey, "Survey notes", { state: "running", detail: "counting" }),
   ]);
@@ -1874,7 +1874,7 @@ test("a ring turns on a working session whose counts look like any other", async
   await listPages(page, [
     listed("a".repeat(32), "Fit the baffles", {
       questions: ["q1", "q2"],
-      step: { kind: "terminal", since: null },
+      step: { kind: "awaiting_user", since: null },
     }),
     listed("d".repeat(32), "Draft the minutes", {
       questions: ["q1"],

@@ -5,7 +5,7 @@
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
 import { turnMessage } from "../../browser/runtime/lib/thread-readings";
-import { collection } from "../../browser/runtime/lib/work-standing";
+import { collection } from "../../browser/runtime/lib/work-status";
 import { getOrInsert } from "../platform/util";
 import type { LfElementRecord } from "../source/html";
 import type { SourceReading } from "../source/reading";
@@ -35,7 +35,7 @@ import {
   type DistributiveOmit,
   type RecordCollection,
   answered,
-} from "./standing";
+} from "./work-status";
 import { type UpdateTaskRecord, TaskReading, updateTask } from "./tasks";
 import {
   type FoldedThread,
@@ -53,10 +53,10 @@ import {
 /** A user's update handed to the agent, before a session's presence says how it stands. */
 export type WorkflowEvidence = DistributiveOmit<
   ServedWorkflow,
-  "state" | "reason" | "taken_in" | "thread"
+  "state" | "reason" | "delivered" | "thread"
 > & {
   readonly pickup: "opened" | "queued" | null;
-  readonly handed_back: boolean;
+  readonly pickup_failed: boolean;
   readonly start: ServedStart | null;
 };
 
@@ -269,7 +269,7 @@ const handedOver = (params: {
       session: authorRec?.session ?? null,
       failure:
         failure !== null ? { id: failure.id, attempt: failure.attempt ?? null } : null,
-      handed_back: failure !== null,
+      pickup_failed: failure !== null,
       start,
       started_by:
         start !== null

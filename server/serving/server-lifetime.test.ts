@@ -42,20 +42,21 @@ import {
   cmdClaim,
   cmdStop,
   movePageServer,
+  startManagedPageServer,
   startPage,
   withRestartingServer,
 } from "../pages/hosting";
 import { cmdInit } from "../pages/vendoring";
 import { collectFindings } from "../platform/command-result";
-import { FileLock } from "../platform/file-lock";
+import { FileLock, LockTimeoutError } from "../platform/file-lock";
 import * as fsOps from "../platform/fs-ops";
-import { KERNEL_PROTOCOL, Leases, SERVER_LOCK } from "../platform/leases";
+import { KERNEL_PROTOCOL, Leases, SERVER_LOCK, SERVING_LOCK } from "../platform/leases";
 import { RefusedError } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
 import { readObservations } from "../records/observations";
 import { LiveServingLayer } from "../serving-layer";
-import { LAYER_FILE, payloadProvenance } from "../source/layer";
+import { LAYER_FILE, installProvenance } from "../source/layer";
 import { OBSERVATIONS_FILE, canonicalPath } from "../storage/files";
 import { noteServerFault, recordServerExit, watchServiceLifetime } from "./lifetime";
 import { pageListingPath, startListingPublisher } from "./listing-publisher";
@@ -333,7 +334,7 @@ describe("serving/server-lifetime contracts", () => {
           }).pipe(Effect.ensuring(cmdStop(racePage).pipe(Effect.ignore)));
 
           // 5. Failed change inside withRestartingServer brings persistent server back at same URL,
-          //    and preserves its own error even if revival fails on a newer-layer page.
+          //    and preserves its own error even if revival fails on a newer-protocol page.
           const failPage = yield* initPage(p.join(dir, "failed-change"));
           const started = yield* startPage(failPage, { lifetime: "persistent" });
           yield* Effect.gen(function* () {
@@ -493,7 +494,7 @@ describe("serving/server-lifetime contracts", () => {
               const lease = yield* fileLock.acquire(lockPath);
               yield* fsOps.writeLeaseFd(lease.fd, "srv-moved");
 
-              const currentRuntime = yield* payloadProvenance({ includePath: true });
+              const currentRuntime = yield* installProvenance({ includePath: true });
               const spyLeases = Leases.of({
                 ...leases,
                 acquireServing: (pg, opts) =>
@@ -1172,6 +1173,180 @@ describe("serving/server-lifetime contracts", () => {
             env: envFor("renewer"),
           });
         });
+      }),
+    { tags: ["integration"] },
+  );
+
+  it.live(
+    "bounds unresponsive server.lock waits without wedging serving.lock, rechecks lifetime on orphan exit, and drops server.lock before orphan serving.lock",
+    () =>
+      withDir("leaf-lt-lock-bounds-", (dir, fs, p) => {
+        const env = {
+          XDG_STATE_HOME: p.join(dir, "state"),
+          XDG_CONFIG_HOME: p.join(dir, "config"),
+          LEAF_RENDER_PASS: "off",
+        };
+        const layer = makeLayer(env);
+
+        return Effect.gen(function* () {
+          const fileLock = yield* FileLock;
+          const leases = yield* Leases;
+          const pageServices = yield* PageServices;
+
+          // 1. cmdStop bounds waiting on server.lock (passing a finite deadline), refuses
+          //    with the lock path + lsof hint, and releases serving.lock.
+          const pBound = yield* initPage(p.join(dir, "bounded-stop"));
+          const boundLockPath = p.join(pBound, SERVER_LOCK);
+          let observedDeadline: Duration.Input | undefined;
+          const timeoutSpyLock = FileLock.of({
+            ...fileLock,
+            acquire: (target, opts) => {
+              if (target === boundLockPath) {
+                observedDeadline = opts?.deadline;
+                return Effect.fail(
+                  new LockTimeoutError({ path: target, message: "timed out" }),
+                );
+              }
+              return fileLock.acquire(target, opts);
+            },
+          });
+          const stopRefused = yield* cmdStop(pBound).pipe(
+            Effect.provideService(FileLock, timeoutSpyLock),
+            Effect.flip,
+          );
+          assert.isDefined(observedDeadline);
+          assert.instanceOf(stopRefused, RefusedError);
+          assert.include(stopRefused.reason, boundLockPath);
+          assert.include(stopRefused.reason, "lsof");
+          yield* Effect.scoped(
+            leases.acquireServing(pBound, { deadline: Duration.zero }),
+          );
+
+          // 2. Real detached startPage over a held server.lock with missing service.json
+          //    (exact #11 state: only service@16.json present) refuses cleanly instead of
+          //    deadlocking serving.lock, and succeeds once the holder drops server.lock.
+          const pLegacy = yield* initPage(p.join(dir, "legacy-held"));
+          yield* fs.writeFileString(
+            p.join(pLegacy, "service@16.json"),
+            JSON.stringify({
+              format: "leaf-service/16",
+              enabled: true,
+              server_id: "legacy-id",
+            }),
+          );
+          const legacyScope = yield* Scope.make();
+          const legacyLock = yield* fileLock
+            .acquire(p.join(pLegacy, SERVER_LOCK))
+            .pipe(Scope.provide(legacyScope));
+          yield* fsOps.writeLeaseFd(legacyLock.fd, "legacy-id");
+
+          const refusedStart = yield* startPage(pLegacy, {
+            lifetime: "persistent",
+          }).pipe(Effect.flip);
+          assert.instanceOf(refusedStart, RefusedError);
+          assert.include(refusedStart.reason, SERVER_LOCK);
+          assert.include(refusedStart.reason, "lsof");
+          // serving.lock was released by the detached child on refusal.
+          yield* Effect.scoped(
+            leases.acquireServing(pLegacy, { deadline: Duration.zero }),
+          );
+
+          yield* Scope.close(legacyScope, Exit.void);
+          const recovered = yield* startPage(pLegacy, { lifetime: "persistent" });
+          yield* Effect.gen(function* () {
+            const resp = yield* Effect.promise(() => fetch(recovered.url));
+            assert.strictEqual(resp.status, 200);
+          }).pipe(Effect.ensuring(cmdStop(pLegacy).pipe(Effect.ignore)));
+
+          // 3. watchServiceLifetime rechecks service.json under serving.lock so a concurrent
+          //    switch from session -> persistent prevents orphan retirement.
+          const pPersistRace = yield* initPage(p.join(dir, "orphan-to-persistent"));
+          yield* writeService(pPersistRace, {
+            lifetime: "session",
+            serverId: "race-srv",
+          });
+          const raceServingPath = p.join(pPersistRace, SERVING_LOCK);
+          let switchedToPersistent = false;
+          let readsAfterSwitch = 0;
+          const stayedAlive = yield* Deferred.make<void>();
+          const raceLock = FileLock.of({
+            ...fileLock,
+            acquire: (target, opts) =>
+              Effect.gen(function* () {
+                if (target === raceServingPath && !switchedToPersistent) {
+                  switchedToPersistent = true;
+                  yield* writeService(pPersistRace, {
+                    lifetime: "persistent",
+                    serverId: "race-srv",
+                  }).pipe(
+                    Effect.provideService(PageServices, pageServices),
+                    Effect.orDie,
+                  );
+                }
+                return yield* fileLock.acquire(target, opts);
+              }),
+          });
+          const raceServices = PageServices.of({
+            ...pageServices,
+            readService: (pg) =>
+              pageServices.readService(pg).pipe(
+                Effect.tap(() => {
+                  if (pg === pPersistRace && switchedToPersistent) {
+                    readsAfterSwitch += 1;
+                    // Read 1 is the recheck inside serving.lock; read 2 proves the next
+                    // loop iteration ran without returning "orphaned".
+                    if (readsAfterSwitch >= 2) {
+                      return Deferred.succeed(stayedAlive, undefined).pipe(
+                        Effect.ignore,
+                      );
+                    }
+                  }
+                  return Effect.void;
+                }),
+              ),
+          });
+          const watcher = yield* Effect.forkChild(
+            Effect.scoped(
+              watchServiceLifetime(pPersistRace, "race-srv", {
+                pollMs: 10,
+                orphanGraceMs: 10,
+              }).pipe(
+                Effect.provideService(FileLock, raceLock),
+                Effect.provideService(PageServices, raceServices),
+              ),
+            ),
+          );
+          yield* Deferred.await(stayedAlive);
+          assert.isUndefined(watcher.pollUnsafe());
+          yield* writeService(pPersistRace, {
+            enabled: false,
+            lifetime: "persistent",
+            serverId: "race-srv",
+          });
+          assert.strictEqual(yield* Fiber.join(watcher), "stopped");
+
+          // 4. Orphan retirement releases server.lock and closes the listening socket BEFORE
+          //    outer scope releases orphan serving.lock.
+          const pOrphan = yield* initPage(p.join(dir, "orphan-order"));
+          const outerScope = yield* Scope.make();
+          const managed = yield* startManagedPageServer(pOrphan, {
+            host: "127.0.0.1",
+            bind: "127.0.0.1",
+            lifetime: "session",
+          }).pipe(Scope.provide(outerScope));
+          const endReason = yield* managed.waitUntilEnded;
+          assert.strictEqual(endReason, "orphaned");
+          assert.isTrue(yield* fileLock.probeHeld(p.join(pOrphan, SERVING_LOCK)));
+          assert.isFalse(yield* fileLock.probeHeld(p.join(pOrphan, SERVER_LOCK)));
+          const unreachable = yield* Effect.promise(() =>
+            fetch(managed.url)
+              .then(() => false)
+              .catch(() => true),
+          );
+          assert.isTrue(unreachable);
+          yield* Scope.close(outerScope, Exit.void);
+          assert.isFalse(yield* fileLock.probeHeld(p.join(pOrphan, SERVING_LOCK)));
+        }).pipe(Effect.provide(layer));
       }),
     { tags: ["integration"] },
   );

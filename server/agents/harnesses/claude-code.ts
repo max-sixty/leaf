@@ -143,7 +143,7 @@ const decodeClaudeSettings = Schema.decodeUnknownOption(ClaudeSettingsSchema);
 
 export const LIVE_STATUS_MAP: Readonly<Record<string, LiveTurn["state"]>> = {
   busy: "busy",
-  waiting: "terminal",
+  waiting: "awaiting_user",
   idle: "idle",
   shell: "idle",
 };

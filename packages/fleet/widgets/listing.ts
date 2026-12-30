@@ -59,7 +59,7 @@ export function sessionWaiting(pages: readonly ServedLivePage[]): Waiting {
  *  taken from any. */
 export function sessionStep(pages: readonly ServedLivePage[]) {
   const steps = pages.flatMap((page) => page.activity.step ?? []);
-  return steps.find(({ kind }) => kind === "terminal") ?? steps[0] ?? null;
+  return steps.find(({ kind }) => kind === "awaiting_user") ?? steps[0] ?? null;
 }
 
 /** The session holding a page, or null where none does. */

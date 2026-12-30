@@ -38,7 +38,7 @@ import {
   leafServerSpawnSpec,
   startDetached,
 } from "../platform/detached";
-import { FileLock, type StartLock } from "../platform/file-lock";
+import { FileLock, type HeldLock, type StartLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
 import {
   KERNEL_PROTOCOL,
@@ -83,7 +83,7 @@ import { WakeNotifier } from "../serving/services";
 import {
   isRunningLeaf,
   orLayerUnavailable,
-  payloadProvenance,
+  installProvenance,
   readLayerPackages,
   requireLayerRecord,
   userInstructions,
@@ -133,6 +133,59 @@ export const hideFromGit = Effect.fn("hosting.hideFromGit")(function* (
   }
 });
 
+/** Cap waiting on a long-lived `server.lock` lease so an unresponsive holder refuses instead of wedging `serving.lock`. */
+const SERVER_STOP_TIMEOUT: Duration.Duration = Duration.seconds(10);
+
+/**
+ * Signal the page's current server to stop via `service.json` and acquire
+ * `server.lock` inside the caller's `Scope` within `SERVER_STOP_TIMEOUT`.
+ */
+const stopAndAcquireServerLock = Effect.fn("hosting.stopAndAcquireServerLock")(
+  function* (
+    canonicalDir: string,
+    options?: { readonly stopping?: boolean },
+  ): Effect.fn.Return<
+    { readonly wasRunning: boolean; readonly lease: HeldLock },
+    RefusedError | LockedRecordError,
+    Scope.Scope | FileSystem.FileSystem | Path.Path | FileLock | PageServices
+  > {
+    const pathService = yield* Path.Path;
+    const fileLock = yield* FileLock;
+    const pageServices = yield* PageServices;
+    const lockPath = pathService.join(canonicalDir, SERVER_LOCK);
+    const servicePath = pathService.join(canonicalDir, SERVICE_FILE);
+
+    const wasRunning = yield* fileLock.probeHeld(lockPath);
+    const service = yield* pageServices.readService(canonicalDir);
+    if (service !== undefined) {
+      const enabled = service.enabled && options?.stopping !== true;
+      yield* pageServices.writeService(canonicalDir, {
+        ...service,
+        enabled,
+        serverId: "",
+      });
+    } else {
+      yield* SERVICE.remove(servicePath);
+    }
+
+    // Wait boundedly for the previous incarnation to drop `server.lock`.
+    const lease = yield* fileLock
+      .acquire(lockPath, { deadline: SERVER_STOP_TIMEOUT })
+      .pipe(
+        Effect.catchTag(
+          "LockTimeoutError",
+          () =>
+            new RefusedError({
+              reason:
+                `a process still holds ${lockPath} and did not stop; ` +
+                `inspect it with \`lsof ${shellQuote(lockPath)}\`, stop it, and retry`,
+            }),
+        ),
+      );
+    return { wasRunning, lease };
+  },
+);
+
 /**
  * Signal the page's current server to stop and wait until `server.lock` is
  * released. Returns whether a server was running.
@@ -142,31 +195,15 @@ export const endServer = Effect.fn("hosting.endServer")(function* (
   options?: { readonly stopping?: boolean },
 ): Effect.fn.Return<
   boolean,
-  LockedRecordError,
+  RefusedError | LockedRecordError,
   FileSystem.FileSystem | Path.Path | FileLock | PageServices
 > {
-  const pathService = yield* Path.Path;
-  const fileLock = yield* FileLock;
-  const pageServices = yield* PageServices;
   const canonicalDir = yield* canonicalPath(pageDir);
-  const lockPath = pathService.join(canonicalDir, SERVER_LOCK);
-  const servicePath = pathService.join(canonicalDir, SERVICE_FILE);
-
-  const wasRunning = yield* fileLock.probeHeld(lockPath);
-  const service = yield* pageServices.readService(canonicalDir);
-  if (service !== undefined) {
-    const enabled = service.enabled && options?.stopping !== true;
-    yield* pageServices.writeService(canonicalDir, {
-      ...service,
-      enabled,
-      serverId: "",
-    });
-  } else {
-    yield* SERVICE.remove(servicePath);
-  }
-  // Wait for the previous incarnation to drop `server.lock`.
-  yield* fileLock.withLock(lockPath, () => Effect.void);
-  return wasRunning;
+  return yield* Effect.scoped(
+    stopAndAcquireServerLock(canonicalDir, options).pipe(
+      Effect.map(({ wasRunning }) => wasRunning),
+    ),
+  );
 });
 
 /** Summary returned beside a started server's URL. */
@@ -412,7 +449,7 @@ export const cmdClaim = Effect.fn("hosting.cmdClaim")(function* (
     });
   }
   const refusal = yield* writeRefusal(canonicalDir);
-  if (refusal !== null && refusal.code === "newer-layer") {
+  if (refusal !== null && refusal.code === "newer-protocol") {
     return yield* new RefusedError({
       reason: refusal.text,
       findings: [refusal],
@@ -666,8 +703,6 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     | StateHome
   > {
     const scope = yield* Scope.Scope;
-    const pathService = yield* Path.Path;
-    const fileLock = yield* FileLock;
     const pageServices = yield* PageServices;
     const sessions = yield* Sessions;
     const harnesses = yield* Harnesses;
@@ -677,14 +712,20 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
     >();
     const canonicalDir = yield* canonicalPath(pageDir);
     const token = yield* pageServices.hostKey;
-    const runtimeInfo = yield* payloadProvenance({ includePath: true });
+    const runtimeInfo = yield* installProvenance({ includePath: true });
 
     yield* judgePage(canonicalDir);
+    // Hold `server.lock`, listening socket, handover pass, and listing publisher in
+    // `serverScope` so `end()` closes them (LIFO: publisher/handover -> socket ->
+    // `server.lock`) BEFORE outer `scope` releases any orphan `serving.lock`.
+    const serverScope = yield* Scope.fork(scope);
     const requestedPort = serviceOptions.port ?? 0;
     const before = yield* pageServices.readService(canonicalDir);
-    if (before === undefined || before.port === requestedPort) {
-      yield* endServer(canonicalDir);
-    }
+    const stopFirst = before === undefined || before.port === requestedPort;
+    let serverLease = stopFirst
+      ? (yield* stopAndAcquireServerLock(canonicalDir).pipe(Scope.provide(serverScope)))
+          .lease
+      : undefined;
 
     const listening = yield* Scope.fork(scope);
     const handle = yield* startPageServer({
@@ -708,14 +749,12 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       ),
     );
 
-    yield* endServer(canonicalDir);
-
-    // Hold `server.lock` for the lifetime of this Scope and record `serverId`.
-    const lockPath = pathService.join(canonicalDir, SERVER_LOCK);
-    const serverLease = yield* fileLock.acquire(lockPath);
+    serverLease ??= (yield* stopAndAcquireServerLock(canonicalDir).pipe(
+      Scope.provide(serverScope),
+    )).lease;
     yield* writeLeaseFd(serverLease.fd, handle.serverId);
     // The next server takes this one's address as soon as it has the lease.
-    yield* Scope.addFinalizer(scope, Scope.close(listening, Exit.void));
+    yield* Scope.addFinalizer(serverScope, Scope.close(listening, Exit.void));
 
     yield* pageServices.writeService(canonicalDir, {
       host: serviceOptions.host,
@@ -727,7 +766,9 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       serverId: handle.serverId,
     });
 
-    const handover = yield* startHandoverPass({ pageDir: canonicalDir });
+    const handover = yield* startHandoverPass({ pageDir: canonicalDir }).pipe(
+      Scope.provide(serverScope),
+    );
     yield* startListingPublisher({
       pageDir: canonicalDir,
       serverId: handle.serverId,
@@ -735,7 +776,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       readListing: handle.source.pageListing,
       onMoved: handover.notifyMoved,
       onFileChange: handle.source.watchChanges,
-    });
+    }).pipe(Scope.provide(serverScope));
 
     // Best-effort background housekeeping on startup.
     yield* Effect.forkIn(
@@ -762,6 +803,7 @@ export const startManagedPageServer = Effect.fn("hosting.startManagedPageServer"
       writeLeaseFd(serverLease.fd, "").pipe(
         Effect.ignore,
         Effect.andThen(handle.shutdown),
+        Effect.andThen(Scope.close(serverScope, Exit.void)),
         Effect.andThen(recordServerExit(canonicalDir, status, reason)),
       );
 
@@ -1011,7 +1053,7 @@ export const cmdStop = Effect.fn("hosting.cmdStop")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   boolean,
-  ServerChangingError | LockedRecordError,
+  RefusedError | ServerChangingError | LockedRecordError,
   FileSystem.FileSystem | Path.Path | FileLock | Leases | PageServices
 > {
   const leases = yield* Leases;
@@ -1140,7 +1182,7 @@ export const withRestartingServer = <A, E, R>(
   },
 ): Effect.Effect<
   A,
-  E | ServerChangingError | LockedRecordError,
+  E | RefusedError | ServerChangingError | LockedRecordError,
   | R
   | FileSystem.FileSystem
   | Path.Path

@@ -766,7 +766,7 @@ test("a panel thread represents its ask, and a Questions row goes to its own, wh
   await test.step("Questions row goes to the ask, where a digit answers", async () => {
     await openQuestions(page);
     const workCard = page.locator(".lf-fp-work-item[data-lf-key='widget:store']");
-    await workCard.locator(".lf-fp-work-go").press("Enter");
+    await workCard.locator(".lf-fp-work-line").press("Enter");
     await expect(ask).toHaveAttribute("data-lf-in-question", "1");
     await page.keyboard.press("1");
     await expect(page.locator("#store-redis")).toHaveAttribute("selected", "");

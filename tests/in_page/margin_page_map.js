@@ -9,16 +9,16 @@ import {
   stand,
   standAt,
 } from "../../dev/in_page/contributions.js";
-import { contributionEntries, onCurrentLocation } from "/runtime/check-api.js";
+import { contributionEntries, onLocationChange } from "/runtime/check-api.js";
 
 
 let heard                                   = null;
 
 /** Start recording every reading of where the user is, from here on (dom/focus.ts,
- *  `onCurrentLocation`), for `heardSince`. */
+ *  `onLocationChange`), for `heardSince`. */
 export function hear()       {
   const readings                            = (heard = []);
-  onCurrentLocation((node, cause) => void readings.push([node, cause]));
+  onLocationChange((node, cause) => void readings.push([node, cause]));
 }
 
 /** What the readers heard since the last call, each as the place the user was put and

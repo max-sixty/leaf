@@ -1,7 +1,7 @@
 /* What each press or edit in the floating panel's views does (panel-events.js): the act
    its message runs (panel-view.js, `update`), on the parts the panel was made with, which
    provides it (panel.js, `commands`), and on what the page's modules hold. */
-import { Atom, AtomRegistry, Command, Effect } from "/vendor/effect-ui.js";
+import { AtomRegistry, Command, Effect } from "/vendor/effect-ui.js";
 import { getService } from "../base/document-context.js";
 import { pageControls } from "../base/page-controls.js";
 import type { AtomRead } from "../base/state-atom.js";
@@ -16,7 +16,6 @@ import { fitView } from "./box-motion.js";
 import { fieldWalk, pressReading, type createField } from "./field.js";
 import type { createIcon } from "./icon-press.js";
 import type { createPanelKeys } from "./keys.js";
-import { chooseGrouping, layOutAgentList } from "./question-groups.js";
 import { openAbout } from "./page-about.js";
 import { openCommandReference } from "./page-keys/command-reference.js";
 import { placeBefore } from "./page-place.js";
@@ -39,10 +38,9 @@ import {
   openThreadsSearch,
   panelNow,
   panelShows,
-  setOpenItem,
   setQuery,
   toggleExpand,
-  toggleOpenItem,
+  toggleUnfolded,
 } from "./panel-state.js";
 import type { createPanelThread } from "./thread.js";
 import type { createThreads } from "./threads.js";
@@ -104,17 +102,7 @@ const actsOf = (
         .find((entry) => entry.key === `command:${FOLD}`)
         ?.press?.(null),
     PressedTab: ({ tab }) => turnTab(tab, false),
-    TurnedTab: ({ tab }) => turnTab(tab, false),
     EnteredTab: ({ tab }) => turnTab(tab, true),
-    // The list's arrangement: Questions' grouping, or Tasks' layout, which draws the
-    // list afresh from its top (panel.js, `viewKey`). A Summary has no card to stand
-    // open.
-    SelectedArrangement: ({ value }) =>
-      Atom.batch(() => {
-        if (panelNow().workListTab === "user") chooseGrouping(value);
-        else layOutAgentList(value);
-        if (value === "summary") setOpenItem(null);
-      }),
     // `/` in Threads finds a thread; Menu's search stands already.
     AskedFind: () => {
       if (panelShows("threads")) openThreadsSearch();
@@ -181,10 +169,10 @@ const actsOf = (
       openRewrite(id, PANEL_MESSAGES_SCOPE, key, { walked: true }),
 
     // ---------- the work lists ----------
-    ToggledGroup: ({ key }) => workLists.toggleGroup(key),
+    ToggledGroup: ({ key }) => toggleUnfolded(key),
     // A press on a line opens its card, or folds it; the view keeps its height where the
     // list allows (work-lists.js, `fitter`).
-    ToggledItem: ({ key }) => toggleOpenItem(key),
+    ToggledItem: ({ key }) => workLists.toggleItem(key),
     PressedComment: ({ key, target }) => workLists.comment(key, target),
     PressedShow: ({ key }) => workLists.show(key),
     PressedUndo: ({ key }) => workLists.undo(key),

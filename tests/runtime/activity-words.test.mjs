@@ -21,7 +21,7 @@ import { servedActivity, servedReading } from "../served.mjs";
 // with the work it had in hand gone quiet, or stopped with its turn; away between turns,
 // or away with an update only the user's nudge moves; and no session holding the page.
 const WORKING = { state: "running" };
-const TERMINAL = { step: { kind: "terminal", since: null } };
+const TERMINAL = { step: { kind: "awaiting_user", since: null } };
 const READY = { presence: "here", state: "waiting" };
 const QUIET = {
   presence: "here",
@@ -155,11 +155,11 @@ test("work waiting in the agent's own session says where it is answered, and is 
   const status = pageStatus(
     readAtom,
     state({
-      step: { kind: "terminal", since: minutesAgo(0) },
+      step: { kind: "awaiting_user", since: minutesAgo(0) },
     }),
   );
   assert.equal(status.explanation, "Waiting for you in Claude (just now)");
-  assert.equal(status.actionableWork, "terminal");
+  assert.equal(status.actionableWork, "awaiting_user");
   // The wait leads the sentence it interrupts.
   assert.equal(
     pageStatus(
@@ -252,7 +252,7 @@ test("each reading the user acts on differently has a kind of its own", () => {
     "stalled",
     "away",
     "away",
-    "unheld",
+    "unclaimed",
   ]);
 });
 
@@ -275,10 +275,10 @@ test("a page nobody holds says so without the agent", () => {
   assert.equal(sending.summary, "No agent");
   assert.match(sending.adds, /^Answers and comments are still being sent\./);
 
-  // Unanswered updates on an unheld local page raise the icon to amber and ask; a
+  // Unanswered updates on an unclaimed local page raise the icon to amber and ask; a
   // hosted copy (`publication`) stays on call instead.
   const waiting = pageStatus(readAtom, state(RECLAIM));
-  assert.equal(waiting.kind, "unheld");
+  assert.equal(waiting.kind, "unclaimed");
   assert.equal(waiting.tone, "away");
   assert.equal(waiting.asks, true);
   assert.equal(

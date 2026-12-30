@@ -4,6 +4,7 @@
    `kindWord`), which every surface of Leaf's that names a kind of element reads. */
 
 const HTML_WORDS: Record<string, string> = {
+  a: "link",
   input: "control",
   select: "control",
   button: "control",
@@ -80,7 +81,7 @@ export const tagWord = (tag: string) => widgetWord(tag) || (HTML_WORDS[tag] ?? t
 // playground does on each preset; else its tag without the `lf-` prefix and hyphens.
 // The word a widget's module gives its kind from its Source is the runtime's to add
 // (readings/addressable-names.js, `kindWord`).
-export function widgetWord(tag: string, element: Element | null = null) {
+function widgetWord(tag: string, element: Element | null = null) {
   return (
     element?.getAttribute("aria-roledescription")?.trim() ||
     (tag.startsWith("lf-") ? tag.slice(3).replaceAll("-", " ") : "")

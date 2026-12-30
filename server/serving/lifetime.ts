@@ -184,16 +184,23 @@ export const watchServiceLifetime = Effect.fn("lifetime.watchServiceLifetime")(
               Effect.orElseSucceed(() => false),
             );
           if (acquired) {
-            const stillUnheld = yield* claims.holder(canonicalDir).pipe(
-              Effect.flatMap(needed),
-              Effect.map((need) => !need),
-              Effect.onError(() => Scope.close(lockScope, Exit.void)),
-            );
-            if (stillUnheld) {
+            const decision = yield* Effect.gen(function* () {
+              const latest = yield* pageServices.readService(canonicalDir);
+              if (latest === undefined || !latest.enabled) return "stopped" as const;
+              if (latest.serverId !== serverId) return "replaced" as const;
+              if (latest.lifetime === "persistent") {
+                orphanedAtMs = null;
+                return null;
+              }
+              const stillNeeded = yield* needed(yield* claims.holder(canonicalDir));
+              return stillNeeded ? null : ("orphaned" as const);
+            }).pipe(Effect.onError(() => Scope.close(lockScope, Exit.void)));
+            if (decision === "orphaned") {
               yield* Scope.addFinalizer(scope, Scope.close(lockScope, Exit.void));
               return "orphaned" as const;
             }
             yield* Scope.close(lockScope, Exit.void);
+            if (decision !== null) return decision;
           } else {
             yield* Scope.close(lockScope, Exit.void);
           }

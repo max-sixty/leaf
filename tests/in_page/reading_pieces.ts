@@ -2,7 +2,7 @@
    words as the walk keeps them (readings/passages.ts), and a search over them
    (readings/passage-search.ts, `pageMatches`). */
 import { pageMatches, pageText, registry } from "/runtime/check-api.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const datum = (id: string, inner: string) =>
   `<div id="${id}" data-lf-projection="w" data-lf-datum="${id}">${inner}</div>`;
@@ -36,7 +36,7 @@ export function slotMove(
   const template = document.createElement("template");
   template.innerHTML =
     datum("ps", `<p id="sp">Staged ${first}</p>`) + datum("pt", "<p><slot></slot></p>");
-  shadowStage(host, [...template.content.childNodes]);
+  mountShadowRoot(host, [...template.content.childNodes]);
   host.innerHTML = "<i>Other</i>";
   pageText(document.body);
   const staged = host.shadowRoot?.getElementById("sp");

@@ -30,7 +30,7 @@ import { drainReading, pageText, spanIn } from "/runtime/readings/passages.js";
 import { neighbourhood } from "/runtime/readings/segment-text.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { registry } from "/runtime/state/registry.js";
-import { shadowStage } from "/runtime/shadow-stage.js";
+import { mountShadowRoot } from "/runtime/shadow-root.js";
 
 import { random } from "./seeded.mjs";
 import { settled as told } from "./timing.mjs";
@@ -78,7 +78,7 @@ const loadPage = (page = PAGE) => {
   stage(/** @type {Element} */ (document.querySelector("lf-staged")));
 };
 /** @param {Element} host */
-const stage = (host) => shadowStage(host, [...host.childNodes]);
+const stage = (host) => mountShadowRoot(host, [...host.childNodes]);
 /** A placement of the test's own over the page's walk, as the page's is built
  *  (`AnchorPlacement`), and how to let it go. */
 const placementOver = (placed = () => {}) => {
@@ -1200,7 +1200,7 @@ for (const [what, change] of [
     staged.id = "s4";
     staged.innerHTML =
       'Zero <slot name="a"></slot>alpha <slot name="b"></slot>beta end.';
-    shadowStage(host, [staged]);
+    mountShadowRoot(host, [staged]);
     // The stage clears the host's light children, so what a slot shows arrives after.
     host.insertAdjacentHTML("beforeend", '<span slot="b">gamma </span>');
     pageScriptsRan.set(true);

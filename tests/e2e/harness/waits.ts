@@ -266,13 +266,13 @@ interface SignalWindow extends Window {
 
 /** Fetch a held state read, or a held event with the state its answer carries, as a
  *  whole reading, where the page's own request asks for a patch against the reading it
- *  holds (`leaf-held-basis`). `postData` replaces the request's body. */
+ *  holds (`leaf-state-key`). `postData` replaces the request's body. */
 export async function fetchWholeState<T = ServedState>(
   route: Route,
   postData?: string,
 ): Promise<{ response: APIResponse; body: T }> {
   const headers = { ...route.request().headers() };
-  delete headers["leaf-held-basis"];
+  delete headers["leaf-state-key"];
   const response = await route.fetch({
     headers,
     ...(postData === undefined ? {} : { postData }),
@@ -796,7 +796,7 @@ export async function previewParts(
 }
 
 /** How far the page scrolls sideways, as the render check reads it (`rootOverflow`
- *  in `server/render/render-probes/layout.js`). */
+ *  in `server/render/render-probes/layout.ts`). */
 export function rootOverflow(page: Page): Promise<number> {
   return evaluateProbe<number>(page, "rootOverflow");
 }

@@ -1,6 +1,6 @@
 /* Compiled from controls_theme_and_device.ts by build/typescript.mjs; edit that file. */ /* What tests/e2e/browser/controls/theme-and-device.spec.ts does inside the page. */
 import { offerActionElement, offerAttributes } from "/runtime/lib/controls.js";
-import { backgroundFlash, dressCode } from "/runtime/widget-api.js";
+import { backgroundFlash, highlightCode } from "/runtime/widget-api.js";
 
 function leafButton(role                   , words        )                    {
   const button = offerActionElement(document.createElement("button"), role);
@@ -51,8 +51,8 @@ export function flashDuration(subject         )                {
 }
 
 /** Add a two-line block after `neighbour`, select from the first line into the
- *  second, and dress the block as Leaf dresses code (readings/code-dressing.ts,
- *  `dressCode`): what the selection says before and after, and how many lines the
+ *  second, and dress the block as Leaf dresses code (readings/code-highlighting.ts,
+ *  `highlightCode`): what the selection says before and after, and how many lines the
  *  dressed block boxes. */
 export async function dressSelectedBlock(
   neighbour         ,
@@ -65,7 +65,7 @@ export async function dressSelectedBlock(
   if (!text || !selection) throw new Error("nothing to select in the block");
   selection.setBaseAndExtent(text, 6, text, 17);
   const before = selection.toString();
-  await dressCode(block);
+  await highlightCode(block);
   return {
     before,
     after: selection.toString(),

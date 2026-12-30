@@ -69,11 +69,11 @@ class NewsError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-/** The page's first answer brought a reading that the page didn't adopt. */
-class FirstAnswerRefused extends Schema.TaggedError<
-  FirstAnswerRefused,
+/** The page's initial state brought a reading that the page didn't adopt. */
+class InitialStateRefused extends Schema.TaggedError<
+  InitialStateRefused,
   { readonly brand: unique symbol }
->()("FirstAnswerRefused", {
+>()("InitialStateRefused", {
   message: Schema.String,
 }) {}
 
@@ -85,7 +85,7 @@ export type StateRead = Readonly<{
 export type StateFeedService = Readonly<{
   startFeed: (
     firstRead: StateRead,
-  ) => Effect.Effect<void, ViewMissing | FirstAnswerRefused>;
+  ) => Effect.Effect<void, ViewMissing | InitialStateRefused>;
   onClockTick: (listener: () => void) => () => void;
 }>;
 
@@ -177,7 +177,7 @@ const fromStore = (load: PerformanceNavigationTiming) =>
 
 // The page's first answer: the state answer the document carries, a reading or the
 // fault the server met taking one, which the server that served it wrote as it served it
-// (`data-lf-first-answer`), or an export's reading.
+// (`data-lf-initial-state`), or an export's reading.
 // It goes through the gate every answer passes (`admitResponse`) and completes as a
 // fetched answer would. The element goes once read, so the page holds the reading once.
 //
@@ -196,7 +196,7 @@ export const documentRead: Effect.Effect<
   const config = yield* DocumentConfig;
   if (config.offlineInteractive) return { state: config.offlineState, fault: null };
   const carried = document.querySelector<HTMLScriptElement>(
-    'script[type="application/json"][data-lf-runtime][data-lf-first-answer]',
+    'script[type="application/json"][data-lf-runtime][data-lf-initial-state]',
   );
   if (!carried) throw new Error("the page's document carries no state answer");
   carried.remove();
@@ -534,8 +534,8 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           if (state) {
             yield* stateApplication.receiveState(state);
             if (!stateApplication.stateInHand())
-              return yield* new FirstAnswerRefused({
-                message: "the page's first state answer was not adopted",
+              return yield* new InitialStateRefused({
+                message: "the page's initial state was not adopted",
               });
           } else readNothing(fault);
           if (config.offlineInteractive) return;

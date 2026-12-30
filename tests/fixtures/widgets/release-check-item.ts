@@ -12,7 +12,7 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { ComposeThread, ThreadCards } from "/runtime/threads.js";
-import { pressAttributes } from "/runtime/lib/controls.js";
+import { buttonAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({
   Mark: { value: Schema.String },
@@ -59,19 +59,19 @@ const CheckItem = Html.component({
         drawSource(h, h.props.children ?? []),
         h.div.attr("data-lf-gen", "1").children(
           h.button
-            .attrs(pressAttributes("answer"))
+            .attrs(buttonAttributes("answer"))
             .attr("aria-pressed", verdict === "approved" ? "true" : "false")
             .attr("aria-disabled", mark?.available ? "false" : "true")
             .on("click", Message.Mark({ value: "approved" }))
             .children("Approve"),
           h.button
-            .attrs(pressAttributes("answer"))
+            .attrs(buttonAttributes("answer"))
             .attr("aria-pressed", verdict === "blocked" ? "true" : "false")
             .attr("aria-disabled", mark?.available ? "false" : "true")
             .on("click", Message.Mark({ value: "blocked" }))
             .children("Block"),
           h.button
-            .attrs(pressAttributes("answer"))
+            .attrs(buttonAttributes("answer"))
             .on("click", Message.Comment())
             .children("Comment"),
         ),

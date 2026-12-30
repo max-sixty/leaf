@@ -7,13 +7,13 @@ import {
   drawSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { shadowStage } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const Stage = Mount.make("test/ReactionStaged", { args: {} }, (node: HTMLElement) =>
   Effect.sync(() => {
     const host = node.closest("lf-staged");
     if (!(host instanceof HTMLElement)) return Component.noop;
-    shadowStage(host, [...node.childNodes]);
+    mountShadowRoot(host, [...node.childNodes]);
     return Component.noop;
   }),
 );

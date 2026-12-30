@@ -42,7 +42,7 @@ import { observeQueuedWork } from "./runtime/lib/queued-work.js";
 import { applicationLayer } from "./runtime/application.js";
 import { AnchorTravel } from "./runtime/records/app-services.js";
 import { documentRead, StateFeed } from "./runtime/host/state-feed.js";
-import { presentationStanding } from "./runtime/state/semantic-state.js";
+import { renderReadiness } from "./runtime/state/semantic-state.js";
 import {
   AtomRegistry,
   Cause,
@@ -134,7 +134,7 @@ async function boot() {
     // (`pageReadiness`), how many arrivals it has yet to land (`arrivalsOutstanding`),
     // whether its counted queue or complete finite preparation has
     // settled (`renderingState`), which elements' paints it still owes (`paintsAsked`),
-    // which presentation regions it has yet to present (`presentationStanding`),
+    // which presentation regions it has yet to present (`renderReadiness`),
     // and which native layers expose reading and controls.
     // Job lifecycle tracing binds at enqueue without replacing any rendering callback, and
     // widget preparation tracing at each declaration and its settlement.
@@ -146,7 +146,7 @@ async function boot() {
       validationEntry.lfArrivalsOutstanding = arrivalsOutstanding;
       validationEntry.lfRenderingState = renderingState;
       validationEntry.lfPaintsAsked = paintsAsked;
-      validationEntry.lfPresentationStanding = presentationStanding;
+      validationEntry.lfRenderReadiness = renderReadiness;
       validationEntry.lfObserveQueuedWork = observeQueuedWork;
       validationEntry.lfObserveWidgetPreparations = observePreparations;
       validationEntry.lfNativeLayers = nativeLayers;

@@ -219,7 +219,7 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
         assert.include(noLayerJson.error, `has no ${LAYER_FILE}`);
         assert.strictEqual(noLayerJson.findings[0]?.code, "no-layer");
 
-        // Newer protocol -> exit 1 on stdout with newer-layer finding
+        // Newer protocol -> exit 1 on stdout with newer-protocol finding
         yield* fs.writeFileString(
           pathService.join(pageDir, LAYER_FILE),
           JSON.stringify({ format: `leaf-layer/${KERNEL_PROTOCOL + 5}`, packages: [] }),
@@ -230,7 +230,7 @@ describe("commands/page-reference (production main.ts CLI, refusals, and EPIPE)"
           error: string;
           findings: Array<Record<string, unknown>>;
         };
-        assert.strictEqual(newerJson.findings[0]!["code"], "newer-layer");
+        assert.strictEqual(newerJson.findings[0]!["code"], "newer-protocol");
         assert.include(newerJson.error, "Use a newer Leaf");
 
         // Uninitialized directory -> exit 1 on stdout

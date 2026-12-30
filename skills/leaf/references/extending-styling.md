@@ -24,7 +24,9 @@ components, state, data, and keyboard commands.
 
 - **A box that scrolls** is `h.div.pipe(asReadingRegion({ name }))`, so that Leaf keeps
   the user's place in it across revisions. `name` is unique within the nearest `id`. A
-  box that only scrolls sideways takes `name: ""`, which fades its cut edges. For an
+  box that only scrolls sideways takes `name: ""`, which fades its cut edges. To adjust
+  that fade, set `data-lf-scroll-fade="end"` (no fade over a sticky start column) or
+  `"soft"` (wider partial fade for drawings). For an
   authored child, pass `{ attrs: { "data-lf-scroll": name } }` to `drawSource`. Where
   the box has a mount already, use `ReadingRegions`. Leave `overscroll-behavior` alone,
   so that the page scrolls on from the box's edge.

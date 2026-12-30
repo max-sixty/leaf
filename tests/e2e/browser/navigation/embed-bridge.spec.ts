@@ -25,7 +25,7 @@ interface ParentWindow extends Window {
 interface ChildWindow extends Window {
   sameDocument?: boolean;
   __helloSeen?: boolean;
-  __asked?: { news: number; state: number };
+  __asked?: { stream: number; state: number };
 }
 
 /** Serve a cross-port parent dashboard framing `leafUrl`, closing the server on exit. */
@@ -313,11 +313,11 @@ test(
 );
 
 const COUNT_ASKS = `
-window.__asked = { news: 0, state: 0 };
+window.__asked = { stream: 0, state: 0 };
 const nativeFetch = window.fetch.bind(window);
 window.fetch = (...args) => {
   const url = String(args[0] instanceof Request ? args[0].url : args[0]);
-  const kind = ["news", "state"].find((name) => url.includes(\`api/\${name}\`));
+  const kind = ["stream", "state"].find((name) => url.includes(\`api/\${name}\`));
   if (kind) window.__asked[kind] += 1;
   return nativeFetch(...args);
 };`;
@@ -335,7 +335,7 @@ test(
       const frame = page.locator("#leaf");
       const child = await contentFrameOf(frame);
       await waitUntilReady(child);
-      await child.waitForFunction(() => (window as ChildWindow).__asked?.news === 1);
+      await child.waitForFunction(() => (window as ChildWindow).__asked?.stream === 1);
 
       await frame.evaluate((el) => {
         (el as HTMLElement).style.display = "none";
@@ -356,7 +356,9 @@ test(
         hidden,
         { polling: 50 },
       );
-      expect(await child.evaluate(() => (window as ChildWindow).__asked?.news)).toBe(1);
+      expect(await child.evaluate(() => (window as ChildWindow).__asked?.stream)).toBe(
+        1,
+      );
     });
   },
 );

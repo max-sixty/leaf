@@ -33,7 +33,7 @@ import { fitsRun } from "../readings/landing-scroll.js";
 import { offFlow } from "../readings/off-flow.js";
 import { elementById, followDrawn, PageWalk } from "../readings/passages.js";
 import { landingBand, shownBox } from "../dom/geometry.js";
-import { PAGE_CONTROL_RANK, registerPageControl } from "../base/page-controls.js";
+import { registerPageControl } from "../base/page-controls.js";
 import { type AtomRead, createStateAtom, readAtom } from "../base/state-atom.js";
 import { TEXT_BLOCK } from "../state/kernel-facts.js";
 import { enclosingScroller } from "../readings/scroll-containers.js";
@@ -59,7 +59,7 @@ import {
 import { under } from "../lib/composed-tree.js";
 import { renderedUnder, closestAcross } from "../shared/shadow-tree.js";
 import type { HistoryService } from "../records/history.js";
-import { showHeld } from "../records/thread/held-news.js";
+import { showHeld } from "../records/thread/deferred-updates.js";
 import { THREAD, wholeThread } from "../records/thread/selectors.js";
 import { threadLanding } from "../records/thread/placement.js";
 import {
@@ -232,7 +232,7 @@ export function restoreQuestionCurrentLocation(item: string | null) {
 // policy and receive the exact drawn surface back as the lookup scope.
 //
 // A question a held turn carries has no node until its thread shows what it holds
-// (held-news.js), so materializing releases held news before opening the message.
+// (deferred-updates.js), so materializing releases held news before opening the message.
 const materializeWith =
   (openPageThread: OpenThread) =>
   async (
@@ -291,11 +291,9 @@ export const acceptAll = Layer.effectDiscard(
     yield* registered(() =>
       registerPageControl({
         key: "accept-all",
-        rank: PAGE_CONTROL_RANK.blanket,
         label: (get) => `Accept all (${waiting(get)})`,
         offered: (get) => waiting(get) > 0,
         disabled: (get) => get(accepting.atom),
-        group: "page",
         press: () => void accept(),
       }),
     );

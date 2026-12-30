@@ -50,19 +50,15 @@ test("a menu row shows only a key that runs its command from where focus stands"
   );
   registerPageControl({
     key: "test:alpha",
-    rank: 1,
     label: "Alpha",
     command: "test.menu.alpha",
-    group: "page",
     offered: (get) => get(offered.atom),
   });
   registerPageControl({
     key: "test:borrows",
-    rank: 2,
     label: "Borrows",
     command: "test.menu.own",
     keysOf: "test.menu.lent",
-    group: "page",
   });
   await standingPanel();
   const panel = panelStore();
@@ -128,14 +124,6 @@ test("a menu row shows only a key that runs its command from where focus stands"
     ],
   );
   assert.equal(rows.at(-1)?.press?.query, "borr");
-
-  // A group's own rows end with neither.
-  const { rows: grouped } = menu.group("page", readAtom);
-  assert.ok(grouped.some(({ key }) => key === "test:borrows"));
-  assert.equal(
-    grouped.some(({ key }) => key === "rule" || key === "find-commands"),
-    false,
-  );
 });
 
 test("the menu's Undo row hides its key while focus is in search and restores it when focus leaves", async (t) => {
@@ -198,7 +186,8 @@ test("the menu's Undo row hides its key while focus is in search and restores it
 
   const undoRow = () =>
     menu.menu(readAtom).rows.find((row) => row.key === "command:history.undo");
-  assert.match(String(undoRow()?.label), /^Undo: commented/);
+  assert.equal(undoRow()?.label, "Undo");
+  assert.match(String(undoRow()?.note), /^commented/);
   assert.deepEqual(undoRow()?.keys, []);
   assert.equal(
     keyReading(readAtom).reading.commands.some(

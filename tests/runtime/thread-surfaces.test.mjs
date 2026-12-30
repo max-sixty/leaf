@@ -27,7 +27,7 @@ import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { readThreadRecords } from "/runtime/state/thread/model.js";
 import { beginReplyAt, dismissReply } from "/runtime/records/thread/replies.js";
-import { showHeld } from "/runtime/records/thread/held-news.js";
+import { showHeld } from "/runtime/records/thread/deferred-updates.js";
 import { focusDestination } from "/runtime/dom/focus.js";
 import { ServerClock } from "/runtime/state/clock.js";
 import { applicationState } from "/runtime/state/semantic-state.js";

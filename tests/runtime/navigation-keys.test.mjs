@@ -147,7 +147,12 @@ test("lf-tabs inside a thread scope take precedence over thread and page, and lf
     stands: "around",
     title: "In a thread",
     rows: [
-      { command: "thread.resolution.resolve", title: "Resolve", keys: ["r"], does: "runs" },
+      {
+        command: "thread.resolution.resolve",
+        title: "Resolve",
+        keys: ["r"],
+        does: "runs",
+      },
     ],
   };
   const pageScope = {
@@ -171,7 +176,11 @@ test("lf-tabs inside a thread scope take precedence over thread and page, and lf
             .filter(Boolean),
         ),
       ];
-      assert.deepEqual(sections.slice(0, 3), ["On a tab", "In a thread", "On this page"]);
+      assert.deepEqual(sections.slice(0, 3), [
+        "On a tab",
+        "In a thread",
+        "On this page",
+      ]);
 
       tabs[0].dispatchEvent(
         new window.KeyboardEvent("keydown", {
@@ -294,7 +303,11 @@ test("role-renamed tabs activate on Enter and Space, and disclosure arrows follo
   tabBtns[0].focus();
   await settleProjection();
   tabBtns[0].dispatchEvent(
-    new window.KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+    new window.KeyboardEvent("keydown", {
+      key: "Enter",
+      bubbles: true,
+      cancelable: true,
+    }),
   );
   await settleProjection();
   assert.equal(tabBtns[0].getAttribute("aria-selected"), "true");
@@ -440,7 +453,12 @@ test("native controls keep their own keys from enclosing scopes and leave the pa
       stands: "around",
       title: "Exact slider",
       rows: [
-        { command: "test.slider-down", title: "Step", keys: ["ArrowDown"], does: "runs" },
+        {
+          command: "test.slider-down",
+          title: "Step",
+          keys: ["ArrowDown"],
+          does: "runs",
+        },
       ],
     },
     {
@@ -525,7 +543,12 @@ test("scopes refuse duplicate live keys and shadow outer scopes binding by bindi
         title: "Ambiguous",
         rows: [
           { command: "test.first", title: "First meaning", keys: ["F2"], does: "runs" },
-          { command: "test.second", title: "Second meaning", keys: ["F2"], does: "runs" },
+          {
+            command: "test.second",
+            title: "Second meaning",
+            keys: ["F2"],
+            does: "runs",
+          },
         ],
       }),
     /two live meanings for F2/,
@@ -537,7 +560,12 @@ test("scopes refuse duplicate live keys and shadow outer scopes binding by bindi
     title: "Exclusive",
     rows: [
       { command: "test.first", title: "First meaning", keys: ["F2"], does: "runs" },
-      { command: "test.second", title: "Second meaning", keys: ["F2"], does: "unavailable" },
+      {
+        command: "test.second",
+        title: "Second meaning",
+        keys: ["F2"],
+        does: "unavailable",
+      },
     ],
   };
   assert.doesNotThrow(() => checkedScope(exclusive));
@@ -563,7 +591,9 @@ test("scopes refuse duplicate live keys and shadow outer scopes binding by bindi
       scope: "rep-first",
       stands: "around",
       title: "Repeated",
-      rows: [{ command: "test.repeated", title: "Work First", keys: ["F3"], does: "runs" }],
+      rows: [
+        { command: "test.repeated", title: "Work First", keys: ["F3"], does: "runs" },
+      ],
     },
     {
       scope: "rep-second",
@@ -590,7 +620,12 @@ test("scopes refuse duplicate live keys and shadow outer scopes binding by bindi
       stands: "around",
       title: "Outer escape",
       rows: [
-        { command: "test.outer-esc", title: "Outer Esc", keys: ["Escape"], does: "runs" },
+        {
+          command: "test.outer-esc",
+          title: "Outer Esc",
+          keys: ["Escape"],
+          does: "runs",
+        },
       ],
     },
     {
@@ -769,7 +804,11 @@ test("options pick keeps focus after Space and board grip declares Space/Escape 
   assert.equal(host.querySelectorAll(".lf-lift").length, 1);
 
   grip.dispatchEvent(
-    new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    new window.KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    }),
   );
   await settleProjection();
   assert.equal(host.querySelectorAll(".lf-lift").length, 0);

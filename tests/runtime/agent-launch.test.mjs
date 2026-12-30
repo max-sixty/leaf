@@ -10,15 +10,14 @@ import { ServerClient } from "/runtime/transport/server-client.js";
 const serverClient = () => getService(ServerClient);
 
 /** @param {Record<string, string>} headers */
-const answer = (headers) =>
-  serverClient().admitResponse(new Response(null, { headers }));
+const answer = (headers) => serverClient().admitResponse({ status: 200, headers });
 
 test("a write launches the agent after a passive or saved answer, not a live one", () => {
   assert.equal(serverClient().writeLaunchesAgent(), false);
-  answer({ "Leaf-Session": "passive" });
+  answer({ "leaf-session": "passive" });
   assert.equal(serverClient().writeLaunchesAgent(), true);
-  answer({ "Leaf-Session": "active" });
+  answer({ "leaf-session": "active" });
   assert.equal(serverClient().writeLaunchesAgent(), false);
-  answer({ "Leaf-Session": "active", "Leaf-State-Source": "durable" });
+  answer({ "leaf-session": "active", "leaf-state-source": "durable" });
   assert.equal(serverClient().writeLaunchesAgent(), true);
 });

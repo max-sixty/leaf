@@ -125,7 +125,10 @@ test("parent move executes before destination renders selection and clears moved
       ...OWNED_PARTS,
       "lf-zone": {
         ...OWNED_PARTS["lf-zone"],
-        attributes: { properties: { invalidated: { type: "boolean" } }, required: ["id"] },
+        attributes: {
+          properties: { invalidated: { type: "boolean" } },
+          required: ["id"],
+        },
         verbs: {
           choose: { unit: "widget", record: { kind: "attribute", attr: "selected" } },
         },
@@ -210,7 +213,10 @@ test("container and part widgets keep same-named verbs independent", async (t) =
 
   const ownerMove = verbStateOf("owner").move;
   const pieceMove = verbStateOf("piece").move;
-  assert.deepEqual([ownerMove?.units?.piece?.action, pieceMove?.action], ["move", "move"]);
+  assert.deepEqual(
+    [ownerMove?.units?.piece?.action, pieceMove?.action],
+    ["move", "move"],
+  );
 });
 
 test("pre-logged suggestion decisions retire prose slots and nested settled labels at initial load", async (t) => {
@@ -259,10 +265,19 @@ test("pre-logged suggestion decisions retire prose slots and nested settled labe
   });
   await settleProjection();
 
-  assert.equal(host.querySelector("#sug-refill").getAttribute("data-lf-state"), "accept");
-  assert.equal(host.querySelector("#sug-refill lf-old").hasAttribute("data-lf-retired"), true);
+  assert.equal(
+    host.querySelector("#sug-refill").getAttribute("data-lf-state"),
+    "accept",
+  );
+  assert.equal(
+    host.querySelector("#sug-refill lf-old").hasAttribute("data-lf-retired"),
+    true,
+  );
   assert.equal(host.querySelector("#sug-swap").getAttribute("data-lf-state"), "accept");
-  assert.equal(host.querySelector("#sug-swap lf-old").hasAttribute("data-lf-retired"), true);
+  assert.equal(
+    host.querySelector("#sug-swap lf-old").hasAttribute("data-lf-retired"),
+    true,
+  );
   assert.equal(
     host.querySelector("#old-group .lf-settled [data-lf-said]")?.textContent,
     "Settled: Lax cookie",

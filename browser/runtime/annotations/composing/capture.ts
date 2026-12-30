@@ -122,14 +122,17 @@ export const restoreSelectionCommand = RestoreSelection.toLayer(
 );
 export const RestoreSelectionKeys = pageCommand(
   "RestoreSelectionKeys",
-  (get) => ({
-    command: "selection.restore",
-    title: "Restore selection",
-    keys: [],
-    through: { command: GO_TO_OPEN, binding: "v" },
-    does: runsIf(get(previous.atom) !== null),
-    touch: { words: "Restore selection", group: "navigate" },
-  }),
+  (get) => {
+    const held = get(previous.atom) !== null;
+    return {
+      command: "selection.restore",
+      title: "Restore selection",
+      keys: [],
+      through: { command: GO_TO_OPEN, binding: "v" },
+      does: runsIf(held),
+      ...(held && { touch: { words: "Restore selection" } }),
+    };
+  },
   () => RestoreSelection.make({}),
 );
 // Where a selection ends, as against where it began: the near end is what `pageSelection`

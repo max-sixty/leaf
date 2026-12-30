@@ -50,7 +50,7 @@
    Everything else asks here where they are (lint: `js-focus-listener` and
    `architecture/current-location-reads`). A component asks about its own elements with
    its view's `focusin` and `focusout`. */
-import { Atom, AtomRegistry, Effect, Layer } from "/vendor/effect-ui.js";
+import { Atom, AtomRegistry, Effect, Layer, UiAtom } from "/vendor/effect-ui.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import {
   createStateAtom,
@@ -303,6 +303,9 @@ export const pressedAt = Atom.make((get) => {
   const at = standsPressed(get.once(here.atom).pressed?.focuses);
   return at && renderedUnder(at, on) ? at : null;
 });
+/** Where the user's keys start from: the control they pressed, whether or not the browser
+ *  focused it, else the node that holds focus. */
+export const keysStartAt = Atom.make((get) => get(pressedAt) ?? focused(get));
 
 /** Hears each move (see the header) until the returned stop. */
 export const onLocationChange = (read: LocationReader) =>
@@ -355,6 +358,8 @@ export const shownFocusAtom = Atom.make((get) => {
     : null;
 });
 export const shownFocus = (get: AtomRead) => get(shownFocusAtom);
+/** Shared `UiAtom` of the element currently showing keyboard focus (`effect-widget.js`). */
+export const ShownFocus = UiAtom.share(shownFocusAtom, { name: "leaf/ShownFocus" });
 export const visibleFocus = () => shownFocus(readAtom);
 
 /** Whether focus has gone into a frame here. The window's `blur` tells it, as an iPhone's

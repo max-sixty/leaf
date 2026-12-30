@@ -85,7 +85,7 @@ test("Design mode comments on what a press lands on and nothing else", async ({
   await page.waitForFunction(legendStands);
 
   await option.hover();
-  await expect(page.locator(".lf-inspect")).toHaveText("lf-option · opt-shim");
+  await expect(page.locator(".lf-inspect-tag")).toHaveText("lf-option · opt-shim");
   await expect(page.locator("[data-lf-aimed]")).toHaveId("opt-shim");
   await altClick(option);
   await expect(page.locator(DRAFT)).toBeVisible();
@@ -123,7 +123,7 @@ test("Design mode comments on what a press lands on and nothing else", async ({
   await expectDesignMode(page);
   await page.keyboard.press("Escape");
   await expectDesignMode(page, false);
-  await expect(page.locator(".lf-inspect")).toBeHidden();
+  await expect(page.locator(".lf-inspect-tag")).toBeHidden();
 });
 
 test("Design mode leaves the chrome working", async ({ page, serve }) => {
@@ -142,7 +142,7 @@ test("Design mode leaves the chrome working", async ({ page, serve }) => {
   await page.keyboard.press("Escape");
   await expect(draft).toBeHidden();
 
-  const inspect = page.locator(".lf-inspect");
+  const inspect = page.locator(".lf-inspect-tag");
   await modeExit(page).hover();
   await expect(inspect).toBeHidden();
   // Versions opens over the mode without leaving it.
@@ -183,7 +183,7 @@ test("a reaction pressed in Design mode goes to what the comment box is on", asy
   await page.getByRole("button", { name: "Other responses" }).click();
   const reaction = page.locator(".lf-react-palette button").first();
   await reaction.hover();
-  await expect(page.locator(".lf-inspect")).toBeHidden();
+  await expect(page.locator(".lf-inspect-tag")).toBeHidden();
   await sending(page, "the reaction", () => reaction.click());
   expect((await served.readEvents()).at(-1)).toMatchObject({
     kind: "comment",
@@ -215,13 +215,11 @@ test("Design mode from the menu names what a still pointer is over", async ({
   );
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await resized(page, 1280, 800);
-  const row = await boxOf(
-    await panelControl(page, "command:design.mode.enter", "annotate"),
-  );
+  const row = await boxOf(await panelControl(page, "command:design.mode.enter"));
   const [x, y] = [row.x + row.width / 2, row.y + row.height / 2];
   await page.mouse.click(x, y);
   await expectDesignMode(page);
-  await expect(page.locator(".lf-inspect")).toHaveText(/fig/);
+  await expect(page.locator(".lf-inspect-tag")).toHaveText(/fig/);
   expect(
     await page.evaluate(
       ([left, top]) =>

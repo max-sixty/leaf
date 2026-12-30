@@ -342,6 +342,7 @@ export const Diagram = Html.component({
             .class("lf-diagram-drawing")
             .attr("data-lf-gen", "1")
             .attr("data-lf-focus-face", "control")
+            .attr("data-lf-scroll-fade", "soft")
             .onMount(
               Paint({ source: bodyText(h.props.value), idPrefix: h.id("drawing") }),
             ),

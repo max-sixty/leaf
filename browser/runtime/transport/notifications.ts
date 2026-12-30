@@ -38,7 +38,7 @@
    What already shows a piece of news decides which surfaces say it in words:
    - News the icon goes on showing is no notice: an agent's message is the icon's dot,
      and something new in Questions, a failed answer included, is its count
-     (host/semantic-news.js).
+     (host/live-announcements.js).
    - News a surface may already show names its fact (`about`), and each surface leaves out
      the facts it shows (panel/field.ts, `passingFacts`). The page field's
      words say where the user stands, so it leaves "Annotations hidden" to them, unless
@@ -67,7 +67,7 @@
 
    The moments the icon answers with a gesture (`Moment`) pass through here too
    (`gesture`), each with its ordinal, so the icon plays once for each, a repeat
-   included (panel/icon-gestures.js, `GESTURES`). A notice of the user's own command is
+   included (panel/icon-gestures.js). A notice of the user's own command is
    one; each other moment's producer gives it, news as it arrives rather than when its
    notice shows. The user is still adding to these moments, so a change that adds a
    moment they notice asks whether the icon should answer it. */
@@ -93,6 +93,9 @@ import type { Words } from "../base/voice.js";
 export type Moment =
   | "notice"
   | "walk"
+  | "send"
+  | "resolve"
+  | "miss"
   | "error"
   | "delivery"
   | "version"
@@ -123,6 +126,7 @@ type NoticeOptions = {
   shown?: () => void;
   about?: string | null;
   holds?: boolean;
+  moment?: Moment;
 };
 type Notice = { message: Words; options: NoticeOptions };
 
@@ -333,7 +337,7 @@ export class Notifications extends Context.Service<
           );
           if (options.announce ?? true) announceInLayer(message);
           options.shown?.();
-          if (!background) gestureInLayer("notice");
+          if (!background) gestureInLayer(options.moment ?? "notice");
         }
 
         function noticeInLayer(message: Words, options: NoticeOptions = {}) {

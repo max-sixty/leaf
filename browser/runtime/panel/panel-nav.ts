@@ -138,10 +138,6 @@ const makeViews = (
       title: () => "Errors",
       launcher: true,
     },
-    group: {
-      title: (route) => route.group.label,
-      launcher: true,
-    },
   });
 
 const makePanelNav = Effect.gen(function* () {

@@ -75,13 +75,12 @@ import {
   MAX_POSTED_BYTES,
   NO_KEY_MESSAGE,
   NOT_JSON,
-  STRICT_COOKIE_SUFFIX,
-  checkKeyAuthorization,
   keyCookieName,
+  presentedKey,
 } from "./security";
 import {
   ServedEventResponse,
-  ServedNewsEvent,
+  ServedFreshnessEvent,
   ServedPagesEvent,
   ServedState,
   ServedDelta,
@@ -528,7 +527,7 @@ it.layer(ProcessContractsLayer, {
         ).toBe(401);
 
         const newsSnap = yield* readNewsSnapshot(
-          `${c.base}/api/news?pages=1`,
+          `${c.base}/api/stream?pages=1`,
           { Cookie: c.cookie },
           c.send,
         );
@@ -575,7 +574,7 @@ it.layer(ProcessContractsLayer, {
         expect(triples.has("GET /missing 404")).toBe(true);
         expect(triples.has("POST /api/interaction 204")).toBe(false);
         expect(triples.has("POST /api/reader 204")).toBe(false);
-        expect(triples.has("GET /api/news 200")).toBe(false);
+        expect(triples.has("GET /api/stream 200")).toBe(false);
         expect(
           serverRows.every(
             (r) =>
@@ -1034,7 +1033,7 @@ it.layer(ProcessContractsLayer, {
             ).toBe(moduleBytes);
 
             const parentNews = yield* readNewsSnapshot(
-              `${c.base}/api/news?pages=1`,
+              `${c.base}/api/stream?pages=1`,
               { Cookie: c.cookie },
               server.fetch,
             );
@@ -1042,7 +1041,7 @@ it.layer(ProcessContractsLayer, {
               (parentNews["pages"] as { pages: unknown[] }).pages.length,
             ).toBeGreaterThanOrEqual(1);
             const childNews = yield* readNewsSnapshot(
-              `${childUrl}/api/news?pages=1`,
+              `${childUrl}/api/stream?pages=1`,
               undefined,
               server.fetch,
             );
@@ -1710,11 +1709,11 @@ it.layer(ProcessContractsLayer, {
         decodeStrict(ServedViewResponse, viewed);
 
         const newsSnap = yield* readNewsSnapshot(
-          `${c.base}/api/news?pages=1`,
+          `${c.base}/api/stream?pages=1`,
           { Cookie: c.cookie },
           c.send,
         );
-        decodeStrict(ServedNewsEvent, newsSnap["news"]);
+        decodeStrict(ServedFreshnessEvent, newsSnap["freshness"]);
         decodeStrict(ServedPagesEvent, newsSnap["pages"]);
 
         // Selective two-source data tail patch (only changed `builds`, not `notes`).
@@ -1774,13 +1773,14 @@ it.layer(ProcessContractsLayer, {
           Effect.provideService(Presence, {
             ...realPresence,
             otherPages: () => Effect.die("state/event must never scan neighbor pages"),
+            otherPage: () => Effect.die("state/event must never scan neighbor pages"),
           }),
         );
       }),
   );
 
   it.effect(
-    "handles multi-layer re-vendoring, verb renames, deleted packages, historical layer reads, and /api/news layer headers",
+    "handles multi-layer re-vendoring, verb renames, deleted packages, historical layer reads, and /api/stream layer headers",
     () =>
       Effect.gen(function* () {
         const { dir: isoRoot, stateHome, fs, path: pathService } = yield* Workspace;
@@ -1862,7 +1862,7 @@ it.layer(ProcessContractsLayer, {
         ]);
 
         // Broken save + re-vendor + repair activates r2; ?revision=1 keeps r1 layer + current data;
-        // /api/news speaks r1 layer with Leaf-View-Revision: 1 and r2 without.
+        // /api/stream speaks r1 layer with Leaf-View-Revision: 1 and r2 without.
         const extraDir = pathService.join(isoRoot, "extra-look");
         yield* fs.makeDirectory(extraDir, { recursive: true });
         yield* fs.writeFileString(
@@ -1899,12 +1899,12 @@ it.layer(ProcessContractsLayer, {
         expect(histState.data.sources["review-patch"].value).toBe("first patch");
 
         const staleNews = yield* openSseReader(
-          `${c.base}/api/news`,
+          `${c.base}/api/stream`,
           { Cookie: c.cookie, "Leaf-View-Revision": "1" },
           c.send,
         );
         const freshNews = yield* openSseReader(
-          `${c.base}/api/news`,
+          `${c.base}/api/stream`,
           { Cookie: c.cookie },
           c.send,
         );
@@ -2033,8 +2033,8 @@ it.layer(ProcessContractsLayer, {
         ).toEqual([false, true]);
 
         const newsReading = () =>
-          readNewsSnapshot(`${c.base}/api/news`, { Cookie: c.cookie }, c.send).pipe(
-            Effect.map((s) => (s["news"] as { reading: string }).reading),
+          readNewsSnapshot(`${c.base}/api/stream`, { Cookie: c.cookie }, c.send).pipe(
+            Effect.map((s) => (s["freshness"] as { reading: string }).reading),
           );
         const beforeNews = yield* newsReading();
         const basisKey = (suppressed["browser"] as { basis: { key: string } }).basis
@@ -2764,7 +2764,7 @@ it.layer(ProcessContractsLayer, {
         const server = yield* startPageServer({ pageDir });
         const c = makeClient(server);
 
-        const sse = yield* openSseReader(`${c.base}/api/news?pages=1`, {
+        const sse = yield* openSseReader(`${c.base}/api/stream?pages=1`, {
           Cookie: c.cookie,
         });
         const opened: Record<string, Record<string, unknown>> = {};
@@ -2772,7 +2772,7 @@ it.layer(ProcessContractsLayer, {
           const f = yield* sse.nextEvent();
           opened[f.event] = JSON.parse(f.data);
         }
-        const initialReading = String(opened["news"]!["reading"]);
+        const initialReading = String(opened["freshness"]!["reading"]);
         expect((yield* c.json<{ reading: string }>("/api/state")).reading).toBe(
           initialReading,
         );
@@ -2816,7 +2816,7 @@ it.layer(ProcessContractsLayer, {
             );
             while (afterHoldReading === initialReading) {
               afterHoldReading = (
-                JSON.parse((yield* sse.nextEvent("news")).data) as {
+                JSON.parse((yield* sse.nextEvent("freshness")).data) as {
                   reading: string;
                 }
               ).reading;
@@ -2833,7 +2833,7 @@ it.layer(ProcessContractsLayer, {
         let currentReading = afterHoldReading;
         while (currentReading !== r2State.reading) {
           currentReading = (
-            JSON.parse((yield* sse.nextEvent("news")).data) as { reading: string }
+            JSON.parse((yield* sse.nextEvent("freshness")).data) as { reading: string }
           ).reading;
         }
 
@@ -2894,7 +2894,7 @@ it.layer(ProcessContractsLayer, {
           port: 0,
         });
         const netPages = yield* readNewsSnapshot(
-          `${netServer.origin}${netServer.pageRoot}/api/news?pages=1`,
+          `${netServer.origin}${netServer.pageRoot}/api/stream?pages=1`,
           { Cookie: `${netServer.cookieName}=${netServer.token}` },
         );
         expect(
@@ -3021,7 +3021,7 @@ it.layer(ProcessContractsLayer, {
         expect([
           previewState.reading,
           previewState.data.sources.images.value.images[0]!.url,
-        ]).toEqual([yield* snap.source.newsToken, m2!.path]);
+        ]).toEqual([yield* snap.source.freshnessToken, m2!.path]);
         expect(
           previewState.browser.history.find((row) => row.id === picked.id)?.action,
         ).toEqual({ form: "choice", chosen: ["Flag first"] });
@@ -3034,8 +3034,8 @@ it.layer(ProcessContractsLayer, {
         ]) {
           expect((yield* pc.get(path)).status, path).toBe(200);
         }
-        const sseText = yield* pc.text("/api/news");
-        expect(sseText).toContain(`"reading":"${yield* snap.source.newsToken}"`);
+        const sseText = yield* pc.text("/api/stream");
+        expect(sseText).toContain(`"reading":"${yield* snap.source.freshnessToken}"`);
         expect(sseText).toContain('"version":0');
 
         // 2. Preview from checkSource artifact serves validated page/app.js after later edit.
@@ -3166,7 +3166,6 @@ it.layer(ProcessContractsLayer, {
         const own = computePageRoot(pageDir, server.token);
         const another = computePageRoot(pathService.dirname(pageDir), server.token);
         const baseName = keyCookieName(server.token);
-        const strictName = `${baseName}${STRICT_COOKIE_SUFFIX}`;
 
         // 1. Unauthenticated gates, non-ASCII key refusal, 1 GiB POST immediate 401 close, WebSocket Upgrade 401.
         for (const [path, init] of [
@@ -3189,13 +3188,8 @@ it.layer(ProcessContractsLayer, {
           );
           expect(res.status, path).toBe(401);
         }
-        expect(checkKeyAuthorization(server.token, "é", {}, baseName)).toEqual({
-          authorized: false,
-          setCookie: false,
-        });
-        expect(
-          checkKeyAuthorization(server.token, "", { [baseName]: "é" }, baseName),
-        ).toEqual({ authorized: false, setCookie: false });
+        expect(presentedKey(server.token, "é", {})).toBeNull();
+        expect(presentedKey(server.token, "", { [baseName]: "é" })).toBeNull();
 
         const hugeUnauth = yield* Effect.scoped(
           Effect.gen(function* () {
@@ -3285,12 +3279,10 @@ it.layer(ProcessContractsLayer, {
         );
         expect(arrival.status).toBe(200);
         const arrivalCookies = arrival.headers.getSetCookie();
-        expect(arrivalCookies.length).toBe(2);
-        for (const cookieStr of arrivalCookies) {
-          expect(cookieStr).toContain("HttpOnly");
-          expect(cookieStr).toContain("Path=/");
-          expect(cookieStr).toContain(`Max-Age=${KEY_COOKIE_MAX_AGE_SECONDS}`);
-        }
+        expect(arrivalCookies.length).toBe(1);
+        expect(arrivalCookies[0]).toContain("HttpOnly");
+        expect(arrivalCookies[0]).toContain("Path=/");
+        expect(arrivalCookies[0]).toContain(`Max-Age=${KEY_COOKIE_MAX_AGE_SECONDS}`);
         expect(
           (yield* Effect.promise(() =>
             fetch(`${server.origin}${own}/api/state`, {
@@ -3299,9 +3291,6 @@ it.layer(ProcessContractsLayer, {
           )).status,
         ).toBe(401);
         const held = { Cookie: `${baseName}=${server.token}` };
-        const typed = {
-          Cookie: `${baseName}=${server.token}; ${strictName}=${server.token}`,
-        };
         expect(
           (yield* Effect.promise(() =>
             fetch(`${server.origin}${own}/api/state`, { headers: held }),
@@ -3313,7 +3302,8 @@ it.layer(ProcessContractsLayer, {
           )).headers.getSetCookie(),
         ).toEqual(arrivalCookies);
 
-        // 4. Lax/Strict/Sec-Fetch-Site/frame-ancestors/Referer redirect matrix.
+        // 4. The key opens the page in a tab at its own address and at one that names no
+        // page, whoever opened the tab, and at no other page's address.
         const tab = { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" };
         const canonical = `<link rel="canonical" href="${own}/" data-lf-runtime>`;
         const askTab = (path: string, headers: Record<string, string>) =>
@@ -3333,49 +3323,23 @@ it.layer(ProcessContractsLayer, {
         ]) {
           expect((yield* askTab(own + page, { ...held, ...tab })).status).toBe(200);
           expect((yield* askTab(own + page, tab)).status).toBe(401);
-          const others =
-            page === "" ? [another, own.slice(0, -1)] : ["", another, own.slice(0, -1)];
-          for (const elsewhere of others) {
-            expect((yield* askTab(elsewhere + page, { ...held, ...tab })).status).toBe(
-              401,
-            );
-            const want = elsewhere === "" ? 200 : elsewhere === another ? 401 : 404;
-            expect((yield* askTab(elsewhere + page, { ...typed, ...tab })).status).toBe(
-              want,
-            );
+          for (const site of ["none", "cross-site"]) {
+            const from = { ...held, ...tab, "Sec-Fetch-Site": site };
+            expect((yield* askTab(page, from)).status).toBe(200);
+            expect((yield* askTab(another + page, from)).status).toBe(401);
           }
+          expect((yield* askTab(page, tab)).status).toBe(401);
           expect(
-            (yield* askTab(page, { ...typed, ...tab, "Sec-Fetch-Site": "none" }))
-              .status,
-          ).toBe(200);
-          expect(
-            (yield* askTab(page, { ...typed, ...tab, "Sec-Fetch-Site": "same-site" }))
-              .status,
-          ).toBe(401);
+            (yield* askTab(own.slice(0, -1) + page, { ...held, ...tab })).status,
+          ).toBe(404);
         }
-        expect(
-          (yield* askTab("/", { ...typed, ...tab })).headers.get(
-            "content-security-policy",
-          ),
-        ).toBe("frame-ancestors 'none'");
 
-        // "Key required" is only for a browser without the key. One that has it, at an
-        // address that names no page, gets a link to the page unless it shows that the
-        // user opened the tab, which an iPhone restoring one doesn't.
+        // "Key required" is only for a browser without the key.
         const asked = (path: string, headers: Record<string, string>) =>
           Effect.promise(() =>
             fetch(`${server.origin}${path}`, { headers: { ...tab, ...headers } }),
           );
-        const restored = yield* asked("/", held);
-        expect(restored.status).toBe(401);
-        expect(restored.headers.getSetCookie()).toEqual([]);
-        expect(restored.headers.get("content-security-policy")).toBe(
-          "frame-ancestors 'none'",
-        );
-        const restoredHtml = yield* Effect.promise(() => restored.text());
-        expect(restoredHtml).toContain(`<a href="${own}/">Open the page</a>`);
-        expect(restoredHtml).not.toContain(server.token);
-        const reused = yield* asked(`${another}/`, typed);
+        const reused = yield* asked(`${another}/`, held);
         const reusedHtml = yield* Effect.promise(() => reused.text());
         expect(reusedHtml).toContain(ANOTHER_PAGE_MESSAGE);
         expect(reusedHtml).not.toContain(own);
@@ -3384,17 +3348,6 @@ it.layer(ProcessContractsLayer, {
           const keylessHtml = yield* Effect.promise(() => keyless.text());
           expect(keylessHtml).toContain(NO_KEY_MESSAGE);
           expect(keylessHtml).not.toContain(own);
-        }
-
-        for (const badRef of [`${server.origin}/`, "http://another.example/"]) {
-          expect(
-            (yield* Effect.promise(() =>
-              fetch(`${server.origin}/page/a%20b.html?row=1`, {
-                redirect: "manual",
-                headers: { ...held, ...tab, Referer: badRef },
-              }),
-            )).status,
-          ).toBe(401);
         }
 
         // 5. Shared host key authorizes second server; distinct keys keep distinct cookies.
@@ -3465,15 +3418,10 @@ it.layer(ProcessContractsLayer, {
         expect(proxHtml).toContain(
           `data-lf-share-url="https://leaf.maxroos.com/triage${own}/?t=${server.token}"`,
         );
-        const [lax, strict] = proxRes.headers.getSetCookie();
+        const [lax] = proxRes.headers.getSetCookie();
         expect(lax).toContain(`${secureName}=${server.token}`);
         expect(lax).toContain("SameSite=Lax");
         expect(lax).toContain("Secure");
-        expect(strict).toContain(
-          `${secureName}${STRICT_COOKIE_SUFFIX}=${server.token}`,
-        );
-        expect(strict).toContain("SameSite=Strict");
-        expect(strict).toContain("Secure");
 
         const proxState = (yield* Effect.promise(() =>
           fetch(`http://127.0.0.1:${server.port}/api/state`, {

@@ -1,7 +1,7 @@
-/* The page's ear: the state reads, the news stream that says when to ask, the clock
+/* The page's state feed: state reads, the freshness stream that says when to ask, the clock
    whose tick moves what the page says by the time, and how the server answered the
-   latest read. The news also names the store and version of the user's drafts, which
-   the ear hands to records/drafts.js (`hearDrafts`) and never compares with the page's
+   latest read. The stream also names the store and version of the user's drafts, which
+   the feed hands to records/drafts.js (`syncDrafts`) and never compares with the page's
    own reading.
 
    The page's first answer is the one its document carries (`documentRead`), which the
@@ -12,7 +12,7 @@
 
    A failed fetch leaves the reading the page holds standing, and fixed status chrome
    reports the loss (`reach`). A request in
-   flight waits for its answer, however slow, until the news stream fails
+   flight waits for its answer, however slow, until the freshness stream fails
    (transport/server-client.js, `whileAnswering`). A successful response with malformed
    state is no lost request. A live server's error is no state either, but the status
    names it as the server's fault. Parsing or rendering errors pass to the recovery
@@ -24,7 +24,9 @@ import {
   Cause,
   Context,
   Effect,
+  FetchHttpClient,
   FiberSet,
+  HttpClientResponse,
   Latch,
   Layer,
   Schedule,
@@ -45,7 +47,6 @@ import {
   stateApplying,
 } from "../state/semantic-state.js";
 import { completeReadingReturn, readingReturn } from "../base/reading-continuity.js";
-import { executeHttp, received, streamHttp } from "../transport/http.js";
 import { describeFailure } from "../lib/exception.js";
 import { Drafts } from "../records/drafts.js";
 import {
@@ -57,15 +58,15 @@ import {
 import type { CompletedState, StateResponse } from "../transport/server-client.js";
 import { StateApplication, type ViewMissing } from "./state-application.js";
 import { Versions } from "../features/version.js";
-import { hearPages, pagesFollowedAtom } from "./live-pages.js";
-import type { ServedNewsEvent, ServedPagesEvent } from "../../types/contract.js";
+import { receiveLivePages, pagesFollowedAtom } from "./live-pages.js";
+import type { ServedFreshnessEvent, ServedPagesEvent } from "../../types/contract.js";
 
 const ticksAtom = Atom.make(0).pipe(Atom.keepAlive);
 
-class NewsError extends Schema.TaggedError<
-  NewsError,
+class StreamError extends Schema.TaggedError<
+  StreamError,
   { readonly brand: unique symbol }
->()("NewsError", {
+>()("StreamError", {
   message: Schema.String,
 }) {}
 
@@ -115,44 +116,53 @@ export const readState: Effect.Effect<
         // stops answering cannot own the page's single read slot. Network absence is a
         // completed answer so the offline authored page stays honest; malformed JSON or
         // state decoding escapes so the caller retains the recovery boundary.
-        const fetched = yield* executeHttp(
-          config.pageUrl("api/state"),
-          {
-            // While Chrome restores a tab it answers any other cache mode from its disk,
-            // which would draw questions answered since as open, for the user to answer
-            // over.
-            cache: "no-store",
-            headers: serverClient.documentHeaders(heldHeaders(held)),
-          },
-          (res) =>
-            Effect.gen(function* () {
-              if (!serverClient.admitResponse(res))
-                return { kind: "done", value: NOTHING } as const;
-              // A refusal is not state: the server answers a missing key with error-shaped JSON
-              // at 401. A live server refusing the key and a dead one both leave the page
-              // unreachable from here; the page status says which, since only the refused key has a
-              // recourse the user takes (`serverClient.keyRefused()`). A gateway answering for a server
-              // behind it that isn't there, such as the website's edge while a container starts,
-              // is no answer either. Any other failure is the live server's own, which names
-              // itself (server/serving/page-server.ts): the page says that fault rather
-              // than calling the server offline, and asks again as it would of an
-              // absent one.
-              if (!res.ok) {
-                if (res.status === 401 || NO_SERVER_BEHIND.has(res.status))
-                  return { kind: "done", value: NOTHING } as const;
-                const answer = yield* Effect.tryPromise(() => res.json()).pipe(
-                  Effect.orElseSucceed(() => null),
-                );
-                return {
-                  kind: "done",
-                  value: { state: null, fault: answer?.error ?? `HTTP ${res.status}` },
-                } as const;
-              }
-              // Receiving headers does not complete delivery: the body can still be lost.
-              // Keep transport failure separate from parsing a fully delivered answer.
-              const text = yield* received(() => res.text());
-              return { kind: "text", text } as const;
-            }),
+        const fetched = yield* Effect.scoped(
+          serverClient.admittedHttp
+            .get(config.pageUrl("api/state"), {
+              headers: heldHeaders(held),
+            })
+            .pipe(
+              // While Chrome restores a tab it answers any other cache mode from its disk,
+              // which would draw questions answered since as open, for the user to answer
+              // over.
+              Effect.provideService(FetchHttpClient.RequestInit, {
+                cache: "no-store",
+              }),
+              Effect.flatMap((res) =>
+                Effect.gen(function* () {
+                  // A refusal is not state: the server answers a missing key with error-shaped JSON
+                  // at 401. A live server refusing the key and a dead one both leave the page
+                  // unreachable from here; the page status says which, since only the refused key has a
+                  // recourse the user takes (`serverClient.keyRefused()`). A gateway answering for a server
+                  // behind it that isn't there, such as the website's edge while a container starts,
+                  // is no answer either. Any other failure is the live server's own, which names
+                  // itself (server/serving/page-server.ts): the page says that fault rather
+                  // than calling the server offline, and asks again as it would of an
+                  // absent one.
+                  if (res.status < 200 || res.status >= 300) {
+                    if (res.status === 401 || NO_SERVER_BEHIND.has(res.status))
+                      return { kind: "done", value: NOTHING } as const;
+                    const answer = (yield* res.json.pipe(
+                      Effect.orElseSucceed(() => null),
+                    )) as { error?: unknown } | null;
+                    return {
+                      kind: "done",
+                      value: {
+                        state: null,
+                        fault:
+                          typeof answer?.error === "string"
+                            ? answer.error
+                            : `HTTP ${res.status}`,
+                      },
+                    } as const;
+                  }
+                  // Receiving headers does not complete delivery: the body can still be lost.
+                  // Keep transport failure separate from parsing a fully delivered answer.
+                  const text = yield* res.text;
+                  return { kind: "text", text } as const;
+                }),
+              ),
+            ),
         ).pipe(
           serverClient.whileAnswering,
           Effect.orElseSucceed(() => ({ kind: "done", value: NOTHING }) as const),
@@ -201,18 +211,18 @@ export const documentRead: Effect.Effect<
   if (!carried) throw new Error("the page's document carries no state answer");
   carried.remove();
   const { status, headers, body } = JSON.parse(carried.textContent ?? "");
-  const answer = new Response(null, { status, headers });
+  const answer = { status, headers: Object.fromEntries(new Headers(headers)) };
   const [load] = performance.getEntriesByType(
     "navigation",
   ) as PerformanceNavigationTiming[];
   if (
     (load && fromStore(load)) ||
-    (config.delivery.release && !answer.headers.has("Leaf-Release"))
+    (config.delivery.release && answer.headers["leaf-release"] === undefined)
   )
     return yield* readState;
   const serverClient = yield* ServerClient;
   if (!serverClient.admitResponse(answer)) return NOTHING;
-  if (!answer.ok) return { state: null, fault: body.error };
+  if (status < 200 || status >= 300) return { state: null, fault: body.error };
   return {
     state: completeState(body as StateResponse, serverClient.heldReading()),
     fault: null,
@@ -263,10 +273,12 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
       const applying = Atom.make(0);
       // The latest news of the stream that stands: the reading it named, and the one the
       // page had in hand as it came.
-      const heard = Atom.make<{ named: string; held: string | null } | null>(null);
+      const lastFreshness = Atom.make<{ named: string; held: string | null } | null>(
+        null,
+      );
       yield* Atom.mount(reading);
       yield* Atom.mount(applying);
-      yield* Atom.mount(heard);
+      yield* Atom.mount(lastFreshness);
       const during = <A, E, R>(
         count: Atom.Writable<number>,
         work: Effect.Effect<A, E, R>,
@@ -382,52 +394,36 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
       // its stream, and reads each change while hidden, so its host shows it current. A
       // sample holds none: it changes only through its own gestures, whose answers
       // carry its state, and a stream in each would hold its host's connections.
-      const newsPath = Atom.make((get) => {
+      const streamPath = Atom.make((get) => {
         get(visibilityMoved);
         if (inSample || !pageIsVisible() || !get(serverClient.sessionActiveAtom))
           return null;
-        return get(pagesFollowedAtom) ? "api/news?pages=1" : "api/news";
+        return get(pagesFollowedAtom) ? "api/stream?pages=1" : "api/stream";
       });
-      const admit = (response: Response) =>
-        Effect.gen(function* () {
-          const admitted = yield* Effect.try({
-            try: () => serverClient.admitResponse(response),
-            catch: (cause) => new NewsError({ message: describeFailure(cause) }),
-          });
-          if (!admitted)
-            return yield* new LayerRefused({
-              message: "news belongs to another delivery",
-            });
-          if (!response.ok)
-            return yield* new NewsError({
-              message: `news returned HTTP ${response.status}`,
-            });
-        });
-      // What the page does with the news its stream brings: the page's own reading
+      // What the page does with the freshness events its stream brings: the page's own reading
       // and the user's drafts, or the machine's other live pages.
-      const hear = (event: Sse.Event) =>
+      const onStreamEvent = (event: Sse.Event) =>
         Effect.try({
           try: () => {
             if (event.event === "pages") {
               const pages: ServedPagesEvent = JSON.parse(event.data);
-              hearPages(pages);
+              receiveLivePages(pages);
               return;
             }
-            const { reading: named, drafts: draftsNews }: ServedNewsEvent = JSON.parse(
-              event.data,
-            );
+            const { reading: named, drafts: draftsFreshness }: ServedFreshnessEvent =
+              JSON.parse(event.data);
             // The user's drafts, followed on their own.
-            drafts.hearDrafts(draftsNews);
+            drafts.syncDrafts(draftsFreshness);
             const held = readingInHand();
-            const isNew = named !== registry.get(heard)?.named;
-            registry.set(heard, { named, held });
+            const isNew = named !== registry.get(lastFreshness)?.named;
+            registry.set(lastFreshness, { named, held });
             if (isNew && named !== held) ask(named);
             // There is no newer state to ask for: what this tab held before the
             // absence is the page's latest, and its new baseline is protected again.
             else if (named === registry.get(runtimeAtoms.reading) && feedQuiet())
               completeReadingReturn(readingReturn());
           },
-          catch: (cause) => new NewsError({ message: describeFailure(cause) }),
+          catch: (cause) => new StreamError({ message: describeFailure(cause) }),
         });
       // A stream that ends, as a capture's does after its one reading, is asked for
       // again after a tick. One that fails, or says nothing for `SILENCE_MS`, is the
@@ -437,21 +433,29 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
       // mutates session state, abandons a request, or reschedules.
       const follow = (path: string) =>
         Effect.suspend(() =>
-          streamHttp(
-            config.pageUrl(path),
-            { headers: serverClient.documentHeaders() },
-            admit,
+          HttpClientResponse.stream(
+            serverClient.admittedHttp.get(config.pageUrl(path)).pipe(
+              // The request bypasses the HTTP cache. Firefox holds a second request
+              // for an address until the cache entry the first request is writing
+              // completes, and a held answer never completes, so another tab of the
+              // page would hear nothing.
+              Effect.provideService(FetchHttpClient.RequestInit, {
+                cache: "no-store",
+              }),
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+            ),
           ).pipe(
             Stream.timeoutOrElse({
               duration: SILENCE_MS,
               orElse: () =>
-                Stream.fail(new NewsError({ message: "the news went silent" })),
+                Stream.fail(new StreamError({ message: "the stream went silent" })),
             }),
             Stream.decodeText(),
             Stream.pipeThroughChannel(Sse.decode()),
-            Stream.runForEach(hear),
+            Stream.runForEach(onStreamEvent),
           ),
         ).pipe(
+          Effect.scoped,
           // A server that answered in another delivery's name still answers, and may
           // be taking the gestures a reload onto it waits for.
           Effect.tapError((error) =>
@@ -462,9 +466,9 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
           Effect.forever,
           Effect.ignoreCause({ log: "Unhandled" }),
         );
-      const followNews = Atom.toStream(newsPath).pipe(
+      const followStream = Atom.toStream(streamPath).pipe(
         Stream.switchMap((path) => {
-          registry.set(heard, null);
+          registry.set(lastFreshness, null);
           return path === null ? Stream.empty : Stream.fromEffectDrain(follow(path));
         }),
         Stream.runDrain,
@@ -482,21 +486,27 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
         // answer handed in since that news, settles it instead, and if it fails
         // the next tick asks.
         const answered = registry.get(reachAtom).reach === "reached";
-        const news = registry.get(heard);
+        const freshness = registry.get(lastFreshness);
         const lacks =
           !answered ||
           (serverClient.sessionIsActive() &&
             (serverClock.activityTransitionDue(stateApplication.stateInHand()) ||
-              (news && news.named !== news.held && news.held === readingInHand())));
+              (freshness &&
+                freshness.named !== freshness.held &&
+                freshness.held === readingInHand())));
         if (lacks && readsNothing()) ask(null);
         else if (answered) tick();
         // Draft words a write didn't land go again, and drafts a read didn't bring
-        // are read again, since the news may say nothing more.
+        // are read again, since the freshness stream may say nothing more.
         drafts.catchUp();
-        // A return the news found current while a read was still out, which
-        // dropped the read the news asked for, closes here, since no later news
+        // A return the freshness stream found current while a read was still out, which
+        // dropped the read the stream asked for, closes here, since no later event
         // may come to close it.
-        if (news && news.named === registry.get(runtimeAtoms.reading) && feedQuiet())
+        if (
+          freshness &&
+          freshness.named === registry.get(runtimeAtoms.reading) &&
+          feedQuiet()
+        )
           completeReadingReturn(readingReturn());
       }).pipe(
         Effect.catchCause((cause) =>
@@ -543,7 +553,7 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
             [
               answerAsks,
               rereadAsHoldsEnd,
-              followNews,
+              followStream,
               Effect.schedule(onTick, Schedule.spaced(TICK_MS)),
               Effect.schedule(lookWhileHidden, Schedule.spaced(HIDDEN_LOOK_MS)),
             ],
@@ -579,12 +589,12 @@ export class StateFeed extends Context.Service<StateFeed, StateFeedService>()(
 // what the agent is doing.
 const TICK_MS = 2000;
 
-// How often a hidden page, which holds no news stream, asks for state, so its title can
+// How often a hidden page, which holds no freshness stream, asks for state, so its title can
 // say that a question waits. Chrome runs a page's timers once a minute at most from five
 // minutes after it was hidden.
 const HIDDEN_LOOK_MS = 30_000;
 
-// How long the news stream may say nothing, not even the comment line its server says
+// How long the freshness stream may say nothing, not even the comment line its server says
 // at each look that finds nothing new, every two seconds (server/serving/sse.ts),
 // before the page counts it lost. A dead server's connection ends at once; this catches
 // a server that hangs and a network that drops the connection without a word.

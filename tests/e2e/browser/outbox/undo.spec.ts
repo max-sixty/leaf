@@ -253,7 +253,7 @@ test.describe("what Undo says", () => {
     await openPage(page, served.url);
     let row = await panelControl(page, "command:history.undo");
     await expect(row.locator(".lf-fp-label")).toHaveText(
-      "Undo: resolved “Rollout safety”",
+      "Undo resolved “Rollout safety”",
     );
     await expect(row.locator(".lf-fp-value")).toHaveText("21d ago");
     await sending(page, "the withdrawal", () => row.click());
@@ -264,7 +264,7 @@ test.describe("what Undo says", () => {
     await choose(served);
     await told(page);
     row = await panelControl(page, "command:history.undo");
-    await expect(row.locator(".lf-fp-label")).toHaveText("Undo: recorded “choose”");
+    await expect(row.locator(".lf-fp-label")).toHaveText("Undo recorded “choose”");
     await expect(row.locator(".lf-fp-value")).toHaveText("just now");
 
     // A comment's words run past the row's line: they stand on it cut, beside the age,
@@ -279,7 +279,7 @@ test.describe("what Undo says", () => {
     row = await panelControl(page, "command:history.undo");
     const label = row.locator(".lf-fp-label");
     await expect(label).toHaveText(
-      "Undo: commented “MIGRATE THE WORKER POOL BEFORE THE MAY WINDOW…”",
+      "Undo commented “MIGRATE THE WORKER POOL BEFORE THE MAY WINDOW…”",
     );
     await expect(row.locator(".lf-fp-value")).toHaveText("just now");
     expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);

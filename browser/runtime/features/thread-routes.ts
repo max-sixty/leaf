@@ -118,7 +118,7 @@ import { replyContext, rewriteContext, threadDraft } from "../records/drafts.js"
 import type { HistoryService } from "../records/history.js";
 import { openingPart, threadIn } from "../records/thread/focus.js";
 import { chooseThreadsInPanel } from "../records/thread/threads-in-panel.js";
-import { showHeld } from "../records/thread/held-news.js";
+import { showHeld } from "../records/thread/deferred-updates.js";
 import { openRewriteAt } from "../records/thread/message-edit.js";
 import { returnTurnIn } from "../records/thread/reply-landing.js";
 import { seatedThreadsAtom, type SeatOffer } from "../records/thread/outlets.js";

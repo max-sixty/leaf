@@ -324,7 +324,8 @@ test("lf-level clamps out-of-range logged state without emitting a spurious user
 });
 
 test("lf-plain-worker draws initial authored state and updates when an agent report arrives", async (t) => {
-  const html = '<main><lf-plain-worker id="wren" state="idle"></lf-plain-worker></main>';
+  const html =
+    '<main><lf-plain-worker id="wren" state="idle"></lf-plain-worker></main>';
   const page = createProjectedPage({ declarations: WORKER_REG, html });
   const { default: PlainWorker } = await import("../fixtures/widgets/plain-worker.ts");
   defineTestWidget("lf-plain-worker", PlainWorker);

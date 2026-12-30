@@ -1543,7 +1543,7 @@ test(
     const page = await mobilePage(browser, served.baseUrl);
     const chart = page.locator("#p-line");
     await expect(chart.locator("svg[role=img]")).toBeVisible();
-    await (await panelControl(page, "command:select.mode.open", "annotate")).tap();
+    await (await panelControl(page, "command:select.mode.open")).tap();
     const drawing = await boxOf(chart.locator("svg[role=img]"));
     const {
       at: [x, y],

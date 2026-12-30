@@ -18,7 +18,6 @@ import { threadsListView } from "/runtime/panel/threads-list.js";
 import { NamePending } from "/runtime/records/thread/messages.js";
 import { Exposure } from "/runtime/records/thread/read.js";
 import { THREADS_OFFLINE } from "/runtime/records/thread/state.js";
-import { WatchCopy } from "/runtime/transport/copy-control.js";
 import {
   findCommands,
   menuControl,
@@ -67,6 +66,9 @@ const scene = (component, props, steps) =>
 // ---------- MenuView ----------
 
 const rootStatus = {
+  tone: "working",
+  speaker: "Claude",
+  age: "2m ago",
   summary: [
     {
       text: "Running checks",
@@ -77,9 +79,11 @@ const rootStatus = {
   explain: [{ text: "1 queued", voice: "leaf" }],
 };
 
-test("The menu's head observes the agent's status words", () =>
+test("The menu's head signs, dates and observes the agent's status words", () =>
   scene(MenuStatus, rootStatus, (s) => {
     s.expect(Locator.text("Running checks")).toExist();
+    s.expect(Locator.text("Claude")).toExist();
+    s.expect(Locator.text("2m ago")).toExist();
     s.expectMount(
       Exposure({
         items: [],
@@ -95,7 +99,7 @@ test("The menu's head observes the agent's status words", () =>
     s.expectMount(HoldMenuLines());
   }));
 
-test("MenuView renders seated controls, copy row, and groups", () =>
+test("MenuView renders seated controls and groups", () =>
   scene(
     MenuView,
     menuOf(
@@ -108,36 +112,18 @@ test("MenuView renders seated controls, copy row, and groups", () =>
           press: { _tag: "PressedErrors" },
         },
         menuControl("versions", { label: "Versions", value: "v3", keys: ["g", "V"] }),
-        {
-          key: "copy:path",
-          label: "Copy page path",
-          copies: { words: "/tmp/page", name: "page path" },
-          detail: "/tmp/page",
-        },
         menuRule,
         menuControl("gone-row", { label: "Gone action", disabled: true }),
       ],
       { status: rootStatus },
     ),
     (s) => {
-      s.expectMount(
-        WatchCopy({
-          value: "/tmp/page",
-          noun: "page path",
-        }),
-      );
-      const copyBtn = s.get(Locator.attr("data-lf-row", "copy:path"));
-      assert.equal(copyBtn.attrs.disabled, undefined);
       assert.equal(s.get(Locator.attr("data-lf-row", "gone-row")).attrs.disabled, "");
 
       s.click(Locator.attr("data-lf-row", "errors"));
       s.emitted({ _tag: "PressedErrors" });
       s.click(Locator.attr("data-lf-row", "versions"));
       s.emitted({ _tag: "PressedControl", key: "versions", binding: null });
-      s.mounted(WatchCopy, "copied");
-      s.emitted({ _tag: "Copied" });
-      s.mounted(WatchCopy, "error");
-      s.emitted({ _tag: "CopyRefused" });
     },
   ));
 
@@ -175,6 +161,9 @@ test("The menu's head keeps the lines its first status took while it stands, and
     );
   const menu = (summary = "Ready") => ({
     status: {
+      tone: "ready",
+      speaker: null,
+      age: "",
       summary: [{ text: summary, voice: "leaf" }],
       explain: [{ text: "1 queued", voice: "leaf" }],
     },

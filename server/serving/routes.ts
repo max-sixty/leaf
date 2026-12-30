@@ -61,14 +61,20 @@ import { acceptEvent, eventFault, eventRejection, withState } from "./event-endp
 import { IMMUTABLE_CACHE_CONTROL } from "./http-policy";
 import { storeUploadedMedia } from "./media";
 import { BROWSER_DIRS, LAYER_TOP_FILES, RENDER_PROBES_DIR } from "./runtime";
-import { READ_ONLY_MESSAGE, parseUploadedMedia, readBoundedBody } from "./security";
+import {
+  MAX_LOCAL_IMAGE_BYTES,
+  MAX_POSTED_BYTES,
+  READ_ONLY_MESSAGE,
+  readBoundedBody,
+  readUploadedImage,
+} from "./security";
 import {
   ServedRefusal,
   ServedStaleFile,
   type ServedState,
   type ServedStateOrDelta,
 } from "./served-state";
-import { buildNewsResponse } from "./sse";
+import { buildStreamResponse } from "./sse";
 import { REVISION_DOC_RE, VERSION_DOC_RE, revisionPath } from "../source/page-paths";
 
 const deliverState = (
@@ -333,9 +339,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
     yield* router.add(
       "GET",
-      "/api/news",
+      "/api/stream",
       PageRequest.use((ctx) =>
-        buildNewsResponse(ctx, ctx.requestUrl.searchParams.has("pages")),
+        buildStreamResponse(ctx, ctx.requestUrl.searchParams.has("pages")),
       ),
     );
 
@@ -401,8 +407,9 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
     // chose to state that reach over bounding it at the repository holding the bound
     // file, which one more check would do. A file bound from the page's own directory
     // reaches only that directory, since the page's author writes the page's record of
-    // it (`file-bindings.ts`). Leaf's own state stays unread, since it holds each page's
-    // connection credentials, which a page's scripts never receive. Every answer is
+    // it (`file-bindings.ts`), which usually stands in Leaf's state folder. The rest of
+    // that folder stays unread, since it holds each page's connection credentials, which
+    // a page's scripts never receive. Every answer is
     // sandboxed, so an SVG a README names, opened on its own, runs no script as the page.
     yield* router.add(
       "GET",
@@ -426,13 +433,14 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const stateRoot = yield* canonicalPath(yield* stateHomeRoot()).pipe(
           Effect.catchIf(isAbsentError, () => Effect.succeed("")),
         );
-        if (
-          (stateRoot.length > 0 && isWithinDir(canonicalCandidate, stateRoot)) ||
-          (isWithinDir(canonicalBound, ctx.source.pageDir) &&
-            !isWithinDir(canonicalCandidate, ctx.source.pageDir))
-        ) {
-          return yield* notFound;
-        }
+        const { pageDir } = ctx.source;
+        const inState = (target: string) =>
+          stateRoot.length > 0 && isWithinDir(target, stateRoot);
+        const reachable = isWithinDir(canonicalBound, pageDir)
+          ? isWithinDir(canonicalCandidate, pageDir) &&
+            (inState(pageDir) || !inState(canonicalCandidate))
+          : !inState(canonicalCandidate);
+        if (!reachable) return yield* notFound;
         const info = yield* statIfExists(canonicalCandidate);
         if (info?.type !== "File") return yield* notFound;
         return yield* relativeFileResponse(canonicalCandidate);
@@ -583,9 +591,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           "an answer names its question, choice and reading",
         );
         const { key } = yield* HttpRouter.params;
-        const page = (yield* ctx.source.otherPages).find(
-          ({ page_key }) => page_key === key,
-        );
+        const page = key === undefined ? undefined : yield* ctx.source.otherPage(key);
         if (page === undefined) return yield* jsonError("That page has closed", 404);
         const said = yield* handOn(page, answer);
         return jsonFor(ServedAnswerOrRefusal, said.body, said.status);
@@ -666,7 +672,10 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
         const ctx = yield* requireWritable;
         const request = yield* HttpServerRequest.HttpServerRequest;
         const media = yield* fromValidation(
-          parseUploadedMedia(yield* readBoundedBody(request)),
+          yield* readUploadedImage(
+            request,
+            ctx.release === null ? MAX_LOCAL_IMAGE_BYTES : MAX_POSTED_BYTES,
+          ),
         );
         const storedPath = yield* storeUploadedMedia(
           ctx.source.pageDir,

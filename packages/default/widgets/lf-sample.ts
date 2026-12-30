@@ -20,7 +20,6 @@
  * `lf-sample` reports whether the user is on a control in the child page.
  */
 import {
-  Atom,
   AtomRegistry,
   Cause,
   Command,
@@ -41,15 +40,15 @@ import {
   defineWidget,
   drawRoot,
   drawSource,
+  Focus,
+  ShownFocus,
   type SourceElement,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import {
-  focusDestination,
   growthIsSeen,
   mountSampleEffect,
   onLocationChange,
-  shownFocus,
   whenNear,
 } from "/runtime/widget-api.js";
 import { actionPress } from "/runtime/lib/controls.js";
@@ -60,8 +59,6 @@ import { layoutPx } from "/runtime/lib/keeps.js";
 
 // The sample's own element, which its events go out from and its user returns to.
 const SampleRoot = Renderer.ref<HTMLElement>("Sample.root");
-// The element that shows the user's keyboard focus, or none.
-const FocusShown = Atom.make(shownFocus);
 const LoadState = Schema.Literals(["idle", "loading", "ready", "failed"]);
 
 export type ThreadTarget = Readonly<{
@@ -232,7 +229,7 @@ const LivePage = Mount.makeStream(
           { signal },
         );
         // Whether the user is on the frame, so their keys go to the sample's page, and
-        // whether the frame shows their keyboard focus (`shownFocus`), so it rings as a
+        // whether the frame shows their keyboard focus (`ShownFocus`), so it rings as a
         // control the keyboard reached does.
         const stopHolding = onLocationChange((node) =>
           send(Message.ChangedHolder({ holds: node === frame })),
@@ -242,7 +239,7 @@ const LivePage = Mount.makeStream(
         const registry = yield* Effect.serviceOption(AtomRegistry.AtomRegistry);
         if (Option.isSome(registry)) {
           const stopShown = registry.value.subscribe(
-            FocusShown,
+            ShownFocus.atom,
             (at) => send(Message.ShowedFocus({ showsFocus: at === frame })),
             { immediate: true },
           );
@@ -346,15 +343,6 @@ const LivePage = Mount.makeStream(
 );
 
 const FullButton = Html.ref("Sample.full", "button");
-// Puts the user on the sample.
-const ReturnToSample = Command.make("ReturnToSample", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const sample = Option.getOrNull(yield* refs.lookup(SampleRoot));
-    if (sample) focusDestination(sample, "return");
-    return Component.noop;
-  }),
-);
 const Action = "lf-sample-action";
 
 export const SampleComponent = Html.component({
@@ -423,7 +411,7 @@ export const SampleComponent = Html.component({
     ReturnedFromFrame: ($) =>
       $.model.reserved !== null
         ? $.evolve({ reserved: null }).run(HtmlCommand.focus(FullButton, noop))
-        : $.run(ReturnToSample.make()),
+        : $.run(Focus.make({ ref: SampleRoot, cause: "return" })),
     RequestedThread: ($, { target }) =>
       $.evolve({
         commandTarget: target,

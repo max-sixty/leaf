@@ -90,8 +90,7 @@ function composeTestRegistry(declarations, modules, layerId) {
  *  commands through the live server `foldPage` into `applicationState`. */
 export function createProjectedPage({ declarations = {}, modules, html }) {
   const layerId = `projected-${++readings}`;
-  const initialRevision =
-    applicationState.peek().authoritative?.active?.revision ?? 1;
+  const initialRevision = applicationState.peek().authoritative?.active?.revision ?? 1;
   const registry = composeTestRegistry(declarations, modules, layerId);
   adoptRegistry(registry);
 
@@ -252,7 +251,10 @@ export function createProjectedPage({ declarations = {}, modules, html }) {
             bodies = new Map();
             messageBodies.set(thread.id, bodies);
           }
-          bodies.set(message.id, { ...prepared.body, version: message.content_version });
+          bodies.set(message.id, {
+            ...prepared.body,
+            version: message.content_version,
+          });
           for (const [k, v] of prepared.authored) authored.set(k, v);
           for (const [k, v] of prepared.descriptors) descriptors.set(k, v);
           messageIndexes.push([prepared.scope, indexSource(prepared.sourceNodes)]);

@@ -30,7 +30,7 @@ import {
   holdRoutes,
   openPage,
   panelMenu,
-  panelMenuAt,
+  panelVersions,
   panelSettled,
   panelTab,
   panelView,
@@ -203,7 +203,7 @@ async function saidNews(
   headers: Readonly<Record<string, string>>,
 ): Promise<void> {
   const parsed = new URL(route.request().url());
-  const draftsUrl = new URL(parsed.pathname.replace(/news$/, "drafts"), parsed.origin)
+  const draftsUrl = new URL(parsed.pathname.replace(/stream$/, "drafts"), parsed.origin)
     .href;
   const answer = await route.fetch({ url: draftsUrl });
   const drafts = (await answer.json()) as {
@@ -223,7 +223,7 @@ async function saidNews(
   await route.fulfill({
     headers: { ...baseHeaders, ...headers },
     contentType: "text/event-stream",
-    body: `event: news\ndata: ${data}\n\n`,
+    body: `event: freshness\ndata: ${data}\n\n`,
   });
 }
 
@@ -671,9 +671,7 @@ test("a website example keeps its version identity, comparison, history and draf
   expect(current.active?.label).toBe("v2");
   expect(current.versions).toEqual(versions);
 
-  await expect(
-    (await panelMenuAt(page, "versions")).locator(".lf-fp-version"),
-  ).toHaveCount(2);
+  await expect((await panelVersions(page)).locator(".lf-fp-version")).toHaveCount(2);
   await closePanelMenu(page);
   await Promise.all([
     page.waitForRequest(`${url}versions/v1.html`),
@@ -682,7 +680,7 @@ test("a website example keeps its version identity, comparison, history and draf
   await expect(changeBars(page)).not.toHaveCount(0);
 
   await (
-    await panelMenuAt(page, "versions")
+    await panelVersions(page)
   )
     .locator(".lf-fp-version:not([data-lf-current]) > .lf-fp-item")
     .click();
@@ -1010,11 +1008,11 @@ test("a replaced private server keeps the active tab", async ({
     });
   };
 
-  await page.route("**/api/news", replacement);
+  await page.route("**/api/stream", replacement);
   await setVisibility(page, "hidden", "visible");
   // The page asks again once it has handled the replacement's answer.
   await askedAgain.promise;
-  await page.unroute("**/api/news", replacement);
+  await page.unroute("**/api/stream", replacement);
   await waitUntilReady(page);
   expect(
     await page.evaluate(() => (window as ProbeWindow).__originalDocument === true),
@@ -1278,7 +1276,7 @@ test("news preserves session activation without rebroadcasting", async ({
   await page.route(url, (route) => edgeDocument(route));
   await page.route("**/api/state*", passive);
   await page.route("**/registry.json", passive);
-  await page.route("**/api/news", active);
+  await page.route("**/api/stream", active);
   await navigateReady(page, url);
 
   await sitePage.call("countActivations", page);
@@ -1286,8 +1284,8 @@ test("news preserves session activation without rebroadcasting", async ({
   await page.waitForFunction(
     () => ((window as ProbeWindow).__sessionBroadcasts?.length ?? 0) === 1,
   );
-  await page.waitForResponse("**/api/news");
-  await page.waitForResponse("**/api/news");
+  await page.waitForResponse("**/api/stream");
+  await page.waitForResponse("**/api/stream");
   expect(newsCount).toBeGreaterThanOrEqual(2);
   expect(await sitePage.call("sessionActivations", page)).toBe(1);
   expect(

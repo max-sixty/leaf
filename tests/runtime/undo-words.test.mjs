@@ -141,16 +141,15 @@ test("Undo quotes no comment in the menu, command reference, or notice while ann
   // Visible annotations: menu and command reference quote the private comment.
   documentRuntime.registry.set(annotationsHiddenAtom, false);
   await settled();
-  assert.match(
-    String(undoMenuRow()?.label),
-    new RegExp(`Undo: commented “${PRIVATE}”`),
-  );
+  assert.equal(undoMenuRow()?.label, "Undo");
+  assert.match(String(undoMenuRow()?.note), new RegExp(`commented “${PRIVATE}”`));
   assert.ok(undoCommands().some(({ description }) => description.includes(PRIVATE)));
 
   // Hidden annotations (`g H`): menu, command reference, and undo notice omit the comment text.
   documentRuntime.registry.set(annotationsHiddenAtom, true);
   await settled();
   assert.equal(undoMenuRow()?.label, "Undo");
+  assert.equal(undoMenuRow()?.note ?? "", "");
   assert.equal(
     menu.menu(readAtom).rows.some((row) => JSON.stringify(row).includes(PRIVATE)),
     false,

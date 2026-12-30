@@ -388,9 +388,7 @@ const openLeaf = Effect.fnUntraced(function* (
     lane: Effect.gen(function* () {
       const home = yield* stateHome.StateHome;
       const held = yield* leases.Leases;
-      yield* held.takeLease(home.sessionLeasePath(session, "fork-lane"), {
-        supersede: true,
-      });
+      yield* held.supersede(home.sessionLeasePath(session, "fork-lane"));
     }).pipe(inArm, Effect.mapError(asUserError)),
     /** Admit the user's `waiting` messages, and what the follower lists for them. */
     look: Effect.fnUntraced(

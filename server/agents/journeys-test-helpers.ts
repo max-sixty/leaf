@@ -384,7 +384,7 @@ export const spawnBunProbe = Effect.fnUntraced(function* (
   });
 });
 
-export const withLockInterceptProbe = (opts: {
+const withLockInterceptProbe = (opts: {
   readonly imports: string;
   readonly matchExpr: string;
   readonly onHit: string;

@@ -552,6 +552,78 @@ process.exit(0);
       ),
   );
 
+  it.effect(
+    "does not cache unavailable SQLite snapshots while caching alive snapshots within TTL",
+    () =>
+      withDir("leaf-t3-unavail-", (dir, fs, p) =>
+        Effect.gen(function* () {
+          const t3 = yield* initT3Fixture(dir, fs, p, { serverPid: process.pid });
+          t3.withDb((db) => {
+            db.run(
+              "INSERT INTO orchestration_v2_projection_threads (thread_id, title, archived_at, deleted_at) VALUES (?, ?, NULL, NULL)",
+              ["thread-cache", "Cache Thread"],
+            );
+            db.run(
+              "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, ordinal, status, requested_at, completed_at) VALUES (?, ?, 1, 'running', '2026-12-24T12:00:00.000Z', NULL)",
+              ["run-1", "thread-cache"],
+            );
+          });
+
+          const stateHome = p.join(dir, "state");
+          const env = {
+            XDG_STATE_HOME: stateHome,
+            T3CODE_HOME: t3.baseDir,
+            T3CODE_THREAD_ID: "thread-cache",
+          };
+          const harness = {
+            name: "t3-code" as const,
+            session: "thread-cache",
+            agent: "T3 Code",
+          };
+
+          yield* Effect.gen(function* () {
+            const harnesses = yield* Harnesses;
+            const owner = yield* harnesses.owner(harness);
+            const lifecycle = yield* Sessions.use((s) =>
+              s.ensure("thread-cache", owner),
+            );
+
+            // Corrupt SQLite transiently -> unavailable (fail-open ownerLives, null liveTurn).
+            const backup = p.join(dir, "statev2.sqlite.bak");
+            yield* fs.rename(t3.dbPath, backup);
+            yield* fs.writeFileString(t3.dbPath, "not a sqlite database");
+            assert.isNull(yield* harnesses.liveTurn(harness));
+            assert.isTrue(
+              yield* harnesses.ownerLives(owner, lifecycle, "thread-cache"),
+            );
+
+            // Restore DB without advancing TestClock: unavailable result was NOT cached.
+            yield* fs.rename(backup, t3.dbPath);
+            assert.deepStrictEqual(yield* harnesses.liveTurn(harness), {
+              state: "busy",
+              since: "2026-12-24T12:00:00.000Z",
+            });
+
+            // Alive snapshot IS cached within TTL, then refreshes once TTL expires.
+            t3.withDb((db) => {
+              db.run(
+                "UPDATE orchestration_v2_projection_runs SET status = 'completed', completed_at = '2026-12-24T12:05:00.000Z' WHERE run_id = 'run-1'",
+              );
+            });
+            assert.deepStrictEqual(yield* harnesses.liveTurn(harness), {
+              state: "busy",
+              since: "2026-12-24T12:00:00.000Z",
+            });
+            yield* TestClock.adjust("2 seconds");
+            assert.deepStrictEqual(yield* harnesses.liveTurn(harness), {
+              state: "idle",
+              since: "2026-12-24T12:05:00.000Z",
+            });
+          }).pipe(Effect.provide(makeAgentTestLayer(env)));
+        }),
+      ),
+  );
+
   it.live(
     "wakes idle thread with delivery pointer, scrubs env, blocks on open dialog, reconciles multi-turn delivery read, and avoids wake loops",
     () =>

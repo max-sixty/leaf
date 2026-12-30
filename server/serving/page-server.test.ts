@@ -669,7 +669,7 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
                 Cookie: cookieHeader,
                 "Content-Type": "application/json",
               },
-              body: JSON.stringify({ prompt: "hi" }),
+              body: JSON.stringify({ input: "hi", schema: { type: "object" } }),
             }),
           );
           expect(llmRes.status).toBe(200);

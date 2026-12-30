@@ -936,7 +936,7 @@ describe("agents/wait contracts", () => {
               deliverable: (log, opts) => {
                 intercepted = true;
                 return leases
-                  .takeLease(waitLease, { supersede: true })
+                  .supersede(waitLease)
                   .pipe(
                     Scope.provide(supScope),
                     Effect.ignore,

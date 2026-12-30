@@ -32,6 +32,7 @@ import { Claims } from "../agents/claims";
 import { type LiveFacts, PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
 import type { ResolvedClaim } from "../agents/schemas";
 import { FileLock } from "../platform/file-lock";
+import { parseRfc3339Utc } from "../platform/rfc3339";
 import { retryDelaySeconds } from "../platform/util";
 import { collapse } from "../source/passages";
 import { atomicReplaceFiles, canonicalPath, statIfExists } from "../storage/files";
@@ -268,8 +269,11 @@ export const startListingPublisher = Effect.fn(
       if (options.onMoved !== undefined) yield* options.onMoved;
 
       const nextIso = folded.listing.activity.next_transition_at;
-      const parsed = nextIso === null ? Number.NaN : Date.parse(nextIso);
-      const nextTransitionMs = parsed > nowMs ? parsed : null;
+      const parsed = nextIso === null ? Option.none() : parseRfc3339Utc(nextIso);
+      const nextTransitionMs =
+        Option.isSome(parsed) && parsed.value.epochMilliseconds > nowMs
+          ? parsed.value.epochMilliseconds
+          : null;
 
       if (
         lastListing === null ||

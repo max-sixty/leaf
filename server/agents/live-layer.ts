@@ -43,7 +43,7 @@ const BaseServicesLayer = Layer.mergeAll(
   PageServices.layer,
 ).pipe(Layer.provideMerge(InfraLayer));
 
-const HarnessLayer = Harnesses.layer.pipe(Layer.provideMerge(BaseServicesLayer));
+export const HarnessLayer = Harnesses.layer.pipe(Layer.provideMerge(BaseServicesLayer));
 
 const ProxyBridgeLayer = SandboxBridge.layer.pipe(Layer.provide(BunHttpClient.layer));
 

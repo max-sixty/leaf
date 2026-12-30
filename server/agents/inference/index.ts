@@ -28,6 +28,9 @@ import {
   appServerHandshake,
   appServerRequest,
   connectAppServer,
+  decodeAppServerNotification,
+  decodeThreadStartResult,
+  decodeTurnStartResult,
   followTurn,
   type JsonRpcMessage,
   privateAppServer,
@@ -397,16 +400,13 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               baseInstructions: request.instructions,
               config: { ...CODEX_CONFIG, mcp_servers: disabledMcp },
             });
-            const threadObj = Predicate.isObject(threadReply["thread"])
-              ? (threadReply["thread"] as Readonly<Record<string, unknown>>)
-              : undefined;
-            const threadId =
-              typeof threadObj?.["id"] === "string" ? threadObj["id"] : undefined;
-            if (threadId === undefined) {
+            const threadStart = decodeThreadStartResult(threadReply);
+            if (Option.isNone(threadStart)) {
               return yield* new InferenceError({
                 reason: "Codex App Server returned no thread id",
               });
             }
+            const threadId = threadStart.value.thread.id;
 
             const nowCheck = yield* Clock.currentTimeMillis;
             if (nowCheck >= deadlineMs) {
@@ -429,37 +429,29 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               { onNotification: (msg) => buffered.push(msg) },
             );
 
-            const startedTurnObj = Predicate.isObject(startedTurn["turn"])
-              ? (startedTurn["turn"] as Readonly<Record<string, unknown>>)
-              : undefined;
-            const turnId =
-              typeof startedTurnObj?.["id"] === "string"
-                ? startedTurnObj["id"]
-                : undefined;
+            const turnId = Option.getOrUndefined(
+              Option.map(decodeTurnStartResult(startedTurn), (res) => res.turn.id),
+            );
 
             let answerText: string | undefined;
-            let lastUsage: Readonly<Record<string, unknown>> | undefined;
+            let lastUsage:
+              | {
+                  readonly inputTokens?: number | null | undefined;
+                  readonly outputTokens?: number | null | undefined;
+                }
+              | undefined;
             const hear = (msg: JsonRpcMessage) => {
-              const params = Predicate.isObject(msg["params"])
-                ? (msg["params"] as Readonly<Record<string, unknown>>)
-                : {};
-              if (msg["method"] === "item/completed") {
-                const item = Predicate.isObject(params["item"])
-                  ? (params["item"] as Readonly<Record<string, unknown>>)
-                  : {};
-                if (
-                  item["type"] === "agentMessage" &&
-                  typeof item["text"] === "string"
-                ) {
-                  answerText = item["text"];
+              const notification = decodeAppServerNotification(msg);
+              if (Option.isNone(notification)) return;
+              const event = notification.value;
+              if (event.method === "item/completed") {
+                const item = event.params.item;
+                if (item?.type === "agentMessage" && typeof item.text === "string") {
+                  answerText = item.text;
                 }
-              } else if (msg["method"] === "thread/tokenUsage/updated") {
-                const tokenUsage = Predicate.isObject(params["tokenUsage"])
-                  ? (params["tokenUsage"] as Readonly<Record<string, unknown>>)
-                  : {};
-                if (Predicate.isObject(tokenUsage["last"])) {
-                  lastUsage = tokenUsage["last"] as Readonly<Record<string, unknown>>;
-                }
+              } else if (event.method === "thread/tokenUsage/updated") {
+                const last = event.params.tokenUsage?.last;
+                if (last != null) lastUsage = last;
               }
             };
 
@@ -470,9 +462,9 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               onNotification: hear,
             });
 
-            if (turn["status"] !== "completed" || answerText === undefined) {
-              const reason = `the inference turn ended ${String(turn["status"])}: ${JSON.stringify(turn["error"] ?? null)}`;
-              return isCodexRateLimited(turn["error"])
+            if (turn.status !== "completed" || answerText === undefined) {
+              const reason = `the inference turn ended ${String(turn.status)}: ${JSON.stringify(turn.error ?? null)}`;
+              return isCodexRateLimited(turn.error)
                 ? yield* new RateLimitedError({ reason })
                 : yield* new InferenceError({ reason });
             }
@@ -486,14 +478,8 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               model: CODEX_MODEL,
               durationMs: yield* elapsedMs(started),
               usage: {
-                inputTokens:
-                  typeof lastUsage?.["inputTokens"] === "number"
-                    ? lastUsage["inputTokens"]
-                    : null,
-                outputTokens:
-                  typeof lastUsage?.["outputTokens"] === "number"
-                    ? lastUsage["outputTokens"]
-                    : null,
+                inputTokens: lastUsage?.inputTokens ?? null,
+                outputTokens: lastUsage?.outputTokens ?? null,
               },
             };
           }),

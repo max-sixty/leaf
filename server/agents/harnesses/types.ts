@@ -7,7 +7,7 @@ import {
   Duration,
   Effect,
   Exit,
-  Fiber,
+  FiberSet,
   type FileSystem,
   Option,
   type PlatformError,
@@ -313,14 +313,15 @@ export const makeObservedSpawner = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
 ) =>
   Effect.gen(function* () {
-    const pending = new Set<Fiber.Fiber<void, never>>();
+    const pending = yield* FiberSet.make<void, never>();
 
+    // Runs before `FiberSet.make`'s interrupt finalizer (LIFO) so pending
+    // watchers get up to 3 s to observe exit status before CLI/layer exit.
     yield* Effect.addFinalizer(() =>
-      pending.size === 0
-        ? Effect.void
-        : Effect.forEach([...pending], (fiber) => Fiber.await(fiber), {
-            concurrency: "unbounded",
-          }).pipe(Effect.timeoutOption("3 seconds"), Effect.asVoid),
+      FiberSet.awaitEmpty(pending).pipe(
+        Effect.timeoutOption("3 seconds"),
+        Effect.asVoid,
+      ),
     );
 
     const spawnObserved = (
@@ -362,29 +363,24 @@ export const makeObservedSpawner = (
         const handle = spawned.value;
         const observeFailure = options.onFailure;
 
-        const watcher = yield* Effect.gen(function* () {
-          const [stderrText, status] = yield* Effect.all(
-            [
-              Stream.mkString(Stream.decodeText(handle.stderr)).pipe(
-                Effect.orElseSucceed(() => ""),
-              ),
-              handle.exitStatus,
-            ],
-            { concurrency: "unbounded" },
-          );
-          const code = status._tag === "Exited" ? Number(status.code) : 1;
-          if (code !== 0 && observeFailure !== undefined) {
-            yield* observeFailure(code, stderrText.trim());
-          }
-        }).pipe(
-          Effect.ignore,
-          Effect.ensuring(Scope.close(spawnScope, Exit.void)),
-          Effect.forkDetach,
+        yield* FiberSet.run(
+          pending,
+          Effect.gen(function* () {
+            const [stderrText, status] = yield* Effect.all(
+              [
+                Stream.mkString(Stream.decodeText(handle.stderr)).pipe(
+                  Effect.orElseSucceed(() => ""),
+                ),
+                handle.exitStatus,
+              ],
+              { concurrency: "unbounded" },
+            );
+            const code = status._tag === "Exited" ? Number(status.code) : 1;
+            if (code !== 0 && observeFailure !== undefined) {
+              yield* observeFailure(code, stderrText.trim());
+            }
+          }).pipe(Effect.ignore, Effect.ensuring(Scope.close(spawnScope, Exit.void))),
         );
-        pending.add(watcher);
-        watcher.addObserver(() => {
-          pending.delete(watcher);
-        });
         return true;
       });
 

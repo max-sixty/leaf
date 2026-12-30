@@ -1618,7 +1618,8 @@ test("goals keep their steps in order as a check unlocks a decision", async ({
   expect(
     inPanel.map(([name, ...mark]) => [name === "Certificate" ? asked : name, ...mark]),
   ).toEqual(onPage);
-  await page.keyboard.press("Escape");
+  await page.locator(".lf-fp-close").click();
+  await panelSettled(page, false);
 
   await served.run([
     "task",

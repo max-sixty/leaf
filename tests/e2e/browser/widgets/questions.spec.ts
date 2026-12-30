@@ -620,15 +620,17 @@ test("one press on a kept pick answers the question asked again", async ({
   await expect(hold.locator(".lf-pick")).toHaveAccessibleName(
     "to confirm: Hold it, 2 of 2",
   );
-  await expect(hold.locator(":scope > [part~=key]")).toHaveCSS(
-    "border-top-style",
-    "dashed",
-  );
+  const ring = () =>
+    hold
+      .locator(":scope > [part~=key]")
+      .evaluate((key) => getComputedStyle(key).borderTopColor);
+  const asked = await ring();
 
   await hold.locator(".lf-pick").click();
   await roundTrip(page);
   await expectQuestionsAnswered(page, "1/1");
   await expect(hold).toHaveAttribute("selected", "");
+  expect(await ring(), "the answer's mark").not.toBe(asked);
 });
 
 test("Done opens with the question a rewritten option asks again", async ({

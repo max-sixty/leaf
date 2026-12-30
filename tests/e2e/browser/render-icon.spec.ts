@@ -165,7 +165,7 @@ test("an icon seat holds the icon, toggles cleanly, and isolates chrome rest", a
   await expect(panel).toHaveAttribute("data-lf-rest", "row");
   const live =
     (await page.locator(".lf-chrome [aria-live]").first().textContent()) ?? "";
-  expect(live).not.toContain("Folded");
+  expect(live).not.toContain("Collapsed");
   await page.keyboard.press("Escape");
   await expect(panel).toHaveAttribute("data-lf-rest", "mark");
   expect(await preferredRest(page)).toBe("row");

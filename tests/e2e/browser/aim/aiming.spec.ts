@@ -587,7 +587,8 @@ test("the aim shows over the widget's own paint", async ({ page, serve }) => {
 
 test("the aim on a list item stands clear of its marker", async ({ page, serve }) => {
   // The browser draws the marker outside the item's box, so the aim reaches over it
-  // rather than running between it and the words.
+  // rather than running between it and the words. In a box that scrolls, the aim stands
+  // inside the item, and the marker outside the aim.
   await openSource(
     page,
     serve,
@@ -596,6 +597,7 @@ test("the aim on a list item stands clear of its marker", async ({ page, serve }
       `
 <ul><li id="i">An item.</li><li><p id="p">A paragraph in an item.</p></li></ul>
 <ol start="9"><li id="n">A numbered item.</li></ol>
+<ol style="overflow: auto"><li id="scrolled">An item in a box that scrolls.</li></ol>
 `,
     ),
   );
@@ -603,7 +605,12 @@ test("the aim on a list item stands clear of its marker", async ({ page, serve }
   const ink = parseRgb(await tokenColour(page, "--lf-mark-ink"));
   const inked = (pixel: readonly number[]) =>
     pixel.reduce((sum, channel, c) => sum + Math.abs(channel - ink[c]!), 0) < 60;
-  for (const target of ["i", "p", "n"]) {
+  for (const [target, over] of [
+    ["i", true],
+    ["p", true],
+    ["n", true],
+    ["scrolled", false],
+  ] as const) {
     await test.step(`#${target}`, async () => {
       const item = page.locator(`#${target}`);
       await item.hover({ position: { x: 4, y: 4 } });
@@ -617,14 +624,18 @@ test("the aim on a list item stands clear of its marker", async ({ page, serve }
       // The marker is the text's near-black before the aim; the band is the comment ink
       // the aim adds, so the coloured edges of subpixel-smoothed text aren't band.
       const marker = before.flatMap((pixel, at) =>
-        Math.max(...pixel) < 110 ? [at % width] : [],
+        Math.max(...pixel) < 110 ? [at] : [],
       );
       const band = after.flatMap((pixel, at) =>
         inked(pixel) && !inked(before[at]!) ? [at % width] : [],
       );
       expect(marker.length).toBeGreaterThan(0);
+      for (const at of marker) expect(Math.max(...after[at]!)).toBeLessThan(160);
+      if (!over) return;
       expect(band.length).toBeGreaterThan(0);
-      expect(Math.max(...band)).toBeLessThan(Math.min(...marker));
+      expect(Math.max(...band)).toBeLessThan(
+        Math.min(...marker.map((at) => at % width)),
+      );
     });
   }
 });

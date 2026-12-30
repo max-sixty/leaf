@@ -1536,7 +1536,6 @@ export default [
   {
     files: ["server/render/render-probes/*.ts"],
     languageOptions: { globals: browserGlobals },
-    plugins: { architecture: architecturePlugin },
     rules: {
       ...publicRuntimeBoundary,
       "architecture/browser-globals": "error",

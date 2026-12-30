@@ -39,36 +39,11 @@ const GROUP_SELECTOR =
   'fieldset, [role="group"]:not([data-lf-reading-role="group"]), [role="radiogroup"], [role="toolbar"]';
 const VIS = { opacityProperty: true, visibilityProperty: true };
 
-type ShiftAction =
-  | {
-      kind: "radio";
-      element: HTMLInputElement;
-      label: string;
-      bar: Element;
-      key: string;
-    }
-  | {
-      kind: "checkbox";
-      element: HTMLInputElement;
-      label: string;
-      bar: Element;
-      key: string;
-    }
-  | {
-      kind: "select";
-      element: HTMLSelectElement;
-      index: number;
-      label: string;
-      bar: Element;
-      key: string;
-    }
-  | {
-      kind: "button";
-      element: HTMLButtonElement;
-      label: string;
-      bar: Element;
-      key: string;
-    };
+type ShiftAction = { label: string; bar: Element; key: string } & (
+  | { kind: "radio" | "checkbox"; element: HTMLInputElement }
+  | { kind: "select"; element: HTMLSelectElement; index: number }
+  | { kind: "button"; element: HTMLButtonElement }
+);
 
 interface WatchedTarget {
   el: Element;

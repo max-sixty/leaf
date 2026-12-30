@@ -6,7 +6,7 @@ import path from "node:path";
 import { BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { stripTypeScript } from "../../../../server/platform/shipped-js.ts";
+import { stripTypeScript } from "../../../../server/platform/render-host.ts";
 import { armEnvironment, execArmLeaf, runArmLeaf } from "../../lib/arms.ts";
 import { launchHeadlessShell } from "../../lib/browser.ts";
 import { tryAsync } from "../../lib/cli.ts";

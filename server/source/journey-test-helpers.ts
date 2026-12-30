@@ -7,7 +7,7 @@ import { checkPageStatic } from "../pages/page-check";
 import { writeFiles } from "../platform/fs-test-helpers";
 import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import type { SourceFinding, StructuredFinding } from "../platform/refusals";
-import { stripTypeScript } from "../platform/shipped-js";
+import { stripTypeScript } from "../platform/render-host";
 import { activateSource } from "../records/activation";
 import {
   type InitializedPageContext,

@@ -1,7 +1,12 @@
 import { inPage, shownBox, shownParts, TEXT_BOX } from "/runtime/check-api.js";
 import { userScrollport } from "/runtime/lib/scroll-range.js";
-import { builtIn, closedOver, renderedParent } from "/runtime/lib/shadow-tree.js";
-import { at, place, type Place, unique } from "./locate.js";
+import {
+  builtIn,
+  closedOver,
+  isText,
+  renderedParent,
+} from "/runtime/lib/shadow-tree.js";
+import { at, place, unique } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 
 // The axes on which a box clips what it holds and offers the user no way in, asked of
@@ -55,15 +60,7 @@ function inert(el: Element | null): boolean {
 }
 
 export function clippedControls() {
-  const out: {
-    code: string;
-    at: string;
-    place: Place;
-    control: string;
-    id: string;
-    by: string;
-    lost: number;
-  }[] = [];
+  const out = [];
   const offers = openRoots(document).flatMap((root) => [
     ...root.querySelectorAll("[data-lf-offer]"),
   ]);
@@ -145,7 +142,7 @@ export function clippedControls() {
 // answer to where an element is.
 export function unmarkableElements() {
   const HTML = "http://www.w3.org/1999/xhtml";
-  const found: { code: string; at: string; w: number; h: number }[] = [];
+  const found = [];
   for (const el of document.querySelectorAll("[id]")) {
     // The document's own elements, which is what an anchor can name and a walk can step
     // to. A rendered diagram's insides are none of those — they are one picture, whose
@@ -199,7 +196,7 @@ export const deadLabels = () =>
 // whenever a comment does. The thread chrome around a message is out of scope: a widget
 // in a reply is markup the event log holds, not the document; its own chrome is not.
 export function unreachableWords() {
-  const found: { code: string; at: string; words: string }[] = [];
+  const found = [];
   // The lf-* element something stands in, if any. A .lf-ui is a widget's own
   // chrome by standing in one of these, and the runtime's layer stands in none —
   // but a widget riding a message stands in the layer, so which of the two a
@@ -225,9 +222,7 @@ export function unreachableWords() {
   // The page and Leaf's chrome, where a widget riding a message stands; text outside
   // any .lf-ui is passed over below.
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  // A text walk visits text nodes.
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    if (!(n instanceof Text)) continue;
+  for (let n = walk.nextNode(); isText(n); n = walk.nextNode()) {
     const el = n.parentElement;
     if (!n.data.trim() || !el) continue;
     // Whose the .lf-ui is, per `widget` above. A widget's own chrome is read

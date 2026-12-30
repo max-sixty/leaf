@@ -72,6 +72,6 @@ export const unique = <T>(records: T[]): T[] => {
   const seen = new Set<string>();
   return records.filter((record) => {
     const key = JSON.stringify(record);
-    return !seen.has(key) && (seen.add(key), true);
+    return !seen.has(key) && seen.add(key);
   });
 };

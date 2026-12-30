@@ -1,7 +1,7 @@
 import { stuckBox } from "/runtime/check-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
-import { closedOver } from "/runtime/lib/shadow-tree.js";
+import { closedOver, isText } from "/runtime/lib/shadow-tree.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { at, atItem, place, type Place, unique } from "./locate.js";
@@ -291,9 +291,7 @@ export function wordRuns(
   };
   if (!root) throw new Error("The text reading has no document element");
   const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  // A text walk visits text nodes.
-  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-    if (!(node instanceof Text)) continue;
+  for (let node = walk.nextNode(); isText(node); node = walk.nextNode()) {
     const el = node.parentElement;
     if (
       !node.data.trim() ||
@@ -387,8 +385,7 @@ function shrunkLabels(floor: number, drawn: Element[]): ShrunkDrawing[] {
       // Only native SVG text has the geometry this reading measures.
       if (!(text instanceof SVGTextElement) || chrome(text)) continue;
       const walk = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
-      for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-        if (!(node instanceof Text)) continue;
+      for (let node = walk.nextNode(); isText(node); node = walk.nextNode()) {
         const words = node.data.trim();
         // Inside an SVG `text`, so an SVG element.
         const holder = node.parentElement;
@@ -407,15 +404,15 @@ function shrunkLabels(floor: number, drawn: Element[]): ShrunkDrawing[] {
         const ctm = holder.getScreenCTM();
         if (!ctm) continue;
         const set = parseFloat(getComputedStyle(holder).fontSize);
-        const drawnSize = set * Math.hypot(ctm.c, ctm.d);
-        if (drawnSize >= floor || drawnSize >= set * SHRUNK_LABEL_MAX_SCALE) continue;
+        const drawn = set * Math.hypot(ctm.c, ctm.d);
+        if (drawn >= floor || drawn >= set * SHRUNK_LABEL_MAX_SCALE) continue;
         const found: ShrunkDrawing = drawings.get(svg) ?? {
           at: at(svg),
           place: place(svg),
           labels: 0,
         };
         found.labels += 1;
-        const shown = Math.round(drawnSize * 10) / 10;
+        const shown = Math.round(drawn * 10) / 10;
         if (found.drawn === undefined || shown < found.drawn)
           Object.assign(found, {
             drawn: shown,

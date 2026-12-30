@@ -242,7 +242,7 @@ function containedSpace() {
     if (skipped(el) || !el.checkVisibility()) return [];
     if (breaksOut(getComputedStyle(el)) && takesItsWords(el))
       return [{ code: "words-off-column", at: at(el), place: place(el) }];
-    const holders: string[] = [];
+    const holders = [];
     for (let holder = el.parentElement; holder; holder = holder.parentElement) {
       if (holder.matches(".layout-column"))
         return holders.length
@@ -287,15 +287,15 @@ function arrangedBoxes(open: string[]) {
     descendant: Element,
     basePath: string,
   ): string => {
-    const steps: string[] = [];
+    const steps = [];
     for (
-      let cursor: Element | null = descendant;
-      cursor && cursor !== ancestor;
-      cursor = cursor.parentElement
+      let at: Element | null = descendant;
+      at && at !== ancestor;
+      at = at.parentElement
     ) {
-      const parent = cursor.parentElement;
+      const parent = at.parentElement;
       if (!parent) return basePath;
-      const idx = [...builtIn(parent, "children")].indexOf(cursor);
+      const idx = [...builtIn(parent, "children")].indexOf(at);
       if (idx < 0) return basePath;
       steps.push(` > :nth-child(${idx + 1})`);
     }
@@ -635,17 +635,17 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
         bottom: frame.height,
       });
     if (!content) return box;
-    let { left: contentLeft, right: contentRight } = content;
+    let { left, right } = content;
     const range = document.createRange();
     for (const node of el.childNodes) {
       if (node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim()) continue;
       range.selectNodeContents(node);
       for (const rect of range.getClientRects()) {
-        contentLeft = Math.min(contentLeft, rect.left);
-        contentRight = Math.max(contentRight, rect.right);
+        left = Math.min(left, rect.left);
+        right = Math.max(right, rect.right);
       }
     }
-    return { left: contentLeft, right: contentRight };
+    return { left, right };
   };
   const over = new Map<Element, [number, boolean, Element | null]>();
   for (const el of descendants) {
@@ -813,8 +813,7 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
     // reachability readings; declaring a drawing does not make a lost press reachable.
     if (
       el.closest("svg") ||
-      (el.parentElement !== null &&
-        styleOf(el.parentElement).getPropertyValue("--lf-drawing").trim() === "1")
+      styleOf(el.parentElement!).getPropertyValue("--lf-drawing").trim() === "1"
     )
       continue;
     const b = rectOf(el);
@@ -831,19 +830,13 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
     // its leading edge is asked — and asked from scroll position zero, since where
     // the container happens to be scrolled while the gate reads it says nothing
     // about where its content ends.
-    const pastClip = ({
-      left: boxLeft,
-      right: boxRight,
-    }: {
-      left: number;
-      right: number;
-    }) =>
+    const pastClip = ({ left, right }: { left: number; right: number }) =>
       Math.round(
         !scrolls(a, s)
-          ? Math.max(band.left - boxLeft, boxRight - band.right)
+          ? Math.max(band.left - left, right - band.right)
           : s.direction === "rtl"
-            ? boxRight - band.right + a.scrollLeft
-            : band.left - boxLeft - a.scrollLeft,
+            ? right - band.right + a.scrollLeft
+            : band.left - left - a.scrollLeft,
       );
     if (pastClip(b) <= 1) continue;
     const past = pastClip(contentBounds(el, b));
@@ -899,7 +892,7 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   const seen = new Set<string>();
   const distinct = found.filter(({ place: _place, ...finding }) => {
     const key = JSON.stringify(finding);
-    return !seen.has(key) && (seen.add(key), true);
+    return !seen.has(key) && seen.add(key);
   });
   return { found: distinct, named: standingOut };
 }

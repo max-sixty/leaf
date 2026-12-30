@@ -16,23 +16,15 @@ interface BunTranspilerGlobal {
   };
 }
 
-let cachedStripper: ((source: string) => string) | undefined;
-const strippedProbeCache = new Map<string, string>();
+const bun = (globalThis as BunTranspilerGlobal).Bun;
+const transpiler = bun && new bun.Transpiler({ loader: "ts" });
 
 /** Strip TypeScript types from `source`, using `Bun.Transpiler` in Bun and
  *  `node:module`'s `stripTypeScriptTypes` in Node. */
-export const stripTypeScript = (source: string): string => {
-  if (cachedStripper === undefined) {
-    const bun = (globalThis as BunTranspilerGlobal).Bun;
-    if (bun !== undefined) {
-      const transpiler = new bun.Transpiler({ loader: "ts" });
-      cachedStripper = (code) => transpiler.transformSync(code);
-    } else {
-      cachedStripper = (code) => nodeModule.stripTypeScriptTypes(code);
-    }
-  }
-  return cachedStripper(source);
-};
+export const stripTypeScript = (source: string): string =>
+  transpiler
+    ? transpiler.transformSync(source)
+    : nodeModule.stripTypeScriptTypes(source);
 
 const renderProbePath = (name: string): string => {
   // Walked up to, since a bundle of this module stands in another folder.
@@ -41,15 +33,8 @@ const renderProbePath = (name: string): string => {
   return path.join(root, "server", "render", "render-probes", name);
 };
 
-export const readRenderProbe = (name: string): string => {
-  const source = fs.readFileSync(renderProbePath(name), "utf8");
-  if (!name.endsWith(".ts") || name.endsWith(".d.ts")) return source;
-  const cached = strippedProbeCache.get(source);
-  if (cached !== undefined) return cached;
-  const stripped = stripTypeScript(source);
-  strippedProbeCache.set(source, stripped);
-  return stripped;
-};
+export const readRenderProbe = (name: string): string =>
+  stripTypeScript(fs.readFileSync(renderProbePath(name), "utf8"));
 
 /** What `run` answers, or a rejection with `expired()` once `ms` have passed. */
 export const within = <A>(

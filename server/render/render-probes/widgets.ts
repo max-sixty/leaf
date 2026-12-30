@@ -38,7 +38,7 @@ const validPaint = (
 };
 
 const renderedAt = (element: Element) => {
-  const ancestors: Element[] = [];
+  const ancestors = [];
   let current: Element | null = element;
   for (; current;) {
     ancestors.push(current);
@@ -69,14 +69,7 @@ export function invalidPaints() {
     "stop-color",
     "stroke",
   ];
-  const found: {
-    code: string;
-    at: string;
-    part: string;
-    element: string;
-    property: string;
-    value: string;
-  }[] = [];
+  const found = [];
   const svgElement = (element: Element): element is SVGElement =>
     element.namespaceURI === "http://www.w3.org/2000/svg";
   for (const root of openRoots(document))

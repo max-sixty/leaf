@@ -22,8 +22,6 @@ const textEncoder = new TextEncoder();
 /** Stripped bytes keyed by TypeScript source text, so a process strips each once. */
 const strippedCache = new Map<string, Uint8Array>();
 
-export { stripTypeScript };
-
 const isNotFound = (err: PlatformError.PlatformError): boolean =>
   err.reason._tag === "NotFound";
 

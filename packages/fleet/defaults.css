@@ -954,7 +954,6 @@ lf-fleet {
     padding-inline-start: var(--lf-sp-2);
   }
 
-  .lf-fleet-next,
   .lf-fleet-talk-turn,
   .lf-fleet-talk-draft {
     color: var(--lf-ok-ink);
@@ -1025,36 +1024,64 @@ lf-fleet {
     color: var(--lf-ink);
   }
 
-  /* Over the row's time, which gives way to it under the pointer or the keys. */
-  .lf-fleet-talk-resolve {
+  /* Over the row's time, which gives way to it under the pointer or the keys, as the end
+   * of a long name does. */
+  .lf-fleet-talk-offer {
     position: absolute;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.25em;
-    inset-block-start: 1px;
-    inset-inline-end: 1px;
-    min-block-size: 0;
-    padding: 1px var(--lf-sp-2);
-    background: var(--lf-ground);
-    font: var(--lf-font-small);
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    display: flex;
+    align-items: end;
+    block-size: calc(5px + 1lh);
     opacity: 0;
+
+    > button {
+      display: flex;
+      align-items: center;
+      gap: 0.25em;
+      min-block-size: 0;
+      padding: 1px var(--lf-sp-2);
+      font: var(--lf-font-small);
+    }
   }
 
-  .lf-fleet-talk-shell:hover > .lf-fleet-talk-resolve,
-  .lf-fleet-talk-shell > .lf-fleet-talk:focus-visible + .lf-fleet-talk-resolve {
-    opacity: 1;
+  @media (hover: hover) {
+    .lf-fleet-talk-shell:hover > .lf-fleet-talk-offer,
+    .lf-fleet-talk:focus-visible + .lf-fleet-talk-offer {
+      opacity: 1;
+    }
+
+    .lf-fleet-talk-shell:hover > .lf-fleet-talk:not(:last-child),
+    .lf-fleet-talk:focus-visible:not(:last-child) {
+      > .lf-row-end {
+        opacity: 0;
+      }
+
+      > .lf-row-main {
+        mask: linear-gradient(to left, transparent 1.5em, black 3em);
+      }
+    }
   }
 
   @media (hover: none) {
-    .lf-fleet-talk-resolve {
+    .lf-fleet-talk-offer {
       display: none;
     }
   }
 
-  .lf-fleet-resolved {
-    inline-size: 100%;
+  .lf-fleet-talks-rows > .lf-rows-head {
     margin-block-start: var(--lf-sp-2);
-    color: var(--lf-muted);
+    padding: 0;
+
+    > button {
+      align-content: center;
+    }
+
+    /* Its arrow is centred in the column of the rows' dots, so the names line up. */
+    > button::before {
+      --lf-fleet-over: calc((6px - 0.8em) / 2);
+      margin-inline: var(--lf-fleet-over) calc(8px + var(--lf-fleet-over));
+    }
   }
 
   .lf-fleet-find {
@@ -1133,12 +1160,6 @@ lf-fleet {
     inset-block-end: calc(anchor(--lf-fleet-reply top) + var(--lf-sp-3));
     justify-self: anchor-center;
     position-anchor: --lf-fleet-reply;
-    inline-size: max(1.75rem, var(--lf-aim-floor));
-    block-size: max(1.75rem, var(--lf-aim-floor));
-    border: 1px solid var(--lf-border);
-    border-radius: 50%;
-    background: var(--lf-card);
-    box-shadow: var(--lf-raise-2);
     opacity: 0;
     visibility: hidden;
   }

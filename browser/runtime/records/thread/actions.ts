@@ -186,7 +186,7 @@ export type ActiveComposition = Readonly<{
 }>;
 
 export type PageThreadsReading = ThreadCollection & {
-  /** The words the user hasn't sent in each thread that holds some, by its id. */
+  /** The reply the user hasn't sent in each thread that holds one, by its id. */
   readonly drafted: ReadonlyMap<string, string>;
   /** The key of the thread that stands open, wherever Leaf draws it, or null. */
   readonly open: string | null;

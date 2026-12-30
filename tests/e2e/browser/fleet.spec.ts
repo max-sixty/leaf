@@ -2395,7 +2395,7 @@ test.describe("the summary", () => {
     await askEarlier(served, ["did it merge?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, box, start, talk, names, head, back, reply } = summaryOf(page);
+    const { view, box, start, talk, names, head, back, reply, said } = summaryOf(page);
     await writeField(box, "one for Main");
     const opens = view.getByRole("button", { name: "New thread" });
     await opens.click();
@@ -2421,8 +2421,12 @@ test.describe("the summary", () => {
     await expect(reply).toBeFocused();
     expect((await served.readEvents()).at(-1)?.["anchor"]).toBeUndefined();
 
-    // A reply left unsent says so on its thread's row, and stands there still.
+    // A reply left unsent says so on its thread's row, and stands there still, whatever
+    // else the user left unfinished in the thread.
     await writeField(reply, "and the oak's?");
+    await said("is the barn camera on?").hover();
+    await view.getByRole("button", { name: "Edit message" }).click();
+    await page.keyboard.type("Quick one: ");
     await back.click();
     await expect(start).toHaveCount(0);
     await expect(talk("is the barn camera on?")).toContainText("Draft and the oak's?");
@@ -2552,7 +2556,7 @@ test.describe("the summary", () => {
     await expect(names).toHaveText(["Main"]);
 
     // The resolved ones are found by their words, and one opens to be reopened.
-    await view.getByRole("button", { name: "2 resolved" }).click();
+    await view.getByRole("button", { name: "Resolved 2" }).click();
     await view.getByRole("searchbox", { name: "Find a resolved thread" }).fill("merge");
     await expect(names).toHaveText(["Main", "did it merge?"]);
     await talk("did it merge?").click();
@@ -2670,7 +2674,7 @@ test.describe("the summary", () => {
     await expect(said("Yes, at noon.")).not.toContainClass("lf-unread");
     await back.click();
     await expect(names).toHaveText(["Main", "which bracket fits?"]);
-    await expect(view.getByRole("button", { name: "1 resolved" })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Resolved 1" })).toBeVisible();
   });
 
   test("a thread the agent opened and closed alone stands among the resolved ones", async ({
@@ -2694,7 +2698,7 @@ test.describe("the summary", () => {
     const { view, talk, names } = summaryOf(page);
     const listed = ["Main", "Two feeders are empty.", "did it merge?"];
     await expect(names).toHaveText(listed);
-    await expect(view.getByRole("button", { name: "7 resolved" })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Resolved 7" })).toBeVisible();
 
     // One resolved under the reader keeps its row until they look away.
     await talk("Main").focus();
@@ -2703,7 +2707,7 @@ test.describe("the summary", () => {
     await expect(names).toHaveText(listed);
     await leaveRows(page);
     await expect(names).toHaveText(["Main", "did it merge?"]);
-    await expect(view.getByRole("button", { name: "8 resolved" })).toBeVisible();
+    await expect(view.getByRole("button", { name: "Resolved 8" })).toBeVisible();
   });
 
   test("a message the server refuses goes back to the box", async ({ page, serve }) => {

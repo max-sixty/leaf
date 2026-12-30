@@ -738,20 +738,12 @@ export const Messages = Html.component({
                 : h.span.class("lf-fleet-talk-says").children("Ask anything here."),
             ),
           talk?.open && key !== MAIN
-            ? actionPress(
-                h,
-                "word",
-                "lf-fleet-talk-resolve",
-                undefined,
-                { key: `resolve-${key}` },
-                (button) =>
-                  button
-                    .attr("tabindex", "-1")
-                    .on(
-                      "click",
-                      once(Message.Resolved({ thread: key, resolved: true })),
-                    )
-                    .children(symbolSvg(h, "check", "lf-action-symbol"), "Resolve"),
+            ? h.span.class("lf-fleet-talk-offer").children(
+                h.button
+                  .attrs(buttonAttributes("word"))
+                  .attr("tabindex", "-1")
+                  .on("click", once(Message.Resolved({ thread: key, resolved: true })))
+                  .children(symbolSvg(h, "check", "lf-action-symbol"), "Resolve"),
               )
             : null,
         );
@@ -783,7 +775,9 @@ export const Messages = Html.component({
       waiting > 0
         ? h.button
             .key("next")
-            .attrs(buttonAttributes("word", "lf-fleet-next"))
+            .attrs(buttonAttributes("inline"))
+            .attr("data-lf-control", "")
+            .attr("data-lf-tone", "user")
             .on("click", ({ pointerType }) =>
               Message.WantedNext({ writes: pointerType !== "touch" }),
             )
@@ -854,22 +848,19 @@ export const Messages = Html.component({
                 .map((talk) => row(talk.key, talk.name, talk)),
             ),
             settled.length
-              ? h.button
+              ? h.h3
                   .key("resolved")
-                  .attrs(buttonAttributes("row", "lf-fleet-resolved"))
-                  .attr("aria-expanded", model.resolved ? "true" : "false")
-                  .on("click", Message.ToggledResolved())
+                  .class("lf-rows-head")
                   .children(
-                    h.span
-                      .class("lf-row-lead")
+                    h.button
+                      .attrs(buttonAttributes("row", "lf-disclosure-marker"))
+                      .attr("data-lf-band", "")
+                      .attr("aria-expanded", model.resolved ? "true" : "false")
+                      .on("click", Message.ToggledResolved())
                       .children(
-                        symbolSvg(
-                          h,
-                          model.resolved ? "down" : "next",
-                          "lf-action-symbol",
-                        ),
+                        h.span.class("lf-row-main").children("Resolved"),
+                        h.span.class("lf-row-end").children(String(settled.length)),
                       ),
-                    h.span.class("lf-row-main").children(`${settled.length} resolved`),
                   )
               : null,
             model.resolved
@@ -1112,9 +1103,11 @@ export const Messages = Html.component({
                   undefined,
                   { action: "latest-message", key: "latest" },
                   (button) =>
-                    button.on("click", ({ pointerType }) =>
-                      Message.WantedLatest({ writes: pointerType !== "touch" }),
-                    ),
+                    button
+                      .attr("data-lf-bar", "")
+                      .on("click", ({ pointerType }) =>
+                        Message.WantedLatest({ writes: pointerType !== "touch" }),
+                      ),
                 ),
             ready && at === MAIN && !main
               ? h.div.key("first").class("lf-fleet-foot").children(startBox(false))

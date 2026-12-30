@@ -49,7 +49,7 @@ import { ThreadWalk } from "./panel/thread-walk.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
-import { draftThread, threadStateAtom } from "./records/thread/state.js";
+import { threadNamed, threadStateAtom } from "./records/thread/state.js";
 import { datumOf } from "./records/thread/outlets.js";
 import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
@@ -227,7 +227,7 @@ function readThreadsWithComposing(
         const state = get(threadStateAtom);
         const words = new Map<string, string>();
         for (const draft of get(draftsAtom)) {
-          const thread = draftThread(draft, state);
+          const thread = draft.part === "reply" && threadNamed(draft.name, state);
           if (thread) words.set(thread.id, get(draftAtom(draft.context))?.text ?? "");
         }
         return words;

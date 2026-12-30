@@ -51,7 +51,7 @@
     overflow-wrap: break-word;
     border-radius: var(--lf-r-s);
     background: var(--lf-chip);
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     vertical-align: middle;
     align-self: center;
     justify-self: start;
@@ -84,7 +84,7 @@
     margin-block-start: 12px;
   }
   .lf-lede {
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     font-size: min(var(--lf-t-3), 1.18em);
     line-height: 1.5;
     margin: 0 0 10px;

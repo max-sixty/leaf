@@ -302,7 +302,7 @@
     box-sizing: border-box;
     min-height: 0;
     padding: var(--lf-thread-pad);
-    border: 1px solid var(--lf-border);
+    border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r-l);
     background: var(--lf-paper) padding-box;
     box-shadow: var(--lf-raise-3);
@@ -416,21 +416,21 @@
   }
   .lf-anchored-comment-box[data-lf-carried]
     .lf-compose-field:not(:has(> leaf-text:focus)) {
-    border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+    border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
     transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
   }
   .lf-margin-preview[data-lf-carried] > .lf-margin-preview-card {
-    border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+    border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
     transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
   }
   @media (hover: hover) {
     .lf-anchored-comment-box:has(> .lf-surface-grip:hover)
       .lf-compose-field:not(:has(> leaf-text:focus)) {
-      border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+      border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
       transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
     }
     .lf-margin-preview:has(> .lf-surface-grip:hover) > .lf-margin-preview-card {
-      border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-border));
+      border-color: color-mix(in srgb, var(--lf-accent) 55%, var(--lf-rule));
       transition: border-color var(--lf-motion-disclosure) var(--lf-motion-grip-delay);
     }
   }

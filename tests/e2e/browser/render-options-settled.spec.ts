@@ -57,7 +57,7 @@ test("a reconnected settled question restores its comparison reading", async ({
   );
   // Version-diff counts wear neutral chip ink/ground, never the user's green.
   const chipBg = await tokenColour(page, "--lf-chip");
-  const chipInk = await tokenColour(page, "--lf-ink-2");
+  const chipInk = await tokenColour(page, "--lf-ink");
   const chip = page.locator("#transport .lf-settled-diff");
   await expect(chip).toHaveCSS("background-color", chipBg);
   await expect(chip).toHaveCSS("color", chipInk);

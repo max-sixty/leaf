@@ -24,8 +24,8 @@
     margin: 0;
     padding: 0;
     overflow: clip;
-    background: var(--lf-pre-bg);
-    border: 1px solid var(--lf-code-border);
+    background: var(--lf-card);
+    border: 1px solid var(--lf-rule);
     border-radius: var(--lf-diff-r-start) var(--lf-diff-r-start) var(--lf-diff-r-end)
       var(--lf-diff-r-end);
   }
@@ -37,13 +37,14 @@
   :scope > .lf-diff-body .lf-diff-metadata {
     padding: 7px var(--lf-diff-head-inset);
     font: var(--lf-font-ui);
-    color: var(--lf-code-ink);
-    background: var(--lf-code-chrome);
+    color: var(--lf-ink);
+    --lf-ground: var(--lf-paper);
+    background: var(--lf-ground);
   }
   :scope > .lf-diff-body .lf-diff-fold > .lf-error {
     margin: 0;
     border: 0;
-    border-top: 1px solid var(--lf-code-border);
+    border-top: 1px solid var(--lf-rule);
     border-radius: 0;
     padding: 10px 12px;
   }
@@ -113,7 +114,7 @@
     display: none;
   }
   .lf-diff-head .lf-diff-dir {
-    color: var(--lf-code-muted);
+    color: var(--lf-muted);
     flex: 0 1 auto;
     min-width: 0;
     max-width: max-content;
@@ -215,7 +216,7 @@
     translate: -50% -50%;
   }
   .lf-diff-progress {
-    color: var(--lf-code-muted);
+    color: var(--lf-muted);
     font: var(--lf-font-small);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -366,7 +367,7 @@
   span.lf-diff-line-number {
     padding-inline-start: var(--lf-diff-head-inset);
     background: transparent;
-    color: var(--lf-code-muted);
+    color: var(--lf-muted);
   }
   .lf-diff-line:hover > .lf-diff-line-comment::before {
     opacity: 1;
@@ -449,12 +450,13 @@
   }
   .lf-diff-evidence {
     padding: 7px 10px;
-    color: var(--lf-code-muted);
+    color: var(--lf-muted);
     font: var(--lf-font-small);
-    background: var(--lf-code-chrome);
+    --lf-ground: var(--lf-paper);
+    background: var(--lf-ground);
   }
   .lf-diff-stat {
-    color: var(--lf-code-muted);
+    color: var(--lf-muted);
     margin-left: 8px;
     font: var(--lf-font-small);
     font-variant-numeric: tabular-nums;
@@ -472,13 +474,11 @@
     margin: 0;
     padding: 0;
     border: none;
-    border-top: 1px solid var(--lf-code-border);
+    border-top: 1px solid var(--lf-rule);
     border-radius: 0;
     overflow: visible;
-    color: var(--lf-code-ink);
-    --lf-ground: var(--lf-pre-bg);
-    --lf-card: var(--lf-pre-bg);
-    --lf-border: var(--lf-code-border);
+    color: var(--lf-ink);
+    --lf-ground: var(--lf-card);
     background: var(--lf-ground);
   }
   :scope > .lf-diff-body code[data-code] {
@@ -503,8 +503,7 @@
       code[data-code][data-lf-more-before]
       span.lf-diff-line-number {
       background:
-        linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
-        var(--lf-ground);
+        linear-gradient(to left, var(--lf-rule) 1px, transparent 1px), var(--lf-ground);
     }
   }
   /* Where a row's code starts, past its numbers and its sign, for separators, thread
@@ -570,8 +569,9 @@
   [data-separator],
   [data-no-newline] {
     padding-inline: calc(var(--lf-diff-gutter) + 2ch) var(--lf-sp-2);
-    color: var(--lf-code-muted);
-    background: var(--lf-code-chrome);
+    color: var(--lf-muted);
+    --lf-ground: var(--lf-paper);
+    background: var(--lf-ground);
     white-space: pre-wrap;
   }
   [data-separator] svg {
@@ -757,7 +757,7 @@ lf-diff > lf-diff-note {
   box-sizing: border-box;
   max-inline-size: calc(var(--lf-diff-code-at) + 38px + 66ch);
   padding: 13px 26px 17px calc(var(--lf-diff-code-at) + 12px);
-  color: var(--lf-code-ink);
+  color: var(--lf-ink);
   font: var(--lf-font-small);
 }
 /* Author prose follows a source row inside `.lf-code-note` (controls.css) without taking
@@ -779,7 +779,7 @@ lf-diff .lf-code-note {
 [data-lf-unmatched] > lf-diff-note::before {
   content: var(--lf-diff-unmatched);
   display: block;
-  color: var(--lf-code-muted);
+  color: var(--lf-muted);
 }
 @media print {
   .lf-diff-rows > .lf-code-note {

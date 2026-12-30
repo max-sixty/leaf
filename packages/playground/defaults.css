@@ -74,7 +74,7 @@ lf-playground {
 }
 [data-lf-playground-submit="chosen"] {
   border-color: var(--lf-ok) !important;
-  background: var(--lf-ok-wash) !important;
+  background: var(--lf-ok-tint) !important;
   color: var(--lf-ink) !important;
 }
 [data-lf-playground-submit="edited"][data-lf-playground-sent] {
@@ -218,7 +218,7 @@ lf-playground[controls] {
     padding: var(--lf-sp-3) var(--lf-playground-pad);
     padding-inline-start: calc(var(--lf-playground-pad) + var(--lf-playground-gutter));
     background: var(--lf-ground);
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     font: var(--lf-font-ui);
     accent-color: var(--lf-accent);
   }
@@ -270,12 +270,12 @@ lf-playground[controls] {
 lf-playground[controls="top"] {
   --lf-block-frame: 1;
   --lf-ground: var(--lf-field);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-ground);
 
   & > form {
-    border-block-end: 1px solid var(--lf-border);
+    border-block-end: 1px solid var(--lf-rule);
   }
   & > form:first-of-type {
     border-start-start-radius: calc(var(--lf-r) - 1px);
@@ -943,7 +943,7 @@ lf-playground[controls] > .lf-playground-pictures {
   background: var(--lf-card);
   color: var(--lf-ink);
   box-shadow:
-    0 0 0 1px var(--lf-border),
+    0 0 0 1px var(--lf-rule),
     var(--lf-raise-2);
   font: var(--lf-font-small);
   overflow: clip;
@@ -1041,7 +1041,7 @@ lf-playground[controls] > .lf-playground-pictures[data-lf-playground-one] {
   box-sizing: content-box;
   margin-block-end: 6px;
   overflow: clip;
-  border: 2px solid var(--lf-border);
+  border: 2px solid var(--lf-rule);
   border-radius: var(--lf-r);
   --lf-ground: var(--lf-paper);
   background: var(--lf-ground);

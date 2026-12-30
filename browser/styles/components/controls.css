@@ -35,7 +35,7 @@
 }
 @media (hover: hover) {
   .lf-resolved-summary:hover {
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
   }
 }
 .lf-page-thread .lf-btn {
@@ -100,15 +100,15 @@
 }
 :where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed]):focus-visible,
 .lf-response-face[aria-pressed]:focus-visible {
-  color: var(--lf-ink-2);
-  border-color: var(--lf-border);
+  color: var(--lf-ink);
+  border-color: var(--lf-rule);
   background: var(--lf-chip);
 }
 @media (hover: hover) {
   :where(.lf-reaction):is(.lf-reaction, .lf-response-face[aria-pressed]):hover,
   .lf-response-face[aria-pressed]:hover {
-    color: var(--lf-ink-2);
-    border-color: var(--lf-border);
+    color: var(--lf-ink);
+    border-color: var(--lf-rule);
     background: var(--lf-chip);
   }
 }
@@ -355,7 +355,7 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
     translate: -50% -50%;
     inline-size: 1px;
     block-size: 16px;
-    background: var(--lf-border);
+    background: var(--lf-rule);
     opacity: var(--lf-msg-offered, 0);
     transition: var(--lf-msg-control-fade, none);
     pointer-events: none;
@@ -385,7 +385,7 @@ svg[data-lf-symbol][data-lf-tone="muted"] {
 :where(.lf-popover:popover-open),
 :where(:popover-open .lf-popover) {
   --lf-ground: var(--lf-card);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-ground);
   color: var(--lf-ink);
@@ -1200,7 +1200,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-btn.lf-commit[aria-pressed="true"] {
   color: var(--lf-ink);
   border-color: var(--lf-ok);
-  background: var(--lf-ok-wash);
+  background: var(--lf-ok-tint);
 }
 /* #endregion */
 /* The disc, a variant of the symbol (`data-lf-disc`): a glyph drawn in its action's
@@ -1302,7 +1302,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-symbol-action[data-lf-disc][data-lf-tone="positive"]::before {
   background: var(--lf-chip);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lf-ink-2) 45%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lf-ink) 45%, transparent);
 }
 .lf-symbol-action[data-lf-disc][data-lf-tone="negative"] {
   --lf-disc-tint: var(--lf-danger-tint);
@@ -1325,7 +1325,7 @@ input[data-lf-voice="leaf"]::placeholder {
   box-sizing: border-box;
   min-width: var(--lf-aim-floor);
   padding: max(0px, (var(--lf-control-height) - 1lh) / 2 - 1px) 11px;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: transparent;
   color: var(--lf-ink);
@@ -1373,19 +1373,17 @@ input[data-lf-voice="leaf"]::placeholder {
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--lf-code-muted);
+  color: var(--lf-muted);
   cursor: pointer;
 }
 @media screen {
   [data-lf-more-before] .lf-gutter {
     background:
-      linear-gradient(to left, var(--lf-code-border) 1px, transparent 1px),
-      var(--lf-ground);
+      linear-gradient(to left, var(--lf-rule) 1px, transparent 1px), var(--lf-ground);
   }
   [data-lf-scroll-direction="rtl"][data-lf-more-before] .lf-gutter {
     background:
-      linear-gradient(to right, var(--lf-code-border) 1px, transparent 1px),
-      var(--lf-ground);
+      linear-gradient(to right, var(--lf-rule) 1px, transparent 1px), var(--lf-ground);
   }
 }
 .lf-gutter::before {
@@ -1443,7 +1441,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-message-media img {
   border-radius: var(--lf-r);
   box-shadow:
-    0 0 0 1px var(--lf-ring, var(--lf-border)),
+    0 0 0 1px var(--lf-ring, var(--lf-rule)),
     var(--lf-raise-1);
 }
 /* A forced palette drops the ring, so a picture takes a system edge; a focused
@@ -1495,7 +1493,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 @media (hover: hover) {
   .lf-fold:hover {
-    border-color: var(--lf-border);
+    border-color: var(--lf-rule);
   }
 }
 /* The proxy face: a pixel out of flow, out of the selection and transparent, taking no
@@ -1543,10 +1541,10 @@ input[data-lf-voice="leaf"]::placeholder {
   height: var(--lf-margin-entry);
   min-height: var(--lf-margin-entry);
   padding: 0;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-entry-tint, var(--lf-paper));
-  color: var(--lf-entry-ink, var(--lf-ink-2));
+  color: var(--lf-entry-ink, var(--lf-ink));
   flex: 0 0 auto;
   display: inline-flex;
   align-items: center;
@@ -1562,7 +1560,7 @@ input[data-lf-voice="leaf"]::placeholder {
      apart (`--lf-margin-gap`), closer than a control's ring reaches. */
   --lf-ring-at: 0px;
   /* The raised face a pressable entry wears, beneath any pulse that rings it. */
-  --lf-entry-lift: 0 1px 0 var(--lf-border), var(--lf-raise-1);
+  --lf-entry-lift: 0 1px 0 var(--lf-rule), var(--lf-raise-1);
 }
 /* A margin entry carries one of three promises on the same paper surface.
    An action's heavier ring and lower shadow say this press acts now; a disclosure's
@@ -1577,7 +1575,7 @@ input[data-lf-voice="leaf"]::placeholder {
 }
 .lf-margin-face[data-lf-behavior="disclosure"] {
   border-color: color-mix(in srgb, var(--lf-ink) 34%, var(--lf-paper));
-  color: var(--lf-entry-ink, var(--lf-ink-2));
+  color: var(--lf-entry-ink, var(--lf-ink));
   box-shadow: none;
 }
 /* A change's entry opens its card, a disclosure, but wears an action's raised face, so
@@ -1585,13 +1583,13 @@ input[data-lf-voice="leaf"]::placeholder {
    over the flatter disclosure face. */
 .lf-margin-face[data-lf-behavior="disclosure"][data-lf-kinds="change"] {
   border-width: 2px;
-  border-color: var(--lf-border);
+  border-color: var(--lf-rule);
   color: var(--lf-entry-ink, var(--lf-ink));
   box-shadow: var(--lf-entry-lift);
 }
 .lf-margin-face[data-lf-behavior="status"] {
   border-color: var(--lf-rule);
-  color: var(--lf-entry-ink, var(--lf-ink-2));
+  color: var(--lf-entry-ink, var(--lf-ink));
   box-shadow: none;
   cursor: default;
 }
@@ -1760,8 +1758,8 @@ input[data-lf-voice="leaf"]::placeholder {
    its ink through --lf-entry-ink, so the shared entry states retain it. */
 [data-lf-place="pin"] .lf-margin-face {
   border-radius: var(--lf-r) var(--lf-r) var(--lf-r) 0;
-  border: 1px solid var(--lf-border);
-  --lf-entry-ink: var(--lf-ink-2);
+  border: 1px solid var(--lf-rule);
+  --lf-entry-ink: var(--lf-ink);
   box-shadow: var(--lf-raise-1);
 }
 [data-lf-place="pin"]
@@ -1775,7 +1773,7 @@ input[data-lf-voice="leaf"]::placeholder {
     button,
     [role="button"]
   ):is(:focus, [aria-expanded="true"]) {
-  border-color: var(--lf-border);
+  border-color: var(--lf-rule);
 }
 @media (hover: hover) {
   [data-lf-place="pin"]
@@ -1783,7 +1781,7 @@ input[data-lf-voice="leaf"]::placeholder {
       button,
       [role="button"]
     ):hover {
-    border-color: var(--lf-border);
+    border-color: var(--lf-rule);
   }
 }
 /* A press that starts a thread draws its bubble in the faint grey, taking stronger ink
@@ -1821,7 +1819,7 @@ input[data-lf-voice="leaf"]::placeholder {
    `:focus-visible`, which a host never does. */
 .lf-compose-field[data-lf-focus-face],
 .lf-response-face {
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
@@ -1843,7 +1841,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-response-face {
   box-sizing: border-box;
   min-height: var(--lf-control-height);
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   font-weight: 400;
   line-height: inherit;
   padding-block-start: var(--lf-compose-pad-block);
@@ -1931,7 +1929,7 @@ input[data-lf-voice="leaf"]::placeholder {
    (`data-lf-bar`), as a code block's Copy and a thread's jumps over its messages do. */
 .lf-mark-bar,
 .lf-mark-action[data-lf-bar] {
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
 }
@@ -1972,7 +1970,7 @@ input[data-lf-voice="leaf"]::placeholder {
   z-index: 1;
   background: var(--lf-ground);
   box-shadow:
-    0 0 0 1px var(--lf-ring, var(--lf-border)),
+    0 0 0 1px var(--lf-ring, var(--lf-rule)),
     var(--lf-raise-1);
 }
 /* A forced palette drops the ground's ring and lift, so it takes a system edge. A
@@ -1998,7 +1996,7 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-ui :is(textarea, leaf-text):where(:not(.lf-compose-field > leaf-text)),
 :is(textarea, leaf-text).lf-ui:where(:not(.lf-compose-field > leaf-text)) {
   padding: 8px 10px;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: inherit;
@@ -2039,7 +2037,7 @@ input[data-lf-voice="leaf"]::placeholder {
 :where(textarea.lf-ui) {
   height: var(--lf-control-height);
   padding: 0 var(--lf-control-pad);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   color: var(--lf-ink);
   background-color: var(--lf-card);
@@ -2129,7 +2127,7 @@ input[data-lf-voice="leaf"]::placeholder {
   }
   &::picker(select) {
     --lf-ground: var(--lf-card);
-    border: 1px solid var(--lf-border);
+    border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r);
     background: var(--lf-ground);
     color: var(--lf-ink);
@@ -2175,13 +2173,13 @@ input[data-lf-voice="leaf"]::placeholder {
   }
 }
 :is(input, textarea).lf-ui::placeholder {
-  color: var(--lf-quiet);
+  color: var(--lf-muted);
   opacity: 1;
 }
 /* #endregion */
 /* A field inside one of Leaf's boxes prompts as one that wears the class does. */
 .lf-ui :is(input, textarea)::placeholder {
-  color: var(--lf-quiet);
+  color: var(--lf-muted);
   opacity: 1;
 }
 .lf-ui :is(textarea, leaf-text):where(:not(.lf-compose-field > leaf-text)),
@@ -2206,7 +2204,7 @@ input[data-lf-voice="leaf"]::placeholder {
   padding-inline-start: var(--lf-control-pad);
   padding-inline-end: var(--lf-control-pad);
   gap: var(--lf-sp-1);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
@@ -2305,7 +2303,7 @@ input[data-lf-voice="leaf"]::placeholder {
     /* On the track's edge, outside the fieldset's padding. */
     margin: 0 -3px 3px;
     padding: 0;
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     font: var(--lf-font-small);
     font-weight: 500;
   }
@@ -2377,7 +2375,7 @@ input[data-lf-voice="leaf"]::placeholder {
   .lf-radio-group > [role="radio"],
   :where(fieldset > label:has(> input[type="radio"])) {
     font: var(--lf-font-choice);
-    color: var(--lf-ink-2);
+    color: var(--lf-ink);
     border-radius: var(--lf-r-s);
     margin: 0;
     max-inline-size: 100%;
@@ -2610,7 +2608,7 @@ input[data-lf-voice="leaf"]::placeholder {
     background-color: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
     /* The muted ink holds 4.5:1 on the tints and washes (tokens.css), not on this
        stronger fill, so what qualifies the open tab, such as its summary, steps up. */
-    --lf-muted: var(--lf-ink-2);
+    --lf-muted: var(--lf-ink);
     @media (forced-colors: active) {
       border-inline-start-color: CanvasText;
     }
@@ -2644,7 +2642,7 @@ input[data-lf-voice="leaf"]::placeholder {
   );
   /* The muted ink holds 4.5:1 on paper, not on this stronger neutral fill, so
      qualifiers such as subtitles and timestamps step up. */
-  --lf-muted: var(--lf-ink-2);
+  --lf-muted: var(--lf-ink);
   --lf-offer-hover: transparent;
   &[data-lf-soft] {
     background-color: light-dark(
@@ -2671,7 +2669,7 @@ input[data-lf-voice="leaf"]::placeholder {
    wash, so what qualifies the row, such as its time, steps up. */
 .lf-row.lf-mark-hover {
   background: var(--lf-mark-strong);
-  --lf-muted: var(--lf-ink-2);
+  --lf-muted: var(--lf-ink);
 }
 /* A row's layout, beside its face: what marks it (`.lf-row-lead`: a dot, a symbol, a
    number or a time), what it names (`.lf-row-main`) and what it says or offers at its
@@ -2943,7 +2941,7 @@ input[data-lf-voice="leaf"]::placeholder {
   position: relative;
   isolation: isolate;
   inline-size: fit-content;
-  color: var(--lf-code-ink);
+  color: var(--lf-ink);
   font: var(--lf-font-small);
   white-space: normal;
   overflow-wrap: break-word;
@@ -2965,9 +2963,9 @@ input[data-lf-voice="leaf"]::placeholder {
   position: absolute;
   z-index: -1;
   inset: 5px 14px 9px 0;
-  border: 1px solid var(--lf-code-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
-  background: var(--lf-code-chrome);
+  background: var(--lf-paper);
 }
 .lf-code-note::after {
   content: "";
@@ -2976,17 +2974,17 @@ input[data-lf-voice="leaf"]::placeholder {
   inset-inline-start: 0;
   inline-size: 8px;
   block-size: 8px;
-  border: 1px solid var(--lf-code-border);
+  border: 1px solid var(--lf-rule);
   border-block-end-width: 0;
   border-inline-end-width: 0;
-  background: var(--lf-code-chrome);
+  background: var(--lf-paper);
   transform: rotate(45deg);
 }
 /* Inline code in a note keeps the code canvas's ground and ink, which stand apart from
    the card's tint in both schemes, at nearly the note's size (`--lf-code-inline-size`). */
 .lf-code-note code {
-  background: var(--lf-pre-bg);
-  color: var(--lf-code-ink);
+  background: var(--lf-card);
+  color: var(--lf-ink);
 }
 /* A time axis, drawn by every widget that has one (`axisMarks`, runtime/lib/time-axis.js).
    Each thing placed on it, a ruler's tick (`.lf-axis-tick`) and a gridline
@@ -3016,7 +3014,7 @@ input[data-lf-voice="leaf"]::placeholder {
   block-size: 4px;
   border-inline-start-width: 1px;
   border-inline-start-style: solid;
-  border-inline-start-color: var(--lf-border);
+  border-inline-start-color: var(--lf-rule);
   color: var(--lf-muted);
   white-space: nowrap;
 }
@@ -3047,7 +3045,7 @@ input[data-lf-voice="leaf"]::placeholder {
   inset-block: 0;
   border-inline-start-width: 1px;
   border-inline-start-style: dotted;
-  border-inline-start-color: var(--lf-border);
+  border-inline-start-color: var(--lf-rule);
 }
 .lf-axis-gridline[data-lf-flip] {
   translate: -100% 0;

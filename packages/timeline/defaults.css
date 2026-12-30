@@ -327,7 +327,7 @@ lf-event::before {
 }
 .lf-timeline-forms dt {
   font-weight: 600;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
 }
 .lf-timeline-forms dd {
   margin: 0;

@@ -1008,10 +1008,11 @@ diff --git a/notes.md b/notes.md
       const leafFontSize = getComputedStyle(reference).fontSize;
       const leafLineHeight = getComputedStyle(reference).lineHeight;
       const leafBackground = getComputedStyle(reference).backgroundColor;
-      const bgChannels = leafBackground
-        .match(/[0-9.]+/g)!
-        .slice(0, 3)
-        .map(Number);
+      const cardProbe = document.createElement("div");
+      cardProbe.style.background = "var(--lf-card)";
+      document.querySelector("main")!.append(cardProbe);
+      const cardBackground = getComputedStyle(cardProbe).backgroundColor;
+      cardProbe.remove();
       const pageBackground = getComputedStyle(document.body).backgroundColor;
       reference.remove();
       return {
@@ -1026,7 +1027,7 @@ diff --git a/notes.md b/notes.md
         leafFontSize,
         leafLineHeight,
         leafBackground,
-        backgroundIsWhite: bgChannels.every((c) => c === 255),
+        backgroundIsTheCard: leafBackground === cardBackground,
         backgroundIsSeparateFromPage: leafBackground !== pageBackground,
       };
     });
@@ -1046,7 +1047,7 @@ diff --git a/notes.md b/notes.md
     expect(reading.lineHeight).toBe("20px");
     expect(reading.leafLineHeight).toBe("20px");
     expect(reading.background).toBe(reading.leafBackground);
-    expect(reading.backgroundIsWhite).toBe(true);
+    expect(reading.backgroundIsTheCard).toBe(true);
     expect(reading.backgroundIsSeparateFromPage).toBe(true);
 
     const py = byPath["gateway/limits.py"]!;
@@ -1231,14 +1232,7 @@ diff --git a/notes.md b/notes.md
     }
 
     const darkCode: Record<string, string> = {
-      "--lf-pre-bg": "#1b1b1a",
-      "--lf-code-ink": "#e8e7e3",
-      "--lf-syn-comment": "#cac2b3",
-      "--lf-syn-keyword": "#efafa0",
-      "--lf-syn-string": "#9dc4dd",
-      "--lf-syn-number": "#a8c4e2",
-      "--lf-syn-name": "#cdb2e8",
-      "--lf-syn-type": "#e6bc88",
+      "--lf-code-scheme": "dark",
     };
     const restyle = (tokens: Record<string, string>) =>
       page.evaluate((entries) => {

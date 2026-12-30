@@ -73,3 +73,9 @@ td {
     padding-inline-end: var(--lf-sp-2);
   }
 }
+
+code:where(:not([data-lf-formula])),
+samp {
+  background: none;
+  padding: 0;
+}

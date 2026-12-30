@@ -110,7 +110,7 @@ th:not([scope="row"]) {
   font-size: var(--lf-t-working-label);
   color: var(--lf-muted);
   font-weight: 600;
-  border-bottom-color: var(--lf-border);
+  border-bottom-color: var(--lf-rule);
 }
 
 th[scope="row"] {
@@ -194,7 +194,7 @@ table:has(th[scope="row"]:first-child ~ :where(th, td):nth-child(3)):has(
 figure > img:where(:not(.lf-media-frame img, [data-lf-frame] img)) {
   border-radius: var(--lf-r);
   box-shadow:
-    0 0 0 1px var(--lf-ring, var(--lf-border)),
+    0 0 0 1px var(--lf-ring, var(--lf-rule)),
     var(--lf-raise-1);
 }
 

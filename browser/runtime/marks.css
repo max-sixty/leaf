@@ -153,7 +153,7 @@
    (browser/browser-support.md, "A highlight that sets no colour in WebKit"). */
 @media screen {
   [data-lf-search-words]::highlight(lf-search-match) {
-    background-color: var(--lf-hi-tint);
+    background-color: var(--lf-warn-tint);
     color: var(--lf-ink);
   }
   [data-lf-search-words]::highlight(lf-search-active) {

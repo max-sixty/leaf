@@ -125,7 +125,7 @@ lf-column:has(> .lf-column-name)::before {
    reader can see what moves. The dot takes the column's tone and the count
    shares the name's first baseline even when the name wraps. */
 lf-column {
-  --lf-tone-dot: var(--lf-border);
+  --lf-tone-dot: var(--lf-muted);
 }
 lf-column[tone="ok"] {
   --lf-tone-dot: var(--lf-ok);
@@ -140,7 +140,7 @@ lf-column::before,
 lf-column > .lf-column-name {
   font: var(--lf-font-ui);
   font-weight: 600;
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   padding-inline-start: 14px;
   background: radial-gradient(circle, var(--lf-tone-dot) 3.5px, transparent 4px)
     no-repeat left calc(0.5lh - 4px) / 8px 8px;
@@ -166,7 +166,7 @@ lf-card {
   --lf-ground: var(--lf-card);
   background: var(--lf-ground);
   font: var(--lf-font-ui);
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   padding: var(--lf-card-inset-block) var(--lf-card-inset);
@@ -314,7 +314,7 @@ lf-card.lf-inhand > * {
 }
 /* Bare words stand in a wrapper with no box, which opacity doesn't reach. */
 lf-card.lf-inhand > [data-lf-authored="text"] {
-  color: color-mix(in srgb, var(--lf-ink-2) 40%, transparent);
+  color: color-mix(in srgb, var(--lf-ink) 40%, transparent);
 }
 lf-card.lf-inhand::after {
   content: attr(data-lf-hand);

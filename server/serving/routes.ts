@@ -153,6 +153,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
           isSample: true,
           keyed: false,
           noteEventFindings: undefined,
+          runScript: undefined,
           extraHead: undefined,
           assetRoot: sampleAsset,
         };
@@ -483,6 +484,7 @@ export const PageRoutesLayer = HttpRouter.use((router) =>
 
           const [status, answer] = yield* acceptEvent(ctx.source.pageDir, posted, {
             onAppended: ctx.source.notifyChanged,
+            runScript: ctx.runScript,
           });
           if (!answer.ok && answer.findings.length > 0) {
             ctx.noteEventFindings?.(answer.findings.map((f) => f.code));

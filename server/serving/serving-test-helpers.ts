@@ -117,7 +117,7 @@ export const activatedPage = Effect.fn("test.activatedPage")(function* (
 });
 
 /** Requests to one page's server, each with the page's key unless `Cookie` says otherwise. */
-const requests = (server: {
+export const requests = (server: {
   readonly origin: string;
   readonly pageRoot: string;
   readonly cookieName: string;

@@ -245,13 +245,13 @@ const Threads = UiAtom.share(
 const RailGroupSchema = Schema.Literals(["attention", "goal", "repo"]);
 const RailBandSchema = Schema.Literals([
   "needs_attention",
+  "unread",
   "working",
   "stranded",
   "quiet",
 ]);
 const RailSlotSchema = Schema.Struct({
   band: RailBandSchema,
-  onlyNews: Schema.Boolean,
   seq: Schema.Number,
 });
 const WaitingSchema = Schema.Struct({
@@ -2368,6 +2368,7 @@ const Fleet = Html.component({
       };
       const drawEntry = (entry: RailEntry) => {
         const entryParked = isParked(entry, parked);
+        const band = order[entry.key]?.band ?? entry.band;
         const options = {
           ...rowOptions,
           held:
@@ -2380,7 +2381,7 @@ const Fleet = Html.component({
           reason:
             group !== "repo" &&
             !entryParked &&
-            (order[entry.key]?.band ?? entry.band) === "needs_attention"
+            (band === "needs_attention" || band === "unread")
               ? (agentReason(
                   entry.key,
                   ranks,

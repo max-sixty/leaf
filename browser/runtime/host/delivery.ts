@@ -154,11 +154,14 @@ export class Delivery extends Context.Service<Delivery, DeliveryService>()(
           const { promise: answer, resolve } = Promise.withResolvers<Answer>();
           // Capture local Send before publication or a prior transport can delay it.
           // Retrying the same attempt does not begin another response-time interval.
-          if (!submitted.has(attempt)) {
+          const firstSubmit = !submitted.has(attempt);
+          const event = { ...command, attempt };
+          if (firstSubmit) {
             submitted.add(attempt);
             interactionLog.record("event_submit", { kind: command.kind, attempt });
+            const kind = eventKindWord(event);
+            if (kind === "comment" || kind === "reply") notifications.gesture("send");
           }
-          const event = { ...command, attempt };
           const taken = applicationState.enqueue(event, serverClock.saidNow(), {
             plainText:
               isThreadEvent(event) || event.kind === "edit"

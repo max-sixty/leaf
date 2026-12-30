@@ -70,19 +70,12 @@
   }
   /* The panel's motion: container transitions for collapse/expand, Widen panel, view switches,
      and sends travel on `--lf-motion-ease`, while typing in the field lands in one frame
-     (`height: auto` at rest). The icon's gestures (`panel/icon-gestures.ts`,
-     `MOTIONS`) take a third of a second or a little more, and nothing waits on them; the
-     pose a tone holds settles in as long. */
+     (`height: auto` at rest). The icon's gestures live on `.lf-fp-icon` below so seated
+     `<lf-icon>` instances inherit them too (`panel/icon-gestures.ts`). */
   .lf-floating-panel {
     --lf-motion-panel-fold-ease: cubic-bezier(0.22, 1, 0.36, 1);
     --lf-motion-panel-fold: 260ms;
     --lf-motion-view-in: 90ms;
-    --lf-motion-icon-nod: 320ms;
-    --lf-motion-icon-shake: 360ms;
-    --lf-motion-icon-perk: 320ms;
-    --lf-motion-icon-sway: 420ms;
-    --lf-motion-icon-twirl: 420ms;
-    --lf-motion-icon-beckon: 400ms;
   }
 
   /* Container geometry (`width`, `left`, `height`) animates together in WAAPI from one
@@ -308,6 +301,18 @@
     --lf-symbol-action-face: var(--lf-line);
     --lf-ring-at: 0px;
     --lf-motion-icon-pose: 400ms;
+    --lf-motion-icon-notice: 260ms;
+    --lf-motion-icon-walk: 240ms;
+    --lf-motion-icon-send: 360ms;
+    --lf-motion-icon-resolve: 350ms;
+    --lf-motion-icon-miss: 230ms;
+    --lf-motion-icon-error: 440ms;
+    --lf-motion-icon-pickup: 520ms;
+    --lf-motion-icon-version: 640ms;
+    --lf-motion-icon-reply: 500ms;
+    --lf-motion-icon-new-question: 580ms;
+    --lf-motion-icon-questions-empty: 680ms;
+    --lf-motion-icon-sap: 2200ms;
     --lf-icon-size: 19px;
     --lf-icon-at: calc(var(--lf-icon-size) / 2 + 2px);
     flex: none;
@@ -320,13 +325,71 @@
       rotate var(--lf-motion-icon-pose) ease-in-out,
       scale var(--lf-motion-icon-pose) ease-in-out;
   }
-  /* While the agent is away the icon droops, a pose it holds as long as the tone does.
-     It is set in the transform's own parts, which the gestures' transform plays over
-     (panel/icon-gestures.ts, `MOTIONS`), and under reduced motion it stands without
-     settling in (state.css). The user picked it. */
-  .lf-fp-icon[data-lf-tone="away"] > svg[data-lf-symbol="leaf"] {
+  .lf-fp-icon > svg[data-lf-anatomical] {
+    [data-lf-part="leaf"] {
+      transform-box: view-box;
+      transform-origin: 4.55px 29.05px;
+      transition:
+        rotate var(--lf-motion-icon-pose) var(--lf-motion-ease),
+        scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
+    [data-lf-part="blade"] {
+      transform-box: view-box;
+      transform-origin: 6.6px 26.6px;
+    }
+    :is([data-lf-part="lobe-left"], [data-lf-part="lobe-right"]) {
+      transform-box: view-box;
+      transform-origin: 0px 0px;
+      transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
+    [data-lf-part^="line-"],
+    [data-lf-part^="glint-line-"] {
+      transform-box: view-box;
+      transition: scale var(--lf-motion-icon-pose) var(--lf-motion-ease);
+    }
+    :is([data-lf-part="line-1"], [data-lf-part="glint-line-1"]) {
+      transform-origin: 20.54px 9.6px;
+    }
+    :is([data-lf-part="line-2"], [data-lf-part="glint-line-2"]) {
+      transform-origin: 16.74px 13.75px;
+    }
+    :is([data-lf-part="line-3"], [data-lf-part="glint-line-3"]) {
+      transform-origin: 13.55px 17.9px;
+    }
+    :is([data-lf-part="line-4"], [data-lf-part="glint-line-4"]) {
+      transform-origin: 10.75px 22.05px;
+    }
+  }
+  /* While the agent works, a calm sap pulse rises up the midrib channel, pausing
+     when the document is hidden. Reduced motion collapses the duration via state.css. */
+  .lf-fp-icon[data-lf-tone="working"] > svg[data-lf-anatomical] .lf-midrib-glint {
+    stroke: currentColor;
+    animation: lf-runtime-4f3c2a8d-icon-sap var(--lf-motion-icon-sap) linear infinite;
+  }
+  :root[data-lf-unshown]
+    .lf-fp-icon[data-lf-tone="working"]
+    > svg[data-lf-anatomical]
+    .lf-midrib-glint {
+    animation-play-state: paused;
+  }
+  /* While the agent is away the icon droops via individual rotate/scale properties so
+     gestures animating `transform` compose over the droop without snapping upright. */
+  .lf-fp-icon[data-lf-tone="away"]
+    > svg[data-lf-symbol="leaf"]:not([data-lf-anatomical]) {
     rotate: 18deg;
     scale: 0.92;
+  }
+  .lf-fp-icon[data-lf-tone="away"] > svg[data-lf-anatomical] {
+    [data-lf-part="leaf"] {
+      rotate: 20deg;
+      scale: 0.96;
+    }
+    :is([data-lf-part="lobe-left"], [data-lf-part="lobe-right"]) {
+      scale: 0.89 1;
+    }
+    [data-lf-part^="line-"] {
+      scale: 0.82 1;
+    }
   }
   /* An error waiting unseen in the Leaf menu (panel/menu.ts, `errorsWaiting`):
      one dot, on the icon's corner, the Menu tab's and the menu's Errors, so it leads
@@ -2368,5 +2431,23 @@
   to {
     opacity: 0;
     translate: 0 14px;
+  }
+}
+@keyframes lf-runtime-4f3c2a8d-icon-sap {
+  0% {
+    stroke-dashoffset: 38;
+    opacity: 0;
+  }
+  18% {
+    stroke-dashoffset: -4;
+    opacity: 0.92;
+  }
+  78% {
+    stroke-dashoffset: -92;
+    opacity: 0.92;
+  }
+  100% {
+    stroke-dashoffset: -115;
+    opacity: 0;
   }
 }

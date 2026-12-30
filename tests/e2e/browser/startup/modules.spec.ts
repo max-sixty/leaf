@@ -363,7 +363,7 @@ test(
     const served = await serve(LONG_PAGE);
     const field = page.locator('.lf-fp-field leaf-text[name="comment"]');
     await holdRoutes(page, "**/vendor/codemirror.esm.js", async (held) => {
-      await page.goto(served.url, { waitUntil: "load" });
+      await page.goto(served.url, { waitUntil: "domcontentloaded" });
       await held;
       await expect.poll(() => readiness(page)).toBe("arrived");
 

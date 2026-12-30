@@ -677,7 +677,7 @@ const WidgetHostMsg = UiSchema.TaggedEnum({
   Unnamed: {},
 });
 
-const WidgetHostInnerMsg = UiSchema.TaggedEnum({
+export const WidgetHostInnerMsg = UiSchema.TaggedEnum({
   // The widget's own code threw while it drew `props` (Effect UI's `onFailure`).
   Failed: { props: Schema.Any },
   // What the widget would draw may have changed since it failed.
@@ -1132,7 +1132,7 @@ type LazyWidgetComponent = Component.Lazy<any, any, LeafServices | PressMark>;
 // its props issue (`claiming`): while it is `drawing` and for each busy `Tell`
 // (`holds`), so each producer owns its own hold. It reports the reading it drew
 // (`drew`), so the host hears it back with whatever the widget's draw of it holds.
-const WidgetHostInner = Html.component({
+export const WidgetHostInner = Html.component({
   name: "leaf/WidgetHostInner",
   props: Schema.Struct({
     ext: ExtRef,
@@ -1210,7 +1210,7 @@ const canRenderNow = (
 
 // Where the seat stands with what its widget's place reports, what the widget says of
 // itself and its data, and whether it is marked rendered.
-const widgetHostPhase = (
+export const widgetHostPhase = (
   model: WidgetHostModel,
   ext: DerivedExternal,
   reports: readonly PresentationReport[],

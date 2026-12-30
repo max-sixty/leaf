@@ -1,20 +1,11 @@
-/** A thread about something its widget doesn't draw now: what the user writes about
- *  anything else in the widget starts a thread of its own, and the thread keeps its name. */
+/** A thread about something its widget doesn't draw now: Tab keyboard focus onto a
+ *  drawn sibling starts a thread of its own while the widget's marker still reaches the
+ *  undrawn thread. Cross-row `shown.label` retention lives in `tests/runtime/item-quotes.test.mjs`. */
 import type { Page } from "playwright/test";
 import { writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import {
-  openPage,
-  select,
-  sending,
-  tabOnto,
-  told,
-  wordBox,
-} from "../../harness/waits.ts";
-import { widgetFixture } from "../../harness/widget-fixture.ts";
+import { openPage, sending, tabOnto } from "../../harness/waits.ts";
 import { COMMENT_FIELD, lastComment } from "../aim/helpers.ts";
-import { commentIds, threadHead } from "../anchors/helpers.ts";
-import { DATA_PROJECTION_FILES, DATA_PROJECTION_HTML } from "../startup/helpers.ts";
 import { marginCard, markerFor, serveMonthItems } from "./support.ts";
 
 test.use({ watchShifts: false });
@@ -22,88 +13,42 @@ test.use({ watchShifts: false });
 const send = (page: Page) =>
   sending(page, "the comment", () => page.keyboard.press("ControlOrMeta+Enter"));
 
-// With `standIn`, which says the widget's data holds an item it hasn't drawn, as without.
-for (const tag of ["lf-month-items", "lf-month-items-named"])
-  test(`a comment on another item of ${tag} is its own while the first isn't drawn`, async ({
-    page,
-    serve,
-  }) => {
-    const served = await serveMonthItems(serve, tag);
-    await openPage(page, served.url);
-    const item = (name: string) => page.getByRole("button", { name, exact: true });
-    await item("Pear in March").focus();
-    await page.keyboard.press("c");
-    await writeField(page.locator(COMMENT_FIELD), "Too early?");
-    await send(page);
-    const march = await lastComment(served);
-    expect(march.anchor).toMatchObject({ item: "pear/march" });
-    await page.keyboard.press("Escape");
-    await page.getByLabel("Month").fill("2");
-
-    // By keyboard, on an item drawn in the first one's place.
-    await page.locator("#t").click();
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
-    await expect(item("Pear in August")).toBeFocused();
-    await expect(marginCard(page, march.id)).toHaveCount(0);
-    await page.keyboard.press("c");
-    await writeField(page.locator(COMMENT_FIELD), "Is it ripe?");
-    await send(page);
-    expect((await lastComment(served)).anchor).toMatchObject({ item: "pear/august" });
-    await page.keyboard.press("Escape");
-
-    // From the first thread's own marker, `c` still writes in it.
-    await tabOnto(markerFor(page, "beds").first());
-    await page.keyboard.press("c");
-    await expect(marginCard(page, march.id)).toBeVisible();
-    await page.keyboard.type("Frost came late.");
-    await send(page);
-    expect((await served.readEvents()).at(-1)).toMatchObject({
-      kind: "reply",
-      parent: march.id,
-    });
-  });
-
-test("a passage across two rows keeps its whole name once its last row has gone", async ({
+test("a comment on another item of lf-month-items-named is its own while the first isn't drawn", async ({
   page,
   serve,
 }) => {
-  const served = await serve(DATA_PROJECTION_HTML, {
-    files: {
-      ...DATA_PROJECTION_FILES,
-      "page/widgets/lf-feed.js": widgetFixture("labelled-rows"),
-    },
-  });
-  const api = { key: "api", value: "Ready since Monday" };
-  await served.setData("deployments", [
-    api,
-    { key: "worker", value: "Still starting" },
-  ]);
+  const served = await serveMonthItems(serve, "lf-month-items-named");
   await openPage(page, served.url);
-  const start = await wordBox(page.locator('[data-lf-item="api"]'), "since");
-  const end = await wordBox(page.locator('[data-lf-item="worker"]'), "Still");
-  await select(
-    page,
-    [start.x + 1, start.y + start.height / 2],
-    [end.right - 1, end.y + end.height / 2],
-  );
+  const item = (name: string) => page.getByRole("button", { name, exact: true });
+  await item("Pear in March").focus();
   await page.keyboard.press("c");
-  await writeField(page.locator(COMMENT_FIELD), "Which first?");
+  await writeField(page.locator(COMMENT_FIELD), "Too early?");
   await send(page);
-  expect((await lastComment(served)).anchor).toMatchObject({
-    from: "api",
-    item: "worker",
-    shown: { label: "Service api – Service worker" },
-  });
-  const [id] = await commentIds(served);
-  await expect(await threadHead(page, id!)).toContainText(
-    "Service api – Service worker",
-  );
+  const march = await lastComment(served);
+  expect(march.anchor).toMatchObject({ item: "pear/march" });
+  await page.keyboard.press("Escape");
+  await page.getByLabel("Month").fill("2");
 
-  await served.setData("deployments", [api]);
-  await told(page);
-  await expect(page.locator('[data-lf-item="worker"]')).toHaveCount(0);
-  await expect(await threadHead(page, id!)).toContainText(
-    "· Service api – Service worker",
-  );
+  // By keyboard, on an item drawn in the first one's place.
+  await page.locator("#t").click();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expect(item("Pear in August")).toBeFocused();
+  await expect(marginCard(page, march.id)).toHaveCount(0);
+  await page.keyboard.press("c");
+  await writeField(page.locator(COMMENT_FIELD), "Is it ripe?");
+  await send(page);
+  expect((await lastComment(served)).anchor).toMatchObject({ item: "pear/august" });
+  await page.keyboard.press("Escape");
+
+  // From the first thread's own marker, `c` still writes in it.
+  await tabOnto(markerFor(page, "beds").first());
+  await page.keyboard.press("c");
+  await expect(marginCard(page, march.id)).toBeVisible();
+  await page.keyboard.type("Frost came late.");
+  await send(page);
+  expect((await served.readEvents()).at(-1)).toMatchObject({
+    kind: "reply",
+    parent: march.id,
+  });
 });

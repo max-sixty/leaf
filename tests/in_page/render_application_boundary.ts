@@ -1,14 +1,10 @@
 /* What tests/e2e/browser/application-boundary/ does inside the page. */
 import {
-  dispatchWidget,
   getService,
   readAtom,
   readingRegionFor,
-  readWidget,
   ThreadActions,
-  whenApplicationPresented,
 } from "/runtime/check-api.js";
-import { readThreads } from "/runtime/threads.js";
 import { readWork, scrollerFor } from "/runtime/widget-api.js";
 import { beforeLandingFrame } from "./landing.js";
 import { threadRow } from "./thread_reading.js";
@@ -28,50 +24,6 @@ export function backBeforeLanding(): void {
 /** Where the window stood as `backBeforeLanding` went back, or null before it has. */
 export function backRequestedAt(): number | null {
   return requestedAt;
-}
-
-const refusal = (attempt: () => unknown): string | null => {
-  try {
-    attempt();
-    return null;
-  } catch (error) {
-    return error instanceof Error ? error.message : String(error);
-  }
-};
-
-/** Why `owner`'s widget would not send the action `verb` (`dispatchWidget`), in its
- *  words, or null where it sent it. */
-export function actionRefusal(owner: Element, verb: string): string | null {
-  return refusal(() => dispatchWidget(owner, { kind: "action", verb }));
-}
-
-/** Why Leaf can't read `owner`'s widget (`readWidget`), in its words, or null where it
- *  can. */
-export function readingRefusal(owner: Element): string | null {
-  return refusal(() => readWidget(owner));
-}
-
-/** What `owner`'s widget's own Undo offers to take back of its action `verb`, each by
- *  the attempt or id that names it. */
-export function undoTargets(owner: Element, verb: string): string[] {
-  return (readWidget(owner).actions[verb]?.undo ?? []).map((candidate) =>
-    "attempt" in candidate ? (candidate.attempt ?? candidate.id) : candidate.id,
-  );
-}
-
-/** Take back `target` from `owner`'s widget `times` times in one task, as its own Undo
- *  does (`dispatchWidget`): for each, whether it sent anything, and the value the
- *  reading Leaf answered with gives `verb`. */
-export function undo(
-  owner: Element,
-  target: string,
-  verb: string,
-  times: number,
-): { sent: boolean; value: unknown }[] {
-  return Array.from({ length: times }, () => {
-    const sent = dispatchWidget(owner, { kind: "undo", target });
-    return { sent: sent !== null, value: sent?.reading.state[verb]?.value ?? null };
-  });
 }
 
 /** The id of the first work item waiting on the user that a widget asks
@@ -112,39 +64,6 @@ export function replyFocused(): boolean {
   return active !== null && active === destination;
 }
 
-/** Open the comment box on `widget`, as its own control does (`composeThread`). */
-export function composeOn(widget: Element): boolean {
-  return getService(ThreadActions).composeThread({
-    id: widget.id,
-    tag: widget.localName,
-    scope: { kind: "page" },
-  });
-}
-
-/** Whether two reads of the page's threads through one `get` hold the same threads. */
-export function threadsHeldOnce(): boolean {
-  return readThreads(readAtom).threads === readThreads(readAtom).threads;
-}
-
-/** What the page's threads reading lets a caller keep: whether two regions that hold
- *  no thread each read empty places of their own, whether the open comment box's
- *  anchor is frozen, and the element it is anchored to. */
-export function readingsHeldApart(): {
-  emptyPlacesApart: boolean;
-  anchorFrozen: boolean;
-  anchoredTo: string | null;
-} {
-  const first = readThreads(readAtom, document.createElement("div"));
-  const second = readThreads(readAtom, document.createElement("div"));
-  const { composing } = readThreads(readAtom);
-  return {
-    emptyPlacesApart:
-      first.places !== second.places && !first.places.size && !second.places.size,
-    anchorFrozen: composing !== null && Object.isFrozen(composing.anchor),
-    anchoredTo: composing?.anchor.element ?? null,
-  };
-}
-
 /** Whether `editor` scrolls with, and the page reads it in, the closest ancestor that
  *  matches `region` (`scrollerFor`, `readingRegionFor`). */
 export function readsWithin(editor: Element, region: string): boolean {
@@ -154,48 +73,4 @@ export function readsWithin(editor: Element, region: string): boolean {
     scrollerFor(editor) === reader &&
     readingRegionFor(editor)?.body === reader
   );
-}
-
-let created: string | null = null;
-
-/** On the next press of `key`, start a thread of `text` as a package's control does
- *  (`threadActions.create`), which `createdKey` names. */
-export function startThreadOnPress(key: string, text: string): void {
-  const start = (event: KeyboardEvent) => {
-    if (event.key !== key) return;
-    document.removeEventListener("keydown", start);
-    created = getService(ThreadActions).threadActions.create({ text })?.key ?? null;
-  };
-  document.addEventListener("keydown", start);
-}
-
-/** The key of the thread `startThreadOnPress` started, which its message's
- *  `data-lf-attempt` names until the log admits it. */
-export function createdKey(): string {
-  if (!created) throw new Error("no thread was started");
-  return created;
-}
-
-let presentedWithout: string[] = [];
-
-/** Watch the page, at each frame that finds it presented, for the message `id`, which the reading holds
- *  but `reader`, a package's reader, hasn't drawn, with the widget `widget` its words
- *  hold rendered (`presentedBeforeParts`). */
-export function watchPresentedParts(reader: Element, id: string, widget: string): void {
-  const missing: string[] = (presentedWithout = []);
-  const look = async (): Promise<void> => {
-    await whenApplicationPresented();
-    const held = readThreads(readAtom).threads.some((thread) => thread.id === id);
-    const drawn = reader.querySelector(
-      `[data-lf-event="${id}"] #${widget}[data-lf-rendered]`,
-    );
-    if (held && !drawn) missing.push(id);
-    requestAnimationFrame(() => void look());
-  };
-  void look();
-}
-
-/** The messages a pass presented the page without, since `watchPresentedParts`. */
-export function presentedBeforeParts(): string[] {
-  return presentedWithout;
 }

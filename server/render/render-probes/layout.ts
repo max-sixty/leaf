@@ -13,10 +13,6 @@ import {
   shownRegionBounds,
   TEXT_BOX,
   uiInside,
-} from "/runtime/check-api.js";
-import { clippingAxes } from "/runtime/lib/rect.js";
-import { overflowStyle, userScrollport } from "/runtime/lib/scroll-range.js";
-import {
   builtIn,
   closings,
   isSVG,
@@ -24,7 +20,9 @@ import {
   renderedParent,
   renderedUnder,
   skipped,
-} from "/runtime/lib/shadow-tree.js";
+} from "/runtime/check-api.js";
+import { clippingAxes } from "/runtime/lib/rect.js";
+import { overflowStyle, userScrollport } from "/runtime/lib/scroll-range.js";
 import { contentsRects, DRAWING } from "/runtime/lib/shown-box.js";
 import { at as element, place, type Place } from "./locate.js";
 import { drawnPage, memo } from "./open-roots.js";
@@ -551,7 +549,7 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   );
   // Asked only of a box the page draws and those it stands in: the style of one in a
   // closed disclosure makes the browser lay out all the disclosure holds to answer
-  // (`skipped`, runtime/lib/shadow-tree.js), again at every width.
+  // (`skipped`, runtime/shared/shadow-tree.js), again at every width.
   const isWide = memo(
     (el) => el.hasAttribute("data-lf-space") && breaksOut(styleOf(el)),
   );

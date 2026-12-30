@@ -2,14 +2,14 @@
    speaking, or the document. Every reading that climbs out of a widget asks it, so it is
    answered here, from the marks Leaf's chrome wears, where dom/geometry.js and the passage
    readings both ask it and neither imports the other for it. The climb itself is the
-   library's (lib/shadow-tree.js). */
+   shared shadow-tree module (shared/shadow-tree.js). */
+import { upFrom } from "../lib/composed-tree.js";
 import {
   closestAcross,
   holdingElement,
   isElement,
   overIn,
-  upFrom,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 
 /** What the authored rendering boundary says of an element it drew: the `Source`
  *  element it was drawn from, and for a widget's `<tag>`, the data the widget draws from

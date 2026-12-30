@@ -45,9 +45,10 @@ import {
 import { excerptInline, inlineText, joinInline, type Inline } from "../lib/inline.js";
 import { PAGE_OUTPUT_SCOPE } from "../state/page-source.js";
 import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
-import { childOf, openingTitle } from "../lib/element-title.js";
+import { childOf, openingTitle } from "../shared/element-title.js";
 import { addressableWord } from "../lib/element-word.js";
-import { builtIn, upFrom } from "../lib/shadow-tree.js";
+import { upFrom } from "../lib/composed-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 import { AUTHORED, drawnFrom, uiInside } from "../base/ui-marks.js";
 import { authoredHolder } from "../base/widget-roots.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
@@ -107,7 +108,7 @@ export const kindWord = (node: Nameable | null | undefined) =>
 // stands inside the floating panel's chrome and its heading is still its name. An
 // element the contract gives no name answers "". The server names a question's
 // element by the same rule off the document (server/source/passages.ts, `elementName`).
-// Both find the caption with lib/element-title.js, and `tests/name_cases.json` holds each
+// Both find the caption with shared/element-title.js, and `tests/name_cases.json` holds each
 // form of markup to the same cases.
 //
 // Rejected: naming any element by a leading heading, looked for inside a <header> or
@@ -145,7 +146,7 @@ const isGroup = (tag: string) =>
   registeredTag(tag) && registry[tag]?.["reading-role"] === "group";
 const titleOf = (node: Nameable) => openingTitle(NAMEABLE, node, isGroup(tagOf(node)));
 /** The caption that names plain markup or a `reading-role: group` element by that
- * rule, or null (lib/element-title.js, `openingTitle`). Finding it reads the element's
+ * rule, or null (shared/element-title.js, `openingTitle`). Finding it reads the element's
  * children as they stand. */
 export const leadingTitle = (container: Element) =>
   titleOf(container) as Element | null;

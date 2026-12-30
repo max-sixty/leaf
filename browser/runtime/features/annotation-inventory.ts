@@ -84,14 +84,14 @@ import {
   workflowWord,
 } from "../records/thread/workflow.js";
 import { agentSays, inlineWords, leafSays } from "../base/voice.js";
+import { under } from "../lib/composed-tree.js";
+import { shadowHost } from "../shared/shadow-host.js";
 import {
   builtIn,
   composedParentNode,
   isElement,
   renderedOrdering,
-  shadowHost,
-  under,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { placeOf, questionBound } from "../records/current-target.js";
 import { questionPlace, workAtom } from "../records/work/place.js";
 import { hasSource } from "../state/work/source.js";

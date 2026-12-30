@@ -6,7 +6,7 @@
    itself, the block's control names it (records/block-controls.js, `nameBlock`). */
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { inSample } from "../base/sample-port.js";
-import { HEADING_TAGS } from "../lib/element-title.js";
+import { HEADING_TAGS } from "../shared/element-title.js";
 import type { SourceElement } from "../state/page-source.js";
 
 export type BlockKind = "code" | "heading";

@@ -51,7 +51,8 @@ import {
 } from "/vendor/effect-ui.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { walkStepRows } from "../../lib/keys.js";
-import { closestAcross, renderedOrder, under } from "../../lib/shadow-tree.js";
+import { under } from "../../lib/composed-tree.js";
+import { closestAcross, renderedOrder } from "../../shared/shadow-tree.js";
 import { annotationsHidden } from "../annotation-layer.js";
 import {
   type ClipCache,

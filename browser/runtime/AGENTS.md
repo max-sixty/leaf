@@ -109,7 +109,7 @@ A rule both runtimes apply is one pure module in `shared/` (or in `lib/` where p
 also import it, such as `lib/rank.ts`) that each imports, as `shared/markdown-dialect.ts`
 and `shared/question.ts` are, with no DOM, `/vendor/`, Node, Bun or Effect import. Where
 the two hold the same material in different forms, the module takes a small reader of the
-form, as `lib/element-title.ts` does. Share a case file
+form, as `shared/element-title.ts` does. Share a case file
 (`tests/*_cases.json`) only for what a module can't hold: a reading that depends on the
 live DOM, such as quote search, or one the browser makes of an unsent gesture and the
 server of its log.

@@ -44,12 +44,11 @@ import {
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { SECTION_TAGS } from "/runtime/lib/element-title.js";
+import { hostIn } from "/runtime/lib/composed-tree.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { drawInline, type Inline } from "/runtime/lib/inline.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { clamp, overlapsAcross } from "/runtime/lib/rect.js";
-import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { childElements, elementChildren } from "/runtime/lib/source-nodes.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";
@@ -70,7 +69,9 @@ const idOf = (node: SourceElement) =>
 const opens = (holder: SourceElement, node: SourceElement) =>
   holder.children.find((child) => typeof child !== "string" || child.trim()) === node;
 const takesTitle = (node: SourceElement) =>
-  SECTION_TAGS.has(node.tag) || node.marks?.["data-lf-reading-role"] === "group";
+  node.tag === "section" ||
+  node.tag === "article" ||
+  node.marks?.["data-lf-reading-role"] === "group";
 
 /** The view or `main` around the contents `id`, null outside both. */
 function scopeOf(

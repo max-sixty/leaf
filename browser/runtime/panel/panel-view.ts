@@ -106,7 +106,7 @@ import {
 import { OpenFirstUnread, type ReadTracking } from "../records/thread/read.js";
 import { drawingScopes, threadRows } from "../records/thread/thread-keys.js";
 import { actionName, symbolSvg } from "../lib/symbols.js";
-import { isHTML } from "../lib/shadow-tree.js";
+import { isHTML } from "../shared/shadow-tree.js";
 import { viewHeadingNodes } from "../records/thread/messages.js";
 import { landOn, walkKeys, walkTarget } from "../records/walk-position.js";
 import {

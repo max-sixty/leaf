@@ -14,6 +14,8 @@ import {
   FileSystem,
   Layer,
   Path,
+  Result,
+  Schema,
 } from "effect";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import { runMainCli } from "../commands/cli-test-helpers";
@@ -42,6 +44,7 @@ import {
   FILE_BINDINGS_RECORD,
   FileBindingError,
   MAX_FILE_BYTES,
+  SaveFilePayloadSchema,
   StaleFileError,
   bindFile,
   boundPaths,
@@ -500,14 +503,21 @@ describe("source/file-bindings", () => {
 
         yield* bindFile(pageDir, "notes", target);
         const snapshot = yield* readFile(pageDir, "notes");
-        for (const body of [
+        const decodeSave = Schema.decodeUnknownResult(SaveFilePayloadSchema, {
+          onExcessProperty: "error",
+        });
+        for (const badShape of [
           {},
           { revision: snapshot!.revision, text: 5 },
-          { revision: "old", text: "" },
           { revision: snapshot!.revision, text: "x", path: target },
+        ]) {
+          assert.isTrue(Result.isFailure(decodeSave(badShape)));
+        }
+        for (const body of [
+          { revision: "old", text: "" },
           { revision: snapshot!.revision, text: "binary\0" },
           { revision: snapshot!.revision, text: "x".repeat(MAX_FILE_BYTES + 1) },
-        ] as ReadonlyArray<Record<string, unknown>>) {
+        ]) {
           yield* refused(saveFile(pageDir, "notes", body));
         }
         assert.strictEqual(yield* fs.readFileString(target), "original\n");

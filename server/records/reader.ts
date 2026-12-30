@@ -1,6 +1,5 @@
 /** Disposable snapshot of the reader's browser (`<pageDir>/reader.json`). */
 import { Clock, Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
-import { RefusedError } from "../platform/refusals";
 import { READER_FILE } from "../storage/files";
 import { defineRecord } from "../storage/records";
 
@@ -9,11 +8,12 @@ const ReaderViewportSchema = Schema.Struct({
   height: Schema.Finite.check(Schema.isGreaterThan(0)),
 });
 
-const ReaderPayloadSchema = Schema.Struct({
+export const ReaderPayloadSchema = Schema.Struct({
   viewport: ReaderViewportSchema,
   color_scheme: Schema.Literals(["light", "dark"]),
   user_agent: Schema.String,
 });
+export type ReaderPayload = typeof ReaderPayloadSchema.Type;
 
 const ReaderRecordSchema = Schema.Struct({
   viewport: ReaderViewportSchema,
@@ -54,26 +54,19 @@ export const viewedAt = Effect.fn("reader.viewedAt")(function* (
   return reader !== null ? reader.viewed : null;
 });
 
-/** Validate and atomically replace `<pageDir>/reader.json`. */
+/** Atomically replace `<pageDir>/reader.json` with a validated reader snapshot. */
 export const observeReader = Effect.fn("reader.observeReader")(function* (
   pageDir: string,
-  payload: Readonly<Record<string, unknown>>,
+  payload: ReaderPayload,
 ): Effect.fn.Return<
   void,
-  RefusedError | PlatformError.PlatformError,
+  PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
-  const decoded = yield* Schema.decodeUnknownEffect(ReaderPayloadSchema)(payload, {
-    onExcessProperty: "error",
-  }).pipe(
-    Effect.mapError(
-      (err) => new RefusedError({ reason: `invalid reader snapshot: ${err.message}` }),
-    ),
-  );
   const pathService = yield* Path.Path;
   const nowSec = (yield* Clock.currentTimeMillis) / 1000;
   yield* READER_RECORD.write(pathService.join(pageDir, READER_FILE), {
-    ...decoded,
+    ...payload,
     viewed: nowSec,
   });
 });

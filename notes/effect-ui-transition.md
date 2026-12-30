@@ -59,7 +59,7 @@ Decisions about one module are in that module's header.
 
 **Not part of this work:** widgets' own Mounts, unless a user meets a fault; the transport
 (`host/state-feed.ts`, `host/delivery.ts`); the algorithms that read the authored page;
-the search for a pin's spot (`pin-seating.ts`); CodeMirror's editing; the frame pass and
+the search for a pin's spot (`pin-placement.ts`); CodeMirror's editing; the frame pass and
 the test harness; Copy as a button component, the live sample as a scoped fiber and
 tooltips' order, which are small; and Back and Forward on Effect UI's Router
 (`records/history.ts`): Effect 4.2.2 adds `scroll: false`, `onHash`, and `onLeave`

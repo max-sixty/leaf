@@ -275,7 +275,7 @@ import { EditorSessions } from "../records/editor-sessions.js";
 import { PanelThread, threadResolution } from "../records/thread/card.js";
 import { mergeSourceAttrs, withSource } from "../readings/authored-tree.js";
 import { blockAttributes } from "../readings/block-anchors.js";
-import { IconFeature } from "../readings/seat.js";
+import { IconFeature } from "../readings/widget-host-feature.js";
 import { DocumentConfig, SHARE_ROOT } from "../state/context.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { holdFocus } from "../dom/focus-holds.js";
@@ -307,7 +307,7 @@ import { DoPress, pressesOn } from "./presses.js";
 import { createField } from "./field.js";
 import { createPanelKeys } from "./keys.js";
 import { createIcon } from "./icon-press.js";
-import { PanelSeat, registerIcon, setIconOpen } from "./icon.js";
+import { PanelAnchor, registerIcon, setIconOpen } from "./icon.js";
 import { type RecordList } from "../records/history.js";
 import { threadNamed, threadStateAtom } from "../records/thread/state.js";
 import { modeSays } from "../dom/keyboard/shown-keys.js";
@@ -876,14 +876,14 @@ export const createPanel = Effect.gen(function* () {
       ).children(PanelView(h, { props: {} }));
     },
   });
-  // Leaf's icon where the page seats it (`<lf-icon>`, readings/seat.js), which
+  // Leaf's icon where the page seats it (`<lf-icon>`, readings/widget-host-feature.js), which
   // draws the panel's icon while the panel stands anchored to it.
   const Icon = Html.component({
     name: "leaf/Icon",
     props: IconFeature.props,
     model: Schema.Null,
     message: IconMessage,
-    reads: { panel: reading, seat: PanelSeat },
+    reads: { panel: reading, seat: PanelAnchor },
   }).make({
     init: () => null,
     update: {
@@ -899,14 +899,14 @@ export const createPanel = Effect.gen(function* () {
         h
           .el("lf-icon")
           .attrs(attrs)
-          .attr("data-lf-panel-seat", seated ? "" : undefined)
+          .attr("data-lf-panel-anchor", seated ? "" : undefined)
           .onMount(WatchIcon({ id, open: seated && panel.rest === "row" })),
         node,
       );
       return seated
         ? el.children(
             h.span
-              .class("lf-chrome lf-fp-seat")
+              .class("lf-chrome lf-fp-anchor")
               .attr("data-lf-cleared", panel.badges.cleared ? "" : undefined)
               .onMount(KeepChromeKeys())
               .children(

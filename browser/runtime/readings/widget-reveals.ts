@@ -5,7 +5,7 @@
    knows which of its states shows it: a file folded away, a line not yet highlighted, a
    checkpoint in a recording. Travel that lands on a widget still loading asks for the
    whole widget, with no key, and waits for it to draw, since nothing in a loading widget
-   takes focus (host/widget-seat.js).
+   takes focus (host/widget-host.js).
 
    A question is a trip: a key and a number, so a second trip to one key, made once the
    reader has folded the place away again, is a new question, and an answer to an earlier
@@ -14,7 +14,7 @@
    member of `tripsAtom` keyed by the widget's identity and drawing (`widgetKey`). Travel
    writes a trip there with the promise of what it comes to (`askWidget`), and the
    widget's seat, which stands at the key for as long as its scope does
-   (`seatTripsLayer`), hosts one `WidgetReveal` that reads the member and shares the trip
+   (`widgetRevealLayer`), hosts one `WidgetReveal` that reads the member and shares the trip
    under way with the widget once the widget stands drawn. How a widget reads it and
    answers, by what it reports, is the package contract's (extending-leaf.md, "Verbs,
    `state`, questions, and bound data"). Each member's own write takes every move, so
@@ -120,7 +120,7 @@ export const askWidget = (
 
 /** What a seat provides: it stands at the trips made to `widget` for as long as the
  *  seat does. */
-export const seatTripsLayer = ({ id, scope }: TravelledWidget) =>
+export const widgetRevealLayer = ({ id, scope }: TravelledWidget) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       if (!id) return;

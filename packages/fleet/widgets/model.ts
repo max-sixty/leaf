@@ -101,7 +101,7 @@ import type {
   DataFleetSessions,
   ServedLivePage,
 } from "../../../browser/types/contract.js";
-import type { WidgetState } from "../../../browser/types/domain.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import {
   bySession,
   holder,
@@ -911,64 +911,60 @@ const promptTitle = (prompt: string) =>
     .map((line) => line.trim())
     .find((line) => line && !IMAGE_LINE.test(line)) ?? "New session";
 
-/** What each verb that asks for something of Fleet's agent calls its request, and what
- *  the request is about. */
-const REQUEST_KINDS: Readonly<
-  Record<
-    string,
-    (detail: Readonly<Record<string, unknown>>) => Pick<FleetRequest, "title" | "about">
-  >
-> = {
-  launch: ({ prompt }) => ({ title: promptTitle(String(prompt)), about: null }),
-  end: ({ title, page_key }) => ({ title: `End ${title}`, about: String(page_key) }),
-  close: ({ title, page_key }) => ({
-    title: `Close ${title}`,
-    about: String(page_key),
-  }),
-  ask: ({ name, harness, session }) => ({
-    title: `Ask ${name} for a page`,
-    about: sessionKey({
-      harness: harness as FleetSession["harness"],
-      session: String(session),
-    }),
-  }),
-};
-
 /** The user's requests whose answer stands unresolved or is still to come, and those that
  *  started a session among `unpaged`, the running ones that hold no page, newest first. */
 export function fleetRequests(
-  state: WidgetState | undefined,
+  state: WidgetStateFor<"lf-fleet"> | undefined,
   data: DataFleetAnswers | null | undefined,
   threads: ThreadStatuses,
   unpaged: readonly FleetSession[] = [],
 ): readonly FleetRequest[] {
-  const requests = Object.entries(REQUEST_KINDS).flatMap(
-    ([verb, kind]): readonly FleetRequest[] => {
-      const reading = state?.[verb];
-      if (!reading || !("units" in reading)) return [];
-      return Object.entries(reading.units).flatMap(([id, { detail }]) => {
-        const answer = data?.answers[id];
-        const thread = answer && threads[answer.thread];
-        const session = answer?.session ?? null;
-        if (thread?.resolved && !unpaged.some((one) => one.session === session))
-          return [];
-        return [
-          {
-            id,
-            verb,
-            ...kind(detail),
-            asked: String(detail.asked),
-            line: answer?.line ?? null,
-            failed: answer?.failed ?? false,
-            thread: thread ? answer.thread : null,
-            session,
-            userTurn: thread?.userTurn ?? false,
-            unread: thread?.unread ?? false,
-          },
-        ];
-      });
-    },
-  );
+  const collect = <Detail extends { readonly asked: string }>(
+    verb: string,
+    reading:
+      | { readonly units: Readonly<Record<string, { readonly detail: Detail }>> }
+      | undefined,
+    describe: (detail: Detail) => Pick<FleetRequest, "title" | "about">,
+  ): readonly FleetRequest[] =>
+    Object.entries(reading?.units ?? {}).flatMap(([id, { detail }]) => {
+      const answer = data?.answers[id];
+      const thread = answer && threads[answer.thread];
+      const session = answer?.session ?? null;
+      if (thread?.resolved && !unpaged.some((one) => one.session === session))
+        return [];
+      return [
+        {
+          id,
+          verb,
+          ...describe(detail),
+          asked: detail.asked,
+          line: answer?.line ?? null,
+          failed: answer?.failed ?? false,
+          thread: thread ? answer.thread : null,
+          session,
+          userTurn: thread?.userTurn ?? false,
+          unread: thread?.unread ?? false,
+        },
+      ];
+    });
+  const requests = [
+    ...collect("launch", state?.launch, ({ prompt }) => ({
+      title: promptTitle(prompt),
+      about: null,
+    })),
+    ...collect("end", state?.end, ({ title, page_key }) => ({
+      title: `End ${title}`,
+      about: page_key,
+    })),
+    ...collect("close", state?.close, ({ title, page_key }) => ({
+      title: `Close ${title}`,
+      about: page_key,
+    })),
+    ...collect("ask", state?.ask, ({ name, harness, session }) => ({
+      title: `Ask ${name} for a page`,
+      about: sessionKey({ harness, session }),
+    })),
+  ];
   return requests.sort((a, b) => Date.parse(b.asked) - Date.parse(a.asked));
 }
 

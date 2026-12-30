@@ -1,5 +1,5 @@
 /* Data delivery and cross-widget Output lifetime rules on single-tree `AuthoredTree` +
-   `Seat` (`host/widget-seat.js`, `host/data.js`, `state/widget-output.js`). */
+   `Seat` (`host/widget-host.js`, `host/data.js`, `state/widget-output.js`). */
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -814,7 +814,7 @@ function answeringConsumer() {
 }
 
 // The consumer's seat is behind from the step its producer publishes until its place has
-// reported again after its draw of the value committed (host/widget-seat.ts, `settle`),
+// reported again after its draw of the value committed (host/widget-host.ts, `settle`),
 // by when the `Busy` its answer places stands.
 test("the page stands presented after a publication only once a consumer that answers it a flush later has drawn", async () => {
   await scene();

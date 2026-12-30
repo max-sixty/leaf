@@ -1,5 +1,5 @@
 /* What Leaf's boot (`browser/leaf.ts`) has done before a widget draws, for a test that
-   draws one or reads the page's words: it has provided `seatLayer`, `<lf-age>`
+   draws one or reads the page's words: it has provided `widgetHostLayer`, `<lf-age>`
    (`AgeElement`), the core document service layers with the page's walk, the data
    projection's hearing of the walk and anchor placement over it, the mounted application
    routes (`ThreadActions`), read tracking that reads nothing, the page modes (`PageModes`), and the root's readers of the
@@ -18,7 +18,7 @@ import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { PanelNav } from "/runtime/panel/panel-nav.js";
 import { PanelStore } from "/runtime/panel/panel-state.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
-import { refuseData } from "/runtime/host/widget-seat.js";
+import { refuseData } from "/runtime/host/widget-host.js";
 import { createDataProjection } from "/runtime/records/projection/data.js";
 import { AnchorPlacement } from "/runtime/records/thread/anchor-placement.js";
 import { readThreads } from "/runtime/records/thread/placement.js";

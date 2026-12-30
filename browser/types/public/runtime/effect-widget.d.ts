@@ -16,8 +16,7 @@ import { WidgetMeta } from "./_internal/browser/runtime/state/widget-output.js";
 import { DataOrigin, WidgetState } from "./_internal/browser/types/domain.js";
 import { InputReading as Reading } from "./_internal/browser/runtime/host/data.js";
 export { Announce, AnswerQuestion, FetchFromConnection, Generate, Navigate, ReadFile, RecordAction, SaveFile, UndoAction, type LeafServices, } from "./_internal/browser/runtime/host/leaf-services.js";
-export { renderHost, srOnly, WidgetOutput } from "./_internal/browser/runtime/readings/widget-primitives.js";
-export { WidgetReveal } from "./_internal/browser/runtime/readings/widget-reveals.js";
+export { renderHost, Leaf, srOnly } from "./_internal/browser/runtime/readings/widget-primitives.js";
 export { asReadingRegion, ReadingRegions } from "./_internal/browser/runtime/readings/reading-regions.js";
 export { WalkStop } from "./_internal/browser/runtime/records/walk-position.js";
 export type { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
@@ -259,75 +258,71 @@ export type WidgetKeys = ScopeKeysParts & {
  *  in the question's own scope, whose name Leaf puts on the widget's host and on each
  *  place that stands for the question (state/work/source.ts, `questionScope`). */
 export declare function withKeys<Msg, V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>>(h: Html.H<Msg>, { title, rows, at }: RenderedKeys<Msg>, view: (keys: WidgetKeys) => V): View.Child<Msg, AtomRegistry.AtomRegistry | Exclude<View.Requirements<V>, never>>;
-/** Place in a widget's `view` for as long as the widget can't draw what it was given:
- *  Leaf shows the failure's `reason` in an error box after what the view draws, with
- *  `source`, the text it failed on, beneath it, marks the widget failed, and tells the
- *  agent once for as long as the failure stands. The view decides how long that is, so
- *  work that began on an earlier value than the view now draws has no failure to show. */
-export declare const ShowFailure: Component.Logic<"ShowFailure", {
-    readonly reason: unknown;
-    readonly source?: string | undefined;
+/** Place in a widget's `view` to report view-derived status to its `Seat` through `Leaf`:
+ *  - `busy`: while true, Leaf draws `aria-busy="true"` on `<tag>`, holds page
+ *    presentation, and waits before marking bound data. Each keyed `Tell` with
+ *    `busy: true` owns its own rendering hold (`id("busy")`), so concurrent work keeps
+ *    separate preparation holds.
+ *  - `failure`: shows the failure's `reason` in an error box after what the view draws
+ *    (with optional `source` text), marks the widget failed, and tells the agent once
+ *    for as long as the failure stands.
+ *  - `outputs`: publishes declared widget outputs from `view` (including values derived
+ *    from `h.reads`). */
+export declare const Tell: Component.Logic<"leaf/Tell", {
+    readonly busy?: boolean | undefined;
+    readonly failure?: {
+        readonly reason: unknown;
+        readonly source?: string | undefined;
+    } | null | undefined;
+    readonly outputs?: {
+        readonly [x: string]: unknown;
+    } | undefined;
 }, null, never, never, never, {}, never, {
-    readonly host: {
-        provider: Component.Headless<{}, never, {}, never, never, Component.Shared<"leaf/HostMarks">, {
-            readonly keyScope: string | null;
-            readonly failure: {
-                readonly reason: unknown;
-                readonly source?: string | undefined;
-            } | null;
-        }, {
-            readonly keyScope: string;
+    readonly leaf: {
+        provider: Component.SharedKey<"leaf/Leaf", {
+            readonly _tag: "Invoke";
+            readonly id: number;
+            readonly command: string;
+            readonly value: string;
+            readonly label: string;
         } | {
-            readonly failure: {
+            readonly _tag: "Show";
+            readonly id: number;
+            readonly key: string;
+        } | null, never, {
+            readonly outputs?: {
+                readonly [x: string]: unknown;
+            } | undefined;
+            readonly shown?: {
+                readonly id: number;
+                readonly at: string | null;
+            } | null | undefined;
+            readonly busy?: string | boolean | undefined;
+            readonly failure?: {
                 readonly reason: unknown;
                 readonly source?: string | undefined;
-            };
-        } | null, never, null, never, {}>;
+            } | null | undefined;
+            readonly keyScope?: string | undefined;
+        }, Component.Shared<"leaf/Leaf">>;
         optional: true;
-        report: (_: null, failure: {
-            readonly reason: unknown;
-            readonly source?: string | undefined;
-        }) => {
+        report: (_model: null, { busy, failure, outputs }: {
+            readonly busy?: boolean | undefined;
+            readonly failure?: {
+                readonly reason: unknown;
+                readonly source?: string | undefined;
+            } | null | undefined;
+            readonly outputs?: {
+                readonly [x: string]: unknown;
+            } | undefined;
+        }, id: (name: string, key?: string | number | undefined) => string) => {
+            busy: string | undefined;
             failure: {
                 readonly reason: unknown;
                 readonly source?: string | undefined;
-            };
-        };
-    };
-}, {}>;
-/** Place in a widget's `view` while work the view started is still drawing. While any
- *  `Busy` stands, Leaf draws `aria-busy="true"` on `<tag>`, the page waits for the
- *  drawing before it presents, and bound data waits for it before its version is
- *  marked. Each mounted `Busy` is a rendering hold of its own, so a widget whose work
- *  different inputs can begin places one keyed `Busy` per piece of work. */
-export declare const Busy: Component.Logic<"Busy", {}, number, never, never, never, {}, never, {
-    readonly presentation: {
-        provider: Component.Headless<{}, never, {}, never, never, Component.Shared<"leaf/WidgetPresentation">, readonly ("loading" | "root" | {
-            readonly drew: any;
-        } | {
-            readonly committed: any;
-        } | {
-            readonly busy: number;
-        } | {
-            readonly failed: {
-                readonly attempt: number;
-                readonly reason: unknown;
-            };
-        })[], "loading" | "root" | {
-            readonly drew: any;
-        } | {
-            readonly committed: any;
-        } | {
-            readonly busy: number;
-        } | {
-            readonly failed: {
-                readonly attempt: number;
-                readonly reason: unknown;
-            };
-        }, never, null, never, {}>;
-        optional: true;
-        report: (model: number) => {
-            busy: number;
+            } | null | undefined;
+            outputs: {
+                readonly [x: string]: unknown;
+            } | undefined;
         };
     };
 }, {}>;

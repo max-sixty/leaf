@@ -215,7 +215,7 @@ import { addressedId, type FocusSurface, makeStageMount } from "./stage.js";
 import { statusMark, threadsForYou, waitingMarks } from "./marks.js";
 import { Summary, SummaryGoals, SummaryShows } from "./summary.js";
 
-const LivePages = UiAtom.share(
+export const LivePages = UiAtom.share(
   Atom.make((get) => {
     const pages = get(SharedLivePages.atom);
     return pages === null ? null : normalizePages(pages, location);
@@ -226,7 +226,7 @@ const LivePages = UiAtom.share(
 const NO_PAGES: readonly FleetPage[] = [];
 
 /** How the page's threads stand, for the ones that answer a request. */
-const Threads = UiAtom.share(
+export const Threads = UiAtom.share(
   Atom.make((get): ThreadStatuses =>
     Object.fromEntries(
       readThreads(get).threads.map((thread) => [
@@ -1776,7 +1776,7 @@ function renderComposer(h: Html.H<FleetMessage>, model: FleetModel, widget: stri
   );
 }
 
-const Fleet = Html.component({
+export const Fleet = Html.component({
   name: "lf-fleet",
   props: FleetProps,
   model: FleetModel,

@@ -1,15 +1,12 @@
-/** End-to-end Decision Inbox (`<lf-inbox>`) and `?focus=` scoped live-page behavior.
+/** Real-browser `<lf-inbox>` and `?focus=` iframe checks. Pure state-machine tests
+ *  live in `tests/runtime/lf-inbox-story.test.mjs`.
  *
- * Cross-frame user gestures (clicking `Show full page` in the parent inbox, or picking an
- * option inside a framed page to remove its row from the parent queue) cross a
- * `postMessage` boundary that the shift watch cannot attribute to input in the receiving
- * frame; `write_watch` remains active and strict across every frame. */
+ * Cross-frame user gestures cross a `postMessage` boundary that the shift watch cannot
+ * attribute to input in the receiving frame; `write_watch` stays strict across frames. */
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
-import { openPage, refuse, sending, tabOnto } from "../harness/waits.ts";
-import { appendComment } from "../harness/actions.ts";
+import { openPage, tabOnto } from "../harness/waits.ts";
 
 test.use({ watchShifts: false });
 
@@ -312,58 +309,6 @@ test("an inbox with nothing to show says so once", async ({ browser, serve }) =>
   }
 });
 
-test("the badge counts what waits, whatever the search shows", async ({
-  browser,
-  serve,
-}) => {
-  const open = (html: string, ...extra: string[]) =>
-    serve(html, { packages: ["ui", ...extra], reading: false, lifetime: "persistent" });
-  await open(MULTI_PAGE_HTML);
-  await open(SECTION_PAGE_HTML);
-  const split = await open(INBOX_SPLIT_HTML, "inbox");
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await openPage(page, split.baseUrl);
-  const rows = page.locator("lf-inbox .lf-inbox-row");
-  const badge = page.locator("lf-inbox .lf-inbox-brand .lf-badge-count");
-  const find = page.getByRole("searchbox");
-  await expect(rows).toHaveCount(3);
-
-  for (const [words, shown] of [
-    ["timeout", 1],
-    ["nothing like it", 0],
-  ] as const) {
-    await find.fill(words);
-    await expect(rows).toHaveCount(shown);
-    await expect(badge).toHaveText("3");
-  }
-  // A question put aside no longer waits, and the search hides that one too.
-  await find.fill("");
-  await page.getByRole("button", { name: "Park" }).click();
-  await expect(badge).toHaveText("2");
-  await find.fill("nothing like it");
-  await expect(rows).toHaveCount(0);
-  await expect(badge).toHaveText("2");
-});
-
-test("a row says whether it takes a reply or the message sent again", async ({
-  browser,
-  serve,
-}) => {
-  const open = (html: string, ...extra: string[]) =>
-    serve(html, { packages: ["ui", ...extra], reading: false, lifetime: "persistent" });
-  const bench = await open(SECTION_PAGE_HTML);
-  const comment = (text: string) =>
-    appendComment(bench, text, { anchor: { element: "roaring-fig" } });
-  await bench.postReply({ responds: await comment("Is it warm?") }, "Which run?", {
-    question: true,
-  });
-  await bench.failAnswer(await comment("Is it cold?"));
-  const queue = await open(INBOX_QUEUE_HTML, "inbox");
-  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  await openPage(page, queue.baseUrl);
-  await expect(page.locator("lf-inbox .lf-tag")).toHaveText(["Reply", "Send it again"]);
-});
-
 test("a double tap that opens a question answers nothing in it", async ({
   browser,
   serve,
@@ -411,46 +356,3 @@ test("a double tap that opens a question answers nothing in it", async ({
   await option.locator("#t-30s").tap();
   await expect.poll(answers).toBe(1);
 });
-
-for (const [act, where] of [
-  ["park", "tab"],
-  ["park", "device"],
-  ["unpark", "device"],
-] as const)
-  test(`${act} with no signal stands beside a park made meanwhile in another ${where}`, async ({
-    browser,
-    page,
-    serve,
-  }) => {
-    const packages = ["ui", "inbox"];
-    const lasting = { packages, reading: false, lifetime: "persistent" } as const;
-    await serve(MULTI_PAGE_HTML, lasting);
-    const queue = await serve(INBOX_SPLIT_HTML, lasting);
-    const RETRY = "Which retry schedule should ship?";
-    const TIMEOUT = "Default client timeout?";
-    const rows = (on: Page) => on.locator("lf-inbox .lf-inbox-row");
-    const press = async (on: Page, name: "Park" | "Unpark", title: string) => {
-      await rows(on).filter({ hasText: title }).click();
-      await on.getByRole("button", { name, exact: true }).click();
-    };
-
-    await openPage(page, queue.baseUrl);
-    if (act === "unpark")
-      await sending(page, "a park", () => press(page, "Park", RETRY));
-    const context = where === "tab" ? page.context() : await browser.newContext();
-    const other = await openPage(await context.newPage(), queue.baseUrl);
-    await other.route("**/api/event", refuse);
-    if (act === "unpark") {
-      await other.locator("lf-inbox .lf-inbox-group-toggle").click();
-      await press(other, "Unpark", RETRY);
-    } else await press(other, "Park", RETRY);
-    await sending(page, "a park", () => press(page, "Park", TIMEOUT));
-    await other.unroute("**/api/event", refuse);
-
-    const open = act === "unpark" ? [RETRY] : [];
-    await expect(page.locator("lf-inbox .lf-inbox-group-count")).toHaveText(
-      String(2 - open.length),
-    );
-    await expect(rows(page)).toHaveCount(open.length);
-    await expect(rows(page)).toContainText(open);
-  });

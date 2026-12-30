@@ -291,7 +291,7 @@ const rowKeys = (answers: readonly string[]): DrawnKeys<TableMessage> => ({
   ],
 });
 
-const Table = Html.component({
+export const Table = Html.component({
   name: "Table",
   props: TableProps,
   // The row the user last stood on, the rows' one Tab stop.

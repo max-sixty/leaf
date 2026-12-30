@@ -668,14 +668,14 @@ for (const over of ["a question", "words Safari drops"] as const) {
       await rendered(page);
     }
     const fold = menu.locator(FOLD_ROW);
-    await expect(fold).toContainText("Unfold the panel");
+    await expect(fold).toContainText("Expand panel");
     await fold.tap();
     await expectRest(page, "row");
     await rendered(page);
     await expectRest(page, "row");
 
     await phoneMenu(page);
-    await expect(fold).toContainText("Fold the panel");
+    await expect(fold).toContainText("Collapse panel");
     await fold.tap();
     await expectRest(page, "mark");
     await rendered(page);

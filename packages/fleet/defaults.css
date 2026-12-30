@@ -194,7 +194,6 @@ lf-fleet {
     padding-block-end: var(--lf-sp-2);
     display: flex;
     flex-direction: column;
-    gap: var(--lf-sp-2);
   }
 
   .lf-fleet-list-empty {
@@ -216,15 +215,24 @@ lf-fleet {
     flex-direction: column;
   }
 
-  .lf-fleet-band-head,
-  .lf-fleet-band-toggle {
-    padding: var(--lf-sp-1) calc(2 * var(--lf-sp-2));
-    font: var(--lf-font-heading);
-    text-align: start;
+  /* On the head rather than the band, so a band arriving above doesn't change an
+   * ancestor's margin and suppress scroll anchoring (controls.css, .lf-rows-group). */
+  .lf-fleet-band + .lf-fleet-band > .lf-rows-head {
+    margin-block-start: 10px;
   }
 
-  .lf-fleet-band-toggle {
-    gap: var(--lf-sp-1);
+  .lf-fleet-band > .lf-rows-head {
+    align-self: stretch;
+    padding-inline: calc(2 * var(--lf-sp-2) + 3px) calc(2 * var(--lf-sp-2));
+  }
+
+  .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle {
+    /* The row face keeps a 2px transparent border-inline-start for its stripe. */
+    padding-inline: calc(2 * var(--lf-sp-2) + 1px) calc(2 * var(--lf-sp-2));
+  }
+
+  .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle::before {
+    inset-inline-start: calc(var(--lf-sp-2) / 2 - 2px);
   }
 
   .lf-fleet-band-label {
@@ -234,11 +242,12 @@ lf-fleet {
     white-space: nowrap;
   }
 
-  .lf-fleet-band-count {
-    margin-inline-start: auto;
+  .lf-fleet-band-count,
+  .lf-fleet-summary-count {
+    min-inline-size: var(--lf-fleet-count-size);
+    text-align: center;
     font: var(--lf-font-fine);
     font-variant-numeric: tabular-nums;
-    color: var(--lf-muted);
   }
 
   .lf-fleet-band-rows {
@@ -287,7 +296,7 @@ lf-fleet {
   .lf-fleet-row-main {
     display: flex;
     align-items: center;
-    gap: var(--lf-sp-1);
+    gap: var(--lf-sp-2);
     min-inline-size: 0;
   }
 
@@ -389,7 +398,7 @@ lf-fleet {
   }
 
   .lf-fleet-row-main > .lf-fleet-unread {
-    margin-inline-end: var(--lf-sp-2);
+    margin-inline-end: var(--lf-sp-1);
   }
 
   .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
@@ -411,7 +420,7 @@ lf-fleet {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);
-    padding-inline-start: 11px;
+    padding-inline-start: 13px;
     min-inline-size: 0;
     mask-image: var(--lf-fleet-end-mask, none);
   }
@@ -424,7 +433,7 @@ lf-fleet {
   /* A session without a page has no standing to mark, and its lines start where other
    * rows' titles do, after their mark. */
   .lf-fleet-unpaged {
-    padding-inline-start: calc(var(--lf-sp-2) + 11px);
+    padding-inline-start: calc(var(--lf-sp-2) + 13px);
   }
 
   .lf-fleet-sub-text {
@@ -567,8 +576,8 @@ lf-fleet {
       margin-inline-end: 0;
     }
 
-    /* A request has no ··· to keep clear of. */
-    .lf-fleet-request > .lf-fleet-row {
+    /* Requests and Summary have no ··· to keep clear of. */
+    :is(.lf-fleet-request, .lf-fleet-summary-row) > .lf-fleet-row {
       padding-inline-end: var(--lf-sp-2);
     }
 
@@ -739,7 +748,24 @@ lf-fleet {
   }
 
   .lf-fleet-summary-row {
-    margin-block-start: var(--lf-sp-2);
+    margin-block-end: var(--lf-sp-1);
+  }
+
+  .lf-fleet-summary-icon {
+    flex: none;
+    inline-size: 14px;
+    block-size: 14px;
+    margin-inline: -2px 0;
+    color: var(--lf-muted);
+  }
+
+  .lf-fleet-summary-row[data-lf-active="1"] .lf-fleet-summary-icon {
+    color: var(--lf-ink);
+  }
+
+  .lf-fleet-summary-count {
+    flex: none;
+    color: var(--lf-muted);
   }
 
   /* The summary fills the stage: a head over the goals and the chat, each scrolling in

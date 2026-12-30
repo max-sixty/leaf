@@ -11,7 +11,7 @@ export default {
     "packages/**/vendor/",
     "server/vendor/",
     // Generated sources keep the bytes their producer writes and checks
-    // (`build/styles.mjs`, `build/browser/build.mjs`, `build/browser/contract-types.mjs`).
+    // (`build/styles.ts`, `build/browser/build.ts`, `build/browser/contract-types.ts`).
     "browser/styles/vendor/",
     "browser/types/{contract,kernel}.ts",
     // Compiler paths keep the browser build's generated JSON layout.

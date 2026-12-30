@@ -398,7 +398,7 @@ const NO_LISTING: Listing = Object.freeze({ runs: [], made: 0 });
 // text leaves keeps its row, the same object, so the view leaves its node, and the
 // selection and colour on it, as they were. A line the new text rewrites keeps its
 // row's key with the new words, so its node stays and takes only the words that changed
-// (Leaf's text write, build/vendor.mjs): a selection outside those words stays, and one
+// (Leaf's text write, build/vendor.ts): a selection outside those words stays, and one
 // inside them collapses to where they start. Lines pair as a walk over whole rows pairs
 // them, each with its ending, a removed row rewritten by the added row that takes its
 // place; past the walk's cap, which is the runtime's text alignment's, the whole text is

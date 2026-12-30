@@ -295,7 +295,7 @@ const ServedReading = named(
     ),
     revision_labels: doc(
       Schema.Record(Schema.String, Schema.String),
-      "Each revision's name, `vN` or a draft's, by revision number (`revisions.revisionLabels`).",
+      "Each revision's name, `vN` or an unpublished revision's, by revision number (`revisions.revisionLabels`).",
     ),
     seen: doc(
       Schema.NullOr(ServedRevision),
@@ -829,7 +829,7 @@ const extending = (
 
 /**
  * Compile the served-state schemas into one Draft 2020-12 JSON Schema document
- * (root `ServedState` + `$defs` in reading order) for `build/browser/server-schemas.mjs`
+ * (root `ServedState` + `$defs` in reading order) for `build/browser/server-schemas.ts`
  * and `dev/ts/lib/docs.ts`. Every `#` reference resolves in it, and `withLeafResources`
  * supplies the `leaf:` ones.
  */

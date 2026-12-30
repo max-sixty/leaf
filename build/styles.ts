@@ -7,10 +7,21 @@
  * of Leaf's, generated here from the rules that draw Leaf's own (`regions`, below), so
  * an edit to one of those regions of controls.css takes `pnpm run build:browser` to
  * reach a page's controls, and `pnpm run check:browser` fails until it has.
- * `build/browser/build.mjs` writes and checks these outputs with its own.
+ * `build/browser/build.ts` writes and checks these outputs with its own.
  */
-import { resolve, dirname } from "node:path";
+import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  Features,
+  transform,
+  type CustomAtRules,
+  type Rule,
+  type Selector,
+  type SelectorComponent,
+  type Visitor,
+} from "lightningcss";
+import { PAGE_CONTROLS } from "./dependency-outputs.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -24,7 +35,7 @@ const PAGE_CONTROL = ":not([data-lf-offer], .lf-chrome *)";
  * symbol has no page twin. */
 const SUBMIT_BUTTON =
   ':is([type="submit"], form:not([method="dialog"]) :not([type="button"], [type="reset"], [command], [commandfor], [form=""]))';
-const LEAF_ONTO_PAGE = {
+const LEAF_ONTO_PAGE: Readonly<Record<string, string | null>> = {
   ".lf-btn": `button${PAGE_CONTROL}`,
   ".lf-symbol-action": null,
   ".lf-commit": SUBMIT_BUTTON,
@@ -36,37 +47,18 @@ const LEAF_ONTO_PAGE = {
   option: "option",
 };
 
-/** The faces of a page's own controls: the regions of controls.css that draw the faces
- * of Leaf's control roles (controls.css, "The faces of Leaf's control roles"), as
- * source, output and the regions' names, readable without build dependencies by the
- * trusted dependency publisher as well as the compiler. A
- * page's controls stand under markup's reading face, the theme's input (code-face.css,
- * prose-face.css), at no weight, so any rule of the page's own outranks them. They
- * stand in the tier Leaf's own faces do rather than a layer below it, where the
- * layer's band (surfaces.css) would outrank the rule that moves a choice's ring from
- * its mark to its label.
- * @type {[source: string, output: string, regions: string[]][]} */
-export const styleEntries = [
-  [
-    "browser/styles/components/controls.css",
-    "browser/styles/vendor/page-controls.css",
-    ["Face: Word", "Face: Choice", "Face: Toggle", "Face: Field"],
-  ],
-];
-
-/** Parse one CSS selector into its lightningcss AST component array.
- * @param {typeof import("lightningcss").transform} transform
- * @param {string} selector
- * @returns {any[]} */
-function selectorComponents(transform, selector) {
-  /** @type {any[]} */
-  let found = [];
+/** Parse one CSS selector into its lightningcss AST component array. */
+function selectorComponents(selector: string): Selector {
+  let found: Selector = [];
   transform({
     filename: "selector.css",
     code: Buffer.from(`${selector} {}`),
     visitor: {
       Rule: {
-        style: (/** @type {any} */ rule) => void (found = rule.value.selectors[0]),
+        style(rule) {
+          const first = rule.value.selectors[0];
+          if (first) found = first;
+        },
       },
     },
   });
@@ -74,20 +66,17 @@ function selectorComponents(transform, selector) {
 }
 
 /** Rewrite `pre` type selectors in a code-face sheet to `pre:has(> code)` so `ui`
- * pages style `<pre><code>` blocks without reformatting plain ASCII `<pre>` blocks.
- * @param {string} css
- * @param {string} filename */
-async function projectPreWithCode(css, filename) {
-  const { transform } = await import("lightningcss");
-  const preWithCode = selectorComponents(transform, "pre:has(> code)");
+ * pages style `<pre><code>` blocks without reformatting plain ASCII `<pre>` blocks. */
+function projectPreWithCode(css: string, filename: string): string {
+  const preWithCode = selectorComponents("pre:has(> code)");
   return transform({
     filename,
     code: Buffer.from(css),
     visitor: {
       Rule: {
-        style(/** @type {any} */ rule) {
+        style(rule) {
           let changed = false;
-          const selectors = rule.value.selectors.map((/** @type {any[]} */ selector) =>
+          const selectors = rule.value.selectors.map((selector) =>
             selector.flatMap((part) => {
               if (part.type === "type" && part.name === "pre") {
                 changed = true;
@@ -108,15 +97,15 @@ async function projectPreWithCode(css, filename) {
 
 /** Split every `#region <name> ...` through `#endregion` block out of a CSS source,
  * returning `{ rest, extracted }`. Fails when no matching region exists or one is
- * unclosed.
- * @param {string} text
- * @param {string} name
- * @param {string} from */
-function partitionRegions(text, name, from) {
+ * unclosed. */
+function partitionRegions(
+  text: string,
+  name: string,
+  from: string,
+): { readonly rest: string; readonly extracted: string } {
   const open = `/* #region ${name} `;
   const close = "/* #endregion */";
-  /** @type {string[]} */
-  const extracted = [];
+  const extracted: string[] = [];
   let rest = "";
   let pos = 0;
   for (let start = text.indexOf(open); start >= 0; start = text.indexOf(open, pos)) {
@@ -148,18 +137,28 @@ const PROSE_SCOPE =
 const PLAYGROUND_SCOPE = "lf-playground[controls] > form";
 const THEME_LIMIT = ".lf-chrome, [data-lf-gen], .lf-markdown-body";
 
-export async function styleOutputs() {
-  const { readFile } = await import("node:fs/promises");
-  const outputs = new Map();
-  for (const [source, output, names] of styleEntries)
-    outputs.set(output, Buffer.from(await regions(source, names)));
+const CONTROLS = "browser/styles/components/controls.css";
+/** The faces of a page's own controls: the regions of controls.css that draw the faces
+ * of Leaf's control roles (controls.css, "The faces of Leaf's control roles"). A
+ * page's controls stand under markup's reading face, the theme's input (code-face.css,
+ * prose-face.css), at no weight, so any rule of the page's own outranks them. They
+ * stand in the tier Leaf's own faces do rather than a layer below it, where the
+ * layer's band (surfaces.css) would outrank the rule that moves a choice's ring from
+ * its mark to its label. */
+const PAGE_CONTROL_REGIONS = [
+  "Face: Word",
+  "Face: Choice",
+  "Face: Toggle",
+  "Face: Field",
+];
+
+export async function styleOutputs(): Promise<Map<string, Buffer>> {
+  const pageControls = await regions(CONTROLS, PAGE_CONTROL_REGIONS);
+  const outputs = new Map([[PAGE_CONTROLS, Buffer.from(pageControls)]]);
   const pageControlFace = await readFile(
     resolve(root, "browser/styles/page-control-face.css"),
     "utf8",
   );
-  const pageControls = outputs
-    .get("browser/styles/vendor/page-controls.css")
-    .toString("utf8");
   const inlineFace = await readFile(
     resolve(root, "browser/styles/components/inline-face.css"),
     "utf8",
@@ -176,7 +175,7 @@ export async function styleOutputs() {
     resolve(root, "browser/styles/components/ui-flow.css"),
     "utf8",
   );
-  const uiCodeFace = await projectPreWithCode(
+  const uiCodeFace = projectPreWithCode(
     codeFace,
     "browser/styles/components/code-face.css",
   );
@@ -186,7 +185,7 @@ export async function styleOutputs() {
     "browser/styles/components/prose-face.css",
   );
   const header =
-    "/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/inline-face.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.mjs. */\n";
+    "/* Generated from browser/styles/page-control-face.css, browser/styles/vendor/page-controls.css, browser/styles/components/inline-face.css, browser/styles/components/code-face.css, browser/styles/components/prose-face.css, and browser/styles/components/ui-flow.css by build/styles.ts. */\n";
   const scopedControls = `@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${pageControlFace}\n${pageControls}\n}\n`;
   outputs.set(
     "packages/ui/vendor/ui-faces.css",
@@ -200,11 +199,10 @@ export async function styleOutputs() {
       `${header}${scopedControls}@layer lf-reading-face {\n@scope (${PAGE_SCOPE}) to (${THEME_LIMIT}) {\n${inlineFace}\n${codeFace}\n${proseFace}\n}\n}\n`,
     ),
   );
-  const [[controls]] = styleEntries;
   outputs.set(
     "packages/playground/vendor/field-face.css",
     Buffer.from(
-      `@layer lf-reading-face {\n@scope (${PLAYGROUND_SCOPE}) to (lf-playground) {\n${await regions(controls, ["Face: Field"])}\n}\n}\n`,
+      `@layer lf-reading-face {\n@scope (${PLAYGROUND_SCOPE}) to (lf-playground) {\n${await regions(CONTROLS, ["Face: Field"])}\n}\n}\n`,
     ),
   );
   return outputs;
@@ -219,39 +217,34 @@ export async function styleOutputs() {
  * it stands in, and a selector that names nothing in the map goes too. Every rule then
  * weighs nothing (`:where()`), and the rules keep their source's order, which alone
  * ranks them among themselves. A region that moves or goes fails the build rather than
- * shipping an empty sheet.
- * @param {string} source
- * @param {string[]} names */
-async function regions(source, names) {
-  const { readFile } = await import("node:fs/promises");
-  const { transform, Features } = await import("lightningcss");
-  const parse = (/** @type {string} */ code, /** @type {any} */ visitor = undefined) =>
+ * shipping an empty sheet. */
+async function regions(source: string, names: readonly string[]): Promise<string> {
+  const parse = (code: string, visitor?: Visitor<CustomAtRules>): string =>
     transform({
       filename: source,
       code: Buffer.from(code),
       include: Features.Nesting,
-      visitor,
+      ...(visitor !== undefined ? { visitor } : {}),
     }).code.toString();
-  const map = new Map(
+  const map = new Map<string, Selector | null>(
     Object.entries(LEAF_ONTO_PAGE).map(([key, to]) => [
       key,
-      to === null ? null : selectorComponents(transform, to),
+      to === null ? null : selectorComponents(to),
     ]),
   );
   const text = await readFile(resolve(root, source), "utf8");
-  let out = `/* Generated from ${source} by build/styles.mjs. */\n`;
+  let out = `/* Generated from ${source} by build/styles.ts. */\n`;
   for (const name of names) out += `\n/* Region "${name}" */\n${region(name)}\n`;
   return out;
 
-  /** @param {string} name */
-  function region(name) {
+  function region(name: string): string {
     const flat = parse(partitionRegions(text, name, source).extracted);
     const rules = parse(flat, {
       Rule: {
-        style(/** @type {any} */ rule) {
+        style(rule) {
           const selectors = rule.value.selectors
-            .map((/** @type {any[]} */ selector) => onFaces(selector, map))
-            .filter(Boolean)
+            .map((selector) => onFaces(selector, map))
+            .filter((selector): selector is Selector => selector !== null)
             .flatMap(spread)
             .map(weightless);
           if (!selectors.length) return [];
@@ -264,20 +257,20 @@ async function regions(source, names) {
 }
 
 /** A selector rewritten onto the faces `map` names, or null where it names none of
- * them or requires an element no face is.
- * @param {any[]} selector
- * @param {Map<string, any[] | null>} map */
-function onFaces(selector, map) {
+ * them or requires an element no face is. */
+function onFaces(
+  selector: Selector,
+  map: ReadonlyMap<string, Selector | null>,
+): Selector | null {
   const rewritten = rewrite(selector, map);
   return rewritten?.named ? rewritten.parts : null;
 }
 
-/** @param {any[]} selector
- * @param {Map<string, any[] | null>} map
- * @returns {{ parts: any[], named: boolean } | null} */
-function rewrite(selector, map) {
-  /** @type {any[]} */
-  const parts = [];
+function rewrite(
+  selector: Selector,
+  map: ReadonlyMap<string, Selector | null>,
+): { parts: Selector; named: boolean } | null {
+  const parts: Selector = [];
   let named = false;
   for (const part of selector) {
     const key =
@@ -290,11 +283,13 @@ function rewrite(selector, map) {
     } else if (part.type === "type" || part.type === "class") return null;
     else if (
       part.type === "pseudo-class" &&
-      ["is", "where", "not"].includes(part.kind)
+      (part.kind === "is" || part.kind === "where" || part.kind === "not")
     ) {
       const within = part.selectors
-        .map((/** @type {any[]} */ inner) => rewrite(inner, map))
-        .filter(Boolean);
+        .map((inner) => rewrite(inner, map))
+        .filter(
+          (entry): entry is { parts: Selector; named: boolean } => entry !== null,
+        );
       // `:not()` of what matches no face holds for every face.
       if (part.kind === "not") {
         if (within.length)
@@ -307,8 +302,11 @@ function rewrite(selector, map) {
     } else if (
       (part.type === "pseudo-class" &&
         part.kind !== "has" &&
-        (part.selectors || part.of)) ||
-      (part.type === "pseudo-element" && part.selector)
+        (("selectors" in part && part.selectors !== undefined) ||
+          ("of" in part && part.of !== undefined))) ||
+      (part.type === "pseudo-element" &&
+        "selector" in part &&
+        part.selector !== undefined)
     )
       // `:has()` asks about other elements, which no face names. Any other selector
       // argument, such as `::slotted()`'s, would need rewriting this code doesn't do,
@@ -319,23 +317,29 @@ function rewrite(selector, map) {
   return { parts, named };
 }
 
+type SelectorListPseudoClass = Extract<
+  SelectorComponent,
+  { type: "pseudo-class"; kind: "is" | "where" }
+>;
+
+function isList(part: SelectorComponent): part is SelectorListPseudoClass {
+  return part.type === "pseudo-class" && (part.kind === "is" || part.kind === "where");
+}
+
 /** The selector once for each alternative of an `:is()` or `:where()` that alone could
  * key its compound, as a face's list of classes does (`:is(.lf-btn, .lf-symbol-action)`).
  * A compound keyed by no class, id, type or attribute files its rule under none, and
  * Chromium tests such a rule against every element on every restyle
  * (`css-selector-subject-key`); one
  * alternative each keys it.
- * Every rule here weighs nothing (`weightless`), so the copies rank as the one did.
- * @param {any[]} written
- * @returns {any[][]} */
-function spread(written) {
+ * Every rule here weighs nothing (`weightless`), so the copies rank as the one did. */
+function spread(written: Selector): Selector[] {
   const selector = inlined(written);
   for (const [at, part] of selector.entries()) {
     if (!isList(part) || part.selectors.length < 2) continue;
     if (compoundAt(selector, at).some(isKey)) continue;
-    if (!part.selectors.every((/** @type {any[]} */ each) => subject(each).some(isKey)))
-      continue;
-    return part.selectors.flatMap((/** @type {any[]} */ each) =>
+    if (!part.selectors.every((each) => subject(each).some(isKey))) continue;
+    return part.selectors.flatMap((each) =>
       spread([
         ...selector.slice(0, at),
         { ...part, selectors: [each] },
@@ -349,70 +353,62 @@ function spread(written) {
 /** The selector with each `:is()` or `:where()` of one compound written into the
  * compound it stands in, as a nested rule's parent comes to stand once a face replaces
  * the types it named (`:is(:is(.lf-btn, .lf-symbol-action))`). Weightless, it matches
- * as it did.
- * @param {any[]} selector
- * @returns {any[]} */
-function inlined(selector) {
+ * as it did. */
+function inlined(selector: Selector): Selector {
   return selector.flatMap((part, at) => {
     if (!isList(part) || part.selectors.length !== 1) return [part];
     const [inner] = part.selectors;
+    if (!inner) return [part];
     const typed = inner.some(
-      (/** @type {any} */ each) => each.type === "type" || each.type === "universal",
+      (each) => each.type === "type" || each.type === "universal",
     );
     // A type stands first in its compound.
-    const first = at === 0 || selector[at - 1].type === "combinator";
-    return inner.some((/** @type {any} */ each) => each.type === "combinator") ||
-      (typed && !first)
+    const prev = at > 0 ? selector[at - 1] : undefined;
+    const first = prev === undefined || prev.type === "combinator";
+    return inner.some((each) => each.type === "combinator") || (typed && !first)
       ? [part]
       : inlined(inner);
   });
 }
 
-/** @param {any} part */
-function isList(part) {
-  return part.type === "pseudo-class" && ["is", "where"].includes(part.kind);
-}
-
 /** Whether a simple selector keys its compound: a class, id, type or attribute, or an
- * `:is()` or `:where()` of one selector whose subject has one.
- * @param {any} part */
-function isKey(part) {
-  return (
-    ["class", "id", "type", "attribute"].includes(part.type) ||
-    (isList(part) &&
-      part.selectors.length === 1 &&
-      subject(part.selectors[0]).some(isKey))
-  );
+ * `:is()` or `:where()` of one selector whose subject has one. */
+function isKey(part: SelectorComponent): boolean {
+  if (
+    part.type === "class" ||
+    part.type === "id" ||
+    part.type === "type" ||
+    part.type === "attribute"
+  )
+    return true;
+  if (!isList(part) || part.selectors.length !== 1) return false;
+  const [inner] = part.selectors;
+  return inner !== undefined && subject(inner).some(isKey);
 }
 
-/** The compound a selector's part stands in.
- * @param {any[]} selector
- * @param {number} at */
-function compoundAt(selector, at) {
+/** The compound a selector's part stands in. */
+function compoundAt(selector: Selector, at: number): Selector {
   let start = at;
-  while (start > 0 && selector[start - 1].type !== "combinator") start--;
+  while (start > 0 && selector[start - 1]?.type !== "combinator") start--;
   let end = at;
-  while (end < selector.length && selector[end].type !== "combinator") end++;
+  while (end < selector.length && selector[end]?.type !== "combinator") end++;
   return selector.slice(start, end);
 }
 
-/** A selector's subject compound.
- * @param {any[]} selector */
-function subject(selector) {
+/** A selector's subject compound. */
+function subject(selector: Selector): Selector {
   return compoundAt(selector, selector.length - 1);
 }
 
 /** The selector at no weight, each compound in a `:where()` of its own, so a compound
  * that keys the rule or an ancestor's still does (`spread`), and its pseudo-element
- * left outside.
- * @param {any[]} selector */
-function weightless(selector) {
+ * left outside. */
+function weightless(selector: Selector): Selector {
   const at = selector.findIndex((part) => part.type === "pseudo-element");
   const head = at < 0 ? selector : selector.slice(0, at);
   const tail = at < 0 ? [] : selector.slice(at);
-  /** @type {any[]} */
-  const out = [];
-  let compound = [];
+  const out: Selector = [];
+  let compound: Selector = [];
   for (const part of [...head, null]) {
     if (part && part.type !== "combinator") {
       compound.push(part);
@@ -426,10 +422,11 @@ function weightless(selector) {
 }
 
 /** A rule handed back to lightningcss 1.33, which hands optional fields over as null
- * and refuses them back unless the key is absent.
- * @param {any} rule */
-function revived(rule) {
+ * and refuses them back unless the key is absent. */
+function revived(rule: Rule): Rule {
   return JSON.parse(
-    JSON.stringify(rule, (_key, value) => (value === null ? undefined : value)),
-  );
+    JSON.stringify(rule, (_key, value: unknown) =>
+      value === null ? undefined : value,
+    ),
+  ) as Rule;
 }

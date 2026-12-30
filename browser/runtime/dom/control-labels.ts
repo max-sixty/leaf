@@ -1,4 +1,4 @@
-import { labelledBy } from "../lib/shadow-tree.js";
+import { labelledBy } from "../shared/shadow-tree.js";
 import { labelWords } from "../lib/words.js";
 
 // The elements labelling a form control: its `<label>`s, and what `aria-labelledby`

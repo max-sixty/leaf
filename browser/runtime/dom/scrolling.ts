@@ -43,7 +43,7 @@ import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
-import { builtIn, drawn, skipped } from "../lib/shadow-tree.js";
+import { builtIn, drawn, skipped } from "../shared/shadow-tree.js";
 import { clamp } from "../lib/rect.js";
 import { fromEnd, scrollLimit } from "../lib/scroll-range.js";
 

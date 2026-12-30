@@ -56,8 +56,8 @@ import { type ExecutingArtifact, ServingRuntime, browserRegistry } from "./runti
 import { ANOTHER_PAGE_MESSAGE, NO_KEY_MESSAGE, READ_ONLY_MESSAGE } from "./security";
 import {
   type PageAppHandle,
-  type PageWebFetcher,
   SharedServingRuntimeLayer,
+  fetchOf,
   makePageWebHandler,
   noopWakeLayer,
   openPageApp,
@@ -107,11 +107,6 @@ const setupLivePage = Effect.gen(function* () {
 });
 
 type ServedPageHandle = PageAppHandle | PageServerHandle;
-
-const fetchOf = (server: ServedPageHandle): PageWebFetcher =>
-  "fetch" in server
-    ? server.fetch
-    : (input, init) => Effect.promise(() => fetch(input, init));
 
 interface LivePage {
   readonly pageDir: string;
@@ -932,22 +927,20 @@ it.layer(PageServerTestLayer, {
         const remoteHandle = yield* makePageWebHandler(server.app, "203.0.113.10");
 
         // Upload a media file for 206 Range test
-        const uploadRes = yield* localHandle(
-          new Request(`${origin}${server.pageRoot}/api/media`, {
-            method: "POST",
-            headers: {
-              Cookie: cookieHeader,
-              "Content-Type": "image/png",
-            },
-            body: MINIMAL_PNG,
-          }),
-        );
+        const uploadRes = yield* localHandle(`${origin}${server.pageRoot}/api/media`, {
+          method: "POST",
+          headers: {
+            Cookie: cookieHeader,
+            "Content-Type": "image/png",
+          },
+          body: MINIMAL_PNG,
+        });
         const { path: mediaPath } = (yield* Effect.promise(() => uploadRes.json())) as {
           path: string;
         };
 
         const runNonLoopback = (targetUrl: string, headers: Record<string, string>) =>
-          remoteHandle(new Request(targetUrl, { headers }));
+          remoteHandle(targetUrl, { headers });
 
         // 1. Keyed HTML document over non-loopback peer: gzipped AND preserves Set-Cookie!
         const gzipDoc = yield* runNonLoopback(url, {

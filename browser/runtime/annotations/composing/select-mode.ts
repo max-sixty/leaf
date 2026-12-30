@@ -22,7 +22,7 @@ import { hearScrollsAround } from "../../dom/arrivals.js";
 import { releaseFocus } from "../../dom/focus-layers.js";
 import { PageModes, isPageModeActive, type PageMode } from "../../dom/page-modes.js";
 import { union } from "../../lib/rect.js";
-import { under } from "../../lib/shadow-tree.js";
+import { under } from "../../lib/composed-tree.js";
 import { counted } from "../../lib/words.js";
 import { type AtomRead, createStateAtom, readAtom } from "../../base/state-atom.js";
 import type { Box } from "../../base/box.js";

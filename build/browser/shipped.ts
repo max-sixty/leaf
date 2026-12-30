@@ -1,7 +1,7 @@
 /**
  * What every third-party bundle Leaf commits must be, and what it must carry.
  *
- * Every bundle `build/vendor.mjs` writes passes through this module, so one parser
+ * Every bundle `build/vendor.ts` writes passes through this module, so one parser
  * decides whether an output loads in an export, and one writer states the licenses of
  * the packages that reached it.
  *
@@ -18,32 +18,54 @@
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import path from "node:path";
-import { parse } from "acorn";
+import { parse, type AnyNode } from "acorn";
 
 const LOCAL = /^(?:\/(?!\/)|\.{1,2}\/)/;
 
+interface PackageManifest {
+  readonly name: string;
+  readonly version?: string;
+  readonly license?: string;
+  readonly dependencies?: Readonly<Record<string, string>>;
+}
+
+export interface BundleMetafile {
+  readonly outputs: Readonly<
+    Record<
+      string,
+      {
+        readonly inputs: Readonly<Record<string, { readonly bytesInOutput: number }>>;
+      }
+    >
+  >;
+}
+
+export const isNode = (value: unknown): value is AnyNode =>
+  typeof value === "object" &&
+  value !== null &&
+  "type" in value &&
+  typeof value.type === "string";
+
 /** Refuse a module that loads another at run time or imports what no page serves. */
-export function checkModule(source, name = "<module>") {
+export function checkModule(source: string, name = "<module>"): void {
   const parsed = parse(source, {
     ecmaVersion: "latest",
     sourceType: "module",
     locations: true,
   });
-  const refuse = (node, reason) => {
-    throw new Error(
-      `${name}:${node.loc.start.line}: ${reason}, which an export cannot load`,
-    );
+  const refuse = (node: AnyNode, reason: string): never => {
+    const line = node.loc?.start.line ?? 0;
+    throw new Error(`${name}:${line}: ${reason}, which an export cannot load`);
   };
-  function visit(node) {
-    if (!node || typeof node !== "object") return;
+  function visit(node: AnyNode): void {
     if (node.type === "ImportExpression")
       refuse(node, "import() loads a module at run time");
     if (
-      ["ImportDeclaration", "ExportNamedDeclaration", "ExportAllDeclaration"].includes(
-        node.type,
-      ) &&
+      (node.type === "ImportDeclaration" ||
+        node.type === "ExportNamedDeclaration" ||
+        node.type === "ExportAllDeclaration") &&
       node.source &&
-      !LOCAL.test(node.source.value)
+      !LOCAL.test(String(node.source.value))
     )
       refuse(node, `it imports ${JSON.stringify(node.source.value)}, not a local path`);
     if (
@@ -52,25 +74,22 @@ export function checkModule(source, name = "<module>") {
       node.callee.name === "require"
     )
       refuse(node, "require() loads a module at run time");
-    for (const value of Object.values(node)) {
-      if (Array.isArray(value)) value.forEach(visit);
-      else visit(value);
-    }
+    Object.values(node).flat().filter(isNode).forEach(visit);
   }
   visit(parsed);
 }
 
 /** The package directory an input path sits in, or undefined outside `node_modules`. */
-function packageRoot(input, cwd) {
+function packageRoot(input: string, cwd: string): string | undefined {
   const at = input.lastIndexOf("node_modules/");
   if (at === -1) return undefined;
   const parts = input.slice(at).split("/");
-  const name = parts.slice(0, parts[1].startsWith("@") ? 3 : 2);
+  const name = parts.slice(0, parts[1]?.startsWith("@") ? 3 : 2);
   return path.resolve(cwd, input.slice(0, at), ...name);
 }
 
 /** The directory Node resolves a dependency `name` of the package at `root` to. */
-function dependencyRoot(root, name) {
+function dependencyRoot(root: string, name: string): string | undefined {
   for (let dir = root; dir !== path.dirname(dir); dir = path.dirname(dir)) {
     const candidate =
       path.basename(dir) === "node_modules"
@@ -97,21 +116,28 @@ function dependencyRoot(root, name) {
  * packages in `inlined`, and a package it names counts as reached wherever a reached
  * package declares it.
  */
-export function bundledPackages(metafile, cwd, inlined = []) {
-  const roots = new Set(
+export function bundledPackages(
+  metafile: BundleMetafile,
+  cwd: string,
+  inlined: readonly string[] = [],
+): string[] {
+  const roots = new Set<string>(
     Object.values(metafile.outputs).flatMap((output) =>
       Object.entries(output.inputs)
         .filter(([, input]) => input.bytesInOutput > 0)
         .map(([name]) => packageRoot(name, cwd))
-        .filter(Boolean),
+        .filter((dir): dir is string => dir !== undefined),
     ),
   );
   const wanted = new Set(inlined);
-  const found = new Set();
+  const found = new Set<string>();
   const pending = wanted.size > 0 ? [...roots] : [];
   while (pending.length > 0) {
     const root = pending.pop();
-    const manifest = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+    if (root === undefined) continue;
+    const manifest = JSON.parse(
+      readFileSync(path.join(root, "package.json"), "utf8"),
+    ) as PackageManifest;
     for (const name of Object.keys(manifest.dependencies ?? {})) {
       if (!wanted.has(name)) continue;
       const dependency = dependencyRoot(root, name);
@@ -139,12 +165,16 @@ const NOTICE = /^(?:notice|third[-_]party[-_]notices)(?:\.|$)/i;
  * Further documents follow under their path: a second license file, an Apache NOTICE,
  * and a renderer's own `THIRD_PARTY_NOTICES` with the texts it keeps in `LICENSES/`.
  */
-export function licenseNotices(title, packageRoots, fallbacks = {}) {
+export function licenseNotices(
+  title: string,
+  packageRoots: readonly string[],
+  fallbacks: Readonly<Record<string, string>> = {},
+): string {
   const sections = packageRoots
     .map((root) => {
       const manifest = JSON.parse(
         readFileSync(path.join(root, "package.json"), "utf8"),
-      );
+      ) as PackageManifest;
       const files = readdirSync(root)
         .filter((file) => statSync(path.join(root, file)).isFile())
         .sort();
@@ -162,10 +192,10 @@ export function licenseNotices(title, packageRoots, fallbacks = {}) {
               .map((file) => `LICENSES/${file}`)
           : []),
       ];
-      const text = (filePath) =>
+      const text = (filePath: string) =>
         readFileSync(filePath, "utf8").replaceAll("\r\n", "\n").trim();
       const licenseText = text(
-        license !== undefined ? path.join(root, license) : fallback,
+        license !== undefined ? path.join(root, license) : fallback!,
       );
       return [
         `===== ${manifest.name} ${manifest.version} (${manifest.license}) =====\n${licenseText}`,

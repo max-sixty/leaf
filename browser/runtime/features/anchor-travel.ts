@@ -79,7 +79,7 @@ import {
 import { placeHolder } from "../dom/geometry.js";
 import { leadingTitle } from "../readings/addressable-names.js";
 import { backgroundFlash } from "../dom/motion.js";
-import { builtIn, isElement, renderedParent } from "../lib/shadow-tree.js";
+import { builtIn, isElement, renderedParent } from "../shared/shadow-tree.js";
 import { nextFrame } from "../lib/frame-pass.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
 import { stepping } from "../records/walks.js";

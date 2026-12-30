@@ -150,6 +150,11 @@ const SYMBOLS: Record<string, readonly SvgShape[]> = {
   ],
   start: [path("M3.5 3v10M12.5 3.5 6 8l6.5 4.5z")],
   subtract: [path("M3 8h10")],
+  // An overview or summary page: a page frame holding short lines.
+  summary: [
+    rect({ x: "2.75", y: "2.5", width: "10.5", height: "11", rx: "1.75" }),
+    path("M5.5 5.75h5M5.5 8.25h5M5.5 10.75h3.25"),
+  ],
   unfold: [path("M3 8h10M5.5 5.25 8 2.75l2.5 2.5M5.5 10.75 8 13.25l2.5-2.5")],
   // A U-turn back to the left, as Apple's and Lucide's undo draw it (the user's pick).
   // Rejected: a left arrow whose tail turns down, which is Lucide's

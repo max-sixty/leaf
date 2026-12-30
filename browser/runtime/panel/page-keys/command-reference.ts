@@ -80,7 +80,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { isHTML } from "../../lib/shadow-tree.js";
+import { isHTML } from "../../shared/shadow-tree.js";
 import { capitalized, labelWords } from "../../lib/words.js";
 import { dismissPopovers, handBack } from "../../readings/let-go.js";
 import { QuickShortcuts, spell, spokenBinding } from "../../dom/keyboard/bindings.js";
@@ -106,7 +106,7 @@ import {
 } from "../../lib/controls.js";
 import { plainKey } from "../../lib/keys.js";
 import { tooltip } from "../../lib/tooltip.js";
-import { actionClass } from "../../lib/control-faces.js";
+import { actionClass } from "../../shared/control-faces.js";
 import { contents, noop, registered } from "../../lib/effect-helpers.js";
 import { PAGE_CONTROL_RANK, registerPageControl } from "../../base/page-controls.js";
 import { Keyboard } from "../../dom/keyboard/shown-keys.js";

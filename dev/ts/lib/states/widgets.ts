@@ -917,8 +917,25 @@ export async function playgroundExplanation(
   await settle(page);
 }
 
+/** The aim on a setting, by its legend, which its fill reaches over. */
+export async function playgroundSettingAim(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await page.locator("#focus-model > legend").hover({ position: { x: 4, y: 4 } });
+  await page.keyboard.down("Alt");
+  await ctx.expect(page.locator("#focus-model[data-lf-aimed]")).toHaveCount(1);
+  await settle(page);
+}
+
 export async function playgroundOptionTip(page: Playwright.Page): Promise<void> {
   await page.locator("#focus-model-brackets, #priority-high").first().hover();
+  await restPastDwell(page);
+}
+
+/** The pointer on a preset that turns some options on and leaves one that is on already. */
+export async function playgroundPresetAimed(page: Playwright.Page): Promise<void> {
+  await page.locator("#preset-contrast").hover();
   await restPastDwell(page);
 }
 

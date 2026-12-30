@@ -6,7 +6,6 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, it } from "@effect/vitest";
 import {
   ConfigProvider,
-  Context,
   Deferred,
   Duration,
   Effect,
@@ -15,7 +14,6 @@ import {
   Layer,
   Path,
   Queue,
-  type Scope,
   Stream,
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
@@ -56,9 +54,10 @@ import {
   eventually,
   type Obj,
   type TestEnv,
-  testWorkspaceLayer,
+  waitForTestClockSleep,
   withEnv,
   Workspace,
+  workspaceLayer,
 } from "./test-helpers";
 import { Thread } from "./thread";
 import { TITLE_INSTRUCTIONS, TITLE_OUTPUT_SCHEMA, ThreadTitles } from "./thread-titles";
@@ -71,76 +70,47 @@ const UNAVAILABLE = {
 const HTML =
   "<!doctype html><html><head><title>t</title></head><body><section id='daily'><p>Export runs nightly</p></section></body></html>";
 
-class CompletionStubs extends Context.Service<
-  CompletionStubs,
-  {
-    readonly respond: (
-      sid: string,
-      reply: Readonly<Obj>,
-    ) => Effect.Effect<{ readonly asked: Array<Readonly<Obj>> }, never, Scope.Scope>;
-    readonly intercept: (
-      sid: string,
-      request: Readonly<Obj>,
-    ) => Readonly<Obj> | undefined;
-  }
->()("test/CompletionStubs") {}
-
-const makeThreadTitlesLayer = (env: TestEnv) => {
-  const base = LiveAgentsLayer.pipe(
+const makeLayer = (env: TestEnv) =>
+  WakeNotifier.liveLayer.pipe(
+    Layer.provideMerge(LiveAgentsLayer),
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env))),
     Layer.provideMerge(BunServices.layer),
   );
-  const stubsLayer = Layer.sync(CompletionStubs, () => {
-    const stubs = new Map<
-      string,
-      { readonly reply: Readonly<Obj>; readonly asked: Array<Readonly<Obj>> }
-    >();
-    return CompletionStubs.of({
-      respond: (sid, reply) =>
-        Effect.acquireRelease(
-          Effect.sync(() => {
-            const asked: Array<Readonly<Obj>> = [];
-            stubs.set(sid, { reply, asked });
-            return { asked };
-          }),
-          () => Effect.sync(() => void stubs.delete(sid)),
-        ),
-      intercept: (sid, request) => {
-        const entry = stubs.get(sid);
-        if (entry === undefined) return undefined;
-        entry.asked.push({ request });
-        return entry.reply;
-      },
-    });
-  });
-  const wrappedCompletions = Layer.effect(
-    Completions,
-    Effect.gen(function* () {
-      const real = yield* Completions;
-      const stubs = yield* CompletionStubs;
-      return Completions.of({
-        ...real,
-        ask: (sessionId, request, timeout) => {
-          const reply = stubs.intercept(sessionId, request);
-          return reply !== undefined
-            ? Effect.succeed(reply)
-            : real.ask(sessionId, request, timeout);
-        },
-      });
-    }),
-  );
-  return WakeNotifier.liveLayer.pipe(
-    Layer.provideMerge(Layer.fresh(ThreadTitles.layer)),
-    Layer.provideMerge(Layer.fresh(Inference.layer)),
-    Layer.provideMerge(wrappedCompletions),
-    Layer.provideMerge(stubsLayer),
-    Layer.provideMerge(base),
-  );
-};
 
-const ThreadTitlesWorkspaceLayer = Layer.unwrap(
-  Effect.map(Workspace, (ws) => makeThreadTitlesLayer(ws.env)),
-).pipe(Layer.provideMerge(testWorkspaceLayer({ prefix: "leaf-tt-" })), Layer.orDie);
+const ThreadTitlesWorkspaceLayer = workspaceLayer((ws) => makeLayer(ws.env), {
+  prefix: "leaf-tt-",
+});
+
+/** Answer each completion record `sid` publishes via the real file-backed `Completions` service. */
+const respondCompletions = (sid: string, reply: Readonly<Obj>) =>
+  Effect.gen(function* () {
+    const completions = yield* Completions;
+    const asked: Array<Readonly<Obj>> = [];
+    const seen = new Set<string>();
+    yield* Effect.forkScoped(
+      Effect.forever(
+        Effect.gen(function* () {
+          const item = yield* eventually(
+            completions
+              .listed(sid)
+              .pipe(
+                Effect.map((items) =>
+                  items.find(
+                    (entry) =>
+                      !seen.has((entry["basis"] as { completion: string }).completion),
+                  ),
+                ),
+              ),
+          );
+          const basis = item["basis"] as { completion: string };
+          seen.add(basis.completion);
+          asked.push(item);
+          yield* completions.replied(sid, { basis, ...reply });
+        }),
+      ),
+    );
+    return { asked };
+  });
 
 const titleEvents = (page: string) =>
   readEvents(page).pipe(
@@ -353,11 +323,7 @@ it.layer(ThreadTitlesWorkspaceLayer, {
     () =>
       Effect.gen(function* () {
         const { at, dir, fs } = yield* Workspace;
-        const [completions, stubs, home] = [
-          yield* Completions,
-          yield* CompletionStubs,
-          yield* StateHome,
-        ];
+        const [completions, home] = [yield* Completions, yield* StateHome];
 
         for (const s of [
           {
@@ -402,7 +368,7 @@ it.layer(ThreadTitlesWorkspaceLayer, {
           const page = yield* setupPage(at(s.sub), s.id, s.harness, s.agent);
           yield* Effect.scoped(
             Effect.gen(function* () {
-              const resp = yield* stubs.respond(s.id, s.reply);
+              const resp = yield* respondCompletions(s.id, s.reply);
               assert.strictEqual(
                 (yield* acceptEvent(page, {
                   kind: "comment",
@@ -439,7 +405,7 @@ it.layer(ThreadTitlesWorkspaceLayer, {
 
         yield* Effect.scoped(
           Effect.gen(function* () {
-            yield* stubs.respond("s-rate", {
+            yield* respondCompletions("s-rate", {
               failed: "api-error",
               status: 429,
               error: "rate_limit",
@@ -585,11 +551,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
           at("p.sock"),
           '{"title": "Export speed"}',
         );
-        const [titles, inference, stubs] = [
-          yield* ThreadTitles,
-          yield* Inference,
-          yield* CompletionStubs,
-        ];
+        const [titles, inference] = [yield* ThreadTitles, yield* Inference];
         const page = yield* setupPage(at("page"), "s1", "claude-code", "Claude");
         yield* cmdStamp(page, "v1");
 
@@ -612,7 +574,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
 
         const comp = yield* Effect.scoped(
           Effect.gen(function* () {
-            const ccResp = yield* stubs.respond("s1", {
+            const ccResp = yield* respondCompletions("s1", {
               text: '{"title": "Export speed"}',
             });
             yield* titles.generatorForHarness({
@@ -705,7 +667,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
     () =>
       Effect.gen(function* () {
         const { at, env } = yield* Workspace;
-        const [titles, stubs] = [yield* ThreadTitles, yield* CompletionStubs];
+        const titles = yield* ThreadTitles;
         yield* Effect.gen(function* () {
           const page = yield* setupPage(at("page"), "s-lazy", "claude-code", "Claude");
           const c1 = yield* appendComment(page, "Can we cache the manifest?");
@@ -717,7 +679,7 @@ for (const sig of ["SIGTERM", "SIGINT"]) process.on(sig, () => { log({ e: "stop"
               yield* (yield* Leases).supersede(
                 (yield* StateHome).sessionLeasePath("s-lazy", "fork-lane"),
               );
-              const resp = yield* stubs.respond("s-lazy", {
+              const resp = yield* respondCompletions("s-lazy", {
                 text: '{"title": "Manifest cache"}',
               });
               assert.isTrue(yield* titles.titleUntitledThreads(page));
@@ -790,18 +752,11 @@ it.layer(ThreadTitlesWorkspaceLayer, {
       const { at } = yield* Workspace;
       const titles = yield* ThreadTitles;
       const page = yield* setupPage(at("page"), "hosted-429", "embedded", "Leaf guide");
-      const waitForTestClockSleep = TestClock.testClockWith((clock) =>
-        Effect.gen(function* () {
-          while (clock.stateUnsafe().sleeps.length === 0) {
-            yield* Effect.yieldNow;
-          }
-        }),
-      );
       const step = (q: Queue.Queue<number>, n: number) =>
         Effect.gen(function* () {
           for (let i = 0; i < n; i++) {
             yield* Queue.take(q);
-            yield* waitForTestClockSleep;
+            yield* waitForTestClockSleep();
             yield* TestClock.adjust(Duration.seconds(5));
           }
         });

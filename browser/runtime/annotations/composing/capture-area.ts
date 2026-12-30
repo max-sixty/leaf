@@ -38,7 +38,7 @@ import {
 import { describeFailure } from "../../lib/exception.js";
 import { clamp } from "../../lib/rect.js";
 import { contents, noop } from "../../lib/effect-helpers.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
 import { afterOwedFrame } from "../../base/rendering.js";
 import { eventInvalidation } from "../../base/state-atom.js";
 import { layoutWindow } from "../../dom/geometry.js";

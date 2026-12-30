@@ -14,8 +14,9 @@ import {
   THREAD,
   validationWidgetStates,
   widgetRegion,
+  closestAcross,
+  drawnElements,
 } from "/runtime/check-api.js";
-import { closestAcross, drawnElements } from "/runtime/lib/shadow-tree.js";
 import { afterPresentation, frameFor } from "/runtime/widget-api.js";
 import { layoutChanged, nextPass } from "../../dev/in_page/layout_passes.js";
 import { availableCommands } from "./keyboard.js";
@@ -121,7 +122,7 @@ export function readGeometry(): {
 }
 
 /** What the reading of shrunk labels (`shrunkLabelReading`, probes/words.ts) and the walk
- *  of what the page draws (`drawnElements`, lib/shadow-tree.ts) ask the browser of
+ *  of what the page draws (`drawnElements`, shared/shadow-tree.ts) ask the browser of
  *  content it skips: whether each box `boxes` names skips drawing what it holds, the
  *  ids of those the reading asks about anything below their children, and how many of
  *  `flat`'s children the walk asks about. */

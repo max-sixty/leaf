@@ -47,7 +47,9 @@ import {
   followLayoutAt,
   readingElements,
 } from "../readings/passages.js";
-import { isElement, shadowHost, upFrom } from "../lib/shadow-tree.js";
+import { upFrom } from "../lib/composed-tree.js";
+import { shadowHost } from "../shared/shadow-host.js";
+import { isElement } from "../shared/shadow-tree.js";
 import { targetElement, targetParts } from "../readings/resolved-target.js";
 import { buttonAttributes } from "../lib/controls.js";
 import type { Anchor } from "../../types/domain.js";

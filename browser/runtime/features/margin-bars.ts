@@ -150,7 +150,7 @@ import type {
   StandRect,
 } from "../readings/target-paint-geometry.js";
 import type { Box } from "../base/box.js";
-import { builtIn } from "../lib/shadow-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
 // target, in CSS pixels: one lane for every kind, so no ring or bracket touches a bar.

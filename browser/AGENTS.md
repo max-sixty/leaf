@@ -85,8 +85,9 @@ they are in and the secondary controls named below.
   quote keeps the new line in it, with its marker or indent, and on a line that holds only
   its marker ends it (`runtime/annotations/composing/text-field.js`). The maintainer chose
   this over more keys that act on a marker as the field draws it, such as a Backspace that
-  takes a bullet whole or a Tab that nests an item. Check: the "Record"
-  rule in `tests/runtime/field-editor.test.mjs`.
+  takes a bullet whole or a Tab that nests an item. Cmd+] and Cmd+[ indent a line and take
+  the indent off, as in a code editor, so Tab leaves the field from a list too. Check: the
+  "Record" rule in `tests/runtime/field-editor.test.mjs`.
 - A box that holds the user's words closes only on a key or press meant to close it, or
   when its subject leaves the document. A scroll, resize, timer or incoming news never
   closes it.
@@ -151,8 +152,12 @@ page and never in a tooltip alone.
 ### Visual treatment carries meaning
 
 - Every border, tint, line and colour marks hierarchy or state. Leave out cards,
-  gradients and shadows that mark neither, and keep a dashed line for a distinct state,
-  such as a drag placeholder.
+  gradients and shadows that mark neither.
+- **A dashed or dotted line never draws the eye** (the maintainer's choice). It suits a
+  place that holds nothing, such as a missing picture's. Something to look at wears a
+  solid line, a wash or a coloured ink, or the rest fades, as what a playground's preset
+  leaves out does while the user points at it. Forced colours draw every line in one
+  colour, so there a dash can tell two states apart.
 - **No block wears a coloured rule down its left side.** The stripe reads as decoration
   and leaves the reader to guess what it marks. A block that has to stand apart uses its
   frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour
@@ -211,7 +216,7 @@ Each message says what to write. The rest is yours to weigh:
 - A rule that several packages need belongs in the kernel's sheets, never in one
   package's sheet that the others borrow from.
 - **A control wears its role's face.** Code builds a control by its role
-  (`runtime/lib/control-faces.js`). The look of a role, pressed or at rest, changes in
+  (`runtime/shared/control-faces.js`). The look of a role, pressed or at rest, changes in
   that role's rules in `controls.css`, for every surface at once or as a variant the
   role declares. A surface's own sheet sets only type and density, and doesn't change
   the pressed look by setting a variable on a container.
@@ -350,7 +355,7 @@ moved in its existing owner, or move the surface. `dev/leaf-dev effect-census
 
 **Working around Effect.** Where Leaf relies on something Effect doesn't do, first
 change Leaf so that it no longer needs it, or ask the maintainer whether to drop the
-behavior. Patch Effect (`build/vendor.mjs`) only when users need the result and no
+behavior. Patch Effect (`build/vendor.ts`) only when users need the result and no
 simpler design gives it. Where a workaround has to stay, open its comment with `Works
 around Effect:` and a one-line title, then say what Leaf needs, what Effect does instead
 and what would remove the workaround. `git grep 'Works around Effect:'` lists them. Code

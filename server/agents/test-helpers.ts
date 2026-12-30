@@ -362,15 +362,42 @@ export const testWorkspaceLayer = (
     }),
   ).pipe(Layer.provideMerge(BunServices.layer), Layer.orDie);
 
+/** Compose a `Workspace`-parameterized `Layer` over `testWorkspaceLayer`. */
+export const workspaceLayer = <A, E>(
+  build: (ws: TestWorkspace) => Layer.Layer<A, E>,
+  options?: TestWorkspaceOptions,
+): Layer.Layer<Workspace | A> =>
+  Layer.unwrap(Effect.map(Workspace, build)).pipe(
+    Layer.provideMerge(testWorkspaceLayer(options)),
+    Layer.orDie,
+  );
+
 /** Per-test `Workspace` + full `AgentTestServices` bound to `ws.env`. */
 export const agentWorkspaceLayer = (
   options?: TestWorkspaceOptions & {
     readonly agentOpts?: AgentTestLayerOptions;
   },
 ): Layer.Layer<Workspace | AgentTestServices> =>
-  Layer.unwrap(
-    Effect.map(Workspace, (ws) => makeAgentTestLayer(ws.env, options?.agentOpts)),
-  ).pipe(Layer.provideMerge(testWorkspaceLayer(options)), Layer.orDie);
+  workspaceLayer((ws) => makeAgentTestLayer(ws.env, options?.agentOpts), options);
+
+/** Wait until `TestClock` has a sleep scheduled (at `targetMillis`, or any sleep when omitted). */
+export const waitForTestClockSleep = (targetMillis?: number) =>
+  TestClock.testClockWith((clock) =>
+    TestClock.withLive(
+      Effect.sync(() => {
+        const { sleeps } = clock.stateUnsafe();
+        return targetMillis === undefined
+          ? sleeps.length > 0
+          : sleeps.some(([wakeAt]) => wakeAt === targetMillis);
+      }).pipe(
+        Effect.filterOrFail(
+          (scheduled) => scheduled,
+          () => "not-scheduled" as const,
+        ),
+        Effect.retry(Schedule.spaced("5 millis")),
+      ),
+    ),
+  );
 
 /** Override the ambient `ConfigProvider` for one effect without rebuilding service layers. */
 export const withEnv = (env: TestEnv) =>

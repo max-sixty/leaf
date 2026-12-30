@@ -8,7 +8,7 @@
 import { Atom, Context, Effect, Layer } from "/vendor/effect-ui.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { retainUserIntent } from "../dom/user-intent.js";
-import { byRenderedOrder } from "../lib/shadow-tree.js";
+import { byRenderedOrder } from "../shared/shadow-tree.js";
 import { closeDraft, standsAtDraft } from "../records/draft-editors.js";
 import { holdsDraft } from "../records/comment-field.js";
 import { draftAnchor, draftsAtom, PAGE_DRAFT } from "../records/drafts.js";

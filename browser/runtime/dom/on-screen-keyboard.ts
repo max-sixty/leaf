@@ -23,7 +23,7 @@ import { coarsePointer } from "../base/pointer.js";
 import { cancelAnimation, nextAnimation, nextRender } from "../lib/frame-pass.js";
 import { MAC } from "../lib/keys.js";
 import { windowHeight } from "../lib/scroll-range.js";
-import { isHTML, renderedParent } from "../lib/shadow-tree.js";
+import { isHTML, renderedParent } from "../shared/shadow-tree.js";
 import { TEXT_FIELD } from "./control-selectors.js";
 import { typesText } from "./focus-targets.js";
 import { focused, inFrameAtom } from "./focus.js";

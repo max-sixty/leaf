@@ -102,7 +102,7 @@
    any other root is opaque, and its host reads by its light children (`walk`).
    `shadowRootsIn` (dom/shadow.js) finds the declared ones. `textNodesUnder` crosses
    those roots, `pageRange` hands the ones a selection's ends stand in to
-   `getComposedRanges`, and `upFrom`, `under` (lib/shadow-tree.js), and `closestAcross`
+   `getComposedRanges`, and `upFrom`, `under` (lib/composed-tree.js), and `closestAcross`
    cross back to the host.
 
    Identity crosses the same boundary. `elementById` searches the document and declared
@@ -121,6 +121,8 @@
    content. */
 
 import { Atom, Context, Effect, Layer, PubSub, Stream } from "/vendor/effect-ui.js";
+import { under, upFrom } from "../lib/composed-tree.js";
+import { isShadowRoot, shadowHost } from "../shared/shadow-host.js";
 import {
   alongClimb,
   builtIn,
@@ -132,15 +134,11 @@ import {
   isHTML,
   isNode,
   isSVG,
-  isShadowRoot,
   isText,
   renderedParent,
-  shadowHost,
   skipper,
   treesUnder,
-  under,
-  upFrom,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import {
   AUTHORED,
   drawnFrom,
@@ -1362,7 +1360,7 @@ const drawnHere = () => {
  * disclosure's body are), and, with `visibility`, `element` inherits
  * `visibility: visible`. What a `content-visibility: auto` box skips off screen is drawn
  * once scrolled to, by the same rules, so it is asked as it is, which styles what is
- * asked; what `hidden` skips is answered without styling it (lib/shadow-tree.js, `skipper`). */
+ * asked; what `hidden` skips is answered without styling it (shared/shadow-tree.js, `skipper`). */
 export function drawsWithin(element: Element, visibility: boolean = true) {
   for (let box = element as Element | null; box; box = renderedParent(box)) {
     if (box.checkVisibility())

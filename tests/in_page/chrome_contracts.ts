@@ -2,7 +2,7 @@
 import { type Reading, stand } from "../../dev/in_page/contributions.js";
 import { renderingSettled } from "./widget_preparation.js";
 import {
-  annotationSheets,
+  annotationSheet,
   chromeSheet,
   marksSheet,
   notice,
@@ -39,19 +39,20 @@ export function deliveredSheets(files: Record<string, string>): {
   const delivered: Record<string, CSSStyleSheet | undefined> = {
     chrome: chromeSheet,
     marks: marksSheet,
-    "annotation-chrome": annotationSheets[0],
+    "annotation-chrome": "annotation-chrome" in files ? annotationSheet : undefined,
   };
+  const activeAnnotations = "annotation-chrome" in files ? [annotationSheet] : [];
   const host = document.createElement("div");
   document.querySelector("main")?.append(host);
   const stage = mountShadowRoot(host, [
     document.createTextNode("A declared shadow stage"),
   ]);
   return {
-    adopted: [chromeSheet, marksSheet, ...annotationSheets].every((sheet) =>
+    adopted: [chromeSheet, marksSheet, ...activeAnnotations].every((sheet) =>
       document.adoptedStyleSheets.includes(sheet),
     ),
     stageAdoptsMarks: stage.adoptedStyleSheets.includes(marksSheet),
-    annotationSheets: annotationSheets.length,
+    annotationSheets: document.adoptedStyleSheets.includes(annotationSheet) ? 1 : 0,
     sheets: Object.fromEntries(
       Object.entries(files).map(([name, text]) => {
         const sheet = delivered[name];

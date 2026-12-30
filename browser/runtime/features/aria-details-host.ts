@@ -58,7 +58,7 @@ import { readAtom } from "../base/state-atom.js";
 import { visualAt } from "../readings/anchor-resolution.js";
 import { paintProxyRing } from "../readings/target-paint.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
-import { upFrom } from "../lib/shadow-tree.js";
+import { upFrom } from "../lib/composed-tree.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { standsAt } from "../readings/user-place.js";
 import { reveal } from "../dom/widget-elements.js";

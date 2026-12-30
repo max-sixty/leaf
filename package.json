@@ -14,9 +14,9 @@
     ]
   },
   "scripts": {
-    "build:browser": "node build/browser/build.mjs",
-    "check:browser": "node build/browser/build.mjs --check",
-    "test:browser": "node --test build/browser/*.test.mjs build/*.test.mjs .github/scripts/*.test.mjs",
+    "build:browser": "bun build/browser/build.ts",
+    "check:browser": "bun build/browser/build.ts --check",
+    "test:browser": "bun test --timeout=120000 build/browser/*.test.ts build/*.test.ts && node --test .github/scripts/*.test.mjs",
     "test:runtime": "f() { mkdir -p .tmp && file=$(mktemp \"$PWD/.tmp/served-records.XXXXXX\") && trap 'rm -f \"$file\"' EXIT && bun tests/served-records.ts > \"$file\" && LEAF_SERVED_RECORDS_FILE=\"$file\" bun --config=.config/bunfig.runtime.toml test --parallel=6 --timeout=600000 \"$@\"; }; f",
     "fuzz:editor": "LEAF_FUZZ_DRAFTS=${LEAF_FUZZ_DRAFTS:-100000} bun --config=.config/bunfig.runtime.toml test --timeout=0 --test-name-pattern='keep their promises' tests/runtime/field-editor.test.mjs",
     "check:framework": "pnpm run check:browser && pnpm run test:browser",

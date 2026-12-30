@@ -29,7 +29,6 @@
             "include": [
               "../browser/**/*.ts",
               "in_page/*.ts",
-              "../build/**/*.mjs",
               "../tests/e2e/harness/*.ts",
               "../evals/parent-keeps-leaf-responsive/**/*.ts"
             ],

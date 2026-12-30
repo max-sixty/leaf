@@ -30,7 +30,7 @@ import { selectionAtom } from "../../dom/native-selection.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
 import { Errors } from "../../transport/errors.js";
 import { getService } from "../../base/document-context.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
 import { PageNavigation } from "../../records/app-services.js";
 import type { Anchor, CapturedAnchor } from "../../readings/anchor-resolution.js";
 import { GO_TO_OPEN, runsIf } from "../../dom/keyboard/key-reading.js";

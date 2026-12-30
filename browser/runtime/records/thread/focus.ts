@@ -16,7 +16,7 @@ import { engagedAtom } from "../editor-sessions.js";
 import { replyContext } from "../drafts.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { THREAD_CARD } from "./outlets.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
 
 // A drawn thread's root is where the user is on it.
 export function focusThread(thread: Element, cause: "move" | "return") {

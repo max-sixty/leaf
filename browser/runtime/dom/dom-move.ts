@@ -16,7 +16,7 @@
  * already placed node is left alone. Text, comments and fragments hold no one. An
  * iframe still reloads there. The return value matches insertBefore, including when
  * inserting a fragment. */
-import { isElement } from "../lib/shadow-tree.js";
+import { isElement } from "../shared/shadow-tree.js";
 import { holdFocus } from "./focus-holds.js";
 
 type SelectionHolder = (placed: Iterable<Node>) => (() => void) | null;

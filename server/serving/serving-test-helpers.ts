@@ -26,8 +26,8 @@ import { LiveAgentsLayer } from "../agents/live-layer";
 import {
   type TestEnv,
   type TestWorkspaceOptions,
-  testWorkspaceLayer,
-  Workspace,
+  workspaceLayer,
+  type Workspace,
 } from "../agents/test-helpers";
 import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
@@ -99,18 +99,21 @@ export const servingLayer = (env: TestEnv) =>
 export const servingWorkspaceLayer = (
   options?: TestWorkspaceOptions,
 ): Layer.Layer<Workspace | Layer.Success<ReturnType<typeof servingLayer>>> =>
-  Layer.unwrap(Effect.map(Workspace, (ws) => servingLayer(ws.env))).pipe(
-    Layer.provideMerge(testWorkspaceLayer(options)),
-    Layer.orDie,
-  );
+  workspaceLayer((ws) => servingLayer(ws.env), options);
 
 export type PageWebFetcher = (
-  input: Request | string | URL,
+  input: string,
   init?: RequestInit,
 ) => Effect.Effect<Response>;
 
 const defaultWebFetch: PageWebFetcher = (input, init) =>
   Effect.promise(() => fetch(input, init));
+
+/** Fetcher for either an in-process `PageAppHandle` or a live TCP `PageServerHandle`. */
+export const fetchOf = (server: {
+  readonly origin: string;
+  readonly fetch?: PageWebFetcher | undefined;
+}): PageWebFetcher => server.fetch ?? defaultWebFetch;
 
 /** Bind a `PageHttpApp` as an in-process Web Fetch handler with loopback peer address (no TCP socket). */
 export const makePageWebHandler = Effect.fn("test.makePageWebHandler")(function* (
@@ -133,10 +136,7 @@ export const makePageWebHandler = Effect.fn("test.makePageWebHandler")(function*
   const handle = HttpEffect.toWebHandler(
     Effect.provideContext(withPeer(app), platformCtx),
   );
-  return (input, init) =>
-    Effect.promise(() =>
-      handle(input instanceof Request ? input : new Request(String(input), init)),
-    );
+  return (input, init) => Effect.promise(() => handle(new Request(input, init)));
 });
 
 /**
@@ -145,13 +145,12 @@ export const makePageWebHandler = Effect.fn("test.makePageWebHandler")(function*
  */
 export const openPageApp = Effect.fn("test.openPageApp")(function* (
   options: StartPageServerOptions,
-  remoteAddress = "127.0.0.1",
 ) {
   const built = yield* makePageHttpApp(options);
   yield* Effect.addFinalizer(() =>
     Deferred.succeed(built.shutdownSignal, undefined).pipe(Effect.ignore),
   );
-  const handle = yield* makePageWebHandler(built.app, remoteAddress);
+  const handle = yield* makePageWebHandler(built.app);
   const origin = "http://127.0.0.1";
   return {
     ...built,
@@ -197,22 +196,20 @@ export const activatedPage = Effect.fn("test.activatedPage")(function* (
 });
 
 /** Requests to one page's server or in-process app, each with the page's key unless `Cookie` says otherwise. */
-export const requests = (
-  server: {
-    readonly origin: string;
-    readonly pageRoot: string;
-    readonly cookieName: string;
-    readonly token: string;
-    readonly fetch?: PageWebFetcher | undefined;
-  },
-  send: PageWebFetcher = server.fetch ?? defaultWebFetch,
-) => {
+export const requests = (server: {
+  readonly origin: string;
+  readonly pageRoot: string;
+  readonly cookieName: string;
+  readonly token: string;
+  readonly fetch?: PageWebFetcher | undefined;
+}) => {
+  const send = fetchOf(server);
   const base = `${server.origin}${server.pageRoot}`;
   const headers = { Cookie: `${server.cookieName}=${server.token}` };
   const get = (path: string) => send(`${base}${path}`, { headers });
   /** The status and JSON a POST answers; `keyless` sends no key. */
   const post = (path: string, body: unknown, keyless = false) =>
-    send(new URL(path, `${base}/`), {
+    send(new URL(path, `${base}/`).href, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(keyless ? {} : headers) },
       body: JSON.stringify(body),

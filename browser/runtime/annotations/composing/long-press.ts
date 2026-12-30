@@ -16,7 +16,7 @@ import { createStateAtom } from "../../base/state-atom.js";
 import { clearSelection } from "../../dom/native-selection.js";
 import { claimReleaseClick } from "../../dom/press.js";
 import { FINGER_SLOP } from "../../dom/scrolling.js";
-import { closestAcross } from "../../lib/shadow-tree.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
 import {
   aimTargetAt,
   type AimTarget,

@@ -78,16 +78,16 @@ import { browserScrolls, stageOf } from "../dom/arrivals.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { landingBand, nearObserver, shownRect } from "../dom/geometry.js";
 import { userScrollport } from "../lib/scroll-range.js";
+import { under } from "../lib/composed-tree.js";
 import {
   closestAcross,
   isElement,
   eachRenderedElement,
   openRoot,
   skipped,
-  under,
   renderedUnder,
   renderedParent,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { pageScroller, stopBrowserScroll } from "../dom/scrolling.js";
 import { holdReach, reachReadingScroller } from "../dom/reach.js";

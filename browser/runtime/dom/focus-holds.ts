@@ -53,7 +53,7 @@ import {
   isElement,
   nativeLayerHolding,
   renderedUnder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import {
   activeIn,
   deepFocus,

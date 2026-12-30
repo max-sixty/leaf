@@ -78,6 +78,7 @@ it("bundles each document's static graph without fetching optional modules or ch
         "vendor/engine.js": `import "./framework.js"; export * from "./revision-${revision}.js"; export const engine = 1;`,
         [`vendor/revision-${revision}.js`]: `export const revision = ${revision};`,
         "leaf.css": "main { color: red; }",
+        "runtime/chrome.css": ".lf-chrome { color: blue; }",
         "runtime/optional.js": "window.optionalLoaded = true;",
         "runtime/records/media.js": "export const media = 1;",
         "runtime/transport/server-client.js": "export const client = 1;",
@@ -125,7 +126,7 @@ it("bundles each document's static graph without fetching optional modules or ch
       const annotations = revision === 1 ? ' data-annotations="page"' : "";
       const authored = `<script>const mapMarker = '<script type="importmap" data-lf-runtime>'; const hintLiteral = '<link rel="modulepreload" href="${root}/leaf.js" data-lf-runtime>';</script>`;
       const importMap = `<script type="importmap" data-lf-runtime>${JSON.stringify({ imports })}</script>`;
-      const prefix = `<!DOCTYPE html><html><!--${importMap}--><head>${authored}<link rel="stylesheet" href="${root}/leaf.css" data-lf-runtime>${importMap}`;
+      const prefix = `<!DOCTYPE html><html><!--${importMap}--><head>${authored}<link rel="stylesheet" href="${root}/leaf.css" data-lf-runtime><script type="application/json" data-lf-sheet-urls data-lf-runtime>${JSON.stringify([["chrome", `${root}/runtime/chrome.css`]])}</script>${importMap}`;
       const source = `${prefix}<script data-lf-runtime data-lf-probe="${root}/registry.json">throw new Error("never execute authored scripts during the build");</script><script type="module" src="${root}/leaf.js" data-lf-runtime></script></head><body${annotations}><template id="lf-source">${body}<template><lf-unused></lf-unused></template></template></body></html>`;
       const insertion = prefix.length;
       const shared = join(directory, `shared-${revision}.html`);
@@ -183,6 +184,7 @@ it("bundles each document's static graph without fetching optional modules or ch
         const compressed = join(assets, "_leaf", "br", layer);
         const startup = [
           "leaf.css",
+          "runtime/chrome.css",
           "registry.json",
           ...preloads.map((url) => url.slice(root.length + 1)),
         ];

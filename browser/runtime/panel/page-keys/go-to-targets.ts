@@ -29,9 +29,9 @@ import { nativePress, spell } from "../../dom/keyboard/bindings.js";
 import { askKey } from "../../dom/keyboard/key-scopes.js";
 import { drawnByWidget, PRESSABLE } from "../../dom/widget-elements.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
-import { actionClass } from "../../lib/control-faces.js";
+import { actionClass } from "../../shared/control-faces.js";
 import { clamp, overlaps } from "../../lib/rect.js";
-import { closestAcross, drawn } from "../../lib/shadow-tree.js";
+import { closestAcross, drawn } from "../../shared/shadow-tree.js";
 import { labelWords } from "../../lib/words.js";
 import { addressableSays } from "../../readings/addressable-names.js";
 import {

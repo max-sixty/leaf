@@ -99,7 +99,7 @@
    wait over presenting each draw. */
 
 import type { DataOrigin } from "../../../types/domain.js";
-import { closedOver } from "../../lib/shadow-tree.js";
+import { closedOver } from "../../shared/shadow-tree.js";
 import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../../base/page-paint.js";
 import { widgetAt } from "../../base/widget-roots.js";
 import { dataRefusal } from "../../readings/anchor-resolution.js";

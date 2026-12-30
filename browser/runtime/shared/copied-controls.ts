@@ -1,6 +1,6 @@
 /* The controls of an exported page that nothing answers: each stands greyed, and one tip,
    placed by CSS alone, says why at whichever the reader points at. */
-import { actionClass } from "../lib/control-faces.js";
+import { actionClass } from "./control-faces.js";
 import { keeps } from "../lib/keeps.js";
 
 const COPY =

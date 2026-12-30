@@ -1091,7 +1091,7 @@ test("prose revisions keep unaffected selections and match unnamed siblings by c
     );
     await expect(
       (await panelMenuAt(page, "versions")).locator(".lf-fp-version[data-lf-current]"),
-    ).toContainText("Current · Draft after v1");
+    ).toContainText("Current · Unpublished after v1");
   });
 
   await test.step("inserting a heading above an edited paragraph and inserting a paragraph above unnamed prose preserve the selected node", async () => {

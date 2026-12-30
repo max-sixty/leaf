@@ -70,7 +70,7 @@ import {
   excludedByInert,
   renderedOrder,
   renderedUnder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { excerptWords } from "../lib/words.js";
 import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
 import { Notifications, type FieldPress } from "../transport/notifications.js";

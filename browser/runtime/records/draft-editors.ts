@@ -30,7 +30,7 @@ import {
 } from "../base/state-atom.js";
 import { drawn, holdsCaret, readCaret } from "../dom/focus-targets.js";
 import { nameIn } from "./carry.js";
-import { renderedUnder } from "../lib/shadow-tree.js";
+import { renderedUnder } from "../shared/shadow-tree.js";
 import { nextRender, sizeObserver } from "../lib/frame-pass.js";
 import { setScroll } from "../dom/arrivals.js";
 import { CARET_KEYS, selectsAll } from "../dom/control-selectors.js";

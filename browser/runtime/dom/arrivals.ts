@@ -75,14 +75,13 @@
    This module is the stages' one registry (`liveStages`), held weakly: a stage outlives
    its widget only as garbage. A stage built while its host was detached arrives with the
    host. */
+import { isShadowRoot, shadowHost } from "../shared/shadow-host.js";
 import {
   isElement,
-  isShadowRoot,
   openRoot,
   renderedParent,
-  shadowHost,
   treesUnder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { cancelRender, nextFrame, nextRender } from "../lib/frame-pass.js";
 import { fromEnd, scrollMoves } from "../lib/scroll-range.js";
 import { HOLD, LAYOUT } from "../lib/widget-events.js";

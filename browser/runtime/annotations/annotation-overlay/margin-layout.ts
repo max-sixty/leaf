@@ -103,7 +103,7 @@ import {
   renderedParent,
   renderedUnder,
   closestAcross,
-} from "../../lib/shadow-tree.js";
+} from "../../shared/shadow-tree.js";
 import { enclosingScroller } from "../../readings/scroll-containers.js";
 import {
   readingRegionFor,
@@ -512,7 +512,7 @@ function reach(
 }
 
 // Whether a row stands where the page doesn't show its target until the target is drawn
-// (`skippedUntilDrawn`) or the closed box round it opens (lib/shadow-tree.js,
+// (`skippedUntilDrawn`) or the closed box round it opens (shared/shadow-tree.js,
 // `closedOver`), which a stylesheet may lay out unseen. Opening the box changes its
 // `hidden` or `open`, which the page's observer hears (`heardPage`). A row's pointed
 // line or quoted words can also sit inside a closed box while its anchor target itself

@@ -545,14 +545,15 @@ supports_websockets = false
       yield* fs.writeFileString(at("agy"), "", { mode: 0o755 });
       const stubbedInference = Layer.fresh(Inference.layer).pipe(
         Layer.provide(
-          mockSpawnerLayer((_cmd, args) =>
-            args[0] === "--version"
+          mockSpawnerLayer((cmd, args) => {
+            assert.strictEqual(cmd, at("agy"));
+            return args[0] === "--version"
               ? { stdout: "9.0.0\n" }
               : {
                   stdout: '{"status":"ERROR","error":""}\n',
                   stderr: "the model is overloaded\n",
-                },
-          ),
+                };
+          }),
         ),
       );
       const failed = yield* Inference.use((inference) =>

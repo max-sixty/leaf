@@ -21,8 +21,9 @@
      host attributes) through `SeatExternalFamily` (`UiAtom.family`), and reads declared
      scoped `Kept` keys separately in `SeatInner` through `SeatKeptFamily` so `Kept.set`
      updates never redraw the seat or touch focus.
-   - Where the module fails to load or the widget's code throws, the failure view
-     (`SeatFailure`) draws `<tag>` in the child's place, with the authored children and
+   - Where the module fails to load, the widget's code throws, or its view omits
+     `drawRoot`, the failure view (`SeatFailure`) draws `<tag>` in the child's place,
+     with the authored children and
      the failure, and reports the failure as the loading view reports that it stands.
      `SeatRoot` keeps the failed try the page last heard of, and the failure view tells
      the page from its own `<tag>` unless that was an equal one (`TellTried`); `SeatInner`,
@@ -972,6 +973,31 @@ const retrying = (
     ? { attempt: model.attempt, failedProps }
     : { attempt: model.attempt + 1, failedProps: null };
 
+// Fails into `SeatFailure` when a mounted widget omits `drawRoot` or returns a different
+// element from its callback (`RootStands` is absent from `WidgetPresentation`).
+const Rooted = Html.component({
+  name: "leaf/Rooted",
+  model: Schema.Null,
+  message: Schema.Never,
+  slots: ["widget"],
+  reads: {
+    presentation: {
+      provider: WidgetPresentation,
+      onChange: (reports) => {
+        if (widgetDrawn(reports) && !reports.includes("root"))
+          throw new TypeError(
+            `leaf: <${drewWith(reports)!.node.tag}>'s view must draw drawRoot(h, (root) => …), whose callback returns the root it is given`,
+          );
+        return undefined;
+      },
+    },
+  },
+}).make({
+  init: () => null,
+  update: {},
+  view: (h) => h.slots.widget,
+});
+
 // A widget's component as the seat draws it: it may ask what `defineWidget` admits
 // (effect-widget.js, `WidgetRequirements`), and of that the seat's own Layer provides
 // Leaf's services and the mark's press, which this names, so a seat that leaves one out
@@ -1034,27 +1060,36 @@ const SeatInner = Html.component({
   view: (h, model) => {
     const { ext, root, told } = h.props;
     const { node, authoredChildren } = ext;
+    const drawFailure = (reason: unknown) =>
+      SeatFailure(h, {
+        props: {
+          root: viewRoot(root),
+          attempt: model.attempt,
+          reason,
+          told,
+          children: authoredChildren,
+        },
+      });
     const Widget: SeatedWidget = lazyWidgetFor(node.tag);
     const drawBody = () => {
       // What the widget's try is judged by leaves out its `root`, which moves with what
       // the seat says of the try.
       const props = widgetPropsOf(ext, h.reads.kept);
-      return Widget(h, {
+      const onFailure = () => SeatInnerMsg.Failed({ props });
+      return Rooted(h, {
         key: `${node.tag}:${model.attempt}`,
-        props: { ...props, root },
-        onFailure: () => SeatInnerMsg.Failed({ props }),
-        fallback: (result) =>
-          result._tag === "Failure"
-            ? SeatFailure(h, {
-                props: {
-                  root: viewRoot(root),
-                  attempt: model.attempt,
-                  reason: Cause.squash(result.cause),
-                  told,
-                  children: authoredChildren,
-                },
-              })
-            : drawLoadingAuthored(h, root, authoredChildren, ext.activeView),
+        onFailure,
+        fallback: (result) => drawFailure(Cause.squash(result.cause)),
+        slots: {
+          widget: Widget(h, {
+            props: { ...props, root },
+            onFailure,
+            fallback: (result) =>
+              result._tag === "Failure"
+                ? drawFailure(Cause.squash(result.cause))
+                : drawLoadingAuthored(h, root, authoredChildren, ext.activeView),
+          }),
+        },
       });
     };
     return registry[node.tag]?.outputs

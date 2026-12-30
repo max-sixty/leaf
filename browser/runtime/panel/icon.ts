@@ -15,7 +15,7 @@
 import { Atom, Schema, UiAtom } from "/vendor/effect-ui.js";
 import { createStateAtom } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
-import { renderedOrder } from "../lib/shadow-tree.js";
+import { renderedOrder } from "../shared/shadow-tree.js";
 
 const TAG = "lf-icon";
 // The seats standing in the window, each with its id.

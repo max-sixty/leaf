@@ -17,7 +17,7 @@ import { hearInputs } from "./user-inputs.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { documentRuntime } from "../base/effect-runtime.js";
 import { createStateAtom, readAtom, type AtomRead } from "../base/state-atom.js";
-import { renderedParent } from "../lib/shadow-tree.js";
+import { renderedParent } from "../shared/shadow-tree.js";
 import { HOLD } from "../lib/widget-events.js";
 
 type PressEnd = (end: Event, completed: boolean) => (() => void) | void | null;

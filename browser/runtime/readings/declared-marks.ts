@@ -6,7 +6,8 @@
 import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
 import { authoredInert, holdsFor } from "../shared/declared-fact.js";
-import { openingTitle, titleWords } from "../lib/element-title.js";
+import { openingTitle } from "../lib/element-title.js";
+import { titleWords } from "../shared/element-title.js";
 import { layoutNames } from "../shared/layout-names.js";
 import { isViewElement } from "../lib/source-nodes.js";
 import { labelWords } from "../lib/words.js";

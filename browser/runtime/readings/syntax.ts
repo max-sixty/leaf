@@ -9,7 +9,7 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { marks } from "../state/kernel-facts.js";
 import { DATA_CONTENT } from "../shared/declared-fact.js";
 import { keeps } from "../lib/keeps.js";
-import { isElement, isText } from "../lib/shadow-tree.js";
+import { isElement, isText } from "../shared/shadow-tree.js";
 import { codeLanguage, syntax, tokenHighlight } from "../lib/syntax-tokens.js";
 
 // The page's own code blocks: <pre><code class="language-python">, in the language

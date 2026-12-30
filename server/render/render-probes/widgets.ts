@@ -10,8 +10,9 @@ import {
   typesText,
   visualPartProblems,
   visualParts,
+  innermostAt,
 } from "/runtime/check-api.js";
-import { innermostAt, under, upFrom } from "/runtime/lib/shadow-tree.js";
+import { under, upFrom } from "/runtime/lib/composed-tree.js";
 import type { WidgetDeclaration } from "../../../browser/types/contract.js";
 import { at as locate } from "./locate.js";
 import { openRoots } from "./open-roots.js";

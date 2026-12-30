@@ -7,7 +7,7 @@
  * window it was drawn in, takes it from here. */
 
 import { canvas2D } from "../lib/canvas.js";
-import { isText, renderedParent } from "../lib/shadow-tree.js";
+import { isText, renderedParent } from "../shared/shadow-tree.js";
 
 export const darkPreference = matchMedia("(prefers-color-scheme: dark)");
 

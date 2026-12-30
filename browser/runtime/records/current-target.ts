@@ -32,14 +32,14 @@
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
 import { focused } from "../dom/focus.js";
+import { under } from "../lib/composed-tree.js";
 import {
   builtIn,
   byRenderedOrder,
   isElement,
   composedParentNode,
-  under,
   closestAcross,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import type { Question, Task } from "../state/semantic-application.js";
 import {
   threadAskedQuestions,

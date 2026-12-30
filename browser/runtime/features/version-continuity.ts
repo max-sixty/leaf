@@ -76,7 +76,8 @@ import {
   sizeObserver,
 } from "../lib/frame-pass.js";
 import { scrollLimit } from "../lib/scroll-range.js";
-import { builtIn, under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 import {
   anchoringIsReady,
   fragmentAddress,

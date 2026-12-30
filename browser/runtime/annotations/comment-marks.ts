@@ -80,7 +80,8 @@ import {
   threadStateAtom,
 } from "../records/thread/state.js";
 import { pointedWords } from "./previews.js";
-import { closestAcross, holdingElement, shadowHost } from "../lib/shadow-tree.js";
+import { shadowHost } from "../shared/shadow-host.js";
+import { closestAcross, holdingElement } from "../shared/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
 import { pageSourceDrawn } from "../state/page-source.js";
 import { afterScript } from "../base/rendering.js";

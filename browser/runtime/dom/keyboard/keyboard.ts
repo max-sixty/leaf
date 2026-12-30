@@ -24,7 +24,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { contents, registered } from "../../lib/effect-helpers.js";
 import { composingKey } from "../../lib/keys.js";
-import { isHTML } from "../../lib/shadow-tree.js";
+import { isHTML } from "../../shared/shadow-tree.js";
 import { MODIFIER_KEYS } from "../control-selectors.js";
 import { onLocationChange } from "../focus.js";
 import { QuickShortcuts, bindingEnabledFor, pressesOf } from "./bindings.js";

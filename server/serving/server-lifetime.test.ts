@@ -18,7 +18,6 @@ import {
   Path,
   PlatformError,
   Ref,
-  Schedule,
   Scope,
   Stream,
 } from "effect";
@@ -36,9 +35,10 @@ import {
   freeLoopbackPort,
   makeFastLayer,
   type TestEnv,
-  testWorkspaceLayer,
+  waitForTestClockSleep,
   withEnv,
   Workspace,
+  workspaceLayer,
 } from "../agents/test-helpers";
 import { runMainCli } from "../commands/cli-test-helpers";
 import {
@@ -79,20 +79,13 @@ const makeLifetimeLayer = (env: TestEnv) =>
     Layer.provideMerge(makeFastLayer(env)),
   );
 
-const LifetimeWorkspaceLayer = Layer.unwrap(
-  Effect.map(Workspace, (ws) => makeLifetimeLayer(ws.env)),
-).pipe(
-  Layer.provideMerge(
-    testWorkspaceLayer({
-      prefix: "leaf-lt-",
-      extraEnv: (dir, p) => ({
-        XDG_CONFIG_HOME: p.join(dir, "config"),
-        LEAF_RENDER_PASS: "off",
-      }),
-    }),
-  ),
-  Layer.orDie,
-);
+const LifetimeWorkspaceLayer = workspaceLayer((ws) => makeLifetimeLayer(ws.env), {
+  prefix: "leaf-lt-",
+  extraEnv: (dir, p) => ({
+    XDG_CONFIG_HOME: p.join(dir, "config"),
+    LEAF_RENDER_PASS: "off",
+  }),
+});
 
 const claudeEnv = (env: TestEnv, sid: string): TestEnv => ({
   ...env,
@@ -141,21 +134,6 @@ const setLayerProtocol = Effect.fnUntraced(function* (
     JSON.stringify({ ...current, format: `leaf-layer/${protocol}` }),
   );
 });
-
-const waitForTestClockSleepAt = (targetMillis: number) =>
-  TestClock.testClockWith((clock) =>
-    TestClock.withLive(
-      Effect.sync(() =>
-        clock.stateUnsafe().sleeps.some(([wakeAt]) => wakeAt === targetMillis),
-      ).pipe(
-        Effect.filterOrFail(
-          (scheduled) => scheduled,
-          () => "not-scheduled" as const,
-        ),
-        Effect.retry(Schedule.spaced("5 millis")),
-      ),
-    ),
-  );
 
 /**
  * Stand in for a server with an unreadable/incompatible `service.json`: holds
@@ -961,7 +939,10 @@ it.layer(LifetimeWorkspaceLayer, {
       Effect.gen(function* () {
         const { at, env, fs, path: p } = yield* Workspace;
         const claims = yield* Claims;
-        const envFor = (sid: string) => claudeEnv(env, sid);
+        const envFor = (sid: string) => ({
+          ...claudeEnv(env, sid),
+          LEAF_STDERR_APART: "0",
+        });
 
         // 1. server start & server run refuse an older-protocol page held by another live session until claimed.
         const page = yield* initPage(at("older"));
@@ -1273,17 +1254,17 @@ it.layer(LifetimeWorkspaceLayer, {
             });
             const cacheMs = Duration.toMillis(PRESENCE_CACHE_TTL);
             // Step 1 fails at t=0 -> 1s backoff -> Step 2 fails at t=1000 -> 2s backoff -> Step 3 succeeds at t=3000.
-            yield* waitForTestClockSleepAt(1000);
+            yield* waitForTestClockSleep(1000);
             yield* TestClock.adjust("1 seconds");
-            yield* waitForTestClockSleepAt(3000);
+            yield* waitForTestClockSleep(3000);
             yield* TestClock.adjust("2 seconds");
-            yield* waitForTestClockSleepAt(3000 + cacheMs);
+            yield* waitForTestClockSleep(3000 + cacheMs);
             // Remove published listing so step 4 runs at PRESENCE_CACHE_TTL, fails -> 1s backoff -> step 5 fails.
             yield* fs.remove(yield* pageListingPath(retryPage));
             yield* TestClock.adjust(PRESENCE_CACHE_TTL);
-            yield* waitForTestClockSleepAt(3000 + cacheMs + 1000);
+            yield* waitForTestClockSleep(3000 + cacheMs + 1000);
             yield* TestClock.adjust("1 seconds");
-            yield* waitForTestClockSleepAt(3000 + cacheMs + 3000);
+            yield* waitForTestClockSleep(3000 + cacheMs + 3000);
           }),
         );
         const cacheMs = Duration.toMillis(PRESENCE_CACHE_TTL);
@@ -1329,7 +1310,7 @@ it.layer(LifetimeWorkspaceLayer, {
             });
             // Fold 1 advances TestClock by 10ms, sees its +5ms deadline already passed,
             // so delayMs === 0 wakes fold 2 immediately at startMs + 10 (before any PRESENCE_CACHE_TTL wait).
-            yield* waitForTestClockSleepAt(startMs + 10 + cacheMs);
+            yield* waitForTestClockSleep(startMs + 10 + cacheMs);
           }),
         );
         assert.strictEqual(folds, 2);
@@ -1353,9 +1334,9 @@ it.layer(LifetimeWorkspaceLayer, {
           Effect.gen(function* () {
             yield* TestClock.adjust(Duration.minutes(minutes));
             const now = yield* Clock.currentTimeMillis;
-            yield* waitForTestClockSleepAt(now + 1_000);
+            yield* waitForTestClockSleep(now + 1_000);
           });
-        yield* waitForTestClockSleepAt(1_000);
+        yield* waitForTestClockSleep(1_000);
         for (let minute = 1; minute < 60; minute++) yield* pass(1);
         assert.isUndefined(served.pollUnsafe());
 

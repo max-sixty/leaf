@@ -244,7 +244,7 @@ it.layer(
     "reads page listings, queues/drains agent lines, and persists session changes",
     () =>
       Effect.gen(function* () {
-        const { at, dir, fs, path: pathService } = yield* Workspace;
+        const { at, dir, fs } = yield* Workspace;
         const pageDir = yield* canonicalPath(at("page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
 
@@ -451,36 +451,6 @@ it.layer(
           (yield* queuedAgentLines("sess-queue")).join("\n"),
           "Leaf's note on `leaf thread create` (m1): anchor adjusted",
         );
-
-        // Replacing one listing beside a removed placeholder in page-listings/ is discovered immediately.
-        const home = yield* StateHome;
-        const presenceSvc = yield* Presence;
-        const listingsDir = home.pageListingsDir;
-        yield* fs.makeDirectory(listingsDir, { recursive: true });
-        const writeListing = (name: string, target: string) =>
-          fs.writeFileString(
-            pathService.join(listingsDir, name),
-            JSON.stringify({
-              page: target,
-              server_id: "srv-x",
-              url: "http://127.0.0.1:1/",
-              title: name,
-            }),
-          );
-        const firstTarget = yield* canonicalPath(at("n-first"));
-        const secondTarget = yield* canonicalPath(at("n-second"));
-        yield* writeListing("first.json", firstTarget);
-        yield* fs.writeFileString(pathService.join(listingsDir, "placeholder"), "");
-        const beforeCandidates = (yield* presenceSvc.neighborCandidates).map(
-          (c) => c.page,
-        );
-        assert.isFalse(beforeCandidates.includes(secondTarget));
-        yield* fs.remove(pathService.join(listingsDir, "placeholder"));
-        yield* writeListing("second.json", secondTarget);
-        const afterCandidates = (yield* presenceSvc.neighborCandidates).map(
-          (c) => c.page,
-        );
-        assert.isTrue(afterCandidates.includes(secondTarget));
       }),
   );
 });

@@ -1317,7 +1317,8 @@ test("a Sweep puts the user on each question it names, and keeps the loaded page
 
   // From another page's row, the Sweep goes into the page it names, still loaded...
   await page.keyboard.press("k");
-  await expect(shownRow(page)).toHaveText("Summary");
+  await expect(shownRow(page)).toContainText("Summary");
+  await expect(shownRow(page).locator(".lf-fleet-summary-count")).toHaveText("2");
   await page.keyboard.press("k");
   await expect(shownRow(page).last()).toContainText("Sweep the floor");
   await page.keyboard.press("s");
@@ -1964,6 +1965,93 @@ test("a request about a row leaves the list where the user pressed", async ({
   await rendered(page);
   expect(await tops()).toEqual(left);
   await expect(perch).toContainText("Close requested");
+});
+
+test("a band arriving above a scrolled list anchors rows and keeps the pinned head still", async ({
+  page,
+  serve,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const served = await serve(FLEET, ON_FLEET);
+  const pages = Array.from({ length: 30 }, (_, n) =>
+    listed(n.toString(16).padStart(32, "0"), `Worker ${String(n).padStart(2, "0")}`, {
+      state: "running",
+    }),
+  );
+  await listPages(page, pages);
+  await openPage(page, served.url);
+
+  const list = page.locator("lf-fleet .lf-fleet-list");
+  const runningBand = page.locator("lf-fleet .lf-fleet-band", {
+    has: page.locator(".lf-fleet-band-label", { hasText: "Running" }),
+  });
+  const runningHead = runningBand.locator("> .lf-rows-head");
+  const worker00 = page.locator("lf-fleet .lf-fleet-row-shell", {
+    hasText: "Worker 00",
+  });
+  const worker15 = page.locator("lf-fleet .lf-fleet-row-shell", {
+    hasText: "Worker 15",
+  });
+  await worker15.scrollIntoViewIfNeeded();
+  await rendered(page);
+
+  const listTop = (await list.boundingBox())!.y;
+  expect(Math.round((await runningHead.boundingBox())!.y)).toBe(Math.round(listTop));
+  const rowBefore = (await worker15.boundingBox())!.y;
+
+  // A new band arrives above Running, changing Running head's margin-block-start from
+  // 0 to 10px; scroll anchoring holds Worker 15 in place because Running's band box
+  // keeps its margin.
+  pages.push(listed("f".repeat(32), "Gate check", { questions: ["q1"] }));
+  const needsAttention = page.locator("lf-fleet .lf-fleet-band", {
+    has: page.locator(".lf-fleet-band-label", { hasText: "Needs attention" }),
+  });
+  await expect(needsAttention).toBeVisible();
+  await rendered(page);
+  const rowAfter = (await worker15.boundingBox())!.y;
+  // Scroll anchoring snaps scrollTop to layout pixels, so allow 1px of rounding.
+  expect(Math.abs(rowAfter - rowBefore)).toBeLessThanOrEqual(1);
+  expect(Math.round((await runningHead.boundingBox())!.y)).toBe(Math.round(listTop));
+
+  // Hovering inside the rail holds Worker 00's move to Needs attention until the user
+  // leaves the rail; leaving glides Worker 00 without gliding the pinned Running head.
+  await page.evaluate(() => {
+    const seen: { glide: string; transform: string | undefined }[] = [];
+    (window as unknown as { __glides: typeof seen }).__glides = seen;
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = function (
+      keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+      options?: number | KeyframeAnimationOptions,
+    ) {
+      const glide = this.getAttribute("data-lf-glide");
+      if (glide) {
+        const first = Array.isArray(keyframes)
+          ? (keyframes[0]?.transform as string | undefined)
+          : undefined;
+        seen.push({ glide, transform: first });
+      }
+      return orig.call(this, keyframes, options);
+    };
+  });
+  await worker15.hover();
+  pages[0] = listed("0".repeat(32), "Worker 00", {
+    state: "running",
+    questions: ["q2"],
+  });
+  // Wait for the held update to draw on Worker 00 while it is still pinned inside Running.
+  await expect(worker00.locator(".lf-fleet-count")).toHaveText("1");
+  await expect(needsAttention.locator(".lf-fleet-band-count")).toHaveText("1");
+  await page.mouse.click(900, 400);
+  await expect(needsAttention.locator(".lf-fleet-band-count")).toHaveText("2");
+  await rendered(page);
+
+  const glides = await page.evaluate(
+    () =>
+      (window as unknown as { __glides: { glide: string; transform?: string }[] })
+        .__glides,
+  );
+  expect(glides.some(({ glide }) => glide.includes("0".repeat(32)))).toBe(true);
+  expect(glides.filter(({ glide }) => glide === "band:working")).toEqual([]);
 });
 
 test("a ring turns on a working session whose counts look like any other", async ({

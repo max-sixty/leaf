@@ -80,7 +80,7 @@ import { capitalized, counted } from "../lib/words.js";
 import { keepsFocus, registered } from "../lib/effect-helpers.js";
 import { actionPress, selectableAttributes } from "../lib/controls.js";
 import { titleWhereCut } from "../lib/tooltip.js";
-import { closestAcross } from "../lib/shadow-tree.js";
+import { closestAcross } from "../shared/shadow-tree.js";
 import { canvas2D } from "../lib/canvas.js";
 import { asReadingRegion } from "../readings/reading-regions.js";
 import { ariaKeys, spell, submitBindings } from "../dom/keyboard/bindings.js";

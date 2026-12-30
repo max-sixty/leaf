@@ -74,7 +74,7 @@ import { layoutPx, inlineStyle } from "../../lib/keeps.js";
 import { offerAttributes } from "../../lib/controls.js";
 import { keepsFocus } from "../../lib/effect-helpers.js";
 import { clamp } from "../../lib/rect.js";
-import { actionClass } from "../../lib/control-faces.js";
+import { actionClass } from "../../shared/control-faces.js";
 import { layoutWindow, seenRect, shownWindow, watchRoom } from "../../dom/geometry.js";
 
 const Towards = Schema.Literals(["up", "down"]);

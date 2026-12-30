@@ -1,11 +1,17 @@
-/* The options group's update as a story (`Story`, effect/ui/testing): what a pick,
-   an asked pick and Done ask of Leaf, and the fold the settled disclosure holds, with
-   no page, element or Leaf behind them. The drawing on a page is the browser suite's. */
+/* The options group's update and state rendering (`Story`, `HtmlPlay`, effect/ui/testing):
+   what a pick, an asked pick, own words, and Done ask of Leaf, the fold the settled
+   disclosure holds, Done's pressed state, and single-vs-multiple choice output. Layout,
+   focus, and browser gestures live in the browser suite. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Story } from "effect/ui/testing";
-import { Component, Effect } from "/vendor/effect-ui.js";
-import { Kept, RecordAction, UndoAction } from "/runtime/effect-widget.js";
+import { Locator, Story, TestHost } from "effect/ui/testing";
+import { Component, Effect, Html, Schema } from "/vendor/effect-ui.js";
+import {
+  Kept,
+  RecordAction,
+  UndoAction,
+  WidgetOutput,
+} from "/runtime/effect-widget.js";
 import {
   GroupPageFacts,
   Options,
@@ -14,12 +20,13 @@ import {
   ReadUnsent,
   StandOnPick,
 } from "../../packages/default/widgets/lf-options.js";
+import { playTest } from "./effect-test.mjs";
 
-/** @param {string} id @param {string} label @param {string} [value] */
-const optionNode = (id, label, value) => ({
+/** @param {string} id @param {string} label @param {string} [value] @param {Record<string, string>} [extra] */
+const optionNode = (id, label, value, extra = {}) => ({
   tag: "lf-option",
   key: id,
-  attrs: { id, ...(value !== undefined ? { value } : {}) },
+  attrs: { id, ...(value !== undefined ? { value } : {}), ...extra },
   children: [label],
 });
 
@@ -270,6 +277,13 @@ test("an asked pick answers with the option holding its value, and an empty one 
       .expectExact(chose(["hold"], "Hold it"))
       .resolve(RecordAction, Component.noop),
   );
+  // A value two options share does not say which to pick, so `--choose` ignores it.
+  tell(
+    {
+      children: [optionNode("now", "Now", "next"), optionNode("soon", "Soon", "next")],
+    },
+    (s) => s.send({ _tag: "Asked", value: "next", words: "Next" }).expectNone(),
+  );
 });
 
 const read = ReadUnsent.make({ group: GROUP, verb: "mark" });
@@ -394,3 +408,115 @@ test("the field's key puts the user in it", () =>
       .expectExact(ReachField.make())
       .resolve(ReachField, Component.noop);
   }));
+
+test("Options draws Done pressed state and reports one choice or none", () => {
+  const Harness = Html.component({
+    name: "OptionsHarness",
+    props: Schema.Struct({
+      attrs: Schema.Record(Schema.String, Schema.String),
+      state: Schema.Any,
+    }),
+    model: Schema.Struct({
+      attrs: Schema.Record(Schema.String, Schema.String),
+      state: Schema.Any,
+      choice: Schema.Any,
+    }),
+    message: Schema.Union([
+      Schema.Struct({ _tag: Schema.Literal("Got"), choice: Schema.Any }),
+      Schema.Struct({
+        _tag: Schema.Literal("Set"),
+        attrs: Schema.Record(Schema.String, Schema.String),
+        state: Schema.Any,
+      }),
+    ]),
+  }).make({
+    init: ({ props }) => ({ attrs: props.attrs, state: props.state, choice: null }),
+    update: ($, msg) =>
+      msg._tag === "Got"
+        ? $.evolve({ choice: () => msg.choice })
+        : $.evolve({ attrs: () => msg.attrs, state: () => msg.state }),
+    view: (h, model) =>
+      WidgetOutput(h, {
+        key: "scope",
+        props: {},
+        onEmit: ({ reports }) => ({ _tag: "Got", choice: reports[0]?.choice ?? null }),
+        view: () =>
+          Options(h, {
+            key: "opts",
+            props: makeProps({
+              attrs: model.attrs,
+              children: [
+                optionNode("ship", "Ship it", "next"),
+                optionNode("hold", "Hold it", "later"),
+              ],
+              state: model.state,
+            }),
+          }),
+      }),
+  });
+
+  return playTest(
+    Harness,
+    {
+      attrs: { id: "ship-or-hold", multiple: "", "no-other": "" },
+      state: marked(["ship"]),
+    },
+    (play) =>
+      Effect.gen(function* () {
+        yield* TestHost.settle;
+        // Done aria-pressed tracks whether the sent answer matches the marked picks,
+        // and choice output carries the unique value when one option is picked.
+        const done = Locator.attr("class", /\blf-done\b/);
+        yield* play.expect(done).toHaveAttribute("aria-pressed", "false");
+        assert.equal(play.root.model().choice?.value, "next");
+
+        play.root.send({
+          _tag: "Set",
+          attrs: { id: "ship-or-hold", multiple: "", "no-other": "" },
+          state: marked(["ship"], [], sent(["ship"])),
+        });
+        yield* TestHost.settle;
+        yield* play.expect(done).toHaveAttribute("aria-pressed", "true");
+
+        // Picking a second option with a different value clears the sent answer and
+        // reports "" as the choice value (placing any bound board card in undecided).
+        play.root.send({
+          _tag: "Set",
+          attrs: { id: "ship-or-hold", multiple: "", "no-other": "" },
+          state: marked(["ship", "hold"], [], takenBack),
+        });
+        yield* TestHost.settle;
+        yield* play.expect(done).toHaveAttribute("aria-pressed", "false");
+        assert.equal(play.root.model().choice?.value, "");
+      }),
+  );
+});
+
+test("a settled group names its authored selected option when prior picks are restated and withholds options until opened", () =>
+  playTest(
+    Options,
+    makeProps({
+      attrs: { id: "ship-or-hold", settled: "", "no-other": "" },
+      children: [
+        optionNode("c-pg", "Postgres", undefined, { label: "Postgres", selected: "" }),
+        optionNode("c-redis", "Redis", undefined, { label: "Redis", restated: "" }),
+      ],
+      state: reading([]),
+    }),
+    (play) =>
+      Effect.gen(function* () {
+        yield* TestHost.settle;
+        const row = Locator.className("lf-settled");
+        yield* play.expect(row).toHaveText("Settled: Postgres");
+        yield* play.expect(row).toHaveAttribute("aria-expanded", "false");
+        yield* play
+          .expect(Locator.attr("id", "c-pg"))
+          .toHaveAttribute("hidden", "until-found");
+        yield* play.expect(Locator.attr("id", "c-pg")).toHaveAttribute("selected", "");
+
+        yield* play.click(row);
+        yield* TestHost.settle;
+        yield* play.expect(row).toHaveAttribute("aria-expanded", "true");
+        yield* play.expect(Locator.attr("id", "c-pg")).toHaveAttribute("hidden", false);
+      }),
+  ));

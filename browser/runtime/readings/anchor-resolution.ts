@@ -26,15 +26,14 @@ import { DRAWING } from "../lib/shown-box.js";
 import { holdRendering } from "../base/rendering.js";
 import { clippedContents, showsContents } from "../dom/geometry.js";
 import { declaredRoot, queryAllUnder } from "../dom/shadow.js";
+import { under, upFrom } from "../lib/composed-tree.js";
+import { shadowHost } from "../shared/shadow-host.js";
 import {
   builtIn,
   closedOver,
   closestAcross,
-  shadowHost,
-  under,
-  upFrom,
   viewHolder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import {
   ADDRESS,
   inUi,

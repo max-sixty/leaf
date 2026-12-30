@@ -266,12 +266,12 @@ import { floatingPlacement, floatingUi } from "./floating.js";
 import { surfaceGrip } from "./surface-grip.js";
 import { gripView } from "../composing/grip-view.js";
 import { Writing, WritingBeacon } from "./writing-beacon.js";
+import { under } from "../../lib/composed-tree.js";
 import {
   renderedOrder,
   renderedUnder,
-  under,
   closestAcross,
-} from "../../lib/shadow-tree.js";
+} from "../../shared/shadow-tree.js";
 import { KEY_SCOPE } from "../../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../../dom/keyboard/key-scopes.js";
 import { runsIf, type KeyScope } from "../../dom/keyboard/key-reading.js";

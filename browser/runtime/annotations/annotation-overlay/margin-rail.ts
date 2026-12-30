@@ -103,7 +103,7 @@ import { MARGIN_REACTIONS } from "../margin-reactions.js";
 import { ROOT_LANE, type LaneHome } from "./margin-carriers.js";
 import { clusterMarginEntries } from "./margin-roving.js";
 import { offerAttributes, buttonAttributes } from "../../lib/controls.js";
-import { actionClass } from "../../lib/control-faces.js";
+import { actionClass } from "../../shared/control-faces.js";
 import { inlineText } from "../../lib/inline.js";
 import { clamp } from "../../lib/rect.js";
 import { counted } from "../../lib/words.js";

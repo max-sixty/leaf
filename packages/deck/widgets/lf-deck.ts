@@ -87,7 +87,7 @@ import {
 } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
-import { under } from "/runtime/lib/shadow-tree.js";
+import { under } from "/runtime/lib/composed-tree.js";
 import { atLayoutPrecision } from "/runtime/lib/keeps.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { heldMember } from "/runtime/lib/held-member.js";

@@ -427,7 +427,7 @@ Recheck by reading the height of a horizontal stroked `<path>`'s
 differently, native form controls look different, a sample's empty editor loses its
 placeholder, and other sites' frames stay blank. Missing images are reported on the
 attachment; missing CSS backgrounds and fonts may not be. When updating SnapDOM, compare
-a crop with a native screenshot in each engine (`build/vendor.mjs` holds Leaf's
+a crop with a native screenshot in each engine (`build/vendor.ts` holds Leaf's
 adaptations).
 
 ## Folding and motion
@@ -687,7 +687,7 @@ it is: `visibleFocus` (`dom/focus.ts`) takes the browser's answer. Recheck on
 `examples/review-a-plan.html`: click the first margin marker, press Shift, and read
 whether the card's `.lf-page-thread` matches `:focus-visible`.
 
-### A tap's click waits for short timers on an iPhone
+### A tap's click held or dropped on an iPhone
 
 WebKit on an iPhone holds a tap's click while it looks for anything the tap may have
 brought up, such as a menu that opens under a pointer. It waits 32 ms, and then for each
@@ -700,9 +700,19 @@ hears those events starts such a timer: the activity log, which hears them all, 
 longer (`browser/runtime/transport/interaction-log.ts`, `FLUSH_MS`). Desktop WebKit
 doesn't wait, so `tests/e2e/browser/taps.spec.ts` looks for the timers themselves.
 
+If a control came into view while it looked, WebKit takes the tap for a hover and sends
+no click, so the user has to tap again. So nothing brings up a control between a finger's
+landing and its click, unless the tap is for that control: a surface that a tap puts away
+goes as the click arrives (`browser/runtime/dom/press.ts`, `onPressAway`), a heading's
+link stays unshown for a tap on a link or commented words in it
+(`browser/runtime/records/block-controls.ts`), and Copy shows for a tap on a message's
+code rather than anywhere in the message (`browser/styles/components/integration.css`).
+
 Recheck: on an iPhone, tap a `div` with a `click` listener, on a page whose `pointerdown`
 listener calls `setTimeout(() => {}, 250)`, and read the time from `pointerup` to `click`.
-The gap closes once that is the same without the timer.
+The gap closes once that is the same without the timer. For the dropped click, have the
+`:hover` rule of a box holding the `div` show a hidden button, and see whether the first
+tap clicks.
 
 ### Selecting words inside a button by mouse in WebKit
 

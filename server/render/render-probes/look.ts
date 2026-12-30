@@ -5,7 +5,7 @@
  * rendering has settled (`rendered`), looks again a frame later, and says a finding may
  * describe an unfinished draw where anything it draws changed in between. A look is
  * each drawn element's box and its own words. */
-import { drawnElements, isText } from "/runtime/lib/shadow-tree.js";
+import { drawnElements, isText } from "/runtime/check-api.js";
 import { at } from "./locate.js";
 
 interface Seen {

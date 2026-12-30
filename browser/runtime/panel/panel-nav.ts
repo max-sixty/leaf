@@ -16,7 +16,7 @@ import { isLocationWithin, focusDestination, focused, pressLed } from "../dom/fo
 import { letGo } from "../readings/let-go.js";
 import { getService } from "../base/document-context.js";
 import { PageModes } from "../dom/page-modes.js";
-import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
+import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { earlierEntries, type EntryRecord } from "../records/history.js";
 import { urlThreadId } from "../records/thread/address.js";
 import { drawnThreadId, THREAD } from "../records/thread/selectors.js";

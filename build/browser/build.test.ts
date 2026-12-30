@@ -9,9 +9,23 @@ import { spawnSync } from "node:child_process";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { build } from "esbuild";
 import { parseSync } from "oxc-parser";
-import { adapt, serverVendorOutputs } from "../vendor.mjs";
-import { checkOutputs, compilerPaths } from "./build.mjs";
-import { bundledPackages, checkModule } from "./shipped.mjs";
+import { adapt, serverVendorOutputs, type Adaptation } from "../vendor.ts";
+import { checkOutputs, compilerPaths } from "./build.ts";
+import { bundledPackages, checkModule, type BundleMetafile } from "./shipped.ts";
+
+type EffectUiModule = typeof import("../entries/effect-ui/entry.mjs");
+type TreesModule = typeof import("../entries/trees/entry.mjs");
+
+interface TsConfigFile {
+  extends?: string;
+  compilerOptions: {
+    types?: string[];
+    noUncheckedSideEffectImports?: boolean;
+    paths?: Record<string, string[]>;
+    [key: string]: unknown;
+  };
+  include?: string[];
+}
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const vendor = "browser/vendor";
@@ -19,7 +33,7 @@ const vendor = "browser/vendor";
 test("compiler paths discover package modules", async (context) => {
   const scratch = await mkdtemp(path.join(tmpdir(), "leaf-compiler-paths-"));
   context.after(() => rm(scratch, { recursive: true }));
-  const put = async (name, text) => {
+  const put = async (name: string, text: string | Buffer): Promise<void> => {
     const destination = path.join(scratch, name);
     await mkdir(path.dirname(destination), { recursive: true });
     await writeFile(destination, text);
@@ -29,7 +43,7 @@ test("compiler paths discover package modules", async (context) => {
       new URL("../../browser/types/tsconfig.json", import.meta.url),
       "utf8",
     ),
-  );
+  ) as TsConfigFile;
   config.compilerOptions.types = [];
   config.compilerOptions.noUncheckedSideEffectImports = true;
   config.include = ["imports.ts"];
@@ -135,7 +149,7 @@ test("effect-tsgo enforces Effect diagnostics under browser/types/tsconfig.json"
       new URL("../../browser/types/tsconfig.json", import.meta.url),
       "utf8",
     ),
-  );
+  ) as TsConfigFile;
   delete config.extends;
   config.compilerOptions.paths = {
     "/vendor/effect-ui.js": [path.join(root, "build/entries/effect-ui/entry.mjs")],
@@ -200,7 +214,8 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
   // With the slash, a home of `/root` isn't found in `notifications/roots/list_changed`.
   const hostNeedles = ["/Users/", `${root.replace(/\/$/, "")}/`, `${homedir()}/`];
   for (const [file, bytes] of first) {
-    assert.ok(bytes.equals(second.get(file)), `${file} should be deterministic`);
+    const other = second.get(file);
+    assert.ok(other && bytes.equals(other), `${file} should be deterministic`);
     if (file.endsWith(".js")) {
       const text = bytes.toString();
       const parsed = parseSync(file, text);
@@ -229,22 +244,29 @@ test("server vendor bundles are deterministic, carry notices, and import only bu
       }
     }
   }
-  const effectNotices = first.get("server/vendor/effect.LICENSES.txt").toString();
+  const readText = (key: string): string => {
+    const bytes = first.get(key);
+    assert.ok(bytes, `missing ${key}`);
+    return bytes.toString();
+  };
+  const effectNotices = readText("server/vendor/effect.LICENSES.txt");
   assert.ok(effectNotices.includes("===== effect "));
   assert.ok(effectNotices.includes("===== @effect/platform-bun "));
-  const parse5Notices = first.get("server/vendor/parse5.LICENSES.txt").toString();
+  const parse5Notices = readText("server/vendor/parse5.LICENSES.txt");
   assert.ok(parse5Notices.includes("===== parse5 "));
-  const pwNotices = first.get("server/vendor/playwright-core.LICENSES.txt").toString();
+  const pwNotices = readText("server/vendor/playwright-core.LICENSES.txt");
   assert.ok(pwNotices.includes("===== playwright-core "));
   assert.ok(pwNotices.includes("===== playwright-core: ThirdPartyNotices.txt ====="));
   assert.ok(
     pwNotices.includes("===== playwright-core: lib/utilsBundle.js.LICENSE ====="),
   );
   assert.ok(pwNotices.includes("===== playwright-core: lib/webp_codec.LICENSE ====="));
-  const amaroNotices = first.get("server/vendor/amaro.LICENSES.txt").toString();
+  const amaroNotices = readText("server/vendor/amaro.LICENSES.txt");
   assert.ok(amaroNotices.includes("===== amaro "));
   assert.ok(amaroNotices.includes("===== amaro: dist/LICENSE ====="));
-  const tsconfig = JSON.parse(first.get("server/vendor/tsconfig.json").toString());
+  const tsconfig = JSON.parse(readText("server/vendor/tsconfig.json")) as {
+    compilerOptions: { paths: Record<string, string[]> };
+  };
   assert.deepEqual(tsconfig.compilerOptions.paths["playwright-core"], [
     "./playwright-core.js",
   ]);
@@ -271,8 +293,7 @@ test("server vendor gate allows literal relative and approved vendor dynamic imp
   const localAllowed = await serverVendorOutputs(scratch, ["server/main.ts"]);
   assert.ok(localAllowed.has("server/vendor/tsconfig.json"));
 
-  /** @type {ReadonlyArray<readonly [string, string, RegExp]>} */
-  const refusedCases = [
+  const refusedCases: ReadonlyArray<readonly [string, string, RegExp]> = [
     [
       "other package",
       'export const load = () => import("other-pkg");\n',
@@ -314,7 +335,7 @@ test("server/main.ts --root does not load server/vendor/playwright-core.js", asy
   );
   const vendorConfig = JSON.parse(
     await readFile(path.join(root, "server/vendor/tsconfig.json"), "utf8"),
-  );
+  ) as { compilerOptions: { paths: Record<string, string[]> } };
   const paths = Object.fromEntries(
     Object.entries(vendorConfig.compilerOptions.paths).map(([spec, targets]) => [
       spec,
@@ -349,7 +370,7 @@ test("checking stale output refuses it without changing any bytes", async (conte
   const paths = "browser/types/tsconfig.paths.json";
   const chunk = "packages/diagram/vendor/chunk-removed.js";
   await mkdir(path.dirname(path.join(scratch, chunk)), { recursive: true });
-  const outputs = new Map();
+  const outputs = new Map<string, Buffer>();
   for (const name of [paths, `${vendor}/effect-ui.js`]) {
     const bytes = await readFile(path.join(root, name));
     outputs.set(name, bytes);
@@ -361,7 +382,7 @@ test("checking stale output refuses it without changing any bytes", async (conte
   await writeFile(path.join(scratch, paths), "{}\n");
   await assert.rejects(checkOutputs(outputs, scratch), /tsconfig\.paths\.json/);
   assert.equal(await readFile(path.join(scratch, paths), "utf8"), "{}\n");
-  await writeFile(path.join(scratch, paths), outputs.get(paths));
+  await writeFile(path.join(scratch, paths), outputs.get(paths)!);
   const module = path.join(scratch, vendor, "effect-ui.js");
   const stale = Buffer.from("export const stale = true;\n");
   await writeFile(module, stale);
@@ -372,7 +393,7 @@ test("checking stale output refuses it without changing any bytes", async (conte
   assert.ok((await readFile(module)).equals(stale), module);
   await rm(module);
   await assert.rejects(checkOutputs(outputs, scratch), /effect-ui\.js/);
-  await writeFile(module, outputs.get(`${vendor}/effect-ui.js`));
+  await writeFile(module, outputs.get(`${vendor}/effect-ui.js`)!);
   // A module whose source is gone is stale too.
   await writeFile(path.join(scratch, vendor, "removed.js"), "");
   await assert.rejects(checkOutputs(outputs, scratch), /vendor\/removed\.js/);
@@ -384,7 +405,7 @@ test("checking stale output refuses it without changing any bytes", async (conte
 });
 
 test("an upstream adaptation fails the build once its text or its module moves", async () => {
-  const bundle = (adaptations) =>
+  const bundle = (adaptations: readonly Adaptation[]) =>
     build({
       stdin: {
         contents: 'export { diffArrays } from "diff/lib/diff/array.js";',
@@ -401,7 +422,9 @@ test("an upstream adaptation fails the build once its text or its module moves",
   const edited = await bundle([
     { file, edits: [["arrayDiff.diff(", "arrayDiff.leaf("]] },
   ]);
-  assert.match(edited.outputFiles[0].text, /arrayDiff\.leaf\(/);
+  const editedOutput = edited.outputFiles[0];
+  assert.ok(editedOutput);
+  assert.match(editedOutput.text, /arrayDiff\.leaf\(/);
   await assert.rejects(
     bundle([{ file, edits: [["class Missing", ""]] }]),
     /array\\\.js\$\/ no longer holds 1 of: class Missing/,
@@ -416,13 +439,14 @@ test("an upstream adaptation fails the build once its text or its module moves",
 });
 
 test("the bundle gate reads the parsed module, not its text", () => {
-  for (const [source, reason] of [
+  const badCases: ReadonlyArray<readonly [string, string]> = [
     ['import { Html } from "pkg";', 'imports "pkg", not a local path'],
     ['export { Html } from "https://cdn.example/pkg.js";', "not a local path"],
     ['export * from "//cdn.example/pkg.js";', "not a local path"],
     ['import("./late.js");', "import() loads a module at run time"],
     ['require("pkg");', "require() loads a module at run time"],
-  ]) {
+  ];
+  for (const [source, reason] of badCases) {
     assert.throws(
       () => checkModule(`const a = 1;\n${source}`, "x.js"),
       (error) =>
@@ -461,9 +485,9 @@ test("an element with id=process leaves syntax highlighting working", () => {
 
 test("Trees search hides every nonmatch and restores an empty query", async () => {
   // Exercise the actual shipped dependency, including its build adaptations.
-  const { FileTree } = await import(
+  const { FileTree } = (await import(
     new URL("../../packages/file-tree/vendor/pierre-trees.esm.js", import.meta.url).href
-  );
+  )) as TreesModule;
   const tree = new FileTree({
     paths: ["README.md", "src/main.py"],
     initialExpansion: "open",
@@ -490,7 +514,10 @@ test("notices name the packages whose code reached an output", async () => {
   // d: a dependency of c that c's prebuilt file inlines, and e one of d's;
   // f: a dependency of @s/b that ships nowhere.
   const w = realpathSync(await mkdtemp(path.join(tmpdir(), "leaf-notices-")));
-  const manifest = async (dir, dependencies = {}) => {
+  const manifest = async (
+    dir: string,
+    dependencies: Record<string, string> = {},
+  ): Promise<void> => {
     await mkdir(path.join(w, dir), { recursive: true });
     await writeFile(
       path.join(w, dir, "package.json"),
@@ -504,8 +531,7 @@ test("notices name the packages whose code reached an output", async () => {
     await manifest("node_modules/d", { e: "1" });
     await manifest("node_modules/e");
     await manifest("node_modules/f");
-    const metafile = {
-      inputs: { "node_modules/a/x.js": {}, "node_modules/@s/b/y.js": {} },
+    const metafile: BundleMetafile = {
       outputs: {
         "out.js": {
           inputs: {
@@ -533,15 +559,14 @@ test("notices name the packages whose code reached an output", async () => {
 
 describe("effect-ui bundle adaptations", () => {
   const flush = () =>
-    new Promise((resolve) => queueMicrotask(() => resolve(undefined)));
-  /** @type {any} */
-  let ui;
+    new Promise<void>((resolve) => queueMicrotask(() => resolve(undefined)));
+  let ui: EffectUiModule;
 
   before(async () => {
     GlobalRegistrator.register({ url: "https://leaf.test/" });
-    ui = await import(
+    ui = (await import(
       new URL("../../browser/vendor/effect-ui.js", import.meta.url).href
-    );
+    )) as EffectUiModule;
   });
 
   after(async () => {
@@ -618,7 +643,8 @@ describe("effect-ui bundle adaptations", () => {
         Scope.provide(scope2),
       ),
     );
-    const btn = /** @type {HTMLElement} */ (host2.querySelector("#inner-btn"));
+    const btn = host2.querySelector("#inner-btn");
+    assert.ok(btn instanceof globalThis.HTMLElement);
     reg.set(showAtom, false);
     btn.click();
     await flush();
@@ -627,7 +653,7 @@ describe("effect-ui bundle adaptations", () => {
       0,
       "dirty slotted ancestor must render and retire closed child before click runs",
     );
-    assert.equal(host2.querySelector("#gone").textContent, "gone");
+    assert.equal(host2.querySelector("#gone")?.textContent, "gone");
     Effect.runSync(Scope.close(scope2, Exit.void));
     host2.remove();
   });

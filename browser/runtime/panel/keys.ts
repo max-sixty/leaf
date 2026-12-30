@@ -56,7 +56,7 @@ import {
   versionsOffered,
 } from "../features/version-picker.js";
 import { overlaps } from "../lib/rect.js";
-import { under } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
 import { landedBox } from "../readings/landing-scroll.js";
 import { focusInSight } from "../readings/user-place.js";
 import { placedThread } from "../records/thread/placement.js";
@@ -75,7 +75,6 @@ import {
 
 type Key = readonly [row: KeyRow, run?: () => unknown];
 const runs = (live: boolean) => (live ? "runs" : "unavailable") as KeyRow["does"];
-const FOLDED = "Folded";
 const announce = (words: string) => getService(Notifications).announce(words);
 
 export function createPanelKeys(
@@ -232,21 +231,21 @@ export function createPanelKeys(
       [
         {
           command: FOLD,
-          title: folded ? "unfold the panel" : "fold the panel",
+          title: folded ? "expand panel" : "collapse panel",
           keys: ["."],
           does: runs(folded || canClose || (!anchored && !held)),
           ...(!anchored && {
             touch: {
               // The menu puts itself away before the command runs, so its row names what
               // that does to the panel under it.
-              words: restsFolded ? "Unfold the panel" : "Fold the panel",
+              words: restsFolded ? "Expand panel" : "Collapse panel",
               group: "page",
             },
           }),
         },
         () => {
           setPanelRest(folded ? "row" : "mark");
-          announce(folded ? "Unfolded" : FOLDED);
+          announce(folded ? "Expanded" : "Collapsed");
         },
       ],
     ];
@@ -348,7 +347,7 @@ export function createPanelKeys(
     if (panelRow().folded) return;
     if (!hides(node)) return;
     setPanelRest("mark", { here: true });
-    announce(FOLDED);
+    announce("Collapsed");
   }
   const giveWayAt = () =>
     onLocationChange((node, cause) => {

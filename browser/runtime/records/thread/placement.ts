@@ -33,7 +33,8 @@ import { readPageSourceIndex } from "../../state/widget-output.js";
 import type { SourceElement } from "../../state/page-source.js";
 import { readAtom, type AtomRead } from "../../base/state-atom.js";
 import { readingRegionFor } from "../../readings/reading-regions.js";
-import { builtIn, composedParentNode, under, upFrom } from "../../lib/shadow-tree.js";
+import { under, upFrom } from "../../lib/composed-tree.js";
+import { builtIn, composedParentNode } from "../../shared/shadow-tree.js";
 import { focusElement, type FocusDestination } from "../../dom/focus-targets.js";
 import {
   alreadyShown,
@@ -99,7 +100,7 @@ export type { Placement, Thread } from "./anchor-placement.js";
 // Where a thread stands, for every reading of the page's order of threads: both walks'
 // steps (`resolveThreadPlace`) and the order of Threads' drafts. A passage a
 // widget renders into a declared shadow root is placed inside that root, and the page's
-// order is read across those trees (`renderedOrder`, lib/shadow-tree.js), so threads
+// order is read across those trees (`renderedOrder`, shared/shadow-tree.js), so threads
 // inside one widget keep their order among themselves. A place in no tree at all — an
 // element a revision activation has replaced — is no place, which is the same answer an
 // anchor that resolves nowhere gets.

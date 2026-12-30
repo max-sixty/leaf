@@ -9,7 +9,7 @@
    and one the nested widget's view places inside its own host belongs to the nested widget.
    A widget's authored children stand inside the `[data-lf-authored]` container its own
    view drew, or directly in `<tag>` where the view places them without one. */
-import { composedParentNode } from "../lib/shadow-tree.js";
+import { composedParentNode } from "../shared/shadow-tree.js";
 import { AUTHORED, drawnFrom, isWidgetHost } from "./ui-marks.js";
 
 /** The widget whose view drew `node`, or null where no widget's view did. */

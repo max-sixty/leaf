@@ -89,7 +89,7 @@ import { ScopeKeys, type ScopeKeysParts } from "../dom/keyboard/shown-keys.js";
 import { nativeLayers } from "../dom/layer-stack.js";
 import { keeps } from "../lib/keeps.js";
 import { TitleWhereCut } from "../lib/tooltip.js";
-import { byRenderedOrder, closestAcross } from "../lib/shadow-tree.js";
+import { byRenderedOrder, closestAcross } from "../shared/shadow-tree.js";
 import { motionPlays } from "../dom/motion.js";
 import { motionTime } from "../lib/motion-timing.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";

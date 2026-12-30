@@ -37,7 +37,6 @@ import { capturePageSnapshot } from "../pages/snapshot";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
 import { writeLeaseFd } from "../platform/fs-ops";
-import { SCRUBBED_ENV } from "../platform/launcher-test-helpers";
 import { SERVER_LOCK } from "../platform/leases";
 import * as playwrightMod from "../platform/playwright";
 import { activateSource } from "../records/activation";
@@ -91,8 +90,8 @@ import {
 import { PageServices, pageRoot as computePageRoot } from "./service-record";
 import {
   type PageAppHandle,
-  type PageWebFetcher,
   decodeStrict,
+  fetchOf,
   openPageApp,
   openSseReader,
   readNewsSnapshot,
@@ -140,19 +139,14 @@ graph LR
 const ProcessContractsLayer = servingWorkspaceLayer({
   prefix: "leaf-srv-",
   extraEnv: (dir, p) => ({
-    ...SCRUBBED_ENV,
     XDG_CONFIG_HOME: p.join(dir, "config"),
   }),
 });
 
 const makeClient = (server: PageServerHandle | PageAppHandle) => {
-  const send: PageWebFetcher =
-    "fetch" in server
-      ? server.fetch
-      : (input, init) => Effect.promise(() => fetch(input, init));
+  const send = fetchOf(server);
   const cookie = `${server.cookieName}=${server.token}`;
   const base = `${server.origin}${server.pageRoot}`;
-  const raw = (url: string, init?: RequestInit) => send(url, init);
   const req = (path: string, init?: RequestInit) =>
     send(`${base}${path}`, {
       ...init,
@@ -207,7 +201,7 @@ const makeClient = (server: PageServerHandle | PageAppHandle) => {
         ),
       ),
     );
-  return { cookie, base, send, raw, get, text, bytes, json, getJson, post, postJson };
+  return { cookie, base, send, get, text, bytes, json, getJson, post, postJson };
 };
 
 const browserObs = (
@@ -525,7 +519,7 @@ it.layer(ProcessContractsLayer, {
         expect((yield* c.post("/api/interaction", overflowing)).status).toBe(400);
 
         expect(
-          (yield* c.raw(`${c.base}/api/interaction`, {
+          (yield* c.send(`${c.base}/api/interaction`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(validPayload),
@@ -673,7 +667,7 @@ it.layer(ProcessContractsLayer, {
           );
           const entry = /data-lf-entry="([^"]+)"/.exec(html)![1]!;
           expect(
-            (yield* c.raw(`${server.origin}${entry}`, {
+            (yield* c.send(`${server.origin}${entry}`, {
               headers: { Cookie: c.cookie },
             })).status,
           ).toBe(200);
@@ -2870,7 +2864,7 @@ it.layer(ProcessContractsLayer, {
         yield* Deferred.await(pubDone);
 
         // Presence.otherPages reads only compact listing JSON, ignores corrupt listing,
-        // and rejects mismatched server_id.
+        // and keeps the page listed until the server that replaced its own publishes.
         const home = yield* StateHome;
         yield* fs.writeFileString(
           pathService.join(home.pageListingsDir, "corrupt.json"),
@@ -2888,7 +2882,7 @@ it.layer(ProcessContractsLayer, {
         );
         expect(
           (yield* presence.otherPages(pageDir)).some((r) => r["title"] === "Arrived"),
-        ).toBe(false);
+        ).toBe(true);
 
         // Network-facing 0.0.0.0 bind ships live neighbor listings too.
         yield* fs.writeFileString(listingPath, `${JSON.stringify(payload)}\n`);

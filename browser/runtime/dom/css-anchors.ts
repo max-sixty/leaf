@@ -51,16 +51,16 @@
  * A source keeps one name across those uses. */
 import { headerCuts, scrollContainer, scrollsContent, shownParts } from "./geometry.js";
 import type { ClipCache } from "./geometry.js";
+import { hostIn } from "../lib/composed-tree.js";
+import { shadowHost } from "../shared/shadow-host.js";
 import {
   builtIn,
   isElement,
   isHTML,
   isText,
   nativeLayerHolding,
-  hostIn,
   renderedParent,
-  shadowHost,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { inlineStyle, keeps, layoutPx } from "../lib/keeps.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import type { Box } from "../base/box.js";

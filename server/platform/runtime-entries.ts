@@ -1,7 +1,7 @@
 /**
  * The runtime's modules that something outside it asks for by address, which every way of
  * joining the runtime keeps: an installed copy's (`join-runtime.ts`) and leaf.page's
- * (`build/runtime-bundle.mjs`).
+ * (`build/runtime-bundle.ts`).
  */
 import * as fs from "node:fs";
 import * as path from "node:path";

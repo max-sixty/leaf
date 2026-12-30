@@ -35,7 +35,7 @@ import { holdRendering } from "../base/rendering.js";
 import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
 import { scriptKind } from "../shared/script-kind.js";
-import { composedParentNode } from "../lib/shadow-tree.js";
+import { composedParentNode } from "../shared/shadow-tree.js";
 import { markdownSource, pageLinks } from "./page-markdown.js";
 import { reviseSource, type Roots } from "./source-revision.js";
 

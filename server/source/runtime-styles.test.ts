@@ -572,6 +572,7 @@ const DRESSERS: Readonly<Record<string, readonly [role: number, classes: number]
   offerActionElement: [1, 2],
   offerContentElement: [1, 2],
   actionClass: [0, 1],
+  buttonFace: [0, 1],
   selectableAttributes: [2, 1],
   buttonAttributes: [0, 1],
   actionPress: [1, 2],
@@ -1193,7 +1194,7 @@ describe("source/runtime-styles (stylesheets, faces, marks, delivery markers, an
         const controlFacesPath = pathService.join(
           browserDir,
           "runtime",
-          "lib",
+          "shared",
           "control-faces.js",
         );
         const pagePaintPath = pathService.join(

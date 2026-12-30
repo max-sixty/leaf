@@ -42,7 +42,7 @@ import { contents, objectSchema } from "../lib/effect-helpers.js";
 import { overlaps, shifted } from "../lib/rect.js";
 import type { Box } from "../base/box.js";
 import { inChrome } from "../base/ui-marks.js";
-import { builtIn } from "../lib/shadow-tree.js";
+import { builtIn } from "../shared/shadow-tree.js";
 import { objectIds } from "../base/ids.js";
 import { PageModes } from "../dom/page-modes.js";
 import type { AimPlacement } from "../readings/target-paint.js";

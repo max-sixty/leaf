@@ -3,7 +3,7 @@
    id, with its attributes less the ones the runtime paints. */
 import { authored } from "../../readings/passages.js";
 import { isPagePaint } from "../../readings/declared-marks.js";
-import { builtIn } from "../../lib/shadow-tree.js";
+import { builtIn } from "../../shared/shadow-tree.js";
 
 export function shallowSigs(root: Element) {
   const sigs = new Map();

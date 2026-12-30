@@ -52,7 +52,8 @@ import {
 } from "../../dom/user-intent.js";
 import { scrollToElement } from "../../features/anchor-travel.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { closestAcross, upFrom } from "../../lib/shadow-tree.js";
+import { upFrom } from "../../lib/composed-tree.js";
+import { closestAcross } from "../../shared/shadow-tree.js";
 import { counted } from "../../lib/words.js";
 import {
   addressedFocus,

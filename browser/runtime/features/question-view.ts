@@ -56,7 +56,8 @@ import {
   Layer,
   Stream,
 } from "/vendor/effect-ui.js";
-import { renderedUnder, under, closestAcross } from "../lib/shadow-tree.js";
+import { under } from "../lib/composed-tree.js";
+import { renderedUnder, closestAcross } from "../shared/shadow-tree.js";
 import { prepareNavigationStep } from "../records/history.js";
 import { showHeld } from "../records/thread/held-news.js";
 import { THREAD, wholeThread } from "../records/thread/selectors.js";

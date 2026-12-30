@@ -44,12 +44,12 @@ import {
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
+import { hostIn } from "/runtime/lib/composed-tree.js";
 import { SECTION_TAGS } from "/runtime/lib/element-title.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { drawInline, type Inline } from "/runtime/lib/inline.js";
 import { layoutPx } from "/runtime/lib/keeps.js";
 import { clamp, overlapsAcross } from "/runtime/lib/rect.js";
-import { hostIn } from "/runtime/lib/shadow-tree.js";
 import { childElements, elementChildren } from "/runtime/lib/source-nodes.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
 import { counted } from "/runtime/lib/words.js";

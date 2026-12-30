@@ -141,13 +141,13 @@ import { readingRegionFor } from "../../readings/reading-regions.js";
 import { KEY_SCOPE, keyLocation, locatedIn } from "../../dom/keyboard/key-location.js";
 import { reportedKeys } from "../../dom/keyboard/key-scopes.js";
 import type { KeyScope } from "../../dom/keyboard/key-reading.js";
+import { under } from "../../lib/composed-tree.js";
 import {
   nativeLayerHolding,
   skipped,
   renderedUnder,
-  under,
   closestAcross,
-} from "../../lib/shadow-tree.js";
+} from "../../shared/shadow-tree.js";
 import { annotationsHidden, annotationsHiddenAtom } from "../annotation-layer.js";
 import { marginLaidOut } from "../../readings/target-paint-geometry.js";
 import { arrivalOf, declareSide } from "../../records/current-target.js";

@@ -39,7 +39,7 @@ import {
   type SourceNode,
 } from "../state/page-source.js";
 import { renderMarkdown } from "../lib/markdown.js";
-import { builtIn, byRenderedOrder } from "../lib/shadow-tree.js";
+import { builtIn, byRenderedOrder } from "../shared/shadow-tree.js";
 import { alignInlineText, mostKept } from "../lib/text-alignment.js";
 import type { TextRun } from "../lib/text-alignment.js";
 import { bodyIsData } from "../shared/declared-fact.js";

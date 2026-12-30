@@ -5,7 +5,7 @@
 // datum's place along x and y (`applyFrameAnchor`, `anchorX`, `anchorY`). lf-chart reads
 // Plot's answers through them rather than keeping a copy of Plot's rules. Plot's module
 // keeps them all private, so none has a declaration; the plot row's adaptation in
-// vendor.mjs exports them as the bundle loads the module.
+// vendor.ts exports them as the bundle loads the module.
 import * as everything from "@observablehq/plot";
 
 const {

@@ -5,8 +5,10 @@
    Holding preparation or painting makes request interleavings deterministic. */
 import assert from "node:assert/strict";
 import test from "node:test";
+import * as TestClock from "effect/testing/TestClock";
 import { applicationState, stateApplying } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
+import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 import { turns } from "./timing.mjs";
 
 const canonical = document.createElement("link");
@@ -15,7 +17,7 @@ canonical.dataset.lfRuntime = "";
 canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { Context, Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
+const { Context, Effect, Layer, Queue, Stream } = await import("/vendor/effect-ui.js");
 const { documentContextFor, getService, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 provideDocumentLayer(document, coreServicesLayer);
@@ -1207,3 +1209,66 @@ test("a throw inside adopt marks reach broken and removes the state from inHand"
   assert.equal(readAtom(runtimeAtoms.reading), "recovered");
   assert.equal(applicationState.peek().reach.reach, "reached");
 });
+
+effectTest(
+  "a failed state read retries once per clock tick and recovers once the server answers",
+  (t) =>
+    Effect.gen(function* () {
+      t.after(() => window.happyDOM.cancelAsync());
+      // Keep news matching the held reading so retries are driven strictly by
+      // `!answered` (reach !== "reached"), not by a news/held mismatch.
+      const server = newsServer(() => "initial");
+      let fail = true;
+      let reads = 0;
+      serve(t, async (url, init) => {
+        const path = new URL(url).pathname;
+        if (path === "/api/news") return server.open(url, init);
+        assert.equal(path, "/api/state", `unexpected feed request: ${url}`);
+        reads += 1;
+        if (fail) throw new TypeError("Failed to fetch");
+        return Response.json(state("recovered"));
+      });
+
+      const rereads = yield* Queue.unbounded();
+      const revisions = Layer.succeed(Versions, {
+        prepareActivation: () => Effect.succeed(null),
+        rereads: Stream.fromQueue(rereads),
+      });
+      const appLayer = Layer.succeed(StateApplication, {
+        stateInHand: () => readAtom(runtimeAtoms.state),
+        receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
+        settle: (commit) => Effect.sync(commit),
+      }).pipe(Layer.provideMerge(revisions), Layer.provideMerge(coreServicesLayer));
+      yield* provideDocumentTestLayer(
+        StateFeed.layer.pipe(Layer.provideMerge(appLayer)),
+      );
+
+      yield* Effect.forkScoped(
+        getService(StateFeed).startFeed({ state: state("initial"), fault: null }),
+      );
+      yield* Effect.promise(() => settle());
+      assert.equal(reads, 0);
+
+      // Trigger a reread while /api/state is unreachable; news still matches "initial".
+      yield* Queue.offer(rereads, undefined);
+      yield* Effect.promise(() => settle());
+      assert.equal(reads, 1);
+      assert.equal(applicationState.peek().reach.reach, "unreachable");
+
+      // Each 2000ms TestClock tick asks for /api/state once, never multiplying retries.
+      yield* TestClock.adjust("2000 millis");
+      yield* Effect.promise(() => settle());
+      assert.equal(reads, 2);
+      yield* TestClock.adjust("2000 millis");
+      yield* Effect.promise(() => settle());
+      assert.equal(reads, 3);
+
+      // Once the server answers again, the next tick catches up and restores reach.
+      fail = false;
+      yield* TestClock.adjust("2000 millis");
+      yield* Effect.promise(() => settle());
+      assert.equal(reads, 4);
+      assert.equal(readAtom(runtimeAtoms.reading), "recovered");
+      assert.equal(applicationState.peek().reach.reach, "reached");
+    }),
+);

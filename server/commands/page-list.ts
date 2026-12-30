@@ -96,7 +96,7 @@ export const pageList = Effect.fn("pageList.pageList")(function* (): Effect.fn.R
   const listings = new Map<string, LivePageListing>();
   const remainingCandidates = new Set<string>();
   for (const candidate of yield* presence.neighborCandidates) {
-    const verified = yield* verifyLiveCandidate(candidate, true);
+    const verified = yield* verifyLiveCandidate(candidate);
     if (verified !== undefined) {
       listings.set(candidate.page, verified.listing);
     } else {

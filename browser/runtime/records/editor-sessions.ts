@@ -75,7 +75,7 @@ import { entryInputCount } from "../dom/user-inputs.js";
 import { describeFailure } from "../lib/exception.js";
 import { registered } from "../lib/effect-helpers.js";
 import { nextRender } from "../lib/frame-pass.js";
-import { closestAcross, nativeLayerHolding } from "../lib/shadow-tree.js";
+import { closestAcross, nativeLayerHolding } from "../shared/shadow-tree.js";
 import { runtimeAtoms } from "../state/context.js";
 import { Errors } from "../transport/errors.js";
 import { ServerClient } from "../transport/server-client.js";

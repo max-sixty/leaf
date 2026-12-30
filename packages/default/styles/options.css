@@ -367,12 +367,16 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
     }
   }
 }
-/* A pick the question still asks for, as when a version asks it again, wears a dashed
- * ring on its mark or the digit in the mark's place, with no answer's green until a
+/* A pick the question still asks for, as when a version asks it again, wears a ring in the
+ * accent on its mark or the digit in the mark's place, with no answer's green until a
  * press makes it one. */
 lf-option > [part~="kept"]::before,
 lf-option:has(> [part~="kept"]) > [part~="key"] {
-  border: 2px dashed var(--lf-accent);
+  border: 2px solid var(--lf-accent);
+  /* A forced palette draws the unpicked options' rings in the same colour. */
+  @media (forced-colors: active) {
+    border-style: dashed;
+  }
 }
 /* The digit that stands in a picked mark's place shows the pick too. */
 lf-option[selected]:where(:not(:has(> [part~="kept"]))) > [part~="key"] {

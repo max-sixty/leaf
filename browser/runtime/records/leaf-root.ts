@@ -162,8 +162,9 @@ const INLINE_SCRIPT_MARK = "leaf.headScript";
  *  (state/page-source.js, `pageScriptsRan`). A seat's region presents only once the draw
  *  that shows its widget has committed (host/widget-seat.js, `MarkRendered`), and a script
  *  runs in a task after the one that adds it, so the first script reads the page as that
- *  draw left it. The document has said `DOMContentLoaded` and `load` by then, and much
- *  page code starts on one of them, so both are said again once every script has run. */
+ *  draw left it. By then the document has said `DOMContentLoaded`, and `load` unless a
+ *  file is still on its way, and much page code starts on one of them. So what it has
+ *  said is said again once every script has started. */
 export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
   await whenApplicationPresented();
   if (scripts.length) {
@@ -171,7 +172,7 @@ export async function runHeadScripts(scripts: readonly ExtractedScript[]) {
     try {
       for (const [at, spec] of scripts.entries()) await runOneScript(spec, at + 1);
       document.dispatchEvent(new Event("DOMContentLoaded", { bubbles: true }));
-      window.dispatchEvent(new Event("load"));
+      if (document.readyState === "complete") window.dispatchEvent(new Event("load"));
     } finally {
       releaseHold("settle");
     }

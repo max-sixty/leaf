@@ -3,8 +3,8 @@
  * for the Leaf sidecar (`main.mjs`). Zero external dependencies so Node tests run
  * it directly without `sidecar_sdk`.
  *
- * Page liveness, `server.lock` kernel leases, `@<since>` record isolation, and
- * claim activity stay in their canonical home in `leaf page list`.
+ * Page liveness, `server.lock` kernel leases, and claim activity stay in their
+ * canonical home in `leaf page list`.
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -15,8 +15,6 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const DEFAULT_LAUNCHER = join(__dirname, "..", "..", "bin", "leaf");
-const ANTIGRAVITY_ENDPOINT_SINCE = 1;
-const ANTIGRAVITY_ENDPOINT_FORMAT = `leaf-antigravity-endpoint/${ANTIGRAVITY_ENDPOINT_SINCE}`;
 // Minimum interval between `bin/leaf page list` refreshes during active changes
 // (matching `PRESENCE_CACHE_S` and `app.js`'s `POLL_MS`), and the quiet sweep
 // interval while nothing is written in `page-listings/` or `claims/` (`stateStamp`),
@@ -33,7 +31,7 @@ export function resolveStateHome(env = process.env) {
 
 /**
  * Atomically publish this Antigravity Desktop App Language Server's endpoint as
- * a canonical per-PID record (`antigravity/<pid>@1.json`, mode 0600) so
+ * a canonical per-PID record (`antigravity/<pid>.json`, mode 0600) so
  * `sidecarUrl` knows Leaf's sidecar is live and the first prompt after a
  * restart recovers idle wakes without asking the agent to run `leaf server start`.
  */
@@ -48,14 +46,13 @@ export function writeAppEndpoint(env = process.env, { pid = process.ppid } = {})
   }
   const address = env.ANTIGRAVITY_LS_ADDRESS || undefined;
   const payload = {
-    format: ANTIGRAVITY_ENDPOINT_FORMAT,
     pid,
     sidecar: true,
     ...(address ? { address, token: env.ANTIGRAVITY_CSRF_TOKEN || "" } : {}),
     ...(env.ANTIGRAVITY_AGENTAPI_EXE ? { exe: env.ANTIGRAVITY_AGENTAPI_EXE } : {}),
     ...(env.ANTIGRAVITY_APP_DATA_DIR ? { appData: env.ANTIGRAVITY_APP_DATA_DIR } : {}),
   };
-  const fileName = `${pid}@${ANTIGRAVITY_ENDPOINT_SINCE}.json`;
+  const fileName = `${pid}.json`;
   const target = join(dir, fileName);
   const staged = join(dir, `.${fileName}.${process.pid}.tmp`);
   writeFileSync(staged, JSON.stringify(payload) + "\n", { mode: 0o600 });

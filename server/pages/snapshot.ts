@@ -18,12 +18,7 @@ import {
   Stream,
 } from "effect";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
-import {
-  RefusedError,
-  localNowIso,
-  asRefusal,
-  type RecordCorruptError,
-} from "../platform/refusals";
+import { RefusedError, localNowIso, asRefusal } from "../platform/refusals";
 import { type EventRecord, readEvents } from "../records/events";
 import {
   type PageTransactionHandle,
@@ -125,11 +120,7 @@ export const capturePageSnapshot = Effect.fn("snapshot.capturePageSnapshot")(fun
   options: CapturePageSnapshotOptions,
 ): Effect.fn.Return<
   CapturedPageSnapshot,
-  | RefusedError
-  | RecordCorruptError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock

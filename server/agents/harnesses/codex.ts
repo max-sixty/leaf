@@ -15,7 +15,7 @@ import * as parse5 from "parse5";
 import type { FileLock } from "../../platform/file-lock";
 import { homeDir } from "../../platform/fs-ops";
 import type { ProcessInfo } from "../../platform/process-info";
-import { RefusedError, type RecordCorruptError } from "../../platform/refusals";
+import { RefusedError } from "../../platform/refusals";
 import { readEnv } from "../../platform/util";
 import { htmlElements, isHtmlText } from "../../source/html";
 import type { StateHomeService } from "../../storage/state-home";
@@ -243,10 +243,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
 
     const liveTurn = (
       harness: HarnessInstance,
-    ): Effect.Effect<
-      LiveTurn | null,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<LiveTurn | null, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const sessionId = harness.session;
         const [state, record, adapterLive] = yield* Effect.all([
@@ -270,10 +267,7 @@ export const makeCodexRuntime = (deps: CodexDeps) =>
 
     const transcriptPath = (
       sessionId: string,
-    ): Effect.Effect<
-      string | undefined,
-      RecordCorruptError | PlatformError.PlatformError
-    > =>
+    ): Effect.Effect<string | undefined, PlatformError.PlatformError> =>
       Effect.gen(function* () {
         const record = yield* sessions.readLifecycle(sessionId);
         if (

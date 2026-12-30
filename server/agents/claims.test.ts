@@ -19,7 +19,7 @@ import { canonicalPath, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
 import { claimantMatches, Claims } from "./claims";
 import { Harnesses } from "./harnesses/index";
-import { LIFECYCLE_SUFFIX, PAGE_CLAIM, SESSION_LIFECYCLE } from "./schemas";
+import { LIFECYCLE_SUFFIX } from "./schemas";
 import { Sessions } from "./sessions";
 
 const makeLayer = (
@@ -98,9 +98,7 @@ describe("agents/claims", () => {
           assert.isTrue(claimantMatches(pub1, harnessA));
           assert.isFalse(claimantMatches(pub1, harnessB));
 
-          const claimName = pathService.basename(
-            PAGE_CLAIM.file(home.claimPath(pageA), pathService),
-          );
+          const claimName = pathService.basename(home.claimPath(pageA));
           const linkOf = (session: string) =>
             fs
               .readLink(pathService.join(home.sessionClaims(session), claimName))
@@ -329,87 +327,88 @@ describe("agents/claims", () => {
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
-  it.live("surfaces damaged claims and protects them in retireDead", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.realPath(
-        yield* fs.makeTempDirectoryScoped({ prefix: "leaf-claims-unreadable-" }),
-      );
+  it.live(
+    "treats unreadable or incompatible claims and lifecycles as absent without blocking healthy pages",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const dir = yield* fs.realPath(
+          yield* fs.makeTempDirectoryScoped({ prefix: "leaf-claims-unreadable-" }),
+        );
 
-      yield* Effect.gen(function* () {
-        const claims = yield* Claims;
-        const sessions = yield* Sessions;
-        const home = yield* StateHome;
-        const claim = Effect.fnUntraced(function* (session: string, name: string) {
-          const page = pathService.join(dir, name);
-          yield* fs.makeDirectory(page);
-          yield* fs.writeFileString(pathService.join(page, "events.jsonl"), "");
-          const harness = { name: "claude-code" as const, session, agent: "Claude" };
-          yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
-          return page;
-        });
-        const tear = (page: string) =>
-          fs.writeFileString(
-            PAGE_CLAIM.file(home.claimPath(page), pathService),
-            '{"format": "leaf-cl',
+        yield* Effect.gen(function* () {
+          const claims = yield* Claims;
+          const sessions = yield* Sessions;
+          const home = yield* StateHome;
+          const claim = Effect.fnUntraced(function* (session: string, name: string) {
+            const page = pathService.join(dir, name);
+            yield* fs.makeDirectory(page);
+            yield* fs.writeFileString(pathService.join(page, "events.jsonl"), "");
+            const harness = { name: "claude-code" as const, session, agent: "Claude" };
+            yield* claims.publish(page, yield* claims.prepare(harness, page, dir));
+            return page;
+          });
+          const tear = (page: string) =>
+            fs.writeFileString(home.claimPath(page), '{"id": "broken');
+          const clean = yield* claim("sess-clean", "clean");
+          const readable = yield* claim("sess-mine", "readable");
+          const tornMine = yield* claim("sess-mine", "torn");
+          yield* tear(tornMine);
+          yield* tear(yield* claim("sess-other", "other"));
+
+          // Unreadable or incompatible claim files read as absent rather than blocking the session.
+          assert.isNull(yield* claims.read(tornMine));
+          assert.deepStrictEqual(
+            (yield* claims.held("sess-mine")).map((held) => held.claim.page),
+            [readable],
           );
-        const clean = yield* claim("sess-clean", "clean");
-        const readable = yield* claim("sess-mine", "readable");
-        const tornMine = yield* claim("sess-mine", "torn");
-        yield* tear(tornMine);
-        yield* tear(yield* claim("sess-other", "other"));
+          assert.deepStrictEqual(
+            (yield* claims.list("sess-mine")).map(({ claim }) => claim.page),
+            [readable],
+          );
+          assert.deepStrictEqual(
+            (yield* claims.held("sess-clean")).map((held) => held.claim.page),
+            [clean],
+          );
+          assert.deepStrictEqual(
+            (yield* claims.list()).map(({ claim }) => claim.page).sort(),
+            [clean, readable].sort(),
+          );
 
-        const heldErr = yield* claims.held("sess-mine").pipe(Effect.flip);
-        assert.strictEqual(heldErr._tag, "RecordCorruptError");
-        assert.include(
-          heldErr.message,
-          PAGE_CLAIM.file(home.claimPath(tornMine), pathService),
-        );
-        const scopedListErr = yield* claims.list("sess-mine").pipe(Effect.flip);
-        assert.strictEqual(scopedListErr._tag, "RecordCorruptError");
-        assert.deepStrictEqual(
-          (yield* claims.held("sess-clean")).map((held) => held.claim.page),
-          [clean],
-        );
-        // Machine-wide scans skip corrupt claims per file so one bad claim doesn't
-        // fail `leaf page list` or drop every claimed page from `knownPages`.
-        assert.deepStrictEqual(
-          (yield* claims.list()).map(({ claim }) => claim.page).sort(),
-          [clean, readable].sort(),
-        );
-
-        yield* sessions.ensure("sess-dead", { kind: "pid", pid: 999_999_999 });
-        const tornSessionPage = yield* claim("sess-torn-held", "torn-session");
-        yield* sessions.ensure("sess-torn", { kind: "pid", pid: 999_999_999 });
-        for (const sid of ["sess-torn", "sess-torn-held"]) {
-          yield* fs.writeFileString(
-            SESSION_LIFECYCLE.file(
+          yield* sessions.ensure("sess-dead", { kind: "pid", pid: 999_999_999 });
+          const tornSessionPage = yield* claim("sess-torn-held", "torn-session");
+          yield* sessions.ensure("sess-torn", { kind: "pid", pid: 999_999_999 });
+          for (const sid of ["sess-torn", "sess-torn-held"]) {
+            yield* fs.writeFileString(
               home.sessionFile(sid, LIFECYCLE_SUFFIX),
-              pathService,
-            ),
-            '{"format": "leaf-se',
+              '{"id": "broken',
+            );
+          }
+          assert.isNull(yield* sessions.readLifecycle("sess-torn-held"));
+          const tornScoped = yield* claims.list("sess-torn-held");
+          assert.strictEqual(tornScoped.length, 1);
+          assert.isNull(tornScoped[0]!.session);
+          const machineWide = yield* claims.list();
+          assert.deepStrictEqual(
+            machineWide.map(({ claim }) => claim.page).sort(),
+            [clean, readable, tornSessionPage].sort(),
           );
-        }
-        const tornLifecycleErr = yield* claims.list("sess-torn-held").pipe(Effect.flip);
-        assert.strictEqual(tornLifecycleErr._tag, "RecordCorruptError");
-        const machineWide = yield* claims.list();
-        assert.deepStrictEqual(
-          machineWide.map(({ claim }) => claim.page).sort(),
-          [clean, readable, tornSessionPage].sort(),
+          assert.isNull(
+            machineWide.find(({ claim }) => claim.page === tornSessionPage)?.session,
+          );
+          assert.strictEqual(
+            yield* sessions.retireDead(() => Effect.succeed(false)),
+            2,
+          );
+          assert.isNull(yield* sessions.readLifecycle("sess-dead"));
+          assert.isNull(yield* sessions.readLifecycle("sess-other"));
+        }).pipe(
+          Effect.provide(
+            makeLayer({ XDG_STATE_HOME: dir, CLAUDE_PID: String(process.pid) }),
+          ),
         );
-        assert.isNull(
-          machineWide.find(({ claim }) => claim.page === tornSessionPage)?.session,
-        );
-        assert.strictEqual(yield* sessions.retireDead(() => Effect.succeed(false)), 1);
-        assert.isNull(yield* sessions.readLifecycle("sess-dead"));
-        assert.isNotNull(yield* sessions.readLifecycle("sess-other"));
-      }).pipe(
-        Effect.provide(
-          makeLayer({ XDG_STATE_HOME: dir, CLAUDE_PID: String(process.pid) }),
-        ),
-      );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 
   it.live(
@@ -431,13 +430,12 @@ describe("agents/claims", () => {
           const sessionId = "sess-live-1";
           const generation = "gen-keep-me";
 
-          const claimDisk = PAGE_CLAIM.file(home.claimPath(pageDir), pathService);
-          assert.isTrue(claimDisk.endsWith("@68.json"));
+          const claimDisk = home.claimPath(pageDir);
+          assert.isTrue(claimDisk.endsWith(".json"));
           yield* fs.makeDirectory(pathService.dirname(claimDisk), { recursive: true });
           yield* fs.writeFileString(
             claimDisk,
             `${JSON.stringify({
-              format: "leaf-claim/68",
               page: pageDir,
               ts: "2026-12-24T11:01:00+00:00",
               id: sessionId,
@@ -450,11 +448,8 @@ describe("agents/claims", () => {
           );
 
           // Without a lifecycle record the claim has no session.
-          const lifecycleDisk = SESSION_LIFECYCLE.file(
-            home.sessionFile(sessionId, LIFECYCLE_SUFFIX),
-            pathService,
-          );
-          assert.isTrue(lifecycleDisk.endsWith("@71.lifecycle"));
+          const lifecycleDisk = home.sessionFile(sessionId, LIFECYCLE_SUFFIX);
+          assert.isTrue(lifecycleDisk.endsWith(".lifecycle"));
           yield* fs.makeDirectory(pathService.dirname(lifecycleDisk), {
             recursive: true,
           });
@@ -469,7 +464,6 @@ describe("agents/claims", () => {
           yield* fs.writeFileString(
             lifecycleDisk,
             `${JSON.stringify({
-              format: "leaf-session/71",
               id: sessionId,
               generation,
               revision: 2,

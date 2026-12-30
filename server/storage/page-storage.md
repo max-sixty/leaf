@@ -151,15 +151,12 @@ or widget state rests on them. `<state-home>/sessions/` holds each session's own
 
 `page init` on a new page removes any claim, connection grant, file grant, render
 reading and drawn visual that an earlier page at the same path left behind. A claim or
-delivery whose pages are all gone is removed by the next Leaf of its shape that lists
-it.
+delivery whose pages are all gone is removed by the next Leaf that lists it.
 
-Each JSON record but a revision's manifest, the page listing and `layer.json` is
+Each JSON record except a revision's manifest, the page listing and `layer.json` is
 declared with `defineRecord` in the module that owns it, and only that module's
-functions write it. The names above leave out the number of the record's shape. Every
-such record has it before the suffix, as in `drafts@<since>.json` or
-`data/<source>@<since>.json`, so two versions of Leaf with different shapes never read
-or overwrite each other's files ([layer-registry.md](../source/layer-registry.md), "Page
+functions write it. Each record lives at the one path named above, and its reader
+ignores fields it doesn't know ([layer-registry.md](../source/layer-registry.md), "Page
 protocol").
 
 ## Revision delivery

@@ -43,7 +43,6 @@ import { writeRefusal } from "../records/admission";
 import { acknowledged, type EventRecord, readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { withPageTransaction } from "../records/transaction";
-import { PREVIEW } from "../serving/service-record";
 import { type RevisionCache } from "../source/revisions";
 import { canonicalPath, EVENTS_FILE, KERNEL_PROTOCOL } from "../storage/files";
 import { StateHome } from "../storage/state-home";
@@ -77,7 +76,6 @@ import { checkoutProvenance, makeAgentTestLayer } from "./test-helpers";
 import { Presence } from "./presence";
 import { Reconnect } from "./reconnect";
 import {
-  DELIVERY,
   LIFECYCLE_SUFFIX,
   SESSION_LIFECYCLE,
   SESSION_STATE,
@@ -911,7 +909,7 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
           );
           assert.isTrue(
             yield* (yield* FileSystem.FileSystem).exists(
-              DELIVERY.file((yield* StateHome).deliveryPath(d1.id), yield* Path.Path),
+              (yield* StateHome).deliveryPath(d1.id),
             ),
           );
 
@@ -978,57 +976,24 @@ describe("codex adapter contracts — drafts, hosted/embedded turns & retirement
               .makeDirectory(pathService.dirname(p), { recursive: true })
               .pipe(Effect.andThen(fs.writeFileString(p, JSON.stringify(v))));
 
-          const keptPath = DELIVERY.file(
-            home.deliveryPath("000000000000000a"),
-            pathService,
-          );
-          const retiredPath = DELIVERY.file(
-            home.deliveryPath("000000000000000b"),
-            pathService,
-          );
-          const foreignLive = pathService.join(
-            home.deliveriesDir,
-            "000000000000000c@999.json",
-          );
-          const foreignGone = pathService.join(
-            home.deliveriesDir,
-            "0000000000000015@999.json",
-          );
-          const pagelessMissing = DELIVERY.file(
-            home.deliveryPath("0000000000000013"),
-            pathService,
-          );
+          const keptPath = home.deliveryPath("000000000000000a");
+          const retiredPath = home.deliveryPath("000000000000000b");
+          const pagelessMissing = home.deliveryPath("0000000000000013");
 
           yield* writeJson(keptPath, {
-            format: DELIVERY.format,
             id: "000000000000000a",
             batches: [{ page: t.pageDir, events: [] }],
           });
           yield* writeJson(retiredPath, {
-            format: DELIVERY.format,
             id: "000000000000000b",
             batches: [{ page: gone, events: [] }],
           });
-          const fLiveBody = JSON.stringify({
-            format: "leaf-delivery/999",
-            id: "000000000000000c",
-            batches: [{ page: t.pageDir, events: [] }],
-          });
-          const fGoneBody = JSON.stringify({
-            format: "leaf-delivery/999",
-            id: "0000000000000015",
-            batches: [{ page: gone, events: [] }],
-          });
-          yield* fs.writeFileString(foreignLive, fLiveBody);
-          yield* fs.writeFileString(foreignGone, fGoneBody);
-          yield* writeJson(pagelessMissing, { format: DELIVERY.format });
+          yield* writeJson(pagelessMissing, { unexpected: true });
 
           assert.strictEqual(yield* (yield* Delivery).retireGoneDeliveries, 1);
           assert.isTrue(yield* fs.exists(keptPath));
           assert.isFalse(yield* fs.exists(retiredPath));
           assert.isTrue(yield* fs.exists(pagelessMissing));
-          assert.strictEqual(yield* fs.readFileString(foreignLive), fLiveBody);
-          assert.strictEqual(yield* fs.readFileString(foreignGone), fGoneBody);
         }),
       ),
   );
@@ -1740,10 +1705,7 @@ describe("codex adapter contracts — resume, mid-turn claims, quiet path & race
 
           for (const ending of ["Stop", "Interrupt"] as const) {
             const pPrev = yield* createPage(`${t.dir}/prev-${ending}`);
-            yield* fs.writeFileString(
-              PREVIEW.file(`${pPrev}/preview.json`, yield* Path.Path),
-              "{}",
-            );
+            yield* fs.writeFileString(`${pPrev}/preview.json`, "{}");
             yield* sessions.endSession(SESSION_ID);
             yield* t.hook("UserPromptSubmit", "prev-turn");
             yield* t.claimPage(pPrev, `acq-${ending}`);

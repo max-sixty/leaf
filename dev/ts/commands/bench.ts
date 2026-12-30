@@ -24,7 +24,8 @@
  *   write) to first painted frame (`painted`), POST response (`answered`), server reading
  *   presented (`shown`), plus request counts and bytes (`_bench/traffic.ts`).
  * - `server`: in-process Bun `server/` microbenchmarks (`dev/ts/bench-server.ts`) for
- *   `state`, `append`, `delivery`, `agent`, `cold`, `thread`, and `activate`.
+ *   `state`, `listing`, `append`, `draft`, `delivery`, `agent`, `cold`, `thread`,
+ *   `activate`, and `neighbors`.
  *
  * With three sizes or more, each count carries a fitted growth exponent `n^k`, with
  * `(> n^limit)` appended when `k` exceeds its limit: `GROWING` (`n^0.5`) for counts

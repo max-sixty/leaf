@@ -246,6 +246,27 @@ test("a folded goal and an open one count an answer alike, and a late one speaks
   assert.equal(read().done, null);
 });
 
+test("a goal that failed says so with its reason, in Tasks and for the open goal over it", async (t) => {
+  const part = task("part", { steps: ["leaf"], outcome: "failed", detail: "No key" });
+  const leaf = task("leaf", { outcome: "failed", detail: "Exit 1" });
+  const run = task("run", { state: "running", text: "Reading" });
+  const goal = task("goal", { steps: ["part", "next"] });
+  serve({ tasks: [run, goal, part, leaf, task("next")] });
+  const { read } = await listsOver(t, "agent");
+  assert.deepEqual(keys(read().lines), ["goal", "run"]);
+  assert.equal(read().lines[0].standing, "failed");
+  assert.match(JSON.stringify(read().lines[0].said), /Failed.*Task part/);
+
+  // Under no open goal, it stands where any task that failed does.
+  serve({ tasks: [run, part, leaf] });
+  const { closeRoutes, pushRoute } = await import("/runtime/panel/panel-state.js");
+  closeRoutes();
+  pushRoute({ view: "work-list" });
+  assert.deepEqual(keys(read().lines), ["part", "run"]);
+  assert.deepEqual(read().lines[0].said, ["No key"]);
+  assert.equal(read().lines[0].whole, true);
+});
+
 test("Done takes no step from a goal the list holds, which opens to the steps it counted", async (t) => {
   const goal = (/** @type {string[]} */ steps) => task("goal", { steps });
   const done = { outcome: "done" };

@@ -162,6 +162,9 @@ type TaskStep = PlanStep &
 const voiceOf = (step: TaskStep) => step.speaks ?? step;
 const rankOf = ({ record, lead, outcome }: PlanStep) =>
   ORDER.indexOf(outcome ?? (record.state === "ended" ? lead : record).state);
+// An open goal leaves how it stands to its steps. Any other step, and a goal that ended,
+// says it itself.
+const saysItself = ({ outcome, steps }: PlanStep) => outcome !== null || !steps.length;
 // The step that speaks for an open goal, in its mark, its words and its place in Tasks:
 // the question it waits on, else the one that most needs a look, of those that went wrong
 // or run.
@@ -173,7 +176,7 @@ const speaker = (goal: PlanStep, steps: readonly TaskStep[]) => {
     .filter((step) =>
       asks
         ? stepStanding(step) === "user"
-        : isTask(step.lead) && !step.steps.length && [0, 1, 2].includes(rankOf(step)),
+        : isTask(step.lead) && saysItself(step) && [0, 1, 2].includes(rankOf(step)),
     )
     .toSorted((one, other) => rankOf(one) - rankOf(other))[0];
 };
@@ -203,7 +206,7 @@ const stepAt = (get: AtomRead, record: Question | Task) =>
   get(planIndexAtom).get(record.id)?.step ?? owed(get, planStep(record));
 
 const wentWrong = (step: PlanStep) =>
-  !step.steps.length && ["stalled", "failed"].includes(stepStanding(step));
+  saysItself(step) && ["stalled", "failed"].includes(stepStanding(step));
 
 // What a step's mark reads as to assistive tech, which hears no mark: how it ended,
 // whose turn its question is, or the word its task says on every other surface.
@@ -553,14 +556,15 @@ export const createWorkLists = Effect.gen(function* () {
     return part ? addressableLabelWith(get, part) : null;
   }
 
-  // The rows Tasks holds over Done, by what is most pressing: each open goal over the rest
-  // of the plan, and what is in none, an answer the agent owes work on by the question it
-  // answered.
+  // The rows Tasks holds over Done, by what is most pressing: each goal over the rest of
+  // the plan that is open or failed, and what is in none, an answer the agent owes work on
+  // by the question it answered.
   const tasksAtom = Atom.make((get): readonly CurrentWorkListItem[] => {
     const index = get(planIndexAtom);
     const { agent, done } = get(listsAtom);
     const goals = get(planAtom)
-      .filter(({ record }) => index.get(record.id)!.step.open)
+      .map(({ record }) => index.get(record.id)!.step)
+      .filter(({ open, outcome }) => open || outcome === "failed")
       .map(({ record }) => unlistedItem(record));
     const failed = done.filter(({ record }) => record.outcome === "failed");
     const loose = [...agent, ...failed].flatMap((item) => {

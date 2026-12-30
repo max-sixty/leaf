@@ -476,6 +476,8 @@ describe("agents/wait-hooks-journeys", () => {
               }
               if (status !== null) {
                 const at = yield* DateTime.now;
+                // Removing it first moves the folder's stamp, so the registry is read at once.
+                yield* fs.remove(recPath);
                 yield* writeJsonFile(recPath, {
                   ...saved,
                   status,

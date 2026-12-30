@@ -156,6 +156,11 @@ interface ShippedBrowserFacts extends BrowserLintDefaults {
 const PACKAGE_COMPOSES_KEEPS =
   "every page that selects the package composes into a layer Leaf serves";
 
+const shippedBrowserFactsCache = new WeakMap<
+  FileSystem.FileSystem,
+  ShippedBrowserFacts
+>();
+
 /**
  * Derive runtime-set CSS custom properties, shipped motion variables, and
  * Layout class names solely from `browser/` CSS and JS assets.
@@ -167,6 +172,8 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
     FileSystem.FileSystem | Path.Path
   > {
     const fs = yield* FileSystem.FileSystem;
+    const cached = shippedBrowserFactsCache.get(fs);
+    if (cached !== undefined) return cached;
     const pathService = yield* Path.Path;
     const assetsDir = pathService.join(yield* pluginRoot(), "browser");
     const rawRels = yield* fs.glob("**/*.{css,js,ts}", { root: assetsDir });
@@ -200,11 +207,13 @@ export const readShippedBrowserFacts = Effect.fn("packages.readShippedBrowserFac
       }
     }
 
-    return {
+    const facts: ShippedBrowserFacts = {
       runtimeProperties: collectSetProperties(sources, false),
       shippedMotionVars: motionVarsFromCss(nonVendorCss),
       layoutClasses: extractLayoutClasses(layoutsCss),
     };
+    shippedBrowserFactsCache.set(fs, facts);
+    return facts;
   },
 );
 
@@ -633,7 +642,6 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
   const pageDir = yield* canonicalPath(expandHome(rawPageDir, pathService));
-  const browserFacts = yield* readShippedBrowserFacts();
   const findings: Array<SourceFinding> = [];
 
   const record = yield* readLayerRecord(pageDir).pipe(
@@ -650,7 +658,7 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
         Effect.catchTag("RefusedError", () => Effect.undefined),
       );
       if (pkgBytes !== undefined) {
-        findings.push(...lintPackage(pkgBytes, browserFacts));
+        findings.push(...lintPackage(pkgBytes, yield* readShippedBrowserFacts()));
       }
     }
   }
@@ -673,7 +681,10 @@ export const cmdLintPagePackages = Effect.fn("packages.cmdLintPagePackages")(fun
   }
   if (pageBytes.size > 0) {
     findings.push(
-      ...lintPackage({ root: pageOwnRoot, bytes: pageBytes }, browserFacts),
+      ...lintPackage(
+        { root: pageOwnRoot, bytes: pageBytes },
+        yield* readShippedBrowserFacts(),
+      ),
     );
   }
 

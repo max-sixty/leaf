@@ -38,7 +38,7 @@ import {
   questionAt,
   questionHolding,
 } from "../records/current-target.js";
-import { prepareNavigationStep } from "../records/history.js";
+import { History } from "../records/history.js";
 import { questionEnding } from "../records/questions/answer.js";
 import { QUESTION_CARD } from "../records/questions/view-elements.js";
 import { showHeld } from "../records/thread/held-news.js";
@@ -65,7 +65,7 @@ import {
   stopElement,
   type QuestionStop,
 } from "./question-stops.js";
-import { panelAtom, setOpenItems } from "./panel-state.js";
+import { PanelStore } from "./panel-state.js";
 import { workListTitleWith } from "./work-list-title.js";
 
 type PlacedStop = QuestionStop &
@@ -186,16 +186,21 @@ export const QUESTION_WALK = walkOver(null);
 export const pageNavigationLayer = Layer.effect(
   PageNavigation,
   Effect.gen(function* () {
+    const panel = yield* PanelStore;
     const walks = yield* Walks;
     const notifications = yield* Notifications;
     const travel = yield* AnchorTravel;
+    const history = yield* History;
     const { arrive, openPageThread } = travel;
-    const arriveAtRecord = createQuestionArrival(travel);
+    const arriveAtRecord = createQuestionArrival({
+      ...travel,
+      prepareNavigationStep: history.prepareNavigationStep,
+    });
     function arriveAtElement(find: () => Element | null) {
       const intent = retainUserIntent({ available: () => Boolean(find()) });
       const where = find();
       if (!where) return Promise.resolve(false);
-      const departure = prepareNavigationStep();
+      const departure = history.prepareNavigationStep();
       departure.plan(where);
       return arrive(
         () => {
@@ -237,7 +242,7 @@ export const pageNavigationLayer = Layer.effect(
       // The stop's own line opens where Questions stands.
       arrive: (stop) =>
         Effect.promise(() => {
-          if (readAtom(panelAtom).workListTab === "user") setOpenItems(stop.holds);
+          if (panel.peek().workListTab === "user") panel.setOpenItems(stop.holds);
           return arriveAt(stop);
         }),
     });

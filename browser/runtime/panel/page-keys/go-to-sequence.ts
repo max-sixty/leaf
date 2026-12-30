@@ -47,7 +47,7 @@ import {
 import type { ChipFace, HintMeasure } from "../../readings/key-badges/hints.js";
 import { focusedThreadTarget } from "../../records/thread/focus.js";
 import { Notifications } from "../../transport/notifications.js";
-import { PageMapDoor } from "../page-map-dialog.js";
+import { PageMapDoor } from "../../features/annotation-inventory.js";
 import { placeThreadEdge } from "../reading-steps.js";
 import { edgeRow, jumpsAtom, PAGE_EDGES, stepToEdge } from "./go-to-jumps.js";
 import {

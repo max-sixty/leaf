@@ -104,7 +104,12 @@ const ending = (id, said) => ({
 function discard(id, text, said = "Original words") {
   editing.openRewrite(id, "surface", "thread-1");
   editing.saveRewrite(id, text, said, "revision-1");
-  editing.discardRewrite(ending(id, said));
+  editing.discardRewrite(ending(id, said), {
+    notice() {},
+    announce() {},
+    answerStep() {},
+    gesture() {},
+  });
   assert.equal(loadDraft(rewriteContext(id)), null);
 }
 

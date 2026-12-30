@@ -6,7 +6,7 @@ import {
   defineWidget,
   renderHost,
   renderSource,
-  WidgetOutput,
+  Leaf,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { BuilderDocumentsShare } from "./lf-widget-builder.js";
@@ -33,10 +33,10 @@ const GeneratedDocument = Html.component({
       optional: true,
       onChange: () => Msg.Sync(),
     },
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model) => ({ document: model.text }),
+      report: (model) => ({ outputs: { document: model.text } }),
     },
   },
 }).make({

@@ -41,6 +41,7 @@ import {
   renderHost,
   renderSource,
   Focus,
+  Leaf,
   ShownFocus,
   type SourceElement,
   widgetProps,
@@ -145,26 +146,6 @@ function sampleMeta(props: SampleProps) {
     templateNode,
   };
 }
-
-// The sample's own element: the commands its invokers send it. A view's `command`
-// handler can't stand in, since its message carries no invoker.
-const commanded = ({ command, source: invoker }: CommandEvent): SampleMessage | null =>
-  command === "--reset"
-    ? Message.ClickedReset()
-    : command === "--show-thread"
-      ? Message.RequestedThread({
-          target:
-            invoker instanceof HTMLButtonElement
-              ? invoker.value
-              : (invoker?.getAttribute("value") ?? null),
-        })
-      : null;
-const SampleElement = Mount.makeStream("SampleElement", {}, (host: HTMLElement) =>
-  Stream.fromEventListener<CommandEvent>(host, "command").pipe(
-    Stream.map(commanded),
-    Stream.filter((message): message is SampleMessage => message !== null),
-  ),
-);
 
 // The sample's view: modal while Full view stands, matched to the view's posture before
 // its focus command runs, and open in the page otherwise. Returning uses the open
@@ -363,6 +344,18 @@ export const SampleComponent = Html.component({
   }),
   message: Message,
   reads: {
+    leaf: {
+      provider: Leaf,
+      optional: true,
+      onChange: (ask) =>
+        ask?._tag !== "Invoke"
+          ? undefined
+          : ask.command === "--reset"
+            ? Message.ClickedReset()
+            : ask.command === "--show-thread"
+              ? Message.RequestedThread({ target: ask.value || null })
+              : undefined,
+    },
     sampleHost: {
       provider: SampleHostShare,
       optional: true,
@@ -446,7 +439,6 @@ export const SampleComponent = Html.component({
         .ref(SampleRoot)
         .attr("data-lf-load-state", loadState)
         .style(reserved === null ? {} : { "--lf-sample-height": layoutPx(reserved) })
-        .onMount(SampleElement())
         .children(
           h.dialog
             .class("lf-sample-view")

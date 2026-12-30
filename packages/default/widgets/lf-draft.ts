@@ -30,7 +30,7 @@
  * its undo history, so ⌘Z there walks back the typing that made them.
  *
  * Single-tree Effect UI: `Draft` reads `widgetProps`,
- * publishes its `text` output via `WidgetOutput`, gives its keys from its view
+ * publishes its `text` output via `Leaf`, gives its keys from its view
  * (`withKeys`, on the open editor too, which carries their `field`), and draws the saved
  * Markdown inside `<div data-lf-authored class="lf-draft-body lf-markdown-body">` as the
  * page draws a Markdown body (`markdownSource`). The Model says whether the draft edits
@@ -92,12 +92,12 @@ import {
   renderHost,
   renderSource,
   Focus,
+  Leaf,
   markdownSource,
   RecordAction,
   ScrollIntoView,
   type SourceElement,
   type SourceNode,
-  WidgetOutput,
   widgetProps,
   type WidgetState,
   withKeys,
@@ -1043,17 +1043,19 @@ export const Draft = Html.component({
   message: DraftMessage,
   reads: {
     name: { provider: DraftName, select: (_model, props) => nameKeyOf(props) },
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
       // The draft's source as a Markdown file, which a quoted draft doesn't give.
       report: (model, props) => ({
-        text: props.readonly
-          ? undefined
-          : {
-              name: `${props.id ?? ""}.md`,
-              text: model.held ?? model.submitted ?? readingOf(props.state).saved,
-            },
+        outputs: {
+          text: props.readonly
+            ? undefined
+            : {
+                name: `${props.id ?? ""}.md`,
+                text: model.held ?? model.submitted ?? readingOf(props.state).saved,
+              },
+        },
       }),
     },
   },

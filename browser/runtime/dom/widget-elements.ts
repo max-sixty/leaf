@@ -82,7 +82,7 @@ import type { PressRecords } from "./press.js";
 //   closed popover only once its tab opens.
 // Where a widget holds what was opened, `ready` then waits on the region of each widget
 // holding the target (state/semantic-state.js, `whenWidgetsPresented`). A region stands
-// while the widget's module loads and while a `Busy` it places stands, as a diff's does
+// while the widget's module loads and while a busy `Tell` it places stands, as a diff's does
 // while it highlights a file it opened. A region is named by the widget's `id`, so a
 // widget with no `id` is waited on only for its draw. `pending` says whether there is
 // anything to wait on.
@@ -166,7 +166,7 @@ export function reveal(el: Element | null, mayReveal: () => boolean) {
           a.removeAttribute("hidden");
         }
         // A widget hears `beforematch`, or the view Leaf showed, and draws in Effect
-        // UI's flush; one that places a `Busy` while it finishes, as a diff
+        // UI's flush; one that places a busy `Tell` while it finishes, as a diff
         // highlighting, claims its region in that flush.
         for (const owner of owners) {
           if (owner.updateComplete?.then) settling.add(owner.updateComplete);

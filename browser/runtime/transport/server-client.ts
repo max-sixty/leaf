@@ -47,7 +47,7 @@
    widget so the rest of the page and Threads remain usable, but a presentation
    failure neither rolls back accepted semantic state nor proves pending receipts were
    shown. The window error listener, module load failures, a failure a widget shows
-   (`ShowFailure`) or a custom element reports, the application's presentation and
+   (`Tell({ failure })`) or a custom element reports, the application's presentation and
    settlement of a gesture, and the render check all
    report through the same page-level evidence. The log keeps the first report of each
    fault, told by its context, message and throw site (`exceptionSite`), up to 20, so

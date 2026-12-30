@@ -1,8 +1,8 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
    runtime/host/widget-seat.js): seated mounts, WidgetState and data
-   updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `WidgetOutput`,
+   updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `Leaf`,
    `renderSource` / `data-lf-authored`, `withKeys`, `HtmlCommand`,
-   `Busy`, `ShowFailure`, `renderHost`, `declare()`, `Kept` tab storage, and
+   `Tell`, `renderHost`, `declare()`, `Kept` tab storage, and
    `widgetProps.readonly`. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -33,16 +33,14 @@ import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import {
-  Busy,
   Draft,
   Focus,
   InputReading,
   Kept,
+  Leaf,
   RecordAction,
   ScrollIntoView,
-  ShowFailure,
-  WidgetOutput,
-  WidgetReveal,
+  Tell,
   declare,
   renderHost,
   renderSource,
@@ -461,12 +459,14 @@ const Held = Html.component({
   model: Schema.Struct({ at: Schema.Number }),
   message: HeldMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
       report: ({ at }, props) => ({
-        decision: /** @type {any} */ (props.state)?.decide?.value ?? null,
-        count: at,
+        outputs: {
+          decision: /** @type {any} */ (props.state)?.decide?.value ?? null,
+          count: at,
+        },
       }),
     },
   },
@@ -490,7 +490,7 @@ const Held = Html.component({
   },
 });
 
-test("WidgetOutput publishes outputs on mount, updates on prop or Model changes, and releases on unmount", async () => {
+test("Leaf publishes outputs on mount, updates on prop or Model changes, and releases on unmount", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Held, {
     decl: {
       verbs: { decide: { ...DECIDE_SPEC, writer: "user" } },
@@ -532,7 +532,7 @@ test("WidgetOutput publishes outputs on mount, updates on prop or Model changes,
   }
 });
 
-test("WidgetOutput deduplicates equal outputs across redraws, preserves object identity, and coalesces one task's updates", async () => {
+test("Leaf deduplicates equal outputs across redraws, preserves object identity, and coalesces one task's updates", async () => {
   const big = "x".repeat(20_000);
   const tag = registerWidget(`lf-effect-${++tags}`, Held, {
     decl: {
@@ -614,10 +614,10 @@ const Bumped = Html.component({
   model: Schema.Struct({ n: Schema.Number }),
   message: BumpMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: ({ n }) => ({ n }),
+      report: ({ n }) => ({ outputs: { n } }),
     },
   },
 }).make({
@@ -641,10 +641,10 @@ test("a producer a decision took off the page publishes nothing until the decisi
     model: Schema.Null,
     message: Schema.Never,
     reads: {
-      output: {
-        provider: WidgetOutput,
+      leaf: {
+        provider: Leaf,
         optional: true,
-        report: () => ({ decision: "held" }),
+        report: () => ({ outputs: { decision: "held" } }),
       },
     },
   }).make({
@@ -705,7 +705,7 @@ test("a producer a decision took off the page publishes nothing until the decisi
   }
 });
 
-test("WidgetOutput publishes updates triggered by a Mount on the first draw", async () => {
+test("Leaf publishes updates triggered by a Mount on the first draw", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Bumped, {
     decl: { outputs: { n: { contract: "count/v1" } } },
   });
@@ -1155,10 +1155,10 @@ const NoteProducer = Html.component({
   model: Schema.Struct({ val: Schema.Unknown }),
   message: Produce,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      report: (model) => ({ note: model.val }),
+      report: (model) => ({ outputs: { note: model.val } }),
     },
   },
 }).make({
@@ -1416,11 +1416,12 @@ const Shelf = Html.component({
   }),
   message: TripMsg,
   reads: {
-    reveal: {
-      provider: WidgetReveal,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      onChange: (trip) => (trip ? TripMsg.Asked(trip) : undefined),
-      report: (model) => model.shown,
+      onChange: (ask) =>
+        ask?._tag === "Show" ? TripMsg.Asked({ id: ask.id, key: ask.key }) : undefined,
+      report: (model) => ({ shown: model.shown }),
     },
   },
 }).make({
@@ -1542,7 +1543,7 @@ test("a widget whose input fails while it first draws is rendered once its last 
         root.children(
           h.div.children(
             h.span.class("note").children(h.props.note?.value ?? ""),
-            h.reads.drawing ? Busy(h, {}) : null,
+            h.reads.drawing ? Tell(h, { props: { busy: true } }) : null,
           ),
         ),
       ),
@@ -1644,8 +1645,10 @@ const Failing = Html.component({
           h.output.children(value),
           h.input.attr("type", "text"),
           failed?.value === value &&
-            ShowFailure(h, {
-              props: { reason: failed.reason, source: `row: ${value}` },
+            Tell(h, {
+              props: {
+                failure: { reason: failed.reason, source: `row: ${value}` },
+              },
             }),
         ),
       ),
@@ -2251,9 +2254,12 @@ const Marked = Html.component({
   view: (h) =>
     renderHost(h, (root) =>
       root.children(
-        Busy(h, { key: "hold" }),
+        Tell(h, { key: "hold", props: { busy: true } }),
         h.props.value?.value === "bad" &&
-          ShowFailure(h, { key: "failure", props: { reason: "cannot show bad" } }),
+          Tell(h, {
+            key: "failure",
+            props: { failure: { reason: "cannot show bad" } },
+          }),
         h.output.children(h.props.value?.value ?? ""),
       ),
     ),
@@ -3627,10 +3633,10 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
     model: Schema.Struct({}),
     message: Schema.Never,
     reads: {
-      output: {
-        provider: WidgetOutput,
+      leaf: {
+        provider: Leaf,
         optional: true,
-        report: (_model, { note }) => ({ note: note?.value ?? "" }),
+        report: (_model, { note }) => ({ outputs: { note: note?.value ?? "" } }),
       },
     },
   }).make({
@@ -3976,7 +3982,7 @@ test("a page-flow switch a later one supersedes before the set draws restores no
   }
 });
 
-test("Busy holds presentation per key and releases when its key disappears or the Seat unmounts", async () => {
+test("Tell busy holds presentation per key and releases when its key disappears or the Seat unmounts", async () => {
   const HoldWidget = Html.component({
     name: "HoldWidget",
     props: Schema.Struct({
@@ -3993,13 +3999,15 @@ test("Busy holds presentation per key and releases when its key disappears or th
         root.children(
           h.div.children(
             h.output.children((h.props.keys?.value ?? []).join(",")),
-            (h.props.keys?.value ?? []).map((key) => Busy(h, { key })),
+            (h.props.keys?.value ?? []).map((key) =>
+              Tell(h, { key, props: { busy: true } }),
+            ),
           ),
         ),
       ),
   });
 
-  // Through Seat, Busy holds `whenApplicationPresented()` until all keys
+  // Through Seat, Tell busy holds `whenApplicationPresented()` until all keys
   // clear or the Seat unmounts.
   const tag = registerWidget(`lf-effect-${++tags}`, HoldWidget, {
     decl: {
@@ -4737,7 +4745,7 @@ const heldReader = (/** @type {string} */ name, holding) =>
         root.children(
           h.div.children(
             h.output.children(h.props.value?.value ?? ""),
-            h.reads.holding ? Busy(h, {}) : null,
+            h.reads.holding ? Tell(h, { props: { busy: true } }) : null,
           ),
         ),
       ),
@@ -4868,7 +4876,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
             .class("face")
             .children(
               Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-                ? Busy(h, { key: "still-loading" })
+                ? Tell(h, { key: "still-loading", props: { busy: true } })
                 : null,
               h.props.id,
             ),
@@ -4984,7 +4992,10 @@ test("the render check's replay draws every widget's state again and waits for w
         root.children(
           h.output
             .onMount(DrawState({ state: h.props.state }))
-            .children("drawn", drawn !== h.props.state ? Busy(h, {}) : null),
+            .children(
+              "drawn",
+              drawn !== h.props.state ? Tell(h, { props: { busy: true } }) : null,
+            ),
         ),
       ),
   });
@@ -5013,7 +5024,7 @@ test("the render check's replay draws every widget's state again and waits for w
 });
 
 // Effect UI starts a hundred Commands in one step and the rest a step later, so among
-// many widgets a seat can hear of a `Busy` a step after the flush that placed it.
+// many widgets a seat can hear of a busy `Tell` a step after the flush that placed it.
 for (const count of [1, 60])
   test(`the render check's replay waits for each of ${count} widgets that hold the page a flush after its copy arrives`, async () => {
     const { replayStates, replayDrawn } =
@@ -5021,7 +5032,7 @@ for (const count of [1, 60])
     /** @type {PromiseWithResolvers<void>[]} */
     const drawings = [];
     const Copy = UiSchema.TaggedEnum({ Arrived: {}, Started: {}, Drew: {} });
-    // Its update answers a new copy with a Command, whose answer places the `Busy` in the
+    // Its update answers a new copy with a Command, whose answer places the busy `Tell` in the
     // next flush.
     const Start = Command.make(`test/StartCopy-${count}`, {}, () =>
       Effect.succeed(Copy.Started()),
@@ -5059,7 +5070,12 @@ for (const count of [1, 60])
       },
       view: (h, { drawing }) =>
         renderHost(h, (root) =>
-          root.children(h.output.children("drawn", drawing ? Busy(h, {}) : null)),
+          root.children(
+            h.output.children(
+              "drawn",
+              drawing ? Tell(h, { props: { busy: true } }) : null,
+            ),
+          ),
         ),
     });
     const tag = registerWidget(`lf-effect-${++tags}`, Late, {
@@ -5101,7 +5117,7 @@ test("removing a held Seat and remounting the same identity without a hold rende
             .class("face")
             .children(
               Object.hasOwn(h.props.attrs ?? {}, "data-hold")
-                ? Busy(h, { key: "still-loading" })
+                ? Tell(h, { key: "still-loading", props: { busy: true } })
                 : null,
               h.props.id,
             ),
@@ -5148,7 +5164,7 @@ test("removing a held Seat and remounting the same identity without a hold rende
   }
 });
 
-test("Busy runs in view on Flush 1 behind an unresolved Component.provide Layer", async () => {
+test("Tell busy runs in view on Flush 1 behind an unresolved Component.provide Layer", async () => {
   class DelayedService extends Context.Service()("DelayedService") {}
   const ready = Promise.withResolvers();
   const Inner = Html.component({
@@ -5165,7 +5181,9 @@ test("Busy runs in view on Flush 1 behind an unresolved Component.provide Layer"
           h.span
             .class("face")
             .children(
-              Object.hasOwn(h.props.attrs ?? {}, "data-hold") ? Busy(h, {}) : null,
+              Object.hasOwn(h.props.attrs ?? {}, "data-hold")
+                ? Tell(h, { props: { busy: true } })
+                : null,
               h.props.id,
             ),
         ),
@@ -5337,7 +5355,7 @@ test("a widget writes its own marks and style on its element, where the author's
   }
 });
 
-test("reveal waits for a seated widget's Busy mounted on beforematch and leaves authored details synchronous", async () => {
+test("reveal waits for a seated widget's Tell busy mounted on beforematch and leaves authored details synchronous", async () => {
   const finish = Promise.withResolvers();
   const RevealMsg = UiSchema.TaggedEnum({ Matched: {}, Done: {} });
   const Finish = Command.make("RevealBusy.finish", {}, () =>
@@ -5364,7 +5382,7 @@ test("reveal waits for a seated widget's Busy mounted on beforematch and leaves 
         root
           .onMount(OnMatch({}))
           .children(
-            model.busy ? Busy(h, {}) : null,
+            model.busy ? Tell(h, { props: { busy: true } }) : null,
             h.div
               .id("folded-box")
               .attr("hidden", "until-found")
@@ -5390,8 +5408,8 @@ test("reveal waits for a seated widget's Busy mounted on beforematch and leaves 
     assert.equal(authoredReveal.pending, false);
     assert.equal(mounted.host.querySelector("#authored-fold")?.open, true);
 
-    // A `beforematch` that mounts `Busy` in a widget without `outputs` holds
-    // `reveal().ready` until `Busy` clears.
+    // A `beforematch` that mounts a busy `Tell` in a widget without `outputs` holds
+    // `reveal().ready` until it clears.
     const matchReveal = reveal(
       mounted.host.querySelector("#folded-target"),
       () => true,
@@ -5585,6 +5603,198 @@ test("Focus and ScrollIntoView commands place focus by ref or selector and honor
     assert.equal(moves.at(-1)?.cause, "return");
   } finally {
     stop();
+    mounted.close();
+  }
+});
+
+test("Leaf delivers commandfor Invoke events on repeated clicks without replaying across Show trips", async () => {
+  const CmdMsg = UiSchema.TaggedEnum({
+    Invoked: {
+      id: Schema.Number,
+      command: Schema.String,
+      value: Schema.String,
+      label: Schema.String,
+    },
+    Asked: { id: Schema.Number, key: Schema.String },
+    Answered: {},
+  });
+  /** @type {Array<{ id: number, command: string, value: string, label: string }>} */
+  const received = [];
+  const Invoker = Html.component({
+    name: "LeafInvoker",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Struct({
+      pending: Schema.NullOr(Schema.Struct({ id: Schema.Number, key: Schema.String })),
+      shown: Schema.NullOr(
+        Schema.Struct({ id: Schema.Number, at: Schema.NullOr(Schema.String) }),
+      ),
+    }),
+    message: CmdMsg,
+    reads: {
+      leaf: {
+        provider: Leaf,
+        optional: true,
+        onChange: (ask) => {
+          if (ask?._tag === "Invoke")
+            return CmdMsg.Invoked({
+              id: ask.id,
+              command: ask.command,
+              value: ask.value,
+              label: ask.label,
+            });
+          if (ask?._tag === "Show") return CmdMsg.Asked({ id: ask.id, key: ask.key });
+          return undefined;
+        },
+        report: (model) => ({ shown: model.shown }),
+      },
+    },
+  }).make({
+    init: () => ({ pending: null, shown: null }),
+    update: {
+      Invoked: ($, msg) => {
+        received.push({
+          id: msg.id,
+          command: msg.command,
+          value: msg.value,
+          label: msg.label,
+        });
+        return $;
+      },
+      Asked: ($, { id, key }) => $.evolve({ pending: () => ({ id, key }) }),
+      Answered: ($) => {
+        const pending = $.model.pending;
+        if (!pending) return $;
+        return $.evolve({
+          pending: () => null,
+          shown: () => ({ id: pending.id, at: pending.key }),
+        });
+      },
+    },
+    view: (h) =>
+      renderHost(h, (root) =>
+        root.children(
+          h.button.class("answer").on("click", CmdMsg.Answered()).children("Answer"),
+        ),
+      ),
+  });
+
+  const tag = registerWidget(`lf-effect-${++tags}`, Invoker);
+  const id = `invoker-${tags}`;
+  const mounted = mountMarkup(
+    `<${tag} id="${id}"></${tag}>` +
+      `<button id="btn-${tags}" type="button" commandfor="${id}" command="--toggle" value="ada">  Ada Lovelace  </button>` +
+      `<span id="src-${tags}" value="raw">  Raw label  </span>`,
+  );
+  const dispatchCommand = (
+    /** @type {Element} */ target,
+    /** @type {string} */ command,
+    /** @type {Element | null} */ source,
+  ) => {
+    target.dispatchEvent(Object.assign(new Event("command"), { command, source }));
+  };
+  try {
+    await whenApplicationPresented();
+    await settled();
+    const host = /** @type {HTMLElement} */ (mounted.host.querySelector(tag));
+    const button = /** @type {HTMLButtonElement} */ (
+      mounted.host.querySelector(`#btn-${tags}`)
+    );
+    const span = /** @type {HTMLElement} */ (
+      mounted.host.querySelector(`#src-${tags}`)
+    );
+
+    // Repeated invocations in the same task and across tasks both deliver in order.
+    dispatchCommand(host, "--toggle", button);
+    dispatchCommand(host, "--toggle", button);
+    await settled();
+    assert.equal(received.length, 2);
+    assert.deepEqual(
+      received.map(({ command, value, label }) => ({ command, value, label })),
+      [
+        { command: "--toggle", value: "ada", label: "Ada Lovelace" },
+        { command: "--toggle", value: "ada", label: "Ada Lovelace" },
+      ],
+    );
+    assert.ok(received[1].id > received[0].id);
+
+    // Non-button source reads its `value` attribute.
+    dispatchCommand(host, "--pick", span);
+    await settled();
+    assert.equal(received.length, 3);
+    assert.deepEqual(
+      {
+        command: received[2].command,
+        value: received[2].value,
+        label: received[2].label,
+      },
+      { command: "--pick", value: "raw", label: "Raw label" },
+    );
+
+    // A command sent while a Show trip is open waits and delivers once the trip settles,
+    // without replaying earlier invocations.
+    const trip = askWidget({ id, scope: PAGE_OUTPUT_SCOPE }, "row-1");
+    await settled();
+    dispatchCommand(host, "--toggle", button);
+    await settled();
+    assert.equal(received.length, 3);
+    /** @type {HTMLButtonElement} */ (host.querySelector(".answer")).click();
+    assert.equal(await trip, "row-1");
+    await settled();
+    assert.equal(received.length, 4);
+    assert.ok(received[3].id > received[2].id);
+  } finally {
+    mounted.close();
+  }
+});
+
+test("Tell reports view-derived outputs from view", async () => {
+  const derived = createStateAtom("alpha");
+  const ViewTeller = Html.component({
+    name: "ViewTeller",
+    props: Schema.Struct(widgetProps),
+    model: Schema.Null,
+    message: Schema.Never,
+    reads: {
+      derived: shared(derived, "tell-view-derived"),
+    },
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      renderHost(h, (root) =>
+        root.children(
+          Tell(h, {
+            key: "status",
+            props: { outputs: { note: h.reads.derived } },
+          }),
+        ),
+      ),
+  });
+
+  const tag = registerWidget(`lf-effect-${++tags}`, ViewTeller, {
+    decl: { outputs: { note: { contract: "note/v1" } } },
+  });
+  const id = `view-teller-${tags}`;
+  const mounted = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  try {
+    await whenApplicationPresented();
+    await settled();
+    assert.equal(
+      readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id)?.outputs.note,
+      "alpha",
+    );
+
+    derived.set("beta");
+    await settled();
+    assert.equal(
+      readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id)?.outputs.note,
+      "beta",
+    );
+
+    mounted.close();
+    await settled();
+    assert.equal(readWidgetOutput(readAtom, PAGE_OUTPUT_SCOPE, id), null);
+  } finally {
     mounted.close();
   }
 });

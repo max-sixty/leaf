@@ -28,7 +28,7 @@
  * symbol for directional N-line expansion, so the controls use inline word labels with
  * directional arrows). Expanded lines persist in the tab as 1-based inclusive base-file
  * line ranges, so a revision that inserts or splits a hunk keeps the same lines open.
- * An authored note, an unresolved inline thread, or a trip (`WidgetReveal`) to a line
+ * An authored note, an unresolved inline thread, or a trip (`Leaf`) to a line
  * inside a collapsed gap expands that gap with two lines of surrounding context. A
  * separator's count of hidden lines and Pierre's "No newline at end of file" are the
  * page's words, as a file's change counts are, so a comment can point at them.
@@ -52,7 +52,7 @@
  * filtered-out one draws none of them, and drops them as it comes into view (`inView`),
  * so neither find in page nor Leaf's travel to a passage reaches a previous revision's
  * words. Leaf's presentation waits on each open file while it renders, with a keyed
- * `Busy` of its own, so a file one cause opens never lands as another's. Rows
+ * `Tell` of its own, so a file one cause opens never lands as another's. Rows
  * are keyed by the names their comments keep them by (`lineNames`), so an unchanged line
  * keeps its nodes, and a selection or focus in it, across a revision or expansion. Line conversations follow
  * the visible reader width while source lines may scroll sideways. Each source row owns
@@ -129,7 +129,6 @@ import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
 import {
   Announce,
   asReadingRegion,
-  Busy,
   itemMarks,
   defineWidget,
   type RenderedKeys,
@@ -138,15 +137,14 @@ import {
   Focus,
   InputReading,
   Kept,
+  Leaf,
   ScrollIntoView,
-  ShowFailure,
   type SourceElement,
   SourceElementRef,
+  Tell,
   WalkStop,
   type WidgetKeys,
-  WidgetOutput,
   widgetProps,
-  WidgetReveal,
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
@@ -1321,7 +1319,7 @@ const Press = Schema.Struct({
 // `pending` a step awaiting its destination or a separator press awaiting the rows it
 // showed, whichever the user made last, since either ends the other's gesture, and `walk`
 // the stop the last step reached, numbered from one count (`steps`); `trip` the last trip
-// to a file or line of the diff (`WidgetReveal`); `arrived` whether the files have
+// to a file or line of the diff (`Leaf`); `arrived` whether the files have
 // stood drawn, after which the author's patch never shows in their place again.
 const DiffModel = Schema.Struct({
   query: Schema.String,
@@ -2023,8 +2021,8 @@ const seating = (files: readonly ConnectFile[]) =>
 // What Leaf hears off the element, `<lf-diff>`, once each draw has committed: that the
 // files first stood drawn (`drawn`), `lf-layout` as the shown files, their folds or
 // their patches change, and each new failure of a file as the element's `error`. A diff
-// that can't be read at all says so in its view (`ShowFailure`).
-const Tell = Mount.makeStream(
+// that can't be read at all says so in its view (`Tell`).
+const TellDiff = Mount.makeStream(
   "TellDiff",
   {
     args: {
@@ -2992,7 +2990,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
     failed
       ? body.children(files(h, props, model, derived, places))
       : !ready
-        ? // Keep the body mounted while its `Busy`s wait for the first open files.
+        ? // Keep the body mounted while its `Tell`s wait for the first open files.
           body
         : records && derived.entries.length === 0
           ? // Two compared texts that are the same have no files, and say so where
@@ -3018,7 +3016,7 @@ function view(h: H, props: DiffProps, model: DiffModel) {
     root
       .ref(DiffRoot)
       .onMount(
-        Tell({
+        TellDiff({
           drawn: ready || failed !== null,
           files: shown,
           failures: ready && !failed ? failuresOf(derived) : [],
@@ -3031,14 +3029,19 @@ function view(h: H, props: DiffProps, model: DiffModel) {
           contents(h, [
             ...(failed
               ? [
-                  ShowFailure(h, {
+                  Tell(h, {
                     key: "failure",
-                    props: { reason: failed.message, source: failed.text ?? undefined },
+                    props: {
+                      failure: {
+                        reason: failed.message,
+                        source: failed.text ?? undefined,
+                      },
+                    },
                   }),
                 ]
               : derived.entries.flatMap(({ source, wanted, current }) =>
                   "file" in source && wanted && !current
-                    ? [Busy(h, { key: `busy:${source.path}` })]
+                    ? [Tell(h, { key: `busy:${source.path}`, props: { busy: true } })]
                     : [],
                 )),
             drawn(keys),
@@ -3216,7 +3219,7 @@ const numberedIn = (entry: Entry, coordinate: DiffCoordinate | null) => {
 const lineOf = (entry: Entry, coordinate: DiffCoordinate | null) =>
   entry.current && entry.rendering ? drawnLine(entry.rendering, coordinate) : null;
 
-// What the last trip to this diff came to (`WidgetReveal`): the row or the file that
+// What the last trip to this diff came to (`Leaf`): the row or the file that
 // shows its place, once the file is shown, its fold stands open and its current rows are
 // drawn; or nothing, where the source holds no such file or line. A file's threads are
 // seated once the view hears its fold open, whoever opened it, so the answer waits for
@@ -3328,13 +3331,21 @@ export const Diff = Html.component({
   model: DiffModel,
   message: DiffMessage,
   reads: {
-    output: {
-      provider: WidgetOutput,
+    leaf: {
+      provider: Leaf,
       optional: true,
-      // The file inventory, which a navigator beside the diff lists.
+      onChange: (ask) =>
+        ask?._tag === "Show"
+          ? DiffMessage.Asked({ id: ask.id, key: ask.key })
+          : undefined,
+      // The file inventory (which a navigator beside the diff lists), patch, and
+      // reveal answer (`shown` stays present as `LeafAnswer | null`).
       report: (model, props) => ({
-        files: filesOf(model, props),
-        patch: props.value?.value ?? null,
+        outputs: {
+          files: filesOf(model, props),
+          patch: props.value?.value ?? null,
+        },
+        shown: shownFor(props, model),
       }),
     },
     summaryHost: {
@@ -3343,12 +3354,6 @@ export const Diff = Html.component({
       report: (model, props) => ({
         summary: summaryOf(model, props),
       }),
-    },
-    reveal: {
-      provider: WidgetReveal,
-      optional: true,
-      onChange: (trip) => (trip ? DiffMessage.Asked(trip) : undefined),
-      report: (model, props) => shownFor(props, model),
     },
   },
 }).make({

@@ -116,11 +116,11 @@ Checks can miss these mistakes:
 
 Put listeners, observers, timers and libraries in a `Mount`, which cleans up after them.
 Its Effect returns a message or `Component.noop`: one that returns nothing fails the
-widget. Draw a custom element with `Html.customElement({ tag })`. Draw
-`Busy` while something is still loading, which the page then waits for, and `ShowFailure`
-while the widget can't draw what it was given: Leaf then shows the reason and tells the
-agent. For a failure that leaves the drawing whole, tell the agent with `reportFailure`
-from `/runtime/lib/failure.js`, giving it a drawn element and the error.
+widget. Draw a custom element with `Html.customElement({ tag })`. Place `Tell(h, { props: { busy: true } })` while something is still loading, which the
+page then waits for, and `Tell(h, { props: { failure: { reason } } })` (with optional
+`source` text) while the widget can't draw what it was given: Leaf then shows the reason
+beside the drawing and tells the agent. For a failure that leaves the drawing whole, tell the agent with
+`reportFailure` from `/runtime/lib/failure.js`, giving it a drawn element and the error.
 
 Draw Markdown that the widget holds as the page would:
 `renderSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`, as
@@ -290,15 +290,16 @@ changing doesn't redraw it.
 
 **Places drawn on demand.** Where a row or page is drawn only once opened, a link to
 `#<widget id>:<key>` or a thread can't reach it until the widget answers Leaf's request
-to show it:
+to show it through the `Leaf` share:
 
 ```js
 reads: {
-  reveal: {
-    provider: WidgetReveal,
+  leaf: {
+    provider: Leaf,
     optional: true,
-    onChange: (trip) => (trip ? Msg.Asked(trip) : undefined),
-    report: (model) => model.shown, // null until something was asked for
+    onChange: (ask) =>
+      ask?._tag === "Show" ? Msg.Asked({ id: ask.id, key: ask.key }) : undefined,
+    report: (model) => ({ shown: model.shown }), // null until something was asked for
   },
 },
 // in update:
@@ -311,12 +312,31 @@ on the drawn place that `standIn` in `defineWidget`'s options names for it.
 
 ### Coordination and server commands
 
-Widgets on one page pass values by `outputs` and `inputs`, bound by `id`. An output
-whose name isn't declared is published to nobody, without a finding. A button works
-another widget with `commandfor` and `command="--name"`, and nothing checks that the
-widget handles that name. A widget and those inside it share state by Effect UI's
-`shares` and `reads`: the inner one imports the key from the outer one's
-`/widgets/<tag>.js`. Each widget records only its own verbs.
+Widgets on one page pass values by `outputs` and `inputs`, bound by `id`. Report declared
+outputs on `Leaf` (`report: (model, props) => ({ outputs: { ... } })`), or from `view`
+with `Tell(h, { props: { outputs } })` when a value depends on `h.reads`. An output whose
+name isn't declared is published to nobody, without a finding.
+
+A button works another widget with `commandfor` and `command="--name"`, and nothing
+checks that the widget handles that name. Leaf catches the invoker command on the widget's
+element and delivers `{ _tag: "Invoke", id, command, value, label }` through `Leaf`:
+
+```js
+reads: {
+  leaf: {
+    provider: Leaf,
+    optional: true,
+    onChange: (ask) =>
+      ask?._tag === "Invoke"
+        ? Msg.Invoked({ command: ask.command, value: ask.value, label: ask.label })
+        : undefined,
+  },
+},
+```
+
+A widget and those inside it share state by Effect UI's `shares` and `reads`: the inner
+one imports the key from the outer one's `/widgets/<tag>.js`. Each widget records only
+its own verbs.
 
 ## Reading the page and content helpers
 

@@ -10,7 +10,7 @@ import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { Announce, Busy } from "/runtime/effect-widget.js";
+import { Announce, Tell } from "/runtime/effect-widget.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import "./boot.mjs";
@@ -648,12 +648,14 @@ test("a recording in a sample takes no press or key", () =>
   ));
 
 test("the recording is busy until the image it waits for is on screen", () => {
+  const busyTells = (view) =>
+    Scene.children(view, Tell).filter(({ props }) => props.busy === true);
   const scene = Scene.start(Trace, props);
   scene.shared(ScopeBindings, {});
   scene.shared(AdvertisesKeys, true);
-  assert.equal(Scene.children(scene.view, Busy).length, 1);
+  assert.equal(busyTells(scene.view).length, 1);
   scene.given((model) => ({ ...model, shown: "i1", viewed: true }));
-  assert.deepEqual(Scene.children(scene.view, Busy), []);
+  assert.deepEqual(busyTells(scene.view), []);
 });
 
 /** @param {string} markup @param {(container: HTMLElement, tree: any, parse: (markup: string) => any) => Promise<void>} steps */

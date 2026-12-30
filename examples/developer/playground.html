@@ -60,9 +60,9 @@
           var(--lf-raise-1);
         overflow: hidden;
         transition:
-          background var(--lf-motion-mark) var(--lf-motion-ease),
-          box-shadow var(--lf-motion-mark) var(--lf-motion-ease),
-          color var(--lf-motion-mark) var(--lf-motion-ease);
+          background var(--lf-motion-disclosure) ease-out,
+          box-shadow var(--lf-motion-disclosure) ease-out,
+          color var(--lf-motion-disclosure) ease-out;
       }
 
       #focus-playground[data-lf-playground-field-palette="dark"] .fi-pane {
@@ -212,11 +212,11 @@
 
       .fi-proposed .fi-focused {
         transition:
-          outline-color var(--lf-motion-mark) var(--lf-motion-ease),
-          outline-offset var(--lf-motion-mark) var(--lf-motion-ease),
-          box-shadow var(--lf-motion-mark) var(--lf-motion-ease),
-          background-color var(--lf-motion-mark) var(--lf-motion-ease),
-          border-color var(--lf-motion-mark) var(--lf-motion-ease);
+          outline-color var(--lf-motion-disclosure) ease-out,
+          outline-offset var(--lf-motion-disclosure) ease-out,
+          box-shadow var(--lf-motion-disclosure) ease-out,
+          background-color var(--lf-motion-disclosure) ease-out,
+          border-color var(--lf-motion-disclosure) ease-out;
       }
 
       #focus-playground[data-lf-playground-field-model="soft-ring"]
@@ -319,7 +319,7 @@
         background: var(--lf-card);
         box-shadow: var(--lf-raise-1);
         overflow: hidden;
-        transition: max-width var(--lf-motion-mark) var(--lf-motion-ease);
+        transition: max-width var(--lf-motion-disclosure) ease-out;
       }
 
       #explore-layout[data-lf-playground-field-viewport="sidecar"] .ex-window {
@@ -420,7 +420,7 @@
         border: 1px dashed var(--lf-border);
         border-radius: calc(var(--lf-r) / 2);
         background: var(--lf-field);
-        font: var(--lf-font-fine);
+        font: var(--lf-font-small);
         color: var(--lf-muted);
       }
 
@@ -775,8 +775,8 @@
                 <p>
                   Switch the viewport width above to watch the simulated frame animate
                   via
-                  <code>transition: max-width var(--lf-motion-mark)</code> with zero
-                  JavaScript.
+                  <code>transition: max-width var(--lf-motion-disclosure)</code> with
+                  zero JavaScript.
                 </p>
                 <div class="ex-wide-box">
                   Wide comparison table / available breakout stays clear of gutter

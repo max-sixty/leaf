@@ -73,7 +73,7 @@
     border-radius: var(--lf-r-s);
     background: var(--lf-accent-tint);
     color: var(--lf-accent);
-    font: var(--lf-font-chip);
+    font: var(--lf-font-small);
   }
 
   /* The one paragraph a user is guaranteed to read, so it is set as one: larger than the
@@ -222,7 +222,8 @@
   }
   dl.lf-stat dd small {
     color: var(--lf-muted);
-    font: var(--lf-font-status);
+    font: var(--lf-font-small);
+    font-weight: 500;
   }
 
   /* A horizontal scroll container. In `lf-idioms` (which outranks `lf-theme` / `base.css`

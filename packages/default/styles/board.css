@@ -138,7 +138,8 @@ lf-column[tone="danger"] {
 }
 lf-column::before,
 lf-column > .lf-column-name {
-  font: var(--lf-font-title);
+  font: var(--lf-font-ui);
+  font-weight: 600;
   color: var(--lf-ink-2);
   padding-inline-start: 14px;
   background: radial-gradient(circle, var(--lf-tone-dot) 3.5px, transparent 4px)
@@ -149,7 +150,7 @@ lf-column:dir(rtl) > .lf-column-name {
   background-position-x: right;
 }
 lf-column > .lf-column-count {
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
   /* Centre the count above the grip, inset from the card's 1px edge. */
@@ -164,7 +165,7 @@ lf-card {
   position: relative;
   --lf-ground: var(--lf-card);
   background: var(--lf-ground);
-  font: var(--lf-font-widget);
+  font: var(--lf-font-ui);
   color: var(--lf-ink-2);
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
@@ -230,7 +231,8 @@ lf-card {
    paragraph, so neither the title nor that paragraph has a margin between them. */
 lf-card > strong:first-of-type {
   display: block;
-  font: var(--lf-font-title);
+  font: var(--lf-font-ui);
+  font-weight: 600;
   color: var(--lf-ink);
   padding-block-end: var(--lf-sp-1);
   text-wrap: pretty;
@@ -245,7 +247,7 @@ lf-card > details {
   padding-block: 0;
 }
 lf-card > details > summary {
-  font: var(--lf-font-compact);
+  font: var(--lf-font-ui);
   color: var(--lf-muted);
 }
 /* A held card says so with its contour. The lift's shadow alone does not show on the
@@ -327,7 +329,8 @@ lf-card.lf-inhand::after {
   border-radius: var(--lf-r);
   background: var(--lf-card);
   color: var(--lf-ink);
-  font: var(--lf-font-title);
+  font: var(--lf-font-ui);
+  font-weight: 600;
   pointer-events: none;
   box-shadow: var(--lf-raise-2);
 }

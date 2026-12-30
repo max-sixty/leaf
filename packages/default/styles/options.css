@@ -113,7 +113,7 @@ lf-option {
       margin-block-start: calc(-1 * var(--lf-option-gap) - 1px);
     }
     &[multiple] {
-      padding-block-end: calc(var(--lf-option-gap) + var(--lf-line));
+      padding-block-end: calc(var(--lf-option-gap) + var(--lf-control-height));
     }
   }
 }
@@ -224,7 +224,7 @@ lf-option > dl.lf-facts {
   }
   & dd {
     margin: 0;
-    font: var(--lf-font-widget);
+    font: var(--lf-font-ui);
   }
 }
 /* The name fills its line beside the figures, so they dock level with it and the case

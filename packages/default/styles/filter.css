@@ -7,7 +7,8 @@ lf-filter {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-2);
+  gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-control-height))
+    var(--lf-sp-2);
   font: var(--lf-font-ui);
 }
 .lf-filter-search {

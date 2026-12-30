@@ -46,6 +46,9 @@ test("a page opens on the runtime's separate modules, as a checkout serves it", 
   const files = new Set<string>();
   await page.route(/\/(leaf|runtime\/.+)\.js(on)?$/, (route) => {
     const file = /\/((leaf|runtime\/.+)\.js(on)?)$/.exec(route.request().url())![1]!;
+    // When `dist/kernel` is built, the server's HTML emits `modulepreload` hints for
+    // joined chunks that unjoined `leaf.js` never imports; pass those straight through.
+    if (/^runtime\/bundle-[^/]+\.js$/.test(file)) return route.continue();
     files.add(file);
     const target = path.join(REPO_ROOT, "browser", file);
     if (fs.existsSync(target)) return route.fulfill({ path: target });

@@ -131,7 +131,7 @@ test("prepared install authors custom packages, checks, serves, and exports with
   );
   fs.writeFileSync(path.join(pageDir, "index.html"), PAGE, "utf8");
   await leaf("page", "check", pageDir, "--render");
-  await leaf("page", "stamp", pageDir, "--text", "Prepared installation verified");
+  await leaf("page", "publish", pageDir, "--text", "Prepared installation verified");
 
   const exported = path.join(workDir, "export.html");
   const server = await startServerProcess(

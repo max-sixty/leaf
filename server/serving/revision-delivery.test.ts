@@ -792,9 +792,7 @@ const lazy = () => import('/page/later.js');
         const headDoc = parseSourceDocument(delivered);
         const bodyDoc = parseSourceDocument(bodyOf(delivered));
         const scriptsDoc = parseSourceDocument(scriptsTemplateOf(delivered));
-        expect(scriptsDoc.externalScripts[0]!.attrs["src"]).toBe(
-          `${ROOT}/page/app.js`,
-        );
+        expect(scriptsDoc.externalScripts[0]!.attrs["src"]).toBe(`${ROOT}/page/app.js`);
         const authLink = headDoc.links.find(
           (l) => l.attrs["rel"] === "stylesheet" && !("data-lf-runtime" in l.attrs),
         );
@@ -1326,9 +1324,7 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
               registry: plainReg,
             },
           );
-          const parsed = parseSourceDocument(
-            variant === "runtime" ? bodyOf(out) : out,
-          );
+          const parsed = parseSourceDocument(variant === "runtime" ? bodyOf(out) : out);
           const codeEl = byTag(parsed, "lf-code")[0]!;
           const draftEl = byTag(parsed, "lf-draft")[0]!;
           expect(findEls(codeEl.childNodes, (e) => e.tagName === "script")).toEqual([]);

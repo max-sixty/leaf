@@ -246,7 +246,7 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
   }
 });
 
-test("changesSince removes <template id=\"lf-scripts\"> while keeping nested templates and declared shadow roots", async () => {
+test('changesSince removes <template id="lf-scripts"> while keeping nested templates and declared shadow roots', async () => {
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
   const { pageSourceAtom } = await import("/runtime/state/page-source.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");

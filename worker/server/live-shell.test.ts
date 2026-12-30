@@ -247,67 +247,73 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
       }),
   );
 
-  it.effect("renders SSR body HTML directly and keeps executable scripts in <template id=\"lf-scripts\">", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const { dir: root } = yield* Workspace;
-      const pageDir = pathService.join(root, "page");
-      const destination = pathService.join(root, "published");
+  it.effect(
+    'renders SSR body HTML directly and keeps executable scripts in <template id="lf-scripts">',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const { dir: root } = yield* Workspace;
+        const pageDir = pathService.join(root, "page");
+        const destination = pathService.join(root, "published");
 
-      const authored =
-        '<!doctype html><html lang="en"><head><title>Readable</title>' +
-        '<script type="module" src="./page/app.js"></script></head><body>' +
-        '<main class="layout-column">' +
-        '<style>.note::after { content: "</noscript></template>"; }</style>' +
-        "<h1>Published Heading</h1>" +
-        '<p title="</noscript></template>">Body prose with literal &lt;/noscript&gt;.</p>' +
-        "<!-- </noscript></template> -->" +
-        '<img src="./page/figure.svg" alt="Figure">' +
-        "<noscript><p>Authored noscript</p><script>window.nested = true;</script></noscript>" +
-        '<template id="sample"><p>Template child</p></template>' +
-        "<script>window.ran = true;</script>" +
-        "</main></body></html>";
+        const authored =
+          '<!doctype html><html lang="en"><head><title>Readable</title>' +
+          '<script type="module" src="./page/app.js"></script></head><body>' +
+          '<main class="layout-column">' +
+          '<style>.note::after { content: "</noscript></template>"; }</style>' +
+          "<h1>Published Heading</h1>" +
+          '<p title="</noscript></template>">Body prose with literal &lt;/noscript&gt;.</p>' +
+          "<!-- </noscript></template> -->" +
+          '<img src="./page/figure.svg" alt="Figure">' +
+          "<noscript><p>Authored noscript</p><script>window.nested = true;</script></noscript>" +
+          '<template id="sample"><p>Template child</p></template>' +
+          "<script>window.ran = true;</script>" +
+          "</main></body></html>";
 
-      yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
-        recursive: true,
-      });
-      yield* fs.writeFileString(
-        pathService.join(pageDir, "page/app.js"),
-        "export const ok = true;",
-      );
-      yield* fs.writeFileString(
-        pathService.join(pageDir, "page/figure.svg"),
-        '<svg xmlns="http://www.w3.org/2000/svg"/>',
-      );
-      yield* initPageFixture(pageDir, authored);
-      const activation = yield* activateSource(pageDir);
-      expect(activation.error).toBeNull();
-      const rev = activation.revision!;
+        yield* fs.makeDirectory(pathService.join(pageDir, "page"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "page/app.js"),
+          "export const ok = true;",
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "page/figure.svg"),
+          '<svg xmlns="http://www.w3.org/2000/svg"/>',
+        );
+        yield* initPageFixture(pageDir, authored);
+        const activation = yield* activateSource(pageDir);
+        expect(activation.error).toBeNull();
+        const rev = activation.revision!;
 
-      yield* writeLiveShell({
-        pageDir,
-        destination,
-        readings: new Map([[rev, { ok: true }]]),
-        pageRoot: "/docs/example",
-        assetRoot: "/_assets",
-      });
+        yield* writeLiveShell({
+          pageDir,
+          destination,
+          readings: new Map([[rev, { ok: true }]]),
+          pageRoot: "/docs/example",
+          assetRoot: "/_assets",
+        });
 
-      const doc = yield* fs.readFileString(pathService.join(destination, "index.html"));
-      expect(doc).not.toContain('<template id="lf-source">');
-      expect(doc).not.toContain("<noscript data-lf-runtime>");
-      expect(doc).toContain("Published Heading</h1>");
-      expect(doc).toContain("Body prose with literal &lt;/noscript&gt;.");
-      expect(doc).toMatch(
-        /src="\/_assets\/revisions\/r[^"]+\/page\/figure\.svg(?:\?[^"]+)?"/,
-      );
-      expect(doc).toContain("<noscript><p>Authored noscript</p><script>window.nested = true;</script></noscript>");
-      expect(doc).toContain('<template id="lf-scripts">');
-      expect(doc).toContain("<script>window.ran = true;</script>");
-      expect(doc.indexOf("window.ran = true")).toBeGreaterThan(
-        doc.indexOf('<template id="lf-scripts">'),
-      );
-    }),
+        const doc = yield* fs.readFileString(
+          pathService.join(destination, "index.html"),
+        );
+        expect(doc).not.toContain('<template id="lf-source">');
+        expect(doc).not.toContain("<noscript data-lf-runtime>");
+        expect(doc).toContain("Published Heading</h1>");
+        expect(doc).toContain("Body prose with literal &lt;/noscript&gt;.");
+        expect(doc).toMatch(
+          /src="\/_assets\/revisions\/r[^"]+\/page\/figure\.svg(?:\?[^"]+)?"/,
+        );
+        expect(doc).toContain(
+          "<noscript><p>Authored noscript</p><script>window.nested = true;</script></noscript>",
+        );
+        expect(doc).toContain('<template id="lf-scripts">');
+        expect(doc).toContain("<script>window.ran = true;</script>");
+        expect(doc.indexOf("window.ran = true")).toBeGreaterThan(
+          doc.indexOf('<template id="lf-scripts">'),
+        );
+      }),
   );
 
   it.effect.each([false, true])(

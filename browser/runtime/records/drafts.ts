@@ -50,9 +50,12 @@ import {
   Context,
   Effect,
   Equal,
+  FetchHttpClient,
   FiberHandle,
   FiberMap,
   FiberSet,
+  HttpClientRequest,
+  HttpClientResponse,
   KeyValueStore,
   Layer,
   Option,
@@ -65,7 +68,6 @@ import {
 } from "../base/effect-runtime.js";
 import { DocumentConfig } from "../state/context.js";
 import { ServerClient } from "../transport/server-client.js";
-import { executeHttp, received } from "../transport/http.js";
 import { Errors } from "../transport/errors.js";
 import {
   Notifications,
@@ -592,24 +594,9 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
       // while it was out, reads again. A read that fails stops, and the clock's tick
       // tries again (`catchUp`).
       const readDraftsOnce: Effect.Effect<void> = Effect.gen(function* () {
-        const payload = yield* executeHttp(
-          config.pageUrl("api/drafts"),
-          { headers: serverClient.documentHeaders() },
-          (response) =>
-            Effect.gen(function* () {
-              if (!serverClient.admitResponse(response)) {
-                return yield* new DraftTransferError({
-                  message: "drafts belong to another delivery",
-                });
-              }
-              if (!response.ok) {
-                return yield* new DraftTransferError({
-                  message: `drafts returned HTTP ${response.status}`,
-                });
-              }
-              return yield* received((): Promise<DraftsReading> => response.json());
-            }),
-        ).pipe(serverClient.whileAnswering);
+        const payload = yield* serverClient
+          .requestJson("GET /api/drafts", { what: "drafts" })
+          .pipe(serverClient.whileAnswering);
         hearReading(payload);
         tellUnsent();
       }).pipe(
@@ -645,43 +632,45 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
         record: DraftRecord,
         keepalive: boolean = false,
       ) =>
-        executeHttp(
-          config.pageUrl("api/draft"),
-          {
-            method: "POST",
-            headers: serverClient.documentHeaders({
-              "Content-Type": "application/json",
-            }),
-            body: JSON.stringify({
-              context,
-              expect: expect.filter((attempt) => attempt !== null),
-              unanswered: unanswered.length > 0 ? unanswered : undefined,
-              record,
-            }),
-            keepalive,
-          },
-          (response) =>
-            Effect.gen(function* () {
-              const readable = serverClient.admitResponse(response);
-              if (!response.ok) {
-                return yield* new DraftTransferError({
-                  message: `draft write returned HTTP ${response.status}`,
-                });
-              }
-              const answer: DraftWriteResponse = yield* received(() => response.json());
-              // Another delivery's answer still says that this document's words landed,
-              // these or an earlier write's. Unread, it would leave every later write
-              // naming a generation the server no longer holds, and refused.
-              const landed =
-                answer.written ||
-                copyOf(context)?.ours.has(answer.record?.attempt ?? "");
-              if (!readable && !landed) {
-                return yield* new DraftTransferError({
-                  message: "draft answer belongs to another delivery",
-                });
-              }
-              return answer;
-            }),
+        Effect.scoped(
+          serverClient.pageHttp
+            .execute(
+              HttpClientRequest.post(config.pageUrl("api/draft")).pipe(
+                HttpClientRequest.bodyJsonUnsafe({
+                  context,
+                  expect: expect.filter((attempt) => attempt !== null),
+                  ...(unanswered.length > 0 && { unanswered }),
+                  record,
+                }),
+              ),
+            )
+            .pipe(
+              Effect.provideService(FetchHttpClient.RequestInit, { keepalive }),
+              Effect.flatMap((response) =>
+                Effect.gen(function* () {
+                  const readable = serverClient.admitResponse(response);
+                  yield* HttpClientResponse.filterStatusOk(response);
+                  const answer = (yield* response.json) as DraftWriteResponse | null;
+                  if (!answer || typeof answer !== "object") {
+                    return yield* new DraftTransferError({
+                      message: "draft write returned no JSON object",
+                    });
+                  }
+                  // Another delivery's answer still says that this document's words landed,
+                  // these or an earlier write's. Unread, it would leave every later write
+                  // naming a generation the server no longer holds, and refused.
+                  const landed =
+                    answer.written ||
+                    copyOf(context)?.ours.has(answer.record?.attempt ?? "");
+                  if (!readable && !landed) {
+                    return yield* new DraftTransferError({
+                      message: "draft answer belongs to another delivery",
+                    });
+                  }
+                  return answer;
+                }),
+              ),
+            ),
         ).pipe(serverClient.whileAnswering);
 
       // The entries this document has in the browser's store, by attempt, and those it

@@ -63,6 +63,7 @@ import {
   Exit,
   Fiber,
   HtmlHead,
+  HttpClientResponse,
   Layer,
   Option,
   Scheduler,
@@ -142,7 +143,6 @@ import {
   readApplication,
 } from "../state/semantic-state.js";
 import { Errors } from "../transport/errors.js";
-import { readServed } from "../transport/http.js";
 import { ServerClient, type CompletedState } from "../transport/server-client.js";
 import { Notifications } from "../transport/notifications.js";
 import {
@@ -190,8 +190,22 @@ const PAGE_SHEET =
 
 export type InitialDocument = ReturnType<typeof captureInitialDocument>;
 
-/** The page as delivery wrote it, cloned from the SSR `<body>` (minus `#lf-scripts` and
- *  hydration comments) before boot hydrates it (leaf.js). */
+// Remove SSR `SeatLoading` attributes (`server/serving/ssr.ts`, `SsrSeatImpl`) so
+// `buildPageSource` and version comparisons see only authored attributes.
+const stripSsrLoading = (root: ParentNode): void => {
+  for (const el of root.querySelectorAll('[inert][aria-busy="true"]')) {
+    if (!el.localName.includes("-")) continue;
+    el.removeAttribute("inert");
+    el.removeAttribute("aria-busy");
+    for (const child of el.children) {
+      if (child.hasAttribute("data-lf-view")) child.removeAttribute("hidden");
+    }
+  }
+};
+
+/** The page as delivery wrote it, cloned from the SSR `<body>` (minus `#lf-scripts`,
+ *  hydration comments, and SSR `SeatLoading` attributes) before boot hydrates it
+ *  (leaf.js). */
 export function captureInitialDocument() {
   const body = pageDocument();
   const scriptsTpl = body.querySelector<HTMLTemplateElement>(
@@ -215,6 +229,7 @@ export function captureInitialDocument() {
     if (child === scriptsTpl || child.nodeType === Node.COMMENT_NODE) continue;
     fragment.append(child.cloneNode(true));
   }
+  stripSsrLoading(fragment);
   source.append(inert.importNode(fragment, true));
   // Preserve any declarative shadow roots already attached inside the live SSR body.
   const liveEls = [...body.querySelectorAll("*")].filter(
@@ -245,18 +260,30 @@ export function captureInitialDocument() {
 }
 
 /** Fetch an inert revision/comparison document with `DOMParser`, removing
- *  `<template id="lf-scripts">` so `<noscript>` stays text, declarative shadow
- *  templates stay readable as `<template>` children, `<pre>`/`<textarea>` keep leading
- *  newlines, and no scripts or custom elements run. `url` is the address state gives
- *  the revision or version, below the page's root. */
-const authoredDocument = (url: string): Effect.Effect<Document, VersionLoadError> =>
-  readServed(pageUrl(url.slice(1)), async (response) => {
-    const html = await response.text();
-    const parsed = new DOMParser().parseFromString(html, "text/html");
-    if (!parsed.body) throw new Error(`${url} holds no authored document`);
-    parsed.body.querySelector(":scope > template#lf-scripts")?.remove();
-    return parsed;
-  }).pipe(
+ *  `<template id="lf-scripts">` and SSR `SeatLoading` attributes so `<noscript>` stays
+ *  text, declarative shadow templates stay readable as `<template>` children,
+ *  `<pre>`/`<textarea>` keep leading newlines, and no scripts or custom elements run.
+ *  `url` is the address state gives the revision or version, below the page's root. */
+const authoredDocument = (
+  url: string,
+): Effect.Effect<Document, VersionLoadError, ServerClient> =>
+  Effect.flatMap(ServerClient, (client) =>
+    Effect.scoped(
+      client.http.get(pageUrl(url.slice(1))).pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap((response) => response.text),
+      ),
+    ),
+  ).pipe(
+    Effect.flatMap((html) =>
+      Effect.try(() => {
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        if (!parsed.body) throw new Error(`${url} holds no authored document`);
+        parsed.body.querySelector(":scope > template#lf-scripts")?.remove();
+        stripSsrLoading(parsed.body);
+        return parsed;
+      }),
+    ),
     Effect.mapError(
       (cause) => new VersionLoadError({ message: `${url} not loaded`, cause }),
     ),
@@ -912,7 +939,9 @@ export class Versions extends Context.Service<Versions, VersionsService>()(
           return [link, sheet] as const;
         });
         const loadRevision = Effect.fn(function* (url: string) {
-          const doc = yield* authoredDocument(url);
+          const doc = yield* authoredDocument(url).pipe(
+            Effect.provideService(ServerClient, serverClient),
+          );
           const source = pageDocument(doc);
           const nodes = buildPageSource(source);
           const held = [...shown().headNodes];

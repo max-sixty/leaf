@@ -266,7 +266,7 @@ describe("agents/thread", () => {
     () =>
       Effect.gen(function* () {
         const p = yield* openThreadPage();
-        const stamped = yield* p.cli("page", "stamp", p.pageDir, "--text", "v1");
+        const stamped = yield* p.cli("page", "publish", p.pageDir, "--text", "v1");
         assert.strictEqual(stamped.exitCode, 0, stamped.stderr || stamped.stdout);
         yield* appendEvent(p.pageDir, {
           kind: "comment",

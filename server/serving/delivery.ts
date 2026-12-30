@@ -35,11 +35,7 @@ import {
   safeUnquote,
 } from "../source/urls";
 import { HtmlServer } from "effect/ui/html";
-import {
-  EUI_STATE_OPEN,
-  INITIAL_STATE_OPEN,
-  jsonScript,
-} from "./document-markers";
+import { EUI_STATE_OPEN, INITIAL_STATE_OPEN, jsonScript } from "./document-markers";
 import { renderDocumentBody } from "./ssr";
 import {
   BROWSER_DIRS,

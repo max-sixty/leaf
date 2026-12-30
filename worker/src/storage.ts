@@ -59,10 +59,7 @@ import * as Tar from "effect/encoding/Tar";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import type { ServedState } from "../../browser/types/contract.js";
-import {
-  INITIAL_STATE_OPEN,
-  jsonScript,
-} from "../../server/serving/document-markers";
+import { INITIAL_STATE_OPEN, jsonScript } from "../../server/serving/document-markers";
 import { DraftsStoreSchema, type DraftsStore } from "../../server/records/drafts-store";
 import { SITE_ORIGIN } from "../server/constants";
 import {

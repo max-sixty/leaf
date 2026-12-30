@@ -55,11 +55,10 @@ test("a reload the user takes while typing still waits for what they sent", asyn
   // With nothing owed there is nothing to take.
   assert.equal(serverClient.takeReload(), false);
   assert.equal(owed(), false);
-  serverClient.admitResponse(
-    new Response("{}", {
-      headers: { "Leaf-Release": "release-2", "Leaf-Layer": "layer-2" },
-    }),
-  );
+  serverClient.admitResponse({
+    status: 200,
+    headers: { "leaf-release": "release-2", "leaf-layer": "layer-2" },
+  });
   assert.equal(owed(), true);
   assert.equal(serverClient.takeReload(), true);
   // A wait of the reload's own kind (`reloadDue`), ended by a later change, ends after a

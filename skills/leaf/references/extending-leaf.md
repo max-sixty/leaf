@@ -397,14 +397,13 @@ with `"return"`. Popovers are native `<dialog>` or `[popover]` with the `lf-popo
 class. A widget that steps through stops, such as a diff's hunks, keeps `WalkStop` on
 the current one, with `step` raised at each landing.
 
-## Threads, visual parts, and margin contributions
+## Threads and visual parts
 
 From `/runtime/threads.js`: `ThreadCards(h, { key, props: { item } })` draws a row's
 threads beside it rather than in the margin, once per row, where `item` is the key you
 gave `itemMarks`. `ThreadMark` draws the button that starts and opens a thread.
 `ComposeThread.make({ item })` opens the comment box on that row, or on the part with that
-id of a drawing that declares its parts in `visual` (`picture-parts.md`). From
-`effect-widget.js`, `.onMount(Contribute({ margin }))` puts an entry in the margin.
+id of a drawing that declares its parts in `visual` (`picture-parts.md`).
 `ThreadCards` folds resolved threads under one line, which you style by
 `.lf-resolved-threads` and `.lf-resolved-summary`.
 
@@ -418,7 +417,11 @@ there, waits. Raise `release` to show news it held back. When the widget stops d
 this view, the thread open in it closes, and Back to the view asks for it again. A widget
 that only hides its conversations, as behind a switch, passes `hidden: true` while it
 does. For a chat, pass `keeps: true`: a send then leaves the user in the box. The widget
-needs an `id`.
+needs an `id`. To open a thread in place of a list, follow `readThreads(get)`: `open` is the
+key of the thread that stands open, and goes to null when Back closes it, so the list
+returns then. `drafted` holds the reply the user hasn't sent in each thread, by its id. A
+whole thread draws its own Resolve on its first message, which `resolves: false` leaves to
+the view's own head. `hint` is what an empty `"reply"` part says.
 `examples/developer/lunch-chat.page` under `leaf --root` is one to copy.
 
 ## Framing other Leaf pages (`?focus=` and `leaf-embed`)

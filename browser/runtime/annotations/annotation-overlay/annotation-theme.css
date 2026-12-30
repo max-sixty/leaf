@@ -103,9 +103,8 @@
   gap: 4px;
   white-space: nowrap;
 }
-/* This rule states only the pointer: an ink here would never reach an entry, since
- * every entry carries a behavior, and each of the three states a colour one class
- * heavier than this. */
+/* This rule states only the pointer; the entry's ink lives on `.lf-margin-face` in
+ * `controls.css`. */
 .lf-margin-marker {
   pointer-events: auto;
 }
@@ -148,7 +147,7 @@
   }
 }
 .lf-margin-receipt {
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   font-weight: 600;
 }
 .lf-margin-receipt[data-lf-margin-receipt="negative"] {

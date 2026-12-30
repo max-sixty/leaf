@@ -42,8 +42,7 @@
  * comment's or a message's being rewritten, by that draft (draft-editors.js, `draftFocus`),
  * since the arriving document draws that box only once its owner's route reopens it,
  * and anywhere else, a thread's reply included, by the identity a revision's reload
- * carries it by, with the caret (carry.js, `focusKey`); the selection
- * (`readSelection`); and the list
+ * carries it by, with the caret (carry.js, `focusKey`); and the list
  * the floating panel showed, with the row the user was on, which the URL's claim shows
  * again (thread/address.js). Leaving the document, it also holds the values typed into
  * the page's authored controls and their disclosures (records/carry.js, `pageState`),
@@ -157,6 +156,7 @@
 
 import { AtomRegistry, Context, Effect, Layer, type Scope } from "/vendor/effect-ui.js";
 import {
+  clearSelection,
   drawnEnds,
   holdSelection,
   nodeLength,
@@ -181,8 +181,8 @@ import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js"
 import type { NavigationKind } from "./document-arrival.js";
 import { placeOf } from "./current-target.js";
 import { under, upFrom } from "../lib/composed-tree.js";
-import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
-import { inChrome, MESSAGE_BODY } from "../base/ui-marks.js";
+import { closestAcross } from "../shared/shadow-tree.js";
+import { inChrome } from "../base/ui-marks.js";
 import { presented } from "../dom/geometry.js";
 import { landTarget, targetShown } from "../readings/landing-scroll.js";
 import { stopReadingScrolls } from "../readings/reading-regions.js";
@@ -203,19 +203,7 @@ import {
   revealFragment,
 } from "../readings/anchor-resolution.js";
 import { targetSegments } from "../readings/resolved-target.js";
-import {
-  authoredScope,
-  blockAt,
-  findQuote,
-  messageReading,
-  pageDocument,
-  pageWords,
-  passageIn,
-  segmentsIn,
-  spanIn,
-  wholePage,
-} from "../readings/passages.js";
-import { pointAt } from "../readings/segment-text.js";
+import { pageWords } from "../readings/passages.js";
 import { focusByKey, focusKey } from "./carry.js";
 import { draftFocus } from "./draft-editors.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
@@ -227,12 +215,10 @@ import { ServerClient } from "../transport/server-client.js";
 import type { WorkingPlace, ThreadReading } from "../base/held-place.js";
 import type { OpenThread } from "./thread/address.js";
 import type { CarryRecord, FocusKey, TypedWords } from "./carry.js";
-import type { CapturedAnchor } from "../readings/anchor-resolution.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import type { ReadingPlace } from "../readings/reading-place.js";
 import type { SelectionEnd } from "../dom/native-selection.js";
 import type { LandingTarget, NavigationStep } from "../dom/arrival-plan.js";
-import type { PageReading, Segment } from "../readings/passages.js";
 
 type HeldSelectionEnd = NonNullable<WorkingPlace["ends"]>[number];
 type ThreadPlace = NonNullable<WorkingPlace["thread"]>;
@@ -240,16 +226,6 @@ type ViewReading = ThreadReading & { reader: "primary" | "card" };
 type RecordFocus =
   | (Omit<FocusKey, "thread"> & { thread?: string | null })
   | NonNullable<ReturnType<typeof draftFocus>>;
-type RecordSelection =
-  | { anchor: CapturedAnchor; ends: [number, number] }
-  | {
-      thread: string | null;
-      message: string;
-      quote: string;
-      prefix?: string;
-      suffix?: string;
-      ends: [number, number];
-    };
 export type RecordList = {
   view: string;
   tab: "user" | "agent" | null;
@@ -270,7 +246,6 @@ export type CapturedView = {
 export type EntryRecord = CapturedView & {
   focus: RecordFocus | null;
   shown: boolean;
-  selection: RecordSelection | null;
   thread: ViewReading | null;
   list: RecordList | null;
   // Whether the `<details>` the entry's fragment names stood closed.
@@ -296,16 +271,11 @@ export type ThreadClaim = (
 export function readPlace(focus: Element | null = deepFocus()): WorkingPlace {
   const place = placeOf(readAtom, focus);
   const selection = getSelection();
-  const held = selection && drawnEnds(selection);
-  const ends: [HeldSelectionEnd, HeldSelectionEnd] | null = held && [
-    [new WeakRef(held[0][0]), held[0][1]],
-    [new WeakRef(held[1][0]), held[1][1]],
-  ];
   return {
     focus: focus && new WeakRef(focus),
     place: place && new WeakRef(place),
     caret: readCaret(focus),
-    ends,
+    ends: selection && heldEnds(selection),
     thread: threadPlaceOf(focus),
     shown: visibleFocus() !== null,
   };
@@ -321,13 +291,23 @@ function threadPlaceOf(focus: Element | null): ThreadPlace | null {
   return id ? { id, reading: readingIn(whole) } : null;
 }
 
+function heldEnds(selection: Selection): WorkingPlace["ends"] {
+  const ends = drawnEnds(selection);
+  return (
+    ends && [
+      [new WeakRef(ends[0][0]), ends[0][1]],
+      [new WeakRef(ends[1][0]), ends[1][1]],
+    ]
+  );
+}
+
 // Select between two ends, or none where either is gone. Editing the passage can remove
 // a saved end; the place returned to then supplies the next walk's origin.
 function returnSelection(ends: [SelectionEnd | null, SelectionEnd | null] | null) {
   const selection = getSelection();
   if (!selection) return;
-  selection.removeAllRanges();
   if (ends?.[0] && ends[1]) selectEnds(ends[0], ends[1]);
+  else clearSelection(selection);
 }
 
 function returnEnd([ref, offset]: HeldSelectionEnd): SelectionEnd | null {
@@ -353,125 +333,6 @@ const unnamed = <T extends object | null>(part: T, open: OpenThread | null): T =
   part && "thread" in part && part.thread === open?.id
     ? { ...part, thread: null }
     : part;
-
-// The page's selection: the passage a comment on its words would quote, or on its
-// block's words for a caret or a run of spaces (readings/anchor-resolution.js, `anchorForRange`),
-// found again by its words in whatever revision draws them; and each of its ends, anchor
-// end first, as how far it stands from that passage's start in the reading of the page
-// that holds it (readings/passages.js, `spanIn`; readings/segment-text.js, `pointAt`). The quote alone can't hold the ends:
-// it trims the spaces at its edges and holds no caret, so a caret before a space came
-// back after it. Words selected in Leaf's own interface are no passage of the page.
-function readSelection(): EntryRecord["selection"] {
-  const selection = getSelection();
-  const range = selection?.rangeCount ? pageRange(selection) : null;
-  if (!selection || !range) return null;
-  const directed = (ends: [number, number]): [number, number] =>
-    selectionBackward(selection, range) ? [ends[1], ends[0]] : ends;
-  const turn = closestAcross(range.startContainer, "[data-lf-message]");
-  if (turn && renderedUnder(range.endContainer, turn))
-    return inMessage(turn, range, directed);
-  if (!pageWords(range.startContainer)) return null;
-  const words = /\S/.test(range.toString()) ? range : blockWords(range.startContainer);
-  const anchor = words && anchorForRange(words);
-  const segments = anchor?.quote ? targetSegments(resolveAnchor(anchor)) : [];
-  if (!anchor || !segments[0]) return null;
-  const reading = wholePage();
-  const [base] = spanIn(reading, segments);
-  const start = readingIndex(reading, range.startContainer, range.startOffset);
-  const end = readingIndex(reading, range.endContainer, range.endOffset);
-  if (start === null || end === null) return null;
-  return { anchor, ends: directed([start - base, end - base]) };
-}
-// A selection inside one message of a thread, which the page's reading doesn't hold:
-// the message, by its thread and its id, and the passage the selection is, in the
-// reading of the message's body (readings/passages.js, `messageReading`, `passageIn`), with each
-// end as how far it stands from that passage's start, as a page selection keeps its
-// ends. The message's head, whose age changes as time passes, is no part of that
-// reading, and a rewrite of the message finds the words again by the quote rules,
-// never by an offset among copies (`messageEnds`).
-function inMessage(
-  turn: Element,
-  range: AbstractRange,
-  directed: (ends: [number, number]) => [number, number],
-): RecordSelection | null {
-  const drawing = closestAcross(turn, THREAD);
-  const thread = drawing && drawnThreadId(wholeThread(drawing));
-  const message = turn.getAttribute("data-lf-message");
-  const body = authoredScope(range.startContainer);
-  if (!thread || !message || !turn.contains(body) || !body.contains(range.endContainer))
-    return null;
-  const reading = messageReading(body);
-  const start = readingIndex(reading, range.startContainer, range.startOffset);
-  const end = readingIndex(reading, range.endContainer, range.endOffset);
-  // A caret holds no words to find it again by.
-  if (start === null || end === null || start === end) return null;
-  const passage = passageIn(reading, Math.min(start, end), Math.max(start, end));
-  if (!passage) return null;
-  const { at, ...quoted } = passage;
-  return { thread, message, ...quoted, ends: directed([start - at, end - at]) };
-}
-// The words of the block holding `node`, as a range.
-function blockWords(node: Node) {
-  const block = blockAt(node);
-  if (!block) return null;
-  const words = document.createRange();
-  words.selectNodeContents(block);
-  return words;
-}
-// Where a point stands in `reading`: its text's place there and its offset, or, for a
-// point between elements, the first character after it in its block, else the end of
-// the last before it; null for a point the reading doesn't hold.
-function readingIndex(reading: PageReading, node: Node, offset: number) {
-  let text: Node = node;
-  let at = offset;
-  if (!(node instanceof Text)) {
-    const block = blockAt(node) ?? pageDocument();
-    const after = document.createRange();
-    after.setStart(node, offset);
-    after.setEnd(block, block.childNodes.length);
-    const before = document.createRange();
-    before.setStart(block, 0);
-    before.setEnd(node, offset);
-    const next = segmentsIn(after)[0];
-    const last = next ? null : segmentsIn(before).at(-1);
-    if (next) [text, at] = [next.node, next.start];
-    else if (last) [text, at] = [last.node, last.end];
-    else return null;
-  }
-  const start = text instanceof Text ? reading.positions.get(text) : undefined;
-  return start === undefined ? null : start + at;
-}
-
-// The ends a record's selection names now, or none where its words are gone. An end
-// standing on an edge between elements, which holds no character, comes back just after
-// the character before it.
-function passageEnds({
-  anchor,
-  ends,
-}: Extract<RecordSelection, { anchor: unknown }>): [SelectionEnd, SelectionEnd] | null {
-  const segments = targetSegments(resolveAnchor(anchor));
-  // Words the page draws, since a passage resolves through what a reader has shut too.
-  if (!segments[0] || !segments.every(({ node }) => drawn(upFrom(node)))) return null;
-  return endsFrom(wholePage(), segments, ends);
-}
-
-// The ends `ends` name from the start of the passage `segments` in `reading`.
-function endsFrom(
-  reading: PageReading,
-  segments: readonly Segment[],
-  ends: [number, number],
-): [SelectionEnd, SelectionEnd] | null {
-  const [base] = spanIn(reading, segments);
-  const point = (i: number): SelectionEnd | null => {
-    const at = pointAt(reading, base + i);
-    if (at) return [at.node, at.offset];
-    const before = pointAt(reading, base + i - 1);
-    return before ? [before.node, before.offset + 1] : null;
-  };
-  const from = point(ends[0]);
-  const to = point(ends[1]);
-  return from && to ? [from, to] : null;
-}
 
 // Whether a record can place the page itself: a landmark it can find again, its start,
 // or a raw offset read in this scroller at this width and revision (readings/reading-place.js).
@@ -620,30 +481,6 @@ export class History extends Context.Service<History, HistoryService>()(
         returnSelection(ends && [returnEnd(ends[0]), returnEnd(ends[1])]);
       }
 
-      // The ends a message selection names in the drawing of its thread: from the start of
-      // its passage, found in the message's body by the quote rules a comment is found by, a
-      // unique match in its context or its sole copy (readings/passages.js, `findQuote`); none where
-      // the message is gone or shut, or a rewrite took the words out or leaves no one copy.
-      function messageEnds(
-        {
-          message,
-          quote,
-          ends,
-          ...context
-        }: Extract<RecordSelection, { message: string }>,
-        thread: string | null,
-      ): [SelectionEnd, SelectionEnd] | null {
-        const drawing = thread ? host?.thread.focusTarget(thread, "thread") : null;
-        const turn = drawing?.querySelector(
-          `[data-lf-message="${CSS.escape(message)}"]`,
-        );
-        const body = turn?.querySelector(MESSAGE_BODY);
-        if (!body || !drawn(body)) return null;
-        const reading = messageReading(body);
-        const segments = findQuote(reading, quote, context);
-        return segments[0] ? endsFrom(reading, segments, ends) : null;
-      }
-
       // While a restoration still owes the user its record, that record is where they are
       // (`beginRestoration`).
       function readRecord(
@@ -663,7 +500,6 @@ export class History extends Context.Service<History, HistoryService>()(
           // The open view's thread is the one the entry's URL names (the header).
           focus: unnamed(focus, open),
           shown: focusShows(),
-          selection: unnamed(readSelection(), open),
           thread: open && reading ? { ...reading, reader: open.reader } : null,
           list: host?.list() ?? null,
           folded: Boolean(
@@ -682,29 +518,30 @@ export class History extends Context.Service<History, HistoryService>()(
           return holdSelection([document.body]) ?? (() => {});
         const native = getSelection();
         if (!native || native.isCollapsed || !native.rangeCount) return () => {};
-        const open = host?.thread.open() ?? null;
-        const saved = readSelection();
-        if (!saved) return () => {};
-        const range = native.getRangeAt(0);
-        const startNode = range.startContainer;
-        const endNode = range.endContainer;
-        const beforeText = range.toString();
+        const range = pageRange(native);
+        if (range.collapsed) return () => {};
+        const inPage = pageWords(range.startContainer);
+        if (!inPage && !closestAcross(range.startContainer, "[data-lf-message]"))
+          return () => {};
+        const words = range.toString();
+        const ends = heldEnds(native);
+        const anchor = inPage && /\S/.test(words) ? anchorForRange(range) : null;
+        const backward = selectionBackward(native, range);
         return () => {
-          const after = getSelection();
-          if (
-            after &&
-            !after.isCollapsed &&
-            after.rangeCount > 0 &&
-            startNode.isConnected &&
-            endNode.isConnected &&
-            after.getRangeAt(0).toString() === beforeText
-          )
+          const now = getSelection();
+          if (now?.isCollapsed === false && pageRange(now).toString() === words) return;
+          const live = ends && [returnEnd(ends[0]), returnEnd(ends[1])];
+          if (live?.[0] && live[1] && range.toString() === words) {
+            returnSelection([live[0], live[1]]);
             return;
-          const ends =
-            "message" in saved
-              ? messageEnds(saved, saved.thread ?? open?.id ?? null)
-              : passageEnds(saved);
-          if (ends) returnSelection(ends);
+          }
+          const segments = anchor ? targetSegments(resolveAnchor(anchor)) : [];
+          const last = segments.at(-1);
+          if (last && segments.every(({ node }) => drawn(upFrom(node)))) {
+            const from: SelectionEnd = [segments[0]!.node, segments[0]!.start];
+            const to: SelectionEnd = [last.node, last.end];
+            returnSelection(backward ? [to, from] : [from, to]);
+          }
         };
       }
 
@@ -742,15 +579,13 @@ export class History extends Context.Service<History, HistoryService>()(
             : null;
         // A field's caret is its whole selection, and clearing the document's would
         // collapse it.
-        if (focus && key?.caret) return;
+        if (
+          focus &&
+          (key?.caret || (focus instanceof HTMLElement && focus.isContentEditable))
+        )
+          return;
         if (!focus && !record.list) landAtReading();
-        const { selection } = record;
-        returnSelection(
-          selection &&
-            ("message" in selection
-              ? messageEnds(selection, selection.thread ?? open?.id ?? null)
-              : passageEnds(selection)),
-        );
+        clearSelection(getSelection());
       }
 
       function write(

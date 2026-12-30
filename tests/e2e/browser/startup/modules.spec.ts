@@ -101,7 +101,7 @@ test("startup continues while the registry fetch is held", async ({ page, serve 
     const nativeFetch = window.fetch.bind(window);
     window.lfRegistryGate = new Promise((r) => { window.lfReleaseRegistry = r; });
     window.fetch = async (...args) => {
-      const url = typeof args[0] === "string" ? args[0] : args[0].url;
+      const url = args[0] instanceof Request ? args[0].url : String(args[0]);
       if (new URL(url, location.href).pathname.endsWith("/registry.json")) {
         window.lfRegistryBlocked = true;
         return window.lfRegistryGate.then(() => nativeFetch(...args));

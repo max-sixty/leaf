@@ -47,7 +47,7 @@ import { releaseFocus } from "./dom/focus-layers.js";
 import { focusDestination, focused } from "./dom/focus.js";
 import { drawn } from "./dom/focus-targets.js";
 import { onScreenKeyboardLayer } from "./dom/on-screen-keyboard.js";
-import { drawn as whereDrawn } from "./records/thread/destination.js";
+import { closeReader, drawn as whereDrawn } from "./records/thread/destination.js";
 import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
@@ -192,6 +192,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
           shown: openThreadAtom,
           putAway: (list, from) => {
             margin.closeCard();
+            closeReader();
             return floatingPanel.putThreadAway(list, from);
           },
           openPageThread: anchorTravel.openPageThread,

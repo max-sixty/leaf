@@ -1412,7 +1412,7 @@ describe("agents/thread: revision moves, rewritten-anchor, and stamping restatem
           .replace("</section>", "<lf-unknown></lf-unknown></section>"),
       );
       expect(failureText(yield* Effect.flip(p4.stamp("Revised")))).toContain(
-        "refusing to stamp",
+        "refusing to publish",
       );
       expect(latestRevision(yield* p4.readLog())).toBe(1);
       expect(yield* p4.readLog()).toEqual(before4);

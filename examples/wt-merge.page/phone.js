@@ -16,7 +16,7 @@ const colors = {
   main: "--lf-accent",
   feat: "--lf-warn-ink",
   squash: "--lf-series-4",
-  ghost: "--lf-border",
+  ghost: "--lf-rule",
   ok: "--lf-ok-ink",
   bad: "--lf-danger-ink",
   warn: "--lf-warn-ink",

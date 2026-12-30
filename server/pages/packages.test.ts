@@ -436,7 +436,7 @@ describe("pages/packages (init, install, list, and run)", () => {
         yield* fs.makeDirectory(pathService.join(source, "styles"));
         yield* fs.writeFileString(
           pathService.join(source, "styles", "part.css"),
-          "lf-callout { border: 1px solid var(--lf-border); }\n",
+          "lf-callout { border: 1px solid var(--lf-rule); }\n",
         );
         yield* fs.writeFileString(
           pathService.join(source, "theme.css"),

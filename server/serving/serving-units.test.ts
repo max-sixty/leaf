@@ -1,7 +1,7 @@
 /**
  * Unit & subsystem tests for `server/serving/{tail,drafts,handoff,listing-publisher,lifetime}.ts`.
  */
-import { BunServices } from "@effect/platform-bun";
+import { describe, expect, it } from "@effect/vitest";
 import {
   Clock,
   ConfigProvider,
@@ -12,7 +12,6 @@ import {
   Fiber,
   FileSystem,
   Layer,
-  Path,
   PlatformError,
   Queue,
   Ref,
@@ -23,12 +22,11 @@ import {
 import { HttpClient, HttpClientResponse, HttpServerRequest } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import { TestClock } from "effect/testing";
-import { describe, expect, it } from "vitest";
 import { Inference, InferenceError } from "../agents/inference/index";
-import { LiveAgentsLayer } from "../agents/live-layer";
 import { type PagePresence, Presence } from "../agents/presence";
 import { PAGE_CLAIM } from "../agents/schemas";
 import { Sessions } from "../agents/sessions";
+import { DEAD_PID, withEnv, Workspace } from "../agents/test-helpers";
 import { Wake } from "../agents/wake";
 import { cmdInit } from "../pages/vendoring";
 import { FileLock } from "../platform/file-lock";
@@ -40,14 +38,15 @@ import { readEvents } from "../records/events";
 import { readObservations } from "../records/observations";
 import { readRenderReading } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
+import { parseSourceDocument } from "../source/html";
 import { SERVER_LOCK, canonicalPath } from "../storage/files";
 import { StateHome } from "../storage/state-home";
-import { parseSourceDocument } from "../source/html";
 import { handOn } from "./answers";
 import { bindConnection, ConnectionHttpClient, fetchConnection } from "./connections";
 import { decodeJsonSchema, readJsonObject } from "./context";
-import { writeDraft } from "./drafts";
 import { composeDocument, rebaseCss } from "./delivery";
+import { REMEMBERED, type DeltaPatchOp, makeDeltaStore } from "./delta";
+import { writeDraft } from "./drafts";
 import { acceptEvent } from "./event-endpoint";
 import { readAndTell, startHandoffPass, untold } from "./handoff";
 import { parseByteRange } from "./http-policy";
@@ -63,17 +62,99 @@ import { makeSampleRegistry } from "./samples";
 import { BODY_TOO_LARGE, MAX_BODY_SIZE, noKeyHtml } from "./security";
 import { PageServices } from "./service-record";
 import { WakeNotifier } from "./services";
-import {
-  NoopWakeLayer,
-  SharedServingRuntimeLayer,
-  type TestEnv,
-  agentsLayer,
-  inDirectory,
-  noopWakeLayer,
-} from "./serving-test-helpers";
-import { REMEMBERED, type DeltaPatchOp, makeDeltaStore } from "./delta";
+import { noopWakeLayer, servingWorkspaceLayer } from "./serving-test-helpers";
 
-const BaseDeps = LiveAgentsLayer.pipe(Layer.provideMerge(BunServices.layer));
+const startSteppedListingPublisher = (
+  options: Parameters<typeof startListingPublisher>[0],
+) =>
+  Effect.gen(function* () {
+    const parked = yield* Queue.unbounded<Duration.Duration>();
+    yield* startListingPublisher(options).pipe(
+      Effect.updateService(Clock.Clock, (baseClock) =>
+        Object.assign(Object.create(baseClock) as Clock.Clock, {
+          sleep: (duration: Duration.Duration) =>
+            Effect.suspend(() => {
+              Queue.offerUnsafe(parked, duration);
+              return baseClock.sleep(duration);
+            }),
+        }),
+      ),
+    );
+    return parked;
+  });
+
+const quietWake = noopWakeLayer({
+  titleUntitledThreads: () => Effect.succeed(true),
+});
+
+const commentedPage = Effect.fnUntraced(function* (agoMs: number) {
+  const { at, fs, path: pathService } = yield* Workspace;
+  const pageDir = yield* canonicalPath(at("page"));
+  yield* cmdInit(pageDir, { selected: [] });
+  yield* fs.writeFileString(
+    pathService.join(pageDir, "index.html"),
+    "<!doctype html><html><head><title>Listed</title></head><body><main><p>Hello</p></main></body></html>",
+  );
+  yield* activateSource(pageDir);
+  const sent = DateTime.subtract(yield* DateTime.now, { milliseconds: agoMs });
+  yield* fs.writeFileString(
+    pathService.join(pageDir, "events.jsonl"),
+    `${JSON.stringify({
+      kind: "comment",
+      author: "user",
+      revision: 1,
+      text: "Still there?",
+      attention: true,
+      id: "c0000001",
+      ts: DateTime.formatIso(sent),
+    })}\n`,
+    { flag: "a" },
+  );
+  return pageDir;
+});
+
+const listedActivity = Effect.fnUntraced(function* (pageDir: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const file = yield* pageListingPath(pageDir);
+  if (!(yield* fs.exists(file))) return null;
+  const { activity } = JSON.parse(yield* fs.readFileString(file)) as {
+    readonly activity: { readonly state: string; readonly reason: string | null };
+  };
+  return `${activity.state} ${activity.reason}`;
+});
+
+const makeOversizedRequest = () => {
+  const chunk = new Uint8Array(1024 * 1024).fill(0x78);
+  const totalChunks = 11;
+  let chunksSent = 0;
+  let drained = false;
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (chunksSent < totalChunks) {
+        chunksSent += 1;
+        controller.enqueue(chunk);
+        return;
+      }
+      drained = true;
+      controller.close();
+    },
+  });
+  const request = HttpServerRequest.fromWeb(
+    new Request("http://leaf.test/api/event", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "content-length": String(chunk.byteLength * totalChunks),
+      },
+      body,
+    }),
+  );
+  return {
+    request,
+    totalChunks,
+    state: () => ({ chunksSent, drained }),
+  };
+};
 
 describe("server/serving/delta", () => {
   it("produces incremental structural list patches, elides unchanged data, and evicts past REMEMBERED", () => {
@@ -157,256 +238,7 @@ describe("server/serving/delta", () => {
   });
 });
 
-describe("server/serving/drafts", () => {
-  it("refuses a write the browser gave up on, and takes words sent and unanswered", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-drafts-test-",
-          });
-          const pageDir = pathService.join(dir, "p");
-          yield* cmdInit(pageDir, { selected: [] });
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            '<!doctype html><html><head><title>D</title></head><body><main><p id="p1">Hi</p></main></body></html>',
-          );
-          yield* activateSource(pageDir);
-
-          yield* writeDraft(pageDir, {
-            context: "comment:p1",
-            expect: [],
-            record: { attempt: "sent_attempt_00001", text: "Will send" },
-          });
-          yield* withPageTransaction(pageDir, {}, (tx) =>
-            tx.appendAdmitted({
-              kind: "comment",
-              author: "user",
-              attempt: "sent_attempt_00001",
-              revision: 1,
-              anchor: { element: "p1", quote: "Hi" },
-              text: "Will send",
-            }),
-          );
-          // A write the browser gave up on is refused once a later one has named it,
-          // though the draft they were for has been sent since
-          const settled = yield* writeDraft(pageDir, {
-            context: "comment:p1",
-            expect: [],
-            unanswered: ["given_up"],
-            record: { attempt: "sent_attempt_00001", text: "Will send" },
-          });
-          expect(settled.record).toBeNull();
-          const late = yield* writeDraft(pageDir, {
-            context: "comment:p1",
-            expect: [],
-            record: { attempt: "given_up", text: "Will s" },
-          });
-          expect(late).toMatchObject({ written: false, settled: true, record: null });
-
-          // So is one that carried the reply a refusal gave back with its comment
-          const withReply = (attempt: string, unanswered: string[] = []) =>
-            writeDraft(pageDir, {
-              context: "comment:p1",
-              expect: [],
-              unanswered,
-              record: { attempt, text: attempt, held: "A reply", heldAttempt: "reply" },
-            });
-          yield* withReply("replacement", ["given_up_with_reply"]);
-          yield* writeDraft(pageDir, {
-            context: "comment:p1",
-            expect: ["replacement"],
-            record: { attempt: "replacement", settled: true, heldAttempt: "reply" },
-          });
-          expect(yield* withReply("given_up_with_reply")).toMatchObject({
-            written: false,
-            record: null,
-          });
-
-          // Words sent and still unanswered, which later saves only replace, can come back
-          const save = (
-            attempt: string,
-            expected: string[],
-            unanswered: string[] = [],
-          ) =>
-            writeDraft(pageDir, {
-              context: "comment:p1",
-              expect: expected,
-              unanswered,
-              record: { attempt, text: attempt },
-            });
-          yield* save("sent", []);
-          yield* save("next", ["sent"]);
-          yield* save("next, longer", ["sent"], ["next"]);
-          expect(yield* save("sent", ["next, longer"])).toMatchObject({
-            written: true,
-            record: { text: "sent" },
-          });
-        }),
-      ).pipe(Effect.provide(BaseDeps)),
-    );
-  });
-});
-
-describe("server/serving/handoff", () => {
-  it("deduplicates findings by (code, place) and appends only untold render events + observation", async () => {
-    const prior = {
-      page: "/p",
-      digest: "sha256:old",
-      data: null,
-      findings: [
-        {
-          code: "horizontal-overflow",
-          severity: "error",
-          at: "#box",
-          values: { px: 12 },
-          text: "overflows",
-        },
-      ],
-      visuals: {},
-    };
-    const filtered = untold(prior, [
-      {
-        code: "horizontal-overflow",
-        severity: "error",
-        at: "#box",
-        values: { px: 24 },
-        text: "overflows differently",
-      },
-      {
-        code: "clipped-text",
-        severity: "error",
-        at: "#title",
-        values: { ratio: 0.5 },
-        text: "clipped",
-      },
-    ]);
-    expect(filtered).toHaveLength(1);
-    expect(filtered[0]).toEqual({
-      code: "clipped-text",
-      severity: "error",
-      at: "#title",
-      text: "clipped",
-    });
-
-    const wakes = await Effect.runPromise(Ref.make<Array<string>>([]));
-    const draw = Effect.succeed({
-      outcome: "read" as const,
-      dataVersion: "dv-0",
-      findings: [
-        {
-          code: "layout-fault",
-          severity: "error",
-          at: "#p1",
-          values: { px: 8 },
-          text: "Element overflows viewport",
-        },
-      ],
-      visuals: {},
-      findingCodes: ["layout-fault"],
-    });
-    const wakeLayer = noopWakeLayer({
-      wakePage: (_dir, ev) =>
-        Ref.update(wakes, (list) => [...list, `${ev.kind}:${ev.id}`]),
-    });
-
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const dir = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-handoff-test-",
-          });
-          const pageDir = pathService.join(dir, "p");
-          yield* cmdInit(pageDir, { selected: [] });
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            '<!doctype html><html><head><title>H</title></head><body><main><p id="p1">Hi</p></main></body></html>',
-          );
-          yield* activateSource(pageDir);
-
-          // First readAndTell appends a `render` event and records render-reading + observation
-          yield* readAndTell(pageDir, draw);
-          const events1 = yield* readEvents(pageDir);
-          const renderEvents1 = events1.filter((e) => e.kind === "render");
-          expect(renderEvents1).toHaveLength(1);
-          const storedReading = yield* readRenderReading(pageDir);
-          expect(storedReading).not.toBeNull();
-          const obs = yield* readObservations(pageDir, {
-            types: ["render_pass"],
-          });
-          expect(obs).toHaveLength(1);
-
-          // Second readAndTell on the same digest is a no-op
-          yield* readAndTell(pageDir, draw);
-          const events2 = yield* readEvents(pageDir);
-          expect(events2.filter((e) => e.kind === "render")).toHaveLength(1);
-        }),
-      ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, wakeLayer))),
-    );
-  });
-
-  it(
-    "reads a handed-over page in a child process, and notes a child that never ran",
-    { tags: ["integration"], timeout: 60_000 },
-    async () => {
-      const handedOver = Layer.mock(Presence, {
-        claimantReading: () =>
-          Effect.succeed([
-            { session_alive: true } as PagePresence,
-            { running: false } as Turn,
-          ] as const),
-      });
-      const noChild = Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {
-        spawn: () =>
-          Effect.fail(
-            PlatformError.systemError({
-              _tag: "NotFound",
-              module: "ChildProcess",
-              method: "spawn",
-            }),
-          ),
-      });
-      const outcomes = await Effect.runPromise(
-        Effect.scoped(
-          Effect.gen(function* () {
-            const fs = yield* FileSystem.FileSystem;
-            const pathService = yield* Path.Path;
-            const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-handoff-" });
-            const pageDir = pathService.join(dir, "p");
-            yield* cmdInit(pageDir, { selected: [] });
-            yield* fs.writeFileString(
-              pathService.join(pageDir, "index.html"),
-              '<!doctype html><html><head><title>H</title></head><body><main><p id="p1">Hi</p></main></body></html>',
-            );
-            const look = startHandoffPass({ pageDir, quietMs: 0 }).pipe(
-              Effect.flatMap((pass) => pass.look),
-            );
-            yield* look.pipe(Effect.provide(noChild));
-            yield* look;
-            return (yield* readObservations(pageDir, { types: ["render_pass"] })).map(
-              (pass) => pass["outcome"],
-            );
-          }),
-        ).pipe(
-          Effect.provideService(
-            ConfigProvider.ConfigProvider,
-            ConfigProvider.fromEnvRecord({ LEAF_RENDER_PASS: "off" }).pipe(
-              ConfigProvider.orElse(ConfigProvider.fromEnv()),
-            ),
-          ),
-          Effect.provide(handedOver.pipe(Layer.provideMerge(BaseDeps))),
-        ),
-      );
-      expect(outcomes).toEqual(["failed", "read"]);
-    },
-  );
-});
-
-describe("server/serving/listing-publisher & lifetime", () => {
+describe("server/serving/listing-publisher headers", () => {
   it("names a thread's newest unread message when its id is all digits", () => {
     const message = (id: string, seq: number) => ({
       kind: "comment" as const,
@@ -435,815 +267,6 @@ describe("server/serving/listing-publisher & lifetime", () => {
       },
     ]);
     expect(headers.map((thread) => thread.last_unread)).toEqual(["26420026"]);
-  });
-
-  it("publishes page listings, verifies server.lock for neighbors, cleans dead listings, and detects service stop/replace", async () => {
-    const layer = NoopWakeLayer.pipe(Layer.provideMerge(BaseDeps));
-
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const fileLock = yield* FileLock;
-          const temp = yield* fs.makeTempDirectoryScoped({
-            prefix: "leaf-listing-test-",
-          });
-          const pageA = pathService.join(temp, "page-a");
-          const pageB = pathService.join(temp, "page-b");
-          yield* cmdInit(pageA, { selected: [] });
-          yield* cmdInit(pageB, { selected: [] });
-          const canonA = yield* canonicalPath(pageA);
-          const canonB = yield* canonicalPath(pageB);
-
-          // Hold server.lock on pageA with matching serverId
-          const leaseA = yield* fileLock.acquire(pathService.join(canonA, SERVER_LOCK));
-          yield* writeLeaseFd(leaseA.fd, "srv-A");
-
-          yield* startListingPublisher({
-            pageDir: canonA,
-            serverId: "srv-A",
-            url: "http://127.0.0.1:12345/abcd/?t=tok",
-            readListing: Effect.succeed({
-              listing: {
-                title: "Alpha Page",
-                claim_session: null,
-                session_name: null,
-                session_cwd: null,
-                agent: "Agent",
-                activity: {
-                  presence: "away",
-                  state: "idle",
-                  reason: null,
-                  intervention: null,
-                  detail: "",
-                  step: null,
-                  counts: {
-                    running: 0,
-                    waiting: 0,
-                    stalled: 0,
-                    undelivered: 0,
-                  },
-                  ts: null,
-                  next_transition_at: null,
-                },
-                questions: [],
-                threads: { open: 0, unread: 0 },
-                unread_threads: [],
-              },
-            }),
-          });
-
-          const listingFileA = yield* pageListingPath(canonA);
-          while (!(yield* fs.exists(listingFileA))) {
-            yield* Effect.sleep("20 millis");
-          }
-          expect(yield* fs.exists(listingFileA)).toBe(true);
-
-          // From pageB, pageA appears as a live neighbor!
-          const presence = yield* Presence;
-          const neighbors = yield* presence.otherPages(canonB);
-          expect(neighbors.some((n) => n["title"] === "Alpha Page")).toBe(true);
-          expect(neighbors.every((n) => !("page" in n) && !("server_id" in n))).toBe(
-            true,
-          );
-          expect(pagesFingerprint(neighbors)).toMatch(/^[0-9a-f]{16}$/);
-
-          // Lifetime supervision exits cleanly when service.json changes serverId
-          const pageServices = yield* PageServices;
-          yield* pageServices.writeService(canonB, {
-            host: "127.0.0.1",
-            bind: "127.0.0.1",
-            port: 9999,
-            enabled: true,
-            lifetime: "persistent",
-            runtime: {},
-            serverId: "srv-B-old",
-          });
-          const reason = yield* watchServiceLifetime(canonB, "srv-B-live", {
-            pollMs: 10,
-          });
-          expect(reason).toBe("replaced");
-          const serviceAfter = yield* pageServices.readService(canonB);
-          expect(serviceAfter?.serverId).toBe("srv-B-old");
-
-          // Inference.generateForPage fails cleanly with InferenceError on an unclaimed page
-          const llmFail = yield* Inference.pipe(
-            Effect.flatMap((inf) =>
-              inf.generateForPage(canonB, { input: "hi", schema: { type: "object" } }),
-            ),
-            Effect.result,
-          );
-          expect(llmFail._tag).toBe("Failure");
-          if (llmFail._tag === "Failure") {
-            expect(llmFail.failure).toBeInstanceOf(InferenceError);
-            expect(llmFail.failure.status).toBe(503);
-          }
-
-          // #11434 parity: noKeyHtml renders inline SVG + button.firstElementChild + say("copy", "Copy code")
-          const keyPage = noKeyHtml({
-            linkCommand: "leaf server link http://127.0.0.1:8000",
-            symbolsScript: "function setSymbol() {}\n",
-          });
-          expect(keyPage).toContain(
-            "<button type=button><svg viewBox='0 0 16 16' aria-hidden=true></svg></button></pre>",
-          );
-          expect(keyPage).toContain("const icon = button.firstElementChild;");
-          expect(keyPage).toContain('say("copy", "Copy code");');
-          expect(keyPage).not.toContain("showAction");
-        }),
-      ).pipe(Effect.provide(layer)),
-    );
-  });
-
-  const startSteppedListingPublisher = (
-    options: Parameters<typeof startListingPublisher>[0],
-  ) =>
-    Effect.gen(function* () {
-      const parked = yield* Queue.unbounded<Duration.Duration>();
-      yield* startListingPublisher(options).pipe(
-        Effect.updateService(Clock.Clock, (baseClock) =>
-          Object.assign(Object.create(baseClock) as Clock.Clock, {
-            sleep: (duration: Duration.Duration) =>
-              Effect.suspend(() => {
-                Queue.offerUnsafe(parked, duration);
-                return baseClock.sleep(duration);
-              }),
-          }),
-        ),
-      );
-      return parked;
-    });
-
-  it("ages a page listing at its canonical deadline without quiet refolds and regenerates after cache loss", async () => {
-    const startEpoch = DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds;
-    const layer = TestClock.layer().pipe(
-      Layer.provideMerge(NoopWakeLayer),
-      Layer.provideMerge(BaseDeps),
-    );
-
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          yield* TestClock.setTime(startEpoch);
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-aging-" });
-          const pageDir = pathService.join(temp, "page");
-          yield* cmdInit(pageDir, { selected: [] });
-          const canon = yield* canonicalPath(pageDir);
-
-          const startMs = yield* Clock.currentTimeMillis;
-          const deadlineMs = startMs + 5000;
-          const deadlineIso = DateTime.formatIso(DateTime.makeUnsafe(deadlineMs));
-          let folds = 0;
-
-          const parked = yield* startSteppedListingPublisher({
-            pageDir: canon,
-            serverId: "clock-server",
-            url: "http://127.0.0.1:12345/abcd/?t=tok",
-            onFileChange: Effect.succeed(Stream.never),
-            readListing: Effect.gen(function* () {
-              folds += 1;
-              const nowMs = yield* Clock.currentTimeMillis;
-              const running = nowMs < deadlineMs;
-              return {
-                listing: {
-                  title: "Aging",
-                  claim_session: "s1",
-                  session_name: null,
-                  session_cwd: null,
-                  agent: "Agent",
-                  activity: running
-                    ? {
-                        presence: "here" as const,
-                        state: "running" as const,
-                        reason: null,
-                        intervention: null,
-                        detail: "measuring",
-                        step: null,
-                        counts: { running: 1, waiting: 0, stalled: 0, undelivered: 0 },
-                        ts: null,
-                        next_transition_at: deadlineIso,
-                      }
-                    : {
-                        presence: "here" as const,
-                        state: "waiting" as const,
-                        reason: null,
-                        intervention: null,
-                        detail: "",
-                        step: null,
-                        counts: { running: 0, waiting: 1, stalled: 0, undelivered: 0 },
-                        ts: null,
-                        next_transition_at: null,
-                      },
-                  questions: [],
-                  threads: { open: 0, unread: 0 },
-                  unread_threads: [],
-                },
-              };
-            }),
-          });
-
-          const listingPath = yield* pageListingPath(canon);
-          yield* Queue.take(parked);
-          const initial = JSON.parse(yield* fs.readFileString(listingPath)) as {
-            activity: {
-              presence: string;
-              state: string;
-              reason: string | null;
-              next_transition_at: string | null;
-            };
-          };
-          expect(initial.activity.state).toBe("running");
-          expect(initial.activity.next_transition_at).toBe(deadlineIso);
-          expect(folds).toBe(1);
-
-          // Before the canonical deadline, quiet ticks do not refold the page.
-          yield* TestClock.adjust(Duration.seconds(2));
-          yield* Queue.take(parked);
-          expect(folds).toBe(1);
-
-          // Crossing the canonical deadline ages the listing immediately without any file edit.
-          yield* TestClock.adjust(Duration.seconds(2));
-          yield* Queue.take(parked);
-          expect(folds).toBe(1);
-          yield* TestClock.adjust(Duration.seconds(1));
-          yield* Queue.take(parked);
-          const aged = JSON.parse(
-            yield* fs.readFileString(listingPath),
-          ) as typeof initial;
-          expect([
-            aged.activity.presence,
-            aged.activity.state,
-            aged.activity.reason,
-            aged.activity.next_transition_at,
-          ]).toEqual(["here", "waiting", null, null]);
-          expect(folds).toBe(2);
-
-          // Quiet tick after aging performs no refold.
-          yield* TestClock.adjust(Duration.seconds(3));
-          yield* Queue.take(parked);
-          expect(folds).toBe(2);
-
-          // Deleting the listing file regenerates the identical listing on the next tick.
-          yield* fs.remove(listingPath);
-          yield* TestClock.adjust(Duration.seconds(3));
-          yield* Queue.take(parked);
-          expect(JSON.parse(yield* fs.readFileString(listingPath))).toEqual(aged);
-          expect(folds).toBe(3);
-        }),
-      ).pipe(Effect.provide(layer)),
-    );
-  });
-
-  it("names a page's threads once its session can, though no file of the page changed", async () => {
-    const named = Deferred.makeUnsafe<void>();
-    let asked = 0;
-    const wakeLayer = noopWakeLayer({
-      titleUntitledThreads: () =>
-        Effect.suspend(() => {
-          asked += 1;
-          return asked < 3
-            ? Effect.succeed(false)
-            : Deferred.succeed(named, undefined).pipe(Effect.as(true));
-        }),
-    });
-    const pages = TestClock.layer().pipe(
-      Layer.provideMerge(Layer.mergeAll(SharedServingRuntimeLayer, wakeLayer)),
-      Layer.provideMerge(BaseDeps),
-    );
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const home = yield* StateHome;
-          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-naming-" });
-          yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
-          const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
-          yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
-            page: pageDir,
-            ts: yield* DateTime.now,
-            id: "naming",
-            generation: "g1",
-            acquisition: "a1",
-            harness: "claude-code",
-            agent: "Claude",
-            cwd: temp,
-          });
-          const source = yield* makeLivePageSource(pageDir);
-          const parked = yield* startSteppedListingPublisher({
-            pageDir,
-            serverId: "srv",
-            url: "http://127.0.0.1:12345/abcd/",
-            readListing: source.pageListing,
-            onFileChange: Effect.succeed(Stream.never),
-          });
-          yield* Queue.take(parked);
-          yield* TestClock.adjust(Duration.seconds(2));
-          yield* Queue.take(parked);
-          yield* TestClock.adjust(Duration.seconds(2));
-          yield* Deferred.await(named);
-        }),
-      ).pipe(Effect.provide(pages)),
-    );
-  });
-
-  it("sends a failed wake again once its retry is due, though no file of the page changed", async () => {
-    const sentAgain = Deferred.makeUnsafe<void>();
-    let asked = 0;
-    let sent = 0;
-    const wakeLayer = noopWakeLayer({
-      wakeInterrupted: () =>
-        Effect.suspend(() => {
-          sent += 1;
-          return sent === 2
-            ? Deferred.succeed(sentAgain, undefined).pipe(Effect.asVoid)
-            : Effect.void;
-        }),
-      // The harness tells of the failure once the look that sent the wake is over.
-      wakeRetryAt: () => Effect.sync(() => (asked++ === 0 ? null : 0)),
-      titleUntitledThreads: () => Effect.succeed(true),
-    });
-    const pages = TestClock.layer().pipe(
-      Layer.provideMerge(Layer.mergeAll(SharedServingRuntimeLayer, wakeLayer)),
-      Layer.provideMerge(BaseDeps),
-    );
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          yield* TestClock.setTime(
-            DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds,
-          );
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-retry-" });
-          yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
-          const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
-          const source = yield* makeLivePageSource(pageDir);
-          const parked = yield* startSteppedListingPublisher({
-            pageDir,
-            serverId: "srv",
-            url: "http://127.0.0.1:12345/abcd/",
-            readListing: source.pageListing,
-            onFileChange: Effect.succeed(Stream.never),
-          });
-          yield* Queue.take(parked);
-          yield* TestClock.adjust(Duration.seconds(2));
-          yield* Deferred.await(sentAgain);
-        }),
-      ).pipe(Effect.provide(pages)),
-    );
-  });
-
-  it("judges a wake again when the session comes back as the page is being listed", async () => {
-    const judgedBack = Deferred.makeUnsafe<void>();
-    const wakeLayer = noopWakeLayer({
-      wakeInterrupted: (_pageDir, live) =>
-        live.session_alive === true
-          ? Deferred.succeed(judgedBack, undefined).pipe(Effect.asVoid)
-          : Effect.void,
-      titleUntitledThreads: () => Effect.succeed(true),
-    });
-    // On the state home that the test files share, any page's server that starts retires
-    // this session, since the process that owned it is dead.
-    const pages = (env: TestEnv) =>
-      Layer.mergeAll(SharedServingRuntimeLayer, wakeLayer).pipe(
-        Layer.provideMerge(agentsLayer(env)),
-      );
-    await Effect.runPromise(
-      inDirectory(pages, (temp) =>
-        Effect.gen(function* () {
-          const pathService = yield* Path.Path;
-          const home = yield* StateHome;
-          const sessions = yield* Sessions;
-          yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
-          const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
-          const left = yield* sessions.ensure("back", {
-            kind: "pid",
-            pid: 999_999_999,
-          });
-          yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
-            page: pageDir,
-            ts: yield* DateTime.now,
-            id: "back",
-            generation: left.generation,
-            acquisition: "a1",
-            harness: "claude-code",
-            agent: "Claude",
-            cwd: temp,
-          });
-          const moved = yield* Deferred.make<void>();
-          const source = yield* makeLivePageSource(pageDir);
-          yield* startListingPublisher({
-            pageDir,
-            serverId: "srv",
-            url: "http://127.0.0.1:12345/abcd/",
-            readListing: sessions
-              .takeUp(left, { kind: "pid", pid: process.pid })
-              .pipe(
-                Effect.andThen(source.pageListing),
-                Effect.ensuring(Deferred.succeed(moved, undefined)),
-              ),
-            onFileChange: Effect.succeed(Stream.fromEffect(Deferred.await(moved))),
-          });
-          yield* Deferred.await(judgedBack);
-        }),
-      ),
-    );
-  });
-
-  const quietWake = noopWakeLayer({
-    titleUntitledThreads: () => Effect.succeed(true),
-  });
-  const commentedPage = Effect.fnUntraced(function* (agoMs: number) {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-listed-" });
-    yield* cmdInit(pathService.join(temp, "page"), { selected: [] });
-    const pageDir = yield* canonicalPath(pathService.join(temp, "page"));
-    yield* fs.writeFileString(
-      pathService.join(pageDir, "index.html"),
-      "<!doctype html><html><head><title>Listed</title></head><body><main><p>Hello</p></main></body></html>",
-    );
-    yield* activateSource(pageDir);
-    const sent = DateTime.subtract(yield* DateTime.now, { milliseconds: agoMs });
-    yield* fs.writeFileString(
-      pathService.join(pageDir, "events.jsonl"),
-      `${JSON.stringify({
-        kind: "comment",
-        author: "user",
-        revision: 1,
-        text: "Still there?",
-        attention: true,
-        id: "c0000001",
-        ts: DateTime.formatIso(sent),
-      })}\n`,
-      { flag: "a" },
-    );
-    return pageDir;
-  });
-  const listedActivity = Effect.fnUntraced(function* (pageDir: string) {
-    const fs = yield* FileSystem.FileSystem;
-    const file = yield* pageListingPath(pageDir);
-    if (!(yield* fs.exists(file))) return null;
-    const { activity } = JSON.parse(yield* fs.readFileString(file)) as {
-      readonly activity: { readonly state: string; readonly reason: string | null };
-    };
-    return `${activity.state} ${activity.reason}`;
-  });
-
-  it("lists a comment as undelivered once two minutes pass, though only the clock moved", async () => {
-    const pages = TestClock.layer().pipe(
-      Layer.provideMerge(Layer.mergeAll(SharedServingRuntimeLayer, quietWake)),
-      Layer.provideMerge(BaseDeps),
-    );
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          yield* TestClock.setTime(
-            DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds,
-          );
-          const pageDir = yield* commentedPage(115_000);
-          const source = yield* makeLivePageSource(pageDir);
-          yield* source.stateFor(undefined);
-          const parked = yield* startSteppedListingPublisher({
-            pageDir,
-            serverId: "srv",
-            url: "http://127.0.0.1:12345/abcd/",
-            readListing: source.pageListing,
-            onFileChange: Effect.succeed(Stream.never),
-          });
-          yield* Queue.take(parked);
-          const seen: Array<string | null> = [];
-          for (let step = 0; step < 5; step++) {
-            const listed = yield* listedActivity(pageDir);
-            if (listed !== (seen.at(-1) ?? null)) seen.push(listed);
-            if (seen.at(-1) === "stalled undelivered") break;
-            yield* TestClock.adjust(Duration.seconds(2));
-            yield* Queue.take(parked);
-          }
-          expect(seen).toEqual(["waiting null", "stalled undelivered"]);
-        }),
-      ).pipe(Effect.provide(pages)),
-    );
-  });
-
-  it("goes on listing a page after a defect in reading it", async () => {
-    const pages = TestClock.layer().pipe(
-      Layer.provideMerge(Layer.mergeAll(SharedServingRuntimeLayer, quietWake)),
-      Layer.provideMerge(BaseDeps),
-    );
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const pageDir = yield* commentedPage(0);
-          const source = yield* makeLivePageSource(pageDir);
-          let reads = 0;
-          const parked = yield* startSteppedListingPublisher({
-            pageDir,
-            serverId: "srv",
-            url: "http://127.0.0.1:12345/abcd/",
-            readListing: Effect.suspend(() =>
-              (reads += 1) === 1
-                ? Effect.die(new Error("the fold broke"))
-                : source.pageListing,
-            ),
-          });
-          yield* Queue.take(parked);
-          yield* TestClock.adjust(Duration.seconds(2));
-          yield* Queue.take(parked);
-          expect(yield* listedActivity(pageDir)).not.toBeNull();
-        }),
-      ).pipe(Effect.provide(pages)),
-    );
-  });
-
-  it("records why a wake failed once while the cause stays, whatever finds nothing to do between", async () => {
-    const unread = Effect.fail(new RefusedError({ reason: "the log can't be read" }));
-    let looks = 0;
-    const broken = Layer.effect(
-      Wake,
-      Effect.map(Wake, (wake) =>
-        Wake.of({
-          ...wake,
-          wakePage: () => unread,
-          wakeInterrupted: () =>
-            Effect.suspend(() => ((looks += 1) === 1 ? unread : Effect.succeed(false))),
-        }),
-      ),
-    );
-    const layer = WakeNotifier.liveLayer.pipe(
-      Layer.provide(broken),
-      Layer.provideMerge(BaseDeps),
-    );
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-untold-" });
-          const pageDir = pathService.join(temp, "page");
-          yield* cmdInit(pageDir, { selected: [] });
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            "<!doctype html><html><head><title>Untold</title></head><body><main><p>Hello</p></main></body></html>",
-          );
-          yield* activateSource(pageDir);
-          const notifier = yield* WakeNotifier;
-          const live = yield* (yield* Presence).liveFacts(pageDir, null);
-          const { record } = yield* withPageTransaction(pageDir, {}, (tx) =>
-            tx.appendAdmitted({
-              kind: "comment",
-              author: "user",
-              revision: 1,
-              text: "Still there?",
-            }),
-          );
-          for (let look = 0; look < 2; look += 1) {
-            yield* notifier.wakeInterrupted(pageDir, live);
-            yield* notifier.wakePage(pageDir, record);
-          }
-          const failures = (yield* readObservations(pageDir)).filter(
-            (each) => each["type"] === "wake_failed",
-          );
-          expect(failures).toHaveLength(1);
-          expect(failures[0]!["detail"]).toContain("the log can't be read");
-        }),
-      ).pipe(Effect.provide(layer)),
-    );
-  });
-
-  it("tears down the news broadcaster on last unsubscribe and re-acquires cleanly", async () => {
-    const pages = SharedServingRuntimeLayer.pipe(Layer.provideMerge(BaseDeps));
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const temp = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-news-sub-" });
-          const pageDir = pathService.join(temp, "page");
-          yield* cmdInit(pageDir, { selected: [] });
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            "<!doctype html><html><head><title>Sub</title></head><body><main><p>Hi</p></main></body></html>",
-          );
-          yield* activateSource(pageDir);
-
-          const source = yield* makeLivePageSource(pageDir);
-          const draftsOf = (frame: NewsFrame) =>
-            (
-              JSON.parse(frame.data) as {
-                readonly drafts: { readonly store: string; readonly version: number };
-              }
-            ).drafts;
-
-          const waitForDrafts = (
-            received: Queue.Dequeue<NewsFrame>,
-            expected: { readonly store: string; readonly version: number },
-          ) =>
-            Effect.gen(function* () {
-              while (true) {
-                const drafts = draftsOf(yield* Queue.take(received));
-                if (
-                  drafts.store === expected.store &&
-                  drafts.version === expected.version
-                ) {
-                  return;
-                }
-              }
-            });
-
-          // Subscriber 1 connects, sees initial news + pushed draft, then closes.
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const received = yield* Queue.unbounded<NewsFrame>();
-              yield* source
-                .subscribeNews({ includePages: false, isSample: false })
-                .pipe(
-                  Stream.runForEach((frame) => Queue.offer(received, frame)),
-                  Effect.forkScoped,
-                );
-              expect((yield* Queue.take(received)).event).toBe("news");
-              yield* source.notifyDrafts({ store: "s1", version: 1 });
-              yield* waitForDrafts(received, { store: "s1", version: 1 });
-            }),
-          );
-
-          // While idle, notifyDrafts updates the ref cheaply without any running pump or watch,
-          // and the next subscriber still refreshes from disk and re-acquires cleanly.
-          yield* source.notifyDrafts({ store: "s1", version: 99 });
-          yield* Effect.scoped(
-            Effect.gen(function* () {
-              const received = yield* Queue.unbounded<NewsFrame>();
-              yield* source
-                .subscribeNews({ includePages: false, isSample: false })
-                .pipe(
-                  Stream.runForEach((frame) => Queue.offer(received, frame)),
-                  Effect.forkScoped,
-                );
-              expect(draftsOf(yield* Queue.take(received)).store).not.toBe("s1");
-              yield* source.notifyDrafts({ store: "s2", version: 5 });
-              yield* waitForDrafts(received, { store: "s2", version: 5 });
-            }),
-          );
-        }),
-      ).pipe(Effect.provide(pages)),
-    );
-  });
-
-  it("fires acceptEvent onAppended immediately after commit, before wakePage and nameAdmittedThread", async () => {
-    const order: Array<string> = [];
-    const wakeLayer = noopWakeLayer({
-      wakePage: () =>
-        Effect.sync(() => {
-          order.push("wakePage");
-        }),
-      nameAdmittedThread: () =>
-        Effect.sync(() => {
-          order.push("nameAdmittedThread");
-        }),
-    });
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const pathService = yield* Path.Path;
-          const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ev-ord-" });
-          yield* cmdInit(pageDir, {});
-          yield* fs.writeFileString(
-            pathService.join(pageDir, "index.html"),
-            "<!doctype html><html><head><title>Ord</title></head><body><main><p id='p'>Hello</p></main></body></html>",
-          );
-          yield* activateSource(pageDir);
-
-          const payload = {
-            kind: "comment",
-            revision: 1,
-            anchor: { element: "p", quote: "Hello" },
-            text: "Notify first",
-            attempt: "att_notify_order_1",
-          };
-          const [status, answer] = yield* acceptEvent(pageDir, payload, {
-            onAppended: Effect.sync(() => {
-              order.push("onAppended");
-            }),
-          });
-          expect(status).toBe(200);
-          expect(answer.ok).toBe(true);
-          expect(order).toEqual(["onAppended", "wakePage", "nameAdmittedThread"]);
-
-          // Idempotent retry does not re-fire onAppended or wakePage.
-          order.length = 0;
-          const [replayStatus, replayAnswer] = yield* acceptEvent(pageDir, payload, {
-            onAppended: Effect.sync(() => {
-              order.push("onAppended");
-            }),
-          });
-          expect(replayStatus).toBe(200);
-          expect(replayAnswer.ok).toBe(true);
-          expect(order).toEqual([]);
-        }),
-      ).pipe(Effect.provide(Layer.mergeAll(BaseDeps, wakeLayer))),
-    );
-  });
-});
-
-describe("server/serving/connections", () => {
-  const GRANT = { name: "reports", origin: "https://api.example.com" } as const;
-
-  /** Fetch over a grant whose upstream sends a byte after each of `waits` seconds. */
-  const readSlowly = (waits: ReadonlyArray<number>) =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pageDir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-connection-" });
-      yield* cmdInit(pageDir, { selected: [] });
-      const asHost = Effect.provideService(
-        ConfigProvider.ConfigProvider,
-        ConfigProvider.fromEnvRecord({
-          MADE_UP_KEY: "made-up",
-          XDG_STATE_HOME: pageDir,
-        }),
-      );
-      yield* asHost(
-        bindConnection(pageDir, GRANT.name, GRANT.origin, {
-          credentialEnv: "MADE_UP_KEY",
-        }),
-      );
-      const reads =
-        yield* Queue.unbounded<ReadableStreamDefaultController<Uint8Array>>();
-      const slowClient = HttpClient.make((request) => {
-        const body = new ReadableStream<Uint8Array>(
-          { pull: (upstream) => void Queue.offerUnsafe(reads, upstream) },
-          { highWaterMark: 0 },
-        );
-        return Effect.succeed(HttpClientResponse.fromWeb(request, new Response(body)));
-      });
-      const reading = yield* fetchConnection(pageDir, GRANT.name, { path: "/" }).pipe(
-        Effect.provideService(ConnectionHttpClient, slowClient),
-        asHost,
-        Effect.result,
-        Effect.forkChild,
-      );
-      for (const seconds of waits) {
-        const upstream = yield* Queue.take(reads);
-        yield* TestClock.adjust(`${seconds} seconds`);
-        if (seconds >= 15) return yield* Fiber.join(reading);
-        upstream.enqueue(new TextEncoder().encode("."));
-      }
-      (yield* Queue.take(reads)).close();
-      return yield* Fiber.join(reading);
-    }).pipe(
-      Effect.scoped,
-      Effect.provide(TestClock.layer().pipe(Layer.provideMerge(BaseDeps))),
-      Effect.runPromise,
-    );
-
-  it("reads an answer that keeps arriving, and gives up on a silent one", async () => {
-    expect(await readSlowly([10, 10, 10])).toMatchObject({
-      _tag: "Success",
-      success: { status: 200, body: "..." },
-    });
-    expect(await readSlowly([10, 15])).toMatchObject({
-      _tag: "Failure",
-      failure: { reason: "The upstream HTTPS read failed.", status: 502 },
-    });
-  });
-
-  it("handOn sends answers through injected HttpClient with Leaf-Page scope and query", async () => {
-    const seen: Array<{ url: string; leafPage: string | undefined; body: unknown }> =
-      [];
-    const client = HttpClient.make((request, url) => {
-      const rawBody =
-        request.body._tag === "Uint8Array"
-          ? JSON.parse(new TextDecoder().decode(request.body.body))
-          : undefined;
-      seen.push({
-        url: url.href,
-        leafPage: request.headers["leaf-page"],
-        body: rawBody,
-      });
-      return Effect.succeed(
-        HttpClientResponse.fromWeb(
-          request,
-          Response.json({ ok: true }, { status: 201 }),
-        ),
-      );
-    });
-    const result = await handOn(
-      { url: "http://127.0.0.1:4321/abc123/?t=tok", page_key: "deadbeef1234567890" },
-      { question: "q1", choice: "yes", reading: "r1" },
-    ).pipe(Effect.provideService(HttpClient.HttpClient, client), Effect.runPromise);
-
-    expect(result).toEqual({ status: 201, body: { ok: true } });
-    expect(seen).toEqual([
-      {
-        url: "http://127.0.0.1:4321/abc123/api/answer?t=tok",
-        leafPage: "deadbeef12345678/",
-        body: { question: "q1", choice: "yes", reading: "r1" },
-      },
-    ]);
   });
 });
 
@@ -1374,141 +397,1022 @@ describe("server/serving/http-policy parseByteRange", () => {
   });
 });
 
-describe("server/serving/samples", () => {
-  it("cleans up the sample temp directory when canonicalPath fails after creation", async () => {
-    await Effect.runPromise(
-      Effect.scoped(
-        Effect.gen(function* () {
-          const realFs = yield* FileSystem.FileSystem;
-          const parentDir = yield* realFs.makeTempDirectoryScoped({
-            prefix: "leaf-sample-parent-",
+it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("server/serving units (live clock)", (it) => {
+  it.effect(
+    "refuses a write the browser gave up on, and takes words sent and unanswered",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, path: pathService } = yield* Workspace;
+        const pageDir = at("p");
+        yield* cmdInit(pageDir, { selected: [] });
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          '<!doctype html><html><head><title>D</title></head><body><main><p id="p1">Hi</p></main></body></html>',
+        );
+        yield* activateSource(pageDir);
+
+        yield* writeDraft(pageDir, {
+          context: "comment:p1",
+          expect: [],
+          record: { attempt: "sent_attempt_00001", text: "Will send" },
+        });
+        yield* withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            attempt: "sent_attempt_00001",
+            revision: 1,
+            anchor: { element: "p1", quote: "Hi" },
+            text: "Will send",
+          }),
+        );
+        // A write the browser gave up on is refused once a later one has named it,
+        // though the draft they were for has been sent since
+        const settled = yield* writeDraft(pageDir, {
+          context: "comment:p1",
+          expect: [],
+          unanswered: ["given_up"],
+          record: { attempt: "sent_attempt_00001", text: "Will send" },
+        });
+        expect(settled.record).toBeNull();
+        const late = yield* writeDraft(pageDir, {
+          context: "comment:p1",
+          expect: [],
+          record: { attempt: "given_up", text: "Will s" },
+        });
+        expect(late).toMatchObject({ written: false, settled: true, record: null });
+
+        // So is one that carried the reply a refusal gave back with its comment
+        const withReply = (attempt: string, unanswered: string[] = []) =>
+          writeDraft(pageDir, {
+            context: "comment:p1",
+            expect: [],
+            unanswered,
+            record: { attempt, text: attempt, held: "A reply", heldAttempt: "reply" },
           });
-          let createdDir: string | undefined;
-          const failingFsLayer = Layer.succeed(
-            FileSystem.FileSystem,
-            FileSystem.make({
-              ...realFs,
-              makeTempDirectoryScoped: (opts) =>
-                realFs.makeTempDirectoryScoped(opts).pipe(
-                  Effect.tap((dir) =>
-                    Effect.sync(() => {
-                      createdDir = dir;
-                    }),
-                  ),
+        yield* withReply("replacement", ["given_up_with_reply"]);
+        yield* writeDraft(pageDir, {
+          context: "comment:p1",
+          expect: ["replacement"],
+          record: { attempt: "replacement", settled: true, heldAttempt: "reply" },
+        });
+        expect(yield* withReply("given_up_with_reply")).toMatchObject({
+          written: false,
+          record: null,
+        });
+
+        // Words sent and still unanswered, which later saves only replace, can come back
+        const save = (attempt: string, expected: string[], unanswered: string[] = []) =>
+          writeDraft(pageDir, {
+            context: "comment:p1",
+            expect: expected,
+            unanswered,
+            record: { attempt, text: attempt },
+          });
+        yield* save("sent", []);
+        yield* save("next", ["sent"]);
+        yield* save("next, longer", ["sent"], ["next"]);
+        expect(yield* save("sent", ["next, longer"])).toMatchObject({
+          written: true,
+          record: { text: "sent" },
+        });
+      }),
+  );
+
+  it.effect(
+    "deduplicates findings by (code, place) and appends only untold render events + observation",
+    () =>
+      Effect.gen(function* () {
+        const prior = {
+          page: "/p",
+          digest: "sha256:old",
+          data: null,
+          findings: [
+            {
+              code: "horizontal-overflow",
+              severity: "error",
+              at: "#box",
+              values: { px: 12 },
+              text: "overflows",
+            },
+          ],
+          visuals: {},
+        };
+        const filtered = untold(prior, [
+          {
+            code: "horizontal-overflow",
+            severity: "error",
+            at: "#box",
+            values: { px: 24 },
+            text: "overflows differently",
+          },
+          {
+            code: "clipped-text",
+            severity: "error",
+            at: "#title",
+            values: { ratio: 0.5 },
+            text: "clipped",
+          },
+        ]);
+        expect(filtered).toHaveLength(1);
+        expect(filtered[0]).toEqual({
+          code: "clipped-text",
+          severity: "error",
+          at: "#title",
+          text: "clipped",
+        });
+
+        const wakes = yield* Ref.make<Array<string>>([]);
+        const draw = Effect.succeed({
+          outcome: "read" as const,
+          dataVersion: "dv-0",
+          findings: [
+            {
+              code: "layout-fault",
+              severity: "error",
+              at: "#p1",
+              values: { px: 8 },
+              text: "Element overflows viewport",
+            },
+          ],
+          visuals: {},
+          findingCodes: ["layout-fault"],
+        });
+        const wakeLayer = noopWakeLayer({
+          wakePage: (_dir, ev) =>
+            Ref.update(wakes, (list) => [...list, `${ev.kind}:${ev.id}`]),
+        });
+
+        const { at, fs, path: pathService } = yield* Workspace;
+        const pageDir = at("p");
+        yield* cmdInit(pageDir, { selected: [] });
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          '<!doctype html><html><head><title>H</title></head><body><main><p id="p1">Hi</p></main></body></html>',
+        );
+        yield* activateSource(pageDir);
+
+        // First readAndTell appends a `render` event and records render-reading + observation
+        yield* readAndTell(pageDir, draw).pipe(Effect.provide(wakeLayer));
+        const events1 = yield* readEvents(pageDir);
+        const renderEvents1 = events1.filter((e) => e.kind === "render");
+        expect(renderEvents1).toHaveLength(1);
+        const storedReading = yield* readRenderReading(pageDir);
+        expect(storedReading).not.toBeNull();
+        const obs = yield* readObservations(pageDir, {
+          types: ["render_pass"],
+        });
+        expect(obs).toHaveLength(1);
+
+        // Second readAndTell on the same digest is a no-op
+        yield* readAndTell(pageDir, draw).pipe(Effect.provide(wakeLayer));
+        const events2 = yield* readEvents(pageDir);
+        expect(events2.filter((e) => e.kind === "render")).toHaveLength(1);
+      }),
+  );
+
+  it.effect(
+    "reads a handed-over page in a child process, and notes a child that never ran",
+    () =>
+      Effect.gen(function* () {
+        const { at, env, fs, path: pathService } = yield* Workspace;
+        const handedOver = Layer.mock(Presence, {
+          claimantReading: () =>
+            Effect.succeed([
+              { session_alive: true } as PagePresence,
+              { running: false } as Turn,
+            ] as const),
+        });
+        const noChild = Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {
+          spawn: () =>
+            Effect.fail(
+              PlatformError.systemError({
+                _tag: "NotFound",
+                module: "ChildProcess",
+                method: "spawn",
+              }),
+            ),
+        });
+        const pageDir = at("p");
+        yield* cmdInit(pageDir, { selected: [] });
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          '<!doctype html><html><head><title>H</title></head><body><main><p id="p1">Hi</p></main></body></html>',
+        );
+        const look = startHandoffPass({ pageDir, quietMs: 0 }).pipe(
+          Effect.flatMap((pass) => pass.look),
+          Effect.provide(handedOver),
+          Effect.provideService(
+            ConfigProvider.ConfigProvider,
+            ConfigProvider.fromEnvRecord({ ...env, LEAF_RENDER_PASS: "off" }).pipe(
+              ConfigProvider.orElse(ConfigProvider.fromEnv()),
+            ),
+          ),
+        );
+        yield* look.pipe(Effect.provide(noChild));
+        yield* look;
+        const outcomes = (yield* readObservations(pageDir, {
+          types: ["render_pass"],
+        })).map((pass) => pass["outcome"]);
+        expect(outcomes).toEqual(["failed", "read"]);
+      }),
+    { tags: ["integration"], timeout: 60_000 },
+  );
+
+  it.effect(
+    "publishes page listings, verifies server.lock for neighbors, cleans dead listings, and detects service stop/replace",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, path: pathService } = yield* Workspace;
+        const fileLock = yield* FileLock;
+        const pageA = at("page-a");
+        const pageB = at("page-b");
+        yield* cmdInit(pageA, { selected: [] });
+        yield* cmdInit(pageB, { selected: [] });
+        const canonA = yield* canonicalPath(pageA);
+        const canonB = yield* canonicalPath(pageB);
+
+        // Hold server.lock on pageA with matching serverId
+        const leaseA = yield* fileLock.acquire(pathService.join(canonA, SERVER_LOCK));
+        yield* writeLeaseFd(leaseA.fd, "srv-A");
+
+        const parked = yield* startSteppedListingPublisher({
+          pageDir: canonA,
+          serverId: "srv-A",
+          url: "http://127.0.0.1:12345/abcd/?t=tok",
+          readListing: Effect.succeed({
+            listing: {
+              title: "Alpha Page",
+              claim_session: null,
+              session_name: null,
+              session_cwd: null,
+              agent: "Agent",
+              activity: {
+                presence: "away",
+                state: "idle",
+                reason: null,
+                intervention: null,
+                detail: "",
+                step: null,
+                counts: {
+                  running: 0,
+                  waiting: 0,
+                  stalled: 0,
+                  undelivered: 0,
+                },
+                ts: null,
+                next_transition_at: null,
+              },
+              questions: [],
+              threads: { open: 0, unread: 0 },
+              unread_threads: [],
+            },
+          }),
+        });
+
+        const listingFileA = yield* pageListingPath(canonA);
+        yield* Queue.take(parked);
+        expect(yield* fs.exists(listingFileA)).toBe(true);
+
+        // From pageB, pageA appears as a live neighbor!
+        const presence = yield* Presence;
+        const neighbors = yield* presence.otherPages(canonB);
+        expect(neighbors.some((n) => n["title"] === "Alpha Page")).toBe(true);
+        expect(neighbors.every((n) => !("page" in n) && !("server_id" in n))).toBe(
+          true,
+        );
+        expect(pagesFingerprint(neighbors)).toMatch(/^[0-9a-f]{16}$/);
+
+        // Lifetime supervision exits cleanly when service.json changes serverId
+        const pageServices = yield* PageServices;
+        yield* pageServices.writeService(canonB, {
+          host: "127.0.0.1",
+          bind: "127.0.0.1",
+          port: 9999,
+          enabled: true,
+          lifetime: "persistent",
+          runtime: {},
+          serverId: "srv-B-old",
+        });
+        const reason = yield* watchServiceLifetime(canonB, "srv-B-live", {
+          pollMs: 10,
+        });
+        expect(reason).toBe("replaced");
+        const serviceAfter = yield* pageServices.readService(canonB);
+        expect(serviceAfter?.serverId).toBe("srv-B-old");
+
+        // Inference.generateForPage fails cleanly with InferenceError on an unclaimed page
+        const llmFail = yield* Inference.pipe(
+          Effect.flatMap((inf) =>
+            inf.generateForPage(canonB, { input: "hi", schema: { type: "object" } }),
+          ),
+          Effect.result,
+        );
+        expect(llmFail._tag).toBe("Failure");
+        if (llmFail._tag === "Failure") {
+          expect(llmFail.failure).toBeInstanceOf(InferenceError);
+          expect(llmFail.failure.status).toBe(503);
+        }
+
+        // #11434 parity: noKeyHtml renders inline SVG + button.firstElementChild + say("copy", "Copy code")
+        const keyPage = noKeyHtml({
+          linkCommand: "leaf server link http://127.0.0.1:8000",
+          symbolsScript: "function setSymbol() {}\n",
+        });
+        expect(keyPage).toContain(
+          "<button type=button><svg viewBox='0 0 16 16' aria-hidden=true></svg></button></pre>",
+        );
+        expect(keyPage).toContain("const icon = button.firstElementChild;");
+        expect(keyPage).toContain('say("copy", "Copy code");');
+        expect(keyPage).not.toContain("showAction");
+      }),
+  );
+
+  it.effect(
+    "judges a wake again when the session comes back as the page is being listed",
+    () =>
+      Effect.gen(function* () {
+        const { at, dir } = yield* Workspace;
+        const judgedBack = yield* Deferred.make<void>();
+        const wakeLayer = noopWakeLayer({
+          wakeInterrupted: (_pageDir, live) =>
+            live.session_alive === true
+              ? Deferred.succeed(judgedBack, undefined).pipe(Effect.asVoid)
+              : Effect.void,
+          titleUntitledThreads: () => Effect.succeed(true),
+        });
+        const home = yield* StateHome;
+        const sessions = yield* Sessions;
+        yield* cmdInit(at("page"), { selected: [] });
+        const pageDir = yield* canonicalPath(at("page"));
+        const left = yield* sessions.ensure("back", {
+          kind: "pid",
+          pid: DEAD_PID,
+        });
+        yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+          page: pageDir,
+          ts: yield* DateTime.now,
+          id: "back",
+          generation: left.generation,
+          acquisition: "a1",
+          harness: "claude-code",
+          agent: "Claude",
+          cwd: dir,
+        });
+        const moved = yield* Deferred.make<void>();
+        const source = yield* makeLivePageSource(pageDir);
+        yield* startListingPublisher({
+          pageDir,
+          serverId: "srv",
+          url: "http://127.0.0.1:12345/abcd/",
+          readListing: sessions
+            .takeUp(left, { kind: "pid", pid: process.pid })
+            .pipe(
+              Effect.andThen(source.pageListing),
+              Effect.ensuring(Deferred.succeed(moved, undefined)),
+            ),
+          onFileChange: Effect.succeed(Stream.fromEffect(Deferred.await(moved))),
+        }).pipe(Effect.provide(wakeLayer));
+        yield* Deferred.await(judgedBack);
+      }),
+  );
+
+  it.effect(
+    "records why a wake failed once while the cause stays, whatever finds nothing to do between",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, path: pathService } = yield* Workspace;
+        const unread = Effect.fail(
+          new RefusedError({ reason: "the log can't be read" }),
+        );
+        let looks = 0;
+        const broken = Layer.effect(
+          Wake,
+          Effect.map(Wake, (wake) =>
+            Wake.of({
+              ...wake,
+              wakePage: () => unread,
+              wakeInterrupted: () =>
+                Effect.suspend(() =>
+                  (looks += 1) === 1 ? unread : Effect.succeed(false),
                 ),
-              realPath: (target) =>
-                target === createdDir
-                  ? Effect.fail(
-                      PlatformError.systemError({
-                        _tag: "PermissionDenied",
-                        module: "FileSystem",
-                        method: "realPath",
-                        pathOrDescriptor: target,
-                      }),
-                    )
-                  : realFs.realPath(target),
             }),
-          );
+          ),
+        );
+        const notifierLayer = Layer.fresh(WakeNotifier.liveLayer).pipe(
+          Layer.provide(broken),
+        );
 
-          const registry = yield* makeSampleRegistry(() =>
-            Effect.succeed(undefined as never),
+        const pageDir = at("page");
+        yield* cmdInit(pageDir, { selected: [] });
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          "<!doctype html><html><head><title>Untold</title></head><body><main><p>Hello</p></main></body></html>",
+        );
+        yield* activateSource(pageDir);
+        const live = yield* (yield* Presence).liveFacts(pageDir, null);
+        const { record } = yield* withPageTransaction(pageDir, {}, (tx) =>
+          tx.appendAdmitted({
+            kind: "comment",
+            author: "user",
+            revision: 1,
+            text: "Still there?",
+          }),
+        );
+        yield* Effect.gen(function* () {
+          const notifier = yield* WakeNotifier;
+          for (let look = 0; look < 2; look += 1) {
+            yield* notifier.wakeInterrupted(pageDir, live);
+            yield* notifier.wakePage(pageDir, record);
+          }
+        }).pipe(Effect.provide(notifierLayer));
+        const failures = (yield* readObservations(pageDir)).filter(
+          (each) => each["type"] === "wake_failed",
+        );
+        expect(failures).toHaveLength(1);
+        expect(failures[0]!["detail"]).toContain("the log can't be read");
+      }),
+  );
+
+  it.effect(
+    "tears down the news broadcaster on last unsubscribe and re-acquires cleanly",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, path: pathService } = yield* Workspace;
+        const pageDir = at("page");
+        yield* cmdInit(pageDir, { selected: [] });
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          "<!doctype html><html><head><title>Sub</title></head><body><main><p>Hi</p></main></body></html>",
+        );
+        yield* activateSource(pageDir);
+
+        const source = yield* makeLivePageSource(pageDir);
+        const draftsOf = (frame: NewsFrame) =>
+          (
+            JSON.parse(frame.data) as {
+              readonly drafts: { readonly store: string; readonly version: number };
+            }
+          ).drafts;
+
+        const waitForDrafts = (
+          received: Queue.Dequeue<NewsFrame>,
+          expected: { readonly store: string; readonly version: number },
+        ) =>
+          Effect.gen(function* () {
+            while (true) {
+              const drafts = draftsOf(yield* Queue.take(received));
+              if (
+                drafts.store === expected.store &&
+                drafts.version === expected.version
+              ) {
+                return;
+              }
+            }
+          });
+
+        // Subscriber 1 connects, sees initial news + pushed draft, then closes.
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const received = yield* Queue.unbounded<NewsFrame>();
+            yield* source.subscribeNews({ includePages: false, isSample: false }).pipe(
+              Stream.runForEach((frame) => Queue.offer(received, frame)),
+              Effect.forkScoped,
+            );
+            expect((yield* Queue.take(received)).event).toBe("news");
+            yield* source.notifyDrafts({ store: "s1", version: 1 });
+            yield* waitForDrafts(received, { store: "s1", version: 1 });
+          }),
+        );
+
+        // While idle, notifyDrafts updates the ref cheaply without any running pump or watch,
+        // and the next subscriber still refreshes from disk and re-acquires cleanly.
+        yield* source.notifyDrafts({ store: "s1", version: 99 });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const received = yield* Queue.unbounded<NewsFrame>();
+            yield* source.subscribeNews({ includePages: false, isSample: false }).pipe(
+              Stream.runForEach((frame) => Queue.offer(received, frame)),
+              Effect.forkScoped,
+            );
+            expect(draftsOf(yield* Queue.take(received)).store).not.toBe("s1");
+            yield* source.notifyDrafts({ store: "s2", version: 5 });
+            yield* waitForDrafts(received, { store: "s2", version: 5 });
+          }),
+        );
+      }),
+  );
+
+  it.effect(
+    "fires acceptEvent onAppended immediately after commit, before wakePage and nameAdmittedThread",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs, path: pathService } = yield* Workspace;
+        const order: Array<string> = [];
+        const wakeLayer = noopWakeLayer({
+          wakePage: () =>
+            Effect.sync(() => {
+              order.push("wakePage");
+            }),
+          nameAdmittedThread: () =>
+            Effect.sync(() => {
+              order.push("nameAdmittedThread");
+            }),
+        });
+        const pageDir = at("page");
+        yield* cmdInit(pageDir, {});
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "index.html"),
+          "<!doctype html><html><head><title>Ord</title></head><body><main><p id='p'>Hello</p></main></body></html>",
+        );
+        yield* activateSource(pageDir);
+
+        const payload = {
+          kind: "comment",
+          revision: 1,
+          anchor: { element: "p", quote: "Hello" },
+          text: "Notify first",
+          attempt: "att_notify_order_1",
+        };
+        const [status, answer] = yield* acceptEvent(pageDir, payload, {
+          onAppended: Effect.sync(() => {
+            order.push("onAppended");
+          }),
+        }).pipe(Effect.provide(wakeLayer));
+        expect(status).toBe(200);
+        expect(answer.ok).toBe(true);
+        expect(order).toEqual(["onAppended", "wakePage", "nameAdmittedThread"]);
+
+        // Idempotent retry does not re-fire onAppended or wakePage.
+        order.length = 0;
+        const [replayStatus, replayAnswer] = yield* acceptEvent(pageDir, payload, {
+          onAppended: Effect.sync(() => {
+            order.push("onAppended");
+          }),
+        }).pipe(Effect.provide(wakeLayer));
+        expect(replayStatus).toBe(200);
+        expect(replayAnswer.ok).toBe(true);
+        expect(order).toEqual([]);
+      }),
+  );
+
+  it.effect(
+    "handOn sends answers through injected HttpClient with Leaf-Page scope and query",
+    () =>
+      Effect.gen(function* () {
+        const seen: Array<{
+          url: string;
+          leafPage: string | undefined;
+          body: unknown;
+        }> = [];
+        const client = HttpClient.make((request, url) => {
+          const rawBody =
+            request.body._tag === "Uint8Array"
+              ? JSON.parse(new TextDecoder().decode(request.body.body))
+              : undefined;
+          seen.push({
+            url: url.href,
+            leafPage: request.headers["leaf-page"],
+            body: rawBody,
+          });
+          return Effect.succeed(
+            HttpClientResponse.fromWeb(
+              request,
+              Response.json({ ok: true }, { status: 201 }),
+            ),
           );
-          const outcome = yield* registry
-            .create({
-              parentDir,
-              executing: {
-                document: parseSourceDocument(
-                  "<!doctype html><html><body></body></html>",
+        });
+        const result = yield* handOn(
+          {
+            url: "http://127.0.0.1:4321/abc123/?t=tok",
+            page_key: "deadbeef1234567890",
+          },
+          { question: "q1", choice: "yes", reading: "r1" },
+        ).pipe(Effect.provideService(HttpClient.HttpClient, client));
+
+        expect(result).toEqual({ status: 201, body: { ok: true } });
+        expect(seen).toEqual([
+          {
+            url: "http://127.0.0.1:4321/abc123/api/answer?t=tok",
+            leafPage: "deadbeef12345678/",
+            body: { question: "q1", choice: "yes", reading: "r1" },
+          },
+        ]);
+      }),
+  );
+
+  it.effect(
+    "cleans up the sample temp directory when canonicalPath fails after creation",
+    () =>
+      Effect.gen(function* () {
+        const { dir: parentDir, fs: realFs } = yield* Workspace;
+        let createdDir: string | undefined;
+        const failingFsLayer = Layer.succeed(
+          FileSystem.FileSystem,
+          FileSystem.make({
+            ...realFs,
+            makeTempDirectoryScoped: (opts) =>
+              realFs.makeTempDirectoryScoped(opts).pipe(
+                Effect.tap((dir) =>
+                  Effect.sync(() => {
+                    createdDir = dir;
+                  }),
                 ),
-                registry: {} as never,
-                artifact: { resources: new Map(), packages: [] } as never,
-                packageCopies: new Map(),
-              } as never,
-              events: [],
-              data: { version: "empty", sources: {} },
-              source: "<!doctype html><html><body><p>Sample</p></body></html>",
-              assetRoot: null,
-            })
-            .pipe(Effect.provide(failingFsLayer), Effect.result);
+              ),
+            realPath: (target) =>
+              target === createdDir
+                ? Effect.fail(
+                    PlatformError.systemError({
+                      _tag: "PermissionDenied",
+                      module: "FileSystem",
+                      method: "realPath",
+                      pathOrDescriptor: target,
+                    }),
+                  )
+                : realFs.realPath(target),
+          }),
+        );
 
-          expect(outcome._tag).toBe("Failure");
-          expect(createdDir).toBeDefined();
-          expect(yield* realFs.exists(createdDir!)).toBe(false);
-        }),
-      ).pipe(Effect.provide(BaseDeps)),
-    );
-  });
+        const registry = yield* makeSampleRegistry(() =>
+          Effect.succeed(undefined as never),
+        );
+        const outcome = yield* registry
+          .create({
+            parentDir,
+            executing: {
+              document: parseSourceDocument(
+                "<!doctype html><html><body></body></html>",
+              ),
+              registry: {} as never,
+              artifact: { resources: new Map(), packages: [] } as never,
+              packageCopies: new Map(),
+            } as never,
+            events: [],
+            data: { version: "empty", sources: {} },
+            source: "<!doctype html><html><body><p>Sample</p></body></html>",
+            assetRoot: null,
+          })
+          .pipe(Effect.provide(failingFsLayer), Effect.result);
+
+        expect(outcome._tag).toBe("Failure");
+        expect(createdDir).toBeDefined();
+        expect(yield* realFs.exists(createdDir!)).toBe(false);
+      }),
+  );
+
+  it.effect(
+    "drains the request stream to EOF before returning 413 when Content-Length exceeds MaxBodySize",
+    () =>
+      Effect.gen(function* () {
+        const eventPost = makeOversizedRequest();
+        const eventOutcome = yield* readJsonObject.pipe(
+          Effect.provideService(HttpServerRequest.HttpServerRequest, eventPost.request),
+          Effect.provideService(HttpServerRequest.MaxBodySize, MAX_BODY_SIZE),
+          Effect.result,
+        );
+        expect(eventOutcome).toEqual(
+          Result.fail({ status: 413, message: BODY_TOO_LARGE }),
+        );
+        expect(eventPost.state()).toEqual({
+          chunksSent: eventPost.totalChunks,
+          drained: true,
+        });
+
+        const typedPost = makeOversizedRequest();
+        const typedOutcome = yield* decodeJsonSchema(
+          Schema.Struct({ ok: Schema.Boolean }),
+          "invalid",
+        ).pipe(
+          Effect.provideService(HttpServerRequest.HttpServerRequest, typedPost.request),
+          Effect.provideService(HttpServerRequest.MaxBodySize, MAX_BODY_SIZE),
+          Effect.result,
+        );
+        expect(typedOutcome._tag).toBe("Failure");
+        if (typedOutcome._tag === "Failure") {
+          expect(typedOutcome.failure.status).toBe(413);
+          expect(typedOutcome.failure.headers["connection"]).toBe("close");
+        }
+        expect(typedPost.state()).toEqual({
+          chunksSent: typedPost.totalChunks,
+          drained: true,
+        });
+      }),
+  );
 });
 
-describe("server/serving/context oversized JSON body drain", () => {
-  const makeOversizedRequest = () => {
-    const chunk = new Uint8Array(1024 * 1024).fill(0x78);
-    const totalChunks = 11;
-    let chunksSent = 0;
-    let drained = false;
-    const body = new ReadableStream<Uint8Array>({
-      pull(controller) {
-        if (chunksSent < totalChunks) {
-          chunksSent += 1;
-          controller.enqueue(chunk);
-          return;
-        }
-        drained = true;
-        controller.close();
-      },
-    });
-    const request = HttpServerRequest.fromWeb(
-      new Request("http://leaf.test/api/event", {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "content-length": String(chunk.byteLength * totalChunks),
-        },
-        body,
+it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-clock-" }), {
+  buildPerTest: true,
+})("server/serving units (TestClock)", (it) => {
+  it.effect(
+    "ages a page listing at its canonical deadline without quiet refolds and regenerates after cache loss",
+    () =>
+      Effect.gen(function* () {
+        const { at, fs } = yield* Workspace;
+        const startEpoch =
+          DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds;
+        yield* TestClock.setTime(startEpoch);
+        const pageDir = at("page");
+        yield* cmdInit(pageDir, { selected: [] });
+        const canon = yield* canonicalPath(pageDir);
+
+        const startMs = yield* Clock.currentTimeMillis;
+        const deadlineMs = startMs + 5000;
+        const deadlineIso = DateTime.formatIso(DateTime.makeUnsafe(deadlineMs));
+        let folds = 0;
+
+        const parked = yield* startSteppedListingPublisher({
+          pageDir: canon,
+          serverId: "clock-server",
+          url: "http://127.0.0.1:12345/abcd/?t=tok",
+          onFileChange: Effect.succeed(Stream.never),
+          readListing: Effect.gen(function* () {
+            folds += 1;
+            const nowMs = yield* Clock.currentTimeMillis;
+            const running = nowMs < deadlineMs;
+            return {
+              listing: {
+                title: "Aging",
+                claim_session: "s1",
+                session_name: null,
+                session_cwd: null,
+                agent: "Agent",
+                activity: running
+                  ? {
+                      presence: "here" as const,
+                      state: "running" as const,
+                      reason: null,
+                      intervention: null,
+                      detail: "measuring",
+                      step: null,
+                      counts: { running: 1, waiting: 0, stalled: 0, undelivered: 0 },
+                      ts: null,
+                      next_transition_at: deadlineIso,
+                    }
+                  : {
+                      presence: "here" as const,
+                      state: "waiting" as const,
+                      reason: null,
+                      intervention: null,
+                      detail: "",
+                      step: null,
+                      counts: { running: 0, waiting: 1, stalled: 0, undelivered: 0 },
+                      ts: null,
+                      next_transition_at: null,
+                    },
+                questions: [],
+                threads: { open: 0, unread: 0 },
+                unread_threads: [],
+              },
+            };
+          }),
+        });
+
+        const listingPath = yield* pageListingPath(canon);
+        yield* Queue.take(parked);
+        const initial = JSON.parse(yield* fs.readFileString(listingPath)) as {
+          activity: {
+            presence: string;
+            state: string;
+            reason: string | null;
+            next_transition_at: string | null;
+          };
+        };
+        expect(initial.activity.state).toBe("running");
+        expect(initial.activity.next_transition_at).toBe(deadlineIso);
+        expect(folds).toBe(1);
+
+        // Before the canonical deadline, quiet ticks do not refold the page.
+        yield* TestClock.adjust(Duration.seconds(2));
+        yield* Queue.take(parked);
+        expect(folds).toBe(1);
+
+        // Crossing the canonical deadline ages the listing immediately without any file edit.
+        yield* TestClock.adjust(Duration.seconds(2));
+        yield* Queue.take(parked);
+        expect(folds).toBe(1);
+        yield* TestClock.adjust(Duration.seconds(1));
+        yield* Queue.take(parked);
+        const aged = JSON.parse(
+          yield* fs.readFileString(listingPath),
+        ) as typeof initial;
+        expect([
+          aged.activity.presence,
+          aged.activity.state,
+          aged.activity.reason,
+          aged.activity.next_transition_at,
+        ]).toEqual(["here", "waiting", null, null]);
+        expect(folds).toBe(2);
+
+        // Quiet tick after aging performs no refold.
+        yield* TestClock.adjust(Duration.seconds(3));
+        yield* Queue.take(parked);
+        expect(folds).toBe(2);
+
+        // Deleting the listing file regenerates the identical listing on the next tick.
+        yield* fs.remove(listingPath);
+        yield* TestClock.adjust(Duration.seconds(3));
+        yield* Queue.take(parked);
+        expect(JSON.parse(yield* fs.readFileString(listingPath))).toEqual(aged);
+        expect(folds).toBe(3);
       }),
-    );
-    return {
-      request,
-      totalChunks,
-      state: () => ({ chunksSent, drained }),
-    };
-  };
+  );
 
-  it("drains the request stream to EOF before returning 413 when Content-Length exceeds MaxBodySize", async () => {
-    const eventPost = makeOversizedRequest();
-    const eventOutcome = await readJsonObject.pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, eventPost.request),
-      Effect.provideService(HttpServerRequest.MaxBodySize, MAX_BODY_SIZE),
-      Effect.result,
-      Effect.runPromise,
-    );
-    expect(eventOutcome).toEqual(Result.fail({ status: 413, message: BODY_TOO_LARGE }));
-    expect(eventPost.state()).toEqual({
-      chunksSent: eventPost.totalChunks,
-      drained: true,
-    });
+  it.effect(
+    "names a page's threads once its session can, though no file of the page changed",
+    () =>
+      Effect.gen(function* () {
+        const { at, dir } = yield* Workspace;
+        const named = yield* Deferred.make<void>();
+        let asked = 0;
+        const wakeLayer = noopWakeLayer({
+          titleUntitledThreads: () =>
+            Effect.suspend(() => {
+              asked += 1;
+              return asked < 3
+                ? Effect.succeed(false)
+                : Deferred.succeed(named, undefined).pipe(Effect.as(true));
+            }),
+        });
+        const home = yield* StateHome;
+        yield* cmdInit(at("page"), { selected: [] });
+        const pageDir = yield* canonicalPath(at("page"));
+        yield* PAGE_CLAIM.write(home.claimPath(pageDir), {
+          page: pageDir,
+          ts: yield* DateTime.now,
+          id: "naming",
+          generation: "g1",
+          acquisition: "a1",
+          harness: "claude-code",
+          agent: "Claude",
+          cwd: dir,
+        });
+        const source = yield* makeLivePageSource(pageDir);
+        const parked = yield* startSteppedListingPublisher({
+          pageDir,
+          serverId: "srv",
+          url: "http://127.0.0.1:12345/abcd/",
+          readListing: source.pageListing,
+          onFileChange: Effect.succeed(Stream.never),
+        }).pipe(Effect.provide(wakeLayer));
+        yield* Queue.take(parked);
+        yield* TestClock.adjust(Duration.seconds(2));
+        yield* Queue.take(parked);
+        yield* TestClock.adjust(Duration.seconds(2));
+        yield* Deferred.await(named);
+      }),
+  );
 
-    const typedPost = makeOversizedRequest();
-    const typedOutcome = await decodeJsonSchema(
-      Schema.Struct({ ok: Schema.Boolean }),
-      "invalid",
-    ).pipe(
-      Effect.provideService(HttpServerRequest.HttpServerRequest, typedPost.request),
-      Effect.provideService(HttpServerRequest.MaxBodySize, MAX_BODY_SIZE),
-      Effect.result,
-      Effect.runPromise,
-    );
-    expect(typedOutcome._tag).toBe("Failure");
-    if (typedOutcome._tag === "Failure") {
-      expect(typedOutcome.failure.status).toBe(413);
-      expect(typedOutcome.failure.headers["connection"]).toBe("close");
-    }
-    expect(typedPost.state()).toEqual({
-      chunksSent: typedPost.totalChunks,
-      drained: true,
-    });
-  });
+  it.effect(
+    "sends a failed wake again once its retry is due, though no file of the page changed",
+    () =>
+      Effect.gen(function* () {
+        const { at } = yield* Workspace;
+        const sentAgain = yield* Deferred.make<void>();
+        let sent = 0;
+        const wakeLayer = noopWakeLayer({
+          wakeInterrupted: () =>
+            Effect.suspend(() => {
+              sent += 1;
+              return sent === 2
+                ? Deferred.succeed(sentAgain, undefined).pipe(Effect.asVoid)
+                : Effect.void;
+            }),
+          // The harness tells of the failure once the look that sent the wake is over.
+          wakeRetryAt: () => Effect.sync(() => (sent === 0 ? null : 0)),
+          titleUntitledThreads: () => Effect.succeed(true),
+        });
+        yield* TestClock.setTime(
+          DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds,
+        );
+        yield* cmdInit(at("page"), { selected: [] });
+        const pageDir = yield* canonicalPath(at("page"));
+        const source = yield* makeLivePageSource(pageDir);
+        const parked = yield* startSteppedListingPublisher({
+          pageDir,
+          serverId: "srv",
+          url: "http://127.0.0.1:12345/abcd/",
+          readListing: source.pageListing,
+          onFileChange: Effect.succeed(Stream.never),
+        }).pipe(Effect.provide(wakeLayer));
+        yield* Queue.take(parked);
+        yield* TestClock.adjust(Duration.seconds(2));
+        yield* Deferred.await(sentAgain);
+      }),
+  );
 
+  it.effect(
+    "lists a comment as undelivered once two minutes pass, though only the clock moved",
+    () =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(
+          DateTime.makeUnsafe("2026-12-24T12:00:00Z").epochMilliseconds,
+        );
+        const pageDir = yield* commentedPage(115_000);
+        const source = yield* makeLivePageSource(pageDir);
+        yield* source.stateFor(undefined);
+        const parked = yield* startSteppedListingPublisher({
+          pageDir,
+          serverId: "srv",
+          url: "http://127.0.0.1:12345/abcd/",
+          readListing: source.pageListing,
+          onFileChange: Effect.succeed(Stream.never),
+        }).pipe(Effect.provide(quietWake));
+        yield* Queue.take(parked);
+        const seen: Array<string | null> = [];
+        for (let step = 0; step < 5; step++) {
+          const listed = yield* listedActivity(pageDir);
+          if (listed !== (seen.at(-1) ?? null)) seen.push(listed);
+          if (seen.at(-1) === "stalled undelivered") break;
+          yield* TestClock.adjust(Duration.seconds(2));
+          yield* Queue.take(parked);
+        }
+        expect(seen).toEqual(["waiting null", "stalled undelivered"]);
+      }),
+  );
+
+  it.effect("goes on listing a page after a defect in reading it", () =>
+    Effect.gen(function* () {
+      const pageDir = yield* commentedPage(0);
+      const source = yield* makeLivePageSource(pageDir);
+      let reads = 0;
+      const parked = yield* startSteppedListingPublisher({
+        pageDir,
+        serverId: "srv",
+        url: "http://127.0.0.1:12345/abcd/",
+        readListing: Effect.suspend(() =>
+          (reads += 1) === 1
+            ? Effect.die(new Error("the fold broke"))
+            : source.pageListing,
+        ),
+      }).pipe(Effect.provide(quietWake));
+      yield* Queue.take(parked);
+      yield* TestClock.adjust(Duration.seconds(2));
+      yield* Queue.take(parked);
+      expect(yield* listedActivity(pageDir)).not.toBeNull();
+    }),
+  );
+
+  it.effect("reads an answer that keeps arriving, and gives up on a silent one", () =>
+    Effect.gen(function* () {
+      const { at, env } = yield* Workspace;
+      const GRANT = { name: "reports", origin: "https://api.example.com" } as const;
+
+      /** Fetch over a grant whose upstream sends a byte after each of `waits` seconds. */
+      const readSlowly = (name: string, waits: ReadonlyArray<number>) =>
+        Effect.gen(function* () {
+          const pageDir = at(name);
+          yield* cmdInit(pageDir, { selected: [] });
+          const asHost = withEnv({ ...env, MADE_UP_KEY: "made-up" });
+          yield* asHost(
+            bindConnection(pageDir, GRANT.name, GRANT.origin, {
+              credentialEnv: "MADE_UP_KEY",
+            }),
+          );
+          const reads =
+            yield* Queue.unbounded<ReadableStreamDefaultController<Uint8Array>>();
+          const slowClient = HttpClient.make((request) => {
+            const body = new ReadableStream<Uint8Array>(
+              { pull: (upstream) => void Queue.offerUnsafe(reads, upstream) },
+              { highWaterMark: 0 },
+            );
+            return Effect.succeed(
+              HttpClientResponse.fromWeb(request, new Response(body)),
+            );
+          });
+          const reading = yield* fetchConnection(pageDir, GRANT.name, {
+            path: "/",
+          }).pipe(
+            Effect.provideService(ConnectionHttpClient, slowClient),
+            asHost,
+            Effect.result,
+            Effect.forkChild,
+          );
+          for (const seconds of waits) {
+            const upstream = yield* Queue.take(reads);
+            yield* TestClock.adjust(`${seconds} seconds`);
+            if (seconds >= 15) return yield* Fiber.join(reading);
+            upstream.enqueue(new TextEncoder().encode("."));
+          }
+          (yield* Queue.take(reads)).close();
+          return yield* Fiber.join(reading);
+        });
+
+      expect(yield* readSlowly("alive", [10, 10, 10])).toMatchObject({
+        _tag: "Success",
+        success: { status: 200, body: "..." },
+      });
+      expect(yield* readSlowly("silent", [10, 15])).toMatchObject({
+        _tag: "Failure",
+        failure: { reason: "The upstream HTTPS read failed.", status: 502 },
+      });
+    }),
+  );
+});
+
+describe("server/serving/delivery modulepreloads", () => {
   it("composeDocument emits modulepreloads and registry preload only for served live pages", () => {
     const js = (code: string) =>
       ({

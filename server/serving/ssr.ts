@@ -170,7 +170,8 @@ const toParse5Node = (node: SsrNode): parse5.DefaultTreeAdapterTypes.ChildNode =
   if (typeof node === "string") {
     return { nodeName: "#text", value: node, parentNode: null };
   }
-  const ns = (node.ns ?? HTML_NS) as parse5.DefaultTreeAdapterTypes.Element["namespaceURI"];
+  const ns = (node.ns ??
+    HTML_NS) as parse5.DefaultTreeAdapterTypes.Element["namespaceURI"];
   const attrs = Object.entries(node.attrs).map(([name, value]) => ({ name, value }));
   const childNodes = node.children.map(toParse5Node);
   if (node.tag === "template") {
@@ -265,7 +266,8 @@ const mapBodyTree = (
         hasShadow: false,
         holdsMarkup: true,
         view:
-          parentMembers !== undefined && matchesSimpleSelector(parentMembers, "pre", {}),
+          parentMembers !== undefined &&
+          matchesSimpleSelector(parentMembers, "pre", {}),
         ns: undefined,
       };
     }
@@ -296,12 +298,7 @@ const mapBodyTree = (
 
     // Match `markdownBody` in `browser/runtime/records/leaf-root.ts`: render `<pre>`
     // inside `content: "markdown"` as `div.lf-markdown-body` without advancing `keySeq`.
-    if (
-      !ns &&
-      !insideTemplate &&
-      tag === "pre" &&
-      parentMarkdownWords !== undefined
-    ) {
+    if (!ns && !insideTemplate && tag === "pre" && parentMarkdownWords !== undefined) {
       return markdownBodyNode(parentMarkdownWords, key);
     }
 
@@ -367,8 +364,7 @@ const mapBodyTree = (
       holdsMarkup,
       ...(code ? { code: true as const } : {}),
       view:
-        parentMembers !== undefined &&
-        matchesSimpleSelector(parentMembers, tag, attrs),
+        parentMembers !== undefined && matchesSimpleSelector(parentMembers, tag, attrs),
       ns,
     };
   };
@@ -490,34 +486,58 @@ const drawMarkupChildrenSsr = (
           .children(...(drawMarkupChildrenSsr(h, child.children) as never[])),
   );
 
+const drawChildNodesSsr = (
+  h: Html.H<never>,
+  children: readonly SsrNode[],
+  isSample: boolean,
+  registry: RegistryObject,
+  hideExtraViews: boolean,
+): readonly unknown[] => {
+  let firstView = true;
+  return children.map((child) => {
+    if (typeof child === "string") return child;
+    if (hideExtraViews && child.view) {
+      const isOpen = firstView;
+      firstView = false;
+      if (!isOpen) {
+        return drawElementSsr(
+          h,
+          { ...child, attrs: { ...child.attrs, hidden: "" } },
+          isSample,
+          registry,
+        );
+      }
+    }
+    return drawElementSsr(h, child, isSample, registry);
+  });
+};
+
 const drawPlainSsr = (
   h: Html.H<never>,
   node: SsrElement,
   isSample: boolean,
   registry: RegistryObject,
+  loading = false,
 ): unknown => {
-  const attrs = blockAttributesFor(node, mergedAttrs(node), isSample);
+  const baseAttrs = blockAttributesFor(node, mergedAttrs(node), isSample);
+  const attrs = loading ? { ...baseAttrs, inert: "", "aria-busy": "true" } : baseAttrs;
   if (node.markup !== undefined) {
     return SsrFirstMarkup(h, {
       key: node.key,
       props: { markup: node.markup, node, attrs, isSample, registry },
     });
   }
+  if (node.opaque || node.hasShadow) {
+    return SsrReadingRegions(h, {
+      key: node.key,
+      props: { node, attrs, isSample, registry },
+    });
+  }
   const el = h.el(node.tag).key(node.key).attrs(attrs);
-  const childViews =
-    node.holdsMarkup || node.opaque
-      ? drawMarkupChildrenSsr(h, node.children)
-      : node.children.map((child) =>
-          typeof child === "string"
-            ? child
-            : drawElementSsr(h, child, isSample, registry),
-        );
-  const drawn = el.children(...(childViews as never[]));
-  if (!node.opaque && !node.hasShadow) return drawn;
-  return SsrReadingRegions(h, {
-    key: node.key,
-    props: { node, attrs, isSample, registry },
-  });
+  const childViews = node.holdsMarkup
+    ? drawMarkupChildrenSsr(h, node.children)
+    : drawChildNodesSsr(h, node.children, isSample, registry, loading);
+  return el.children(...(childViews as never[]));
 };
 
 const drawResolvedSsr = (
@@ -617,7 +637,7 @@ const SsrReadingRegions = Html.component({
     const node = h.props.node as SsrElement;
     const isSample = h.props.isSample;
     const registry = h.props.registry as RegistryObject;
-    const attrs = blockAttributesFor(node, mergedAttrs(node), isSample);
+    const attrs = h.props.attrs as Record<string, string>;
     const el = h
       .el(node.tag)
       .key(node.holdsMarkup ? `${node.key}/markup` : node.key)
@@ -625,10 +645,12 @@ const SsrReadingRegions = Html.component({
     const childViews =
       node.holdsMarkup || node.opaque
         ? drawMarkupChildrenSsr(h, node.children)
-        : node.children.map((child) =>
-            typeof child === "string"
-              ? child
-              : drawElementSsr(h, child, isSample, registry),
+        : drawChildNodesSsr(
+            h,
+            node.children,
+            isSample,
+            registry,
+            attrs["inert"] === "" && attrs["aria-busy"] === "true",
           );
     return el.children(...(childViews as never[])) as never;
   },
@@ -643,11 +665,14 @@ const SsrSeatImpl = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
+    // Match `SeatLoading` (`browser/runtime/host/widget-seat.ts`): emit `inert`,
+    // `aria-busy="true"`, and `hidden` on direct view members after the first.
     drawPlainSsr(
       h,
       h.props.node as SsrElement,
       h.props.isSample,
       h.props.registry as RegistryObject,
+      true,
     ) as never,
 });
 

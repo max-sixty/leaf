@@ -16,7 +16,7 @@ class RingSelect extends HTMLElement {
     const root = this.attachShadow({ mode: "open" });
     const style = document.createElement("style");
     style.textContent = `
-      [part~="combobox"] { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--lf-border); }
+      [part~="combobox"] { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--lf-rule); }
       [part~="combobox"] :is(input, button) { outline: none; }
       [part~="combobox"]:has(:focus-visible) {
         outline: var(--lf-focus-ring);

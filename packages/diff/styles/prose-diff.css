@@ -7,7 +7,7 @@ lf-prose-diff {
   --lf-block-frame: 1;
   display: block;
   margin: var(--lf-block-gap) 0;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   --lf-ground: var(--lf-card);
   background: var(--lf-ground);
@@ -30,7 +30,8 @@ lf-prose-diff {
   gap: var(--lf-sp-2);
   padding: var(--lf-sp-2) var(--lf-sp-3);
   border-bottom: 1px solid var(--lf-rule);
-  background: var(--lf-code-chrome);
+  --lf-ground: var(--lf-paper);
+  background: var(--lf-ground);
   border-start-start-radius: calc(var(--lf-r) - 1px);
   border-start-end-radius: calc(var(--lf-r) - 1px);
   font: var(--lf-font-ui);
@@ -93,7 +94,7 @@ lf-prose-diff > .lf-rows-empty {
 }
 .lf-prose-diff-body del {
   background: var(--lf-danger-tint);
-  color: var(--lf-ink-2);
+  color: var(--lf-ink);
   text-decoration: line-through var(--lf-danger);
 }
 .lf-prose-diff-body ins {

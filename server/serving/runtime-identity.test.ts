@@ -345,7 +345,7 @@ const installedLeaf = Effect.fn("test.installedLeaf")(function* (
       `${page}/index.html`,
       `<!doctype html><html lang="en"><head><title>P</title></head><body><main><p>${words}</p></main></body></html>`,
     );
-    yield* leaf("page", "stamp", page, "--text", words);
+    yield* leaf("page", "publish", page, "--text", words);
   });
   // The checkout stops the server, since a test may have removed the copy.
   const serve = Effect.acquireRelease(leaf("server", "start", page), () =>

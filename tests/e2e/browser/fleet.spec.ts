@@ -2058,6 +2058,14 @@ test.describe("the summary", () => {
     };
   };
 
+  /** Takes the pointer and the keyboard out of the summary's rows, with a key the shift
+   *  watch hears, since the rows held there glide as the reader leaves. */
+  const leaveRows = async (page: Page) => {
+    await page.mouse.move(5, 5);
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  };
+
   /** Messages the user sent on Fleet's page, oldest first. */
   const askEarlier = async (served: ServedPage, questions: readonly string[]) => {
     for (const [n, text] of questions.entries())
@@ -2346,9 +2354,7 @@ test.describe("the summary", () => {
     await talk("which bracket fits?").click();
     await expect(talk("did it merge?")).toBeVisible();
 
-    await page.mouse.move(5, 5);
-    await page.keyboard.press("Escape");
-    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await leaveRows(page);
     await expect(talk("did it merge?")).toHaveCount(0);
     await view.getByRole("button", { name: "1 resolved" }).click();
     const stood = await talk("did it merge?").boundingBox();
@@ -2356,6 +2362,40 @@ test.describe("the summary", () => {
     await expect(talk("did it merge?")).toHaveAttribute("aria-current", "true");
     expect(await talk("did it merge?").boundingBox()).toEqual(stood);
     await expect(said("Yes, at noon.")).toBeVisible();
+  });
+
+  test("a thread the agent opened and closed alone stands among the resolved ones", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveGoals(serve);
+    const byAgent = { author: "agent", agent: "Claude" };
+    const open = (id: string, text: string) =>
+      served.appendEvent({ id, kind: "comment", revision: 1, text, ...byAgent });
+    const resolve = (thread: string) =>
+      served.appendEvent({ kind: "resolve", thread, ...byAgent });
+    for (const n of [1, 2, 3, 4, 5, 6, 7]) {
+      await open(`done-${n}`, `Reloaded plugin ${n}`);
+      await resolve(`done-${n}`);
+    }
+    await open("feeders", "Two feeders are empty.");
+    await askEarlier(served, ["did it merge?"]);
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, talk } = summaryOf(page);
+    const names = view.locator(".lf-fleet-talk .lf-row-main");
+    const listed = ["Main", "Two feeders are empty.", "did it merge?", "New thread"];
+    await expect(names).toHaveText(listed);
+    await expect(view.getByRole("button", { name: "7 resolved" })).toBeVisible();
+
+    // One resolved under the reader keeps its row until they look away.
+    await talk("Main").click();
+    await resolve("feeders");
+    await expect(talk("Two feeders")).toHaveAttribute("data-lf-resolved");
+    await expect(names).toHaveText(listed);
+    await leaveRows(page);
+    await expect(names).toHaveText(["Main", "did it merge?", "New thread"]);
+    await expect(view.getByRole("button", { name: "8 resolved" })).toBeVisible();
   });
 
   test("a message the server refuses goes back to the box", async ({ page, serve }) => {

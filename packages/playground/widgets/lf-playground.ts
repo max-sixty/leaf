@@ -1908,18 +1908,16 @@ export const Playground = Html.component({
 
     const drawControl = (node: SourceElement) => {
       const { name = "", value = "on" } = node.attrs;
-      const type = attrOf(node, "type");
-      // What the preset under the pointer or the keys sets, as it stands already or not:
-      // the option it picks, each box it ticks or clears, and any other field.
-      const sets =
-        name in aimed &&
-        (!["radio", "checkbox"].includes(type) ||
-          holdsOption(aimed[name], value) ||
-          (type === "checkbox" && holdsOption(values[name], value)));
+      const option = ["radio", "checkbox"].includes(attrOf(node, "type"));
       return drawSource(h, node, {
         attrs: {
           ...(!interactive && { disabled: true }),
-          "data-lf-playground-aimed": sets ? "" : undefined,
+          // What the preset under the pointer or the keys sets: each option it leaves on,
+          // whether or not it is on already, and any other field.
+          "data-lf-playground-aimed":
+            name in aimed && (!option || holdsOption(aimed[name], value))
+              ? ""
+              : undefined,
         },
       });
     };

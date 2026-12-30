@@ -123,7 +123,7 @@ label[data-lf-playground-sent] {
   &::before {
     inset-inline: var(--lf-playground-badge-x) auto;
   }
-  &:not(:has(> :is(input:checked, [data-lf-playground-aimed]))) {
+  &:not(:has(> input:checked)) {
     color: var(--lf-ok-ink);
   }
 }
@@ -141,20 +141,18 @@ label[data-lf-playground-sent] {
 button[command="--set"][data-lf-playground-sent]:not([aria-pressed="true"]) {
   color: var(--lf-ok-ink);
 }
-/* What a preset under the pointer or the keys sets. An option that is on already keeps its
- * raised thumb inside the line, which tells it from one the preset would turn on. */
-[data-lf-playground-aimed]:not(label > *),
-label:has(> [data-lf-playground-aimed]) {
-  border-radius: var(--lf-r-s);
-  box-shadow:
-    0 0 0 2px var(--lf-ground),
-    0 0 0 3px var(--lf-accent);
-}
-@container style(--lf-radio-group: 1) {
-  fieldset > label:has(> [type="radio"][data-lf-playground-aimed]) {
-    border-color: var(--lf-accent);
-    box-shadow: 0 0 0 3px var(--lf-radio-track);
-    color: var(--lf-accent);
+/* While a preset is under the pointer or the keys, the options and settings it leaves out
+ * fade, so all it sets stands out, on already or not. The user chose this over any mark
+ * on what it sets. */
+lf-playground form {
+  & :is(legend, label) {
+    transition: opacity 120ms ease;
+  }
+  &:has([data-lf-playground-aimed]) {
+    & fieldset:has(label):not(:has([data-lf-playground-aimed])) > legend,
+    & label:has(input, select, textarea):not(:has([data-lf-playground-aimed])) {
+      opacity: 0.35;
+    }
   }
 }
 /* A text box grows with its words, so a condition is sent and read whole. No rule can
@@ -866,9 +864,8 @@ lf-playground[controls="rail"] {
  *
  * They hang clear of the settings, over the edge of the preview: under the choices bar
  * (`top`), or beside a rail. An option or preset shows alone unless its `<legend>` is
- * aimed at or `data-pictures="all"` is set, when all hang in a row. As in the settings,
- * the one aimed at wears a line in the accent, and the one that is on names itself in
- * it. */
+ * aimed at or `data-pictures="all"` is set, when all hang in a row. There the one aimed
+ * at wears a frame in the accent, and the one that is on has its name in it. */
 lf-playground {
   anchor-scope: --lf-playground-setting, --lf-playground-form;
 }

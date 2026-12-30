@@ -153,8 +153,9 @@ page and never in a tooltip alone.
 - Every border, tint, line and colour marks hierarchy or state. Leave out cards,
   gradients and shadows that mark neither.
 - **A dashed or dotted line never draws the eye.** The maintainer keeps it for a place
-  that holds nothing, such as a drag placeholder. Something to look at, such as what a
-  press would change, wears a solid line, a wash or a coloured ink.
+  that holds nothing, such as a drag placeholder. Something to look at wears a solid
+  line, a wash or a coloured ink, or the rest fades, as what a playground's preset leaves
+  out does while the user points at it.
 - **No block wears a coloured rule down its left side.** The stripe reads as decoration
   and leaves the reader to guess what it marks. A block that has to stand apart uses its
   frame, its ground, its spacing or a word, and a state it shows doesn't rest on colour

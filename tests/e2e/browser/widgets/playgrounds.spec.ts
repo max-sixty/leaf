@@ -2714,7 +2714,7 @@ test("reset and a preset rewrite the fields they set", async ({ page, serve }) =
   await expect(accent).toHaveValue("#123456");
 });
 
-test("a preset under the pointer or the keys marks all it sets, on already or not", async ({
+test("a preset under the pointer or the keys fades all it leaves out", async ({
   page,
   serve,
 }) => {
@@ -2731,7 +2731,8 @@ test("a preset under the pointer or the keys marks all it sets, on already or no
 <button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;caps=true">Loud</button>
 <fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small</label><label><input type="radio" name="size" value="large"> Large</label></fieldset>
 <fieldset><legend>Weight</legend><label><input type="radio" name="weight" value="light" checked> Light</label><label><input type="radio" name="weight" value="bold"> Bold</label></fieldset>
-<label><input type="checkbox" name="caps"> Capitals</label><button>Use these settings</button></form><p>Preview</p>
+<fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>
+<label><input type="checkbox" name="caps"> Capitals</label><label><input type="checkbox" name="numbers" checked> Page numbers</label><button>Use these settings</button></form><p>Preview</p>
 <output name="summary">Use <output for="size"></output>.</output></lf-playground></lf-group>`,
       )
       .join(""),
@@ -2740,19 +2741,14 @@ test("a preset under the pointer or the keys marks all it sets, on already or no
     await test.step(`controls ${controls}`, async () => {
       const pg = page.locator(`#${controls}`);
       const preset = btn(pg, "Loud", true);
-      const readMarked = () =>
-        pg.evaluate((root) => {
-          const accent = getComputedStyle(root).accentColor;
-          return [...root.querySelectorAll("form label")]
-            .filter((l) => {
-              const { borderTopColor, boxShadow } = getComputedStyle(l);
-              return l.closest("fieldset")
-                ? borderTopColor === accent
-                : boxShadow.includes(accent);
-            })
-            .map((l) => l.textContent?.trim() ?? "");
-        });
-      await expect.poll(readMarked, { message: "on arrival" }).toEqual([]);
+      const readFaded = () =>
+        pg.evaluate((root) =>
+          [...root.querySelectorAll("form :is(legend, label)")]
+            .filter((each) => getComputedStyle(each).opacity !== "1")
+            .map((each) => each.textContent?.trim() ?? ""),
+        );
+      const leftOut = ["Small", "Bold", "Face", "Sans", "Serif", "Page numbers"];
+      await expect.poll(readFaded, { message: "on arrival" }).toEqual([]);
       await pg.evaluate((root) => {
         const words = [...root.querySelectorAll("form label")].find(
           (l) => l.textContent?.trim() === "Large",
@@ -2761,25 +2757,19 @@ test("a preset under the pointer or the keys marks all it sets, on already or no
         getSelection()?.setBaseAndExtent(words, 1, words, 6);
       });
       await preset.hover();
-      await expect
-        .poll(readMarked, { message: "pointer on Loud" })
-        .toEqual(["Large", "Light", "Capitals"]);
+      await expect.poll(readFaded, { message: "pointer on Loud" }).toEqual(leftOut);
       expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
       await page.mouse.move(0, 0);
-      await expect.poll(readMarked, { message: "pointer left" }).toEqual([]);
+      await expect.poll(readFaded, { message: "pointer left" }).toEqual([]);
       expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
       await tabOnto(preset);
-      await expect
-        .poll(readMarked, { message: "Tab on Loud" })
-        .toEqual(["Large", "Light", "Capitals"]);
+      await expect.poll(readFaded, { message: "Tab on Loud" }).toEqual(leftOut);
       await page.keyboard.press("Tab");
-      await expect.poll(readMarked, { message: "Tab moved on" }).toEqual([]);
+      await expect.poll(readFaded, { message: "Tab moved on" }).toEqual([]);
       await preset.click();
       await expect(pg.getByRole("radio", { name: "Large" })).toBeChecked();
       await expect(pg.getByRole("checkbox", { name: "Capitals" })).toBeChecked();
-      await expect
-        .poll(readMarked, { message: "after Loud applied" })
-        .toEqual(["Large", "Light", "Capitals"]);
+      await expect.poll(readFaded, { message: "after Loud applied" }).toEqual(leftOut);
     });
 });
 

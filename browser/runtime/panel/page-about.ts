@@ -380,7 +380,7 @@ export const AboutPage = Html.component({
         h.div.class("lf-about-details").children(
           h.button
             .attrs(buttonAttributes("fold"))
-            .attr("aria-expanded", String(unfolded))
+            .attr("aria-expanded", unfolded ? "true" : "false")
             .on("click", AboutMessage.Folded())
             .children("Details"),
           unfolded ? factsView(h, details) : null,

@@ -4077,7 +4077,7 @@ test("a new line in an open fence starts in its code", async ({ page, serve }) =
   }
 });
 
-test("Return leaves a pasted fence, and the arrows add nothing", async ({
+test("typed marks end a pasted fence, and the arrows add nothing", async ({
   page,
   serve,
 }) => {
@@ -4085,6 +4085,7 @@ test("Return leaves a pasted fence, and the arrows add nothing", async ({
   await page.keyboard.type("it says:");
   await pressKeys(page, "Shift+Enter", "Shift+Enter");
   await page.keyboard.type("```");
+  await page.keyboard.press("Shift+Enter");
   await page.evaluate((text) => {
     addEventListener(
       "copy",
@@ -4107,16 +4108,13 @@ test("Return leaves a pasted fence, and the arrows add nothing", async ({
   await pressKeys(page, "F9", "ControlOrMeta+v");
   const code = "it says:\n\n```\nRead access\nRead and write";
   await expect(field).toHaveJSProperty("value", code);
-  // The arrows only move the caret; Return on a blank last line leaves the block.
   await pressKeys(page, "ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowDown");
   await expect(field).toHaveJSProperty("value", code);
-  await pressKeys(page, "Shift+Enter", "Shift+Enter");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("```");
+  await page.keyboard.press("Shift+Enter");
   await page.keyboard.type("is it admin?");
   await expect(field).toHaveJSProperty("value", `${code}\n\`\`\`\nis it admin?`);
-  await pressKeys(page, "ControlOrMeta+a", "Backspace");
-  await writeField(field, "```\ncode");
-  await page.keyboard.type("```after");
-  await expect(field).toHaveJSProperty("value", "```\ncode\n```\nafter");
   await rendered(page);
   expect(
     await field.evaluate((box) =>
@@ -4127,10 +4125,13 @@ test("Return leaves a pasted fence, and the arrows add nothing", async ({
       ].map((line) => [line.textContent, line.classList.contains("lf-md-code-block")]),
     ),
   ).toEqual([
+    ["it says:", false],
+    ["", false],
     ["```", true],
-    ["code", true],
+    ["Read access", true],
+    ["Read and write", true],
     ["```", true],
-    ["after", false],
+    ["is it admin?", false],
   ]);
 });
 

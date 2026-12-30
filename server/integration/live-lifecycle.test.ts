@@ -1206,7 +1206,13 @@ describe("integration/live-lifecycle", () => {
           const byTitle = new Map(pagesRows!.map((row) => [String(row["title"]), row]));
           assert.deepStrictEqual(
             [...byTitle.keys()],
-            ["A corrupted page", "Nothing to link", "Reserved", "scratch", "The other page"],
+            [
+              "A corrupted page",
+              "Nothing to link",
+              "Reserved",
+              "scratch",
+              "The other page",
+            ],
           );
           assert.strictEqual(
             byTitle.get("A corrupted page")!["url"],

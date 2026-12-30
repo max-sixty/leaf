@@ -210,11 +210,8 @@ lf-playground[controls="top"] {
   & > form:has(button:not([type="button"], [type="reset"], [commandfor])) {
     --lf-ground: color-mix(in srgb, var(--lf-accent-tint) 38%, var(--lf-card));
   }
-  & > form:last-of-type {
-    margin-block-end: var(--lf-playground-pad);
-  }
   & > :not(form) {
-    margin: 0 var(--lf-playground-pad) var(--lf-playground-pad);
+    margin: var(--lf-playground-pad);
   }
 }
 /* The choices are a card beside the preview, and the scene stands bare over both. */
@@ -654,12 +651,6 @@ lf-playground[controls="rail"] {
           scroll-margin-block-end: var(--lf-bottom);
         }
       }
-    }
-    lf-playground[controls="top"]:not(:has(> form ~ form)) {
-      padding-block-start: var(--lf-playground-pad);
-    }
-    lf-playground[controls="top"] > form:first-of-type {
-      margin-block-end: 0;
     }
   }
 }

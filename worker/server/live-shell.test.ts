@@ -22,7 +22,7 @@ import {
 import { REPO_ROOT, readWidgetFixture } from "../../server/source/journey-test-helpers";
 import { loadRevision } from "../../server/source/revisions";
 import { resourceType } from "../../server/source/urls";
-import { noscriptFallback, writeLiveShell } from "./live-shell";
+import { writeLiveShell } from "./live-shell";
 import { BASIC_PAGE_HTML, WebsiteTestLayer, initPageFixture } from "./test-fixtures";
 
 const textDecoder = new TextDecoder();
@@ -39,25 +39,6 @@ const withWebsite = it.layer(WebsiteTestLayer, {
 });
 
 withWebsite("worker/server/live-shell revision binding", (it) => {
-  it("omits <noscript> when the template body has no visible fallback nodes", () => {
-    expect(
-      noscriptFallback(
-        '<!doctype html><html><head></head><body><template id="lf-source"><script>1</script></template>',
-      ),
-    ).toBe("");
-  });
-
-  it("unwraps author <noscript> fallback HTML while stripping scripts inside it", () => {
-    const out = noscriptFallback(
-      '<!doctype html><html><head></head><body><template id="lf-source">' +
-        "<noscript><div><p>Enable JS for chart</p><script>bad()</script></div></noscript>" +
-        "</template>",
-    );
-    expect(out).toBe(
-      "<noscript data-lf-runtime><div><p>Enable JS for chart</p></div></noscript>",
-    );
-  });
-
   it.effect.each([
     { pageRoot: "", assetRoot: "/_leaf-release/build/root" as string | undefined },
     { pageRoot: "/examples/study", assetRoot: undefined },
@@ -266,7 +247,7 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
       }),
   );
 
-  it.effect("appends a script-free <noscript> fallback after </template>", () =>
+  it.effect("renders SSR body HTML directly and keeps executable scripts in <template id=\"lf-scripts\">", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
@@ -313,26 +294,19 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
       });
 
       const doc = yield* fs.readFileString(pathService.join(destination, "index.html"));
-      const marker = "<noscript data-lf-runtime>";
-      const noscriptAt = doc.indexOf(marker);
-      expect(noscriptAt).toBeGreaterThan(0);
-
-      expect(doc.slice(0, noscriptAt)).toMatch(/<\/template>$/);
-
-      const fallback = doc.slice(
-        noscriptAt + marker.length,
-        doc.lastIndexOf("</noscript>"),
-      );
-      expect(fallback).toContain("<h1>Published Heading</h1>");
-      expect(fallback).toContain("Body prose with literal &lt;/noscript&gt;.");
-      expect(fallback).toMatch(
+      expect(doc).not.toContain('<template id="lf-source">');
+      expect(doc).not.toContain("<noscript data-lf-runtime>");
+      expect(doc).toContain("Published Heading</h1>");
+      expect(doc).toContain("Body prose with literal &lt;/noscript&gt;.");
+      expect(doc).toMatch(
         /src="\/_assets\/revisions\/r[^"]+\/page\/figure\.svg(?:\?[^"]+)?"/,
       );
-      expect(fallback).not.toContain("<script");
-      expect(fallback).not.toContain("<template");
-      expect(fallback).toContain("<p>Authored noscript</p>");
-      expect(fallback).not.toContain("<noscript");
-      expect(fallback).not.toMatch(/<\/noscript/i);
+      expect(doc).toContain("<noscript><p>Authored noscript</p><script>window.nested = true;</script></noscript>");
+      expect(doc).toContain('<template id="lf-scripts">');
+      expect(doc).toContain("<script>window.ran = true;</script>");
+      expect(doc.indexOf("window.ran = true")).toBeGreaterThan(
+        doc.indexOf('<template id="lf-scripts">'),
+      );
     }),
   );
 

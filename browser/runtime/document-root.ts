@@ -54,6 +54,7 @@ import {
   HtmlHead,
   Layer,
   Queue,
+  type Renderer,
   Schema,
   Scope,
   Stream,
@@ -327,6 +328,8 @@ const DocumentMessage = UiSchema.TaggedEnum({
   Dressed: { appearance: Schema.NullOr(Appearance) },
   // The sample's host asked that it lay out as a window or a block.
   Framed: { window: Schema.Boolean, message: Schema.Unknown },
+  // The root's client props differed from the SSR state it adopted.
+  SyncedProps: { waiting: Schema.Number, sample: SampleState },
   // The sample's host sent a message that the document's head doesn't draw.
   Heard: { message: Schema.Unknown },
 });
@@ -425,9 +428,16 @@ const LeafDocument = Html.component({
     waiting: props.waiting,
     sample: props.sample,
   }),
+  onPropsChange: (next, prev) =>
+    next.waiting !== prev.waiting ||
+    next.sample?.window !== prev.sample?.window ||
+    next.sample?.appearance !== prev.sample?.appearance
+      ? DocumentMessage.SyncedProps({ waiting: next.waiting, sample: next.sample })
+      : undefined,
   update: {
     Revised: ($, { authored }) => $.evolve({ authored }),
     Counted: ($, { waiting }) => $.evolve({ waiting }),
+    SyncedProps: ($, { waiting, sample }) => $.evolve({ waiting, sample }),
     // The page's own title from then on, with what waits on the user still counted in
     // front of it.
     TitleWritten: ($, { title: written }) => {
@@ -683,6 +693,12 @@ export const mountDocument = <Provided = never>(
 ): Effect.Effect<void, unknown, Scope.Scope> =>
   Effect.gen(function* () {
     const parsed = [...document.body.childNodes];
+    const stateScript = document.querySelector<HTMLScriptElement>(
+      "script[data-lf-eui-state][data-lf-runtime]",
+    );
+    const hydrateState = stateScript
+      ? (JSON.parse(stateScript.textContent || "{}") as Renderer.State)
+      : undefined;
     const props = {
       authored,
       sample: connection
@@ -716,6 +732,7 @@ export const mountDocument = <Provided = never>(
             document.body,
             {
               key: "document",
+              hydrateState,
               head: true,
               // The fallback draws over the page, its editors included, so the reload's
               // checkpoint is read first, while the words the user typed still stand.
@@ -735,7 +752,12 @@ export const mountDocument = <Provided = never>(
         Effect.sync(() => {
           if (connection)
             document.documentElement.removeAttribute("data-lf-sample-connecting");
-          for (const node of parsed.splice(0)) node.remove();
+          if (hydrateState) {
+            document.getElementById("lf-scripts")?.remove();
+            parsed.length = 0;
+          } else {
+            for (const node of parsed.splice(0)) node.remove();
+          }
         }),
       ),
       Effect.andThen(Layer.build(startup)),

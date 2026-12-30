@@ -10,10 +10,7 @@ import {
   STORE_FORMAT,
   STORE_TABLES,
 } from "../src/storage";
-import {
-  INITIAL_STATE_OPEN,
-  SOURCE_TEMPLATE_OPEN,
-} from "../../server/serving/document-markers";
+import { INITIAL_STATE_OPEN } from "../../server/serving/document-markers";
 import type { PagePublication, StoreRecords } from "../server/protocol";
 import { DraftsStoreSchema, type DraftsStore } from "../../server/records/drafts-store";
 import { sqliteStorage } from "./sqlite";
@@ -701,7 +698,7 @@ describe("durable website page records", () => {
   });
 
   it("leaves HTML unchanged in deliverDocumentAnswer when the closing </script> tag is missing", async () => {
-    const truncated = `<!doctype html><head>${INITIAL_STATE_OPEN}{"status":200,"headers":{},"body":{}}${SOURCE_TEMPLATE_OPEN}</template>`;
+    const truncated = `<!doctype html><head>${INITIAL_STATE_OPEN}{"status":200,"headers":{},"body":{}}</head>`;
     const delivered = await deliverDocumentAnswer(
       new Response(truncated, { headers: { "Content-Type": "text/html" } }),
       () => {

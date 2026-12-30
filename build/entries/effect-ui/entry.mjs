@@ -45,6 +45,7 @@ export {
   Html,
   HtmlCommand,
   HtmlHead,
+  HtmlHydrate,
   HtmlKeyboard,
   HtmlSubscription,
 } from "effect/ui/html";

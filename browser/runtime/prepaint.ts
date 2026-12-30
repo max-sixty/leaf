@@ -75,11 +75,10 @@
   // record holds (records/history.js), which the reload that starts the page would
   // otherwise put them back to, so the entry drops it, and what the page passes on
   // (`passOn`) is only the words and values the checkpoint carries (`keepWords`).
-  // Delivery sends the body inside the source template (`#lf-source`), which shows
-  // nothing, and a startup fault, which names itself on the root, shows a copy of the
-  // source (`revealSource`). A page that starts writes its own checkpoint as it leaves.
-  // Firefox can send an arriving sandboxed window an inaccessible foreign wheel object,
-  // which is not this realm's Event.
+  // Delivery renders the body directly into `<body>` via SSR while executable scripts
+  // wait in `<template id="lf-scripts">`. A page that starts writes its own checkpoint
+  // as it leaves. Firefox can send an arriving sandboxed window an inaccessible foreign
+  // wheel object, which is not this realm's Event.
   const heard = (event: Event) => {
     if (!(event instanceof Event)) return;
     if (event.type !== "wheel") stayed();
@@ -123,18 +122,6 @@
     for (const box of scope.querySelectorAll(editable))
       box.setAttribute("contenteditable", "false");
   };
-  // The first fault shows a copy of the page's source after the template that holds the
-  // source, where the root has yet to draw the page. The copy takes no typing either. A
-  // page that starts after all draws from the template and then removes the copy, which
-  // would take any words typed into it along (document-root.js, `mountDocument`).
-  const revealSource = () => {
-    const source = document.getElementById("lf-source");
-    if (!(source instanceof HTMLTemplateElement)) return;
-    const fragment = source.content.cloneNode(true) as DocumentFragment;
-    for (const script of fragment.querySelectorAll("script")) script.remove();
-    lock(fragment);
-    source.after(fragment);
-  };
   const lockPage = () => {
     if (document.body.hasAttribute("data-lf-upgraded")) return;
     lock(document);
@@ -155,7 +142,6 @@
   ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
       const first = !root.hasAttribute("data-lf-startup-error");
-      if (first) onceParsed(revealSource);
       if (incomplete) {
         // The first such fault still finds the mark it takes off.
         if (root.hasAttribute("data-lf-interactive")) onceParsed(lockPage);

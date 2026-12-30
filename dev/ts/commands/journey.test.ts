@@ -285,7 +285,7 @@ describe("release activation & board matching", () => {
         runtime: "<script></script>",
       },
     });
-    expect(composed).toContain('<template id="lf-source">');
+    expect(composed).not.toContain('<template id="lf-source">');
     expect(composed).toContain(`/_leaf-release/${marker}`);
     expect(boardNamesRelease(composed, "harbor-meadow")).toBe(true);
     expect(boardNamesRelease(composed, marker)).toBe(false);

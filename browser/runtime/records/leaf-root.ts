@@ -41,12 +41,18 @@ import { reviseSource, type Roots } from "./source-revision.js";
 
 // ---------- source construction ----------
 
-// A declared Markdown body's `<pre>` drawn as the elements its words render to.
-export const markdownBody = (pre: Element, key: string): SourceElement | null => {
-  const holder = pre.parentElement;
-  if (pre.localName !== "pre" || !holder) return null;
-  if (declarationFor(holder)?.content !== "markdown") return null;
-  const words = dataBody(holder);
+// A declared Markdown body's `<pre>` (or SSR-rendered `div.lf-markdown-body`) drawn as
+// the elements its words render to.
+export const markdownBody = (element: Element, key: string): SourceElement | null => {
+  const holder = element.parentElement;
+  if (!holder || declarationFor(holder)?.content !== "markdown") return null;
+  const words =
+    element.localName === "pre"
+      ? dataBody(holder)
+      : element.localName === "div" && element.classList.contains("lf-markdown-body")
+        ? element.getAttribute("data-lf-source-words")
+        : null;
+  if (words === null) return null;
   return sealed({
     tag: "div",
     key,
@@ -55,12 +61,17 @@ export const markdownBody = (pre: Element, key: string): SourceElement | null =>
   });
 };
 
-/** Walk a page body container (`<template id="lf-source">.content` or detached revision
+/** Walk a page body container (hydrated `<body>` clone or detached revision
  *  container) into marked `SourceNode[]`. */
-export function buildPageSource(root: ParentNode): readonly SourceNode[] {
+export function buildPageSource(
+  root: ParentNode,
+  options?: { readonly deterministicKeys?: boolean },
+): readonly SourceNode[] {
+  let seq = 0;
   return walkSource(root, {
     scope: PAGE_OUTPUT_SCOPE,
     transformElement: markdownBody,
+    ...(options?.deterministicKeys ? { keyOf: () => `~${++seq}` } : {}),
   });
 }
 

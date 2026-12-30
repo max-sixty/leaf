@@ -190,13 +190,13 @@ const PAGE_SHEET =
 
 export type InitialDocument = ReturnType<typeof captureInitialDocument>;
 
-/** The page as delivery wrote it, read from the template it comes in, which boot reads
- *  once (leaf.js). The template stands until the root draws the page (document-root.js,
- *  `mountDocument`), and a startup fault's copy stands beside it rather than in its
- *  place (prepaint.js, `revealSource`). */
+/** The page as delivery wrote it, cloned from the SSR `<body>` (minus `#lf-scripts` and
+ *  hydration comments) before boot hydrates it (leaf.js). */
 export function captureInitialDocument() {
   const body = pageDocument();
-  const tpl = body.querySelector<HTMLTemplateElement>(":scope > template#lf-source")!;
+  const scriptsTpl = body.querySelector<HTMLTemplateElement>(
+    ":scope > template#lf-scripts",
+  );
   // What the author wrote on `<html>` and `<body>`, less what Leaf has written there since.
   const inert = document.implementation.createHTMLDocument("");
   const source = inert.body;
@@ -209,11 +209,17 @@ export function captureInitialDocument() {
     for (const property of runtimeRootState(live).styles)
       copy.style.removeProperty(property);
   }
-  const scripts = extractExecutableScripts(tpl.content);
-  const fragment = tpl.content;
+  const scripts = scriptsTpl ? extractExecutableScripts(scriptsTpl.content) : [];
+  const fragment = document.createDocumentFragment();
+  for (const child of body.childNodes) {
+    if (child === scriptsTpl || child.nodeType === Node.COMMENT_NODE) continue;
+    fragment.append(child.cloneNode(true));
+  }
   source.append(inert.importNode(fragment, true));
-  // Preserve any declarative shadow roots already attached inside the template.
-  const liveEls = fragment.querySelectorAll("*");
+  // Preserve any declarative shadow roots already attached inside the live SSR body.
+  const liveEls = [...body.querySelectorAll("*")].filter(
+    (el) => el !== scriptsTpl && !scriptsTpl?.contains(el),
+  );
   const copyEls = source.querySelectorAll("*");
   for (let i = 0; i < liveEls.length; i++) {
     const root = liveEls[i]?.shadowRoot;
@@ -238,28 +244,17 @@ export function captureInitialDocument() {
   };
 }
 
-/** Fetch an inert revision/comparison document, unwrapping `<template id="lf-source">`
- *  through a live-document `<template>` so `<noscript>` stays text, declarative shadow
- *  templates (including `shadowrootmode="closed"`) stay readable as `<template>` children,
- *  `<pre>`/`<textarea>` keep leading newlines (parsed once), and no scripts or custom
- *  elements run. `url` is the address state gives the revision or version, below the
- *  page's root. */
+/** Fetch an inert revision/comparison document with `DOMParser`, removing
+ *  `<template id="lf-scripts">` so `<noscript>` stays text, declarative shadow
+ *  templates stay readable as `<template>` children, `<pre>`/`<textarea>` keep leading
+ *  newlines, and no scripts or custom elements run. `url` is the address state gives
+ *  the revision or version, below the page's root. */
 const authoredDocument = (url: string): Effect.Effect<Document, VersionLoadError> =>
   readServed(pageUrl(url.slice(1)), async (response) => {
     const html = await response.text();
     const parsed = new DOMParser().parseFromString(html, "text/html");
     if (!parsed.body) throw new Error(`${url} holds no authored document`);
-    // The browser's own parse of the whole document finds the template, in the live document.
-    const live = document.createElement("template");
-    live.innerHTML = html;
-    const tpl = live.content.querySelector<HTMLTemplateElement>("template#lf-source");
-    if (tpl) {
-      const holder = parsed.createElement("body");
-      holder.append(parsed.importNode(tpl.content, true));
-      for (const { name, value } of parsed.body.attributes)
-        holder.setAttribute(name, value);
-      parsed.body.replaceWith(holder);
-    }
+    parsed.body.querySelector(":scope > template#lf-scripts")?.remove();
     return parsed;
   }).pipe(
     Effect.mapError(

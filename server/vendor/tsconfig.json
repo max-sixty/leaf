@@ -52,6 +52,12 @@
       "effect/socket": [
         "./effect.js"
       ],
+      "effect/ui": [
+        "./effect.js"
+      ],
+      "effect/ui/html": [
+        "./effect.js"
+      ],
       "js-yaml": [
         "./effect.js"
       ],

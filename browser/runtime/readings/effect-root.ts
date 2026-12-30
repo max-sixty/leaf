@@ -59,7 +59,9 @@ import {
   Component,
   Effect,
   Html,
+  HtmlHydrate,
   Layer,
+  type Renderer,
   Scheduler,
 } from "/vendor/effect-ui.js";
 import { syncScheduler } from "../base/effect-runtime.js";
@@ -111,14 +113,23 @@ export const mountRoot = <Props, Model, Msg, Events, R>(
   >,
   props: Component.PropsInput<Props>,
   container: Element,
-  options: { key: string } & Pick<
+  options: { key: string; hydrateState?: Renderer.State | undefined } & Pick<
     BrowserHost.MountOptions<Html.Elements, never, Events>,
     "onEmit" | "fallback" | "head"
   >,
-) =>
-  BrowserHost.mountEffect<string, Props, Model, Msg, Events, R, Html.Elements>(
-    Component.provide(component, leafHost),
-    props,
-    container,
-    { head: false, ...options },
-  ).pipe(Effect.provideService(Scheduler.Scheduler, syncScheduler));
+) => {
+  const { hydrateState, key, ...rest } = options;
+  const wrapped = Component.provide(component, leafHost);
+  const mounted = hydrateState
+    ? HtmlHydrate.hydrateEffect(wrapped, props, container, hydrateState, {
+        head: false,
+        ...rest,
+      })
+    : BrowserHost.mountEffect<string, Props, Model, Msg, Events, R, Html.Elements>(
+        wrapped,
+        props,
+        container,
+        { head: false, key, ...rest },
+      );
+  return mounted.pipe(Effect.provideService(Scheduler.Scheduler, syncScheduler));
+};

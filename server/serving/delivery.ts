@@ -34,12 +34,13 @@ import {
   quotePath,
   safeUnquote,
 } from "../source/urls";
+import { HtmlServer } from "effect/ui/html";
 import {
+  EUI_STATE_OPEN,
   INITIAL_STATE_OPEN,
-  SOURCE_TEMPLATE_CLOSE,
-  SOURCE_TEMPLATE_OPEN,
   jsonScript,
 } from "./document-markers";
+import { renderDocumentBody } from "./ssr";
 import {
   BROWSER_DIRS,
   type ExecutingArtifact,
@@ -880,6 +881,89 @@ export const composeDocument = (options: {
         )
       : "";
 
+  const htmlEl = doc.tree.childNodes.find(
+    (node): node is HtmlElement => isHtmlElement(node) && node.tagName === "html",
+  );
+  const htmlAttrs = htmlEl !== undefined ? elementAttrs(htmlEl) : {};
+  const isSample =
+    delivery.htmlAttributes !== undefined &&
+    Object.hasOwn(delivery.htmlAttributes, "data-lf-sample");
+  const rebaseRef = (reference: string): string | undefined =>
+    rebaseReference(reference, "/index.html", delivery.address);
+  const rebaseCssBody = (css: string): string =>
+    rebaseCss(css, "/index.html", delivery.address, false);
+
+  let ssr: ReturnType<typeof renderDocumentBody> | undefined;
+  let bodySuffix = "";
+  let headEdits = finalEdits;
+  if (hasRuntime && scan.bodyTag !== undefined && scan.bodyElement !== undefined) {
+    const bodyStart = scan.bodyTag[1];
+    headEdits = finalEdits.filter(([start]) => start < bodyStart);
+    const bodyEndStart = scan.bodyElement.sourceCodeLocation?.endTag?.startOffset;
+    if (bodyEndStart !== undefined) {
+      bodySuffix = doc.html.slice(bodyEndStart);
+    } else {
+      const htmlClose = doc.html.toLowerCase().lastIndexOf("</html>");
+      bodySuffix = htmlClose >= bodyStart ? doc.html.slice(htmlClose) : "";
+    }
+    ssr = renderDocumentBody({
+      bodyElement: scan.bodyElement,
+      movedHeadScripts: movedStrings,
+      authored: {
+        lang: htmlAttrs["lang"] ?? null,
+        dir: htmlAttrs["dir"] ?? null,
+        title: doc.title,
+      },
+      registry,
+      isSample,
+      rebase: {
+        attrs: (tag, attrs) => {
+          if (
+            tag === "source" &&
+            (["src", "srcset"] as const).some(
+              (attrName) =>
+                attrName in attrs &&
+                rewriteAttributeReferences(
+                  tag,
+                  attrName,
+                  attrs[attrName]!,
+                  rebaseRef,
+                ) === undefined,
+            )
+          ) {
+            return null;
+          }
+          const out: Record<string, string> = {};
+          for (const [name, value] of Object.entries(attrs)) {
+            let delivered: string | undefined;
+            if (name === "style") {
+              delivered = rebaseCss(value, "/index.html", delivery.address, true);
+            } else if (tag === "script" && name === "src") {
+              delivered = rebaseRef(value);
+            } else if (tag === "template" && name === "shadowrootmode") {
+              const lower = value.toLowerCase();
+              delivered = lower === "open" || lower === "closed" ? "open" : value;
+            } else {
+              delivered = rewriteAttributeReferences(tag, name, value, rebaseRef);
+            }
+            if (delivered !== undefined) out[name] = delivered;
+          }
+          return out;
+        },
+        css: rebaseCssBody,
+        sliceWithEdits: (start, end) => {
+          const innerEdits: Array<TextEdit> = [];
+          for (const [eStart, eEnd, repl] of scan.edits) {
+            if (eStart >= start && eEnd <= end) {
+              innerEdits.push([eStart - start, eEnd - start, repl]);
+            }
+          }
+          return spliceText(doc.html.slice(start, end), innerEdits);
+        },
+      },
+    });
+  }
+
   const head =
     runtimeElement("meta", { charset: "utf-8" }) +
     identityMetas +
@@ -917,6 +1001,9 @@ export const composeDocument = (options: {
     (delivery.answer !== undefined
       ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`
       : "") +
+    (ssr !== undefined
+      ? `${EUI_STATE_OPEN}${HtmlServer.serializeState(ssr.state)}</script>`
+      : "") +
     (hasRuntime
       ? runtimeElement("script", {
           type: "module",
@@ -933,22 +1020,17 @@ export const composeDocument = (options: {
   const formattedRoot = formatAttributes(rootAttrs);
   if (formattedRoot.length > 0) {
     if (scan.htmlTag !== undefined) {
-      finalEdits.push([scan.htmlTag[1] - 1, scan.htmlTag[1] - 1, formattedRoot]);
+      headEdits.push([scan.htmlTag[1] - 1, scan.htmlTag[1] - 1, formattedRoot]);
     } else {
-      finalEdits.push([scan.headTag[0], scan.headTag[0], `<html${formattedRoot}>`]);
+      headEdits.push([scan.headTag[0], scan.headTag[0], `<html${formattedRoot}>`]);
     }
   }
-  finalEdits.push([scan.headTag[1], scan.headTag[1], head]);
-  if (hasRuntime && scan.bodyTag !== undefined) {
-    finalEdits.push([
-      scan.bodyTag[1],
-      scan.bodyTag[1],
-      `${SOURCE_TEMPLATE_OPEN}${movedStrings.join("")}`,
-    ]);
-    return `${spliceText(doc.html, finalEdits)}${SOURCE_TEMPLATE_CLOSE}`;
+  headEdits.push([scan.headTag[1], scan.headTag[1], head]);
+  if (ssr !== undefined && scan.bodyTag !== undefined) {
+    return `${spliceText(doc.html.slice(0, scan.bodyTag[1]), headEdits)}${ssr.html}${ssr.scriptsHtml}${bodySuffix}`;
   }
 
-  return spliceText(doc.html, finalEdits);
+  return spliceText(doc.html, headEdits);
 };
 
 export const deliverResource = (

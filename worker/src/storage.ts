@@ -61,7 +61,6 @@ import * as Stream from "effect/Stream";
 import type { ServedState } from "../../browser/types/contract.js";
 import {
   INITIAL_STATE_OPEN,
-  SOURCE_TEMPLATE_OPEN,
   jsonScript,
 } from "../../server/serving/document-markers";
 import { DraftsStoreSchema, type DraftsStore } from "../../server/records/drafts-store";
@@ -175,8 +174,8 @@ export async function deliverDocumentAnswer(
   const html = await document.text();
   const opening = html.indexOf(INITIAL_STATE_OPEN);
   // A document can carry none, and the author's own markup can hold such an element.
-  if (opening === -1 || opening > html.indexOf(SOURCE_TEMPLATE_OPEN))
-    return delivered(html);
+  const headEnd = html.toLowerCase().indexOf("</head>");
+  if (opening === -1 || (headEnd !== -1 && opening > headEnd)) return delivered(html);
   const start = opening + INITIAL_STATE_OPEN.length;
   const end = html.indexOf("</script>", start);
   if (end === -1) return delivered(html);

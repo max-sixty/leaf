@@ -210,11 +210,11 @@ if (!document.documentElement.hasAttribute("data-lf-outdated")) {
       marksSheet,
     ];
 
-    // Publish the initial page before `mountDocument` draws it into `<body>` (so `#fragment`
-    // targets and form controls stand on first draw).
+    // Publish the initial page before `mountDocument` hydrates `<body>` (so keys align
+    // with server-rendered `HtmlServer` markers).
     Context.get(coreContext, AtomRegistry.AtomRegistry).set(
       pageSourceAtom,
-      buildPageSource(initialDocument.fragment),
+      buildPageSource(initialDocument.fragment, { deterministicKeys: true }),
     );
     // A live sample's root draws what its host offered with the port, so it mounts once
     // the host has (bootstrap.js).

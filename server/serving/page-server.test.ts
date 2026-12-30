@@ -1836,8 +1836,8 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             const strayTextBody = yield* Effect.promise(() => strayTextRes.text());
             expect(strayTextBody).toContain('data-lf-layout="column"');
             expect(strayTextBody).toContain("<style>p { color: teal }</style>");
-            expect(strayTextBody).toContain(
-              '<template id="lf-source"><main class="layout-column"><h1>A plan</h1><p id="one">The first line.</p></main>',
+            expect(strayTextBody).toMatch(
+              /<main class="layout-column"><h1 data-lf-block="--lf-block-[^"]+">A plan<\/h1><p id="one">The first line\.<\/p><\/main>/,
             );
 
             // 2. Stray <p> inside <head> also serves HTTP 200 cleanly.
@@ -1859,8 +1859,8 @@ describe("server/serving/page-server (ONE Live + Preview Effect v4 PageServer)",
             expect(strayParaRes.status).toBe(200);
             const strayParaBody = yield* Effect.promise(() => strayParaRes.text());
             expect(strayParaBody).toContain("<style>p { color: navy }</style>");
-            expect(strayParaBody).toContain(
-              '<template id="lf-source"><main class="layout-column"><h1>Still opens</h1><p id="two">Second line.</p></main>',
+            expect(strayParaBody).toMatch(
+              /<main class="layout-column"><h1 data-lf-block="--lf-block-[^"]+">Still opens<\/h1><p id="two">Second line\.<\/p><\/main>/,
             );
 
             const events = yield* readEvents(pageDir);

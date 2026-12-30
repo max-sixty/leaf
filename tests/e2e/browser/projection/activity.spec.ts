@@ -519,9 +519,7 @@ for (const fresh of [false, true]) {
         await page.waitForFunction(
           () =>
             document.readyState === "interactive" &&
-            (
-              document.querySelector("template#lf-source") as HTMLTemplateElement | null
-            )?.content.getElementById("route") !== null,
+            document.getElementById("route") !== null,
         );
         expect(await page.locator("body").getAttribute("data-lf-presented")).toBeNull();
       });

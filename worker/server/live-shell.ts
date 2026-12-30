@@ -3,7 +3,6 @@
  * and build the canonical pre-mutation state reading (`initialState`).
  */
 import { Effect, FileSystem, Path } from "effect";
-import * as parse5 from "parse5";
 import { capturePageSnapshot } from "../../server/pages/snapshot";
 import { RefusedError } from "../../server/platform/refusals";
 import { readEvents } from "../../server/records/events";
@@ -14,10 +13,6 @@ import {
   deliveryAddress,
   pageDelivery,
 } from "../../server/serving/delivery";
-import {
-  SOURCE_TEMPLATE_CLOSE,
-  SOURCE_TEMPLATE_OPEN,
-} from "../../server/serving/document-markers";
 import { SERVED_PATH_RE } from "../../server/serving/routes";
 import { ServingRuntime } from "../../server/serving/runtime";
 import { PageServices } from "../../server/serving/service-record";
@@ -42,51 +37,6 @@ import {
 } from "../../server/source/page-paths";
 
 const textEncoder = new TextEncoder();
-
-const NOSCRIPT_STRIPPED = new Set(["script", "template"]);
-
-const stripNoscriptUnsafe = (
-  nodes: Array<parse5.DefaultTreeAdapterTypes.ChildNode>,
-): Array<parse5.DefaultTreeAdapterTypes.ChildNode> => {
-  const kept: Array<parse5.DefaultTreeAdapterTypes.ChildNode> = [];
-  for (const node of nodes) {
-    if (node.nodeName === "#comment") continue;
-    if ("tagName" in node) {
-      const tag = node.tagName.toLowerCase();
-      if (NOSCRIPT_STRIPPED.has(tag)) continue;
-      if (tag === "noscript") {
-        kept.push(...stripNoscriptUnsafe(node.childNodes));
-        continue;
-      }
-      node.childNodes = stripNoscriptUnsafe(node.childNodes);
-    }
-    kept.push(node);
-  }
-  return kept;
-};
-
-/**
- * Derive a script-free `<noscript>` fallback from `composeDocument`'s rebased
- * `<template id="lf-source">` body so published pages remain readable without JS.
- * Unwraps author `<noscript>` elements to preserve their fallback HTML while
- * stripping `<script>`, `<template>`, and comments, and neutralizes `</noscript`
- * so the fallback doesn't end `<noscript>` early in scripting-enabled parsers.
- */
-export const noscriptFallback = (composedHtml: string): string => {
-  const start = composedHtml.indexOf(SOURCE_TEMPLATE_OPEN);
-  const end = composedHtml.lastIndexOf(SOURCE_TEMPLATE_CLOSE);
-  if (start < 0 || end <= start) return "";
-  const inner = composedHtml.slice(start + SOURCE_TEMPLATE_OPEN.length, end);
-  const fragment = parse5.parseFragment(inner, { scriptingEnabled: false });
-  fragment.childNodes = stripNoscriptUnsafe(fragment.childNodes);
-  const serialized = parse5
-    .serialize(fragment)
-    .replace(/<\/(noscript)/gi, "&lt;/$1")
-    .trim();
-  return serialized.length > 0
-    ? `<noscript data-lf-runtime>${serialized}</noscript>`
-    : "";
-};
 
 /**
  * Build the canonical initial `ServedState` shared by visitors before any
@@ -217,7 +167,7 @@ export const writeLiveShell = Effect.fn("liveShell.writeLiveShell")(
           answer: { status: 200, headers: {}, body: options.readings.get(revision) },
         },
       });
-      documents.set(revision, textEncoder.encode(html + noscriptFallback(html)));
+      documents.set(revision, textEncoder.encode(html));
 
       const address = deliveryAddress(pageRoot, revisionRoot);
       const logicalPaths = [

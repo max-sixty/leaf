@@ -35,7 +35,7 @@ const { Versions, captureInitialDocument, changesSince, selectedBaseAtom } =
   await import("/runtime/features/version.js");
 
 // A page delivered and drawn with no content, under a chrome that holds no revision out.
-document.body.innerHTML = '<template id="lf-source"></template>';
+document.body.innerHTML = "";
 pageSourceDrawn.set([]);
 const closeVersions = provideDocumentLayer(
   document,
@@ -186,10 +186,10 @@ test("defect in showComparison clears selection, releases hold, and reports it t
         }),
       );
     return Promise.resolve(
-      new Response(
-        '<!doctype html><html><body><template id="lf-source"><p>base</p></template></body></html>',
-        { status: 200, headers: { "Content-Type": "text/html" } },
-      ),
+      new Response("<!doctype html><html><body><p>base</p></body></html>", {
+        status: 200,
+        headers: { "Content-Type": "text/html" },
+      }),
     );
   });
   try {
@@ -246,7 +246,7 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
   }
 });
 
-test("changesSince unwraps the body source template past commented and scripted decoys, nested templates, and trailing markup", async () => {
+test("changesSince removes <template id=\"lf-scripts\"> while keeping nested templates and declared shadow roots", async () => {
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
   const { pageSourceAtom } = await import("/runtime/state/page-source.js");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
@@ -274,14 +274,12 @@ test("changesSince unwraps the body source template past commented and scripted 
       );
     const html =
       "<!doctype html><html><head>" +
-      '<!-- <template id="lf-source"><p>comment decoy</p></template> -->' +
-      "<script>const open = '<template id=\"lf-source\">';</script>" +
-      '</head><body><template id="lf-source">' +
+      '<!-- <template id="lf-scripts"><script>decoy()</script></template> -->' +
+      "</head><body>" +
       `<main><p id="p1">${bodyWord}</p>` +
       '<div id="host"><template shadowrootmode="closed"><p>Shadow</p></template></div>' +
-      "</main></body></html></template>" +
-      "<noscript data-lf-runtime><p>Fallback</p></noscript>" +
-      '<template id="after"><p>Trailing</p></template>';
+      "</main>" +
+      '<template id="lf-scripts"><script>window.ran = true;</script></template></body></html>';
     return Promise.resolve(
       new Response(html, { status: 200, headers: { "Content-Type": "text/html" } }),
     );

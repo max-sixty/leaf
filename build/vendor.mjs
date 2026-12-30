@@ -1266,7 +1266,8 @@ export async function serverVendorOutputs(
   const lazySpecs = new Set();
   for (const { imports } of Object.values(traced.metafile.inputs))
     for (const { path: spec, kind, external } of imports) {
-      if (kind !== "require-call" || !external || !isThirdPartySpecifier(spec)) continue;
+      if (kind !== "require-call" || !external || !isThirdPartySpecifier(spec))
+        continue;
       if (spec !== "amaro") {
         throw new Error(
           `server/vendor forbids require(${JSON.stringify(spec)}); only approved vendor specifiers are allowed`,

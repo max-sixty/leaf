@@ -47,6 +47,7 @@ import {
   Component,
   Context,
   Effect,
+  FetchHttpClient,
   Head,
   Html,
   HtmlHead,
@@ -518,6 +519,7 @@ const tooltipReadingLayer = Layer.succeed(TooltipReading, {
 const LeafRoot = Component.provide(LeafDocument, [TooltipDismissal]);
 
 const coreFoundationLayer = Layer.mergeAll(
+  FetchHttpClient.layer,
   tooltipReadingLayer,
   DocumentConfig.layer,
   ServerClock.layer,

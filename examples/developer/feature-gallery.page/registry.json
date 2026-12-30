@@ -11,14 +11,6 @@
     "content": "empty",
     "example": "<lf-thread-inbox id=\"inbox-example\"></lf-thread-inbox>"
   },
-  "lf-margin-entry-gallery": {
-    "description": "A developer exhibit of one live page-edge control, drawn beside it and as a labeled Page Map row.",
-    "attributes": { "required": ["id"] },
-    "content": "empty",
-    "demo": true,
-    "instructions": "Use this only in the feature gallery. Ordinary pages demonstrate controls through the live widgets that own them.",
-    "example": "<lf-margin-entry-gallery id=\"margin-entry-gallery\"></lf-margin-entry-gallery>"
-  },
   "lf-document-gallery": {
     "description": "A gallery producer whose changing Markdown is read by a text document.",
     "attributes": { "required": ["id"] },

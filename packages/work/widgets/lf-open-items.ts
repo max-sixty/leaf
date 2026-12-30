@@ -1,17 +1,16 @@
-/* lf-open-items: interactive ledger across Decisions, Recommended actions, In progress,
+/* lf-open-items: interactive ledger across Decisions, Recommended, In progress,
  * reversible Calls, optional Proposals, and Done.
  *
- * One source of truth: Questions, Tasks, and Done read from `readWork(get)` — never
- * duplicated in markup. Authored `<lf-open-item>` children supply only what Leaf's core
- * does not model (`call`, `proposal`, and external `done`). A single-choice `<lf-options>`
- * with exactly one `.lf-recommended` option surfaces under Recommended with a native
- * `command="--choose"` press that records directly on that question.
+ * Questions, Tasks, and Done read from `readWork(get)`. Authored `<lf-open-item>`
+ * children supply only what core does not model (`call`, `proposal`, and external
+ * `done`). A single-choice `<lf-options>` with one `.lf-recommended` option surfaces
+ * under Recommended with a `command="--choose"` button.
  *
- * Dismiss records a quiet per-item `dismiss` action (undoable, restorable from Dismissed).
- * Ended `readWork` items key their dismissal by `<id>@<eventId>` so a later re-answer or
- * re-run never hides behind an earlier dismissal; authored items key by `id` so `invalidated`
- * resets them. Take up and Reverse record a `task: true` `act` action that opens a real
- * task in Tasks and moves the item into In progress until the agent finishes it. */
+ * Dismissals are two sets, because `invalidated` reaches only elements. `dismiss`
+ * holds the ids of dismissed `<lf-open-item>`s. `clear` holds ended `readWork` rows as
+ * `<id>@<eventId>`, so a re-answer or re-run shows again. Dismissing both kinds at
+ * once records two events and takes two undos. Take up and Reverse record a
+ * `task: true` `act` action that opens a task and moves the item into In progress. */
 import type { View } from "effect/ui";
 import {
   Atom,
@@ -241,7 +240,7 @@ const WorkReading = UiAtom.share(
           title: nameOf(get, item),
           context: questionContext(get, item, goals, topics),
           summary: rec?.summary ?? promptSummary(get, item),
-          action: rec ? "Review" : promptAction(item.source),
+          action: promptAction(item.source),
           rec,
           thread: item.thread,
           message: item.message,
@@ -351,7 +350,10 @@ const FocusAfter = Command.make(
     }),
 );
 
-const ItemRef = Schema.Struct({ item: Schema.String, label: Schema.String });
+const ItemRef = Schema.Struct({
+  item: Schema.String,
+  label: Schema.String,
+});
 const Message = UiSchema.TaggedEnum({
   SetFilter: { filter: Schema.String },
   OpenWork: { id: Schema.String },
@@ -414,12 +416,27 @@ type UnitEntry = Readonly<{
 
 const unitEntries = (
   state: typeof widgetProps.state.Type | undefined,
-  verb: "dismiss" | "act",
 ): Readonly<Record<string, UnitEntry>> => {
-  const held = state?.[verb];
+  const held = state?.act;
   return held && "units" in held
     ? (held.units as Readonly<Record<string, UnitEntry>>)
     : {};
+};
+
+/** What stands dismissed: the ids `dismiss` records, and the keys `clear` does. */
+const dismissedIn = (
+  state: typeof widgetProps.state.Type | undefined,
+  verb: "dismiss" | "clear",
+): ReadonlySet<string> => {
+  const held = state?.[verb]?.detail ?? {};
+  return new Set((verb === "dismiss" ? held.value : held.finished) as string[] | null);
+};
+
+const setSummary = (dismissed: boolean, items: readonly (typeof ItemRef.Type)[]) => {
+  const verb = dismissed ? "Dismissed" : "Restored";
+  return items.length === 1
+    ? `${verb} “${items[0]!.label}”`
+    : `${verb} ${items.length} items`;
 };
 
 const actSays = (action: ActKind, label: string) =>
@@ -474,16 +491,30 @@ const OpenItems = Html.component({
     OpenConv: ($, { thread, message }) =>
       $.run(OpenThread.make({ thread, ...(message && { message }) })),
     SetDismissed: ($, { items, dismissed, focusNext }) => {
-      if ($.props.readonly || !$.props.state?.dismiss?.available || !items.length)
-        return $.model;
-      const verb = dismissed ? "Dismissed" : "Restored";
-      return $.run(
-        ...items.map(({ item, label }) =>
+      const { readonly, state, children } = $.props;
+      if (readonly || !state?.dismiss?.available) return $.model;
+      const ids = new Set(readAuthored(children).map(({ id }) => id));
+      const record = (verb: "dismiss" | "clear", of: typeof items) => {
+        if (!of.length) return [];
+        const now = dismissedIn(state, verb);
+        const keys = new Set(of.map(({ item }) => item));
+        const next = [...(dismissed ? now.union(keys) : now.difference(keys))];
+        return [
           RecordAction.make({
-            verb: "dismiss",
-            detail: { item, dismissed },
-            summary: `${verb} “${label}”`,
+            verb,
+            detail: verb === "dismiss" ? { value: next } : { finished: next },
+            summary: setSummary(dismissed, of),
           }).pipe(Command.asNoop),
+        ];
+      };
+      return $.run(
+        ...record(
+          "dismiss",
+          items.filter(({ item }) => ids.has(item)),
+        ),
+        ...record(
+          "clear",
+          items.filter(({ item }) => !ids.has(item)),
         ),
         FocusAfter.make({ target: focusNext }).pipe(Command.asNoop),
       );
@@ -516,10 +547,9 @@ const OpenItems = Html.component({
     const forLabels = h.reads.refs;
     const canDismiss = !readonly && Boolean(state?.dismiss?.available);
     const canAct = !readonly && Boolean(state?.act?.available);
-    const dismissedUnits = unitEntries(state, "dismiss");
-    const actUnits = unitEntries(state, "act");
-    const isDismissed = (key: string) =>
-      dismissedUnits[key]?.detail?.dismissed === true;
+    const dismissedIds = dismissedIn(state, "dismiss");
+    const clearedKeys = dismissedIn(state, "clear");
+    const actUnits = unitEntries(state);
 
     const authored = readAuthored(children);
     const activeCalls: AuthoredEntry[] = [];
@@ -551,7 +581,7 @@ const OpenItems = Html.component({
         act?.detail?.action === "take" || act?.detail?.action === "reverse"
           ? act.detail.action
           : null;
-      if (isDismissed(item.id)) {
+      if (dismissedIds.has(item.id)) {
         const doneTask = actKind ? findTaskFor(doneTasksOnly, act?.event) : undefined;
         if (doneTask) claimedTaskIds.add(doneTask.id);
         dismissedAuthored.push({
@@ -585,10 +615,10 @@ const OpenItems = Html.component({
     const unclaimedTasks = tasks.filter((task) => !claimedTaskIds.has(task.id));
     const unclaimedDone = doneRecords.filter((rec) => !claimedTaskIds.has(rec.id));
     const activeDoneRecords = unclaimedDone.filter(
-      (rec) => !isDismissed(rec.dismissKey),
+      (rec) => !clearedKeys.has(rec.dismissKey),
     );
     const dismissedDoneRecords = unclaimedDone.filter((rec) =>
-      isDismissed(rec.dismissKey),
+      clearedKeys.has(rec.dismissKey),
     );
 
     const counts: Record<Category, number> = {
@@ -640,31 +670,41 @@ const OpenItems = Html.component({
       return opts.key ? btn.key(opts.key) : btn;
     };
 
-    const openLink = (label: string, msg: Message, kind?: Category) =>
+    const titleLink = (
+      title: Inline,
+      msg: Message,
+      opts?: { focusKey?: string; muted?: boolean },
+    ) =>
       h.button
-        .attrs(buttonAttributes("inline", "lf-oi-link"))
+        .attrs(buttonAttributes("inline", "lf-oi-title-link"))
+        .attr("data-lf-hint", opts?.muted ? "" : undefined)
+        .attr("data-lf-oi-focus", opts?.focusKey)
         .attr("disabled", readonly ? "" : undefined)
         .on("click", msg)
-        .children(
-          h.span
-            .class("lf-oi-link-text")
-            .attr("data-lf-oi-kind", kind)
-            .children(label, h.span.attr("aria-hidden", "true").children(" →")),
-        );
+        .children(drawInline(h, title));
 
     const drawRow = (opts: {
       key: string;
       state: string;
       kind: Category;
       tone?: string | undefined;
+      focusKey?: string;
+      onClick?: Message;
       mark: NodePart;
       head: NodePart;
       body?: NodePart;
       actions?: NodePart;
-    }) =>
-      h.div
+    }) => {
+      const holder = opts.onClick
+        ? h.button
+            .attrs(buttonAttributes("row", "lf-oi-row-btn"))
+            .attr("data-lf-echo", "")
+            .attr("data-lf-oi-focus", opts.focusKey)
+            .attr("disabled", readonly ? "" : undefined)
+            .on("click", opts.onClick)
+        : h.div.class("lf-oi-row");
+      return holder
         .key(opts.key)
-        .class("lf-oi-row")
         .attr("data-lf-oi-state", opts.state)
         .attr("data-lf-oi-kind", opts.kind)
         .attr("data-lf-tone", opts.tone)
@@ -674,10 +714,11 @@ const OpenItems = Html.component({
             .attr("data-lf-oi-kind", opts.tone === "failed" ? undefined : opts.kind)
             .attr("aria-hidden", "true")
             .children(opts.mark),
-          h.div.class("lf-oi-head").children(opts.head),
-          opts.body ? h.div.class("lf-oi-body").children(opts.body) : null,
-          opts.actions ? h.div.class("lf-oi-actions").children(opts.actions) : null,
+          h.span.class("lf-oi-head").children(opts.head),
+          opts.body ? h.span.class("lf-oi-body").children(opts.body) : null,
+          opts.actions ? h.span.class("lf-oi-actions").children(opts.actions) : null,
         );
+    };
 
     const drawAuthoredItem = (
       item: AuthoredEntry,
@@ -689,7 +730,10 @@ const OpenItems = Html.component({
     ) => {
       const refLabel = item.forId ? forLabels[item.forId] : null;
       return drawSource(h, item.node, {
-        attrs: { "data-lf-oi-state": stateAttr, "data-lf-oi-kind": markKind },
+        attrs: {
+          "data-lf-oi-state": stateAttr,
+          "data-lf-oi-kind": markKind,
+        },
         children: [
           h.span
             .key("mark")
@@ -750,11 +794,12 @@ const OpenItems = Html.component({
                 bulk
                   ? h.button
                       .key(`bulk-${cat}`)
-                      .attrs(buttonAttributes("word", "lf-oi-bulk"))
+                      .attrs(buttonAttributes("inline", "lf-oi-bulk"))
+                      .attr("data-lf-hint", "")
                       .attr("data-lf-oi-focus", bulk.focusKey)
-                      .attr("disabled", !canDismiss ? "" : undefined)
+                      .attr("disabled", canDismiss ? undefined : "")
                       .on("click", bulk.onClick)
-                      .children(h.span.class("lf-oi-bulk-text").children(bulk.label))
+                      .children(bulk.label)
                   : null,
               ),
               h.div.class("lf-oi-list").children(rows),
@@ -770,19 +815,18 @@ const OpenItems = Html.component({
         ? Message.OpenConv({ thread: entry.thread, message: entry.message })
         : Message.OpenWork({ id: entry.id });
 
-    const doneRef = (items: readonly { item: string; label: string }[]) => items;
     const callIds = activeCalls.map((c) => c.id);
     const proposalIds = activeProposals.map((p) => p.id);
     const decisionIds = decisions.map((d) => d.id);
     const recIds = recommended.map((r) => r.id);
-    const doneItems = doneRef([
+    const doneItems = [
       ...activeAuthoredDone.map((d) => ({ item: d.id, label: d.label })),
       ...authoredFinished.map(({ item }) => ({ item: item.id, label: item.label })),
       ...activeDoneRecords.map((r) => ({
         item: r.dismissKey,
         label: inlineText(r.title),
       })),
-    ]);
+    ];
     const doneKeys = doneItems.map((entry) => entry.item);
     const allDismissedItems = [
       ...dismissedAuthored.map(({ item }) => ({ item: item.id, label: item.label })),
@@ -792,7 +836,6 @@ const OpenItems = Html.component({
       })),
     ];
     const allDismissedKeys = allDismissedItems.map((entry) => entry.item);
-
     const drawQuestion = (
       entry: QuestionEntry,
       index: number,
@@ -805,40 +848,33 @@ const OpenItems = Html.component({
         key: entry.id,
         state: "open",
         kind: entry.kind,
+        ...(rec ? {} : { onClick: msg, focusKey: entry.id }),
         mark: categoryMark(h, entry.kind),
         head: [
-          h.button
-            .attrs(buttonAttributes("inline", "lf-oi-title-link"))
-            .attr("data-lf-oi-focus", entry.id)
-            .attr("disabled", readonly ? "" : undefined)
-            .on("click", msg)
-            .children(
-              h.span.class("lf-oi-item-title").children(drawInline(h, entry.title)),
-            ),
+          rec
+            ? titleLink(entry.title, msg, { focusKey: entry.id })
+            : h.span.class("lf-oi-item-title").children(drawInline(h, entry.title)),
           entry.context
-            ? h.span.class("lf-oi-context").children("· ", drawInline(h, entry.context))
+            ? h.span.class("lf-oi-context").children(drawInline(h, entry.context))
             : null,
         ],
         body: entry.summary ? drawInline(h, entry.summary) : null,
-        actions: [
-          rec
-            ? h.span.class("lf-oi-take-wrap").children(
-                h.span.class("lf-oi-take-hint").children("Take"),
-                h.button
-                  .attrs(buttonAttributes("answer", "lf-oi-take"))
-                  .attr("commandfor", rec.optionsId)
-                  .attr("command", "--choose")
-                  .attr("value", rec.value)
-                  .attr("disabled", readonly ? "" : undefined)
-                  .on("click", Message.TookRec({ focusNext }))
-                  .children(
-                    symbolSvg(h, "check", "lf-oi-take-check"),
-                    h.span.class("lf-oi-take-label").children(rec.label),
-                  ),
+        actions: rec
+          ? h.button
+              .attrs(buttonAttributes("answer", "lf-oi-take"))
+              .attr("commandfor", rec.optionsId)
+              .attr("command", "--choose")
+              .attr("value", rec.value)
+              .attr("disabled", readonly ? "" : undefined)
+              .on("click", Message.TookRec({ focusNext }))
+              .children(
+                h.span.class("lf-oi-take-prefix").children("Take:"),
+                h.span.class("lf-oi-take-label").children(rec.label),
               )
-            : null,
-          openLink(entry.action, msg, entry.kind),
-        ],
+          : h.span
+              .class("lf-oi-cue")
+              .attr("data-lf-oi-kind", "decision")
+              .children(entry.action, h.span.attr("aria-hidden", "true").children("→")),
       });
     };
 
@@ -847,10 +883,7 @@ const OpenItems = Html.component({
         ? statusSvg(h, standing)
         : categoryMark(h, "done");
 
-    const bulkAction = (
-      items: readonly { item: string; label: string }[],
-      focusKey: string,
-    ) =>
+    const bulkAction = (items: readonly (typeof ItemRef.Type)[], focusKey: string) =>
       items.length > 1
         ? {
             label: "Dismiss all",
@@ -985,21 +1018,10 @@ const OpenItems = Html.component({
                 state: "doing",
                 kind: "doing",
                 tone: task.tone,
+                ...(task.linked ? { onClick: msg } : {}),
                 mark: statusSvg(h, task.standing),
                 head: [
-                  task.linked
-                    ? h.button
-                        .attrs(buttonAttributes("inline", "lf-oi-title-link"))
-                        .attr("disabled", readonly ? "" : undefined)
-                        .on("click", msg)
-                        .children(
-                          h.span
-                            .class("lf-oi-item-title")
-                            .children(drawInline(h, task.title)),
-                        )
-                    : h.span
-                        .class("lf-oi-item-title")
-                        .children(drawInline(h, task.title)),
+                  h.span.class("lf-oi-item-title").children(drawInline(h, task.title)),
                   task.status
                     ? h.span
                         .class("lf-oi-status")
@@ -1023,7 +1045,14 @@ const OpenItems = Html.component({
                         task.time ? h.el("lf-age").attr("datetime", task.time) : null,
                       ]
                     : null,
-                actions: task.linked ? openLink("Open", msg) : null,
+                actions: task.linked
+                  ? h.span
+                      .class("lf-oi-cue")
+                      .children(
+                        "Open",
+                        h.span.attr("aria-hidden", "true").children("→"),
+                      )
+                  : null,
               });
             }),
             ...waitingQuestions.map((entry) => {
@@ -1032,21 +1061,16 @@ const OpenItems = Html.component({
                 key: entry.id,
                 state: "doing",
                 kind: "doing",
+                onClick: msg,
                 mark: statusSvg(h, entry.standing),
                 head: [
-                  h.button
-                    .attrs(buttonAttributes("inline", "lf-oi-title-link"))
-                    .attr("disabled", readonly ? "" : undefined)
-                    .on("click", msg)
-                    .children(
-                      h.span
-                        .class("lf-oi-item-title")
-                        .children(drawInline(h, entry.title)),
-                    ),
+                  h.span.class("lf-oi-item-title").children(drawInline(h, entry.title)),
                   h.span.class("lf-oi-status").children(entry.status),
                 ],
                 body: entry.detail ? drawInline(h, entry.detail) : null,
-                actions: openLink("Open", msg),
+                actions: h.span
+                  .class("lf-oi-cue")
+                  .children("Open", h.span.attr("aria-hidden", "true").children("→")),
               });
             }),
           ]),
@@ -1183,15 +1207,7 @@ const OpenItems = Html.component({
                   tone: rec.standing === "failed" ? "failed" : undefined,
                   mark: doneMarkOf(rec.standing),
                   head: rec.linked
-                    ? h.button
-                        .attrs(buttonAttributes("inline", "lf-oi-title-link"))
-                        .attr("disabled", readonly ? "" : undefined)
-                        .on("click", msg)
-                        .children(
-                          h.span
-                            .class("lf-oi-item-title")
-                            .children(drawInline(h, rec.title)),
-                        )
+                    ? titleLink(rec.title, msg, { muted: true })
                     : h.span
                         .class("lf-oi-item-title")
                         .children(drawInline(h, rec.title)),
@@ -1209,7 +1225,12 @@ const OpenItems = Html.component({
                     action: "dismiss",
                     disabled: !canDismiss,
                     onClick: Message.SetDismissed({
-                      items: [{ item: rec.dismissKey, label: inlineText(rec.title) }],
+                      items: [
+                        {
+                          item: rec.dismissKey,
+                          label: inlineText(rec.title),
+                        },
+                      ],
                       dismissed: true,
                       focusNext: focusAfter(
                         doneKeys,
@@ -1244,14 +1265,19 @@ const OpenItems = Html.component({
                     ),
                   allDismissedItems.length > 1
                     ? h.div.class("lf-oi-dismissed-head").children(
-                        oiBtn("Restore all", {
-                          disabled: !canDismiss,
-                          onClick: Message.SetDismissed({
-                            items: allDismissedItems,
-                            dismissed: false,
-                            focusNext: "summary",
-                          }),
-                        }),
+                        h.button
+                          .attrs(buttonAttributes("inline", "lf-oi-bulk"))
+                          .attr("data-lf-hint", "")
+                          .attr("disabled", canDismiss ? undefined : "")
+                          .on(
+                            "click",
+                            Message.SetDismissed({
+                              items: allDismissedItems,
+                              dismissed: false,
+                              focusNext: "summary",
+                            }),
+                          )
+                          .children("Restore all"),
                       )
                     : null,
                   h.div.class("lf-oi-list").children([
@@ -1287,7 +1313,7 @@ const OpenItems = Html.component({
                           rec.answer
                             ? h.span
                                 .class("lf-oi-context")
-                                .children("· ", drawInline(h, rec.answer))
+                                .children(drawInline(h, rec.answer))
                             : h.span.class("lf-oi-status").children(rec.status),
                           rec.time
                             ? h.span
@@ -1300,7 +1326,10 @@ const OpenItems = Html.component({
                           disabled: !canDismiss,
                           onClick: Message.SetDismissed({
                             items: [
-                              { item: rec.dismissKey, label: inlineText(rec.title) },
+                              {
+                                item: rec.dismissKey,
+                                label: inlineText(rec.title),
+                              },
                             ],
                             dismissed: false,
                             focusNext: focusAfter(

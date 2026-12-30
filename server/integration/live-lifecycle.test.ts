@@ -366,11 +366,11 @@ describe("integration/live-lifecycle", () => {
             assert.isDefined(yield* pageServices.runningServer(canonDir));
 
             const sse = yield* openSseStream(
-              `${managed.origin}${managed.pageRoot}/api/news?t=${managed.token}`,
+              `${managed.origin}${managed.pageRoot}/api/stream?t=${managed.token}`,
             );
             const initialFrame = yield* sse.nextFrame();
             assert.isNotNull(initialFrame);
-            assert.strictEqual(initialFrame!.event, "news");
+            assert.strictEqual(initialFrame!.event, "freshness");
             const initialReading = (
               JSON.parse(initialFrame!.data) as { readonly reading: string }
             ).reading;
@@ -534,7 +534,7 @@ describe("integration/live-lifecycle", () => {
             let readingBeforeReply = initialReading;
             const postCommentFrame = yield* sse.nextFrame();
             assert.isNotNull(postCommentFrame);
-            if (postCommentFrame!.event === "news") {
+            if (postCommentFrame!.event === "freshness") {
               readingBeforeReply = (
                 JSON.parse(postCommentFrame!.data) as { readonly reading: string }
               ).reading;
@@ -560,7 +560,7 @@ describe("integration/live-lifecycle", () => {
             for (let attempt = 0; attempt < 20; attempt++) {
               const frame = yield* sse.nextFrame();
               assert.isNotNull(frame);
-              if (frame!.event !== "news") continue;
+              if (frame!.event !== "freshness") continue;
               const reading = (JSON.parse(frame!.data) as { readonly reading: string })
                 .reading;
               if (reading === readingBeforeReply) continue;
@@ -981,7 +981,7 @@ describe("integration/live-lifecycle", () => {
   );
 
   it.live(
-    "lists live pages on /api/news?pages=1, skips dead/self/corrupt logs and developer previews, ignores deleted pages, retires unclaimed listings, and keeps a page listed while a successor holds its server.lock",
+    "lists live pages on /api/stream?pages=1, skips dead/self/corrupt logs and developer previews, ignores deleted pages, retires unclaimed listings, and keeps a page listed while a successor holds its server.lock",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1186,9 +1186,9 @@ describe("integration/live-lifecycle", () => {
             '{"kind": "version", "author"',
           );
 
-          // Read `asking`'s `/api/news?pages=1` SSE `pages` event.
+          // Read `asking`'s `/api/stream?pages=1` SSE `pages` event.
           const sse = yield* openSseStream(
-            `${askingServer.origin}${askingServer.pageRoot}/api/news?pages=1&t=${askingServer.token}`,
+            `${askingServer.origin}${askingServer.pageRoot}/api/stream?pages=1&t=${askingServer.token}`,
           );
           let pagesRows: ReadonlyArray<Readonly<Record<string, unknown>>> | undefined;
           for (let i = 0; i < 10; i += 1) {

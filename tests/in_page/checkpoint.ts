@@ -12,11 +12,10 @@ const checkpoint = (): EntryRecord => {
   return JSON.parse(kept) as EntryRecord;
 };
 
-/** The words of the page's own the checkpoint holds selected, or null where it holds
- *  none. */
-export function selectedWords(): string | null {
-  const { selection } = checkpoint();
-  return selection && "anchor" in selection ? (selection.anchor.quote ?? null) : null;
+/** The id of the focused element the checkpoint holds, or null where it holds none. */
+export function focusedId(): string | null {
+  const { focus } = checkpoint();
+  return focus && "id" in focus ? (focus.id ?? null) : null;
 }
 
 /** The value each control the checkpoint carries holds, by the control's id, null for

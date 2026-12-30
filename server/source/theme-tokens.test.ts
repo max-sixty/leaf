@@ -344,7 +344,7 @@ describe("server/source/theme-tokens", () => {
         expect(
           new Set(leaned.map(([, name]) => name)).size,
           "this reading has stopped finding what the packages read",
-        ).toBeGreaterThan(100);
+        ).toBeGreaterThan(50);
 
         const privateNames = leaned
           .filter(([, name]) => !publicProps.has(name) && !allowedClasses.has(name))

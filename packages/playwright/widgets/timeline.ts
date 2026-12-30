@@ -19,6 +19,7 @@ import { clamp } from "/runtime/lib/rect.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import {
   assignRows,
+  axisLeft,
   axisMarks,
   drawAxisMarks,
   AXIS_TICK_SPACING as SPACING,
@@ -98,7 +99,8 @@ export function revealed(view: TimelineWindow, time: number, place: number) {
     : view;
 }
 
-const on = (duration: number, time: number) => `--lf-axis-at: ${time / duration}`;
+const on = (duration: number, time: number) =>
+  `--lf-trace-axis-x: ${axisLeft(time / duration, EDGE)}`;
 const barStyle = (duration: number, { start, end }: Bar) =>
   `${on(duration, start)}; --d: ${(end - start) / duration}`;
 const picks = (lane: Lane, { id }: Mark, current: boolean) => ({
@@ -119,7 +121,7 @@ const labels = <Msg>(
       const end = inOrder[at + 1]?.start ?? duration;
       return h.span
         .key(`label-${mark.id}`)
-        .class("lf-trace-label lf-on-axis")
+        .class("lf-trace-label lf-trace-on-axis")
         .attr("style", barStyle(duration, { ...mark, end }))
         .children(
           h.span.attrs(picks(lane, mark, current(mark.id))).children(mark.label),
@@ -136,7 +138,7 @@ function MomentsLane<Msg>(
     moments.map((mark) =>
       h.span
         .key(mark.id)
-        .class("lf-trace-moment-pin lf-on-axis")
+        .class("lf-trace-moment-pin lf-trace-on-axis")
         .attrs(picks("moments", mark, standing.has(mark.id)))
         .attr("style", on(duration, mark.start)),
     ),
@@ -155,14 +157,14 @@ function InputLane<Msg>(
       return [
         h.span
           .key(mark.id)
-          .class("lf-trace-bar lf-trace-input-bar lf-on-axis")
+          .class("lf-trace-bar lf-trace-input-bar lf-trace-on-axis")
           .attrs(attrs)
           .attr("style", barStyle(duration, mark)),
         mark.sent === null
           ? null
           : h.span
               .key(`sent-${mark.id}`)
-              .class("lf-trace-input-send lf-on-axis")
+              .class("lf-trace-input-send lf-trace-on-axis")
               .attrs(attrs)
               .attr("style", on(duration, mark.sent)),
       ];
@@ -188,7 +190,7 @@ function CallsLane<Msg>(h: Html.H<Msg>, marks: TimelineMarks, current: string | 
       marks.calls.map((mark) =>
         h.span
           .key(mark.id)
-          .class("lf-trace-bar lf-trace-call-bar lf-on-axis")
+          .class("lf-trace-bar lf-trace-call-bar lf-trace-on-axis")
           .attrs(picks("calls", mark, mark.id === current))
           .attrs({
             "data-lf-error": mark.failed ? "" : undefined,
@@ -208,7 +210,7 @@ function CapturesLane<Msg>(
     captures.map(({ id, start, image }) =>
       h.span
         .key(id)
-        .class("lf-trace-capture lf-on-axis")
+        .class("lf-trace-capture lf-trace-on-axis")
         .attrs({
           "data-lf-image": image ? "" : undefined,
           "data-lf-current": id === current ? "" : undefined,
@@ -251,7 +253,7 @@ function AxisMarks<Msg>(
   return h.div
     .class(`lf-trace-${part}`)
     .attr("aria-hidden", "true")
-    .children(drawAxisMarks(h, marks));
+    .children(drawAxisMarks(h, marks, EDGE));
 }
 
 export function Timeline<Msg>(
@@ -284,7 +286,7 @@ export function Timeline<Msg>(
       .children(
         h.div
           .class("lf-trace-track")
-          .attr("style", `--lf-axis-edge: ${EDGE}px; --lf-trace-zoom: ${zoom}`)
+          .attr("style", `--lf-trace-edge: ${EDGE}px; --lf-trace-zoom: ${zoom}`)
           .children(
             h.lazy(AxisMarks, "ruler", duration, zoom, start, width),
             h.lazy(AxisMarks, "grid", duration, zoom, start, width),
@@ -293,7 +295,7 @@ export function Timeline<Msg>(
             marks.calls.length ? h.lazy(CallsLane, marks, call) : null,
             h.lazy(CapturesLane, marks, capture),
             h.div
-              .class("lf-trace-playhead lf-on-axis")
+              .class("lf-trace-playhead lf-trace-on-axis")
               .attrs({ "aria-hidden": "true", style: on(duration, time) })
               .children(h.span.class("lf-trace-playhead-handle")),
           ),

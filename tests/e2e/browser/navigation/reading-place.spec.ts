@@ -347,17 +347,6 @@ const TWO_LINE_PATCH = `diff --git a/app.py b/app.py
 +b = 20
 `;
 
-const EXACT_ENDS_PAGE = leafPage(
-  "Exact ends",
-  "<h1>Exact ends</h1>" +
-    '<p id="spaced">Tend · sandboxing keeps the runner apart from the host.</p>' +
-    '<p id="marked"><em>Emphasis</em> and then the words after it carry on.</p>' +
-    '<div style="height:1600px"></div>' +
-    '<lf-group id="ask" label="Which route?"><h2>Which route?</h2>' +
-    '<lf-options id="routes"><lf-option id="left">Left</lf-option>' +
-    '<lf-option id="right">Right</lf-option></lf-options></lf-group>',
-);
-
 const ROUTED_PAGE = leafPage(
   "Routed by address",
   `
@@ -466,15 +455,6 @@ const NAMES_ITS_PLACE = leafPage(
 <details id="fold"><summary>More</summary><section id="also"><h2>Also far</h2></section></details>
 `,
 );
-
-const UNNAMED_PROSE = `
-<h1>Unnamed prose</h1>
-<div><p>The passage without a name carries the words to select and more after them.</p></div>
-<div style="height:1600px"></div>
-<lf-group id="ask" label="Which route?"><h2>Which route?</h2>
-<lf-options id="routes"><lf-option id="left">Left</lf-option>
-<lf-option id="right">Right</lf-option></lf-options></lf-group>
-`;
 
 const ITEMS_FILES = pageWidgets(
   {
@@ -983,106 +963,6 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
     });
   }
 
-  test("history returns only a visible caret", async ({ page, serve }) => {
-    const html = leafPage(
-      "Return to prose",
-      `
-<h1>Return to prose</h1>
-<details id="source-fold" open><summary>The source</summary>
-<p id="source">Read this source passage before the question.</p></details>
-<div style="height:1600px"></div>
-<lf-group id="question" label="Where should we build?"><h2 id="question-h">Where should we build?</h2>
-<lf-options id="places"><lf-option id="here">Here</lf-option>
-<lf-option id="there">There</lf-option></lf-options></lf-group>
-`,
-    );
-    await openPage(page, (await serve(html)).url);
-    const readCaret = () =>
-      page.evaluate(() => {
-        const s = getSelection();
-        return s?.focusNode
-          ? { at: s.focusNode.parentElement?.id ?? null, offset: s.focusOffset }
-          : null;
-      });
-
-    for (const closeSource of [false, true] as const) {
-      await test.step(
-        closeSource ? "disclosure closed" : "disclosure open",
-        async () => {
-          await page.locator("#source").click();
-          const before = await readCaret();
-          expect(before?.at).toBe("source");
-          await page.keyboard.press("q");
-          await expect(page.locator("#question")).toBeFocused();
-          if (closeSource) {
-            await page.locator("#source-fold > summary").click();
-          }
-          await page.goBack();
-          await page.waitForFunction(() => document.activeElement === document.body);
-          expect(await readCaret()).toEqual(closeSource ? null : before);
-        },
-      );
-    }
-  });
-
-  test(
-    "history returns exact caret ends and selections with trailing space",
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      await openPage(page, (await serve(EXACT_ENDS_PAGE)).url);
-
-      const caretOffset = (block: string) =>
-        page.evaluate((id: string) => {
-          const s = getSelection();
-          if (!s?.rangeCount || !s.isCollapsed) return null;
-          const el = document.getElementById(id)!;
-          if (!el.contains(s.focusNode)) return null;
-          const r = document.createRange();
-          r.setStart(el, 0);
-          r.setEnd(s.focusNode!, s.focusOffset);
-          return r.toString().length;
-        }, block);
-
-      for (const [block, expected] of [
-        ["spaced", 4],
-        ["marked", 8],
-      ] as const) {
-        await test.step(`caret in ${block}`, async () => {
-          await page.evaluate((id: string) => {
-            const at = document.getElementById(id)!;
-            if (id === "spaced") getSelection()!.collapse(at.firstChild!, 4);
-            else getSelection()!.collapse(at, 1);
-          }, block);
-          expect(await caretOffset(block)).toBe(expected);
-          await page.keyboard.press("q");
-          await expect(page.locator("#ask")).toBeFocused();
-          await waitNavIdle(page);
-          await page.goBack();
-          // `q` left the caret standing, so only focus says that the return is done.
-          await expect(page.locator("#ask")).not.toBeFocused();
-          await waitNavIdle(page);
-          expect(await caretOffset(block)).toBe(expected);
-        });
-      }
-
-      await test.step("selection with trailing space", async () => {
-        await page.evaluate(() => {
-          const text = document.getElementById("spaced")!.firstChild as Text;
-          const at = text.data.indexOf("keeps");
-          getSelection()!.setBaseAndExtent(text, at, text, at + "keeps the ".length);
-        });
-        expect(await page.evaluate(() => getSelection()?.toString())).toBe(
-          "keeps the ",
-        );
-        await page.keyboard.press("q");
-        await expect(page.locator("#ask")).toBeFocused();
-        await waitNavIdle(page);
-        await page.goBack();
-        await page.waitForFunction(() => getSelection()?.toString() === "keeps the ");
-      });
-    },
-  );
-
   test(
     "a page that routes by its address hears every step",
     { tag: ["@firefox", "@webkit"] },
@@ -1434,57 +1314,6 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       await expect(page.locator("#also")).toBeFocused();
     },
   );
-
-  test("history returns a selection in unnamed prose across a revision", async ({
-    page,
-    serve,
-  }) => {
-    const served = await serve(leafPage("Unnamed prose", UNNAMED_PROSE));
-    await openPage(page, served.baseUrl);
-    await page.evaluate(() => {
-      const text = [...document.querySelectorAll("p")].find((p) =>
-        p.textContent?.includes("without a name"),
-      )!.firstChild as Text;
-      const at = text.data.indexOf("words to select");
-      getSelection()!.setBaseAndExtent(text, at, text, at + "words to select".length);
-    });
-    await page.keyboard.press("q");
-    await expect(page.locator("#ask")).toBeFocused();
-    await waitNavIdle(page);
-    await page.goBack();
-    await page.waitForFunction(() => getSelection()?.toString() === "words to select");
-
-    await waitNavIdle(page);
-    await page.goForward();
-    await expect(page.locator("#ask")).toBeFocused();
-    // The return puts the entry's selection back once the browser has applied the
-    // traversal (records/history.js), so clearing it any earlier is undone, and the
-    // selection then holds the revision, whose first paragraph it changes.
-    await waitNavIdle(page);
-    await page.evaluate(() => getSelection()?.removeAllRanges());
-    await expect(page.getByText("“words to select”")).toHaveCount(0);
-    await served.publish(
-      2,
-      leafPage(
-        "Unnamed prose",
-        UNNAMED_PROSE.replace(
-          "<p>The passage",
-          "<p>New words come first, and the words to see. The passage",
-        ),
-      ),
-      "words before the selection",
-    );
-    await told(page);
-    await expect(page.getByText("New words come first")).toBeAttached();
-    await waitNavIdle(page);
-    await page.goBack();
-    await page.waitForFunction(() => {
-      const s = getSelection();
-      if (!s || s.toString() !== "words to select") return false;
-      const anchor = s.anchorNode as Text;
-      return anchor.data.slice(s.anchorOffset - 9, s.anchorOffset) === "ries the ";
-    });
-  });
 
   test("history returns a widget's named control across a revision", async ({
     page,
@@ -1901,10 +1730,6 @@ test.describe("history, landmarks, alignment, and remembered selection", () => {
       );
       if (focusable) {
         await expect(page.locator("#elsewhere")).toBeFocused();
-      } else {
-        await page.waitForFunction(() =>
-          Boolean(getSelection()?.focusNode?.parentElement?.closest("#elsewhere")),
-        );
       }
       await waitNavIdle(page);
       if (focusable) {
@@ -3384,6 +3209,10 @@ ${context}
       "aria-selected",
       "true",
     );
+    await expect(page.locator("#remembered")).toBeInViewport();
+    expect(await page.evaluate(() => String(getSelection()))).toBe("");
+    await page.keyboard.press("g");
+    await page.keyboard.press("v");
     await page.waitForFunction(() =>
       getSelection()?.toString().includes("amber passage"),
     );
@@ -3557,68 +3386,6 @@ ${context}
       });
       expect(Math.abs(after.page - pageTop)).toBeLessThanOrEqual(2);
       expect(after.log).toBeLessThan(after.limit - 200);
-    },
-  );
-
-  test(
-    "history returns a selection across lines of a diff",
-    { tag: "@firefox" },
-    async ({ page, serve }) => {
-      const served = await serve(
-        leafPage(
-          "Selection across lines",
-          '<h1 id="title">Wording</h1><lf-diff id="patch" source="patch-data"></lf-diff>' +
-            '<div style="height:1600px"></div>' +
-            '<lf-group id="ask" label="Which route?"><h2>Which route?</h2>' +
-            '<lf-options id="routes"><lf-option id="left">Left</lf-option>' +
-            '<lf-option id="right">Right</lf-option></lf-options></lf-group>',
-        ),
-        { packages: ["diff"] },
-      );
-      await served.setData(
-        "patch-data",
-        "diff --git a/AGENTS.md b/AGENTS.md\n--- a/AGENTS.md\n+++ b/AGENTS.md\n" +
-          "@@ -10,2 +10,3 @@\n Text in the tree says what holds now.\n" +
-          "-Old wording.\n+Instructions must reach a reader who has only\n" +
-          "+that text and the files it points to.\n",
-      );
-      await openPage(page, served.url);
-      const first = lineKey(
-        "AGENTS.md",
-        "new",
-        "Instructions must reach a reader who has only",
-      );
-      const last = lineKey("AGENTS.md", "new", "that text and the files it points to.");
-      await page.locator("#patch").evaluate(
-        (diff, [k1, k2]: readonly [string, string]) => {
-          const at = (
-            key: string,
-            word: string,
-            after: number,
-          ): readonly [Text, number] => {
-            const line = diff.querySelector(`[data-lf-item='${key}']`)!;
-            const walk = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-            for (let node = walk.nextNode(); node; node = walk.nextNode()) {
-              const t = node as Text;
-              const i = t.data.indexOf(word);
-              if (i >= 0) return [t, i + after * word.length];
-            }
-            throw new Error(`missing ${word} in ${key}`);
-          };
-          const [from, to] = [at(k1, "reach", 0), at(k2, "files", 1)];
-          getSelection()!.setBaseAndExtent(from[0], from[1], to[0], to[1]);
-        },
-        [first, last] as const,
-      );
-      const words = await reading.call("selectedWords", page);
-      expect(words).toBeTruthy();
-      expect(words!.startsWith("reach")).toBe(true);
-      expect(words!.endsWith("files")).toBe(true);
-      await page.keyboard.press("q");
-      await expect(page.locator("#ask")).toBeFocused();
-      await waitNavIdle(page);
-      await page.goBack();
-      await reading.waitFor("selects", page, [words!], { polling: PROBE_POLL_MS });
     },
   );
 

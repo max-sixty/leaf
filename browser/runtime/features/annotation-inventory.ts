@@ -19,7 +19,7 @@
    writes into a target rename its entry, though they move none of its threads.
 
    An item says what a press on it does as data (`ItemAct`), beside what it is: the
-   thread it opens, the draft it resumes and the package reading it runs are its own,
+   thread it opens, the draft it resumes and the contributed reading it runs are its own,
    and the act adds the question it walks to or what to say as it reveals its target.
    `makeItemActs` runs an act through the owners that do it, so the margin and the Page
    Map run every press the same way.
@@ -997,7 +997,7 @@ export function createAnnotationInventory({
       for (const item of offered.reading.readings) {
         const kind = item.kind ?? "action";
         if (!KINDS[kind]) throw new TypeError(`Unknown margin reading kind: ${kind}`);
-        // A package's reading is never a marker, so never a thread, whatever else it
+        // A contributed reading is never a marker, so never a thread, whatever else it
         // carries.
         group.items.push({
           ...item,
@@ -1145,7 +1145,7 @@ export const actGoes = ({ kind }: ItemAct) =>
   kind === "thread" || kind === "draft" || kind === "question";
 
 /** Runs a press on an item as its act says (`ItemAct`), through the owners that do each:
- *  open its thread, resume its draft, walk to its question, run its package's reading,
+ *  open its thread, resume its draft, walk to its question, run its contributed reading,
  *  or bring the entry's target into view with what to say there, a change's toggling
  *  its card first. A draft resumes by `route`: the margin resumes it where the user
  *  stands (`travel: false`), so its press adds no Back step. */

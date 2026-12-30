@@ -487,7 +487,7 @@ const AimLabel = Html.component({
     const label = () =>
       h.div
         .key(LABEL)
-        .class("lf-ui lf-inspect")
+        .class("lf-ui lf-inspect-tag")
         .onMount(aimLabel.Stand({ key: LABEL }))
         .children(name);
     return h.div

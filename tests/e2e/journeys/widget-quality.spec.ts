@@ -1,16 +1,7 @@
-/** Restored native values in complete gallery views across desktop and phone widths. */
-import path from "node:path";
+/** Restored native values in complete views across desktop and phone widths. */
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";
-import { REPO_ROOT } from "../harness/session.ts";
 import { rendered, waitUntilReady } from "../harness/waits.ts";
-
-const GALLERY_COMPANION_DIR = path.join(
-  REPO_ROOT,
-  "examples",
-  "developer",
-  "feature-gallery.page",
-);
 
 const INITIAL_DRAWING_PAGE = `
 <h1 id="title">First drawing</h1>
@@ -29,8 +20,6 @@ const INITIAL_DRAWING_PAGE = `
     <output for="radius"></output>px corners and
     <output for="tone"></output> emphasis.</output>
 </lf-playground></lf-group>
-<lf-margin-entry-gallery id="faces-one"></lf-margin-entry-gallery>
-<lf-margin-entry-gallery id="faces-two"></lf-margin-entry-gallery>
 <p id="after">Reading after the widgets stays in place.</p>
 `;
 
@@ -40,13 +29,11 @@ for (const width of [1200, 390] as const) {
     serve,
   }) => {
     const head =
-      '<link rel="stylesheet" href="/page/theme.css">' +
-      (width === 390
+      width === 390
         ? "<style>:root { --lf-sans: Georgia, serif; --lf-mono: Courier, monospace; }</style>"
-        : "");
+        : undefined;
     const served = await serve(
-      leafPage("First drawing", INITIAL_DRAWING_PAGE, { head }),
-      { pageFilesDir: GALLERY_COMPANION_DIR },
+      leafPage("First drawing", INITIAL_DRAWING_PAGE, ...(head ? [{ head }] : [])),
     );
     const page = await browser.newPage({
       viewport: { width, height: 900 },
@@ -68,17 +55,6 @@ for (const width of [1200, 390] as const) {
         expectedTitle,
       );
       await expect(page.locator("output[name=summary]")).toContainText(expectedTitle);
-      // Each of the page's two galleries draws its own projection, under ids of its own.
-      for (const id of ["faces-one", "faces-two"]) {
-        await expect(
-          page.locator(`#${id} .margin-entry-gallery-projection`),
-        ).toHaveCount(1);
-      }
-      const ids = await page
-        .locator("lf-margin-entry-gallery [id]")
-        .evaluateAll((nodes) => nodes.map((node) => node.id));
-      expect(ids).toHaveLength(2);
-      expect(new Set(ids).size).toBe(2);
     };
 
     await checkUpgraded(

@@ -121,8 +121,12 @@ lf-event::before {
   border-block-start: 1px solid var(--lf-rule);
 }
 /* One event's label and mark. The group spans its line so that each part stands at
-   the event's time on the axis in the line's coordinates (controls.css,
-   `.lf-on-axis`); only the label and mark take presses. */
+   the event's time on the axis in the line's coordinates (`.lf-timeline-on-axis`);
+   only the label and mark take presses. */
+.lf-timeline-on-axis {
+  position: absolute;
+  left: var(--lf-timeline-x);
+}
 .lf-timeline-event {
   position: absolute;
   inset: 0;
@@ -153,7 +157,7 @@ lf-event::before {
   border-inline-start: 2px solid var(--lf-timeline-tone);
   background: var(--lf-timeline-ground);
   color: var(--lf-timeline-tone);
-  max-inline-size: calc(100% - var(--lf-axis-x));
+  max-inline-size: calc(100% - var(--lf-timeline-x));
   overflow: hidden;
   white-space: pre;
   font: var(--lf-font-small);
@@ -167,7 +171,7 @@ lf-event::before {
 }
 .lf-timeline-label[data-lf-place="flip"] {
   translate: -100% 0;
-  max-inline-size: var(--lf-axis-x);
+  max-inline-size: var(--lf-timeline-x);
   border-inline-start: 0;
   border-inline-end: 2px solid var(--lf-timeline-tone);
 }
@@ -182,7 +186,7 @@ lf-event::before {
 .lf-timeline-mark[data-lf-kind="span"] {
   inset-block-end: 6px;
   block-size: 10px;
-  inline-size: max(4px, var(--lf-timeline-span) * (100% - 2 * var(--lf-axis-edge)));
+  inline-size: max(4px, var(--lf-timeline-span) * (100% - 2 * var(--lf-timeline-edge)));
   border-radius: calc(var(--lf-r) / 2);
   border: 1px solid var(--lf-timeline-tone);
   box-sizing: border-box;
@@ -244,7 +248,6 @@ lf-event::before {
 @media screen {
   .lf-timeline-steps {
     --lf-timeline-run-least: 7em;
-    --lf-more-fade-start: 0px;
     overflow-x: auto;
   }
   .lf-timeline-steps[data-lf-more-before] .lf-timeline-step-time {

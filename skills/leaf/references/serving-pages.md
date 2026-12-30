@@ -38,9 +38,7 @@ be shared.
 
 The URL's key, kept in a browser cookie, covers every page on the machine. The rest of
 the URL is the page's own address, which the tab keeps and which opens the page again in
-that browser. The host and port alone open the page too when the user types or bookmarks
-them in that browser. In a tab that a link on another site or a restarted phone opened
-there, Leaf shows a link to the page for the user to follow. A user who sees "Key
+that browser. The host and port alone open the page there too. A user who sees "Key
 required" needs the page's URL, which `leaf page list` prints. Leaf opens no public
 tunnel.
 
@@ -54,7 +52,7 @@ Behind a reverse proxy connecting over loopback, the server honors `X-Forwarded-
 `X-Forwarded-Host` and `X-Forwarded-Prefix`. A proxy that mounts pages by path must
 strip the prefix and send `X-Forwarded-Prefix`. One that strips it without that header,
 such as `tailscale serve --set-path`, needs a port for each page (`--port`). A visible
-page holds `/api/news` open as a stream of its updates, so the proxy must pass that
+page holds `/api/stream` open as a stream of its updates, so the proxy must pass that
 answer through as it arrives; nginx does.
 
 ## Unreachable URLs and `--host`

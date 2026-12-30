@@ -641,9 +641,13 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
     expect(Result.isFailure(dup) && dup.failure.findings?.[0]?.code).toBe(
       "withdrawn-event",
     );
-    expect(states[4]!.revision_labels).toEqual({ "1": "Draft" });
-    expect(states[5]!.revision_labels).toEqual({ "1": "Draft", "2": "v1" });
-    expect(states[6]!.revision_labels).toEqual({ "1": "Draft", "2": "v1", "3": "v2" });
+    expect(states[4]!.revision_labels).toEqual({ "1": "Unpublished" });
+    expect(states[5]!.revision_labels).toEqual({ "1": "Unpublished", "2": "v1" });
+    expect(states[6]!.revision_labels).toEqual({
+      "1": "Unpublished",
+      "2": "v1",
+      "3": "v2",
+    });
 
     const projs = states.map(
       (s, i) => viewOf(s, i === 7 ? 1 : s.active!.revision).document.projection,
@@ -691,12 +695,12 @@ describe("resolve, default Agent naming, non-holding moves, gestures, and questi
         [1, 2, 3, 4, 5, 6],
       ),
     ).toEqual({
-      1: "Draft",
+      1: "Unpublished",
       2: "v1",
-      3: "Draft after v1",
-      4: "Draft after v1",
+      3: "Unpublished after v1",
+      4: "Unpublished after v1",
       5: "v2",
-      6: "Draft after v2",
+      6: "Unpublished after v2",
     });
   });
 

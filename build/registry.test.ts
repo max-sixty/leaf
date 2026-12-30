@@ -15,7 +15,7 @@
  *   while one of them keeps it: the check knows names, not which reader needs one;
  * - each stylesheet selector on a page-wide allocation names a value `$authored`
  *   declares. The runtime's readers of those values are typed by the same table
- *   (`AuthoredAllocations`, build/browser/contract-types.mjs);
+ *   (`AuthoredAllocations`, build/browser/contract-types.ts);
  * - the phrasing content a suggestion slot's block test spells out is
  *   `$passages.phrasing`, which the runtime reads;
  * - the boxes whose marks stand at a control's gap (`element-marks.css`) are the
@@ -32,6 +32,7 @@ import {
   isSimpleBlockNode,
   isTokenNode,
   walk,
+  type ComponentValue,
 } from "@csstools/css-parser-algorithms";
 import {
   TokenType,
@@ -40,7 +41,7 @@ import {
   isTokenString,
 } from "@csstools/css-tokenizer";
 import { buildSync } from "esbuild";
-import { parseSync, Visitor } from "oxc-parser";
+import { parseSync, Visitor, type Expression } from "oxc-parser";
 import { isShippedAssetPath } from "../server/platform/ts-names.ts";
 import {
   cssNodes,
@@ -53,6 +54,17 @@ import {
   serializeComponentValues,
   tokenizeCss,
 } from "../server/source/css.ts";
+
+interface KernelRegistry {
+  readonly $marks: {
+    readonly description: string;
+    readonly [key: string]: string | { readonly attribute: string };
+  };
+  readonly $passages: { readonly phrasing: readonly string[] };
+  readonly $authored: {
+    readonly allocations: Readonly<Record<string, readonly string[]>>;
+  };
+}
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 // The `data-lf-` names the server writes only for itself: the inlined annotation
@@ -69,9 +81,9 @@ const registry = JSON.parse(
     new URL("browser/runtime/kernel-registry.json", `file://${root}`),
     "utf8",
   ),
-);
+) as KernelRegistry;
 
-const tracked = (...patterns) =>
+const tracked = (...patterns: string[]): string[] =>
   execFileSync("git", ["ls-files", ...patterns], { cwd: root, encoding: "utf8" })
     .split("\n")
     .filter((file) => file && !file.includes("/vendor/"));
@@ -88,18 +100,22 @@ const browser = tracked(
 
 // Each `data-lf-` name the files spell, as markup or a selector writes it or as an
 // element's `dataset` reads it, with the files that spell it.
-async function spelledNames(files) {
-  const spelled = new Map();
-  const add = (name, file) => spelled.set(name, [...(spelled.get(name) ?? []), file]);
+async function spelledNames(files: readonly string[]): Promise<Map<string, string[]>> {
+  const spelled = new Map<string, string[]>();
+  const add = (name: string, file: string): void => {
+    spelled.set(name, [...(spelled.get(name) ?? []), file]);
+  };
   for (const file of files) {
     const text = await readFile(`${root}${file}`, "utf8");
     for (const [name] of text.matchAll(/data-lf-[a-z0-9]+(?:-[a-z0-9]+)*/g))
       add(name, file);
-    for (const [, key] of text.matchAll(/\bdataset\??\.(lf[A-Z][A-Za-z0-9]*)/g))
+    for (const [, key] of text.matchAll(/\bdataset\??\.(lf[A-Z][A-Za-z0-9]*)/g)) {
+      if (!key) continue;
       add(
         `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`,
         file,
       );
+    }
   }
   return spelled;
 }
@@ -107,7 +123,9 @@ async function spelledNames(files) {
 test("hand-written sources spell each mark as `$marks` paints it", async () => {
   const { description: _, ...marks } = registry.$marks;
   const spelled = await spelledNames([...server, ...browser]);
-  for (const [key, { attribute }] of Object.entries(marks)) {
+  for (const [key, entry] of Object.entries(marks)) {
+    if (typeof entry === "string") continue;
+    const { attribute } = entry;
     assert.ok(
       spelled.has(attribute),
       `no stylesheet or module spells ${key}'s ${attribute}`,
@@ -135,18 +153,19 @@ test("the browser spells each `data-lf-` attribute the server spells", async () 
     assert.ok(!browserNames.has(name), `the browser reads ${name}; drop it here`);
 });
 
-function splitOnComma(cvs) {
-  const groups = [[]];
+function splitOnComma(cvs: readonly ComponentValue[]): ComponentValue[][] {
+  const groups: ComponentValue[][] = [[]];
   for (const cv of cvs) {
     if (isTokenType(cv, TokenType.Comma)) groups.push([]);
-    else groups.at(-1).push(cv);
+    else groups.at(-1)!.push(cv);
   }
   return groups;
 }
 
-const normalizeCvs = (cvs) => serializeComponentValues(cvs).replace(/\s+/g, " ").trim();
+const normalizeCvs = (cvs: readonly ComponentValue[]): string =>
+  serializeComponentValues(cvs).replace(/\s+/g, " ").trim();
 
-const qualifiedRules = (css) =>
+const qualifiedRules = (css: string) =>
   [...cssNodes(parseStylesheet(css))]
     .filter((node) => node.type === "qualified-rule")
     .map((rule) => ({
@@ -156,17 +175,23 @@ const qualifiedRules = (css) =>
         .map((decl) => ({ name: decl.name, value: normalizeCvs(decl.value) })),
     }));
 
-function readConstInit(filePath, source, varName) {
+function readConstInit(
+  filePath: string,
+  source: string,
+  varName: string,
+): Expression | null {
   const { program, errors } = parseSync(filePath, source, { sourceType: "module" });
-  if (errors.length > 0) throw new Error(`${filePath}: ${errors[0].message}`);
-  let found = null;
+  const firstError = errors[0];
+  if (firstError) throw new Error(`${filePath}: ${firstError.message}`);
+  const state: { found: Expression | null } = { found: null };
   new Visitor({
     VariableDeclarator(node) {
       if (node.id.type === "Identifier" && node.id.name === varName && node.init) {
-        found = node.init;
+        state.found = node.init;
       }
     },
   }).visit(program);
+  let found = state.found;
   while (
     found?.type === "TSAsExpression" ||
     found?.type === "TSSatisfiesExpression" ||
@@ -177,7 +202,11 @@ function readConstInit(filePath, source, varName) {
   return found;
 }
 
-function readStringArrayConst(filePath, source, varName) {
+function readStringArrayConst(
+  filePath: string,
+  source: string,
+  varName: string,
+): string[] {
   const init = readConstInit(filePath, source, varName);
   assert.ok(init?.type === "ArrayExpression", `${filePath} no longer lists ${varName}`);
   return init.elements.map((el) => {
@@ -191,7 +220,7 @@ function readStringArrayConst(filePath, source, varName) {
 
 test("a suggestion slot's phrasing content is the kernel's", async () => {
   const sheet = await readFile(`${root}browser/elements.css`, "utf8");
-  const notLists = [];
+  const notLists: string[][] = [];
   for (const rule of qualifiedRules(sheet)) {
     walk([...rule.prelude], ({ node: cv }) => {
       if (!isFunctionNode(cv) || cv.getName().toLowerCase() !== "not") return;
@@ -199,6 +228,8 @@ test("a suggestion slot's phrasing content is the kernel's", async () => {
       const hasInlineMarker = items.some(
         (item) =>
           item.length === 2 &&
+          item[0] !== undefined &&
+          item[1] !== undefined &&
           isTokenType(item[0], TokenType.Colon) &&
           isFunctionNode(item[1]) &&
           item[1].getName().toLowerCase() === "where" &&
@@ -206,9 +237,12 @@ test("a suggestion slot's phrasing content is the kernel's", async () => {
       );
       if (!hasInlineMarker) return;
       notLists.push(
-        items.flatMap((item) =>
-          item.length === 1 && isIdent(item[0]) ? [item[0].value[4].value] : [],
-        ),
+        items.flatMap((item) => {
+          const single = item[0];
+          return item.length === 1 && single !== undefined && isIdent(single)
+            ? [single.value[4].value]
+            : [];
+        }),
       );
     });
   }
@@ -222,7 +256,8 @@ test("a suggestion slot's phrasing content is the kernel's", async () => {
 });
 
 // A selector as both runtimes compare it: one quote style, no spaces.
-const selectorKey = (selector) => selector.replaceAll("'", '"').replaceAll(" ", "");
+const selectorKey = (selector: string): string =>
+  selector.replaceAll("'", '"').replaceAll(" ", "");
 
 test("the boxes whose marks stand at a control's gap are the runtime's presses", async () => {
   const { outputFiles } = buildSync({
@@ -231,9 +266,11 @@ test("the boxes whose marks stand at a control's gap are the runtime's presses",
     write: false,
     format: "esm",
   });
-  const { PRESSES } = await import(
-    `data:text/javascript;base64,${Buffer.from(outputFiles[0].contents).toString("base64")}`
-  );
+  const outputFile = outputFiles[0];
+  assert.ok(outputFile);
+  const { PRESSES } = (await import(
+    `data:text/javascript;base64,${Buffer.from(outputFile.contents).toString("base64")}`
+  )) as { PRESSES: string };
   const sheet = await readFile(
     `${root}browser/styles/components/element-marks.css`,
     "utf8",
@@ -251,6 +288,8 @@ test("the boxes whose marks stand at a control's gap are the runtime's presses",
     const parts = meaningfulValues(sel);
     assert.ok(
       parts.length === 2 &&
+        parts[0] !== undefined &&
+        parts[1] !== undefined &&
         isTokenType(parts[0], TokenType.Colon) &&
         isFunctionNode(parts[1]) &&
         parts[1].getName().toLowerCase() === "where",
@@ -282,14 +321,17 @@ test("the pane bodies that keep their own size are the runtime's drawings", asyn
     paneRule,
     "elements.css no longer lists the pane bodies that keep their size",
   );
-  let spelled = null;
+  let spelled: string[] | null = null;
   walk([...paneRule.prelude], ({ node: cv }) => {
     if (isFunctionNode(cv) && cv.getName().toLowerCase() === "is") {
       spelled = splitOnComma(cv.value)
         .map(meaningfulValues)
-        .flatMap((item) =>
-          item.length === 1 && isIdent(item[0]) ? [item[0].value[4].value] : [],
-        );
+        .flatMap((item) => {
+          const single = item[0];
+          return item.length === 1 && single !== undefined && isIdent(single)
+            ? [single.value[4].value]
+            : [];
+        });
     }
   });
   assert.ok(
@@ -299,16 +341,16 @@ test("the pane bodies that keep their own size are the runtime's drawings", asyn
   assert.deepEqual(spelled, drawingTags);
 });
 
-test("focusBox mirrors build/styles.mjs PAGE_CONTROL for native choice labels", async () => {
-  const styles = await readFile(`${root}build/styles.mjs`, "utf8");
+test("focusBox mirrors build/styles.ts PAGE_CONTROL for native choice labels", async () => {
+  const styles = await readFile(`${root}build/styles.ts`, "utf8");
   const focusBoxSource = await readFile(
     `${root}browser/runtime/dom/focus-box.ts`,
     "utf8",
   );
-  const controlInit = readConstInit("build/styles.mjs", styles, "PAGE_CONTROL");
+  const controlInit = readConstInit("build/styles.ts", styles, "PAGE_CONTROL");
   assert.ok(
     controlInit?.type === "Literal" && typeof controlInit.value === "string",
-    "build/styles.mjs no longer declares PAGE_CONTROL",
+    "build/styles.ts no longer declares PAGE_CONTROL",
   );
   const parts = readStringArrayConst(
     "browser/runtime/dom/focus-box.ts",
@@ -323,22 +365,26 @@ const ATTR_MATCHER_PREFIXES = new Set(["~", "|", "^", "$", "*"]);
 test("stylesheets select only the allocation values `$authored` declares", async () => {
   const { allocations } = registry.$authored;
   const sheets = browser.filter((file) => file.endsWith(".css"));
-  const selected = [];
+  const selected: string[] = [];
   for (const file of sheets) {
     const text = await readFile(`${root}${file}`, "utf8");
     walk(tokenizeCss(text).cvs, ({ node: cv }) => {
       if (!isSimpleBlockNode(cv) || cv.startToken[0] !== TokenType.OpenSquare) return;
       const parts = meaningfulValues(cv.value);
-      if (parts.length < 3 || !isIdent(parts[0])) return;
-      const attr = parts[0].value[4].value;
-      if (!Object.hasOwn(allocations, attr)) return;
+      const attrNode = parts[0];
+      const opNode = parts[1];
+      if (parts.length < 3 || !attrNode || !opNode || !isIdent(attrNode)) return;
+      const attr = attrNode.value[4].value;
+      const allowed = allocations[attr];
+      if (!allowed) return;
       let valIdx = -1;
-      if (isDelim(parts[1], "=")) valIdx = 2;
+      if (isDelim(opNode, "=")) valIdx = 2;
       else if (
         parts.length >= 4 &&
-        isTokenNode(parts[1]) &&
-        isTokenDelim(parts[1].value) &&
-        ATTR_MATCHER_PREFIXES.has(parts[1].value[4].value) &&
+        isTokenNode(opNode) &&
+        isTokenDelim(opNode.value) &&
+        ATTR_MATCHER_PREFIXES.has(opNode.value[4].value) &&
+        parts[2] !== undefined &&
         isDelim(parts[2], "=")
       ) {
         valIdx = 3;
@@ -346,6 +392,7 @@ test("stylesheets select only the allocation values `$authored` declares", async
       if (valIdx === -1) return;
       const valTok = parts[valIdx];
       if (
+        !valTok ||
         !isTokenNode(valTok) ||
         (!isTokenString(valTok.value) && !isTokenIdent(valTok.value))
       ) {
@@ -354,7 +401,7 @@ test("stylesheets select only the allocation values `$authored` declares", async
       const value = valTok.value[4].value;
       selected.push(attr);
       assert.ok(
-        allocations[attr].includes(value),
+        allowed.includes(value),
         `${file} selects ${attr}="${value}", which $authored doesn't declare`,
       );
     });

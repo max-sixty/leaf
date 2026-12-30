@@ -231,7 +231,7 @@
  * needs no draw waits on none.
  *
  * Container transitions (dom/motion.js, `tweenMotion` and `createHeightTransition`, in
- * panel/box-motion.ts) animate panel fold/unfold, More room, view switches,
+ * panel/box-motion.ts) animate panel collapse/expand, Widen panel, view switches,
  * list refits, and bare page comments smoothly together on `--lf-motion-ease`, as the
  * panel's state changes what the box stands at, while leaving
  * `height: auto` at rest so typing grows and shrinks the field in one frame. Arriving turns
@@ -450,7 +450,7 @@ const panelCore = Effect.gen(function* () {
       rest: folded ? "mark" : "row",
       flipped: get(boxFlippedAtom),
       reach: get(threadPlaceAtom)?.reach,
-      // The box offers More room while the draft runs long or stands wide, with no view
+      // The box offers Widen panel while the draft runs long or stands wide, with no view
       // open: search takes no draft, and a thread's view carries Expand in its head.
       long: (get(longDraftAtom) || expanded) && !search && !top,
       // Only the page field competes with the seated anchored comment box. An open

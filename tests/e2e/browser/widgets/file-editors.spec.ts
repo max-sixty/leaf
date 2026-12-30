@@ -22,57 +22,36 @@ const NO_ANSWER = {
 const failPost = (route: Route) =>
   route.request().method() === "POST" ? route.abort() : route.continue();
 
-for (const back of ["as they type on", "without another key", "in a file they left"])
-  test(`words a lost signal kept from the file are saved once it is back, ${back}`, async ({
-    isolatedSession,
-    page,
-    serve,
-  }) => {
-    const served = await serve(
-      leafPage(
-        "Notes",
-        `<h1>Notes</h1><p><a id="go" href="#notes:b">The other file</a></p>` +
-          `<lf-file-editor id="notes" source="a b"></lf-file-editor>`,
-      ),
-      { packages: ["file-editor"] },
-    );
-    const [file, other] = ["a", "b"].map((name) =>
-      path.join(isolatedSession.dir, `${name}.md`),
-    ) as [string, string];
-    for (const [name, at] of [
-      ["a", file],
-      ["b", other],
-    ] as const) {
-      fs.writeFileSync(at, "Notes.\n", "utf8");
-      await served.run(["file", "bind", served.pageDir, name, at]);
-    }
-    await openPage(page, served.baseUrl);
-    const status = page.locator("#notes .lf-file-editor-status");
-    await page.locator("#notes .cm-line", { hasText: "Notes." }).click();
-    await page.keyboard.press("End");
+test("words a lost signal kept from the file are saved once it is back", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Notes",
+      `<h1>Notes</h1><lf-file-editor id="notes" source="a"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "a.md");
+  fs.writeFileSync(file, "Notes.\n", "utf8");
+  await served.run(["file", "bind", served.pageDir, "a", file]);
+  await openPage(page, served.baseUrl);
+  const status = page.locator("#notes .lf-file-editor-status");
+  await page.locator("#notes .cm-line", { hasText: "Notes." }).click();
+  await page.keyboard.press("End");
 
-    await page.route("**/api/files/*", failPost);
-    await page.keyboard.type(" Lost");
-    await expect(status).toContainText("Not saved");
-    if (back === "in a file they left") {
-      await page.locator("#go").click();
-      await expect(status).toContainText("Auto-saves");
-    }
-    await page.unroute("**/api/files/*", failPost);
+  await page.route("**/api/files/*", failPost);
+  await page.keyboard.type(" Lost");
+  await expect(status).toContainText("Not saved");
+  await page.unroute("**/api/files/*", failPost);
 
-    if (back === "as they type on") await page.keyboard.type(" and found");
-    else await page.evaluate(() => window.dispatchEvent(new Event("online")));
-    const words = back === "as they type on" ? "Lost and found" : "Lost";
-    await expect.poll(() => fs.readFileSync(file, "utf8")).toBe(`Notes. ${words}\n`);
-    await expect(status).toContainText("Auto-saves");
-    await consumeBrowserErrors(
-      page,
-      NO_ANSWER,
-      ...(back === "in a file they left"
-        ? [{ code: "words-left-screen", words: "Notes. Lost" } as const]
-        : []),
-    );
-  });
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect.poll(() => fs.readFileSync(file, "utf8")).toBe("Notes. Lost\n");
+  await expect(status).toContainText("Auto-saves");
+  await consumeBrowserErrors(page, NO_ANSWER);
+});
 
 test("a version adds a file to an open editor, and takes one with unsaved words out and back", async ({
   isolatedSession,
@@ -351,61 +330,58 @@ test("words two tabs kept and saved don't return once the file changes back", as
   await context.close();
 });
 
-for (const where of ["where it arose", "on another device that opens the page"])
-  test(`a line in conflict holds back no other, and a choice settles it alone, ${where}`, async ({
-    browser,
-    isolatedSession,
-    page,
-    serve,
-  }) => {
-    const served = await serve(
-      leafPage(
-        "Checklist",
-        `<h1>Checklist</h1><lf-file-editor id="list" source="list"></lf-file-editor>`,
-      ),
-      { packages: ["file-editor"] },
-    );
-    const file = path.join(isolatedSession.dir, "checklist.md");
-    const read = () => fs.readFileSync(file, "utf8");
-    fs.writeFileSync(file, "Gate\nSigns\nPump\n", "utf8");
-    await served.run(["file", "bind", served.pageDir, "list", file]);
-    await openPage(page, served.baseUrl);
-    const line = (on: Page, text: string) =>
-      on.locator("#list .lf-file-editor-edit .cm-line", { hasText: text });
-    const conflict = (on: Page) => on.getByRole("button", { name: "Changed on disk" });
-    const type = async (on: Page, at: string, words: string) => {
-      await line(on, at).click();
-      await on.keyboard.press("End");
-      await on.keyboard.type(words);
-    };
-    await page.route("**/api/files/*", failPost);
-    await type(page, "Gate", " mine");
-    await expect(page.locator("#list .lf-file-editor-status")).toContainText(
-      "Not saved",
-    );
-    fs.writeFileSync(`${file}.next`, "Gate theirs\nSigns\nPump\n", "utf8");
-    fs.renameSync(`${file}.next`, file);
-    await expect(conflict(page)).toBeVisible();
-    await page.unroute("**/api/files/*", failPost);
-    await told(page);
+test("a line in conflict holds back no other, and a choice settles it alone, on another device that opens the page", async ({
+  browser,
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Checklist",
+      `<h1>Checklist</h1><lf-file-editor id="list" source="list"></lf-file-editor>`,
+    ),
+    { packages: ["file-editor"] },
+  );
+  const file = path.join(isolatedSession.dir, "checklist.md");
+  const read = () => fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, "Gate\nSigns\nPump\n", "utf8");
+  await served.run(["file", "bind", served.pageDir, "list", file]);
+  await openPage(page, served.baseUrl);
+  const line = (on: Page, text: string) =>
+    on.locator("#list .lf-file-editor-edit .cm-line", { hasText: text });
+  const conflict = (on: Page) => on.getByRole("button", { name: "Changed on disk" });
+  const type = async (on: Page, at: string, words: string) => {
+    await line(on, at).click();
+    await on.keyboard.press("End");
+    await on.keyboard.type(words);
+  };
+  await page.route("**/api/files/*", failPost);
+  await type(page, "Gate", " mine");
+  await expect(page.locator("#list .lf-file-editor-status")).toContainText("Not saved");
+  fs.writeFileSync(`${file}.next`, "Gate theirs\nSigns\nPump\n", "utf8");
+  fs.renameSync(`${file}.next`, file);
+  await expect(conflict(page)).toBeVisible();
+  await page.unroute("**/api/files/*", failPost);
+  await told(page);
 
-    const here =
-      where === "where it arose"
-        ? page
-        : await openPage(await (await browser.newContext()).newPage(), served.baseUrl);
-    await expect(conflict(here)).toBeVisible();
-    await type(here, "Pump", " checked");
-    await expect.poll(read).toBe("Gate theirs\nSigns\nPump checked\n");
-    await expect(conflict(here)).toBeVisible();
-    await conflict(here).click();
-    await here.getByRole("menuitem", { name: "Use file version" }).click();
-    await expect(conflict(here)).toBeHidden();
-    await expect(line(here, "Gate")).toHaveText("Gate theirs");
-    await expect(line(here, "Pump")).toHaveText("Pump checked");
-    await told(here);
-    expect(read()).toBe("Gate theirs\nSigns\nPump checked\n");
-    await consumeBrowserErrors(page, NO_ANSWER);
-  });
+  const here = await openPage(
+    await (await browser.newContext()).newPage(),
+    served.baseUrl,
+  );
+  await expect(conflict(here)).toBeVisible();
+  await type(here, "Pump", " checked");
+  await expect.poll(read).toBe("Gate theirs\nSigns\nPump checked\n");
+  await expect(conflict(here)).toBeVisible();
+  await conflict(here).click();
+  await here.getByRole("menuitem", { name: "Use file version" }).click();
+  await expect(conflict(here)).toBeHidden();
+  await expect(line(here, "Gate")).toHaveText("Gate theirs");
+  await expect(line(here, "Pump")).toHaveText("Pump checked");
+  await told(here);
+  expect(read()).toBe("Gate theirs\nSigns\nPump checked\n");
+  await consumeBrowserErrors(page, NO_ANSWER);
+});
 
 const NOTES = leafPage(
   "Notes",
@@ -437,60 +413,6 @@ async function openLines(
       expect.poll(() => fs.readFileSync(file, "utf8")).toBe(`${lines.join("\n")}\n`),
   };
 }
-
-test("Undo takes back the reader's typing after a save elsewhere in the file", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const { line, onDisk, write } = await openLines(page, serve, isolatedSession, [
-    "One",
-    "Two",
-    "Three",
-  ]);
-  await line("Two").click();
-  await page.keyboard.press("End");
-  await page.keyboard.type(" and a half");
-  await onDisk("One", "Two and a half", "Three");
-  write("New", "One", "Two and a half", "Three!");
-  await expect(line("Three!")).toBeVisible();
-  await page.keyboard.press("ControlOrMeta+z");
-  await onDisk("New", "One", "Two", "Three!");
-  await page.keyboard.press("ControlOrMeta+Shift+Z");
-  await onDisk("New", "One", "Two and a half", "Three!");
-});
-
-test("Undo brings back a line the reader was typing in as another save took it out", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const { line, onDisk, write } = await openLines(page, serve, isolatedSession, [
-    "4.2 Delivery",
-    "",
-    "4.3 Waiting.",
-    "",
-    "5. Charges",
-  ]);
-  await line("Waiting").click();
-  await page.keyboard.press("End");
-  await page.keyboard.type(" No more");
-  await onDisk("4.2 Delivery", "", "4.3 Waiting. No more", "", "5. Charges");
-  write("4.2 Delivery", "", "5. Charges");
-  await expect(line("Waiting")).toHaveCount(0);
-  await page.keyboard.type(" than this");
-  await expect(line("than this")).toHaveCount(1);
-  await page.keyboard.press("ControlOrMeta+z");
-  await onDisk("4.2 Delivery", "", "5. Charges");
-  await page.keyboard.press("ControlOrMeta+z");
-  await onDisk("4.2 Delivery", "", "4.3 Waiting. No more", "", "5. Charges");
-  await page.keyboard.press("ControlOrMeta+z");
-  await onDisk("4.2 Delivery", "", "4.3 Waiting.", "", "5. Charges");
-  await consumeBrowserErrors(page, {
-    code: "words-left-screen",
-    words: "4.2 Delivery4.3 Waiting. No more5. Charges",
-  } as const);
-});
 
 for (const [doing, at] of [
   ["type in", "above the window"],

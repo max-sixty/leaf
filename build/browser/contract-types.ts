@@ -18,13 +18,12 @@
  * does.
  *
  * `protocolSchemas` reads those schemas, with `layer.json`'s, as one value: the
- * types are generated from it, and `protocol.mjs` compares logged events and `layer.json`
+ * types are generated from it, and `protocol.ts` compares logged events and `layer.json`
  * with the baseline.
  */
-import { execFileSync } from "node:child_process";
 import { glob, readFile } from "node:fs/promises";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { readServerSchemas, type ServerSchemas } from "./server-schemas.ts";
 
 export const ANNOTATIONS = new Set([
   "description",
@@ -34,8 +33,73 @@ export const ANNOTATIONS = new Set([
   "$comment",
 ]);
 
-function reference(ref) {
-  const [uri, pointer = ""] = ref.split("#");
+interface JsonSchemaObject {
+  readonly $ref?: string;
+  readonly $defs?: Readonly<Record<string, JsonSchema>>;
+  readonly const?: unknown;
+  readonly enum?: readonly unknown[];
+  readonly allOf?: readonly JsonSchemaObject[];
+  readonly anyOf?: readonly JsonSchemaObject[];
+  readonly oneOf?: readonly JsonSchemaObject[];
+  readonly not?: JsonSchemaObject;
+  readonly type?: string | readonly string[];
+  readonly prefixItems?: readonly JsonSchema[];
+  readonly items?: JsonSchema;
+  readonly maxItems?: number;
+  readonly properties?: Readonly<Record<string, JsonSchema>>;
+  readonly required?: readonly string[];
+  readonly additionalProperties?: JsonSchema;
+  readonly unevaluatedProperties?: boolean;
+  readonly maxProperties?: number;
+  readonly [key: string]: unknown;
+}
+
+type JsonSchema = boolean | JsonSchemaObject;
+
+interface EventContract {
+  readonly record: JsonSchemaObject;
+  readonly browser?: JsonSchemaObject;
+  readonly message?: boolean;
+  readonly undoable?: boolean;
+  readonly verb_writer?: boolean;
+  readonly [key: string]: unknown;
+}
+
+interface EventsSection {
+  readonly ownership: Readonly<Record<string, readonly string[]>>;
+  readonly kinds: Readonly<Record<string, EventContract>>;
+}
+
+interface AuthoredSection {
+  readonly allocations: Readonly<Record<string, readonly string[]>>;
+}
+
+export interface ProtocolSchemas {
+  readonly protocol: number;
+  readonly events: EventsSection;
+  readonly layer: JsonSchemaObject;
+  readonly drafts: JsonSchemaObject;
+  readonly authored: AuthoredSection;
+  readonly served: JsonSchemaObject;
+  readonly api: ServerSchemas["api"];
+  readonly widget: JsonSchemaObject;
+}
+
+interface KernelRegistryFile {
+  readonly $events: EventsSection & { readonly protocol: number };
+  readonly $authored: AuthoredSection;
+}
+
+interface PackageRegistryFile {
+  readonly $data?: {
+    readonly contracts?: Readonly<
+      Record<string, { readonly schema: JsonSchemaObject }>
+    >;
+  };
+}
+
+function reference(ref: string): string {
+  const [uri = "", pointer = ""] = ref.split("#");
   if (!uri) {
     if (pointer.startsWith("/$api/")) return `Api${pointer.slice("/$api/".length)}`;
     const [name, ...fields] = pointer.replace("/$defs/", "").split("/properties/");
@@ -50,22 +114,25 @@ function reference(ref) {
   return field ? `Exclude<${named}[${JSON.stringify(field)}], undefined>` : named;
 }
 
-function typeOf(input, referenceName = reference) {
+function typeOf(
+  input: JsonSchema,
+  referenceName: (ref: string) => string = reference,
+): string {
   if (input === false) return "never";
   if (input === true) return "unknown";
   const schema = Object.fromEntries(
     Object.entries(input).filter(([key]) => !ANNOTATIONS.has(key)),
-  );
+  ) as JsonSchemaObject;
   if (Object.keys(schema).length === 0) return "unknown";
   if ("const" in schema) return JSON.stringify(schema.const);
-  if (schema.enum) return schema.enum.map(JSON.stringify).join(" | ");
+  if (schema.enum) return schema.enum.map((item) => JSON.stringify(item)).join(" | ");
   if (schema.allOf) {
     const { allOf, ...rest } = schema;
     return typeOf(Object.assign(rest, ...allOf), referenceName);
   }
   if (schema.anyOf || schema.oneOf) {
     const { anyOf, oneOf, ...base } = schema;
-    return (anyOf ?? oneOf)
+    return (anyOf ?? oneOf ?? [])
       .map((branch) =>
         typeOf(
           {
@@ -133,18 +200,20 @@ function typeOf(input, referenceName = reference) {
   }
 }
 
-function eventTypes(events) {
+function eventTypes(events: EventsSection): string {
   const kinds = Object.entries(events.kinds);
   const owned = new Set(Object.values(events.ownership).flat());
   const records = kinds.map(
     ([kind, { record }]) => `${JSON.stringify(kind)}: ${typeOf(record)};`,
   );
   const browser = kinds
-    .filter(([, contract]) => contract.browser)
+    .filter((entry): entry is [string, EventContract & { browser: JsonSchemaObject }] =>
+      Boolean(entry[1].browser),
+    )
     .map(([kind, contract]) => {
       // Server-owned fields leave every branch of the record, not only its top level:
       // a branch naming one (an edit's `author`) would otherwise put it back.
-      const unowned = (schema) => ({
+      const unowned = (schema: JsonSchemaObject): JsonSchemaObject => ({
         ...schema,
         ...(schema.properties && {
           properties: Object.fromEntries(
@@ -154,33 +223,42 @@ function eventTypes(events) {
         ...(schema.required && {
           required: schema.required.filter((key) => !owned.has(key)),
         }),
-        ...Object.fromEntries(
-          ["anyOf", "oneOf"]
-            .filter((key) => schema[key])
-            .map((key) => [key, schema[key].map(unowned)]),
-        ),
+        ...(schema.anyOf && { anyOf: schema.anyOf.map(unowned) }),
+        ...(schema.oneOf && { oneOf: schema.oneOf.map(unowned) }),
       });
       const record = unowned(contract.record);
-      const properties = { ...record.properties };
+      const properties: Record<string, JsonSchema> = { ...record.properties };
       // The browser contract may forbid fields the agent is allowed to write.
       const forbidden = contract.browser.not;
-      for (const branch of forbidden?.anyOf ?? (forbidden ? [forbidden] : []))
-        if (Object.keys(branch).length === 1 && branch.required?.length === 1)
-          properties[branch.required[0]] = false;
-      for (const [key, value] of Object.entries(contract.browser.properties ?? {}))
-        properties[key] = { ...properties[key], ...value };
+      for (const branch of forbidden?.anyOf ?? (forbidden ? [forbidden] : [])) {
+        const forbiddenField = branch.required?.[0];
+        if (
+          Object.keys(branch).length === 1 &&
+          branch.required?.length === 1 &&
+          forbiddenField !== undefined
+        )
+          properties[forbiddenField] = false;
+      }
+      for (const [key, value] of Object.entries(contract.browser.properties ?? {})) {
+        const existing = properties[key];
+        properties[key] =
+          typeof existing === "object" && typeof value === "object"
+            ? { ...existing, ...value }
+            : value;
+      }
       const required = [
-        ...new Set([...record.required, ...contract.browser.required]),
+        ...new Set([...(record.required ?? []), ...(contract.browser.required ?? [])]),
       ].filter((key) => !owned.has(key));
       return `${JSON.stringify(kind)}: ${typeOf({ ...record, properties, required })};`;
     });
   // The kinds each `$events.kinds` classification names (`runtime/state/kernel-facts.js`
   // carries the same classifications as values).
-  const classified = Object.entries({
-    MessageKind: "message",
-    UndoableKind: "undoable",
-    WidgetKind: "verb_writer",
-  }).map(
+  const classifications = [
+    ["MessageKind", "message"],
+    ["UndoableKind", "undoable"],
+    ["WidgetKind", "verb_writer"],
+  ] as const;
+  const classified = classifications.map(
     ([type, flag]) =>
       `export type ${type} = ${kinds
         .filter(([, contract]) => contract[flag])
@@ -193,8 +271,8 @@ function eventTypes(events) {
 // Each page-wide declaration an author writes (`$authored`), with the values the
 // runtime may read from it, so a reader comparing against another value fails to
 // type-check.
-function authoredTypes({ allocations }) {
-  const table = (declared) =>
+function authoredTypes({ allocations }: AuthoredSection): string {
+  const table = (declared: Readonly<Record<string, readonly string[]>>) =>
     `{ ${Object.entries(declared)
       .map(
         ([name, values]) =>
@@ -204,20 +282,20 @@ function authoredTypes({ allocations }) {
   return `export type AuthoredAllocations = ${table(allocations)};\n`;
 }
 
-function servedTypes(schema) {
-  const { $defs, ...state } = schema;
+function servedTypes(schema: JsonSchemaObject): string {
+  const { $defs = {}, ...state } = schema;
   const definitions = Object.entries($defs).map(
     ([name, definition]) => `export type Served${name} = ${typeOf(definition)};`,
   );
   return `${definitions.join("\n")}\nexport type ServedState = ${typeOf(state)};\n`;
 }
 
-function apiTypes({ requests, endpoints }) {
+function apiTypes({ requests, endpoints }: ServerSchemas["api"]): string {
   const declarations = Object.entries(requests).map(
     ([name, schema]) => `export type Api${name} = ${typeOf(schema)};`,
   );
   const contracts = Object.entries(endpoints).map(([route, { request, response }]) => {
-    const members = [];
+    const members: string[] = [];
     if (request !== undefined) members.push(`"request": ${typeOf(request)};`);
     members.push(`"response": ${response !== undefined ? typeOf(response) : "void"};`);
     return `${JSON.stringify(route)}: { ${members.join(" ")} };`;
@@ -225,41 +303,23 @@ function apiTypes({ requests, endpoints }) {
   return `${declarations.join("\n")}\nexport interface ApiContracts { ${contracts.join(" ")} }\n`;
 }
 
-// The schemas whose home is `server/`: the served state, HTTP API contracts
-// (`server/serving/api-schemas.ts`), `ElementDeclarationSchema`
-// (`server/source/registry.ts`), and `layer.json`'s schema
-// (`build/browser/server-schemas.mjs`).
-function serverSchemas(root) {
-  const rootDir = fileURLToPath(root);
-  return JSON.parse(
-    execFileSync(
-      "bun",
-      [
-        "--no-install",
-        "--no-env-file",
-        "--config=/dev/null",
-        path.join(rootDir, "build/browser/server-schemas.mjs"),
-      ],
-      {
-        cwd: rootDir,
-        encoding: "utf8",
-      },
-    ),
-  );
-}
+const rootURL = new URL("../../", import.meta.url);
 
-/** Every schema the generated types and the page protocol read (`protocol.mjs`): the
+/** Every schema the generated types and the page protocol read (`protocol.ts`): the
  * kernel event records and browser commands (`$events`), `$authored`, `layer.json`,
  * `drafts.json`, the served state, HTTP API contracts, and a widget declaration. */
-export async function protocolSchemas(root) {
-  const read = async (file) => JSON.parse(await readFile(new URL(file, root), "utf8"));
-  const { $events, $authored } = await read("browser/runtime/kernel-registry.json");
-  const { served, api, layer, widget, records } = serverSchemas(root);
+export async function protocolSchemas(): Promise<ProtocolSchemas> {
+  const { $events, $authored } = JSON.parse(
+    await readFile(new URL("browser/runtime/kernel-registry.json", rootURL), "utf8"),
+  ) as KernelRegistryFile;
+  const { served, api, layer, widget, records } = await readServerSchemas();
+  const drafts = records["drafts"];
+  if (!drafts) throw new Error("server-schemas did not export a drafts record schema");
   return {
     protocol: $events.protocol,
     events: { ownership: $events.ownership, kinds: $events.kinds },
     layer,
-    drafts: records.drafts,
+    drafts,
     authored: $authored,
     served,
     api,
@@ -270,34 +330,36 @@ export async function protocolSchemas(root) {
 // Package data schemas are the contract for both their producers and widgets.
 // Local definitions retain their contract's namespace, so two packages can call a
 // definition "node" without creating a second browser vocabulary for either.
-async function packageDataTypes(root) {
-  const typeName = (name) =>
+async function packageDataTypes(): Promise<string> {
+  const typeName = (name: string) =>
     name
       .split(/[^a-zA-Z0-9]+/)
       .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join("");
-  const files = [];
+  const files: string[] = [];
   for await (const file of glob("packages/*/registry.json", {
-    cwd: fileURLToPath(root),
+    cwd: fileURLToPath(rootURL),
   }))
     files.push(file);
-  const declarations = [],
-    contracts = [];
+  const declarations: string[] = [];
+  const contracts: string[] = [];
   for (const file of files.sort()) {
-    const registry = JSON.parse(await readFile(new URL(file, root), "utf8"));
+    const registry = JSON.parse(
+      await readFile(new URL(file, rootURL), "utf8"),
+    ) as PackageRegistryFile;
     for (const [contract, { schema }] of Object.entries(
       registry.$data?.contracts ?? {},
     )) {
       const name = `Data${typeName(contract)}`;
-      const names = new Map([["#", name]]);
+      const names = new Map<string, string>([["#", name]]);
       for (const key of Object.keys(schema.$defs ?? {}))
         names.set(`#/$defs/${key}`, `${name}${typeName(key)}`);
-      const named = (ref) => names.get(ref) ?? reference(ref);
+      const named = (ref: string) => names.get(ref) ?? reference(ref);
       for (const [key, definition] of Object.entries(schema.$defs ?? {}))
         declarations.push(
           `export type ${names.get(`#/$defs/${key}`)} = ${typeOf(definition, named)};`,
         );
-      const { $defs, ...value } = schema;
+      const { $defs: _, ...value } = schema;
       declarations.push(`export type ${name} = ${typeOf(value, named)};`);
       contracts.push(`${JSON.stringify(contract)}: ${name};`);
     }
@@ -307,12 +369,19 @@ async function packageDataTypes(root) {
 
 /** The event records, browser commands and authored declarations, which the kernel
  * registry alone states, so `server/` can type its own schemas by them. */
-export function kernelTypes({ events, authored }) {
-  return `/* Generated from kernel-registry.json by build/browser/contract-types.mjs. */\n${eventTypes(events)}${authoredTypes(authored)}`;
+export function kernelTypes({
+  events,
+  authored,
+}: Pick<ProtocolSchemas, "events" | "authored">): string {
+  return `/* Generated from kernel-registry.json by build/browser/contract-types.ts. */\n${eventTypes(events)}${authoredTypes(authored)}`;
 }
 
 /** The types the browser reads: the kernel's, and those of the served state, HTTP API
  * contracts, a widget declaration and package data. */
-export async function contractTypes(root, { served, api, widget }) {
-  return `/* Generated from served-state.ts, api-schemas.ts, VerbSpecSchema and package registries by build/browser/contract-types.mjs. */\nimport type { BrowserCommand, Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}${apiTypes(api)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes(root)}`;
+export async function contractTypes({
+  served,
+  api,
+  widget,
+}: Pick<ProtocolSchemas, "served" | "api" | "widget">): Promise<string> {
+  return `/* Generated from served-state.ts, api-schemas.ts, VerbSpecSchema and package registries by build/browser/contract-types.ts. */\nimport type { BrowserCommand, Event, EventMap } from "./kernel.js";\nexport type * from "./kernel.js";\n${servedTypes(served)}${apiTypes(api)}export type WidgetDeclaration = ${typeOf(widget)};\n${await packageDataTypes()}`;
 }

@@ -17,101 +17,103 @@ import { mkdir, readFile, readdir, realpath, rm, writeFile } from "node:fs/promi
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { build } from "rolldown";
-import { parse } from "acorn";
+import { build, type OutputChunk, type Plugin } from "rolldown";
+import { parse, type AnyNode } from "acorn";
 
-import { applyEdits, effectUiAdaptations } from "./vendor.mjs";
+import { isNode } from "./browser/shipped.ts";
+import { applyEdits, effectUiAdaptations } from "./vendor.ts";
 
 export const EFFECT_UI = "vendor/effect-ui.js";
 const effectUiEntry = fileURLToPath(
   new URL("entries/effect-ui/entry.mjs", import.meta.url),
 );
 
-function browserPath(path) {
-  return path.replaceAll("\\", "/");
+function browserPath(filePath: string): string {
+  return filePath.replaceAll("\\", "/");
 }
 
-function layerPath(path, assetRoot) {
-  if (path.startsWith(`${assetRoot}/`)) return path.slice(assetRoot.length + 1);
-  return /^\/(?:runtime|vendor|widgets|page)\//.test(path) ? path.slice(1) : null;
+function layerPath(filePath: string, assetRoot: string): string | null {
+  if (filePath.startsWith(`${assetRoot}/`)) return filePath.slice(assetRoot.length + 1);
+  return /^\/(?:runtime|vendor|widgets|page)\//.test(filePath)
+    ? filePath.slice(1)
+    : null;
 }
 
 /** Whether a layer module is served as committed rather than compiled: page modules,
  * and vendor modules but for Effect UI. */
-function native(local) {
+function native(local: string): boolean {
   if (local === EFFECT_UI) return false;
   return local.startsWith("page/") || local.startsWith("vendor/");
 }
 
 /** Where a module reads its own URL, as source ranges in order. */
-function moduleUrlReads(source) {
-  const ranges = [];
-  const visit = (node) => {
+function moduleUrlReads(source: string): Array<readonly [number, number]> {
+  const ranges: Array<readonly [number, number]> = [];
+  const visit = (node: AnyNode): void => {
     if (
       node.type === "MemberExpression" &&
       node.object.type === "MetaProperty" &&
       !node.computed &&
+      node.property.type === "Identifier" &&
       node.property.name === "url"
     ) {
       ranges.push([node.start, node.end]);
       return;
     }
-    for (const value of Object.values(node))
-      for (const child of [value].flat())
-        if (typeof child?.type === "string") visit(child);
+    Object.values(node).flat().filter(isNode).forEach(visit);
   };
   visit(parse(source, { ecmaVersion: "latest", sourceType: "module" }));
   return ranges.sort(([a], [b]) => a - b);
 }
 
-/** Module sources are strings by Acorn's grammar; its general Literal type is wider.
- * @param {import("acorn").Program} module
- */
-function moduleSources(module) {
-  return module.body.flatMap((node) =>
-    "source" in node && node.source
-      ? [/** @type {import("acorn").Literal & { value: string }} */ (node.source)]
-      : [],
-  );
-}
-
-const specifiers = new Map();
+const specifiers = new Map<string, string[]>();
 
 /** The specifiers a module's static declarations name. A site build bundles many
  * revisions of the same vendor modules, so each distinct source is parsed once. */
-function staticSpecifiers(source) {
-  if (!specifiers.has(source))
-    specifiers.set(
-      source,
-      moduleSources(parse(source, { ecmaVersion: "latest", sourceType: "module" })).map(
-        ({ value }) => value,
-      ),
+function staticSpecifiers(source: string): string[] {
+  let cached = specifiers.get(source);
+  if (!cached) {
+    // Acorn types a source as any literal; the grammar allows only a string.
+    cached = parse(source, {
+      ecmaVersion: "latest",
+      sourceType: "module",
+    }).body.flatMap((node) =>
+      "source" in node && node.source ? [String(node.source.value)] : [],
     );
-  return specifiers.get(source);
+    specifiers.set(source, cached);
+  }
+  return cached;
 }
 
 /** Static declarations of one captured native module, resolved by layer path. */
-async function nativeImports(layerRoot, local, assetRoot) {
-  const path = join(layerRoot, local);
-  return staticSpecifiers(await readFile(path, "utf8")).map((specifier) => {
+async function nativeImports(
+  layerRoot: string,
+  local: string,
+  assetRoot: string,
+): Promise<string[]> {
+  const filePath = join(layerRoot, local);
+  return staticSpecifiers(await readFile(filePath, "utf8")).map((specifier) => {
     return specifier.startsWith("/")
       ? (layerPath(specifier, assetRoot) ?? specifier)
       : specifier.startsWith(".")
-        ? browserPath(relative(layerRoot, resolve(dirname(path), specifier)))
+        ? browserPath(relative(layerRoot, resolve(dirname(filePath), specifier)))
         : specifier;
   });
 }
 
 /** Retain native static edges and keep their runtime imports as entries. */
-async function nativeRuntimeEntries(layerRoot, assetRoot) {
-  const entries = new Set();
-  const imports = new Map();
+async function nativeRuntimeEntries(
+  layerRoot: string,
+  assetRoot: string,
+): Promise<{ readonly entries: string[]; readonly imports: Map<string, string[]> }> {
+  const entries = new Set<string>();
+  const imports = new Map<string, string[]>();
   for (const directory of ["vendor", "widgets"]) {
     const root = join(layerRoot, directory);
     for (const name of await readdir(root, { recursive: true })) {
       const local = browserPath(join(directory, name));
       if (!/\.m?js$/.test(name) || !native(local)) continue;
-      // Shipped vendor modules permit only static local imports (shipped.mjs).
+      // Shipped vendor modules permit only static local imports (shipped.ts).
       // Package declarations carry the same public API edge.
       const dependencies = await nativeImports(layerRoot, local, assetRoot);
       for (const dependency of dependencies)
@@ -123,26 +125,26 @@ async function nativeRuntimeEntries(layerRoot, assetRoot) {
 }
 
 /** Keep native modules at their public URLs and compiled modules in one graph. */
-function moduleBoundaries(layerRoot, assetRoot) {
+function moduleBoundaries(layerRoot: string, assetRoot: string): Plugin {
   return {
     name: "leaf-module-boundaries",
-    resolveId(path, importer) {
-      if (!importer || !/^[./]/.test(path)) return null;
-      const rooted = path.startsWith("/");
+    resolveId(specifier, importer) {
+      if (!importer || !/^[./]/.test(specifier)) return null;
+      const rooted = specifier.startsWith("/");
       const local = rooted
-        ? layerPath(path, assetRoot)
-        : browserPath(relative(layerRoot, resolve(dirname(importer), path)));
-      if (local === null) return { external: true, id: path };
+        ? layerPath(specifier, assetRoot)
+        : browserPath(relative(layerRoot, resolve(dirname(importer), specifier)));
+      if (local === null) return { external: true, id: specifier };
       if (local.startsWith("../")) return null;
       if (!native(local)) return { id: join(layerRoot, local) };
-      return { external: true, id: rooted ? path : `${assetRoot}/${local}` };
+      return { external: true, id: rooted ? specifier : `${assetRoot}/${local}` };
     },
     transform: {
       // The compiler tests this natively, so only a module that may read its URL is
       // parsed here, where a string naming it is told from a read.
       filter: { code: /import\s*\.\s*meta\s*\.\s*url/ },
-      handler(contents, path) {
-        const publicPath = `${assetRoot}/${browserPath(relative(layerRoot, path))}`;
+      handler(contents, filePath) {
+        const publicPath = `${assetRoot}/${browserPath(relative(layerRoot, filePath))}`;
         const url = `new URL(${JSON.stringify(publicPath)}, location.origin).href`;
         for (const [start, end] of moduleUrlReads(contents).reverse())
           contents = contents.slice(0, start) + url + contents.slice(end);
@@ -154,24 +156,26 @@ function moduleBoundaries(layerRoot, assetRoot) {
 
 /**
  * Compile Effect UI from its sources, edited as the committed bundle's are
- * (`vendor.mjs`), so a chunk holds only what the graph's modules use of it.
+ * (`vendor.ts`), so a chunk holds only what the graph's modules use of it.
  */
-function effectUi(layerRoot) {
+function effectUi(layerRoot: string): Plugin {
   const adaptations = effectUiAdaptations();
   return {
     name: "leaf-effect-ui",
-    resolveId: (path) => (path === effectUiEntry ? path : null),
-    async load(path) {
-      if (path === join(layerRoot, EFFECT_UI))
+    resolveId: (specifier) => (specifier === effectUiEntry ? specifier : null),
+    async load(filePath) {
+      if (filePath === join(layerRoot, EFFECT_UI))
         return `export * from ${JSON.stringify(effectUiEntry)};`;
-      const adaptation = adaptations.find(({ file }) => file.test(path));
-      return adaptation ? applyEdits(await readFile(path, "utf8"), adaptation) : null;
+      const adaptation = adaptations.find(({ file }) => file.test(filePath));
+      return adaptation
+        ? applyEdits(await readFile(filePath, "utf8"), adaptation)
+        : null;
     },
     buildEnd(error) {
       const loaded = [...this.getModuleIds()];
       if (error || !loaded.includes(effectUiEntry)) return;
       for (const { file } of adaptations)
-        if (!loaded.some((path) => file.test(path)))
+        if (!loaded.some((filePath) => file.test(filePath)))
           throw new Error(`no module matches adaptation ${file}`);
     },
   };
@@ -185,21 +189,28 @@ function effectUi(layerRoot) {
  * separate file. The `lib` group puts the library in one chunk, and each library entry
  * only re-exports from it.
  */
-async function compile(layerRoot, entries, assetRoot) {
-  const native = await nativeRuntimeEntries(layerRoot, assetRoot);
-  entries = [...new Set([...entries, ...native.entries])];
+async function compile(
+  layerRoot: string,
+  entries: readonly string[],
+  assetRoot: string,
+): Promise<{
+  readonly output: readonly OutputChunk[];
+  readonly nativeImports: Map<string, string[]>;
+}> {
+  const nativeEntries = await nativeRuntimeEntries(layerRoot, assetRoot);
+  const allEntries = [...new Set([...entries, ...nativeEntries.entries])];
   const library = join(layerRoot, "runtime/lib/");
   const result = await build({
     cwd: layerRoot,
     input: Object.fromEntries(
-      entries.map((path) => [path.slice(0, -3), join(layerRoot, path)]),
+      allEntries.map((filePath) => [filePath.slice(0, -3), join(layerRoot, filePath)]),
     ),
     platform: "browser",
     makeAbsoluteExternalsRelative: false,
     tsconfig: false,
     preserveEntrySignatures: "strict",
     plugins: [effectUi(layerRoot), moduleBoundaries(layerRoot, assetRoot)],
-    // What Effect UI's sources are built with (`vendor.mjs`).
+    // What Effect UI's sources are built with (`vendor.ts`).
     resolve: { conditionNames: ["production", "browser", "import"] },
     transform: {
       define: { process: "undefined", "process.env.NODE_ENV": '"production"' },
@@ -219,10 +230,12 @@ async function compile(layerRoot, entries, assetRoot) {
   });
   // Native resources stay external; neither plugin emits assets, and this build
   // enables neither asset loaders nor source maps, so its outputs are JS chunks.
+  const chunks = result.output.filter(
+    (entry): entry is OutputChunk => entry.type === "chunk",
+  );
   return {
-    ...result,
-    output: /** @type {import("rolldown").OutputChunk[]} */ (result.output),
-    nativeImports: native.imports,
+    output: chunks,
+    nativeImports: nativeEntries.imports,
   };
 }
 
@@ -231,7 +244,12 @@ async function compile(layerRoot, entries, assetRoot) {
  * The compiler owns emitted edges; the captured layer's native declarations supply
  * external edges. Dynamic imports stay outside this initial-load graph.
  */
-export async function bundleRuntime(layerRoot, entries, outputRoot, assetRoot) {
+export async function bundleRuntime(
+  layerRoot: string,
+  entries: readonly string[],
+  outputRoot: string,
+  assetRoot: string,
+): Promise<Map<string, string[]>> {
   const inPlace = resolve(outputRoot) === resolve(layerRoot);
   layerRoot = await realpath(layerRoot);
   const result = await compile(layerRoot, entries, assetRoot);
@@ -255,14 +273,14 @@ export async function bundleRuntime(layerRoot, entries, outputRoot, assetRoot) {
   for (const output of result.output)
     graph.set(
       output.fileName,
-      output.imports.map((path) => layerPath(path, assetRoot) ?? path),
+      output.imports.map((filePath) => layerPath(filePath, assetRoot) ?? filePath),
     );
   // Authored page files also include classic scripts. Read only modules reached
   // by static declarations, including .mjs, rather than parsing that directory.
   const pending = [...graph.values()].flat();
   while (pending.length) {
     const local = pending.pop();
-    if (graph.has(local)) continue;
+    if (local === undefined || graph.has(local)) continue;
     const dependencies = await nativeImports(layerRoot, local, assetRoot);
     graph.set(local, dependencies);
     pending.push(...dependencies);

@@ -1659,7 +1659,8 @@ function pageMenuItems(
   );
 }
 
-// The head of a band the user folds: its name and its count.
+// The head of a band the user folds: its name and its count, inside Leaf's shared
+// `.lf-rows-head` band so folding and open bands share one heading surface.
 function bandToggle(
   h: Html.H<FleetMessage>,
   band: {
@@ -1671,16 +1672,20 @@ function bandToggle(
   },
   readonly: boolean,
 ) {
-  return h.button
-    .attrs(buttonAttributes("fold", "lf-fleet-band-toggle"))
-    .attr("data-lf-band", "")
+  return h.div
+    .class("lf-rows-head")
     .attr("data-lf-glide", `band:${band.id}`)
-    .attr("aria-expanded", band.open ? "true" : "false")
-    .attr("disabled", readonly ? "" : undefined)
-    .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
     .children(
-      h.span.class("lf-fleet-band-label").children(band.label),
-      h.span.class("lf-fleet-band-count").children(String(band.count)),
+      h.button
+        .attrs(buttonAttributes("row", "lf-fleet-band-toggle lf-disclosure-marker"))
+        .attr("data-lf-band", "")
+        .attr("aria-expanded", band.open ? "true" : "false")
+        .attr("disabled", readonly ? "" : undefined)
+        .on("click", FleetMessage.ToggleSection({ section: band.toggle }))
+        .children(
+          h.span.class("lf-row-main lf-fleet-band-label").children(band.label),
+          h.span.class("lf-row-end lf-fleet-band-count").children(String(band.count)),
+        ),
     );
 }
 
@@ -2382,8 +2387,16 @@ const Fleet = Html.component({
           h.span
             .class("lf-fleet-row-main")
             .children(
+              symbolSvg(h, "summary", "lf-fleet-summary-icon"),
               h.span.class("lf-fleet-row-title").children("Summary"),
               threadsForYou(h, h.reads.chatNews),
+              questions > 0
+                ? h.span
+                    .class("lf-fleet-summary-count")
+                    .attr("role", "img")
+                    .attr("aria-label", counted(questions, "question"))
+                    .children(String(questions))
+                : null,
             ),
         );
       return h.div
@@ -2435,14 +2448,21 @@ const Fleet = Html.component({
       };
       return h.div
         .key(section.id)
-        .class("lf-fleet-band")
+        .class("lf-fleet-band lf-rows-group")
         .children(
           section.fold
             ? bandToggle(h, { ...section, ...section.fold }, readonly)
             : h.div
                 .class("lf-rows-head lf-fleet-band-head")
                 .attr("data-lf-glide", `band:${section.id}`)
-                .children(h.span.class("lf-fleet-band-label").children(section.label)),
+                .children(
+                  h.span
+                    .class("lf-row-main lf-fleet-band-label")
+                    .children(section.label),
+                  h.span
+                    .class("lf-row-end lf-fleet-band-count")
+                    .children(String(section.requests.length + section.entries.length)),
+                ),
           section.open || section.drawn.length > 0
             ? h.div.class("lf-fleet-band-rows").children(
                 section.requests.map((request) => {

@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Atom, Component, UiAtom } from "/vendor/effect-ui.js";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
-import { createStateAtom } from "/runtime/base/state-atom.js";
+import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
+import { spell } from "/runtime/dom/keyboard/bindings.js";
 import { mountChrome, withKeyboard } from "./chrome-root.mjs";
 import { FloatingPanelView, shownAnew } from "/runtime/panel/panel-view.js";
 import "./page-inputs.mjs";
@@ -186,6 +188,78 @@ test("Versions offers its digits, `l` and `v`, `v` where the row the user is on 
     // The version shown offers no comparison, so `v` there runs nothing.
     await view.focus('[data-lf-walk-key="version:3"]');
     assert.ok(!view.keysOf(null).includes("v"));
+  } finally {
+    view.close();
+  }
+});
+
+test("a focused thread row lists each of the floating panel's keys once", async () => {
+  const view = await panel(
+    baseProps({
+      controls: {
+        tabs: [
+          { id: "threads", label: "Threads", current: true, count: 2, command: null },
+          { id: "menu", label: "Menu", current: false, count: null, command: null },
+        ],
+        finding: null,
+        closeUnoffered: false,
+      },
+      stage: {
+        openingKey: "threads",
+        route: "threads",
+        body: {
+          kind: "threads",
+          props: {
+            drafts: [],
+            open: [
+              {
+                key: "t-1",
+                heading: { pending: false, name: "Thread one", titled: true },
+                unread: false,
+                resolved: false,
+                userTurn: false,
+                status: null,
+                age: null,
+              },
+              {
+                key: "t-2",
+                heading: { pending: false, name: "Thread two", titled: true },
+                unread: false,
+                resolved: false,
+                userTurn: false,
+                status: null,
+                age: null,
+              },
+            ],
+            resolved: [],
+            hasResolved: false,
+            resolvedCount: 0,
+            resolvedOpen: false,
+            searched: false,
+            phase: "ready",
+            callbacks: null,
+          },
+        },
+      },
+    }),
+  );
+  try {
+    await view.focus(".lf-fp-thread");
+    const listed = keyReading(readAtom)
+      .reading.commands.filter(({ section }) => section === "In the floating panel")
+      .map(({ at: { command }, title, keys, label }) => [
+        command,
+        title[0].toUpperCase() + title.slice(1),
+        label ?? keys.map(spell).join(" "),
+      ]);
+    assert.deepEqual(listed, [
+      ["panel.floating.threads.find", "Find a thread", "/"],
+      ["panel.floating.rows.previous", "Previous row", "↑"],
+      ["panel.floating.rows.next", "Next row", "↓"],
+      ["panel.floating.rows.first", "First row", "home"],
+      ["panel.floating.rows.last", "Last row", "end"],
+      ["panel.floating.tabs", "Move through the tabs", "← →"],
+    ]);
   } finally {
     view.close();
   }

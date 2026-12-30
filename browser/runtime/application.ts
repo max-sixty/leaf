@@ -25,7 +25,7 @@ import { AtomRegistry, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
 import type { AtomRead } from "./base/state-atom.js";
 import { randomId } from "./base/ids.js";
 import { sendMessage } from "./records/draft-delivery.js";
-import { draftsAtom, draftsOfWidget, loadDraft } from "./records/drafts.js";
+import { draftAtom, draftsAtom, draftsOfWidget, loadDraft } from "./records/drafts.js";
 import { shutUnanswered, shutUnsent } from "./shared/copied-controls.js";
 import { nextRender } from "./lib/frame-pass.js";
 import { DocumentConfig, runtimeAtoms } from "./state/context.js";
@@ -54,8 +54,7 @@ import { ThreadWalk } from "./panel/thread-walk.js";
 import { createDataProjection } from "./records/projection/data.js";
 import { AnchorPlacement, placeAgain } from "./records/thread/anchor-placement.js";
 import { openThreadLayer } from "./host/leaf-services.js";
-import { draftedThreads, threadStateAtom } from "./records/thread/state.js";
-import type { WidgetIdentity } from "./state/widget-output.js";
+import { draftThread, threadStateAtom } from "./records/thread/state.js";
 import { datumOf } from "./records/thread/outlets.js";
 import { keepRepliedThreads } from "./records/thread/replies.js";
 import {
@@ -231,7 +230,13 @@ function readThreadsWithComposing(
       phase: page.phase,
       threads: page.threads,
       get drafted() {
-        return draftedThreads(get(draftsAtom), get(threadStateAtom));
+        const state = get(threadStateAtom);
+        const words = new Map<string, string>();
+        for (const draft of get(draftsAtom)) {
+          const thread = draftThread(draft, state);
+          if (thread) words.set(thread.id, get(draftAtom(draft.context))?.text ?? "");
+        }
+        return words;
       },
       get open() {
         return drawn(get)?.key ?? null;
@@ -380,22 +385,6 @@ export function applicationLayer({
 
       const acts = yield* makeThreadActs;
       const undo = yield* Undo;
-      // Posts what `post` sends for the widget `caller`, as a send of the draft of the
-      // widget's whose generation `attempt` names; nothing where none holds that.
-      const sendFrom = <T extends PromiseLike<unknown>>(
-        caller: WidgetIdentity,
-        { attempt, text = "" }: { attempt?: string; text?: string },
-        post: () => T | null | undefined,
-      ) => {
-        if (!attempt) return post();
-        const from = draftsOfWidget(get, caller.id).find(
-          (ctx) => loadDraft(ctx)?.attempt === attempt,
-        );
-        const delivery = from && sendMessage(from, () => true, post)?.delivery;
-        if (!delivery) return null;
-        undo.retainGesture(attempt, { wrote: { ctx: from, text } });
-        return delivery;
-      };
       const threadActions = ThreadActions.of({
         readThreads: readThreadsWithComposing,
         composeThread: (caller, datum) =>
@@ -419,19 +408,26 @@ export function applicationLayer({
         startThread: (caller, command) => {
           const intent = retainUserIntent();
           const { attempt = randomId() } = command;
-          const delivery = sendFrom(
-            caller,
-            command,
-            () =>
-              acts.create({
-                ...command,
-                attempt,
-                ...(command.anchor && {
-                  anchor: comment.shown(command.anchor),
-                }),
-              })?.delivery,
-          );
+          const from =
+            command.attempt &&
+            draftsOfWidget(get, caller.id).find(
+              (ctx) => loadDraft(ctx)?.attempt === attempt,
+            );
+          if (command.attempt && !from) return null;
+          const create = () =>
+            acts.create({
+              ...command,
+              attempt,
+              ...(command.anchor && { anchor: comment.shown(command.anchor) }),
+            })?.delivery;
+          const delivery = from
+            ? sendMessage(from, () => true, create)?.delivery
+            : create();
           if (!delivery) return null;
+          if (from)
+            undo.retainGesture(attempt, {
+              wrote: { ctx: from, text: command.text ?? "" },
+            });
           void acts.open(attempt, {
             part: "thread",
             travel: false,
@@ -440,14 +436,6 @@ export function applicationLayer({
           });
           return delivery;
         },
-        replyFrom: (caller, reply) =>
-          sendFrom(caller, reply, () =>
-            acts.reply(
-              reply.thread,
-              reply.text,
-              reply.attempt ? { attempt: reply.attempt } : {},
-            ),
-          ) ?? null,
         threadActions: acts,
         commands: {
           reply: { actions: acts },

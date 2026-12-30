@@ -59,7 +59,11 @@
 :where([role="treeitem"]) {
   --lf-band-gap: var(--lf-flush-at, var(--lf-ring-at, var(--lf-focus-ring-gap)));
 }
-/* Rows and cells share their edges with their neighbours, so their marks stand on them. */
+/* Rows, row groups and cells share their edges with their neighbours, so their marks stand
+   on them. */
+:where(thead),
+:where(tbody),
+:where(tfoot),
 :where(tr),
 :where(th),
 :where(td) {
@@ -217,9 +221,17 @@
   --lf-band-ink: var(--lf-mark-ink);
 }
 /* Tier 2 open brackets: punch the middle of the top and bottom runs of the outline,
-   leaving 8px corner lips. The clip cuts only the band the mark takes, plus any extra
-   vertical veil spread over a list marker (`--lf-band-over`). A Tier 1 focused, proxied,
-   or focused-face box clears this clip below and draws its 2px ring whole. */
+   leaving 8px corner lips. The clip cuts only the band the mark takes, and what the aim's
+   veil spreads past it: `--lf-band-over` above and below, and at the sides as much of
+   that as the veil's shift doesn't use. A Tier 1 focused, proxied, or focused-face box
+   clears this clip below and draws its 2px ring whole.
+
+   The browser draws the veil round what a box paints, which can stop short of the box its
+   brackets stand round. Beside a list marker the veil spreads by half the brackets' reach
+   and shifts by the other half, which meets them at both sides, so the clip cuts nothing
+   there: the marker, and words too long for the item, are drawn past the sides. A
+   fieldset paints from halfway down its legend and a table paints only its grid, short by
+   a height no rule can read, so there the veil spreads without limit. */
 :where(
   [data-lf-aimed]:not(
     [data-lf-proxied],
@@ -246,6 +258,10 @@
 ) {
   --lf-band-from: calc(-1 * var(--lf-band-edge) - var(--lf-band-reach-left));
   --lf-band-to: calc(100% + var(--lf-band-edge) + var(--lf-band-reach-right));
+  --lf-band-aside: calc(
+    0.5px + var(--lf-band-over) -
+      max(var(--lf-aim-veil-shift), -1 * var(--lf-aim-veil-shift))
+  );
   clip-path: polygon(
     evenodd,
     -9999px -9999px,
@@ -270,24 +286,33 @@
     calc(var(--lf-band-from) + 8px)
       calc(100% + var(--lf-band-edge) - var(--lf-band-w, 1.5px) - 0.5px),
     -9999px -9999px,
-    calc(var(--lf-band-from) - 1px)
+    calc(var(--lf-band-from) - var(--lf-band-aside))
       calc(-0.5px - var(--lf-band-edge) - var(--lf-band-over)),
-    calc(var(--lf-band-to) + 1px)
+    calc(var(--lf-band-to) + var(--lf-band-aside))
       calc(-0.5px - var(--lf-band-edge) - var(--lf-band-over)),
-    calc(var(--lf-band-to) + 1px) calc(-0.5px - var(--lf-band-edge)),
-    calc(var(--lf-band-from) - 1px) calc(-0.5px - var(--lf-band-edge)),
-    calc(var(--lf-band-from) - 1px)
+    calc(var(--lf-band-to) + var(--lf-band-aside))
+      calc(100% + var(--lf-band-edge) + var(--lf-band-over) + 0.5px),
+    calc(var(--lf-band-from) - var(--lf-band-aside))
+      calc(100% + var(--lf-band-edge) + var(--lf-band-over) + 0.5px),
+    calc(var(--lf-band-from) - var(--lf-band-aside))
       calc(-0.5px - var(--lf-band-edge) - var(--lf-band-over)),
     -9999px -9999px,
-    calc(var(--lf-band-from) - 1px) calc(100% + var(--lf-band-edge) + 0.5px),
-    calc(var(--lf-band-to) + 1px) calc(100% + var(--lf-band-edge) + 0.5px),
-    calc(var(--lf-band-to) + 1px)
-      calc(100% + var(--lf-band-edge) + var(--lf-band-over) + 0.5px),
-    calc(var(--lf-band-from) - 1px)
-      calc(100% + var(--lf-band-edge) + var(--lf-band-over) + 0.5px),
-    calc(var(--lf-band-from) - 1px) calc(100% + var(--lf-band-edge) + 0.5px),
+    calc(var(--lf-band-from) - 0.5px) calc(-0.5px - var(--lf-band-edge)),
+    calc(var(--lf-band-to) + 0.5px) calc(-0.5px - var(--lf-band-edge)),
+    calc(var(--lf-band-to) + 0.5px) calc(100% + var(--lf-band-edge) + 0.5px),
+    calc(var(--lf-band-from) - 0.5px) calc(100% + var(--lf-band-edge) + 0.5px),
+    calc(var(--lf-band-from) - 0.5px) calc(-0.5px - var(--lf-band-edge)),
     -9999px -9999px
   );
+  &:where([data-lf-aimed][data-lf-beside-marker]) {
+    --lf-band-over: calc((var(--lf-band-reach-left) + var(--lf-band-reach-right)) / 2);
+    --lf-aim-veil-shift: calc(
+      (var(--lf-band-reach-right) - var(--lf-band-reach-left)) / 2
+    );
+  }
+  &:where([data-lf-aimed]):where(fieldset:has(> legend), table:has(> caption)) {
+    --lf-band-over: 100vmax;
+  }
 }
 /* Tier 1 — Here outranks every Tier 2 mark on a shared box: closed 2px solid `--lf-ok`. */
 :where([data-lf-proxied]),
@@ -316,6 +341,7 @@
   clip-path: none;
   --lf-band-w: var(--lf-focus-ring-w);
   --lf-band-ink: var(--lf-ok);
+  --lf-band-over: 0px;
 }
 /* A forced palette draws marks in its highlight, keeping Tier 1 (closed 2px) distinct from
    Tier 2 (open 1.5px brackets) by both shape and stroke width. */
@@ -330,19 +356,18 @@
 /* The aim's veil fills the box and the gap round it in the wash a comment's words wear
    at rest (tokens.css, `--lf-mark`), so it and its brackets read as one aimed box, in the
    colour the comment will have. It is the one mark about a box that fills it, and only
-   while the user aims, so it covers the ground a chosen or hovered box wears. Where the
-   brackets reach over a list marker, the veil reaches with them and the brackets' clip
-   trims the vertical overshoot (`--lf-band-over`). WebKit draws no shadow on a table's
-   rows and row groups, so theirs is a background. */
+   while the user aims, so it covers the ground a chosen or hovered box wears, and takes
+   the place of any shadow of the box's own. WebKit draws no shadow on a table's rows and
+   row groups, so theirs is a background. */
 :where([data-lf-aimed]) {
   box-shadow:
     inset 0 0 0 100vmax var(--lf-mark),
     var(--lf-aim-veil-shift) 0 0
-      calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-mark);
+      calc(max(0px, var(--lf-band-gap)) + var(--lf-band-over)) var(--lf-mark) !important;
 }
 :where(tr, thead, tbody, tfoot):where([data-lf-aimed]) {
   background-image: linear-gradient(var(--lf-mark) 0 0) !important;
-  box-shadow: none;
+  box-shadow: none !important;
 }
 /* A clip meets a row at its sides wherever a table scrolls in a box of its own, as a
    theme's does. Drawn inside the row, the outline's brackets would have their clip cut
@@ -379,19 +404,6 @@
     pointer-events: none;
   }
 }
-:where(
-  [data-lf-aimed][data-lf-beside-marker]:not(
-      [data-lf-proxied],
-      [data-lf-mark~="focus"],
-      :focus-visible,
-      leaf-text:focus
-    )
-) {
-  --lf-band-over: calc((var(--lf-band-reach-left) + var(--lf-band-reach-right)) / 2);
-  --lf-aim-veil-shift: calc(
-    (var(--lf-band-reach-right) - var(--lf-band-reach-left)) / 2
-  );
-}
 /* A drawing's part, a shape or a group of them, takes the mark whole along the
    contour of each shape it draws, as that shape's stroke, so a diamond's mark follows
    its sides: no outline, brackets, veil or gap. A part drawn in a frame takes it on
@@ -411,7 +423,7 @@
   --lf-shape-w: var(--lf-band-w, 1.5px);
   outline-style: none !important;
   clip-path: revert-layer;
-  box-shadow: none;
+  box-shadow: none !important;
 }
 :where(svg)
   :where(:not(foreignObject *)):where(

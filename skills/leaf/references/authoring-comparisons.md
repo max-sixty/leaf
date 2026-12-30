@@ -8,7 +8,9 @@ For a question whose options are approaches, designs, wordings or behavior.
 Show each option as the user would meet it: an operable interaction, a drawing of the
 arrangement or mechanism in the same frame as the others, a capture of the current
 interface beside the change with the fault marked, or the wording in place. Vary only
-what the choice changes, and show a visual downside rather than describe it.
+what the choice changes, and show a visual downside rather than describe it. Keep labels
+and notes describing a shown example outside the example's own frame, such as in a
+`<figcaption>` above it, so they do not read as part of what is shown.
 
 For the comparison above the options of a question whether to take a change, use a
 before-and-after capture pair when both are captured, or a capture of the current

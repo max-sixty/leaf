@@ -368,7 +368,10 @@ export function createThreadRoutes(
             if (primaryNow() !== selected) return null;
             // The floating panel lands its own view (panel/thread.ts, `showReturnTurn`).
             const opens =
-              packageReads() && part !== "message" && drawnNow()?.key !== thread.key;
+              scroll &&
+              packageReads() &&
+              part !== "message" &&
+              drawnNow()?.key !== thread.key;
             record(id, reader);
             const result = selected.open(thread.key, request);
             // A route that travels brings the passage into view after the reader's view

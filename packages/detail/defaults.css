@@ -109,14 +109,14 @@ html[data-lf-interactive] lf-dial[inert]::before {
 }
 
 /* Pointing at a depth, on the page: what turning to it would hide fades, and where it
-   would open more wears a dashed ring, the mark of a state not yet taken. */
+   would open more wears a ring. */
 [data-lf-dial-ghost="goes"] {
   opacity: 0.22;
   transition: opacity var(--lf-motion-disclosure) ease;
 }
 details:not([open])[data-lf-dial-ghost="comes"] > summary,
 .lf-dial-more[data-lf-dial-ghost="comes"] {
-  outline: 1.5px dashed var(--lf-accent);
+  outline: 1.5px solid var(--lf-accent);
   outline-offset: var(--lf-focus-ring-gap);
   border-radius: calc(var(--lf-r) / 2);
 }

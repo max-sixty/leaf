@@ -5,7 +5,7 @@
  * `server/serving/routes.ts` reads every JSON route's schemas from
  * `API_ENDPOINTS` to decode POST bodies and compile-time check responses
  * (`/api/state` and `/api/event` narrow `PageSource.formatStateDelivery` until
- * `page-source.ts` types it), and `build/browser/server-schemas.mjs` projects
+ * `page-source.ts` types it), and `build/browser/server-schemas.ts` projects
  * the same table into `Api*` request types and `ApiContracts` in
  * `browser/types/contract.ts`.
  */
@@ -170,7 +170,7 @@ export interface ApiEndpointJsonContract {
 
 /**
  * Project `API_ENDPOINTS` and its request schemas into JSON Schemas for
- * `build/browser/server-schemas.mjs` -> `browser/types/contract.ts`.
+ * `build/browser/server-schemas.ts` -> `browser/types/contract.ts`.
  */
 export const apiContractJsonSchemas = (): {
   readonly requests: Readonly<Record<string, JsonSchemaObject>>;

@@ -23,10 +23,10 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { Effect, Equal, type FileSystem, type Path, Predicate, Schema } from "effect";
 import type { CliError } from "effect/cli";
 import type { ChildProcessSpawner } from "effect/process";
+import { readServerSchemas } from "../../../build/browser/server-schemas.ts";
 import type { FileLock } from "../../../server/platform/file-lock.ts";
 import { interactionBatch } from "../../../server/records/interaction-batch.ts";
 import { spliceText } from "../../../server/serving/delivery.ts";
@@ -66,12 +66,6 @@ const INTERACTION_BATCH_SOURCE = path.join(
   "server",
   "records",
   "interaction-batch.ts",
-);
-const SERVER_SCHEMAS_MODULE = path.join(
-  REPO_ROOT,
-  "build",
-  "browser",
-  "server-schemas.mjs",
 );
 
 const EVENTS_REFERENCE =
@@ -668,21 +662,9 @@ const schemaEntry = (
   return `<section class="${classes}" id="${entryId}">${parts.join("")}</section>`;
 };
 
-interface ServerSchemasModule {
-  readonly readServerSchemas: () => Promise<{
-    readonly served: JsonObject;
-    readonly records: Readonly<Record<string, JsonObject>>;
-  }>;
-}
+const loadServerSchemas = tryAsync(() => readServerSchemas());
 
-const loadServerSchemas = tryAsync(async () => {
-  const mod = (await import(
-    pathToFileURL(SERVER_SCHEMAS_MODULE).href
-  )) as ServerSchemasModule;
-  return mod.readServerSchemas();
-});
-
-/** Every persisted record declared across `server/`, from `build/browser/server-schemas.mjs`. */
+/** Every persisted record declared across `server/`, from `build/browser/server-schemas.ts`. */
 export const declaredRecordSchemas: Effect.Effect<
   ReadonlyMap<string, JsonObject>,
   CliError.UserError

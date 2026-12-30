@@ -186,8 +186,8 @@ export type ActiveComposition = Readonly<{
 }>;
 
 export type PageThreadsReading = ThreadCollection & {
-  /** The ids of the threads holding words the user hasn't sent. */
-  readonly drafted: ReadonlySet<string>;
+  /** The words the user hasn't sent in each thread that holds some, by its id. */
+  readonly drafted: ReadonlyMap<string, string>;
   /** The key of the thread that stands open, wherever Leaf draws it, or null. */
   readonly open: string | null;
   readonly composing: ActiveComposition | null;
@@ -235,12 +235,6 @@ export class ThreadActions extends Context.Service<
     /** Post a comment of the widget `caller`'s and open its thread. An attempt names the
      *  generation of the widget's draft it is sent from; null where none holds that. */
     startThread: (caller: WidgetIdentity, command: CreateComment) => ReturnType<Post>;
-    /** Post a reply of the widget `caller`'s, from the generation of its draft an attempt
-     *  names, as `startThread` does. */
-    replyFrom: (
-      caller: WidgetIdentity,
-      reply: Readonly<{ thread: string; text: string; attempt?: string }>,
-    ) => ReturnType<Post>;
     threadActions: ThreadActs;
     commands: ThreadCommands;
   }>

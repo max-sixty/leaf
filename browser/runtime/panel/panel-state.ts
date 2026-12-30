@@ -653,7 +653,7 @@ export const hasFieldDraft = (get: AtomRead = readAtom) => {
 };
 // Whether the panel stands widened: a thread view widens on its head's Expand press
 // (and stays wide across replies and thread switches until the panel closes), and a
-// long draft widens on the box's More room mark while it holds words.
+// long draft widens on the box's Widen panel mark while it holds words.
 export const panelExpanded = (get: AtomRead = readAtom) => {
   const { threadExpanded, fieldExpanded } = get(panelAtom);
   const view = panelTop(get)?.view;

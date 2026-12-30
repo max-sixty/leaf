@@ -23,39 +23,69 @@
  * no longer loads, fails the build, so an upgrade rechecks each one. `node_modules` is
  * never written.
  *
- * Every browser output passes through `build/browser/shipped.mjs`: it refuses a module an
+ * Every browser output passes through `build/browser/shipped.ts`: it refuses a module an
  * export cannot load, and each bundle's `<name>.LICENSES.txt` states the packages that
- * reached it. `build/browser/build.mjs` writes and checks these outputs with its own.
+ * reached it. `build/browser/build.ts` writes and checks these outputs with its own.
  */
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { isBuiltin } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import type { BuildOptions, Plugin } from "esbuild";
 import {
   SERVER_VENDOR_CONFIG,
   SERVER_VENDOR_DIR,
   SYNTAX_LANGUAGES,
 } from "./dependency-outputs.mjs";
-import { build } from "./esbuild.mjs";
-import { bundledPackages, checkModule, licenseNotices } from "./browser/shipped.mjs";
+import { build } from "./esbuild.ts";
+import { bundledPackages, checkModule, licenseNotices } from "./browser/shipped.ts";
+
+type Edit = readonly [original: string, replacement: string, count?: number];
+
+export interface Adaptation {
+  readonly file: RegExp;
+  readonly edits: readonly Edit[];
+}
+
+interface BundleSpec extends Omit<BuildOptions, "entryPoints" | "metafile" | "write"> {
+  readonly out: string;
+  readonly entryPoints: string[] | Record<string, string>;
+  readonly adapt?: readonly Adaptation[];
+  readonly inlined?: readonly string[];
+  readonly notice?: string;
+}
+
+interface BrowserRegistryFile {
+  readonly $languages: { readonly names: readonly string[] };
+  readonly $series: { readonly steps: number };
+}
+
+interface ShikiGrammar {
+  readonly name: string;
+  readonly aliases?: readonly string[];
+}
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const assets = "browser";
-const packageVendor = (name) => `packages/${name}/vendor`;
-const input = (file) => path.join(root, "build", file);
+const packageVendor = (name: string) => `packages/${name}/vendor`;
+const input = (file: string) => path.join(root, "build", file);
 
 /** The installed version of a package, which is the one the lock resolved. */
-const version = (name) =>
-  JSON.parse(
-    readFileSync(path.join(root, "node_modules", name, "package.json"), "utf8"),
+const version = (name: string): string =>
+  (
+    JSON.parse(
+      readFileSync(path.join(root, "node_modules", name, "package.json"), "utf8"),
+    ) as { version: string }
   ).version;
 
 /** The registry's language names, the vocabulary `page check` accepts. */
-const registry = () =>
-  JSON.parse(readFileSync(path.join(root, assets, "registry.json"), "utf8"));
-const languages = () => registry().$languages.names;
-const seriesColors = () =>
+const registry = (): BrowserRegistryFile =>
+  JSON.parse(
+    readFileSync(path.join(root, assets, "registry.json"), "utf8"),
+  ) as BrowserRegistryFile;
+const languages = (): readonly string[] => registry().$languages.names;
+const seriesColors = (): string[] =>
   Array.from(
     { length: registry().$series.steps },
     (_, i) => `var(--lf-series-${i + 1})`,
@@ -65,7 +95,7 @@ const seriesColors = () =>
  * One adaptation's edits, applied to its module's `source`. Each is the text to replace,
  * what stands in its place, and how often the module must hold it, once unless stated.
  */
-export function applyEdits(source, { file, edits }) {
+export function applyEdits(source: string, { file, edits }: Adaptation): string {
   for (const [original, replacement, count = 1] of edits) {
     if (source.split(original).length - 1 !== count)
       throw new Error(`${file} no longer holds ${count} of: ${original}`);
@@ -80,19 +110,20 @@ export function applyEdits(source, { file, edits }) {
  * a build fails it. An edited module loads as the build's `loader` option says for its
  * extension, as a stylesheet bundled as text does.
  */
-export function adapt(adaptations) {
-  const used = new Set();
+export function adapt(adaptations: readonly Adaptation[]): Plugin {
+  const used = new Set<Adaptation>();
   return {
     name: "leaf-adapt",
     setup(builder) {
       for (const adaptation of adaptations)
         builder.onLoad({ filter: adaptation.file }, async ({ path: at }) => {
           used.add(adaptation);
+          const loader = builder.initialOptions.loader?.[path.extname(at)];
           return {
             contents: applyEdits(await readFile(at, "utf8"), adaptation),
             resolveDir: path.dirname(at),
             // esbuild reads what a plugin returns as JavaScript unless told otherwise.
-            loader: builder.initialOptions.loader?.[path.extname(at)],
+            ...(loader !== undefined ? { loader } : {}),
           };
         });
       builder.onEnd((result) => {
@@ -106,7 +137,7 @@ export function adapt(adaptations) {
 }
 
 /** The edits the runtime's comment fields need and the file editor's long files don't. */
-const fullViewportEdits = [
+const fullViewportEdits: readonly Edit[] = [
   // The runtime's editor draws the whole document. A draft's editor stands in the
   // page's flow in place of a body the page drew whole. CodeMirror, which has no
   // option for this, draws only the lines near the window and stands an estimated
@@ -161,7 +192,7 @@ const fullViewportEdits = [
  * Leaf's edits to CodeMirror, which every bundle holding CodeMirror's core applies:
  * the runtime's, for its comment fields, and the file editor's own.
  */
-const codemirrorAdaptations = (fullViewport = false) => [
+const codemirrorAdaptations = (fullViewport = false): Adaptation[] => [
   // The view's wrapping estimates must refresh when the content width changes.
   // CodeMirror compares the width with the previous measure's, so a comment field that
   // widens by less than a character per measure never refreshes them, leaving the
@@ -1140,10 +1171,10 @@ function maybeIntervalK(`,
       js: `/*! @pierre/trees ${version("@pierre/trees")} — Apache-2.0 — licenses: pierre-trees.LICENSES.txt */`,
     },
   }),
-};
+} satisfies Record<string, () => BundleSpec>;
 
 /** One bundle's outputs, its license notices last, keyed by repository path. */
-async function bundle(spec) {
+async function bundle(spec: BundleSpec): Promise<Map<string, Buffer>> {
   const { out, adapt: adaptations = [], inlined, notice, ...options } = spec;
   const result = await build({
     absWorkingDir: root,
@@ -1159,12 +1190,12 @@ async function bundle(spec) {
     // `process` turns off esbuild's own `NODE_ENV` for minified browser builds, so
     // that is stated too.
     define: { process: "undefined", "process.env.NODE_ENV": '"production"' },
-    metafile: true,
-    write: false,
     logLevel: "warning",
     ...options,
+    metafile: true,
+    write: false,
   });
-  const outputs = new Map(
+  const outputs = new Map<string, Buffer>(
     result.outputFiles.map((file) => [
       path.relative(root, file.path).split(path.sep).join("/"),
       Buffer.from(file.contents),
@@ -1172,7 +1203,7 @@ async function bundle(spec) {
   );
   for (const [name, bytes] of outputs)
     if (name.endsWith(".js")) checkModule(bytes.toString(), name);
-  const title = path.posix.basename(out).split(".")[0];
+  const title = path.posix.basename(out).split(".")[0] ?? path.posix.basename(out);
   outputs.set(
     `${path.posix.dirname(out)}/${title}.LICENSES.txt`,
     Buffer.from(
@@ -1191,19 +1222,22 @@ async function bundle(spec) {
  * which a page's grammars need anyway, so the browser doesn't read `$languages.names`
  * itself.
  */
-async function syntaxLoaders() {
+async function syntaxLoaders(): Promise<Buffer> {
   const names = languages();
-  const labels = {};
+  const labels: Record<string, string> = {};
   for (const name of names) {
-    const { default: grammars } = await import(`@shikijs/langs/${name}`);
-    const grammar = grammars.find(
-      (grammar) => grammar.name === name || grammar.aliases?.includes(name),
+    const mod = (await import(`@shikijs/langs/${name}`)) as {
+      default: readonly ShikiGrammar[];
+    };
+    const grammar = mod.default.find(
+      (entry) => entry.name === name || entry.aliases?.includes(name),
     );
+    if (!grammar) throw new Error(`@shikijs/langs/${name} has no matching grammar`);
     for (const label of [grammar.name, ...(grammar.aliases ?? [])])
       labels[label] = name;
   }
   return Buffer.from(
-    "// Generated by build/vendor.mjs from registry.json's $languages.\n" +
+    "// Generated by build/vendor.ts from registry.json's $languages.\n" +
       '/** @type {Record<string, () => Promise<{default: import("@shikijs/core").LanguageRegistration[]}>>} */\n' +
       "// prettier-ignore\nexport const syntaxLanguages = {\n" +
       names
@@ -1215,16 +1249,27 @@ async function syntaxLoaders() {
 }
 
 /** Effect UI adaptations shared between the browser vendor build and runtime tests. */
-export const effectUiAdaptations = () => bundles["effect-ui"]().adapt;
+export const effectUiAdaptations = (): readonly Adaptation[] =>
+  bundles["effect-ui"]().adapt;
 
-const isThirdPartySpecifier = (specifier) =>
+const isThirdPartySpecifier = (specifier: string): boolean =>
   specifier !== "bun" && !specifier.startsWith("bun:") && !isBuiltin(specifier);
 
-const SERVER_VENDOR_ENTRIES = [
+const SERVER_VENDOR_ENTRIES: readonly string[] = [
   "server/main.ts",
   "worker/server/main.ts",
   "worker/server/answer-choice.ts",
 ];
+
+interface ServerBundleExtra {
+  readonly external?: readonly string[];
+  readonly plugins?: Plugin[];
+  readonly banner?: string;
+  readonly extraNotices?: readonly {
+    readonly header: string;
+    readonly filePath: string;
+  }[];
+}
 
 /**
  * Tree-shaken server vendor outputs under `server/vendor/`: bundles the server
@@ -1237,8 +1282,8 @@ const SERVER_VENDOR_ENTRIES = [
  */
 export async function serverVendorOutputs(
   directory = root,
-  entries = SERVER_VENDOR_ENTRIES,
-) {
+  entries: readonly string[] = SERVER_VENDOR_ENTRIES,
+): Promise<Map<string, Buffer>> {
   // Loaded here because Bun never frees a test file's page once a module it imports has
   // loaded this native parser, and the runtime tests' preload imports this module.
   const { parseSync, Visitor } = await import("oxc-parser");
@@ -1262,8 +1307,7 @@ export async function serverVendorOutputs(
     "effect/cli",
     "@effect/platform-bun",
   ]);
-  /** @type {Set<string>} */
-  const lazySpecs = new Set();
+  const lazySpecs = new Set<string>();
   for (const { imports } of Object.values(traced.metafile.inputs))
     for (const { path: spec, kind, external } of imports) {
       if (kind !== "require-call" || !external || !isThirdPartySpecifier(spec))
@@ -1283,7 +1327,8 @@ export async function serverVendorOutputs(
       relInput,
       sourceText,
     );
-    if (inputErrors.length) throw new Error(`${relInput}: ${inputErrors[0].message}`);
+    const firstInputError = inputErrors[0];
+    if (firstInputError) throw new Error(`${relInput}: ${firstInputError.message}`);
     new Visitor({
       ImportExpression(node) {
         const src = node.source;
@@ -1320,15 +1365,11 @@ export async function serverVendorOutputs(
     }).visit(inputProgram);
   }
 
-  /** @type {Map<string, Set<string>>} */
-  const namedBySpec = new Map();
-  /** @type {Set<string>} */
-  const namespaces = new Set();
-  /** @type {Set<string>} */
-  const defaults = new Set();
-  /** @type {Map<string, string>} */
-  const effectModules = new Map();
-  const addNamed = (spec, name) => {
+  const namedBySpec = new Map<string, Set<string>>();
+  const namespaces = new Set<string>();
+  const defaults = new Set<string>();
+  const effectModules = new Map<string, string>();
+  const addNamed = (spec: string, name: string): void => {
     let set = namedBySpec.get(spec);
     if (!set) namedBySpec.set(spec, (set = new Set()));
     set.add(name);
@@ -1337,7 +1378,8 @@ export async function serverVendorOutputs(
   for (const outputFile of traced.outputFiles) {
     const outputName = path.relative(directory, outputFile.path);
     const { module: facts, errors } = parseSync(outputName, outputFile.text);
-    if (errors.length) throw new Error(`${outputName}: ${errors[0].message}`);
+    const firstError = errors[0];
+    if (firstError) throw new Error(`${outputName}: ${firstError.message}`);
 
     for (const imp of facts.staticImports) {
       const spec = imp.moduleRequest.value;
@@ -1355,35 +1397,37 @@ export async function serverVendorOutputs(
         } else if (entry.importName.kind === "Default") {
           defaults.add(spec);
           namedBySpec.delete(spec);
-        } else if (entry.importName.kind === "Name") {
+        } else if (entry.importName.kind === "Name" && entry.importName.name) {
           if (!namespaces.has(spec) && !defaults.has(spec))
             addNamed(spec, entry.importName.name);
         } else {
           throw new Error(
-            `Unsupported ${entry.importName.kind} import from "${spec}" in server/; extend build/vendor.mjs`,
+            `Unsupported ${entry.importName.kind} import from "${spec}" in server/; extend build/vendor.ts`,
           );
         }
       }
     }
   }
 
-  const effectLines = [];
-  /** @type {Record<string, string[]>} */
-  const paths = {};
+  const effectLines: string[] = [];
+  const paths: Record<string, string[]> = {};
   for (const spec of [...namedBySpec.keys()].sort()) {
-    const symbols = [...namedBySpec.get(spec)].sort();
+    const symbols = [...(namedBySpec.get(spec) ?? [])].sort();
     effectLines.push(`export { ${symbols.join(", ")} } from ${JSON.stringify(spec)};`);
     paths[spec] = ["./effect.js"];
   }
 
   // @cfworker/json-schema declares MIT in package.json but keeps LICENSE.md at its
   // monorepo root instead of inside the published package tarball.
-  const serverLicenseFallbacks = {
+  const serverLicenseFallbacks: Record<string, string> = {
     "@cfworker/json-schema": input("entries/cfworker-json-schema.LICENSE.txt"),
   };
-  /** @type {Map<string, Buffer>} */
-  const outputs = new Map();
-  const bundleOne = async (stem, contents, extra = {}) => {
+  const outputs = new Map<string, Buffer>();
+  const bundleOne = async (
+    stem: string,
+    contents: string,
+    extra: ServerBundleExtra = {},
+  ): Promise<void> => {
     const result = await build({
       absWorkingDir: directory,
       stdin: { contents, resolveDir: directory, loader: "js" },
@@ -1407,10 +1451,9 @@ export async function serverVendorOutputs(
           `/*! Leaf server vendor bundle (${stem}) — licenses: ${stem}.LICENSES.txt */`,
       },
     });
-    outputs.set(
-      `${SERVER_VENDOR_DIR}/${stem}.js`,
-      Buffer.from(result.outputFiles[0].contents),
-    );
+    const outputFile = result.outputFiles[0];
+    if (!outputFile) throw new Error(`esbuild produced no output for ${stem}`);
+    outputs.set(`${SERVER_VENDOR_DIR}/${stem}.js`, Buffer.from(outputFile.contents));
     const baseNotices = licenseNotices(
       stem,
       bundledPackages(result.metafile, directory),
@@ -1444,7 +1487,7 @@ export async function serverVendorOutputs(
     const stem = spec.replace(/^@/, "").replace(/[^A-Za-z0-9._-]+/g, "-");
     if (stem === "effect" || outputs.has(`${SERVER_VENDOR_DIR}/${stem}.js`))
       throw new Error(`Server vendor filename collision for "${spec}" (${stem}.js)`);
-    const lines = [];
+    const lines: string[] = [];
     if (defaults.has(spec))
       lines.push(`export { default } from ${JSON.stringify(spec)};`);
     if (namespaces.has(spec)) lines.push(`export * from ${JSON.stringify(spec)};`);
@@ -1467,8 +1510,10 @@ export async function serverVendorOutputs(
 
   if (lazySpecs.has("playwright-core")) {
     const pwRoot = path.join(directory, "node_modules", "playwright-core");
-    const pwPkg = JSON.parse(readFileSync(path.join(pwRoot, "package.json"), "utf8"));
-    const pwBrowsers = JSON.parse(
+    const pwPkg: unknown = JSON.parse(
+      readFileSync(path.join(pwRoot, "package.json"), "utf8"),
+    );
+    const pwBrowsers: unknown = JSON.parse(
       readFileSync(path.join(pwRoot, "browsers.json"), "utf8"),
     );
     await bundleOne(
@@ -1548,7 +1593,7 @@ export async function serverVendorOutputs(
 }
 
 /** Every bundle's outputs, and the library's syntax table, keyed by repository path. */
-export async function vendorOutputs() {
+export async function vendorOutputs(): Promise<Map<string, Buffer>> {
   const built = await Promise.all(Object.values(bundles).map((spec) => bundle(spec())));
   return new Map([
     ...built.flatMap((outputs) => [...outputs]),
@@ -1558,12 +1603,12 @@ export async function vendorOutputs() {
 
 /** Resolve a vendored public module to the entry that selects its native exports.
  * The checker follows the installed dependency's declarations through that entry. */
-export function vendorTypePaths() {
-  const paths = {};
+export function vendorTypePaths(): Record<string, string[]> {
+  const paths: Record<string, string[]> = {};
   for (const create of Object.values(bundles)) {
     const { out, entryPoints } = create();
     if (Array.isArray(entryPoints)) {
-      paths[`/vendor/${path.basename(out)}`] = entryPoints;
+      paths[`/vendor/${path.basename(out)}`] = [...entryPoints];
       continue;
     }
     for (const [name, entry] of Object.entries(entryPoints))

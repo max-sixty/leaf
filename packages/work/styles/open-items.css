@@ -42,7 +42,7 @@ lf-open-items {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
+  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-1);
   margin-block-end: var(--lf-sp-2);
 }
 
@@ -154,7 +154,7 @@ lf-open-item {
   inline-size: 100%;
   padding-block: var(--lf-sp-2);
   padding-inline: var(--lf-sp-1);
-  border-radius: var(--lf-r-s);
+  border-radius: calc(var(--lf-r) / 2);
   overflow-wrap: anywhere;
   transition: background var(--lf-motion-mark) var(--lf-motion-ease);
 }
@@ -215,7 +215,7 @@ lf-open-item + lf-open-item {
 
 .lf-oi-item-title {
   margin: 0;
-  font: var(--lf-font-choice);
+  font-weight: 500;
   color: var(--lf-ink);
   min-inline-size: 0;
 }
@@ -230,7 +230,7 @@ lf-open-item[data-lf-oi-state="dismissed"] .lf-oi-item-title {
 
 lf-open-items .lf-oi-title-link {
   text-align: start;
-  font: var(--lf-font-choice);
+  font: var(--lf-font-ui);
   padding: 0;
 }
 
@@ -324,7 +324,7 @@ lf-open-item > details > summary {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: var(--lf-wrap-row-gap) var(--lf-sp-1);
+  gap: max(var(--lf-sp-1), var(--lf-aim-floor) - var(--lf-line)) var(--lf-sp-1);
   align-self: start;
 }
 

@@ -367,8 +367,9 @@ export const Summary = Html.component({
               .class("lf-fleet-summary-head")
               .onMount(Room({}))
               .children(
+                // The goals' own line, which the chat alone would read as its threads'.
                 h.p.children(
-                  h.props.goals === null
+                  h.props.goals === null || shows === "chat"
                     ? ""
                     : waiting(asked)
                       ? `${counted(waiting(asked), "thing")} to decide`
@@ -382,7 +383,7 @@ export const Summary = Html.component({
                   value: ({ id }) => id,
                   checked: ({ id }) => id === shows,
                   onPick: ({ id }) => Message.PickedShows({ shows: id }),
-                  // Goals alone hides the chat, so its choice counts what waits there.
+                  // Goals alone hides the chat, so its choice says what waits there.
                   render: (button, { id, label }) =>
                     button.children(
                       label,

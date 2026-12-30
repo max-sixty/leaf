@@ -543,6 +543,7 @@ export function parkedPages(
 function pageMatches(page: FleetPage, needle: string): boolean {
   return (
     page.title.toLowerCase().includes(needle) ||
+    (page.session_name ?? "").toLowerCase().includes(needle) ||
     page.repo.toLowerCase().includes(needle) ||
     page.worktree.toLowerCase().includes(needle) ||
     page.agent.toLowerCase().includes(needle) ||

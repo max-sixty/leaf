@@ -4479,9 +4479,11 @@ test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Naviga
       Layer.succeed(
         ThreadActions,
         /** @type {any} */ ({
-          replyFrom: (...args) => {
-            calls.push(["reply", ...args]);
-            return Promise.resolve({ id: "r1" });
+          threadActions: {
+            reply: (...args) => {
+              calls.push(["reply", args]);
+              return Promise.resolve({ id: "r1" });
+            },
           },
         }),
       ),
@@ -4574,7 +4576,7 @@ test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Naviga
     assert.deepEqual(calls, [
       ["record", identity, { verb: "choose", detail: { value: "a" } }],
       ["takeBack", identity, { verb: "choose" }],
-      ["reply", identity, { thread: "t1", text: "ok" }],
+      ["reply", ["t1", "ok", {}]],
       ["goTo", "work-1", identity],
       ["nextWithin", queue],
       [
@@ -4626,10 +4628,10 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
         composeThread: (caller, datum) => calls.push(["compose", caller, datum]),
         threadActions: {
           open: (thread, opts) => calls.push(["open", thread, opts]),
-        },
-        replyFrom: (...args) => {
-          calls.push(["reply", ...args]);
-          return Promise.resolve({ id: "r1" });
+          reply: (...args) => {
+            calls.push(["reply", args]);
+            return Promise.resolve({ id: "r1" });
+          },
         },
       }),
     ),
@@ -4678,7 +4680,7 @@ test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigat
   assert.deepEqual(calls, [
     ["open", "t-open", { part: "reply" }],
     ["compose", identity, "row:2"],
-    ["reply", identity, { thread: "t1", text: "ok" }],
+    ["reply", ["t1", "ok", {}]],
     ["record", identity, { verb: "choose", detail: { value: "a" } }],
     ["takeBack", identity, { verb: "choose" }],
     ["goTo", "work-2", identity],

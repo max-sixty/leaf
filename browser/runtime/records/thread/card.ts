@@ -851,7 +851,7 @@ export const threadResolution = ResolutionPress.toLayer(
 // ---------------------------------------------------------------------------
 
 /** A thread's card, keyed by the thread: `ThreadCard(h, { key, props: { thread,
- *  surface, folded, leaving?, line?, region? } })`, `thread` naming it by key, `surface` the
+ *  surface, folded, resolves?, leaving?, line?, region? } })`, `thread` naming it by key, `surface` the
  *  surface drawing it (the header), to its transcript's read tracking and rewrites too,
  *  and `folded` whether it stands in a closed disclosure, where nothing it changes moves
  *  what the reader sees. A floating card draws the surface's head line (`line`), and its
@@ -864,6 +864,8 @@ const ThreadCardNoDeps = Html.component({
     thread: Schema.String,
     surface: Schema.String,
     folded: Schema.Boolean,
+    // False where the view drawing the card offers its Resolve itself.
+    resolves: Schema.optional(Schema.Boolean),
     // Whether the surface is giving the thread up, as it fades out.
     leaving: Schema.optional(Schema.Boolean),
     line: Schema.optional(Schema.NullOr(objectSchema<HeadLine>())),
@@ -997,7 +999,8 @@ const ThreadCardNoDeps = Html.component({
     const scope = `thread.${h.id("keys")}`;
     const messages = apart ? PANEL_MESSAGES_SCOPE : `${scope}.messages`;
     const quote = source.quote;
-    const resolution = apart ? null : resolutionProps(drawn);
+    const resolution =
+      apart || h.props.resolves === false ? null : resolutionProps(drawn);
     const line = h.props.line ?? null;
     const region = h.props.region ?? null;
     const scrolls = boxed({ region, surface });

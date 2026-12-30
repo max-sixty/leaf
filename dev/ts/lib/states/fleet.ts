@@ -492,7 +492,10 @@ export async function fleetSessions(
   await fleetAgentOrder(page, ctx);
   const group = page.getByRole("button", { name: /^Sessions without a page/ });
   await group.click();
-  const first = group.locator("xpath=..").locator(".lf-fleet-row-shell").first();
+  const first = page
+    .locator(".lf-fleet-band", { has: group })
+    .locator(".lf-fleet-row-shell")
+    .first();
   await first.hover();
   await first.getByRole("button", { name: /^Details and actions for/ }).click();
   await page.getByRole("button", { name: "Ask for a page" }).click();

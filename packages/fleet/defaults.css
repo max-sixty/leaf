@@ -194,7 +194,6 @@ lf-fleet {
     padding-block-end: var(--lf-sp-2);
     display: flex;
     flex-direction: column;
-    gap: var(--lf-sp-2);
   }
 
   .lf-fleet-list-empty {
@@ -216,15 +215,24 @@ lf-fleet {
     flex-direction: column;
   }
 
-  .lf-fleet-band-head,
-  .lf-fleet-band-toggle {
-    padding: var(--lf-sp-1) calc(2 * var(--lf-sp-2));
-    font: var(--lf-font-heading);
-    text-align: start;
+  /* On the head rather than the band, so a band arriving above doesn't change an
+   * ancestor's margin and suppress scroll anchoring (controls.css, .lf-rows-group). */
+  .lf-fleet-band + .lf-fleet-band > .lf-rows-head {
+    margin-block-start: 10px;
   }
 
-  .lf-fleet-band-toggle {
-    gap: var(--lf-sp-1);
+  .lf-fleet-band > .lf-rows-head {
+    align-self: stretch;
+    padding-inline: calc(2 * var(--lf-sp-2) + 3px) calc(2 * var(--lf-sp-2));
+  }
+
+  .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle {
+    /* The row face keeps a 2px transparent border-inline-start for its stripe. */
+    padding-inline: calc(2 * var(--lf-sp-2) + 1px) calc(2 * var(--lf-sp-2));
+  }
+
+  .lf-fleet-band > .lf-rows-head > .lf-fleet-band-toggle::before {
+    inset-inline-start: calc(var(--lf-sp-2) / 2 - 2px);
   }
 
   .lf-fleet-band-label {
@@ -234,11 +242,12 @@ lf-fleet {
     white-space: nowrap;
   }
 
-  .lf-fleet-band-count {
-    margin-inline-start: auto;
+  .lf-fleet-band-count,
+  .lf-fleet-summary-count {
+    min-inline-size: var(--lf-fleet-count-size);
+    text-align: center;
     font: var(--lf-font-fine);
     font-variant-numeric: tabular-nums;
-    color: var(--lf-muted);
   }
 
   .lf-fleet-band-rows {
@@ -287,7 +296,7 @@ lf-fleet {
   .lf-fleet-row-main {
     display: flex;
     align-items: center;
-    gap: var(--lf-sp-1);
+    gap: var(--lf-sp-2);
     min-inline-size: 0;
   }
 
@@ -389,7 +398,13 @@ lf-fleet {
   }
 
   .lf-fleet-row-main > .lf-fleet-unread {
-    margin-inline-end: var(--lf-sp-2);
+    margin-inline-end: var(--lf-sp-1);
+  }
+
+  .lf-fleet-shows .lf-fleet-unread {
+    display: inline-block;
+    margin-inline-start: var(--lf-sp-1);
+    vertical-align: middle;
   }
 
   .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
@@ -411,7 +426,7 @@ lf-fleet {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);
-    padding-inline-start: 11px;
+    padding-inline-start: 13px;
     min-inline-size: 0;
     mask-image: var(--lf-fleet-end-mask, none);
   }
@@ -424,7 +439,7 @@ lf-fleet {
   /* A session without a page has no standing to mark, and its lines start where other
    * rows' titles do, after their mark. */
   .lf-fleet-unpaged {
-    padding-inline-start: calc(var(--lf-sp-2) + 11px);
+    padding-inline-start: calc(var(--lf-sp-2) + 13px);
   }
 
   .lf-fleet-sub-text {
@@ -567,8 +582,8 @@ lf-fleet {
       margin-inline-end: 0;
     }
 
-    /* A request has no ··· to keep clear of. */
-    .lf-fleet-request > .lf-fleet-row {
+    /* Requests and Summary have no ··· to keep clear of. */
+    :is(.lf-fleet-request, .lf-fleet-summary-row) > .lf-fleet-row {
       padding-inline-end: var(--lf-sp-2);
     }
 
@@ -739,7 +754,24 @@ lf-fleet {
   }
 
   .lf-fleet-summary-row {
-    margin-block-start: var(--lf-sp-2);
+    margin-block-end: var(--lf-sp-1);
+  }
+
+  .lf-fleet-summary-icon {
+    flex: none;
+    inline-size: 14px;
+    block-size: 14px;
+    margin-inline: -2px 0;
+    color: var(--lf-muted);
+  }
+
+  .lf-fleet-summary-row[data-lf-active="1"] .lf-fleet-summary-icon {
+    color: var(--lf-ink);
+  }
+
+  .lf-fleet-summary-count {
+    flex: none;
+    color: var(--lf-muted);
   }
 
   /* The summary fills the stage: a head over the goals and the chat, each scrolling in
@@ -880,7 +912,7 @@ lf-fleet {
   }
 
   .lf-fleet-chat[data-lf-listing] {
-    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-rows: minmax(0, 1fr);
   }
 
   .lf-fleet-talks {
@@ -988,6 +1020,7 @@ lf-fleet {
 
   .lf-fleet-talk-says[data-lf-full] {
     -webkit-line-clamp: 4;
+    white-space: pre-line;
     color: var(--lf-ink);
   }
 
@@ -1026,14 +1059,14 @@ lf-fleet {
     margin-block: var(--lf-sp-1) var(--lf-sp-2);
   }
 
-  /* What the user just resolved, over the list's foot, so no row moves for it. */
+  /* What the user just resolved, over the list's last rows, so none moves for it. */
   .lf-fleet-undo {
     position: absolute;
-    inset-block-end: 4rem;
+    inset-block-end: 100%;
     inset-inline: var(--lf-sp-3);
     display: flex;
     gap: var(--lf-sp-3);
-    margin: 0;
+    margin: 0 0 var(--lf-sp-2);
     padding: var(--lf-sp-2) var(--lf-sp-3);
     border: 1px solid var(--lf-border);
     border-radius: var(--lf-r);
@@ -1060,6 +1093,12 @@ lf-fleet {
       grid-row: 1 / -1;
       border-inline-end: 1px solid var(--lf-rule);
     }
+
+    /* The head's words stand over the messages', in the column they keep. */
+    > .lf-fleet-talk-head {
+      --lf-fleet-column: max(var(--lf-sp-2), (100% - 46rem) / 2);
+      padding-inline: calc(var(--lf-fleet-column) + 11px) var(--lf-fleet-column);
+    }
   }
 
   .lf-fleet-log {
@@ -1082,16 +1121,29 @@ lf-fleet {
     margin-block-start: auto;
   }
 
-  /* Resolve stands in the head over the thread. */
-  .lf-fleet-log {
-    .lf-thread-controls,
-    .lf-thread-content > .lf-thread-transcript > .lf-msg > .lf-msg-head::after {
-      display: none;
-    }
+  /* The way back to what was said last, over the reply box while it is out of sight. */
+  .lf-fleet-log leaf-text {
+    anchor-name: --lf-fleet-reply;
+  }
 
-    .lf-thread-content > .lf-thread-transcript > .lf-msg > .lf-msg-head {
-      margin-inline-end: 0;
-    }
+  .lf-fleet-latest {
+    position: absolute;
+    inset-block-end: calc(anchor(--lf-fleet-reply top) + var(--lf-sp-3));
+    justify-self: anchor-center;
+    position-anchor: --lf-fleet-reply;
+    inline-size: max(1.75rem, var(--lf-aim-floor));
+    block-size: max(1.75rem, var(--lf-aim-floor));
+    border: 1px solid var(--lf-border);
+    border-radius: 50%;
+    background: var(--lf-card);
+    box-shadow: var(--lf-raise-2);
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  .lf-fleet-log[data-lf-more-below] ~ .lf-fleet-latest {
+    opacity: 1;
+    visibility: visible;
   }
 
   .lf-fleet-about {
@@ -1101,11 +1153,17 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  /* The box stands where a thread's own does. */
+  /* The box stands where a thread's own does, and a reply part keeps room of its own round
+     its box. */
   .lf-fleet-foot {
+    position: relative;
+    flex: none;
     box-sizing: border-box;
-    padding: var(--lf-sp-1) calc(var(--lf-sp-2) + var(--lf-sp-1))
-      calc(var(--lf-sp-2) + var(--lf-sp-1));
+    padding: 0 calc(var(--lf-sp-2) + var(--lf-sp-1)) var(--lf-sp-2);
+  }
+
+  .lf-fleet-ask {
+    margin: 0 calc(-1 * var(--lf-sp-1)) calc(-1 * var(--lf-sp-1));
   }
 
   .lf-fleet-popover {

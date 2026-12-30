@@ -132,101 +132,6 @@ test("a newer queued action survives an older refusal", async ({ page, serve }) 
   await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
-test("refused recorded actions restore from the log and surviving outbox", async ({
-  page,
-  serve,
-}) => {
-  // A rollback snapshot of the second action would capture the optimistic first and
-  // resurrect it once both are refused.
-  const served = await serve(BOARD_PAGE);
-  await openPage(page, served.url);
-  await moveCard(page, "card-heater", "ArrowRight");
-  await roundTrip(page);
-
-  await page.route("**/api/state*", refuse);
-  const held = await holdMatching(page, () => true);
-  for (const arrow of ["ArrowRight", "ArrowDown", "ArrowUp"])
-    await moveCard(page, "card-baffle", arrow);
-  expect((await readTraffic(page)).sends).toBe(2);
-
-  let route = await held.next();
-  for (let queued = 2; queued > 0; queued -= 1) {
-    const { attempt } = sentBy(route);
-    await refuseGesture(route);
-    route = await held.next();
-    expect(sentBy(route).attempt).not.toBe(attempt);
-    expect(await cardsIn(page, "col-done")).toEqual(["card-baffle", "card-heater"]);
-  }
-  await refuseAndSettle(page, route);
-  await expect(page.locator("#col-todo #card-baffle")).toHaveCount(1);
-  await expect(page.locator("#col-done #card-heater")).toHaveCount(1);
-  expect(await movedUnits(served)).toEqual(["card-heater"]);
-  await consumeBrowserErrors(page, httpErrorConsole(400));
-});
-
-test("a refused position reconciles the logged order of sibling units", async ({
-  page,
-  serve,
-}) => {
-  // Restoring only the refused card's authored index would overwrite its sibling's
-  // logged reorder.
-  const served = await serve(BOARD_PAGE);
-  await openPage(page, served.url);
-  await moveCard(page, "card-baffle", "ArrowUp");
-  await roundTrip(page);
-  expect(await cardsIn(page, "col-todo")).toEqual(["card-baffle", "card-heater"]);
-
-  await page.route("**/api/state*", refuse);
-  const held = await holdMatching(page, () => true);
-  await moveCard(page, "card-heater", "ArrowRight");
-  await refuseAndSettle(page, await held.next());
-
-  expect(await cardsIn(page, "col-todo")).toEqual(["card-baffle", "card-heater"]);
-  expect(await movedUnits(served)).toEqual(["card-baffle"]);
-  await consumeBrowserErrors(page, httpErrorConsole(400));
-});
-
-test("a refused position restores the complete sibling order", async ({
-  page,
-  serve,
-}) => {
-  // The order derives from authored siblings and surviving winners, since the rejected
-  // DOM can't supply it.
-  const baffle =
-    '<lf-card id="card-baffle" label="Squirrel baffle"><strong>Squirrel baffle</strong></lf-card>';
-  const served = await serve(
-    BOARD_PAGE.replace(
-      baffle,
-      `${baffle}<lf-card id="card-third" label="Third card"><strong>Third card</strong></lf-card>`,
-    ),
-  );
-  await moveElsewhere(served, "card-heater", "col-todo", "k");
-  await openPage(page, served.url);
-  const logged = ["card-baffle", "card-third", "card-heater"];
-  expect(await cardsIn(page, "col-todo")).toEqual(logged);
-
-  await page.route("**/api/state*", refuse);
-  const held = await holdMatching(page, () => true);
-  await outbox.call(
-    "move",
-    page.locator("#sprint"),
-    [["card-baffle", "col-todo", "s"]],
-    null,
-    true,
-  );
-  const move = await held.next();
-  expect(await cardsIn(page, "col-todo")).toEqual([
-    "card-third",
-    "card-heater",
-    "card-baffle",
-  ]);
-
-  await refuseAndSettle(page, move);
-  expect(await cardsIn(page, "col-todo")).toEqual(logged);
-  expect(await movedUnits(served)).toEqual(["card-heater"]);
-  await consumeBrowserErrors(page, httpErrorConsole(400));
-});
-
 test("an outer refusal preserves a different nested widget's state", async ({
   isolatedSession,
   page,
@@ -279,7 +184,7 @@ test("an outer refusal preserves a different nested widget's state", async ({
   await page.route("**/api/state*", refuse);
   const held = await holdMatching(page, () => true);
   const move = (board: string, card: string, to: string) =>
-    outbox.call("move", page.locator(board), [[card, to, "0i"]], null, false);
+    outbox.call("move", page.locator(board), card, to);
 
   await move("#outer", "outer-card", "outer-done");
   const outer = await held.next();

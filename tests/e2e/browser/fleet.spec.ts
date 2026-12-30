@@ -1317,7 +1317,8 @@ test("a Sweep puts the user on each question it names, and keeps the loaded page
 
   // From another page's row, the Sweep goes into the page it names, still loaded...
   await page.keyboard.press("k");
-  await expect(shownRow(page)).toHaveText("Summary");
+  await expect(shownRow(page)).toContainText("Summary");
+  await expect(shownRow(page).locator(".lf-fleet-summary-count")).toHaveText("2");
   await page.keyboard.press("k");
   await expect(shownRow(page).last()).toContainText("Sweep the floor");
   await page.keyboard.press("s");
@@ -1966,6 +1967,93 @@ test("a request about a row leaves the list where the user pressed", async ({
   await expect(perch).toContainText("Close requested");
 });
 
+test("a band arriving above a scrolled list anchors rows and keeps the pinned head still", async ({
+  page,
+  serve,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const served = await serve(FLEET, ON_FLEET);
+  const pages = Array.from({ length: 30 }, (_, n) =>
+    listed(n.toString(16).padStart(32, "0"), `Worker ${String(n).padStart(2, "0")}`, {
+      state: "running",
+    }),
+  );
+  await listPages(page, pages);
+  await openPage(page, served.url);
+
+  const list = page.locator("lf-fleet .lf-fleet-list");
+  const runningBand = page.locator("lf-fleet .lf-fleet-band", {
+    has: page.locator(".lf-fleet-band-label", { hasText: "Running" }),
+  });
+  const runningHead = runningBand.locator("> .lf-rows-head");
+  const worker00 = page.locator("lf-fleet .lf-fleet-row-shell", {
+    hasText: "Worker 00",
+  });
+  const worker15 = page.locator("lf-fleet .lf-fleet-row-shell", {
+    hasText: "Worker 15",
+  });
+  await worker15.scrollIntoViewIfNeeded();
+  await rendered(page);
+
+  const listTop = (await list.boundingBox())!.y;
+  expect(Math.round((await runningHead.boundingBox())!.y)).toBe(Math.round(listTop));
+  const rowBefore = (await worker15.boundingBox())!.y;
+
+  // A new band arrives above Running, changing Running head's margin-block-start from
+  // 0 to 10px; scroll anchoring holds Worker 15 in place because Running's band box
+  // keeps its margin.
+  pages.push(listed("f".repeat(32), "Gate check", { questions: ["q1"] }));
+  const needsAttention = page.locator("lf-fleet .lf-fleet-band", {
+    has: page.locator(".lf-fleet-band-label", { hasText: "Needs attention" }),
+  });
+  await expect(needsAttention).toBeVisible();
+  await rendered(page);
+  const rowAfter = (await worker15.boundingBox())!.y;
+  // Scroll anchoring snaps scrollTop to layout pixels, so allow 1px of rounding.
+  expect(Math.abs(rowAfter - rowBefore)).toBeLessThanOrEqual(1);
+  expect(Math.round((await runningHead.boundingBox())!.y)).toBe(Math.round(listTop));
+
+  // Hovering inside the rail holds Worker 00's move to Needs attention until the user
+  // leaves the rail; leaving glides Worker 00 without gliding the pinned Running head.
+  await page.evaluate(() => {
+    const seen: { glide: string; transform: string | undefined }[] = [];
+    (window as unknown as { __glides: typeof seen }).__glides = seen;
+    const orig = Element.prototype.animate;
+    Element.prototype.animate = function (
+      keyframes: Keyframe[] | PropertyIndexedKeyframes | null,
+      options?: number | KeyframeAnimationOptions,
+    ) {
+      const glide = this.getAttribute("data-lf-glide");
+      if (glide) {
+        const first = Array.isArray(keyframes)
+          ? (keyframes[0]?.transform as string | undefined)
+          : undefined;
+        seen.push({ glide, transform: first });
+      }
+      return orig.call(this, keyframes, options);
+    };
+  });
+  await worker15.hover();
+  pages[0] = listed("0".repeat(32), "Worker 00", {
+    state: "running",
+    questions: ["q2"],
+  });
+  // Wait for the held update to draw on Worker 00 while it is still pinned inside Running.
+  await expect(worker00.locator(".lf-fleet-count")).toHaveText("1");
+  await expect(needsAttention.locator(".lf-fleet-band-count")).toHaveText("1");
+  await page.mouse.click(900, 400);
+  await expect(needsAttention.locator(".lf-fleet-band-count")).toHaveText("2");
+  await rendered(page);
+
+  const glides = await page.evaluate(
+    () =>
+      (window as unknown as { __glides: { glide: string; transform?: string }[] })
+        .__glides,
+  );
+  expect(glides.some(({ glide }) => glide.includes("0".repeat(32)))).toBe(true);
+  expect(glides.filter(({ glide }) => glide === "band:working")).toEqual([]);
+});
+
 test("a ring turns on a working session whose counts look like any other", async ({
   page,
   serve,
@@ -2067,7 +2155,8 @@ test.describe("the summary", () => {
     const view = page.getByRole("region", { name: "Summary" });
     return {
       view,
-      box: textField(view, { name: "Message", exact: true }),
+      // The list's box, which is Main's reply box once Main has begun.
+      box: textField(view.locator(".lf-fleet-foot"), { name: /^(Message|Reply)$/ }),
       goal: (title: string) =>
         view.locator(".lf-fleet-goal").filter({
           has: page.getByRole("heading", { name: title }),
@@ -2078,7 +2167,7 @@ test.describe("the summary", () => {
       names: view.locator(".lf-fleet-talk .lf-row-main"),
       back: view.getByRole("button", { name: "Back to the threads" }),
       head: view.locator(".lf-fleet-talk-head h2"),
-      reply: textField(view, { name: "Reply", exact: true }),
+      reply: textField(view.locator(".lf-fleet-log"), { name: "Reply", exact: true }),
       start: textField(view, { name: "New thread", exact: true }),
       show: (side: string) => view.getByRole("radio", { name: new RegExp(`^${side}`) }),
     };
@@ -2238,7 +2327,7 @@ test.describe("the summary", () => {
     await appendAgentReply(served, "asked-0", "Yes, at noon.");
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, box, said, talk, names, back, head, reply } = summaryOf(page);
+    const { view, box, said, talk, names, back, head, reply, show } = summaryOf(page);
     // The one with news comes before the one the agent has.
     await expect(names).toHaveText(["Main", "did it merge?", "which bracket fits?"]);
     await expect(talk("did it merge?")).toContainText("Yes, at noon.");
@@ -2283,6 +2372,19 @@ test.describe("the summary", () => {
     await expect(talk("did it merge?")).toBeFocused();
     await page.keyboard.press("Enter");
     await expect(head).toHaveText("did it merge?");
+
+    // Beside the list, the thread leaves the box there, and Escape goes to its row.
+    await show("Chat").click();
+    await talk("which bracket fits?").click();
+    await expect(reply).toBeFocused();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await expect(talk("which bracket fits?")).toBeFocused();
+    await writeField(box, "is it raining?");
+    await sending(page, "the question", () => page.keyboard.press("Enter"));
+    await expect(head).toHaveText("Main");
+    await expect(said("is it raining?")).toBeInViewport({ ratio: 1 });
+    expect((await served.readEvents()).at(-1)?.["parent"]).toBe(main?.id);
   });
 
   test("New thread opens a box over the rows, whose words start one", async ({
@@ -2323,7 +2425,7 @@ test.describe("the summary", () => {
     await writeField(reply, "and the oak's?");
     await back.click();
     await expect(start).toHaveCount(0);
-    await expect(talk("is the barn camera on?")).toContainText("Draft");
+    await expect(talk("is the barn camera on?")).toContainText("Draft and the oak's?");
     await talk("is the barn camera on?").click();
     await expect(reply).toHaveJSProperty("value", "and the oak's?");
   });
@@ -2344,7 +2446,7 @@ test.describe("the summary", () => {
     const { view, talk, names, head, back, reply, show } = summaryOf(page);
     await expect(names).toHaveText(["Main", "four?", "one?", "two?", "three?"]);
     const summary = page.getByRole("button", { name: /^Summary/ });
-    await expect(summary).toContainText("3");
+    await expect(summary.getByLabel("3 threads for you")).toBeVisible();
 
     // The count steps through them, one press each.
     await view.getByRole("button", { name: "3 for you" }).click();
@@ -2364,7 +2466,7 @@ test.describe("the summary", () => {
     await back.click();
     await expect(names).toHaveText(["Main", "one?", "four?", "two?", "three?"]);
     await show("Goals").click();
-    await expect(show("Chat")).toContainText("1");
+    await expect(show("Chat").getByLabel("1 thread for you")).toBeVisible();
   });
 
   test("a long thread opens at what is new, or where the user left it", async ({
@@ -2410,6 +2512,11 @@ test.describe("the summary", () => {
     await back.click();
     await talk("how did it go?").click();
     await expect.poll(() => under("Day 1.")).toBeCloseTo(stood, 0);
+    await view.getByRole("button", { name: "Go to the latest message" }).click();
+    await expect(
+      said("Day 3.").getByText("through the night.").last(),
+    ).toBeInViewport();
+    await expect(summaryOf(page).reply).toBeFocused();
   });
 
   test("Resolve returns to the list, which can take it back", async ({
@@ -2420,11 +2527,13 @@ test.describe("the summary", () => {
     await askEarlier(served, ["did it merge?", "which bracket fits?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, talk, names, head } = summaryOf(page);
+    const { view, start, talk, names, head } = summaryOf(page);
     await talk("did it merge?").click();
+    // The second press of a double one works nothing that takes the button's place.
     await sending(page, "the resolve", () =>
-      view.getByRole("button", { name: "Resolve", exact: true }).click(),
+      view.getByRole("button", { name: "Resolve", exact: true }).dblclick(),
     );
+    await expect(start).toHaveCount(0);
     await expect(names).toHaveText(["Main", "which bracket fits?"]);
     await expect(talk("which bracket fits?")).toBeFocused();
     await expect(view.getByRole("status")).toContainText("Resolved “did it merge?”");
@@ -2453,6 +2562,29 @@ test.describe("the summary", () => {
     await expect(
       view.getByRole("button", { name: "Resolve", exact: true }),
     ).toBeVisible();
+  });
+
+  test("a thread resolved in another tab stays under the user writing in it", async ({
+    page,
+    serve,
+  }) => {
+    const served = await serveGoals(serve);
+    await askEarlier(served, ["did it merge?", "which bracket fits?"]);
+    await listPages(page, PAGES);
+    await openPage(page, withPage(served.url, "summary"));
+    const { view, talk, head, reply } = summaryOf(page);
+    await talk("did it merge?").click();
+    await writeField(reply, "one mo");
+    await served.appendEvent({ kind: "resolve", author: "user", thread: "asked-0" });
+    await expect(
+      view.getByRole("button", { name: "Reopen", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.type("re");
+    await expect(head).toHaveText("did it merge?");
+    await expect(view.locator(".lf-fleet-log leaf-text")).toHaveJSProperty(
+      "value",
+      "one more",
+    );
   });
 
   test("on Fleet's own page, every box stands on the one colour that tells it from the page", async ({
@@ -2699,7 +2831,9 @@ test.describe("the summary", () => {
       await said("Day 2.").scrollIntoViewIfNeeded();
       const stood = await said("Day 2.").boundingBox();
       await appendAgentReply(served, "asked-0", "Day 8 brought snow.");
-      await expect(page.getByRole("button", { name: /^Summary/ })).toContainText("1");
+      await expect(
+        page.getByRole("button", { name: /^Summary/ }).getByLabel("1 thread for you"),
+      ).toBeVisible();
       expect(await said("Day 2.").boundingBox()).toEqual(stood);
     });
 

@@ -1,6 +1,6 @@
 /* Inline phrasing face: code, sample output, and keyboard keys.
  *
- * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
+ * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
  * packages, and composed by `server/source/layer-sheets.ts` into `DRAWN_TEXT` (thread
  * transcripts, rendered Markdown, and `lf-text-document` previews) and `DRAWN_PHRASING`
  * (`.lf-phrasing`, echoed authored inline markup in chrome, tooltips, and generated

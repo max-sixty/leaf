@@ -33,49 +33,13 @@ export function rejectionPresentation(): Presentation | null {
   return rejection;
 }
 
-// A gesture a widget issues as an action of its own.
-type Action = Extract<Parameters<typeof dispatchWidget>[1], { kind: "action" }>;
-const sent: Promise<string | null>[] = [];
-
-/** Have `board` move each card of `moves`, a card's id, the column it goes to and its
- *  rank there, in one task, as its own drag issues the move; each names `attempt`
- *  where given. Whether Leaf took each move to send, for each in order; `moved` waits
- *  for their answers. With `placed` the board has already put each card in its column,
- *  as a drag leaves it before the move is sent. */
-export function move(
-  board: Element,
-  moves: [unit: string, value: string, rank: string][],
-  attempt: string | null,
-  placed: boolean,
-): boolean[] {
-  return moves.map(([unit, value, rank]) => {
-    if (placed) {
-      const card = document.getElementById(unit);
-      const column = document.getElementById(value);
-      if (!card || !column) throw new Error(`no #${unit} or #${value} to place`);
-      column.append(card);
-    }
-    const command: Action = {
-      kind: "action",
-      verb: "move",
-      detail: { unit, value, rank },
-    };
-    if (attempt !== null) command.attempt = attempt;
-    const taken = dispatchWidget(board, command);
-    if (taken)
-      sent.push(
-        taken.delivery.then((event) =>
-          event?.kind === "action" ? String(event.detail?.unit ?? "") : null,
-        ),
-      );
-    return taken !== null;
+/** Have `board` move card `unit` to column `value`, as its own drag issues the move. */
+export function move(board: Element, unit: string, value: string): void {
+  dispatchWidget(board, {
+    kind: "action",
+    verb: "move",
+    detail: { unit, value, rank: "0i" },
   });
-}
-
-/** The card each move `move` took to send was admitted as moving, in order, once every
- *  answer has come; null for one the server refused. */
-export function moved(): Promise<(string | null)[]> {
-  return Promise.all(sent);
 }
 
 /** The reading the page has accepted from its server, and the one its document says

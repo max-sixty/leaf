@@ -11,15 +11,16 @@ export const statusMark = <M>(h: Html.H<M>, mark: StatusMark | "asked" | "failed
     .attr("data-lf-mark-kind", mark)
     .attr("aria-hidden", "true");
 
-/** The count of the chat's threads that wait on the user or hold something unread. */
-export const threadsForYou = <M>(h: Html.H<M>, count: number) =>
+/** The dot of the chat's threads that wait on the user or hold something unread, green
+ *  where one waits on them. */
+export const threadsForYou = <M>(h: Html.H<M>, { count, userTurn }: Unread) =>
   count > 0
     ? h.span
         .key("threads")
-        .class("lf-fleet-count lf-badge-count")
-        .attr("data-lf-turn", "user")
+        .class("lf-fleet-unread")
+        .attr("data-lf-turn", userTurn ? "user" : undefined)
+        .attr("role", "img")
         .attr("aria-label", `${counted(count, "thread")} for you`)
-        .children(String(count))
     : null;
 
 /** The dot of what the user hasn't read, green where some of it waits on them, and the

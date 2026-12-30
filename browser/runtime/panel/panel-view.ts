@@ -1827,7 +1827,7 @@ export const FloatingPanelView = (
         peek,
       } = props;
       const searchLabel = `Search ${searchMode}`;
-      const roomLabel = expanded ? "Less room to write" : "More room to write";
+      const roomLabel = expanded ? "Narrow panel" : "Widen panel";
       const stop = tabStop(stage, searchMode, model);
       const menuSearching = searchMode === "menu";
       const listSearching = isListSearch(searchMode);
@@ -2127,7 +2127,7 @@ export const FloatingPanelView = (
             h,
             "mark",
             "lf-fp-minimize",
-            "Fold the panel",
+            "Collapse panel",
             {
               action: "minimize",
               key: "minimize",

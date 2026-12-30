@@ -36,7 +36,8 @@ const MOST = 6000;
 /** `page`, run in each of `frames`, with `host` as wide as it stands. None where
  *  no copy could show the preview: Leaf's own elements are drawn by its modules, which no
  *  copy runs, a frame would load again in each, and a page too big would take too long to
- *  run for each. */
+ *  run for each. A live sample's page is sandboxed (`host/sample.ts`), so it can't read
+ *  the frames it opens. */
 export function openPages(
   page: Document,
   host: HTMLElement,
@@ -45,6 +46,7 @@ export function openPages(
   const own = page.getElementById(host.id);
   if (
     !own ||
+    window.origin === "null" ||
     page.querySelectorAll("*").length * frames.length > MOST ||
     [...host.querySelectorAll(":not(form *)")].some(
       (node) => /^(iframe$|lf-)/.test(node.localName) && node.checkVisibility(),

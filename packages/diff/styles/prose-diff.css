@@ -113,7 +113,7 @@ lf-prose-diff > .lf-rows-empty {
 
 .lf-prose-diff-attr {
   background: color-mix(in srgb, var(--lf-warn) 18%, transparent);
-  border-bottom: 1.5px dotted color-mix(in srgb, var(--lf-warn) 75%, transparent);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--lf-warn) 75%, transparent);
   border-radius: calc(var(--lf-r) / 2);
   padding-inline: 0.12em;
 }
@@ -149,7 +149,7 @@ lf-prose-diff > .lf-rows-empty {
 
 .lf-prose-diff-attr img {
   box-sizing: border-box;
-  border: 2px dotted color-mix(in srgb, var(--lf-warn) 75%, transparent);
+  border: 2px solid color-mix(in srgb, var(--lf-warn) 75%, transparent);
 }
 
 .lf-prose-diff-body pre :is(del, ins) {
@@ -206,6 +206,16 @@ lf-prose-diff > .lf-rows-empty {
   }
 }
 
+/* A forced palette drops the tints and draws every line in one colour, so dots tell a
+ * changed link or format from an insertion. */
+@media (forced-colors: active) {
+  .lf-prose-diff-attr {
+    border-bottom-style: dotted;
+  }
+  .lf-prose-diff-attr img {
+    border-style: dotted;
+  }
+}
 /* Where the tint drops, as on paper or under forced colours, a frame and a sign mark a
  * whole formula or rule, which carries no strike-through. */
 @media print, (forced-colors: active) {

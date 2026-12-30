@@ -7,4 +7,5 @@
  */
 import { build as esbuild } from "esbuild";
 
-export const build = (options) => esbuild({ tsconfigRaw: "{}", ...options });
+export const build: typeof esbuild = (options) =>
+  esbuild({ tsconfigRaw: "{}", ...options });

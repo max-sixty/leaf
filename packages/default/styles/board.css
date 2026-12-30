@@ -253,7 +253,11 @@ lf-card > details > summary {
    is merely focused. */
 lf-card.lf-lift {
   box-shadow: var(--lf-raise-1);
-  border: 1px dashed var(--lf-accent);
+  border: 1px solid var(--lf-accent);
+  /* A forced palette draws every card's frame in the same colour. */
+  @media (forced-colors: active) {
+    border-style: dashed;
+  }
 }
 lf-board:has(> * > .lf-inhand) {
   position: relative;

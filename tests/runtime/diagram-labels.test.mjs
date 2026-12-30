@@ -12,7 +12,7 @@ function linesOf(label) {
 }
 
 // Pele fills each line before starting the next, which left a label a word too long for
-// its box with that word alone on its last line. `build/vendor.mjs` balances the lines.
+// its box with that word alone on its last line. `build/vendor.ts` balances the lines.
 test("a wrapped label's lines come out about as long as each other", () => {
   assert.deepEqual(linesOf("The parser reads every saved record"), [
     "The parser reads",

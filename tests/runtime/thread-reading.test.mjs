@@ -1044,9 +1044,11 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
       ThreadActions,
       /** @type {any} */ ({
         ...previousThreads,
-        replyFrom: (_caller, { text }) => {
-          value.set(text);
-          return Promise.resolve({ id: "ok" });
+        threadActions: {
+          reply: (_thread, text) => {
+            value.set(text);
+            return Promise.resolve({ id: "ok" });
+          },
         },
       }),
     ),

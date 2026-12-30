@@ -163,8 +163,8 @@ const ThreadActionPayload = Schema.Union([
   }),
 ]);
 
-/** Act on the page's threads. The `attempt` of a `start` or a `reply` names the generation
- *  of one of the widget's drafts whose words the message carries, which Leaf sends as
+/** Act on the page's threads. The `attempt` of a `start` names the generation of one of
+ *  the widget's drafts whose words the comment carries, which Leaf sends as
  *  `RecordAction` does: the box empties, a refusal or an undo gives the words back, and
  *  a draft that no longer holds that generation sends nothing. */
 export class ThreadAction extends Command.Service<ThreadAction>()("leaf/ThreadAction", {
@@ -485,11 +485,11 @@ export const leafServicesLayer = (
                 });
               }
               case "reply":
-                return threads.replyFrom(identity, {
-                  thread: action.thread,
-                  text: action.text,
-                  ...(action.attempt && { attempt: action.attempt }),
-                });
+                return threads.threadActions.reply(
+                  action.thread,
+                  action.text,
+                  action.attempt ? { attempt: action.attempt } : {},
+                );
               case "edit":
                 return threads.threadActions.edit(
                   action.thread,

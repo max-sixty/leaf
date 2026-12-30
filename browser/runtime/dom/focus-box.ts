@@ -19,8 +19,8 @@ import {
 import { DIRECT_PRESSES, PRESSES } from "./control-selectors.js";
 
 const FACE = '[data-lf-focus-face=""], [data-lf-focus-face="over"]';
-// Mirrors `PAGE_CONTROL` in `build/styles.mjs` (`Face: Choice`), held equal by
-// `build/registry.test.mjs`. Evaluated one selector at a time so happy-dom and real
+// Mirrors `PAGE_CONTROL` in `build/styles.ts` (`Face: Choice`), held equal by
+// `build/registry.test.ts`. Evaluated one selector at a time so happy-dom and real
 // browsers agree on `.lf-chrome *`.
 const PAGE_CONTROL_EXCLUDED = ["[data-lf-offer]", ".lf-chrome *"] as const;
 

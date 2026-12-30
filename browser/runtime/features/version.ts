@@ -387,7 +387,7 @@ function activateHead(
   return new Set(next);
 }
 
-// The version the user last saw, or the draft they left where no version is that old, as
+// The version the user last saw, or the unpublished revision they left where no version is that old, as
 // their arrival found it (host/since-seen.js).
 const lastSeen = createStateAtom<BaseRevision | null>(null);
 export const lastSeenAtom = lastSeen.atom;
@@ -401,10 +401,10 @@ const listed = (revision: number) =>
     (entry) => entry?.revision === revision,
   );
 
-/** The one token that names a revision shown: its version, or Draft where none is
+/** The one token that names a revision shown: its version, or Unpublished where none is
  *  stamped (version-picker.js says why the picker's closed control holds to it). */
 export const versionToken = (currentStamp: number | null) =>
-  currentStamp === null ? "Draft" : `v${currentStamp}`;
+  currentStamp === null ? "Unpublished" : `v${currentStamp}`;
 
 // ---------- live comparison state ----------
 // The comparison, read from the base the user asked for and the page as the root has

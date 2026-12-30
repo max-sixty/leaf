@@ -1,6 +1,6 @@
 @layer lf-reading-face {
 @scope (lf-playground[controls] > form) to (lf-playground) {
-/* Generated from browser/styles/components/controls.css by build/styles.mjs. */
+/* Generated from browser/styles/components/controls.css by build/styles.ts. */
 
 /* Region "Face: Field" */
 :where(input:not([data-lf-offer], .lf-chrome *):not([type="button"], [type="checkbox"], [type="color"], [type="file"], [type="hidden"], [type="image"], [type="radio"], [type="range"], [type="reset"], [type="submit"])), :where(select:not([data-lf-offer], .lf-chrome *):is([multiple], :not([size]), [size="0"], [size="1"])), :where(textarea:not([data-lf-offer], .lf-chrome *)) {

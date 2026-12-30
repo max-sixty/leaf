@@ -427,7 +427,7 @@ Recheck by reading the height of a horizontal stroked `<path>`'s
 differently, native form controls look different, a sample's empty editor loses its
 placeholder, and other sites' frames stay blank. Missing images are reported on the
 attachment; missing CSS backgrounds and fonts may not be. When updating SnapDOM, compare
-a crop with a native screenshot in each engine (`build/vendor.mjs` holds Leaf's
+a crop with a native screenshot in each engine (`build/vendor.ts` holds Leaf's
 adaptations).
 
 ## Folding and motion

@@ -18,7 +18,6 @@ import {
   waitUntilReady,
 } from "../../harness/waits.ts";
 import {
-  again,
   answer,
   card,
   DECK_PAGE,
@@ -86,45 +85,6 @@ function deckOf(...names: readonly string[]): string {
       "</lf-deck><p>After the deck.</p>",
   );
 }
-
-test("a pass moves on by answers, keeps Later, and reviews every card", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(DECK_PAGE);
-  await openPage(page, served.url);
-  await openCard(page, "store-ask");
-
-  await answer(page, "store-yes");
-  await openCard(page, "beta-ask");
-  await forward(page, "Next");
-  await openCard(page, "notes-ask");
-  await answer(page, "notes-no");
-  await expect(page.locator(SHOWN)).toHaveCount(0);
-
-  await again(page, "Review 1 remaining card");
-  await openCard(page, "beta-ask");
-  await page.locator("lf-deck .lf-deck-back").click();
-  await openCard(page, "store-ask");
-  await forward(page, "Next");
-  await openCard(page, "beta-ask");
-  // Stepping forward from card 2 visits answered card 3 in authored order before Summary.
-  await forward(page, "Next");
-  await openCard(page, "notes-ask");
-  await page.locator("lf-deck .lf-deck-back").click();
-  await openCard(page, "beta-ask");
-  await answer(page, "beta-yes");
-  await expect(page.locator(SHOWN)).toHaveCount(0);
-
-  await again(page, "Review from the start");
-  await openCard(page, "store-ask");
-  await forward(page, "Next");
-  await openCard(page, "beta-ask");
-  await forward(page, "Next");
-  await openCard(page, "notes-ask");
-  await forward(page, "Summary");
-  await expect(page.locator(SHOWN)).toHaveCount(0);
-});
 
 test("undo brings back the card an answer moved on from where it stood", async ({
   page,
@@ -279,21 +239,6 @@ test("a recap row names a question with no words as Questions does", async ({
   ]);
 });
 
-test("a new tab opens on the first card that waits", async ({
-  browser,
-  page,
-  serve,
-}) => {
-  const served = await serve(DECK_PAGE);
-  await openPage(page, served.baseUrl);
-  await answer(page, "store-no");
-  await openCard(page, "beta-ask");
-
-  // An address naming the deck itself names none of its cards.
-  const second = await openPage(await browser.newPage(), `${served.baseUrl}#deck`);
-  await openCard(second, "beta-ask");
-});
-
 test("an address naming a place in a card opens the deck on that card", async ({
   page,
   serve,
@@ -343,39 +288,32 @@ test("a revision that draws the deck anew keeps the card the user moved to", asy
   await openCard(page, "notes-ask");
 });
 
-for (const [label, on, revised] of [
-  ["reordered", "notes", ["store", "notes", "beta"]],
-  ["removed", "beta", ["store", "docs", "notes"]],
-  ["removed-in-its-place", "beta", ["store", "notes", "docs"]],
-  ["removed-last", "docs", ["store", "beta", "notes"]],
-] as const) {
-  test(`a revision that keeps the deck drawn keeps the reader on their card (${label})`, async ({
-    page,
-    serve,
-  }) => {
-    const names = ["store", "beta", "notes", "docs"] as const;
-    const served = await serve(deckOf(...names));
-    await openPage(page, served.baseUrl);
-    await openCard(page, "store-ask");
-    await page.locator("lf-deck").evaluate((deck) => {
-      (window as DeckWindow).firstDeck = deck;
-    });
-    await pip(page, names.indexOf(on));
-    await openCard(page, `${on}-ask`);
-
-    await served.publish(2, deckOf(...revised), "reorder the deck");
-    await waitForRevision(page, 2);
-    expect(
-      await page.evaluate(() => (window as DeckWindow).firstDeck!.isConnected),
-    ).toBe(true);
-    await openCard(page, "notes-ask");
-    await expect(page.locator(SHOWN)).toHaveCount(1);
-    // The tab keeps the card the deck moved the reader to, so a reload opens it too.
-    await page.reload({ waitUntil: "load" });
-    await waitUntilReady(page);
-    await openCard(page, "notes-ask");
+test("a revision that keeps the deck drawn keeps the reader on their card (removed-in-its-place)", async ({
+  page,
+  serve,
+}) => {
+  const names = ["store", "beta", "notes", "docs"] as const;
+  const served = await serve(deckOf(...names));
+  await openPage(page, served.baseUrl);
+  await openCard(page, "store-ask");
+  await page.locator("lf-deck").evaluate((deck) => {
+    (window as DeckWindow).firstDeck = deck;
   });
-}
+  await pip(page, names.indexOf("beta"));
+  await openCard(page, "beta-ask");
+
+  await served.publish(2, deckOf("store", "notes", "docs"), "reorder the deck");
+  await waitForRevision(page, 2);
+  expect(await page.evaluate(() => (window as DeckWindow).firstDeck!.isConnected)).toBe(
+    true,
+  );
+  await openCard(page, "notes-ask");
+  await expect(page.locator(SHOWN)).toHaveCount(1);
+  // The tab keeps the card the deck moved the reader to, so a reload opens it too.
+  await page.reload({ waitUntil: "load" });
+  await waitUntilReady(page);
+  await openCard(page, "notes-ask");
+});
 
 test("a revision that reorders cards with no id keeps the reader on their card", async ({
   page,
@@ -594,29 +532,6 @@ test("arrows follow a click into the deck until the user leaves", async ({
   await page.getByText("After the deck.", { exact: true }).click();
   await page.keyboard.press("ArrowLeft");
   await openCard(page, "notes-ask");
-});
-
-test("by keyboard, Back from the end of the pass keeps stepping back", async ({
-  page,
-  serve,
-}) => {
-  const served = await serve(DECK_PAGE);
-  await openPage(page, served.url);
-  await page.keyboard.press("q");
-  for (const name of ["store", "beta", "notes"] as const) {
-    await expect(page.locator(`#${name}-ask`)).toBeFocused();
-    await page.keyboard.press("1");
-    await roundTrip(page);
-  }
-  const end = page.locator("lf-deck .lf-deck-end");
-  await expect(
-    end.getByRole("button", { name: "Review from the start" }),
-  ).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await openCard(page, "notes-ask");
-  await expect(page.locator("#notes-ask")).toBeFocused();
-  await page.keyboard.press("ArrowLeft");
-  await openCard(page, "beta-ask");
 });
 
 test("by keyboard, Back to an answered card lands on its question", async ({

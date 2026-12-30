@@ -1,7 +1,7 @@
 /**
  * Runs an installed copy's compiled files (`compiled.ts`) in place of its source. Only
  * `start.js` imports this, since every module `server/main.ts` reaches names what it
- * imports in full (`build/vendor.mjs`).
+ * imports in full (`build/vendor.ts`).
  */
 import * as fs from "node:fs";
 import * as path from "node:path";

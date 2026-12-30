@@ -93,11 +93,11 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
       calls.push(["start", [caller.id, cmd]]);
       return Promise.resolve({ id: "t1" });
     },
-    replyFrom: (caller, reply) => {
-      calls.push(["reply", [caller.id, reply]]);
-      return Promise.resolve({ id: "m2" });
-    },
     threadActions: {
+      reply: (...args) => {
+        calls.push(["reply", args]);
+        return Promise.resolve({ id: "m2" });
+      },
       edit: (...args) => {
         calls.push(["edit", args]);
         return Promise.resolve({ id: "e1" });
@@ -175,7 +175,7 @@ test("ThreadAction routes each mutation with its exact arguments and delivery", 
           },
         ],
       ],
-      ["reply", ["box", { thread: "t1", text: "Reply", attempt: "a1" }]],
+      ["reply", ["t1", "Reply", { attempt: "a1" }]],
       ["edit", ["t1", "m1", "Fixed", { base: "v2" }]],
       ["resolve", ["t1", true]],
       ["react", ["t1", "m1", "👍", true]],

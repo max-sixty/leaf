@@ -1,7 +1,7 @@
 /** Which schema changes move the page protocol (`layer-registry.md`, "Page protocol").
  *
  * `protocol-baseline.json` holds each schema as it last stood (`baselineSchemas`), and
- * `build.mjs` moves it forward after each build `protocolBreaks` finds nothing in. At
+ * `build.ts` moves it forward after each build `protocolBreaks` finds nothing in. At
  * the same protocol, every event record, `$events.ownership`, `layer.json`, and
  * `drafts.json` stay as they were, apart from annotations, and the event kinds stay the
  * same, since a Leaf skips a kind it doesn't know. Operational and cache records
@@ -19,12 +19,17 @@
  * layer (`server/serving/runtime.ts`), so no older reader or sender meets them.
  */
 import { isDeepStrictEqual } from "node:util";
-import { ANNOTATIONS } from "./contract-types.mjs";
+import { ANNOTATIONS, type ProtocolSchemas } from "./contract-types.ts";
+
+export type BaselineSchemas = Pick<
+  ProtocolSchemas,
+  "protocol" | "events" | "layer" | "drafts"
+>;
 
 // A schema without its annotations. A map keeps every name, since a field may be named
 // like an annotation, and a value under `const` or `enum` is data.
 const MAPS = new Set("properties dependentSchemas dependentRequired $defs".split(" "));
-function bare(schema) {
+function bare(schema: unknown): unknown {
   if (typeof schema !== "object" || schema === null) return schema;
   if (Array.isArray(schema)) return schema.map(bare);
   return Object.fromEntries(
@@ -34,7 +39,7 @@ function bare(schema) {
         key,
         key === "const" || key === "enum"
           ? value
-          : MAPS.has(key)
+          : MAPS.has(key) && typeof value === "object" && value !== null
             ? Object.fromEntries(
                 Object.entries(value).map(([name, field]) => [name, bare(field)]),
               )
@@ -42,9 +47,14 @@ function bare(schema) {
       ]),
   );
 }
-const same = (a, b) => isDeepStrictEqual(bare(a), bare(b));
+const same = (a: unknown, b: unknown): boolean => isDeepStrictEqual(bare(a), bare(b));
 
-export const baselineSchemas = ({ protocol, events, layer, drafts }) => ({
+export const baselineSchemas = ({
+  protocol,
+  events,
+  layer,
+  drafts,
+}: BaselineSchemas): BaselineSchemas => ({
   protocol,
   events,
   layer,
@@ -54,14 +64,19 @@ export const baselineSchemas = ({ protocol, events, layer, drafts }) => ({
 /** Each change from `baseline` to `current` that needs the page protocol to move, as
  * lines naming what changed; none where nothing does. `baseline` and `current` are
  * `baselineSchemas` readings. */
-export function protocolBreaks(baseline, current) {
+export function protocolBreaks(
+  baseline: BaselineSchemas,
+  current: BaselineSchemas,
+): string[] {
   if (baseline.protocol !== current.protocol) return [];
-  const refused = [];
+  const refused: string[] = [];
   const [kinds, now] = [baseline.events.kinds, current.events.kinds];
   for (const kind of new Set([...Object.keys(kinds), ...Object.keys(now)])) {
-    if (!now[kind]) refused.push(`event ${kind}: the kind is gone`);
-    else if (!kinds[kind]) refused.push(`event ${kind}: the kind is new`);
-    else if (!same(kinds[kind].record, now[kind].record))
+    const prev = kinds[kind];
+    const next = now[kind];
+    if (!next) refused.push(`event ${kind}: the kind is gone`);
+    else if (!prev) refused.push(`event ${kind}: the kind is new`);
+    else if (!same(prev.record, next.record))
       refused.push(`event ${kind}: the record changed`);
   }
   if (!isDeepStrictEqual(baseline.events.ownership, current.events.ownership))

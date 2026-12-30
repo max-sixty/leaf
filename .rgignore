@@ -1,4 +1,4 @@
-# Generated vendor bundles and styles (build/browser/build.mjs).
+# Generated vendor bundles and styles (build/browser/build.ts).
 /browser/vendor/
 /packages/*/vendor/
 /server/vendor/

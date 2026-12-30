@@ -12,8 +12,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isDependencyBundleOutput } from "../../build/dependency-outputs.mjs";
-import { styleEntries } from "../../build/styles.mjs";
+import {
+  isDependencyBundleOutput,
+  PAGE_CONTROLS,
+} from "../../build/dependency-outputs.mjs";
 import { capture, publish } from "./dependency-bundles.mjs";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -54,7 +56,6 @@ test("the trusted publisher loads its build declaration without installed depend
     for (const name of [
       ".github/scripts/dependency-bundles.mjs",
       "build/dependency-outputs.mjs",
-      "build/styles.mjs",
     ])
       copyFileSync(new URL(`../../${name}`, import.meta.url), join(directory, name));
     execFileSync(process.execPath, [
@@ -94,7 +95,7 @@ test("every tracked dependency bundle output is accepted and source files are re
     serverTsconfig,
     syntaxLanguages,
     compilerPaths,
-    ...styleEntries.map(([, output]) => output),
+    PAGE_CONTROLS,
   ])
     assert.ok(tracked.includes(required), `missing tracked output ${required}`);
   assert.deepEqual(
@@ -301,7 +302,7 @@ test("publisher refuses untrusted paths, foreign builds and non-dependency sourc
     assert.equal(calls.length, 0);
   }
   for (const options of [
-    { extra: ["build/vendor.mjs"] },
+    { extra: ["build/vendor.ts"] },
     { lock: "package-lock.json" },
     { lock: null, extra: ["package.json", "pnpm-workspace.yaml"] },
   ]) {

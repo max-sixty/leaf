@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
-import { build } from "./esbuild.mjs";
+import { build } from "./esbuild.ts";
 
 test("JavaScript imports keep initialization and ignore ambient emit settings", async () => {
   const scratch = await mkdtemp(path.join(tmpdir(), "leaf-build-config-"));
@@ -31,10 +31,12 @@ test("JavaScript imports keep initialization and ignore ambient emit settings", 
       target: "es2022",
       write: false,
     });
-    assert.doesNotMatch(result.outputFiles[0].text, /["']use strict["']/);
-    const initialized = [];
-    runInNewContext(result.outputFiles[0].text, {
-      console: { log: (message) => initialized.push(message) },
+    const output = result.outputFiles[0];
+    assert.ok(output);
+    assert.doesNotMatch(output.text, /["']use strict["']/);
+    const initialized: string[] = [];
+    runInNewContext(output.text, {
+      console: { log: (message: string) => initialized.push(message) },
     });
     assert.deepEqual(initialized, ["owner initialized"]);
   } finally {

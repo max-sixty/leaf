@@ -2846,7 +2846,7 @@ describe("live SSE news, neighbor listings, and page-listing publisher", () => {
         yield* Deferred.await(pubDone);
 
         // Presence.otherPages reads only compact listing JSON, ignores corrupt listing,
-        // and rejects mismatched server_id.
+        // and keeps the page listed until the server that replaced its own publishes.
         const home = yield* StateHome;
         yield* fs.writeFileString(
           pathService.join(home.pageListingsDir, "corrupt.json"),
@@ -2864,7 +2864,7 @@ describe("live SSE news, neighbor listings, and page-listing publisher", () => {
         );
         expect(
           (yield* presence.otherPages(pageDir)).some((r) => r["title"] === "Arrived"),
-        ).toBe(false);
+        ).toBe(true);
 
         // Network-facing 0.0.0.0 bind ships live neighbor listings too.
         yield* fs.writeFileString(listingPath, `${JSON.stringify(payload)}\n`);

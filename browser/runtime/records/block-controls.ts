@@ -71,6 +71,7 @@ import {
   nameAnchor,
 } from "../dom/css-anchors.js";
 import { focusDestination, focused } from "../dom/focus.js";
+import { PRESSES } from "../dom/control-selectors.js";
 import { onPress } from "../dom/press.js";
 import { PresentCopy } from "../transport/copy-control.js";
 import { actionPress, type PressButton } from "../lib/controls.js";
@@ -82,6 +83,7 @@ import { drawn } from "../shared/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
 import { LAYOUT } from "../lib/widget-events.js";
 import { fragmentUrl } from "../base/anchor-coordinate.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { inChrome } from "../base/ui-marks.js";
 import { DATA_BODY } from "../readings/syntax.js";
 import { HEADING } from "../readings/passages.js";
@@ -103,6 +105,8 @@ import type { KeyScope } from "../dom/keyboard/key-reading.js";
 const blockElement = (id: string) => document.querySelector(`[${BLOCK}="${id}"]`);
 // The attribute a control carries with its block's id.
 const CONTROL_FOR = "data-lf-control-for";
+// What a tap on a block is for, where it lands on one.
+const TAKES_TAP = `${PRESSES}, [${PAGE_PAINT_ATTRIBUTE.overMark}]`;
 const kindOf = (block: Element): BlockKind =>
   block.localName === "pre" ? "code" : "heading";
 // A block the page's controls stand over: one the page draws, not one in Leaf's chrome.
@@ -518,7 +522,9 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
       },
       options,
     );
-    // As the finger lifts, since one that lands on a block may be scrolling the page.
+    // As the finger lifts, since one that lands on a block may be scrolling the page. A
+    // tap on a link, a fold's summary or commented words is theirs alone, since Safari on
+    // an iPhone sends a tap no click if a control comes into view before it.
     const quiet = onPress((start) => {
       if (start.pointerType !== "touch") return;
       const target = start.target instanceof Element ? start.target : null;
@@ -526,7 +532,8 @@ const pointing = Subscription.make("block-controls/pointer", null, () =>
       if (!inPage(block) || (block.localName !== "pre" && !headingAddress(block)))
         return;
       return (_end, completed) => {
-        if (completed) send(Message.Touched({ id: block.getAttribute(BLOCK)! }));
+        if (completed && !target!.closest(TAKES_TAP))
+          send(Message.Touched({ id: block.getAttribute(BLOCK)! }));
       };
     });
     signal.addEventListener("abort", quiet, { once: true });

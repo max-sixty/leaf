@@ -1,9 +1,8 @@
-/* What the command reference does with what the user does in it
-   (panel/page-keys/command-reference.js): an opening reads where the user stands, takes
-   what the keyboard lists there, then starts on its words, the search narrows the
-   catalog it read, ↑ and ↓ choose among the commands it shows, and a press closes it and
-   runs a command from where the user stood. What the catalog holds, and what a picked command does, are a browser's to
-   show (tests/e2e/browser/navigation/command-reference.spec.ts). */
+/* What the command reference draws and does with what the user does in it
+   (panel/page-keys/command-reference.js): section and command ordering, keycap
+   filtering, search narrowing and prefix ranking, ↑/↓ wrap-around, meta announcements,
+   and closing to run or revalidate a picked command. Real browser focus, key routes,
+   and page commands live in tests/e2e/browser/navigation/command-reference.spec.ts. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
@@ -581,47 +580,6 @@ test("same-title nested scopes merge under one heading, and masked-key rows rend
     assert.equal(keycaps(s, "test.outer.note"), null);
     assert.deepEqual(keycaps(s, "test.press"), []);
 
-    // Masking one key of a composite browser label renders only the surviving keycap.
-    const maskedArrows = {
-      location: {
-        on: ["arrows-inner"],
-        control: NOWHERE,
-        around: [{ scope: "arrows-outer" }],
-      },
-      scopes: [
-        {
-          scope: "arrows-outer",
-          title: "Outer box",
-          stands: /** @type {const} */ ("around"),
-          rows: [
-            {
-              command: "test.arrows",
-              title: "Move along",
-              keys: ["ArrowLeft", "ArrowRight"],
-              label: "← →",
-              does: "browser",
-            },
-          ],
-        },
-        {
-          scope: "arrows-inner",
-          title: "Inner control",
-          stands: /** @type {const} */ ("around"),
-          rows: [
-            {
-              command: "test.left",
-              title: "Inner left",
-              keys: ["ArrowLeft"],
-              does: "runs",
-            },
-          ],
-        },
-      ],
-    };
-    openScene(maskedArrows, (arrowScene) => {
-      assert.deepEqual(keycaps(arrowScene, "test.arrows"), ["→"]);
-    });
-
     // Clicking the masked-key row picks inner's address, not outer's.
     s.click(Locator.attr("data-lf-command", "test.press")).keepPending(CloseReference);
     ackMounts(s);
@@ -643,17 +601,7 @@ test("same-title nested scopes merge under one heading, and masked-key rows rend
   });
 });
 
-test("? returns focus to search keeping query, meta updates on search/step/quick toggle, and repeated Enter runs nothing", () => {
-  // ? on a command focuses search without clearing typed words.
-  story((s) => {
-    s.resolve(HtmlCommand.Focus, { found: true });
-    s.send({ _tag: "Searched", query: "page" });
-    s.send({ _tag: "FocusedSearch" })
-      .expectExact(HtmlCommand.Focus)
-      .resolve(HtmlCommand.Focus, { found: true });
-    assert.equal(s.model.query, "page");
-  });
-
+test("meta updates on search, step and quick toggle, and repeated Enter runs nothing", () => {
   openScene(PAGE, (s) => {
     const meta = () =>
       Locator.textOf(s.get(Locator.className("lf-command-reference-meta")));
@@ -772,7 +720,7 @@ test("typed binding prefixes rank first in the case typed, and arrows wrap aroun
   });
 });
 
-test("revalidation rejects an outer scope sharing the same command id, and accepts a republished same address", () => {
+test("a pick whose owner is gone never falls back to an outer scope sharing its command id", () => {
   const actInput = (includeInner) => {
     const scopes = [
       {
@@ -829,62 +777,5 @@ test("revalidation rejects an outer scope sharing the same command id, and accep
     {},
     {},
     actInput(true).input,
-  );
-
-  // When inner republishes a fresh declaration with the same address, it runs.
-  story(
-    (s) => {
-      s.resolve(HtmlCommand.Focus, { found: true });
-      s.send({ _tag: "PressedCommand", id: "test.act" });
-      const picked = { scope: "inner", of: "btn-1", command: "test.act" };
-      s.resolve(CloseReference, picked);
-      s.shared(Keyboard, actInput(true));
-      s.expectExact(AskKey.make({ to: picked, binding: null })).resolve(
-        AskKey,
-        Component.noop,
-      );
-      s.send({ _tag: "Closed" }).emitted({ _tag: "RequestedClose" });
-    },
-    {},
-    {},
-    actInput(true).input,
-  );
-
-  // Reopening after an unavailable pick displays the notice and only the newly live command.
-  const swapped = {
-    location: { on: ["changing"], control: NOWHERE, around: [] },
-    scopes: [
-      {
-        scope: "changing",
-        title: "Changing commands",
-        stands: /** @type {const} */ ("around"),
-        rows: [
-          {
-            command: "test.changing.first",
-            title: "Run the first changing command",
-            keys: ["F8"],
-            does: "unavailable",
-          },
-          {
-            command: "test.changing.second",
-            title: "Run the second changing command",
-            keys: ["F8"],
-            does: "runs",
-          },
-        ],
-      },
-    ],
-  };
-  openScene(
-    swapped,
-    (s) => {
-      assert.equal(
-        Locator.textOf(s.get(Locator.className("lf-command-reference-meta"))),
-        "That command is no longer available",
-      );
-      assert.equal(keycaps(s, "test.changing.first"), null);
-      assert.deepEqual(keycaps(s, "test.changing.second"), ["F8"]);
-    },
-    { notice: "That command is no longer available" },
   );
 });

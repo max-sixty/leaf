@@ -184,7 +184,7 @@ test("an outer refusal preserves a different nested widget's state", async ({
   await page.route("**/api/state*", refuse);
   const held = await holdMatching(page, () => true);
   const move = (board: string, card: string, to: string) =>
-    outbox.call("move", page.locator(board), [[card, to, "0i"]], null, false);
+    outbox.call("move", page.locator(board), card, to);
 
   await move("#outer", "outer-card", "outer-done");
   const outer = await held.next();

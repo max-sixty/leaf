@@ -1437,6 +1437,16 @@ test("a section and a board answer one decision", async ({ page, serve }) => {
 
   const drop = (key: string) => keyMove(page, "#card-rail", "Enter", key, "Enter");
 
+  // It offers each column its choice takes but the one it stands in.
+  for (const [column, offered] of [
+    ["col-open", true],
+    ["col-next", true],
+    ["col-later", false],
+  ] as const)
+    await expect(
+      page.locator(`#card-rail [data-lf-board-target="${column}"]`),
+    ).toHaveJSProperty("hidden", !offered);
+
   await sending(page, "the pick", () => page.locator("#rail-next").click());
   await stands("col-next", "rail-next");
   await sending(page, "the drop", () => drop("ArrowLeft"));

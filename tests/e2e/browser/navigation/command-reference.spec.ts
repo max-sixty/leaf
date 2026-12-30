@@ -1100,6 +1100,11 @@ test("the reference walks, ranks and runs the commands that work where it opened
     await chosen(0, found.length);
     await page.keyboard.press("ArrowDown");
     await chosen(1, found.length);
+    // `?` on a command goes back to the search and its words.
+    await commands.first().focus();
+    await page.keyboard.press("?");
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("thread");
     await page.keyboard.press("Escape");
     await expect(search).toHaveValue("");
     await expect(place).toHaveCount(0);

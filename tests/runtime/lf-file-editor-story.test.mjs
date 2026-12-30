@@ -301,7 +301,8 @@ test("words kept after a failed save send on further typing or coming online, ev
   // Further typing after a failed save settles by reading, then saves the combined text.
   storyTest(FileEditor, props, (story) => {
     story
-      .resolve(ReadFile, aBase)
+      .resolve(ReadFile.make({ binding: "a" }), aBase)
+      .resolve(ReadFile.make({ binding: "b" }), bBase)
       .send(Msg.Typed({ binding: "a", text: "Notes. Lost\n" }))
       .send(Msg.Rested({ binding: "a", generation: 1 }))
       .keepPending(WaitForFile)
@@ -327,7 +328,8 @@ test("words kept after a failed save send on further typing or coming online, ev
   // Coming online without another key retries the open file and any failed closed file.
   storyTest(FileEditor, props, (story) => {
     story
-      .resolve(ReadFile, aBase)
+      .resolve(ReadFile.make({ binding: "a" }), aBase)
+      .resolve(ReadFile.make({ binding: "b" }), bBase)
       .send(Msg.Typed({ binding: "a", text: "Notes. Lost\n" }))
       .send(Msg.Rested({ binding: "a", generation: 1 }))
       .keepPending(WaitForFile)

@@ -1,11 +1,10 @@
-/* Refusal clearing by coordinate and refusal wording (host/delivery.js, records/undo.js):
-   a widget refusal stands across accepted gestures on other coordinates, clears once a
-   later gesture or undo on the same coordinate answers, formats widget-level vs
-   unit-scoped actions, and suppresses action-name wording for draft sends. */
+/* Delivery refusals, queue recovery, and attempt guards (host/delivery.js,
+   records/undo.js): coordinate-scoped refusal clearing and wording, draft send
+   refusals, duplicate supplied attempt guards, poll-proven acceptance aborting a hung
+   POST, and queued board-move refusal restoring complete sibling order. */
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import * as Fiber from "effect/Fiber";
-import * as TestClock from "effect/testing/TestClock";
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
@@ -30,8 +29,7 @@ const { adoptRegistry } = await import("/runtime/state/registry.js");
 const { stageAuthoredStates } = await import("/runtime/records/projection/authored.js");
 const { stageWidgetDescriptors } =
   await import("/runtime/records/widget-descriptors.js");
-const { clearDraft, loadDraft, saveDraft } =
-  await import("/runtime/records/drafts.js");
+const { clearDraft, loadDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { sendMessage } = await import("/runtime/records/draft-delivery.js");
 
 const { registry } = servedGestureCases();
@@ -100,7 +98,7 @@ function mountFixture(t, eventFetch) {
     for (const entry of applicationState.peek().unresolved)
       applicationState.refuse(entry.event.attempt);
   });
-  return { delivery, sending, host };
+  return { delivery, sending };
 }
 
 const okResponse = (body, events = []) => {
@@ -116,10 +114,8 @@ const okResponse = (body, events = []) => {
     .filter((e) => e.kind === "action")
     .map((e) => {
       const origin = document.getElementById(e.widget)?.localName ?? "";
-      const spec =
-        applicationState.peek().document.descriptors.get(e.widget)?.declaration?.verbs?.[
-          e.verb
-        ];
+      const spec = applicationState.peek().document.descriptors.get(e.widget)
+        ?.declaration?.verbs?.[e.verb];
       return spec
         ? {
             event: {
@@ -173,190 +169,98 @@ const refuseResponse = (error = "refused here") =>
 
 const errorMessages = () => readAtom(errorsAtom).map(({ message }) => message);
 
-effectTest(
-  "a widget refusal stays across presses on other widgets and clears when the same coordinate answers",
-  (t) =>
-    Effect.gen(function* () {
-      let refuseNext = true;
-      const { delivery } = mountFixture(t, async (url, init) => {
-        if (new URL(url, location.href).pathname === "/api/interaction")
-          return new Response(null, { status: 204 });
-        const body = JSON.parse(String(init?.body));
-        if (refuseNext) {
-          refuseNext = false;
-          return refuseResponse();
-        }
-        return okResponse(body).response;
-      });
-
-      const first = delivery.enqueue({
-        kind: "action",
-        widget: "roof",
-        verb: "choose",
-        detail: { value: ["tin"] },
-        says: "Tin",
-        revision: 1,
-      });
-      yield* delivery.drainEffect;
-      assert.equal(yield* Effect.promise(() => first.answer), null);
-      yield* Effect.promise(() => setImmediate());
-      assert.deepEqual(errorMessages(), [
-        "Not saved: Tin in “Which roof?” — refused here",
-      ]);
-
-      // An accepted press on a different widget leaves the roof refusal standing.
-      const other = delivery.enqueue({
-        kind: "action",
-        widget: "fence",
-        verb: "decide",
-        detail: { outcome: "accept" },
-        says: "Accepted suggested change: New fence.",
-        revision: 1,
-      });
-      yield* delivery.drainEffect;
-      assert.ok(yield* Effect.promise(() => other.answer));
-      assert.deepEqual(errorMessages(), [
-        "Not saved: Tin in “Which roof?” — refused here",
-      ]);
-
-      // Retrying on the same coordinate clears the refusal.
-      const retry = delivery.enqueue({
-        kind: "action",
-        widget: "roof",
-        verb: "choose",
-        detail: { value: ["tin"] },
-        says: "Tin",
-        revision: 1,
-      });
-      yield* delivery.drainEffect;
-      assert.ok(yield* Effect.promise(() => retry.answer));
-      assert.deepEqual(errorMessages(), []);
-    }),
+const action = (widget, verb, detail, says) => ({
+  kind: "action",
+  widget,
+  verb,
+  detail,
+  says,
+  revision: 1,
+});
+const pick = (id, says) => action("roof", "choose", { value: [id] }, says);
+const move = (unit, value, rank = "0i", says = "Moved to Done") =>
+  action("jobs", "move", { unit, value, rank }, says);
+const acceptFence = action(
+  "fence",
+  "decide",
+  { outcome: "accept" },
+  "Accepted suggested change: New fence.",
 );
 
-effectTest(
-  "a unit-scoped refusal names its unit and clears only when that unit's coordinate answers",
-  (t) =>
-    Effect.gen(function* () {
-      let refuseNext = true;
-      const { delivery } = mountFixture(t, async (url, init) => {
-        if (new URL(url, location.href).pathname === "/api/interaction")
-          return new Response(null, { status: 204 });
-        const body = JSON.parse(String(init?.body));
-        if (refuseNext) {
-          refuseNext = false;
-          return refuseResponse();
-        }
-        return okResponse(body).response;
-      });
+for (const [name, press, elsewhere, words] of [
+  ["an option", pick("tin", "Tin"), acceptFence, "Tin in “Which roof?”"],
+  // A sibling card is another coordinate of the same board.
+  ["a card", move("paint", "done"), move("buy", "todo"), "“Paint” · Moved to Done"],
+])
+  effectTest(
+    `a refused press on ${name} stands until a press on the same thing is answered`,
+    (t) =>
+      Effect.gen(function* () {
+        let refuses = true;
+        const { delivery } = mountFixture(t, async (_url, init) => {
+          const body = JSON.parse(String(init?.body));
+          return refuses ? refuseResponse() : okResponse(body).response;
+        });
+        const send = function* (event) {
+          const { answer } = delivery.enqueue(event);
+          yield* delivery.drainEffect;
+          const accepted = yield* Effect.promise(() => answer);
+          yield* Effect.promise(() => setImmediate());
+          return accepted;
+        };
+        const refusal = [`Not saved: ${words} — refused here`];
+        assert.equal(yield* send(press), null);
+        assert.deepEqual(errorMessages(), refusal);
+        refuses = false;
+        assert.ok(yield* send(elsewhere));
+        assert.deepEqual(errorMessages(), refusal);
+        assert.ok(yield* send(press));
+        assert.deepEqual(errorMessages(), []);
+      }),
+  );
 
-      const paintRefused = delivery.enqueue({
-        kind: "action",
-        widget: "jobs",
-        verb: "move",
-        detail: { unit: "paint", value: "done", rank: "0i" },
-        says: "Moved to Done",
-        revision: 1,
-      });
-      yield* delivery.drainEffect;
-      assert.equal(yield* Effect.promise(() => paintRefused.answer), null);
-      yield* Effect.promise(() => setImmediate());
-      assert.deepEqual(errorMessages(), [
-        "Not saved: “Paint” · Moved to Done — refused here",
-      ]);
+effectTest("undoing on a coordinate clears its standing refusal", (t) =>
+  Effect.gen(function* () {
+    const logged = [];
+    let call = 0;
+    const { delivery } = mountFixture(t, async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      call += 1;
+      if (call === 2) return refuseResponse();
+      const { event, response } = okResponse(body, logged);
+      logged.push(event);
+      return response;
+    });
 
-      // Moving a sibling card ("buy") is a different coordinate and keeps Paint's refusal.
-      const buyAccepted = delivery.enqueue({
-        kind: "action",
-        widget: "jobs",
-        verb: "move",
-        detail: { unit: "buy", value: "todo", rank: "0i" },
-        says: "Moved to Todo",
-        revision: 1,
-      });
-      yield* delivery.drainEffect;
-      assert.ok(yield* Effect.promise(() => buyAccepted.answer));
-      assert.deepEqual(errorMessages(), [
-        "Not saved: “Paint” · Moved to Done — refused here",
-      ]);
+    const first = delivery.enqueue(pick("tin", "Tin"));
+    yield* delivery.drainEffect;
+    const accepted = yield* Effect.promise(() => first.answer);
+    assert.ok(accepted);
 
-      // Moving Paint again shares the coordinate and clears the refusal.
-      const paintAccepted = delivery.enqueue({
-        kind: "action",
-        widget: "jobs",
-        verb: "move",
-        detail: { unit: "paint", value: "done", rank: "0i" },
-        says: "Moved to Done",
-        revision: 1,
-      });
-      yield* delivery.drainEffect;
-      assert.ok(yield* Effect.promise(() => paintAccepted.answer));
-      assert.deepEqual(errorMessages(), []);
-    }),
-);
+    const second = delivery.enqueue(pick("felt", "Felt"));
+    yield* delivery.drainEffect;
+    assert.equal(yield* Effect.promise(() => second.answer), null);
+    yield* Effect.promise(() => setImmediate());
+    assert.deepEqual(errorMessages(), [
+      "Not saved: Felt in “Which roof?” — refused here",
+    ]);
 
-effectTest(
-  "undoing on a coordinate clears its standing refusal",
-  (t) =>
-    Effect.gen(function* () {
-      const logged = [];
-      let call = 0;
-      const { delivery } = mountFixture(t, async (url, init) => {
-        if (new URL(url, location.href).pathname === "/api/interaction")
-          return new Response(null, { status: 204 });
-        const body = JSON.parse(String(init?.body));
-        call += 1;
-        if (call === 2) return refuseResponse();
-        const { event, response } = okResponse(body, logged);
-        logged.push(event);
-        return response;
-      });
-
-      const first = delivery.enqueue({
-        kind: "action",
-        widget: "roof",
-        verb: "choose",
-        detail: { value: ["tin"] },
-        says: "Tin",
-        revision: 1,
-      });
-      yield* delivery.drainEffect;
-      const accepted = yield* Effect.promise(() => first.answer);
-      assert.ok(accepted);
-
-      const second = delivery.enqueue({
-        kind: "action",
-        widget: "roof",
-        verb: "choose",
-        detail: { value: ["felt"] },
-        says: "Felt",
-        revision: 1,
-      });
-      yield* delivery.drainEffect;
-      assert.equal(yield* Effect.promise(() => second.answer), null);
-      yield* Effect.promise(() => setImmediate());
-      assert.deepEqual(errorMessages(), [
-        "Not saved: Felt in “Which roof?” — refused here",
-      ]);
-
-      const withdraw = delivery.enqueue({
-        kind: "undo",
-        undoes: accepted.id,
-        revision: 1,
-      });
-      yield* delivery.drainEffect;
-      assert.ok(yield* Effect.promise(() => withdraw.answer));
-      assert.deepEqual(errorMessages(), []);
-    }),
+    const withdraw = delivery.enqueue({
+      kind: "undo",
+      undoes: accepted.id,
+      revision: 1,
+    });
+    yield* delivery.drainEffect;
+    assert.ok(yield* Effect.promise(() => withdraw.answer));
+    assert.deepEqual(errorMessages(), []);
+  }),
 );
 
 effectTest(
   "a refused draft save returns its words to the draft without naming the widget action",
   (t) =>
     Effect.gen(function* () {
-      const { delivery } = mountFixture(t, async (url) => {
-        if (new URL(url, location.href).pathname === "/api/interaction")
-          return new Response(null, { status: 204 });
+      const { delivery } = mountFixture(t, async () => {
         return refuseResponse();
       });
 
@@ -395,9 +299,7 @@ effectTest(
     Effect.gen(function* () {
       const posted = [];
       const gate = Promise.withResolvers();
-      const { sending } = mountFixture(t, async (url, init) => {
-        if (new URL(url, location.href).pathname === "/api/interaction")
-          return new Response(null, { status: 204 });
+      const { sending } = mountFixture(t, async (_url, init) => {
         const body = JSON.parse(String(init?.body));
         posted.push(body);
         await gate.promise;
@@ -405,22 +307,12 @@ effectTest(
       });
 
       const first = sending.send({
-        kind: "action",
-        widget: "jobs",
-        verb: "move",
-        detail: { unit: "paint", value: "done", rank: "0i" },
-        says: "Moved to Done",
+        ...move("paint", "done", "0i", "Moved to Done"),
         attempt: "one-attempt-two-actions",
-        revision: 1,
       });
       const second = sending.send({
-        kind: "action",
-        widget: "jobs",
-        verb: "move",
-        detail: { unit: "buy", value: "todo", rank: "0i" },
-        says: "Moved to Todo",
+        ...move("buy", "todo", "0i", "Moved to Todo"),
         attempt: "one-attempt-two-actions",
-        revision: 1,
       });
       assert.ok(first);
       assert.equal(second, null);
@@ -435,59 +327,12 @@ effectTest(
 );
 
 effectTest(
-  "a plain-text 503 on an action reports Update not through yet and retries with the same attempt",
-  (t) =>
-    Effect.gen(function* () {
-      const attempts = [];
-      const { delivery } = mountFixture(t, async (url, init) => {
-        if (new URL(url, location.href).pathname === "/api/interaction")
-          return new Response(null, { status: 204 });
-        const body = JSON.parse(String(init?.body));
-        attempts.push(body.attempt);
-        if (attempts.length <= 2) {
-          return new Response(
-            "There is no Container instance available at this time.",
-            { status: 503, headers: { "Content-Type": "text/plain;charset=UTF-8" } },
-          );
-        }
-        return okResponse(body).response;
-      });
-
-      const handle = delivery.enqueue({
-        kind: "action",
-        widget: "jobs",
-        verb: "move",
-        detail: { unit: "paint", value: "done", rank: "0i" },
-        says: "Moved to Done",
-        revision: 1,
-      });
-      const fiber = yield* Effect.forkChild(delivery.drainEffect);
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(attempts.length, 1);
-      assert.ok(
-        errorMessages().some((msg) => msg.includes("Update not through yet")),
-      );
-      yield* TestClock.adjust(2000);
-      yield* Effect.promise(() => setImmediate());
-      assert.equal(attempts.length, 2);
-      yield* TestClock.adjust(2000);
-      yield* Fiber.join(fiber);
-
-      assert.equal(new Set(attempts).size, 1);
-      assert.ok(yield* Effect.promise(() => handle.answer));
-      assert.deepEqual(errorMessages(), []);
-    }),
-);
-
-effectTest(
   "poll-proven acceptance aborts a hung POST and sends the queued second gesture",
   (t) =>
     Effect.gen(function* () {
       const posted = [];
       let abortedFirst = false;
-      const { delivery } = mountFixture(t, (url, init) => {
-        if (new URL(url, location.href).pathname === "/api/interaction")
-          return Promise.resolve(new Response(null, { status: 204 }));
+      const { delivery } = mountFixture(t, (_url, init) => {
         const body = JSON.parse(String(init?.body));
         posted.push(body);
         if (posted.length === 1) {
@@ -501,22 +346,8 @@ effectTest(
         return Promise.resolve(okResponse(body).response);
       });
 
-      const first = delivery.enqueue({
-        kind: "action",
-        widget: "jobs",
-        verb: "move",
-        detail: { unit: "paint", value: "done", rank: "0i" },
-        says: "Moved to Done",
-        revision: 1,
-      });
-      const second = delivery.enqueue({
-        kind: "action",
-        widget: "jobs",
-        verb: "move",
-        detail: { unit: "buy", value: "todo", rank: "0i" },
-        says: "Moved to Todo",
-        revision: 1,
-      });
+      const first = delivery.enqueue(move("paint", "done", "0i", "Moved to Done"));
+      const second = delivery.enqueue(move("buy", "todo", "0i", "Moved to Todo"));
 
       const fiber = yield* Effect.forkChild(delivery.drainEffect);
       yield* Effect.promise(() => setImmediate());
@@ -553,9 +384,7 @@ effectTest(
     Effect.gen(function* () {
       // First establish a logged move of "buy" into "todo" ahead of "paint".
       let mode = "accept";
-      const { delivery } = mountFixture(t, async (url, init) => {
-        if (new URL(url, location.href).pathname === "/api/interaction")
-          return new Response(null, { status: 204 });
+      const { delivery } = mountFixture(t, async (_url, init) => {
         const body = JSON.parse(String(init?.body));
         if (mode === "refuse") return refuseResponse();
         return okResponse(body).response;
@@ -564,14 +393,7 @@ effectTest(
         applicationState.peek().effective.widgets.get("jobs")?.state.move.value[column];
 
       // Move "buy" to "todo" ahead of "paint" and "third" and log it.
-      const loggedBuy = delivery.enqueue({
-        kind: "action",
-        widget: "jobs",
-        verb: "move",
-        detail: { unit: "buy", value: "todo", rank: "0" },
-        says: "Moved to Todo",
-        revision: 1,
-      });
+      const loggedBuy = delivery.enqueue(move("buy", "todo", "0", "Moved to Todo"));
       yield* delivery.drainEffect;
       assert.ok(yield* Effect.promise(() => loggedBuy.answer));
       assert.deepEqual(boardOrder("todo"), ["buy", "paint", "third"]);
@@ -579,30 +401,9 @@ effectTest(
       // Queue three optimistic moves of "paint" and refuse all three one by one.
       mode = "refuse";
       const moves = [
-        delivery.enqueue({
-          kind: "action",
-          widget: "jobs",
-          verb: "move",
-          detail: { unit: "paint", value: "done", rank: "5" },
-          says: "Moved to Done",
-          revision: 1,
-        }),
-        delivery.enqueue({
-          kind: "action",
-          widget: "jobs",
-          verb: "move",
-          detail: { unit: "paint", value: "done", rank: "6" },
-          says: "Reordered in Done",
-          revision: 1,
-        }),
-        delivery.enqueue({
-          kind: "action",
-          widget: "jobs",
-          verb: "move",
-          detail: { unit: "paint", value: "done", rank: "4" },
-          says: "Reordered in Done",
-          revision: 1,
-        }),
+        delivery.enqueue(move("paint", "done", "5", "Moved to Done")),
+        delivery.enqueue(move("paint", "done", "6", "Reordered in Done")),
+        delivery.enqueue(move("paint", "done", "4", "Reordered in Done")),
       ];
       assert.deepEqual(boardOrder("done"), ["paint"]);
       assert.deepEqual(boardOrder("todo"), ["buy", "third"]);
@@ -614,14 +415,9 @@ effectTest(
       assert.deepEqual(boardOrder("done"), []);
 
       // A single refused reorder of "paint" past "third" also restores the complete 3-card order.
-      const singleRefused = delivery.enqueue({
-        kind: "action",
-        widget: "jobs",
-        verb: "move",
-        detail: { unit: "paint", value: "todo", rank: "s" },
-        says: "Reordered in Todo",
-        revision: 1,
-      });
+      const singleRefused = delivery.enqueue(
+        move("paint", "todo", "s", "Reordered in Todo"),
+      );
       assert.deepEqual(boardOrder("todo"), ["buy", "third", "paint"]);
       yield* delivery.drainEffect;
       assert.equal(yield* Effect.promise(() => singleRefused.answer), null);

@@ -454,7 +454,7 @@ test("a choice naming no column or no unique destination stands with the undecid
   );
 });
 
-test("a card draws its grip availability and offered column targets from its BoardCardShare face", () =>
+test("a card disables its grip and hides move targets when no column takes it", () =>
   sceneTest(
     Card,
     {
@@ -477,8 +477,6 @@ test("a card draws its grip availability and offered column targets from its Boa
         destinations,
       });
 
-      // Unmovable card (no other column uniquely takes its choice): grip disabled,
-      // destination group hidden.
       s.shared(ScopeBindings, {});
       s.shared(AdvertisesKeys, true);
       s.shared(
@@ -486,7 +484,6 @@ test("a card draws its grip availability and offered column targets from its Boa
         face(false, [
           { column: "col-open", label: "Undecided", offered: false },
           { column: "col-next", label: "Next", offered: false },
-          { column: "col-later", label: "Later", offered: false },
         ]),
       );
       s.expect(Locator.attr("class", /\blf-grip\b/)).toHaveAttribute(
@@ -495,14 +492,11 @@ test("a card draws its grip availability and offered column targets from its Boa
       );
       s.expect(Locator.attr("role", "group")).toHaveAttribute("hidden", "");
 
-      // Movable card standing in Later: grip enabled, destination group visible,
-      // Undecided & Next offered, current column Later hidden.
       s.shared(
         BoardCardShare,
         face(true, [
           { column: "col-open", label: "Undecided", offered: true },
-          { column: "col-next", label: "Next", offered: true },
-          { column: "col-later", label: "Later", offered: false },
+          { column: "col-next", label: "Next", offered: false },
         ]),
       );
       s.expect(Locator.attr("class", /\blf-grip\b/)).toHaveAttribute(
@@ -510,18 +504,6 @@ test("a card draws its grip availability and offered column targets from its Boa
         "false",
       );
       s.expect(Locator.attr("role", "group")).toHaveAttribute("hidden", false);
-      s.expect(Locator.attr("data-lf-board-target", "col-open")).toHaveAttribute(
-        "hidden",
-        false,
-      );
-      s.expect(Locator.attr("data-lf-board-target", "col-next")).toHaveAttribute(
-        "hidden",
-        false,
-      );
-      s.expect(Locator.attr("data-lf-board-target", "col-later")).toHaveAttribute(
-        "hidden",
-        "",
-      );
     },
   ));
 

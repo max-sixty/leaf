@@ -1,5 +1,6 @@
-/** How a page keeps its state current: its news stream, hidden pages, coalesced
- *  state reads and what ends one, offline authored state and recovery, and reloads. */
+/** How a page keeps its state current across real network boundaries: its news stream,
+ *  hidden pages, durable server restarts, recovery past an unfinished paint, offline
+ *  authored state, and reloads. */
 import crypto from "node:crypto";
 import type { Page, Route } from "playwright/test";
 import type * as StartupFreshness from "../../../in_page/startup_freshness.ts";

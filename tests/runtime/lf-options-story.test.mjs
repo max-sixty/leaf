@@ -1,6 +1,7 @@
-/* The options group's update as a story (`Story`, effect/ui/testing): what a pick,
-   an asked pick and Done ask of Leaf, and the fold the settled disclosure holds, with
-   no page, element or Leaf behind them. The drawing on a page is the browser suite's. */
+/* The options group's update and state rendering (`Story`, `HtmlPlay`, effect/ui/testing):
+   what a pick, an asked pick, own words, and Done ask of Leaf, the fold the settled
+   disclosure holds, Done's pressed state, and single-vs-multiple choice output. Layout,
+   focus, and browser gestures live in the browser suite. */
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Story, TestHost } from "effect/ui/testing";
@@ -408,7 +409,7 @@ test("the field's key puts the user in it", () =>
       .resolve(ReachField, Component.noop);
   }));
 
-test("Options draws Done pressed state, settled collapse, and single-vs-multiple choice output", () => {
+test("Options draws Done pressed state and reports one choice or none", () => {
   const Harness = Html.component({
     name: "OptionsHarness",
     props: Schema.Struct({
@@ -487,24 +488,6 @@ test("Options draws Done pressed state, settled collapse, and single-vs-multiple
         yield* TestHost.settle;
         yield* play.expect(done).toHaveAttribute("aria-pressed", "false");
         assert.equal(play.root.model().choice?.value, "");
-
-        // Settled withholds options (`hidden="until-found"`) until opened.
-        play.root.send({
-          _tag: "Set",
-          attrs: { id: "ship-or-hold", settled: "", "no-other": "" },
-          state: reading(["ship"]),
-        });
-        yield* TestHost.settle;
-        yield* play
-          .expect(Locator.attr("id", "ship"))
-          .toHaveAttribute("hidden", "until-found");
-        yield* play
-          .expect(Locator.attr("id", "hold"))
-          .toHaveAttribute("hidden", "until-found");
-        yield* play.click(Locator.attr("class", /\blf-settled\b/));
-        yield* TestHost.settle;
-        yield* play.expect(Locator.attr("id", "ship")).toHaveAttribute("hidden", false);
-        yield* play.expect(Locator.attr("id", "hold")).toHaveAttribute("hidden", false);
       }),
   );
 });

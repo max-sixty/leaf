@@ -2759,6 +2759,11 @@ test(
       page.waitForRequest("**/widgets/lf-options.js"),
       page.goto(served.url, { waitUntil: "commit" }),
     ]);
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll<HTMLLinkElement>("link[rel=stylesheet]")].every(
+        (l) => Boolean(l.sheet),
+      ),
+    );
     await Promise.all([
       page.waitForEvent("requestfailed", (req) =>
         req.url().endsWith("/widgets/lf-options.js"),

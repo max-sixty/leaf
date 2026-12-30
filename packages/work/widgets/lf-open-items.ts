@@ -674,10 +674,14 @@ const OpenItems = Html.component({
     const openLink = (label: string, msg: Message, kind?: Category) =>
       h.button
         .attrs(buttonAttributes("inline", "lf-oi-link"))
-        .attr("data-lf-oi-kind", kind)
         .attr("disabled", readonly ? "" : undefined)
         .on("click", msg)
-        .children(label, h.span.attr("aria-hidden", "true").children(" →"));
+        .children(
+          h.span
+            .class("lf-oi-link-text")
+            .attr("data-lf-oi-kind", kind)
+            .children(label, h.span.attr("aria-hidden", "true").children(" →")),
+        );
 
     const drawRow = (opts: {
       key: string;
@@ -781,7 +785,7 @@ const OpenItems = Html.component({
                       .attr("data-lf-oi-focus", bulk.focusKey)
                       .attr("disabled", !canDismiss ? "" : undefined)
                       .on("click", bulk.onClick)
-                      .children(bulk.label)
+                      .children(h.span.class("lf-oi-bulk-text").children(bulk.label))
                   : null,
               ),
               h.div.class("lf-oi-list").children(rows),
@@ -839,7 +843,9 @@ const OpenItems = Html.component({
             .attr("data-lf-oi-focus", entry.id)
             .attr("disabled", readonly ? "" : undefined)
             .on("click", msg)
-            .children(drawInline(h, entry.title)),
+            .children(
+              h.span.class("lf-oi-item-title").children(drawInline(h, entry.title)),
+            ),
           entry.context
             ? h.span.class("lf-oi-context").children("· ", drawInline(h, entry.context))
             : null,
@@ -1018,7 +1024,11 @@ const OpenItems = Html.component({
                         .attrs(buttonAttributes("inline", "lf-oi-title-link"))
                         .attr("disabled", readonly ? "" : undefined)
                         .on("click", msg)
-                        .children(drawInline(h, task.title))
+                        .children(
+                          h.span
+                            .class("lf-oi-item-title")
+                            .children(drawInline(h, task.title)),
+                        )
                     : h.span
                         .class("lf-oi-item-title")
                         .children(drawInline(h, task.title)),
@@ -1060,7 +1070,11 @@ const OpenItems = Html.component({
                     .attrs(buttonAttributes("inline", "lf-oi-title-link"))
                     .attr("disabled", readonly ? "" : undefined)
                     .on("click", msg)
-                    .children(drawInline(h, entry.title)),
+                    .children(
+                      h.span
+                        .class("lf-oi-item-title")
+                        .children(drawInline(h, entry.title)),
+                    ),
                   h.span.class("lf-oi-status").children(entry.status),
                 ],
                 body: entry.detail ? drawInline(h, entry.detail) : null,
@@ -1205,7 +1219,11 @@ const OpenItems = Html.component({
                         .attrs(buttonAttributes("inline", "lf-oi-title-link"))
                         .attr("disabled", readonly ? "" : undefined)
                         .on("click", msg)
-                        .children(drawInline(h, rec.title))
+                        .children(
+                          h.span
+                            .class("lf-oi-item-title")
+                            .children(drawInline(h, rec.title)),
+                        )
                     : h.span
                         .class("lf-oi-item-title")
                         .children(drawInline(h, rec.title)),

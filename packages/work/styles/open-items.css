@@ -56,7 +56,6 @@ lf-open-items .lf-oi-filter {
   font: var(--lf-font-small);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  border-color: color-mix(in srgb, var(--lf-rule) 85%, transparent);
 }
 
 .lf-oi-filter-count {
@@ -130,6 +129,9 @@ lf-open-items .lf-oi-bulk {
   padding-block: 0;
   padding-inline: var(--lf-sp-2);
   font: var(--lf-font-small);
+}
+
+.lf-oi-bulk-text {
   color: var(--lf-muted);
 }
 
@@ -229,14 +231,7 @@ lf-open-item[data-lf-oi-state="dismissed"] .lf-oi-item-title {
 lf-open-items .lf-oi-title-link {
   text-align: start;
   font: var(--lf-font-choice);
-  color: var(--lf-ink);
   padding: 0;
-}
-
-.lf-oi-row[data-lf-oi-state="done"] .lf-oi-title-link,
-.lf-oi-row[data-lf-oi-state="dismissed"] .lf-oi-title-link {
-  font: var(--lf-font-ui);
-  color: var(--lf-muted);
 }
 
 .lf-oi-body {
@@ -337,10 +332,6 @@ lf-open-item > details > summary {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding-inline-start: 8px;
-  border: 1px solid color-mix(in srgb, var(--lf-accent) 45%, var(--lf-border));
-  border-radius: var(--lf-r);
-  background: var(--lf-accent-tint);
 }
 
 .lf-oi-take-hint {
@@ -369,10 +360,6 @@ lf-open-items .lf-oi-take {
 
 lf-open-items .lf-oi-take {
   max-inline-size: 16rem;
-  border-start-start-radius: 0;
-  border-end-start-radius: 0;
-  border-block: 0;
-  border-inline-end: 0;
 }
 
 .lf-oi-take-label {
@@ -391,11 +378,17 @@ lf-open-items .lf-oi-link {
   white-space: nowrap;
 }
 
-lf-open-items .lf-oi-link[data-lf-oi-kind="decision"] {
+.lf-oi-link-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lf-oi-link-text[data-lf-oi-kind="decision"] {
   color: var(--lf-ok-ink);
 }
 
-lf-open-items .lf-oi-link[data-lf-oi-kind="recommended"] {
+.lf-oi-link-text[data-lf-oi-kind="recommended"] {
   color: var(--lf-accent);
 }
 
@@ -423,8 +416,7 @@ lf-open-items .lf-oi-link[data-lf-oi-kind="recommended"] {
   opacity: 0.6;
 }
 
-.lf-oi-dismissed .lf-oi-item-title,
-.lf-oi-dismissed .lf-oi-title-link {
+.lf-oi-dismissed .lf-oi-item-title {
   color: var(--lf-muted);
 }
 

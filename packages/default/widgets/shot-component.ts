@@ -571,8 +571,7 @@ const showsPicture = (
   { view, position }: Pick<Model, "view" | "position">,
   side: typeof Side.Type,
 ) =>
-  view === "pair" ||
-  (view === "slider" && position !== (side === "before" ? 0 : 100));
+  view === "pair" || (view === "slider" && position !== (side === "before" ? 0 : 100));
 // Shot owns the two frames while its view moves them between Pair and Slider.
 const ShotFrame = Html.component({
   name: "ShotFrame",

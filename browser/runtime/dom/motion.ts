@@ -27,7 +27,7 @@
 // measure once around that composition and show one FLIP from the current layout to the
 // final layout. A widget whose drag moves its own nodes defers its correction.
 
-import { pagePresented } from "../base/page-paint.js";
+import { pagePresented } from "../base/page-readiness.js";
 import { inChrome } from "../base/ui-marks.js";
 import { layoutChanged } from "../lib/widget-events.js";
 import { motionEasing, motionTime } from "../lib/motion-timing.js";

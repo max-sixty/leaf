@@ -89,13 +89,8 @@ import { DATA_BODY } from "../readings/syntax.js";
 import { HEADING } from "../readings/passages.js";
 import { isAddressable } from "../readings/anchor-resolution.js";
 import { titledElement, titlingHeading } from "../readings/addressable-names.js";
-import {
-  BLOCK,
-  blockAnchor,
-  blockKind,
-  codeOf,
-  type BlockKind,
-} from "../readings/block-anchors.js";
+import { blockKind, codeOf } from "../readings/block-anchors.js";
+import { BLOCK, blockAnchor, type BlockKind } from "../readings/block-attributes.js";
 import type { SourceNode } from "../state/page-source.js";
 import { DOCUMENT } from "../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";

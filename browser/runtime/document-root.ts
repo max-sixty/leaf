@@ -2,11 +2,12 @@
    and Leaf's chrome.
 
    `LeafDocument` draws the body's children: the authored page (`drawNodes`) and, last,
-   `ChromeRoot`, which draws `div.lf-chrome` after every box the page writes, so it
-   stacks over them (chrome.css, `body > div:scope`). The body keeps the attributes the
-   author wrote, as parsed; a revision rewrites them as it rewrites `<html>`'s
-   (features/version.ts). Placing chrome atoms inside `ChromeRoot` keeps chrome updates
-   (opening About, toggling annotations) from walking `drawNodes`.
+   `ChromeFeature` (provided with `ChromeRoot` in `mountDocument`), which draws
+   `div.lf-chrome` after every box the page writes, so it stacks over them (chrome.css,
+   `body > div:scope`). The body keeps the attributes the author wrote, as parsed; a
+   revision rewrites them as it rewrites `<html>`'s (features/version.ts). Placing chrome
+   atoms inside `ChromeRoot` keeps chrome updates (opening About, toggling annotations)
+   from walking `drawNodes`.
 
    `LeafDocument` alone writes the document's head (`HtmlHead`): the tab's title, with
    what waits on the user counted in front of the authored one (`tabTitle`), `<html>`'s
@@ -47,6 +48,7 @@ import {
   Component,
   Context,
   Effect,
+  Feature,
   Head,
   Html,
   HtmlHead,
@@ -181,6 +183,10 @@ const ChromeMessage = UiSchema.TaggedEnum({
   // A close put the comment box away.
   LeftBox: {},
 });
+
+class ChromeFeature extends Feature.Service<ChromeFeature>()("leaf/Chrome", {
+  props: Schema.Struct({}),
+}) {}
 
 const ChromeRoot = Html.component({
   name: "leaf/Chrome",
@@ -462,7 +468,15 @@ const LeafDocument = Html.component({
       ? [HtmlHead.htmlData("data-lf-sample-block", "")]
       : []),
   ],
-  view: (h) => contents(h, [...drawNodes(h, h.reads.nodes), ChromeRoot(h, {})]),
+  view: (h) =>
+    contents(h, [
+      ...drawNodes(h, h.reads.nodes),
+      ChromeFeature.render(h, {
+        key: "chrome",
+        props: {},
+        fallback: () => contents(h, []),
+      }),
+    ]),
 });
 
 // What a tooltip asks of the page as it opens (lib/tooltip.js). A pointer resting on its
@@ -614,8 +628,11 @@ const rootLayers = (port: MessagePort | undefined) =>
  *  type carries it to the root, less what the root provides itself. */
 type RootRequirements = Exclude<
   | Component.Requirements<typeof LeafRoot>
+  | Component.Requirements<typeof ChromeRoot>
   | Layer.Services<ReturnType<typeof rootLayers>>,
-  Layer.Success<ReturnType<typeof rootLayers>> | AtomRegistry.AtomRegistry
+  | Layer.Success<ReturnType<typeof rootLayers>>
+  | AtomRegistry.AtomRegistry
+  | ChromeFeature
 >;
 
 /** What a Feature's implementation among the application's Layers may leave to the tree
@@ -676,9 +693,18 @@ export const mountDocument = <Provided = never>(
         : null,
     };
     const docContext = yield* openDocumentLayer<
-      Layer.Success<ReturnType<typeof rootLayers>> | RootRequirements | Provided,
+      | Layer.Success<ReturnType<typeof rootLayers>>
+      | RootRequirements
+      | Provided
+      | ChromeFeature,
       TreeProvided
-    >(document, rootLayers(connection?.port).pipe(Layer.provideMerge(rootLayer)));
+    >(
+      document,
+      ChromeFeature.toLayer(ChromeRoot).pipe(
+        Layer.provideMerge(rootLayers(connection?.port)),
+        Layer.provideMerge(rootLayer),
+      ),
+    );
     yield* first.pipe(
       Effect.andThen(
         Effect.gen(function* () {

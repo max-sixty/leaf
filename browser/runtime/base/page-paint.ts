@@ -1,6 +1,5 @@
-/* Import-free vocabulary of runtime-painted attributes, and the readers of the
-   readiness stamps. Readers of a paint name do not start presentation, import widgets
-   or reach transport through its writers. */
+/* Import-free vocabulary of runtime-painted attributes and sideways-scroll tags, safe to
+   import without a DOM lib. Readiness-stamp DOM readers live in `base/page-readiness.ts`. */
 
 // Attributes the runtime may paint onto elements the page owns: the source each runtime
 // writer uses, and with the declared marks (`$marks`) the vocabulary `isPagePaint` reads,
@@ -141,12 +140,3 @@ export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   layoutShell: "data-lf-layout-shell",
   ...RUNTIME_PAINT_ATTRIBUTE,
 });
-
-// Whether the page has presented: the stamp readings/presentation.js writes once on `body` and
-// never takes back.
-export const pagePresented = () =>
-  document.body.hasAttribute(PAGE_PAINT_ATTRIBUTE.presented);
-
-// Whether widgets and anchor preparation have finished, independently of state.
-export const pageUpgraded = () =>
-  document.body.hasAttribute(PAGE_PAINT_ATTRIBUTE.upgraded);

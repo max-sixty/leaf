@@ -1011,3 +1011,107 @@ test("a link into the page that scrolls holds its reading region beside its card
   tree.close();
   body.remove();
 });
+
+test("non-template holdsMarkup nodes draw real child elements without advancing keys, indexing, or mounting seats inside", async () => {
+  const seenKeys = [];
+  let seq = 0;
+  const nodes = parseNodes(
+    '<pre id="code"><code><a id="inner-link" href="https://example.com/">Docs</a>' +
+      '<lf-unknown id="inner-custom">x</lf-unknown>' +
+      '<template id="inner-tmpl"><span>keep</span></template>' +
+      "<script>window.__ran = true;</script></code></pre>" +
+      '<p id="after"><code class="language-math">x^2</code></p>' +
+      '<template id="outer-tmpl"><em>raw</em></template>',
+    {
+      keyOf: () => {
+        const key = `~${++seq}`;
+        seenKeys.push(key);
+        return key;
+      },
+    },
+  );
+  // Only <pre>, <p>, <code class="language-math">, and outer <template> advance keys.
+  assert.deepEqual(seenKeys, ["~1", "~2", "~3", "~4"]);
+  const index = indexSource(nodes);
+  assert.equal(index.byId.has("code"), true);
+  assert.equal(index.byId.has("inner-link"), false);
+  assert.equal(index.byId.has("inner-custom"), false);
+  assert.equal(index.byId.has("inner-tmpl"), false);
+  const [pre, , outerTmpl] = nodes;
+  assert.deepEqual(pre.children, []);
+  assert.equal(outerTmpl.markup, "<em>raw</em>");
+
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tree = mountTree(host, nodes);
+  try {
+    await settled();
+    await whenApplicationPresented();
+    const link = host.querySelector("#inner-link");
+    assert.ok(link);
+    assert.equal(link.getAttribute("target"), null);
+    assert.equal(link.getAttribute("data-lf-external"), null);
+    assert.equal(host.querySelector("#inner-custom")?.textContent, "x");
+    assert.equal(host.querySelector("#inner-tmpl")?.innerHTML, "<span>keep</span>");
+    assert.equal(host.querySelector("#code script"), null);
+    assert.equal(host.querySelector("#outer-tmpl")?.innerHTML, "<em>raw</em>");
+    assert.equal(host.querySelector("code.language-math")?.textContent, "x^2");
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+test("revising non-template markup across structural changes redraws cleanly without stale DOM errors", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const rev1 = parseNodes(
+    '<pre id="swap" style="--lf-code-block: 1"><code>one\n  two\n</code></pre>',
+  );
+  const tree = mountTree(host, rev1);
+  try {
+    await settled();
+    await whenApplicationPresented();
+    const swap = host.querySelector("#swap");
+    assert.ok(swap);
+    assert.equal(host.querySelectorAll("#swap [data-lf-pre-line]").length, 2);
+
+    const rev2 = reviseSource(
+      rev1,
+      parseNodes('<pre id="swap" style="--lf-code-block: 1">plain\n  text\n</pre>'),
+      { held: null, arriving: null },
+    );
+    tree.revise(rev2);
+    await settled();
+    await whenApplicationPresented();
+    assert.equal(host.querySelector("#swap"), swap, "rewriting markup keeps the <pre>");
+    assert.equal(host.querySelector("#swap code"), null);
+    assert.equal(host.querySelector("#swap")?.textContent, "plain\n  text\n");
+    assert.equal(host.querySelectorAll("#swap [data-lf-pre-line]").length, 2);
+
+    const rev3 = reviseSource(
+      rev2,
+      parseNodes(
+        '<pre id="swap" style="--lf-code-block: 1"><code class="language-json">{"ok": true}\n</code></pre>',
+      ),
+      { held: null, arriving: null },
+    );
+    tree.revise(rev3);
+    await settled();
+    await whenApplicationPresented();
+    assert.equal(
+      host.querySelector("#swap"),
+      swap,
+      "subsequent rewrite keeps the <pre>",
+    );
+    assert.equal(
+      host.querySelector("#swap code")?.getAttribute("data-lf-syntax"),
+      "json",
+    );
+    assert.equal(host.querySelector("#swap")?.textContent, '{"ok": true}\n');
+    assert.ok(tokenRangesIn(host.querySelector("#swap")).length > 0);
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});

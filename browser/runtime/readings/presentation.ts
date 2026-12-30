@@ -64,7 +64,8 @@ import { activityTransitionAt } from "../state/clock.js";
 import { renderingState } from "../base/rendering.js";
 import { nearObserver } from "../dom/geometry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
-import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { pagePresented } from "../base/page-readiness.js";
 import { createStateAtom } from "../base/state-atom.js";
 import type { ServedState } from "../../types/contract.js";
 

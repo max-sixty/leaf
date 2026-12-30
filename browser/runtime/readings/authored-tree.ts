@@ -18,11 +18,13 @@
    - Any non-opaque named group (`reading-role: group`), plain or upgraded, carries the
      key scope of the question it stands for, read from the questions' state
      (`AskingGroup`).
-   - `<template>` (non-shadow), `<pre>` and `<code class="language-math">`
-     (`node.markup !== undefined`): populate `.prop("innerHTML", node.markup)`; all
-     except `<template>` attach `CodeBlock` to dress lines, syntax highlighting, and
-     formulas on mount and whenever `markup` changes. A Markdown body is the elements
-     its words render to (records/page-markdown.ts, `markdownSource`), drawn as any.
+   - `<template>` (non-shadow) keeps `.prop("innerHTML", node.markup)`.
+   - `<pre>` and `<code class="language-math">` (`node.markup !== undefined` on a
+     non-`<template>`) draw the elements their markup parses to, with no keys and no
+     `Seat` or `ReadingRegions` inside, and attach `CodeBlock`, which dresses them and
+     writes the markup a revision changes.
+     A Markdown body is the elements its words render to (records/page-markdown.ts,
+     `markdownSource`), drawn as any.
    - `<template shadowrootmode>` (or attached `shadowRoot`) on any element but an opaque
      one: extracted into `node.shadow` and attached directly to the host element via
      `DeclaredShadow`.
@@ -52,7 +54,6 @@ import type { DrawnOccurrence } from "../base/ui-marks.js";
 import {
   PAGE_PAINT_ATTRIBUTE,
   RUNTIME_PROJECTED_ATTRIBUTE,
-  sidewaysBlock,
 } from "../base/page-paint.js";
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
@@ -75,7 +76,12 @@ import {
   type SourceNode,
 } from "../state/page-source.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
-import { computeDeclaredMarks, type MarkableElement } from "./declared-marks.js";
+import {
+  computeDeclaredMarks,
+  isOpaqueTag,
+  scrolls,
+  type MarkableElement,
+} from "./declared-marks.js";
 import { dressEach } from "./code-highlighting.js";
 import { hearLayers } from "../dom/layer-stack.js";
 import { isFormula } from "../lib/formulas.js";
@@ -223,27 +229,6 @@ type MutableSource = {
   view?: true | undefined;
 };
 
-// A box the tree draws as a scroll surface its element holds (`drawPlainElement`, and a
-// widget's seat): a block the theme scrolls sideways whatever its class says (a `pre`, a
-// table that lays data out, a widget that shows its data whole), and a bounded block,
-// which scrolls inside its own height. A box the page's `lf-scroll` class marks is held
-// for as long as its class says (dom/reach.js).
-const scrolls = (node: MutableSource, marks: Readonly<Record<string, string>>) =>
-  !node.ns &&
-  (sidewaysBlock(node.tag, (name) => node.attrs[name]) ||
-    (marks[kernelMarks.content.attribute] === "data" &&
-      !Object.hasOwn(marks, kernelMarks.verbatim.attribute)) ||
-    Object.hasOwn(marks, kernelMarks.scrollable.attribute));
-
-const isOpaqueTag = (
-  element: Element,
-  declarations: Readonly<Record<string, WidgetDeclaration | undefined>>,
-): boolean => {
-  const tag = element.localName;
-  if (element.namespaceURI && element.namespaceURI !== HTML_NS) return false;
-  return tag.includes("-") && tag !== "lf-age" && !Object.hasOwn(declarations, tag);
-};
-
 /** Walk DOM `nodes` (e.g. `<template id="lf-source">.content` or a detached
  *  `setHTMLUnsafe` element) into immutable, marked `SourceNode[]`. */
 export function walkSource(
@@ -277,7 +262,7 @@ export function walkSource(
         };
       }
     }
-    if (isOpaqueTag(element, declarations)) {
+    if (isOpaqueTag(element.localName, ns, declarations)) {
       return {
         tag: element.localName,
         key,
@@ -496,12 +481,31 @@ export const flushSubscription = <R = never>(
 // ---------- Mounts for atomic markup, declarative shadows, and opaque custom elements ----------
 
 /** Dresses an atomic code or math block (line boxing, syntax highlighting, formula
- *  typesetting) on mount and whenever a live revision changes its markup. */
+ *  typesetting) on mount and whenever a live revision changes its markup, which it
+ *  writes, since the dressing has moved the nodes the view drew (`FirstMarkup`). */
 const CodeBlock = Mount.make(
   "leaf/CodeBlock",
   { args: { markup: Schema.String } },
-  (element: Element, _args, changes) => dressEach(element, changes),
+  (element: Element, { markup }, changes) => {
+    let drawn = markup;
+    return dressEach(element, changes, ({ markup }) => {
+      if (markup !== drawn) element.innerHTML = drawn = markup;
+    });
+  },
 );
+
+/** The markup a code or math block first stood with, whose elements its view draws for
+ *  as long as it stands. */
+const FirstMarkup = Html.component({
+  name: "leaf/FirstMarkup",
+  props: Schema.Struct({ markup: Schema.String }),
+  model: Schema.String,
+  message: Schema.Never,
+}).make({
+  init: ({ props }) => props.markup,
+  update: {},
+  parts: (_p, first) => ({ first }),
+});
 
 /** Attaches to `host` the root `spec` declares, or answers null where it can't host one
  *  or a script gave it one. A component's constructor often calls `attachShadow`
@@ -602,6 +606,28 @@ export const mergeSourceAttrs = (
   return merged;
 };
 
+/** The markup an element holds whole, drawn as elements. */
+const drawMarkup = (h: Html.H<never>, markup: string): never => {
+  const parsed = document.createElement("template");
+  parsed.innerHTML = markup;
+  const draw = (parent: ParentNode): unknown[] =>
+    [...parent.childNodes].flatMap<unknown>((node) => {
+      if (node instanceof Text) return [node.data];
+      if (!(node instanceof Element)) return [];
+      const attrs = elementAttrs(node);
+      // A script made as an element runs, and the page runs its own already
+      // (`extractExecutableScripts`).
+      if (node.localName === "script" && isExecutableScript(attrs)) return [];
+      const element = h.el(node.localName).attrs(attrs);
+      return [
+        node.localName === "template"
+          ? element.prop("innerHTML", node.innerHTML)
+          : element.children(draw(node) as never),
+      ];
+    });
+  return draw(parsed.content) as never;
+};
+
 const drawText = (h: Html.H<never>, text: string) =>
   /\S/.test(text)
     ? h.span
@@ -621,7 +647,9 @@ type MountRequirements<D> =
 export type AuthoredRequirements =
   | SeatFeature
   | IconFeature
-  | Component.Headless.Requirements<typeof AskingGroup | typeof ReadingRegions>
+  | Component.Headless.Requirements<
+      typeof AskingGroup | typeof FirstMarkup | typeof ReadingRegions
+    >
   | MountRequirements<
       | typeof CodeBlock
       | typeof DeclaredShadow
@@ -816,6 +844,21 @@ const drawAttributed = (
       .attrs(attrs),
     node,
   );
+  if (markup !== undefined && !node.opaque && !node.shadow && node.tag !== "template")
+    return FirstMarkup(h, {
+      key: node.key,
+      props: { markup },
+      view: ({ first }) =>
+        ReadingRegions(h, {
+          key: node.key,
+          view: (regions) => {
+            const block = element.children(drawMarkup(h, first));
+            return (
+              region === undefined ? block : regions.region(block, region)
+            ).onMount(CodeBlock({ markup }) as never) as never;
+          },
+        }) as never,
+    });
   const drawn = node.opaque
     ? element
     : markup !== undefined
@@ -829,9 +872,7 @@ const drawAttributed = (
     ? OpaqueMount({ markup: node.markup ?? "" })
     : node.shadow
       ? DeclaredShadow(node.shadow)
-      : markup !== undefined && node.tag !== "template"
-        ? CodeBlock({ markup })
-        : undefined;
+      : undefined;
   // A link to a place on the page opens the card that shows it (annotations/previews.js),
   // whose trigger carries a mount of its own.
   if (!dressing && node.tag === "a" && !node.ns && node.attrs.href?.startsWith("#"))

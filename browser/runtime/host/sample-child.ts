@@ -20,7 +20,7 @@ import { onLocationChange } from "../dom/focus.js";
 import { declaresCustomProperty } from "../lib/css-property.js";
 import { nextDraw } from "../lib/effect-helpers.js";
 import { exceptionRecord } from "../lib/exception.js";
-import { pagePresented, pageUpgraded } from "../base/page-paint.js";
+import { pagePresented, pageUpgraded } from "../base/page-readiness.js";
 import { hearFrameNotice } from "../base/frame-visibility.js";
 import { inSample, SamplePort, sendToHost } from "../base/sample-port.js";
 import { startNearWork, whenArrived } from "../readings/presentation.js";

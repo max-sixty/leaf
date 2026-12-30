@@ -175,7 +175,8 @@ import {
 } from "../dom/shadow.js";
 import { emptied, registry, settlementIn, upgrades } from "../state/registry.js";
 import { SUGGESTION } from "../shared/suggestion.js";
-import { PAGE_PAINT_ATTRIBUTE, pageUpgraded } from "../base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { pageUpgraded } from "../base/page-readiness.js";
 import { ServerClient } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
 import { readApplication, selectPart } from "../state/semantic-state.js";

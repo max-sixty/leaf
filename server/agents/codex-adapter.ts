@@ -25,12 +25,7 @@ import {
 import { isDarwin, writeFdLine } from "../platform/fs-ops";
 import { readEnv, retryDelaySeconds } from "../platform/util";
 import { findExecutable } from "../platform/which";
-import {
-  KERNEL_PROTOCOL,
-  LIFECYCLE_WAIT_TIMEOUT,
-  Leases,
-  readAdapterLeaf,
-} from "../platform/leases";
+import { KERNEL_PROTOCOL, Leases, readAdapterLeaf } from "../platform/leases";
 import { RefusedError, errorMessage } from "../platform/refusals";
 import { writeRefusal } from "../records/admission";
 import { withPageTransaction } from "../records/transaction";
@@ -53,14 +48,12 @@ import { agentFindings } from "./page-ops";
 import { Presence } from "./presence";
 import { sameSessionStamp } from "./schemas";
 import { ServerControl } from "./server-control";
-import { Sessions, isSessionLive, isTurnOpen, turnIdOf } from "./sessions";
+import { Sessions, isTurnOpen, turnIdOf } from "./sessions";
 import { checkServerState, REVIVAL_CHECK_INTERVAL, type ServerStatus } from "./watch";
 
 const QUEUE_TIMEOUT: Duration.Duration = Duration.seconds(20);
 const POINTER_WINDOW_MS = 60_000;
 const TURN_CHECK_INTERVAL: Duration.Duration = Duration.seconds(1);
-const STARTUP_GRACE_MS = Duration.toMillis(LIFECYCLE_WAIT_TIMEOUT);
-const EMPTY_GRACE_MS = 1_000;
 
 /** Say on stderr, which is the task's `codex.log`, what went wrong. */
 const note = (line: string) => writeFdLine(2, line).pipe(Effect.ignore);
@@ -69,12 +62,13 @@ const runCodexCommand = Effect.fn("codexAdapter.runCodex")(function* (
   program: string,
   args: ReadonlyArray<string>,
   what = "Codex queue command",
+  cwd?: string,
 ): Effect.fn.Return<
   void,
   RefusedError | PlatformError.PlatformError,
   ChildProcessSpawner.ChildProcessSpawner
 > {
-  const result = yield* runCommandCapture(program, args).pipe(
+  const result = yield* runCommandCapture(program, args, { cwd }).pipe(
     Effect.timeoutOrElse({
       duration: QUEUE_TIMEOUT,
       orElse: () => Effect.fail(new RefusedError({ reason: `${what} timed out` })),
@@ -90,8 +84,8 @@ const runCodexCommand = Effect.fn("codexAdapter.runCodex")(function* (
 });
 
 /** Prove that `codexPath` provides durable task queueing (`codex queue --help`). */
-const checkQueueCommand = (codexPath: string) =>
-  runCodexCommand(codexPath, ["queue", "--help"]);
+const checkQueueCommand = (codexPath: string, cwd?: string) =>
+  runCodexCommand(codexPath, ["queue", "--help"], "Codex queue command", cwd);
 
 /** Hand one XML pointer prompt to Codex's durable same-task queue. */
 const queueDelivery = (codexPath: string, threadId: string, prompt: string) =>
@@ -252,80 +246,100 @@ const startAdapter = Effect.fn("codexAdapter.startAdapter")(function* (
 });
 
 /**
- * Ensure a live Codex delivery adapter is running for `harness`. Where no
- * adapter could reach the task, start none and tell the agent to wait for the
- * user's input itself.
+ * Ensure a live Codex delivery adapter is running for `harness`. When
+ * `options.publishClaim` is supplied, validates `codex queue` before running it
+ * (so a missing/unsupported `codex` leaves any existing claim untouched) and
+ * rechecks `.wait` afterward (so a retiring adapter cannot strand the new claim).
+ * Where no adapter could reach the task, start none and tell the agent to wait
+ * for the user's input itself.
  */
-export const ensureAdapter = Effect.fn("codexAdapter.ensureAdapter")(function* (
+export const ensureAdapter = Effect.fn("codexAdapter.ensureAdapter")(function* <
+  E = never,
+  R = never,
+>(
   harness: HarnessInstance,
-  deadline?: Duration.Input,
+  options?: {
+    readonly deadline?: Duration.Input | undefined;
+    readonly publishClaim?: Effect.Effect<void, E, R> | undefined;
+  },
 ): Effect.fn.Return<
   void,
-  RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+  E | RefusedError | PlatformError.PlatformError | FileLockError | LockTimeoutError,
+  | R
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
   | Leases
   | StateHome
-  | Sessions
   | Harnesses
-  | Claims
   | ChildProcessSpawner.ChildProcessSpawner
 > {
+  const fs = yield* FileSystem.FileSystem;
   const leases = yield* Leases;
   const home = yield* StateHome;
-  const sessions = yield* Sessions;
   const harnesses = yield* Harnesses;
-  const claims = yield* Claims;
 
   // `codex queue` reaches only a task whose transcript this machine's Codex keeps. A
   // Codex Cloud machine runs a task's commands and keeps none of it.
   if ((yield* harnesses.transcriptPath(harness)) === undefined) {
+    if (options?.publishClaim !== undefined) yield* options.publishClaim;
     return yield* noteFindings(agentFindings.turnNotOpened());
   }
 
   const waitPath = home.sessionLeasePath(harness.session, "wait");
-  const runningLeaf = yield* readAdapterLeaf(waitPath);
-  const delivering =
-    runningLeaf === undefined
-      ? yield* leases.leaseSpeaksHere(waitPath)
-      : (yield* isRunningLeaf(runningLeaf)) &&
-        runningLeaf["protocol"] === KERNEL_PROTOCOL;
-  if (delivering) return;
+  const checkDelivering = Effect.gen(function* () {
+    const runningLeaf = yield* readAdapterLeaf(waitPath);
+    const live =
+      runningLeaf === undefined
+        ? yield* leases.leaseSpeaksHere(waitPath)
+        : (yield* isRunningLeaf(runningLeaf)) &&
+          runningLeaf["protocol"] === KERNEL_PROTOCOL;
+    return { live, replacing: runningLeaf !== undefined };
+  });
 
-  const executable = yield* findExecutable("codex");
-  if (executable === undefined) {
-    return yield* new RefusedError({
-      reason: "cannot find the `codex` executable on PATH",
-    });
+  const verifyCodex = Effect.gen(function* () {
+    const executable = yield* findExecutable("codex");
+    if (executable === undefined) {
+      return yield* new RefusedError({
+        reason: "cannot find the `codex` executable on PATH",
+      });
+    }
+    yield* fs.makeDirectory(home.root, { recursive: true });
+    yield* checkQueueCommand(executable, home.root);
+    return executable;
+  });
+
+  let status = yield* checkDelivering;
+  let executable = status.live ? undefined : yield* verifyCodex;
+
+  if (options?.publishClaim !== undefined) {
+    yield* options.publishClaim;
+    if (status.live) status = yield* checkDelivering;
   }
+  if (status.live) return;
 
-  const held = yield* claims.held(harness.session);
-  if (held.length === 0) {
-    const owner = yield* harnesses.owner(harness);
-    yield* sessions.ensure(harness.session, owner);
-  }
-
+  executable ??= yield* verifyCodex;
   yield* startAdapter(
     harness,
     executable,
-    runningLeaf !== undefined && deadline !== undefined ? Duration.zero : deadline,
+    status.replacing && options?.deadline !== undefined
+      ? Duration.zero
+      : options?.deadline,
   );
 });
 
 /**
  * Run the long-lived Codex delivery adapter loop, superseding any earlier wait
  * lease with adapter provenance, tracking terminal dialogs, and offering
- * waiting deliveries between turns. Retires once the session owner has ended or
- * zero held claims persist for the grace window (`STARTUP_GRACE_MS` before the
- * first claim lands, `EMPTY_GRACE_MS` thereafter, or `options.emptyGraceMs`).
+ * waiting deliveries between turns. Retires as soon as no live claims remain,
+ * rechecking once after releasing `.wait` so a concurrent claim-first start
+ * cannot miss a retiring adapter.
  */
 export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   harness: HarnessInstance,
   codexPath: string,
   options?: {
     readonly onReady?: (() => Effect.Effect<void>) | undefined;
-    readonly emptyGraceMs?: number | undefined;
   },
 ): Effect.fn.Return<
   number,
@@ -336,7 +350,6 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   | Leases
   | StateHome
   | Sessions
-  | Harnesses
   | Claims
   | Presence
   | Delivery
@@ -348,7 +361,6 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   const leases = yield* Leases;
   const home = yield* StateHome;
   const sessions = yield* Sessions;
-  const harnesses = yield* Harnesses;
   const claims = yield* Claims;
   const presence = yield* Presence;
   const delivery = yield* Delivery;
@@ -356,15 +368,16 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
   const serverControl = yield* ServerControl;
 
   const provenance = yield* installProvenance({ includePath: true });
-  yield* checkQueueCommand(codexPath);
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
+      const adapterScope = yield* Scope.Scope;
       const waitPath = home.sessionLeasePath(harness.session, "wait");
+      const leaseMeta = { ...provenance, protocol: KERNEL_PROTOCOL };
 
-      const watch = yield* Scope.fork(yield* Scope.Scope);
-      const waitLease = yield* leases
-        .supersede(waitPath, { ...provenance, protocol: KERNEL_PROTOCOL })
+      let watch = yield* Scope.fork(adapterScope);
+      let waitLease = yield* leases
+        .supersede(waitPath, leaseMeta)
         .pipe(Scope.provide(watch));
       const dialog = yield* makeCodexDialog(harness.session);
 
@@ -377,8 +390,6 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
       const servers = new Map<string, ServerStatus>();
       const loggedErrors = new Set<string>();
       let failures = 0;
-      let seenClaim = false;
-      let emptySinceMs: number | null = null;
 
       while (true) {
         const waitStillNamed = yield* waitLease.stillNamed.pipe(
@@ -391,46 +402,25 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         const pass = yield* Effect.gen(function* () {
           const held = yield* claims.held(harness.session);
           if (held.length === 0) {
-            const known = yield* sessions.readLifecycle(harness.session);
-            const ownerGone =
-              known !== null &&
-              (!isSessionLive(known) ||
-                !(yield* harnesses.ownerLives(known.owner, known, harness.session)));
-            const nowMs = yield* Clock.currentTimeMillis;
-            if (emptySinceMs === null) emptySinceMs = nowMs;
-            const graceMs =
-              options?.emptyGraceMs ?? (seenClaim ? EMPTY_GRACE_MS : STARTUP_GRACE_MS);
-            if (ownerGone || nowMs - emptySinceMs >= graceMs) {
-              if ((yield* claims.held(harness.session)).length === 0) {
-                yield* Scope.close(watch, Exit.void).pipe(
-                  Effect.andThen(
-                    fs.remove(home.sessionCodexLogPath(harness.session), {
-                      force: true,
-                    }),
-                  ),
-                  Effect.ignore,
-                );
-                return "retired" as const;
-              }
-              seenClaim = true;
-              emptySinceMs = null;
-            } else {
-              yield* feed.sync({
-                pageDirs: [],
-                extraDirs: [home.claimsHome],
-                files: [waitPath, sessions.lifecycleFile(harness.session)],
-              });
-              return "empty" as const;
+            yield* Scope.close(watch, Exit.void).pipe(Effect.ignore);
+            if ((yield* claims.held(harness.session)).length === 0) {
+              yield* fs
+                .remove(home.sessionCodexLogPath(harness.session), { force: true })
+                .pipe(Effect.ignore);
+              return "retired" as const;
             }
+            if (yield* leases.leaseSpeaksHere(waitPath)) {
+              return "retired" as const;
+            }
+            watch = yield* Scope.fork(adapterScope);
+            waitLease = yield* leases
+              .supersede(waitPath, leaseMeta)
+              .pipe(Scope.provide(watch));
+            return "resumed" as const;
           }
-          seenClaim = true;
-          emptySinceMs = null;
-          const activeHeld =
-            held.length > 0 ? held : yield* claims.held(harness.session);
-          if (activeHeld.length === 0) return "empty" as const;
           const known = yield* sessions.readLifecycle(harness.session);
           yield* feed.sync({
-            pageDirs: activeHeld.map(({ claim }) => claim.page),
+            pageDirs: held.map(({ claim }) => claim.page),
             extraDirs: [home.claimsHome],
             files: [
               waitPath,
@@ -441,7 +431,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
             ],
           });
           let waits = false;
-          for (const { claim } of activeHeld) {
+          for (const { claim } of held) {
             const { revive } = yield* checkServerState(
               claim.page,
               servers,
@@ -494,22 +484,7 @@ export const runAdapter = Effect.fn("codexAdapter.runAdapter")(function* (
         }
         if (pass.value === "retired") return 0;
         failures = 0;
-
-        if (pass.value === "empty") {
-          const nowMs = yield* Clock.currentTimeMillis;
-          const graceMs =
-            options?.emptyGraceMs ?? (seenClaim ? EMPTY_GRACE_MS : STARTUP_GRACE_MS);
-          const remainingMs =
-            emptySinceMs === null
-              ? graceMs
-              : Math.max(10, graceMs - (nowMs - emptySinceMs));
-          yield* feed.awaitChange(
-            Duration.millis(
-              Math.min(Duration.toMillis(TURN_CHECK_INTERVAL), remainingMs),
-            ),
-          );
-          continue;
-        }
+        if (pass.value === "resumed") continue;
 
         const turnOpen = isTurnOpen(yield* sessions.readLifecycle(harness.session));
         if (turnOpen) {

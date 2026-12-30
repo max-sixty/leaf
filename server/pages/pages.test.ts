@@ -45,7 +45,9 @@ import { RefusedError, type StructuredFinding } from "../platform/refusals";
 import { activateSource } from "../records/activation";
 import { writeRefusal } from "../records/admission";
 import { type EventRecord } from "../records/events";
+import { readRenderReading, writeRenderReading } from "../records/render-reading";
 import { withPageTransaction } from "../records/transaction";
+import { bindConnection } from "../serving/connections";
 import { judgePage, startPageServer } from "../serving/page-server";
 import { ServingRuntime } from "../serving/runtime";
 import { PageServices } from "../serving/service-record";
@@ -53,6 +55,7 @@ import {
   NoopWakeLayer,
   SharedServingRuntimeLayer,
 } from "../serving/serving-test-helpers";
+import { bindFile, hostBindingsPath } from "../source/file-bindings";
 import { parseSourceDocument } from "../source/html";
 import {
   LAYER_FILE,
@@ -1451,7 +1454,7 @@ describe("server/pages/hosting", () => {
         const pathService = yield* Path.Path;
         const fileLock = yield* FileLock;
 
-        // 1. Concurrent fresh `cmdInit` serializes under `events.jsonl` and `startLog`
+        // 1. Concurrent fresh `cmdInit` serializes on the page directory lock and `startLog`
         //    creates `events.jsonl` exclusively (`wx`) without truncating an existing log.
         const racePage = pathService.join(temp, "race-page");
         yield* fs.makeDirectory(racePage);
@@ -1466,7 +1469,7 @@ describe("server/pages/hosting", () => {
         const tracedLocks = Layer.succeed(FileLock, {
           ...fileLock,
           withLock: (filePath, use, opts) => {
-            if (filePath !== raceEvents) {
+            if (filePath !== canonRace || opts?.directory !== true) {
               return fileLock.withLock(filePath, use, opts);
             }
             const callNum = ++lockCalls;
@@ -1496,6 +1499,7 @@ describe("server/pages/hosting", () => {
         );
         yield* Deferred.await(secondWaiting);
         expect(yield* fs.exists(raceLayer)).toBe(false);
+        expect(yield* fs.exists(raceEvents)).toBe(false);
         yield* Deferred.succeed(releaseFirst, undefined);
         yield* Fiber.join(f1);
         yield* Fiber.join(f2);
@@ -1508,6 +1512,43 @@ describe("server/pages/hosting", () => {
         const dup = yield* startLog(canonRace).pipe(Effect.flip);
         expect(dup.reason._tag).toBe("AlreadyExists");
         expect(yield* fs.readFileString(raceEvents)).toBe(existingLog);
+
+        // 1b. Fresh `cmdInit` over an existing `layer.json` with no `events.jsonl`
+        //     still clears stale claims, connections, file bindings, and render readings.
+        const partialPage = pathService.join(temp, "partial-layer");
+        yield* cmdInit(partialPage);
+        const canonPartial = yield* canonicalPath(partialPage);
+        const home = yield* StateHome;
+        const claimsForPartial = yield* Claims;
+        const boundNote = pathService.join(temp, "note.txt");
+        yield* fs.writeFileString(boundNote, "hello");
+        yield* claimsForPartial.publish(
+          canonPartial,
+          yield* claimsForPartial.prepare(
+            { name: "claude-code", session: "stale-partial", agent: "Claude" },
+            canonPartial,
+            temp,
+          ),
+        );
+        yield* bindFile(canonPartial, "doc", boundNote);
+        yield* bindConnection(canonPartial, "api", "https://example.test", {
+          credentialEnv: "CLAUDE_PID",
+        });
+        yield* writeRenderReading(canonPartial, "digest-1", null, [], {});
+        // Remove only events.jsonl, leaving layer.json intact.
+        yield* fs.remove(pathService.join(canonPartial, EVENTS_FILE));
+        expect(yield* fs.exists(pathService.join(canonPartial, LAYER_FILE))).toBe(true);
+
+        yield* cmdInit(partialPage);
+        expect(yield* fs.exists(pathService.join(canonPartial, EVENTS_FILE))).toBe(
+          true,
+        );
+        expect(yield* claimsForPartial.read(canonPartial)).toBeNull();
+        expect(yield* fs.exists(yield* hostBindingsPath(canonPartial))).toBe(false);
+        expect(
+          yield* fs.readDirectory(pathService.join(home.root, "http-connections")),
+        ).toEqual([]);
+        expect(yield* readRenderReading(canonPartial)).toBeNull();
 
         // 2. Stop hook does not mint events.jsonl in a deleted claimed page's recreated folder.
         const deletedPage = pathService.join(temp, "deleted");

@@ -70,12 +70,7 @@ import {
 import { pluginRoot } from "../storage/files";
 import { sha256Hex, StateHome } from "../storage/state-home";
 import { Harnesses } from "./harnesses/index";
-import {
-  BRIDGE_ADDRESS,
-  BRIDGE_SESSION,
-  type BridgeAddressRecord,
-  type SessionOwner,
-} from "./schemas";
+import { BRIDGE_ADDRESS, BRIDGE_SESSION, type SessionOwner } from "./schemas";
 import { Sessions } from "./sessions";
 
 const DEFAULT_BRIDGE_KEY = "claude-code";
@@ -172,9 +167,6 @@ export interface SandboxBridgeService {
   readonly hasLiveSessions: (
     bridgeKey: string,
   ) => Effect.Effect<boolean, PlatformError.PlatformError>;
-  readonly readAddress: (
-    bridgeKey: string,
-  ) => Effect.Effect<BridgeAddressRecord | undefined, PlatformError.PlatformError>;
   /**
    * Spawn the detached bridge server and wait until it binds its loopback port
    * and writes its address record (or exits cleanly if another bridge won).
@@ -508,20 +500,6 @@ export class SandboxBridge extends Context.Service<
         return alive;
       });
 
-      const readAddress = Effect.fn("SandboxBridge.readAddress")(function* (
-        bridgeKey: string,
-      ): Effect.fn.Return<
-        BridgeAddressRecord | undefined,
-        PlatformError.PlatformError
-      > {
-        if (!(yield* fileLock.probeHeld(home.bridgePath(bridgeKey, "lock")))) {
-          return undefined;
-        }
-        return yield* withFsPath(
-          BRIDGE_ADDRESS.read(home.bridgePath(bridgeKey, "json")),
-        );
-      });
-
       const startDetachedServer = Effect.fn("SandboxBridge.startDetachedServer")(
         function* (
           bridgeKey: string,
@@ -553,7 +531,6 @@ export class SandboxBridge extends Context.Service<
         run,
         ensureSession,
         hasLiveSessions,
-        readAddress,
         startDetachedServer,
       });
     }),

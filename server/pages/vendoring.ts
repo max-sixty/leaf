@@ -26,7 +26,6 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { fsyncDirectories } from "../platform/fs-ops";
 import {
   RefusedError,
   type StructuredFinding,
@@ -42,7 +41,6 @@ import { clearConnections } from "../serving/connections";
 import { PageServices } from "../serving/service-record";
 import { clearBindings } from "../source/file-bindings";
 import {
-  LAYER_FILE,
   isShippedPackage,
   layerRoots,
   readLayerPackages,
@@ -70,7 +68,6 @@ import {
 import { DRAFTS_RECORD } from "../records/drafts-record";
 import {
   DRAFTS_FILE,
-  EVENTS_FILE,
   PACKAGES_DIR,
   canonicalPath,
   expandHome,
@@ -78,6 +75,7 @@ import {
   isAbsentError,
   isWithinDir,
   refuseStrayLink,
+  startLog,
   statIfExists,
 } from "../storage/files";
 import { hideFromGit, withRestartingServer } from "./hosting";
@@ -361,7 +359,7 @@ const initFreshUnlocked = Effect.fn("vendoring.initFresh")(function* (
   yield* clearBindings(canonicalDir);
   yield* clearRenderReading(canonicalDir);
   yield* writePlanRecord(canonicalDir, plan);
-  yield* fsyncDirectories([canonicalDir]);
+  yield* startLog(canonicalDir);
   return { plan, errors: [] };
 });
 
@@ -501,26 +499,17 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
       });
     }
     const fresh = yield* Effect.gen(function* () {
-      // Validate package selection before creating `events.jsonl` so refused inits
+      // Validate package selection before taking the directory lock so refused inits
       // leave no files in a newly created or uninitialized folder.
       const checked = yield* planPage(canonicalDir, selected, true);
-      const eventsPath = pathService.join(canonicalDir, EVENTS_FILE);
-      const layerPath = pathService.join(canonicalDir, LAYER_FILE);
-      return yield* fileLock.withLock(eventsPath, () =>
-        Effect.gen(function* () {
-          const [layerInfo, eventsInfo] = yield* Effect.all([
-            statIfExists(layerPath),
-            statIfExists(eventsPath),
-          ]);
-          if (layerInfo !== undefined || (eventsInfo?.size ?? 0) > 0) {
-            return null;
-          }
-          return yield* initFreshUnlocked(canonicalDir, checked).pipe(
-            Effect.onError(() =>
-              fs.remove(eventsPath, { force: true }).pipe(Effect.ignore),
-            ),
-          );
-        }),
+      return yield* fileLock.withLock(
+        canonicalDir,
+        () =>
+          Effect.gen(function* () {
+            if (yield* initialized(canonicalDir)) return null;
+            return yield* initFreshUnlocked(canonicalDir, checked);
+          }),
+        { directory: true },
       );
     }).pipe(
       Effect.onError(() =>

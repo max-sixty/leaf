@@ -14,7 +14,6 @@ import { LiveLayer } from "../live-layer";
 import { LiveServingLayer } from "../serving-layer";
 import {
   type ManagedServerHandle,
-  type ManagedServerOptions,
   cmdStop,
   handoffPage,
   startManagedPageServer,
@@ -261,20 +260,11 @@ const serverServeCommand = Command.make(
               new RefusedError({ reason: `invalid service spec: ${err.message}` }),
           ),
         );
-        const opts: ManagedServerOptions = {
-          host: decoded.host,
-          bind: decoded.bind,
-          ...(decoded.port !== undefined ? { port: decoded.port } : {}),
-          lifetime: decoded.lifetime,
-          ...(decoded.requireEnabled !== undefined
-            ? { requireEnabled: decoded.requireEnabled }
-            : {}),
-        };
         const handle = yield* withAnswering(starter, (ready) =>
-          startManagedPageServer(pageDir, opts).pipe(
+          startManagedPageServer(pageDir, decoded).pipe(
             Effect.tap((started) => ready({ url: started.url })),
             Effect.catchTag("ServerSupersededError", () =>
-              ready({ url: "", superseded: true }).pipe(Effect.as(undefined)),
+              ready({}).pipe(Effect.as(undefined)),
             ),
           ),
         );

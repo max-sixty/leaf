@@ -636,7 +636,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           );
           assert.strictEqual(yield* Fiber.join(adapterFiber), 0);
 
-          // An adapter with no held pages releases its wait lease once emptyGraceMs elapses.
+          // An adapter with no held pages releases its wait lease and retires immediately.
           const fileLock = yield* FileLock;
           const waitPath = home.sessionLeasePath("cx-no-page", "wait");
           let heldAtReady = false;
@@ -644,7 +644,6 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
             { name: "codex", session: "cx-no-page", agent: "Codex" },
             fakeCodex,
             {
-              emptyGraceMs: 0,
               onReady: () =>
                 fileLock.probeHeld(waitPath).pipe(
                   Effect.map((held) => {
@@ -1337,7 +1336,7 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           enabled: true,
           lifetime: "session",
           runtime: { path: dir, dirty: false },
-          serverId: "",
+          serverId: "srv-count",
         });
         const title = Effect.gen(function* () {
           const lines: Array<string> = [];
@@ -1348,10 +1347,9 @@ describe("agents/hooks, hook-transport, watch, reconnect, codex", () => {
           return (JSON.parse(lines[0]!) as Record<string, unknown>)["title"];
         });
 
-        const starting = (yield* FileLock).withLock(
-          pathService.join(page, SERVER_LOCK),
-          () => title,
-        );
+        const lockPath = pathService.join(page, SERVER_LOCK);
+        yield* fs.writeFileString(lockPath, "srv-count");
+        const starting = (yield* FileLock).withLock(lockPath, () => title);
         assert.isUndefined(yield* starting);
         // With no server, the page asks nothing.
         assert.strictEqual(yield* title, "Work");

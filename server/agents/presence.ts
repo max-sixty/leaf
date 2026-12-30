@@ -748,13 +748,12 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
 
 export interface UnlistedPageStatus {
   readonly listing: LivePageListing | undefined;
-  readonly restarting: boolean;
   readonly url: string | null;
 }
 
 /**
- * Listing/restarting/URL status for a page that had no live listing when
- * `livePages` ran (`presence.unlisted_page_status`).
+ * Listing/URL status for a page that had no live listing when `livePages` ran
+ * (`presence.unlisted_page_status`).
  */
 export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(function* (
   canonicalPageDir: string,
@@ -772,21 +771,18 @@ export const unlistedPageStatus = Effect.fn("presence.unlistedPageStatus")(funct
     if (verified !== undefined) {
       return {
         listing: verified.listing,
-        restarting: false,
         url: verified.listing.url,
       };
     }
   }
-  const service =
-    (yield* pageServices.runningServer(canonicalPageDir)) ??
-    (yield* pageServices.restartingService(canonicalPageDir));
+  const service = yield* pageServices.runningServer(canonicalPageDir);
   if (service !== undefined) {
     const token = yield* pageServices.readHostKey;
     const url =
       token !== undefined
         ? pageUrl(canonicalPageDir, service.host, service.port, token)
         : null;
-    return { listing: undefined, restarting: true, url };
+    return { listing: undefined, url };
   }
-  return { listing: undefined, restarting: false, url: null };
+  return { listing: undefined, url: null };
 });

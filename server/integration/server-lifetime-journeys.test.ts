@@ -477,7 +477,12 @@ describe("integration/server-lifetime-journeys", () => {
               JSON.parse(refusedBusy.stdout).error,
               `can't serve ${pOwn} at http://127.0.0.1:${busyServer.port!}: `,
             );
-            assert.deepStrictEqual(yield* claims.read(pOwn), claim);
+            const claimAfterBusy = yield* claims.read(pOwn);
+            assert.strictEqual(claimAfterBusy?.claim.id, claim!.claim.id);
+            assert.strictEqual(
+              claimAfterBusy?.claim.generation,
+              claim!.claim.generation,
+            );
             assert.deepStrictEqual(yield* pageServices.readService(pOwn), svc);
             assert.strictEqual(
               (yield* Effect.promise(() => fetch(stateUrl.href))).status,

@@ -271,7 +271,7 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
           const emit = options?.emit ?? defaultEmitStdout;
 
           if (moved && event !== "UserPromptSubmit") {
-            yield* reconnect.moveServers(hooked, startedMs);
+            yield* reconnect.moveServers(hooked);
           }
 
           const turnId = payload.turn_id ?? undefined;
@@ -623,12 +623,9 @@ export class Hooks extends Context.Service<Hooks, HooksService>()(
                     (page) => !live.some(([listed]) => listed === page),
                   ),
                   (page) =>
-                    Effect.all([
-                      pageServices.runningServer(page),
-                      pageServices.restartingService(page),
-                    ]).pipe(
-                      Effect.map((up) => up.some((service) => service !== undefined)),
-                    ),
+                    pageServices
+                      .runningServer(page)
+                      .pipe(Effect.map((service) => service !== undefined)),
                 );
                 const listingObj = yield* formatPagesListing(
                   sid,

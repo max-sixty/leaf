@@ -710,7 +710,7 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
       label: "counted",
       name: "Fix the build",
       questions: 2,
-      restarting: false,
+      unlisted: false,
       first: "🍃2 Fix the build",
       last: undefined,
     },
@@ -718,21 +718,21 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
       label: "cleared",
       name: "🍃1 Fix the build",
       questions: 0,
-      restarting: false,
+      unlisted: false,
       first: "Fix the build",
       last: "Fix the build",
     },
     {
-      label: "restarting",
+      label: "unlisted",
       name: "🍃2 Fix the build",
       questions: 2,
-      restarting: true,
+      unlisted: true,
       first: undefined,
       last: "Fix the build",
     },
   ] as const)(
-    "pages follower emits retitling only when count changes and skips while restarting ($label)",
-    ({ name, questions, restarting, first, last }) =>
+    "pages follower emits retitling only when count changes and skips while server is unlisted ($label)",
+    ({ name, questions, unlisted, first, last }) =>
       withTempEnv("leaf-hc-title-", ({ at, stateHome }) =>
         Effect.gen(function* () {
           const claudeCfg = at("claude-cfg");
@@ -748,7 +748,7 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
             const sessions = yield* Sessions;
             const page = yield* initPage(at("page"));
             yield* serveFixture(page, 1, "session", "srv-title");
-            if (!restarting) {
+            if (!unlisted) {
               yield* publishListing(page, "srv-title", {
                 title: "Release",
                 questions: Array.from({ length: questions }, (_, i) => ({
@@ -775,7 +775,7 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
             assert.strictEqual(frames.length, 2);
             const [listed, released] = frames;
             assert.strictEqual(listed!["title"], first);
-            if (restarting) {
+            if (unlisted) {
               assert.deepStrictEqual(listed!["pages"], []);
             } else {
               const pages = listed!["pages"] as ReadonlyArray<Record<string, unknown>>;

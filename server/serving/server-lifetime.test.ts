@@ -4,6 +4,7 @@
  * job/desktop-app ownership, other-shape `SERVICE` records, and protocol renewal
  * contracts.
  */
+import * as net from "node:net";
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it, vi } from "@effect/vitest";
 import {
@@ -31,6 +32,7 @@ import { PRESENCE_CACHE_TTL, Presence } from "../agents/presence";
 import { Reconnect } from "../agents/reconnect";
 import { ServerControl } from "../agents/server-control";
 import { Sessions } from "../agents/sessions";
+import { checkServerState, type ServerStatus } from "../agents/watch";
 import {
   claimPage,
   eventually,
@@ -358,7 +360,7 @@ describe("serving/server-lifetime contracts", () => {
             agent: "Claude",
           };
 
-          // 1. Page taken by `other` after `prepare` and before `acquireServing` stays taken.
+          // 1. Page taken by `other` after `prepare` and before publishing the claim stays taken.
           const takenPage = yield* initPage(p.join(dir, "taken"));
           yield* claimPage(takenPage, "s1");
           yield* writeService(takenPage, {
@@ -436,12 +438,12 @@ describe("serving/server-lifetime contracts", () => {
               );
               assert.isTrue(yield* rec.toMove(h1, yield* claims.read(endedPage)));
               yield* sessions.endHarnessInstance("s1");
-              yield* rec.moveServers(h1, yield* Clock.currentTimeMillis);
+              yield* rec.moveServers(h1);
               assert.isFalse(moveCalled);
             }),
           );
 
-          // 3. movePageServer skips a page another start already moved onto this Leaf.
+          // 3. moveServers skips a page another start already moved onto this Leaf.
           const movedPage = yield* initPage(p.join(dir, "moved"));
           yield* claimPage(movedPage, "s1");
           const movedPort = freeLoopbackPort();
@@ -466,8 +468,26 @@ describe("serving/server-lifetime contracts", () => {
                 ...ownRuntime!,
                 runtime: { ...currentRuntime, protocol: KERNEL_PROTOCOL },
               });
-              // Already on this Leaf -> movePageServer is a no-op and does not disturb the server.
-              yield* movePageServer(movedPage);
+              // Already on this Leaf -> toMove is false and moveServers leaves the server alone.
+              let movedAgain = false;
+              const spyMove = Layer.succeed(
+                ServerControl,
+                ServerControl.of({
+                  revive: () => Effect.undefined,
+                  moveServer: () =>
+                    Effect.sync(() => {
+                      movedAgain = true;
+                    }),
+                }),
+              );
+              const rec = yield* Reconnect.pipe(
+                Effect.provide(
+                  Layer.fresh(Reconnect.layer).pipe(Layer.provide(spyMove)),
+                ),
+              );
+              assert.isFalse(yield* rec.toMove(h1, yield* claims.read(movedPage)));
+              yield* rec.moveServers(h1);
+              assert.isFalse(movedAgain);
               assert.strictEqual(
                 (yield* pageServices.runningServer(movedPage))?.serverId,
                 "srv-moved",
@@ -1309,9 +1329,9 @@ describe("serving/server-lifetime contracts", () => {
               Effect.gen(function* () {
                 if (pg === pPersistRace) {
                   reads += 1;
-                  // Read 1 sets orphanedAtMs; read 2 passes the top check after grace;
-                  // flip to persistent right before read 3 (the final orphan recheck).
-                  if (reads === 3 && !switchedToPersistent) {
+                  // Read 1 sets orphanedAtMs; flip to persistent right before read 2
+                  // (when the orphan grace check runs).
+                  if (reads === 2 && !switchedToPersistent) {
                     switchedToPersistent = true;
                     yield* writeService(pPersistRace, {
                       lifetime: "persistent",
@@ -1368,6 +1388,84 @@ describe("serving/server-lifetime contracts", () => {
           );
           assert.isTrue(unreachable);
           yield* Scope.close(outerScope, Exit.void);
+        }).pipe(Effect.provide(layer));
+      }),
+    { tags: ["integration"] },
+  );
+
+  it.live(
+    "refused same-port restart never resurrects a stopped page or persists an unbindable --host",
+    () =>
+      withDir("leaf-lt-refused-same-port-", (dir, _fs, p) => {
+        const env = {
+          XDG_STATE_HOME: p.join(dir, "state"),
+          XDG_CONFIG_HOME: p.join(dir, "config"),
+          CLAUDE_CODE_SESSION_ID: "s1",
+          CLAUDE_PID: String(process.pid),
+          LEAF_RENDER_PASS: "off",
+        };
+        const layer = makeLayer(env);
+
+        return Effect.gen(function* () {
+          const pageServices = yield* PageServices;
+          const page = yield* initPage(p.join(dir, "stopped-page"));
+          yield* claimPage(page, "s1");
+
+          const started = yield* startPage(page, { lifetime: "session" });
+          const recordedPort = Number(new URL(started.url).port);
+          yield* cmdStop(page);
+          assert.strictEqual((yield* pageServices.readService(page))?.enabled, false);
+
+          // Occupy the recorded port so same-port binds fail.
+          const blocker = yield* Effect.acquireRelease(
+            Effect.promise(
+              () =>
+                new Promise<net.Server>((resolve, reject) => {
+                  const srv = net.createServer();
+                  srv.once("error", reject);
+                  srv.listen(recordedPort, "127.0.0.1", () => resolve(srv));
+                }),
+            ),
+            (srv) =>
+              Effect.promise(
+                () =>
+                  new Promise<void>((resolve) => {
+                    srv.close(() => resolve());
+                  }),
+              ),
+          );
+          assert.isTrue(blocker.listening);
+
+          const busyErr = yield* startPage(page, { lifetime: "session" }).pipe(
+            Effect.flip,
+          );
+          assert.instanceOf(busyErr, RefusedError);
+          const afterBusy = yield* pageServices.readService(page);
+          assert.strictEqual(afterBusy?.enabled, false);
+          assert.strictEqual(afterBusy?.host, "127.0.0.1");
+          assert.deepStrictEqual(
+            yield* checkServerState(
+              page,
+              new Map<string, ServerStatus>(),
+              pageServices,
+            ),
+            { lost: false, revive: false },
+          );
+
+          // Unbindable host on the same port must not overwrite the recorded host/bind.
+          const badHostErr = yield* Effect.scoped(
+            startManagedPageServer(page, {
+              host: "203.0.113.1",
+              bind: "203.0.113.1",
+              port: recordedPort,
+              lifetime: "session",
+            }),
+          ).pipe(Effect.flip);
+          assert.instanceOf(badHostErr, RefusedError);
+          const afterBadHost = yield* pageServices.readService(page);
+          assert.strictEqual(afterBadHost?.enabled, false);
+          assert.strictEqual(afterBadHost?.host, "127.0.0.1");
+          assert.strictEqual(afterBadHost?.bind, "127.0.0.1");
         }).pipe(Effect.provide(layer));
       }),
     { tags: ["integration"] },

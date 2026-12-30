@@ -533,7 +533,7 @@ describe("agents/wait-hooks-journeys", () => {
           const deliv = JSON.parse(waited.stdout) as Record<string, unknown>;
           assert.isFalse("findings" in deliv);
           assert.deepStrictEqual(yield* queuedAgentLines("s1"), [
-            `Leaf's note on \`leaf wait\` (${String(deliv["id"])}): ${p1}: server had died; restarted at ${infoUrl}`,
+            `Leaf's note on \`leaf wait\` (${String(deliv["id"])}): ${p1}: server was down; restarted at ${infoUrl}`,
           ]);
           assert.strictEqual((yield* svcs.readService(p1))?.lifetime, "session");
 

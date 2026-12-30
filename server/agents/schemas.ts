@@ -249,7 +249,6 @@ const BridgeAddressRecordSchema = Schema.Struct({
   token: Schema.NonEmptyString,
   pid: Schema.Int,
 });
-export type BridgeAddressRecord = typeof BridgeAddressRecordSchema.Type;
 
 export const BRIDGE_ADDRESS = defineRecord({
   kind: "bridge",

@@ -1090,10 +1090,7 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
           const logPath = home.sessionCodexLogPath(SESSION_ID);
           yield* fs.makeDirectory(pathService.dirname(logPath), { recursive: true });
           yield* fs.writeFileString(logPath, "started\n");
-          assert.strictEqual(
-            yield* runAdapter(CODEX_HARNESS, "codex", { emptyGraceMs: 0 }),
-            0,
-          );
+          assert.strictEqual(yield* runAdapter(CODEX_HARNESS, "codex"), 0);
           assert.isFalse(yield* fs.exists(logPath));
           const entries = yield* fs.readDirectory(home.sessionsDir);
           assert.include(
@@ -1105,7 +1102,8 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
               yield* fileLock.probeHeld(pathService.join(home.sessionsDir, entry)),
             );
 
-          // 3. Unreachable queue releases the wait lease & failed `cmdClaim` preserves prior claim.
+          // 3. Unreachable queue refuses before taking .wait lease & failed `cmdClaim` preserves prior claim.
+          yield* sessions.syncTranscriptTurn(SESSION_ID, t.rollout.path);
           yield* fs.makeDirectory(`${t.dir}/bin`, { recursive: true });
           yield* fs.writeFileString(
             `${t.dir}/bin/codex`,
@@ -1125,7 +1123,7 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
             },
           );
           assert.include(
-            (yield* runAdapter(CODEX_HARNESS, "codex").pipe(
+            (yield* ensureAdapter(CODEX_HARNESS).pipe(
               Effect.flip,
               Effect.provide(failLayer),
             )).message,
@@ -1135,7 +1133,6 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
             yield* fileLock.probeHeld(home.sessionLeasePath(SESSION_ID, "wait")),
           );
 
-          yield* sessions.syncTranscriptTurn(SESSION_ID, t.rollout.path);
           const claimFailLayer = makeCodexLayer(
             {
               XDG_STATE_HOME: t.stateHome,
@@ -2573,11 +2570,13 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
   );
 
   it.live("keeps a same-copy adapter in ensureAdapter", () =>
-    withCodexTask({}, () => ensureAdapter(CODEX_HARNESS, Duration.seconds(5))),
+    withCodexTask({}, () =>
+      ensureAdapter(CODEX_HARNESS, { deadline: Duration.seconds(5) }),
+    ),
   );
 
   it.live(
-    "runAdapter holds its wait lease across startup grace, picks up a later claim, and retires once empty past emptyGraceMs",
+    "runAdapter retires immediately when claims empty, and re-acquires .wait if a claim lands right as it releases",
     () => {
       const queuedIds: Array<string> = [];
       let signalQueued: (() => void) | undefined;
@@ -2585,13 +2584,9 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
         {
           claim: false,
           onSpawn: (_cmd, args) => {
-            if (args[0] === "queue" && args[1] === "--help") {
-              return Effect.succeed({ exitCode: 0 });
-            }
             if (args[0] === "queue" && args[1] === "--thread") {
               queuedIds.push(args[2] ?? "");
               signalQueued?.();
-              return Effect.succeed({ exitCode: 0 });
             }
             return Effect.succeed({ exitCode: 0 });
           },
@@ -2602,30 +2597,40 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
             const fileLock = yield* FileLock;
             const claims = yield* Claims;
             const waitPath = home.sessionLeasePath(SESSION_ID, "wait");
-            const ready = yield* Deferred.make<void>();
             const queued = yield* Deferred.make<void>();
             signalQueued = () => {
               Deferred.doneUnsafe(queued, Exit.void);
             };
 
-            const adapterFiber = yield* runAdapter(CODEX_HARNESS, "codex", {
-              emptyGraceMs: 300,
-              onReady: () => Deferred.succeed(ready, undefined).pipe(Effect.asVoid),
-            }).pipe(Effect.forkChild);
+            // Simulate a claim landing in the window between the first empty `claims.held`
+            // check and the post-release Dekker recheck.
+            let heldChecks = 0;
+            const racedClaims = Claims.of({
+              ...claims,
+              held: (session) =>
+                Effect.gen(function* () {
+                  heldChecks += 1;
+                  if (heldChecks === 2) {
+                    const claim = yield* claims
+                      .prepare(CODEX_HARNESS, t.pageDir, t.dir)
+                      .pipe(Effect.orDie);
+                    yield* claims.publish(t.pageDir, claim).pipe(Effect.orDie);
+                    yield* t.comment("arrived during retirement").pipe(Effect.orDie);
+                  }
+                  return yield* claims.held(session);
+                }),
+            });
 
-            yield* Deferred.await(ready);
-            assert.isTrue(yield* fileLock.probeHeld(waitPath));
+            const adapterFiber = yield* runAdapter(CODEX_HARNESS, "codex").pipe(
+              Effect.provideService(Claims, racedClaims),
+              Effect.forkChild,
+            );
 
-            // Publishing a claim and commenting while the adapter is in startup grace
-            // keeps it alive and delivers the comment.
-            const claim = yield* claims.prepare(CODEX_HARNESS, t.pageDir, t.dir);
-            yield* claims.publish(t.pageDir, claim);
-            yield* t.comment("arrived after startup grace");
             yield* Deferred.await(queued);
             assert.deepStrictEqual(queuedIds, [SESSION_ID]);
             assert.isTrue(yield* fileLock.probeHeld(waitPath));
 
-            // Removing the claim lets the adapter retire after emptyGraceMs.
+            // Removing the claim retires the adapter immediately and releases `.wait`.
             yield* claims.remove(t.pageDir);
             assert.strictEqual(yield* Fiber.join(adapterFiber), 0);
             assert.isFalse(yield* fileLock.probeHeld(waitPath));
@@ -2711,6 +2716,9 @@ describe("codex adapter contracts — approval wait, Stop policy race & reminder
             env: { PATH: envPath },
             onSpawn: (cmd, args) =>
               Effect.gen(function* () {
+                if (args[0] === "queue" && args[1] === "--help") {
+                  return { exitCode: 0 };
+                }
                 if (args.includes("codex") && args.includes("run")) {
                   const text = yield* fs
                     .readFileString(pathService.join(renewablePage, "layer.json"))

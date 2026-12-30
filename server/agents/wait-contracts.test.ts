@@ -503,7 +503,7 @@ describe("agents/wait contracts", () => {
           assert.strictEqual(refused.exitCode, 2);
           const texts = refused.findings.map((f) => f.text).join("\n");
           assert.include(texts, `leaf page init ${foreignProtoPage}`);
-          assert.notInclude(texts, "server had died; restarted");
+          assert.notInclude(texts, "server was down; restarted");
           assert.isUndefined(
             yield* PageServices.use((s) => s.runningServer(foreignProtoPage)),
           );

@@ -156,11 +156,10 @@ describe("agents/claims-lifecycle-journeys", () => {
     { tags: ["integration"] },
   );
 
-  it.live("concurrent fresh page init serializes under events.jsonl", () =>
+  it.live("concurrent fresh page init serializes on the page directory lock", () =>
     withJourney("leaf-claims-init-race-", ({ root, env, p, fs }) =>
       Effect.gen(function* () {
         const page = yield* canonicalPath(p.join(root, "concurrent-page"));
-        const eventsLockPath = p.join(page, EVENTS_FILE);
         const entered = yield* Deferred.make<void>();
         const release = yield* Deferred.make<void>();
         const holdingFileLock = Layer.effect(
@@ -171,7 +170,7 @@ describe("agents/claims-lifecycle-journeys", () => {
             return FileLock.of({
               ...real,
               withLock: (filePath, use, opts) =>
-                !held && filePath === eventsLockPath
+                !held && filePath === page && opts?.directory === true
                   ? real.withLock(
                       filePath,
                       (lock) => {
@@ -206,9 +205,9 @@ let hit = false;
 const intercepted = Layer.effect(FileLock, Effect.gen(function* () {
   const real = yield* FileLock;
   return FileLock.of({ ...real, withLock: (filePath, use, opts) => Effect.gen(function* () {
-    if (!hit && filePath === ${JSON.stringify(eventsLockPath)}) {
+    if (!hit && filePath === ${JSON.stringify(page)} && opts?.directory === true) {
       hit = true;
-      if (!(yield* real.probeHeld(${JSON.stringify(eventsLockPath)}))) throw new Error("bypassed events.jsonl lock");
+      if (!(yield* real.probeHeld(${JSON.stringify(page)}))) throw new Error("bypassed page directory lock");
       yield* Effect.promise(() => Bun.write(${JSON.stringify(requested)}, "blocked"));
     }
     return yield* real.withLock(filePath, use, opts);
@@ -303,7 +302,6 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             url: null,
             questions: null,
             threads: null,
-            restarting: false,
             harness: null,
             claim_session: null,
             session_name: null,
@@ -367,9 +365,10 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             return { pg, orig, started, claimBefore: yield* claims.read(pg) };
           });
 
-          // 1. Failed delivery adapter preparation (start & run).
+          // 1. Foreign session and failed delivery adapter preparation leave existing claim & server untouched.
           const s1 = yield* startOwn("failed-delivery");
           const svcBefore = yield* svcs.readService(s1.pg);
+          const unheldPg = yield* createJourneyPage(p.join(root, "unheld-delivery"));
           const emptyBin = p.join(root, "empty-bin");
           yield* fs.makeDirectory(emptyBin, { recursive: true });
           const badEnv = {
@@ -394,12 +393,12 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
               harness: cx,
               ...(useServe ? { serve: () => Effect.die("must not reach serve") } : {}),
             };
-            const err = yield* startPage(s1.pg, opts).pipe(
+            const foreignErr = yield* startPage(s1.pg, opts).pipe(
               Effect.provide(badLayer, { local: true }),
               Effect.flip,
             );
-            assert.instanceOf(err, RefusedError);
-            assert.include(err.reason, "cannot find the `codex` executable");
+            assert.instanceOf(foreignErr, RefusedError);
+            assert.include(foreignErr.reason, "is held by session s1");
             assert.deepStrictEqual(yield* claims.read(s1.pg), s1.claimBefore);
             assert.deepStrictEqual(yield* svcs.readService(s1.pg), svcBefore);
             assert.strictEqual(yield* runningServerUrl(s1.pg), s1.started.url);
@@ -407,9 +406,17 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
               (yield* Effect.promise(() => fetch(s1.started.url))).status,
               200,
             );
+
+            const adapterErr = yield* startPage(unheldPg, {
+              ...opts,
+              claim: { ...take, page: unheldPg },
+            }).pipe(Effect.provide(badLayer, { local: true }), Effect.flip);
+            assert.instanceOf(adapterErr, RefusedError);
+            assert.include(adapterErr.reason, "cannot find the `codex` executable");
+            assert.isNull(yield* claims.read(unheldPg));
           }
 
-          // 2. Failed serving preparation (layer refusal & cancel).
+          // 2. Failed layer check preserves prior claim; claim-first start publishes before serve runs.
           const s2 = yield* startOwn("failed-prep");
           yield* cmdStop(s2.pg);
           yield* svcs.writeService(s2.pg, {
@@ -427,6 +434,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           assert.deepStrictEqual(yield* claims.read(s2.pg), s2.claimBefore);
           yield* writeLayer(s2.pg);
 
+          const expectedNext = { ...nextClaim, ts: s2.claimBefore!.claim.ts };
           const cancelled = yield* startPage(s2.pg, {
             alongside: true,
             claim: nextClaim,
@@ -434,7 +442,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             serve: () =>
               claims.read(s2.pg).pipe(
                 Effect.tap((c) =>
-                  Effect.sync(() => assert.deepStrictEqual(c, s2.claimBefore)),
+                  Effect.sync(() => assert.deepStrictEqual(c?.claim, expectedNext)),
                 ),
                 Effect.andThen(Effect.interrupt),
               ),
@@ -442,7 +450,7 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           assert.isTrue(
             Exit.isFailure(cancelled) && Cause.hasInterruptsOnly(cancelled.cause),
           );
-          assert.deepStrictEqual(yield* claims.read(s2.pg), s2.claimBefore);
+          assert.deepStrictEqual((yield* claims.read(s2.pg))?.claim, expectedNext);
 
           // 3. Session ended or resumed before publish leaves persistent page unclaimed.
           for (const then of ["ended", "resumed"] as const) {
@@ -520,7 +528,10 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           );
           assert.isTrue(PlatformError.isPlatformError(pubErr));
           assert.include(String(pubErr), "service cannot be published");
-          assert.deepStrictEqual(yield* claims.read(s4.pg), s4.claimBefore);
+          assert.deepStrictEqual((yield* claims.read(s4.pg))?.claim, {
+            ...intent,
+            ts: s4.claimBefore!.claim.ts,
+          });
           assert.isFalse(
             yield* (yield* FileLock).probeHeld(p.join(s4.pg, SERVER_LOCK)),
           );

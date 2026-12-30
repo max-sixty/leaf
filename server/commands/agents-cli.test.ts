@@ -1113,7 +1113,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         assert.notProperty(delivered, "findings");
         assert.include(
           yield* promptHook(env, "noted"),
-          `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server had died; restarted at ${url}`,
+          `Leaf's note on \`leaf wait\` (${delivered.id}): ${page}: server was down; restarted at ${url}`,
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     { tags: ["integration"] },
@@ -1194,7 +1194,7 @@ describe("commands/agents CLI (session, delivery, thread, task, wait, hook, sess
         }
         assert.strictEqual(
           yield* fs.readFileString(said),
-          `${page}: server had died; restarted at ${url}\n`,
+          `${page}: server was down; restarted at ${url}\n`,
         );
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     { tags: ["integration"] },

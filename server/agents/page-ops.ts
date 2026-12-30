@@ -464,7 +464,7 @@ export const agentFindings = {
     makeStructuredFinding(
       "server-restarted",
       "advice",
-      `${page}: server had died; restarted at ${url}`,
+      `${page}: server was down; restarted at ${url}`,
       { page, url },
     ),
   serverStaysDown: (page: string): StructuredFinding =>

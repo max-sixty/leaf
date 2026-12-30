@@ -64,8 +64,8 @@
 
   function defaultPage(pages) {
     return (
-      pages.find((p) => !p.restarting && p.questions > 0) ||
-      pages.find((p) => !p.restarting && p.threads.unread > 0) ||
+      pages.find((p) => p.questions > 0) ||
+      pages.find((p) => p.threads.unread > 0) ||
       pages[0] ||
       null
     );
@@ -90,10 +90,6 @@
 
   function tabSummary(page) {
     const parts = [page.title];
-    if (page.restarting) {
-      parts.push("Restarting…");
-      return parts.join(" · ");
-    }
     if (page.questions > 0) parts.push(`Questions ${page.questions}`);
     if (page.threads.unread > 0) parts.push(`${page.threads.unread} unread`);
     return parts.join(" · ");
@@ -118,12 +114,7 @@
     unread.className = "tab-unread";
     unread.hidden = true;
 
-    const restarting = document.createElement("span");
-    restarting.className = "tab-restarting";
-    restarting.textContent = "Restarting…";
-    restarting.hidden = true;
-
-    btn.append(title, questions, unread, restarting);
+    btn.append(title, questions, unread);
     btn.onclick = () => selectTab(page.page);
     return btn;
   }
@@ -156,19 +147,12 @@
         btn.setAttribute("aria-label", summary);
       }
 
-      const [titleEl, questionEl, unreadEl, restartingEl] = btn.children;
+      const [titleEl, questionEl, unreadEl] = btn.children;
       setText(titleEl, page.title);
-      if (page.restarting) {
-        setHidden(questionEl, true);
-        setHidden(unreadEl, true);
-        setHidden(restartingEl, false);
-      } else {
-        setHidden(restartingEl, true);
-        setHidden(questionEl, page.questions <= 0);
-        if (page.questions > 0) setText(questionEl, `Questions ${page.questions}`);
-        setHidden(unreadEl, page.threads.unread <= 0);
-        if (page.threads.unread > 0) setText(unreadEl, `${page.threads.unread} unread`);
-      }
+      setHidden(questionEl, page.questions <= 0);
+      if (page.questions > 0) setText(questionEl, `Questions ${page.questions}`);
+      setHidden(unreadEl, page.threads.unread <= 0);
+      if (page.threads.unread > 0) setText(unreadEl, `${page.threads.unread} unread`);
     }
   }
 
@@ -197,27 +181,21 @@
     const meta = document.createElement("div");
     meta.className = "meta";
 
-    if (page.restarting) {
+    if (page.questions > 0) {
       const span = document.createElement("span");
-      span.textContent = "Restarting…";
+      span.className = "meta-question";
+      span.textContent = `Questions ${page.questions}`;
       meta.appendChild(span);
-    } else {
-      if (page.questions > 0) {
-        const span = document.createElement("span");
-        span.className = "meta-question";
-        span.textContent = `Questions ${page.questions}`;
-        meta.appendChild(span);
-      }
-      if (page.threads.unread > 0) {
-        const span = document.createElement("span");
-        span.className = "meta-unread";
-        span.textContent = `${page.threads.unread} unread`;
-        meta.appendChild(span);
-      } else if (page.threads.open > 0) {
-        const span = document.createElement("span");
-        span.textContent = `${page.threads.open} open`;
-        meta.appendChild(span);
-      }
+    }
+    if (page.threads.unread > 0) {
+      const span = document.createElement("span");
+      span.className = "meta-unread";
+      span.textContent = `${page.threads.unread} unread`;
+      meta.appendChild(span);
+    } else if (page.threads.open > 0) {
+      const span = document.createElement("span");
+      span.textContent = `${page.threads.open} open`;
+      meta.appendChild(span);
     }
     const owner = document.createElement("span");
     owner.textContent = page.session_name || page.harness || "unclaimed";
@@ -259,7 +237,6 @@
     const title = $("title");
     const openLink = $("open-link");
     const frame = $("frame");
-    const restartingView = $("restarting-view");
     const listView = $("list-view");
     const emptySession = $("empty-session");
     const otherSection = $("other-section");
@@ -288,19 +265,6 @@
 
       setHidden(listView, true);
       const targetUrl = active.embed_url || active.url;
-      if (active.restarting && state.loadedEmbedUrl !== targetUrl) {
-        // Arrived mid-restart with no live document already loaded for this URL:
-        // avoid navigating the iframe into an unreachable port.
-        setHidden(frame, true);
-        if (state.loadedEmbedUrl) {
-          frame.src = "about:blank";
-          state.loadedEmbedUrl = "";
-        }
-        setHidden(restartingView, false);
-        return;
-      }
-
-      setHidden(restartingView, true);
       setHidden(frame, false);
       if (state.loadedEmbedUrl !== targetUrl) {
         frame.src = targetUrl;
@@ -313,7 +277,6 @@
     setHidden(tabs, true);
     setHidden(backBar, true);
     setHidden(frame, true);
-    setHidden(restartingView, true);
     if (state.loadedEmbedUrl) {
       frame.src = "about:blank";
       state.loadedEmbedUrl = "";

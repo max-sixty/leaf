@@ -119,13 +119,6 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-.tab-restarting {
-  flex: 0 0 auto;
-  color: var(--lf-muted);
-  font-size: 11px;
-  font-style: italic;
-}
-
 .tab[aria-selected="true"] {
   color: var(--lf-fg);
   border-bottom-color: var(--lf-accent);

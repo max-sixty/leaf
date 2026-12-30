@@ -1168,4 +1168,61 @@ describe.concurrent("integration/codex-adapter", () => {
         }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
     );
   }
+
+  it.live(
+    "keeps a live adapter watching page B when page close A is immediately followed by page init B and server start B",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const pathService = yield* Path.Path;
+        const task = yield* codexTask();
+        const pageB = task.at("page-b");
+        yield* Effect.addFinalizer(() =>
+          task
+            .inCodexRun(["server", "stop", pageB])
+            .pipe(
+              Effect.andThen(
+                Claims.use((c) => c.remove(pageB)).pipe(Effect.provide(task.context)),
+              ),
+              Effect.ignore,
+            ),
+        );
+
+        // Close page A so the session briefly holds zero claims, then immediately
+        // initialize and start page B.
+        yield* task.inCodex(["page", "close", task.page]);
+        yield* task.leaf(["page", "init", pageB]);
+        yield* fs.writeFileString(pathService.join(pageB, "index.html"), PAGE_HTML);
+        const startedB = JSON.parse(
+          yield* task.inCodex(["server", "start", pageB]),
+        ) as { readonly url: string };
+
+        assert.isDefined(yield* eventually(task.adapter));
+        assert.strictEqual(
+          (yield* Effect.promise(() => fetch(startedB.url))).status,
+          200,
+        );
+
+        // Confirm the live adapter actually delivers a browser comment on page B.
+        const commentId = yield* task.comment("Follow-up on page B", startedB.url);
+        yield* eventually(
+          readEvents(pageB).pipe(
+            Effect.map((events) =>
+              events.some(
+                (ev) =>
+                  ev.kind === "pickup" &&
+                  ev.phase === "queued" &&
+                  ev.events?.includes(commentId),
+              )
+                ? true
+                : undefined,
+            ),
+          ),
+        );
+        assert.strictEqual(
+          yield* fs.readFileString(task.at("bin", "queued")),
+          `${task.session}\n`,
+        );
+      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 });

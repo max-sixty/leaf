@@ -52,7 +52,6 @@ export class FileLockError extends Schema.TaggedError<
 }) {}
 
 export interface HeldLock {
-  readonly _tag: "HeldLock";
   readonly fd: number;
   readonly path: string;
   readonly stillNamed: Effect.Effect<boolean, FileLockError>;
@@ -250,7 +249,6 @@ export class FileLock extends Context.Service<
                 return Option.none<HeldLock>();
               }
               return Option.some<HeldLock>({
-                _tag: "HeldLock",
                 fd,
                 path: filePath,
                 stillNamed: checkStillNamed(fd, filePath),
@@ -349,7 +347,6 @@ export class FileLock extends Context.Service<
 
           if (typeof outcome === "number") {
             return Option.some<HeldLock>({
-              _tag: "HeldLock",
               fd: outcome,
               path: filePath,
               stillNamed: checkStillNamed(outcome, filePath),
@@ -366,7 +363,10 @@ export class FileLock extends Context.Service<
         while (true) {
           const outcome = yield* Effect.scoped(
             Effect.gen(function* () {
-              const fd = yield* openScoped(filePath, fs.constants.O_RDONLY);
+              const fd = yield* Effect.acquireRelease(
+                Effect.try(() => fs.openSync(filePath, fs.constants.O_RDONLY)),
+                (opened) => Effect.sync(() => closeFdQuiet(opened)),
+              );
               const err = posix.flock(fd, LOCK_SH | LOCK_NB);
               if (err !== 0 && !CONTENDED_ERRNOS.has(err)) {
                 return Option.some(false);
@@ -445,7 +445,6 @@ export class FileLock extends Context.Service<
         );
 
         return {
-          _tag: "HeldLock",
           fd,
           path: filePath,
           stillNamed: checkStillNamed(fd, filePath),

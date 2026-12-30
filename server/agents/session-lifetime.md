@@ -411,27 +411,34 @@ endpoint records whose process has exited.
 
 ### Starting a server
 
-`leaf server start` first sets up what carries input to the session, such as Codex's
-adapter, then starts the server, and publishes the claim last. So a start that is
-refused or cancelled takes the page from nobody. The new server loads its Leaf, judges
-the page and opens any new port before it writes `service.json` to end the one it
-replaces, so a refusal of those leaves the page with the server it has, and the page is
-down only while one stops and the other takes over. After acquiring `server.lock`, the
-new server rechecks `service.json` so a concurrent stop or newer start wins cleanly. A
-start cancelled or left at a deadline can still bring its server up at the address it
-was given; a `session` one then retires unless a session holds the page. A persistent
-serve, or one from a bare shell, claims nothing and sets up no delivery.
+`leaf server start` first checks that no other live session holds the page and that its
+layer record is readable, publishes the session's claim and starts its delivery adapter
+(such as Codex's, checking that `codex queue` works before taking a claim), and then
+starts or reuses the server. A start refused for a foreign claim, an unreadable layer or
+missing Codex delivery takes the page from nobody; a bind refusal on an unheld page
+leaves this session's claim standing. The new server loads its Leaf, judges the page and
+opens any new port before writing `service.json` to replace an earlier server, so a
+refusal of those leaves the page with the server it has, and the page is down only while
+one stops and the other takes over. On a same-port restart, `service.json` keeps its
+previous `enabled` and address fields until the new server binds, so a refused start
+never resurrects a stopped page or persists an unbindable `--host`. After acquiring
+`server.lock`, the new server rechecks `service.json` so a concurrent stop or newer
+start wins cleanly. A start cancelled or left at a deadline can still bring its server
+up at the address it was given; a `session` one then retires unless a session holds the
+page. A persistent serve, or one from a bare shell, claims nothing and sets up no
+delivery.
 
 On Codex, `ensureAdapter` starts the detached adapter when no live `.wait` lease for
-this Leaf is held. The adapter keeps running across a startup grace window
-(`LIFECYCLE_WAIT_TIMEOUT`) until a claim is published, and retires once the session's
-owner ends or no live claims remain for its empty-grace window (`1 s`).
+this Leaf is held. Because the claim is published first, the adapter retires as soon as
+no live claims remain, rechecking once after releasing `.wait` so a concurrent start
+cannot miss a retiring adapter.
 
 Locks are taken in this two-level order, and nothing is taken under the second:
 
 1. the log's lock (`events.jsonl`), which page transactions (`records/transaction.ts`),
-   fresh initialization, re-init, claim publish/drop, file-binding grants, and
-   connection grants hold;
+   re-init, claim publish/drop, file-binding grants, and connection grants hold (fresh
+   initialization serializes on the page directory lock before writing `events.jsonl`
+   exclusively);
 2. the session lock (`sessions/<key>.delivery.lock`), taken only by `Sessions` methods
    to serialize writes to a session's lifecycle and state records (including when a
    page transaction records a wake or moved page).
@@ -447,5 +454,4 @@ answer waits and sandbox bridge address discovery default to 30 s
 (`LIFECYCLE_WAIT_TIMEOUT`, or a shorter caller deadline).
 
 A page's own server that finds nobody holding its page waits its orphan grace window
-(`1 s`), rechecks `service.json` (`enabled`, `serverId`, `lifetime`) and
-`claims.holder`, and then clears `server.lock`, closes its listening socket, and exits.
+(`1 s`), then clears `server.lock`, closes its listening socket, and exits.

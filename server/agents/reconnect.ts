@@ -59,7 +59,6 @@ export interface ReconnectService {
   ) => Effect.Effect<boolean, PlatformError.PlatformError>;
   readonly moveServers: (
     harness: HarnessInstance,
-    startedMs: number,
   ) => Effect.Effect<ReadonlyArray<SourceFinding>, LockedRecordError>;
   readonly serveAgain: (
     harness: HarnessInstance,
@@ -296,7 +295,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           if (speaksAny) {
             const nowMs = yield* Clock.currentTimeMillis;
             yield* provide(
-              ensureAdapter(harness, remainingFrom(startedMs, nowMs)),
+              ensureAdapter(harness, { deadline: remainingFrom(startedMs, nowMs) }),
             ).pipe(
               Effect.catchTag(
                 ["RefusedError", "PlatformError", "FileLockError", "LockTimeoutError"],
@@ -329,7 +328,7 @@ export class Reconnect extends Context.Service<Reconnect, ReconnectService>()(
           );
         }
 
-        return [...found, ...(yield* moveServers(harness, startedMs))];
+        return [...found, ...(yield* moveServers(harness))];
       });
 
       const serveResumed: ReconnectService["serveResumed"] = Effect.fn(

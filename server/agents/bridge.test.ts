@@ -181,11 +181,17 @@ process.exit(7);
           assert.isTrue(keepalives >= 1);
           assert.strictEqual(yield* server.activeCount, 0);
 
-          // 4. ensureSession registers session markers and reports whether bridge.lock is unheld;
-          // readAddress returns the bridge address only while bridge.lock is held.
+          // 4. ensureSession registers session markers and reports whether bridge.lock is unheld.
           const home = yield* StateHome;
           const locks = yield* FileLock;
-          assert.isUndefined(yield* bridge.readAddress("test-key"));
+          const readLiveAddress = () =>
+            Effect.gen(function* () {
+              if (!(yield* locks.probeHeld(home.bridgePath("test-key", "lock")))) {
+                return undefined;
+              }
+              return yield* BRIDGE_ADDRESS.read(home.bridgePath("test-key", "json"));
+            });
+          assert.isUndefined(yield* readLiveAddress());
 
           const needsStart = yield* bridge.ensureSession("test-key", "s-live", {
             kind: "pid",
@@ -199,13 +205,13 @@ process.exit(7);
             .pipe(Scope.provide(leaseScope));
           assert.isTrue(Option.isSome(heldLease));
 
-          // Publish fresh address while holding lease -> readAddress returns it.
+          // Publish fresh address while holding lease.
           yield* BRIDGE_ADDRESS.write(home.bridgePath("test-key", "json"), {
             port: server.port,
             token: server.token,
             pid: process.pid,
           });
-          const addr = yield* bridge.readAddress("test-key");
+          const addr = yield* readLiveAddress();
           assert.isDefined(addr);
           assert.strictEqual(addr!.port, server.port);
           assert.strictEqual(addr!.token, server.token);
@@ -229,13 +235,10 @@ process.exit(7);
           ) as { port: number; pid: number };
           assert.strictEqual(raceReply.port, 0);
           assert.strictEqual(raceReply.pid, 0);
-          assert.strictEqual(
-            (yield* bridge.readAddress("test-key"))?.port,
-            server.port,
-          );
+          assert.strictEqual((yield* readLiveAddress())?.port, server.port);
 
           yield* Scope.close(leaseScope, Exit.void);
-          assert.isUndefined(yield* bridge.readAddress("test-key"));
+          assert.isUndefined(yield* readLiveAddress());
         }).pipe(Effect.provide(makeLayer({ XDG_STATE_HOME: dir })));
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

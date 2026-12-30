@@ -141,7 +141,7 @@ const baseProps = ({ stage = null, ...overrides } = {}) => ({
   modePreview: null,
   exit: null,
   icon: { name: "Threads · Idle", tone: "", expanded: false },
-  badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
+  badges: { unseen: false, news: 0, newsUserTurn: false, kept: 0, questions: 0 },
   peek: null,
   keys: [],
   callbacks: null,
@@ -443,11 +443,11 @@ test("emits dock, tab, search, work list, and thread head events", () => {
       assert.deepEqual(settlePresses(s), [["PressedShow", { key: "widget:rollout" }]]);
       s.click(Locator.attr("data-lf-walk-key", "group:done"));
       assert.deepEqual(settlePresses(s), [["ToggledGroup", { key: "done" }]]);
-      s.click(HtmlLocator.role("button", { name: "More room to write" }));
+      s.click(HtmlLocator.role("button", { name: "Widen panel" }));
       assert.deepEqual(settlePresses(s), [["ToggledExpand", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads · Idle" }));
       assert.deepEqual(settlePresses(s), [["PressedIcon", {}]]);
-      s.click(HtmlLocator.role("button", { name: "Fold the panel" }));
+      s.click(HtmlLocator.role("button", { name: "Collapse panel" }));
       assert.deepEqual(settlePresses(s), [["PressedMinimize", {}]]);
       s.click(HtmlLocator.role("button", { name: "Threads 3" }));
       assert.deepEqual(settlePresses(s), [["PressedTab", { tab: "threads" }]]);
@@ -486,7 +486,7 @@ test("expanded thread head and row expand controls both use the collapse icon", 
         Locator.get(headBtn, Locator.tag("svg")).attrs["data-lf-symbol"],
         "collapse",
       );
-      assert.equal(rowBtn.attrs["aria-label"], "Less room to write");
+      assert.equal(rowBtn.attrs["aria-label"], "Narrow panel");
       assert.equal(
         Locator.get(rowBtn, Locator.tag("svg")).attrs["data-lf-symbol"],
         "collapse",
@@ -709,7 +709,7 @@ test("renders Menu and Threads views inline and emits their events directly", as
 test("leaf news dot wears data-lf-turn='user' only when unread news waits on the user", () => {
   scene(
     baseProps({
-      badges: { unseen: false, news: 1, newsOnUser: true, kept: 0, onUser: 1 },
+      badges: { unseen: false, news: 1, newsUserTurn: true, kept: 0, questions: 1 },
     }),
     (s) => {
       const dot = s.get(Locator.attr("class", "lf-fp-news-dot lf-unread-dot"));
@@ -720,7 +720,7 @@ test("leaf news dot wears data-lf-turn='user' only when unread news waits on the
   );
   scene(
     baseProps({
-      badges: { unseen: false, news: 1, newsOnUser: false, kept: 0, onUser: 1 },
+      badges: { unseen: false, news: 1, newsUserTurn: false, kept: 0, questions: 1 },
     }),
     (s) => {
       const dot = s.get(Locator.attr("class", "lf-fp-news-dot lf-unread-dot"));
@@ -736,9 +736,9 @@ test("leaf cleared confirmation reuses the count badge for a check mark", () => 
       badges: {
         unseen: false,
         news: 0,
-        newsOnUser: false,
+        newsUserTurn: false,
         kept: 0,
-        onUser: 0,
+        questions: 0,
         cleared: true,
       },
     }),

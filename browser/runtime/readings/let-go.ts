@@ -11,7 +11,7 @@ import {
   nativeLayerKind,
   renderedParent,
   renderedUnder,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { readAtom } from "../base/state-atom.js";
 import { inSample } from "../base/sample-port.js";
 import {

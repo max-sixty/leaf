@@ -226,18 +226,18 @@ export type FleetRequest = Readonly<{
   failed: boolean;
   thread: string | null;
   session: string | null;
-  onUser: boolean;
+  userTurn: boolean;
   unread: boolean;
 }>;
 
 /** How each of the page's threads stands, by its id. */
 export type ThreadStatuses = Readonly<
-  Record<string, Readonly<{ resolved: boolean; onUser: boolean; unread: boolean }>>
+  Record<string, Readonly<{ resolved: boolean; userTurn: boolean; unread: boolean }>>
 >;
 
 /** The threads with messages the user hasn't read: how many, and whether one of them is
  *  a question's. */
-export type Unread = Readonly<{ count: number; onUser: boolean }>;
+export type Unread = Readonly<{ count: number; userTurn: boolean }>;
 
 export type PriorityCounter = Readonly<{
   kind: "awaiting_user" | "questions";
@@ -396,11 +396,11 @@ const UNREAD_RANK = 4;
 
 function urgencyRank(page: ServedLivePage): number {
   const act = page.activity;
-  const onUser = page.questions.length;
+  const questionCount = page.questions.length;
   const unread = page.threads.unread;
 
   if (act.presence === "gone") return 8;
-  if (onUser > 0) return 2;
+  if (questionCount > 0) return 2;
   if (act.state === "stalled") return 3;
   if (unread > 0) return UNREAD_RANK;
   if (act.state === "running") return 6;
@@ -543,6 +543,7 @@ export function parkedPages(
 function pageMatches(page: FleetPage, needle: string): boolean {
   return (
     page.title.toLowerCase().includes(needle) ||
+    (page.session_name ?? "").toLowerCase().includes(needle) ||
     page.repo.toLowerCase().includes(needle) ||
     page.worktree.toLowerCase().includes(needle) ||
     page.agent.toLowerCase().includes(needle) ||
@@ -896,7 +897,7 @@ export function dedupedUnreadThreads(
 
 export const unreadIn = (...pages: readonly FleetPage[]): Unread => ({
   count: pages.reduce((sum, page) => sum + page.threads.unread, 0),
-  onUser: pages.some(
+  userTurn: pages.some(
     (page) => dedupedUnreadThreads(page).length < page.unread_threads.length,
   ),
 });
@@ -961,7 +962,7 @@ export function fleetRequests(
             failed: answer?.failed ?? false,
             thread: thread ? answer.thread : null,
             session,
-            onUser: thread?.onUser ?? false,
+            userTurn: thread?.userTurn ?? false,
             unread: thread?.unread ?? false,
           },
         ];
@@ -972,7 +973,8 @@ export function fleetRequests(
 }
 
 /** Whether a request stands in Needs attention: it failed, or waits on the user. */
-export const requestNeedsUser = ({ failed, onUser }: FleetRequest) => failed || onUser;
+export const requestNeedsUser = ({ failed, userTurn }: FleetRequest) =>
+  failed || userTurn;
 
 /** What waits on the user from a row, per the header's mark rules: in its `pages`, and
  *  in the window of their session's agent where the row is the session's (`entry`). */

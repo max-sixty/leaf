@@ -1,7 +1,7 @@
 /* Shared links and code-block face.
  *
  * Inline `code`, `samp`, and `kbd` rules live beside this file in `inline-face.css`.
- * Consumed at build time (`build/styles.mjs`) by the bundled `ui` and `reading` theme
+ * Consumed at build time (`build/styles.ts`) by the bundled `ui` and `reading` theme
  * packages, and composed directly by `server/source/layer-sheets.ts` into `DRAWN_TEXT`
  * (thread transcripts, rendered Markdown, and `lf-text-document` Markdown previews) in
  * `lf-base` and `lf-shadow`. Each consumer wraps these rules in `@layer

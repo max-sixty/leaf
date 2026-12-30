@@ -35,7 +35,7 @@ const baseProps = (overrides = {}) => ({
   modePreview: null,
   exit: null,
   icon: { name: "Threads · Idle", tone: "", expanded: false },
-  badges: { unseen: false, news: 0, newsOnUser: false, kept: 0, onUser: 0 },
+  badges: { unseen: false, news: 0, newsUserTurn: false, kept: 0, questions: 0 },
   peek: null,
   keys: [],
   callbacks: null,

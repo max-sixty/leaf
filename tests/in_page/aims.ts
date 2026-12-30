@@ -1,14 +1,15 @@
 /* Aim readings: how large a target each control offers a pointer. Both sweeps read one
    control's aim the same way and differ only in which controls they stand in front of. */
-import { carriersOf, stuckBox } from "/runtime/check-api.js";
 import {
+  carriersOf,
+  stuckBox,
   closestAcross,
   composedParentNode,
   innermostAt,
   isElement,
   renderedParent,
   shadowHost,
-} from "/runtime/lib/shadow-tree.js";
+} from "/runtime/check-api.js";
 import { landingInsets } from "/runtime/widget-api.js";
 import { renderingSettled } from "./widget_preparation.js";
 

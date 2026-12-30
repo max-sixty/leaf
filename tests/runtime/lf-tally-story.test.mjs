@@ -11,9 +11,9 @@ import { storyTest } from "./effect-test.mjs";
 const reading = {
   ready: true,
   region: null,
-  words: "1 waits on you",
-  onUser: 1,
-  onAgent: 0,
+  words: "1 left to answer",
+  awaitingUser: 1,
+  awaitingAgent: 0,
 };
 
 test("a press on Next question asks Leaf to step within the tally's region", () =>

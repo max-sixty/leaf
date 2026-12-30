@@ -19,7 +19,7 @@ import { UserInputs } from "../dom/user-inputs.js";
 import { sendToHost } from "../base/sample-port.js";
 import { DocumentConfig } from "../state/context.js";
 import { servedRevision } from "../state/document-identity.js";
-import { builtIn, isNativeLayer } from "../lib/shadow-tree.js";
+import { builtIn, isNativeLayer } from "../shared/shadow-tree.js";
 import { objectIds, tabId } from "../base/ids.js";
 import { executeHttp } from "./http.js";
 

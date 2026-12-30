@@ -94,7 +94,7 @@ import {
   anchorFor,
   anchorName,
 } from "../../dom/css-anchors.js";
-import { renderedParent } from "../../lib/shadow-tree.js";
+import { renderedParent } from "../../shared/shadow-tree.js";
 import type {
   ComputePositionConfig,
   ComputePositionReturn,

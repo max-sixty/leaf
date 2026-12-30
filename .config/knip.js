@@ -61,7 +61,9 @@ export default {
     "evals/parent-keeps-leaf-responsive/{check,suite_lab/suite_lab}.ts",
     "dev/ts/commands/*.ts",
     ".config/vitest.dev.config.ts",
-    "{build,.github/scripts}/**/*.mjs",
+    "build/**/*.test.ts",
+    "build/entries/**/*.mjs",
+    ".github/scripts/*.mjs",
     "dev/**/*.{js,mjs,cjs}",
     "evals/**/*.{js,cjs}",
     "hooks/*.ts",
@@ -98,7 +100,7 @@ export default {
     "@lezer/common",
     // CLI version read from `package.json` in `worker/Dockerfile` and `worker/test/config.test.ts`.
     "@openai/codex",
-    // Dynamically imported per language in `build/vendor.mjs` and mapped in `browser/types/tsconfig.paths.json`.
+    // Dynamically imported per language in `build/vendor.ts` and mapped in `browser/types/tsconfig.paths.json`.
     "@shikijs/langs",
     // Type declarations for `markdown-it` (`browser/types/markdown-source.ts`, `server/vendor/markdown-it.js`).
     "@types/markdown-it",

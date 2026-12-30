@@ -270,7 +270,7 @@ type Face = { action?: string; glyph?: string; label: string };
 // The box's choices share one control grammar of their own: the field's type, border,
 // height and floating elevation, without claiming to be target-margin entries, so Suggest
 // and the reactions change vocabulary without each inventing a button shape
-// (lib/control-faces.js, `response`). A reaction shows its emoji, and Leaf's own actions
+// (shared/control-faces.js, `response`). A reaction shows its emoji, and Leaf's own actions
 // their symbol (symbols.js, `ACTIONS`); its label is its accessible name and tooltip.
 const responsePress = (h: H, cls: string, { action, glyph, label }: Face) =>
   h.button

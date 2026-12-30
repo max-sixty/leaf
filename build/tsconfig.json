@@ -4,26 +4,26 @@
     "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "strict": false,
+    "strict": true,
     "allowJs": true,
     "checkJs": true,
-    "noEmit": true,
-    "incremental": true,
-    "skipLibCheck": true,
-    "types": ["node"],
-    "resolveJsonModule": true,
+    "allowUnusedLabels": false,
+    "allowUnreachableCode": false,
     "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "noUncheckedSideEffectImports": true,
-    "allowImportingTsExtensions": true
+    "verbatimModuleSyntax": true,
+    "erasableSyntaxOnly": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "noEmit": true,
+    "incremental": true,
+    "skipLibCheck": true,
+    "types": ["bun", "node"]
   },
-  "include": [
-    "**/*.mjs",
-    "../.github/scripts/*.mjs",
-    "../dev/**/*.mjs",
-    "../dev/**/*.cjs",
-    "../worker/*.mjs"
-  ],
-  "exclude": ["entries/**/*.mjs", "browser/server-schemas.mjs"]
+  "include": ["**/*.ts"]
 }

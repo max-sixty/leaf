@@ -60,7 +60,7 @@ export function addressableWord(addressable: Element | SourceLike | null | undef
     const word = widgetWord(tag);
     if (word) return word;
     if (tag === "pre") return addressable.code ? "code" : "block";
-    return tagWord(tag);
+    return HTML_WORDS[tag] ?? tag;
   }
   if (addressable.namespaceURI === SVG) return "figure";
   const tag = addressable.tagName.toLowerCase();
@@ -68,13 +68,8 @@ export function addressableWord(addressable: Element | SourceLike | null | undef
   if (word) return word;
   if (tag === "pre")
     return addressable.querySelector(":scope > code") ? "code" : "block";
-  return tagWord(tag);
+  return HTML_WORDS[tag] ?? tag;
 }
-
-/** The word for the kind of element `tag` names, from the tag alone, as for an element
- * no revision the page shows holds: a widget's tag without its `lf-` prefix, else the
- * word for the HTML element, else the tag. */
-export const tagWord = (tag: string) => widgetWord(tag) || (HTML_WORDS[tag] ?? tag);
 
 // A widget's word for its kind: the `aria-roledescription` its element carries, which
 // its author writes in markup or the widget that owns it writes as it builds, as a

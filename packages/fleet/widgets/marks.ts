@@ -20,8 +20,8 @@ export const waitingMarks = <M>(
   unread.count > 0
     ? h.span
         .key("unread")
-        .class("lf-fleet-unread lf-unread-dot")
-        .attr("data-lf-turn", unread.onUser ? "user" : undefined)
+        .class("lf-fleet-unread")
+        .attr("data-lf-turn", unread.userTurn ? "user" : undefined)
         .attr("role", "img")
         .attr("aria-label", `${unread.count} unread`)
     : null,

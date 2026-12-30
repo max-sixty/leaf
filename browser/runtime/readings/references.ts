@@ -5,7 +5,7 @@
    several stand. */
 import { drawnFrom, MESSAGE_DRAWING } from "../base/ui-marks.js";
 import { widgetAt } from "../base/widget-roots.js";
-import { closestAcross } from "../lib/shadow-tree.js";
+import { closestAcross } from "../shared/shadow-tree.js";
 import { readAtom } from "../base/state-atom.js";
 import { registry } from "../state/registry.js";
 import {

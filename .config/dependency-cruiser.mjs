@@ -316,7 +316,7 @@ const tsConfig = {
       comment:
         "dev/ts/main.ts and dev/ts/commands/setup.ts run before node_modules exists " +
         "and reach only server/platform/ and server/storage/ within server/ " +
-        "(exact vendored package specifiers are checked in build/repo-contracts.test.mjs).",
+        "(exact vendored package specifiers are checked in build/repo-contracts.test.ts).",
       severity: "error",
       from: { path: "^dev/ts/(?:main|commands/setup)\\.ts$" },
       to: {

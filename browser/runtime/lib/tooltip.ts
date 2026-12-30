@@ -145,8 +145,9 @@ export const LEAVE = 300;
 
 /** What the pointer or the keyboard aims at, where the kit's trigger can't hear it: things
  *  that are no button or link. They are those under `node` that `things` selects, or
- *  `node` itself. `shown` says whether a tip of theirs stands, and `rest` is how long the
- *  pointer rests before one opens, the kit's own wait unless given. */
+ *  `node` itself. `shown` says whether a non-`.lf-preview` tip of theirs stands
+ *  (`hearRest` checks `.lf-preview` itself), and `rest` is how long the pointer rests
+ *  before one opens, the kit's own wait unless given. */
 type Aimed = {
   things?: string | undefined;
   shown?: (() => boolean) | undefined;
@@ -194,7 +195,7 @@ function hearRest(
       const thing = at(target);
       if (pointerType === "touch" || !thing || thing === at(relatedTarget)) return;
       clearTimeout(wait);
-      if (shown()) rests(thing);
+      if (node.querySelector(".lf-preview") !== null || shown()) rests(thing);
       else wait = setTimeout(() => rests(thing), rest);
     },
     options,

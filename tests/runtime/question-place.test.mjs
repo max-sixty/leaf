@@ -154,12 +154,12 @@ test("the question at a node costs as much on a page of 64 questions as of 8", (
 // The side a record stands on, which its work list row names.
 const side = (item) => (isTask(item) ? "task" : "question");
 // The page's published questions and tasks (and optional threads / Questions rows),
-// as the server serves them. When `onUser` is omitted, each live `next_actor === "user"`
+// as the server serves them. When `questions` is omitted, each live `next_actor === "user"`
 // record gets its own queue row.
-/** @param {readonly any[]} records @param {readonly object[]} [threads] @param {readonly object[]} [onUser] */
-function publish(records, threads = [], onUser) {
+/** @param {readonly any[]} records @param {readonly object[]} [threads] @param {readonly object[]} [questions] */
+function publish(records, threads = [], questions) {
   const rows =
-    onUser ??
+    questions ??
     records
       .filter((item) => item.next_actor === "user" && item.outcome !== "dropped")
       .map((item) =>

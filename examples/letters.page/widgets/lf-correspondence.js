@@ -33,8 +33,8 @@ import {
   asReadingRegion,
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   RecordAction,
@@ -140,15 +140,12 @@ const Msg = UiSchema.TaggedEnum({
 });
 
 const Model = Schema.Struct({
-  at: Text,
   // A message of the past open in place of today's letter.
   reading: Maybe,
   pointed: Maybe,
   lit: Maybe,
   fact: Maybe,
   words: Text,
-  // The reader's edits to each reply that aren't recorded yet.
-  edits: Schema.Unknown,
   // What the reader looks for in the letters of whoever is open.
   find: Text,
   width: Schema.Number,
@@ -163,6 +160,11 @@ const Model = Schema.Struct({
 
 // ---- Reading the props ---------------------------------------------------------------
 
+const HANDED = "handed";
+const LEFT = "left";
+const HOW = { now: "Goes now", thursday: "Goes Thursday", none: "No reply" };
+const viewsOf = (post) => [HANDED, LEFT, ...post.yesterday.map(({ id }) => id)];
+
 const prepared = new WeakMap();
 const postOf = (props) => {
   const value = props.post?.value;
@@ -171,11 +173,22 @@ const postOf = (props) => {
   if (!post) prepared.set(value, (post = prepare(value)));
   return post;
 };
-const letterAt = ($) => postOf($.props)?.byId.get($.model.at);
+function atOf(props, reads) {
+  const post = postOf(props);
+  const saved = reads.at;
+  if (!post) return typeof saved === "string" ? saved : "";
+  if (
+    typeof saved === "string" &&
+    (post.byId.has(saved) || viewsOf(post).includes(saved))
+  )
+    return saved;
+  return onward(post, props.state, "");
+}
+const letterAt = ($) => postOf($.props)?.byId.get(atOf($.props, $.reads));
 const handOf = (state, letter) => detailOf(state, "hand", letter.id);
 const pointOf = (letter, id) => letter.points.find((point) => point.id === id);
-const replyIn = (letter, model, state) =>
-  replyOf(letter, state, model.edits[letter.id] ?? null);
+const replyIn = (letter, edits, state) =>
+  replyOf(letter, state, edits[letter.id] ?? null);
 
 // The messages that hold what the reader looks for, or null while they look for nothing.
 const foundIn = (letter, find) => {
@@ -190,9 +203,6 @@ const foundIn = (letter, find) => {
   );
 };
 
-const HANDED = "handed";
-const LEFT = "left";
-const HOW = { now: "Goes now", thursday: "Goes Thursday", none: "No reply" };
 const mailKey = (name, subject) => `mail:${mailId(name, subject)}`;
 const leftMailById = (post, key) => {
   for (const [, rows] of post.left)
@@ -204,8 +214,20 @@ const leftMailById = (post, key) => {
 
 const record = (verb, detail, says) =>
   RecordAction.make({ verb, detail, summary: says }).pipe(Command.asNoop);
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+const CORRESPONDENCE_KEPT = {
+  at: Kept.atom({
+    key: "at",
+    schema: Schema.UndefinedOr(Schema.String),
+    defaultValue: () => undefined,
+  }),
+  edits: Kept.atom({
+    key: "edits",
+    schema: Schema.Record(Schema.String, Schema.Any),
+    defaultValue: () => ({}),
+  }),
+};
+
+const keep = ($, name, value) => CORRESPONDENCE_KEPT[name].set($.props, value);
 
 const Row = Html.ref("lf-correspondence/Row", "button");
 const Field = Html.ref("lf-correspondence/Field", "textarea");
@@ -427,11 +449,10 @@ const shut = {
 
 // What the reader typed is recorded once they leave the field, as one act to undo.
 function written($, letter) {
-  if (!$.model.edits[letter.id]) return $;
+  if (!$.reads.edits[letter.id]) return $;
   const { parts, acts } = pendingOf($, letter);
-  const edits = { ...$.model.edits };
-  delete edits[letter.id];
-  return $.evolve({ edits: () => edits }).run(
+  const { [letter.id]: _, ...edits } = $.reads.edits;
+  return $.run(
     keep($, "edits", edits),
     record(
       "write",
@@ -444,12 +465,12 @@ function written($, letter) {
 
 function pendingOf($, letter) {
   const { state } = $.props;
-  const shown = replyIn(letter, $.model, state);
+  const shown = replyIn(letter, $.reads.edits, state);
   // A date they put in the place of the draft's is that date from now on, everywhere.
   const moved = Object.entries(retyped(letter, state, shown).over).filter(
     ([, now]) => now,
   );
-  const parts = { ...$.model.edits[letter.id] };
+  const parts = { ...$.reads.edits[letter.id] };
   for (const { key, source, text, edited, sep } of shown)
     if (edited)
       for (const [fact, now] of moved)
@@ -487,8 +508,10 @@ function correction(letter, state, fact, value) {
 }
 
 // Everything typed that no act has recorded yet, as after a reload in the middle of a word.
-const allWritten = ($) =>
-  Object.keys($.model.edits).reduce(
+const allWritten = ($) => {
+  const ids = Object.keys($.reads.edits);
+  if (!ids.length) return $;
+  return ids.reduce(
     (next, id) => {
       const letter = postOf($.props)?.byId.get(id);
       if (!letter) return next;
@@ -498,12 +521,13 @@ const allWritten = ($) =>
         ...acts,
       );
     },
-    $.evolve({ edits: () => ({}) }).run(keep($, "edits", {})),
+    $.run(keep($, "edits", {})),
   );
+};
 
 function went($, to, focus = true) {
   const next = allWritten($)
-    .evolve({ ...shut, at: to })
+    .evolve(shut)
     .run(keep($, "at", to), FromTheTop.make({}));
   return focus
     ? next.run(HtmlCommand.focus(Main, noop, { preventScroll: true }))
@@ -523,14 +547,13 @@ function onward(post, state, from) {
 }
 
 const partsOf = ($, letter) =>
-  $.model.edits[letter.id] ?? detailOf($.props.state, "write", letter.id)?.parts ?? {};
+  $.reads.edits[letter.id] ?? detailOf($.props.state, "write", letter.id)?.parts ?? {};
 // Keep an edit the page made for the reader, as when their words go along with an answer.
 function rewrite($, letter, changed) {
   const parts = Object.fromEntries(
     Object.entries({ ...partsOf($, letter), ...changed }).filter(([, part]) => part),
   );
-  const edits = { ...$.model.edits, [letter.id]: parts };
-  return $.evolve({ edits: () => edits }).run(keep($, "edits", edits));
+  return $.run(keep($, "edits", { ...$.reads.edits, [letter.id]: parts }));
 }
 
 // What the two of them settled on, which is the point's answer from now on.
@@ -603,10 +626,15 @@ const threadsForLetter = (threads, letter) =>
 
 const Correspondence = Html.component({
   name: "lf-correspondence",
-  props: Schema.Struct({ ...widgetProps, post: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    post: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
+    at: { provider: CORRESPONDENCE_KEPT.at, select: (_model, props) => props },
+    edits: { provider: CORRESPONDENCE_KEPT.edits, select: (_model, props) => props },
     threads: Threads,
     reveal: {
       provider: WidgetReveal,
@@ -616,18 +644,12 @@ const Correspondence = Html.component({
     },
   },
 }).make({
-  init: ({ props }) => {
-    const post = postOf(props);
-    const kept = props.kept?.at;
-    return {
-      at: typeof kept === "string" ? kept : post ? onward(post, props.state, "") : "",
-      ...shut,
-      words: "",
-      edits: props.kept?.edits ?? {},
-      width: 0,
-      shown: null,
-    };
-  },
+  init: () => ({
+    ...shut,
+    words: "",
+    width: 0,
+    shown: null,
+  }),
   onPropsChange: (props, previous) => {
     const hands = (state) => Object.keys(state?.hand?.units ?? {}).length;
     return hands(props.state) > hands(previous.state) ? Msg.Landed() : undefined;
@@ -644,20 +666,14 @@ const Correspondence = Html.component({
     Stood: ($) => $.evolve({ fresh: false }),
     // Enter from the keyboard goes on at once.
     WentOn: ($, { to, hand }) => (hand && $.model.fresh ? $ : went($, to)),
-    Arrived: ($, { fine }) => {
-      const post = postOf($.props);
-      const known =
-        post && (post.byId.has($.model.at) || viewsOf(post).includes($.model.at));
-      const next =
-        post && !known ? $.evolve({ at: onward(post, $.props.state, "") }) : $;
-      return fine ? next.run(TakeKeys.make({})) : next;
-    },
+    Arrived: ($, { fine }) => (fine ? $.run(TakeKeys.make({})) : $),
     Went: ($, { to }) => went($, to),
     Moved: ($, { by }) => {
+      const current = atOf($.props, $.reads);
       const order = [...orderOf(postOf($.props)), HANDED];
-      const at = order.indexOf($.model.at);
+      const at = order.indexOf(current);
       const to = order[Math.min(order.length - 1, Math.max(0, at + by))];
-      return to === $.model.at ? $ : went($, to);
+      return to === current ? $ : went($, to);
     },
     Listed: ($) => $.evolve({ listed: !$.model.listed }).run(FromTheTop.make({})),
     Sized: ($, { width }) => (width === $.model.width ? $ : $.evolve({ width })),
@@ -684,7 +700,9 @@ const Correspondence = Html.component({
       const point = pointOf(letter, id);
       const said = saidOf(letter, state, point, is);
       const along = carried(letter, state, partsOf($, letter), point, is);
-      const part = replyIn(letter, $.model, state).find((each) => each.point === point);
+      const part = replyIn(letter, $.reads.edits, state).find(
+        (each) => each.point === point,
+      );
       // A point the reader cleared from the reply stays out of it, whatever its answer.
       const now = part.wanted && !part.on ? { text: "", sep: "" } : along;
       const next = (now ? rewrite($, letter, { [`${id}:${is}`]: now }) : $).run(
@@ -736,11 +754,10 @@ const Correspondence = Html.component({
     Typed: ($, { value }) => {
       const letter = letterAt($);
       const { state } = $.props;
-      const reply = replyIn(letter, $.model, state);
+      const reply = replyIn(letter, $.reads.edits, state);
       if (value === replyText(reply)) return $;
       const mine = rewritten(letter, state, reply, partsOf($, letter), value);
-      const edits = { ...$.model.edits, [letter.id]: mine };
-      return $.evolve({ edits: () => edits }).run(keep($, "edits", edits));
+      return $.run(keep($, "edits", { ...$.reads.edits, [letter.id]: mine }));
     },
     TypedAlso: ($, { value }) => {
       const letter = letterAt($);
@@ -749,14 +766,16 @@ const Correspondence = Html.component({
         letter,
         state,
         partsOf($, letter),
-        replyIn(letter, $.model, state),
+        replyIn(letter, $.reads.edits, state),
       );
       const text = keepFacts(letter, state, source, value);
       return rewrite($, letter, { also: { text, sep: "", from: source } });
     },
     PutBack: ($, { sentence }) => {
       const letter = letterAt($);
-      const reply = replyIn(letter, $.model, $.props.state).filter(({ on }) => on);
+      const reply = replyIn(letter, $.reads.edits, $.props.state).filter(
+        ({ on }) => on,
+      );
       const last = reply.at(-2) ?? reply.at(-1);
       if (!last) return $;
       const { key, source, sep, text } = last;
@@ -775,10 +794,10 @@ const Correspondence = Html.component({
     // one act for each letter, since a page on its way out may get no further than that.
     Hidden: ($) =>
       $.run(
-        ...Object.entries($.model.edits).flatMap(([id, parts]) => {
+        ...Object.entries($.reads.edits).flatMap(([id, parts]) => {
           const letter = postOf($.props)?.byId.get(id);
           if (!letter) return [];
-          const reply = replyText(replyIn(letter, $.model, $.props.state));
+          const reply = replyText(replyIn(letter, $.reads.edits, $.props.state));
           return [
             record(
               "write",
@@ -788,7 +807,7 @@ const Correspondence = Html.component({
           ];
         }),
       ),
-    Presented: ($) => (Object.keys($.model.edits).length ? allWritten($) : $),
+    Presented: ($) => allWritten($),
     Skipped: ($, { sentence }) => {
       const letter = letterAt($);
       const list = partsOf($, letter).skip?.list ?? [];
@@ -834,7 +853,7 @@ const Correspondence = Html.component({
       const letter = letterAt($);
       const { state } = $.props;
       if (!letter || handOf(state, letter)) return $;
-      const reply = replyIn(letter, $.model, state);
+      const reply = replyIn(letter, $.reads.edits, state);
       const text = replyText(reply);
       if (how !== "none" && !text.trim()) return $;
       const sends = how !== "none";
@@ -847,6 +866,7 @@ const Correspondence = Html.component({
       return written($, letter)
         .evolve({ reading: null, pointed: null, lit: null, landing: true })
         .run(
+          ...($.reads.at === letter.id ? [] : [keep($, "at", letter.id)]),
           record(
             "hand",
             {
@@ -879,10 +899,9 @@ const Correspondence = Html.component({
     },
     Restored: ($) => {
       const letter = letterAt($);
-      const edits = { ...$.model.edits };
-      delete edits[letter.id];
+      const { [letter.id]: _, ...edits } = $.reads.edits;
       const reply = replyText(replyOf(letter, $.props.state, {}));
-      return $.evolve({ edits: () => edits }).run(
+      return $.run(
         keep($, "edits", edits),
         record(
           "write",
@@ -893,7 +912,9 @@ const Correspondence = Html.component({
     },
     TookBack: ($) =>
       $.run(
-        UndoAction.make({ verb: "hand", unit: $.model.at }).pipe(Command.asNoop),
+        UndoAction.make({ verb: "hand", unit: atOf($.props, $.reads) }).pipe(
+          Command.asNoop,
+        ),
         HtmlCommand.focus(Main, noop, { preventScroll: true }),
       ),
     Kept: ($) => {
@@ -929,15 +950,16 @@ const Correspondence = Html.component({
   view: (h, model) => {
     const post = postOf(h.props);
     if (!post)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(
           (h.props.children ?? []).map((child) =>
-            child.tag === "lf-icon" ? null : drawSource(h, child),
+            child.tag === "lf-icon" ? null : renderSource(h, child),
           ),
         ),
       );
-    const letter = post.byId.get(model.at) ?? null;
-    return drawRoot(h, (root) =>
+    const at = atOf(h.props, h.reads);
+    const letter = post.byId.get(at) ?? null;
+    return renderHost(h, (root) =>
       root.onMount(Arrive()).children(
         withKeys(
           h,
@@ -949,7 +971,7 @@ const Correspondence = Html.component({
               // Takes the focus of a press on bare paper, so the letters' keys go on working.
               .attr("tabindex", "-1")
               .children(
-                list(h, model, post),
+                list(h, at, post),
                 h.div
                   .key("main")
                   .class("sheet")
@@ -957,11 +979,11 @@ const Correspondence = Html.component({
                     bar(h, model, post, letter),
                     letter
                       ? person(h, model, letter, post)
-                      : model.at === LEFT
+                      : at === LEFT
                         ? mailbox(h, post)
-                        : model.at === HANDED
+                        : at === HANDED
                           ? handedOver(h, post)
-                          : yesterdays(h, post, model.at),
+                          : yesterdays(h, post, at),
                   ),
               ),
         ),
@@ -970,12 +992,10 @@ const Correspondence = Html.component({
   },
 });
 
-const viewsOf = (post) => [HANDED, LEFT, ...post.yesterday.map(({ id }) => id)];
-
 function raise($, point) {
   const letter = letterAt($);
   if (!point || !letter || handOf($.props.state, letter)) return $;
-  const part = replyIn(letter, $.model, $.props.state).find(
+  const part = replyIn(letter, $.reads.edits, $.props.state).find(
     (each) => each.point === point,
   );
   if (!part.available) return $;
@@ -985,7 +1005,7 @@ function raise($, point) {
     ? `Raise with ${letter.name}: ${title}`
     : `Don’t raise with ${letter.name}: ${title}`;
   // One the reader had cleared from the reply comes back as it was.
-  const others = replyIn(letter, $.model, $.props.state).some((each) => each.on);
+  const others = replyIn(letter, $.reads.edits, $.props.state).some((each) => each.on);
   const back =
     part.was || !others
       ? { text: part.was ?? part.source, sep: others ? "\n\n" : "" }
@@ -1064,10 +1084,10 @@ const settledAll = (post, state) =>
 // The page seats Leaf's own button in the list, or in the bar on a phone, off the letters.
 const seat = (h, name) => {
   const node = (h.props.children ?? []).find((each) => each.attrs?.class === name);
-  return node ? drawSource(h, node) : null;
+  return node ? renderSource(h, node) : null;
 };
 
-function list(h, model, post) {
+function list(h, at, post) {
   const { state } = h.props;
   const waiting = settledAll(post, state);
   const left = post.left.reduce((sum, [, rows]) => sum + rows.length, 0);
@@ -1077,7 +1097,7 @@ function list(h, model, post) {
       .ref(Row.at(to))
       .class(cls)
       .attr("type", "button")
-      .attr("aria-current", model.at === to ? "true" : undefined)
+      .attr("aria-current", at === to ? "true" : undefined)
       .on("click", Msg.Went({ to }))
       .children(children);
   return h.nav
@@ -1265,7 +1285,7 @@ function person(h, model, letter, post) {
   const { state } = h.props;
   const on = Boolean(detailOf(state, "keep", letter.id)?.on);
   const hand = handOf(state, letter);
-  const diary = diaryOf(post, state, (each) => replyIn(each, model, state));
+  const diary = diaryOf(post, state, (each) => replyIn(each, h.reads.edits, state));
   return h.div
     .key(`person-${letter.id}`)
     .class(hand ? "person handed" : "person")
@@ -1875,7 +1895,9 @@ function pointView(h, model, letter, point, n, diary, post) {
   const now = answerOf(letter, state, point);
   const said = answered(letter, state, point);
   const hand = handOf(state, letter);
-  const part = replyIn(letter, model, state).find((each) => each.point === point);
+  const part = replyIn(letter, h.reads.edits, state).find(
+    (each) => each.point === point,
+  );
   const title = fill(letter, state, point.head);
   const wide = shapeOf(model).columns > 1;
   const all = hung(letter);
@@ -2067,7 +2089,7 @@ function asideOf(h, model, letter, point, now, diary) {
     const typed = retyped(
       letter,
       h.props.state,
-      replyIn(letter, model, h.props.state),
+      replyIn(letter, h.reads.edits, h.props.state),
     ).over;
     if (typed[point.due] === null) return "";
     const day = asDay(typed[point.due] ?? factOf(letter, h.props.state, point.due));
@@ -2226,10 +2248,10 @@ function theirs(h, model, letter, post) {
 function yours(h, model, letter, post, diary) {
   const { state } = h.props;
   const hand = handOf(state, letter);
-  const reply = replyIn(letter, model, state);
+  const reply = replyIn(letter, h.reads.edits, state);
   const text = replyText(reply);
   const parts =
-    model.edits[letter.id] ?? detailOf(state, "write", letter.id)?.parts ?? {};
+    h.reads.edits[letter.id] ?? detailOf(state, "write", letter.id)?.parts ?? {};
   const changed = Object.keys(parts).length > 0;
   const also = alsoOf(letter, state, parts, reply);
   const look = doubtsOf(letter, state, reply, also);
@@ -2751,6 +2773,4 @@ function yesterdays(h, post, id) {
     );
 }
 
-export default defineWidget("lf-correspondence", Correspondence, {
-  kept: ["at", "edits"],
-});
+export default defineWidget("lf-correspondence", Correspondence);

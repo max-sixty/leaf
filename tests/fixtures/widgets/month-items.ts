@@ -6,7 +6,7 @@ import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -33,7 +33,7 @@ const MonthItems = Html.component({
   init: () => ({ month: 1 }),
   update: { Month: ($, { month }) => $.evolve({ month: () => month }) },
   view: (h, { month }) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.input
           .attrs({ type: "range", min: "1", max: "2", "aria-label": "Month" })

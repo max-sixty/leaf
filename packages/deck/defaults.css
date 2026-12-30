@@ -57,7 +57,7 @@ lf-deck {
    long decks and narrow touch screens, so they opt out of the 44px touch-width floor
    while keeping a full 24px vertical hit box. */
 .lf-deck-pip {
-  --lf-aim-floor: 0px;
+  --lf-target-min: 0px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -143,8 +143,8 @@ lf-deck {
 }
 .lf-deck-end[data-lf-complete] {
   border-style: solid;
-  --lf-ground: var(--lf-card);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-card);
+  background: var(--lf-surface);
   color: var(--lf-ink);
 }
 .lf-deck-end > p {
@@ -253,8 +253,8 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
       border: 1px solid var(--lf-rule);
       border-radius: var(--lf-r);
       --lf-block-frame: 1;
-      --lf-ground: var(--lf-card);
-      background: var(--lf-ground);
+      --lf-surface: var(--lf-card);
+      background: var(--lf-surface);
       /* The card draws a frame with the deck's bar flush above it, so its marks stand
          one band inside its edge, over the frame (tokens.css, "Where it stands"):
          outside it they would stand under the bar, which sticks over the cards in a
@@ -384,7 +384,7 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
     :scope:is(lf-deck)[data-lf-deck-answered]
       > [data-lf-view][hidden]
       lf-option[selected] {
-      --lf-ground: var(--lf-ok-tint);
+      --lf-surface: var(--lf-ok-tint);
       border-color: var(--lf-ok);
       box-shadow: inset 0 0 0 1px var(--lf-ok);
     }
@@ -405,7 +405,7 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
     top: var(--lf-deck-top);
     --lf-head-inset: 0px;
     z-index: 3;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
   html[data-lf-interactive] lf-deck > [data-lf-view],
   html[data-lf-interactive] lf-deck > .lf-deck-end {

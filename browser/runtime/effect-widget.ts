@@ -1,6 +1,6 @@
-/* Public widget runtime API (`defineWidget`, `drawRoot`, `widgetProps`, `WidgetOutput`,
+/* Public widget runtime API (`defineWidget`, `renderHost`, `widgetProps`, `WidgetOutput`,
    `ShowFailure`, `InputReading`, `itemMarks`, `WidgetReveal`, `withKeys`, `declare`,
-   `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Draft`, `Focus`,
+   `HoldReading`, `Busy`, `viewsOf`, `renderSource`, `Kept`, `Draft`, `Focus`,
    `ScrollIntoView`, `Clock`, `PageSearch`, `AgentName`, `LivePages`, `PageHistory`,
    `ShownFocus`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
    (`host/widget-seat.ts`) places each widget component on a Leaf page, and the widget
@@ -73,7 +73,7 @@ export {
   UndoAction,
   type LeafServices,
 } from "./host/leaf-services.js";
-export { drawRoot, quietWord, WidgetOutput } from "./readings/widget-primitives.js";
+export { renderHost, srOnly, WidgetOutput } from "./readings/widget-primitives.js";
 export { WidgetReveal } from "./readings/widget-reveals.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
@@ -81,14 +81,14 @@ export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch } from "./annotations/composing/page-search.js";
 export type { PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/clock.js";
-export { Kept } from "./state/tab-store.js";
+export { Kept } from "./state/storage.js";
 export { Draft } from "./records/draft-delivery.js";
 export { AgentName, PageHistory } from "./state/semantic-state.js";
 export { LivePages } from "./host/live-pages.js";
 export { ShownFocus } from "./dom/focus.js";
-export { drawSource, SourceNodes } from "./readings/authored-tree.js";
+export { renderSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
-export { SourceElementRef, type DrawOverrides } from "./readings/seat.js";
+export { SourceElementRef } from "./readings/seat.js";
 export { type SourceElement, type SourceNode } from "./state/page-source.js";
 export type { DataOrigin };
 
@@ -108,13 +108,12 @@ const isWidgetState = (value: unknown): value is WidgetState =>
   value !== null && typeof value === "object";
 
 /** Base props every `defineWidget` component receives from `Seat`: `root` is what Leaf
- *  computes for the widget's own `<tag>`, which its view draws with `drawRoot`. */
+ *  computes for the widget's own `<tag>`, which its view draws with `renderHost`. */
 export const widgetProps = {
   id: Schema.optional(Schema.String),
   attrs: Schema.optional(strictRef<Readonly<Record<string, string>>>(isStringRecord)),
   children: Schema.optional(SourceNodes),
   state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
-  kept: Schema.optional(strictRef<Readonly<Record<string, unknown>>>(isRecord)),
   readonly: Schema.optional(Schema.Boolean),
   surface: Schema.optional(Schema.Literals(["page", "message"])),
   scope: Schema.optional(Schema.String),
@@ -245,7 +244,7 @@ export function declare(node: Node, declarations: Declarations): () => void {
 }
 
 /** One command of a widget's keys, as the view knows it now (`withKeys`). */
-export type DrawnRow<Msg> = {
+export type RenderedRow<Msg> = {
   /** Its stable dotted id, which `?` and every press name it by. */
   readonly id: string;
   readonly title: Inline;
@@ -283,9 +282,9 @@ export type DrawnRow<Msg> = {
 /** A widget's keys: the heading `?` lists them under, and its commands. `at: "host"` puts
  *  them on the widget's own element, `<tag>`, so they work anywhere in the widget, its
  *  authored children included, wherever the view draws `withKeys`. */
-export type DrawnKeys<Msg> = {
+export type RenderedKeys<Msg> = {
   readonly title: string | null;
-  readonly rows: readonly DrawnRow<Msg>[];
+  readonly rows: readonly RenderedRow<Msg>[];
   readonly at?: "host" | undefined;
 };
 
@@ -313,7 +312,7 @@ const HostKeyScope = Component.define({
   },
 }).logic({ init: () => null, update: {} });
 
-const keyRow = <Msg>(row: DrawnRow<Msg>): KeyRow => {
+const keyRow = <Msg>(row: RenderedRow<Msg>): KeyRow => {
   const description = inlineText(row.description);
   return {
     command: row.id,
@@ -358,7 +357,11 @@ const fieldMarks = (scope: string, bindings: readonly string[]) => {
 export function withKeys<
   Msg,
   V extends View.Input<Msg, any> | ReadonlyArray<View.Input<Msg, any>>,
->(h: Html.H<Msg>, { title, rows, at }: DrawnKeys<Msg>, view: (keys: WidgetKeys) => V) {
+>(
+  h: Html.H<Msg>,
+  { title, rows, at }: RenderedKeys<Msg>,
+  view: (keys: WidgetKeys) => V,
+) {
   // A view that draws two scopes gives each its own title, which tells them apart.
   const name = `widget:${h.id("keys", title ?? "")}`;
   const pressed = {
@@ -638,7 +641,7 @@ const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
   return guarded;
 };
 
-/** Define a Leaf widget component for `tag`: registers `options` (`kept`, `select`, `word`,
+/** Define a Leaf widget component for `tag`: registers `options` (`select`, `word`,
  *  `says`, `itemLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
  *  descriptor table, checks that `tag` is declared in the composed registry, that no
  *  declared input's `property` collides with `widgetProps`, and that Leaf fills every

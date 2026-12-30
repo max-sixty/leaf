@@ -3,7 +3,7 @@
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
   type WidgetState,
 } from "/runtime/effect-widget.js";
@@ -24,7 +24,7 @@ const ReplayThrows = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(h.output.children(replayProjection(h.props.state))),
     ),
 });

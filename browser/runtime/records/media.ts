@@ -95,7 +95,7 @@ import { motionTime } from "../lib/motion-timing.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { followDrawn, pageQueryAll, saysInline } from "../readings/passages.js";
 import {
-  drawInline,
+  renderInline,
   InlineSchema,
   inlineText,
   joinInline,
@@ -1122,13 +1122,15 @@ const viewerView = (
             .onMount(TitleWhereCut({}))
             .children(
               title
-                ? h.span.class("lf-media-viewer-title").children(drawInline(h, title))
+                ? h.span.class("lf-media-viewer-title").children(renderInline(h, title))
                 : null,
               title && detail
                 ? h.span.class("lf-media-viewer-sep").children(captionSeparator(title))
                 : null,
               detail
-                ? h.span.class("lf-media-viewer-detail").children(drawInline(h, detail))
+                ? h.span
+                    .class("lf-media-viewer-detail")
+                    .children(renderInline(h, detail))
                 : null,
             ),
         ),
@@ -1250,8 +1252,8 @@ const viewerView = (
             ? h.div
                 .class("lf-media-viewer-details-caption")
                 .children(
-                  title ? h.strong.children(drawInline(h, title)) : null,
-                  detail ? h.p.children(drawInline(h, detail)) : null,
+                  title ? h.strong.children(renderInline(h, title)) : null,
+                  detail ? h.p.children(renderInline(h, detail)) : null,
                 )
             : null,
           facts.length

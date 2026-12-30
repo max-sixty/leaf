@@ -19,8 +19,8 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { elementById, readAtom } from "/runtime/widget-api.js";
@@ -104,13 +104,13 @@ export const AtlasPlan = Html.component({
     PressedLatest: ($) => $.run(ShowAtlasChildren.make({})),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root
         .attr("role", "group")
         .attr("aria-label", planLabel(h.props))
         .ref(PlanRoot)
         .onMount(WatchLatest({ overview: planOverview(h.props) }))
-        .children(drawSource(h, h.props.children ?? [])),
+        .children(renderSource(h, h.props.children ?? [])),
     ),
 });
 

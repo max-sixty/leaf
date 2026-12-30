@@ -12,7 +12,7 @@ import {
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
@@ -51,7 +51,7 @@ const Derived = Html.component({
     Show: (_$, { rows }) => ({ rows }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })

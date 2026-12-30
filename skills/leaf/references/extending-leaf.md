@@ -97,7 +97,7 @@ attribute as `h.props.attrs.NAME`.
 Checks can miss these mistakes:
 
 - **Draw the author's children.** What the author wrote inside the tag is in
-  `h.props.children`, and what the view doesn't draw with `drawSource` vanishes. A
+  `h.props.children`, and what the view doesn't draw with `renderSource` vanishes. A
   theme's text rules stop at a box marked `data-lf-gen`, so inside one draw them in a
   `data-lf-authored` element, and style your own headings and tables there.
 - **Guard on `h.props.readonly`**, which is true where a page quotes the widget as an
@@ -107,7 +107,7 @@ Checks can miss these mistakes:
 - **Draw SVG text with `h.svgText`.** `h.text` makes a text node, which SVG doesn't
   show.
 - **Give `children` a flat list**, as `rows.flatMap((row) => [term(row), words(row)])`.
-  An array inside another, such as `drawSource` gives for `h.props.children`, fails the
+  An array inside another, such as `renderSource` gives for `h.props.children`, fails the
   widget.
 - **Read `$.props` before the first step in `update`.** `$.evolve(…)` and `$.run(…)`
   return the next step, which has no `props`.
@@ -123,7 +123,7 @@ agent. For a failure that leaves the drawing whole, tell the agent with `reportF
 from `/runtime/lib/failure.js`, giving it a drawn element and the error.
 
 Draw Markdown that the widget holds as the page would:
-`drawSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`, as
+`renderSource(h, markdownSource(markdownBodyFragment(words, pageLinks), key))`, as
 `lf-draft.ts` does. To keep the user's focus in it as the words change, pass the last
 `markdownSource` result in place of `key`. For code that a Mount writes, call
 `highlightCode(node)` to colour it, and the function it resolves to as the Mount ends.
@@ -152,12 +152,16 @@ With no signal, an action waits in the open page until the signal is back. If th
 closes first, the page's next opening sends it where its verb is quiet, and otherwise
 tells the user it wasn't sent. What a failed `SaveFile` would have written isn't kept.
 
-`Kept` needs four parts, and where one is missing the state is lost on reload, with no
-finding: an `id` on the element, the name in `defineWidget`'s `kept` option,
-`$.run(Kept.set({ id, name, scope: $.props.scope }, value))` in `update` at each change,
-and `init({ props })` reading `props.kept?.[name]`. An open `<details>` needs only a
-`data-lf-open-key` that names it and an `id` on the widget, and is not kept where it has
-a `name`.
+Define tab-scoped state once with `Kept.atom({ key, schema, defaultValue })`. For state
+that drives `view` directly, list the atom under `reads` with
+`select: (_model, props) => props`, read `h.reads` in `view` and `$.reads` in `update`,
+and write it with `$.run(MyAtom.set($.props, next))`. When `Model` owns live state (such
+as playback position or an edit buffer) and writes back to `Kept` only on commit, read its
+initial value once in `init` with `MyAtom.read(props)` instead of subscribing in `reads`.
+Widgets with an `id` persist across reloads for as long as the browser tab is open;
+unnamed widgets keep the value in memory without sharing it. An open `<details>` needs
+only a `data-lf-open-key` that names it and an `id` on the widget, and is not kept where
+it has a `name`.
 
 For other words that time changes, read `Clock` under `reads`.
 
@@ -350,7 +354,7 @@ before the widget's `reads` are bound.
   records it as a press there. If it refuses, the Command fails with words to show.
 
 `sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
-Draw them with `drawInline` from `/runtime/lib/inline.js`.
+Draw them with `renderInline` from `/runtime/lib/inline.js`.
 
 Words drawn inside a control are left out of comments and search unless the element has
 `data-lf-said`.

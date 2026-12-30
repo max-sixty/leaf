@@ -33,8 +33,8 @@ import {
   itemMarks,
   defineWidget,
   Draft,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   InputReading,
   Kept,
   RecordAction,
@@ -48,7 +48,7 @@ import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import {
   barWords,
@@ -986,8 +986,25 @@ const WriteButton = Html.ref("lf-rehearsal/WriteButton", "button");
 const HandButton = Html.ref("lf-rehearsal/HandButton", "button");
 const BlockRef = Html.ref("lf-rehearsal/Block", "button");
 
-const keep = ($, name, value) =>
-  Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
+const REHEARSAL_KEPT = {
+  chosen: Kept.atom({
+    key: "chosen",
+    schema: Schema.UndefinedOr(Stretch),
+    defaultValue: () => undefined,
+  }),
+  notes: Kept.atom({
+    key: "notes",
+    schema: Schema.UndefinedOr(
+      Schema.Struct({
+        notes: Schema.Record(Schema.String, Schema.String),
+        writing: Schema.Boolean,
+      }),
+    ),
+    defaultValue: () => undefined,
+  }),
+};
+
+const keep = ($, name, value) => REHEARSAL_KEPT[name].set($.props, value);
 
 const barsSing = ({ singing }) => Boolean(singing) && singing !== "notes";
 const noted = ({ notes }, key, text) => {
@@ -1051,10 +1068,15 @@ const placeForNew = (items) =>
 
 const Rehearsal = Html.component({
   name: "lf-rehearsal",
-  props: Schema.Struct({ ...widgetProps, evening: Schema.optional(InputReading()) }),
+  props: Schema.Struct({
+    ...widgetProps,
+    evening: Schema.optional(InputReading()),
+  }),
   model: Model,
   message: Msg,
   reads: {
+    chosen: { provider: REHEARSAL_KEPT.chosen, select: (_model, props) => props },
+    notes: { provider: REHEARSAL_KEPT.notes, select: (_model, props) => props },
     spoken: { provider: Spoken, select: () => "page" },
     markDraft: {
       provider: Draft,
@@ -1077,8 +1099,8 @@ const Rehearsal = Html.component({
       take: 0,
       turns: [],
       narrow: false,
-      chosen: $.props.kept?.chosen ?? { piece: "lift", from: 23, to: 24 },
-      anchor: $.props.kept?.chosen?.from ?? 23,
+      chosen: { piece: "lift", from: 23, to: 24 },
+      anchor: 23,
       item: null,
       minutes: null,
       mark: null,
@@ -1103,19 +1125,21 @@ const Rehearsal = Html.component({
     }).run(ReadBook.make()),
   update: {
     Read: ($, { book }) => {
-      const kept = $.model.chosen;
+      const kept = $.reads.chosen ?? $.model.chosen;
       // Words she hadn't finished are still with the bars she was writing on, and the box is
       // open if she had it open.
-      const { notes: held = {}, writing = false } = $.props.kept?.notes ?? {};
+      const { notes: held = {}, writing = false } = $.reads.notes ?? {};
       const drafted = $.reads.markDraft;
       const notes =
         drafted?.text && drafted.payload?.at
           ? { [drafted.payload.at]: drafted.text, ...held }
           : held;
       const known = book[kept.piece] && kept.to <= lastBar(book[kept.piece]);
+      const chosen = known ? kept : { piece: Object.keys(book)[0], from: 1, to: 1 };
       const next = $.evolve({
         book: () => book,
-        chosen: known ? kept : { piece: Object.keys(book)[0], from: 1, to: 1 },
+        chosen,
+        anchor: chosen.from,
         item: known
           ? (matching(readingOf($.props, $.model).items, kept)?.id ?? null)
           : null,
@@ -1130,7 +1154,7 @@ const Rehearsal = Html.component({
     Drew: ($, { layout, drawings }) => {
       const next = $.evolve({ drawings: { ...$.model.drawings, [layout]: drawings } });
       const { narrow, chosen } = $.model;
-      const opening = !Object.keys($.model.drawings).length && !$.props.kept?.chosen;
+      const opening = !Object.keys($.model.drawings).length && !$.reads.chosen;
       // A phone shows a few bars at a time, so it opens on the ones that went wrong.
       return narrow && opening
         ? next.run(Show.make({ id: barId(chosen.piece, chosen.from), opening }))
@@ -1712,7 +1736,7 @@ const Rehearsal = Html.component({
   view: (h, model) => {
     const data = dataOf(h.props);
     if (!data || !model.book)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root.children(h.div.key("scores").class("scores").children(Busy(h, {}))),
       );
     const reading = readingOf(h.props, model);
@@ -1720,7 +1744,7 @@ const Rehearsal = Html.component({
       h,
       { title: "While they sing", at: "host", rows: stopKeys(model) },
       () =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root
             .class(
               `${model.tapped ? "tapped " : ""}${model.sheet ? `raised raised-${model.sheet}` : ""}${model.week === null ? "" : " past"}`,
@@ -1796,7 +1820,7 @@ const leaf = (h, seat) =>
     .children(
       (h.props.children ?? [])
         .filter((child) => child.attrs?.class === seat)
-        .map((child) => drawSource(h, child)),
+        .map((child) => renderSource(h, child)),
     );
 const press = (h, words, message) =>
   h.button.attr("type", "button").on("click", message).children(words);
@@ -3751,6 +3775,4 @@ function post(h, model, reading) {
     );
 }
 
-export default defineWidget("lf-rehearsal", Rehearsal, {
-  kept: ["chosen", "notes"],
-});
+export default defineWidget("lf-rehearsal", Rehearsal);

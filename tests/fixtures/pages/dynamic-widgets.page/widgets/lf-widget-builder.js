@@ -1,6 +1,6 @@
 /* Both arms ask the same host model for the same request under different output
  * contracts. The component owns each arm's progress, renders the authored form and
- * comparison lanes declaratively via `drawSource`, shares the current request and
+ * comparison lanes declaratively via `renderSource`, shares the current request and
  * instructions documents with `<lf-generated-document>` children via
  * `BuilderDocumentsShare`, and keeps the typed request in tab-scoped `Kept` state. */
 import {
@@ -17,8 +17,8 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Generate,
   Kept,
   widgetProps,
@@ -96,9 +96,11 @@ const idle = {
   generatedAt: 0,
   finishedAt: 0,
 };
-/** The request the tab kept, or null where it kept none.
- *  @param {typeof Props.Type} props */
-const keptDraft = ({ kept }) => (typeof kept?.draft === "string" ? kept.draft : null);
+export const BuilderDraft = Kept.atom({
+  key: "draft",
+  schema: Schema.NullOr(Schema.String),
+  defaultValue: () => null,
+});
 /** @param {typeof Lane.Type} lane */
 const waiting = ({ phase }) => phase === "generating" || phase === "rendering";
 /** @param {typeof Lanes.Type} lanes */
@@ -446,21 +448,21 @@ function drawBuilderNode(h, node, display, activeLane) {
   const id = node.attrs.id ?? "";
 
   if (node.tag === "button" && id === "widget-generate") {
-    return drawSource(h, node, {
+    return renderSource(h, node, {
       attrs: { disabled: display.busy ? "" : null },
     });
   }
 
   if (id === "widget-status") {
-    return drawSource(h, node, { children: display.status });
+    return renderSource(h, node, { children: display.status });
   }
 
   if (node.tag === "pre" && Object.hasOwn(LISTING_META, id)) {
-    if (display.request === null) return drawSource(h, node);
+    if (display.request === null) return renderSource(h, node);
     const meta = LISTING_META[id];
     const output = display.lanes[meta.lane].output;
     const text = output?.[meta.part] || meta.fallback;
-    return drawSource(h, node, {
+    return renderSource(h, node, {
       children: h.code
         .key(text)
         .class(meta.lang)
@@ -478,11 +480,11 @@ function drawBuilderNode(h, node, display, activeLane) {
   if (nextLane) {
     const lane = display.lanes[nextLane];
     const part = node.attrs["data-part"];
-    if (part === "status") return drawSource(h, node, { children: lane.status });
-    if (part === "clock") return drawSource(h, node, { children: lane.clock });
-    if (part === "metrics") return drawSource(h, node, { children: lane.metrics });
+    if (part === "status") return renderSource(h, node, { children: lane.status });
+    if (part === "clock") return renderSource(h, node, { children: lane.clock });
+    if (part === "metrics") return renderSource(h, node, { children: lane.metrics });
     if (part === "error") {
-      return drawSource(h, node, {
+      return renderSource(h, node, {
         attrs: { hidden: lane.error ? null : "" },
         children: lane.error,
       });
@@ -492,9 +494,9 @@ function drawBuilderNode(h, node, display, activeLane) {
   // Stop descending into declared child widgets (`lf-sample`, `lf-generated-document`, etc.)
   // so their own `Seat`s draw them directly.
   if (node.tag.includes("-") || !node.children.length || node.markup !== undefined)
-    return drawSource(h, node);
+    return renderSource(h, node);
 
-  return drawSource(h, node, {
+  return renderSource(h, node, {
     children: node.children.map((child) =>
       drawBuilderNode(h, child, display, nextLane),
     ),
@@ -506,6 +508,9 @@ export const WidgetBuilder = Html.component({
   props: Props,
   model: Model,
   message: Message,
+  reads: {
+    draft: { provider: BuilderDraft, select: (_model, props) => props },
+  },
 }).make({
   init: () => ({
     request: null,
@@ -515,13 +520,9 @@ export const WidgetBuilder = Html.component({
   }),
   update: {
     // The textarea holds what the reader types; the tab keeps it, so a reload restores
-    // it (`keptDraft`).
-    Typed: ($, { text }) => {
-      const id = $.props.id;
-      return id
-        ? $.run(Kept.set({ id, name: "draft", scope: $.props.scope }, text))
-        : $.model;
-    },
+    // it (`BuilderDraft`).
+    Typed: ($, { text }) =>
+      $.props.id ? $.run(BuilderDraft.set($.props, text)) : $.model,
     Submitted: ($, { input, at }) => {
       if ($.props.readonly || !input || comparing($.model.lanes)) return $.model;
       /** @type {typeof Lane.Type} */
@@ -558,7 +559,7 @@ export const WidgetBuilder = Html.component({
   view: (h, model) => {
     const exhibit = Boolean(h.props.readonly);
     const display = displayOf(model);
-    const initialRequest = keptDraft(h.props);
+    const initialRequest = h.reads.draft;
     // The box that holds the author's markup, on which the request form is bound.
     const authored = h.div.attr("data-lf-authored", "").style({ display: "contents" });
     const requestDoc = model.request ?? "No generation yet.";
@@ -571,7 +572,7 @@ export const WidgetBuilder = Html.component({
     return BuilderDocumentsScope(h, {
       props: { docs },
       view: () =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             // The previews' mount anchors come first, so the author's last block is the
             // last child of the page's frame, whose margin it trims (rendered.css).
@@ -608,6 +609,4 @@ export const WidgetBuilder = Html.component({
   },
 });
 
-export default defineWidget("lf-widget-builder", WidgetBuilder, {
-  kept: ["draft"],
-});
+export default defineWidget("lf-widget-builder", WidgetBuilder);

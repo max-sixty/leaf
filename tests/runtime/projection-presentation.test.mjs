@@ -10,7 +10,7 @@ import {
 } from "/runtime/state/semantic-state.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { createAnnotationInventory } from "/runtime/features/annotation-inventory.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
@@ -83,7 +83,7 @@ defineTestWidget(
   }).make({
     init: () => null,
     update: {},
-    view: (h) => drawRoot(h, (root) => root.children(h.span.children("Choice"))),
+    view: (h) => renderHost(h, (root) => root.children(h.span.children("Choice"))),
   }),
 );
 applicationState.identify(1);

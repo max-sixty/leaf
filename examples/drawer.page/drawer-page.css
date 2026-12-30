@@ -154,7 +154,7 @@ main > header #drawer-asked {
     gap: 8px 12px;
     margin: 0;
     padding: 0 var(--lf-sp-3) 8px;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
   #curve {
     align-items: start;

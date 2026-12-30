@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import { Kept } from "/runtime/effect-widget.js";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { drawSettled, mountTree } from "./mount-tree.mjs";
@@ -12,7 +11,12 @@ import { readAtom } from "/runtime/base/state-atom.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { EMPTY_SOURCE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { servedWorkListRow, servedState } from "../served.mjs";
-import { Dial, DialReading, planSkim } from "../../packages/detail/widgets/dial.js";
+import {
+  Dial,
+  DialKept,
+  DialReading,
+  planSkim,
+} from "../../packages/detail/widgets/dial.js";
 import "../../packages/detail/widgets/lf-dial.js";
 
 // The page's reading as the dial mounts, which its first draw takes as the one it folded to.
@@ -25,30 +29,26 @@ const ready = (story) => {
   story.send({ _tag: "Folded" });
 };
 
+const dialProps = { id: "dial" };
 const keeps = (story, kept) => {
-  const sets = Object.entries(kept).map(([name, value]) =>
-    Kept.set({ id: "dial", name, scope: undefined }, value),
-  );
-  story.expectExact(...sets);
-  for (const set of sets) story.resolve(set, Component.noop);
+  const set = DialKept.set(dialProps, kept);
+  story.expectExact(set).resolve(set, Component.noop);
+  story.shared(DialKept, kept);
 };
 
 test("the tab keeps the depth and the gaps opened at Skim, until a turn folds them", () =>
   Effect.gen(function* () {
-    const story = yield* Story.make(Dial, { id: "dial", kept: { depth: "skim" } });
-    assert.equal(story.model.depth, "skim");
+    const story = yield* Story.make(Dial, dialProps);
+    story.shared(DialKept, { depth: "skim", openGaps: [] });
     ready(story);
 
     for (const depth of ["read", "skim"]) {
-      const previous = story.model.depth;
       const seq = story.model.turn.seq;
       // The choice is a turn the page's Mount makes once it has read the page.
       story.send({ _tag: "Chosen", depth });
-      assert.equal(story.model.depth, previous);
       assert.deepEqual(story.model.turn, { _tag: "Depth", seq: seq + 1, depth });
       story.expectNone();
       story.send({ _tag: "Turned", seq: seq + 1, depth });
-      assert.equal(story.model.depth, depth);
       // The Mount's args now show the turn made, which tells it to put the page back.
       assert.equal(story.model.turned, seq + 1);
       keeps(story, { depth, openGaps: [] });
@@ -56,26 +56,36 @@ test("the tab keeps the depth and the gaps opened at Skim, until a turn folds th
     }
 
     story.send({ _tag: "GapPressed", gap: "report:0" });
-    assert.deepEqual(story.model.openGaps, []);
     assert.equal(story.model.turn._tag, "Gap");
     story.send({ _tag: "GapOpened", seq: story.model.turn.seq, gap: "report:0" });
-    assert.deepEqual(story.model.openGaps, ["report:0"]);
     assert.equal(story.model.turned, story.model.turn.seq);
-    keeps(story, { openGaps: ["report:0"] });
+    keeps(story, { depth: "skim", openGaps: ["report:0"] });
     story.send({ _tag: "Chosen", depth: "skim" });
-    assert.deepEqual(story.model.openGaps, ["report:0"]);
     assert.equal(story.model.turn.depth, "skim");
     story.send({ _tag: "Turned", seq: story.model.turn.seq, depth: "skim" });
     keeps(story, { depth: "skim", openGaps: [] });
-    assert.deepEqual(story.model.openGaps, []);
     story.expectNone();
   }).pipe(Effect.scoped, Effect.runSync));
 
 test("the dial's sheets follow the depth pointed at, and the press that chooses one", () =>
   Effect.gen(function* () {
     // A kept word that is none of the dial's depths leaves it at Read, its default.
-    const story = yield* Story.make(Dial, { kept: { depth: "everything" } });
-    assert.equal(story.model.depth, "read");
+    const invalidKey = JSON.stringify(["invalid-dial", "kept", "dial"]);
+    try {
+      sessionStorage.setItem(
+        invalidKey,
+        JSON.stringify({ depth: "everything", openGaps: [] }),
+      );
+      documentRuntime.registry.refresh(DialKept.family({ id: "invalid-dial" }));
+      assert.deepEqual(readAtom(DialKept.family({ id: "invalid-dial" })), {
+        depth: "read",
+        openGaps: [],
+      });
+    } finally {
+      sessionStorage.removeItem(invalidKey);
+    }
+    const story = yield* Story.make(Dial, {});
+    story.shared(DialKept, { depth: "read", openGaps: [] });
     ready(story);
     const hung = (depth) => ({ _tag: "Hung", depth });
     const hang = () => story.pending.at(-1).command;
@@ -227,10 +237,10 @@ test("a dial restored at Skim draws folded the question its first reading answer
     "lf-options": { question: "choose" },
     $modules: { "lf-dial": true },
   });
-  documentRuntime.registry.set(
-    Kept.family({ id: "restored-dial", name: "depth" }),
-    "skim",
-  );
+  documentRuntime.registry.set(DialKept.family({ id: "restored-dial" }), {
+    depth: "skim",
+    openGaps: [],
+  });
 
   // The page's first reading is in hand before the dial draws.
   publishReady([question("pick-answered", "ended"), question("pick-open", "waiting")]);

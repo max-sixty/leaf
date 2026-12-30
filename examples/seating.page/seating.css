@@ -52,7 +52,7 @@
 }
 body {
   margin: 0;
-  background: var(--lf-ground);
+  background: var(--lf-surface);
   color: var(--lf-ink);
   font: 400 16.5px/1.35 var(--lf-sans);
   font-variant-numeric: lining-nums tabular-nums;
@@ -112,7 +112,7 @@ lf-seating button.pick {
 lf-seating button.do {
   background: var(--lf-ink);
   border-color: var(--lf-ink);
-  color: var(--lf-ground);
+  color: var(--lf-surface);
   font-weight: 700;
 }
 lf-seating button.do:disabled {
@@ -256,7 +256,7 @@ lf-seating .matches .none {
 }
 lf-seating .matches button:hover,
 lf-seating .matches li:first-child button {
-  background: var(--lf-ground);
+  background: var(--lf-surface);
 }
 
 /* ---- The room ---- */
@@ -297,7 +297,7 @@ lf-seating .room.near {
   stroke-width: 1.6;
 }
 .room .gap-fill {
-  fill: var(--lf-ground);
+  fill: var(--lf-surface);
 }
 .room .daylight {
   fill: var(--daylight);
@@ -1070,7 +1070,7 @@ lf-seating .nudge {
 }
 .from-chair .bust .body {
   fill: var(--n);
-  stroke: var(--lf-ground);
+  stroke: var(--lf-surface);
   stroke-width: 1;
 }
 .from-chair .bust.side-t .body {
@@ -1089,7 +1089,7 @@ lf-seating .nudge {
   font: 400 13px var(--lf-sans);
   fill: var(--soft);
   paint-order: stroke;
-  stroke: var(--lf-ground);
+  stroke: var(--lf-surface);
   stroke-width: 3px;
 }
 .from-chair .bust.close text {

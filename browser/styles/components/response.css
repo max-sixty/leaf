@@ -1,7 +1,7 @@
 /* Response composition owns the shared field, actions and attachment shelf.
  * Presentation owners allocate and position this control, in the document or a
  * declared shadow tree; they do not restate its typography, focus or face. */
-/* A symbol's hit box is its face (controls.css, `.lf-symbol-action`), or the aim floor
+/* A symbol's hit box is its face (controls.css, `.lf-symbol-action`), or the target minimum
    where that is larger: the box is that wide, and its reach stands out to it above and
    below (surfaces.css). It is stated again on each field and action, so a context that
    sizes its action (lf-diff's file presses) resizes its hit box with it. */
@@ -24,7 +24,7 @@ leaf-composition-field,
 :root,
 .lf-compose-field,
 .lf-symbol-action {
-  --lf-symbol-action-hit: max(var(--lf-symbol-action-face), var(--lf-aim-floor));
+  --lf-symbol-action-hit: max(var(--lf-symbol-action-face), var(--lf-target-min));
 }
 /* Lengths, so a line height in them is the field's words' on the actions too. */
 @property --lf-field-row {
@@ -232,7 +232,7 @@ leaf-composition-field,
    pointer or focus, since the user is reaching for it. When the row leaves the corner
    free, Send fades back in over a disclosure's time (`--lf-motion-disclosure`), which
    the user asked be short enough to go unnoticed. Words can stand above
-   Send here, so Send is one line tall and its disc a square of that line (`--lf-field-row`, the aim floor
+   Send here, so Send is one line tall and its disc a square of that line (`--lf-field-row`, the target minimum
    at least), centred on the last row and clear of the row above, whether or not the
    corner is free. Dictate, which stands there until the first word, and Other responses
    beside it take the same line and square. They read that line as the field's own, so a
@@ -244,7 +244,7 @@ leaf-composition-field,
    as it shows, which sent a press meant to place the caret. */
 @media (hover: hover) and (pointer: fine) {
   .lf-compose-field {
-    --lf-compose-action-h: max(var(--lf-aim-floor), var(--lf-field-row));
+    --lf-compose-action-h: max(var(--lf-target-min), var(--lf-field-row));
   }
   .lf-compose-field:where(:has(> .lf-compose-submit)) > leaf-text {
     --lf-field-corner: var(--lf-compose-corner);
@@ -404,7 +404,7 @@ leaf-composition-field,
 .lf-compose-media {
   --lf-media-room: max(
     calc(var(--lf-raise-1-drop) + var(--lf-raise-1-blur)),
-    calc(var(--lf-mark-overhang) + (var(--lf-aim-floor) - var(--lf-mark-size)) / 2)
+    calc(var(--lf-mark-overhang) + (var(--lf-target-min) - var(--lf-mark-size)) / 2)
   );
   /* A surface that places its shelf by a field rather than by its own edge adds
      `--lf-focus-ring-w` to `--lf-media-gap` (tokens.css), since the ring the field
@@ -439,14 +439,14 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
     )
     calc(-1 * var(--lf-media-room)) calc(-1 * var(--lf-media-room));
 }
-/* A mark's reach, the aim floor around it, runs from the item's top corner into the
+/* A mark's reach, the target minimum around it, runs from the item's top corner into the
    item. The item stands at least that tall, with its picture at its top, so under a
    picture shorter than the reach it still ends at the item's foot, clear of the field
    below the shelf. */
 .lf-compose-media-item {
   --lf-media-mark-reach: calc(
     var(--lf-mark-size) - var(--lf-mark-overhang) +
-      (var(--lf-aim-floor) - var(--lf-mark-size)) / 2
+      (var(--lf-target-min) - var(--lf-mark-size)) / 2
   );
   position: relative;
   flex: none;
@@ -682,7 +682,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
 /* The rewrite's field stands just below its head, so Discard and Save reach the floor
    upward, over the head and the room above it, rather than over the field's top. */
 .lf-msg-edit-actions .lf-msg-control::after {
-  inset: min(0px, 100% - var(--lf-aim-floor)) 0 0;
+  inset: min(0px, 100% - var(--lf-target-min)) 0 0;
 }
 /* While a rewrite is open its thread offers no Resolve or Reopen: the row is the
    rewrite's, and saving reopens a resolved thread anyway. The control leaves the row, so
@@ -770,7 +770,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   --lf-compose-pad-inline-start: calc(
     var(--lf-thread-text-inset) - 1px + var(--lf-thread-pad)
   );
-  --lf-field-ground: var(--lf-ground);
+  --lf-field-ground: var(--lf-surface);
   border-color: transparent;
   border-radius: 0 0 calc(var(--lf-r-l) - 1px) calc(var(--lf-r-l) - 1px);
   background: linear-gradient(var(--lf-rule), var(--lf-rule)) top center /
@@ -892,7 +892,7 @@ leaf-composition-field > .lf-compose-field ~ .lf-compose-media {
   min-height: var(--lf-control-height);
 }
 .lf-response-options .lf-react.lf-response-action {
-  flex: 1 1 max(30px, var(--lf-aim-floor));
+  flex: 1 1 max(30px, var(--lf-target-min));
   max-width: max-content;
 }
 /* The reaction vocabulary is shadow.css's, where a thread seated in a widget tree

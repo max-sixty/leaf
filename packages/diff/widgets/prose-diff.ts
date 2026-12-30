@@ -1,5 +1,5 @@
 /* Structured rendered-Markdown diffing over Source: two texts' readings
- * (`markdownSource`) go in, and the Source the widget draws (`drawSource`) comes out.
+ * (`markdownSource`) go in, and the Source the widget draws (`renderSource`) comes out.
  * Blocks, table rows and cells match whole with the default package's jsdiff
  * (`diffArrays`), and between the matches each edited one pairs with its earlier
  * version by the words the two share (`alignRun`). A paired block's text diffs with
@@ -36,7 +36,7 @@ import {
   alignText,
   textUnits,
 } from "/runtime/lib/text-alignment.js";
-import { labelWords } from "/runtime/lib/words.js";
+import { labelWords } from "/runtime/lib/text-format.js";
 
 export type ProseDiffBlock = {
   readonly changed: boolean;

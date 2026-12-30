@@ -38,7 +38,7 @@ lf-fleet {
   font: var(--lf-font-ui);
   color: var(--lf-ink);
   --lf-ground: var(--lf-paper);
-  --lf-fleet-count-size: 17px;
+  --lf-fleet-count-size: 15px;
   background: var(--lf-ground);
 }
 
@@ -382,15 +382,17 @@ lf-fleet {
   /* The page's unread threads, marked as its own icon marks them, set apart from the
    * count of what waits on the user so the two don't read as one mark. Where no count
    * shows, the dot, or the words after a title, keep the place they have beside a
-   * one-digit count, so one-pill and zero-pill rows align in one column and the ···
+   * one-digit count, so one-count and zero-count rows align in one column and the ···
    * covers neither; a row showing both `>_` and a Questions count shifts the dot one
-   * pill left. */
+   * count left. */
   .lf-fleet-unread {
     margin-inline-end: var(--lf-sp-1);
   }
 
   .lf-fleet-row-main > :is(.lf-fleet-unread, .lf-fleet-sub-text):last-child {
-    margin-inline-end: calc(2 * var(--lf-sp-1) + var(--lf-fleet-count-size));
+    margin-inline-end: calc(
+      var(--lf-sp-1) + var(--lf-sp-2) + var(--lf-fleet-count-size)
+    );
   }
 
   .lf-fleet-count {

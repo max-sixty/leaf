@@ -1907,23 +1907,44 @@ export const Playground = Html.component({
       "data-lf-playground-sent": on ? "" : undefined,
       "data-lf-playground-delivered": on && delivered ? "" : undefined,
     });
+    // What the preset under the pointer or the keys leaves out: the largest boxes round
+    // controls it doesn't set, so a setting's name and reading go with it however the
+    // author laid them out. It sets each option it leaves on, on already or not, and any
+    // other field it holds. A control with no name is a page script's own, and may edit a
+    // field that the preset sets. A form it sets nothing in, as the scene's, stands as is.
     const aimed = model.aimed === null ? {} : settingsOf(model.aimed, model.fields);
-
-    const drawControl = (node: SourceElement) => {
+    const isAimed = (node: SourceElement) => {
       const { name = "", value = "on" } = node.attrs;
       const option = ["radio", "checkbox"].includes(attrOf(node, "type"));
-      return drawSource(h, node, {
-        attrs: {
-          ...(!interactive && { disabled: true }),
-          // What the preset under the pointer or the keys sets: each option it leaves on,
-          // whether or not it is on already, and any other field.
-          "data-lf-playground-aimed":
-            name in aimed && (!option || holdsOption(aimed[name], value))
-              ? ""
-              : undefined,
-        },
-      });
+      return name in aimed && (!option || holdsOption(aimed[name], value));
     };
+    const within = (node: SourceElement) =>
+      node.children.filter(
+        (each): each is SourceElement => typeof each !== "string" && drawn.has(each),
+      );
+    const fieldsOf = (node: SourceElement): readonly SourceElement[] => {
+      const control = picks.get(node) ?? (isControl(node) ? node : undefined);
+      if (!control) return within(node).flatMap(fieldsOf);
+      return control.attrs.name ? [control] : [];
+    };
+    const leftOutOf = (node: SourceElement): readonly SourceElement[] => {
+      const fields = fieldsOf(node);
+      if (fields.some(isAimed)) return within(node).flatMap(leftOutOf);
+      return fields.length && node.tag !== "form" ? [node] : [];
+    };
+    const leftOut = new Set(
+      model.aimed === null
+        ? []
+        : children.flatMap((node) => (typeof node === "string" ? [] : leftOutOf(node))),
+    );
+    const fades = (node: SourceElement) => ({
+      "data-lf-playground-left-out": leftOut.has(node) ? "" : undefined,
+    });
+
+    const drawControl = (node: SourceElement) =>
+      drawSource(h, node, {
+        attrs: { ...(!interactive && { disabled: true }), ...fades(node) },
+      });
     const drawSubmit = (node: SourceElement) => {
       const state =
         node === sender && marked ? (matchesSubmitted ? "chosen" : "edited") : "";
@@ -2124,6 +2145,7 @@ export const Playground = Html.component({
         }),
         "data-lf-scroll": scrolls(node),
         "data-lf-playground-aimed-at": node === setting ? "" : undefined,
+        ...fades(node),
         ...(named.has(node) && { "aria-label": named.get(node) }),
       };
       if (!drawn.has(node)) return drawSource(h, node, { attrs });

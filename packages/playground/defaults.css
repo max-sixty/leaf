@@ -143,15 +143,11 @@ button[command="--set"][data-lf-playground-sent]:not([aria-pressed="true"]) {
 }
 /* While a preset is under the pointer or the keys, the options and settings it leaves out
  * fade, so all it sets stands out, on already or not. The user chose this over any mark
- * on what it sets. The largest box around controls it leaves out is what fades, so a
- * setting's name and reading go with it however the author laid them out. A control with
- * no name is a page script's own, and may edit a field that the preset sets. */
+ * on what it sets. */
 :where(lf-playground form :has(:is(input, select, textarea)[name])) {
   transition: opacity var(--lf-motion-disclosure) ease;
 }
-lf-playground
-  :is(form, form *):has([data-lf-playground-aimed])
-  > :has(:is(input, select, textarea)[name]):not(:has([data-lf-playground-aimed])) {
+[data-lf-playground-left-out] {
   opacity: 0.35;
 }
 /* A text box grows with its words, so a condition is sent and read whole. No rule can

@@ -1,8 +1,9 @@
 /**
  * The Leaf side pane in a Pi Roam session (`SessionParts`): embeds the
- * session's live Leaf pages beside the conversation, connects Leaf's
- * `leaf-embed` postMessage bridge (`hello`, `shown`, `return`), and updates
- * the pane's tab title from the active page.
+ * session's live Leaf pages beside the conversation (locally over loopback,
+ * or remotely through a private `pi.ports` forward when available), connects
+ * Leaf's `leaf-embed` postMessage bridge (`hello`, `shown`, `return`), and
+ * updates the pane's tab title from the active page.
  */
 import { defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import {
@@ -37,7 +38,7 @@ const messages = leafPlugin.messages({
     empty:
       "No live Leaf page in this session. Ask the agent to put the work on a Leaf page.",
     remote:
-      "Leaf pages run on This device and are shown when you open Pi Roam on that machine.",
+      "Leaf pages run on This device. Sign in to Radius with Port forwards enabled to view them remotely, or open Pi Roam on that machine.",
     openInNewTab: "Open in new tab",
     frameTitle: (title: string) => `Leaf: ${title}`,
   },
@@ -147,9 +148,19 @@ function SessionLeaf({
   const paneRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
 
+  const isLocalBrowser = LOOPBACK.has(window.location.hostname);
   const pages = hold.kind === "ready" ? hold.held.data.pages : [];
   const active = pickPage(pages, route.value);
-  const embedUrl = active ? loopbackEmbedUrl(active.url) : undefined;
+  const embedUrl = active
+    ? isLocalBrowser
+      ? loopbackEmbedUrl(active.url)
+      : (active.remoteUrl ?? undefined)
+    : undefined;
+  const openUrl = active
+    ? isLocalBrowser
+      ? active.url
+      : (active.remoteUrl ?? active.url)
+    : undefined;
   const embedOrigin = embedUrl ? (URL.parse(embedUrl)?.origin ?? null) : null;
 
   const postShown = useCallback(
@@ -212,36 +223,40 @@ function SessionLeaf({
     return <ErrorLine text={hold.error} />;
   }
 
-  if (!LOOPBACK.has(window.location.hostname)) {
-    return (
-      <div className={styles.note} data-leaf-remote="">
-        <p>{t("remote")}</p>
-        {pages.length > 0 ? (
-          <ul className={styles.list}>
-            {pages.map((page) => (
-              <li key={page.pageKey}>
-                {isRemoteReachableUrl(page.url) ? (
-                  <a href={page.url} rel="noopener noreferrer" target="_blank">
-                    {page.title}
-                  </a>
-                ) : (
-                  page.title
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    );
-  }
-
-  if (!active || !embedUrl) {
+  if (!active) {
     return (
       <div className={styles.note} data-leaf-empty="">
         {t("empty")}
       </div>
     );
   }
+
+  if (!embedUrl) {
+    return (
+      <div className={styles.note} data-leaf-remote="">
+        <p>{t("remote")}</p>
+        <ul className={styles.list}>
+          {pages.map((page) => {
+            const href =
+              page.remoteUrl ?? (isRemoteReachableUrl(page.url) ? page.url : undefined);
+            return (
+              <li key={page.pageKey}>
+                {href ? (
+                  <a href={href} rel="noopener noreferrer" target="_blank">
+                    {page.title}
+                  </a>
+                ) : (
+                  page.title
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  }
+
+  const showBar = pages.length > 1 || !isLocalBrowser;
 
   return (
     <div
@@ -250,37 +265,43 @@ function SessionLeaf({
       ref={paneRef}
       tabIndex={-1}
     >
-      {pages.length > 1 ? (
-        <div className={styles.bar} role="tablist">
+      {showBar ? (
+        <div className={styles.bar} role={pages.length > 1 ? "tablist" : undefined}>
           <div className={styles.tabs}>
-            {pages.map((page) => {
-              const selected = page.pageKey === active.pageKey;
-              const badge = page.questions + page.unread;
-              return (
-                <button
-                  aria-selected={selected}
-                  className={styles.tab}
-                  key={page.pageKey}
-                  onClick={() => route.go(page.pageKey)}
-                  role="tab"
-                  type="button"
-                >
-                  <span>{page.title}</span>
-                  {badge > 0 ? <span className={styles.count}>({badge})</span> : null}
-                </button>
-              );
-            })}
+            {pages.length > 1
+              ? pages.map((page) => {
+                  const selected = page.pageKey === active.pageKey;
+                  const badge = page.questions + page.unread;
+                  return (
+                    <button
+                      aria-selected={selected}
+                      className={styles.tab}
+                      key={page.pageKey}
+                      onClick={() => route.go(page.pageKey)}
+                      role="tab"
+                      type="button"
+                    >
+                      <span>{page.title}</span>
+                      {badge > 0 ? (
+                        <span className={styles.count}>({badge})</span>
+                      ) : null}
+                    </button>
+                  );
+                })
+              : null}
           </div>
-          <a
-            aria-label={t("openInNewTab")}
-            className={styles.openLink}
-            href={active.url}
-            rel="noopener noreferrer"
-            target="_blank"
-            title={t("openInNewTab")}
-          >
-            <OpenInNewIcon />
-          </a>
+          {openUrl ? (
+            <a
+              aria-label={t("openInNewTab")}
+              className={styles.openLink}
+              href={openUrl}
+              rel="noopener noreferrer"
+              target="_blank"
+              title={t("openInNewTab")}
+            >
+              <OpenInNewIcon />
+            </a>
+          ) : null}
         </div>
       ) : null}
       <iframe

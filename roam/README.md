@@ -28,13 +28,17 @@ The terminal Pi extension is separate and isn't needed.
 ## Scope
 
 - The session's worker watches its pages even if you close the Roam tab. Closing a
-  Leaf page with `leaf page close` releases it. Closing the pane or browser tab
-  doesn't; reopen the pane from the session's `+` menu (**Leaf**).
+  Leaf page with `leaf page close` releases it and closes its port forward. Closing
+  the pane or browser tab doesn't; reopen the pane from the session's `+` menu
+  (**Leaf**).
 - If the Pi server stops, open the session again to restart its worker and watch.
-- Leaf serves each page on its own loopback port (a separate browser origin from Pi
-  Roam) and permits local framing for keyed links (`server/source/validation.md`).
-  The page link stays private to the local machine: Pi Roam's remote access doesn't
-  forward it, and the plugin doesn't run background model calls for Leaf.
+- Locally, Leaf serves each page on its own loopback port (a separate browser origin
+  from Pi Roam) and permits framing for keyed links (`server/source/validation.md`).
+- When Pi Roam is signed in to Radius with **Port forwards** enabled for the session,
+  the plugin opens a private (`public: false`) forward for each live Leaf page so it
+  embeds and opens from another device too, and closes the forward when the page
+  closes or the worker stops.
+- The plugin doesn't run background model calls for Leaf.
 
 ## Test
 

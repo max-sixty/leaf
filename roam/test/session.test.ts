@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cp, mkdir, mkdtemp, realpath, rm, symlink } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
@@ -37,7 +37,13 @@ import { LEAF_PANE_PART, LeafPages } from "../plugin.ts";
 const bash = (command: string) =>
   answer(fauxToolCall("bash", { command }), { stopReason: "toolUse" });
 
-async function setupFixture(t: test.TestContext) {
+async function setupFixture(
+  t: test.TestContext,
+  options?: {
+    readonly extraPlugins?: readonly string[];
+    readonly leaveOut?: readonly string[];
+  },
+) {
   const prevHome = process.env.HOME;
   const prevState = process.env.XDG_STATE_HOME;
   t.after(() => {
@@ -56,7 +62,13 @@ async function setupFixture(t: test.TestContext) {
   });
   await cp(resolve("../examples/ideas-to-implement.html"), join(dir, "source.html"));
   process.env.XDG_STATE_HOME = dir;
-  const server = await testServer({ plugins: [plugin, TEST_MODEL_PROVIDER] }, context);
+  const server = await testServer(
+    {
+      plugins: [plugin, TEST_MODEL_PROVIDER, ...(options?.extraPlugins ?? [])],
+      ...(options?.leaveOut ? { leaveOut: options.leaveOut } : {}),
+    },
+    context,
+  );
   t.after(() => server.close(context));
   const skills = join(server.home, ".config/pi/skills");
   await mkdir(skills, { recursive: true });
@@ -414,3 +426,179 @@ for (const [engine, host] of [
     }
   });
 }
+
+test("privately forwards live Leaf pages through pi.ports, updates frame-src, and closes forwards on page close", async (t) => {
+  const carrierDir = await realpath(await mkdtemp(join(tmpdir(), "leaf-carrier-")));
+  t.after(() => rm(carrierDir, { recursive: true, force: true }));
+  await writeFile(
+    join(carrierDir, "plugin.json"),
+    JSON.stringify({
+      name: "test.carrier",
+      version: "0.1.0",
+      title: "Test carrier",
+      description: "In-memory forward carrier and relay address for Leaf tests.",
+      requires: ["pi.environments", "pi.ports"],
+    }),
+  );
+  await writeFile(
+    join(carrierDir, "server.ts"),
+    `import { contribute, defineFacet, plugin } from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import type { Forward, ForwardId, MachineForwards } from "@earendil-works/pi-roam/v1/ports";
+import { PublicAddresses } from "@earendil-works/pi-roam/v1/server";
+import { ForwardCarriers, type ForwardCarrier } from "@earendil-works/pi-roam/v1/server/ports";
+
+const p = plugin("test.carrier");
+
+export default defineFacet((host) => {
+  contribute(host, p.id("carrier"), (self) => {
+    const byPort = new Map<number, Forward>();
+    const observers = new Set<(next: MachineForwards) => void>();
+    const snapshot = (): MachineForwards => ({
+      status: { kind: "ready" },
+      forwards: [...byPort.values()],
+    });
+    const notify = () => {
+      const snap = snapshot();
+      for (const fn of observers) fn(snap);
+    };
+    const carrier: ForwardCarrier = {
+      kind: ThisDevice.name,
+      async follow(_machine, observer) {
+        const push = (snap: MachineForwards) => observer.advance({ kind: "value", value: snap });
+        observers.add(push);
+        return { value: snapshot(), detach: () => { observers.delete(push); } };
+      },
+      async read() {
+        return snapshot();
+      },
+      async open(_machine, req) {
+        const id = (\`fwd\${req.port}\`) as ForwardId;
+        const fwd: Forward = {
+          forward: id,
+          port: req.port,
+          name: req.name ?? "",
+          public: req.public ?? false,
+          opened: req.opened,
+          url: \`https://fwd--test--\${req.port}.relay.example\`,
+          publicUrl: null,
+        };
+        byPort.set(req.port, fwd);
+        notify();
+        return fwd;
+      },
+      async setPublic(_machine, req) {
+        for (const [port, fwd] of byPort) {
+          if (fwd.forward === req.forward) {
+            const next = { ...fwd, public: req.public };
+            byPort.set(port, next);
+            notify();
+            return next;
+          }
+        }
+        throw new Error("unknown forward");
+      },
+      async close(_machine, id) {
+        for (const [port, fwd] of byPort) {
+          if (fwd.forward === id) {
+            byPort.delete(port);
+            notify();
+          }
+        }
+      },
+    };
+    self.contribute(ForwardCarriers, [carrier]);
+    self.contribute(PublicAddresses, {
+      kind: "relay",
+      base: "https://my-pi.relay.example",
+      joinUrl: "https://my-pi.relay.example/join",
+    });
+  });
+});
+`,
+  );
+
+  const { dir, plugin, server, machine } = await setupFixture(t, {
+    extraPlugins: [carrierDir],
+    leaveOut: ["radius"],
+  });
+  const h = await testHarness(
+    server,
+    {
+      plugins: [
+        plugin,
+        builtInPlugin("tools"),
+        builtInPlugin("environments"),
+        builtInPlugin("ports"),
+      ],
+      location: { machine, folder: dir as FolderPath },
+      settings: "agent thing",
+    },
+    context,
+  );
+  try {
+    h.respond([
+      bash(
+        "leaf page init ideas >/dev/null && cp source.html ideas/index.html && leaf server start ideas",
+      ),
+      answer("Ready"),
+    ]);
+    await h.ask("Make a page", context);
+    const started = h.results()[0]!;
+    assert.equal(started.isError, false, started.text);
+    const { url } = JSON.parse(started.text);
+    const leafPort = new URL(url).port;
+    const expectedOrigin = `https://fwd--test--${leafPort}.relay.example`;
+
+    const pages = await h.host.root(async (ctx) => {
+      const ref = await ctx.get(LeafPages, { session: h.session });
+      return until(
+        ref.pages!,
+        (rows) => rows.length === 1 && rows[0]?.remoteUrl !== null,
+        ctx,
+      );
+    }, context);
+    assert.equal(pages[0]?.url, url);
+    assert.equal(
+      pages[0]?.remoteUrl,
+      `${expectedOrigin}${new URL(url).pathname}${new URL(url).search}`,
+    );
+
+    const cspWhileOpen =
+      (await fetch(`http://127.0.0.1:${server.port}/`)).headers.get(
+        "content-security-policy",
+      ) ?? "";
+    assert.match(cspWhileOpen, /frame-src[^;]*https:\/\/\*\.relay\.example/);
+    assert.match(
+      cspWhileOpen,
+      new RegExp(`frame-src[^;]*${expectedOrigin.replaceAll(".", "\\.")}`),
+    );
+
+    h.respond([bash("leaf page close ideas"), answer("Closed")]);
+    await h.ask("Close the page", context);
+    await h.host.root(async (ctx) => {
+      const ref = await ctx.get(LeafPages, { session: h.session });
+      return until(ref.pages!, (rows) => rows.length === 0, ctx);
+    }, context);
+
+    // Wait briefly for the router to recompose without the closed forward's origin.
+    let cspAfterClose = "";
+    for (let i = 0; i < 20; i += 1) {
+      cspAfterClose =
+        (await fetch(`http://127.0.0.1:${server.port}/`)).headers.get(
+          "content-security-policy",
+        ) ?? "";
+      if (!cspAfterClose.includes(expectedOrigin)) break;
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.ok(
+      !cspAfterClose.includes(expectedOrigin),
+      `expected closed forward origin to leave frame-src: ${cspAfterClose}`,
+    );
+    assert.match(cspAfterClose, /frame-src[^;]*https:\/\/\*\.relay\.example/);
+    assert.deepEqual(server.errors, []);
+    assert.deepEqual(h.errors, []);
+  } finally {
+    await h.close(context);
+  }
+});

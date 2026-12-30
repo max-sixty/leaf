@@ -8,6 +8,7 @@
     "pi.environments",
     "pi.tools",
     "pi.layout",
-    "pi.transcript"
+    "pi.transcript",
+    "pi.ports"
   ]
 }

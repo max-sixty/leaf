@@ -2,12 +2,14 @@ import {
   arr,
   bool,
   int,
+  nul,
   obj,
   plugin,
   Session,
   SessionId,
   type Static,
   str,
+  union,
 } from "@earendil-works/pi-roam/v1";
 
 export const leafPlugin = plugin("leaf.page");
@@ -19,6 +21,8 @@ export const LEAF_PANE_PART = leafPlugin.id("pane");
 export const LeafPageRow = obj({
   pageKey: str(),
   url: str(),
+  /** Private forwarded HTTPS URL via `pi.ports`, when remote forwarding is active. */
+  remoteUrl: union([str(), nul()]),
   title: str(),
   questions: int({ min: 0 }),
   unread: int({ min: 0 }),
@@ -30,7 +34,8 @@ export type LeafPageRow = Static<typeof LeafPageRow>;
 
 /**
  * The live Leaf pages held by `session`, served on its worker. Requires `send`
- * on the session's agent thing because `url` carries the page's handover key.
+ * on the session's agent thing because `url` and `remoteUrl` carry the page's
+ * handover key.
  */
 export const LeafPages = leafPlugin.remote("pages", {
   version: 1,

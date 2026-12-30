@@ -148,6 +148,9 @@ export function makeStageMount     (callbacks
           // A user who lets go of what they were on stands at nothing, where Fleet's keys
           // don't answer, so they return to Fleet as from a page.
           const stopLocation = onLocationChange((node, cause) => {
+            // The user has moved since the step, or Leaf's return put them on the page.
+            if (cause !== "drop" && (cause !== "return" || container.contains(node)))
+              steppedFromPage = false;
             if (node === null && cause !== "drop") send(callbacks.onReturn());
             else
               send(
@@ -172,11 +175,12 @@ export function makeStageMount     (callbacks
             const id = addressedId();
             if (id === null || shownKey === null || id === pageId(shownKey)) return;
             send(callbacks.onAddress(id, false));
-            if (steppedFromPage)
-              window.navigation?.transition?.finished.then(
-                () => send(callbacks.onAddress(id, true)),
-                () => {},
-              );
+            window.navigation?.transition?.finished.then(
+              () => {
+                if (steppedFromPage) send(callbacks.onAddress(id, true));
+              },
+              () => {},
+            );
           };
           addEventListener("popstate", stepped, { signal });
 

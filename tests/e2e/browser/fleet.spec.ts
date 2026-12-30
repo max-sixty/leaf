@@ -1172,16 +1172,34 @@ test(
 
     await page.evaluate(() => history.forward());
     await expect.poll(at).toBe("#end");
-    await page.evaluate(() => history.forward());
+    const finish = await page.evaluateHandle(() => {
+      const held = Promise.withResolvers<void>();
+      window.navigation.addEventListener(
+        "navigate",
+        (event) =>
+          event.intercept({
+            focusReset: "manual",
+            scroll: "manual",
+            handler: () => held.promise,
+          }),
+        { once: true },
+      );
+      history.forward();
+      return held.resolve;
+    });
     await expect(shown).toHaveAttribute("title", "Fit the baffles");
     await expect(shown).toBeFocused();
-    // Fleet puts the user on the page once more as the step finishes.
-    await page.evaluate(() => window.navigation?.transition?.finished);
-    await rendered(page);
 
-    // A user stepping through the rows stays on them.
+    // A user who moves to the rows stays on them, before the step finishes too.
     const row = shownRow(page).last();
     await row.focus();
+    await page.evaluate(async (resolve) => {
+      const step = window.navigation.transition;
+      resolve();
+      await step?.finished;
+    }, finish);
+    await rendered(page);
+    await expect(row).toBeFocused();
     await page.keyboard.press("k");
     await expect(shown).toHaveAttribute("title", "Cut the film");
     await page.evaluate(async () => {

@@ -289,9 +289,9 @@ export function standBox({ host, card, restBox, field }            , read       
   };
 
   // An input ends what holds the box's height, so the lines it adds show in the frame it
-  // lands in. The box goes on moving to its width and place: the field already stands at
-  // its destination width inside it, and ending that motion would jump the field
-  // sideways under the words being typed.
+  // lands in. The box goes on moving to its width and place, carrying the field with it:
+  // ending that motion would snap the field to its destination and jump it sideways under
+  // the words being typed.
   const settleHeight = () => {
     pending = null;
     captured = null;

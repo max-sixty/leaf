@@ -18,11 +18,11 @@ import {
   defineWidget,
   drawRoot,
   drawSource,
+  Focus,
   RecordAction,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
-import { focusDestination } from "/runtime/widget-api.js";
 import { rankAt } from "/runtime/lib/rank.js";
 
 /** @typedef {import("/runtime/effect-widget.js").SourceElement} SourceElement */
@@ -123,7 +123,7 @@ const FocusEntry = Command.make(
       const refs = yield* Renderer.Refs;
       const host = Option.getOrNull(yield* refs.lookup(ListRoot));
       const entry = host?.querySelector(`#${CSS.escape(unit)}`);
-      if (entry instanceof HTMLElement) focusDestination(entry, "move");
+      if (entry instanceof HTMLElement) Focus.to(entry, "move");
       return Component.noop;
     }),
 );

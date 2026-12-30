@@ -93,11 +93,23 @@ const { readAtom } = await import("/runtime/base/state-atom.js");
 const {
   captureDraftEditing,
   closeDraft,
+  registerDraftEditor,
   registerDraftHost,
   rememberWriting,
   standsAtDraft,
-  watchDraft,
 } = await import("/runtime/records/draft-editors.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const subscribeDraft = (
+  /** @type {string} */ ctx,
+  /** @type {(value: string | null, payload: unknown, ahead: string | undefined) => void} */ onChange,
+) =>
+  documentRuntime.registry.subscribe(draftAtom(ctx), (next) =>
+    onChange(
+      next && !next.sending ? next.text : null,
+      next && !next.sending ? next.payload : undefined,
+      next && !next.sending ? next.ahead : undefined,
+    ),
+  );
 const { giveBackWords, keepRefusedWords, sendDraft, sendMessage, settleSent } =
   await import("/runtime/records/draft-delivery.js");
 const { answering } = await import("./acts.mjs");
@@ -158,7 +170,7 @@ const leave = () =>
 const told = async (ctx) => {
   /** @type {{value: string | null, payload: unknown} | null} */
   let last = null;
-  const off = watchDraft(ctx, (value, payload) => (last = { value, payload }));
+  const off = subscribeDraft(ctx, (value, payload) => (last = { value, payload }));
   await writesSettled();
   off();
   return last;
@@ -664,7 +676,7 @@ test("a draft's reading follows another tab's writes, with a view open on it or 
   const ctx = "reply:followed";
   /** @type {(string | null)[]} */
   const heard = [];
-  const off = watchDraft(ctx, (value) => heard.push(value));
+  const off = subscribeDraft(ctx, (value) => heard.push(value));
   writtenElsewhere(ctx, "Fit the bracket.");
   await lookedFor(ctx, "Fit the bracket.");
   assert.deepEqual(heard, ["Fit the bracket."]);
@@ -687,7 +699,9 @@ test("a refused send's words reach their box once, ahead of the words typed sinc
   saveDraft(ctx, "Second thought");
   /** @type {{value: string | null, ahead: string | undefined}[]} */
   const heard = [];
-  const off = watchDraft(ctx, (value, _payload, ahead) => heard.push({ value, ahead }));
+  const off = subscribeDraft(ctx, (value, _payload, ahead) =>
+    heard.push({ value, ahead }),
+  );
   await refuse();
   off();
   assert.deepEqual(heard, [
@@ -721,7 +735,7 @@ test("an accepted send never shows its words in their box again", async () => {
   await writesSettled();
   /** @type {(string | null)[]} */
   const heard = [];
-  const off = watchDraft(ctx, (value) => heard.push(value));
+  const off = subscribeDraft(ctx, (value) => heard.push(value));
   await sends(ctx).accept();
   await writesSettled();
   off();
@@ -729,7 +743,7 @@ test("an accepted send never shows its words in their box again", async () => {
   assert.equal(loadDraft(ctx), null);
 });
 
-test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
+test("DraftHost unifies prefix hosts and registerDraftEditor resume hosts", async () => {
   const staticField = document.createElement("textarea");
   staticField.value = "static words";
   document.body.append(staticField);
@@ -742,11 +756,11 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
   let closed = false;
   let revealed = null;
 
-  const offStatic = watchDraft("host:static", () => {}, {
+  const offStatic = registerDraftEditor("host:static", {
     input: staticField,
     resume: () => ({ where: staticField, input: () => staticField }),
   });
-  const offDynamic = watchDraft("host:dynamic", () => {}, {
+  const offDynamic = registerDraftEditor("host:dynamic", {
     input: dynamicField,
   });
   const offPrefixOld = registerDraftHost("prefix:", {
@@ -798,7 +812,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
 
     // Prefix host takes precedence over an exact host for the same context.
     arrivedVia = null;
-    const offOverlap = watchDraft("prefix:item", () => {}, {
+    const offOverlap = registerDraftEditor("prefix:item", {
       input: staticField,
       resume: () => ({ where: staticField, input: () => staticField }),
     });
@@ -810,7 +824,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
       offOverlap();
     }
 
-    // Exact host from watchDraft({ resume }) resolves through arriveEditor,
+    // Exact host from registerDraftEditor({ resume }) resolves through arriveEditor,
     // while showDraft declines hosts whose destination declares no frame.
     assert.equal(await resume.showDraft("host:static"), false);
     await resume.resumeDraft("host:static");
@@ -818,7 +832,7 @@ test("DraftHost unifies prefix hosts and watchDraft resume hosts", async () => {
 
     // Double-unsubscribing an earlier editor must not wipe a newly subscribed editor.
     offStatic();
-    const offStatic2 = watchDraft("host:static", () => {}, {
+    const offStatic2 = registerDraftEditor("host:static", {
       input: staticField,
       resume: () => ({ where: dynamicField, input: () => staticField }),
     });
@@ -909,7 +923,7 @@ test("an edit to one draft wakes its own view, however many drafts the page hold
       heard.push(`${who}: ${said}`);
     };
     const offs = Array.from({ length: drafts }, (_, index) =>
-      watchDraft(`reply:wakes-${drafts}-${index}`, hear(`view ${index}`)),
+      subscribeDraft(`reply:wakes-${drafts}-${index}`, hear(`view ${index}`)),
     );
     try {
       woken = 0;
@@ -930,7 +944,7 @@ test("typing in a draft's box records its place by the box, however many boxes t
       document.body.appendChild(document.createElement("textarea")),
     );
     const offs = fields.map((input, index) =>
-      watchDraft(`reply:typed-${boxes}-${index}`, () => {}, { input }),
+      registerDraftEditor(`reply:typed-${boxes}-${index}`, { input }),
     );
     // A word typed in a part of the box, as a rich box's editor holds one.
     const part = fields.at(-1).appendChild(document.createElement("span"));
@@ -985,17 +999,18 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
   const field = document.body.appendChild(document.createElement("textarea"));
   let current = "First general thought";
   field.value = current;
-  const off = watchDraft(
-    PAGE_DRAFT,
-    (value) => {
-      current = value ?? "";
-      field.value = current;
-    },
-    {
-      input: field,
-      resume: () => ({ where: field, input: () => field }),
-    },
-  );
+  const stopSub = subscribeDraft(PAGE_DRAFT, (value) => {
+    current = value ?? "";
+    field.value = current;
+  });
+  const stopReg = registerDraftEditor(PAGE_DRAFT, {
+    input: field,
+    resume: () => ({ where: field, input: () => field }),
+  });
+  const off = () => {
+    stopSub();
+    stopReg();
+  };
   const resume = answering(makeWritingResume, {
     arriveEditor: async (resolve) => resolve()?.input() ?? null,
   });
@@ -1190,8 +1205,8 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   const fieldA = makeField("hello world", 5);
   const fieldB = makeField("second draft", 6);
   const offs = [
-    watchDraft(ctxA, () => {}, { input: fieldA }),
-    watchDraft(ctxB, () => {}, { input: fieldB }),
+    registerDraftEditor(ctxA, { input: fieldA }),
+    registerDraftEditor(ctxB, { input: fieldB }),
   ];
   t.after(async () => {
     for (const off of offs) off();
@@ -1226,7 +1241,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
 
   // Mounting a fresh editor for ctxA restores its saved caret; a remote draft attempt drops it.
   const fresh = makeField("hello!", 6);
-  offs.push(watchDraft(ctxA, () => {}, { input: fresh }));
+  offs.push(registerDraftEditor(ctxA, { input: fresh }));
   assert.deepEqual([fresh.selectionStart, fresh.selectionEnd], [2, 2]);
   fresh.remove();
 
@@ -1239,7 +1254,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   saveDraft(ctxA, "written elsewhere", { over: "v2" });
   assert.equal(savedWritingSelection(ctxA), null);
   const afterRemote = makeField("written elsewhere", 17);
-  offs.push(watchDraft(ctxA, () => {}, { input: afterRemote }));
+  offs.push(registerDraftEditor(ctxA, { input: afterRemote }));
   assert.deepEqual([afterRemote.selectionStart, afterRemote.selectionEnd], [17, 17]);
   afterRemote.remove();
 
@@ -1360,7 +1375,7 @@ test("writing places follow cross-tab storage events without clobbering newer ta
   const fieldB = document.body.appendChild(document.createElement("textarea"));
   fieldB.value = "tab b words";
   fieldB.setSelectionRange(5, 5);
-  const offB = watchDraft(ctxB, () => {}, { input: fieldB });
+  const offB = registerDraftEditor(ctxB, { input: fieldB });
   t.after(async () => {
     offB();
     fieldB.remove();

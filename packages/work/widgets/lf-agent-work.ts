@@ -1,8 +1,9 @@
 /* The work reading puts active tasks first. Keep its order, including
  * replies and tasks outside the plan. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { agentName, readWork } from "/runtime/widget-api.js";
+import { readWork } from "/runtime/widget-api.js";
 import {
+  AgentName,
   defineWidget,
   drawRoot,
   Navigate,
@@ -15,7 +16,7 @@ import { describeTaskRow, type TaskRow } from "./plan.js";
 
 const Work = UiAtom.share(
   Atom.make((get) => {
-    const agent = agentName(get);
+    const agent = get(AgentName.atom);
     const { phase, work } = readWork(get);
     const describe = (row: TaskRow) => describeTaskRow(get, row);
     const open = work.tasks.map(describe);

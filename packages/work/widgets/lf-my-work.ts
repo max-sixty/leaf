@@ -3,6 +3,7 @@
  * separate press so the reader can go straight to either source. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
+  AgentName,
   defineWidget,
   drawRoot,
   Navigate,
@@ -11,7 +12,7 @@ import {
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { drawInline, inlineText, joinInline } from "/runtime/lib/inline.js";
 import { readThreads } from "/runtime/threads.js";
-import { agentName, nameOf, readWork } from "/runtime/widget-api.js";
+import { nameOf, readWork } from "/runtime/widget-api.js";
 import {
   gatingTasks,
   goalNames,
@@ -55,7 +56,7 @@ const MyWorkReading = UiAtom.share(
       requests,
       waiting,
       finished,
-      agent: agentName(get),
+      agent: get(AgentName.atom),
     };
   }),
   { name: "MyWork.reading" },

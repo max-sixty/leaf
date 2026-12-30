@@ -62,12 +62,7 @@ import {
 import type { FileTreeDirectoryHandle } from "@pierre/trees";
 // Seat loads this module only where a page holds the widget, so Trees comes with it.
 import { FileTree as Trees } from "/vendor/pierre-trees.esm.js";
-import {
-  focusDestination,
-  onLocationChange,
-  scrollIntoView,
-  mountShadowRoot,
-} from "/runtime/widget-api.js";
+import { onLocationChange, mountShadowRoot } from "/runtime/widget-api.js";
 import { registered } from "/runtime/lib/effect-helpers.js";
 import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
 import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
@@ -76,9 +71,11 @@ import {
   defineWidget,
   type DrawnKeys,
   drawRoot,
+  Focus,
   InputReading,
   Kept,
   Navigate,
+  ScrollIntoView,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -185,7 +182,7 @@ const FocusSearch = Command.make("FocusFileTreeSearch", {}, () =>
     const at = search?.checkVisibility()
       ? search
       : box?.shadowRoot?.querySelector('[role="treeitem"][tabindex="0"]');
-    if (at) focusDestination(at, "return");
+    if (at) Focus.to(at, "return");
     return Component.noop;
   }),
 );
@@ -408,7 +405,7 @@ const DrawTrees = Mount.makeStream(
         yield* registered(() =>
           onLocationChange((place, cause) => {
             if (isRow(place) && stage.contains(place) && cause !== "press")
-              scrollIntoView(place, { block: "nearest" });
+              ScrollIntoView.to(place, { block: "nearest" });
           }),
         );
       }),

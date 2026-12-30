@@ -554,7 +554,13 @@ describe("packages/fleet/scripts/launch.ts", () => {
       );
 
       const [run] = yield* readExeRuns(binDir, "claude");
-      assert.deepStrictEqual(run!.argv, ["--bg", "--model", "haiku", "--", PROMPT]);
+      const [bg, model, name, option, note, ...rest] = run!.argv;
+      assert.deepStrictEqual([bg, model, name], ["--bg", "--model", "haiku"]);
+      assert.deepStrictEqual(
+        [option, ...rest],
+        ["--append-system-prompt", "--", PROMPT],
+      );
+      assert.match(note!, /a Leaf page of your own/);
       assert.strictEqual(yield* canonicalPath(run!.cwd), worktree);
       assert.strictEqual(run!.env["CLAUDE_BG_ISOLATION"], "none");
       for (const name of HARNESS_IDENTITY_ENV_VARS)
@@ -579,7 +585,7 @@ describe("packages/fleet/scripts/launch.ts", () => {
       });
       assert.deepStrictEqual([code, result["cwd"]], [0, canonPlain]);
       const [run] = yield* readExeRuns(binDir, "claude");
-      assert.deepStrictEqual(run!.argv, ["--bg", "--", PROMPT]);
+      assert.deepStrictEqual(run!.argv.slice(-2), ["--", PROMPT]);
       assert.strictEqual(yield* canonicalPath(run!.cwd), canonPlain);
       assert.strictEqual(run!.env["CLAUDE_BG_ISOLATION"], "none");
     },
@@ -838,6 +844,7 @@ describe("packages/fleet/scripts/launch.ts", () => {
       };
       assert.strictEqual(body.projectId, "project-1");
       assert.include(body.prompt[0]!.text, worktree);
+      assert.include(body.prompt[0]!.text, "a Leaf page of your own");
       assert.isTrue(body.prompt[0]!.text.startsWith(PROMPT));
     },
   );

@@ -1,6 +1,6 @@
 import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Fiber, FileSystem, Path } from "effect";
+import { Duration, Effect, Fiber, FileSystem, Path, Result, Schema } from "effect";
 import { withActivatedPage } from "../records/activation";
 import { readEvents } from "../records/events";
 import { buildThreads } from "../records/threads";
@@ -21,6 +21,7 @@ import {
   answering,
   Inference,
   isCodexRateLimited,
+  LlmRequestSchema,
   MAX_LLM_INPUT_BYTES,
   parseAndValidateAnswer,
   RateLimitedError,
@@ -349,15 +350,18 @@ supports_websockets = false
           );
           assert.strictEqual(unclaimedErr.status, 503);
 
-          // Invalid fields / oversize / unresolved $ref return 400.
-          const badKeyErr = yield* Effect.flip(
-            inference.generateForPage(pageDir, {
-              input: "hi",
-              schema: { type: "object" },
-              model: "forbidden",
-            }),
-          );
-          assert.strictEqual(badKeyErr.status, 400);
+          // Invalid fields / oversize / unresolved $ref are rejected.
+          const decodeLlmRequest = Schema.decodeUnknownResult(LlmRequestSchema, {
+            onExcessProperty: "error",
+          });
+          for (const badBody of [
+            { input: "hi", schema: { type: "object" }, model: "forbidden" },
+            { input: 42, schema: { type: "object" } },
+            { input: "hi", instructions: 12, schema: { type: "object" } },
+            { input: "hi", schema: [] },
+          ]) {
+            assert.isTrue(Result.isFailure(decodeLlmRequest(badBody)));
+          }
 
           const bigErr = yield* Effect.flip(
             inference.generateForPage(pageDir, {

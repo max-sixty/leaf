@@ -116,7 +116,7 @@ export { buildPageTargetUrl, type HostBase };
 
 export type RailGroup = "attention" | "goal" | "repo";
 
-export type RailBand = "needs_attention" | "unread" | "working" | "stranded" | "quiet";
+type RailBand = "needs_attention" | "unread" | "working" | "stranded" | "quiet";
 
 export type StatusMark =
   | "detached"
@@ -164,14 +164,14 @@ export type RailEntry = Readonly<{
   parkSignature: string;
 }>;
 
-export type RailSlot = Readonly<{
+type RailSlot = Readonly<{
   band: RailBand;
   seq: number;
 }>;
 
 /** A session's place in the agent's order: its rank, its reason, the goal it serves, and
  *  what waited on the user in its pages when the agent read them. */
-export type AgentPlace = Readonly<{
+type AgentPlace = Readonly<{
   rank: number;
   why: string;
   goal: string | null;
@@ -194,7 +194,7 @@ const HARNESS_NAMES: Readonly<Record<FleetSession["harness"], string>> = {
   antigravity: "Antigravity",
 };
 
-export type CollapsibleBand = "quiet" | "stranded" | "parked" | "sessions";
+type CollapsibleBand = "quiet" | "stranded" | "parked" | "sessions";
 
 export type RailSection = Readonly<{
   id: string;

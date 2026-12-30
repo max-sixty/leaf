@@ -63,7 +63,7 @@ export type HeadLine = {
 };
 
 /** What the words the thread is about read as (thread-card.js, `quoteReading`). */
-export type QuoteReading = {
+type QuoteReading = {
   readonly place: Inline;
   readonly words: string;
   readonly quoteInline: Inline;

@@ -24,6 +24,7 @@ import {
   contentFrameOf,
   expectNear,
   holdMatching,
+  observeLiveRegion,
   oneFrame,
   openNewPage,
   openPage,
@@ -1213,7 +1214,7 @@ test("an exported file editor stays unavailable without starting a read", async 
   await expect(editor.getByRole("button", { name: "Retry" })).toBeHidden();
 });
 
-test("a first read that waits a second says the file is loading", async ({
+test("a file opened while its first read has waited a second says it is loading", async ({
   isolatedSession: ses,
   page,
   serve,
@@ -1226,45 +1227,49 @@ test("a first read that waits a second says the file is loading", async ({
       todo: ["work/todo.md", "Todo.\n"],
     },
   });
-  await openPage(page, served.baseUrl);
-  const widget = page.locator("lf-file-editor");
-  const editor = editorBox(widget);
-  const placeholder = widget.locator(".cm-placeholder");
-  await expect(editor).toHaveText("Notes.");
-
-  const editorRoom = () =>
-    widget.evaluate((h) => {
-      const b = h.querySelector(".lf-file-editor-edit")!.getBoundingClientRect();
-      return [b.top - h.getBoundingClientRect().top, b.height] as const;
-    });
-  const room = await editorRoom();
-  await widget.evaluate((h) => {
-    const win = window as Window & { placeholdersShown?: string[] };
-    win.placeholdersShown = [];
-    new MutationObserver(() => {
-      const s = h.querySelector(".cm-placeholder");
-      if (s) win.placeholdersShown!.push(s.textContent ?? "");
-    }).observe(h, { childList: true, subtree: true });
-  });
-
-  await page.clock.install();
-  await page.clock.pauseAt(Date.now() + 1000);
-  await page.getByRole("link", { name: "Plan" }).click();
-  await page.clock.runFor(100);
-  await expect(editor).toHaveText("Plan.");
-  expect(
-    await page.evaluate(
-      () => (window as Window & { placeholdersShown?: string[] }).placeholdersShown,
-    ),
-  ).toEqual([]);
-
+  // The editor reads every file as it connects, To do's here held until released.
   const held = await holdMatching(page, () => true, "**/api/files/todo");
   try {
-    await page.getByRole("link", { name: "To do" }).click();
+    await page.clock.install();
+    await openPage(page, served.baseUrl);
+    const widget = page.locator("lf-file-editor");
+    const editor = editorBox(widget);
+    const placeholder = widget.locator(".cm-placeholder");
+    await expect(editor).toHaveText("Notes.");
+
+    const editorRoom = () =>
+      widget.evaluate((h) => {
+        const b = h.querySelector(".lf-file-editor-edit")!.getBoundingClientRect();
+        return [b.top - h.getBoundingClientRect().top, b.height] as const;
+      });
+    const room = await editorRoom();
+    await widget.evaluate((h) => {
+      const win = window as Window & { placeholdersShown?: string[]; shown?: string[] };
+      win.placeholdersShown = [];
+      win.shown = [];
+      new MutationObserver(() => {
+        const s = h.querySelector(".cm-placeholder");
+        if (s) win.placeholdersShown!.push(s.textContent ?? "");
+        win.shown!.push(h.querySelector(".cm-content")?.textContent ?? "");
+      }).observe(h, { childList: true, subtree: true, characterData: true });
+    });
+
+    // Plan, read as the editor connected, opens on its text, never on an empty line
+    // that its read then fills and widens the gutter for.
+    await page.getByRole("link", { name: "Plan" }).click();
+    await expect(editor).toHaveText("Plan.");
+    expect(
+      await page.evaluate(
+        () => (window as Window & { placeholdersShown?: string[] }).placeholdersShown,
+      ),
+    ).toEqual([]);
+    expect(
+      await page.evaluate(() => (window as Window & { shown?: string[] }).shown),
+    ).not.toContain("");
+
     const read = await held.next();
-    await page.clock.runFor(900);
-    await expect(placeholder).toHaveCount(0);
-    await page.clock.runFor(200);
+    await page.clock.runFor(1100);
+    await page.getByRole("link", { name: "To do" }).click();
     await expect(placeholder).toHaveText("Loading file…");
     expect(await editorRoom()).toEqual(room);
     await read.continue();
@@ -1275,6 +1280,34 @@ test("a first read that waits a second says the file is loading", async ({
   } finally {
     await held.release();
   }
+});
+
+test("a closed file that can't be read announces nothing until the reader opens it", async ({
+  isolatedSession: ses,
+  page,
+  serve,
+}) => {
+  const { served, paths } = await setupBound(serve, ses, {
+    body: '<p><a href="#notes-file:plan">Plan</a></p><lf-file-editor id="notes-file" source="notes plan"></lf-file-editor>',
+    files: {
+      notes: ["work/notes.md", "Notes.\n"],
+      plan: ["work/plan.md", "Plan.\n"],
+    },
+  });
+  fs.rmSync(paths.plan!);
+  await openPage(page, served.baseUrl);
+  await expect(editorBox(page.locator("lf-file-editor"))).toHaveText("Notes.");
+  const announced = await observeLiveRegion(page);
+  // Coming back online asks again for each file whose read failed, Plan's among them.
+  const asked = page.waitForResponse("**/api/files/plan");
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await asked;
+  await page.getByRole("link", { name: "Plan" }).click();
+  await expect.poll(announced).not.toEqual([]);
+  expect((await announced()).filter((words) => words.includes("not saved"))).toEqual(
+    [],
+  );
+  await consumeBrowserErrors(page, httpErrorConsole(400));
 });
 
 test("a page presents without a file whose first read has waited a second", async ({

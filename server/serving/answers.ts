@@ -2,20 +2,21 @@
  * An answer given from another page, such as a press in Fleet's Summary.
  *
  * Two servers carry it. The user's tab posts it to its own page's server
- * (`/api/pages/<page_key>/answer`), which hands it on, unread, to the server of the page
- * that asked (`/api/answer`, `handOn`): a tab reaches no other page's server, since those
- * are other origins, and that page may run another Leaf. The page that asked writes the
- * action its own widget would have sent and admits it as it admits that one
- * (`acceptAnswer`), so its log, its tabs and its agent hold nothing that says the press
- * was made elsewhere.
+ * (`/api/pages/<page_key>/answer`), which validates its shape and hands it on to the
+ * server of the page that asked (`/api/answer`, `handOn`): a tab reaches no other page's
+ * server, since those are other origins, and that page may run another Leaf. The page
+ * that asked writes the action its own widget would have sent and admits it as it admits
+ * that one (`acceptAnswer`), so its log, its tabs and its agent hold nothing that says
+ * the press was made elsewhere.
  */
 import { Effect } from "effect";
-import { HttpClient, HttpClientRequest } from "effect/http";
+import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 import { RefusedError } from "../platform/refusals";
 import { type OutsideAnswer, answerAction } from "../records/choices";
 import { readEvents } from "../records/events";
 import { pageWork } from "../records/workflows";
 import { latestRevision, loadRevision } from "../source/revisions";
+import { ServedAnswerOrRefusal } from "./api-schemas";
 import { keyScope } from "./lifetime";
 import { type AcceptEventOptions, acceptEvent } from "./event-endpoint";
 
@@ -38,7 +39,7 @@ export const acceptAnswer = Effect.fn("answers.acceptAnswer")(function* (
 /** Post `answer` to a listed page, and give back what its server said. */
 export const handOn = Effect.fn("answers.handOn")(function* (
   page: Readonly<Record<string, unknown>>,
-  answer: Readonly<Record<string, unknown>>,
+  answer: typeof OutsideAnswer.Type,
 ) {
   const address = new URL(String(page["url"]));
   const door = new URL("api/answer", address);
@@ -50,5 +51,7 @@ export const handOn = Effect.fn("answers.handOn")(function* (
       HttpClientRequest.bodyJsonUnsafe(answer),
     ),
   );
-  return { status: response.status, body: yield* response.json };
+  const body =
+    yield* HttpClientResponse.schemaBodyJson(ServedAnswerOrRefusal)(response);
+  return { status: response.status, body };
 });

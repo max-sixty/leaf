@@ -167,6 +167,9 @@ describe("server/serving/connections (HTTP & CLI)", () => {
           const { origin, requests, client } = fakeUpstream();
           const pageDir = yield* activatedPage(dir);
           yield* bind(pageDir, origin);
+          const { post } = yield* servePage(pageDir).pipe(
+            Effect.provideService(ConnectionHttpClient, client),
+          );
           for (const request of [
             { path: "//other.invalid/" },
             { path: "https://other.invalid/" },
@@ -176,16 +179,9 @@ describe("server/serving/connections (HTTP & CLI)", () => {
             { path: "/", method: "POST" },
             { path: "/", headers: { Authorization: "mine" } },
           ]) {
-            yield* refusal(
-              fetchConnection(pageDir, "source", request).pipe(
-                Effect.provideService(ConnectionHttpClient, client),
-              ),
-              JSON.stringify(request),
-            );
+            const [status] = yield* post(connection, request);
+            assert.strictEqual(status, 400, JSON.stringify(request));
           }
-          const { post } = yield* servePage(pageDir).pipe(
-            Effect.provideService(ConnectionHttpClient, client),
-          );
           assert.strictEqual((yield* post(connection, { path: "/" }, true))[0], 401);
 
           const missing = yield* refusal(

@@ -1,4 +1,4 @@
-/* Compiled from lf-verdict.ts by build/typescript.mjs; edit that file. */ // <lf-verdict>: a ship-or-hold decision using Leaf's single-tree Effect UI contract.
+// <lf-verdict>: a ship-or-hold decision using Leaf's single-tree Effect UI contract.
 //
 // `Seat` passes `state` as the decision's reading moves and `notes`, a line for each
 // choice, as the source its `source` names delivers. A press records `decide` via
@@ -13,10 +13,10 @@ import {
   widgetProps,
 } from "/runtime/effect-widget.js";
 
-const CHOICES = [
+const CHOICES = /** @type {const} */ ([
   ["ship", "Ship"],
   ["hold", "Hold"],
-]         ;
+]);
 
 const Message = UiSchema.TaggedEnum({
   Chose: { value: Schema.String, label: Schema.String },
@@ -26,7 +26,11 @@ const Verdict = Html.component({
   name: "FixtureVerdict",
   props: Schema.Struct({
     ...widgetProps,
-    notes: Schema.optional(InputReading                                  ()),
+    notes: Schema.optional(
+      /** @type {ReturnType<typeof InputReading<Readonly<Record<string, string>>>>} */ (
+        InputReading()
+      ),
+    ),
   }),
   model: Schema.Struct({}),
   message: Message,

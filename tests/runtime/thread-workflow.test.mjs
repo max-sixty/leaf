@@ -16,7 +16,7 @@ import {
   reactionsAt,
   readThreadRecords,
 } from "../../browser/runtime/state/thread/model.js";
-import { turnMessage } from "../../browser/runtime/lib/thread-readings.js";
+import { turnMessage } from "../../browser/runtime/shared/thread-readings.js";
 import { isTurnEvent } from "../../browser/runtime/state/pending/model.js";
 import { threadReading } from "../../browser/runtime/records/thread/thread-card.js";
 import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";

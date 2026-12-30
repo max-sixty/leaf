@@ -899,6 +899,7 @@ lf-fleet {
   }
 
   .lf-fleet-talks-foot > :last-child:not(:first-child) {
+    flex: none;
     inline-size: auto;
     color: var(--lf-muted);
   }

@@ -29,6 +29,7 @@ import {
   WebsiteCodexHarness,
 } from "../../../worker/server/agent.ts";
 import { startWebsiteServer } from "../../../worker/server/http.ts";
+import { readStrippedTs } from "../../../tests/e2e/harness/in-page.ts";
 import { SITE_MANIFEST } from "../../../worker/server/constants.ts";
 import { armLeafRunner } from "../lib/arms.ts";
 import { userError } from "../lib/cli.ts";
@@ -84,7 +85,7 @@ vi.mock("node:os", async (importOriginal) => {
 });
 
 const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
-const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.js");
+const WEBSITE_SCRIPT = path.join(REPO_ROOT, "dev", "in_page", "website.ts");
 
 const TestLayer = Layer.mergeAll(
   BunServices.layer,
@@ -1162,7 +1163,7 @@ describe("website verifier browser probes", () => {
 
   const observeStartup = async (page: Page): Promise<Array<RenderFinding>> => {
     await page.addInitScript({ path: STARTUP_SCRIPT });
-    await page.addInitScript({ path: WEBSITE_SCRIPT });
+    await page.addInitScript({ content: readStrippedTs(WEBSITE_SCRIPT) });
     const failures: Array<RenderFinding> = [];
     collectPageErrors(page, failures);
     return failures;
@@ -1465,7 +1466,7 @@ describe("website verifier browser probes", () => {
             "<main>Previous release</main></body>",
         }),
       );
-      await page.addInitScript({ path: WEBSITE_SCRIPT });
+      await page.addInitScript({ content: readStrippedTs(WEBSITE_SCRIPT) });
       await page.goto("http://release-verifier.test/");
       const setReadiness = (presented: boolean) =>
         page.evaluate(

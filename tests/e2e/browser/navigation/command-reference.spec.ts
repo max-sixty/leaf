@@ -720,10 +720,20 @@ for (const route of ["a click", "the icon's key", "a Go-to code"] as const)
       await test.step("a button in a dialog of the page's", async () => {
         const dialog = page.locator("#dialog");
         await dialog.evaluate((el) => (el as HTMLDialogElement).show());
-        await page.locator("#inside").focus();
+        // By key, since `reaction.open` follows focus that shows, and the last step's
+        // click leaves a scripted focus unringed.
+        await tabOnto(page.locator("#inside"));
         await runs("reactions", "reaction.open");
         await page.keyboard.press("Escape");
         await dialog.evaluate((el) => (el as HTMLDialogElement).close());
+      });
+      await test.step("an option, which `c` comments on", async () => {
+        await tabOnto(option);
+        await runs("Comment on", "comment.create");
+        await expect(
+          page.locator(".lf-anchored-comment-box-draft leaf-text"),
+        ).toBeFocused();
+        await page.keyboard.press("Escape");
       });
       await test.step("an option of a question", async () => {
         await option.focus();

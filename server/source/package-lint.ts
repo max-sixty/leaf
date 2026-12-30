@@ -31,6 +31,7 @@ const utf8LenientDecoder = new TextDecoder("utf-8", { fatal: false });
 export interface PackageLintInput {
   readonly root: string;
   readonly bytes: ReadonlyMap<string, Uint8Array>;
+  readonly sources?: ReadonlyMap<string, string> | undefined;
   readonly registryText?: string | undefined;
 }
 
@@ -162,7 +163,7 @@ export const lintPackage = (
   for (const rel of [...pkg.bytes.keys()].sort()) {
     if (isVendorPath(rel)) continue;
     const data = pkg.bytes.get(rel)!;
-    const label = `${pkg.root}/${rel}`;
+    const label = `${pkg.root}/${pkg.sources?.get(rel) ?? rel}`;
     if (rel.endsWith(".css")) {
       const css = utf8LenientDecoder.decode(data);
       findings.push(...analyzeCss(css, label).drops);

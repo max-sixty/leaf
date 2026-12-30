@@ -372,6 +372,91 @@ describe("source/revisions — capture, delivery rebasing, and cold reads", () =
             ["stylesheet-type"],
           );
 
+          // `page/widgets/*.ts` is stripped to `.js` at capture time while `.ts` outside `page/widgets/`
+          // stays verbatim plain text; non-erasable TS and `.ts` symlinks escaping `page/` are refused.
+          yield* p.writeHtml(
+            TEST_PAGE.replace("</main>", '<lf-typed id="typed-1"></lf-typed></main>'),
+          );
+          yield* p.write(
+            "page/registry.json",
+            JSON.stringify({
+              "lf-typed": { description: "Typed page widget.", content: "empty" },
+            }),
+          );
+          yield* p.write(
+            "page/widgets/helper.ts",
+            "export const value: number = 42;\n",
+          );
+          yield* p.write(
+            "page/widgets/lf-typed.ts",
+            'import { value } from "./helper.js";\nexport default value;\n',
+          );
+          yield* p.write("page/widgets/types.d.ts", "export type Ignored = number;\n");
+          yield* p.write("page/sample.ts", "export const sample: number = 7;\n");
+          const typedAct = yield* activateSource(p.pageDir);
+          assert.deepStrictEqual([typedAct.error, typedAct.revision], [null, 2]);
+          const loadedTyped = yield* loadRevision(p.pageDir, 2);
+          const strippedWidget = new TextDecoder().decode(
+            loadedTyped.artifact.resources.get("/page/widgets/lf-typed.js")!.data,
+          );
+          const strippedHelper = new TextDecoder().decode(
+            loadedTyped.artifact.resources.get("/page/widgets/helper.js")!.data,
+          );
+          assert.include(strippedWidget, 'import { value } from "./helper.js";');
+          assert.notInclude(strippedHelper, ": number");
+          assert.isUndefined(
+            loadedTyped.artifact.resources.get("/page/widgets/types.d.ts"),
+          );
+          const sampleRes = loadedTyped.artifact.resources.get("/page/sample.ts");
+          assert.strictEqual(sampleRes?.mime, "text/plain");
+          assert.include(
+            new TextDecoder().decode(sampleRes!.data),
+            "sample: number = 7",
+          );
+
+          yield* p.write(
+            "page/widgets/lf-typed.ts",
+            "const ok = 1;\nenum Bad { A = 1 }\nexport default ok + Bad.A;\n",
+          );
+          const badTsChecked = yield* checkSource(
+            p.pageDir,
+            yield* readEvents(p.pageDir),
+          );
+          assert.deepStrictEqual(
+            badTsChecked.errors.map((f) => f.code),
+            ["js-syntax"],
+          );
+          assert.include(badTsChecked.errors[0]!.text, "lf-typed.ts:2:");
+
+          yield* fs.writeFile(
+            pathService.join(p.pageDir, "page", "widgets", "lf-typed.ts"),
+            new Uint8Array([0xff, 0xfe]),
+          );
+          const badUtf8Ts = yield* checkSource(p.pageDir, yield* readEvents(p.pageDir));
+          assert.deepStrictEqual(
+            badUtf8Ts.errors.map((f) => f.code),
+            ["script-not-utf8"],
+          );
+          assert.include(badUtf8Ts.errors[0]!.text, "lf-typed.ts");
+
+          const outsideTs = pathService.join(p.root, "outside.ts");
+          yield* fs.writeFileString(outsideTs, "export const x: number = 1;\n");
+          yield* fs.remove(
+            pathService.join(p.pageDir, "page", "widgets", "lf-typed.ts"),
+          );
+          yield* fs.symlink(
+            outsideTs,
+            pathService.join(p.pageDir, "page", "widgets", "lf-typed.ts"),
+          );
+          const escapeTsChecked = yield* checkSource(
+            p.pageDir,
+            yield* readEvents(p.pageDir),
+          );
+          assert.deepStrictEqual(
+            escapeTsChecked.errors.map((f) => f.code),
+            ["dependency-symlink"],
+          );
+
           const all = yield* makeTestPage({
             prefix: "leaf-revisions-",
             html: TEST_PAGE.replace(

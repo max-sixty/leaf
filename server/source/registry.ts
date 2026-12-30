@@ -585,7 +585,11 @@ const CAPTURE_FINDING_TEMPLATES = {
   "dependency-unreadable": capture(
     (v: { readonly error: string }) => `cannot capture dependency: ${v.error}`,
   ),
-  "module-type": capture(() => "a module dependency must be JavaScript or JSON"),
+  "module-type": capture((v: { readonly specifier?: string }) =>
+    v.specifier !== undefined && /\.[cm]?tsx?$/i.test(v.specifier)
+      ? "a module dependency must be JavaScript or JSON. A `.ts` file works only under widgets/, imported by its `.js` path"
+      : "a module dependency must be JavaScript or JSON",
+  ),
   "module-outside-page": capture(
     () =>
       `a module the page imports is a public entry point such as /runtime/widget-api.js, a declared layer widget module under /widgets/, an http(s) URL, or the page's own file under page/; ${MOVE_UNDER_PAGE}`,
@@ -695,7 +699,7 @@ const FINDING_TEMPLATES = {
   "unnamed-module": declared(
     (v: { readonly modules: ReadonlyArray<string> }) =>
       `no declared tag has the name of ${v.modules.join(", ")};` +
-      " declare each tag in this registry, or move a helper module out of page/widgets/",
+      " declare each tag in this registry, or drop `lf-` from a helper module's name",
     GUARANTEES.shows,
   ),
   "needs-module": declared(

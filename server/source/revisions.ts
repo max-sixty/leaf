@@ -22,6 +22,7 @@ import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import { fsyncDirectories, systemErrorMessage } from "../platform/fs-ops";
 import {
   RefusedError,
+  type SourceFinding,
   type StructuredFinding,
   formatFindingText,
   toStructuredFinding,
@@ -37,10 +38,11 @@ import {
   canonicalPath,
   isAbsentError,
   isWithinDir,
+  lstatIfExists,
   statIfExists,
   walkDirectoryFiles,
 } from "../storage/files";
-import { type CssFinding, analyzeCss } from "./css";
+import { analyzeCss } from "./css";
 import {
   type SourceDocument,
   annotationMode,
@@ -58,8 +60,9 @@ import {
   packagesBase,
   packageStamp,
   readLayerPackages,
+  servedModules,
 } from "./layer";
-import { layerServedPaths, readPublicModules } from "./layer-sheets";
+import { layerServedPaths, readModuleJs, readPublicModules } from "./layer-sheets";
 import { type SourceReading, createSourceReading } from "./reading";
 import { formatFindingsMessage, isElementName } from "./registry";
 import {
@@ -268,15 +271,15 @@ export const revisionLabels = (
 
 // --- Artifact capture & stored revision materialization ---
 
-const cssSyntaxRefusal = (err: CssFinding): StructuredFinding => ({
-  code: err.code,
-  severity: err.severity,
-  refuses: true,
-  values: { ...err.values },
-  said: err.text,
-  keeps: CAPTURED_KEEPS,
-  text: formatFindingText(err.text, CAPTURED_KEEPS),
-});
+const captureRefusal = (err: SourceFinding): StructuredFinding => {
+  const structured = toStructuredFinding(err);
+  return {
+    ...structured,
+    refuses: true,
+    keeps: CAPTURED_KEEPS,
+    text: formatFindingText(structured.said, CAPTURED_KEEPS),
+  };
+};
 
 const hasUnreadableDrafts = Effect.fnUntraced(function* (
   pageDir: string,
@@ -363,7 +366,7 @@ const resourceDependencies = (
     } else {
       const analysis = analyzeCss(decoded.success, logicalPath, false);
       for (const err of analysis.syntaxErrors) {
-        problems.push(cssSyntaxRefusal(err));
+        problems.push(captureRefusal(err));
       }
       for (const specifier of analysis.references) {
         const resolved = resolveDependency(specifier, logicalPath, publicModules);
@@ -384,12 +387,22 @@ const listPageFiles = Effect.fn("revisions.listPageFiles")(function* (
   pageDir: string,
 ): Effect.fn.Return<
   ReadonlyArray<string>,
-  PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
   const entries = yield* walkDirectoryFiles(pathService.join(pageDir, "page"));
-  return entries.map((e) => `/page/${e.relPath}`);
+  const widgetFiles: Array<string> = [];
+  const otherFiles: Array<string> = [];
+  for (const entry of entries) {
+    if (entry.relPath.startsWith("widgets/")) {
+      widgetFiles.push(entry.relPath);
+    } else {
+      otherFiles.push(`/page/${entry.relPath}`);
+    }
+  }
+  const widgets = yield* servedModules(pathService.join(pageDir, "page"), widgetFiles);
+  return [...otherFiles, ...[...widgets.keys()].map((rel) => `/page/${rel}`)];
 });
 
 const mediaFileError = Effect.fnUntraced(function* (
@@ -418,7 +431,7 @@ const analyzeDeliveredSheets = (
   for (const sheet of document.deliveredSheets()) {
     const analysis = analyzeCss(sheet.css, sheet.sheet, sheet.declarations);
     for (const err of analysis.syntaxErrors) {
-      refused.push(cssSyntaxRefusal(err));
+      refused.push(captureRefusal(err));
     }
     for (const specifier of analysis.references) {
       const resolved = resolveDependency(specifier, "/index.html", publicModules);
@@ -445,13 +458,18 @@ export const captureLocalResource = Effect.fn("revisions.captureLocalResource")(
     const pathService = yield* Path.Path;
     const rel = logicalPath.replace(/^\/+/, "");
     const source = pathService.join(pageDir, rel);
+    const strips =
+      /^\/page\/widgets\/.*\.js$/.test(logicalPath) &&
+      !logicalPath.endsWith(".d.js") &&
+      (yield* lstatIfExists(source)) === undefined;
+    const diskSource = strips ? `${source.slice(0, -3)}.ts` : source;
     const rootName = logicalPath.startsWith("/page/") ? "page" : MEDIA_DIR;
     const root = pathService.join(pageDir, rootName);
 
     if (logicalPath.startsWith("/page/") || logicalPath.startsWith(`/${MEDIA_DIR}/`)) {
       const canonicalPage = yield* canonicalPath(pageDir);
       const canonicalRoot = yield* canonicalPath(root);
-      const canonicalSource = yield* canonicalPath(source);
+      const canonicalSource = yield* canonicalPath(diskSource);
       if (
         !isWithinDir(canonicalRoot, canonicalPage) ||
         !isWithinDir(canonicalSource, canonicalRoot)
@@ -467,17 +485,21 @@ export const captureLocalResource = Effect.fn("revisions.captureLocalResource")(
       if (mediaErr !== null) return Result.fail([mediaErr]);
     }
 
-    const readResult = yield* fs.readFile(source).pipe(
-      Effect.map(Result.succeed),
-      Effect.catch((err) => Effect.succeed(Result.fail(systemErrorMessage(err)))),
+    const readResult = yield* Effect.result(
+      strips ? readModuleJs(diskSource) : fs.readFile(source),
     );
     if (Result.isFailure(readResult)) {
-      return Result.fail([
-        captureFinding("dependency-unreadable", {
-          file: logicalPath,
-          error: readResult.failure,
-        }),
-      ]);
+      const err = readResult.failure;
+      return Result.fail(
+        err._tag === "RefusedError"
+          ? err.findings!.map(captureRefusal)
+          : [
+              captureFinding("dependency-unreadable", {
+                file: logicalPath,
+                error: systemErrorMessage(err),
+              }),
+            ],
+      );
     }
 
     return Result.succeed({

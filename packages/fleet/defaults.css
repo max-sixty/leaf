@@ -215,7 +215,9 @@ lf-fleet {
     flex-direction: column;
   }
 
-  .lf-fleet-band + .lf-fleet-band {
+  /* On the head rather than the band, so a band arriving above doesn't change an
+   * ancestor's margin and suppress scroll anchoring (controls.css, .lf-rows-group). */
+  .lf-fleet-band + .lf-fleet-band > .lf-rows-head {
     margin-block-start: 10px;
   }
 

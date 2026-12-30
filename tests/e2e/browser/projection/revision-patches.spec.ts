@@ -946,7 +946,17 @@ ${late}<p id="mv-note"><label>Note <input id="mv-input" type="text"></label></p>
       "value",
       "Billing note: invoice me\n\nShipping note: coXld",
     );
-    await consumeBrowserErrors(page, { code: "words-left-screen" });
+    // Each field's words leave the page and are reported apart, so the second report
+    // can reach the collector after a consume has drained the first.
+    const lost = new Set<unknown>();
+    while (lost.size < 2) {
+      for (const problem of await consumeBrowserErrors(
+        page,
+        { code: "words-left-screen", words: "invoice me" },
+        { code: "words-left-screen", words: "coXld" },
+      ))
+        lost.add(problem.values["words"]);
+    }
   });
 });
 

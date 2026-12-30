@@ -39,6 +39,7 @@ import {
   resized,
   scrollSettled,
   sending,
+  tabOnto,
   told,
   waitForRevision,
 } from "../../harness/waits.ts";
@@ -1462,9 +1463,7 @@ test("a card is one press to leave however it came to its thread", async ({
 
   const sendFromControl = async (option: string, words: string) => {
     await putCardAway(page);
-    const stood = page.locator(`#${option} .lf-pick`);
-    await stood.focus();
-    await expect(stood).toBeFocused();
+    await tabOnto(page.locator(`#${option} .lf-pick`));
     await page.keyboard.press("c");
     await expect(page.locator(".lf-response-control")).toBeFocused();
     await page.keyboard.type(words);

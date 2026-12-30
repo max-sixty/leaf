@@ -67,8 +67,7 @@ import {
   says as wordsOf,
   scrollIntoView,
 } from "/runtime/widget-api.js";
-import { actionClass } from "/runtime/lib/control-faces.js";
-import { actionPress, type PressButton } from "/runtime/lib/controls.js";
+import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
@@ -1940,7 +1939,7 @@ export const Playground = Html.component({
               : state
                 ? `Changed since you sent it to ${h.reads.agent}`
                 : undefined,
-          ...(laidOut && { class: actionClass("commit", node.attrs.class) }),
+          ...(laidOut && { class: buttonFace("commit", node.attrs.class) }),
         },
       });
     };
@@ -1950,7 +1949,7 @@ export const Playground = Html.component({
       const button = asButton(
         drawSource(h, node, {
           attrs: {
-            class: actionClass("symbol", node.attrs.class),
+            class: buttonFace("symbol", node.attrs.class),
             "aria-label": name,
           },
           children: symbolSvg(h, actionSymbol("reset"), "lf-action-symbol"),
@@ -2035,7 +2034,7 @@ export const Playground = Html.component({
             // In a form, the browser leaves a button that names a command and no type idle.
             type: "button",
             style: asPicked(node, sets),
-            ...(laidOut && { class: actionClass("word", node.attrs.class) }),
+            ...(laidOut && { class: buttonFace("word", node.attrs.class) }),
             "aria-pressed": String(keys.length > 0 && holds(values, sets)),
             ...sentAttrs(marked && keys.length > 0 && holds(sent, sets)),
           },

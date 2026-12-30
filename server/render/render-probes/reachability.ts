@@ -1,11 +1,14 @@
-import { inPage, shownBox, shownParts, TEXT_BOX } from "/runtime/check-api.js";
-import { userScrollport } from "/runtime/lib/scroll-range.js";
 import {
+  inPage,
+  shownBox,
+  shownParts,
+  TEXT_BOX,
   builtIn,
   closedOver,
   isText,
   renderedParent,
-} from "/runtime/lib/shadow-tree.js";
+} from "/runtime/check-api.js";
+import { userScrollport } from "/runtime/lib/scroll-range.js";
 import { at, place, unique } from "./locate.js";
 import { openRoots } from "./open-roots.js";
 

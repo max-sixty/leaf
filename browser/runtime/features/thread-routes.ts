@@ -95,7 +95,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { type AtomRead, firstReading, readAtom } from "../base/state-atom.js";
 import { registered } from "../lib/effect-helpers.js";
-import { closestAcross, renderedUnder } from "../lib/shadow-tree.js";
+import { closestAcross, renderedUnder } from "../shared/shadow-tree.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { holdCurrentLocation } from "../dom/focus-holds.js";
 import { focusedBy, focusKey, type FocusKey } from "../records/carry.js";

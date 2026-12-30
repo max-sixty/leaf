@@ -23,9 +23,10 @@ import {
   LEAF_DRAWN,
   pageDocument,
   readAtom,
+  builtIn,
+  skipped,
 } from "/runtime/check-api.js";
 import { carriedBy } from "/runtime/lib/rect.js";
-import { builtIn, skipped } from "/runtime/lib/shadow-tree.js";
 import { says } from "/runtime/widget-api.js";
 import { at, place } from "./locate.js";
 

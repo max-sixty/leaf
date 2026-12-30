@@ -1,7 +1,6 @@
-import { stuckBox } from "/runtime/check-api.js";
+import { stuckBox, closedOver, isText } from "/runtime/check-api.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { clippingAxes } from "/runtime/lib/rect.js";
-import { closedOver, isText } from "/runtime/lib/shadow-tree.js";
 import { contentsRects } from "/runtime/lib/shown-box.js";
 import { labelWords } from "/runtime/lib/words.js";
 import { at, atItem, place, type Place, unique } from "./locate.js";

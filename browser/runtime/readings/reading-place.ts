@@ -72,15 +72,14 @@ import { nativeModalAdmits } from "../dom/layer-stack.js";
 import { holds, intersect } from "../lib/rect.js";
 import { userScrollsDown } from "../lib/scroll-range.js";
 import { DRAWING, draws } from "../lib/shown-box.js";
+import { under, upFrom } from "../lib/composed-tree.js";
 import {
   builtIn,
   renderedOrder,
   renderedParent,
-  under,
-  upFrom,
   closestAcross,
   nativeLayerHolding,
-} from "../lib/shadow-tree.js";
+} from "../shared/shadow-tree.js";
 import { DIRECT_PRESSES } from "../dom/control-selectors.js";
 import { inUi, inChrome } from "../base/ui-marks.js";
 import { blockAt, layoutBox, pageBlocks, pageDocument, pageRuns } from "./passages.js";

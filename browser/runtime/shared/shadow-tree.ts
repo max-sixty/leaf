@@ -4,21 +4,16 @@
    the runtime's dom/layer-stack.js keeps the order layers opened in, and imports
    focus and inertness, which ask this too. It also holds the one reading of whether a
    node stands in content the browser skips (`skipper`), which Leaf's suite bundles into
-   an init script and so takes from a module that imports nothing. Whether a node stands
-   in Leaf's own chrome is the runtime's question (base/ui-marks.js). */
+   an init script and so takes from a module that imports nothing beyond the public
+   composed-tree climbs (`lib/composed-tree.js`). Whether a node stands in Leaf's own
+   chrome is the runtime's question (base/ui-marks.js). */
+import { under, upFrom } from "../lib/composed-tree.js";
+import { isShadowRoot, shadowHost } from "./shadow-host.js";
 // What `node[name]` answers, read past the fields of a `<form>`, which answer in place of
 // the DOM properties they are named like: a form's `children` is its
 // `<input name="children">`.
 export const builtIn = <N extends Node, K extends keyof N>(node: N, name: K): N[K] =>
   Reflect.get(Object.getPrototypeOf(node), name, node);
-// The host of `root` when it is a shadow root, else null: the one test of whether a climb
-// crosses to a host. It asks the root's kind, since other roots answer `host` too — a
-// document names its `<form name="host">` there, and a detached subtree's root is an
-// element, an `<a>` or `<area>` whose `host` is its URL's. The kind is its node type
-// rather than `instanceof ShadowRoot`, whose class belongs to one window: an iframe's
-// runtime climbs its parent document's elements out to the frame's place in the page.
-export const isShadowRoot = (node: Node | null | undefined): node is ShadowRoot =>
-  node != null && node.nodeType === node.DOCUMENT_FRAGMENT_NODE && "host" in node;
 /** Native event origins can be nodes from another window; Window and other targets are not tree nodes. */
 export const isNode = (node: unknown): node is Node =>
   typeof node === "object" &&
@@ -59,36 +54,12 @@ export function isSVG(node: unknown, tag?: string) {
 }
 const isSlottable = (node: Node | null | undefined): node is Element | Text =>
   isElement(node) || isText(node);
-export const shadowHost = (root: Node | null | undefined) =>
-  isShadowRoot(root) ? root.host : null;
-// The parent, crossing a shadow root's boundary on the way up: the ordinary parent within
-// a tree, and the host where a tree runs out. It is the one walk every reading that
-// climbs out of a widget takes. Every question the runtime asks about where a node sits —
-// which section, which block, which passage cell, whether it is chrome — is asked of the
-// page, and a climb that stops at a shadow root answers about the widget's own markup
-// instead.
-export const upFrom = (node: Node | null | undefined): Element | null =>
-  node?.parentElement ?? shadowHost(node?.getRootNode());
 // The element a node stands in: the node itself where it is an element, else the
 // element holding it, which for a text a shadow root holds straight under it, as an
 // age's words or a widget template's top-level text, is the root's host (`upFrom`).
 // A text's `parentElement` is null there.
 export const holdingElement = (node: Node): Element | null =>
   isElement(node) ? node : upFrom(node);
-// What stands for `node` in the tree `root` roots (a Document or a ShadowRoot): the node
-// itself when it is in that tree, else the host of the shadow tree holding it, climbed
-// out until one is. Null when none is: a detached node, or one outside `root`
-// altogether. A shadow tree renders where its host stands, so a range question, which
-// the platform answers only within one tree, is asked of this; an order question asks
-// `renderedOrder`, which also follows slots.
-export const hostIn = <N extends Node>(
-  node: N | null | undefined,
-  root: Node,
-): N | Element | null => {
-  let at: N | Element | null = node ?? null;
-  while (at && at.getRootNode() !== root) at = shadowHost(at.getRootNode());
-  return at;
-};
 // closest() stops at a shadow boundary, so a node inside a widget's shadow tree can't
 // reach the section that holds it or the chrome marker above it — both out in the
 // document. Same climb as upFrom, asked with a selector at each tree it passes through.
@@ -289,12 +260,6 @@ export function alongClimb(parentOf: (node: Node) => Node | null) {
     },
   };
 }
-// Is `node` inside `root`, or `root` itself? `Element.contains` stops at a shadow
-// boundary and these readings walk through one, so the climb is the same one
-// `closestAcross` makes. The boundary decides whether a quote is found at all: a section
-// holding a `shadow` widget does not `contains` the words that widget renders, so a
-// search narrowed to that section by `contains` would find no candidate inside it.
-export const under = alongClimb(composedParentNode).under;
 // Which of two nodes the reader reaches first in the page as rendered, and containment in
 // the rendered tree, which includes slots and their shadow ancestors.
 const rendered = alongClimb(renderedParentNode);

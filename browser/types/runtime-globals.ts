@@ -44,6 +44,8 @@ declare global {
       /** Keeps `checkpoint` as the current entry's, for the document arriving there. */
       keep(checkpoint: object): void;
     };
+    /** Parses started by `prepaint.js` for the runtime's immutable sheets (stylesheets.js). */
+    lfSheetReads?: ReadonlyArray<readonly [string, Promise<string>]>;
     /** A live sample's connection to the page that frames it, once its host offers one;
      *  undefined in a document no host frames (`bootstrap.js`). */
     lfSampleConnection?: Promise<

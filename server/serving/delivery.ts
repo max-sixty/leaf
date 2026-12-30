@@ -597,35 +597,28 @@ const scanDocument = (
   };
 };
 
-const deliverySheetLinks = (
+const deliverySheetUrls = (
   resources: ReadonlyMap<string, ServingResource>,
   address: Address,
   mode: string,
 ): string => {
-  const link = (
-    sheet: "chrome" | "marks" | "annotations",
-    logicalPath: string,
-  ): string => {
+  const entries: Array<readonly [string, string]> = [];
+  const add = (sheet: "chrome" | "marks" | "annotations", logicalPath: string) => {
     const resource = resources.get(logicalPath);
-    if (resource === undefined || resource.data.byteLength === 0) return "";
-    return runtimeElement("link", {
-      rel: "preload",
-      as: "fetch",
-      href: address(logicalPath),
-      crossorigin: "anonymous",
-      "data-lf-sheet": sheet,
-    });
+    if (resource === undefined || resource.data.byteLength === 0) return;
+    const href = address(logicalPath);
+    if (href !== undefined) entries.push([sheet, href]);
   };
-  return (
-    link("chrome", "/runtime/chrome.css") +
-    link("chrome", "/chrome.css") +
-    link("marks", "/runtime/marks.css") +
-    (mode === "overlay"
-      ? link(
-          "annotations",
-          "/runtime/annotations/annotation-overlay/annotation-chrome.css",
-        )
-      : "")
+  add("chrome", "/runtime/chrome.css");
+  add("chrome", "/chrome.css");
+  add("marks", "/runtime/marks.css");
+  if (mode === "overlay") {
+    add("annotations", "/runtime/annotations/annotation-overlay/annotation-chrome.css");
+  }
+  return runtimeElement(
+    "script",
+    { type: "application/json", "data-lf-sheet-urls": true },
+    jsonScript(entries),
   );
 };
 
@@ -821,10 +814,10 @@ export const composeDocument = (options: {
           href: `${delivery.pageRoot}/`,
         })
       : "") +
+    (hasRuntime ? deliverySheetUrls(resources, delivery.address, mode) : "") +
     prepaintScript +
     (delivery.runtime ?? "") +
     theme +
-    (hasRuntime ? deliverySheetLinks(resources, delivery.address, mode) : "") +
     (delivery.head ?? "") +
     (delivery.answer !== undefined
       ? `${INITIAL_STATE_OPEN}${jsonScript(delivery.answer)}</script>`

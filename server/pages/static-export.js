@@ -260,7 +260,7 @@
           age.textContent = clockTime(age.getAttribute("datetime"));
       }
       for (const node of tree.querySelectorAll(
-        "script, noscript, link[rel~=modulepreload], link[data-lf-sheet]",
+        "script, noscript, link[rel~=modulepreload]",
       ))
         node.remove();
       for (const media of tree.querySelectorAll("video, audio"))

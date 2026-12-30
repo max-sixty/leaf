@@ -58,7 +58,7 @@ async function preloadDocuments(pageRoot, layers) {
       const insertion = dom.nodeLocation(importMap).endOffset;
       const edits = [
         ...markup.querySelectorAll(
-          'link[data-lf-runtime][rel="preload"]:not([data-lf-sheet]), link[data-lf-runtime][rel="modulepreload"]',
+          'link[data-lf-runtime][rel="preload"], link[data-lf-runtime][rel="modulepreload"]',
         ),
       ].map((node) => ({ ...dom.nodeLocation(node), text: "" }));
       layer.registry ??= JSON.parse(
@@ -87,9 +87,18 @@ async function preloadDocuments(pageRoot, layers) {
       }
       startup.add("registry.json");
       for (const sheet of markup.querySelectorAll(
-        `link[rel="stylesheet"][href^="${assetRoot}/"], link[rel="preload"][data-lf-sheet][href^="${assetRoot}/"]`,
+        `link[rel="stylesheet"][href^="${assetRoot}/"]`,
       ))
         startup.add(sheet.getAttribute("href").slice(assetRoot.length + 1));
+      const sheetUrls = markup.querySelector(
+        "script[data-lf-runtime][data-lf-sheet-urls]",
+      );
+      if (sheetUrls) {
+        for (const [, href] of JSON.parse(sheetUrls.textContent || "[]")) {
+          if (href.startsWith(`${assetRoot}/`))
+            startup.add(href.slice(assetRoot.length + 1));
+        }
+      }
       const probe = markup
         .querySelector("script[data-lf-runtime][data-lf-probe]")
         ?.getAttribute("data-lf-probe");

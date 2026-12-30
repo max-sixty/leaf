@@ -1,5 +1,4 @@
 /* This module owns declared shadow roots and the shadow.css rules they render under. */
-import { sheetText } from "../base/stylesheets.js";
 import { elementsIn } from "../base/elements-in.js";
 import { drawingWidget } from "../base/widget-roots.js";
 import { isStage, liveStages } from "./arrivals.js";
@@ -81,5 +80,10 @@ export function loadShadowRules() {
 }
 async function readShadowRules() {
   const { runtimeResource } = await import("../state/context.js");
-  shadowRules = await sheetText(runtimeResource("/shadow.css"), "shadow.css");
+  // The address names the sheet's bytes, so the request names no page, as the page's own
+  // requests do (transport/http.js, `pageFetch`).
+  const response = await window.fetch(runtimeResource("/shadow.css"));
+  if (!response.ok)
+    throw new Error(`leaf: shadow.css failed to load (${response.status})`);
+  shadowRules = await response.text();
 }

@@ -1672,18 +1672,12 @@ for (const mode of ["overlay", "page"] as const) {
       expect(reading.delivered, name).toEqual(reading.file);
     }
 
-    const links = await page
-      .locator('link[rel="preload"][as="fetch"][data-lf-runtime][data-lf-sheet]')
-      .evaluateAll((els) =>
-        els.map((el) => ({
-          sheet: (el as HTMLLinkElement).dataset["lfSheet"],
-          crossorigin: (el as HTMLLinkElement).getAttribute("crossorigin"),
-        })),
-      );
-    expect(links.map((link) => link.sheet)).toEqual(
+    const sheetEntries = await page
+      .locator("script[data-lf-runtime][data-lf-sheet-urls]")
+      .evaluate((el) => JSON.parse(el.textContent || "[]") as [string, string][]);
+    expect(sheetEntries.map(([sheet]) => sheet)).toEqual(
       mode === "overlay" ? ["chrome", "marks", "annotations"] : ["chrome", "marks"],
     );
-    expect(links.every((link) => link.crossorigin === "anonymous")).toBe(true);
     expect(await page.locator("style[data-lf-annotation-theme]").count()).toBe(
       mode === "overlay" ? 1 : 0,
     );

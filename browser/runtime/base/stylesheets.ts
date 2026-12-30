@@ -2,11 +2,13 @@
    sheets only when delivery selected the overlay renderer. The document adopts the
    chrome; the document and every shadow stage adopt the marks.
 
-   Delivery preloads each non-empty sheet as an immutable asset (or blob URL in an
-   offline export) via `link[data-lf-runtime][data-lf-sheet]` (`deliverySheetLinks` in
-   server/serving/delivery.ts). The sheet objects exist synchronously so shadow stages
-   and text fields can adopt `marksSheet`; `loadSheets()` fills them before boot adopts
-   them on the document. */
+   Delivery lists each non-empty immutable sheet (or blob URL in an offline export) in
+   `script[data-lf-runtime][data-lf-sheet-urls]` (`deliverySheetUrls` in
+   server/serving/delivery.ts), and `prepaint.js` starts fetching them at parse time so
+   every engine downloads each sheet once without CSSOM round-tripping (WebKit never
+   matches `rel="preload" as="fetch"` with `fetch()`). The sheet objects exist
+   synchronously so shadow stages and text fields can adopt `marksSheet`;
+   `loadSheets()` fills them from `window.lfSheetReads` before boot adopts them. */
 export const chromeSheet = new CSSStyleSheet();
 
 // The chrome sheet's shared vocabulary: every class a rule outside its `:where(.lf-chrome)`
@@ -21,27 +23,14 @@ export const chromeSharedClasses = Object.freeze(["lf-ui"]);
 export const marksSheet = new CSSStyleSheet();
 export const annotationSheet = new CSSStyleSheet();
 
-// The address names the sheet's bytes, so the request names no page, as the page's own
-// requests do (transport/http.ts, `pageFetch`).
-export async function sheetText(url: string, name: string): Promise<string> {
-  const response = await window.fetch(url);
-  if (!response.ok)
-    throw new Error(`leaf: ${name} failed to load (${response.status})`);
-  return response.text();
-}
-
 export async function loadSheets(): Promise<void> {
-  const links = [...document.querySelectorAll<HTMLLinkElement>("link[data-lf-sheet]")];
-  const texts = await Promise.all(
-    links.map((link) => sheetText(link.href, `${link.dataset.lfSheet} stylesheet`)),
-  );
+  const reads = window.lfSheetReads ?? [];
+  const texts = await Promise.all(reads.map(([, read]) => read));
   const sheets = {
     chrome: chromeSheet,
     marks: marksSheet,
     annotations: annotationSheet,
   };
   for (const [name, sheet] of Object.entries(sheets))
-    sheet.replaceSync(
-      texts.filter((_, i) => links[i]!.dataset.lfSheet === name).join(""),
-    );
+    sheet.replaceSync(texts.filter((_, i) => reads[i]![0] === name).join(""));
 }

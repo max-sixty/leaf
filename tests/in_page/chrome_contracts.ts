@@ -36,14 +36,12 @@ export function deliveredSheets(files: Record<string, string>): {
   annotationSheets: number;
   sheets: Record<string, { delivered: string[]; file: string[] }>;
 } {
-  const hasAnnotations =
-    document.querySelector('link[data-lf-sheet="annotations"]') !== null;
-  const activeAnnotations = hasAnnotations ? [annotationSheet] : [];
   const delivered: Record<string, CSSStyleSheet | undefined> = {
     chrome: chromeSheet,
     marks: marksSheet,
-    "annotation-chrome": activeAnnotations[0],
+    "annotation-chrome": "annotation-chrome" in files ? annotationSheet : undefined,
   };
+  const activeAnnotations = "annotation-chrome" in files ? [annotationSheet] : [];
   const host = document.createElement("div");
   document.querySelector("main")?.append(host);
   const stage = mountShadowRoot(host, [

@@ -570,7 +570,7 @@ const makePanelStoreService = Effect.gen(function* () {
     foldedOver.set(true);
     store.doneWriting();
   };
-  /** Unfolds the row standing over the fold the user keeps, as they go back to write in it. */
+  /** Clears the user's fold over the page's held words, so the row stands again as they go back to write. */
   const expandRow = () => foldedOver.set(false);
 
   const trail = (get: AtomRead = read) => get(store.atom).trail;

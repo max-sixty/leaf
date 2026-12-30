@@ -152,8 +152,8 @@ page and never in a tooltip alone.
 
 - Every border, tint, line and colour marks hierarchy or state. Leave out cards,
   gradients and shadows that mark neither.
-- **A dashed or dotted line never draws the eye** (the maintainer's choice). It suits what
-  recedes, such as the place a dragged card is leaving. Something to look at wears a
+- **A dashed or dotted line never draws the eye** (the maintainer's choice). It suits a
+  place that holds nothing, such as a missing picture's. Something to look at wears a
   solid line, a wash or a coloured ink, or the rest fades, as what a playground's preset
   leaves out does while the user points at it. Forced colours draw every line in one
   colour, so there a dash can tell two states apart.

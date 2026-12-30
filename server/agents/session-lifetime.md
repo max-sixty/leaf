@@ -308,7 +308,9 @@ the record, so a session that takes the page after its server retired can revive
 Only a stop makes the record say to stay down. One server replacing another leaves it
 saying to serve the page throughout, so a replacement cut short at any point leaves what
 a server's death does. The record names the server that has the page, and a server that
-finds itself no longer named there exits.
+finds itself no longer named there exits. Stopping or replacing a server waits up to 10 s
+for `server.lock` to clear, then refuses with the lock path instead of holding
+`serving.lock` indefinitely.
 
 If a server dies while `service.json` still says to serve the page, the session's
 watcher revives it, whether that is a background watch, the Codex adapter or a
@@ -427,5 +429,7 @@ Then locks are taken in this order, and nothing is taken under the last:
 
 A page's own server never waits for the serving lock to exit, since a change holding it
 waits for that server. One that finds nobody holding its page retires only where it gets
-the lock at once. A hook that needs the serving lock waits no longer than its own
-deadline allows.
+the lock at once and confirms that the page is still unheld and still uses `session`
+lifetime. It then holds the serving lock until its listening socket and `server.lock`
+are closed. A hook that needs the serving lock waits no longer than its own deadline
+allows.

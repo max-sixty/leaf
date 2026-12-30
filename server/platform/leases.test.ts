@@ -13,7 +13,13 @@ import {
 } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { FileLock } from "./file-lock";
-import { KERNEL_PROTOCOL, Leases, ServerChangingError, WAITER_LOCK } from "./leases";
+import {
+  KERNEL_PROTOCOL,
+  Leases,
+  SERVING_LOCK,
+  ServerChangingError,
+  WAITER_LOCK,
+} from "./leases";
 
 const TestLayer = Leases.layer.pipe(
   Layer.provideMerge(FileLock.layer),
@@ -151,6 +157,8 @@ await Effect.runPromise(
           .pipe(Effect.scoped, Effect.flip);
         assert.instanceOf(err, ServerChangingError);
         assert.include(err.message, pageDir);
+        assert.include(err.message, SERVING_LOCK);
+        assert.include(err.message, "lsof");
         yield* Scope.close(serveScope, Exit.void);
 
         // Adapter lease writes JSON provenance while held and hides it once released.

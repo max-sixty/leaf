@@ -24,6 +24,7 @@ import { errorMessage } from "./refusals";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
 import { FileLock, FileLockError, type HeldLock, type StartLock } from "./file-lock";
 import { writeLeaseFd } from "./fs-ops";
+import { shellQuote } from "./util";
 
 export const SERVER_LOCK = "server.lock";
 export const SERVING_LOCK = "serving.lock";
@@ -134,7 +135,7 @@ export class Leases extends Context.Service<Leases, LeasesService>()(
             () =>
               new ServerChangingError({
                 pageDir,
-                reason: `another change to ${pageDir}'s server is still under way`,
+                reason: `another change to ${pageDir}'s server is still under way (${lockPath} is held; inspect it with \`lsof ${shellQuote(lockPath)}\`)`,
               }),
           ),
         );

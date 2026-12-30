@@ -587,7 +587,7 @@ summary {
    held focus, a frame drawn only on focus with the words running into its ring; a
    widget setting the thread's insets and measure in its own sheet, which drew the
    thread differently in each widget; a card painted in the page's paper on a diff's
-   white code; and a frameless band across the host, which no longer read as the margin
+   code canvas; and a frameless band across the host, which no longer read as the margin
    card. */
 /* The row the comment box stands in after an outlet's threads (threads.ts,
    `ThreadCards`) lays out as what it holds. */
@@ -831,8 +831,6 @@ summary {
   --lf-ground: var(--lf-settled-ground);
   --lf-msg-user-ground: var(--lf-settled-user-ground);
   --lf-msg-agent-ground: var(--lf-settled-ground);
-  --lf-msg-ink: var(--lf-ink);
-  color: var(--lf-ink);
 }
 .lf-thread-transcript > :is(.lf-msg:not([data-lf-summarized]), .lf-thread-working) {
   --lf-msg-rest-ground: var(--lf-msg-agent-ground);

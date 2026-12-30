@@ -1565,17 +1565,15 @@ input[data-lf-voice="leaf"]::placeholder {
 /* A margin entry carries one of three promises on the same paper surface.
    An action's heavier ring and lower shadow say this press acts now; a disclosure's
    firmer single ring says it opens context; read-only status keeps only the page's
-   ghost hairline. All three keep one silhouette and one place in the cluster,
+   rule hairline. All three keep one silhouette and one place in the cluster,
    while the static status alone has no raised or responsive material. The maintainer
    kept that outline on a status, so the margin's items match, over a bare symbol. */
 .lf-margin-face[data-lf-behavior="action"] {
   border-width: 2px;
-  color: var(--lf-entry-ink, var(--lf-ink));
   box-shadow: var(--lf-entry-lift);
 }
 .lf-margin-face[data-lf-behavior="disclosure"] {
   border-color: color-mix(in srgb, var(--lf-ink) 34%, var(--lf-paper));
-  color: var(--lf-entry-ink, var(--lf-ink));
   box-shadow: none;
 }
 /* A change's entry opens its card, a disclosure, but wears an action's raised face, so
@@ -1584,12 +1582,9 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-margin-face[data-lf-behavior="disclosure"][data-lf-kinds="change"] {
   border-width: 2px;
   border-color: var(--lf-rule);
-  color: var(--lf-entry-ink, var(--lf-ink));
   box-shadow: var(--lf-entry-lift);
 }
 .lf-margin-face[data-lf-behavior="status"] {
-  border-color: var(--lf-rule);
-  color: var(--lf-entry-ink, var(--lf-ink));
   box-shadow: none;
   cursor: default;
 }
@@ -1622,11 +1617,9 @@ input[data-lf-voice="leaf"]::placeholder {
    never reaches this rule, because inert status takes an interactive accent from
    neither pointer nor keyboard.
 
-   The ink stands here rather than in base.css, on `.lf-margin-marker` and
-   `.lf-margin-more`, where it would reach the first and not the second: the marker's
-   selector carries one class more than the resting rule here, and the `…` carries
-   exactly as many, so it loses on this sheet being adopted. One home for the state,
-   and both say the same thing. */
+   The ink stands here on `.lf-margin-face` rather than in base.css, on
+   `.lf-margin-marker` and `.lf-margin-more`, where it would reach the first and not the
+   second. One home for the state, and both say the same thing. */
 .lf-margin-face[data-lf-behavior="disclosure"]:is(button, [role="button"]):is(
     :focus,
     [aria-expanded="true"]
@@ -1754,12 +1747,10 @@ input[data-lf-voice="leaf"]::placeholder {
    (`data-lf-place`), rather than a look an entry chooses.
    Shape and face identify placement, not whether a press acts, opens context, or does
    nothing, so one edge and one ink serve every behavior. Glyphs and labels retain each
-   entry's meaning. Overflow and revealed actions use this same face. The pin supplies
-   its ink through --lf-entry-ink, so the shared entry states retain it. */
+   entry's meaning. Overflow and revealed actions use this same face. */
 [data-lf-place="pin"] .lf-margin-face {
   border-radius: var(--lf-r) var(--lf-r) var(--lf-r) 0;
   border: 1px solid var(--lf-rule);
-  --lf-entry-ink: var(--lf-ink);
   box-shadow: var(--lf-raise-1);
 }
 [data-lf-place="pin"]
@@ -2400,14 +2391,13 @@ input[data-lf-voice="leaf"]::placeholder {
     opacity: 0.5;
     cursor: not-allowed;
   }
-  /* Unselected options lift to full ink on a faint slot wash under the pointer; the
-     raised thumb's border and accent ink keep selection distinct. The user chose this
-     over an underline under the pointer. */
+  /* Unselected options take a faint slot wash under the pointer; the raised thumb's
+     border and accent ink keep selection distinct. The user chose this over an underline
+     under the pointer. */
   @media (hover: hover) {
     .lf-radio-group > [aria-checked="false"]:enabled:hover,
     :where(fieldset > label:has(> input[type="radio"]:not(:checked):enabled):hover) {
       background-color: var(--lf-radio-hover);
-      color: var(--lf-ink);
     }
   }
 }
@@ -2546,7 +2536,7 @@ input[data-lf-voice="leaf"]::placeholder {
    so a list's own tint shows through it; the row a list's search has chosen is the keys'
    target, as in the command reference. The current item (`aria-current`) has a
    stripe and tint. A selected tab uses a stronger tint alone, so it stands out
-   beside a hovered tab, and its muted words take the second ink to stay legible on it. In forced colours the tint disappears, so the stripe
+   beside a hovered tab, and its muted words step up to `--lf-ink` to stay legible on it. In forced colours the tint disappears, so the stripe
    marks selection there. Every row reserves its width to keep the text still.
    A row stays square, so a washed row meets the current row beside it
    edge to edge; rounded washes left a notch where they met it. The user chose this
@@ -2980,11 +2970,10 @@ input[data-lf-voice="leaf"]::placeholder {
   background: var(--lf-paper);
   transform: rotate(45deg);
 }
-/* Inline code in a note keeps the code canvas's ground and ink, which stand apart from
-   the card's tint in both schemes, at nearly the note's size (`--lf-code-inline-size`). */
+/* Inline code in a note takes the card surface (`--lf-card`) at nearly the note's size
+   (`--lf-code-inline-size`). */
 .lf-code-note code {
   background: var(--lf-card);
-  color: var(--lf-ink);
 }
 /* A time axis, drawn by every widget that has one (`axisMarks`, runtime/lib/time-axis.js).
    Each thing placed on it, a ruler's tick (`.lf-axis-tick`) and a gridline

@@ -233,7 +233,6 @@ lf-card > strong:first-of-type {
   display: block;
   font: var(--lf-font-ui);
   font-weight: 600;
-  color: var(--lf-ink);
   padding-block-end: var(--lf-sp-1);
   text-wrap: pretty;
 }

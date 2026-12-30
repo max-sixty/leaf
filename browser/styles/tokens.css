@@ -693,9 +693,8 @@
     )
   );
   /* A neutral chip's ground, which inline code and neutral controls stand on too.
-     Inline code stands on it rather than on the white code canvas: GitHub's #f6f8fa
-     over the reading theme's ivory is 1.01:1, so the chip would vanish and its side
-     padding read as double spaces around every span. */
+     Inline code stands on it rather than on `--lf-card`: on the reading theme's ivory
+     a pale grey box blends into paper, so the chip keeps inline spans distinct. */
   --lf-chip: light-dark(
     oklab(
       from color-mix(in oklab, var(--lf-paper), var(--lf-ink) 5.9%) l

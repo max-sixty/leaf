@@ -53,7 +53,7 @@ function startLog(t) {
 /** Run the log's own delays until `reached`. */
 async function until(t, reached) {
   for (let tick = 0; !reached() && tick < 100; tick += 1) {
-    t.mock.timers.tick(250);
+    t.mock.timers.tick(500);
     await setImmediate();
   }
   assert.ok(reached(), "interaction log never reached the expected state");
@@ -107,7 +107,7 @@ test("a document whose server marks the interaction log off posts nothing", asyn
   log.record("click", { n: 0 });
   document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
   window.dispatchEvent(new Event("pagehide"));
-  t.mock.timers.tick(250);
+  t.mock.timers.tick(500);
   await setImmediate();
   assert.equal(refusals, 0);
 });

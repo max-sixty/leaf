@@ -131,6 +131,8 @@ const isRecord = (value: unknown): value is Values =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 const same = Schema.toEquivalence(Schema.UndefinedOr(Schema.Json));
+const holdsOption = (held: Json | undefined, value: string) =>
+  held === true || (Array.isArray(held) ? held.includes(value) : held === value);
 
 const words = (value: Json | undefined, between = " ") =>
   value === null || value === undefined
@@ -412,6 +414,9 @@ const FormArgs = Schema.Struct({
   seen: Schema.Number,
   /** Whether something in a live sample of the preview has focus. */
   sampleFocused: Schema.Boolean,
+  /** What was sent while the playground marks it, and whether the agent has it. */
+  sent: Schema.NullOr(Values),
+  delivered: Schema.Boolean,
   /** What each option of the setting the user aims at sets, as form data. */
   outcomes: Schema.NullOr(Schema.Array(Schema.String)),
   /** Index of the option to show alone, or -1 for all options side by side. */
@@ -500,6 +505,21 @@ const reading = (
         }
       };
 
+      const markSent = () => {
+        const { sent, delivered } = args;
+        for (const [name, controls] of fieldsIn(host)) {
+          const held = sent?.[name];
+          for (const control of controls) {
+            if (control.type !== "radio" && control.type !== "checkbox") continue;
+            const on = held !== undefined && holdsOption(held, control.value);
+            for (const label of (control as HTMLInputElement).labels ?? []) {
+              keeps(label, "data-lf-playground-sent", on ? "" : null);
+              keeps(label, "data-lf-playground-delivered", on && delivered ? "" : null);
+            }
+          }
+        }
+      };
+
       const report = (by: "user" | "script" | "page", hand: string | null = null) => {
         const sent = sentForm(host);
         const all = forms();
@@ -516,6 +536,7 @@ const reading = (
         }));
         last = valuesOf(fields);
         say();
+        markSent();
 
         send(
           Message.Read({
@@ -933,7 +954,9 @@ const reading = (
         host.addEventListener(
           "lf-layout",
           (event) => {
-            if (event.target === host || same(values(), last)) return;
+            if (event.target === host) return;
+            markSent();
+            if (same(values(), last)) return;
             fill();
             report("page");
           },
@@ -944,11 +967,14 @@ const reading = (
       yield* Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           const redrawn = next.children !== args.children;
+          const sentMoved =
+            !same(next.sent, args.sent) || next.delivered !== args.delivered;
           const aimed = !same(next.outcomes, args.outcomes) && next.outcomes;
           const flipped =
             !aimed && next.pointed !== args.pointed && next.outcomes !== null;
           if (!next.outcomes) open = null;
           args = next;
+          if (redrawn || sentMoved) markSent();
           if (aimed) {
             open = null;
             void picture(aimed).catch((error: unknown) => {
@@ -1873,43 +1899,45 @@ export const Playground = Html.component({
     const { sent, sender, matchesSubmitted } = interactive
       ? submissionState(props, model)
       : { sent: null, sender: undefined, matchesSubmitted: false };
+    const marked = sent !== null && (matchesSubmitted || !settled(props));
+    const delivered = Boolean(choose?.delivered);
+    const sentAttrs = (on: boolean) => ({
+      "data-lf-playground-sent": on ? "" : undefined,
+      "data-lf-playground-delivered": on && delivered ? "" : undefined,
+    });
     const aimed = model.aimed === null ? {} : settingsOf(model.aimed, model.fields);
 
     const drawControl = (node: SourceElement) => {
       const { name = "", value = "on" } = node.attrs;
       const held = values[name];
       const box = ["radio", "checkbox"].includes(attrOf(node, "type"));
-      const on = (each: Json | undefined) =>
-        each === true || (Array.isArray(each) ? each.includes(value) : each === value);
       const turns = name in aimed && !same(aimed[name], held);
-      const moved = sent !== null && name in sent && !same(sent[name], held);
       return drawSource(h, node, {
         attrs: {
           ...(!interactive && { disabled: true }),
           // What the preset under the pointer or the keys would change.
           "data-lf-playground-aimed":
             turns &&
-            (!box || on(aimed[name]) !== on(held)) &&
-            (node.attrs.type !== "radio" || on(aimed[name]))
+            (!box || holdsOption(aimed[name], value) !== holdsOption(held, value)) &&
+            (node.attrs.type !== "radio" || holdsOption(aimed[name], value))
               ? ""
               : undefined,
-          "data-lf-playground-changed": moved && !settled(props) ? "" : undefined,
         },
       });
     };
     const drawSubmit = (node: SourceElement) => {
-      const state = node === sender ? (matchesSubmitted ? "chosen" : "edited") : "";
+      const state =
+        node === sender && marked ? (matchesSubmitted ? "chosen" : "edited") : "";
       return drawSource(h, node, {
         attrs: {
           [SUBMIT_ATTR]: state,
           "aria-pressed": String(state === "chosen"),
-          "data-lf-playground-delivered":
-            state === "chosen" && choose?.delivered ? "" : undefined,
+          ...sentAttrs(Boolean(state)),
           "aria-disabled": ready ? undefined : "true",
           title:
             state === "chosen"
-              ? `${choose?.delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`
-              : state && !settled(props)
+              ? `${delivered ? "Delivered" : "Sent"} to ${h.reads.agent}`
+              : state
                 ? `Changed since you sent it to ${h.reads.agent}`
                 : undefined,
           ...(laidOut && { class: actionClass("commit", node.attrs.class) }),
@@ -2000,6 +2028,7 @@ export const Playground = Html.component({
     const drawPreset = (node: SourceElement) => {
       const query = node.attrs.value ?? "";
       const sets = settingsOf(query, model.fields);
+      const keys = Object.keys(sets);
       const button = asButton(
         drawSource(h, node, {
           attrs: {
@@ -2007,7 +2036,8 @@ export const Playground = Html.component({
             type: "button",
             style: asPicked(node, sets),
             ...(laidOut && { class: actionClass("word", node.attrs.class) }),
-            "aria-pressed": String(Object.keys(sets).length > 0 && holds(values, sets)),
+            "aria-pressed": String(keys.length > 0 && holds(values, sets)),
+            ...sentAttrs(marked && keys.length > 0 && holds(sent, sets)),
           },
         }),
       );
@@ -2161,6 +2191,8 @@ export const Playground = Html.component({
       acted,
       seen,
       sampleFocused,
+      sent: marked ? sent : null,
+      delivered,
       outcomes,
       pointed,
       selectedAt,

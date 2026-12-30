@@ -18,7 +18,8 @@
  *
  * While the view shows it is the page's reader (`PrimaryThreadView`), so each way Leaf has
  * to reach a thread lands here: a link, `t`, a comment just sent on a goal. Showing a page
- * ends the view, and Leaf's own panel has the threads again. */
+ * ends the view and closes the thread open in it, which Back opens here again. Until then
+ * Leaf's own panel is the reader. */
 import {
   Atom,
   Command,
@@ -190,6 +191,8 @@ export const Messages = Html.component({
     glide: Schema.Number,
     // The goals and questions drawn beside the chat, which a thread about one links to.
     linked: Schema.Array(Schema.String),
+    // Whether the goals have the chat's place too.
+    hidden: Schema.Boolean,
   }),
   model: Schema.Struct({
     shown: Schema.String,
@@ -346,6 +349,7 @@ export const Messages = Html.component({
       ready: model.ready,
       release: model.release,
       keeps: true,
+      hidden: h.props.hidden,
     }).pipe(
       Mount.map((event) =>
         event._tag === "Open"

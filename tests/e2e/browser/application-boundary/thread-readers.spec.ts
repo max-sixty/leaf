@@ -549,6 +549,26 @@ test("a revision that replaces the reader carries its draft, caret and widgets",
   ).toEqual(["opening"]);
 });
 
+test("a revision that takes the reader away leaves the user writing in the panel", async ({
+  page,
+  serve,
+}) => {
+  const served = await packageWorkspace(serve);
+  await openPage(page, served.baseUrl);
+  const { openAnswered, reply } = workspaceOf(page);
+  const words = "Keep this unfinished answer.";
+  await openAnswered();
+  await writeField(reply, words);
+  await served.publish(2, workspacePage("<p>No reader</p>"), "Drop the reader");
+  await told(page);
+  await versionPicker.call("openLatest", page);
+  await waitForRevision(page, 2);
+  await expect(page.locator(PANEL_THREAD)).toContainText("One paragraph.");
+  const panelReply = page.locator(".lf-floating-panel leaf-text");
+  await expect(panelReply).toBeFocused();
+  await expect(panelReply).toHaveJSProperty("value", words);
+});
+
 test("a replaced reader hands on the open thread while the user stands outside it", async ({
   page,
   serve,

@@ -1,5 +1,5 @@
 window.BENCHMARK_DATA = {
-  "lastUpdate": 1798555740178,
+  "lastUpdate": 1798630464689,
   "repoUrl": "https://github.com/max-sixty/leaf",
   "entries": {
     "Bench at 64 sections": [
@@ -38175,6 +38175,143 @@ window.BENCHMARK_DATA = {
           {
             "name": "documents in Firefox: hover cpu",
             "value": 3.63,
+            "unit": "ms"
+          }
+        ]
+      },
+      {
+        "commit": {
+          "author": {
+            "name": "leaf-agent",
+            "username": "leaf-agent",
+            "email": "l@leaf.page"
+          },
+          "committer": {
+            "name": "GitHub",
+            "username": "web-flow",
+            "email": "noreply@github.com"
+          },
+          "id": "851dd24d281ab1156159115fe9230ebc8cdac137",
+          "message": "fix: release the inherited StartLock before a detached child answers (#12732)\n\n`withAnswering` wrote the detached child's answer on FD 3 and closed its\ncopy of the StartLock on FD 4 only afterwards. So a starter could read\nthe answer, close its own copy, and still find the lock held. That\nwindow is what made `server/platform/detached.test.ts` › \"startDetached\n+ withAnswering hands off FD 3 answer, FD 4 StartLock, and log file\ncleanly\" fail with `expected true to be false` at its `probeHeld`\nassertion. The child now closes FD 4 before writing the answer, on both\nthe ready path and the refusal path. Once the starter has the answer, it\nholds the only copy left, and closing it frees the lock. The starter\nkeeps its own copy until it has the answer, so no other process can take\nthe lock any earlier than before.\n\nVerification: adding a 300 ms sleep between the answer write and the FD\n4 close made the test fail every time, with the same assertion as CI.\nWith this change and the same 300 ms sleep moved after the write, the\ntest passes. It also passed 3 of 3 plain runs of `pnpm run test:server\nserver/platform/detached.test.ts`.\n\nCloses #12731 — automated triage\n\nCo-authored-by: leaf-agent <318509791+leaf-agent@users.noreply.github.com>",
+          "timestamp": "2026-12-30T10:42:09Z",
+          "url": "https://github.com/max-sixty/leaf/commit/851dd24d281ab1156159115fe9230ebc8cdac137"
+        },
+        "date": 1798630463004,
+        "tool": "customSmallerIsBetter",
+        "benches": [
+          {
+            "name": "documents: load cpu",
+            "value": 1051.41,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: design cpu",
+            "value": 74.14,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: inspect cpu",
+            "value": 15.5,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: pick cpu",
+            "value": 28.67,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: part cpu",
+            "value": 135.51,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: draw cpu",
+            "value": 55.56,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: capture cpu",
+            "value": 110.41,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: data cpu",
+            "value": 158.87,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: reveal cpu",
+            "value": 128.53,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: search cpu",
+            "value": 36.18,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: matches cpu",
+            "value": 923.23,
+            "unit": "ms"
+          },
+          {
+            "name": "documents: browse cpu",
+            "value": 32.81,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: load cpu",
+            "value": 3347.92,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: click cpu",
+            "value": 132.84,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: scroll cpu",
+            "value": 12.45,
+            "unit": "ms"
+          },
+          {
+            "name": "asks in Firefox: hover cpu",
+            "value": 3.58,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: load cpu",
+            "value": 3201.78,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: click cpu",
+            "value": 136.38,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: scroll cpu",
+            "value": 5.63,
+            "unit": "ms"
+          },
+          {
+            "name": "asktabs in Firefox: hover cpu",
+            "value": 2.69,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: load cpu",
+            "value": 1690.98,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: scroll cpu",
+            "value": 17.14,
+            "unit": "ms"
+          },
+          {
+            "name": "documents in Firefox: hover cpu",
+            "value": 2.01,
             "unit": "ms"
           }
         ]

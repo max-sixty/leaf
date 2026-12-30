@@ -86,6 +86,8 @@ const ROOTED_PATH =
 const LINK = /\b[a-z][\w+.-]*:\/\/[^\s"]*/gi;
 const ONE_SLASH = /^\W*(?:[\w+-]+\/[\w+-]+)?\W*$/;
 
+const oneSpaced = (words: string) => words.replace(/\s+/g, " ");
+
 /** An error's words without any of `names`, a link or a path. Where a path's end can't
  *  be told from the words after it, they go too. Words such as "image/png" stay. */
 export const redacted = (message: string, names: readonly string[]) =>
@@ -93,8 +95,8 @@ export const redacted = (message: string, names: readonly string[]) =>
     .filter(Boolean)
     .toSorted((a, b) => b.length - a.length)
     .reduce(
-      (words, name) => words.replaceAll(name, "(removed)"),
-      message.replace(/\s+/g, " "),
+      (words, name) => words.replaceAll(oneSpaced(name), "(removed)"),
+      oneSpaced(message),
     )
     .replace(LINK, "(removed)")
     .replace(ROOTED_PATH, "(removed)")
@@ -302,7 +304,11 @@ const rowView = (h: H, { label, value, copies, note }: typeof AboutRow.Type) =>
     h.dt.children(label),
     h.dd.children(
       copies === "copy-link"
-        ? h.a.attr("href", value).attr("target", "_blank").children(value)
+        ? h.a
+            .attrs(offerAttributes("a", undefined, { pressable: true }))
+            .attr("href", value)
+            .attr("target", "_blank")
+            .children(value)
         : h.span.children(value),
       copies
         ? actionPress(

@@ -77,7 +77,13 @@ test("a shared link carries the page's access with the view and passage the user
 });
 
 test("an error's words lose links, paths and the page's names, and keep the rest", () => {
-  const names = ["bakery.local", "Spring prices", "Spring prices / rye", ""];
+  const names = [
+    "bakery.local",
+    "Spring prices",
+    "Spring prices / rye",
+    "Rye  costs",
+    "",
+  ];
   for (const [message, left] of [
     ["Image not added — Failed to fetch", null],
     ["Only image/png and image/jpeg pictures", null],
@@ -101,6 +107,7 @@ test("an error's words lose links, paths and the page's names, and keep the rest
     ["Save / discard", null],
     ["“Spring prices” left bakery.local:8000", "“(removed)” left (removed):8000"],
     ["“Spring prices / rye” wasn’t sent", "“(removed)” wasn’t sent"],
+    ["Nothing reached Rye  costs", "Nothing reached (removed)"],
     ["Two\n  lines", "Two lines"],
   ])
     assert.equal(redacted(/** @type {string} */ (message), names), left ?? message);

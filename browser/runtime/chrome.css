@@ -899,7 +899,6 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   .lf-dialog-foot > * {
     display: inline-flex;
-    align-items: center;
     gap: var(--lf-sp-1);
     min-height: var(--lf-aim-floor);
   }
@@ -945,9 +944,9 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     overflow: auto;
     min-height: 0;
     margin-inline: calc(-1 * var(--lf-dialog-inset));
-    /* Under a finger, Close and the first row's Copy, each on a line of its own, stand
-       far enough apart that neither's reach covers the other. */
-    padding: max(10px, var(--lf-aim-floor) - 1lh) var(--lf-dialog-inset) 0;
+    /* Under a finger, Close and the first row's Copy stand far enough apart that
+       neither's reach covers the other. */
+    padding: max(10px, (var(--lf-aim-floor) - 1lh) / 2) var(--lf-dialog-inset) 0;
     font: var(--lf-font-compact);
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
@@ -967,6 +966,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      and takes a press on its words alone. */
   .lf-about-body dd > a {
     justify-self: start;
+    align-content: center;
     max-width: 100%;
     color: var(--lf-accent);
     text-decoration-color: var(--lf-link-underline);

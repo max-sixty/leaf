@@ -261,8 +261,17 @@ const cssSyntaxRefusal = (err: CssFinding): StructuredFinding => ({
 export const pageUnreadable = (
   reason: string,
   pageDir: string,
-  options?: { readonly damaged?: boolean | undefined },
+  options?: {
+    readonly damaged?: boolean | undefined;
+    readonly unreadableDrafts?: boolean | undefined;
+  },
 ): RefusedError => {
+  const draftsStep = options?.unreadableDrafts
+    ? "leaving the old `drafts.json` in the moved directory rather than copying it in. " +
+      "It holds words the user hasn't sent, so tell them where it is rather than " +
+      "reading it or putting those words in the page or your messages. Then "
+    : "with the old `drafts.json` copied in. It holds words the user hasn't sent, so " +
+      "leave them out of the page and your messages. Then ";
   const repair = options?.damaged
     ? "The next hook after the repair hands over what the user said there."
     : "If an earlier Leaf wrote the page, make it again at the address the " +
@@ -271,9 +280,8 @@ export const pageUnreadable = (
       "whatever pick the page shows, until you retire it " +
       "(`references/authoring-questions.md`). Start no thread for one they " +
       `resolved. Move ${pageDir} to an unused name, which ends its server. Run ` +
-      `\`leaf page init ${pageDir}\` and write the page there, with the old ` +
-      "`drafts.json` copied in. It holds words the user hasn't sent, so leave " +
-      "them out of the page and your messages. Then " +
+      `\`leaf page init ${pageDir}\` and write the page there, ` +
+      draftsStep +
       `run \`leaf server start ${pageDir} --port PORT\`, with the port in the old ` +
       "`service.json`, and check that `leaf page state` lists under " +
       "`questions` only what is still open.";

@@ -220,6 +220,12 @@ describe("server/pages/vendoring", () => {
           expect(badDrafts._tag).toBe("Failure");
           if (badDrafts._tag === "Failure") {
             expect(badDrafts.failure.message).toContain(draftsPath);
+            expect(badDrafts.failure.message).toContain(
+              "leaving the old `drafts.json` in the moved directory rather than copying it in",
+            );
+            expect(badDrafts.failure.message).not.toContain(
+              "with the old `drafts.json` copied in",
+            );
           }
           const staticChecked = yield* checkPageStatic(pageDir);
           expect(staticChecked.status).toBe(1);

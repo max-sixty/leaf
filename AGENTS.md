@@ -35,9 +35,9 @@ earlier runtimes wrote are disposable, and so are old records in the state home,
 which every worktree and session on the machine shares: regenerate or delete them.
 Add no migration, compatibility shim, validator for old records, fallback read or
 promise to remove any of these later, and leave old state and recovery instructions
-out of the handoff. The one check of old records is renewal's refusal of a log holding
-an event kind this Leaf doesn't know, which every reading would otherwise skip without
-a word (`server/source/layer-registry.md`, "Page protocol").
+out of the handoff. Renewal's refusal of a page whose log holds an unknown event kind,
+lacks a named revision's files, or holds an unreadable `drafts.json` is the one check of
+old records (`server/source/layer-registry.md`, "Page protocol").
 
 Tests should protect behavior a user depends on. Rewriting or deleting a test is
 ordinary: check which behavior its assertion protects, change the test where doing

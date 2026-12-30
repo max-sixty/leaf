@@ -169,8 +169,9 @@ export const refuseUnreadable = Effect.fn("vendoring.refuseUnreadable")(function
   yield* DRAFTS_RECORD.readStrict(draftsPath).pipe(
     Effect.catchTag("RecordCorruptError", () =>
       pageUnreadable(
-        `this Leaf can't read its unsent drafts in ${draftsPath}; keep that file in the moved directory and tell the user where their unsent words are rather than copying it into the new page`,
+        `this Leaf can't read its unsent drafts in ${draftsPath}`,
         pageDir,
+        { unreadableDrafts: true },
       ),
     ),
   );

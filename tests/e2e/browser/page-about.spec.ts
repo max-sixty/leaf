@@ -129,6 +129,7 @@ test(
 
     // An error is what brings the user here, so it shows without a press.
     const about = await openAbout(page);
+    await expect(detailsOf(about)).toBeVisible();
     await expect(detailsOf(about)).toContainText("Image not added");
     const lines = await detailsIn(about);
     expect(lines).toHaveLength(6);

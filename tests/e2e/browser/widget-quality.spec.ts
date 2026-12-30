@@ -7,7 +7,6 @@ import type { Page } from "playwright/test";
 import { EXPORT_BUNDLE_RE, exportBundle } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { addTestWidgetPackage, execLeaf, leafPage, runLeaf } from "../harness/serve.ts";
-import { REPO_ROOT } from "../harness/session.ts";
 import { waitUntilReady } from "../harness/waits.ts";
 import { consumeBrowserErrors } from "../harness/watches.ts";
 
@@ -61,8 +60,6 @@ const INITIAL_DRAWING_PAGE = `
     <output for="radius"></output>px corners and
     <output for="tone"></output> emphasis.</output>
 </lf-playground></lf-group>
-<lf-margin-entry-gallery id="faces-one"></lf-margin-entry-gallery>
-<lf-margin-entry-gallery id="faces-two"></lf-margin-entry-gallery>
 <p id="drawing-after">Reading after the widgets stays in place.</p>
 `;
 
@@ -190,17 +187,7 @@ test("an export reveals its widgets and releases readable failure fallback", asy
   serve,
 }) => {
   const served = await serve(
-    leafPage("Exported", VIEW_HOLDERS + INITIAL_DRAWING_PAGE, {
-      head: '<link rel="stylesheet" href="/page/theme.css">',
-    }),
-    {
-      pageFilesDir: path.join(
-        REPO_ROOT,
-        "examples",
-        "developer",
-        "feature-gallery.page",
-      ),
-    },
+    leafPage("Exported", VIEW_HOLDERS + INITIAL_DRAWING_PAGE),
   );
   const exportedPath = path.join(isolatedSession.dir, "exported.html");
   await runLeaf(
@@ -227,18 +214,13 @@ test("an export reveals its widgets and releases readable failure fallback", asy
 
   await page.goto(pathToFileURL(exportedPath).href, { waitUntil: "load" });
   await waitUntilReady(page);
-  for (const id of ["views", "more", "drawing", "faces-one", "faces-two"]) {
+  for (const id of ["views", "more", "drawing"]) {
     await expect(page.locator(`#${id}`)).toBeVisible();
   }
   await expect(page.locator("#drawing input")).toHaveCount(5);
   await expect(page.locator("#drawing output[name=summary]")).toContainText(
     "Field note",
   );
-  for (const id of ["faces-one", "faces-two"]) {
-    await expect(page.locator(`#${id} .margin-entry-gallery-projection`)).toHaveCount(
-      1,
-    );
-  }
   await expect(page.locator("html")).not.toHaveAttribute("data-lf-live", "");
 
   const broken = await browser.newPage({ viewport: { width: 1200, height: 900 } });

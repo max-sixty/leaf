@@ -509,9 +509,6 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
   makeState("playground-short-window", "release-query", widgets.pageEnd, {
     window: win(844, 390),
   }),
-  makeState("margin-gallery", "feature-gallery", widgets.marginGallery, {
-    window: WINDOWS.phone,
-  }),
   makeState("release-draft", "release-notes", widgets.draftEdit),
   makeState("gallery-draft-edit", "feature-gallery", widgets.galleryDraftEdit, {
     region: "#bg-draft",

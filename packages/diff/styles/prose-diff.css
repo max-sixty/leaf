@@ -104,7 +104,7 @@ lf-prose-diff > .lf-rows-empty {
 
 .lf-prose-diff-attr {
   background: color-mix(in srgb, var(--lf-warn) 18%, transparent);
-  border-bottom: 1.5px dotted color-mix(in srgb, var(--lf-warn) 75%, transparent);
+  border-bottom: 1.5px solid color-mix(in srgb, var(--lf-warn) 75%, transparent);
   border-radius: var(--lf-r-s);
   padding-inline: 0.12em;
 }
@@ -140,7 +140,7 @@ lf-prose-diff > .lf-rows-empty {
 
 .lf-prose-diff-attr img {
   box-sizing: border-box;
-  border: 2px dotted color-mix(in srgb, var(--lf-warn) 75%, transparent);
+  border: 2px solid color-mix(in srgb, var(--lf-warn) 75%, transparent);
 }
 
 .lf-prose-diff-body pre :is(del, ins) {

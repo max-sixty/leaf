@@ -974,10 +974,13 @@ it.layer(PageServerTestLayer, {
         expect(rangeResp.headers.get("content-encoding")).toBeNull();
 
         // 3. SSE /api/stream is NEVER compressed / buffered
-        const sseResp = yield* runNonLoopback(`${origin}${server.pageRoot}/api/stream`, {
-          Cookie: cookieHeader,
-          "Accept-Encoding": "gzip",
-        });
+        const sseResp = yield* runNonLoopback(
+          `${origin}${server.pageRoot}/api/stream`,
+          {
+            Cookie: cookieHeader,
+            "Accept-Encoding": "gzip",
+          },
+        );
         expect(sseResp.status).toBe(200);
         expect(sseResp.headers.get("content-type")).toContain("text/event-stream");
         expect(sseResp.headers.get("content-encoding")).toBeNull();
@@ -1672,9 +1675,12 @@ it.layer(PageServerTestLayer, {
       });
       yield* writeData(pageDir, data("as set"));
       const server = yield* startPageServer({ pageDir });
-      const tab = yield* openSseReader(`${server.origin}${server.pageRoot}/api/stream`, {
-        Cookie: `${server.cookieName}=${server.token}`,
-      });
+      const tab = yield* openSseReader(
+        `${server.origin}${server.pageRoot}/api/stream`,
+        {
+          Cookie: `${server.cookieName}=${server.token}`,
+        },
+      );
       const shown = server.source.stateFor(undefined).pipe(
         Effect.map((state) => {
           const feed = state.data.sources?.["feed"];

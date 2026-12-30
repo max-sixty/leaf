@@ -41,6 +41,8 @@ const { changeResolution } = await import("/runtime/records/thread/folding.js");
 const { threadStateAtom } = await import("/runtime/records/thread/state.js");
 const { answering } = await import("./acts.mjs");
 
+const { offerUndo } = answering(makeUndo);
+
 const { registry } = servedGestureCases();
 
 const PAGE_HTML = `<main>
@@ -866,11 +868,7 @@ effectTest(
       };
       assert.equal(
         applicationState.adopt(
-          threadState(
-            loggedResolve,
-            [loggedResolve],
-            [servedThread([freshAgent])],
-          ),
+          threadState(loggedResolve, [loggedResolve], [servedThread([freshAgent])]),
         ),
         true,
       );

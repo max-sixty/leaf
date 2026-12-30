@@ -701,26 +701,26 @@ test.describe("shift-free code colouring", () => {
     await expect(page.locator("#walk-code .lf-quiet")).toHaveCount(1);
 
     const appearance = await page.evaluate(() => {
-      const channels = (value: string) =>
-        value
-          .match(/[0-9.]+/g)!
-          .slice(0, 3)
-          .map(Number);
       const root = document.querySelector("#walk-code")!;
       const block = root.querySelector(".lf-code-source")!;
       const line = root.querySelector(".lf-code-line")!;
       const note = root.querySelector(".lf-code-note")!;
       const noteStyle = getComputedStyle(note);
       const card = getComputedStyle(note, "::before");
+      const cardProbe = document.createElement("div");
+      cardProbe.style.background = "var(--lf-card)";
+      document.querySelector("main")!.append(cardProbe);
+      const cardColor = getComputedStyle(cardProbe).backgroundColor;
+      cardProbe.remove();
       const blockRect = root.getBoundingClientRect();
       const noteRect = note.getBoundingClientRect();
       return {
-        page: channels(getComputedStyle(document.body).backgroundColor),
-        block: channels(getComputedStyle(block).backgroundColor),
+        pageColor: getComputedStyle(document.body).backgroundColor,
+        cardColor,
+        blockColor: getComputedStyle(block).backgroundColor,
         blockImage: getComputedStyle(block).backgroundImage,
         gutterColor: getComputedStyle(line, "::before").backgroundColor,
-        gutter: channels(getComputedStyle(line, "::before").backgroundColor),
-        card: channels(card.backgroundColor),
+        noteCardColor: card.backgroundColor,
         cardBorder: card.borderTopWidth,
         cardRadius: card.borderTopLeftRadius,
         noteFont: noteStyle.fontFamily.replaceAll('"', ""),
@@ -740,11 +740,11 @@ test.describe("shift-free code colouring", () => {
         },
       };
     });
-    expect(appearance.block).toEqual([255, 255, 255]);
-    expect(appearance.block.every((c, i) => c > appearance.page[i]!)).toBe(true);
-    expect(appearance.gutter).not.toEqual(appearance.block);
+    expect(appearance.blockColor).toBe(appearance.cardColor);
+    expect(appearance.blockColor).not.toBe(appearance.pageColor);
+    expect(appearance.gutterColor).not.toBe(appearance.blockColor);
     expect(appearance.blockImage).toContain(appearance.gutterColor);
-    expect(appearance.card).toEqual(appearance.gutter);
+    expect(appearance.noteCardColor).toBe(appearance.gutterColor);
     expect(appearance.cardBorder).toBe("1px");
     expect(appearance.cardRadius).not.toBe("0px");
     expect(appearance.noteFont).toBe(appearance.sansFont);

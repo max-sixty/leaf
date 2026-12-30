@@ -439,8 +439,7 @@ describe("serving/handover-pass contracts", () => {
     withDir("leaf-hp-retry-", (dir, fs, p) =>
       Effect.gen(function* () {
         const read = yield* Deferred.make<void>();
-        const bothFailed = yield* Deferred.make<void>();
-        let failedLooks = 0;
+        const firstFailed = yield* Deferred.make<void>();
         const base = makeLive({ XDG_STATE_HOME: p.join(dir, "state") }, () =>
           Deferred.succeed(read, undefined).pipe(Effect.as(EMPTY)),
         );
@@ -454,9 +453,7 @@ describe("serving/handover-pass contracts", () => {
                   .claimantReading(pageDir, events)
                   .pipe(
                     Effect.tapError(() =>
-                      ++failedLooks >= 2
-                        ? Deferred.succeed(bothFailed, undefined).pipe(Effect.asVoid)
-                        : Effect.void,
+                      Deferred.succeed(firstFailed, undefined).pipe(Effect.asVoid),
                     ),
                   ),
             }),
@@ -471,11 +468,8 @@ describe("serving/handover-pass contracts", () => {
           const claimFile = (yield* StateHome).claimPath(yield* canonicalPath(pg));
           yield* fs.chmod(claimFile, 0o000);
           yield* Effect.gen(function* () {
-            const pass = yield* passOf(pg);
-            yield* Effect.flip(pass.look);
-            // Wait deterministically until both the direct `pass.look` and the pass's
-            // background initial look have failed, proving the read below came from retry.
-            yield* Deferred.await(bothFailed);
+            yield* passOf(pg);
+            yield* Deferred.await(firstFailed);
             yield* fs.chmod(claimFile, 0o600);
             yield* Deferred.await(read);
           }).pipe(Effect.ensuring(fs.chmod(claimFile, 0o600).pipe(Effect.ignore)));

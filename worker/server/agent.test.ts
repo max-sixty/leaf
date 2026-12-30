@@ -25,6 +25,7 @@ import { Hooks } from "../../server/agents/hooks";
 import { Presence } from "../../server/agents/presence";
 import type { SessionLifecycle } from "../../server/agents/schemas";
 import { Sessions, isTurnOpen } from "../../server/agents/sessions";
+import { Workspace } from "../../server/agents/test-helpers";
 import { Thread } from "../../server/agents/thread";
 import { Leases } from "../../server/platform/leases";
 import { ProcessInfo } from "../../server/platform/process-info";
@@ -58,14 +59,14 @@ import {
   BASIC_PAGE_HTML,
   type CapturedAgentLog,
   FakePageStore,
+  FakePageStoreHttpClientLayer,
   type IsolatedWebsiteServices,
   type MockAppServerSocket,
   WebsiteTestLayer,
-  WebsiteTestWorkspace,
+  WebsiteTestLogs,
   appendUserComment,
   initPageFixture,
   initPageWithARequest,
-  makeFakePageStoreHttpClientLayer,
   makeWebsiteWebHandler,
   pressRow,
   rowAction,
@@ -159,7 +160,8 @@ const inOpenTurn = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
-    const { root, onLog } = yield* WebsiteTestWorkspace;
+    const { dir: root } = yield* Workspace;
+    const { onLog } = yield* WebsiteTestLogs;
     const pageDir = pathService.join(root, "page");
     const index = pathService.join(pageDir, "index.html");
     const rollout = pathService.join(root, "rollout.jsonl");
@@ -237,7 +239,8 @@ withWebsite("worker/server/agent", (it) => {
     ({ stopHook }) =>
       Effect.gen(function* () {
         const pathService = yield* Path.Path;
-        const { root, onLog } = yield* WebsiteTestWorkspace;
+        const { dir: root } = yield* Workspace;
+        const { onLog } = yield* WebsiteTestLogs;
         const socketPath = pathService.join(root, "app-server.sock");
         const pageDir = pathService.join(root, "page");
         const deliveryBound = Promise.withResolvers<void>();
@@ -577,7 +580,7 @@ withWebsite("worker/server/agent", (it) => {
     () =>
       Effect.gen(function* () {
         const pathService = yield* Path.Path;
-        const { root } = yield* WebsiteTestWorkspace;
+        const { dir: root } = yield* Workspace;
         const socketPath = pathService.join(root, "app-server.sock");
         const pageDir = pathService.join(root, "page");
 
@@ -691,7 +694,8 @@ withWebsite("worker/server/agent", (it) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const { root, logs: logsRef } = yield* WebsiteTestWorkspace;
+        const { dir: root } = yield* Workspace;
+        const { logs: logsRef } = yield* WebsiteTestLogs;
         const socketPath = pathService.join(root, "app-server.sock");
         const pageDir = pathService.join(root, "page");
 
@@ -925,13 +929,14 @@ withWebsite("worker/server/agent", (it) => {
       }),
   );
 
-  it.layer(makeFakePageStoreHttpClientLayer(), { buildPerTest: true })((it) => {
+  it.layer(FakePageStoreHttpClientLayer, { buildPerTest: true })((it) => {
     it.effect(
       "publishes turn_failed to the Durable Object page store on shutdown during an active turn",
       () =>
         Effect.gen(function* () {
           const pathService = yield* Path.Path;
-          const { root, onLog } = yield* WebsiteTestWorkspace;
+          const { dir: root } = yield* Workspace;
+          const { onLog } = yield* WebsiteTestLogs;
           const store = yield* FakePageStore;
           const socketPath = pathService.join(root, "app-server.sock");
           const site = pathService.join(root, "site");
@@ -963,7 +968,7 @@ withWebsite("worker/server/agent", (it) => {
             }
           });
 
-          // Wire in exact main.ts LIFO order: Publications -> Harness -> HTTP App.
+          // Wire in LIFO scope order: Publications -> Harness -> in-process HTTP App.
           const appScope = yield* Scope.make();
           const pubs = (yield* restorePublications(site, {
             storeUrl: store.url,
@@ -982,7 +987,7 @@ withWebsite("worker/server/agent", (it) => {
               ),
           }).pipe(Effect.provideService(Scope.Scope, appScope));
 
-          const { ask } = yield* makeWebsiteWebHandler({ siteRoot: site }).pipe(
+          const ask = yield* makeWebsiteWebHandler({ siteRoot: site }).pipe(
             Effect.provideService(Scope.Scope, appScope),
             Effect.provide(
               Layer.mergeAll(
@@ -1046,7 +1051,7 @@ withWebsite("worker/server/agent", (it) => {
     () =>
       Effect.gen(function* () {
         const pathService = yield* Path.Path;
-        const { root } = yield* WebsiteTestWorkspace;
+        const { dir: root } = yield* Workspace;
         const site = pathService.join(root, "site");
         const pageDir = pathService.join(site, "row");
         yield* initPageWithARequest(pageDir);
@@ -1054,7 +1059,7 @@ withWebsite("worker/server/agent", (it) => {
           "/examples/row": { directory: "row", kind: "example" },
         });
         const { harness, handed } = yield* failingTurns(root);
-        const { ask } = yield* makeWebsiteWebHandler({ siteRoot: site }).pipe(
+        const ask = yield* makeWebsiteWebHandler({ siteRoot: site }).pipe(
           Effect.provideService(WebsiteCodexHarness, harness),
         );
         const post = (path: string, body: unknown) =>
@@ -1211,7 +1216,7 @@ withWebsite("worker/server/agent", (it) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const { root: tmp } = yield* WebsiteTestWorkspace;
+        const { dir: tmp } = yield* Workspace;
         const site = pathService.join(tmp, "site");
         const pageDir = pathService.join(site, "page");
         yield* fs.makeDirectory(site, { recursive: true });
@@ -1247,7 +1252,7 @@ withWebsite("worker/server/agent", (it) => {
     () =>
       Effect.gen(function* () {
         const pathService = yield* Path.Path;
-        const { root: tmp } = yield* WebsiteTestWorkspace;
+        const { dir: tmp } = yield* Workspace;
         const socketPath = pathService.join(tmp, "app-server.sock");
         const pageDir = pathService.join(tmp, "page");
 
@@ -1324,7 +1329,8 @@ withWebsite("worker/server/agent", (it) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
-        const { root: tmp, stateRoot, onLog } = yield* WebsiteTestWorkspace;
+        const { dir: tmp, stateHome: stateRoot } = yield* Workspace;
+        const { onLog } = yield* WebsiteTestLogs;
         const binDir = pathService.join(tmp, "bin");
         const spawnsFile = pathService.join(tmp, "spawns.log");
         const codexPath = pathService.join(binDir, "codex");

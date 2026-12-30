@@ -99,14 +99,8 @@ type DrawnNode = string | null | undefined | DrawnEl;
 type BandPair = { readonly terminal: DrawnNode; readonly desktop: DrawnNode };
 const eqJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-let dirSeq = 0;
 const freshDir = () =>
-  Effect.gen(function* () {
-    const { at, fs } = yield* Workspace;
-    const dir = at(`d-${++dirSeq}`);
-    yield* fs.makeDirectory(dir, { recursive: true });
-    return dir;
-  });
+  Workspace.use(({ dir, fs }) => fs.makeTempDirectory({ directory: dir }));
 
 const bounded = <A, E, R>(eff: Effect.Effect<A, E, R>, what: string) =>
   eff.pipe(
@@ -143,15 +137,7 @@ const waitFor = <A, E, R>(
   );
 
 const takeUntil = <T>(box: Queue.Queue<T>, ok: (v: T) => boolean, what: string) =>
-  bounded(
-    Effect.gen(function* () {
-      while (true) {
-        const v = yield* Queue.take(box);
-        if (ok(v)) return v;
-      }
-    }),
-    what,
-  );
+  bounded(Queue.take(box).pipe(Effect.repeat({ until: ok })), what);
 
 const isEl = (n: DrawnNode): n is DrawnEl =>
   typeof n === "object" && n !== null && "tag" in n;
@@ -183,16 +169,11 @@ const bandLines = (band: DrawnNode, surface: "terminal" | "desktop") => {
     : [];
 };
 
-const startCC = Effect.fn(function* (
-  session: string,
-  options: Obj = {},
-  stateHome?: string,
-) {
-  const { path, stateHome: defaultHome } = yield* Workspace;
+const startCC = Effect.fn(function* (session: string, options: Obj = {}) {
+  const { path, stateHome: home } = yield* Workspace;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const driver = path.join(yield* pluginRoot(), "tests/claude_code_driver.mjs");
   const TMPDIR = yield* freshDir();
-  const home = stateHome ?? defaultHome;
 
   const answers = yield* Queue.unbounded<Obj>();
   const q = {

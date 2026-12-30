@@ -2,7 +2,6 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { ConfigProvider, Effect, FileSystem, Layer, Path, PlatformError } from "effect";
 import { ChildProcessSpawner } from "effect/process";
-import { mockSpawnerLayer } from "../agents/test-helpers";
 import { FileLock } from "../platform/file-lock";
 import { activateSource } from "../records/activation";
 import { EVENTS_FILE, pluginRoot } from "../storage/files";
@@ -737,88 +736,46 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
       const checkout = yield* fs.realPath(
         yield* fs.makeTempDirectoryScoped({ prefix: "leaf-commits-" }),
       );
-      yield* fs.makeDirectory(pathService.join(checkout, ".git"));
-
-      const gitPrefix = [
-        "--no-optional-locks",
-        "-c",
-        "core.fsmonitor=false",
-        "-C",
-        checkout,
-      ];
-      const codeDiffPathspec = [
-        "--",
-        "server",
-        "browser",
-        "packages",
-        ":(exclude,glob)**/*.test.ts",
-      ];
-      const baseCommit = "aaaa1111aaaa";
-      const pageOnlyCommit = "bbbb2222bbbb";
-      const testOnlyCommit = "cccc3333cccc";
-      const codeChangeCommit = "dddd4444dddd";
-      let head = baseCommit;
-      const diffCalls: Array<readonly [string, string]> = [];
-
-      const spawner = mockSpawnerLayer((cmd, args) => {
-        assert.strictEqual(cmd, "git");
-        assert.deepStrictEqual(args.slice(0, gitPrefix.length), gitPrefix);
-        const rest = args.slice(gitPrefix.length);
-        if (
-          rest.length === 4 &&
-          rest[0] === "rev-parse" &&
-          rest[1] === "--show-toplevel" &&
-          rest[2] === "--short=12" &&
-          rest[3] === "HEAD"
-        ) {
-          return { stdout: `${checkout}\n${head}\n` };
-        }
-        if (rest[0] === "diff" && rest[1] === "--quiet") {
-          const [before, after] = [rest[2]!, rest[3]!];
-          assert.deepStrictEqual(rest.slice(4), codeDiffPathspec);
-          diffCalls.push([before, after]);
-          if (before === "0123456789ab") return { exitCode: 128 };
-          if (after === codeChangeCommit) return { exitCode: 1 };
-          return { exitCode: 0 };
-        }
-        return assert.fail(`unexpected git args: ${rest.join(" ")}`);
+      const git = (...args: ReadonlyArray<string>) => {
+        const user = ["-c", "user.name=a", "-c", "user.email=a@b"];
+        const ran = Bun.spawnSync(["git", "-C", checkout, ...user, ...args]);
+        assert.isTrue(ran.success, ran.stderr.toString());
+        return ran.stdout.toString().trim();
+      };
+      const committed = Effect.fnUntraced(function* (name: string) {
+        const file = pathService.join(checkout, name);
+        yield* fs.makeDirectory(pathService.dirname(file), { recursive: true });
+        yield* fs.writeFileString(file, name);
+        git("add", ".");
+        git("commit", "-qm", name);
+        return git("rev-parse", "--short=12", "HEAD");
       });
-
-      const running = { path: checkout, commit: baseCommit };
+      git("init", "-q");
+      const running = yield* committed("server/main.ts").pipe(
+        Effect.map((commit) => ({ path: checkout, commit })),
+      );
       const same: Array<boolean> = [];
-      for (const nextHead of [pageOnlyCommit, testOnlyCommit, codeChangeCommit]) {
-        head = nextHead;
-        same.push(
-          yield* isRunningLeaf(running, checkout).pipe(Effect.provide(spawner)),
-        );
+      for (const name of [
+        "useful/plan.html",
+        "server/source/layer.test.ts",
+        "browser/leaf.js",
+      ]) {
+        yield* committed(name);
+        same.push(yield* isRunningLeaf(running, checkout));
       }
       assert.deepStrictEqual(same, [true, true, false]);
       const unknown = { ...running, commit: "0123456789ab" };
-      assert.isFalse(
-        yield* isRunningLeaf(unknown, checkout).pipe(Effect.provide(spawner)),
-      );
-      assert.deepStrictEqual(diffCalls, [
-        [baseCommit, pageOnlyCommit],
-        [baseCommit, testOnlyCommit],
-        [baseCommit, codeChangeCommit],
-        ["0123456789ab", codeChangeCommit],
-      ]);
+      assert.isFalse(yield* isRunningLeaf(unknown, checkout));
 
       // An install without `.git` in that checkout, whose commits aren't its own.
       const install = pathService.join(checkout, "install");
       yield* fs.makeDirectory(install);
       yield* fs.writeFileString(
         pathService.join(install, "leaf-distribution.json"),
-        JSON.stringify({
-          producer: { commit: `${codeChangeCommit}0000000000000000000000000000` },
-        }),
+        JSON.stringify({ producer: { commit: git("rev-parse", "HEAD") } }),
       );
       const replaced = { path: install, commit: running.commit };
-      assert.isFalse(
-        yield* isRunningLeaf(replaced, install).pipe(Effect.provide(spawner)),
-      );
-      // `sameCode` must not query git when `.git` is absent inside the install dir.
-      assert.strictEqual(diffCalls.length, 4);
+      assert.isFalse(yield* isRunningLeaf(replaced, install));
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 

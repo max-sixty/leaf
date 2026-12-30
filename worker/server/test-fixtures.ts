@@ -19,7 +19,8 @@ import {
 } from "effect";
 import { Tar } from "effect/encoding";
 import { HttpClient, HttpClientResponse, HttpEffect } from "effect/http";
-import { LiveServingLayer } from "../../server/serving-layer";
+import { testWorkspaceLayer, Workspace } from "../../server/agents/test-helpers";
+import { LiveLayer } from "../../server/live-layer";
 import { cmdInit } from "../../server/pages/vendoring";
 import { activateSource } from "../../server/records/activation";
 import { withPageTransaction } from "../../server/records/transaction";
@@ -69,12 +70,8 @@ export interface CapturedAgentLog {
   readonly [key: string]: unknown;
 }
 
-/** Build an isolated serving + agents layer with dedicated `StateHome` and log capture. */
-export const makeIsolatedWebsiteLayer = (options: {
-  readonly stateRoot: string;
-  readonly logsRef?: Ref.Ref<Array<CapturedAgentLog>> | undefined;
-  readonly onLog?: ((entry: CapturedAgentLog) => void) | undefined;
-}) => {
+/** Build an isolated serving + agents layer backed by `SharedServingRuntimeLayer`. */
+export const makeIsolatedWebsiteLayer = (options: { readonly stateRoot: string }) => {
   const configLayer = ConfigProvider.layer(
     ConfigProvider.fromEnv({
       env: {
@@ -84,25 +81,7 @@ export const makeIsolatedWebsiteLayer = (options: {
     }),
   );
 
-  const agentLogLayer =
-    options.logsRef !== undefined || options.onLog !== undefined
-      ? Layer.succeed(AgentLog, {
-          emit: (event, fields) =>
-            Effect.gen(function* () {
-              const parsed = formatAgentLogLines(event, fields).map(
-                (line) => JSON.parse(line) as CapturedAgentLog,
-              );
-              if (options.logsRef !== undefined) {
-                yield* Ref.update(options.logsRef, (prev) => [...prev, ...parsed]);
-              }
-              if (options.onLog !== undefined) {
-                for (const entry of parsed) options.onLog(entry);
-              }
-            }),
-        })
-      : Layer.empty;
-
-  const base = LiveServingLayer.pipe(
+  const base = LiveLayer.pipe(
     Layer.provideMerge(configLayer),
     Layer.provideMerge(BunServices.layer),
   );
@@ -111,7 +90,6 @@ export const makeIsolatedWebsiteLayer = (options: {
     base,
     SharedServingRuntimeLayer.pipe(Layer.provide(base)),
     NoopWakeLayer,
-    agentLogLayer,
   );
 };
 
@@ -119,64 +97,65 @@ export type IsolatedWebsiteServices = Layer.Success<
   ReturnType<typeof makeIsolatedWebsiteLayer>
 >;
 
-export interface WebsiteTestWorkspaceShape {
-  readonly root: string;
-  readonly stateRoot: string;
+export interface WebsiteTestLogsShape {
   readonly logs: Ref.Ref<Array<CapturedAgentLog>>;
   readonly onLog: (listener: (entry: CapturedAgentLog) => void) => void;
 }
 
-export class WebsiteTestWorkspace extends Context.Service<
-  WebsiteTestWorkspace,
-  WebsiteTestWorkspaceShape
->()("leaf/test/WebsiteTestWorkspace") {}
+export class WebsiteTestLogs extends Context.Service<
+  WebsiteTestLogs,
+  WebsiteTestLogsShape
+>()("leaf/test/WebsiteTestLogs") {}
 
 /**
- * Per-test isolated website workspace + serving/agents layer (`WebsiteTestWorkspace` +
- * `IsolatedWebsiteServices`) for `it.layer(WebsiteTestLayer, { excludeTestServices: true, buildPerTest: true })`.
+ * Per-test isolated website workspace, serving/agents services, and `AgentLog` collector
+ * for `it.layer(WebsiteTestLayer, { excludeTestServices: true, buildPerTest: true })`.
  */
 export const WebsiteTestLayer: Layer.Layer<
-  WebsiteTestWorkspace | IsolatedWebsiteServices
+  Workspace | WebsiteTestLogs | IsolatedWebsiteServices
 > = Layer.unwrap(
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const pathService = yield* Path.Path;
-    const root = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-web-test-" });
-    const stateRoot = pathService.join(root, "state");
+    const ws = yield* Workspace;
     const logs = yield* Ref.make<Array<CapturedAgentLog>>([]);
     const listeners: Array<(entry: CapturedAgentLog) => void> = [];
-    const workspaceLayer = Layer.succeed(WebsiteTestWorkspace, {
-      root,
-      stateRoot,
+    const logsLayer = Layer.succeed(WebsiteTestLogs, {
       logs,
       onLog: (listener) => {
         listeners.push(listener);
       },
     });
-    const isolated = makeIsolatedWebsiteLayer({
-      stateRoot,
-      logsRef: logs,
-      onLog: (entry) => {
-        for (const listener of listeners) listener(entry);
-      },
+    const agentLogLayer = Layer.succeed(AgentLog, {
+      emit: (event, fields) =>
+        Effect.gen(function* () {
+          const parsed = formatAgentLogLines(event, fields).map(
+            (line) => JSON.parse(line) as CapturedAgentLog,
+          );
+          yield* Ref.update(logs, (prev) => [...prev, ...parsed]);
+          for (const entry of parsed) {
+            for (const listener of listeners) listener(entry);
+          }
+        }),
     });
-    return Layer.merge(isolated, workspaceLayer);
+    return Layer.mergeAll(
+      makeIsolatedWebsiteLayer({ stateRoot: ws.stateHome }),
+      logsLayer,
+      agentLogLayer,
+    );
   }),
-).pipe(Layer.provide(BunServices.layer), Layer.orDie);
+).pipe(
+  Layer.provideMerge(testWorkspaceLayer({ prefix: "leaf-web-test-" })),
+  Layer.orDie,
+);
 
-/**
- * Mount the hosted multi-page `HttpApp` as an in-process web handler (zero TCP
- * sockets), scoped to the caller's `Scope`.
- */
+/** Mount the hosted multi-page `HttpApp` as an in-process request helper, scoped to `Scope`. */
 export const makeWebsiteWebHandler = Effect.fn("test.makeWebsiteWebHandler")(function* (
   options: Parameters<typeof makeWebsiteHttpApp>[0],
 ) {
   const built = yield* makeWebsiteHttpApp(options);
   const platformCtx = yield* Layer.build(BunHttpPlatform.layer);
   const handle = HttpEffect.toWebHandler(Effect.provideContext(built.app, platformCtx));
-  const ask = (path: string, init?: RequestInit) =>
+  return (path: string, init?: RequestInit) =>
     Effect.promise(() => handle(new Request(`http://127.0.0.1${path}`, init)));
-  return { ...built, handle, ask };
 });
 
 /** Initialize and activate a real Leaf page in `pageDir`. */
@@ -399,6 +378,7 @@ export const handleFakePageStoreRequest = (
     readonly method: string;
     readonly pathname: string;
     readonly releaseHeader: string | null;
+    readonly signal?: AbortSignal | undefined;
     readonly bytes: () => Effect.Effect<Uint8Array>;
   },
 ): Effect.Effect<Response> =>
@@ -453,17 +433,24 @@ export const handleFakePageStoreRequest = (
     }
 
     if (req.method === "PUT" && req.pathname === STORE_PATHS.prepare) {
+      if (state.onPrepareGate) yield* Effect.promise(() => state.onPrepareGate!());
       if (state.stallPrepareBody) {
         return new Response(
           new ReadableStream({
             start(controller) {
               controller.enqueue(utf8Encoder.encode('{"ident'));
+              req.signal?.addEventListener(
+                "abort",
+                () => {
+                  controller.error(new DOMException("Aborted", "AbortError"));
+                },
+                { once: true },
+              );
             },
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
         );
       }
-      if (state.onPrepareGate) yield* Effect.promise(() => state.onPrepareGate!());
       const pub = (yield* readJson()) as PagePublication;
       const identity = sha256Hex(JSON.stringify(pub));
       state.staged.set(pub.root, { identity, publication: pub });
@@ -531,52 +518,45 @@ export const handleFakePageStoreRequest = (
     return new Response("unknown store route", { status: 404 });
   });
 
-/**
- * In-memory `HttpClient.HttpClient` + `FakePageStore` layer backed by
- * `handleFakePageStoreRequest` (zero TCP sockets).
- */
-export const makeFakePageStoreHttpClientLayer = (
-  release = "0".repeat(64),
-): Layer.Layer<HttpClient.HttpClient | FakePageStore> =>
-  Layer.sync(FakePageStore, () => ({
-    url: FAKE_PAGE_STORE_URL,
-    state: createFakePageStoreState(release),
-  })).pipe(
-    Layer.flatMap((ctx) => {
-      const { state } = Context.get(ctx, FakePageStore);
-      const client = HttpClient.make((request, url) =>
-        handleFakePageStoreRequest(state, {
-          method: request.method,
-          pathname: url.pathname,
-          releaseHeader: request.headers["leaf-release"] ?? null,
-          bytes: () => {
-            switch (request.body._tag) {
-              case "Uint8Array":
-                return Effect.succeed(request.body.body);
-              case "Empty":
-                return Effect.succeed(new Uint8Array());
-              case "Stream":
-                return Stream.mkUint8Array(request.body.stream).pipe(Effect.orDie);
-              default:
-                return Effect.die(
-                  `unsupported request body tag in fake page store: ${request.body._tag}`,
-                );
-            }
-          },
-        }).pipe(Effect.map((res) => HttpClientResponse.fromWeb(request, res))),
-      );
-      return Layer.merge(
-        Layer.succeedContext(ctx),
-        Layer.succeed(HttpClient.HttpClient, client),
-      );
-    }),
-  );
+/** In-memory `HttpClient.HttpClient` + `FakePageStore` layer backed by `handleFakePageStoreRequest`. */
+export const FakePageStoreHttpClientLayer: Layer.Layer<
+  HttpClient.HttpClient | FakePageStore
+> = Layer.sync(FakePageStore, () => ({
+  url: FAKE_PAGE_STORE_URL,
+  state: createFakePageStoreState("0".repeat(64)),
+})).pipe(
+  Layer.flatMap((ctx) => {
+    const { state } = Context.get(ctx, FakePageStore);
+    const client = HttpClient.make((request, url, signal) =>
+      handleFakePageStoreRequest(state, {
+        method: request.method,
+        pathname: url.pathname,
+        releaseHeader: request.headers["leaf-release"] ?? null,
+        signal,
+        bytes: () => {
+          switch (request.body._tag) {
+            case "Uint8Array":
+              return Effect.succeed(request.body.body);
+            case "Empty":
+              return Effect.succeed(new Uint8Array());
+            case "Stream":
+              return Stream.mkUint8Array(request.body.stream).pipe(Effect.orDie);
+            default:
+              return Effect.die(
+                `unsupported request body tag in fake page store: ${request.body._tag}`,
+              );
+          }
+        },
+      }).pipe(Effect.map((res) => HttpClientResponse.fromWeb(request, res))),
+    );
+    return Layer.merge(
+      Layer.succeedContext(ctx),
+      Layer.succeed(HttpClient.HttpClient, client),
+    );
+  }),
+);
 
-/**
- * Start a real TCP HTTP server implementing the Durable Object `PageStore` wire
- * protocol, scoped to the test's `Scope`. Use ONLY for subprocess journeys or
- * tests that exercise raw TCP wire faults (truncated streams / socket stalls).
- */
+/** Start a TCP HTTP server implementing the Durable Object `PageStore` wire protocol. */
 export const startFakePageStore = (release = "0".repeat(64)) =>
   Effect.acquireRelease(
     Effect.sync(
@@ -594,6 +574,7 @@ export const startFakePageStore = (release = "0".repeat(64)) =>
                 method: req.method,
                 pathname: new URL(req.url).pathname,
                 releaseHeader: req.headers.get("Leaf-Release"),
+                signal: req.signal,
                 bytes: () =>
                   Effect.promise(() =>
                     req.arrayBuffer().then((b) => new Uint8Array(b)),
@@ -621,7 +602,7 @@ export {
   startMockUnixAppServer,
 } from "../../server/agents/app-server-test-helpers";
 
-/** Create a Promise gate paired with an Effect release helper (zero sleeps!). */
+/** Create a Promise gate paired with an Effect release helper. */
 export const makeGate = Effect.sync(() => {
   const reached = Promise.withResolvers<void>();
   const release = Promise.withResolvers<void>();

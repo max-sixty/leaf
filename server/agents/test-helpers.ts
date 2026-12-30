@@ -17,6 +17,7 @@ import {
   Layer,
   Option,
   Path,
+  Redacted,
   Schedule,
   Scope,
   Sink,
@@ -74,6 +75,8 @@ import { REVIVAL_CHECK_INTERVAL } from "./watch";
 
 export type Obj = Record<string, unknown>;
 export type TestEnv = Readonly<Record<string, string | undefined>>;
+/** PID above macOS `PID_MAX` (99999) and Linux `PID_MAX_LIMIT` (4194304). */
+export const DEAD_PID = 999_999_999;
 export type HarnessKind =
   | "claude-code"
   | "pi"
@@ -328,13 +331,12 @@ export class Workspace extends Context.Service<Workspace, TestWorkspace>()(
 ) {}
 
 export interface TestWorkspaceOptions {
-  readonly prefix?: string;
-  readonly harness?: HarnessKind;
-  readonly sid?: string;
-  readonly extraEnv?: (
-    dir: string,
-    path: Path.Path,
-  ) => Record<string, string | undefined>;
+  readonly prefix?: string | undefined;
+  readonly harness?: HarnessKind | undefined;
+  readonly sid?: string | undefined;
+  readonly extraEnv?:
+    | ((dir: string, path: Path.Path) => Record<string, string | undefined>)
+    | undefined;
 }
 
 /** Per-test isolated temp workspace (`Workspace` + `BunServices`), canonicalized via `realPath`. */
@@ -383,21 +385,33 @@ export interface MockCommandResult {
   readonly stderr?: string;
 }
 
+export interface MockSpawnerOptions {
+  readonly real?: ChildProcessSpawner.ChildProcessSpawner["Service"] | undefined;
+  readonly passthrough?: ((command: string) => boolean) | undefined;
+}
+
 const mockTextEncoder = new TextEncoder();
 
-/** `ChildProcessSpawner` mock returning in-memory outputs without forking OS processes. */
+/** In-memory `ChildProcessSpawner` stub with optional passthrough to a real spawner. */
 export const makeMockSpawner = (
   handler: (
     command: string,
     args: ReadonlyArray<string>,
     cwd: string | undefined,
   ) => MockCommandResult | Effect.Effect<MockCommandResult>,
+  options?: MockSpawnerOptions,
 ): ChildProcessSpawner.ChildProcessSpawner["Service"] =>
   ChildProcessSpawner.make((command) => {
     if (!ChildProcess.isStandardCommand(command)) {
       return Effect.die("unexpected non-standard command in mock spawner");
     }
-    const res = handler(command.command, command.args.map(String), command.options.cwd);
+    if (options?.real !== undefined && options.passthrough?.(command.command)) {
+      return options.real.spawn(command);
+    }
+    const strArgs = command.args.map((a) =>
+      typeof a === "string" ? a : Redacted.value(a),
+    );
+    const res = handler(command.command, strArgs, command.options.cwd);
     return (Effect.isEffect(res) ? res : Effect.succeed(res)).pipe(
       Effect.map(({ exitCode = 0, stdout = "", stderr = "" }) => {
         const code = ChildProcessSpawner.ExitCode(exitCode);
@@ -410,7 +424,7 @@ export const makeMockSpawner = (
             ? Stream.make(mockTextEncoder.encode(stderr))
             : Stream.empty;
         return ChildProcessSpawner.makeHandle({
-          pid: ChildProcessSpawner.ProcessId(1),
+          pid: ChildProcessSpawner.ProcessId(process.pid),
           exitCode: Effect.succeed(code),
           exitStatus: Effect.succeed({ _tag: "Exited", code }),
           isRunning: Effect.succeed(false),
@@ -434,33 +448,27 @@ export const mockSpawnerLayer = (
   Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, makeMockSpawner(handler));
 
 /**
- * Fork `watch` (`cmdWait` / `watchBetweenTurns`) and wait deterministically until
- * its first pass parks in `feed.awaitChange(REVIVAL_CHECK_INTERVAL)` (lease held,
- * FS watches synced, initial handover written) — zero polling sleeps.
+ * Fork `watch` (`cmdWait` / `watchBetweenTurns`) and wait until its first pass
+ * parks in `feed.awaitChange(REVIVAL_CHECK_INTERVAL)`.
  */
 export const forkWatchUntilParked = <A, E, R>(watch: Effect.Effect<A, E, R>) =>
   Effect.gen(function* () {
     const parked = yield* Deferred.make<void>();
-    const clock = yield* Clock.clockWith(Effect.succeed);
     const fiber = yield* watch.pipe(
-      Effect.provideService(Clock.Clock, {
-        ...clock,
-        currentTimeMillisUnsafe: () => clock.currentTimeMillisUnsafe(),
-        currentTimeNanosUnsafe: () => clock.currentTimeNanosUnsafe(),
-        monotonicTimeNanosUnsafe: () => clock.monotonicTimeNanosUnsafe(),
-        sleep: (duration) =>
-          (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
-            ? Deferred.succeed(parked, undefined)
-            : Effect.void
-          ).pipe(Effect.andThen(clock.sleep(duration))),
-      }),
+      Effect.updateService(Clock.Clock, (clock) =>
+        Object.assign(Object.create(clock) as Clock.Clock, {
+          sleep: (duration: Duration.Duration) =>
+            (Duration.equals(duration, REVIVAL_CHECK_INTERVAL)
+              ? Deferred.succeed(parked, undefined)
+              : Effect.void
+            ).pipe(Effect.andThen(clock.sleep(duration))),
+        }),
+      ),
       Effect.forkChild,
     );
     yield* Effect.raceFirst(
       Deferred.await(parked),
-      Fiber.await(fiber).pipe(
-        Effect.andThen(Effect.die("watch exited before parking")),
-      ),
+      Fiber.join(fiber).pipe(Effect.andThen(Effect.die("watch exited before parking"))),
     );
     return fiber;
   });
@@ -498,30 +506,23 @@ export const withAgentEnv = <A, E>(
           : DateTime.toEpochMillis(DateTime.makeUnsafe(options.clock)),
       );
     }
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const dir = yield* fs.makeTempDirectoryScoped({ prefix: options.prefix });
-    const stateHome = path.join(dir, "state");
-    const env = envFor(
-      options.harness ?? "claude-code",
-      stateHome,
-      options.sid,
-      options.extraEnv?.(dir, path),
-    );
-    const layer = makeAgentTestLayer(env, {
-      wrapFileLock: options.wrapFileLock,
-      wrapHarnesses:
-        options.harnessOverrides && harnessOverrides(options.harnessOverrides),
-    });
-    return yield* body({
-      dir,
-      stateHome,
-      env,
-      fs,
-      path,
-      at: (rel) => path.join(dir, rel),
-    }).pipe(Effect.provide(layer));
-  }).pipe(Effect.scoped, Effect.provide(BunServices.layer));
+    return yield* body(yield* Workspace);
+  }).pipe(
+    Effect.scoped,
+    Effect.provide(
+      agentWorkspaceLayer({
+        prefix: options.prefix,
+        harness: options.harness ?? "claude-code",
+        sid: options.sid,
+        extraEnv: options.extraEnv,
+        agentOpts: {
+          wrapFileLock: options.wrapFileLock,
+          wrapHarnesses:
+            options.harnessOverrides && harnessOverrides(options.harnessOverrides),
+        },
+      }),
+    ),
+  );
 
 /** Assert every key in `expected` deep-equals the matching property on `actual`. */
 export const expectFields = <T extends object>(

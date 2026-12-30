@@ -251,9 +251,6 @@ export const runningServerUrl = Effect.fnUntraced(function* (pageDir: string) {
     : pageUrl(pageDir, r.host, r.port, yield* svcs.hostKey);
 });
 
-/** PID above macOS `PID_MAX` (99999) and Linux `PID_MAX_LIMIT` (4194304); guaranteed dead without forking. */
-export const makeDeadPid = Effect.succeed(999_999_999);
-
 export const serverProcsFor = (pageDir: string) =>
   listProcesses.pipe(
     Effect.map((procs) =>

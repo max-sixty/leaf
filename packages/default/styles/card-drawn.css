@@ -50,7 +50,7 @@ lf-card > .lf-board-destinations {
         var(--lf-sp-1);
       padding-top: max(
         var(--lf-sp-2),
-        (var(--lf-aim-floor) - var(--lf-symbol-action-face)) / 2 +
+        (var(--lf-aim-floor) - var(--lf-grip-block)) / 2 +
           (var(--lf-aim-floor) - var(--lf-control-height)) / 2
       );
       clear: right;

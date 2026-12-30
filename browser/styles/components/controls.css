@@ -607,12 +607,11 @@ input[data-lf-voice="leaf"]::placeholder {
  * text, where a word fading at the edge reads as cut, and it is the only paint that
  * shows over any content: an inset shadow paints under its descendants, so a
  * playground's preview, whose cards fill it to the edge, shows none of it. A widget
- * whose content reads otherwise states how wide the fade is
- * (--lf-more-fade, 24px) and how much of the content is left at the edge
- * (--lf-more-fade-to, none); lf-diagram's theme does, for a drawing. A box whose start
- * stands still while the rest scrolls under it, as a table's row names do (prose-face.css),
- * fades nothing there (--lf-more-fade-start, 0px), since what stands at that edge is
- * whole, and marks where the scrolled content passes under it itself.
+ * states a non-default fade with `data-lf-scroll-fade`: `"soft"` widens the fade and
+ * leaves part of the drawing visible (as `lf-diagram` does), and `"end"` drops the
+ * start-edge fade where a sticky column stands whole at the start (as code, diff and
+ * timeline do). A table with sticky row names sets `--lf-more-fade-start: 0px`
+ * internally (prose-face.css).
  *
  * Each axis states its gradient's stops in a property no box inherits, so a nested
  * scroller fades only where it is cut itself, and one rule intersects the two gradients,
@@ -647,6 +646,13 @@ input[data-lf-voice="leaf"]::placeholder {
   inherits: false;
 }
 @media screen {
+  [data-lf-scroll-fade="end"] {
+    --lf-more-fade-start: 0px;
+  }
+  [data-lf-scroll-fade="soft"] {
+    --lf-more-fade: 32px;
+    --lf-more-fade-to: rgb(0 0 0 / 0.3);
+  }
   [data-lf-more-after]:where(
     [data-lf-scroll-direction="ltr"]:not([data-lf-more-before])
   ) {
@@ -810,10 +816,10 @@ input[data-lf-voice="leaf"]::placeholder {
  * across document and shadow trees, and is drawn only here: a press's ink, ground,
  * frame and lift, keyed by its role's class and the attributes it declares, its states
  * and the variants control-faces.js names. A package places a control and may set its
- * type and density, the line a word or an answer stands (`--lf-control-height`) and a symbol's
- * face (`--lf-symbol-action-face`), but restates none of its face, so a surface's own
- * presses, the floating panel's included, stand beside its neighbours' alike
- * (`test_a_press_wears_its_role_s_face_alone`). The response face wears the response
+ * type and density, the line a word or an answer stands (`--lf-control-height`), or a
+ * symbol's face (`--lf-symbol-action-face`), but restates none of its face, so a
+ * surface's own presses, the floating panel's included,
+ * stand beside its neighbours' alike (`test_a_press_wears_its_role_s_face_alone`). The response face wears the response
  * bar's shared frame (response.css), as the field there does.
  *
  * The word, symbol and commit faces are Web Awesome's native button design (3.16),
@@ -1427,16 +1433,13 @@ input[data-lf-voice="leaf"]::placeholder {
    ground's colour, such as a screenshot of a white page, then shows where it ends: on
    the page, in a thread wherever it is drawn, and on a draft's shelf as once it is
    sent. A box that frames a picture wears the face for it by declaring
-   `.lf-media-frame`, as lf-shot's frame does around a capture it scrolls at 100%, and
    a picture press that crops or draws its picture is framed (`data-lf-frame`), as a
    draft's attachment and drawing are. Whatever gives a picture a face
    of its own, as lf-trace's canvas and the media viewer do, or a page whose figure
    should have no edge, such as a transparent logo, sets the face's radius, shadow
    and forced-colours outline in its own rule, which outranks this one. The user chose
    this over leaving each page to frame its own captures, which most pages never did.
-   A picture in markup wears it with the prose face (prose-face.css); a box that
-   declares `.lf-media-frame` wears it on any page. */
-.lf-media-frame,
+   A picture in markup wears it with the prose face (prose-face.css). */
 .lf-picture[data-lf-frame],
 .lf-message-media img {
   border-radius: var(--lf-r);
@@ -1447,7 +1450,6 @@ input[data-lf-voice="leaf"]::placeholder {
 /* A forced palette drops the ring, so a picture takes a system edge; a focused
    frame's focus ring outranks it. */
 @media (forced-colors: active) {
-  .lf-media-frame,
   .lf-picture[data-lf-frame],
   .lf-message-media img {
     outline: 1px solid CanvasText;
@@ -2528,6 +2530,12 @@ input[data-lf-voice="leaf"]::placeholder {
     border-color: var(--lf-accent);
   }
 }
+/* The one a list's search has chosen, as in the Leaf menu's strip of tools, which Enter
+   there presses. */
+.lf-inline-action[data-lf-control][aria-selected="true"] {
+  background-color: var(--lf-accent-tint);
+  border-color: var(--lf-accent);
+}
 /* The row face: one row of a list or menu, such as the floating panel's Threads, menu
    and Versions, the command reference, the Page Map, a timeline's steps and a
    recording's moments. Its words are what the reader scans, so they
@@ -2988,25 +2996,12 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-code-note code {
   background: var(--lf-card);
 }
-/* A time axis, drawn by every widget that has one (`axisMarks`, runtime/lib/time-axis.js).
-   Each thing placed on it, a ruler's tick (`.lf-axis-tick`) and a gridline
-   (`.lf-axis-gridline`), which the library draws, and a widget's own marks, labels and
-   playhead (`.lf-on-axis`), states its fraction of the axis, from 0 to 1, as
-   `--lf-axis-at`, and stands there inside the edge the drawing states as
-   `--lf-axis-edge` (`AXIS_EDGE` pixels; none where a drawing states none), so it holds
-   at any width, a printed page's included. The box it stands in, the nearest
-   positioned one, is the widget's and as wide as the axis. `--lf-axis-x` is where it
-   stands, measured from the box's start, for a widget that fits a label to the room
-   on either side of it. */
-.lf-on-axis,
+/* A time axis's ticks (`.lf-axis-tick`) and gridlines (`.lf-axis-gridline`), drawn by
+   `drawAxisMarks` (runtime/lib/time-axis.js) with their horizontal position inline so
+   they hold at any width, a printed page's included. */
 .lf-axis-tick,
 .lf-axis-gridline {
-  --lf-axis-x: calc(
-    var(--lf-axis-edge, 0px) + var(--lf-axis-at, 0) *
-      (100% - 2 * var(--lf-axis-edge, 0px))
-  );
   position: absolute;
-  left: var(--lf-axis-x);
 }
 /* The ruler: a tick at each time, where a major tick runs the ruler's height and
    carries its time, and the last one reads back from its tick (`data-lf-flip`) where

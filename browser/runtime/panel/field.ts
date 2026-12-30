@@ -31,11 +31,7 @@ import {
 } from "../annotations/composing/long-press.js";
 import { hint } from "../records/field-frame.js";
 import { holdsDraft, writesIn } from "../records/comment-field.js";
-import {
-  PAGE_CONTROL_RANK,
-  readPageControls,
-  registerPageControl,
-} from "../base/page-controls.js";
+import { readPageControls, registerPageControl } from "../base/page-controls.js";
 import { pressIsKeyboardActivation } from "../base/pointer.js";
 import { type AtomRead, createStateAtom, readAtom, until } from "../base/state-atom.js";
 import {
@@ -185,11 +181,9 @@ const pressCommand = (id: string | null, binding: string | null = null) => {
 // that does, as while a mode locks the field (menu.ts, `controlRow`).
 registerPageControl({
   key: "command:comment.page",
-  rank: PAGE_CONTROL_RANK.comment,
   command: "comment.page",
   label: PAGE_FIELD_NAME,
   keysOf: "comment.create",
-  group: "page",
   offered: (get) => addressOf(get, "comment.page") !== null,
   press: (_held, binding = null) => pressCommand("comment.page", binding),
 });

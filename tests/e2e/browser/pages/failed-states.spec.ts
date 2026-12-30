@@ -12,7 +12,7 @@ import { leafPage, type ServedPage } from "../../harness/serve.ts";
 import {
   goToVersions,
   openPage,
-  panelMenuAt,
+  panelVersions,
   panelSettled,
   refuse,
   told,
@@ -308,9 +308,7 @@ test("a reply notice survives a failed state and keeps its agent", async ({
   );
   await closePanel();
 
-  await expect(await panelMenuAt(page, "versions")).not.toContainText(
-    "Rejected version",
-  );
+  await expect(await panelVersions(page)).not.toContainText("Rejected version");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await panelSettled(page, false);

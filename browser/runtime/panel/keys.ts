@@ -224,7 +224,6 @@ export const createPanelKeys = Effect.fnUntraced(function* (
               // The menu puts itself away before the command runs, so its row names what
               // that does to the panel under it.
               words: restsFolded ? "Expand panel" : "Collapse panel",
-              group: "page",
             },
           }),
         },

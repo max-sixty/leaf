@@ -66,6 +66,7 @@ import { elementChildren } from "/runtime/lib/source-nodes.js";
 import { textWidth } from "/runtime/lib/text-width.js";
 import {
   assignRows,
+  axisLeft,
   axisMarks,
   drawAxisMarks,
   elapsed,
@@ -603,7 +604,7 @@ export const Timeline = Html.component({
     const eventMark = (event: TimelineEvent) => {
       const placed = layout?.placed.get(event.id);
       const { state, done } = stateAt(event, step?.time ?? Infinity);
-      const at = along(event.at);
+      const x = axisLeft(event.at / reading.duration, EDGE);
       return h.div
         .key(event.id)
         .class("lf-timeline-event")
@@ -614,21 +615,21 @@ export const Timeline = Html.component({
         })
         .children(
           h.span
-            .class("lf-timeline-label", "lf-on-axis")
+            .class("lf-timeline-label", "lf-timeline-on-axis")
             .attr("data-lf-place", placed?.place ?? "start")
             .style({
               "--lf-timeline-row-index": String(placed?.row ?? 0),
-              "--lf-axis-at": at,
+              "--lf-timeline-x": x,
             })
             .children(
               h.span.class("lf-timeline-words").children(event.label),
               lengthAfter(event),
             ),
           h.span
-            .class("lf-timeline-mark", "lf-on-axis")
+            .class("lf-timeline-mark", "lf-timeline-on-axis")
             .attr("data-lf-kind", event.end === null ? "instant" : "span")
             .style({
-              "--lf-axis-at": at,
+              "--lf-timeline-x": x,
               "--lf-timeline-span": along((event.end ?? event.at) - event.at),
               "--lf-timeline-done": String(done),
             }),
@@ -666,7 +667,7 @@ export const Timeline = Html.component({
               .attr("data-lf-echo", "")
               .style({
                 "--lf-timeline-bands": String(reading.bands),
-                "--lf-axis-edge": `${EDGE}px`,
+                "--lf-timeline-edge": `${EDGE}px`,
               })
               .children(
                 reading.runs.map((run) =>
@@ -706,18 +707,19 @@ export const Timeline = Html.component({
                     ),
                 ),
                 step &&
-                  h.div
-                    .class("lf-timeline-playhead")
-                    .children(
-                      h.span
-                        .class("lf-timeline-playhead-line", "lf-on-axis")
-                        .style({ "--lf-axis-at": along(step.time) }),
-                    ),
+                  h.div.class("lf-timeline-playhead").children(
+                    h.span
+                      .class("lf-timeline-playhead-line", "lf-timeline-on-axis")
+                      .style({
+                        "--lf-timeline-x": axisLeft(step.time / reading.duration, EDGE),
+                      }),
+                  ),
               ),
             h.ol
               .class("lf-timeline-steps", "lf-rows")
               .attr("data-lf-gen", "1")
               .attr("data-lf-scroll", "")
+              .attr("data-lf-scroll-fade", "end")
               .attr("data-lf-said", "")
               .style({
                 "--lf-timeline-columns": String(columns.length),

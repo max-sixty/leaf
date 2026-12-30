@@ -21,7 +21,7 @@ import { placeBefore } from "./page-place.js";
 import { PanelEvents } from "./panel-events.js";
 import { PanelNav } from "./panel-nav.js";
 import { drawnPanelIcon, panelNodes } from "./panel-nodes.js";
-import { FOLD, GROUPS, type PanelTabId } from "./panel-routes.js";
+import { FOLD, type PanelTabId } from "./panel-routes.js";
 import { PanelStore } from "./panel-state.js";
 import type { createPanelThread } from "./thread.js";
 import type { createThreads } from "./threads.js";
@@ -106,10 +106,6 @@ export const pressesOn = ({
         PressedErrors: () => {
           nav.openPanel({ view: "errors", errors: get(errorsAtom) });
           errors.seeErrors();
-        },
-        PressedGroup: ({ name }) => {
-          const group = GROUPS.find((candidate) => candidate.name === name);
-          if (group) nav.openPanel({ view: "group", group });
         },
         PressedControl: ({ key, binding }) => {
           if (key === "versions") {

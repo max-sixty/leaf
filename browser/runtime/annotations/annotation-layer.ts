@@ -12,10 +12,10 @@
    showing the page to other people counts on them staying hidden. It is no preference
    across pages, which would hide every arrival on every page, so each page shows the
    layer until the user hides it there. A page that opens with it hidden says so in the
-   panel's field (below), and the menu's Annotations offers it back.
+   panel's field (below), and the menu offers it back.
 
    `g H` (Hidden) hides or shows it, a row of the page's that Go-to reaches
-   (`through`, go-to-sequence.js) and a finger reaches from the menu's Annotations,
+   (`through`, go-to-sequence.js) and a finger reaches from the menu,
    rather than a key of its own: the user hides it rarely, so it spends none of the few
    single letters the page has free. The user chose H for Hidden over leaving H to the
    changes `h` walks, as `g T` and `g Q` open the lists `t` and `q` walk. Hiding it is
@@ -75,7 +75,7 @@ export const annotationLayerCommands = ToggleAnnotations.toLayer(
 );
 
 // The layer's row of the page's, reached through Go-to as `g H` and by a finger from the
-// menu's Annotations.
+// menu.
 export const AnnotationLayerKeys = pageCommand(
   "AnnotationLayerKeys",
   (get) => {
@@ -88,7 +88,6 @@ export const AnnotationLayerKeys = pageCommand(
       does: "runs",
       touch: {
         words: shown ? "Hide annotations" : "Show annotations",
-        group: "annotate",
       },
     };
   },

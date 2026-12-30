@@ -25,7 +25,6 @@ import {
   afterPresentation,
   comparisonChanges,
   drawnFrom,
-  focusDestination,
   landingInsets,
   named,
   nameOf,
@@ -33,13 +32,14 @@ import {
   readPageSource,
   readWork,
   scrollerFor,
-  scrollIntoView,
 } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
 import {
   defineWidget,
   drawRoot,
+  Focus,
   Kept,
+  ScrollIntoView,
   type SourceElement,
   type SourceNode,
   widgetProps,
@@ -537,8 +537,8 @@ const GoToSection = Command.make(
         if (at instanceof HTMLDetailsElement && !at.open) at.open = true;
         else if (at.getAttribute("hidden") === "until-found")
           at.dispatchEvent(new Event("beforematch", { bubbles: true }));
-      scrollIntoView(target, { block: "start" });
-      focusDestination(target, "move");
+      ScrollIntoView.to(target, { block: "start" });
+      Focus.to(target, "move");
       return Component.noop;
     }),
 );

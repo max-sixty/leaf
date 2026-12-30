@@ -51,7 +51,7 @@ const nativeFetch = window.fetch.bind(window);
 window.fetch = async (...args) => {
   const url = String(args[0] instanceof Request ? args[0].url : args[0]);
   if (url.includes("api/state")) window.__lfAsked.state += 1;
-  if (!url.includes("api/news")) return nativeFetch(...args);
+  if (!url.includes("api/stream")) return nativeFetch(...args);
   window.__lfAsked.news += 1;
   const stream = {ended: false};
   window.__lfAsked.streams.push(stream);
@@ -146,7 +146,7 @@ test("a quiet page hears changes on its news and pauses its stream while hidden"
   expect(await trafficAsked(page)).toBe(askedBeforeHide);
 
   await Promise.all([
-    page.waitForRequest("**/api/news"),
+    page.waitForRequest("**/api/stream"),
     setVisibility(page, "visible"),
   ]);
   await told(page);

@@ -733,7 +733,7 @@ const outOfUse = (node: SourceElement): SourceElement => {
 };
 
 // The words the user wrote in a widget and hasn't sent, which Leaf keeps in the widget's
-// drafts (`draft(id, verb, unit)`), outside the nodes a failure view replaces.
+// drafts (`Draft`), outside the nodes a failure view replaces.
 const SeatDraftsFamily = UiAtom.family(
   Atom.family((id: string) =>
     Atom.make((get): readonly string[] =>

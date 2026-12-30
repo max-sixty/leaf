@@ -9,7 +9,8 @@ import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";
-import { boundFile, nameOf, readHistory, readWork, says } from "/runtime/widget-api.js";
+import { PageHistory } from "/runtime/effect-widget.js";
+import { boundFile, nameOf, readWork, says } from "/runtime/widget-api.js";
 import { readThreads } from "/runtime/threads.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { servedState, servedThread } from "../served.mjs";
@@ -196,7 +197,7 @@ test("a widget reading the page's history follows it", async () => {
     kind: "comment",
   };
   await follows({
-    read: (get) => readHistory(get).events.length,
+    read: (get) => get(PageHistory.atom).events.length,
     before: "0",
     moved: "1",
     move: () => applicationState.adopt(answer({ browser: { history: [event] } })),

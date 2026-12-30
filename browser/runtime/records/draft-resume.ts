@@ -7,7 +7,7 @@
    doesn't draw it to the empty box under that comment (`resumeWritingPlace`, drafts.ts).
 
    Each draft's owner registers a `DraftHost` for its prefix (`registerDraftHost`) or
-   supplies `resume` through `watchDraft`; any other draft is held by a live editor
+   supplies `resume` through `Draft.register`; any other draft is held by a live editor
    registered for its context, each for its owner's lifetime. */
 
 import { runtimeAtoms } from "../state/context.js";
@@ -146,15 +146,18 @@ class ResumeWriting extends Command.Service<ResumeWriting>()("leaf/ResumeWriting
 }) {}
 export const ResumeWritingKeys = pageCommand(
   "ResumeWritingKeys",
-  (get) => ({
-    command: "writing.resume",
-    title: "Resume writing",
-    keys: [],
-    through: { command: GO_TO_OPEN, binding: "i" },
-    does: runsIf(get(hasWritingPlaceAtom)),
-    travels: true,
-    touch: { words: "Resume writing", group: "navigate" },
-  }),
+  (get) => {
+    const waits = get(hasWritingPlaceAtom);
+    return {
+      command: "writing.resume",
+      title: "Resume writing",
+      keys: [],
+      through: { command: GO_TO_OPEN, binding: "i" },
+      does: runsIf(waits),
+      travels: true,
+      ...(waits && { touch: { words: "Resume writing" } }),
+    };
+  },
   () => ResumeWriting.make({}),
 );
 

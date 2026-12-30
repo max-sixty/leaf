@@ -32,31 +32,30 @@ import {
   Option,
   Renderer,
   Schema,
-  Subscription,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
   aimedAt,
   comparisonChanges,
-  draft,
-  focusDestination,
   named,
   nameOf,
   pageLinks,
   phrasing,
   readWork,
-  scrollIntoView,
   sourceById,
   WidgetField,
 } from "/runtime/widget-api.js";
 import {
   defineWidget,
+  Draft,
   type DrawnKeys,
   drawRoot,
   drawSource,
+  Focus,
   Kept,
   RecordAction,
+  ScrollIntoView,
   type SourceElement,
   type SourceNode,
   sourceInline,
@@ -257,18 +256,15 @@ const OptionsModel = Schema.Struct({
   reopened: Schema.Boolean,
 });
 
-const UnsentWords = { text: Schema.String, attempt: Schema.optional(Schema.String) };
 const OptionsMessage = UiSchema.TaggedEnum({
   Picked: { id: Schema.String },
   ReachedForWords: {},
   Walked: { binding: Schema.String },
   Asked: { value: Schema.String, words: Schema.String },
   ReachedField: {},
-  Wrote: { text: Schema.String },
-  Sent: UnsentWords,
+  Sent: {},
   PressedOwn: { index: Schema.Number },
   PressedDone: {},
-  Finished: UnsentWords,
   ToggledSettled: {},
   Revealed: {},
 });
@@ -425,70 +421,30 @@ const OptionsReport = Component.define({
   },
 }).logic({ init: () => null, update: {} });
 
-const WriteCell = Html.ref("Options.write", "div");
-const OptionsRoot = Renderer.ref<HTMLElement>("Options.root");
+export const WriteCell = Html.ref("Options.write", "div");
+export const OptionsRoot = Renderer.ref<HTMLElement>("Options.root");
 
-export const ReachField = Command.make("ReachOptionsField", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const cell = Option.getOrNull(yield* refs.lookup(WriteCell));
-    const field = cell?.querySelector<HTMLElement>("leaf-text");
-    if (!field) return;
-    focusDestination(field, "move");
-    scrollIntoView(field, { block: "nearest" });
-  }),
-);
+const reachField = () => [
+  Focus.make({ ref: WriteCell, selector: "leaf-text", cause: "move" }),
+  ScrollIntoView.make({ ref: WriteCell, selector: "leaf-text", block: "nearest" }),
+];
 
 /** Words that answer the question leave the user on it, where the next key walks or
  *  picks, as Send leaves a thread's box for its thread (records/thread/landing.js). A
  *  question taking several stays open until Done, so its field keeps the user. */
-export const StandOnQuestion = Command.make("StandOnQuestion", {}, () =>
-  Effect.gen(function* () {
-    const refs = yield* Renderer.Refs;
-    const group = Option.getOrNull(yield* refs.lookup(OptionsRoot));
-    if (group) focusDestination(group, "return");
-  }),
-);
+const standOnQuestion = () => [Focus.make({ ref: OptionsRoot, cause: "return" })];
 
-const FieldArgs = { group: Schema.String, verb: Schema.String };
-type Field = { group: string; verb: string };
-/** The field of a group for words of the user's own, which its picks' verb records. */
-const fieldOf = (config: GroupConfig): Field => ({
-  group: config.id,
+/** The draft key of a group for words of the user's own, which its picks' verb records. */
+const fieldOf = (config: GroupConfig) => ({
+  id: config.id,
   verb: pickVerb(config),
 });
-const KeepWords = Command.make(
-  "KeepOwnWords",
-  { args: { ...FieldArgs, text: Schema.String } },
-  ({ group, verb, text }) =>
-    Effect.sync(() => {
-      draft(group, verb).save(text);
-      return Component.noop;
-    }),
-);
-const unsent = ({ group, verb }: Field) => {
-  const kept = draft(group, verb).read();
-  return {
-    text: kept?.text.trim() ? kept.text : "",
-    ...(kept?.attempt && { attempt: kept.attempt }),
-  };
-};
-export const ReadUnsent = Command.make(
-  "ReadUnsentWords",
-  { args: FieldArgs },
-  (field) => Effect.sync(() => OptionsMessage.Finished(unsent(field))),
-);
-
-const hearUnsent = ({ group, verb }: Field) =>
-  Subscription.make("unsent-words", [group, verb], () =>
-    listenEvents<OptionsMessage>((say) => {
-      const hear = () => {
-        if (unsent({ group, verb }).text) say(OptionsMessage.Revealed());
-      };
-      hear();
-      return draft(group, verb).watch(hear);
-    }),
-  );
+const unsentFrom = (
+  kept: { readonly text: string; readonly attempt?: string | undefined } | null,
+) => ({
+  text: kept?.text.trim() ? kept.text : "",
+  ...(kept?.attempt && { attempt: kept.attempt }),
+});
 
 // From a mark, the arrows walk the group's marks in its options' order.
 // The user on the mark of an answer that a pick is about to replace goes to the pick's.
@@ -503,7 +459,7 @@ export const StandOnPick = Command.make(
         return;
       const option = group.querySelector(`:scope > #${CSS.escape(id)}`);
       const mark = option && markOf(option);
-      if (mark) focusDestination(mark, "move");
+      if (mark) Focus.to(mark, "move");
     }),
 );
 const WalkMarks = Command.make(
@@ -688,6 +644,11 @@ export const Options = Html.component({
       provider: GroupPageFacts,
       select: (_model, props) => factsKeyFor(props),
     },
+    unsent: {
+      provider: Draft,
+      select: (_model, props) => fieldOf(groupConfig(props)),
+      onChange: (kept) => (kept?.text.trim() ? OptionsMessage.Revealed() : undefined),
+    },
     filter: {
       provider: FilterShare,
       optional: true,
@@ -696,19 +657,15 @@ export const Options = Html.component({
 }).make({
   init: () => ({ reopened: false }),
   update: {
-    ReachedField: ($) =>
-      available($.props.state)
-        ? $.run(ReachField.make().pipe(Command.asNoop))
-        : $.model,
-    Wrote: ($, { text }) =>
-      $.run(KeepWords.make({ ...fieldOf(groupConfig($.props)), text })),
-    Sent: ($, sent) => {
+    ReachedField: ($) => (available($.props.state) ? $.run(...reachField()) : $.model),
+    Sent: ($) => {
       if (!available($.props.state)) return $.model;
+      const sent = unsentFrom($.reads.unsent);
       const answers = sent.text !== "";
       const land =
-        answers && !groupConfig($.props).multiple ? StandOnQuestion : ReachField;
+        answers && !groupConfig($.props).multiple ? standOnQuestion : reachField;
       return (answers ? $.run(...pickInWords($.props, $.reads.facts, sent)) : $).run(
-        land.make().pipe(Command.asNoop),
+        ...land(),
       );
     },
     PressedOwn: ($, { index }) => {
@@ -726,7 +683,7 @@ export const Options = Html.component({
       const words = own.filter((each) => each !== text);
       return $.run(
         ...pick(props, $.reads.facts, options, { value, words }, `Took back “${text}”`),
-      ).run(ReachField.make().pipe(Command.asNoop));
+      ).run(...reachField());
     },
     Picked: ($, { id }) => {
       const config = groupConfig($.props);
@@ -782,14 +739,12 @@ export const Options = Html.component({
       );
     },
     PressedDone: ($) => {
-      if (!available($.props.state)) return $.model;
-      return $.run(ReadUnsent.make(fieldOf(groupConfig($.props))));
-    },
-    Finished: ($, left) => {
       const { props } = $;
       const { facts } = $.reads;
       const config = groupConfig(props);
-      const adds = left.text !== "" && config.offered && available(props.state);
+      if (!available(props.state)) return $.model;
+      const left = unsentFrom($.reads.unsent);
+      const adds = left.text !== "" && config.offered;
       if (!adds && doneStands(props, facts)) return $.model;
       const options = allOptions(config, facts);
       const picks = pickedWith(props, facts, adds ? left.text : undefined);
@@ -807,10 +762,6 @@ export const Options = Html.component({
       $.reads.settledOpen || !groupConfig($.props).settled
         ? $.model
         : $.run(OptionsKept.set($.props, true)),
-  },
-  subscriptions: ({ props }) => {
-    const config = groupConfig(props);
-    return config.settled && config.offered ? [hearUnsent(fieldOf(config))] : [];
   },
   view: (h) => {
     const props = h.props;
@@ -859,7 +810,12 @@ export const Options = Html.component({
     return drawRoot(h, (root) =>
       root
         .ref(OptionsRoot)
-        .onMount(ShowChoice({ onPage: props.surface === "page" }))
+        .onMount(
+          ShowChoice({
+            onPage: props.surface === "page",
+            hasUnsent: Boolean(settled && offered && h.reads.unsent?.text.trim()),
+          }),
+        )
         .children(
           OptionsReport(h, {
             key: "report",
@@ -941,16 +897,14 @@ export const Options = Html.component({
                         busy: !canChoose,
                       },
                       onEmit: {
-                        Edited: ({ value }) => OptionsMessage.Wrote({ text: value }),
-                        RequestedSend: () =>
-                          OptionsMessage.Sent(unsent(fieldOf(config))),
+                        RequestedSend: () => OptionsMessage.Sent(),
                       },
                     }),
                     h.span
                       .key("circle")
                       .attr("part", "circle")
                       .attr("aria-hidden", "true")
-                      .on("click", () => OptionsMessage.Sent(unsent(fieldOf(config)))),
+                      .on("click", OptionsMessage.Sent()),
                   )
               : null,
             choosable && multiple
@@ -1006,9 +960,10 @@ const DOUBLE_TAP_MS = 1000;
 /** What the group hears on its own `<lf-options>` that its view's handlers can't take. */
 const ShowChoice = Mount.makeStream(
   "ShowChoice",
-  { args: { onPage: Schema.Boolean } },
-  (host: HTMLElement, { onPage }) =>
+  { args: { onPage: Schema.Boolean, hasUnsent: Schema.Boolean } },
+  (host: HTMLElement, { onPage, hasUnsent }) =>
     listenEvents<OptionsMessage>((say, signal) => {
+      if (hasUnsent) say(OptionsMessage.Revealed());
       // A click aimed at an option's body or mark picks it, where the mark is a live
       // checkbox, and is the group's: a press on an option card's marked words opens no
       // thread (annotations/composing/box.ts). Where the group takes no pick now, the
@@ -1051,7 +1006,7 @@ const ShowChoice = Mount.makeStream(
           if (event.detail && aimed === option && mark.matches(":focus")) return;
           event.preventDefault();
           if (aimed === option && onPage && !option.matches(":focus-within"))
-            focusDestination(option, "press");
+            Focus.to(option, "press");
           picked = option;
           const doubled = finger
             ? event.timeStamp - pickedAt < DOUBLE_TAP_MS

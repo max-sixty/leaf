@@ -23,6 +23,7 @@ import { decodeJsonSync } from "../cli.ts";
 import { decodeDeliveryJsonSync } from "../delivery-json.ts";
 import type { DriveContext } from "../visits.ts";
 import {
+  agentAtWork,
   answerTheTurn,
   asAgent,
   ASKED_README,
@@ -1186,6 +1187,14 @@ export async function pageCommentError(
 ): Promise<void> {
   await pageCommentLong(page);
   await errorAbout(page, ctx, ".lf-fp-field");
+}
+
+export async function menuWorking(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await agentAtWork(page, ctx);
+  await moreMenu(page);
 }
 
 export async function menuSearch(page: Playwright.Page): Promise<void> {

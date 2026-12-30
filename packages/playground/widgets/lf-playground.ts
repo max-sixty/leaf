@@ -26,7 +26,6 @@
  * the properties of what they set, so that a style query, which takes the nearest value,
  * draws what is in them as it would stand once picked. */
 import {
-  Atom,
   AtomRegistry,
   Command,
   Component,
@@ -39,16 +38,17 @@ import {
   Schema,
   Stream,
   Subscription,
-  UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
+  AgentName,
   defineWidget,
   type DrawnRow,
   drawRoot,
   drawSource,
   Kept,
   RecordAction,
+  ScrollIntoView,
   type SourceElement,
   type SourceNode,
   sourceInline,
@@ -59,13 +59,11 @@ import {
 } from "/runtime/effect-widget.js";
 import {
   afterPresentation,
-  agentName,
   authoredPage,
   drawnFrom,
   onPress,
   PresentCopy,
   says as wordsOf,
-  scrollIntoView,
 } from "/runtime/widget-api.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
 import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
@@ -1126,7 +1124,7 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         const measure = () => {
           // Safari leaves the field typed in where it was as the form shrinks for the
           // keyboard, which can put it behind the buttons.
-          scrollIntoView(deck?.querySelector(":read-write:focus"), {
+          ScrollIntoView.to(deck?.querySelector(":read-write:focus"), {
             within: deck,
             kept: true,
           });
@@ -1633,10 +1631,6 @@ const saidBeside = (button: HTMLButtonElement) =>
 /** An author's button as drawn, which may still take events. */
 const asButton = (drawn: ReturnType<typeof drawSource<Msg>>) =>
   drawn as PressButton<Msg>;
-
-const AgentName = UiAtom.share(Atom.make(agentName), {
-  name: "Playground.agent",
-});
 
 // Each value reaches the live samples of the preview as it reaches the tag.
 const SampleHost = Html.component({

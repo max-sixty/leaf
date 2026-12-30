@@ -679,7 +679,7 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
 
         // Fault #1: closing server scope while an SSE stream is open exits immediately with clean EOF.
         const sseRes = yield* Effect.promise(() =>
-          fetch(`${server.origin}/examples/decision/api/news`),
+          fetch(`${server.origin}/examples/decision/api/stream`),
         );
         expect(sseRes.status).toBe(200);
         const sseReader = sseRes.body!.getReader();

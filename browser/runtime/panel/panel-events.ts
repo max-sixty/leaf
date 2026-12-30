@@ -31,11 +31,9 @@ export const PANEL_EVENTS = {
   // Threads' search asked for by `/`, and its press, which also closes it.
   AskedFind: {},
   ToggledFind: {},
-  // A row that opens a list over the menu, Errors or a group's; and a row of the page's
-  // controls, by a click or by the key that pressed it from the menu's search
+  // The row that opens Errors over the menu; and a row of the page's controls, by a click or by the key that pressed it from the menu's search
   // (`binding`).
   PressedErrors: {},
-  PressedGroup: { name: Schema.String },
   PressedControl: { key: Schema.String, binding: Schema.NullOr(Schema.String) },
   Copied: {},
   CopyRefused: {},

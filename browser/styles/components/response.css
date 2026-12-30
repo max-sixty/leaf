@@ -38,6 +38,8 @@ leaf-composition-field,
   initial-value: 0px;
 }
 .lf-compose-field {
+  /* `packages/default/styles/options.css` (`[part~="write"]`) subtracts these default
+     8px/10px insets so an unframed option field aligns with option rows. */
   --lf-compose-pad-block: 8px;
   --lf-compose-pad-inline-start: 10px;
   --lf-compose-pad-inline-end: var(--lf-compose-pad-inline-start);

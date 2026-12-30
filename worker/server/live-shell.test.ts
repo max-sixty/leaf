@@ -19,7 +19,10 @@ import {
   RENDER_PROBES_DIR,
   ServingRuntime,
 } from "../../server/serving/runtime";
-import { readWidgetFixture } from "../../server/source/journey-test-helpers";
+import {
+  REPO_ROOT,
+  readWidgetFixture,
+} from "../../server/source/journey-test-helpers";
 import { loadRevision } from "../../server/source/revisions";
 import { resourceType } from "../../server/source/urls";
 import { noscriptFallback, writeLiveShell } from "./live-shell";
@@ -424,7 +427,7 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
         const revisionRoot = `/revisions/${loaded.name}`;
 
         if (bundled) {
-          const bundler = pathService.join(repoRoot, "worker/bundle-runtime.mjs");
+          const bundler = pathService.join(REPO_ROOT, "worker/bundle-runtime.mjs");
           yield* Effect.promise(async () => {
             const { bundleLayer } = (await import(bundler)) as {
               readonly bundleLayer: (

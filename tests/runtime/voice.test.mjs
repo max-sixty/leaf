@@ -4,9 +4,9 @@ import { Locator } from "effect/ui/testing";
 import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   ageSince,
-  agentSays,
+  agentText,
   keyWords,
-  leafSays,
+  leafText,
   voiceOf,
   voicedNodes,
   wordsText,
@@ -32,8 +32,8 @@ const seat = (name, draw) =>
 test("words draw in their speakers' faces, and a run wears one voice only when all share it", () => {
   const run = [
     "Draw mode · ",
-    agentSays("checking the roof"),
-    leafSays(" · New question"),
+    agentText("checking the roof"),
+    leafText(" · New question"),
   ];
   sceneTest(
     seat("VoiceSeat", (h) => voicedNodes(h, run)),
@@ -55,18 +55,18 @@ test("words draw in their speakers' faces, and a run wears one voice only when a
   );
   assert.equal(wordsText(run), "Draw mode · checking the roof · New question");
   assert.equal(voiceOf(run), null);
-  assert.equal(voiceOf([leafSays("Stopped"), leafSays(" 3m ago")]), "leaf");
-  assert.equal(voiceOf(agentSays("On it")), "agent");
+  assert.equal(voiceOf([leafText("Stopped"), leafText(" 3m ago")]), "leaf");
+  assert.equal(voiceOf(agentText("On it")), "agent");
   // The interface's own words are said by no one, and empty words don't count.
   assert.equal(voiceOf("Reply"), null);
-  assert.equal(voiceOf(["", leafSays("Delivered")]), "leaf");
+  assert.equal(voiceOf(["", leafText("Delivered")]), "leaf");
 });
 
 // An On it carries the age of the agent's last word on its item, which a seat draws as
 // Leaf's ticking age (`lf-age`) and a reading as one line leaves out.
 test("an age in a run draws as Leaf's ticking age and stays out of its one line", () => {
   const since = "2026-12-12T10:00:00.000Z";
-  const run = [agentSays("On it"), ageSince(since)];
+  const run = [agentText("On it"), ageSince(since)];
   sceneTest(
     seat("AgeSeat", (h) => voicedNodes(h, run)),
     {},
@@ -82,7 +82,7 @@ test("an age in a run draws as Leaf's ticking age and stays out of its one line"
   // A one-line reading, such as an accessible label, says the word alone.
   assert.equal(wordsText(run), "On it");
   // An age is said by no one, so it leaves a run's one voice as it was.
-  assert.equal(voiceOf([agentSays("On it"), ageSince(since)]), "agent");
+  assert.equal(voiceOf([agentText("On it"), ageSince(since)]), "agent");
 });
 
 test("a walk's pips draw a mark per stop, named by the walk's words", () => {
@@ -124,7 +124,7 @@ test("a walk's pips draw a mark per stop, named by the walk's words", () => {
 });
 
 test("inline key sequences draw as standard keycaps in panel status seats without breaking voice or plain text", () => {
-  const run = [leafSays("No "), keyWords(["g", "z"]), leafSays(" shortcut")];
+  const run = [leafText("No "), keyWords(["g", "z"]), leafText(" shortcut")];
   sceneTest(
     seat("KeyVoiceSeat", (h) => statusNodes(h, run)),
     {},

@@ -286,7 +286,7 @@ const titleOf = (el: Element) =>
   el.localName === "iframe" ? null : el.getAttribute("title") || null;
 
 // What says more than it shows as the user points at it, though it is no control: a time,
-// whose tooltip is its clock time (state/clock-words.js), and a thing that takes the
+// whose tooltip is its clock time (state/clock-tooltip.js), and a thing that takes the
 // pointer by itself while a proxy press inside it gives the keyboard the same, as a
 // gloss does (shared/control-faces.js, `proxy`).
 const SAYS_MORE = `time, lf-age, :has(> .${actionClass("proxy")})`;

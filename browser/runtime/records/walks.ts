@@ -71,7 +71,7 @@ import {
   renderedOrder,
   renderedUnder,
 } from "../shared/shadow-tree.js";
-import { excerptWords } from "../lib/words.js";
+import { excerptWords } from "../lib/text-format.js";
 import { pageReadingBlock, seenWhereRead } from "../readings/reading-place.js";
 import { Notifications, type FieldPress } from "../transport/notifications.js";
 import { placeOf, questionIn } from "./current-target.js";

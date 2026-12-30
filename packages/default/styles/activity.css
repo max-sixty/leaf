@@ -32,7 +32,7 @@ lf-activity .lf-activity-list {
 }
 @media screen {
   html[data-lf-interactive] lf-activity {
-    min-block-size: var(--lf-aim-floor);
+    min-block-size: var(--lf-target-min);
   }
   /* A bounded feed scrolls its list (`data-lf-scroll-box`, lf-activity.ts), never the
      host, so the host keeps no room for marks inside it. Its loading view, drawn before

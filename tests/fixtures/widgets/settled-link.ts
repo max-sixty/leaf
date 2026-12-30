@@ -2,7 +2,7 @@
  * has drawing under way (`PendingTaskEvent`), and a moment later draws a link that
  * leaves the page. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 const MountSettled = Mount.make("test/SettledLink", { args: {} }, (node: HTMLElement) =>
@@ -37,7 +37,7 @@ const SettledLink = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(h.div.style({ display: "contents" }).onMount(MountSettled({}))),
     ),
 });

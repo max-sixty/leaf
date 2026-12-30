@@ -215,7 +215,7 @@ import {
 import { tweenMotion } from "../../dom/motion.js";
 import { motionEasing, motionTime } from "../../lib/motion-timing.js";
 import { spokenSubject } from "../../base/contribution-model.js";
-import { labelWords } from "../../lib/words.js";
+import { labelWords } from "../../lib/text-format.js";
 import { elementBorderFrame } from "../../dom/element-axes.js";
 import { focusDestination, onLocationChange, focused } from "../../dom/focus.js";
 import { afterPress } from "../../dom/press.js";

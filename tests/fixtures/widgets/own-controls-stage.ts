@@ -2,7 +2,7 @@
  * of its own inside `lf-base`: `bare` has no rule of the widget's, `own` the widget's
  * rule and `library` a rule of a library it layers there. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { mountShadowRoot } from "/runtime/widget-api.js";
 
 const sheet = new CSSStyleSheet();
@@ -42,7 +42,7 @@ const OwnControls = Html.component({
 }).make({
   init: () => null,
   update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.div.onMount(StageControls({})))),
+  view: (h) => renderHost(h, (root) => root.children(h.div.onMount(StageControls({})))),
 });
 
 export default defineWidget("lf-own-controls", OwnControls);

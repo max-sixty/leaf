@@ -15,7 +15,7 @@ and startup are in `runtime/AGENTS.md`, the keyboard's in
 Look at a visible change on a desktop viewport and on a phone-sized touch viewport
 before you hand it over (`/developing-leaf`, "Review a UI change"). Desktop comes first,
 and a phone should still look good. Check the phone even for a style with no media
-query, since narrow width, missing hover and the larger `--lf-aim-floor` can wrap, clip
+query, since narrow width, missing hover and the larger `--lf-target-min` can wrap, clip
 or overlap there alone. Where you leave a UI choice to the maintainer, including in a
 pull request's description, show a picture of each result.
 
@@ -92,7 +92,7 @@ they are in and the secondary controls named below.
   when its subject leaves the document. A scroll, resize, timer or incoming news never
   closes it.
 - Words typed in a field the page's author wrote outlast whatever draws over them:
-  `runtime/records/typed-words.js` puts them back, so a view redraws without checking
+  `runtime/records/typed-inputs.js` puts them back, so a view redraws without checking
   whether the user is typing there. A field that a widget or Leaf's chrome draws gets no
   such help. Its owner keeps the words and hands them, with the caret, to whatever
   replaces the field: a widget through `Draft` or `Kept`, Leaf's own boxes
@@ -264,11 +264,11 @@ The author's CSS, anchors and printed page all rely on the structure they wrote.
 
 - The author's elements stay direct children of the widget's tag, unwrapped and in
   order, and their text nodes stay whole. Arrange them with CSS, add attributes through
-  `drawSource(h, node, overrides)`, and highlight words with `CSS.highlights`. Change
+  `renderSource(h, node, overrides)`, and highlight words with `CSS.highlights`. Change
   the structure only where the element's job is to change it, as when a card moves
   between a board's columns or Markdown is drawn.
 - Words shown away from where the author wrote them keep their markup, such as code and
-  emphasis: read them as `Inline` and draw them with `drawInline`
+  emphasis: read them as `Inline` and draw them with `renderInline`
   (`runtime/lib/inline.js`).
 - Widgets draw in the same document as the author's elements, so code that collects the
   page's blocks, headings or words asks `isAuthoredNode` (`runtime/base/ui-marks.js`) of
@@ -340,7 +340,7 @@ effect as a value, so a Story or Scene sees it.
 - A view's handler, or a key row the view reports (`withKeys`, `KeyScopeRows`), only
   sends a message, and `update` decides the rest.
 
-`extending-leaf.md` says how a widget draws its own tag (`drawRoot`), keeps folds for
+`extending-leaf.md` says how a widget draws its own tag (`renderHost`), keeps folds for
 the tab, publishes a value to other widgets and reports its keys.
 
 **Moving a surface.** Move a whole surface in one change, and delete the owner, the

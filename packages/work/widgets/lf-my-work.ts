@@ -5,12 +5,12 @@ import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
   AgentName,
   defineWidget,
-  drawRoot,
+  renderHost,
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
-import { drawInline, inlineText, joinInline } from "/runtime/lib/inline.js";
+import { renderInline, inlineText, joinInline } from "/runtime/lib/inline.js";
 import { readThreads } from "/runtime/threads.js";
 import { nameOf, readWork } from "/runtime/widget-api.js";
 import {
@@ -75,7 +75,7 @@ export const MyWork = Html.component({
     Open: ($, { id }) => $.run(Navigate.make({ to: { work: id } })),
   },
   view: (h) =>
-    drawRoot(h, (root) => {
+    renderHost(h, (root) => {
       const { phase, count, requests, waiting, finished, agent } = h.reads.work;
       const empty = (text: string) => h.p.class("lf-rows-empty").children(text);
       const body = root.attr("role", "region").attr("aria-label", "Questions");
@@ -108,9 +108,9 @@ export const MyWork = Html.component({
                       inlineText(context) !== inlineText(requests[index - 1]?.context)
                       ? h.span
                           .class("lf-row-main lf-my-work-context")
-                          .children(drawInline(h, context))
+                          .children(renderInline(h, context))
                       : null,
-                    h.span.class("lf-row-main").children(drawInline(h, name)),
+                    h.span.class("lf-row-main").children(renderInline(h, name)),
                     h.span
                       .class("lf-row-end lf-my-work-action")
                       .children(
@@ -135,11 +135,11 @@ export const MyWork = Html.component({
                     .key(id)
                     .class("lf-my-work-record")
                     .children(
-                      h.span.children(drawInline(h, name)),
+                      h.span.children(renderInline(h, name)),
                       tasks
                         ? h.span
                             .class("lf-my-work-context")
-                            .children(drawInline(h, joinInline(tasks, " · ")))
+                            .children(renderInline(h, joinInline(tasks, " · ")))
                         : null,
                     ),
                 ),
@@ -159,9 +159,11 @@ export const MyWork = Html.component({
                     .key(id)
                     .class("lf-my-work-record")
                     .children(
-                      h.span.class("lf-my-work-context").children(drawInline(h, name)),
+                      h.span
+                        .class("lf-my-work-context")
+                        .children(renderInline(h, name)),
                       answer
-                        ? drawInline(h, answer)
+                        ? renderInline(h, answer)
                         : h.i.children(dropped ? "Dropped" : "Answered"),
                     ),
                 ),

@@ -167,11 +167,11 @@ where a package answers with the browser's own call instead.
 | A number that names an object in a key built of strings, the same at every ask                             | `base/ids.js` `objectIds`                                                                 |
 | Which of this tab's gestures still wait for their POST's answer                                            | `state/semantic-state.js` `sendingAtom`                                                   |
 | What the floating panel's empty field says, for how long, and what its end offers                          | `panel/field-readings.js` `readField`                                                     |
-| Who says a word a seat shows about the work, and the face it says it in                                    | `base/voice.js` `agentSays`, `leafSays`, `voicedNodes`                                    |
-| Words as a label reads them, a count with its noun, and a label opening a sentence                         | `lib/words.js` `labelWords`, `counted`, `capitalized`                                     |
-| Safe echoed inline markup: extract, truncate, draw in `.lf-phrasing`, read plain text                      | `lib/inline.js` `inlineFromHtml`, `drawInline`, `inlineText`                              |
+| Who says a word a seat shows about the work, and the face it says it in                                    | `base/voice.js` `agentText`, `leafText`, `voicedNodes`                                    |
+| Words as a label reads them, a count with its noun, and a label opening a sentence                         | `lib/text-format.js` `labelWords`, `counted`, `capitalized`                               |
+| Safe echoed inline markup: extract, truncate, draw in `.lf-phrasing`, read plain text                      | `lib/inline.js` `inlineFromHtml`, `renderInline`, `inlineText`                            |
 | Stateless LaTeX formula typesetting via lazy Temml (`code.language-math`)                                  | `lib/formulas.js` `loadFormulas`, `formulaElement`, `typesetFormula`                      |
-| The word for an element's kind, a widget's own word for it included                                        | `lib/element-word.js` `addressableWord`                                                   |
+| The word for an element's kind, a widget's own word for it included                                        | `lib/element-label.js` `addressableWord`                                                  |
 | The order a position container lists its units in, and the rank that puts a unit at an index               | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                          |
 | Whether a thread is news, how many threads are open or news, and the message a turn shows on               | `shared/thread-readings.js` `announces`, `isNews`, `threadCounts`, `turnMessage`          |
 | Which widget outlet holds a thread or comment, and whether a turn is a user reaction chip                  | `shared/thread-readings.js` `outletOf`, `isReactionChip`                                  |
@@ -191,7 +191,7 @@ where a package answers with the browser's own call instead.
 | The place a link into the page names, and what the card it opens shows                                     | `annotations/place-preview.js` `linkedPlace`, `readPlace`                                 |
 | What a thread says when pointed at, on its commented words and its rows                                    | `records/thread/messages.js` `ThreadsSay`                                                 |
 | The clock time behind an age                                                                               | `lib/clock-time.js` `clockTime`                                                           |
-| A time whose tooltip says its clock time                                                                   | `state/clock-words.js` `clockWords`                                                       |
+| A time whose tooltip says its clock time                                                                   | `state/clock-tooltip.js` `clockTooltip`                                                   |
 | An age kept current in a page, a message or a widget's template: the `lf-age` element                      | `age.js`                                                                                  |
 | When a message was said: how long ago within the hour, then its time and day                               | `state/clock.js` `Said`                                                                   |
 | A time of day as the reader's platform writes it                                                           | `state/clock.js` `timeOfDay`                                                              |

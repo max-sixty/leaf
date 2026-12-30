@@ -60,18 +60,21 @@
 .lf-mark-bar {
   box-sizing: border-box;
   display: flex;
-  gap: max(2px, var(--lf-aim-floor) - var(--lf-mark-size));
+  gap: max(2px, var(--lf-target-min) - var(--lf-mark-size));
 }
 .lf-mark-bar:empty {
   display: none;
 }
 /* Multi-mark bars carry inline padding equal to half the extra touch gap
-   (`0px` on fine pointers, where `--lf-aim-floor - --lf-mark-size` is 4px),
+   (`0px` on fine pointers, where `--lf-target-min - --lf-mark-size` is 4px),
    balancing the outer marks against the wider gap and keeping their `::after`
    reaches inside the host's edge inset. */
 .lf-mark-bar:has(> :nth-child(2 of :not([hidden]))) {
-  padding-inline-start: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size) - 4px) / 2);
-  padding-inline-end: max(0px, (var(--lf-aim-floor) - var(--lf-mark-size) - 4px) / 2);
+  padding-inline-start: max(
+    0px,
+    (var(--lf-target-min) - var(--lf-mark-size) - 4px) / 2
+  );
+  padding-inline-end: max(0px, (var(--lf-target-min) - var(--lf-mark-size) - 4px) / 2);
 }
 .lf-code-copy[data-lf-bar] {
   padding: 1px;
@@ -178,7 +181,7 @@
       max(
         0px,
         var(--lf-heading-link-end-gap, 0px) - var(--lf-margin-gap) -
-          max(var(--lf-heading-link-size), var(--lf-aim-floor))
+          max(var(--lf-heading-link-size), var(--lf-target-min))
       )
   );
 }

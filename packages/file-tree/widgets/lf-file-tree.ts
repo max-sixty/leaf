@@ -66,11 +66,11 @@ import { onLocationChange, mountShadowRoot } from "/runtime/widget-api.js";
 import { registered } from "/runtime/lib/effect-helpers.js";
 import { PRESS, composingKey, plainPress } from "/runtime/lib/keys.js";
 import { keeps, keepsAttributes } from "/runtime/lib/keeps.js";
-import { signedCount } from "/runtime/lib/words.js";
+import { signedCount } from "/runtime/lib/text-format.js";
 import {
   defineWidget,
-  type DrawnKeys,
-  drawRoot,
+  type RenderedKeys,
+  renderHost,
   Focus,
   InputReading,
   Kept,
@@ -415,7 +415,7 @@ const sameFolders = Schema.toEquivalence(Folders);
 
 // The presses a row answers and Trees' arrows over its rows, which the browser and Trees
 // run.
-const FILE_KEYS: DrawnKeys<never> = {
+const FILE_KEYS: RenderedKeys<never> = {
   title: "In files",
   rows: [
     {
@@ -488,7 +488,7 @@ export const FileTree = Html.component({
         : !model.found
           ? "Nothing matches."
           : null;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.on("focus", FileTreeMessage.ReachedNavigator()).children(
         withKeys(h, FILE_KEYS, (keys) =>
           h.div

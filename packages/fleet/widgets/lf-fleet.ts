@@ -122,9 +122,9 @@ import {
   asReadingRegion,
   defineWidget,
   Draft,
-  type DrawnKeys,
-  drawRoot,
-  drawSource,
+  type RenderedKeys,
+  renderHost,
+  renderSource,
   Focus,
   InputReading,
   Kept,
@@ -149,7 +149,7 @@ import { onPressOutside } from "/runtime/lib/press-outside.js";
 import { type ParkedMap, readParked } from "/runtime/lib/parked.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import { TitleWhereCut, tooltip } from "/runtime/lib/tooltip.js";
-import { counted, signedCount } from "/runtime/lib/words.js";
+import { counted, signedCount } from "/runtime/lib/text-format.js";
 import { backgroundFlash, WidgetField } from "/runtime/widget-api.js";
 import {
   addressedPage,
@@ -2145,7 +2145,7 @@ const Fleet = Html.component({
     // Fleet's stepping keys don't reach into a framed page, nor into the summary, where
     // the arrows scroll.
     const inSummary = onSummary && model.focusSurface === "page";
-    const fleetKeys: DrawnKeys<FleetMessage> = {
+    const fleetKeys: RenderedKeys<FleetMessage> = {
       title: "In Fleet",
       at: "host",
       rows: [
@@ -2218,7 +2218,7 @@ const Fleet = Html.component({
 
     // On a row, ArrowDown and ArrowUp move focus along the rail as `j` and `k` do, but
     // open no page, and ArrowRight on the shown page's row steps into the page.
-    const listKeys: DrawnKeys<FleetMessage> = {
+    const listKeys: RenderedKeys<FleetMessage> = {
       title: "In Fleet’s list",
       rows: [
         {
@@ -2241,7 +2241,7 @@ const Fleet = Html.component({
     };
     // The shown page's row carries a scope of its own, drawn around the whole list so
     // the row keeps its node as the shown page changes.
-    const shownRowKeys: DrawnKeys<FleetMessage> = {
+    const shownRowKeys: RenderedKeys<FleetMessage> = {
       title: "On the shown page’s row",
       rows: [
         {
@@ -2257,7 +2257,7 @@ const Fleet = Html.component({
 
     // The filter's keys stand on its field, where Enter and the arrows come before the
     // keys its text claims, and on its box, so Escape there leaves the filter too.
-    const filterKeys: DrawnKeys<FleetMessage> = {
+    const filterKeys: RenderedKeys<FleetMessage> = {
       title: "In Fleet’s search",
       rows: [
         {
@@ -2573,7 +2573,7 @@ const Fleet = Html.component({
         );
 
     return withKeys(h, fleetKeys, (keys) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root
           .ref(HostRef)
           .attr("tabindex", "-1")
@@ -2593,7 +2593,7 @@ const Fleet = Html.component({
                   ? h.div
                       .class("lf-fleet-icon-slot")
                       .attr("data-lf-authored", "")
-                      .children(drawSource(h, iconNodes))
+                      .children(renderSource(h, iconNodes))
                   : null,
                 h.div
                   .class("lf-fleet-backdrop")

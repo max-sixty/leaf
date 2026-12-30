@@ -7,7 +7,7 @@ lf-filter {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: max(var(--lf-sp-2), var(--lf-aim-floor) - var(--lf-control-height))
+  gap: max(var(--lf-sp-2), var(--lf-target-min) - var(--lf-control-height))
     var(--lf-sp-2);
   font: var(--lf-font-ui);
 }
@@ -175,7 +175,7 @@ lf-filter {
   position: relative;
   flex: 1;
   margin-inline: 0.5px;
-  color: color-mix(in oklab, var(--lf-muted) 62%, var(--lf-ground));
+  color: color-mix(in oklab, var(--lf-muted) 62%, var(--lf-surface));
   background: linear-gradient(
       to top,
       var(--lf-accent) calc(100% * var(--kept)),
@@ -187,7 +187,7 @@ lf-filter {
   pointer-events: none;
 }
 .lf-filter-number[data-lf-on] .lf-filter-plot > i {
-  color: color-mix(in oklab, var(--lf-muted) 34%, var(--lf-ground));
+  color: color-mix(in oklab, var(--lf-muted) 34%, var(--lf-surface));
 }
 .lf-filter-plot > i[data-lf-said] {
   box-shadow: inset 0 0 0 100px color-mix(in srgb, var(--lf-ink) 7%, transparent);

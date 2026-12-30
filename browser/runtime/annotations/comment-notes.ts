@@ -23,7 +23,7 @@
  * rings the block and brings it into view (features/aria-details-host.js).
  */
 import { Atom, Html, Option, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import { inlineText } from "../lib/inline.js";
 import {
   aimTargetAt,

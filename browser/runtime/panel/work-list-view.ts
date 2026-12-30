@@ -31,7 +31,7 @@ import {
 } from "/vendor/effect-ui.js";
 import { voicedNodes } from "../base/voice.js";
 import { actionPress, buttonAttributes } from "../lib/controls.js";
-import { drawInline, inlineText } from "../lib/inline.js";
+import { renderInline, inlineText } from "../lib/inline.js";
 import { clockTime } from "../lib/clock-time.js";
 import { tooltip } from "../lib/tooltip.js";
 import { statusSvg } from "../lib/status-mark.js";
@@ -260,7 +260,7 @@ const lineView = <Msg>(
     // An answer takes the place of the goal, so the line stays as tall.
     under &&
       (opened || line.answers.kind !== "answered") &&
-      h.span.class("lf-fp-work-under").children(drawInline(h, under)),
+      h.span.class("lf-fp-work-under").children(renderInline(h, under)),
   );
   return h.div
     .key(key)

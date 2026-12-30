@@ -4,7 +4,7 @@ import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   declare,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { mountShadowRoot } from "/runtime/widget-api.js";
@@ -47,7 +47,7 @@ const ShadowVisual = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root
         .style({ display: "block", width: "100px", height: "60px", overflow: "hidden" })
         .onMount(ShadowVisualMount({})),

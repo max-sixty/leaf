@@ -60,7 +60,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { labelWords } from "./lib/words.js";
+import { labelWords } from "./lib/text-format.js";
 import { FloatingPanel } from "./panel/panel-view.js";
 import { KeepChromeKeys } from "./base/field-keys.js";
 import type { ParentMessage, SampleConnection } from "./base/sample-protocol.js";
@@ -123,7 +123,7 @@ import { EditorSessions } from "./records/editor-sessions.js";
 import { viewsLayer } from "./records/views.js";
 import { History } from "./records/history.js";
 import { SourceDrawn } from "./records/leaf-root.js";
-import { KeepTypedWords } from "./records/typed-words.js";
+import { KeepTypedInputs } from "./records/typed-inputs.js";
 import { ReadingPlace } from "./readings/user-place.js";
 import { DocumentConfig, HostAvailable, runtimeAtoms } from "./state/context.js";
 import {
@@ -445,7 +445,7 @@ const LeafDocument = Html.component({
   subscriptions: ({ model: { authored, waiting, sample } }) => [
     TitleWrites(tabTitle(waiting, authored.title)),
     hearDocumentLayers,
-    KeepTypedWords,
+    KeepTypedInputs,
     SourceDrawn,
     DetailsHostRelations,
     ReadingPlace,

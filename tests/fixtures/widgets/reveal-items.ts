@@ -6,7 +6,7 @@
 import { Command, Effect, Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
   WidgetReveal,
 } from "/runtime/effect-widget.js";
@@ -64,7 +64,7 @@ const Items = Html.component({
     Show: ($, { item, shown }) => $.evolve({ item, shown: () => shown }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.style({ display: "contents" }).children(
           ["a", "b"].map((item) =>

@@ -15,8 +15,8 @@ lf-inbox {
   min-block-size: 0;
   font: var(--lf-font-ui);
   color: var(--lf-ink);
-  --lf-ground: var(--lf-paper);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
 }
 
 @container style(--lf-full-height: 1) {
@@ -52,7 +52,7 @@ lf-inbox {
     min-inline-size: 0;
     min-block-size: 20rem;
     overflow: hidden;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-inbox-bar {
@@ -125,7 +125,7 @@ lf-inbox {
     min-block-size: 0;
     overflow-y: auto;
     padding: var(--lf-sp-3);
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-inbox-queue-inner {
@@ -253,7 +253,7 @@ lf-inbox {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-inbox-provenance {
@@ -314,7 +314,7 @@ lf-inbox {
   @media (hover: hover) {
     .lf-inbox-open-link:hover {
       color: var(--lf-ink);
-      background: var(--lf-ground);
+      background: var(--lf-surface);
     }
   }
 
@@ -344,7 +344,7 @@ lf-inbox {
     visibility: hidden;
     pointer-events: none;
     z-index: 0;
-    background: var(--lf-ground);
+    background: var(--lf-surface);
   }
 
   .lf-inbox-frame[data-lf-active="1"] {

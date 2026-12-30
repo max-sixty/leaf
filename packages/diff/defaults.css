@@ -74,8 +74,8 @@ lf-call-diff {
   /* The toggle's reach stays inside the box's clip when one line of summary leaves the
      row no taller than the toggle's face (styles/geometry.css). */
   padding: var(--lf-diff-action-top) 8px 0 12px;
-  --lf-ground: var(--lf-paper);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
   color: var(--lf-muted);
   font: var(--lf-font-ui);
 }
@@ -216,8 +216,8 @@ lf-call-diff {
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   padding: 0 12px 7px;
-  --lf-ground: var(--lf-paper);
-  background: var(--lf-ground);
+  --lf-surface: var(--lf-paper);
+  background: var(--lf-surface);
   color: var(--lf-muted);
   font: var(--lf-font-small);
   font-family: var(--lf-mono);

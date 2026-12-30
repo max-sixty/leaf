@@ -1,7 +1,7 @@
 /* The widget that drew a node and where its authored children stand, read off the tree.
 
    Each widget's `<tag>`, which the widget, its loading view or its failure view draws
-   (readings/widget-primitives.js, `drawRoot`), carries its Source as a widget's
+   (readings/widget-primitives.js, `renderHost`), carries its Source as a widget's
    (base/ui-marks.js, `isWidgetTag`), so the widget that drew a node is the nearest
    widget host over it without a wrapper element in the DOM.
    The climb follows the tree the node stands in, not the one it renders in, so a node an

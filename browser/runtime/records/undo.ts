@@ -209,7 +209,7 @@ import {
   quotedInline as quoted,
   type Inline,
 } from "../lib/inline.js";
-import { capitalized } from "../lib/words.js";
+import { capitalized } from "../lib/text-format.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { Errors, errorsAtom } from "../transport/errors.js";
 import { dragHeld } from "../dom/press.js";

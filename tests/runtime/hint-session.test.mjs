@@ -25,7 +25,7 @@ import {
   hintState,
   hintWalkRows,
 } from "/runtime/readings/key-badges/hints.js";
-import { keyWords, leafSays, wordsText } from "/runtime/base/voice.js";
+import { keyWords, leafText, wordsText } from "/runtime/base/voice.js";
 import { declareCover } from "/runtime/dom/geometry.js";
 import { quickShortcutsAtom } from "/runtime/dom/keyboard/bindings.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
@@ -484,9 +484,9 @@ hintTest(
       );
       assert.equal(readAtom(noticeReadingAtom).visible, true);
       assert.deepEqual(readAtom(noticeReadingAtom).message, [
-        leafSays("No "),
+        leafText("No "),
         keyWords(["d", "f"]),
-        leafSays(" shortcut here"),
+        leafText(" shortcut here"),
       ]);
       assert.equal(
         wordsText(readAtom(noticeReadingAtom).message),

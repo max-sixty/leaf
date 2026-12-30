@@ -43,7 +43,7 @@
 /* Shared vocabulary. This sheet is adopted after the theme and every package, so a
    shared face stated here would outrank each component's own rule. The vocabulary's
    faces are therefore stated page-side (the margin entries in controls.css; .lf-key-badge,
-   .lf-ui, .lf-btn and the aim floor in shadow.css, which also reaches
+   .lf-ui, .lf-btn and the target minimum in shadow.css, which also reaches
    widget trees). What stays here is paint the runtime lays over the page, which has to
    beat page and widget alike, and the `box-sizing` reset. server/source/runtime-styles.test.ts holds
    that no selector is dressed for one property both here and page-side. */
@@ -487,8 +487,8 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     padding: var(--lf-dialog-inset);
     border: 1px solid var(--lf-rule);
     border-radius: var(--lf-r-l);
-    --lf-ground: var(--lf-paper);
-    background: var(--lf-ground);
+    --lf-surface: var(--lf-paper);
+    background: var(--lf-surface);
     box-shadow: var(--lf-raise-3);
     flex-direction: column;
   }
@@ -823,7 +823,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     align-items: baseline;
     align-content: center;
     column-gap: 10px;
-    min-height: var(--lf-aim-floor);
+    min-height: var(--lf-target-min);
     padding-inline: 8px;
   }
   .lf-command-reference-row > * {
@@ -901,7 +901,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     gap: 8px;
     margin-block-start: max(
       (1cap - 1lh) / 2,
-      (var(--lf-aim-floor) - 1lh) / 2 - var(--lf-dialog-inset)
+      (var(--lf-target-min) - 1lh) / 2 - var(--lf-dialog-inset)
     );
     font: var(--lf-font-ui);
   }
@@ -931,7 +931,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   .lf-dialog-foot > * {
     display: inline-flex;
     gap: var(--lf-sp-1);
-    min-height: var(--lf-aim-floor);
+    min-height: var(--lf-target-min);
   }
   /* A link's mark stands in its row, where the reach a pressable word gives this
      pseudo-element (styles/components/surfaces.css) would lift it out. */
@@ -955,7 +955,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
     & > .lf-unread-dot {
       place-self: start;
-      box-shadow: 0 0 0 2px var(--lf-ground);
+      box-shadow: 0 0 0 2px var(--lf-surface);
     }
   }
   .lf-page-map-action:is(button, [role="button"]):not([aria-disabled="true"]) {
@@ -977,7 +977,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     margin-inline: calc(-1 * var(--lf-dialog-inset));
     /* Under a finger, Close and the first row's Copy stand far enough apart that
        neither's reach covers the other. */
-    padding: max(10px, (var(--lf-aim-floor) - 1lh) / 2) var(--lf-dialog-inset) 0;
+    padding: max(10px, (var(--lf-target-min) - 1lh) / 2) var(--lf-dialog-inset) 0;
     font: var(--lf-font-compact);
     overflow-wrap: anywhere;
     overscroll-behavior: contain;
@@ -1327,7 +1327,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
     /* The sheet is the rail's replacement where there is no margin to draw one in, so
        its rows are touch-sized because of what the sheet is, not because of what is
-       pointing at it: this floor does not read --lf-aim-floor, and a mouse gets it too.
+       pointing at it: this floor does not read --lf-target-min, and a mouse gets it too.
        test_the_small_screen_map_is_a_complete_accessible_sheet holds that. */
     .lf-page-map-action {
       min-height: 44px;

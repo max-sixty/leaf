@@ -312,8 +312,6 @@ lf-shot {
   }
 }
 .lf-shotviewport {
-  inline-size: var(--lf-shot-frame-width);
-  aspect-ratio: var(--lf-shot-ratio);
   background: var(--lf-card);
   overflow: clip;
 }
@@ -325,7 +323,6 @@ lf-shot {
     --lf-ring-at: var(--lf-focus-ring-gap);
     inline-size: var(--lf-shot-viewport-width);
     block-size: var(--lf-shot-viewport-height);
-    aspect-ratio: auto;
     overflow: hidden;
     overscroll-behavior: auto;
   }
@@ -472,9 +469,6 @@ lf-shot {
   }
   .lf-shotcomparison .lf-shotviewport {
     display: flex;
-    inline-size: auto;
-    block-size: 100%;
-    aspect-ratio: auto;
     isolation: isolate;
     --lf-ring-at: var(--lf-focus-ring-inset);
   }

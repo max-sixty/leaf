@@ -649,10 +649,11 @@ const MessageNode = Mount.makeStream(
   (node: HTMLElement, args, changes) =>
     Stream.callback<MessageMsg>((queue) =>
       Effect.gen(function* () {
-        let { id, scope, editable, summary } = args;
+        const { id } = args;
+        let { scope, editable, summary } = args;
         let tint: ReturnType<typeof arrivalTint> = null;
         // The message the user is in, for its keys (thread-keys.ts, `nameMessage`).
-        let unnamed = nameMessage(node, id, scope);
+        const unnamed = nameMessage(node, id, scope);
         yield* Effect.acquireRelease(
           Effect.sync(() => {
             if (args.tint) tint = arrivalTint(node);
@@ -712,12 +713,7 @@ const MessageNode = Mount.makeStream(
         );
         yield* Stream.runForEach(changes, (next) =>
           Effect.sync(() => {
-            if (next.id !== id) {
-              releaseRewrite(id, scope);
-              unnamed();
-              unnamed = nameMessage(node, next.id, next.scope);
-            }
-            ({ id, scope, editable, summary } = next);
+            ({ scope, editable, summary } = next);
             if (!editable) releaseRewrite(id, scope);
             else if (next.released) claimReleasedRewrite(id, scope);
             if (next.entering && !editable) closeRewrite(id, { discard: false });
@@ -802,7 +798,7 @@ const rewritingLayer = Rewriting.toLayer(
           id,
           // Words the message says already are no rewrite, though the view may still
           // draw it as it was, another device's save held back as news.
-          said: now?.msgs.find((message) => message.id === id)?.text ?? said,
+          said: now?.msgs.find((message) => message.key === id)?.text ?? said,
           walked,
           land: () => node && commands.edit.land(node),
           saved: () => node && act !== "send-away" && commands.edit.saved(node),
@@ -856,7 +852,13 @@ function rewriteControls(
   words: string,
   editScope: string,
 ) {
-  const field = rewriteField(message.id, message.body.text, message.base, words, false);
+  const field = rewriteField(
+    message.key,
+    message.body.text,
+    message.base,
+    words,
+    false,
+  );
   return [
     KeyScopeRows(h, {
       key: "keys:edit",
@@ -912,7 +914,7 @@ function controlsView(
         h.span
           .ref(EditActionsRef)
           .class("lf-msg-edit-actions")
-          .attr(SESSION, rewriteContext(message.id))
+          .attr(SESSION, rewriteContext(message.key))
           .attr(KEY_SCOPE, editScope)
           .attr("data-lf-offer", "")
           .children(rewriteControls(h, message, words, editScope)),
@@ -939,29 +941,28 @@ function controlsView(
           )
         : null,
       message.reactions ? reactionTrigger(h, palette, reacting) : null,
-      message.linkable
-        ? actionPress(
-            h,
-            "symbol",
-            "lf-msg-control lf-msg-link",
-            "Copy link to message",
-            {
-              action: "copy-link",
-              key: "link",
-            },
-            (press) =>
-              press
-                .ref(LinkRef)
-                .attr("tabindex", "-1")
-                .onMount(
-                  PresentCopy({
-                    action: "copy-link",
-                    noun: "link",
-                    beforeCopy: () => messageLink(message.id),
-                  }),
-                ),
-          )
-        : null,
+      actionPress(
+        h,
+        "symbol",
+        "lf-msg-control lf-msg-link",
+        "Copy link to message",
+        {
+          action: "copy-link",
+          key: "link",
+        },
+        (press) =>
+          press
+            .ref(LinkRef)
+            .attr("tabindex", "-1")
+            .attr("disabled", message.linkable ? undefined : "")
+            .onMount(
+              PresentCopy({
+                action: "copy-link",
+                noun: "link",
+                beforeCopy: () => messageLink(message.id),
+              }),
+            ),
+      ),
       markdown
         ? actionPress(
             h,
@@ -992,8 +993,9 @@ function controlsView(
 const editScope = (surface: string) => `${surface}.edit`;
 
 /** A message as its keys read it (thread-keys.ts). */
-const keyed = ({ id, markdown, linkable }: MessageReading): KeyedMessage => ({
+const keyed = ({ id, key, markdown, linkable }: MessageReading): KeyedMessage => ({
   id,
+  key,
   copies: Boolean(markdown),
   links: linkable,
 });
@@ -1137,7 +1139,7 @@ const drawingView = (h: MessageH, link: MessageReading["drawing"]) =>
 
 const RewriteDrafts = UiAtom.family(draftAtom, { name: "ThreadMessage.rewrite" });
 const editSelectKey = (_model: unknown, props: ThreadMessageProps) =>
-  props.message.editable ? props.message.id : "";
+  props.message.editable ? props.message.key : "";
 
 // A press on a link to a place the shown revision lacks says why, as an error, which
 // its title says only to a resting pointer (message-links.js).
@@ -1168,10 +1170,10 @@ const ThreadMessageNoDeps = Html.component({
     rewriteDraft: {
       provider: RewriteDrafts,
       select: (_model, { message }) =>
-        message.editable ? rewriteContext(message.id) : "",
+        message.editable ? rewriteContext(message.key) : "",
     },
     // Whether the user is in this message, where its copy keys act on it.
-    here: { provider: MessageIn, select: (_model, { message }) => message.id },
+    here: { provider: MessageIn, select: (_model, { message }) => message.key },
     // Which of its links name places the shown revision lacks (message-links.js).
     missing: {
       provider: MissingLinks,
@@ -1204,7 +1206,7 @@ const ThreadMessageNoDeps = Html.component({
       return copying && message.editable
         ? $.run(
             OpenRewrite.make({
-              id: message.id,
+              id: message.key,
               drawing: copying.scope,
               thread: message.thread,
             }),
@@ -1214,7 +1216,7 @@ const ThreadMessageNoDeps = Html.component({
     ClosedEdit: ($, { discard, fallbackLand }) =>
       $.run(
         CloseAndLandRewrite.make({
-          id: $.props.message.id,
+          id: $.props.message.key,
           discard,
           fallbackLand,
           land: $.props.commands.edit.land,
@@ -1226,7 +1228,7 @@ const ThreadMessageNoDeps = Html.component({
         Rewriting.make({
           act,
           value,
-          id: message.id,
+          id: message.key,
           thread: message.thread,
           said: message.body.text,
           base: message.base,
@@ -1377,7 +1379,7 @@ const ThreadMessageNoDeps = Html.component({
                 .attr("data-lf-offer", "")
                 .onMount(
                   RewriteEditorMount({
-                    id: message.id,
+                    id: message.key,
                     said: message.body.text,
                     base: message.base,
                     entering,
@@ -1386,13 +1388,13 @@ const ThreadMessageNoDeps = Html.component({
                 )
                 .children(
                   CommentField(h, {
-                    key: rewriteContext(message.id),
+                    key: rewriteContext(message.key),
                     props: rewriteField(
-                      message.id,
+                      message.key,
                       message.body.text,
                       message.base,
                       rewriteWords,
-                      commands.edit.hasPrevious(message.id),
+                      commands.edit.hasPrevious(message.key),
                     ),
                     onEmit: {
                       Edited: ({ value }) =>
@@ -1465,7 +1467,7 @@ const ThreadMessageNoDeps = Html.component({
       .attr("hidden", folded ? "until-found" : undefined)
       .onMount(
         MessageNode({
-          id: message.id,
+          id: message.key,
           scope: drawing,
           editable: message.editable && !h.props.leaving,
           released,

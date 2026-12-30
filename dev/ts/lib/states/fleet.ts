@@ -3,6 +3,7 @@
  */
 import { DateTime } from "effect";
 import type * as Playwright from "playwright-core";
+import type { ServedLivePage } from "../../../../browser/types/contract.ts";
 import { EventRecord } from "../../../../server/records/events.ts";
 import { settle, textField, waitUntilReady } from "../browser.ts";
 import { decodeJsonSync } from "../cli.ts";
@@ -24,6 +25,7 @@ export interface FleetRow {
     title: string | null;
     readonly target: null;
     thread: string | null;
+    offer: ServedLivePage["questions"][number]["offer"];
   }>;
   readonly threads: { readonly open: number; readonly unread: number };
   readonly unread_threads: Array<{
@@ -76,6 +78,7 @@ export const fleetRow = (
       title: null,
       target: null,
       thread: null,
+      offer: null,
     })),
     threads: { open: unread, unread },
     unread_threads: Array.from({ length: unread }, (_, n) => ({
@@ -289,10 +292,39 @@ export async function fleetAgentOrder(
     activity: { step },
   };
   const camera = fleetRow(origin, "camera", "Nest box camera", "Claude", 1, 0);
-  camera.questions[0]!.title = "Which box should it watch first?";
+  const asks = (row: FleetRow, title: string, ...names: ReadonlyArray<string>) => {
+    const question = row.questions[0]!;
+    question.title = title;
+    const choices = names.map((name, n) => ({
+      id: `c${n}`,
+      name: name.replace("*", ""),
+      recommended: name.endsWith("*"),
+    }));
+    question.offer = { choices, reading: "listed" };
+    return row;
+  };
   const pages = [
-    camera,
-    fleetRow(origin, "release", "Ship the importer release", "Claude", 1, 1, importer),
+    asks(
+      camera,
+      "Which box should it watch first?",
+      "The oak by the gate*",
+      "The barn",
+    ),
+    asks(
+      fleetRow(
+        origin,
+        "release",
+        "Ship the importer release",
+        "Claude",
+        1,
+        1,
+        importer,
+      ),
+      "Ship it today, with the slow count?",
+      "Ship it, and mend the count next week",
+      "Hold it until the count is quick*",
+      "Ship it without the count",
+    ),
     fleetRow(origin, "schema", "Schema review", "Claude", 1, 0, {
       ...importer,
       activity: working,
@@ -329,6 +361,21 @@ export async function fleetSummary(
   await ctx
     .expect(page.getByRole("listitem").filter({ hasText: "so slow?" }))
     .toContainText("counts every photo twice");
+  await settle(page);
+}
+
+/** The Summary once one of its questions is answered there. */
+export async function fleetSummaryAnswered(
+  page: Playwright.Page,
+  ctx: DriveContext,
+): Promise<void> {
+  await fleetSummary(page, ctx);
+  await page.route("**/api/pages/*/answer", (route) =>
+    route.fulfill({ body: '{"ok":true}', contentType: "application/json" }),
+  );
+  const choice = page.getByRole("button", { name: "Hold it until the count is quick" });
+  await choice.click();
+  await ctx.expect(choice).toHaveAttribute("aria-pressed", "true");
   await settle(page);
 }
 

@@ -49,7 +49,6 @@ const LAYER = "edge-layer";
 const MANIFEST = {
   release: RELEASE,
   scope: SCOPE,
-  drafts_format: "leaf-drafts/51",
   routes: {
     layer: ["runtime", "widgets", "vendor"],
     session: ["media", "revisions", "versions"],

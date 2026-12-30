@@ -28,7 +28,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import type { RefusedError, RecordCorruptError } from "../platform/refusals";
+import type { RefusedError } from "../platform/refusals";
 import { elapsedMs, readEnv, retryDelaySeconds } from "../platform/util";
 import {
   type Activation,
@@ -98,7 +98,6 @@ export const untold = (
 
 type HandoverError =
   | RefusedError
-  | RecordCorruptError
   | FileLockError
   | LockTimeoutError
   | PlatformError.PlatformError;

@@ -9,20 +9,12 @@ import {
   launcher,
   PAGE_WRITTEN,
   pluginRoot,
-  recordName,
   resolvePageDir,
   strayLink,
   writeFileDurable,
 } from "./files";
 
 describe("storage/files", () => {
-  it("strips @<since> record suffixes in recordName", () => {
-    assert.strictEqual(recordName("files@50.json"), "files.json");
-    assert.strictEqual(recordName("abc.completion@43.xyz"), "abc.completion.xyz");
-    assert.strictEqual(recordName("plain@5"), "plain");
-    assert.strictEqual(recordName("events.jsonl"), "events.jsonl");
-  });
-
   it.live("discovers pluginRoot and launcher upward from the runtime location", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -77,14 +69,14 @@ describe("storage/files", () => {
         yield* fs.symlink(pageDir, pageLink);
         assert.strictEqual(yield* resolvePageDir(pageLink), canonical);
 
-        // Stray symlink under a Leaf-owned shaped record name (`files@50.json`) is refused.
+        // Stray symlink under a Leaf-owned record name (`files.json`) is refused.
         const outside = pathService.join(dir, "outside.json");
         yield* fs.writeFileString(outside, "{}");
-        const stray = pathService.join(pageDir, "files@50.json");
+        const stray = pathService.join(pageDir, "files.json");
         yield* fs.symlink(outside, stray);
         assert.strictEqual(
           yield* strayLink(canonical),
-          pathService.join(canonical, "files@50.json"),
+          pathService.join(canonical, "files.json"),
         );
 
         const strayErr = yield* Effect.flip(resolvePageDir(pageDir));

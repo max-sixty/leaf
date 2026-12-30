@@ -560,10 +560,10 @@ leaf server start ./review</code></pre>
                   <code>leaf delivery read</code>.
                 </p>
                 <p id="practice-caption">
-                  Open <strong>Show activity</strong> below, choose a policy, then press
+                  Open <strong>Activity</strong> below, choose a policy, then press
                   <strong>Show 1 new</strong> to see it. Open the Leaf menu and choose
-                  <strong>Undo</strong>; press <strong>Refresh activity</strong> in the
-                  feed to see the choice marked withdrawn.
+                  <strong>Undo</strong>; press <strong>Refresh</strong> in the feed to
+                  see the choice marked withdrawn.
                 </p>
                 <lf-sample
                   id="queue-example"
@@ -2592,8 +2592,7 @@ flowchart TD
               </figure>
               <p id="data-bookkeeping-lede">
                 Leaf also keeps records for serving, live harness activity, browser
-                presence, delivery and diagnostics. A JSON record’s name on disk carries
-                its format’s number, as in <code>reader@1.json</code>:
+                presence, delivery and diagnostics:
               </p>
               <table id="data-table">
                 <thead>
@@ -2901,15 +2900,15 @@ flowchart TD
               <p id="try-walkthrough">
                 The inline sample uses this page’s event log and Undo. Its activity feed
                 lists the page’s history newest first. Open
-                <strong>Show activity</strong>, then type
+                <strong>Activity</strong>, then type
                 <em>After the canary is healthy</em> into <em>Something else</em>, and
-                press <kbd>Enter</kbd>. Press the notice counting new rows to reveal the
+                press <kbd>Enter</kbd>. Press <strong>Show 1 new</strong> to reveal the
                 answer. Pick <em>Later</em>, which takes its place and leaves the words
                 in the field. Then press <kbd>⌘Z</kbd> (<kbd>Ctrl+Z</kbd> off a Mac)
                 twice. The first press brings back the answer in words, and the second
-                takes it back too and returns the words to the field. Press the activity
-                notice to read the changed history; it waits so arrivals never move the
-                text being read.
+                takes it back too and returns the words to the field. Press
+                <strong>Show 1 new</strong> again to read the changed history; it waits
+                so arrivals never move the text being read.
               </p>
               <lf-sample
                 id="try-sample"
@@ -7290,7 +7289,7 @@ flowchart LR
                 <lf-activity id="verdict-activity"></lf-activity>
               </lf-sample>
               <p id="verdict-live-steps">
-                Open <strong>Show activity</strong>, press <strong>Ship</strong>, then
+                Open <strong>Activity</strong>, press <strong>Ship</strong>, then
                 <strong>Show 1 new</strong>, and undo with <kbd>⌘Z</kbd> (<kbd
                   >Ctrl+Z</kbd
                 >
@@ -7707,7 +7706,12 @@ export default defineWidget("lf-verdict", Verdict);
                   href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-leaf.md"
                   >Extending Leaf</a
                 >
-                describes each form,
+                and
+                <a
+                  href="https://github.com/max-sixty/leaf/blob/main/skills/leaf/references/extending-styling.md"
+                  >Styling widgets, themes, and Leaf's chrome</a
+                >
+                describe each form,
                 <a
                   href="https://github.com/max-sixty/leaf/blob/main/browser/runtime/kernel-registry.json"
                   ><code>kernel-registry.json</code></a

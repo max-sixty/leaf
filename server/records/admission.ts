@@ -283,7 +283,7 @@ export interface LoadPageSnapshotOptions {
 
 /**
  * Load the newest and batch-named stored revisions, active vocabulary, data
- * publications, and bound files (`files@50.json`) for `pageDir` once in Effect,
+ * publications, and bound files (`files.json`) for `pageDir` once in Effect,
  * returning a pure `PageView` snapshot for admission.
  */
 export const loadPageSnapshotView = Effect.fn("admission.loadPageSnapshotView")(

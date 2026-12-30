@@ -21,7 +21,6 @@ import {
   type StructuredFinding,
   formatFindingText,
   formatQuoted,
-  type RecordCorruptError,
 } from "../platform/refusals";
 import {
   type PresenceReading,
@@ -741,12 +740,10 @@ export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
   const canonical = yield* canonicalPath(pageDir);
   const active = yield* loadActiveRevision(canonical, events, options?.preloaded).pipe(
     Effect.catchTag("RefusedError", (refused) =>
-      Effect.fail(
-        // Findings name what a package broke; a refusal of the page's own has its repair.
-        refused.findings === undefined
-          ? refused
-          : pageUnreadable(refused.reason, canonical, { damaged: true }),
-      ),
+      // Findings name what a package broke; a refusal of the page's own has its repair.
+      refused.findings === undefined
+        ? Effect.fail(refused)
+        : pageUnreadable(refused.reason, canonical, { damaged: true }),
     ),
   );
   const nowIso = options?.nowIso ?? DateTime.formatIso(yield* DateTime.now);
@@ -949,7 +946,7 @@ export const capturePageAnchor = Effect.fn("pageOps.capturePageAnchor")(function
     readonly anchor: Readonly<Record<string, unknown>>;
     readonly findings: ReadonlyArray<StructuredFinding>;
   },
-  RefusedError | RecordCorruptError | PlatformError.PlatformError,
+  RefusedError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | RevisionCache | Harnesses | Claims
 > {
   const canonical = yield* canonicalPath(pageDir);

@@ -1859,13 +1859,12 @@ exec "${process.execPath}" -e '
       state,
       "leaf",
       "sessions",
-      `${sessionKey(sessionId)}@71.lifecycle`,
+      `${sessionKey(sessionId)}.lifecycle`,
     );
     fs.mkdirSync(path.dirname(lifecycleFile), { recursive: true });
     fs.writeFileSync(
       lifecycleFile,
       JSON.stringify({
-        format: "leaf-session/71",
         id: sessionId,
         generation: "gen-journey-test",
         revision: 1,
@@ -1879,9 +1878,8 @@ exec "${process.execPath}" -e '
     const antigravityDir = path.join(state, "leaf", "antigravity");
     fs.mkdirSync(antigravityDir, { recursive: true });
     fs.writeFileSync(
-      path.join(antigravityDir, `${process.pid}@1.json`),
+      path.join(antigravityDir, `${process.pid}.json`),
       JSON.stringify({
-        format: "leaf-antigravity-endpoint/1",
         address: "127.0.0.1:1",
         token: "",
         pid: process.pid,

@@ -1,4 +1,4 @@
-/** Disposable snapshot of the reader's browser (`<pageDir>/reader@1.json`). */
+/** Disposable snapshot of the reader's browser (`<pageDir>/reader.json`). */
 import { Clock, Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
 import { RefusedError } from "../platform/refusals";
 import { READER_FILE } from "../storage/files";
@@ -26,7 +26,6 @@ export type ReaderRecord = Schema.Schema.Type<typeof ReaderRecordSchema>;
 
 const READER_RECORD = defineRecord<ReaderRecord>({
   kind: "reader",
-  since: 1,
   schema: ReaderRecordSchema,
 });
 
@@ -39,9 +38,7 @@ export const readReader = Effect.fn("reader.readReader")(function* (
   FileSystem.FileSystem | Path.Path
 > {
   const pathService = yield* Path.Path;
-  const record = yield* READER_RECORD.read(pathService.join(pageDir, READER_FILE)).pipe(
-    Effect.catchTag("RecordCorruptError", () => Effect.undefined),
-  );
+  const record = yield* READER_RECORD.read(pathService.join(pageDir, READER_FILE));
   return record ?? null;
 });
 
@@ -57,7 +54,7 @@ export const viewedAt = Effect.fn("reader.viewedAt")(function* (
   return reader !== null ? reader.viewed : null;
 });
 
-/** Validate and atomically replace `<pageDir>/reader@1.json`. */
+/** Validate and atomically replace `<pageDir>/reader.json`. */
 export const observeReader = Effect.fn("reader.observeReader")(function* (
   pageDir: string,
   payload: Readonly<Record<string, unknown>>,

@@ -978,7 +978,7 @@ type DraftPart = "page" | "comment" | "reply" | "rewrite" | "widget";
 //   (`anchoredCommentBoxCtx`), its record holding the anchor (`AnchoredCommentBoxDraft`);
 // - `reply`: a thread's reply box, under the thread's key (`threadKey`, a first
 //   message's attempt until the log names the thread);
-// - `rewrite`: a rewrite of a message, under that message's id (thread/message-edit.js).
+// - `rewrite`: a rewrite of a message, under that message's key (thread/message-edit.js).
 // - `widget`: the words a widget's verb will record (`widgetDraft`), a value rather than
 //   a message, listed only while the page shown lacks the widget whose box holds them.
 const PREFIX: Record<DraftPart, string> = {
@@ -1028,7 +1028,7 @@ export type AnchoredCommentBoxDraft = {
 // A passage comment's draft, as the anchored comment box (annotations/composing/box.js)
 // keeps it. `anchoredCommentBoxCtx` is the key the draft is kept under, one for each
 // passage, and `anchoredCommentBoxPayload` is the record kept beside the words, touched
-// now. DRAFT_FORMAT identifies the record's complete current shape, which
+// now. `DRAFT_FORMAT` marks the payload apart from a widget's own payload, which
 // `isAnchoredCommentBoxDraft` checks before its box is restored.
 export const anchoredCommentBoxCtx = (anchor: CommentAnchor | null) =>
   commentContext(anchorKey(anchor));

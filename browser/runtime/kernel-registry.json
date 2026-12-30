@@ -22,6 +22,7 @@
       "--lf-axis-edge",
       "--lf-axis-x",
       "--lf-block-control-inset",
+      "--lf-block-gap",
       "--lf-block-frame",
       "--lf-border",
       "--lf-bottom",
@@ -67,6 +68,7 @@
       "--lf-font-code",
       "--lf-font-compact",
       "--lf-font-file",
+      "--lf-font-file-title",
       "--lf-font-fine",
       "--lf-font-heading",
       "--lf-font-message",
@@ -326,12 +328,11 @@
   "$events": {
     "protocol": 99,
     "draft": {
-      "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out: here `properties` beside a `leaf:` reference add to the object it names, as the build writes it in for the protocol baseline (`build/browser/contract-types.mjs`). Its `format`, `leaf-draft/<since>`, numbers this payload's shape as `defineRecord` numbers a record's (`layer-registry.md`, \"Page protocol\"); the anchored comment box reads only its current format.",
-      "since": 55,
+      "description": "The anchored comment box's submission payload, kept beside its words in the shared draft generation (`runtime/records/drafts.js`): the anchor and the revision it was captured on, whether it is a suggestion or about design, its drawing, and when it was last touched. A draft's drawing adds `at`, the matrix that stands it in its anchor's element, which the comment leaves out. Its `format` (`leaf-draft`) marks this payload apart from a widget's own payload, and `isAnchoredCommentBoxDraft` checks its fields before restoring the box.",
       "schema": {
         "type": "object",
         "properties": {
-          "format": { "type": "string" },
+          "format": { "const": "leaf-draft" },
           "anchor": {
             "anyOf": [
               { "$ref": "leaf:event/comment#/properties/anchor" },

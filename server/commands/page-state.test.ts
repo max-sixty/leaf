@@ -463,7 +463,7 @@ describe("commands/page-state — behavioral contract & CLI", () => {
     );
   });
 
-  it("lists cached drawn-visuals@75 parts and items and calls the drawVisuals seam when uncached", async () => {
+  it("lists cached drawn-visuals parts and items and calls the drawVisuals seam when uncached", async () => {
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {

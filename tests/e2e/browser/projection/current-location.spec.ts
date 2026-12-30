@@ -483,7 +483,7 @@ for (const start of ["generated", "authored"] as const) {
     await openPage(page, served.baseUrl);
 
     const first = page.locator(
-      start === "generated" ? "#feed .lf-activity-news" : "#first",
+      start === "generated" ? "#feed .lf-activity-toggle" : "#first",
     );
     await first.focus();
     await expect(first).toBeFocused();

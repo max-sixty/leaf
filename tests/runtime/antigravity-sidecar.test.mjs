@@ -37,7 +37,7 @@ function makeTempDir() {
 }
 
 describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
-  it("writes canonical per-PID antigravity/<pid>@1.json with 0600 permissions, sidecar flag, and LS env fields", () => {
+  it("writes canonical per-PID antigravity/<pid>.json with 0600 permissions, sidecar flag, and LS env fields", () => {
     const root = makeTempDir();
     try {
       const env = {
@@ -48,11 +48,10 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
         ANTIGRAVITY_APP_DATA_DIR: "/Users/test/.gemini/antigravity",
       };
       writeAppEndpoint(env, { pid: 4242 });
-      const target = join(resolveStateHome(env), "antigravity", "4242@1.json");
+      const target = join(resolveStateHome(env), "antigravity", "4242.json");
       const mode = statSync(target).mode & 0o777;
       assert.equal(mode, 0o600);
       assert.deepEqual(JSON.parse(readFileSync(target, "utf-8")), {
-        format: "leaf-antigravity-endpoint/1",
         pid: 4242,
         sidecar: true,
         address: "127.0.0.1:51234",
@@ -67,10 +66,9 @@ describe("Antigravity Leaf sidecar state reader and endpoint publisher", () => {
       const minimalTarget = join(
         resolveStateHome(minimalEnv),
         "antigravity",
-        "4243@1.json",
+        "4243.json",
       );
       assert.deepEqual(JSON.parse(readFileSync(minimalTarget, "utf-8")), {
-        format: "leaf-antigravity-endpoint/1",
         pid: 4243,
         sidecar: true,
       });

@@ -152,7 +152,7 @@ test("the live page adopts a revision and stamps it without replacing main", asy
   await page.evaluate(() => {
     (window as LiveProbeWindow).__leafMain = document.querySelector("main");
   });
-  await served.run(["page", "stamp", served.pageDir, "--text", "new findings"]);
+  await served.run(["page", "publish", served.pageDir, "--text", "new findings"]);
   await told(page);
   await expect(
     (await panelControl(page, "versions")).locator(".lf-fp-value"),
@@ -179,7 +179,7 @@ test("stamped live draft and its unstamped view keep distinct menu rows", async 
   await openPage(page, served.baseUrl);
 
   await saveSource(served, page, LIVE_V2);
-  await served.run(["page", "stamp", served.pageDir, "--text", "second"]);
+  await served.run(["page", "publish", served.pageDir, "--text", "second"]);
   await told(page);
 
   await page.locator("#live-reading").click({ clickCount: 3 });

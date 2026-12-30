@@ -194,7 +194,7 @@ test.describe("single-space message content with shift watch", () => {
         await send.hover();
         const hovered = await glyphActionFace(send);
         expect(hovered.press).toBe("rgba(0, 0, 0, 0)");
-        expect(hovered.disc).toBe(await tokenColour(page, "--lf-ok-wash"));
+        expect(hovered.disc).toBe(await tokenColour(page, "--lf-ok-tint"));
         await sending(page, `the ${boxKind} message`, () => send.click());
       }
       const messages = (await served.readEvents()).filter(

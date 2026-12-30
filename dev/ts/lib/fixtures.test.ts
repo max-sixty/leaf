@@ -175,7 +175,7 @@ describe("preparePage", () => {
           mkdirSync(pageDir, { recursive: true });
           return "";
         }
-        if (args[0] === "page" && args[1] === "stamp") {
+        if (args[0] === "page" && args[1] === "publish") {
           steps.push(`stamp:${args[4]}`);
         }
         return "";

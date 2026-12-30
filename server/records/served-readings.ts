@@ -225,10 +225,10 @@ export const ServedWorkReason = named(
       "stopped",
       "quiet",
       "undelivered",
-      "pickup_failed",
+      "delivery_failed",
     ]),
   ),
-  "What a state leaves out (`work-status.ts`). Under `running`: `awaiting_user`, the agent's turn waits on the user in its own window. Under `waiting`: `awaiting_user`, an update that turn has not started waits behind the same window; `pickup_failed`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a pickup nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the pickup grace, or while the session is away.",
+  "What a state leaves out (`work-status.ts`). Under `running`: `awaiting_user`, the agent's turn waits on the user in its own window. Under `waiting`: `awaiting_user`, an update that turn has not started waits behind the same window; `delivery_failed`, the harness gave up and handed it back. Under `stalled`: `stopped`, the turn that took it in was seen to end before answering, or the start on it no longer holds since its session's generation ended or another session took the page; `quiet`, another session's start or a delivery nothing has renewed within the working grace; `undelivered`, no turn has taken it in past the delivery grace, or while the session is away.",
 );
 export type ServedWorkReason = typeof ServedWorkReason.Type;
 
@@ -381,7 +381,7 @@ const WorkflowBase = {
   delivery_turn: NullableString,
   handed_seq: doc(
     NullableInt,
-    "The first pickup that handed the input toward a session, queued or opened, which a start on it must come after (`activity.holdingStart`), or null before any.",
+    "The first delivery that handed the input toward a session, queued or opened, which a start on it must come after (`activity.holdingStart`), or null before any.",
   ),
   agent: NullableString,
   session: NullableString,
@@ -625,10 +625,10 @@ const ServedAnswer = named(
         "What the user answered a widget's question with in their own words, beside what `value` records (`$verbs.words`).",
       ),
     ),
-    says: Schema.optionalKey(
+    summary: Schema.optionalKey(
       doc(
         Schema.String,
-        "The answer in the words the user saw as they gave it: a widget's own for its press (`says` on the action), or the words or emoji of a message.",
+        "The answer in the words the user saw as they gave it: a widget's own for its press (`summary` on the action), or the words or emoji of a message.",
       ),
     ),
     event: Schema.NullOr(ServedEventReference),
@@ -798,7 +798,7 @@ export const ServedTask = named(
         NullableString,
         "On an own task: the note for its current open status (such as what an `on_hold` task waits on), in the agent's words, or null.",
       ),
-      gates: doc(
+      blocks: doc(
         Strings,
         "On an own task: the ids of the questions it keeps out of Questions while open (`tasks`).",
       ),

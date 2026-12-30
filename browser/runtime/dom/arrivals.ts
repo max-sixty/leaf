@@ -584,8 +584,8 @@ export const scrollDrawn = () => undrawn?.promise ?? null;
 // Stop the scroll the browser drives in a box, leaving the box where it stands, as a
 // landing does before it places its destination (scrolling.js, `stopBrowserScroll`)
 // and a step (`stepTo`). It is the one scroll
-// write meant to move nothing, which the write watch knows by this name
-// (tests/write_watch.js, `EXPECTED_SCROLLS`). An instant write alone stops too little:
+// write meant to move nothing, which the write watch knows by its two writes
+// (tests/write_watch.js). An instant write alone stops too little:
 // no instant write, even one that moves the box, stops the smooth scroll a key such as
 // PageDown sets off, in Chromium or Firefox, and Firefox doesn't stop any smooth scroll
 // for a write of the position the page last saw (Chromium 158 and Firefox 159). So a

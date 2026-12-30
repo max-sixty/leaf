@@ -228,7 +228,7 @@ test("what the user set is recorded once they pause, and the rest is left to the
     assert.deepEqual(record(s), {
       verb: "tune",
       detail: { values: { title: "Ridge note" } },
-      says: "Changed “Which card?”",
+      summary: "Changed “Which card?”",
     });
     s.props((current) => ({
       ...current,
@@ -376,7 +376,7 @@ test("a press sends the choices and not the scene, after what waits to be record
         says: { act: "Build it", summary: "A loud card." },
       },
       // What Questions then shows as the answer.
-      says: "Build it · A loud card. · title: Field note, tone: loud",
+      summary: "Build it · A loud card. · title: Field note, tone: loud",
     });
   }));
 
@@ -822,7 +822,7 @@ test("label-less explorer says and preset flushing", () => {
     (s) => {
       s.send(read({ title: "One" }));
       pause(s);
-      assert.equal(record(s).says, "Changed your choice");
+      assert.equal(record(s).summary, "Changed your choice");
     },
     undefined,
     { attrs: { id: "card", settled: "" } },
@@ -1244,7 +1244,7 @@ async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
                     spec: PLAYGROUND_SPEC,
                     scope: "page",
                     value: event.detail,
-                    restated: [],
+                    invalidated: [],
                     rank: null,
                     in_force: latest.get(`${event.widget}\0${event.verb}`) === event.id,
                   })),
@@ -1264,7 +1264,7 @@ async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
     );
   };
 
-  const makeEvent = (widget, verb, detail, says) => {
+  const makeEvent = (widget, verb, detail, summary) => {
     const seq = ++logSeq;
     return {
       id: `pg-ev-${taken}-${seq}`,
@@ -1273,14 +1273,14 @@ async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
       widget,
       verb,
       detail,
-      ...(says !== undefined && { says }),
+      ...(summary !== undefined && { summary }),
       revision: 1,
       attempt: `pg-att-${taken}-${seq}`,
     };
   };
 
-  const append = (widget, verb, detail, says) => {
-    const event = makeEvent(widget, verb, detail, says);
+  const append = (widget, verb, detail, summary) => {
+    const event = makeEvent(widget, verb, detail, summary);
     events = [...events, event];
     adopt();
     return event;
@@ -1290,7 +1290,7 @@ async function mountPlayground(html, { keys = false, beforeLoad } = {}) {
     CommandDispatch,
     /** @type {any} */ ({
       recordWidgetAction: (identity, action) => {
-        const ev = append(identity.id, action.verb, action.detail, action.says);
+        const ev = append(identity.id, action.verb, action.detail, action.summary);
         return Promise.resolve({ id: ev.id });
       },
     }),
@@ -1712,7 +1712,7 @@ test("mounted revisions keep surviving edits across DOM rewrapping, drop removed
   }
 });
 
-test("mounted choice changed after sending outlives restated rewrite across untouched, offered, withdrawn, and typed cases", async () => {
+test("mounted choice changed after sending outlives invalidated rewrite across untouched, offered, withdrawn, and typed cases", async () => {
   const cases = {
     untouched: { worktop: null, tap: null, shows: ["oak", "brass"] },
     offered: { worktop: "laminate", tap: null, shows: ["laminate", "brass"] },

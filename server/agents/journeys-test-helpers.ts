@@ -280,7 +280,7 @@ export const stopOnScopeExit = (pageDir: string) =>
 
 export const declareHandover = (pageDir: string, ts?: string) =>
   appendEvent(pageDir, {
-    kind: "handover",
+    kind: "handoff",
     author: "agent",
     ...(ts !== undefined ? { ts } : {}),
   });

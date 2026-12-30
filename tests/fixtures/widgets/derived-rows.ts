@@ -10,7 +10,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   widgetProps,
@@ -60,7 +60,7 @@ const Derived = Html.component({
             model.rows.map(({ key, value }) =>
               h.p
                 .key(key)
-                .attrs(datumMarks(key, null))
+                .attrs(itemMarks(key, null))
                 .children(
                   value,
                   h.button

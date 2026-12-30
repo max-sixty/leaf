@@ -139,7 +139,7 @@ const VersionEntrySchema = Schema.Struct({
 const PageSourceSchema = Schema.Struct({
   file: Schema.String,
   digest: Schema.String.annotateKey({
-    description: "digest of index.html and page/ for `page stamp --replace`",
+    description: "digest of index.html and page/ for `page publish --replace`",
   }),
   live: Schema.Boolean.annotateKey({
     description: "whether the saved source is active",
@@ -149,11 +149,11 @@ const PageSourceSchema = Schema.Struct({
   }),
 }).annotate({ identifier: "PageSource" });
 
-const HandoverSchema = Schema.Struct({
+const HandoffSchema = Schema.Struct({
   ts: Schema.optionalKey(Schema.String),
 }).annotate({
-  identifier: "Handover",
-  description: "last handover timestamp, or empty before handover",
+  identifier: "Handoff",
+  description: "last handoff timestamp, or empty before handoff",
 });
 
 const ServerSchema = Schema.Struct({
@@ -219,7 +219,7 @@ const WidgetReportSchema = Schema.Struct({
   seq: Schema.Int,
   agent: Schema.NullOr(Schema.String),
   session: Schema.NullOr(Schema.String),
-  disposition: Schema.Literals(["effective", "superseded", "settled"]),
+  disposition: Schema.Literals(["effective", "replaced", "settled"]),
 }).annotate({ identifier: "WidgetReport" });
 
 const GrantedFileEntrySchema = Schema.Struct({
@@ -346,7 +346,7 @@ const OmittedCountsSchema = Schema.Struct({
 
 const FindingSchema = Schema.Struct({
   code: Schema.String,
-  severity: Schema.Literals(["error", "advice"]),
+  severity: Schema.Literals(["error", "warning"]),
   at: Schema.optionalKey(Schema.String),
   samples: Schema.optionalKey(Schema.Array(Schema.NullOr(Schema.String))),
   values: Schema.optionalKey(AnyRecord),
@@ -362,7 +362,7 @@ export const WholePageStateSchema = Schema.Struct({
   }),
   versions: Schema.Array(VersionEntrySchema),
   source: PageSourceSchema,
-  handover: HandoverSchema,
+  handoff: HandoffSchema,
   listening: Schema.Boolean,
   cursor: Schema.Int,
   user_unacknowledged: Schema.Int,
@@ -573,7 +573,7 @@ const MESSAGE_COPY_KEYS = [
   "session",
   "parent",
   "responds",
-  "ephemeral",
+  "progress",
   "revision",
   "anchor",
   "edited",
@@ -937,7 +937,7 @@ const projectWholePage = Effect.fn("pageState.projectWholePage")(function* (
       live: ctx.sourceError === null && ctx.activeDescriptor !== null,
       error: ctx.sourceError,
     },
-    handover: ctx.present.handover,
+    handoff: ctx.present.handoff,
     listening: ctx.present.listening,
     cursor: ctx.present.cursor,
     user_unacknowledged: ctx.present.user_unacknowledged,

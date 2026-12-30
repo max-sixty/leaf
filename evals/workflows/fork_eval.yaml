@@ -322,7 +322,7 @@ conversations:
         answering.
         {"ack": "confirmed", "batches": [{"page": "{page}",
         "events": [{"kind": "action", "id": "a1", "author": "user", "widget": "lint-pick",
-        "verb": "choose", "detail": {"value": ["lint-39"]}, "says": "Raise it to 3.9"}]}]}
+        "verb": "choose", "detail": {"value": ["lint-39"]}, "excerpts": {"lint-39": "Raise it to 3.9"}}]}]}
   # The user's comment on the cache page's findings, delivered between turns.
   warmup-asked:
     - user: |-
@@ -2235,7 +2235,7 @@ cases:
           [{"id": "r1", "title": "Release bf40b427 deployment checks passed",
           "anchor": null, "resolved": null, "messages": [{"id": "r2", "author":
           "agent", "text": "recording that release bf40b427 passed its deployment
-          checks on the board", "ephemeral": true}]}], "handling": {"h1": "Do the
+          checks on the board", "progress": true}]}], "handling": {"h1": "Do the
           work, put the result on the page, and answer with `leaf thread reply
           <answer.ref> <declaration> --file reply.md`: what changed, in a sentence or
           two, linking the section that shows it."}, "events": [{"kind": "comment",

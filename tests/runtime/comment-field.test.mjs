@@ -270,7 +270,7 @@ test("a press of the microphone, by pointer or by key, starts one dictation, and
 
 test("boxes drawn and taken away leave no mounted registry nodes behind", async (t) => {
   // Warm module-level atoms first so the baseline measures only per-box nodes.
-  const draft = "field-ephemeral";
+  const draft = "field-progress";
   const warm = box(t, draft);
   await drawn();
   warm.remove();

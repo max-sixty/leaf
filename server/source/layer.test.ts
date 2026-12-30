@@ -28,7 +28,7 @@ import {
   KERNEL_PROTOCOL,
   MODULES,
   type RegistryObject,
-  declarationAdvice,
+  declarationWarnings,
 } from "./registry";
 import { stripRegistryOrigin } from "./registry-test-helpers";
 
@@ -1072,7 +1072,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
       const { registry } = yield* shipped;
       const tags = widgets(registry);
       assert.isTrue(tags.some((tag) => "example" in registry[tag]!));
-      assert.deepStrictEqual(declarationAdvice(registry, registry, "shipped"), []);
+      assert.deepStrictEqual(declarationWarnings(registry, registry, "shipped"), []);
       assert.deepStrictEqual(
         tags.filter((tag) => "title" in registry[tag]!),
         [],
@@ -1083,7 +1083,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
       });
       const shared = { "lf-diff": example("lf-diff"), "lf-code": example("lf-code") };
       assert.deepStrictEqual(
-        declarationAdvice(shared, { ...registry, ...shared }, "shared ids"),
+        declarationWarnings(shared, { ...registry, ...shared }, "shared ids"),
         [],
       );
     }).pipe(Effect.provide(BunServices.layer)),

@@ -48,7 +48,7 @@ describe("armRecords", () => {
       path.join(pageDir, "index.html"),
       "<!doctype html><html><head><title>Log</title></head><body><main><p id='p'>Body.</p></main></body></html>",
     );
-    await leaf("page", "stamp", pageDir, "--text", "Draft");
+    await leaf("page", "publish", pageDir, "--text", "Draft");
   });
 
   it("acknowledges the newest event when asked", async () => {

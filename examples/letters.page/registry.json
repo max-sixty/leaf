@@ -1,6 +1,6 @@
 {
   "lf-correspondence": {
-    "description": "This morning’s letters from a `correspondence` source, one open at a time beside everything that has passed between its writer and the reader: the line of every letter, call and meeting, the sentences that bear on today’s, and a reply built from them. The reader says what became of each promise and which of two sentences stands, corrects a fact, chooses which points the reply raises, edits it and hands it over. Each act is an action whose detail says in words what was decided. A comment names its part as `datum`: a letter’s writer (`owen`), a point (`owen/hedge`), one message (`owen-17`) or the reply (`owen/reply`). A link to `#<id>:<datum>` opens it.",
+    "description": "This morning’s letters from a `correspondence` source, one open at a time beside everything that has passed between its writer and the reader: the line of every letter, call and meeting, the sentences that bear on today’s, and a reply built from them. The reader says what became of each promise and which of two sentences stands, corrects a fact, chooses which points the reply raises, edits it and hands it over. Each act is an action whose detail says in words what was decided. A comment names its part as `item`: a letter’s writer (`owen`), a point (`owen/hedge`), one message (`owen-17`) or the reply (`owen/reply`). A link to `#<id>:<item>` opens it.",
     "attributes": {
       "properties": {
         "source": {

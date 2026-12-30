@@ -551,7 +551,7 @@ const wantsPipedStdin = (args: ReadonlyArray<string>): boolean => {
   const second = args[1];
   if (first === "package" && second === "run") return true;
   if (first === "data" && second === "set") return !hasBodyFlag(args);
-  if (first === "page" && second === "stamp") return !hasBodyFlag(args);
+  if (first === "page" && second === "publish") return !hasBodyFlag(args);
   if (
     first === "thread" &&
     (second === "create" ||

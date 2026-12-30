@@ -316,7 +316,7 @@ describe("agents/pi (extension, WatchOwner, ranking, titling)", () => {
               leaf("server", "start", pageDir),
               () => leaf("server", "stop", pageDir).pipe(Effect.scoped, Effect.orDie),
             );
-            yield* leaf("page", "stamp", pageDir, "--text", "first");
+            yield* leaf("page", "publish", pageDir, "--text", "first");
             const command = `leaf server start ${pageDir}`;
             yield* pi.emit("tool_result", { toolName: "bash", input: { command } });
 

@@ -1028,7 +1028,7 @@ console.log(JSON.stringify(response));
 </html>`,
           "utf8",
         );
-        yield* runLeaf(["page", "stamp", pageDir, "--text", "Initial"]);
+        yield* runLeaf(["page", "publish", pageDir, "--text", "Initial"]);
       }).pipe(Effect.provide(TestLayer)),
     );
 

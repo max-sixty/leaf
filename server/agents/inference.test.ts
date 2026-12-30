@@ -1,6 +1,5 @@
-import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
-import { Duration, Effect, Fiber, FileSystem, Path, Result, Schema } from "effect";
+import { Duration, Effect, Fiber, Layer, Result, Schema } from "effect";
 import { withActivatedPage } from "../records/activation";
 import { readEvents } from "../records/events";
 import { buildThreads } from "../records/threads";
@@ -27,7 +26,13 @@ import {
   RateLimitedError,
 } from "./inference/index";
 import { extractReferenceParagraph } from "./instructions";
-import { makeAgentTestLayer } from "./test-helpers";
+import {
+  agentWorkspaceLayer,
+  eventually,
+  mockSpawnerLayer,
+  withEnv,
+  Workspace,
+} from "./test-helpers";
 import { fallbackTitle, ThreadTitles, titleText } from "./thread-titles";
 
 const titleOf = (pageDir: string, thread: string) =>
@@ -40,7 +45,13 @@ const titleOf = (pageDir: string, thread: string) =>
     ),
   );
 
-describe("agents/inference, completions, app-server, thread-titles", () => {
+const InferenceWorkspaceLayer = agentWorkspaceLayer({
+  prefix: "leaf-inf-",
+  harness: "claude-code",
+  sid: "sess-inf",
+});
+
+describe("agents/inference pure formatting and validation", () => {
   it("formats answering prompts, validates JSON answers, and detects Codex 429s", () => {
     const schema = {
       type: "object",
@@ -119,16 +130,18 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
     );
     assert.isUndefined(extractReferenceParagraph(doc, "Missing paragraph"));
   });
+});
 
-  it.live(
+it.layer(InferenceWorkspaceLayer, {
+  excludeTestServices: true,
+  buildPerTest: true,
+})("agents/inference, completions, app-server, thread-titles", (it) => {
+  it.effect(
     "speaks RFC 6455 JSON-RPC over unix:// App Server and completes Inference.inferOnAppServer",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-ws-test-" });
-        const socketPath = pathService.join(dir, "app.sock");
-        const stateHome = pathService.join(dir, "state");
+        const { at, dir } = yield* Workspace;
+        const socketPath = at("app.sock");
 
         yield* startMockUnixAppServer(socketPath, (msg, { send }) => {
           const method = msg["method"];
@@ -207,36 +220,31 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         );
 
         // Full Inference.inferOnAppServer over the same unix:// server!
-        const layer = makeAgentTestLayer({ XDG_STATE_HOME: stateHome });
-        const result = yield* Effect.gen(function* () {
-          const inference = yield* Inference;
-          return yield* inference.inferOnAppServer(endpoint, {
-            input: "Title this",
-            pageDir: dir,
-            instructions: "Return JSON",
-            schema: {
-              type: "object",
-              properties: { title: { type: "string" } },
-              required: ["title"],
-              additionalProperties: false,
-            },
-          });
-        }).pipe(Effect.provide(layer));
+        const inference = yield* Inference;
+        const result = yield* inference.inferOnAppServer(endpoint, {
+          input: "Title this",
+          pageDir: dir,
+          instructions: "Return JSON",
+          schema: {
+            type: "object",
+            properties: { title: { type: "string" } },
+            required: ["title"],
+            additionalProperties: false,
+          },
+        });
 
         assert.deepStrictEqual(result.value, { title: "Unix WS Works" });
         assert.strictEqual(result.usage.inputTokens, 120);
         assert.strictEqual(result.usage.outputTokens, 12);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+      }),
   );
 
   // A turn of the user's own follows the request: its note shows that the program runs,
   // and comes after any note of the request.
-  it.live("keeps the user's `notify` program out of a request to Codex", () =>
+  it.effect("keeps the user's `notify` program out of a request to Codex", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-codex-notify-" });
-      const notified = pathService.join(dir, "notified");
+      const { at, dir, fs, path: pathService } = yield* Workspace;
+      const notified = at("notified");
       const content = [{ type: "output_text", text: '{"title":"Cache"}' }];
       const answer = [
         {
@@ -260,7 +268,7 @@ describe("agents/inference, completions, app-server, thread-titles", () => {
         (server) => Effect.promise(() => server.stop(true)),
       );
       yield* fs.writeFileString(
-        pathService.join(dir, "config.toml"),
+        at("config.toml"),
         `model_provider = "stub"
 notify = ["sh", "-c", 'printf "%s\\n" "$1" >> "$0"', "${notified}"]
 [model_providers.stub]
@@ -281,10 +289,6 @@ supports_websockets = false
           instructions: "",
           schema: { type: "object" },
         }),
-      ).pipe(
-        Effect.provide(
-          makeAgentTestLayer({ XDG_STATE_HOME: pathService.join(dir, "s") }),
-        ),
       );
       assert.deepStrictEqual(answered.value, { title: "Cache" });
 
@@ -295,24 +299,24 @@ supports_websockets = false
         threadId: (thread as { readonly id: string }).id,
         input: [{ type: "text", text: "the user's own turn" }],
       });
-      let runs = "";
-      while (!runs.includes("the user's own turn")) {
-        yield* Effect.sleep(Duration.millis(25));
-        runs = yield* fs.readFileString(notified).pipe(Effect.orElseSucceed(() => ""));
-      }
+      const runs = yield* eventually(
+        fs.readFileString(notified).pipe(
+          Effect.map((text) =>
+            text.includes("the user's own turn") ? text : undefined,
+          ),
+          Effect.orElseSucceed(() => undefined),
+        ),
+      );
       assert.notInclude(runs, "the request");
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 
-  it.live(
+  it.effect(
     "relays Completions, validates LLM endpoint requests, and runs ThreadTitles with fallback",
     () =>
       Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const pathService = yield* Path.Path;
-        const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-inf-test-" });
-        const stateHome = pathService.join(dir, "state");
-        const pageDir = yield* canonicalPath(pathService.join(dir, "page"));
+        const { at, dir, fs, path: pathService } = yield* Workspace;
+        const pageDir = yield* canonicalPath(at("page"));
         yield* fs.makeDirectory(pageDir, { recursive: true });
         yield* fs.writeFileString(pathService.join(pageDir, EVENTS_FILE), "");
         yield* fs.writeFileString(
@@ -327,250 +331,231 @@ supports_websockets = false
           "<!doctype html><html><head><title>Inference</title></head><body><p>Hello</p></body></html>",
         );
 
-        const env = {
-          XDG_STATE_HOME: stateHome,
-          CLAUDE_CODE_SESSION_ID: "sess-inf",
-          CLAUDE_PID: String(process.pid),
-        };
-        const layer = makeAgentTestLayer(env);
+        const claims = yield* Claims;
+        const harnesses = yield* Harnesses;
+        const completions = yield* Completions;
+        const inference = yield* Inference;
+        const titles = yield* ThreadTitles;
 
-        yield* Effect.gen(function* () {
-          const claims = yield* Claims;
-          const harnesses = yield* Harnesses;
-          const completions = yield* Completions;
-          const inference = yield* Inference;
-          const titles = yield* ThreadTitles;
+        // Unclaimed page returns 503 on generateForPage.
+        const unclaimedErr = yield* Effect.flip(
+          inference.generateForPage(pageDir, {
+            input: "hello",
+            schema: { type: "object" },
+          }),
+        );
+        assert.strictEqual(unclaimedErr.status, 503);
 
-          // Unclaimed page returns 503 on generateForPage.
-          const unclaimedErr = yield* Effect.flip(
-            inference.generateForPage(pageDir, {
-              input: "hello",
-              schema: { type: "object" },
-            }),
-          );
-          assert.strictEqual(unclaimedErr.status, 503);
+        // Invalid fields / oversize / unresolved $ref are rejected.
+        const decodeLlmRequest = Schema.decodeUnknownResult(LlmRequestSchema, {
+          onExcessProperty: "error",
+        });
+        for (const badBody of [
+          { input: "hi", schema: { type: "object" }, model: "forbidden" },
+          { input: 42, schema: { type: "object" } },
+          { input: "hi", instructions: 12, schema: { type: "object" } },
+          { input: "hi", schema: [] },
+        ]) {
+          assert.isTrue(Result.isFailure(decodeLlmRequest(badBody)));
+        }
 
-          // Invalid fields / oversize / unresolved $ref are rejected.
-          const decodeLlmRequest = Schema.decodeUnknownResult(LlmRequestSchema, {
-            onExcessProperty: "error",
-          });
-          for (const badBody of [
-            { input: "hi", schema: { type: "object" }, model: "forbidden" },
-            { input: 42, schema: { type: "object" } },
-            { input: "hi", instructions: 12, schema: { type: "object" } },
-            { input: "hi", schema: [] },
-          ]) {
-            assert.isTrue(Result.isFailure(decodeLlmRequest(badBody)));
-          }
+        const bigErr = yield* Effect.flip(
+          inference.generateForPage(pageDir, {
+            input: "x".repeat(MAX_LLM_INPUT_BYTES + 10),
+            schema: { type: "object" },
+          }),
+        );
+        assert.strictEqual(bigErr.status, 400);
 
-          const bigErr = yield* Effect.flip(
-            inference.generateForPage(pageDir, {
-              input: "x".repeat(MAX_LLM_INPUT_BYTES + 10),
-              schema: { type: "object" },
-            }),
-          );
-          assert.strictEqual(bigErr.status, 400);
+        const refErr = yield* Effect.flip(
+          inference.generateForPage(pageDir, {
+            input: "hi",
+            schema: { $ref: "#/$defs/missing" },
+          }),
+        );
+        assert.strictEqual(refErr.status, 400);
 
-          const refErr = yield* Effect.flip(
-            inference.generateForPage(pageDir, {
-              input: "hi",
-              schema: { $ref: "#/$defs/missing" },
-            }),
-          );
-          assert.strictEqual(refErr.status, 400);
+        // Claim page as Claude Code and answer completion asynchronously in parallel!
+        const harness = (yield* harnesses.fromEnv)!;
+        const claim = yield* claims.prepare(harness, pageDir, dir);
+        yield* claims.publish(pageDir, claim);
 
-          // Claim page as Claude Code and answer completion asynchronously in parallel!
-          const harness = (yield* harnesses.fromEnv)!;
-          const claim = yield* claims.prepare(harness, pageDir, dir);
-          yield* claims.publish(pageDir, claim);
-
-          const genFiber = yield* Effect.forkChild(
-            inference.generateForPage(pageDir, {
-              input: "Summarize",
-              instructions: "Return answer JSON",
-              schema: {
-                type: "object",
-                properties: { summary: { type: "string" } },
-                required: ["summary"],
-                additionalProperties: false,
-              },
-            }),
-          );
-
-          // Poll completions.listed until the completion request is posted, then reply.
-          let listedItems: ReadonlyArray<Readonly<Record<string, unknown>>> = [];
-          for (let i = 0; i < 40; i += 1) {
-            listedItems = yield* completions.listed(harness.session);
-            if (listedItems.length > 0) break;
-            yield* Effect.sleep(Duration.millis(25));
-          }
-          assert.strictEqual(listedItems.length, 1);
-          yield* completions.replied(harness.session, {
-            basis: listedItems[0]!["basis"],
-            text: JSON.stringify({ summary: "Concise answer" }),
-            elapsed_ms: 42,
-            usage: {
-              input_tokens: 10,
-              cache_read_input_tokens: 5,
-              cache_creation_input_tokens: 0,
-              output_tokens: 4,
+        const genFiber = yield* Effect.forkChild(
+          inference.generateForPage(pageDir, {
+            input: "Summarize",
+            instructions: "Return answer JSON",
+            schema: {
+              type: "object",
+              properties: { summary: { type: "string" } },
+              required: ["summary"],
+              additionalProperties: false,
             },
-          });
+          }),
+        );
 
-          const llmRes = yield* Fiber.join(genFiber);
-          assert.deepStrictEqual(llmRes.value, { summary: "Concise answer" });
-          assert.strictEqual(llmRes.usage.inputTokens, 15);
-          assert.strictEqual(llmRes.usage.outputTokens, 4);
+        const listedItems = yield* eventually(
+          completions
+            .listed(harness.session)
+            .pipe(Effect.map((items) => (items.length > 0 ? items : undefined))),
+        );
+        assert.strictEqual(listedItems.length, 1);
+        yield* completions.replied(harness.session, {
+          basis: listedItems[0]!["basis"],
+          text: JSON.stringify({ summary: "Concise answer" }),
+          elapsed_ms: 42,
+          usage: {
+            input_tokens: 10,
+            cache_read_input_tokens: 5,
+            cache_creation_input_tokens: 0,
+            output_tokens: 4,
+          },
+        });
 
-          // ThreadTitles: model title write + fallback on non-429 failure.
-          yield* withActivatedPage(pageDir, () => Effect.void);
-          const c1 = yield* withPageTransaction(pageDir, {}, (txn) =>
-            txn
-              .appendAdmitted({
-                kind: "comment",
-                author: "user",
-                revision: 1,
-                text: "How should we structure the new cache?",
-              })
-              .pipe(Effect.map((r) => r.record)),
-          );
-          const logs: Array<string> = [];
-          yield* titles.runTitleTask(
-            () => Effect.succeed({ title: "Cache Structure Design" }),
+        const llmRes = yield* Fiber.join(genFiber);
+        assert.deepStrictEqual(llmRes.value, { summary: "Concise answer" });
+        assert.strictEqual(llmRes.usage.inputTokens, 15);
+        assert.strictEqual(llmRes.usage.outputTokens, 4);
+
+        // ThreadTitles: model title write + fallback on non-429 failure.
+        yield* withActivatedPage(pageDir, () => Effect.void);
+        const c1 = yield* withPageTransaction(pageDir, {}, (txn) =>
+          txn
+            .appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "How should we structure the new cache?",
+            })
+            .pipe(Effect.map((r) => r.record)),
+        );
+        const logs: Array<string> = [];
+        yield* titles.runTitleTask(
+          () => Effect.succeed({ title: "Cache Structure Design" }),
+          pageDir,
+          c1.id,
+          harness.session,
+          (ev) =>
+            Effect.sync(() => {
+              logs.push(ev);
+            }),
+        );
+        assert.deepStrictEqual(logs, ["thread_title_generated"]);
+
+        // Second untitled thread where generator fails -> deterministic fallbackTitle written!
+        const c2 = yield* withPageTransaction(pageDir, {}, (txn) =>
+          txn
+            .appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "Verify release checklist before shipping",
+            })
+            .pipe(Effect.map((r) => r.record)),
+        );
+        const failLogs: Array<string> = [];
+        yield* titles
+          .runTitleTask(
+            () => Effect.fail(new RateLimitedError({ reason: "429" })),
             pageDir,
-            c1.id,
+            c2.id,
             harness.session,
             (ev) =>
               Effect.sync(() => {
-                logs.push(ev);
+                failLogs.push(ev);
               }),
-          );
-          assert.deepStrictEqual(logs, ["thread_title_generated"]);
-
-          // Second untitled thread where generator fails -> deterministic fallbackTitle written!
-          const c2 = yield* withPageTransaction(pageDir, {}, (txn) =>
-            txn
-              .appendAdmitted({
-                kind: "comment",
-                author: "user",
-                revision: 1,
-                text: "Verify release checklist before shipping",
-              })
-              .pipe(Effect.map((r) => r.record)),
-          );
-          const failLogs: Array<string> = [];
-          yield* titles
-            .runTitleTask(
-              () => Effect.fail(new RateLimitedError({ reason: "429" })),
-              pageDir,
-              c2.id,
-              harness.session,
-              (ev) =>
-                Effect.sync(() => {
-                  failLogs.push(ev);
-                }),
-            )
-            .pipe(
-              // Use an immediate non-429 InferenceError for fast fallback verification instead of waiting 120s!
-              Effect.timeoutOption(Duration.millis(10)),
-            );
-
-          const fb = fallbackTitle(
-            buildThreads([c2], { within: new Map() }).get(c2.id)!,
-          );
-          assert.strictEqual(fb, "Verify release checklist before shipping");
-
-          // A reaction that opens a thread says no words, and a cut keeps whole characters.
-          const opened = yield* withPageTransaction(pageDir, {}, (txn) =>
-            txn
-              .appendAdmitted({
-                kind: "comment",
-                author: "user",
-                revision: 1,
-                emoji: "🎉",
-              })
-              .pipe(Effect.map((r) => r.record)),
-          );
-          const said = yield* withPageTransaction(pageDir, {}, (txn) =>
-            txn
-              .appendAdmitted({
-                kind: "reply",
-                author: "user",
-                revision: 1,
-                parent: opened.id,
-                text: `x${"🍃".repeat(100)}`,
-              })
-              .pipe(Effect.map((r) => r.record)),
-          );
-          assert.strictEqual(
-            fallbackTitle(
-              buildThreads([opened, said], { within: new Map() }).get(opened.id)!,
-            ),
-            `x${"🍃".repeat(78)}…`,
+          )
+          .pipe(
+            // Use an immediate non-429 InferenceError for fast fallback verification instead of waiting 120s!
+            Effect.timeoutOption(Duration.millis(10)),
           );
 
-          const c3 = yield* withPageTransaction(pageDir, {}, (txn) =>
-            txn
-              .appendAdmitted({
-                kind: "comment",
-                author: "user",
-                revision: 1,
-                text: "Say which cases this covers",
-              })
-              .pipe(Effect.map((r) => r.record)),
-          );
-          // A title the page's log refuses, such as an empty one, is replaced too.
-          yield* titles.runTitleTask(
-            () => Effect.succeed({ title: "" }),
-            pageDir,
-            c3.id,
-            harness.session,
-            () => Effect.void,
-          );
-          assert.strictEqual(yield* titleOf(pageDir, c3.id), c3["text"]);
+        const fb = fallbackTitle(buildThreads([c2], { within: new Map() }).get(c2.id)!);
+        assert.strictEqual(fb, "Verify release checklist before shipping");
 
-          // A session whose hooks module isn't running answers no request, so the
-          // thread takes its title from the comment's first words.
-          yield* titles.namePageMessage(pageDir, c2.id);
-          let unanswered = yield* completions.listed(harness.session);
-          while (unanswered.length === 0) {
-            yield* Effect.sleep(Duration.millis(25));
-            unanswered = yield* completions.listed(harness.session);
-          }
-          yield* completions.replied(harness.session, {
-            basis: unanswered[0]!["basis"],
-            failed: true,
-            error: "no reply",
-          });
-          let named: unknown;
-          while (named === undefined) {
-            yield* Effect.sleep(Duration.millis(25));
-            named = yield* titleOf(pageDir, c2.id);
-          }
-          assert.strictEqual(named, "Verify release checklist before shipping");
-        }).pipe(Effect.provide(layer));
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+        // A reaction that opens a thread says no words, and a cut keeps whole characters.
+        const opened = yield* withPageTransaction(pageDir, {}, (txn) =>
+          txn
+            .appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              emoji: "🎉",
+            })
+            .pipe(Effect.map((r) => r.record)),
+        );
+        const said = yield* withPageTransaction(pageDir, {}, (txn) =>
+          txn
+            .appendAdmitted({
+              kind: "reply",
+              author: "user",
+              revision: 1,
+              parent: opened.id,
+              text: `x${"🍃".repeat(100)}`,
+            })
+            .pipe(Effect.map((r) => r.record)),
+        );
+        assert.strictEqual(
+          fallbackTitle(
+            buildThreads([opened, said], { within: new Map() }).get(opened.id)!,
+          ),
+          `x${"🍃".repeat(78)}…`,
+        );
+
+        const c3 = yield* withPageTransaction(pageDir, {}, (txn) =>
+          txn
+            .appendAdmitted({
+              kind: "comment",
+              author: "user",
+              revision: 1,
+              text: "Say which cases this covers",
+            })
+            .pipe(Effect.map((r) => r.record)),
+        );
+        // A title the page's log refuses, such as an empty one, is replaced too.
+        yield* titles.runTitleTask(
+          () => Effect.succeed({ title: "" }),
+          pageDir,
+          c3.id,
+          harness.session,
+          () => Effect.void,
+        );
+        assert.strictEqual(yield* titleOf(pageDir, c3.id), c3["text"]);
+
+        // A session whose hooks module isn't running answers no request, so the
+        // thread takes its title from the comment's first words.
+        yield* titles.namePageMessage(pageDir, c2.id);
+        const unanswered = yield* eventually(
+          completions
+            .listed(harness.session)
+            .pipe(Effect.map((items) => (items.length > 0 ? items : undefined))),
+        );
+        yield* completions.replied(harness.session, {
+          basis: unanswered[0]!["basis"],
+          failed: true,
+          error: "no reply",
+        });
+        const named = yield* eventually(titleOf(pageDir, c2.id));
+        assert.strictEqual(named, "Verify release checklist before shipping");
+      }),
   );
 
-  it.live("gives what `agy` wrote to stderr where its answer's error is empty", () =>
+  it.effect("gives what `agy` wrote to stderr where its answer's error is empty", () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const pathService = yield* Path.Path;
-      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "leaf-agy-error-" });
-      yield* fs.writeFileString(
-        pathService.join(dir, "agy"),
-        `#!/bin/sh
-[ "$1" = --version ] && { echo 9.0.0; exit; }
-cat > /dev/null
-echo '{"status":"ERROR","error":""}'
-echo "the model is overloaded" >&2
-`,
-        { mode: 0o755 },
+      const { at, dir, env, fs } = yield* Workspace;
+      yield* fs.writeFileString(at("agy"), "", { mode: 0o755 });
+      const stubbedInference = Layer.fresh(Inference.layer).pipe(
+        Layer.provide(
+          mockSpawnerLayer((cmd, args) => {
+            assert.strictEqual(cmd, at("agy"));
+            return args[0] === "--version"
+              ? { stdout: "9.0.0\n" }
+              : {
+                  stdout: '{"status":"ERROR","error":""}\n',
+                  stderr: "the model is overloaded\n",
+                };
+          }),
+        ),
       );
-      const layer = makeAgentTestLayer({
-        XDG_STATE_HOME: pathService.join(dir, "state"),
-        PATH: dir,
-      });
       const failed = yield* Inference.use((inference) =>
         inference.infer(
           { name: "antigravity", session: "agy-1", agent: "Antigravity" },
@@ -581,11 +566,15 @@ echo "the model is overloaded" >&2
             schema: { type: "object" },
           },
         ),
-      ).pipe(Effect.flip, Effect.provide(layer));
+      ).pipe(
+        Effect.flip,
+        withEnv({ ...env, PATH: dir }),
+        Effect.provide(stubbedInference),
+      );
       assert.strictEqual(
         failed.reason,
         "Antigravity inference failed: the model is overloaded",
       );
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+    }),
   );
 });

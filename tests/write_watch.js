@@ -9,7 +9,7 @@
 // checkpoint that ends it (an event listener, a frame callback, a task), which is when
 // the observer delivers: the writes one script makes to one place (an attribute, a text
 // node's data) change nothing when the place ends the script holding the value it
-// started with, whether the script restated it or took it away and put it back, and a
+// started with, whether the script invalidated it or took it away and put it back, and a
 // child-list write changes nothing when it puts back rendered nodes equal to the ones
 // it took out. Only elements and non-empty text draw content, so restoring only other
 // nodes is not judged: renderers replace a comment marker or an empty text node while
@@ -629,22 +629,29 @@
       );
   // Scroll writes that move nothing on purpose, as `EXPECTED` lists DOM writes:
   // CodeMirror's measure puts back the scroll its height map anchors, which the browser
-  // clamps at the editor's end; Effect UI's own internal writes (`keepingScroll`, controlled
-  // input selection restore) run inside `vendor/effect-ui.js` (Leaf's `HtmlCommand`
-  // scrolls go through `dom/scrolling.js`, whose frame sits on the stack); and a
-  // landing or a step stops a scroll the browser drives, which this watch can't see
-  // (dom/arrivals.js, `stopWhereItStands`).
+  // clamps at the editor's end; and Effect UI's own internal writes (`keepingScroll`,
+  // controlled input selection restore) run inside `vendor/effect-ui.js` (Leaf's
+  // `HtmlCommand` scrolls go through `dom/scrolling.js`, whose frame sits on the stack).
   const EXPECTED_SCROLLS = [
     (by) => /vendor\/(?:codemirror|file-editor)\./.test(by[0]),
     (by) => /vendor\/effect-ui\.js:/.test(by[0]),
-    (by) => /^stopWhereItStands\b/.test(by[0]),
   ];
+  // A landing or a step stops a scroll the browser drives, which this watch can't see, by
+  // a smooth write and an instant one to where the box stands (dom/arrivals.js,
+  // `stopWhereItStands`), so the box of a smooth write may take one that moves nothing in
+  // the same task. The runtime's frames carry no names to know it by, since it's served
+  // minified.
+  let stopping = null;
   // Run one scroll write to `box`, `options` saying how it moves.
   const scrollWrite = (box, how, options, write) => {
     const by = box ? pageFrames() : [];
+    if (by.length && options.behavior === "smooth") {
+      stopping = box;
+      queueMicrotask(() => (stopping = null));
+      return write();
+    }
     if (
       !by.length ||
-      options.behavior === "smooth" ||
       ((options.behavior ?? "auto") === "auto" &&
         getComputedStyle(box).scrollBehavior === "smooth")
     )
@@ -654,6 +661,7 @@
     if (
       box.scrollLeft === scrollLeft &&
       box.scrollTop === scrollTop &&
+      box !== stopping &&
       !EXPECTED_SCROLLS.some((expected) => expected(by))
     ) {
       const finding = { code: "unmoved-scroll", node: place(box), how, by };

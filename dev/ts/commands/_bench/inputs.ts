@@ -883,7 +883,7 @@ const agentRevision = async (tab: Tab): Promise<number> => {
 
 const agentStamp = async (tab: Tab): Promise<number> => {
   const saved = await agentRevision(tab);
-  await tab.leaf(["page", "stamp", tab.directory, "--text", tab.words]);
+  await tab.leaf(["page", "publish", tab.directory, "--text", tab.words]);
   return saved;
 };
 

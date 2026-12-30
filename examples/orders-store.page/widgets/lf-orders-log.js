@@ -5,11 +5,11 @@
  *
  * The view, filters and open rows are this tab's (`kept`), keyed by query id, so a new
  * delivery of the log redraws the rows around an open one and leaves it open. Each query
- * row is a datum: Ask opens Leaf's comment box on it, and Leaf marks and opens its
+ * row is an item: Ask opens Leaf's comment box on it, and Leaf marks and opens its
  * conversations beside the row. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   Kept,
@@ -29,7 +29,7 @@ const Msg = UiSchema.TaggedEnum({
   },
   Toggled: { key: Schema.String },
   ShowRuns: { query: Schema.String },
-  Asked: { datum: Schema.String },
+  Asked: { item: Schema.String },
   Travelled: { id: Schema.Number, key: Schema.String },
 });
 
@@ -128,7 +128,7 @@ const Log = Html.component({
         Kept.set({ id: $.props.id ?? "", name: "open", scope: $.props.scope }, open),
       );
     },
-    Asked: ($, { datum }) => $.run(ComposeThread.make({ datum })),
+    Asked: ($, { item }) => $.run(ComposeThread.make({ item })),
     Travelled: ($, { id, key }) => {
       const run = ($.props.log?.value?.rows ?? []).find(
         (r) => r.kind !== "control" && `q-${r.id}` === key,
@@ -374,7 +374,7 @@ function queryRow(h, { key, r: q }, maxDur, open, origin) {
     .attr("id", datum)
     .attr("role", "row")
     .attrs(
-      datumMarks(datum, origin, {
+      itemMarks(datum, origin, {
         identity: datum,
         label: `${q.client} on ${q.shard} ${q.role}, ${secs(q.seconds)} s at ${clock(q.at)}`,
       }),
@@ -406,7 +406,7 @@ function queryRow(h, { key, r: q }, maxDur, open, origin) {
         .children(stmt(h, q)),
       lane(h, {
         name: `this ${q.client} query`,
-        ask: Msg.Asked({ datum }),
+        ask: Msg.Asked({ item: datum }),
         cell: true,
       }),
     );
@@ -588,7 +588,7 @@ function queryDetail(h, { r: q }, same) {
             h.button
               .class("btn agent")
               .attr("type", "button")
-              .on("click", Msg.Asked({ datum: `q-${q.id}` }))
+              .on("click", Msg.Asked({ item: `q-${q.id}` }))
               .children(icon(h, "i-ask"), "Ask about this query"),
           ),
         ),

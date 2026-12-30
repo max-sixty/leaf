@@ -37,7 +37,7 @@ const compareProjected = (a: ProjectionEntry, b: ProjectionEntry) => {
 
 /* Fold normalized durable entries and pending local gestures into the canonical
    projection views. Each entry carries `coordinate`, `e`, `unit`, `spec`, and `value`;
-   it may also carry `restated`, `rank`, `inForce` or `scope`. Pending
+   it may also carry `invalidated`, `rank`, `inForce` or `scope`. Pending
    entries are already filtered for rejection and authoritative receipts by their
    delivery owner. An entry `undone` names leaves the same coordinate fold,
    revealing the newest surviving local action, the newest durable action the server
@@ -112,15 +112,15 @@ export function projectionOrigins(
 ) {
   const origins: Map<
     string,
-    { origin: "restated" | "user" | "reported"; unit: string }
+    { origin: "invalidated" | "user" | "reported"; unit: string }
   > = new Map();
-  const add = (origin: "restated" | "user" | "reported", unit: string) => {
+  const add = (origin: "invalidated" | "user" | "reported", unit: string) => {
     const key = `${origin}:${unit}`;
     if (!origins.has(key)) origins.set(key, { origin, unit });
   };
 
   for (const entry of projection.classified.values())
-    for (const unit of entry.restated ?? []) add("restated", unit);
+    for (const unit of entry.invalidated ?? []) add("invalidated", unit);
 
   for (const entry of projection.desired.values()) {
     const { unit, e, spec, value } = entry;

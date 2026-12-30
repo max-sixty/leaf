@@ -66,7 +66,7 @@ export const MissingLinks = UiAtom.family(missingLinks, { name: "MissingLinks" }
 export function drawingLink({ root, drawn_on: drawnOn }: ThreadRecord) {
   if (!root.drawing) return null;
   const { anchor } = root;
-  const place = fragmentOf(anchor?.element ?? "", anchor?.part ?? anchor?.datum);
+  const place = fragmentOf(anchor?.element ?? "", anchor?.part ?? anchor?.item);
   if (!drawnOn) return { href: place, words: "Drawing comment" };
   return {
     href: `${pageUrl(drawnOn.url.slice(1))}?pin${place}`,

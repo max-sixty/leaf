@@ -307,7 +307,7 @@ test("Done keeps its lines and an unfolded one its words while Tasks has no rows
 test("an answer stands once in Tasks, open while the agent owes work on it, and through an undo to an earlier one", async (t) => {
   const answered = (/** @type {string} */ event) => ({
     ...question("ask", true),
-    answer: { event: { id: event }, says: event },
+    answer: { event: { id: event }, summary: event },
   });
   const owed = (/** @type {string} */ event) =>
     task(event, {

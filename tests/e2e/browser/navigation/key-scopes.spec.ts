@@ -2413,7 +2413,7 @@ test("comment escape from a widget's outlet returns to its line", async ({
   );
   await openPage(page, (await serve(html)).url);
   const line = page.locator(
-    `lf-diff [data-line-type="change-addition"][data-lf-datum-label='app.py · new line 1']`,
+    `lf-diff [data-line-type="change-addition"][data-lf-item-label='app.py · new line 1']`,
   );
 
   const comment = async () => {

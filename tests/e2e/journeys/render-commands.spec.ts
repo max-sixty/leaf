@@ -44,14 +44,14 @@ async function savedScreens(
   ) as {
     readonly browser: {
       readonly desktop: RenderedCheck["desktop"];
-      readonly screens: {
+      readonly screenshots: {
         readonly directory: string;
         readonly next: string;
         readonly views: readonly { shows: string; files: readonly string[] }[];
       };
     };
   };
-  const { directory, next, views } = browser.screens;
+  const { directory, next, views } = browser.screenshots;
   const files = views.flatMap((view) => view.files);
   expect(new Set(files).size, "each screen is listed once").toBe(files.length);
   return {
@@ -141,7 +141,7 @@ ${repeat(2, (i) => question(`part-${i}`, `Ship part ${i}?`))}
     detail: { value: ["ship-yes"] },
   });
   await served.appendEvent({
-    kind: "pickup",
+    kind: "delivery",
     author: "page",
     events: [moved.id],
     phase: "failed",
@@ -178,7 +178,7 @@ ${repeat(2, (i) => question(`part-${i}`, `Ship part ${i}?`))}
     "1280px-question-2.png",
     "1280px-question-3.png",
   ]);
-  expect(next).toContain('"Pre-handover review"');
+  expect(next).toContain('"Pre-handoff review"');
   const labels = Object.values(shows);
   for (const said of [
     "each press of `q`",

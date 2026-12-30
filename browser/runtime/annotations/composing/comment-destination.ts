@@ -192,7 +192,7 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
       },
     };
   if (here) {
-    const word = here.anchor.datum
+    const word = here.anchor.item
       ? "item"
       : kindWord(elementById(here.anchor.element) ?? here.element);
     return {

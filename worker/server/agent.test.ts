@@ -479,7 +479,7 @@ withWebsite("worker/server/agent", (it) => {
               (e) =>
                 e.kind === "reply" &&
                 e.text === "Updating the plan heading." &&
-                e.ephemeral === true,
+                e.progress === true,
             )
           ) {
             commentaryRecorded = true;
@@ -511,19 +511,19 @@ withWebsite("worker/server/agent", (it) => {
 
         const events = yield* readEvents(pageDir);
         const replies = events.filter((e) => e.kind === "reply");
-        // Contains ephemeral progress + real answer, and NO failure or "Done." reply.
-        expect(replies.some((r) => r.text === CROWDED && r.ephemeral === true)).toBe(
+        // Contains progress + real answer, and NO failure or "Done." reply.
+        expect(replies.some((r) => r.text === CROWDED && r.progress === true)).toBe(
           true,
         );
         expect(
           replies.some(
-            (r) => r.text === "Updating the plan heading." && r.ephemeral === true,
+            (r) => r.text === "Updating the plan heading." && r.progress === true,
           ),
         ).toBe(true);
         expect(replies.some((r) => r.text === "Clarified the plan.")).toBe(true);
         expect(replies.some((r) => r.text === "Done.")).toBe(false);
         expect(replies.some((r) => r.failure !== undefined)).toBe(false);
-        expect(events.some((e) => e.kind === "handover")).toBe(true);
+        expect(events.some((e) => e.kind === "handoff")).toBe(true);
         expect(
           titleLog["written"],
           `thread_title_generated=${JSON.stringify(titleLog)}`,
@@ -857,7 +857,7 @@ withWebsite("worker/server/agent", (it) => {
         expect(
           afterFirstRestore.some(
             (e) =>
-              e.kind === "pickup" &&
+              e.kind === "delivery" &&
               e.phase === "queued" &&
               e.events?.includes(cRestored.id),
           ),
@@ -1098,7 +1098,7 @@ withWebsite("worker/server/agent", (it) => {
         expect(handed.map((events) => events.at(-1))).toEqual([first.id, second.id]);
         expect(
           (yield* readEvents(pageDir)).flatMap((event) =>
-            event.kind === "pickup" && event.failure !== undefined
+            event.kind === "delivery" && event.failure !== undefined
               ? [event.events]
               : [],
           ),

@@ -610,8 +610,8 @@ test("a manifest diff can comment on one unloaded file", async ({ page, serve })
   const fileHeader = details.locator("summary");
   await expect(details).not.toHaveAttribute("open", "");
   await expect(page.locator("lf-diff [data-line-type]")).toHaveCount(0);
-  await expect(fileHeader).toHaveAttribute("data-lf-datum", '["app.py","file"]');
-  await expect(fileHeader).toHaveAttribute("data-lf-datum-label", "app.py · file");
+  await expect(fileHeader).toHaveAttribute("data-lf-item", '["app.py","file"]');
+  await expect(fileHeader).toHaveAttribute("data-lf-item-label", "app.py · file");
 
   await page.getByRole("button", { name: "Comment on app.py", exact: true }).click();
   await expect(details).not.toHaveAttribute("open", "");
@@ -632,7 +632,7 @@ test("a manifest diff can comment on one unloaded file", async ({ page, serve })
 
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(comments.map((c) => c["anchor"])).toMatchObject([
-    { element: "patch", datum: '["app.py","file"]', source: "review-patch" },
+    { element: "patch", item: '["app.py","file"]', source: "review-patch" },
   ]);
   await expect(outlet.locator(".lf-page-thread")).toContainText(
     "Review this file as a whole.",
@@ -654,7 +654,7 @@ test("a manifest diff can comment on one unloaded file", async ({ page, serve })
     text: "Check the new line.",
     anchor: {
       element: "patch",
-      datum: lineKey("app.py", "new", "new = True"),
+      item: lineKey("app.py", "new", "new = True"),
       source: "review-patch",
     },
   });
@@ -733,7 +733,7 @@ test("a drag across a written diff line is the passage c comments on", async ({
   const anchor = comment!["anchor"] as Record<string, unknown>;
   expect(anchor["element"]).toBe("patch");
   expect(anchor["quote"]).toBe("request.token.id");
-  expect(anchor["datum"]).toBe(
+  expect(anchor["item"]).toBe(
     lineKey("app.py", "new", '    return f"tok:{request.token.id}"'),
   );
 });
@@ -755,7 +755,7 @@ test(
         events: [
           userComment("Why three?", {
             element: "patch",
-            datum: lineKey("a.py", "new", "beta three"),
+            item: lineKey("a.py", "new", "beta three"),
           }),
         ],
       },
@@ -797,7 +797,7 @@ test("back returns from a thread a widget surface holds", async ({ page, serve }
       events: [
         userComment("Keep this check beside the changed line.", {
           element: "patch",
-          datum: lineKey("app.py", "new", 'return "new"'),
+          item: lineKey("app.py", "new", 'return "new"'),
           source: "review-patch",
           data_revision: 1,
         }),
@@ -867,7 +867,7 @@ test("a datum comment reveals its shadow host and outer tab", async ({
       events: [
         userComment("Review the new value.", {
           element: "patch",
-          datum: lineKey("app.py", "new", 'return "new"'),
+          item: lineKey("app.py", "new", 'return "new"'),
         }),
       ],
     },
@@ -892,7 +892,7 @@ test("a datum comment reveals its shadow host and outer tab", async ({
   await showOnPage(page);
   await expect(patchTab).not.toHaveAttribute("hidden", /.*/);
   const added = page.locator(
-    "lf-diff [data-line-type='change-addition'][data-lf-datum-label='app.py · new line 1']",
+    "lf-diff [data-line-type='change-addition'][data-lf-item-label='app.py · new line 1']",
   );
   await expect(added).toBeInViewport();
   await expect(added).toHaveAttribute("data-lf-mark", /\bhere\b/);
@@ -942,7 +942,7 @@ test("a comment stays on its line while the diff holds the line", async ({
   }
   const comments = (await served.readEvents()).filter((e) => e.kind === "comment");
   expect(
-    comments.map((c) => JSON.parse(String((c["anchor"] as { datum: string }).datum))),
+    comments.map((c) => JSON.parse(String((c["anchor"] as { item: string }).item))),
   ).toEqual([
     ["rows.py", "new", "    return row.id"],
     [
@@ -962,8 +962,8 @@ test("a comment stays on its line while the diff holds the line", async ({
         (el) =>
           el
             .closest(".lf-diff-thread-outlet")!
-            .previousElementSibling!.querySelector<HTMLElement>("[data-lf-datum]")!
-            .dataset["lfDatumLabel"],
+            .previousElementSibling!.querySelector<HTMLElement>("[data-lf-item]")!
+            .dataset["lfItemLabel"],
       );
 
   expect(await under(unique)).toBe("rows.py · new line 4");
@@ -1032,7 +1032,7 @@ test("a comment on a closed file's line takes its new number as the line moves",
     text: "Is this used?",
     anchor: {
       element: "patch",
-      datum: lineKey("rows.py", "new", "import csv"),
+      item: lineKey("rows.py", "new", "import csv"),
       source: "review-patch",
     },
   });
@@ -1064,7 +1064,7 @@ test("a collapsed diff renders only opened files and hydrates comment travel", a
       events: [
         userComment("Review the second value.", {
           element: "patch",
-          datum: lineKey("second.py", "new", 'return "new second"'),
+          item: lineKey("second.py", "new", 'return "new second"'),
         }),
       ],
     },
@@ -1104,10 +1104,10 @@ test("a collapsed diff renders only opened files and hydrates comment travel", a
 
       await page.locator("lf-diff summary").first().click();
       await expect(
-        page.locator("lf-diff [data-lf-datum-label='first.py · new line 1']"),
+        page.locator("lf-diff [data-lf-item-label='first.py · new line 1']"),
       ).toHaveCount(1);
       await expect(
-        page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']"),
+        page.locator("lf-diff [data-lf-item-label='second.py · new line 1']"),
       ).toHaveCount(0);
 
       if (activation === "keyboard") await resized(page, 400, 900);
@@ -1123,7 +1123,7 @@ test("a collapsed diff renders only opened files and hydrates comment travel", a
       }
       await diffHoldsInPage.call("releaseDiffs", page);
       const second = page.locator(
-        "lf-diff [data-lf-datum-label='second.py · new line 1']",
+        "lf-diff [data-lf-item-label='second.py · new line 1']",
       );
       await expect(second).toBeInViewport();
       await expect(page.locator("lf-diff .lf-diff-thread-outlet")).toHaveCount(1);
@@ -1174,13 +1174,13 @@ test("reaching a line thread opens the closed file it is about", async ({
     ),
     {
       events: [
-        userComment("About the walked line.", { element: "walked", datum: line }),
+        userComment("About the walked line.", { element: "walked", item: line }),
         userComment("About the earlier line.", {
           element: "earlier",
-          datum: lineKey("second.py", "new", 'return "gone"'),
+          item: lineKey("second.py", "new", 'return "gone"'),
           source: "earlier-patch",
         }),
-        userComment("About the pressed line.", { element: "pressed", datum: line }),
+        userComment("About the pressed line.", { element: "pressed", item: line }),
       ],
     },
   );
@@ -1189,7 +1189,7 @@ test("reaching a line thread opens the closed file it is about", async ({
   await openPage(page, served.url);
 
   const markerFor = (section: string) =>
-    page.locator(`[data-lf-margin-for^="datum:${section}/"] .lf-margin-marker`);
+    page.locator(`[data-lf-margin-for^="item:${section}/"] .lf-margin-marker`);
   const waitInSeat = (section: string) =>
     page.waitForFunction((sec: string) => {
       const at = document.activeElement;
@@ -1207,7 +1207,7 @@ test("reaching a line thread opens the closed file it is about", async ({
   await test.step("walk", async () => {
     const entries = await page.evaluate(() => history.length);
     await page.keyboard.press("t");
-    await expect(page.locator(`#walked [data-lf-datum='${line}']`)).toBeInViewport();
+    await expect(page.locator(`#walked [data-lf-item='${line}']`)).toBeInViewport();
     await waitInSeat("walked");
     expect(await page.evaluate(() => history.length)).toBe(entries + 1);
     await page.goBack();
@@ -1216,7 +1216,7 @@ test("reaching a line thread opens the closed file it is about", async ({
 
   await test.step("press", async () => {
     await pressMarker("pressed", page.locator("#pressed .lf-diff-file summary"));
-    const drawn = page.locator(`#pressed [data-lf-datum='${line}']`);
+    const drawn = page.locator(`#pressed [data-lf-item='${line}']`);
     await expect(drawn).toBeInViewport();
     await expect(drawn).toHaveAttribute("data-lf-mark", /\bhere\b/);
     await waitInSeat("pressed");
@@ -1248,7 +1248,7 @@ test("annotations inside closed boxes stay withheld until opened", async ({
     { element: "rail" },
     { element: "laid-note" },
     { element: "unchosen" },
-    { element: "patch", datum: lineKey("first.py", "new", 'return "new first"') },
+    { element: "patch", item: lineKey("first.py", "new", 'return "new first"') },
   ];
   const served = await serve(
     leafPage(
@@ -1291,7 +1291,7 @@ test("annotations inside closed boxes stay withheld until opened", async ({
   await openPage(page, served.url);
 
   const file = page.locator("#patch .lf-diff-file > details").first();
-  const line = page.locator("#patch [data-lf-datum-label='first.py · new line 1']");
+  const line = page.locator("#patch [data-lf-item-label='first.py · new line 1']");
   await file.evaluate((d) => {
     (d as HTMLDetailsElement).open = true;
   });
@@ -1317,7 +1317,7 @@ test("annotations inside closed boxes stay withheld until opened", async ({
       await expect(row(key)).toBeHidden();
     }
     const diffRow = page.locator(
-      '.lf-margin-cluster[data-lf-margin-for^="datum:patch/"]',
+      '.lf-margin-cluster[data-lf-margin-for^="item:patch/"]',
     );
     await expect(diffRow).toBeAttached();
     await expect(diffRow).toBeHidden();
@@ -1469,7 +1469,7 @@ test("back while a thread's file loads leaves the user where back took them", as
       events: [
         userComment("About line 280.", {
           element: "patch",
-          datum: lineKey("second.py", "new", "line 280"),
+          item: lineKey("second.py", "new", "line 280"),
         }),
       ],
     },
@@ -1490,12 +1490,12 @@ test("back while a thread's file loads leaves the user where back took them", as
   await focusInPage.call("releaseFocus", page);
   const entries = await page.evaluate(() => history.length);
   await diffHoldsInPage.call("holdDiffs", page);
-  await page.locator('[data-lf-margin-for^="datum:patch/"] .lf-margin-marker').click();
+  await page.locator('[data-lf-margin-for^="item:patch/"] .lf-margin-marker').click();
   await diffHoldsInPage.waitFor("holds", page, [1], { polling: PROBE_POLL_MS });
   await page.goBack();
   await page.waitForFunction(() => location.hash === "");
   await diffHoldsInPage.call("releaseDiffs", page);
-  const line = page.locator("lf-diff [data-lf-datum-label='second.py · new line 280']");
+  const line = page.locator("lf-diff [data-lf-item-label='second.py · new line 280']");
   await expect(line).toHaveCount(1);
   await page.evaluate(
     () =>
@@ -1526,7 +1526,7 @@ test("a hunk step waiting on a file leaves a user who moved on", async ({
   await openPage(page, served.url);
   await page.locator("lf-diff summary").first().click();
   await expect(
-    page.locator("lf-diff [data-lf-datum-label='first.py · new line 1']"),
+    page.locator("lf-diff [data-lf-item-label='first.py · new line 1']"),
   ).toHaveCount(1);
   await page.locator("lf-diff").evaluate((node) => {
     (node as HTMLElement).tabIndex = -1;
@@ -1541,7 +1541,7 @@ test("a hunk step waiting on a file leaves a user who moved on", async ({
   await page.locator("#title").click();
   await diffHoldsInPage.call("releaseDiffs", page);
   await expect(
-    page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']"),
+    page.locator("lf-diff [data-lf-item-label='second.py · new line 1']"),
   ).toHaveCount(1);
   await page.evaluate(
     () =>
@@ -1580,7 +1580,7 @@ test("a diff tracks each write of its source", async ({ page, serve }) => {
   await expect(summary).not.toContainText("first.py");
   await summary.click();
   await expect(
-    page.locator("lf-diff [data-lf-datum-label='second.py · new line 1']"),
+    page.locator("lf-diff [data-lf-item-label='second.py · new line 1']"),
   ).toHaveCount(1);
 });
 
@@ -1720,10 +1720,10 @@ for (const [manifest, mobile] of [
       ["same-type-text", "new", "target"],
     ] as const) {
       const line = page.locator(
-        `lf-diff [data-lf-datum-label='${filePath} · ${side} line 1']`,
+        `lf-diff [data-lf-item-label='${filePath} · ${side} line 1']`,
       );
       await expect(line).toHaveText(text);
-      const key = (await line.getAttribute("data-lf-datum"))!;
+      const key = (await line.getAttribute("data-lf-item"))!;
       const comment = page.getByRole("button", {
         name: `Comment on ${filePath} · ${side} line 1`,
         exact: true,
@@ -1735,19 +1735,19 @@ for (const [manifest, mobile] of [
         await comment.click();
       }
       const outlet = page.locator(
-        `lf-diff .lf-diff-thread-outlet[data-lf-thread-datum='${key}']`,
+        `lf-diff .lf-diff-thread-outlet[data-lf-thread-item='${key}']`,
       );
       await expect(outlet.locator(".lf-response-control")).toBeFocused();
       await page.keyboard.press("Escape");
       const diffId = (await page.locator("lf-diff").getAttribute("id"))!;
-      const datum = JSON.stringify([filePath, "source", side, 1]);
+      const item = JSON.stringify([filePath, "source", side, 1]);
       const at = await anchorsInPage.call("resolved", page, {
         element: diffId,
-        datum,
+        item,
       });
       expect([at?.passage, at?.words]).toEqual([false, text]);
       await expect(
-        page.locator(`lf-diff [data-lf-datum='["${filePath}","file"]']`),
+        page.locator(`lf-diff [data-lf-item='["${filePath}","file"]']`),
       ).toHaveCount(1);
     }
   });

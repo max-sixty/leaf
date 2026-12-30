@@ -30,11 +30,11 @@ allowed-tools:
   - Bash(leaf page list:*)
   - Bash(leaf page media:*)
   - Bash(leaf page observations:*)
-  - Bash(leaf page picture:*)
+  - Bash(leaf page publish:*)
   - Bash(leaf page reference:*)
   - Bash(leaf page release:*)
+  - Bash(leaf page render-drawing:*)
   - Bash(leaf page report:*)
-  - Bash(leaf page stamp:*)
   - Bash(leaf page state:*)
   - Bash(leaf page try --help)
   - Bash(leaf server --help)
@@ -47,7 +47,7 @@ allowed-tools:
   - Bash(leaf wait:*)
   - Bash(jq:*)
   - Bash(mktemp:*)
-  - Read(~/.local/state/leaf/screens/**)
+  - Read(~/.local/state/leaf/screenshots/**)
   - Read(/${CLAUDE_SKILL_DIR}/**)
 ---
 
@@ -171,7 +171,7 @@ integrate the returned files.
 ## Check and review
 
 Before the first handoff, run `leaf page check <page>`, fix every failure, and open the
-pictures it saves (`browser.screens`): the page as it opens, up to eight screens down,
+pictures it saves (`browser.screenshots`): the page as it opens, up to eight screens down,
 in the user's window and at a phone's width. Fix what the user would notice there, such
 as an empty chart, a table that can't be read on a phone or a decision pushed out of
 view. A fix to wording or spacing needs no second check, and neither does a revision
@@ -187,10 +187,10 @@ has the page, they are waiting, so save a revision before trying its controls.
 
 A page the user will rely on for long, that holds much or whose layout is mostly your
 own gets one review more, before its first handoff (`references/page-checkpoints.md`,
-"Pre-handover review"). It adds the page's other colour scheme and a try at the reader's
+"Pre-handoff review"). It adds the page's other colour scheme and a try at the reader's
 task, by pointer and keyboard. A quick page that the user reacts to once gets none. A
 record, which is a page used beyond this conversation, always gets one, and a version
-note after it ("Stamp checkpoints" there).
+note after it ("Publish checkpoints" there).
 
 ## Hand over the page
 
@@ -319,7 +319,7 @@ carry its rules.
 - `references/harnesses.md`: when a sandbox blocks `leaf`, or before a subagent takes a
   message or page work.
 - `references/threads.md`: before opening, editing, summarizing or resolving a thread.
-- `references/page-checkpoints.md`: before a pre-handover review, stamping,
+- `references/page-checkpoints.md`: before a pre-handoff review, publishing a version,
   or ending a page.
 
 ### Serve or extend a page

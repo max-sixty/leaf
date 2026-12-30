@@ -104,19 +104,19 @@ const workerHtml = (status: string, extra = "") =>
   "</lf-group>" +
   "</main></body></html>";
 
-describe("commands/page {stamp, report, picture, _read}", () => {
+describe("commands/page {publish, report, render-drawing, _read}", () => {
   it.live(
-    "lists stamp, report, and picture in page --help with RESULT schemas while keeping _read unlisted",
+    "lists publish, report, and render-drawing in page --help with RESULT schemas while keeping _read unlisted",
     () =>
       Effect.gen(function* () {
         const pageHelp = yield* runMainCli(["page", "--help"]);
         assert.strictEqual(pageHelp.exitCode, 0, pageHelp.stderr);
-        assert.include(pageHelp.stdout, "stamp");
+        assert.include(pageHelp.stdout, "publish");
         assert.include(pageHelp.stdout, "report");
-        assert.include(pageHelp.stdout, "picture");
+        assert.include(pageHelp.stdout, "render-drawing");
         assert.notInclude(pageHelp.stdout, "_read");
 
-        for (const sub of ["stamp", "report", "picture"]) {
+        for (const sub of ["publish", "report", "render-drawing"]) {
           const help = yield* runMainCli(["page", sub, "--help"]);
           assert.strictEqual(help.exitCode, 0, help.stderr);
           assert.include(help.stdout, "RESULT");
@@ -125,7 +125,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
   );
 
   it.live(
-    "stamps versions, enforces refusals (including socket stdin), settles absorbed/overruled reports, and reads piped/FIFO stdin",
+    "stamps versions, enforces refusals (including socket stdin), settles absorbed/superseded reports, and reads piped/FIFO stdin",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -148,7 +148,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const stateBefore = yield* runMainCli(["page", "state", pageDir], { env });
         assert.strictEqual(stateBefore.exitCode, 0, stateBefore.stderr);
         const v1Res = yield* runMainCli(
-          ["page", "stamp", pageDir, "--text", "Initial version"],
+          ["page", "publish", pageDir, "--text", "Initial version"],
           { env },
         );
         assert.strictEqual(v1Res.exitCode, 0, v1Res.stderr || v1Res.stdout);
@@ -168,17 +168,17 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.deepStrictEqual(listRevisions(yield* readEvents(pageDir)), [1]);
 
         // 2. Re-stamping the same unchanged revision is refused.
-        const dup = yield* runMainCli(["page", "stamp", pageDir, "--text", "Again"], {
+        const dup = yield* runMainCli(["page", "publish", pageDir, "--text", "Again"], {
           env,
         });
         assert.strictEqual(dup.exitCode, 1);
         assert.include(
           JSON.parse(dup.stdout).error,
-          "revision r1 is already stamped as v1",
+          "revision r1 is already published as v1",
         );
 
         // 3. Empty note, open non-pipe socket stdin, and missing /media/ are refused.
-        const emptyNote = yield* runMainCli(["page", "stamp", pageDir], { env });
+        const emptyNote = yield* runMainCli(["page", "publish", pageDir], { env });
         assert.strictEqual(emptyNote.exitCode, 1);
         assert.include(JSON.parse(emptyNote.stdout).error, "empty text");
 
@@ -188,7 +188,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const socketHandle = yield* spawner.spawn(
           ChildProcess.make(
             process.execPath,
-            ["--no-install", mainTs, "page", "stamp", pageDir],
+            ["--no-install", mainTs, "page", "publish", pageDir],
             {
               env: { ...env, LEAF_STDIN_PIPED: undefined },
               extendEnv: true,
@@ -215,7 +215,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const missingMedia = yield* runMainCli(
           [
             "page",
-            "stamp",
+            "publish",
             pageDir,
             "--text",
             "See ![missing](/media/0000000000000001.png)",
@@ -231,9 +231,10 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         // A save that fails its checks is neither stamped nor kept as a revision.
         const index = pathService.join(pageDir, "index.html");
         yield* fs.writeFileString(index, workerHtml("active").replace("</main>", ""));
-        const broken = yield* runMainCli(["page", "stamp", pageDir, "--text=Broken"], {
-          env,
-        });
+        const broken = yield* runMainCli(
+          ["page", "publish", pageDir, "--text=Broken"],
+          { env },
+        );
         assert.strictEqual(broken.exitCode, 1);
         assert.strictEqual((yield* readEvents(pageDir)).length, 2);
         yield* fs.writeFileString(index, workerHtml("active"));
@@ -251,7 +252,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
           workerHtml("review"),
         );
         const v2Res = yield* runMainCliWithStdin(
-          ["page", "stamp", pageDir],
+          ["page", "publish", pageDir],
           "Absorbed review status",
           { env },
         );
@@ -265,7 +266,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         assert.strictEqual(v2.revision, 2);
         assert.deepStrictEqual(v2.settles, [repEvent.id]);
 
-        // 5. Overruling a report with `overruled` also settles it.
+        // 5. Overruling a report with `superseded` also settles it.
         const rep2Res = yield* runMainCli(
           ["page", "report", pageDir, "t-parser", "status", "value=done"],
           { env },
@@ -274,10 +275,10 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const rep2 = JSON.parse(rep2Res.stdout) as { id: string };
         yield* fs.writeFileString(
           pathService.join(pageDir, "index.html"),
-          workerHtml("active", " overruled"),
+          workerHtml("active", " superseded"),
         );
         const v3Res = yield* runMainCli(
-          ["page", "stamp", pageDir, "--text", "- Fixed the chart"],
+          ["page", "publish", pageDir, "--text", "- Fixed the chart"],
           { env },
         );
         assert.strictEqual(v3Res.exitCode, 0, v3Res.stderr || v3Res.stdout);
@@ -301,7 +302,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
             "sh",
             [
               "-c",
-              'printf "From fifo" | "$1" --no-install "$2" page stamp "$3"',
+              'printf "From fifo" | "$1" --no-install "$2" page publish "$3"',
               "_",
               process.execPath,
               mainTs,
@@ -385,7 +386,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const staleReplace = yield* runMainCli(
           [
             "page",
-            "stamp",
+            "publish",
             pageDir,
             "--replace",
             candidate,
@@ -407,7 +408,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const brokenReplace = yield* runMainCli(
           [
             "page",
-            "stamp",
+            "publish",
             pageDir,
             "--replace",
             candidate,
@@ -431,7 +432,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const goodReplace = yield* runMainCli(
           [
             "page",
-            "stamp",
+            "publish",
             pageDir,
             `--replace=${candidate}`,
             currentDigest,
@@ -493,7 +494,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const midFailRes = yield* runMainCli(
           [
             "page",
-            "stamp",
+            "publish",
             pageDir,
             "--replace",
             midFailCandidate,
@@ -526,7 +527,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const repaired = yield* runMainCli(
           [
             "page",
-            "stamp",
+            "publish",
             pageDir,
             "--replace",
             candidate,
@@ -545,7 +546,15 @@ describe("commands/page {stamp, report, picture, _read}", () => {
 
         // Incomplete `--replace` or non-existent candidate exits 2.
         const badReplaceArity = yield* runMainCli(
-          ["page", "stamp", pageDir, "--replace", candidate, "--text", "Missing hash"],
+          [
+            "page",
+            "publish",
+            pageDir,
+            "--replace",
+            candidate,
+            "--text",
+            "Missing hash",
+          ],
           { env },
         );
         assert.strictEqual(badReplaceArity.exitCode, 2);
@@ -553,7 +562,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         const missingDirReplace = yield* runMainCli(
           [
             "page",
-            "stamp",
+            "publish",
             pageDir,
             "--replace",
             pathService.join(dir, "no-such-dir"),
@@ -686,7 +695,7 @@ describe("commands/page {stamp, report, picture, _read}", () => {
   );
 
   it.live(
-    "validates page picture refusals, freezes snapshot through comment.seq over preview PageServer, and runs PictureBrowser",
+    "validates page render-drawing refusals, freezes snapshot through comment.seq over preview PageServer, and runs PictureBrowser",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -744,20 +753,21 @@ describe("commands/page {stamp, report, picture, _read}", () => {
         }).pipe(Effect.provide(testLayer));
 
         // CLI refusal cases: missing message, non-drawing message, path-like message id, unavailable browser.
-        const missing = yield* runMainCli(["page", "picture", pageDir, "nope"], {
+        const missing = yield* runMainCli(["page", "render-drawing", pageDir, "nope"], {
           env,
         });
         assert.strictEqual(missing.exitCode, 1);
         assert.include(JSON.parse(missing.stdout).error, "has no message nope");
 
-        const noDrawing = yield* runMainCli(["page", "picture", pageDir, plainId], {
-          env,
-        });
+        const noDrawing = yield* runMainCli(
+          ["page", "render-drawing", pageDir, plainId],
+          { env },
+        );
         assert.strictEqual(noDrawing.exitCode, 1);
         assert.include(JSON.parse(noDrawing.stdout).error, "carries no drawing");
 
         const traversal = yield* runMainCli(
-          ["page", "picture", pageDir, "../outside"],
+          ["page", "render-drawing", pageDir, "../outside"],
           { env },
         );
         assert.strictEqual(traversal.exitCode, 1);
@@ -787,19 +797,22 @@ describe("commands/page {stamp, report, picture, _read}", () => {
             "\n",
         );
         const craftedPathRefused = yield* runMainCli(
-          ["page", "picture", pageDir, craftedId],
+          ["page", "render-drawing", pageDir, craftedId],
           { env },
         );
         assert.strictEqual(craftedPathRefused.exitCode, 1);
         assert.include(JSON.parse(craftedPathRefused.stdout).error, "has no message");
         assert.strictEqual(yield* fs.readFileString(outsidePhoto), "original-photo");
 
-        const noBrowser = yield* runMainCli(["page", "picture", pageDir, drawId], {
-          env: {
-            ...env,
-            LEAF_BROWSER_EXECUTABLE: pathService.join(dir, "no-browser"),
+        const noBrowser = yield* runMainCli(
+          ["page", "render-drawing", pageDir, drawId],
+          {
+            env: {
+              ...env,
+              LEAF_BROWSER_EXECUTABLE: pathService.join(dir, "no-browser"),
+            },
           },
-        });
+        );
         assert.strictEqual(noBrowser.exitCode, 1);
         assert.include(JSON.parse(noBrowser.stdout).error, "no picture:");
 

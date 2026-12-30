@@ -393,7 +393,7 @@ test.describe("choices", () => {
     const served = await serve(UNDO_PAGE);
     const choice = await choose(served);
     await served.appendEvent({
-      kind: "pickup",
+      kind: "delivery",
       author: "page",
       attention: false,
       events: [choice.id],

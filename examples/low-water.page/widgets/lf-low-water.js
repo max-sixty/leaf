@@ -8,7 +8,7 @@
  * shows at each move from the Model (`trial`) and is recorded once, as the hand lets go. */
 import { Atom, Command, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
 import {
-  datumMarks,
+  itemMarks,
   defineWidget,
   drawRoot,
   drawSource,
@@ -125,7 +125,7 @@ const ShoreThreads = UiAtom.family(
           .map((t) => ({
             id: t.id,
             title: t.title ?? "",
-            datum: t.anchor?.datum ?? "",
+            item: t.anchor?.item ?? "",
             agent:
               [...t.msgs].reverse().find((m) => m.author === "agent")?.agent ??
               "Claude",
@@ -146,7 +146,7 @@ const readShoreThreads = (h) => {
     return [];
   }
 };
-const threadOn = (threads, datum) => threads.find((t) => t.datum === datum) ?? null;
+const threadOn = (threads, datum) => threads.find((t) => t.item === datum) ?? null;
 
 const Stage = makeStage(Msg);
 const Flag = Html.ref("lf-low-water/Flag", "button");
@@ -239,7 +239,7 @@ const told = (props, { known }, day) => {
 const keep = ($, name, value) =>
   Kept.set({ id: $.props.id ?? "", name, scope: $.props.scope }, value);
 const record = ($, verb, detail, says) =>
-  $.run(RecordAction.make({ verb, detail, says }).pipe(Command.asNoop));
+  $.run(RecordAction.make({ verb, detail, summary: says }).pipe(Command.asNoop));
 
 /* Her rules as a hand has them, or as it leaves them. The day in view stays in view
  * whatever becomes of it, so that she sees it open and shut. */
@@ -599,9 +599,9 @@ function answer(h, model, scene, keys) {
     threads.find(
       (t) =>
         t.asking &&
-        (t.datum === chosen.low.id ||
-          (chosen.why === "path" && t.datum === `${place.id}/path`) ||
-          (chosen.low.id === known.asked && t.datum.startsWith("family/"))),
+        (t.item === chosen.low.id ||
+          (chosen.why === "path" && t.item === `${place.id}/path`) ||
+          (chosen.low.id === known.asked && t.item.startsWith("family/"))),
     ) ??
     threadOn(threads, chosen.low.id) ??
     (hold?.moved ? threadOn(threads, hold.moved.from) : null) ??
@@ -802,7 +802,7 @@ function coast(h, scene) {
           .key(place.id)
           .class(on ? "spot on" : "spot")
           .attrs(
-            datumMarks(`place/${place.id}`, null, {
+            itemMarks(`place/${place.id}`, null, {
               identity: `place/${place.id}`,
               label: place.name,
             }),
@@ -840,7 +840,7 @@ function strip(h, model, scene) {
   // A day has a flag where there is something to know about it: a good day, one held or
   // been on, the one open, and each day the forecast reaches, which says its waves.
   const threads = readShoreThreads(h);
-  const talked = threads.map(({ datum }) => datum);
+  const talked = threads.map(({ item }) => item);
   const activeLedge = readLedge(model, settled, chosen);
   const lowest = new Map();
   for (const view of views)
@@ -896,7 +896,7 @@ function strip(h, model, scene) {
                 `flag ${kind}${on ? " on" : ""}${view.weather.spoils ? " rough" : ""}${talked.includes(id) ? " talked" : ""}`,
               )
               .attrs(
-                datumMarks(id, null, { identity: id, label: viewLabel(scene, view) }),
+                itemMarks(id, null, { identity: id, label: viewLabel(scene, view) }),
               )
               .attr("type", "button")
               .attr("tabindex", on ? "0" : "-1")
@@ -932,7 +932,7 @@ function strip(h, model, scene) {
               .key(id)
               .class(day === chosen.low.day ? "flag held away below" : "flag held away")
               .attrs(
-                datumMarks(id, null, {
+                itemMarks(id, null, {
                   identity: id,
                   label: `${dateOf(from)}, held at ${place.name}`,
                 }),
@@ -1000,7 +1000,7 @@ function strip(h, model, scene) {
                   `ledge${on ? " on" : ""}${reading ? " reading" : ""}${ledge.id === "path" ? " path" : ""}${ledge.unsure ? " unsure" : ""}${talked.includes(key) ? " talked" : ""}`,
                 )
                 .attrs(
-                  datumMarks(key, null, {
+                  itemMarks(key, null, {
                     identity: key,
                     label: `${ledge.name} at ${settled.place.name}, ${feet(ledge.ft)}`,
                   }),
@@ -1500,7 +1500,7 @@ function heldList(h, scene) {
     const ownThread = threadOn(threads, low.id);
     const brokenThread = !view.arrive
       ? (threadOn(threads, `${place.id}/path`) ??
-        threads.find((t) => t.asking && t.datum.startsWith("family/")))
+        threads.find((t) => t.asking && t.item.startsWith("family/")))
       : null;
     const next = view.weather.known === "sea" ? null : wavesDue(known, place, view);
     const sea = seaWords(known, place, view);
@@ -1804,10 +1804,10 @@ function families(h, scene) {
     const back = clockOf(chosen.by.rules.class[1]);
     const roomThreads = threads.filter(
       (t) =>
-        t.datum.startsWith(`${settled.place.id}/2027-03`) ||
-        t.datum.startsWith(`${settled.place.id}/2027-04`) ||
-        t.datum.startsWith(`${settled.place.id}/2027-05`) ||
-        t.datum === `place/${settled.place.id}`,
+        t.item.startsWith(`${settled.place.id}/2027-03`) ||
+        t.item.startsWith(`${settled.place.id}/2027-04`) ||
+        t.item.startsWith(`${settled.place.id}/2027-05`) ||
+        t.item === `place/${settled.place.id}`,
     );
     const blocked = [...new Set((room.busy ?? []).map(([, , , what]) => what))];
     return h.section
@@ -1936,7 +1936,7 @@ function families(h, scene) {
             .key(id)
             .class(a || "quiet")
             .attrs(
-              datumMarks(`family/${id}`, null, {
+              itemMarks(`family/${id}`, null, {
                 identity: `family/${id}`,
                 label: who,
               }),

@@ -74,7 +74,7 @@ lf-sample {
   box-sizing: border-box;
   margin: var(--lf-block-gap) 0;
   padding: var(--lf-sp-3);
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   --lf-block-frame: 1;
 }
@@ -169,14 +169,14 @@ lf-sample:has(> template[data-sample], > .lf-sample-view) {
   z-index: 1;
   white-space: normal;
   background: var(--lf-ground);
-  border-bottom: 1px solid var(--lf-border);
+  border-bottom: 1px solid var(--lf-rule);
 }
 .lf-sample-frame {
   display: block;
   box-sizing: content-box;
   width: auto;
   height: 32rem;
-  border: 1px solid var(--lf-border);
+  border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
   --lf-ground: var(--lf-paper);
   background: var(--lf-ground);

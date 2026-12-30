@@ -32,8 +32,8 @@ export const at = (el: Node | null | undefined): string => {
 // read as a comment reads it, so the widget itself needs no id.
 export const atItem = (el: Element): string => {
   const named = el.closest(ADDRESSABLE);
-  const item = el.closest("[data-lf-datum]");
-  const datum = item && !item.contains(named) && item.getAttribute("data-lf-datum");
+  const item = el.closest("[data-lf-item]");
+  const datum = item && !item.contains(named) && item.getAttribute("data-lf-item");
   const visual = visualAt(el, { unclaimed: false });
   const [key, seat] = datum ? [datum, named] : [visual?.part?.id, visual?.seat];
   return key && seat ? `${tag(el)} in ${JSON.stringify(key)} in ${tag(seat)}` : at(el);

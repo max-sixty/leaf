@@ -491,7 +491,7 @@ async function runMakeAgain(
       LONG_PAGE.replace("</main>", "<p>Made again.</p></main>"),
       "utf8",
     );
-    await runLeaf(["page", "stamp", served.pageDir, "--text", "made again"], env);
+    await runLeaf(["page", "publish", served.pageDir, "--text", "made again"], env);
     const unroute = await answerAsAnotherRuntime(page);
     const next = await startServer(served.pageDir, env, "persistent", port);
     cleanup.push(unroute, next.stop);

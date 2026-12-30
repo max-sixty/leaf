@@ -69,7 +69,7 @@ writing state, find the fact's authority in `owners.md`.
 
 Widgets draw the complete state, unset and undecided values included, and undo never
 rebuilds a widget or replays authored actions into the DOM. A page widget draws on the
-actions logged up to the version shown, as `restated` leaves them; a widget in a thread
+actions logged up to the version shown, as `invalidated` leaves them; a widget in a thread
 message draws on its whole thread. An unresolved gesture adds only what it decides by
 itself: a thread opened, the user's reply and its wait, whether a widget's own question
 is answered, a refused send's words. It never changes where a workflow stands, even as time passes,

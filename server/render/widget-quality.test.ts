@@ -9,7 +9,7 @@ import { BunServices } from "@effect/platform-bun";
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, FileSystem, Path } from "effect";
 import { runMainCli } from "../commands/cli-test-helpers";
-import { addTestWidget, WIDGET_FIXTURES } from "../source/journey-test-helpers";
+import { addTestWidget, readWidgetFixture } from "../source/journey-test-helpers";
 
 interface PackageCheckReport {
   readonly status: number;
@@ -192,11 +192,11 @@ describe("render/widget-quality (`package check --render`)", () => {
       );
       yield* fs.writeFileString(
         pathService.join(pkg, "widgets", "lf-deletion.js"),
-        yield* fs.readFileString(`${WIDGET_FIXTURES}/reasonless-deletion.js`),
+        yield* readWidgetFixture("reasonless-deletion"),
       );
       yield* fs.writeFileString(
         pathService.join(pkg, "widgets", "lf-leaving.js"),
-        yield* fs.readFileString(`${WIDGET_FIXTURES}/page-leaving-controls.js`),
+        yield* readWidgetFixture("page-leaving-controls"),
       );
 
       const findings = yield* widgetFindings(pkg, env);

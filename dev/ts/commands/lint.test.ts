@@ -40,23 +40,21 @@ describe("lint", () => {
     expect(findings[0]!.text).toContain("examples/demo.html:5:");
   });
 
-  it("lints the compiled JS beside a TypeScript path", async () => {
-    const root = makeTempDir("leaf-lint-compiled-ts-");
+  it("strips browser/in-page TypeScript in memory with exact 1:1 line numbers", async () => {
+    const root = makeTempDir("leaf-lint-stripped-ts-");
     mkdirSync(path.join(root, "tests/in_page"), { recursive: true });
 
     const inPageTs = path.join(root, "tests/in_page/bad.ts");
-    const inPageJs = path.join(root, "tests/in_page/bad.js");
-    writeFileSync(inPageTs, "export const x = 1;\n");
     writeFileSync(
-      inPageJs,
-      "export const bad = (h, items) => h.div.children(...items);\n",
+      inPageTs,
+      "type Item = string;\nexport const bad = (h: any, items: readonly Item[]) => h.div.children(...items);\n",
     );
 
     const findings = await Effect.runPromise(
       lintRepoFiles(root, [inPageTs]).pipe(Effect.provide(BunServices.layer)),
     );
     expect(findings.map((f) => f.code)).toEqual(["js-children-spread"]);
-    expect(findings[0]!.text).toContain("tests/in_page/bad.js:1:");
+    expect(findings[0]!.text).toContain("tests/in_page/bad.ts:2:");
   });
 
   it("ignores <style> blocks inside HTML comments while checking real style blocks", async () => {

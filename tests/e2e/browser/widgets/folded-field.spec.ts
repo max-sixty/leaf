@@ -8,7 +8,7 @@ import type { Page } from "playwright/test";
 import { pressKeys, storedDrafts, storedDraftText } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage, type ServeFixture } from "../../harness/serve.ts";
-import { REPO_ROOT } from "../../harness/session.ts";
+import { widgetFixture } from "../../harness/widget-fixture.ts";
 import {
   expectPanelSays,
   holdRoutes,
@@ -43,9 +43,10 @@ async function halfTyped(page: Page, serve: ServeFixture, dir: string, opens: st
       },
     }),
   );
-  fs.copyFileSync(
-    path.join(REPO_ROOT, "tests/fixtures/widgets/folded-answer.js"),
+  fs.writeFileSync(
     path.join(pageFilesDir, "widgets/lf-folded.js"),
+    widgetFixture("folded-answer"),
+    "utf8",
   );
   const served = await serve(PAGE(opens), { pageFilesDir });
   await openPage(page, served.baseUrl);

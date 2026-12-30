@@ -66,7 +66,7 @@ import {
 import { resolvePath } from "./paths.ts";
 import { REPO_ROOT } from "./repo.ts";
 
-const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
+export const STARTUP_SCRIPT = path.join(REPO_ROOT, "dev", "scripts", "startup.js");
 export const MAIN_THREAD_SCRIPT = path.join(
   REPO_ROOT,
   "dev",

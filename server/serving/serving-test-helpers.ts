@@ -63,7 +63,7 @@ let checkoutRuntimeSnapshot: Promise<RuntimeSnapshot> | undefined;
 /**
  * `ServingRuntime` backed by a once-per-worker snapshot of this checkout's
  * immutable `browser/` and `packages/` assets, with fresh per-layer caches
- * bound to the caller's `FileSystem`, `Path`, and `ConfigProvider`.
+ * bound to the caller's `FileSystem` and `Path`.
  */
 export const SharedServingRuntimeLayer = Layer.effect(
   ServingRuntime,

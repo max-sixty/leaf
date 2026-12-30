@@ -8,6 +8,7 @@ import type { ResolvedClaim } from "../agents/schemas";
 import { ThreadTitles } from "../agents/thread-titles";
 import { Wake } from "../agents/wake";
 import { FileLock } from "../platform/file-lock";
+import { providing } from "../platform/util";
 import type { EventRecord } from "../records/events";
 import { withPageTransaction } from "../records/transaction";
 import { RevisionCache } from "../source/revisions";
@@ -50,10 +51,12 @@ export class WakeNotifier extends Context.Service<WakeNotifier, WakeNotifierServ
       const wake = yield* Wake;
       const threadTitles = yield* ThreadTitles;
       const claims = yield* Claims;
-      const txnDeps = yield* Effect.context<
-        FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
-      >();
-      const provideTxn = Effect.provideContext(txnDeps);
+      const provideTxn = yield* providing(
+        FileSystem.FileSystem,
+        Path.Path,
+        FileLock,
+        RevisionCache,
+      );
       const lastWakeErrors = new Map<string, string | null>();
 
       const recordingFailure = <E>(

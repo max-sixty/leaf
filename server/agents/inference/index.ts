@@ -13,17 +13,19 @@ import {
   Option,
   Path,
   Predicate,
+  Schema,
 } from "effect";
 import { ChildProcessSpawner } from "effect/process";
 import { runCommandCapture } from "../../platform/detached";
 import { errorMessage } from "../../platform/refusals";
-import { elapsedMs, parseJsonObject } from "../../platform/util";
+import { elapsedMs, providing } from "../../platform/util";
 import { findExecutable } from "../../platform/which";
 import {
   checkSchema,
   type JsonSchemaObject,
   unresolvedSchemaReference,
 } from "../../source/schema";
+import { tolerantOptional } from "../../storage/records";
 import {
   appServerHandshake,
   appServerRequest,
@@ -90,12 +92,88 @@ const versionAtLeast = (text: string, min: string): boolean => {
   }
 };
 
+const tokenUsageFields = {
+  input_tokens: tolerantOptional(Schema.Finite),
+  cache_read_input_tokens: tolerantOptional(Schema.Finite),
+  cache_creation_input_tokens: tolerantOptional(Schema.Finite),
+  output_tokens: tolerantOptional(Schema.Finite),
+};
+
+const TokenUsageSchema = Schema.Struct(tokenUsageFields);
+
+const CompletionUsageSchema = Schema.Struct({
+  ...tokenUsageFields,
+  input: tolerantOptional(Schema.Finite),
+  cacheRead: tolerantOptional(Schema.Finite),
+  cacheWrite: tolerantOptional(Schema.Finite),
+  output: tolerantOptional(Schema.Finite),
+  cost: tolerantOptional(Schema.Struct({ total: tolerantOptional(Schema.Finite) })),
+});
+type CompletionUsage = typeof CompletionUsageSchema.Type;
+type CompletionUsageCountKey = Exclude<keyof CompletionUsage, "cost">;
+
+const CompletionReplySchema = Schema.Struct({
+  text: tolerantOptional(Schema.String),
+  model: tolerantOptional(Schema.String),
+  elapsed_ms: tolerantOptional(Schema.Finite),
+  status: tolerantOptional(Schema.Finite),
+  error: Schema.optionalKey(Schema.Unknown),
+  failed: Schema.optionalKey(Schema.Unknown),
+  usage: tolerantOptional(CompletionUsageSchema),
+});
+type CompletionReply = typeof CompletionReplySchema.Type;
+
+const CodexConfigReadSchema = Schema.Struct({
+  config: tolerantOptional(
+    Schema.Struct({
+      mcp_servers: tolerantOptional(Schema.Record(Schema.String, Schema.Unknown)),
+    }),
+  ),
+});
+
+const AntigravityEnvelopeSchema = Schema.fromJsonString(
+  Schema.Struct({
+    status: tolerantOptional(Schema.String),
+    error: Schema.optionalKey(Schema.Unknown),
+    response: Schema.optionalKey(Schema.Unknown),
+    usage: tolerantOptional(TokenUsageSchema),
+  }),
+);
+
+const ClaudeCliEnvelopeSchema = Schema.Struct({
+  type: tolerantOptional(Schema.String),
+  subtype: tolerantOptional(Schema.String),
+  is_error: tolerantOptional(Schema.Boolean),
+  api_error_status: tolerantOptional(Schema.Finite),
+  result: Schema.optionalKey(Schema.Unknown),
+  errors: tolerantOptional(Schema.Array(Schema.Unknown)),
+  structured_output: Schema.optionalKey(Schema.Unknown),
+  duration_api_ms: tolerantOptional(Schema.Finite),
+  total_cost_usd: tolerantOptional(Schema.Finite),
+  usage: tolerantOptional(TokenUsageSchema),
+});
+type ClaudeCliEnvelope = typeof ClaudeCliEnvelopeSchema.Type;
+
+const ClaudeCliOutputSchema = Schema.fromJsonString(
+  Schema.Union([ClaudeCliEnvelopeSchema, Schema.mutable(Schema.Array(Schema.Unknown))]),
+);
+
+const decodeCompletionReply = Schema.decodeUnknownOption(CompletionReplySchema);
+const decodeCodexConfigRead = Schema.decodeUnknownOption(CodexConfigReadSchema);
+const decodeAntigravityEnvelope = Schema.decodeUnknownOption(AntigravityEnvelopeSchema);
+const decodeClaudeCliEnvelope = Schema.decodeUnknownOption(ClaudeCliEnvelopeSchema);
+const decodeClaudeCliOutput = Schema.decodeUnknownOption(ClaudeCliOutputSchema);
+
 interface CompletionProfile {
   readonly host: string;
   readonly model?: string | undefined;
   readonly maxTokens?: number | undefined;
-  readonly inputKeys: readonly [string, string, string];
-  readonly outputKey: string;
+  readonly inputKeys: readonly [
+    CompletionUsageCountKey,
+    CompletionUsageCountKey,
+    CompletionUsageCountKey,
+  ];
+  readonly outputKey: CompletionUsageCountKey;
 }
 
 const CLAUDE_COMPLETION_PROFILE: CompletionProfile = {
@@ -162,38 +240,27 @@ const claudeCliWireSchema = (
   };
 };
 
-const parseClaudeCliEnvelope = (
-  raw: string,
-): Readonly<Record<string, unknown>> | undefined => {
+const parseClaudeCliEnvelope = (raw: string): ClaudeCliEnvelope | undefined => {
   const trimmed = raw.trim();
   if (trimmed.length === 0) return undefined;
-  try {
-    const parsed: unknown = JSON.parse(trimmed);
-    if (Predicate.isObject(parsed)) {
-      return parsed as Readonly<Record<string, unknown>>;
+  const decoded = decodeClaudeCliOutput(trimmed);
+  if (Option.isNone(decoded)) return undefined;
+  if (!Array.isArray(decoded.value)) return decoded.value;
+  for (let i = decoded.value.length - 1; i >= 0; i -= 1) {
+    const entry = decodeClaudeCliEnvelope(decoded.value[i]);
+    if (Option.isSome(entry) && entry.value.type === "result") {
+      return entry.value;
     }
-    if (!Array.isArray(parsed)) return undefined;
-    for (let i = parsed.length - 1; i >= 0; i -= 1) {
-      const entry = parsed[i];
-      if (Predicate.isObject(entry) && entry["type"] === "result") {
-        return entry as Readonly<Record<string, unknown>>;
-      }
-    }
-    return undefined;
-  } catch {
-    return undefined;
   }
+  return undefined;
 };
 
-const claudeCliErrorDetail = (
-  envelope: Readonly<Record<string, unknown>>,
-  stderr: string,
-): string => {
-  if (typeof envelope["result"] === "string" && envelope["result"].trim().length > 0) {
-    return envelope["result"].trim();
+const claudeCliErrorDetail = (envelope: ClaudeCliEnvelope, stderr: string): string => {
+  if (typeof envelope.result === "string" && envelope.result.trim().length > 0) {
+    return envelope.result.trim();
   }
-  if (Array.isArray(envelope["errors"])) {
-    const joined = envelope["errors"]
+  if (envelope.errors !== undefined) {
+    const joined = envelope.errors
       .filter((item): item is string => typeof item === "string")
       .join("\n")
       .trim();
@@ -203,30 +270,27 @@ const claudeCliErrorDetail = (
 };
 
 const isClaudeRateLimited = (
-  envelope: Readonly<Record<string, unknown>> | undefined,
+  envelope: ClaudeCliEnvelope | undefined,
   detail: string,
   stderr: string,
 ): boolean => {
-  if (envelope?.["api_error_status"] === 429) return true;
+  if (envelope?.api_error_status === 429) return true;
   const combined = `${detail}\n${stderr}`;
   return combined.includes("429") || /rate[_ ]?limit/i.test(combined);
 };
 
 const extractClaudeAnswer = (
-  envelope: Readonly<Record<string, unknown>>,
+  envelope: ClaudeCliEnvelope,
   wrapped: boolean,
 ):
   | { readonly ok: true; readonly value: unknown }
   | { readonly ok: false; readonly reason: string } => {
   let rawAnswer: unknown;
-  if (envelope["structured_output"] != null) {
-    rawAnswer = envelope["structured_output"];
-  } else if (
-    typeof envelope["result"] === "string" &&
-    envelope["result"].trim().length > 0
-  ) {
+  if (envelope.structured_output != null) {
+    rawAnswer = envelope.structured_output;
+  } else if (typeof envelope.result === "string" && envelope.result.trim().length > 0) {
     try {
-      rawAnswer = JSON.parse(envelope["result"]);
+      rawAnswer = JSON.parse(envelope.result);
     } catch (error) {
       return {
         ok: false,
@@ -284,41 +348,47 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const pathService = yield* Path.Path;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const harnesses = yield* Harnesses;
       const claims = yield* Claims;
       const completions = yield* Completions;
+      const provide = yield* providing(
+        FileSystem.FileSystem,
+        Path.Path,
+        ChildProcessSpawner.ChildProcessSpawner,
+      );
 
       const askCompletion = Effect.fn("Inference.askCompletion")(function* (
         sessionId: string,
         request: Readonly<Record<string, unknown>>,
       ): Effect.fn.Return<
-        Readonly<Record<string, unknown>>,
+        CompletionReply & { readonly text: string },
         RateLimitedError | InferenceError
       > {
         const timeoutMs = Math.round(
           (Duration.toSeconds(INFERENCE_TIMEOUT) - COMPLETION_GRACE_SECONDS) * 1000,
         );
-        const reply = yield* completions
+        const rawReply = yield* completions
           .ask(sessionId, { ...request, timeoutMs }, INFERENCE_TIMEOUT)
           .pipe(Effect.mapError(asInferenceError));
-        if (typeof reply["text"] !== "string") {
-          const status =
-            typeof reply["status"] === "number" ? reply["status"] : undefined;
-          const errorText =
-            reply["error"] !== undefined ? String(reply["error"]) : undefined;
+        const reply = Option.getOrElse(
+          decodeCompletionReply(rawReply),
+          (): CompletionReply => ({}),
+        );
+        if (typeof reply.text !== "string") {
+          const status = reply.status;
+          const errorText = reply.error !== undefined ? String(reply.error) : undefined;
           const detail =
             status !== undefined
               ? ` (HTTP ${status}: ${errorText ?? ""})`
               : errorText !== undefined
                 ? `: ${errorText}`
                 : "";
-          const reason = `the completion gave no answer: ${String(reply["failed"] ?? "unknown")}${detail}`;
+          const reason = `the completion gave no answer: ${String(reply.failed ?? "unknown")}${detail}`;
           return status === 429
             ? yield* new RateLimitedError({ reason })
             : yield* new InferenceError({ reason });
         }
-        return reply;
+        return { ...reply, text: reply.text };
       });
 
       const runCompletion = Effect.fn("Inference.completion")(function* (
@@ -334,31 +404,22 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           ...(profile.maxTokens !== undefined ? { maxTokens: profile.maxTokens } : {}),
         });
         const checked = parseAndValidateAnswer(
-          String(reply["text"]),
+          reply.text,
           request.schema,
           profile.host,
         );
         if (!checked.ok) {
           return yield* new InferenceError({ reason: checked.reason });
         }
-        const usage = Predicate.isObject(reply["usage"])
-          ? (reply["usage"] as Readonly<Record<string, unknown>>)
-          : {};
-        const num = (key: string) => (typeof usage[key] === "number" ? usage[key] : 0);
-        const costObj = Predicate.isObject(usage["cost"])
-          ? (usage["cost"] as Readonly<Record<string, unknown>>)
-          : undefined;
-        const costUsd =
-          typeof costObj?.["total"] === "number" ? costObj["total"] : undefined;
+        const usage = reply.usage;
+        const num = (key: CompletionUsageCountKey) => usage?.[key] ?? 0;
+        const costUsd = usage?.cost?.total;
         const [k1, k2, k3] = profile.inputKeys;
         return {
           value: checked.value,
-          model:
-            profile.model ??
-            (typeof reply["model"] === "string" ? reply["model"] : "pi"),
+          model: profile.model ?? reply.model ?? "pi",
           durationMs: yield* elapsedMs(started),
-          apiDurationMs:
-            typeof reply["elapsed_ms"] === "number" ? reply["elapsed_ms"] : undefined,
+          apiDurationMs: reply.elapsed_ms,
           ...(costUsd !== undefined ? { costUsd } : {}),
           usage: {
             inputTokens: num(k1) + num(k2) + num(k3),
@@ -380,12 +441,9 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
             const configured = yield* appServerRequest(conn, "config/read", 1, {
               cwd: request.pageDir,
             });
-            const configObj = Predicate.isObject(configured["config"])
-              ? (configured["config"] as Readonly<Record<string, unknown>>)
-              : {};
-            const mcpServers = Predicate.isObject(configObj["mcp_servers"])
-              ? (configObj["mcp_servers"] as Readonly<Record<string, unknown>>)
-              : {};
+            const mcpServers =
+              Option.getOrUndefined(decodeCodexConfigRead(configured))?.config
+                ?.mcp_servers ?? {};
             const disabledMcp: Record<string, { readonly enabled: false }> = {};
             for (const name of Object.keys(mcpServers)) {
               disabledMcp[name] = { enabled: false };
@@ -489,7 +547,7 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
       const runCodexPrivate = Effect.fn("Inference.codex")(function* (
         _harness: HarnessInstance,
         request: InferenceRequest,
-      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
+      ) {
         const started = yield* Clock.currentTimeMillis;
         const executable = yield* findExecutable("codex");
         if (executable === undefined) {
@@ -500,22 +558,18 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
             const { endpoint } = yield* privateAppServer(executable, {
               env: SCRUBBED_IDENTITY_OVERLAY,
               arguments: CODEX_SERVER_ARGUMENTS,
-            }).pipe(
-              Effect.provideService(FileSystem.FileSystem, fs),
-              Effect.provideService(Path.Path, pathService),
-              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
-            );
+            });
             return yield* inferOnAppServer(endpoint, request);
           }),
         ).pipe(Effect.mapError(asInferenceError));
         return { ...reading, durationMs: yield* elapsedMs(started) };
-      });
+      }, provide);
 
       const runAntigravity = Effect.fn("Inference.antigravity")(function* (
         _harness: HarnessInstance,
         request: InferenceRequest,
         extraEnv?: Readonly<Record<string, string | undefined>>,
-      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
+      ) {
         const executable = yield* findExecutable("agy");
         if (executable === undefined) {
           return yield* new InferenceError({ reason: "no `agy` on PATH" });
@@ -549,7 +603,6 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
                 env,
                 stdin: stdinText,
               }).pipe(
-                Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
                 Effect.timeoutOrElse({
                   duration: INFERENCE_TIMEOUT,
                   orElse: () =>
@@ -600,15 +653,15 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           });
         }
 
-        const envelope = parseJsonObject(raw);
+        const envelope = decodeAntigravityEnvelope(raw);
         if (Option.isNone(envelope)) {
           return yield* new InferenceError({
             reason: "Antigravity output is not JSON",
           });
         }
         const envObj = envelope.value;
-        if (completed.exitCode !== 0 || envObj["status"] !== "SUCCESS") {
-          const detail = String(envObj["error"] || clipStderr(completed.stderr));
+        if (completed.exitCode !== 0 || envObj.status !== "SUCCESS") {
+          const detail = String(envObj.error || clipStderr(completed.stderr));
           if (
             detail.includes("429") ||
             detail.includes("RESOURCE_EXHAUSTED") ||
@@ -623,37 +676,35 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
         }
 
         const checked = parseAndValidateAnswer(
-          String(envObj["response"] ?? ""),
+          String(envObj.response ?? ""),
           request.schema,
           "Antigravity",
         );
         if (!checked.ok) {
           return yield* new InferenceError({ reason: checked.reason });
         }
-        const usageObj = Predicate.isObject(envObj["usage"])
-          ? (envObj["usage"] as Readonly<Record<string, unknown>>)
-          : {};
+        const usageObj = envObj.usage;
         return {
           value: checked.value,
           model: ANTIGRAVITY_MODEL,
           durationMs: yield* elapsedMs(started),
           usage: {
             inputTokens:
-              typeof usageObj["input_tokens"] === "number"
-                ? Math.trunc(usageObj["input_tokens"])
+              usageObj?.input_tokens !== undefined
+                ? Math.trunc(usageObj.input_tokens)
                 : null,
             outputTokens:
-              typeof usageObj["output_tokens"] === "number"
-                ? Math.trunc(usageObj["output_tokens"])
+              usageObj?.output_tokens !== undefined
+                ? Math.trunc(usageObj.output_tokens)
                 : null,
           },
         };
-      });
+      }, provide);
 
       const runClaudeCli = Effect.fn("Inference.claudeCli")(function* (
         _harness: HarnessInstance,
         request: InferenceRequest,
-      ): Effect.fn.Return<InferenceResult, RateLimitedError | InferenceError> {
+      ) {
         const executable = yield* findExecutable("claude");
         if (executable === undefined) {
           return yield* new InferenceError({ reason: "no `claude` on PATH" });
@@ -695,7 +746,6 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
               env: CLAUDE_CLI_SCRUB_ENV,
               stdin: request.input,
             }).pipe(
-              Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
               Effect.timeoutOrElse({
                 duration: INFERENCE_TIMEOUT,
                 orElse: () =>
@@ -735,10 +785,8 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
             reason: "Claude Code output is not JSON",
           });
         }
-        const errorSubtype =
-          typeof envObj["subtype"] === "string" &&
-          envObj["subtype"].startsWith("error_");
-        if (completed.exitCode !== 0 || envObj["is_error"] === true || errorSubtype) {
+        const errorSubtype = envObj.subtype?.startsWith("error_") === true;
+        if (completed.exitCode !== 0 || envObj.is_error === true || errorSubtype) {
           const detail = claudeCliErrorDetail(envObj, completed.stderr);
           if (isClaudeRateLimited(envObj, detail, completed.stderr)) {
             return yield* new RateLimitedError({ reason: detail });
@@ -758,41 +806,34 @@ export class Inference extends Context.Service<Inference, InferenceService>()(
           return yield* new InferenceError({ reason: checked.reason });
         }
 
-        const usageObj = Predicate.isObject(envObj["usage"])
-          ? (envObj["usage"] as Readonly<Record<string, unknown>>)
-          : {};
-        const num = (key: string) =>
-          typeof usageObj[key] === "number" ? Math.trunc(usageObj[key]) : 0;
-        const hasInput =
-          typeof usageObj["input_tokens"] === "number" ||
-          typeof usageObj["cache_read_input_tokens"] === "number" ||
-          typeof usageObj["cache_creation_input_tokens"] === "number";
-        const costUsd =
-          typeof envObj["total_cost_usd"] === "number"
-            ? envObj["total_cost_usd"]
-            : undefined;
+        const usageObj = envObj.usage;
+        const inputParts = [
+          usageObj?.input_tokens,
+          usageObj?.cache_read_input_tokens,
+          usageObj?.cache_creation_input_tokens,
+        ];
+        const hasInput = inputParts.some((value) => value !== undefined);
+        const costUsd = envObj.total_cost_usd;
         return {
           value: checked.value,
           model: CLAUDE_CODE_MODEL,
           durationMs: yield* elapsedMs(started),
-          apiDurationMs:
-            typeof envObj["duration_api_ms"] === "number"
-              ? envObj["duration_api_ms"]
-              : undefined,
+          apiDurationMs: envObj.duration_api_ms,
           ...(costUsd !== undefined ? { costUsd } : {}),
           usage: {
             inputTokens: hasInput
-              ? num("input_tokens") +
-                num("cache_read_input_tokens") +
-                num("cache_creation_input_tokens")
+              ? inputParts.reduce<number>(
+                  (sum, value) => sum + (value !== undefined ? Math.trunc(value) : 0),
+                  0,
+                )
               : null,
             outputTokens:
-              typeof usageObj["output_tokens"] === "number"
-                ? Math.trunc(usageObj["output_tokens"])
+              usageObj?.output_tokens !== undefined
+                ? Math.trunc(usageObj.output_tokens)
                 : null,
           },
         };
-      });
+      }, provide);
 
       const runT3Code = Effect.fn("Inference.t3Code")(function* (
         harness: HarnessInstance,

@@ -131,9 +131,19 @@
 }
 /* The page draws Copy only while it shows. A message draws it with the words,
    but leaves it out of layout until hover or focus. If Firefox lays it out before
-   the Markdown supplies its anchor, it can stay at the offscreen fallback. */
-.lf-msg-body:not(:hover, :focus-within) > .lf-code-copy {
-  display: none;
+   the Markdown supplies its anchor, it can stay at the offscreen fallback. A finger's tap
+   hovers too, and Safari on an iPhone sends a tap no click if a control comes into view
+   before it, so a tap on a link would only show Copy. There a tap on the code, which
+   takes focus, shows it, until it has said that it copied. */
+@media (hover: hover) {
+  .lf-msg-body:not(:hover, :focus-within) > .lf-code-copy {
+    display: none;
+  }
+}
+@media (hover: none) {
+  .lf-msg-body:not(:focus-within) > .lf-code-copy:not([data-lf-copy-status]) {
+    display: none;
+  }
 }
 /* A heading's link stands in the gutter before its first line, centered on that line
    (records/block-controls.js writes where the line stands in the heading's box). Where the

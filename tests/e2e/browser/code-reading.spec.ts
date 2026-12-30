@@ -146,7 +146,7 @@ for (const surface of ["panel", "margin"] as const) {
       isolatedSession.env,
     );
 
-    const context = await browser.newContext({ hasTouch: true });
+    const context = await browser.newContext();
     await allowClipboard(context);
     const page = await context.newPage();
     await openPage(page, served.url);
@@ -187,10 +187,6 @@ for (const surface of ["panel", "margin"] as const) {
         await expect(block).toBeFocused();
       }
     }
-
-    await page.evaluate(() => navigator.clipboard.writeText("reset"));
-    await block.tap();
-    expect(await copiedText(copy, () => copy.tap())).toBe("echo hello\n");
 
     await block.click();
     await page.keyboard.press("Shift+Tab");

@@ -981,7 +981,7 @@ describe("integration/live-lifecycle", () => {
   );
 
   it.live(
-    "lists live pages on /api/news?pages=1, skips dead/self/corrupt logs and developer previews, ignores deleted pages, retires unclaimed listings, and hides stale listings under a successor server.lock",
+    "lists live pages on /api/news?pages=1, skips dead/self/corrupt logs and developer previews, ignores deleted pages, retires unclaimed listings, and keeps a page listed while a successor holds its server.lock",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
@@ -1206,7 +1206,13 @@ describe("integration/live-lifecycle", () => {
           const byTitle = new Map(pagesRows!.map((row) => [String(row["title"]), row]));
           assert.deepStrictEqual(
             [...byTitle.keys()],
-            ["A corrupted page", "Nothing to link", "scratch", "The other page"],
+            [
+              "A corrupted page",
+              "Nothing to link",
+              "Reserved",
+              "scratch",
+              "The other page",
+            ],
           );
           assert.strictEqual(
             byTitle.get("A corrupted page")!["url"],
@@ -1242,7 +1248,7 @@ describe("integration/live-lifecycle", () => {
           assert.isTrue(yield* fs.exists(home.claimPath(deleted)));
 
           // Stop `scratch` while keeping `enabled: true` (as a crash/restart leaves it), hold
-          // `server.lock` as `"starting-server"` -> not advertised; hook revival -> new serverId at same port!
+          // `server.lock` as `"starting-server"` -> not running, and still listed; hook revival -> new serverId at same port!
           const prevScratch = (yield* pageServices.runningServer(scratch))!;
           yield* cmdStop(scratch);
           yield* pageServices.writeService(scratch, {
@@ -1256,7 +1262,7 @@ describe("integration/live-lifecycle", () => {
             .pipe(Scope.provide(startingScope));
           yield* writeLeaseFd(startingLock.fd, "starting-server");
           assert.isUndefined(yield* pageServices.runningServer(scratch));
-          assert.isFalse(
+          assert.isTrue(
             (yield* presence.otherPages(asking)).some((r) => r["title"] === "scratch"),
           );
           yield* Scope.close(startingScope, Exit.void);

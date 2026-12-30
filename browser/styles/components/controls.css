@@ -2422,22 +2422,21 @@ input[data-lf-voice="leaf"]::placeholder {
   }
 }
 
-/* The inline face, for a press read as part of the line of words it stands in, such
-   as a thread's held news, the activity feed's, the floating panel's Next unread. Its words take the accent ink at weight 600 and the
-   line's own size, with no chip, fill or border, and an underline under a hovering
-   pointer. One announcing news waiting (`data-lf-news`) keeps the accent ink,
-   as the user chose over the danger ink, which read
-   as an error. One whose words say a warning (`data-lf-tone="warn"`), as a file
-   editor's conflict does, takes the warning's ink. The user chose this one face over
-   a face for each (held news bold at 10px, the feed's news underlined at rest,
+/* The inline face, for a press read as part of the line of words it stands in, such as
+   the held news of a thread or of the activity feed, or the floating panel's Next
+   unread. Its words take the accent ink at weight 600 and the line's own size, with no
+   chip, fill or border, and an underline under a hovering pointer. One announcing news
+   waiting (`data-lf-news`) keeps the accent ink, as the user chose over the danger ink,
+   which read as an error. One whose words say a warning (`data-lf-tone="warn"`), as a
+   file editor's conflict does, takes the warning's ink. The user chose this one face
+   over a face for each (held news bold at 10px, the feed's news underlined at rest,
    Next unread at the body's weight and Full quote muted, those two washed under the
-   pointer). Words a press says in a
-   speaker's voice take that speaker's face instead (`span[data-lf-voice]`, above), so
-   held news, which is Leaf's, is regular italic and stands apart by its ink: the user
-   kept that over bold news. A generated control in the document takes
-   the chrome's size (control-face.css, `.lf-ui-face`), so the face inherits its line's; a
-   press whose box stands beside its line rather than in it states the line's size
-   where it is placed. */
+   pointer). Words a press says in a speaker's voice take that speaker's face instead
+   (`span[data-lf-voice]`, above), so held news, which is Leaf's, is regular italic and
+   stands apart by its ink: the user kept that over bold news. A generated control in
+   the document takes the chrome's size (control-face.css, `.lf-ui-face`), so the face
+   inherits its line's; a press whose box stands beside its line rather than in it
+   states the line's size where it is placed. */
 :where(button).lf-inline-action {
   padding: 0;
   border: 0;

@@ -140,8 +140,8 @@
    `HoldReading` (effect-widget.ts) is the same rule for a widget's region whose rows
    only the log or the clock decides, such as the page's activity feed. The first ready
    reading draws whole. After that, a reading that would change the region's size
-   waits, the region staying as it was, while its growth would be seen, and a control
-   the widget draws where it moves nothing says so and shows it.
+   waits, the region staying as it was, while its growth would be seen. The widget says
+   that news waits on a control that shows it, placed where drawing it moves nothing.
 
    No first paint can size such a region, so a widget keeps its rows closed until the
    reader opens them, as the activity feed's disclosure does

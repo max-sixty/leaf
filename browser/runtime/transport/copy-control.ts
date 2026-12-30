@@ -103,7 +103,7 @@ type WireCopyOptions = {
 function wireCopy(
   button: HTMLButtonElement,
   current: () => WireCopyOptions,
-  notifications?: NotificationsService,
+  notifications: NotificationsService,
   onOutcome?: (outcome: CopyOutcome) => void,
 ) {
   let active = true;
@@ -148,7 +148,7 @@ function wireCopy(
     if (!active) return;
     const words = `${capitalized(noun)} ${copied ? "copied" : "not copied"}`;
     showFeedback(copied, action, words);
-    notifications?.notice(words);
+    notifications.notice(words);
     onOutcome?.(copied ? "copied" : "error");
     button.dispatchEvent(
       copied
@@ -185,9 +185,15 @@ export const PresentCopy = Mount.make(
   "PresentCopy",
   { args: CopyMountArgs, beforeCommit: true },
   (button: HTMLButtonElement, args, changes) =>
-    Effect.flatMap(Effect.serviceOption(Notifications), (notifications) => {
+    Effect.flatMap(Effect.serviceOption(Notifications), (maybeNotifications) => {
+      // `beforeCommit: true` enforces `R = never` so the listener attaches before commit
+      // without waiting for async Layers; require `Notifications` from root context.
+      const notifications = Option.getOrThrowWith(
+        maybeNotifications,
+        () => new Error("PresentCopy requires Notifications in context"),
+      );
       let latest: WireCopyOptions = args;
-      const stop = wireCopy(button, () => latest, Option.getOrUndefined(notifications));
+      const stop = wireCopy(button, () => latest, notifications);
       return Stream.runForEach(changes, (next) =>
         Effect.sync(() => {
           latest = next;

@@ -19,7 +19,7 @@ export type PanelNodes = Readonly<{
   editorSeat: HTMLElement;
   restBox: HTMLElement;
   searchInput: HTMLInputElement;
-  openThreadId?: () => string | null;
+  openThreadId: () => string | null;
 }>;
 
 const standing = createStateAtom<PanelNodes | null>(null);

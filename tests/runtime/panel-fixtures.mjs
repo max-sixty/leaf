@@ -67,7 +67,15 @@ export async function standingBox(
   card.append(stage, field);
   host.append(card);
   document.body.append(host);
-  const nodes = { host, card, stage, field, editorSeat, restBox: host };
+  const nodes = {
+    host,
+    card,
+    stage,
+    field,
+    editorSeat,
+    restBox: host,
+    openThreadId: () => panelStore().thread()?.id ?? null,
+  };
   const unstand = standNodes(nodes);
   // The box's host is the page's primary thread view while it stands, as the panel's is.
   const detach = attachChromePrimary({

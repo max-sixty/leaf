@@ -941,6 +941,8 @@ export class Drafts extends Context.Service<Drafts, DraftsService>()("leaf/Draft
               runBeside(keepUnsent(ctx));
           for (const [ctx, { record }] of now.copies)
             if (was.copies.get(ctx)?.record !== record) {
+              // Any settlement — local or adopted from another tab — ends the draft,
+              // moving errors that stood over its box to the Errors list (transport/errors.js).
               if (record.settled) errors.passErrorsAt(ctx);
               writeDraftInLayer(ctx);
             }

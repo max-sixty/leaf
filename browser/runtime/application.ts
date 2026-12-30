@@ -347,13 +347,13 @@ export function applicationLayer({
           window.addEventListener(aim, shutUnanswered);
       }
 
-      // Register before the annotation overlay so focus entering a text field ends any
-      // active mode before the overlay decides whether to open a thread card.
-      yield* Layer.build(writingEndsModes);
       const overlay = annotationRenderer
         ? yield* Layer.build(annotationRenderer.MarginOverlay.layer)
         : null;
       const margin = overlay ? Context.get(overlay, Margin) : yield* Margin;
+      const marginOverlay = overlay
+        ? Context.get(overlay, annotationRenderer!.MarginOverlay)
+        : null;
 
       const acts = yield* makeThreadActs;
       const undo = yield* Undo;
@@ -439,6 +439,7 @@ export function applicationLayer({
       );
       const heard = Layer.mergeAll(
         // What the owners hear on every page.
+        marginOverlay?.layer ?? Layer.empty,
         restoreSelectionCommand,
         returnToThreadCommand,
         openReferenceCommand,
@@ -501,6 +502,7 @@ export function applicationLayer({
             }),
           ),
         ),
+        writingEndsModes,
         // The presses Leaf takes from the page.
         pointerClaimLayer,
         designModeLayer,
@@ -516,6 +518,7 @@ export function applicationLayer({
               selectionLayer,
               heldLayer,
               pageGeometryLayer,
+              marginOverlay?.following ?? Layer.empty,
               pageMapRow,
               commandReferenceRow,
             ]),
@@ -533,9 +536,7 @@ export function applicationLayer({
       // the page's annotations, which draws threads, and none elsewhere. Each branch of a
       // Feature's choice is held to providing it, which a union of the two would hide.
       const marginChrome = (
-        overlay
-          ? Context.get(overlay, annotationRenderer!.MarginOverlay).chrome
-          : noMarginChrome
+        marginOverlay ? marginOverlay.chrome : noMarginChrome
       ) satisfies Layer.Layer<MarginChrome, never, unknown>;
       // An export has no panel for Leaf's icon to open, so it draws the icon hidden; else
       // the seat draws the panel's reading and presses its icon

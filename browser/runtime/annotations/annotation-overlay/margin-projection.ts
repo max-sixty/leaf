@@ -208,7 +208,6 @@ import { pointerModeStands } from "../composing/aim.js";
 import { isDesignModeActive } from "../design-mode.js";
 import { putAwayReactions } from "../reactions.js";
 import { inChrome } from "../../base/ui-marks.js";
-import { DocumentConfig } from "../../state/context.js";
 import { AnchorTravel } from "../../records/app-services.js";
 import {
   annotationInventory,
@@ -241,12 +240,15 @@ class TakeMarginStep extends Command.Service<TakeMarginStep>()("Margin.takeStep"
 
 export class MarginOverlay extends Context.Service<
   MarginOverlay,
-  Readonly<{ chrome: MarginCardChrome }>
+  Readonly<{
+    chrome: MarginCardChrome;
+    layer: Layer.Layer<never>;
+    following: Layer.Layer<never>;
+  }>
 >()("leaf/MarginOverlay") {
   static readonly layer = Layer.unwrap(
     Effect.gen(function* () {
       const registry = yield* AtomRegistry.AtomRegistry;
-      const config = yield* DocumentConfig;
       const { openPageThread, moveThread } = yield* AnchorTravel;
       const pageMap = yield* PageMapDoor;
       const act = yield* makeItemActs;
@@ -2007,7 +2009,6 @@ export class MarginOverlay extends Context.Service<
       const following = Layer.mergeAll(
         Layer.effectDiscard(
           Effect.gen(function* () {
-            const registry = yield* AtomRegistry.AtomRegistry;
             // The thread card may cover a box floating on a new passage, and the user has
             // moved on from its thread to a comment.
             const floating = Atom.make((get) =>
@@ -2089,9 +2090,7 @@ export class MarginOverlay extends Context.Service<
       };
       return Layer.mergeAll(
         Layer.succeed(Margin, margin),
-        Layer.succeed(MarginOverlay, { chrome }),
-        layer,
-        config.offlineInteractive ? Layer.empty : following,
+        Layer.succeed(MarginOverlay, { chrome, layer, following }),
       );
     }),
   );

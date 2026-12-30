@@ -92,8 +92,7 @@ const MESSAGE = ".lf-msg[data-lf-message]";
 // returns to the card. The view, the head line and the outlet each declare them as they
 // stand (panel-view.js, `PresentView`; `bind`).
 const openIn = (view: Element) => {
-  const nodes = panelNodes();
-  const id = nodes?.openThreadId ? nodes.openThreadId() : drawnThreadId(threadView());
+  const id = panelNodes()?.openThreadId() ?? null;
   return Boolean(id && drawnThreadId(view) === id);
 };
 const viewParts: ThreadParts = Object.freeze({

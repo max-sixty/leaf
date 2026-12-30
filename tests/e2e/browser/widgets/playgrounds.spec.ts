@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page, Route } from "playwright/test";
+import type * as Aims from "../../../in_page/aims.ts";
 import type * as Keyboard from "../../../in_page/keyboard.ts";
 import type * as ReadingRegions from "../../../in_page/reading_regions.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
@@ -66,6 +67,7 @@ import { claimPage } from "../margin/helpers.ts";
 import { OVERLAID_KEYBOARD } from "../on-screen-keyboard.ts";
 import { cardPlaygroundPage, displayed, rep } from "./helpers.ts";
 
+const aimsInPage = inPage<typeof Aims>("tests/in_page/aims.js");
 const keyboardInPage = inPage<typeof Keyboard>("tests/in_page/keyboard.js");
 const readingRegions = inPage<typeof ReadingRegions>(
   "tests/in_page/reading_regions.js",
@@ -3089,10 +3091,86 @@ test("a choice made while the settings hold a retired field reads as chosen", as
   await expect(choose).toHaveAttribute("data-lf-playground-submit", "chosen");
   expect((await lastAction(served)).detail.values).toEqual(values);
 
-  await test.step("a segment changed since the send is marked", async () => {
-    await page.locator("#tone-urgent").click();
-    await expect(page.locator("#tone-urgent")).toHaveCSS("outline-style", "dotted");
-    await expect(page.locator("#tone-calm")).not.toHaveCSS("outline-style", "dotted");
+  await test.step("the sent segment, checkbox and preset stay marked when controls change", async () => {
+    const calm = page.locator("#tone-calm");
+    const urgent = page.locator("#tone-urgent");
+    const routine = page.locator("#preset-routine-release");
+    const owner = page.locator("#show-owner");
+    const compact = page.locator("#compact");
+    await expect(calm).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(routine).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(owner).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(compact).not.toHaveAttribute("data-lf-playground-sent");
+
+    await urgent.click();
+    await expect(choose).toHaveAttribute("data-lf-playground-submit", "edited");
+    await expect(choose).toHaveAttribute("aria-pressed", "false");
+    await expect(calm).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(urgent).not.toHaveAttribute("data-lf-playground-sent");
+    await expect(routine).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(routine).toHaveAttribute("aria-pressed", "false");
+    expect(
+      await choose.evaluate((el) => getComputedStyle(el, "::before").content),
+    ).not.toBe("none");
+    expect(
+      await calm.evaluate((el) => getComputedStyle(el, "::before").content),
+    ).not.toBe("none");
+
+    await owner.click();
+    await compact.click();
+    await expect(owner).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(compact).not.toHaveAttribute("data-lf-playground-sent");
+  });
+});
+
+test("sent options inside another widget stay marked, and touch controls keep their aim floor", async ({
+  browser,
+  page,
+  serve,
+}) => {
+  await test.step("an option inside lf-motion keeps its sent mark across Reset", async () => {
+    const served = await serve.authored("motion-playground");
+    await openPage(page, served.url);
+    const pg = page.locator("#panel-motion");
+    const crisp = page.locator("#timing-crisp label");
+    const send = pg.locator(SUBMIT);
+    await crisp.click();
+    await sending(page, "the crisp timing", () => send.click());
+    await expect(send).toHaveAttribute("data-lf-playground-submit", "chosen");
+    await expect(crisp).toHaveAttribute("data-lf-playground-sent", "");
+
+    await sending(page, "resetting the timing", () => btn(pg, "Reset").click());
+    await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
+    await expect(crisp).toHaveAttribute("data-lf-playground-sent", "");
+  });
+
+  await test.step("sent preset, segment and edited submit button keep the 44px touch reach", async () => {
+    const served = await serve.authored("notification-playground");
+    const phone = await browser.newPage({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: browser.browserType().name() !== "firefox",
+    });
+    try {
+      await openPage(phone, served.url);
+      const pg = phone.locator("#notification-playground");
+      const preset = pg.locator("#preset-needs-attention");
+      const urgent = pg.locator("#tone-urgent");
+      const send = pg.locator(SUBMIT);
+      await preset.click();
+      await sending(phone, "the preset choice", () => send.click());
+      await expect(send).toHaveAttribute("data-lf-playground-submit", "chosen");
+      await sending(phone, "resetting on phone", () => btn(pg, "Reset").click());
+      await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
+      for (const control of [send, preset, urgent]) {
+        await control.scrollIntoViewIfNeeded();
+        await rendered(phone);
+        const rect = await aimsInPage.call("aimRect", control);
+        expect(rect.height).toBeGreaterThanOrEqual(43.5);
+      }
+    } finally {
+      await phone.close();
+    }
   });
 });
 
@@ -3366,32 +3444,35 @@ test("the reset button resets, and Undo steps back through that and each change"
   await says("chosen");
   await expect(btn(page, "Start again")).toBeVisible();
 
-  // The option picked since is ringed as changed, and one no longer picked never is.
-  const ringed = (label: string) =>
-    page.getByLabel(label).evaluate((el) => getComputedStyle(el).outlineStyle);
+  const sentMark = (label: string) =>
+    page
+      .locator("label", { hasText: label })
+      .evaluate((el) => el.hasAttribute("data-lf-playground-sent"));
 
-  // Undo of a changed setting goes back to what was sent.
+  // The sent option keeps its sent mark across another pick and across Reset.
+  expect([await sentMark("This week"), await sentMark("Never")]).toEqual([true, false]);
   await page.getByLabel("Never").check();
   await says("edited");
-  expect([await ringed("This week"), await ringed("Never")]).toEqual([
-    "none",
-    "dotted",
-  ]);
+  expect([await sentMark("This week"), await sentMark("Never")]).toEqual([true, false]);
   await undo(page);
   await says("chosen");
   await expect(page.getByLabel("This week")).toBeChecked();
 
-  // A reset clears what the user typed, and pressed twice it still has.
+  // A reset clears what the user typed and clears the radio group, while the sent option
+  // and the edited submit button keep their sent marks; pressed twice it still has.
   await btn(page, "Start again").dblclick();
   await expect(note).toHaveValue("");
   await says("edited");
-  expect([await ringed("This week"), await ringed("Never")]).toEqual(["none", "none"]);
+  expect([await sentMark("This week"), await sentMark("Never")]).toEqual([true, false]);
+  expect(
+    await send.evaluate((el) => getComputedStyle(el, "::before").content),
+  ).not.toBe("none");
   await undo(page);
   await expect(note).toHaveValue("Before the clocks change");
   await says("chosen");
 
   // A second answer steps back to the first by the undo key, with the newer words still
-  // in their box, marked as not what the agent has.
+  // in their box and the button marked as edited since the standing send.
   await note.fill("Before the ferry changes over");
   await expect(send).toHaveAttribute("title", CHANGED);
   await sending(page, "the second answer", () => send.click());
@@ -3403,8 +3484,9 @@ test("the reset button resets, and Undo steps back through that and each change"
   });
   await undo(page);
   await expect(note).toHaveValue("Before the ferry changes over");
-  await expect(note).toHaveAttribute("data-lf-playground-changed", "");
+  await expect(send).toHaveAttribute("title", CHANGED);
   await says("edited");
+  expect([await sentMark("This week"), await sentMark("Never")]).toEqual([true, false]);
   await sending(page, "second again", () => send.click());
 
   // Undo then steps back through the words and the second answer.
@@ -3942,25 +4024,28 @@ test("a settled form says nothing is unsent", async ({ page, serve }) => {
     );
   const asked = source(
     "",
-    '<label>Day <input name="day" value="Monday"></label><label>Desk <input name="desk" value="Oak"></label><label>Till <input name="till" value="noon"></label>',
+    '<label>Day <input name="day" value="Monday"></label><label>Desk <input name="desk" value="Oak"></label><label>Till <input name="till" value="noon"></label><label>Early <input type="radio" name="slot" value="early" checked></label><label>Late <input type="radio" name="slot" value="late"></label>',
   );
   // One renamed, one left out, one added and one the author has set since.
   const ended = source(
     " settled",
-    '<label>Day <input name="day" value="Friday"></label><label>Hall <input name="hall" value="Oak"></label><label>Tea <input name="tea" value="green"></label>',
+    '<label>Day <input name="day" value="Friday"></label><label>Hall <input name="hall" value="Oak"></label><label>Tea <input name="tea" value="green"></label><label>Early <input type="radio" name="slot" value="early" checked></label><label>Late <input type="radio" name="slot" value="late"></label>',
   );
   const served = await openLive(serve, page, asked);
   const pg = page.locator("#shifts");
   const save = pg.locator("form > button").first();
   const quiet = async () => {
-    await expect(page.locator("[data-lf-playground-changed]")).toHaveCount(0);
+    await expect(page.locator("[data-lf-playground-sent]")).toHaveCount(0);
+    await expect(save).toHaveAttribute("data-lf-playground-submit", "");
     await expect(save).not.toHaveAttribute("title", /Changed/);
   };
   await page.getByLabel("Day").fill("Tuesday");
   await sending(page, "the shifts", () => save.click());
   await page.getByRole("heading", { name: "Shifts" }).click();
   await page.getByLabel("Desk").fill("Elm");
-  await expect(page.locator("[data-lf-playground-changed]")).toHaveCount(1);
+  await expect(page.locator("label[data-lf-playground-sent]")).toHaveCount(1);
+  await expect(save).toHaveAttribute("data-lf-playground-submit", "edited");
+  await expect(save).toHaveAttribute("data-lf-playground-sent", "");
   await expect(save).toHaveAttribute("title", /Changed/);
   await page.getByLabel("Desk").fill("Oak");
   await page.getByRole("heading", { name: "Shifts" }).click();
@@ -4759,17 +4844,40 @@ test("a setting tried is never marked as on its way to the agent", async ({
   await expect(radius).toHaveValue("13");
 
   // The settings are marked once the user sends them.
+  const preset = pg.locator("#preset-dense");
+  const compact = pg.locator("#compact");
+  const bold = pg.locator("#tone-bold");
+  await sending(page, "the dense preset", () => preset.click());
   const send = btn(pg, "Use these settings");
   await sending(page, "the settings", () => send.click());
   await expect(marks.filter({ visible: true })).not.toHaveCount(0);
   await expect(send).toHaveAttribute("title", /^Sent to /);
+  for (const marked of [preset, compact, bold]) {
+    await expect(marked).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(marked).not.toHaveAttribute("data-lf-playground-delivered");
+  }
 
-  // The button says it too once the agent has them, since a phone has no margin.
+  // The button and sent controls show delivery once the agent has the answer, and keep
+  // their delivered marks across edits and Reset.
   await served.pickUp([(await lastAction(served)).id]);
   await told(page);
   await expect(send).toHaveAttribute("title", /^Delivered to /);
+  for (const marked of [send, preset, compact, bold])
+    await expect(marked).toHaveAttribute("data-lf-playground-delivered", "");
+
   await sending(page, "a setting changed since", () => radius.press("ArrowRight"));
+  await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
   await expect(send).toHaveAttribute("title", /^Changed since /);
+  for (const marked of [send, preset, compact, bold])
+    await expect(marked).toHaveAttribute("data-lf-playground-delivered", "");
+
+  await sending(page, "resetting after delivery", () => btn(pg, "Reset").click());
+  await expect(send).toHaveAttribute("data-lf-playground-submit", "edited");
+  for (const marked of [preset, compact, bold]) {
+    await expect(marked).toHaveAttribute("data-lf-playground-sent", "");
+    await expect(marked).toHaveAttribute("data-lf-playground-delivered", "");
+  }
+  await expect(send).toHaveAttribute("data-lf-playground-delivered", "");
 });
 
 /** Two explorers of the same fields, and a script that logs each key as it runs. */

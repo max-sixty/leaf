@@ -39,11 +39,7 @@ import {
   isWithinDir,
 } from "../storage/files";
 import { defineRecord } from "../storage/records";
-import {
-  pageKeyOfCanonical,
-  sha256Hex,
-  stateHomeRoot,
-} from "../storage/state-home";
+import { pageKeyOfCanonical, sha256Hex, stateHomeRoot } from "../storage/state-home";
 import { HTML_NAME_RE } from "./registry";
 import { decodeUtf8Strict } from "./urls";
 
@@ -127,9 +123,7 @@ const commonParentDir = (paths: ReadonlyArray<string>): string => {
  * relative path below the deepest common folder holding all bound files, or
  * minimal unique trailing path segments when their only common ancestor is `/`.
  */
-export const labels = (
-  paths: ReadonlyMap<string, string>,
-): Map<string, string> => {
+export const labels = (paths: ReadonlyMap<string, string>): Map<string, string> => {
   const out = new Map<string, string>();
   if (paths.size === 0) return out;
   const allPaths = [...paths.values()];
@@ -279,12 +273,8 @@ export const grantedFiles = Effect.fn("fileBindings.grantedFiles")(function* (
  * Why the editor can't open a bound file's `text`, whose bytes are `raw`, and save it
  * again without changing more of it than the user did.
  */
-const editRefusal = (
-  raw: Uint8Array,
-  text: string,
-): FileBindingError | null => {
-  const refuse = (message: string) =>
-    new FileBindingError({ message, access: false });
+const editRefusal = (raw: Uint8Array, text: string): FileBindingError | null => {
+  const refuse = (message: string) => new FileBindingError({ message, access: false });
   if (raw.byteLength > MAX_EDITED_BYTES) {
     return refuse("File exceeds the 256 KiB limit.");
   }
@@ -295,10 +285,7 @@ const editRefusal = (
     }
   }
   const lone = text.replaceAll("\r\n", "");
-  if (
-    lone.includes("\r") ||
-    (lone.length < text.length && lone.includes("\n"))
-  ) {
+  if (lone.includes("\r") || (lone.length < text.length && lone.includes("\n"))) {
     return refuse("File has mixed or unsupported line endings.");
   }
   return null;
@@ -318,9 +305,7 @@ const fileRevision = (
   return sha256Hex(Bytes.concat([granted, Uint8Array.of(0), raw]));
 };
 
-const decodeFile = (
-  raw: Uint8Array,
-): Effect.Effect<string, FileBindingError> => {
+const decodeFile = (raw: Uint8Array): Effect.Effect<string, FileBindingError> => {
   const decoded = decodeUtf8Strict(raw);
   return Result.isSuccess(decoded)
     ? Effect.succeed(decoded.success)
@@ -372,9 +357,7 @@ const readBound = Effect.fn("fileBindings.readBound")(function* (
     ),
   );
   const text = yield* decodeFile(raw);
-  const root = yield* canonicalPath(pageDir).pipe(
-    Effect.mapError(inaccessible),
-  );
+  const root = yield* canonicalPath(pageDir).pipe(Effect.mapError(inaccessible));
   return { raw, text, revision: fileRevision(root, filePath, raw), stat };
 });
 
@@ -397,7 +380,7 @@ export const readShown = Effect.fn("fileBindings.readShown")(function* (
 });
 
 /** One granted bound file as the editor opens it, or why the editor can't. */
-export const readEdited = Effect.fn("fileBindings.readEdited")(function* (
+const readEdited = Effect.fn("fileBindings.readEdited")(function* (
   pageDir: string,
   filePath: string,
   label: string,
@@ -413,9 +396,7 @@ export const readEdited = Effect.fn("fileBindings.readEdited")(function* (
   return { snapshot, crlf: text.includes("\r") };
 });
 
-const validateBindingId = (
-  binding: string,
-): Effect.Effect<void, FileBindingError> =>
+const validateBindingId = (binding: string): Effect.Effect<void, FileBindingError> =>
   HTML_NAME_RE.test(binding)
     ? Effect.void
     : Effect.fail(
@@ -516,9 +497,7 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
     });
   }
   const [filePath, label] = target;
-  const lockPath = yield* pathLockFile(filePath).pipe(
-    Effect.mapError(mapLockErr),
-  );
+  const lockPath = yield* pathLockFile(filePath).pipe(Effect.mapError(mapLockErr));
   return yield* fileLock
     .withLock(lockPath, () =>
       Effect.gen(function* () {
@@ -529,12 +508,8 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
           });
         }
         const { crlf } = yield* readEdited(pageDir, filePath, label);
-        const raw = textEncoder.encode(
-          crlf ? text.replaceAll("\n", "\r\n") : text,
-        );
-        const root = yield* canonicalPath(pageDir).pipe(
-          Effect.mapError(mapLockErr),
-        );
+        const raw = textEncoder.encode(crlf ? text.replaceAll("\n", "\r\n") : text);
+        const root = yield* canonicalPath(pageDir).pipe(Effect.mapError(mapLockErr));
         const refused = editRefusal(raw, text);
         if (refused !== null) return yield* refused;
         const submitted: FileSnapshot = {
@@ -550,11 +525,7 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
               access: false,
             });
           }
-          const { snapshot: current } = yield* readEdited(
-            pageDir,
-            filePath,
-            label,
-          );
+          const { snapshot: current } = yield* readEdited(pageDir, filePath, label);
           if (current.revision !== revision) {
             return yield* new StaleFileError({
               message: "The file changed since this editor read it.",
@@ -562,10 +533,7 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
             });
           }
         });
-        yield* atomicReplaceFiles(
-          [{ path: filePath, data: raw }],
-          unchanged,
-        ).pipe(
+        yield* atomicReplaceFiles([{ path: filePath, data: raw }], unchanged).pipe(
           Effect.catchTag("PlatformError", (e) => Effect.fail(mapLockErr(e))),
         );
         return submitted;
@@ -602,8 +570,7 @@ const regrant = Effect.fnUntraced(function* (
 > {
   const fs = yield* FileSystem.FileSystem;
   const pathService = yield* Path.Path;
-  const inside =
-    targetPath !== null && isWithinDir(targetPath, canonicalPageDir);
+  const inside = targetPath !== null && isWithinDir(targetPath, canonicalPageDir);
   const hostPath = yield* hostBindingsPath(canonicalPageDir);
   yield* fs.makeDirectory(pathService.dirname(hostPath), {
     recursive: true,
@@ -645,10 +612,7 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
   file: string,
 ): Effect.fn.Return<
   FileBindResult,
-  | FileBindingError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  FileBindingError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
   yield* validateBindingId(binding);
@@ -687,9 +651,7 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
             (err) =>
               new FileBindingError({
                 message:
-                  err.kind === "os"
-                    ? `${targetPath}: ${err.strerror}`
-                    : err.message,
+                  err.kind === "os" ? `${targetPath}: ${err.strerror}` : err.message,
                 access: err.kind === "os",
               }),
           ),
@@ -717,10 +679,7 @@ export const unbindFile = Effect.fn("fileBindings.unbindFile")(function* (
   binding: string,
 ): Effect.fn.Return<
   FileUnbindResult,
-  | FileBindingError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  FileBindingError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | FileLock
 > {
   yield* validateBindingId(binding);

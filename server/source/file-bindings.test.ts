@@ -76,8 +76,7 @@ const FileBindingsWorkspaceLayer = servingWorkspaceLayer({
 });
 
 const readText = (res: Response) => Effect.promise(() => res.text());
-const readJson = <A>(res: Response) =>
-  Effect.promise(() => res.json() as Promise<A>);
+const readJson = <A>(res: Response) => Effect.promise(() => res.json() as Promise<A>);
 const refused = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   effect.pipe(
     Effect.flip,
@@ -127,8 +126,7 @@ const withPageApp = <A, E, R, SE, SR>(
       const cookie = `${app.cookieName}=${app.token}`;
       const ask = (path: string, options?: AskOptions) =>
         app.fetch(`${app.origin}${app.pageRoot}${path}`, {
-          method:
-            options?.method ?? (options?.body !== undefined ? "POST" : "GET"),
+          method: options?.method ?? (options?.body !== undefined ? "POST" : "GET"),
           headers: {
             ...(options?.auth === false ? {} : { Cookie: cookie }),
             ...(options?.body !== undefined
@@ -268,24 +266,15 @@ it.layer(FileBindingsWorkspaceLayer, {
         assert.strictEqual(ok.snapshot.text, "hello\nworld\n");
         assert.match(ok.snapshot.revision, /^[a-f0-9]{64}$/);
         const log = yield* readShown(pageDir, logPath, "build.log");
-        assert.strictEqual(
-          log.snapshot.text,
-          `${long}✓ built\n10%\n90%\ndone\n`,
-        );
+        assert.strictEqual(log.snapshot.text, `${long}✓ built\n10%\n90%\ndone\n`);
 
         for (const [target, label, fragment] of [
-          [
-            pathService.join(root, "absent.txt"),
-            "absent.txt",
-            "Could not access",
-          ],
+          [pathService.join(root, "absent.txt"), "absent.txt", "Could not access"],
           [linkPath, "link.txt", "symlink"],
           [dirPath, "subdir", "regular file"],
           [binPath, "bin.dat", "UTF-8"],
         ] as const) {
-          const err = yield* readShown(pageDir, target, label).pipe(
-            Effect.flip,
-          );
+          const err = yield* readShown(pageDir, target, label).pipe(Effect.flip);
           assert.include(err.message, fragment);
         }
       }),
@@ -302,17 +291,10 @@ it.layer(FileBindingsWorkspaceLayer, {
         yield* fs.writeFile(target, initialBytes);
         yield* fs.chmod(target, 0o640);
 
-        const boundCli = yield* runMainCli(
-          ["file", "bind", pageDir, "notes", target],
-          {
-            env,
-          },
-        );
-        assert.strictEqual(
-          boundCli.exitCode,
-          0,
-          boundCli.stderr || boundCli.stdout,
-        );
+        const boundCli = yield* runMainCli(["file", "bind", pageDir, "notes", target], {
+          env,
+        });
+        assert.strictEqual(boundCli.exitCode, 0, boundCli.stderr || boundCli.stdout);
         assert.deepStrictEqual(JSON.parse(boundCli.stdout), {
           binding: "notes",
           path: target,
@@ -401,9 +383,7 @@ it.layer(FileBindingsWorkspaceLayer, {
         );
         const granted = yield* grantedFiles(pageDir);
         assert.deepStrictEqual(
-          Object.fromEntries(
-            Object.entries(granted).map(([k, v]) => [k, v.label]),
-          ),
+          Object.fromEntries(Object.entries(granted).map(([k, v]) => [k, v.label])),
           { values: "deploy/values.yaml", runbook: "docs/runbook.md" },
         );
         assert.strictEqual(
@@ -424,12 +404,7 @@ it.layer(FileBindingsWorkspaceLayer, {
     () =>
       Effect.gen(function* () {
         const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
-        const target = pathService.join(
-          pageDir,
-          "files",
-          "deploy",
-          "values.yaml",
-        );
+        const target = pathService.join(pageDir, "files", "deploy", "values.yaml");
         yield* fs.makeDirectory(pathService.dirname(target), {
           recursive: true,
         });
@@ -638,9 +613,7 @@ it.layer(FileBindingsWorkspaceLayer, {
           assert.strictEqual(stale.current.text, "external\n");
         assert.strictEqual(yield* fs.readFileString(target), "external\n");
         assert.deepStrictEqual(
-          (yield* fs.readDirectory(root)).filter((name) =>
-            name.startsWith(".leaf-"),
-          ),
+          (yield* fs.readDirectory(root)).filter((name) => name.startsWith(".leaf-")),
           [],
         );
       }),
@@ -728,8 +701,7 @@ it.layer(FileBindingsWorkspaceLayer, {
 
         assert.strictEqual((yield* Fiber.join(firstFiber)).text, "first\n");
         assert.isTrue(
-          (yield* Fiber.join(secondFiber).pipe(Effect.flip)) instanceof
-            StaleFileError,
+          (yield* Fiber.join(secondFiber).pipe(Effect.flip)) instanceof StaleFileError,
         );
         assert.strictEqual(pathLockCount, 2);
         assert.strictEqual(yield* disk.readFileString(target), "first\n");
@@ -787,14 +759,8 @@ it.layer(FileBindingsWorkspaceLayer, {
         yield* fs.writeFileString(outside, "kept\n");
         yield* fs.symlink(outside, pathService.join(pageDir, "linked.txt"));
         yield* fs.symlink(root, pathService.join(pageDir, "linked"));
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "notes.txt"),
-          "notes\n",
-        );
-        yield* fs.writeFileString(
-          pathService.join(pageDir, "beside.txt"),
-          "beside\n",
-        );
+        yield* fs.writeFileString(pathService.join(pageDir, "notes.txt"), "notes\n");
+        yield* fs.writeFileString(pathService.join(pageDir, "beside.txt"), "beside\n");
 
         const relOutside = pathService.relative(pageDir, outside);
         const written: Record<string, string> = {
@@ -837,14 +803,9 @@ it.layer(FileBindingsWorkspaceLayer, {
               data: { sources: Record<string, { value?: { text?: string } }> };
             }>("/api/state");
             assert.notInclude(JSON.stringify(state.data.sources), "kept");
-            assert.strictEqual(
-              state.data.sources["notes"]?.value?.text,
-              "notes\n",
-            );
+            assert.strictEqual(state.data.sources["notes"]?.value?.text, "notes\n");
 
-            const okBeside = yield* ask(
-              "/api/files/notes/relative?path=beside.txt",
-            );
+            const okBeside = yield* ask("/api/files/notes/relative?path=beside.txt");
             assert.strictEqual(okBeside.status, 200);
             assert.strictEqual(yield* readText(okBeside), "beside\n");
 
@@ -887,20 +848,12 @@ it.layer(FileBindingsWorkspaceLayer, {
               "other",
             ]);
 
-            const before = (yield* unleasedPageFingerprintMeta(pageDir))
-              .reading;
+            const before = (yield* unleasedPageFingerprintMeta(pageDir)).reading;
             for (let i = 0; i < 2; i++) {
-              const unbound = yield* runMainCli(
-                ["file", "unbind", pageDir, "notes"],
-                {
-                  env,
-                },
-              );
-              assert.strictEqual(
-                unbound.exitCode,
-                0,
-                unbound.stderr || unbound.stdout,
-              );
+              const unbound = yield* runMainCli(["file", "unbind", pageDir, "notes"], {
+                env,
+              });
+              assert.strictEqual(unbound.exitCode, 0, unbound.stderr || unbound.stdout);
               assert.deepStrictEqual(JSON.parse(unbound.stdout), {
                 binding: "notes",
                 bound: false,
@@ -928,8 +881,7 @@ it.layer(FileBindingsWorkspaceLayer, {
             });
             assert.strictEqual(postNotes.status, 400);
             assert.deepStrictEqual(yield* readJson(postNotes), {
-              error:
-                "No file is bound as 'notes'. Run `leaf file bind` to choose one.",
+              error: "No file is bound as 'notes'. Run `leaf file bind` to choose one.",
             });
           }),
         );
@@ -1002,8 +954,7 @@ it.layer(FileBindingsWorkspaceLayer, {
             const staleRes = yield* ask("/api/files/notes", { body: posted });
             assert.strictEqual(staleRes.status, 409);
             assert.strictEqual(
-              (yield* readJson<{ current: { text: string } }>(staleRes)).current
-                .text,
+              (yield* readJson<{ current: { text: string } }>(staleRes)).current.text,
               "edited\n",
             );
 
@@ -1038,19 +989,17 @@ it.layer(FileBindingsWorkspaceLayer, {
           rev,
           { url: "/", process: false },
         );
-        yield* withPageApp(
-          openPageApp({ snapshot: snapshot.source }),
-          ({ ask }) =>
-            Effect.gen(function* () {
-              assert.strictEqual((yield* ask("/files.json")).status, 404);
-              const prevGet = yield* ask("/api/files/notes");
-              assert.strictEqual(prevGet.status, 200);
-              assert.strictEqual(yield* readText(prevGet), "null");
-              assert.strictEqual(
-                (yield* ask("/api/files/notes", { body: posted })).status,
-                403,
-              );
-            }),
+        yield* withPageApp(openPageApp({ snapshot: snapshot.source }), ({ ask }) =>
+          Effect.gen(function* () {
+            assert.strictEqual((yield* ask("/files.json")).status, 404);
+            const prevGet = yield* ask("/api/files/notes");
+            assert.strictEqual(prevGet.status, 200);
+            assert.strictEqual(yield* readText(prevGet), "null");
+            assert.strictEqual(
+              (yield* ask("/api/files/notes", { body: posted })).status,
+              403,
+            );
+          }),
         );
       }),
   );
@@ -1073,10 +1022,7 @@ it.layer(FileBindingsWorkspaceLayer, {
         yield* bindFile(pageDir, "readme", readme);
         yield* activateSource(pageDir);
 
-        const kept = pathService.join(
-          yield* stateHomeRoot(),
-          "kept-beside-test.txt",
-        );
+        const kept = pathService.join(yield* stateHomeRoot(), "kept-beside-test.txt");
         yield* fs.makeDirectory(pathService.dirname(kept), { recursive: true });
         yield* fs.writeFileString(kept, "private\n");
         const shared = pathService.join(root, "shared.txt");
@@ -1091,9 +1037,7 @@ it.layer(FileBindingsWorkspaceLayer, {
             assert.strictEqual(byQuery.status, 200);
             assert.strictEqual(yield* readText(byQuery), svgMarkup);
             assert.isTrue(
-              (byQuery.headers.get("content-type") ?? "").startsWith(
-                "image/svg+xml",
-              ),
+              (byQuery.headers.get("content-type") ?? "").startsWith("image/svg+xml"),
             );
             assert.strictEqual(
               byQuery.headers.get("content-security-policy"),
@@ -1107,8 +1051,7 @@ it.layer(FileBindingsWorkspaceLayer, {
               401,
             );
             assert.strictEqual(
-              (yield* ask("/api/files/readme/relative?path=missing.png"))
-                .status,
+              (yield* ask("/api/files/readme/relative?path=missing.png")).status,
               404,
             );
             assert.strictEqual(
@@ -1155,9 +1098,8 @@ it.layer(FileBindingsWorkspaceLayer, {
             const moves = (change: Effect.Effect<void, unknown>) =>
               Effect.gen(function* () {
                 const ranBefore = (yield* readSourceState()).run;
-                const readingBefore = (yield* unleasedPageFingerprintMeta(
-                  pageDir,
-                )).reading;
+                const readingBefore = (yield* unleasedPageFingerprintMeta(pageDir))
+                  .reading;
                 yield* change;
                 const after = yield* readSourceState();
                 assert.notStrictEqual(
@@ -1169,8 +1111,7 @@ it.layer(FileBindingsWorkspaceLayer, {
               });
 
             const firstRun = (yield* readSourceState()).run;
-            const firstReading = (yield* unleasedPageFingerprintMeta(pageDir))
-              .reading;
+            const firstReading = (yield* unleasedPageFingerprintMeta(pageDir)).reading;
             assert.strictEqual((yield* readSourceState()).run, firstRun);
             assert.strictEqual(
               (yield* unleasedPageFingerprintMeta(pageDir)).reading,
@@ -1310,9 +1251,7 @@ it.layer(FileBindingsWorkspaceLayer, {
             yield* fs.writeFileString(other, "Other.\n");
             yield* bindFile(pageDir, "other", other);
 
-            const relabelled = (yield* readData(pageDir, registry)).sources[
-              "readme"
-            ]!;
+            const relabelled = (yield* readData(pageDir, registry)).sources["readme"]!;
             assert.strictEqual(
               (relabelled.value as { name: string }).name,
               "sub/README.md",
@@ -1331,9 +1270,7 @@ it.layer(FileBindingsWorkspaceLayer, {
             assert.strictEqual(valueChange?.value?.["name"], "sub/README.md");
 
             yield* fs.writeFile(target, Uint8Array.of(0xff));
-            const unreadable = (yield* readData(pageDir, registry)).sources[
-              "readme"
-            ]!;
+            const unreadable = (yield* readData(pageDir, registry)).sources["readme"]!;
             assert.strictEqual(unreadable.error, "File must be UTF-8 text.");
 
             const badComment = yield* comment(
@@ -1344,10 +1281,7 @@ it.layer(FileBindingsWorkspaceLayer, {
             const badBody = yield* readJson<{
               findings: ReadonlyArray<{ code: string }>;
             }>(badComment);
-            assert.strictEqual(
-              badBody.findings[0]?.code,
-              "item-undrawn-source",
-            );
+            assert.strictEqual(badBody.findings[0]?.code, "item-undrawn-source");
             assert.strictEqual(
               (yield* comment(read.revision, "file_source_comment_3")).status,
               200,
@@ -1356,8 +1290,7 @@ it.layer(FileBindingsWorkspaceLayer, {
         );
 
         assert.include(
-          (yield* cmdDataSet(pageDir, "readme", "# Notes\n").pipe(Effect.flip))
-            .message,
+          (yield* cmdDataSet(pageDir, "readme", "# Notes\n").pipe(Effect.flip)).message,
           "'readme' is a bound file",
         );
         assert.include(
@@ -1401,9 +1334,7 @@ it.layer(FileBindingsWorkspaceLayer, {
         const afterStamp = yield* fileStamp(target);
 
         assert.strictEqual(
-          afterInfo.mtime._tag === "Some"
-            ? afterInfo.mtime.value.getTime()
-            : -1,
+          afterInfo.mtime._tag === "Some" ? afterInfo.mtime.value.getTime() : -1,
           fixedMtime * 1000,
         );
         assert.notStrictEqual(afterStamp, beforeStamp);
@@ -1416,8 +1347,7 @@ it.layer(FileBindingsWorkspaceLayer, {
       const { at, fs } = yield* Workspace;
       const target = at("note.txt");
 
-      const mtimePart = (s: string | null) =>
-        s?.split(":").slice(0, 5).join(":");
+      const mtimePart = (s: string | null) => s?.split(":").slice(0, 5).join(":");
       yield* fs.writeFileString(target, "v0000\n");
       let prevStamp = yield* fileStamp(target);
       let prevCtime = yield* fileCtimeMs(target);
@@ -1461,18 +1391,9 @@ it.layer(FileBindingsWorkspaceLayer, {
         yield* fs.makeDirectory(dir);
 
         assert.strictEqual(yield* observedFile(missing), "-:0");
-        assert.strictEqual(
-          yield* observedFile(link),
-          `${yield* fileStamp(link)}:0`,
-        );
-        assert.strictEqual(
-          yield* observedFile(dir),
-          `${yield* fileStamp(dir)}:1`,
-        );
-        assert.match(
-          yield* observedFile(empty),
-          /^F:0:\d+:\d+:\d+:\d+(?:\.\d+)?:1$/,
-        );
+        assert.strictEqual(yield* observedFile(link), `${yield* fileStamp(link)}:0`);
+        assert.strictEqual(yield* observedFile(dir), `${yield* fileStamp(dir)}:1`);
+        assert.match(yield* observedFile(empty), /^F:0:\d+:\d+:\d+:\d+(?:\.\d+)?:1$/);
       }),
   );
 
@@ -1498,10 +1419,7 @@ it.layer(FileBindingsWorkspaceLayer, {
 
         assert.deepStrictEqual(yield* boundPaths(pageDir), new Map());
         yield* bindFile(pageDir, "second", second);
-        assert.deepStrictEqual(
-          [...(yield* boundPaths(pageDir)).keys()],
-          ["second"],
-        );
+        assert.deepStrictEqual([...(yield* boundPaths(pageDir)).keys()], ["second"]);
 
         yield* unbindFile(pageDir, "second");
         assert.deepStrictEqual(yield* boundPaths(pageDir), new Map());

@@ -132,15 +132,11 @@ export const closeFd = (fd: number): Effect.Effect<void> =>
   Effect.sync(() => closeFdQuiet(fd));
 
 /** Flush a descriptor's kernel buffers asynchronously on the I/O thread pool. */
-export const fsyncFd = (
-  fd: number,
-): Effect.Effect<void, PlatformError.PlatformError> =>
+export const fsyncFd = (fd: number): Effect.Effect<void, PlatformError.PlatformError> =>
   Effect.callback<void, PlatformError.PlatformError>((resume) => {
     fs.fsync(fd, (cause) => {
       resume(
-        cause === null
-          ? Effect.void
-          : Effect.fail(fdSystemError("fsync", fd, cause)),
+        cause === null ? Effect.void : Effect.fail(fdSystemError("fsync", fd, cause)),
       );
     });
   });
@@ -152,10 +148,7 @@ const fsyncDirectory = (
   Effect.acquireUseRelease(
     Effect.try({
       try: () =>
-        fs.openSync(
-          dirPath,
-          fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0),
-        ),
+        fs.openSync(dirPath, fs.constants.O_RDONLY | (fs.constants.O_DIRECTORY ?? 0)),
       catch: (cause) =>
         PlatformError.systemError({
           _tag: "Unknown",
@@ -253,17 +246,11 @@ export const writeRawFd = Effect.fnUntraced(function* (
         | { readonly _tag: "written"; readonly written: number }
         | { readonly _tag: "again" } => {
         try {
-          const written = fs.writeSync(
-            fd,
-            bytes,
-            offset,
-            bytes.byteLength - offset,
-          );
+          const written = fs.writeSync(fd, bytes, offset, bytes.byteLength - offset);
           return { _tag: "written", written };
         } catch (cause) {
           const code = errorCode(cause);
-          if (code === "EAGAIN" || code === "EWOULDBLOCK")
-            return { _tag: "again" };
+          if (code === "EAGAIN" || code === "EWOULDBLOCK") return { _tag: "again" };
           throw cause;
         }
       },
@@ -287,25 +274,17 @@ export const writeFdLine = (
   fd: 1 | 2,
   line: string,
 ): Effect.Effect<void, BrokenPipeError | PlatformError.PlatformError> =>
-  writeRawFd(
-    fd,
-    textEncoder.encode(`${line}\n`),
-    fd === 1 ? "stdout" : "stderr",
-  );
+  writeRawFd(fd, textEncoder.encode(`${line}\n`), fd === 1 ? "stdout" : "stderr");
 
 /** Write one UTF-8 line directly to fd 1 or fd 2, ignoring `EPIPE` (`BrokenPipeError`). */
 export const writeFdLineQuiet = (
   fd: 1 | 2,
   line: string,
 ): Effect.Effect<void, PlatformError.PlatformError> =>
-  writeFdLine(fd, line).pipe(
-    Effect.catchTag("BrokenPipeError", () => Effect.void),
-  );
+  writeFdLine(fd, line).pipe(Effect.catchTag("BrokenPipeError", () => Effect.void));
 
 /** Whether fd 1 (stdout) is attached to a terminal (`tty.isatty(1)`). */
-export const stdoutIsTty: Effect.Effect<boolean> = Effect.sync(() =>
-  tty.isatty(1),
-);
+export const stdoutIsTty: Effect.Effect<boolean> = Effect.sync(() => tty.isatty(1));
 
 /** Whether fd 1 (stdout) and fd 2 (stderr) point to different `(dev, ino)` targets. */
 export const stdoutStderrApart: Effect.Effect<boolean> = Effect.sync(() => {
@@ -338,8 +317,7 @@ export const readPipedStdin: Effect.Effect<
   Stdio.Stdio
 > = Effect.gen(function* () {
   const relayed = yield* readEnv(STDIN_PIPED_ENV);
-  const piped =
-    relayed !== undefined ? relayed === "1" : yield* stdinIsPipeOrFile;
+  const piped = relayed !== undefined ? relayed === "1" : yield* stdinIsPipeOrFile;
   if (!piped) return undefined;
   const bytes = yield* readStdinBytes;
   return bytes.length > 0 ? bytes : undefined;
@@ -391,8 +369,7 @@ export const writeLeaseFd = Effect.fn("fsOps.writeLeaseFd")(function* (
   fd: number,
   payload: Uint8Array | string,
 ): Effect.fn.Return<void, PlatformError.PlatformError> {
-  const bytes =
-    typeof payload === "string" ? textEncoder.encode(payload) : payload;
+  const bytes = typeof payload === "string" ? textEncoder.encode(payload) : payload;
   yield* Effect.try({
     try: () => {
       fs.ftruncateSync(fd, 0);
@@ -466,9 +443,7 @@ const STAMP_SETTLES_MS = 100;
  * What changes whenever `filePath` is written or replaced, or undefined where it can't be
  * read or was written too recently for that to hold.
  */
-export const settledFileStamp = (
-  filePath: string,
-): Effect.Effect<string | undefined> =>
+export const settledFileStamp = (filePath: string): Effect.Effect<string | undefined> =>
   Effect.map(Clock.currentTimeMillis, (now) => {
     try {
       const info = fs.statSync(filePath, { bigint: true });
@@ -480,9 +455,7 @@ export const settledFileStamp = (
   });
 
 /** Return a regular file's inode change time (`ctimeMs`) asynchronously, or `undefined` if absent. */
-export const fileCtimeMs = (
-  filePath: string,
-): Effect.Effect<number | undefined> =>
+export const fileCtimeMs = (filePath: string): Effect.Effect<number | undefined> =>
   Effect.tryPromise(() => fsPromises.stat(filePath)).pipe(
     Effect.map((st) => (st.isFile() ? st.ctimeMs : undefined)),
     Effect.orElseSucceed(() => undefined),
@@ -523,54 +496,52 @@ export class RegularFileReadError extends Schema.TaggedError<
 }) {}
 
 /** Open with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`, verify `S_ISREG`, and read the file. */
-export const readRegularFileNoFollow = Effect.fn(
-  "fsOps.readRegularFileNoFollow",
-)(function* (
-  filePath: string,
-): Effect.fn.Return<
-  { readonly bytes: Uint8Array; readonly stat: NoFollowFileStat },
-  RegularFileReadError
-> {
-  return yield* Effect.try({
-    try: () => {
-      const fd = fs.openSync(
-        filePath,
-        fs.constants.O_RDONLY |
-          fs.constants.O_NOFOLLOW |
-          fs.constants.O_NONBLOCK,
-      );
-      try {
-        const st = fs.fstatSync(fd, { bigint: true });
-        if (!st.isFile()) throw { _notRegular: true };
-        return {
-          bytes: fs.readFileSync(fd),
-          stat: {
-            ino: st.ino,
-            mtimeMs: Number(st.mtimeNs / 1_000_000n),
-            mtimeNs: st.mtimeNs,
-            ctimeNs: st.ctimeNs,
-            size: st.size,
-            mode: Number(st.mode),
-          },
-        };
-      } finally {
-        fs.closeSync(fd);
-      }
-    },
-    catch: (cause) => {
-      if (Predicate.isObject(cause) && "_notRegular" in cause) {
+export const readRegularFileNoFollow = Effect.fn("fsOps.readRegularFileNoFollow")(
+  function* (
+    filePath: string,
+  ): Effect.fn.Return<
+    { readonly bytes: Uint8Array; readonly stat: NoFollowFileStat },
+    RegularFileReadError
+  > {
+    return yield* Effect.try({
+      try: () => {
+        const fd = fs.openSync(
+          filePath,
+          fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK,
+        );
+        try {
+          const st = fs.fstatSync(fd, { bigint: true });
+          if (!st.isFile()) throw { _notRegular: true };
+          return {
+            bytes: fs.readFileSync(fd),
+            stat: {
+              ino: st.ino,
+              mtimeMs: Number(st.mtimeNs / 1_000_000n),
+              mtimeNs: st.mtimeNs,
+              ctimeNs: st.ctimeNs,
+              size: st.size,
+              mode: Number(st.mode),
+            },
+          };
+        } finally {
+          fs.closeSync(fd);
+        }
+      },
+      catch: (cause) => {
+        if (Predicate.isObject(cause) && "_notRegular" in cause) {
+          return new RegularFileReadError({
+            kind: "not_regular",
+            strerror: "not a regular file",
+            message: "The bound path is not a regular file.",
+          });
+        }
+        const strerror = systemErrorMessage(cause);
         return new RegularFileReadError({
-          kind: "not_regular",
-          strerror: "not a regular file",
-          message: "The bound path is not a regular file.",
+          kind: "os",
+          strerror,
+          message: `Could not access the bound file: ${strerror}.`,
         });
-      }
-      const strerror = systemErrorMessage(cause);
-      return new RegularFileReadError({
-        kind: "os",
-        strerror,
-        message: `Could not access the bound file: ${strerror}.`,
-      });
-    },
-  });
-});
+      },
+    });
+  },
+);

@@ -207,9 +207,9 @@ a pane or another box that scrolls, under a sticky header, and for a comment box
 card, key chip, Design mode's boxes and Copy, which can reach past the page's edge and
 would lengthen the page if they stood in the document.
 
-Recheck: `a pin in a pane paints in the frame its target scrolls`
-(`tests/e2e/browser/margin/scrollers.spec.ts`) fails in WebKit on a Mac, though not in
-Playwright's WebKit on Linux. Once it passes on a Mac, `onPage` can go, and paint can be
+Recheck: tag `a pin in a pane paints in the frame its target scrolls`
+(`tests/e2e/browser/margin/scrollers.spec.ts`) `@webkit` and run it with
+`--project=webkit-main`, where it fails. Once it passes, `onPage` can go, and paint can be
 anchored everywhere.
 
 ### An anchor inside an SVG foreignObject in Chromium

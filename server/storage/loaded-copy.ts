@@ -16,6 +16,8 @@ export const LoadedCopyLayer = Layer.effect(
     const pathService = yield* Path.Path;
     const root = yield* pluginRoot();
     const trees = ["browser", "packages"].map((name) => pathService.join(root, name));
+    // Type-check configs and shipped package `.d.ts` files are never read at runtime.
+    const typesDir = pathService.join(root, "browser", "types");
 
     const infos = new Map<string, FileSystem.File.Info>();
     const files = new Map<string, Uint8Array>();
@@ -31,7 +33,10 @@ export const LoadedCopyLayer = Layer.effect(
         entries,
         Effect.fnUntraced(function* ({ name, type }) {
           const target = pathService.join(directory, name);
-          if (type === "Directory") return yield* load(target);
+          if (type === "Directory") {
+            if (target === typesDir) return;
+            return yield* load(target);
+          }
           // An editor's lock file is a link to nowhere, which stands for no file here.
           const info = yield* statIfExists(target);
           if (info === undefined) return;
@@ -51,7 +56,8 @@ export const LoadedCopyLayer = Layer.effect(
       onDisk: Effect.Effect<A, PlatformError.PlatformError>,
     ): Effect.Effect<A, PlatformError.PlatformError> => {
       const path = pathService.resolve(target);
-      if (!trees.some((tree) => isWithinDir(path, tree))) return onDisk;
+      if (isWithinDir(path, typesDir) || !trees.some((tree) => isWithinDir(path, tree)))
+        return onDisk;
       const answer = loaded(path);
       return answer !== undefined
         ? Effect.succeed(answer)

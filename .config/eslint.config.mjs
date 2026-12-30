@@ -1356,6 +1356,7 @@ export default [
       "packages/*/vendor/**",
       "server/vendor/**",
       "examples/*.page/vendor/**",
+      "browser/types/public/**",
       "**/*.d.ts",
       // Ambient browser/module declarations and generated contract/kernel types (`tsc` checks them).
       "browser/types/*.ts",

@@ -9,6 +9,7 @@
  */
 
 export const COMPILER_PATHS = "browser/types/tsconfig.paths.json";
+export const PUBLIC_TYPES_DIR = "browser/types/public";
 export const SYNTAX_LANGUAGES = "browser/runtime/shared/syntax-languages.js";
 export const SERVER_VENDOR_DIR = "server/vendor";
 export const SERVER_VENDOR_CONFIG = `${SERVER_VENDOR_DIR}/tsconfig.json`;
@@ -22,6 +23,8 @@ const exact = new Set([
 ]);
 const vendorFile =
   /^(?:browser|packages\/[^/.]+|server)\/vendor\/(?:[^/.][^/]*\/)*[^/.][^/]*\.(?:c?js|css|LICENSES\.txt)$/;
+const publicTypeFile =
+  /^browser\/types\/public\/(?:[^/.][^/]*\/)*[^/.][^/]*\.d\.[cm]?ts$/;
 
 /**
  * Whether `repoPath` is a vendored bundle or a generated file written beside one.
@@ -29,6 +32,7 @@ const vendorFile =
  */
 export function isDependencyBundleOutput(repoPath) {
   return (
-    typeof repoPath === "string" && (exact.has(repoPath) || vendorFile.test(repoPath))
+    typeof repoPath === "string" &&
+    (exact.has(repoPath) || vendorFile.test(repoPath) || publicTypeFile.test(repoPath))
   );
 }

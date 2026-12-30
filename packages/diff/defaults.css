@@ -25,6 +25,17 @@ lf-diff {
   line-height: var(--lf-code-line);
   font-variant-ligatures: none;
 }
+/* Horizontal scrolling inside a code or diff box runs under its lines so a wide line
+   never hides behind a classic scrollbar (rendered.css left this space to its owner). */
+@media screen {
+  .lf-text-scroller::after {
+    content: "";
+    float: inline-start;
+    inline-size: 100%;
+    block-size: 15px;
+    grid-column: 1 / -1;
+  }
+}
 
 .lf-diff-additions {
   color: var(--lf-ok-ink);

@@ -143,9 +143,7 @@ lf-toc li[data-lf-toc-match="match"]::after {
 lf-toc li[data-lf-toc-match="active"]::after {
   background: var(--lf-ok);
 }
-body:has(> .lf-chrome[data-lf-annotations-hidden])
-  lf-toc
-  li[data-lf-toc-changed]::after {
+body:has(> [data-lf-annotations-hidden]) lf-toc li[data-lf-toc-changed]::after {
   background: transparent;
 }
 @media print {

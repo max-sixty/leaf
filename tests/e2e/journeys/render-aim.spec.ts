@@ -371,7 +371,7 @@ test("Design mode comments on a margin action without performing it", async ({
   await expect(accept).toBeVisible();
 
   await accept.hover();
-  await expect(page.locator(".lf-inspect")).toHaveText(
+  await expect(page.locator(".lf-inspect-tag")).toHaveText(
     /^Accept .* · lf-suggestion · sug-refill$/,
   );
   await accept.click();

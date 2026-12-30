@@ -214,11 +214,14 @@ export interface LiveFacts {
   readonly session_name: string | null;
   readonly input_wakes: boolean;
   /** Whether a process has the session open, so that a wake it couldn't take is sent
-   *  again once one does. */
+   *  again once one does. The page's server alone reads it. */
   readonly session_open: boolean;
 }
 
-export interface PagePresence extends Omit<PresenceReading, "live_turn">, LiveFacts {
+/** What a page is served of `LiveFacts`. */
+type ServedFacts = Omit<LiveFacts, "session_open">;
+
+export interface PagePresence extends Omit<PresenceReading, "live_turn">, ServedFacts {
   readonly handover: Readonly<{ readonly ts?: string }>;
   readonly cursor: number;
   readonly user_unacknowledged: number;
@@ -266,8 +269,8 @@ export const turnEnding = (session: SessionLifecycle | null | undefined): string
   return "null@null";
 };
 
-/** Stable 8-hex fingerprint of `LiveFacts`. */
-export const presenceFingerprint = (facts: LiveFacts): string =>
+/** Stable 8-hex fingerprint of the facts a page is served. */
+export const presenceFingerprint = (facts: ServedFacts): string =>
   sha256Hex(
     JSON.stringify([
       facts.listening,
@@ -276,7 +279,6 @@ export const presenceFingerprint = (facts: LiveFacts): string =>
       facts.live_turn,
       facts.session_name,
       facts.input_wakes,
-      facts.session_open,
     ]),
   ).slice(0, 8);
 
@@ -505,7 +507,9 @@ export class Presence extends Context.Service<Presence, PresenceService>()(
         const withProcess = options?.process ?? true;
         const handed = withProcess ? handover(events) : {};
         const resolved = withProcess ? yield* claims.read(pageDir) : null;
-        const facts = yield* liveFacts(pageDir, resolved, { process: withProcess });
+        const { session_open: _open, ...facts } = yield* liveFacts(pageDir, resolved, {
+          process: withProcess,
+        });
         const active = facts.session_alive === true ? resolved : null;
         const activeHarness =
           active !== null ? harnesses.fromClaim(active.claim, active.session) : null;

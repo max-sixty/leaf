@@ -20,7 +20,9 @@ import {
 const props = {
   id: "plan",
   readonly: false,
-  state: { edit: { value: "Old words", available: true } },
+  state: {
+    edit: { value: "Old words", detail: { value: "Old words" }, available: true },
+  },
 };
 // What an edit of the saved words begins from.
 const began = { over: "Old words" };

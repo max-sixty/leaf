@@ -132,9 +132,11 @@ import {
   RecordAction,
   ScrollIntoView,
   widgetProps,
+  WidgetState,
   type WidgetKeys,
   withKeys,
 } from "/runtime/effect-widget.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { OpenThread, readThreads } from "/runtime/threads.js";
 import {
   actionPress,
@@ -354,6 +356,7 @@ type FleetModel = typeof FleetModel.Type;
 
 const FleetProps = Schema.Struct({
   ...widgetProps,
+  state: Schema.optional(WidgetState<WidgetStateFor<"lf-fleet">>()),
   order: Schema.optional(InputReading<DataFleetOrder>()),
   answers: Schema.optional(InputReading<DataFleetAnswers>()),
   sessions: Schema.optional(InputReading<DataFleetSessions>()),

@@ -161,6 +161,63 @@ function widgetPropsBoundary(Schema, Html, props) {
 }
 void widgetPropsBoundary;
 
+/** Generated verb states from `registry.json` (`WidgetStateFor` and `WidgetState<T>()`).
+ * @param {typeof import("/vendor/effect-ui.js").Schema} Schema
+ * @param {typeof import("../runtime/effect-widget.js").widgetProps} props
+ * @param {typeof import("../runtime/effect-widget.js").WidgetState} StateSchema */
+function widgetContractBoundary(Schema, props, StateSchema) {
+  /** @type {typeof StateSchema<import("./domain.js").WidgetStateFor<"lf-table">>} */
+  const tableStateSchema = StateSchema;
+  const TableProps = Schema.Struct({
+    ...props,
+    state: Schema.optional(tableStateSchema()),
+  });
+  /** @typedef {typeof TableProps.Type} DecodedTable */
+  /** @type {DecodedTable["state"]} */
+  const tableState = {};
+  /** @type {string | null | undefined} */
+  const rowAnswer = tableState.mark?.units["r1"]?.detail.answer;
+  /** @type {NonNullable<import("./domain.js").WidgetStateFor<"lf-table">["done"]>["detail"]} */
+  const clearedDone = { value: null };
+  /** @type {null | undefined} */
+  const clearedDoneValue = tableState.done?.detail.value;
+  if (tableState.done) {
+    /** @type {Readonly<Record<string, string>>} */
+    // @ts-expect-error Unrecorded question verbs may be empty or cleared (`{ value: null }`), so `answered` may be absent.
+    const unsafeAnswered = tableState.done.detail.answered;
+    void unsafeAnswered;
+  }
+  /** @type {WidgetState} */
+  const widensToGeneric = tableState;
+
+  /** @type {import("./domain.js").WidgetStateFor<"lf-options">} */
+  const optionsState = {};
+  /** @type {readonly string[] | null | undefined} */
+  const picked = optionsState.choose?.value;
+  if (optionsState.choose) {
+    /** @type {readonly string[]} */
+    // @ts-expect-error Question verbs can stand cleared (`{ value: null }`).
+    const unsafePicked = optionsState.choose.value;
+    void unsafePicked;
+  }
+
+  /** @type {import("./domain.js").WidgetStateFor<"lf-board">} */
+  const boardState = {};
+  /** @type {Readonly<Record<string, string>> | undefined} */
+  const boardRanks = boardState.move?.ranks;
+
+  return [
+    TableProps,
+    rowAnswer,
+    clearedDone,
+    clearedDoneValue,
+    widensToGeneric,
+    picked,
+    boardRanks,
+  ];
+}
+void widgetContractBoundary;
+
 /** @param {typeof import("/vendor/effect-ui.js").Schema} Schema
  * @param {typeof import("/vendor/effect-ui.js").Html} Html
  * @param {typeof import("/vendor/effect-ui.js").Command} UiCommand

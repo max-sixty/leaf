@@ -1,5 +1,5 @@
-/* Public widget runtime API (`defineWidget`, `drawRoot`, `widgetProps`, `WidgetOutput`,
-   `ShowFailure`, `InputReading`, `itemMarks`, `WidgetReveal`, `withKeys`, `declare`,
+/* Public widget runtime API (`defineWidget`, `drawRoot`, `widgetProps`, `WidgetState`,
+   `WidgetOutput`, `ShowFailure`, `InputReading`, `itemMarks`, `WidgetReveal`, `withKeys`, `declare`,
    `HoldReading`, `Busy`, `viewsOf`, `drawSource`, `Kept`, `Draft`, `Focus`,
    `ScrollIntoView`, `Clock`, `PageSearch`, `AgentName`, `LivePages`, `PageHistory`,
    `ShownFocus`, `WalkStop`, and Leaf Command services). Leaf's `Seat`
@@ -29,7 +29,7 @@ import {
   WidgetPresentation,
   WidgetRootRef,
 } from "./readings/widget-primitives.js";
-import { contents, strictRef } from "./lib/effect-helpers.js";
+import { contents, objectRef, strictRef } from "./lib/effect-helpers.js";
 import type { WidgetField } from "./records/comment-field.js";
 import { focusDestination } from "./dom/focus.js";
 import { scrollIntoView } from "./readings/landing-scroll.js";
@@ -58,7 +58,7 @@ import { questionScope } from "./state/work/source.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 import { registry } from "./state/registry.js";
 import { registerWidgetMeta, type WidgetMeta } from "./state/widget-output.js";
-import type { DataOrigin, WidgetState } from "../types/domain.js";
+import type { DataOrigin, WidgetState as AnyWidgetState } from "../types/domain.js";
 import type { InputReading as Reading } from "./host/data.js";
 
 export {
@@ -94,27 +94,25 @@ export type { DataOrigin };
 
 export { itemMarks } from "./records/projection/data.js";
 export { sourceInline, sourceText };
-export type { WidgetState };
 
 // ---------- Public props schema & widget options ----------
 
 const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
   value !== null && typeof value === "object";
 
-const isStringRecord = (value: unknown): value is Readonly<Record<string, string>> =>
-  value !== null && typeof value === "object";
-
-const isWidgetState = (value: unknown): value is WidgetState =>
-  value !== null && typeof value === "object";
+/** A widget's `state` prop. `WidgetState<T>()` types it by the verbs the widget declares. */
+export type WidgetState = AnyWidgetState;
+export const WidgetState = <T extends AnyWidgetState = AnyWidgetState>() =>
+  objectRef<T>();
 
 /** Base props every `defineWidget` component receives from `Seat`: `root` is what Leaf
  *  computes for the widget's own `<tag>`, which its view draws with `drawRoot`. */
 export const widgetProps = {
   id: Schema.optional(Schema.String),
-  attrs: Schema.optional(strictRef<Readonly<Record<string, string>>>(isStringRecord)),
+  attrs: Schema.optional(objectRef<Readonly<Record<string, string>>>()),
   children: Schema.optional(SourceNodes),
-  state: Schema.optional(strictRef<WidgetState>(isWidgetState)),
-  kept: Schema.optional(strictRef<Readonly<Record<string, unknown>>>(isRecord)),
+  state: Schema.optional(WidgetState()),
+  kept: Schema.optional(objectRef<Readonly<Record<string, unknown>>>()),
   readonly: Schema.optional(Schema.Boolean),
   surface: Schema.optional(Schema.Literals(["page", "message"])),
   scope: Schema.optional(Schema.String),

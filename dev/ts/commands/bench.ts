@@ -19,10 +19,10 @@
  * - `count`: V8 executed blocks, Blink styled elements, style/layout passes, dirty boxes,
  *   and each function's hottest block (`_bench/counts.ts`).
  * - `cpu`: main-thread CPU for load and each input less idle CPU (`_bench/passes.ts`).
- * - `paint`: cold load milestones from `startup.js` (`load ttfb`, `fcp`, `upgraded`,
- *   `presented`, `requests`, and `KB`), time from input (or agent file write) to first
- *   painted frame (`painted`), POST response (`answered`), server reading presented
- *   (`shown`), plus request counts and bytes (`_bench/traffic.ts`).
+ * - `paint`: cold load milestones from `startup.js` (`load queue`, `ttfb`, `fcp`,
+ *   `upgraded`, `presented`, `requests`, and `KB`), time from input (or agent file
+ *   write) to first painted frame (`painted`), POST response (`answered`), server reading
+ *   presented (`shown`), plus request counts and bytes (`_bench/traffic.ts`).
  * - `server`: in-process Bun `server/` microbenchmarks (`dev/ts/bench-server.ts`) for
  *   `state`, `append`, `delivery`, `agent`, `cold`, `thread`, and `activate`.
  *
@@ -50,8 +50,8 @@
  * from unprofiled, untraced runs.
  *
  * `--browser firefox` measures Playwright's Firefox (CPU plus cold-load milestones from
- * `startup.js`: `ttfb`, `fcp`, `upgraded`, `presented`, `requests`, and `KB`, with no
- * growth column). `--browser firefox --profile` records a Gecko shutdown profile
+ * `startup.js`: `queue`, `ttfb`, `fcp`, `upgraded`, `presented`, `requests`, and `KB`,
+ * with no growth column). `--browser firefox --profile` records a Gecko shutdown profile
  * (`gecko.json` in the run directory) and prints each input window's main-thread CPU
  * split by owner and top inclusive Leaf frames.
  */

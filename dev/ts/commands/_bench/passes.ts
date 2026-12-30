@@ -68,19 +68,24 @@ const readLoad = async (page: Playwright.Page): Promise<Record<string, number>> 
     string,
     number | null
   >;
-  // `startup.js` counts only `resource` entries; add the navigation document itself.
-  const navBytes = await page.evaluate(() => {
-    const nav = performance.getEntriesByType("navigation")[0] as
+  // `startup.js` counts only `resource` entries; add the navigation document itself
+  // and split request queueing (`requestStart`) from server wait.
+  const nav = await page.evaluate(() => {
+    const entry = performance.getEntriesByType("navigation")[0] as
       | PerformanceNavigationTiming
       | undefined;
-    return nav?.encodedBodySize ?? 0;
+    return {
+      requestStart: entry?.requestStart ?? 0,
+      encodedBodySize: entry?.encodedBodySize ?? 0,
+    };
   });
   const out: Record<string, number> = {
-    "load ttfb": startup["htmlFirstByteMs"]!,
+    "load queue": nav.requestStart,
+    "load ttfb": startup["htmlFirstByteMs"]! - nav.requestStart,
     "load upgraded": startup["upgradedMs"]!,
     "load presented": startup["presentedMs"]!,
     "load requests": 1 + startup["requestsAtPresentation"]!,
-    "load KB": (navBytes + startup["bytesAtPresentation"]!) / 1000,
+    "load KB": (nav.encodedBodySize + startup["bytesAtPresentation"]!) / 1000,
   };
   const fcp = startup["firstContentfulPaintMs"];
   if (fcp !== null && fcp !== undefined) out["load fcp"] = fcp;

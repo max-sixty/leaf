@@ -74,10 +74,15 @@ function LeafIcon() {
   );
 }
 
+/**
+ * Rewrite any local HTTP Leaf page URL (including custom `host` names from
+ * `~/.config/leaf/config.toml`) to `127.0.0.1` for local framing, matching
+ * `sidecars/leaf/state.mjs`.
+ */
 function loopbackEmbedUrl(rawUrl: string): string {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol === "http:" && parsed.port && LOOPBACK.has(parsed.hostname)) {
+    if (parsed.protocol === "http:" && parsed.port) {
       parsed.hostname = "127.0.0.1";
       return parsed.toString();
     }
@@ -85,6 +90,18 @@ function loopbackEmbedUrl(rawUrl: string): string {
     // Keep original URL if unparsable.
   }
   return rawUrl;
+}
+
+function isRemoteReachableUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      !LOOPBACK.has(parsed.hostname)
+    );
+  } catch {
+    return false;
+  }
 }
 
 function pickPage(
@@ -198,7 +215,15 @@ function SessionLeaf({
         {pages.length > 0 ? (
           <ul className={styles.list}>
             {pages.map((page) => (
-              <li key={page.pageKey}>{page.title}</li>
+              <li key={page.pageKey}>
+                {isRemoteReachableUrl(page.url) ? (
+                  <a href={page.url} rel="noopener noreferrer" target="_blank">
+                    {page.title}
+                  </a>
+                ) : (
+                  page.title
+                )}
+              </li>
             ))}
           </ul>
         ) : null}

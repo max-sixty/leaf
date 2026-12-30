@@ -266,7 +266,7 @@ test("the Leaf side pane embeds live pages beside Chat, bridges Escape, and wake
       script: [
         callAnswer("bash", {
           command:
-            "leaf page init ideas >/dev/null && cp source.html ideas/index.html && leaf server start ideas",
+            "leaf page init ideas >/dev/null && cp source.html ideas/index.html && leaf server start --host leaf.example.test ideas",
         }),
         "Page ready",
         // Woken from idle when the user picks an option inside the embedded Leaf iframe.

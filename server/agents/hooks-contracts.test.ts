@@ -709,7 +709,7 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
       label: "counted",
       name: "Fix the build",
       questions: 2,
-      restarting: false,
+      unlisted: false,
       first: "🍃2 Fix the build",
       last: undefined,
     },
@@ -717,21 +717,21 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
       label: "cleared",
       name: "🍃1 Fix the build",
       questions: 0,
-      restarting: false,
+      unlisted: false,
       first: "Fix the build",
       last: "Fix the build",
     },
     {
-      label: "restarting",
+      label: "unlisted",
       name: "🍃2 Fix the build",
       questions: 2,
-      restarting: true,
+      unlisted: true,
       first: undefined,
       last: "Fix the build",
     },
   ] as const)(
-    "pages follower emits retitling only when count changes and skips while restarting ($label)",
-    ({ name, questions, restarting, first, last }) =>
+    "pages follower emits retitling only when count changes and skips while server is unlisted ($label)",
+    ({ name, questions, unlisted, first, last }) =>
       withTempEnv("leaf-hc-title-", ({ at, stateHome }) =>
         Effect.gen(function* () {
           const claudeCfg = at("claude-cfg");
@@ -747,7 +747,7 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
             const sessions = yield* Sessions;
             const page = yield* initPage(at("page"));
             yield* serveFixture(page, 1, "session", "srv-title");
-            if (!restarting) {
+            if (!unlisted) {
               yield* publishListing(page, "srv-title", {
                 title: "Release",
                 questions: Array.from({ length: questions }, (_, i) => ({
@@ -774,7 +774,7 @@ describe("hooks contracts: pages follower, previews, retitling, completions", ()
             assert.strictEqual(frames.length, 2);
             const [listed, released] = frames;
             assert.strictEqual(listed!["title"], first);
-            if (restarting) {
+            if (unlisted) {
               assert.deepStrictEqual(listed!["pages"], []);
             } else {
               const pages = listed!["pages"] as ReadonlyArray<Record<string, unknown>>;
@@ -3747,7 +3747,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
           }).pipe(inSession(stateHome, { session: "s-ps" }));
 
           for (const kind of ["renamed-type", "missing-revisions"] as const) {
-            let servingTouched = false;
+            let logTouched = false;
             yield* Effect.gen(function* () {
               const page = yield* initPage(at(`unrd-${kind}`));
               yield* (yield* Sessions).recordHookSeen("s-ur", yield* pluginRoot());
@@ -3767,12 +3767,12 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               yield* vendoredAtProtocol(page);
               const bytes = yield* fs.readFile(p.join(page, LAYER_FILE));
               const harness = yield* (yield* Harnesses).fromEnv;
-              servingTouched = false;
+              logTouched = false;
               const err = yield* renewLayer(page, harness).pipe(Effect.flip);
               assert.instanceOf(err, RefusedError);
               assert.isFalse(
-                servingTouched,
-                "serving lock was acquired for unreadable page",
+                logTouched,
+                "event log lock was acquired for unreadable page",
               );
               assert.deepStrictEqual(
                 yield* fs.readFile(p.join(page, LAYER_FILE)),
@@ -3781,18 +3781,17 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
             }).pipe(
               inSession(stateHome, {
                 session: "s-ur",
-                wrapLeases: (real) => ({
+                wrapFileLock: (real) => ({
                   ...real,
-                  acquireServing: (dirPath, opts) => {
-                    servingTouched = true;
-                    return real.acquireServing(dirPath, opts);
+                  withLock: (filePath, use, opts) => {
+                    if (filePath.endsWith(EVENTS_FILE)) logTouched = true;
+                    return real.withLock(filePath, use, opts);
                   },
                 }),
               }),
             );
           }
 
-          let acquireCalls = 0;
           let logLocks = 0;
           let twoRenewPage = "";
           let firstAcquired: Deferred.Deferred<void> | undefined;
@@ -3814,7 +3813,7 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               Fiber.join(secondFiber),
             ]);
             assert.deepStrictEqual([first, second], [null, null]);
-            assert.strictEqual(logLocks, 1);
+            assert.strictEqual(logLocks, 2);
             assert.isNull(yield* writeRefusal(page));
           }).pipe(
             inSession(stateHome, {
@@ -3822,30 +3821,24 @@ describe("hooks contracts: protocol renewal, unreadable pages, broken packages, 
               wrapFileLock: (real) => ({
                 ...real,
                 withLock: (filePath, use, opts) => {
-                  if (filePath === p.join(twoRenewPage, EVENTS_FILE)) logLocks += 1;
-                  return real.withLock(filePath, use, opts);
-                },
-              }),
-              wrapLeases: (real) => ({
-                ...real,
-                acquireServing: (dirPath, opts) => {
-                  if (dirPath !== twoRenewPage) {
-                    return real.acquireServing(dirPath, opts);
+                  if (filePath !== p.join(twoRenewPage, EVENTS_FILE)) {
+                    return real.withLock(filePath, use, opts);
                   }
-                  acquireCalls += 1;
-                  const callNum = acquireCalls;
+                  logLocks += 1;
+                  const callNum = logLocks;
                   if (callNum === 1) {
-                    return real.acquireServing(dirPath, opts).pipe(
-                      Effect.tap(() =>
-                        Effect.gen(function* () {
-                          yield* Deferred.succeed(firstAcquired!, undefined);
-                          yield* Deferred.await(secondWaiting!);
-                        }),
-                      ),
+                    return real.withLock(
+                      filePath,
+                      (lock) =>
+                        Deferred.succeed(firstAcquired!, undefined).pipe(
+                          Effect.andThen(Deferred.await(secondWaiting!)),
+                          Effect.andThen(use(lock)),
+                        ),
+                      opts,
                     );
                   }
                   return Deferred.succeed(secondWaiting!, undefined).pipe(
-                    Effect.andThen(real.acquireServing(dirPath, opts)),
+                    Effect.andThen(real.withLock(filePath, use, opts)),
                   );
                 },
               }),

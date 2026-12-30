@@ -15,7 +15,7 @@
 import { Atom, Effect, Equal, Layer, Stream } from "/vendor/effect-ui.js";
 import { capitalized } from "../../lib/words.js";
 import { registerPageControl } from "../../base/page-controls.js";
-import { returnPlace } from "../../records/history.js";
+import { History, type HistoryService } from "../../records/history.js";
 import { quickShortcutsAtom, spell } from "../../dom/keyboard/bindings.js";
 import {
   readKeys,
@@ -74,7 +74,7 @@ export const addressOf = (get: AtomRead, id: string): KeyAddress | null => {
 
 const touchRow = (get: AtomRead, command: string) =>
   keyReading(get).reading.touch.find(({ at }) => at.command === command) ?? null;
-function place(command: string) {
+function place(command: string, returnPlace: HistoryService["returnPlace"]) {
   return registerPageControl({
     key: `command:${command}`,
     command,
@@ -86,7 +86,10 @@ function place(command: string) {
     disabled: (get) => !touchRow(get, command)?.runs,
     // A command that acts on where the reader stood gets that place back before it runs,
     // and is asked for with the key that pressed the row, if any.
-    press: (held: Parameters<typeof returnPlace>[0] | null, binding = null) => {
+    press: (
+      held: Parameters<HistoryService["returnPlace"]>[0] | null,
+      binding = null,
+    ) => {
       const row = touchRow(readAtom, command);
       if (!row?.runs) return;
       if (row.retains && held) returnPlace(held);
@@ -122,6 +125,7 @@ const touchCommands = Atom.make((get) =>
  *  the root's scope closes. */
 export const touchControlsLayer = Layer.effectDiscard(
   Effect.gen(function* () {
+    const history = yield* History;
     const placed = new Map<string, () => void>();
     yield* Effect.addFinalizer(() =>
       Effect.sync(() => {
@@ -135,7 +139,8 @@ export const touchControlsLayer = Layer.effectDiscard(
           Atom.batch(() => {
             if (!placed.has(MODE_EXIT)) placed.set(MODE_EXIT, placeModeExit());
             for (const command of commands)
-              if (!placed.has(command)) placed.set(command, place(command));
+              if (!placed.has(command))
+                placed.set(command, place(command, history.returnPlace));
           });
         }),
       ),

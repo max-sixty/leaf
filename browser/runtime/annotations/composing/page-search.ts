@@ -93,7 +93,7 @@ import {
   type Segment,
 } from "../../readings/passages.js";
 import { leaveCommand, placeHere } from "../../records/dialog-opening.js";
-import { keepSelectionAcross, prepareNavigationStep } from "../../records/history.js";
+import { History } from "../../records/history.js";
 import { CLICKABLE_PIPS_AT_MOST, type StopMark } from "../../records/walk-pips.js";
 import { beginWalk, walkPositionLabel } from "../../records/walk-position.js";
 import {
@@ -427,6 +427,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
       const selectMode = yield* SelectMode;
       const comment = yield* CommentBox;
       const travel = yield* AnchorTravel;
+      const history = yield* History;
       const say = yield* Notifications;
       // The travel to a match, which running `Effect.void` there stops.
       const showing = yield* FiberHandle.make<void>();
@@ -477,7 +478,7 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
                 ? null
                 : departure?.at === from
                   ? departure.step
-                  : prepareNavigationStep();
+                  : history.prepareNavigationStep();
             // Read again once shown, since opening one box can make another a closed
             // popover, as a tab does the drawer in it.
             const record = () => {
@@ -648,8 +649,8 @@ export class PageFinder extends Context.Service<PageFinder, PageFinderService>()
         clear,
         open: () => {
           clear();
-          reselect = keepSelectionAcross();
-          departure = { at: placeHere(), step: prepareNavigationStep() };
+          reselect = history.keepSelectionAcross();
+          departure = { at: placeHere(), step: history.prepareNavigationStep() };
           added = null;
           modes.enter(mode);
           say.announce("Search the page.");

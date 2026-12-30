@@ -92,14 +92,15 @@ export type Failure = typeof FailureRef.Type;
 
 /** What a seated widget's subtree reports to its `Seat`: what the seat's reading held as
  *  its place last drew (`drew`, a `DerivedExternal` of host/widget-seat.ts), what it drew
- *  in the last draw the seat knew to have committed (`committed`), `"loading"` while the
+ *  in the last draw the seat knew to have committed (`committed`), `"root"` while
+ *  `drawRoot`'s element stands mounted (`RootStands`), `"loading"` while the
  *  loading view stands in the widget's place, the `failed` failure while the failure
  *  view stands there, and each `busy` report of a `Busy` the widget's view places while
  *  its work draws. A `busy` report carries the id of the `Busy` that
  *  reports it, so the seat gives each its own rendering hold and one producer's landing
  *  is never credited to the input that began another's. */
 export const PresentationReport = Schema.Union([
-  Schema.Literal("loading"),
+  Schema.Literals(["loading", "root"]),
   Schema.Struct({ drew: Schema.Any }),
   Schema.Struct({ committed: Schema.Any }),
   Schema.Struct({ busy: Schema.Number }),
@@ -243,6 +244,24 @@ export const quietWord = <Msg>(h: Html.H<Msg>, word: string | null | undefined) 
         .children(word)
     : null;
 
+/** Placed inside `drawRoot`'s element before the callback runs so `Seat` (`Rooted`)
+ *  knows the widget mounted the root element it was given. */
+const RootStands = Component.define({
+  name: "leaf/RootStands",
+  model: Schema.Null,
+  message: Schema.Never,
+  reads: {
+    presentation: {
+      provider: WidgetPresentation,
+      optional: true,
+      report: () => "root" as const,
+    },
+  },
+}).logic({
+  init: () => null,
+  update: {},
+});
+
 /** Draws a widget's own `<tag>` from what Leaf computes for it (`WidgetRoot`, the
  *  `root` prop): `view` gets the element with Leaf's attributes and the provenance a
  *  listener hears first, and adds the widget's own attributes, class, style, handlers,
@@ -271,7 +290,7 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
   // The widget's view runs in the widget's own view, so what it throws fails the
   // widget; only the region's part is applied in `ReadingRegions`'s.
   let drawn: Html.Element<Msg, View.Requirements<B>, any, any, any> = view(
-    element.children(quiet),
+    element.children(RootStands(h, { key: "lf-root" }), quiet),
   );
   if (!(drawn instanceof Html.Element))
     throw new TypeError(

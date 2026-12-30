@@ -297,7 +297,6 @@ describe("agents/claims", () => {
             sessionFile: (sid, s) => `/state/leaf/sessions/${sid}.${s}`,
             sessionLockPath: (sid) => `/state/leaf/sessions/${sid}.delivery.lock`,
             sessionLeasePath: (sid, k) => `/state/leaf/sessions/${sid}.${k}`,
-            sessionStartLockPath: (sid) => `/state/leaf/sessions/${sid}.start`,
             sessionCodexLogPath: (sid) => `/state/leaf/sessions/${sid}.codex.log`,
             sessionCompletionsLockPath: (sid) =>
               `/state/leaf/sessions/${sid}.completions.lock`,

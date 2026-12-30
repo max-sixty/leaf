@@ -52,7 +52,7 @@ import { watchRootHeaders } from "./dom/root-headers.js";
 import { retainUserIntent, type UserIntent } from "./dom/user-intent.js";
 import { readerLayer } from "./panel/reader.js";
 import { readNavigationKind } from "./records/document-arrival.js";
-import { beginArrival, mountHistory } from "./records/history.js";
+import { History } from "./records/history.js";
 import { runHeadScripts } from "./records/leaf-root.js";
 import { watchMediaImages } from "./records/media.js";
 import { watchNativeContent } from "./records/native-content.js";
@@ -64,7 +64,7 @@ import {
 } from "./records/thread/address.js";
 import { focusModeLayer } from "./features/focus-mode.js";
 import { Versions, type InitialDocument } from "./features/version.js";
-import { openDocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
+import { DocumentLayout, readDocumentHeaders } from "./readings/content-layout.js";
 import { refuseBareText } from "./readings/passages.js";
 import {
   afterPresentation,
@@ -157,6 +157,8 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
       const margin = yield* Margin;
       const comment = yield* CommentBox;
       const modes = yield* PageModes;
+      const documentLayout = yield* DocumentLayout;
+      const history = yield* History;
 
       // A page declared failed is its readable fallback from then on and never presents,
       // though an answer arrives. A page whose module staged words it cannot read
@@ -186,7 +188,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
             ? { id: open.id, reader: open.at }
             : null;
         });
-        const threadAddress = createThreadAddress({
+        const threadAddress = yield* createThreadAddress({
           shown: openThreadAtom,
           putAway: (list, from) => {
             margin.closeCard();
@@ -194,7 +196,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
           },
           openPageThread: anchorTravel.openPageThread,
         });
-        mountHistory({
+        yield* history.attach({
           followFragment: (url) =>
             threadAddress.follow(url) ?? anchorTravel.followFragment(url),
           returnUnder: anchorTravel.returnUnder,
@@ -226,7 +228,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         // `installArrival`).
         const restoration = config.offlineInteractive
           ? null
-          : beginArrival(navigationKind);
+          : history.beginArrival(navigationKind);
         const arrivalIntent = restoration?.intent ?? retainUserIntent({ since: 0 });
         const landAutofocus = () => {
           let host: Element | null = null;
@@ -251,7 +253,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
             landAutofocus,
             releaseInitialFocus: () => bootIntent.handoff(releaseFocus),
           });
-        threadAddress.followOpenThread();
+        yield* threadAddress.followOpenThread;
         const threadArrive = threadAddress.arrive(arrivalIntent, arrival.thread);
         // The arrival holds its work until it has run (records/history.js, `run`).
         const arriving = (work: () => PromiseLike<unknown>) =>
@@ -273,7 +275,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         // The page as its scripts leave it, every widget they changed drawn.
         yield* Effect.promise(() => whenApplicationPresented());
         // Read native document layout and subscribe annotations to its later changes.
-        openDocumentLayout();
+        yield* documentLayout.open;
         yield* Layer.build(
           focusModeLayer({
             openThread: (threadId) =>

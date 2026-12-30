@@ -125,7 +125,7 @@ import {
 import { pageSelection } from "../../annotations/composing/capture.js";
 import { putAwayReactions } from "../../annotations/reactions.js";
 import { GoToSequence } from "./go-to-sequence.js";
-import { returnPlace } from "../../records/history.js";
+import { History } from "../../records/history.js";
 import {
   DialogEvents,
   EntryPlaceSchema,
@@ -572,6 +572,7 @@ export const commandReferenceLayer = Layer.mergeAll(
   CaptureReference.toLayer(
     Effect.gen(function* () {
       const { openPageThread } = yield* AnchorTravel;
+      const history = yield* History;
       const registry = yield* AtomRegistry.AtomRegistry;
       const get: AtomRead = (atom) => registry.get(atom);
       return ({ key }) =>
@@ -592,7 +593,7 @@ export const commandReferenceLayer = Layer.mergeAll(
                   scroll: false,
                 }),
               );
-            returnPlace(held);
+            history.returnPlace(held);
           }
           dismissPopovers(focused(get));
           const at = focused(get);

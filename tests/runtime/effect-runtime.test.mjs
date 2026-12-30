@@ -58,7 +58,7 @@ import { ServerClock } from "/runtime/state/clock.js";
 import { chromeRest, preference, tabValue } from "/runtime/state/storage.js";
 import { servedState, servedThread } from "../served.mjs";
 import { settled } from "./timing.mjs";
-import { closeRoutes, pushRoute } from "/runtime/panel/panel-state.js";
+import { PanelStore } from "/runtime/panel/panel-state.js";
 import "./boot.mjs";
 import { applicationState } from "/runtime/state/semantic-state.js";
 
@@ -780,12 +780,12 @@ test("each press of Threads' notice, as threads keep arriving, settles the list 
   document.body.append(container);
   const view = mountChrome(panelRoot(floatingPanel()), container, Atom.make({}));
   t.after(() => {
-    closeRoutes();
+    getService(PanelStore).closeRoutes();
     view.close();
     container.remove();
     applicationState.adopt(servedState());
   });
-  pushRoute({ view: "threads" });
+  getService(PanelStore).pushRoute({ view: "threads" });
   await view.committed();
   const notice = () => container.querySelector(".lf-fp-joined .lf-thread-news");
   const row = (key) => container.querySelector(`[data-lf-walk-key="${key}"]`);

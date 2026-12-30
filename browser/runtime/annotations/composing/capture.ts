@@ -28,8 +28,7 @@ import { focused } from "../../dom/focus.js";
 import { createStateAtom, readAtom, type AtomRead } from "../../base/state-atom.js";
 import { selectionAtom } from "../../dom/native-selection.js";
 import { retainUserIntent } from "../../dom/user-intent.js";
-import { Errors } from "../../transport/errors.js";
-import { getService } from "../../base/document-context.js";
+import { Errors, type ErrorsService } from "../../transport/errors.js";
 import { closestAcross } from "../../shared/shadow-tree.js";
 import { PageNavigation } from "../../records/app-services.js";
 import type { Anchor, CapturedAnchor } from "../../readings/anchor-resolution.js";
@@ -99,6 +98,7 @@ export const rememberPassage = (selection = pageSelection()) => {
 };
 async function restoreSelection(
   restore: Context.Service.Shape<typeof PageNavigation>["restoreSelection"],
+  errors: ErrorsService,
 ) {
   const saved = previous.peek();
   if (!saved) return;
@@ -108,21 +108,18 @@ async function restoreSelection(
     intent,
   });
   if (!restored && intent())
-    getService(Errors).raiseError(
-      "The selected passage is unavailable on this version",
-    );
+    errors.raiseError("The selected passage is unavailable on this version");
 }
 class RestoreSelection extends Command.Service<RestoreSelection>()(
   "leaf/RestoreSelection",
   { args: {} },
 ) {}
 export const restoreSelectionCommand = RestoreSelection.toLayer(
-  Effect.map(
-    PageNavigation,
-    ({ restoreSelection: restore }) =>
-      () =>
-        Effect.sync(() => void restoreSelection(restore)),
-  ),
+  Effect.gen(function* () {
+    const { restoreSelection: restore } = yield* PageNavigation;
+    const errors = yield* Errors;
+    return () => Effect.sync(() => void restoreSelection(restore, errors));
+  }),
 );
 export const RestoreSelectionKeys = pageCommand(
   "RestoreSelectionKeys",

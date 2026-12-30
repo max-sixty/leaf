@@ -19,9 +19,9 @@ import type { Step } from "../dom/keyboard/bindings.js";
 import { GO_TO_OPEN, KeyScope, type KeyRow } from "../dom/keyboard/key-reading.js";
 import { reportedKeys } from "../dom/keyboard/key-scopes.js";
 import {
+  Versions,
   comparisonBaseAtom,
   comparisonChangesAtom,
-  endComparison,
   selectedBaseAtom,
 } from "../features/version.js";
 import {
@@ -126,6 +126,7 @@ export const walkKeysLayer = PressWalkKey.toLayer(
     const threads = yield* ThreadWalk;
     const changes = createChangeWalk((yield* AnchorTravel).arrive);
     const { notice } = yield* Notifications;
+    const versions = yield* Versions;
     yield* registered(() => walks.rest(changes));
     // A walk with no stops says so.
     const walk = (over: Walk, dir: Step, none: () => unknown) =>
@@ -160,7 +161,7 @@ export const walkKeysLayer = PressWalkKey.toLayer(
       "question.previous": () => walkQuestions(-1),
       "change.next": () => walkChanges(1),
       "change.previous": () => walkChanges(-1),
-      "changes.exit": endComparison,
+      "changes.exit": versions.endComparison,
     };
     return ({ command }) =>
       Effect.sync(() => {

@@ -15,6 +15,7 @@ import {
   type Scope,
   Stream,
 } from "/vendor/effect-ui.js";
+import { ServerClient } from "../transport/server-client.js";
 import { boxLines } from "./code-lines.js";
 import { clearHighlights, highlightBlocks } from "./syntax.js";
 import { typesetFormulas } from "./formulas.js";
@@ -25,11 +26,13 @@ import { typesetFormulas } from "./formulas.js";
  *  until released. A page script may leave it unreleased. */
 export const highlightCode = (
   root: Document | DocumentFragment | Element,
+  reportError?: (err: unknown, context: string) => void,
 ): Promise<() => void> => {
   boxLines(root);
-  return Promise.all([highlightBlocks(root), typesetFormulas(root)]).then(
-    () => () => clearHighlights(root),
-  );
+  return Promise.all([
+    highlightBlocks(root, reportError),
+    typesetFormulas(root, reportError),
+  ]).then(() => () => clearHighlights(root));
 };
 
 /** Runs work that finishes what a draw placed, holding the page's presentation and its
@@ -48,16 +51,19 @@ export const dressEach = <Args>(
   element: Element,
   changes: Stream.Stream<Args>,
   place: (args: Args) => void = () => {},
-): Effect.Effect<Component.Noop, never, FinishDrawing | Scope.Scope> =>
+): Effect.Effect<Component.Noop, never, FinishDrawing | ServerClient | Scope.Scope> =>
   Effect.gen(function* () {
     const finish = yield* FinishDrawing;
+    const serverClient = yield* ServerClient;
+    const reportError = (err: unknown, context: string) =>
+      serverClient.reportPageError(err, context);
     const dressing = yield* FiberHandle.make();
     yield* Effect.addFinalizer(() => Effect.sync(() => clearHighlights(element)));
     yield* Stream.runForEach(changes, (args) => {
       place(args);
       return FiberHandle.run(
         dressing,
-        finish(Effect.promise(() => highlightCode(element))),
+        finish(Effect.promise(() => highlightCode(element, reportError))),
       );
     });
     return Component.noop;

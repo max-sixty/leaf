@@ -840,7 +840,7 @@ test(
     const served = await serve(
       leafPage(
         "A question down the page",
-        `<h1>Work</h1><p>Before it.</p><lf-group id="ask"><h2>Which part first?</h2>
+        `<h1>Work</h1>${"<p>Before the question, more than a window of it.</p>".repeat(60)}<lf-group id="ask"><h2>Which part first?</h2>
 <lf-options id="pick"><lf-option id="one" label="One">The first.</lf-option><lf-option id="two" label="Two">The second.</lf-option></lf-options></lf-group>${"<p>After the question, so the page scrolls.</p>".repeat(60)}`,
         {
           head:
@@ -851,6 +851,9 @@ test(
       ),
     );
     await openPage(page, served.url);
+    await page
+      .locator("#ask")
+      .evaluate((ask) => ask.scrollIntoView({ block: "center", behavior: "instant" }));
     await expect(page.locator(".lf-question-bar")).toBeVisible();
     await rendered(page);
     await page.mouse.move(600, 500);

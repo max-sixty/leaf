@@ -149,7 +149,6 @@
    discarded edit (`g D`), which took the discard back past any newer gesture, a second
    route to one result with a row of its own under a phone's Navigate; and a timed Undo
    chip after a discard, a target the user cannot learn (transport/notifications.js). */
-import { getService } from "../base/document-context.js";
 import { Notifications } from "../transport/notifications.js";
 import { applicationState, readApplication } from "../state/semantic-state.js";
 import { DocumentConfig, runtimeAtoms } from "../state/context.js";
@@ -1072,8 +1071,10 @@ export const makeUndo = Effect.gen(function* () {
   const { post } = yield* Sending;
   const { openPageThread, showElement } = yield* AnchorTravel;
   const { resumeDraft } = yield* WritingResume;
+  const notifications = yield* Notifications;
+  const clock = yield* ServerClock;
   const notify = (...said: Parameters<Notifications["Service"]["notice"]>) =>
-    getService(Notifications).notice(...said);
+    notifications.notice(...said);
   // The one withdrawal door. Returns the delivery, which yields the admitted undo or null.
   function withdraw(event: UndoEvent, about: string | null = "undo") {
     const undone = undoneSays(readAtom, event);
@@ -1300,7 +1301,7 @@ export const makeUndo = Effect.gen(function* () {
         ...discarded,
         kind: "discard",
         attempt,
-        ts: getService(ServerClock).saidNow(),
+        ts: clock.saidNow(),
         before,
         message,
         widget,

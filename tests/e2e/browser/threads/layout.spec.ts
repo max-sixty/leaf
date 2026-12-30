@@ -1861,7 +1861,10 @@ test("a carried card travels with the pointer when turned", async ({
       await rendered(page);
       const start = await card.locator(":scope > .lf-surface-grip").evaluate((grip) => {
         const mark = document.createElement("i");
-        mark.style.cssText = "position:absolute;left:50%;top:3px";
+        // A point 3px into the band. The inset is whole, since the grip stretches each
+        // child over itself, and a stretched mark's corner is the band's outer edge,
+        // which Firefox hit-tests as outside once the page is turned.
+        mark.style.cssText = "position:absolute;inset:3px auto auto 50%";
         grip.append(mark);
         const at = mark.getBoundingClientRect();
         mark.remove();

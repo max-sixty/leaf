@@ -34,3 +34,20 @@ test("a widget names only props that Leaf fills", () => {
   registry["lf-recipe"].content = "data";
   defineWidget("lf-recipe", takes("value"));
 });
+
+test("defineWidget rejects declared inputs whose property collides with widgetProps", () => {
+  for (const prop of ["children", "root"]) {
+    registry["lf-clash"] = {
+      inputs: { items: { source: "source", contract: "rows", property: prop } },
+    };
+    assert.throws(
+      () => defineWidget("lf-clash", takes()),
+      new RegExp(`<lf-clash>'s input "items".*widgetProps key "${prop}"`),
+    );
+  }
+  // An input without `property` reaches no component, so its input key does not collide.
+  registry["lf-clash"] = {
+    inputs: { state: { source: "source", contract: "rows" } },
+  };
+  defineWidget("lf-clash", takes());
+});

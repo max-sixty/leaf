@@ -1920,6 +1920,96 @@ test("a view that gives drawRoot what stands in the root, not the root, is told 
   }
 });
 
+test("a widget that omits drawRoot or returns another Html.Element fails into SeatFailure and recovers when it draws its root", async () => {
+  const OmitRoot = Html.component({
+    name: "OmitRoot",
+    props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
+    model: Schema.Struct({}),
+    message: Schema.Never,
+  }).make({
+    init: () => ({}),
+    update: {},
+    view: (h) => {
+      const mode = /** @type {any} */ (h.props.data?.value);
+      if (mode === "ok")
+        return drawRoot(h, (root) => root.children(h.output.children("ok")));
+      if (mode === "impostor") return drawRoot(h, () => h.div.children("impostor"));
+      if (mode === "discard") {
+        drawRoot(h, (root) => root);
+        return h.div.children("discarded");
+      }
+      return h.div.children("missing root");
+    },
+  });
+  const tag = registerWidget(`lf-effect-${++tags}`, OmitRoot, {
+    decl: {
+      inputs: { data: { source: "source", property: "data", contract: "json/v1" } },
+    },
+  });
+  const id = `omit-${tags}`;
+  await pushData({ [id]: "omit" });
+  /** @type {string[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(
+    `<${tag} id="${id}" source="${id}"><p>authored</p></${tag}>`,
+    {
+      onError: (/** @type {Event} */ event) => {
+        errors.push(/** @type {ErrorEvent} */ (event).error.message);
+        event.stopPropagation();
+      },
+    },
+  );
+  try {
+    await whenApplicationPresented();
+    const el = mountedTree.host.querySelector(tag);
+    assert.ok(el);
+    assert.equal(el.hasAttribute("data-lf-failed"), true);
+    assert.equal(el.hasAttribute("data-lf-rendered"), false);
+    assert.equal(el.querySelector("p")?.textContent, "authored");
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], new RegExp(`<${tag}>.*drawRoot`));
+
+    // Returning a different Html.Element from drawRoot's callback also fails into SeatFailure.
+    await pushData({ [id]: "impostor" });
+    await whenApplicationPresented();
+    assert.equal(
+      mountedTree.host.querySelector(tag)?.hasAttribute("data-lf-failed"),
+      true,
+    );
+    assert.equal(errors.length, 2);
+    assert.match(errors[1], new RegExp(`<${tag}>.*drawRoot`));
+
+    // Calling drawRoot and discarding its return value also fails into SeatFailure.
+    await pushData({ [id]: "discard" });
+    await whenApplicationPresented();
+    assert.equal(
+      mountedTree.host.querySelector(tag)?.hasAttribute("data-lf-failed"),
+      true,
+    );
+    assert.equal(errors.length, 3);
+
+    // Updating props so the widget draws its root (with root.children(...)) recovers cleanly.
+    await pushData({ [id]: "ok" });
+    await whenApplicationPresented();
+    const recovered = mountedTree.host.querySelector(tag);
+    assert.ok(recovered);
+    assert.equal(recovered.hasAttribute("data-lf-failed"), false);
+    assert.equal(recovered.hasAttribute("data-lf-rendered"), true);
+    assert.equal(shown(recovered), "ok");
+
+    // Dropping drawRoot on a later update transitions back into SeatFailure.
+    await pushData({ [id]: "omit" });
+    await whenApplicationPresented();
+    const failedAgain = mountedTree.host.querySelector(tag);
+    assert.ok(failedAgain);
+    assert.equal(failedAgain.hasAttribute("data-lf-failed"), true);
+    assert.equal(failedAgain.hasAttribute("data-lf-rendered"), false);
+    assert.equal(errors.length, 4);
+  } finally {
+    mountedTree.close();
+  }
+});
+
 test("each try of a widget that fails again reports its own failure, though the two read alike", async () => {
   const { errors, deliver, el, mountedTree } = await mountThrower("bad");
   try {

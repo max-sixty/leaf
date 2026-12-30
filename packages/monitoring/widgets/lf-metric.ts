@@ -209,100 +209,85 @@ export const Metric = Html.component({
   view: (h) => {
     const attrs = h.props.attrs ?? {};
     const shown = h.props.reading?.value ?? null;
-    if (typeof shown === "string")
-      return drawRoot(h, (root) =>
-        root.children(
-          ReadingsAge(h, {
-            key: "age",
-            props: { at: shown, warn: attrs.warn, danger: attrs.danger },
-          }),
-        ),
-      );
-    const noData = () =>
-      drawRoot(h, (root) =>
-        root.children(
-          h.span.class("lf-metric-value").attr("data-lf-none", "").children(NONE),
-        ),
-      );
-    if (attrs.view === "age") return noData();
+    const body = () => {
+      if (typeof shown === "string")
+        return ReadingsAge(h, {
+          key: "age",
+          props: { at: shown, warn: attrs.warn, danger: attrs.danger },
+        });
+      const noData = () =>
+        h.span.class("lf-metric-value").attr("data-lf-none", "").children(NONE);
+      if (attrs.view === "age") return noData();
 
-    const key = attrs.key ?? "";
-    const reading = shown;
-    const value = reading?.value ?? null;
-    const none = value === null ? "" : undefined;
-    const unit = reading?.unit;
-    const digits = numberAttr(attrs.digits);
-    const say = (figure: number | null) => words(figure, unit, digits);
-    const warn = numberAttr(attrs.warn);
-    const danger = numberAttr(attrs.danger);
-    const tone = toneOf(value, warn, danger);
+      const key = attrs.key ?? "";
+      const reading = shown;
+      const value = reading?.value ?? null;
+      const none = value === null ? "" : undefined;
+      const unit = reading?.unit;
+      const digits = numberAttr(attrs.digits);
+      const say = (figure: number | null) => words(figure, unit, digits);
+      const warn = numberAttr(attrs.warn);
+      const danger = numberAttr(attrs.danger);
+      const tone = toneOf(value, warn, danger);
 
-    if (attrs.view === "bar") {
-      const max = Number(attrs.max);
-      const filled = value === null ? 0 : clamp(value, 0, max);
-      return drawRoot(h, (root) =>
-        root.children(
-          h.span
-            .class("lf-metric-bar")
-            .attrs({
-              role: "img",
-              "aria-label": `${key}: ${value === null ? NONE : `${say(value)} of ${say(max)}`}`,
-              "data-lf-tone": tone,
-              "data-lf-none": none,
-            })
-            .style({ "--lf-metric-fill": String(filled / max) }),
-        ),
-      );
-    }
+      if (attrs.view === "bar") {
+        const max = Number(attrs.max);
+        const filled = value === null ? 0 : clamp(value, 0, max);
+        return h.span
+          .class("lf-metric-bar")
+          .attrs({
+            role: "img",
+            "aria-label": `${key}: ${value === null ? NONE : `${say(value)} of ${say(max)}`}`,
+            "data-lf-tone": tone,
+            "data-lf-none": none,
+          })
+          .style({ "--lf-metric-fill": String(filled / max) });
+      }
 
-    if (attrs.view === "spark") {
-      const series = reading?.series ?? [];
-      const readings = summary(series);
-      if (!readings) return noData();
-      const scale = summary([...series, warn ?? danger ?? null]) ?? readings;
-      const drawn = (part: readonly (number | null)[]) =>
-        h.path.attr("d", line(part, scale));
-      const tones = series.map((reading) => toneOf(reading, warn, danger));
-      const reaching = (tone: Tone) =>
-        series.map((reading, step) =>
-          tones.slice(Math.max(0, step - 1), step + 2).includes(tone) ? reading : null,
-        );
-      return drawRoot(h, (root) =>
-        root.children(
-          h.svg
-            .class("lf-metric-spark")
-            .attrs({
-              viewBox: `0 0 ${Math.max(1, series.length - 1)} 1`,
-              preserveAspectRatio: "none",
-              role: "img",
-              "aria-label": `${key}: ${figure(readings.count, 0)} reading${readings.count === 1 ? "" : "s"} from ${say(readings.low)} to ${say(readings.high)}, the last ${say(readings.last)}`,
-            })
-            .children(
-              drawn(series),
-              (["warn", "danger"] as const)
-                .filter((tone) => tones.includes(tone))
-                .map((tone) =>
-                  drawn(reaching(tone)).key(tone).attr("data-lf-tone", tone),
-                ),
-            ),
-        ),
-      );
-    }
-
-    // The unit stands in a span of its own, with the space before it, so a page can set
-    // it apart from the figure and every figure ends on its own last digit.
-    const [shownFigure, gap, shownUnit] = parts(value, unit, digits);
-    return drawRoot(h, (root) =>
-      root.children(
-        h.span
-          .class("lf-metric-value")
-          .attrs({ "data-lf-tone": tone, "data-lf-none": none })
+      if (attrs.view === "spark") {
+        const series = reading?.series ?? [];
+        const readings = summary(series);
+        if (!readings) return noData();
+        const scale = summary([...series, warn ?? danger ?? null]) ?? readings;
+        const drawn = (part: readonly (number | null)[]) =>
+          h.path.attr("d", line(part, scale));
+        const tones = series.map((reading) => toneOf(reading, warn, danger));
+        const reaching = (tone: Tone) =>
+          series.map((reading, step) =>
+            tones.slice(Math.max(0, step - 1), step + 2).includes(tone)
+              ? reading
+              : null,
+          );
+        return h.svg
+          .class("lf-metric-spark")
+          .attrs({
+            viewBox: `0 0 ${Math.max(1, series.length - 1)} 1`,
+            preserveAspectRatio: "none",
+            role: "img",
+            "aria-label": `${key}: ${figure(readings.count, 0)} reading${readings.count === 1 ? "" : "s"} from ${say(readings.low)} to ${say(readings.high)}, the last ${say(readings.last)}`,
+          })
           .children(
-            shownFigure,
-            shownUnit ? h.span.class("lf-metric-unit").children(gap + shownUnit) : null,
-          ),
-      ),
-    );
+            drawn(series),
+            (["warn", "danger"] as const)
+              .filter((tone) => tones.includes(tone))
+              .map((tone) =>
+                drawn(reaching(tone)).key(tone).attr("data-lf-tone", tone),
+              ),
+          );
+      }
+
+      // The unit stands in a span of its own, with the space before it, so a page can set
+      // it apart from the figure and every figure ends on its own last digit.
+      const [shownFigure, gap, shownUnit] = parts(value, unit, digits);
+      return h.span
+        .class("lf-metric-value")
+        .attrs({ "data-lf-tone": tone, "data-lf-none": none })
+        .children(
+          shownFigure,
+          shownUnit ? h.span.class("lf-metric-unit").children(gap + shownUnit) : null,
+        );
+    };
+    return drawRoot(h, (root) => root.children(body()));
   },
 });
 

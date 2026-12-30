@@ -18,8 +18,10 @@ import { agentHas, namedIn, type TypedWords } from "./carry.js";
 import { retainUserIntent } from "../dom/user-intent.js";
 import { PageModes } from "../dom/page-modes.js";
 import { Errors } from "../transport/errors.js";
-import { Notifications } from "../transport/notifications.js";
-import { getService } from "../base/document-context.js";
+import {
+  Notifications,
+  type NotificationsService,
+} from "../transport/notifications.js";
 import {
   PAGE_DRAFT,
   atEnd,
@@ -88,14 +90,18 @@ function moveToPage(ctx: string) {
 // typed them join the page's own draft after the words it already holds, each after
 // the label of the control they were typed in, as `moveToPage`'s do, and the user hears
 // they were kept (records/carry.js, `captureTyped`). Words the agent has stay with it.
-export function keepOnPage(root: SemanticRoot, records: readonly TypedWords[]) {
+export function keepOnPage(
+  root: SemanticRoot,
+  records: readonly TypedWords[],
+  notifications: NotificationsService,
+) {
   const words = records
     .filter((record) => !agentHas(root, record))
     .map(({ words, label }) => (label ? `${label}: ${words}` : words))
     .join("\n\n");
   if (!words) return;
   saveDraft(PAGE_DRAFT, onPage(words));
-  noticeDraftKept(PAGE_DRAFT);
+  noticeDraftKept(PAGE_DRAFT, notifications);
 }
 
 // Park the floating panel's live page draft under a saved `page:<id>` context so the
@@ -110,7 +116,11 @@ export function parkPageDraft(selection: Caret | null): string | null {
   return target;
 }
 
-function promoteSavedPageDraft(ctx: string, selection: Caret | null): boolean {
+function promoteSavedPageDraft(
+  ctx: string,
+  selection: Caret | null,
+  notifications: NotificationsService,
+): boolean {
   const source = loadDraft(ctx);
   if (!source) {
     dropWritingPlace(ctx);
@@ -127,7 +137,7 @@ function promoteSavedPageDraft(ctx: string, selection: Caret | null): boolean {
     generation: randomId(),
   });
   dropWritingPlace(ctx);
-  if (parked) noticeDraftKept(parked);
+  if (parked) noticeDraftKept(parked, notifications);
   return true;
 }
 
@@ -162,6 +172,8 @@ export const makeWritingResume = Effect.gen(function* () {
   const registry = yield* AtomRegistry.AtomRegistry;
   const read: AtomRead = (atom) => registry.get(atom);
   const { arriveEditor } = yield* AnchorTravel;
+  const errors = yield* Errors;
+  const notifications = yield* Notifications;
   const holdsBox = (ctx: string) => {
     const host = findDraftHost(ctx);
     if (host) return host.holds ? host.holds(ctx) : true;
@@ -173,13 +185,13 @@ export const makeWritingResume = Effect.gen(function* () {
   // browser quit before the server had them; it goes once a press finds none.
   const refuse = (ctx: string) => {
     if (draftHoldsWork(ctx)) {
-      getService(Errors).raiseError(
+      errors.raiseError(
         `Draft kept; can’t be edited ${registry.get(runtimeAtoms.showsActive) ? "here" : "on this version"}`,
       );
       return;
     }
     dropWritingPlace(ctx);
-    getService(Errors).raiseError("No draft here");
+    errors.raiseError("No draft here");
   };
   // A route that names the caret, as a return to an entry the user left writing does
   // (history.js), puts it there rather than where the words were last written.
@@ -197,7 +209,7 @@ export const makeWritingResume = Effect.gen(function* () {
     const selection = route.caret ?? writingCaret(ctx);
     let target = ctx;
     if (isSavedPageDraft(ctx)) {
-      if (!promoteSavedPageDraft(ctx, selection)) {
+      if (!promoteSavedPageDraft(ctx, selection, notifications)) {
         refuse(ctx);
         return;
       }
@@ -236,7 +248,7 @@ export const makeWritingResume = Effect.gen(function* () {
       // Coming back to the words is the user dealing with any error over them, as a
       // press on it is (transport/errors.js, `passErrorsAt`).
       intent.handoff(() => {
-        getService(Errors).passErrorsAt(target);
+        errors.passErrorsAt(target);
         if (within && within !== box) focusDestination(within, "return");
         else focusDestination(field, "move", { caret: selection });
       });
@@ -248,11 +260,11 @@ export const makeWritingResume = Effect.gen(function* () {
       // A reload doesn't ask for the words, so they stay with a widget that still stands,
       // as they do until the page has drawn the box they may have there.
       if ((route.travel === false || !pagePresented()) && standsInWidget(target)) {
-        noticeDraftKept(target);
+        noticeDraftKept(target, notifications);
         return;
       }
       if (moveToPage(target)) {
-        getService(Notifications).notice("Draft moved to the page’s comment box");
+        notifications.notice("Draft moved to the page’s comment box");
         return resumeDraft(PAGE_DRAFT);
       }
     }

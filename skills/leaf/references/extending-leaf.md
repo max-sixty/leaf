@@ -97,8 +97,6 @@ attribute as `h.props.attrs.NAME`.
 
 Checks can miss these mistakes:
 
-- **Draw the tag with `drawRoot`.** Without it the page holds no `<lf-…>` element, so
-  its `id` and its CSS are gone.
 - **Draw the author's children.** What the author wrote inside the tag is in
   `h.props.children`, and what the view doesn't draw with `drawSource` vanishes. A
   theme's text rules stop at a box marked `data-lf-gen`, so inside one draw them in a
@@ -116,8 +114,6 @@ Checks can miss these mistakes:
   return the next step, which has no `props`.
 - **Read what a handler gets, not a browser event**: `.on("input", ({ value }) => …)`.
   One that throws fails the widget, and loses typed words that no draft holds.
-- **Name an input's `property` apart from Leaf's own props**, such as `id`, `children`,
-  `kept` or `activeView`, which it would replace.
 
 Put listeners, observers, timers and libraries in a `Mount`, which cleans up after them.
 Its Effect returns a message or `Component.noop`: one that returns nothing fails the

@@ -4,7 +4,7 @@
    user has met (errors-list.ts). Each row carries what its press says (`PanelEvents`),
    so the view draws every row one way, and the view's update runs what the press does
    (presses.js). */
-import { panelAtom, panelShows } from "./panel-state.js";
+import type { PanelStoreService } from "./panel-state.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { type pageControls, readPageControls } from "../base/page-controls.js";
 import type { AtomRead } from "../base/state-atom.js";
@@ -59,7 +59,7 @@ export const errorsWaiting = (get: AtomRead, said: RaisedError | null = null) =>
     (error) => !error.seen && error !== said && !standsAtItsBox(get, error),
   );
 
-export function createMenu() {
+export function createMenu(panel: PanelStoreService) {
   // A row the menu lists: not a mode's way out, at the panel's row's end. A copy
   // shortcut is one only where a copy can work (transport/copy-control.js, `canCopy`).
   const listed = (entry: Control) => !entry.exit && (!entry.copies || canCopy());
@@ -146,7 +146,7 @@ export function createMenu() {
   // with no key, since no key runs it, and one news offers joins at the next opening.
   // Its head holds its own lines while it is drawn (`MenuStatus`, panel/menu-view.ts).
   const openingAtom = Atom.make((get) =>
-    panelShows("menu", get) ? get(panelAtom).openingId : null,
+    panel.shows("menu", get) ? get(panel.atom).openingId : null,
   );
   const seatsAtom = Atom.make((get) =>
     get(openingAtom) === null ? null : get.once(offeredAtom),
@@ -205,7 +205,7 @@ export function createMenu() {
   // The menu: the tabbed view's first tab, its state over its seated rows or what its
   // search finds.
   function menu(get: AtomRead) {
-    const words = get(panelAtom).query.trim();
+    const words = get(panel.atom).query.trim();
     if (words) return found(words, get);
     const { tone, summaryParts, adds, addsParts, age } = panelStatus(get);
     const signed = summaryParts[0]?.voice === "agent";

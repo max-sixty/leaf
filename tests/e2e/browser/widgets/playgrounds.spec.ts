@@ -1862,7 +1862,7 @@ test("playgrounds keep their own radios from the first paint", async ({
   expect(await fieldValues(page.locator("#second"))).toEqual({ mode: "a" });
 });
 
-test("a preset under the pointer or the keys washes what it would change", async ({
+test("a preset under the pointer or the keys fades all it leaves out", async ({
   page,
   serve,
 }) => {
@@ -1879,7 +1879,10 @@ test("a preset under the pointer or the keys washes what it would change", async
 <button id="${controls}-loud" commandfor="${controls}" command="--set" value="size=large&amp;weight=light&amp;caps=true">Loud</button>
 <fieldset><legend>Size</legend><label><input type="radio" name="size" value="small" checked> Small</label><label><input type="radio" name="size" value="large"> Large</label></fieldset>
 <fieldset><legend>Weight</legend><label><input type="radio" name="weight" value="light" checked> Light</label><label><input type="radio" name="weight" value="bold"> Bold</label></fieldset>
-<label><input type="checkbox" name="caps"> Capitals</label><button>Use these settings</button></form><p>Preview</p>
+<fieldset><legend>Face</legend><label><input type="radio" name="face" value="sans" checked> Sans</label><label><input type="radio" name="face" value="serif"> Serif</label></fieldset>
+<label><input type="checkbox" name="caps"> Capitals</label><label><input type="checkbox" name="numbers" checked> Page numbers</label>
+<div><label for="${controls}-gap">Gap</label><output for="gap"></output><input id="${controls}-gap" type="range" name="gap" min="1" max="9" value="4"></div>
+<button id="${controls}-plain" commandfor="${controls}" command="--set" value="face=sans">Plain</button><button>Use these settings</button></form><p>Preview</p>
 <output name="summary">Use <output for="size"></output>.</output></lf-playground></lf-group>`,
       )
       .join(""),
@@ -1888,18 +1891,27 @@ test("a preset under the pointer or the keys washes what it would change", async
     await test.step(`controls ${controls}`, async () => {
       const pg = page.locator(`#${controls}`);
       const preset = btn(pg, "Loud", true);
-      const readWashed = () =>
+      const readFaded = () =>
         pg.evaluate((root) =>
-          [...root.querySelectorAll("form label")]
-            .filter((l) => {
-              const { borderTopStyle, boxShadow } = getComputedStyle(l);
-              return l.closest("fieldset")
-                ? borderTopStyle === "dashed"
-                : boxShadow !== "none";
+          [...root.querySelectorAll("form :is(legend, label, div > output)")]
+            .filter((each) => {
+              let at: Element | null = each;
+              while (at && getComputedStyle(at).opacity === "1") at = at.parentElement;
+              return at !== null;
             })
-            .map((l) => l.textContent?.trim() ?? ""),
+            .map((each) => each.textContent?.trim() ?? ""),
         );
-      await expect.poll(readWashed, { message: "on arrival" }).toEqual([]);
+      const leftOut = [
+        "Small",
+        "Bold",
+        "Face",
+        "Sans",
+        "Serif",
+        "Page numbers",
+        "Gap",
+        "4",
+      ];
+      await expect.poll(readFaded, { message: "on arrival" }).toEqual([]);
       await pg.evaluate((root) => {
         const words = [...root.querySelectorAll("form label")].find(
           (l) => l.textContent?.trim() === "Large",
@@ -1908,23 +1920,36 @@ test("a preset under the pointer or the keys washes what it would change", async
         getSelection()?.setBaseAndExtent(words, 1, words, 6);
       });
       await preset.hover();
-      await expect
-        .poll(readWashed, { message: "pointer on Loud" })
-        .toEqual(["Large", "Capitals"]);
+      await expect.poll(readFaded, { message: "pointer on Loud" }).toEqual(leftOut);
       expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
       await page.mouse.move(0, 0);
-      await expect.poll(readWashed, { message: "pointer left" }).toEqual([]);
+      await expect.poll(readFaded, { message: "pointer left" }).toEqual([]);
       expect(await page.evaluate(() => getSelection()?.toString())).toBe("Large");
       await tabOnto(preset);
-      await expect
-        .poll(readWashed, { message: "Tab on Loud" })
-        .toEqual(["Large", "Capitals"]);
+      await expect.poll(readFaded, { message: "Tab on Loud" }).toEqual(leftOut);
       await page.keyboard.press("Tab");
-      await expect.poll(readWashed, { message: "Tab moved on" }).toEqual([]);
+      await expect.poll(readFaded, { message: "Tab moved on" }).toEqual([]);
       await preset.click();
       await expect(pg.getByRole("radio", { name: "Large" })).toBeChecked();
       await expect(pg.getByRole("checkbox", { name: "Capitals" })).toBeChecked();
-      await expect.poll(readWashed, { message: "after Loud applied" }).toEqual([]);
+      await expect.poll(readFaded, { message: "after Loud applied" }).toEqual(leftOut);
+      // Pressing the next preset takes focus from the last one, and leaves the fade.
+      await btn(pg, "Plain", true).click();
+      await expect
+        .poll(readFaded, { message: "after Plain applied" })
+        .toEqual([
+          "Size",
+          "Small",
+          "Large",
+          "Weight",
+          "Light",
+          "Bold",
+          "Serif",
+          "Capitals",
+          "Page numbers",
+          "Gap",
+          "4",
+        ]);
     });
 });
 
@@ -3458,7 +3483,7 @@ test("settings that reach the server late leave the words typed on another devic
 
   await phone.route("**/api/event", refuse);
   for (const name of ["Lit", "Wide"]) {
-    await phone.getByLabel(name).check();
+    await phone.getByLabel(name, { exact: true }).check();
     await expect
       .poll(async () => (await readTraffic(phone)).sends, {
         message: `${name} was never sent`,
@@ -3467,7 +3492,9 @@ test("settings that reach the server late leave the words typed on another devic
   }
   await sending(page, "the note", () => note.fill("Side door"));
   await reloadReady(phone);
-  await expect(phone.getByLabel("Wide")).toBeChecked({ checked: true });
+  await expect(phone.getByLabel("Wide", { exact: true })).toBeChecked({
+    checked: true,
+  });
   await phone.unroute("**/api/event", refuse);
 
   const all = { lit: true, wide: true, note: "Side door" };
@@ -3475,7 +3502,9 @@ test("settings that reach the server late leave the words typed on another devic
   for (const device of [page, phone]) {
     await expect(device.getByLabel("Note")).toHaveValue("Side door");
     await expect(device.getByLabel("Lit")).toBeChecked();
-    await expect(device.getByLabel("Wide")).toBeChecked({ checked: true });
+    await expect(device.getByLabel("Wide", { exact: true })).toBeChecked({
+      checked: true,
+    });
   }
 });
 
@@ -3524,7 +3553,7 @@ test("marks made without a signal last as the tab closes (undoes=true)", async (
 });
 
 const setTo = (label: string, value: string | boolean) => async (page: Page) => {
-  const field = page.getByLabel(label);
+  const field = page.getByLabel(label, { exact: true });
   if (typeof value === "boolean") return field.setChecked(value);
   await field.fill(value);
   await field.blur();
@@ -3602,7 +3631,7 @@ test(
       await sending(page, "the other device's change", () => setTo("Note", "Bo")(page));
       await told(phone);
       await phone.keyboard.press("ControlOrMeta+z");
-      await expect(phone.getByLabel("Wide")).not.toBeChecked();
+      await expect(phone.getByLabel("Wide", { exact: true })).not.toBeChecked();
       await expect(phone.getByLabel("Note")).toHaveValue("Al");
       await phone.reload({ waitUntil: "commit" });
     });

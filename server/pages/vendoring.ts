@@ -22,11 +22,10 @@ import { Harnesses, type HarnessInstance } from "../agents/harnesses/index";
 import { agentFindings } from "../agents/page-ops";
 import { actingOn, noteFindings } from "../platform/command-result";
 import {
-  type FileLock,
+  FileLock,
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
-import { Leases, type ServerChangingError } from "../platform/leases";
 import {
   RefusedError,
   type StructuredFinding,
@@ -347,10 +346,7 @@ const initFreshUnlocked = Effect.fn("vendoring.initFresh")(function* (
   canonicalDir: string,
   plan: PageInitPlan,
 ): Effect.fn.Return<
-  {
-    readonly plan: PageInitPlan;
-    readonly errors: ReadonlyArray<string>;
-  },
+  void,
   FileLockError | LockTimeoutError | PlatformError.PlatformError,
   FileSystem.FileSystem | Path.Path | Claims
 > {
@@ -361,23 +357,25 @@ const initFreshUnlocked = Effect.fn("vendoring.initFresh")(function* (
   yield* clearRenderReading(canonicalDir);
   yield* writePlanRecord(canonicalDir, plan);
   yield* startLog(canonicalDir);
-  return { plan, errors: [] };
 });
 
 const reinitUnlocked = Effect.fn("vendoring.reinit")(function* (
   pageDir: string,
   selected: ReadonlyArray<string> | undefined,
+  harness: HarnessInstance | null,
 ): Effect.fn.Return<
   {
     readonly plan: PageInitPlan;
     readonly errors: ReadonlyArray<string>;
   },
   RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
-  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache
+  FileSystem.FileSystem | Path.Path | FileLock | RevisionCache | Claims
 > {
+  const claims = yield* Claims;
   const canonicalDir = yield* canonicalPath(pageDir);
   return yield* withPageTransaction(canonicalDir, {}, (tx) =>
     Effect.gen(function* () {
+      yield* claims.refuseHeld(canonicalDir, harness);
       const plan = yield* planPage(canonicalDir, selected, false);
       if (!plan.changed) return { plan, errors: [] };
       yield* refuseUnreadable(canonicalDir);
@@ -402,7 +400,6 @@ export const renewPage = Effect.fn("vendoring.renewPage")(function* (
   options?: { readonly deadline?: Duration.Input | undefined },
 ) {
   const claims = yield* Claims;
-  const leases = yield* Leases;
   if (
     harness !== null &&
     claimantMatches((yield* claims.read(pageDir))?.claim, harness)
@@ -410,20 +407,16 @@ export const renewPage = Effect.fn("vendoring.renewPage")(function* (
     yield* claims.refusePastHooks(pageDir, harness);
   }
   yield* refuseUnreadable(pageDir);
-  return yield* Effect.scoped(
-    Effect.gen(function* () {
-      yield* planPage(pageDir, undefined, false);
-      const lock = yield* leases.acquireServing(pageDir, options);
-      if (!(yield* canRenew(pageDir, harness))) return null;
-      const { errors } = yield* withRestartingServer(
-        pageDir,
-        lock,
-        reinitUnlocked(pageDir, undefined),
-        options,
-      );
-      return errors.length > 0 ? agentFindings.unreadyReinit(pageDir, errors) : null;
-    }),
-  ).pipe(
+  return yield* Effect.gen(function* () {
+    yield* planPage(pageDir, undefined, false);
+    if (!(yield* canRenew(pageDir, harness))) return null;
+    const { errors } = yield* withRestartingServer(
+      pageDir,
+      reinitUnlocked(pageDir, undefined, harness),
+      options,
+    );
+    return errors.length > 0 ? agentFindings.unreadyReinit(pageDir, errors) : null;
+  }).pipe(
     Effect.catch((error) =>
       Effect.succeed(agentFindings.renewalRefused(pageDir, errorMessage(error))),
     ),
@@ -449,15 +442,10 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   },
 ): Effect.fn.Return<
   PageInitResult,
-  | RefusedError
-  | ServerChangingError
-  | FileLockError
-  | LockTimeoutError
-  | PlatformError.PlatformError,
+  RefusedError | FileLockError | LockTimeoutError | PlatformError.PlatformError,
   | FileSystem.FileSystem
   | Path.Path
   | FileLock
-  | Leases
   | RevisionCache
   | Claims
   | Harnesses
@@ -465,7 +453,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   | ChildProcessSpawner.ChildProcessSpawner
 > {
   const fs = yield* FileSystem.FileSystem;
-  const leases = yield* Leases;
+  const fileLock = yield* FileLock;
   const claims = yield* Claims;
   const harnesses = yield* Harnesses;
   const pathService = yield* Path.Path;
@@ -506,16 +494,19 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
         reason: `${canonicalDir} is not initialized`,
       });
     }
-    const fresh = yield* Effect.gen(function* () {
-      // Validate package selection before acquiring `serving.lock` so refused inits
-      // leave no lockfile in a newly created or uninitialized folder.
+    const created = yield* Effect.gen(function* () {
+      // Validate package selection before taking the directory lock so refused inits
+      // leave no files in a newly created or uninitialized folder.
       const checked = yield* planPage(canonicalDir, selected, true);
-      return yield* Effect.scoped(
-        Effect.gen(function* () {
-          yield* leases.acquireServing(canonicalDir);
-          if (yield* initialized(canonicalDir)) return null;
-          return yield* initFreshUnlocked(canonicalDir, checked);
-        }),
+      return yield* fileLock.withLock(
+        canonicalDir,
+        () =>
+          Effect.gen(function* () {
+            if (yield* initialized(canonicalDir)) return null;
+            yield* initFreshUnlocked(canonicalDir, checked);
+            return checked;
+          }),
+        { directory: true },
       );
     }).pipe(
       Effect.onError(() =>
@@ -531,7 +522,7 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
           : Effect.void,
       ),
     );
-    if (fresh !== null) return yield* finish(fresh.plan);
+    if (created !== null) return yield* finish(created);
   }
 
   const harness = yield* harnesses.fromEnv;
@@ -558,17 +549,9 @@ export const cmdInit = Effect.fn("vendoring.cmdInit")(function* (
   }
   yield* refuseUnreadable(canonicalDir);
 
-  const { plan, errors } = yield* Effect.scoped(
-    Effect.gen(function* () {
-      const lock = yield* leases.acquireServing(canonicalDir);
-      // Another session may have claimed the page while this one waited.
-      yield* claims.refuseHeld(canonicalDir, harness);
-      return yield* withRestartingServer(
-        canonicalDir,
-        lock,
-        reinitUnlocked(canonicalDir, selected),
-      );
-    }),
+  const { plan, errors } = yield* withRestartingServer(
+    canonicalDir,
+    reinitUnlocked(canonicalDir, selected, harness),
   );
 
   if (plan.dropped.length > 0) {

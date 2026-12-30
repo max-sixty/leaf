@@ -215,7 +215,7 @@ const groupOf = (node: Element): [Node, string] | null => {
   return name ? [node.getRootNode(), `details ${name}`] : null;
 };
 
-type UserInputsService = Readonly<{
+export type UserInputsService = Readonly<{
   /** The controls the user has changed in this document (`UserInputs`). */
   changed: ElementList;
   /** Whether the user has changed `node`, or a control in the exclusive group it

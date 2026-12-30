@@ -393,7 +393,6 @@ export async function captureMenu(
   ctx: DriveContext,
 ): Promise<void> {
   await moreMenu(page);
-  await page.locator('.lf-fp-item[data-lf-row="group:annotate"]').click();
   await page.locator('.lf-fp-item[data-lf-row="command:capture.area.open"]').click();
   await ctx
     .expect(page.getByRole("region", { name: "Capture area", exact: true }))

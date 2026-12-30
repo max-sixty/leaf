@@ -2518,7 +2518,7 @@ ${context}
       await page.locator("#align-yes").getByRole("checkbox").focus();
       await expect(page.locator("#align-yes").getByRole("checkbox")).toBeFocused();
       await page.evaluate(() => window.scrollBy(0, -160));
-      const control = await panelControl(page, ALIGN_ROW, "navigate");
+      const control = await panelControl(page, ALIGN_ROW);
       await expect(control).toBeEnabled();
       await pressVisible(page, control, { touch: true });
       await expectAligned(page, "#align-ask", null, false);
@@ -2534,7 +2534,7 @@ ${context}
       const point = await wordPoint(page.locator("#remembered"), "amber");
       await page.mouse.dblclick(point.x, point.y);
       await rememberSelection(page, -80);
-      await pressVisible(page, await panelControl(page, ALIGN_ROW, "navigate"), {
+      await pressVisible(page, await panelControl(page, ALIGN_ROW), {
         touch: true,
       });
       await expectAligned(page, "#remembered");
@@ -2569,7 +2569,7 @@ ${context}
       return s.focusOffset;
     });
     expect(held).toBeGreaterThan(0);
-    const control = await panelControl(page, ALIGN_ROW, "navigate");
+    const control = await panelControl(page, ALIGN_ROW);
     const stamp = await served.publish(
       2,
       source.replace("The amber passage keeps ", "Amber "),
@@ -3053,7 +3053,7 @@ ${context}
     );
     await page.keyboard.press("Escape");
     await page.locator("#away").scrollIntoViewIfNeeded();
-    await (await panelControl(page, "command:selection.restore", "navigate")).tap();
+    await (await panelControl(page, "command:selection.restore")).tap();
     await page.waitForFunction(
       (expected: string) => getSelection()?.toString() === expected,
       selected,

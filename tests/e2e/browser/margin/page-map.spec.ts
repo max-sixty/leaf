@@ -907,11 +907,11 @@ test("Page Map walk stops at edges, opens from Navigate beside pins and rail, an
   const place = (kind: "pin" | "rail") =>
     page.locator(`.lf-margin-cluster[data-lf-place="${kind}"]`).first();
 
-  await test.step("mouse finds Page Map under Navigate beside pins and rail", async () => {
+  await test.step("mouse finds Page Map in the menu beside pins and rail", async () => {
     await resized(page, 760, 900);
     await marginsLaidOut(page);
     await expect(place("pin")).toBeVisible();
-    const row = await panelControl(page, "map", "navigate");
+    const row = await panelControl(page, "map");
     await expect(row.locator(".lf-fp-value")).toHaveText(/^\d+$/);
     await expect(row.locator("kbd")).toHaveText(["g", "P"]);
     await row.click();
@@ -922,7 +922,7 @@ test("Page Map walk stops at edges, opens from Navigate beside pins and rail, an
     await resized(page, 1440, 900);
     await marginsLaidOut(page);
     await expect(place("rail")).toBeVisible();
-    await expect(await panelControl(page, "map", "navigate")).toBeEnabled();
+    await expect(await panelControl(page, "map")).toBeEnabled();
     await closePanelMenu(page);
   });
 
@@ -1042,8 +1042,7 @@ test("the small-screen map is a complete accessible sheet", async ({
       ).toBeVisible();
 
       const before = await scrollTop(page);
-      const row =
-        opener === "finger" ? await panelControl(page, "map", "navigate") : null;
+      const row = opener === "finger" ? await panelControl(page, "map") : null;
       await commandsRan.call("record", page);
       if (opener === "keyboard") await pressKeys(page, "g", "Shift+p");
       else await pressVisible(page, row!, { touch: true });

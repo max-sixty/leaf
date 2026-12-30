@@ -160,10 +160,12 @@
  *   `declareCover`).
  *
  * The Leaf menu is the tabbed view's first tab, beside Questions, Tasks and Threads: the
- * full status over the rest of the page's
- * controls, each one line, with its key where it has one, and a chevron on a row that
- * opens a list of its own (Versions, and the groups Navigate and Annotations). Such a
- * list opens over the menu, its way back returning there. While the menu stands, the
+ * full status, then the tools that mark up the page as a strip of presses, then the rest
+ * of the page's controls, each one line, with its key where it has one, and a chevron on
+ * a row that opens a list of its own (Versions, Errors). Such a list opens over the menu,
+ * its way back returning there. menu.ts holds the arrangement. The user chose it over the
+ * same rows sorted, over two columns, and over the submenus Navigate and Annotations,
+ * which kept every mode a second press away. While the menu stands, the
  * field is its search (menu.js), narrowing the rows to the words typed, with the
  * threads and versions they name and a press that hands the words to the command
  * reference. The user chose this over the menu as a small list of its
@@ -173,9 +175,9 @@
  * Questions and Threads, and an icon that folds the panel or opens Tasks. A row that
  * copies a text is one press in the menu wherever the page can copy (`canCopy`);
  * which session or Leaf the page runs stands only in About this page
- * (page-about.js). Navigation conveniences such as Page Map, Resume writing, Restore
- * selection, and Align current item at top stand under Navigate on desktop and touch
- * alike (base/page-controls.js, the `navigate` group). The row's end shows the presses standing
+ * (page-about.js). Navigation conveniences such as Page Map and Align current item at top
+ * stand in the menu on desktop and touch alike, and Resume writing and Restore selection
+ * while there is something to go back to. The row's end shows the presses standing
  * there: external actions as clickable controls (`data-lf-control`), with key
  * caps where keys apply, `Comment…`/`Reply…` with `c` while `c` enters the field
  * (`pressReading`), and under a finger `Comment…` alone after the status. The menu's rows carry every other key and `?` opens the full
@@ -481,8 +483,6 @@ const panelCore = Effect.gen(function* () {
         return { kind: "versions" as const, props: get(versionsAtom) };
       case "menu":
         return { kind: "menu" as const, props: menu.menu(get) };
-      case "group":
-        return { kind: "menu" as const, props: menu.group(route.group.name, get) };
       case "threads":
         return { kind: "threads" as const, props: threads.list(get) };
       case "work-list":
@@ -737,8 +737,8 @@ const panelCore = Effect.gen(function* () {
     // moved since (`intent`). `listShown` names the list that stands open, the list tab,
     // the row focus is on in it and how far it was read, which the record keeps
     // (records/history.js). The lists it names are those whose route is the view's name
-    // alone, as Threads, the work lists and Versions are; one a route qualifies, as a
-    // menu group or Errors, stays shut.
+    // alone, as Threads, the work lists and Versions are; Errors, which its route
+    // qualifies, stays shut.
     // Whether an element is one of the controls a mode puts in the row to close itself
     // (**The row**): the field's end press (`Close esc`) and the ✕ beside it, but not
     // the field itself (which wears `C` for `g C`, or `c` for a thread's reply) or the

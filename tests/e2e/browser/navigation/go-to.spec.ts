@@ -1098,7 +1098,6 @@ test("an armed go to names itself, Leaf's own controls, and menu-row keys withou
 
   await test.step("a menu row a Go to key runs wears that key", async () => {
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).click();
-    await page.locator(".lf-fp-item", { hasText: "Annotations" }).click();
     const row = page.locator(".lf-fp-item", { hasText: "Hide annotations" });
     await expect(row.locator(".lf-fp-end")).toHaveText(/^\s*g\s*H\s*$/);
     await page.keyboard.press("g");
@@ -1114,7 +1113,6 @@ test("an armed go to names itself, Leaf's own controls, and menu-row keys withou
     await page.keyboard.press("g");
     await page.keyboard.press("Shift+q");
     await page.locator(".lf-fp-tab", { hasText: "Menu" }).click();
-    await page.locator(".lf-fp-item", { hasText: "Annotations" }).click();
     await expect(
       page.locator(".lf-fp-item", { hasText: "Show annotations" }),
     ).toBeVisible();
@@ -2288,7 +2286,7 @@ test("the jump to the bottom comes back as a Page Map a finger opened over Go-to
   await page.keyboard.press("g");
   await expect(chip).toHaveText("G");
 
-  await pressVisible(page, await panelControl(page, "map", "navigate"), {
+  await pressVisible(page, await panelControl(page, "map"), {
     touch: true,
   });
   await expect(page.getByRole("dialog", { name: "Page Map" })).toBeVisible();

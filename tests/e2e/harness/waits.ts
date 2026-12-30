@@ -612,31 +612,27 @@ export function preferredRest(page: Page): Promise<string | null> {
   });
 }
 
-/** Open the Leaf menu, or one of its views (`navigate`, `annotate`, `versions`), and
- *  return its settled view. */
-export async function panelMenuAt(
+/** Open Versions over the Leaf menu and return its settled view. */
+export async function panelVersions(
   page: Page,
-  at?: "navigate" | "annotate" | "versions",
   options?: PressOptions,
 ): Promise<Locator> {
-  const menu = await panelMenu(page, options);
-  if (!at) return menu;
-  const route = at === "versions" ? "versions" : "group";
-  const door = at === "versions" ? "versions" : `group:${at}`;
-  await pressVisible(page, menu.locator(`.lf-fp-item[data-lf-row="${door}"]`), options);
-  await panelSettled(page, true, route);
-  return page.locator(panelView(route));
+  const row = await panelControl(page, "versions", options);
+  // A short window's menu scrolls to it.
+  await row.scrollIntoViewIfNeeded();
+  await pressVisible(page, row, options);
+  await panelSettled(page, true, "versions");
+  return page.locator(panelView("versions"));
 }
 
-/** Open the Leaf menu (and optional submenu `at`) and return its visible control row `key`. */
+/** Open the Leaf menu and return its visible control `key`, a row or a tool. */
 export async function panelControl(
   page: Page,
   key: string,
-  at?: "annotate" | "navigate",
   options?: PressOptions,
 ): Promise<Locator> {
-  const scope = await panelMenuAt(page, at, options);
-  const control = scope.locator(`.lf-fp-item[data-lf-row="${key}"]`);
+  const menu = await panelMenu(page, options);
+  const control = menu.locator(`.lf-fp-item[data-lf-row="${key}"]`);
   await expect(control).toBeVisible();
   return control;
 }

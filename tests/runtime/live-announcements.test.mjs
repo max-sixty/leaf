@@ -6,11 +6,11 @@ import "./boot.mjs";
 import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 
 import {
-  newsMoment,
-  observeSemanticNews,
-  semanticNewsReading,
-  semanticNewsWords as said,
-} from "/runtime/host/semantic-news.js";
+  announcementMoment,
+  observePageUpdates,
+  announcementReading,
+  announcementText as said,
+} from "/runtime/host/live-announcements.js";
 import { getService } from "/runtime/base/document-context.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { Errors } from "/runtime/transport/errors.js";
@@ -71,10 +71,10 @@ const reading = ({
   workflows,
   waiting,
 });
-const kinds = (result) => result.news.map((item) => item.kind);
+const kinds = (result) => result.announcements.map((item) => item.kind);
 // Each piece of news with the message it speaks of, or the message that holds its question.
 const about = (result) =>
-  result.news.map(({ kind, message }) => [kind, message?.id ?? message]);
+  result.announcements.map(({ kind, message }) => [kind, message?.id ?? message]);
 // An update's workflow that the harness gave up on, or that went quiet.
 const responseFailure = (source, reason = "delivery_failed") =>
   servedWorkflow({
@@ -96,9 +96,9 @@ test("accepted messages and questions on the user arrive together after a quiet 
     threads: [thread("t", [message("old", { unread: false })])],
     pageQuestions: [item("existing")],
   });
-  const baseline = observeSemanticNews(null, old);
-  assert.deepEqual(baseline.news, []);
-  assert.deepEqual(observeSemanticNews(baseline.observed, old).news, []);
+  const baseline = observePageUpdates(null, old);
+  assert.deepEqual(baseline.announcements, []);
+  assert.deepEqual(observePageUpdates(baseline.observed, old).announcements, []);
 
   const next = reading({
     threads: [
@@ -111,52 +111,58 @@ test("accepted messages and questions on the user arrive together after a quiet 
     pageQuestions: [item("existing"), item("new")],
     threadQuestions: [replyQuestion("new")],
   });
-  const arrived = observeSemanticNews(baseline.observed, next);
+  const arrived = observePageUpdates(baseline.observed, next);
   // A reply and both scopes of question may share a source id, and stay three facts.
   assert.deepEqual(about(arrived), [
     ["agent_content", "new"],
     ["user_question", null],
     ["user_question", "new"],
   ]);
-  assert.deepEqual(observeSemanticNews(arrived.observed, next).news, []);
+  assert.deepEqual(observePageUpdates(arrived.observed, next).announcements, []);
 });
 
 test("structural questions own their thread question and are news again when reopened", () => {
-  const baseline = observeSemanticNews(null, reading());
+  const baseline = observePageUpdates(null, reading());
   const owed = reading({
     threads: [thread("t", [message("question")], "choice")],
     pageQuestions: [item("other")],
     threadQuestions: [item("choice", "t")],
   });
-  const first = observeSemanticNews(baseline.observed, owed);
+  const first = observePageUpdates(baseline.observed, owed);
   assert.deepEqual(about(first), [
     ["agent_content", "question"],
     ["user_question", null],
     ["user_question", "t"],
   ]);
-  assert.equal(said(first.news), "Agent: Words of question. · 2 new questions");
-  const answered = observeSemanticNews(
+  assert.equal(
+    said(first.announcements),
+    "Agent: Words of question. · 2 new questions",
+  );
+  const answered = observePageUpdates(
     first.observed,
     reading({
       threads: [thread("t", [message("question", { unread: false })])],
       pageQuestions: [item("other")],
     }),
   );
-  assert.deepEqual(answered.news, []);
+  assert.deepEqual(answered.announcements, []);
   const reopenedReading = structuredClone(owed);
   reopenedReading.thread.threads[0].unread = [];
-  const reopened = observeSemanticNews(answered.observed, reopenedReading);
+  const reopened = observePageUpdates(answered.observed, reopenedReading);
   assert.deepEqual(about(reopened), [["user_question", "t"]]);
-  assert.equal(said(reopened.news), "New question");
-  assert.deepEqual(observeSemanticNews(reopened.observed, owed).news, []);
+  assert.equal(said(reopened.announcements), "New question");
+  assert.deepEqual(observePageUpdates(reopened.observed, owed).announcements, []);
 });
 
 test("a question the page drew before the reading, as an undo does, is no news", () => {
-  const answered = observeSemanticNews(null, reading());
+  const answered = observePageUpdates(null, reading());
   const asking = reading({ pageQuestions: [item("choice")] });
   const drawn = [{ record: item("choice") }];
-  assert.deepEqual(observeSemanticNews(answered.observed, asking, drawn).news, []);
-  assert.deepEqual(about(observeSemanticNews(answered.observed, asking)), [
+  assert.deepEqual(
+    observePageUpdates(answered.observed, asking, drawn).announcements,
+    [],
+  );
+  assert.deepEqual(about(observePageUpdates(answered.observed, asking)), [
     ["user_question", null],
   ]);
 });
@@ -166,8 +172,8 @@ test("a second question in the same waiting thread has its own source version", 
     threadQuestions: [replyQuestion("first")],
     threads: [thread("t", [message("first")], "first")],
   });
-  const baseline = observeSemanticNews(null, firstQuestion);
-  const next = observeSemanticNews(
+  const baseline = observePageUpdates(null, firstQuestion);
+  const next = observePageUpdates(
     baseline.observed,
     reading({
       threadQuestions: [replyQuestion("second")],
@@ -183,7 +189,7 @@ test("a second question in the same waiting thread has its own source version", 
 });
 
 test("current content versions and admitted messages determine arrivals", () => {
-  const baseline = observeSemanticNews(
+  const baseline = observePageUpdates(
     null,
     reading({ threads: [thread("t", [message("original")])] }),
   );
@@ -197,10 +203,13 @@ test("current content versions and admitted messages determine arrivals", () => 
     ],
     workflows: [responseFailure({ id: "failed-reply" })],
   });
-  const changed = observeSemanticNews(baseline.observed, next);
+  const changed = observePageUpdates(baseline.observed, next);
   assert.deepEqual(kinds(changed), ["agent_content", "response_failure"]);
-  assert.equal(said(changed.news), "Agent, edited: Words of original. · Not answered");
-  const same = observeSemanticNews(
+  assert.equal(
+    said(changed.announcements),
+    "Agent, edited: Words of original. · Not answered",
+  );
+  const same = observePageUpdates(
     changed.observed,
     reading({
       threads: [
@@ -208,11 +217,11 @@ test("current content versions and admitted messages determine arrivals", () => 
       ],
     }),
   );
-  assert.deepEqual(same.news, []);
+  assert.deepEqual(same.announcements, []);
 });
 
 test("an update handed back to the user is news once, as its failed response", () => {
-  const baseline = observeSemanticNews(null, reading());
+  const baseline = observePageUpdates(null, reading());
   // The update's task stands on the user, Questions lists it, and the view serves it
   // among its tasks rather than its questions.
   const task = {
@@ -223,9 +232,9 @@ test("an update handed back to the user is news once, as its failed response", (
     next_actor: "user",
   };
   const { questions, thread: threads } = reading();
-  const handedBack = observeSemanticNews(
+  const handedBack = observePageUpdates(
     baseline.observed,
-    semanticNewsReading({
+    announcementReading({
       effective: {
         view: { questions, tasks: [task], thread: threads },
         work_lists: { questions: [task] },
@@ -237,35 +246,38 @@ test("an update handed back to the user is news once, as its failed response", (
 });
 
 test("a response failure announces once per attempt and retrying is not recovery", () => {
-  const baseline = observeSemanticNews(null, reading());
-  const quiet = observeSemanticNews(
+  const baseline = observePageUpdates(null, reading());
+  const quiet = observePageUpdates(
     baseline.observed,
     reading({
       workflows: [responseFailure({ attempt: "attempt" }, "quiet")],
     }),
   );
-  assert.deepEqual(quiet.news, []);
+  assert.deepEqual(quiet.announcements, []);
   const failedReading = reading({
     workflows: [responseFailure({ attempt: "attempt" })],
   });
-  const failed = observeSemanticNews(quiet.observed, failedReading);
+  const failed = observePageUpdates(quiet.observed, failedReading);
   assert.deepEqual(kinds(failed), ["response_failure"]);
-  assert.deepEqual(observeSemanticNews(failed.observed, failedReading).news, []);
-  const anotherAttempt = observeSemanticNews(
+  assert.deepEqual(
+    observePageUpdates(failed.observed, failedReading).announcements,
+    [],
+  );
+  const anotherAttempt = observePageUpdates(
     failed.observed,
     reading({
       workflows: [responseFailure({ attempt: "another-attempt" })],
     }),
   );
   assert.deepEqual(kinds(anotherAttempt), ["response_failure"]);
-  const retrying = observeSemanticNews(
+  const retrying = observePageUpdates(
     anotherAttempt.observed,
     reading({
       workflows: [],
     }),
   );
-  assert.deepEqual(retrying.news, []);
-  const recovered = observeSemanticNews(
+  assert.deepEqual(retrying.announcements, []);
+  const recovered = observePageUpdates(
     retrying.observed,
     reading({
       threads: [thread("t", [message("answered", { responds: "input", seq: 4 })])],
@@ -275,8 +287,8 @@ test("a response failure announces once per attempt and retrying is not recovery
 });
 
 test("a settled failure before one read cannot announce a stale failure", () => {
-  const baseline = observeSemanticNews(null, reading());
-  const settled = observeSemanticNews(
+  const baseline = observePageUpdates(null, reading());
+  const settled = observePageUpdates(
     baseline.observed,
     reading({
       threads: [
@@ -294,7 +306,7 @@ test("a settled failure before one read cannot announce a stale failure", () => 
 test("page questions come from the shown revision, not a waiting activation", () => {
   const shown = reading({ pageQuestions: [item("shown")] });
   const waiting = reading({ pageQuestions: [item("waiting")] });
-  const selected = semanticNewsReading({
+  const selected = announcementReading({
     effective: {
       view: { questions: shown.questions, thread: shown.thread },
       work_lists: { questions: [item("shown")] },
@@ -316,20 +328,20 @@ test("page questions come from the shown revision, not a waiting activation", ()
 
 test("a reading that empties Questions is news once", () => {
   // A list empty from the first reading is no news.
-  const baseline = observeSemanticNews(null, reading());
-  assert.deepEqual(baseline.news, []);
-  const owed = observeSemanticNews(
+  const baseline = observePageUpdates(null, reading());
+  assert.deepEqual(baseline.announcements, []);
+  const owed = observePageUpdates(
     baseline.observed,
     reading({ pageQuestions: [item("only")], waiting: 1 }),
   );
-  const emptied = observeSemanticNews(owed.observed, reading());
+  const emptied = observePageUpdates(owed.observed, reading());
   assert.deepEqual(kinds(emptied), ["questions_empty"]);
-  assert.equal(said(emptied.news), "No questions");
-  assert.deepEqual(observeSemanticNews(emptied.observed, reading()).news, []);
+  assert.equal(said(emptied.announcements), "No questions");
+  assert.deepEqual(observePageUpdates(emptied.observed, reading()).announcements, []);
 });
 
 test("a new message speaks for itself, with what it asks of the user", () => {
-  const baseline = observeSemanticNews(null, reading());
+  const baseline = observePageUpdates(null, reading());
   const current = reading({
     threadQuestions: [replyQuestion("answer")],
     threads: [
@@ -340,16 +352,19 @@ test("a new message speaks for itself, with what it asks of the user", () => {
       ),
     ],
   });
-  const result = observeSemanticNews(baseline.observed, current);
-  assert.equal(said(result.news), "Sam: Does this answer your question?");
+  const result = observePageUpdates(baseline.observed, current);
+  assert.equal(said(result.announcements), "Sam: Does this answer your question?");
   // Something else new on the user's list is its own fact, counted by the list's name.
   const more = reading({
     pageQuestions: [item("elsewhere")],
     threadQuestions: [replyQuestion("answer")],
     threads: current.thread.threads,
   });
-  const both = observeSemanticNews(baseline.observed, more);
-  assert.equal(said(both.news), "Sam: Does this answer your question? · New question");
+  const both = observePageUpdates(baseline.observed, more);
+  assert.equal(
+    said(both.announcements),
+    "Sam: Does this answer your question? · New question",
+  );
 });
 
 test("agent content is news while it is unread, including on the first reading", () => {
@@ -361,11 +376,11 @@ test("agent content is news while it is unread, including on the first reading",
       ]),
     ],
   });
-  const opened = observeSemanticNews(null, waiting);
+  const opened = observePageUpdates(null, waiting);
   assert.deepEqual(about(opened), [["agent_content", "away"]]);
-  assert.equal(said(opened.news), "Agent: Words of away.");
+  assert.equal(said(opened.announcements), "Agent: Words of away.");
   // A reply another tab already read arrives read, and is no news here.
-  const later = observeSemanticNews(
+  const later = observePageUpdates(
     opened.observed,
     reading({
       threads: [
@@ -376,24 +391,24 @@ test("agent content is news while it is unread, including on the first reading",
       ],
     }),
   );
-  assert.deepEqual(later.news, []);
+  assert.deepEqual(later.announcements, []);
 });
 
 test("content this tab saw read is no news when an undo makes it unread again", () => {
   const resolved = reading({
     threads: [thread("t", [message("answer", { unread: false })])],
   });
-  const seen = observeSemanticNews(null, resolved);
-  assert.deepEqual(seen.news, []);
+  const seen = observePageUpdates(null, resolved);
+  assert.deepEqual(seen.announcements, []);
   // The undo of the resolve that had marked the answer read.
   const reopened = reading({ threads: [thread("t", [message("answer")])] });
-  assert.deepEqual(observeSemanticNews(seen.observed, reopened).news, []);
+  assert.deepEqual(observePageUpdates(seen.observed, reopened).announcements, []);
   // A rewrite of it is a new version, and news.
   const rewritten = reading({
     threads: [thread("t", [message("answer", { edited: { id: "rewrite" } })])],
   });
   assert.equal(
-    said(observeSemanticNews(seen.observed, rewritten).news),
+    said(observePageUpdates(seen.observed, rewritten).announcements),
     "Agent, edited: Words of answer.",
   );
 });
@@ -405,10 +420,10 @@ test("words in a resolved thread are no news until it reopens", () => {
     ...thread("t", [message("answer")]),
     resolved: { author: "agent" },
   };
-  const quiet = observeSemanticNews(null, reading({ threads: [closed] }));
-  assert.deepEqual(quiet.news, []);
+  const quiet = observePageUpdates(null, reading({ threads: [closed] }));
+  assert.deepEqual(quiet.announcements, []);
   // Reopening brings the thread back holding the same words, which are news now.
-  const reopened = observeSemanticNews(
+  const reopened = observePageUpdates(
     quiet.observed,
     reading({ threads: [thread("t", [message("answer")])] }),
   );
@@ -417,7 +432,7 @@ test("words in a resolved thread are no news until it reopens", () => {
 
 test("several new messages are counted rather than quoted", () => {
   const opened = (kind) =>
-    observeSemanticNews(
+    observePageUpdates(
       null,
       reading({
         threads: [
@@ -425,7 +440,7 @@ test("several new messages are counted rather than quoted", () => {
           thread("b", [message("second")]),
         ],
       }),
-    ).news;
+    ).announcements;
   assert.equal(said(opened("reply")), "2 replies in 2 threads");
   assert.equal(said(opened("comment")), "2 agent messages in 2 threads");
 });
@@ -435,11 +450,11 @@ test("a reading's news gives the icon one moment, its most pressing", () => {
   const asked = { kind: "user_question", message: "m" };
   const emptied = { kind: "questions_empty" };
   const failed = { kind: "response_failure" };
-  assert.equal(newsMoment([content]), "reply");
-  assert.equal(newsMoment([content, asked]), "new-question");
-  assert.equal(newsMoment([failed, emptied]), "questions-empty");
+  assert.equal(announcementMoment([content]), "reply");
+  assert.equal(announcementMoment([content, asked]), "new-question");
+  assert.equal(announcementMoment([failed, emptied]), "questions-empty");
   // The update a failed answer left waits on the user, so it is new in Questions too.
-  assert.equal(newsMoment([content, failed]), "new-question");
+  assert.equal(announcementMoment([content, failed]), "new-question");
 });
 
 effectTest(

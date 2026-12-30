@@ -43,7 +43,7 @@ import { readData, sourceReading, writeData } from "./data";
 import {
   FILE_BINDINGS_RECORD,
   FileBindingError,
-  MAX_FILE_BYTES,
+  MAX_EDITED_BYTES,
   SaveFilePayloadSchema,
   StaleFileError,
   bindFile,
@@ -53,7 +53,7 @@ import {
   labels,
   namedBindings,
   observedFile,
-  readBound,
+  readShown,
   readFile,
   saveFile,
   unbindFile,
@@ -71,7 +71,9 @@ const PAGE_HTML = `<!doctype html>
 </html>
 `;
 
-const FileBindingsWorkspaceLayer = servingWorkspaceLayer({ prefix: "leaf-file-" });
+const FileBindingsWorkspaceLayer = servingWorkspaceLayer({
+  prefix: "leaf-file-",
+});
 
 const readText = (res: Response) => Effect.promise(() => res.text());
 const readJson = <A>(res: Response) => Effect.promise(() => res.json() as Promise<A>);
@@ -205,11 +207,18 @@ it.layer(FileBindingsWorkspaceLayer, {
           { bindings: { doc: hostFile, ungranted: ungrantedFile } },
         );
         const hostPath = yield* hostBindingsPath(pageDir);
-        yield* fs.makeDirectory(pathService.dirname(hostPath), { recursive: true });
-        yield* FILE_BINDINGS_RECORD.write(hostPath, { bindings: { doc: hostFile } });
+        yield* fs.makeDirectory(pathService.dirname(hostPath), {
+          recursive: true,
+        });
+        yield* FILE_BINDINGS_RECORD.write(hostPath, {
+          bindings: { doc: hostFile },
+        });
 
         const named = yield* namedBindings(pageDir);
-        assert.deepStrictEqual(named.get("doc"), { path: hostFile, granted: true });
+        assert.deepStrictEqual(named.get("doc"), {
+          path: hostFile,
+          granted: true,
+        });
         assert.deepStrictEqual(named.get("ungranted"), {
           path: ungrantedFile,
           granted: false,
@@ -230,7 +239,7 @@ it.layer(FileBindingsWorkspaceLayer, {
   );
 
   it.effect(
-    "reads regular UTF-8 files cleanly and refuses missing, symlink, directory, binary, and oversized files",
+    "shows UTF-8 files whatever their size, colour codes or line endings, and refuses missing, symlink, directory, and binary files",
     () =>
       Effect.gen(function* () {
         const { fs, pathService, root, pageDir } = yield* makeWorkspacePage({
@@ -239,28 +248,33 @@ it.layer(FileBindingsWorkspaceLayer, {
         const textPath = pathService.join(root, "hello.txt");
         const binPath = pathService.join(root, "bin.dat");
         const linkPath = pathService.join(root, "link.txt");
-        const bigPath = pathService.join(root, "big.txt");
+        const logPath = pathService.join(root, "build.log");
         const dirPath = pathService.join(root, "subdir");
 
         yield* fs.writeFileString(textPath, "hello\r\nworld\r\n");
-        yield* fs.writeFile(binPath, Uint8Array.from([0x68, 0x69, 0x00, 0x21]));
+        yield* fs.writeFile(binPath, Uint8Array.from([0x89, 0x50, 0x4e, 0x47]));
         yield* fs.symlink(textPath, linkPath);
-        yield* fs.writeFile(bigPath, new Uint8Array(MAX_FILE_BYTES + 1).fill(0x61));
+        const long = "compiled a module\n".repeat(MAX_EDITED_BYTES / 16);
+        yield* fs.writeFileString(
+          logPath,
+          `${long}\x1b[32m✓\x1b[39m built\r\n10%\r90%\rdone\n`,
+        );
         yield* fs.makeDirectory(dirPath);
 
-        const ok = yield* readBound(pageDir, textPath, "hello.txt");
+        const ok = yield* readShown(pageDir, textPath, "hello.txt");
         assert.strictEqual(ok.snapshot.label, "hello.txt");
         assert.strictEqual(ok.snapshot.text, "hello\nworld\n");
         assert.match(ok.snapshot.revision, /^[a-f0-9]{64}$/);
+        const log = yield* readShown(pageDir, logPath, "build.log");
+        assert.strictEqual(log.snapshot.text, `${long}✓ built\n10%\n90%\ndone\n`);
 
         for (const [target, label, fragment] of [
           [pathService.join(root, "absent.txt"), "absent.txt", "Could not access"],
           [linkPath, "link.txt", "symlink"],
           [dirPath, "subdir", "regular file"],
-          [binPath, "bin.dat", "binary"],
-          [bigPath, "big.txt", "exceeds"],
+          [binPath, "bin.dat", "UTF-8"],
         ] as const) {
-          const err = yield* readBound(pageDir, target, label).pipe(Effect.flip);
+          const err = yield* readShown(pageDir, target, label).pipe(Effect.flip);
           assert.include(err.message, fragment);
         }
       }),
@@ -347,8 +361,12 @@ it.layer(FileBindingsWorkspaceLayer, {
     () =>
       Effect.gen(function* () {
         const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
-        yield* fs.makeDirectory(pathService.join(root, "deploy"), { recursive: true });
-        yield* fs.makeDirectory(pathService.join(root, "docs"), { recursive: true });
+        yield* fs.makeDirectory(pathService.join(root, "deploy"), {
+          recursive: true,
+        });
+        yield* fs.makeDirectory(pathService.join(root, "docs"), {
+          recursive: true,
+        });
 
         const values = pathService.join(root, "deploy", "values.yaml");
         const runbook = pathService.join(root, "docs", "runbook.md");
@@ -387,7 +405,9 @@ it.layer(FileBindingsWorkspaceLayer, {
       Effect.gen(function* () {
         const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const target = pathService.join(pageDir, "files", "deploy", "values.yaml");
-        yield* fs.makeDirectory(pathService.dirname(target), { recursive: true });
+        yield* fs.makeDirectory(pathService.dirname(target), {
+          recursive: true,
+        });
         yield* fs.writeFileString(target, "replicas: 3\n");
 
         yield* bindFile(pageDir, "values", target);
@@ -465,21 +485,23 @@ it.layer(FileBindingsWorkspaceLayer, {
   );
 
   it.effect(
-    "refuses unsupported files, invalid binding ids, malformed save bodies, self-grants, and post-bind symlink swaps",
+    "refuses to edit unsupported files, invalid binding ids, malformed save bodies, self-grants, and post-bind symlink swaps",
     () =>
       Effect.gen(function* () {
         const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
         const target = pathService.join(root, "file.txt");
 
+        yield* fs.writeFile(target, Uint8Array.of(0xff));
+        yield* refused(bindFile(pageDir, "notes", target));
         for (const content of [
-          Uint8Array.of(0xff),
           utf8Encoder.encode("binary\0"),
           utf8Encoder.encode("mixed\r\nnew\n"),
           utf8Encoder.encode("old\r"),
-          new Uint8Array(MAX_FILE_BYTES + 1).fill(0x78),
+          new Uint8Array(MAX_EDITED_BYTES + 1).fill(0x78),
         ]) {
           yield* fs.writeFile(target, content);
-          yield* refused(bindFile(pageDir, "notes", target));
+          yield* bindFile(pageDir, "notes", target);
+          yield* refused(readFile(pageDir, "notes"));
         }
 
         yield* fs.writeFileString(target, "original\n");
@@ -501,7 +523,10 @@ it.layer(FileBindingsWorkspaceLayer, {
         for (const body of [
           { revision: "old", text: "" },
           { revision: snapshot!.revision, text: "binary\0" },
-          { revision: snapshot!.revision, text: "x".repeat(MAX_FILE_BYTES + 1) },
+          {
+            revision: snapshot!.revision,
+            text: "x".repeat(MAX_EDITED_BYTES + 1),
+          },
         ]) {
           yield* refused(saveFile(pageDir, "notes", body));
         }
@@ -815,9 +840,9 @@ it.layer(FileBindingsWorkspaceLayer, {
 
         yield* withLiveApp(pageDir, ({ ask, askJson }) =>
           Effect.gen(function* () {
-            const stateBefore = yield* askJson<{ files: Record<string, unknown> }>(
-              "/api/state",
-            );
+            const stateBefore = yield* askJson<{
+              files: Record<string, unknown>;
+            }>("/api/state");
             assert.deepStrictEqual(Object.keys(stateBefore.files).sort(), [
               "notes",
               "other",
@@ -839,9 +864,9 @@ it.layer(FileBindingsWorkspaceLayer, {
               before,
             );
 
-            const stateAfter = yield* askJson<{ files: Record<string, unknown> }>(
-              "/api/state",
-            );
+            const stateAfter = yield* askJson<{
+              files: Record<string, unknown>;
+            }>("/api/state");
             assert.deepStrictEqual(Object.keys(stateAfter.files), ["other"]);
 
             const getNotes = yield* ask("/api/files/notes");
@@ -984,7 +1009,9 @@ it.layer(FileBindingsWorkspaceLayer, {
     () =>
       Effect.gen(function* () {
         const { fs, pathService, root, pageDir } = yield* makeWorkspacePage();
-        yield* fs.makeDirectory(pathService.join(root, "docs"), { recursive: true });
+        yield* fs.makeDirectory(pathService.join(root, "docs"), {
+          recursive: true,
+        });
 
         const readme = pathService.join(root, "docs", "README.md");
         const logo = pathService.join(root, "logo.svg");
@@ -1155,8 +1182,12 @@ it.layer(FileBindingsWorkspaceLayer, {
           "</main>",
           '<lf-text-document id="readme-preview" source="readme" preview="markdown"></lf-text-document></main>',
         );
-        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage({ html });
-        yield* fs.makeDirectory(pathService.join(root, "sub"), { recursive: true });
+        const { fs, pathService, root, pageDir } = yield* makeWorkspacePage({
+          html,
+        });
+        yield* fs.makeDirectory(pathService.join(root, "sub"), {
+          recursive: true,
+        });
         const target = pathService.join(root, "sub", "README.md");
         yield* fs.writeFileString(target, "# Notes\n");
         yield* bindFile(pageDir, "readme", target);
@@ -1212,9 +1243,9 @@ it.layer(FileBindingsWorkspaceLayer, {
               200,
             );
 
-            const held = (yield* askJson<{ browser: { basis: { key: string } } }>(
-              "/api/state",
-            )).browser.basis.key;
+            const held = (yield* askJson<{
+              browser: { basis: { key: string } };
+            }>("/api/state")).browser.basis.key;
 
             const other = pathService.join(root, "other.md");
             yield* fs.writeFileString(other, "Other.\n");
@@ -1238,12 +1269,9 @@ it.layer(FileBindingsWorkspaceLayer, {
             );
             assert.strictEqual(valueChange?.value?.["name"], "sub/README.md");
 
-            yield* fs.writeFile(target, Uint8Array.of(0x00));
+            yield* fs.writeFile(target, Uint8Array.of(0xff));
             const unreadable = (yield* readData(pageDir, registry)).sources["readme"]!;
-            assert.strictEqual(
-              unreadable.error,
-              "File contains binary control characters.",
-            );
+            assert.strictEqual(unreadable.error, "File must be UTF-8 text.");
 
             const badComment = yield* comment(
               unreadable.revision,
@@ -1384,7 +1412,9 @@ it.layer(FileBindingsWorkspaceLayer, {
         yield* fs.writeFileString(pageRecord, "{corrupt");
 
         const hostPath = yield* hostBindingsPath(pageDir);
-        yield* fs.makeDirectory(pathService.dirname(hostPath), { recursive: true });
+        yield* fs.makeDirectory(pathService.dirname(hostPath), {
+          recursive: true,
+        });
         yield* fs.writeFileString(hostPath, "{corrupt");
 
         assert.deepStrictEqual(yield* boundPaths(pageDir), new Map());

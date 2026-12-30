@@ -77,7 +77,7 @@ import { PresentCopy } from "../transport/copy-control.js";
 import { actionPress, type PressButton } from "../lib/controls.js";
 import { contents, listenEvents, Press } from "../lib/effect-helpers.js";
 import { cancelRender, nextRender } from "../lib/frame-pass.js";
-import { layoutPx } from "../lib/keeps.js";
+import { layoutPx } from "../lib/dom-diff.js";
 import { hasArea, union } from "../lib/rect.js";
 import { drawn } from "../shared/shadow-tree.js";
 import { contentsRects } from "../lib/shown-box.js";
@@ -601,7 +601,7 @@ export const BlockControls = Html.component({
 });
 
 /** Where each document Copy stands over its block once shown, so a margin pin keeps off
- *  it (pin-seating.js, `coverIn`) and takes no press meant for it: at the block's
+ *  it (pin-placement.js, `coverIn`) and takes no press meant for it: at the block's
  *  top-right corner, `--lf-block-control-inset` inside both edges, at the size its rules
  *  give it (integration.css, `.lf-code-copy`). A block the browser doesn't draw, as in a
  *  closed disclosure, has none, and is asked nothing (shared/shadow-tree.js, `drawn`). A

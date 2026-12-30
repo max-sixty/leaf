@@ -78,7 +78,7 @@ import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { MESSAGE_BODY, isAuthoredNode, inUi } from "../base/ui-marks.js";
 import { watchArrivals } from "../dom/arrivals.js";
 import { PRESSES } from "../dom/control-selectors.js";
-import { handBack } from "../readings/let-go.js";
+import { returnFocus } from "../readings/focus-return.js";
 import { focusDestination, focused } from "../dom/focus.js";
 import { claimReachStop, placeable, releaseReachStop } from "../dom/focus-targets.js";
 import { actionPress, offerAttributes } from "../lib/controls.js";
@@ -87,7 +87,7 @@ import { DOCUMENT } from "../dom/keyboard/key-location.js";
 import { runsIf, type KeyScope } from "../dom/keyboard/key-reading.js";
 import { ScopeKeys, type ScopeKeysParts } from "../dom/keyboard/shown-keys.js";
 import { nativeLayers } from "../dom/layer-stack.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { TitleWhereCut } from "../lib/tooltip.js";
 import { byRenderedOrder, closestAcross } from "../shared/shadow-tree.js";
 import { motionPlays } from "../dom/motion.js";
@@ -95,7 +95,7 @@ import { motionTime } from "../lib/motion-timing.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { followDrawn, pageQueryAll, saysInline } from "../readings/passages.js";
 import {
-  drawInline,
+  renderInline,
   InlineSchema,
   inlineText,
   joinInline,
@@ -607,7 +607,7 @@ const DismissViewer = UiCommand.make(
         comments &&
         placeable(land) &&
         focusDestination(land, "return", { visible: true });
-      if (!shown) handBack(comments || left ? null : stood, land);
+      if (!shown) returnFocus(comments || left ? null : stood, land);
       if (!comments) return;
       scrollIntoView(land, { block: "nearest" });
       askKey({ scope: "page", command: "comment.create" });
@@ -1122,13 +1122,15 @@ const viewerView = (
             .onMount(TitleWhereCut({}))
             .children(
               title
-                ? h.span.class("lf-media-viewer-title").children(drawInline(h, title))
+                ? h.span.class("lf-media-viewer-title").children(renderInline(h, title))
                 : null,
               title && detail
                 ? h.span.class("lf-media-viewer-sep").children(captionSeparator(title))
                 : null,
               detail
-                ? h.span.class("lf-media-viewer-detail").children(drawInline(h, detail))
+                ? h.span
+                    .class("lf-media-viewer-detail")
+                    .children(renderInline(h, detail))
                 : null,
             ),
         ),
@@ -1250,8 +1252,8 @@ const viewerView = (
             ? h.div
                 .class("lf-media-viewer-details-caption")
                 .children(
-                  title ? h.strong.children(drawInline(h, title)) : null,
-                  detail ? h.p.children(drawInline(h, detail)) : null,
+                  title ? h.strong.children(renderInline(h, title)) : null,
+                  detail ? h.p.children(renderInline(h, detail)) : null,
                 )
             : null,
           facts.length
@@ -1443,11 +1445,11 @@ export function watchMediaImages() {
     if (!(node instanceof HTMLImageElement)) return;
     if (isZoomableImage(node)) {
       mark(node, true);
-      keeps(node, MEDIA_ZOOM, "");
+      setAttrIfChanged(node, MEDIA_ZOOM, "");
       claimReachStop(node);
     } else {
       mark(node, false);
-      keeps(node, MEDIA_ZOOM, null);
+      setAttrIfChanged(node, MEDIA_ZOOM, null);
       releaseReachStop(node);
     }
   };
@@ -1456,7 +1458,7 @@ export function watchMediaImages() {
     leave: (node) => {
       if (!(node instanceof HTMLImageElement)) return;
       mark(node, false);
-      keeps(node, MEDIA_ZOOM, null);
+      setAttrIfChanged(node, MEDIA_ZOOM, null);
       releaseReachStop(node);
     },
   });

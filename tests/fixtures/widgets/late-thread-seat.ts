@@ -9,7 +9,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { ThreadCards } from "/runtime/threads.js";
 
 const Message = UiSchema.TaggedEnum({
@@ -48,7 +48,7 @@ const Seat = Html.component({
     SetSeated: (_$, { seated }) => ({ seated }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .key("outlet")

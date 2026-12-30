@@ -3,8 +3,8 @@
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -30,12 +30,12 @@ const Gripped = Html.component({
   init: () => null,
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .style({ display: "contents" })
           .onMount(AttachGrip({}))
-          .children(drawSource(h, h.props.children ?? [])),
+          .children(renderSource(h, h.props.children ?? [])),
       ),
     ),
 });

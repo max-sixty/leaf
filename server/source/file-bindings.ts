@@ -6,7 +6,16 @@
  * disk reads use Effect `FileSystem`, `Path`, and `platform/fs-ops`'s
  * `readRegularFileNoFollow`. Zero global caches.
  */
-import { Effect, FileSystem, Path, type PlatformError, Schema } from "effect";
+import { stripVTControlCharacters } from "node:util";
+import {
+  Bytes,
+  Effect,
+  FileSystem,
+  Path,
+  type PlatformError,
+  Result,
+  Schema,
+} from "effect";
 import { errorMessage } from "../platform/refusals";
 import { shellQuote } from "../platform/util";
 import {
@@ -35,7 +44,8 @@ import { HTML_NAME_RE } from "./registry";
 import { decodeUtf8Strict } from "./urls";
 
 export const FILE_CONTRACT = "text-document";
-export const MAX_FILE_BYTES = 256 * 1024;
+/** The largest file the editor opens or saves. */
+export const MAX_EDITED_BYTES = 256 * 1024;
 const REVISION_HEX_RE = /^[0-9a-f]{64}$/;
 
 const FileBindingsSchema = Schema.Struct({
@@ -260,91 +270,76 @@ export const grantedFiles = Effect.fn("fileBindings.grantedFiles")(function* (
 });
 
 /**
- * Validate raw bytes of a bound text file and build its `{ label, text, revision }`
- * snapshot.
+ * Why the editor can't open a bound file's `text`, whose bytes are `raw`, and save it
+ * again without changing more of it than the user did.
  */
-const buildFileSnapshot = (
-  canonicalPageDir: string,
-  filePath: string,
-  raw: Uint8Array,
-  label: string,
-): FileSnapshot | FileBindingError => {
-  if (raw.byteLength > MAX_FILE_BYTES) {
-    return new FileBindingError({
-      message: "File exceeds the 256 KiB limit.",
-      access: false,
-    });
+const editRefusal = (raw: Uint8Array, text: string): FileBindingError | null => {
+  const refuse = (message: string) => new FileBindingError({ message, access: false });
+  if (raw.byteLength > MAX_EDITED_BYTES) {
+    return refuse("File exceeds the 256 KiB limit.");
   }
-  const decoded = decodeUtf8Strict(raw);
-  if (decoded._tag === "Failure") {
-    return new FileBindingError({
-      message: "File must be UTF-8 text.",
-      access: false,
-    });
-  }
-  const text = decoded.success;
   for (let i = 0; i < text.length; i++) {
     const code = text.charCodeAt(i);
     if (code < 32 && code !== 9 && code !== 10 && code !== 13) {
-      return new FileBindingError({
-        message: "File contains binary control characters.",
-        access: false,
-      });
+      return refuse("File contains binary control characters.");
     }
   }
-  const hasCrlf = text.includes("\r\n");
-  const normalized = text.replaceAll("\r\n", "\n");
-  if (
-    normalized.includes("\r") ||
-    (hasCrlf && text.replaceAll("\r\n", "").includes("\n"))
-  ) {
-    return new FileBindingError({
-      message: "File has mixed or unsupported line endings.",
-      access: false,
-    });
+  const lone = text.replaceAll("\r\n", "");
+  if (lone.includes("\r") || (lone.length < text.length && lone.includes("\n"))) {
+    return refuse("File has mixed or unsupported line endings.");
   }
-  const granted = isWithinDir(filePath, canonicalPageDir)
-    ? filePath.slice(canonicalPageDir.length + 1)
-    : filePath;
-  const grantedBytes = textEncoder.encode(granted);
-  const digestInput = new Uint8Array(grantedBytes.byteLength + 1 + raw.byteLength);
-  digestInput.set(grantedBytes, 0);
-  digestInput[grantedBytes.byteLength] = 0;
-  digestInput.set(raw, grantedBytes.byteLength + 1);
-  return {
-    label,
-    text: normalized,
-    revision: sha256Hex(digestInput),
-  };
+  return null;
 };
 
-/**
- * Read one granted bound file without following symlinks and validate its text
- * and line endings.
- */
-export const readBound = Effect.fn("fileBindings.readBound")(function* (
+/** The digest that names the version of a bound file whose bytes are `raw`. */
+const fileRevision = (
+  canonicalPageDir: string,
+  filePath: string,
+  raw: Uint8Array,
+): string => {
+  const granted = textEncoder.encode(
+    isWithinDir(filePath, canonicalPageDir)
+      ? filePath.slice(canonicalPageDir.length + 1)
+      : filePath,
+  );
+  return sha256Hex(Bytes.concat([granted, Uint8Array.of(0), raw]));
+};
+
+const decodeFile = (raw: Uint8Array): Effect.Effect<string, FileBindingError> => {
+  const decoded = decodeUtf8Strict(raw);
+  return Result.isSuccess(decoded)
+    ? Effect.succeed(decoded.success)
+    : Effect.fail(
+        new FileBindingError({
+          message: "File must be UTF-8 text.",
+          access: false,
+        }),
+      );
+};
+
+/** Read one granted bound file without following symlinks. */
+const readBound = Effect.fn("fileBindings.readBound")(function* (
   pageDir: string,
   filePath: string,
-  label: string,
 ): Effect.fn.Return<
   {
-    readonly snapshot: FileSnapshot;
+    readonly raw: Uint8Array;
+    readonly text: string;
+    readonly revision: string;
     readonly stat: NoFollowFileStat;
-    readonly crlf: boolean;
   },
   FileBindingError,
   FileSystem.FileSystem | Path.Path
 > {
   const fs = yield* FileSystem.FileSystem;
+  const inaccessible = (err: { readonly message: string }) =>
+    new FileBindingError({
+      message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
+      access: true,
+    });
   const resolvedReal = yield* fs.realPath(filePath).pipe(
     Effect.catchIf(isAbsentError, () => Effect.succeed(filePath)),
-    Effect.mapError(
-      (err) =>
-        new FileBindingError({
-          message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
-          access: true,
-        }),
-    ),
+    Effect.mapError(inaccessible),
   );
   if (resolvedReal !== filePath) {
     return yield* new FileBindingError({
@@ -352,7 +347,7 @@ export const readBound = Effect.fn("fileBindings.readBound")(function* (
       access: false,
     });
   }
-  const read = yield* readRegularFileNoFollow(filePath, MAX_FILE_BYTES + 1).pipe(
+  const { bytes: raw, stat } = yield* readRegularFileNoFollow(filePath).pipe(
     Effect.mapError(
       (err) =>
         new FileBindingError({
@@ -361,20 +356,44 @@ export const readBound = Effect.fn("fileBindings.readBound")(function* (
         }),
     ),
   );
-  const root = yield* canonicalPath(pageDir).pipe(
-    Effect.mapError(
-      (err) =>
-        new FileBindingError({
-          message: `Could not access the bound file: ${systemErrorMessage(err)}.`,
-          access: true,
-        }),
-    ),
-  );
-  const snap = buildFileSnapshot(root, filePath, read.bytes, label);
-  if (snap instanceof FileBindingError) {
-    return yield* snap;
-  }
-  return { snapshot: snap, stat: read.stat, crlf: read.bytes.includes(13) };
+  const text = yield* decodeFile(raw);
+  const root = yield* canonicalPath(pageDir).pipe(Effect.mapError(inaccessible));
+  return { raw, text, revision: fileRevision(root, filePath, raw), stat };
+});
+
+/**
+ * One granted bound file as the page shows it. A log keeps its place on the page
+ * whatever its program prints, so terminal codes are left out and each lone carriage
+ * return, as a progress bar prints, starts a line.
+ */
+export const readShown = Effect.fn("fileBindings.readShown")(function* (
+  pageDir: string,
+  filePath: string,
+  label: string,
+) {
+  const { revision, stat, text } = yield* readBound(pageDir, filePath);
+  const shown = stripVTControlCharacters(text).replace(/\r\n?/g, "\n");
+  return {
+    snapshot: { label, text: shown, revision } satisfies FileSnapshot,
+    stat,
+  };
+});
+
+/** One granted bound file as the editor opens it, or why the editor can't. */
+const readEdited = Effect.fn("fileBindings.readEdited")(function* (
+  pageDir: string,
+  filePath: string,
+  label: string,
+) {
+  const { raw, revision, text } = yield* readBound(pageDir, filePath);
+  const refused = editRefusal(raw, text);
+  if (refused !== null) return yield* refused;
+  const snapshot: FileSnapshot = {
+    label,
+    text: text.replaceAll("\r\n", "\n"),
+    revision,
+  };
+  return { snapshot, crlf: text.includes("\r") };
 });
 
 const validateBindingId = (binding: string): Effect.Effect<void, FileBindingError> =>
@@ -424,7 +443,7 @@ export const readFile = Effect.fn("fileBindings.readFile")(function* (
   const target = yield* targetForBinding(pageDir, binding);
   if (target === null) return null;
   const [filePath, label] = target;
-  const { snapshot } = yield* readBound(pageDir, filePath, label);
+  const { snapshot } = yield* readEdited(pageDir, filePath, label);
   return snapshot;
 });
 
@@ -488,13 +507,16 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
             access: false,
           });
         }
-        const { crlf } = yield* readBound(pageDir, filePath, label);
+        const { crlf } = yield* readEdited(pageDir, filePath, label);
         const raw = textEncoder.encode(crlf ? text.replaceAll("\n", "\r\n") : text);
         const root = yield* canonicalPath(pageDir).pipe(Effect.mapError(mapLockErr));
-        const submitted = buildFileSnapshot(root, filePath, raw, label);
-        if (submitted instanceof FileBindingError) {
-          return yield* submitted;
-        }
+        const refused = editRefusal(raw, text);
+        if (refused !== null) return yield* refused;
+        const submitted: FileSnapshot = {
+          label,
+          text,
+          revision: fileRevision(root, filePath, raw),
+        };
         const unchanged = Effect.gen(function* () {
           const currentTarget = yield* targetForBinding(pageDir, binding);
           if (currentTarget === null || currentTarget[0] !== filePath) {
@@ -503,7 +525,7 @@ export const saveFile = Effect.fn("fileBindings.saveFile")(function* (
               access: false,
             });
           }
-          const { snapshot: current } = yield* readBound(pageDir, filePath, label);
+          const { snapshot: current } = yield* readEdited(pageDir, filePath, label);
           if (current.revision !== revision) {
             return yield* new StaleFileError({
               message: "The file changed since this editor read it.",
@@ -568,7 +590,9 @@ const regrant = Effect.fnUntraced(function* (
   ];
 
   for (const [recordPath, kept] of targets) {
-    const grants: Record<string, string> = { ...(yield* readGrants(recordPath)) };
+    const grants: Record<string, string> = {
+      ...(yield* readGrants(recordPath)),
+    };
     if (kept === null) {
       delete grants[binding];
     } else {
@@ -580,8 +604,7 @@ const regrant = Effect.fnUntraced(function* (
 
 /**
  * Grant `pageDir` read/write access to one existing local UTF-8 text file by
- * its canonical path, validating readability, size, encoding, and line endings
- * before recording the grant.
+ * its canonical path, once it reads as text.
  */
 export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
   pageDir: string,
@@ -623,10 +646,7 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
     pathService.join(canonicalPageDir, EVENTS_FILE),
     () =>
       Effect.gen(function* () {
-        const read = yield* readRegularFileNoFollow(
-          targetPath,
-          MAX_FILE_BYTES + 1,
-        ).pipe(
+        const read = yield* readRegularFileNoFollow(targetPath).pipe(
           Effect.mapError(
             (err) =>
               new FileBindingError({
@@ -636,15 +656,7 @@ export const bindFile = Effect.fn("fileBindings.bindFile")(function* (
               }),
           ),
         );
-        const snap = buildFileSnapshot(
-          canonicalPageDir,
-          targetPath,
-          read.bytes,
-          pathService.basename(targetPath),
-        );
-        if (snap instanceof FileBindingError) {
-          return yield* snap;
-        }
+        yield* decodeFile(read.bytes);
         yield* regrant(canonicalPageDir, binding, targetPath);
         const label = labels(yield* boundPaths(canonicalPageDir)).get(binding)!;
         return {

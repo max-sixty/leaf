@@ -16,8 +16,8 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   type SourceElement,
   type SourceNode,
   viewsOf,
@@ -26,7 +26,7 @@ import {
 import { offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { contents, observeSize } from "/runtime/lib/effect-helpers.js";
 import { heldMember } from "/runtime/lib/held-member.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 import { elementChildren, walkSourceElements } from "/runtime/lib/source-nodes.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import {
@@ -187,7 +187,7 @@ export const TraceComparison = Html.component({
   },
   view: (h, { selected, paired, headHeight }) => {
     const views = recordingViews(h.props.children);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(ComparisonRoot)
         .style({
@@ -219,7 +219,7 @@ export const TraceComparison = Html.component({
                   contents(
                     h,
                     views.map(({ source, id }) =>
-                      drawSource(h, source, {
+                      renderSource(h, source, {
                         attrs: { hidden: id === selected ? undefined : "" },
                       }),
                     ),

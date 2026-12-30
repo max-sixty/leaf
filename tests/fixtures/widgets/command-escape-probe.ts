@@ -3,7 +3,7 @@
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -20,7 +20,7 @@ const EscapeProbe = Html.component({
   init: () => ({ count: 0 }),
   update: { Applied: ($) => $.evolve({ count: $.model.count + 1 }) },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         withKeys(
           h,

@@ -162,7 +162,11 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           recursive: true,
         });
         yield* fs.writeFileString(
-          pathService.join(okPkg, "widgets", "lf-demo.ts"),
+          pathService.join(okPkg, "widgets", "lf-demo.d.ts"),
+          "export type Demo = number;\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(okPkg, "widgets", "lf-typed.ts"),
           "export const x: number = 1;\n",
         );
         const widgetPath = pathService.join(okPkg, "widgets", "lf-demo.js");
@@ -176,6 +180,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         yield* fs.symlink(externalDir, pathService.join(okPkg, "vendor", "linked"));
         yield* writeJson(fs, pathService.join(okPkg, "registry.json"), {
           "lf-demo": { description: "Demo widget.", verbatim: true },
+          "lf-typed": { description: "Typed widget.", verbatim: true },
         });
         yield* fs.writeFileString(
           pathService.join(okPkg, "instructions", "author.md"),
@@ -195,12 +200,35 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
 
         const read = yield* readPackage(okPkg);
         assert.include(read.files, "widgets/lf-demo.js");
+        assert.include(read.files, "widgets/lf-typed.js");
         assert.notInclude(read.files, "theme.css");
-        assert.notInclude(read.files, "widgets/lf-demo.ts");
-        assert.deepStrictEqual(layerWidgets([read]), ["widgets/lf-demo.js"]);
+        assert.notInclude(read.files, "widgets/lf-demo.d.ts");
+        assert.notInclude(read.files, "widgets/lf-typed.ts");
+        assert.deepStrictEqual(layerWidgets([read]), [
+          "widgets/lf-demo.js",
+          "widgets/lf-typed.js",
+        ]);
         assert.deepStrictEqual(composedInstructions([read]), {
           author: { demo: "Write clearly.\n" },
         });
+
+        const clashPkg = pathService.join(tmp, "clash");
+        yield* fs.makeDirectory(pathService.join(clashPkg, "widgets"), {
+          recursive: true,
+        });
+        yield* fs.writeFileString(
+          pathService.join(clashPkg, "widgets", "lf-clash.js"),
+          "export const x = 1;\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(clashPkg, "widgets", "lf-clash.ts"),
+          "export const x: number = 1;\n",
+        );
+        const clashErr = yield* readPackage(clashPkg).pipe(Effect.flip);
+        assert.strictEqual(clashErr._tag, "RefusedError");
+        if (clashErr._tag === "RefusedError") {
+          assert.include(clashErr.reason, "both exist; keep one");
+        }
 
         const pageDir = pathService.join(tmp, "unreadable-assets-page");
         yield* makeMinimalPage(pageDir, ["../demo"]);
@@ -589,16 +617,32 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         });
         yield* writeJson(fs, pathService.join(pageDir, "page", "registry.json"), {
           "lf-local": { description: "Page local block.", verbatim: true },
+          "lf-typed": { description: "Page local typed widget.", verbatim: true },
         });
         yield* fs.writeFileString(
           pathService.join(pageDir, "page", "widgets", "lf-local.js"),
           "export {};\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "page", "widgets", "lf-typed.ts"),
+          "export const answer: number = 1;\n",
+        );
+        yield* fs.writeFileString(
+          pathService.join(pageDir, "page", "widgets", "lf-ignored.d.ts"),
+          "export type Ignored = string;\n",
         );
 
         const withLocal = yield* cmdReference(pageDir);
         assert.strictEqual(
           (withLocal[MODULES] as Record<string, string>)["lf-local"],
           "page/widgets/lf-local.js",
+        );
+        assert.strictEqual(
+          (withLocal[MODULES] as Record<string, string>)["lf-typed"],
+          "page/widgets/lf-typed.js",
+        );
+        assert.isUndefined(
+          (withLocal[MODULES] as Record<string, string>)["lf-ignored"],
         );
         assert.strictEqual(
           (withLocal["lf-local"] as RegistryObject)["description"],

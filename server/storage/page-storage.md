@@ -18,11 +18,12 @@ In the page directory:
   is wrong with it.
 
 - `page/` — the page's own modules, styles, assets, `page/registry.json` and
-  `page/widgets/`. Each revision captures every file here but hidden ones, and delivery
-  reads the captured copies. A script's request for `/page/…` answers from the revision
-  its document's address names, or from the active one for the document at the page
-  root. A request for any other address that isn't one of Leaf's own
-  (`PAGE_RESOURCE_RE`) finds the file of that path here.
+  `page/widgets/`. Each revision captures the non-hidden files under `page/`, except
+  `.d.ts` files under `page/widgets/`. Leaf captures TypeScript modules there as `.js`,
+  and delivery reads the captured copies. A script's request for `/page/…`
+  answers from the revision its document's address names, or from the active one for the
+  document at the page root. A request for any other address that isn't one of Leaf's
+  own (`PAGE_RESOURCE_RE`) finds the file of that path here.
 
 - `revisions/` — what the author of each revision wrote (`source/revisions.ts`): one
   file per distinct content, named by the SHA-256 of its bytes, and one manifest per

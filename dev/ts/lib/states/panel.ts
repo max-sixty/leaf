@@ -110,7 +110,10 @@ export async function shareLink(
     Clipboard.prototype.writeText = () => Promise.reject(new Error("refused"));
   });
   await openMenu(page);
-  await page.locator('.lf-fp-item[data-lf-row="share"]').click();
+  await page
+    .locator(".lf-fp-controls")
+    .getByRole("button", { name: "Copy link", exact: true })
+    .click();
   const about = page.getByRole("dialog", { name: "About this page", exact: true });
   const link = about.getByRole("button", { name: "Copy link", exact: true });
   await about.locator(".lf-dialog-title").hover();
@@ -1273,8 +1276,8 @@ export async function goTo(page: Playwright.Page): Promise<void> {
 export async function selectMode(page: Playwright.Page): Promise<void> {
   await page.keyboard.press("s");
   await page.waitForFunction(() =>
-    [...document.querySelectorAll(".lf-select-mode-hints .lf-chip-seat")].some((seat) =>
-      seat.checkVisibility(),
+    [...document.querySelectorAll(".lf-select-mode-hints .lf-badge-slot")].some(
+      (seat) => seat.checkVisibility(),
     ),
   );
 }

@@ -16,7 +16,7 @@ import { typesText } from "../dom/focus-targets.js";
 import type { PageModesService } from "../dom/page-modes.js";
 import { valueDigest } from "../lib/digest.js";
 import { inlineText, quotedInline } from "../lib/inline.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import type { PanelStoreService } from "./panel-state.js";
 import { afterPresentation, whenArrived } from "../readings/presentation.js";
 import { putAwayDraftsAtom } from "../records/draft-editors.js";
@@ -44,7 +44,7 @@ const told = pageEntry({
 const PAGE: ListedDraft = { part: "page", name: "", context: PAGE_DRAFT };
 /** The drafts put away, and the page's own, which is on no list, while the folded panel
  *  hides the comment field that shows it. */
-export const makeLeftDraftsAtom = (panel: PanelStoreService) =>
+export const makeSavedDraftsAtom = (panel: PanelStoreService) =>
   Atom.make((get) => [
     ...get(putAwayDraftsAtom),
     ...(panel.row(get).folded && panel.hasFieldDraft(get) ? [PAGE] : []),
@@ -53,13 +53,13 @@ export const makeLeftDraftsAtom = (panel: PanelStoreService) =>
 /** Says the drafts this browser hasn't said: how many there are, and the first words of
  *  the one the user wrote last. It waits for the page's arrivals, which may open a box or
  *  a thread where the user left one. */
-export const sayLeftDraft = (
+export const announceSavedDraft = (
   panel: PanelStoreService,
   modes: PageModesService,
   resumeDraft: (context: string) => unknown,
 ) =>
   Effect.gen(function* () {
-    const leftDraftsAtom = makeLeftDraftsAtom(panel);
+    const savedDraftsAtom = makeSavedDraftsAtom(panel);
     // Whether the words have a place to show that hides nothing: no view stands open,
     // where they would cover a thread's own news, the user isn't typing, and the comment
     // field holds no words, which would cover them and take the press.
@@ -76,7 +76,7 @@ export const sayLeftDraft = (
     const read: AtomRead = (atom) => registry.get(atom);
     const known = new Set(registry.get(told));
     const place = currentWritingPlace()?.context;
-    const left = registry.get(leftDraftsAtom).map((draft) => {
+    const left = registry.get(savedDraftsAtom).map((draft) => {
       const { context, part } = draft;
       const { text, payload } = activeDraft(read, context) ?? {};
       const inkAlone = !text?.trim() && draftDrawing(payload);
@@ -119,6 +119,6 @@ export const sayLeftDraft = (
       },
       stands: (get) =>
         get(hasRoomAtom) &&
-        get(leftDraftsAtom).some((draft) => draft.context === context),
+        get(savedDraftsAtom).some((draft) => draft.context === context),
     });
   });

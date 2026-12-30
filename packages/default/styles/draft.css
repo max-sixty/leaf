@@ -13,7 +13,7 @@ lf-draft {
   margin: var(--lf-block-gap) 0;
   background: var(--lf-card);
   color: var(--lf-ink);
-  font-size: max(var(--lf-entry-floor), 1em);
+  font-size: max(var(--lf-input-text-min), 1em);
   /* The frame wears its editor's ring inside its edge
      (tokens.css, "Where it stands"). */
   --lf-ring-at: var(--lf-focus-ring-inset);
@@ -212,7 +212,7 @@ lf-draft > pre {
      pointer it stays hidden until the pointer hovers the box, focus enters the toolbar,
      or a save fails. Typing puts it away at once (`data-lf-typing`, lf-draft.js) so it
      never covers words while typing; it stays hidden until the pointer next moves over
-     the box (`lib/rest-arming.js`), focus enters the toolbar, or a save fails, so it never
+     the box (`lib/hover-dwell.js`), focus enters the toolbar, or a save fails, so it never
      appears before it takes presses. Under a finger, the toolbar always shows on the
      bottom border, where its finger-wide reach stays clear of words. The maintainer chose
      this seat over a top bar or border straddle to avoid adding box height, shifting
@@ -304,7 +304,7 @@ lf-draft > pre {
       display: none;
     }
     lf-draft {
-      padding-block-end: max(10px, var(--lf-aim-floor) / 2);
+      padding-block-end: max(10px, var(--lf-target-min) / 2);
     }
     .lf-draft-tools {
       position: absolute;

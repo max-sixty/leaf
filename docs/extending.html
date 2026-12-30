@@ -43,14 +43,14 @@
         margin-bottom: var(--lf-sp-2);
       }
       .package-card strong {
-        font: 600 var(--lf-t-3) / 1.25 var(--lf-serif);
+        font: 600 var(--lf-text-lg) / 1.25 var(--lf-serif);
       }
       .package-card span {
         color: var(--lf-ink);
       }
       .package-card em {
         color: var(--lf-accent);
-        font: 600 var(--lf-t-6) / 1.4 var(--lf-sans);
+        font: 600 var(--lf-text-xs) / 1.4 var(--lf-sans);
         font-style: normal;
         letter-spacing: 0.035em;
         text-transform: uppercase;
@@ -87,7 +87,7 @@
         border: 1px solid var(--band);
         border-radius: var(--lf-r);
         background: var(--band-tint);
-        font: var(--lf-t-5) / 1.45 var(--lf-sans);
+        font: var(--lf-text-sm) / 1.45 var(--lf-sans);
         cursor: pointer;
       }
       .try-rules .try-decl {
@@ -136,7 +136,7 @@
         border: 1px solid var(--lf-rule);
         border-radius: calc(var(--lf-r) / 2);
         background: var(--lf-paper);
-        font: var(--lf-t-5) / 1.45 var(--lf-sans);
+        font: var(--lf-text-sm) / 1.45 var(--lf-sans);
       }
       .try-says::before {
         content: var(--try-says, "No rule sets the padding, so it is 0.");
@@ -194,19 +194,19 @@
         display: block;
       }
       .developer-gallery-link strong {
-        font: 600 var(--lf-t-3) / 1.25 var(--lf-serif);
+        font: 600 var(--lf-text-lg) / 1.25 var(--lf-serif);
         letter-spacing: -0.008em;
       }
       .developer-gallery-description {
         max-width: 52ch;
         margin-top: 5px;
         color: var(--lf-ink);
-        font-size: var(--lf-t-5);
+        font-size: var(--lf-text-sm);
         line-height: 1.5;
       }
       .developer-gallery-open {
         color: var(--lf-accent);
-        font: 600 var(--lf-t-6) / 1.4 var(--lf-sans);
+        font: 600 var(--lf-text-xs) / 1.4 var(--lf-sans);
         letter-spacing: 0.035em;
         text-transform: uppercase;
       }
@@ -241,7 +241,7 @@
         padding: 0;
         overflow-wrap: normal;
         background: none;
-        font-size: var(--lf-t-5);
+        font-size: var(--lf-text-sm);
         white-space: nowrap;
       }
       .reference-entry {
@@ -264,7 +264,7 @@
       }
       .reference-entry h4 {
         margin: 0;
-        font-size: var(--lf-t-4);
+        font-size: var(--lf-text-base);
         line-height: 1.6;
       }
       .reference-entry h4 code {
@@ -285,7 +285,7 @@
       .reference-more > summary {
         width: max-content;
         color: var(--lf-accent);
-        font: 500 var(--lf-t-5) / 1.5 var(--lf-sans);
+        font: 500 var(--lf-text-sm) / 1.5 var(--lf-sans);
       }
       .reference-more > p {
         margin: 8px 0 0;
@@ -439,7 +439,11 @@ leaf package check packages/signoff --render</code></pre>
               <dt><code>registry.json</code></dt>
               <dd>The declaration: what the tag takes and records.</dd>
               <dt><code>widgets/lf-signoff.js</code></dt>
-              <dd>The module: what the widget draws, and what a press does.</dd>
+              <dd>
+                The module: what the widget draws, and what a press does. You can rename
+                it to <code>lf-signoff.ts</code> and add type annotations; Leaf removes
+                the types without checking them.
+              </dd>
               <dt><code>defaults.css</code></dt>
               <dd>The widget’s styles.</dd>
             </dl>
@@ -580,12 +584,12 @@ leaf package check packages/signoff --render</code></pre>
                 </tr>
                 <tr>
                   <td>Draw the widget’s own element</td>
-                  <td><code>drawRoot(h, (root) => root.children(…))</code></td>
+                  <td><code>renderHost(h, (root) => root.children(…))</code></td>
                 </tr>
                 <tr>
                   <td>Draw what the author wrote inside it</td>
                   <td>
-                    <code>drawSource(h, h.props.children)</code>, or one of those
+                    <code>renderSource(h, h.props.children)</code>, or one of those
                     children
                   </td>
                 </tr>
@@ -1091,7 +1095,10 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 </tr>
                 <tr>
                   <td>Font sizes, largest first</td>
-                  <td><code>--lf-t-3</code> to <code>--lf-t-6</code></td>
+                  <td>
+                    <code>--lf-text-lg</code>, <code>--lf-text-base</code>,
+                    <code>--lf-text-sm</code>, <code>--lf-text-xs</code>
+                  </td>
                 </tr>
                 <tr>
                   <td>Spacing, smallest first</td>

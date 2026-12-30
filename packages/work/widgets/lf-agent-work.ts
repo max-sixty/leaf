@@ -5,13 +5,13 @@ import { readWork } from "/runtime/widget-api.js";
 import {
   AgentName,
   defineWidget,
-  drawRoot,
+  renderHost,
   Navigate,
   widgetProps,
 } from "/runtime/effect-widget.js";
 import { OpenThread } from "/runtime/threads.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
-import { drawInline } from "/runtime/lib/inline.js";
+import { renderInline } from "/runtime/lib/inline.js";
 import { describeTaskRow, type TaskRow } from "./plan.js";
 
 const Work = UiAtom.share(
@@ -48,7 +48,7 @@ export const AgentWork = Html.component({
       $.run(OpenThread.make({ thread, ...(message && { message }) })),
   },
   view: (h) =>
-    drawRoot(h, (root) => {
+    renderHost(h, (root) => {
       const { agent, phase, open, results } = h.reads.work;
       const line = (row: (typeof open)[number]) => {
         const { id, title, answer, status, detail, time, thread, message } = row;
@@ -75,12 +75,12 @@ export const AgentWork = Html.component({
             h.span
               .class("lf-agent-task")
               .children(
-                h.span.class("lf-agent-title").children(drawInline(h, title)),
+                h.span.class("lf-agent-title").children(renderInline(h, title)),
                 answer
-                  ? h.span.class("lf-agent-answer").children(drawInline(h, answer))
+                  ? h.span.class("lf-agent-answer").children(renderInline(h, answer))
                   : null,
                 detail
-                  ? h.span.class("lf-agent-detail").children(drawInline(h, detail))
+                  ? h.span.class("lf-agent-detail").children(renderInline(h, detail))
                   : null,
               ),
             h.span

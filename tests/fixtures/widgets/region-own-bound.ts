@@ -3,7 +3,7 @@ import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   asReadingRegion,
   defineWidget,
-  drawRoot,
+  renderHost,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -18,7 +18,7 @@ export default defineWidget(
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.section
             .attr("id", "own")

@@ -18,8 +18,8 @@ const reports = (code) => ruleReports(layerReturnsRule, code, { filename }).leng
 
 test("a landing's own body may hand the user back", () => {
   for (const code of [
-    "handOn(get, dialog, () => handBack(a));",
-    "Effect.gen(function* () { yield* handOn(get, dialog, () => (b ? go(b) : handBack(a))); });",
+    "handOn(get, dialog, () => returnFocus(a));",
+    "Effect.gen(function* () { yield* handOn(get, dialog, () => (b ? go(b) : returnFocus(a))); });",
     "function f(d, a) { d.close(); handOn(get, null, () => focusDestination(a, 'return')); }",
     "focusDestination(a, 'return');",
     "box.addEventListener('x', () => box.hidePopover()); focusDestination(a, 'return');",
@@ -29,14 +29,14 @@ test("a landing's own body may hand the user back", () => {
 
 test("a return anywhere else is refused", () => {
   for (const code of [
-    "export const landOnThing = (a) => handBack(a);",
-    "close(hide, () => handBack(a));",
-    "handOn(get, dialog, handBack(a));",
-    "handOn(get, dialog, () => nextRender(() => handBack(a)));",
-    "handOn(get, () => handBack(a), dialog);",
-    "handOn(get, dialog, async () => { await null; handBack(a); });",
-    "import { handBack as back } from './focus.js'; back(a);",
-    "run(handBack);",
+    "export const landOnThing = (a) => returnFocus(a);",
+    "close(hide, () => returnFocus(a));",
+    "handOn(get, dialog, returnFocus(a));",
+    "handOn(get, dialog, () => nextRender(() => returnFocus(a)));",
+    "handOn(get, () => returnFocus(a), dialog);",
+    "handOn(get, dialog, async () => { await null; returnFocus(a); });",
+    "import { returnFocus as back } from './focus.js'; back(a);",
+    "run(returnFocus);",
     "function f(d, a) { d.close(); focusDestination(a, 'return'); }",
     "function f(b, a) { b.hidden = true; if (a) focusDestination(a, 'return'); }",
     "import { focusDestination as put } from './focus.js';" +

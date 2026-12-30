@@ -1,4 +1,4 @@
-/* What the status says for each served activity reading (`state/activity-words.js`).
+/* What the status says for each served activity reading (`state/status-copy.js`).
 
    Every case starts from the activity the server sends for a page a live session holds
    (`served.mjs`), changing only the fields the case is about, and reads it at the moment
@@ -10,12 +10,15 @@ import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Effect, Layer } from "/vendor/effect-ui.js";
 import "./boot.mjs";
+import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
 
-import { pageStatus, statusModel } from "/runtime/state/activity-words.js";
+import { pageStatus, statusModel } from "/runtime/state/status-copy.js";
+import { getService } from "/runtime/base/document-context.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { wordsText } from "/runtime/base/voice.js";
 import { ServerClock } from "/runtime/state/clock.js";
-import { servedActivity, servedReading } from "../served.mjs";
+import { workflowWord } from "/runtime/records/thread/workflow.js";
+import { servedActivity, servedReading, servedWorkflow } from "../served.mjs";
 
 // The fields of each reading the status tells apart (`server/records/activity.ts`): the
 // agent at work, or held by a dialog in its own window; there and taking input; there
@@ -591,3 +594,84 @@ test("a hosted copy's agent is on call", () => {
   assert.equal(working.tone, "working");
   assert.equal(working.summary, "revising the plan");
 });
+
+test("unclaimed, away, and live sessions transition panel asks/tone and thread workflow words cleanly", () => {
+  const sent = servedWorkflow({
+    id: "c1",
+    input: "c1",
+    message: "c1",
+    subject: { kind: "thread", id: "c1" },
+    thread: "c1",
+    coordinate: ["thread", "c1"],
+    task: "c1",
+    state: "waiting",
+    reason: null,
+    delivered: false,
+  });
+
+  // 1. Unclaimed idle: composer says No agent, no asks flag, no tone.
+  const idle = statusModel(pageStatus(readAtom, state(GONE)), NO_WORK_LISTS, "Claude");
+  assert.match(idle.summary, /^No agent\b/);
+  assert.equal(idle.asks, false);
+  assert.equal(idle.tone, "");
+
+  // 2. Unclaimed with waiting update (`reclaim`): raises asks + away tone, thread says "No agent".
+  const unclaimedWaiting = statusModel(
+    pageStatus(readAtom, state(RECLAIM)),
+    NO_WORK_LISTS,
+    "Claude",
+  );
+  assert.equal(unclaimedWaiting.asks, true);
+  assert.equal(unclaimedWaiting.tone, "away");
+  assert.equal(workflowWord({ ...sent, unclaimed: true }, "Claude")?.text, "No agent");
+
+  // 3. Claimed without hooks (`away` + `nudge`): keeps asks + away tone, warns immediately,
+  //    thread says "Saved — ask in Claude".
+  const awayStranded = statusModel(
+    pageStatus(readAtom, state({ ...STRANDED, counts: { stalled: 1 } })),
+    NO_WORK_LISTS,
+    "Claude",
+  );
+  assert.equal(awayStranded.asks, true);
+  assert.equal(awayStranded.tone, "away");
+  assert.match(awayStranded.summary, /^Won't wake Claude — ask in Claude\b/);
+  assert.equal(
+    workflowWord({ ...sent, away: true }, "Claude")?.text,
+    "Saved — ask in Claude",
+  );
+
+  // 4. Hooked session taking input (`here`): warning clears, thread says "Queued for Claude".
+  const here = statusModel(
+    pageStatus(readAtom, state({ ...READY, counts: { undelivered: 1 } })),
+    NO_WORK_LISTS,
+    "Claude",
+  );
+  assert.equal(here.asks, false);
+  assert.equal(workflowWord(sent, "Claude")?.text, "Queued for Claude");
+});
+
+effectTest(
+  "the icon dates agent work by the server's clock even when the browser clock runs an hour fast",
+  () =>
+    Effect.gen(function* () {
+      const serverTime = Date.parse("2026-03-01T12:00:00Z");
+      // Local browser clock is 60 minutes ahead of server time.
+      yield* TestClock.setTime(serverTime + 60 * 60_000);
+      yield* provideDocumentTestLayer(ServerClock.layer);
+      const serverClock = getService(ServerClock);
+      serverClock.observeServerNow("2026-03-01T12:00:00Z", (error) => {
+        throw new Error(String(error));
+      });
+      const reading = pageStatus(
+        readAtom,
+        state({
+          ...WORKING,
+          detail: "Writing the page",
+          ts: "2026-03-01T12:00:00Z",
+        }),
+      );
+      const model = statusModel(reading, NO_WORK_LISTS, "Claude");
+      assert.equal(model.summary, "Writing the page");
+      assert.match(wordsText(model.explanationParts), /^Writing the page \(just now\)/);
+    }),
+);

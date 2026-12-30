@@ -19,9 +19,9 @@
  * included, and which each entry wears as its widget's answer would (`keys`); a digit
  * presses the answer's margin entry, as a click on it would.
  *
- * Single-tree Effect UI: `Suggestion` draws `<lf-suggestion>` itself (`drawRoot`), with
- * the authored `<lf-old>` / `<lf-new>` slots as its children via `drawSource`, each
- * opening with the word a listener hears while the change is proposed (`quietWord`), sends `RecordAction` / `UndoAction` through
+ * Single-tree Effect UI: `Suggestion` draws `<lf-suggestion>` itself (`renderHost`), with
+ * the authored `<lf-old>` / `<lf-new>` slots as its children via `renderSource`, each
+ * opening with the word a listener hears while the change is proposed (`srOnly`), sends `RecordAction` / `UndoAction` through
  * `update`, reports its answers' keys from the state that offers them, and manages the
  * margin contribution, word-level highlight ranges, and block-fold motion inside
  * `SuggestionMount` on `<lf-suggestion>`, which presses the entry a key asks for
@@ -43,9 +43,9 @@ import {
 } from "/vendor/effect-ui.js";
 import {
   defineWidget,
-  drawRoot,
-  drawSource,
-  quietWord,
+  renderHost,
+  renderSource,
+  srOnly,
   RecordAction,
   type SourceElement,
   type SourceNode,
@@ -62,7 +62,8 @@ import { isLocationWithin, focused, onLocationChange } from "../runtime/dom/focu
 import { foldBlock, motionPlays } from "../runtime/dom/motion.js";
 import { registerContribution } from "../runtime/features/contributions.js";
 import { followDrawn, named, textNodesUnder } from "../runtime/readings/passages.js";
-import type { WidgetState } from "../types/domain.js";
+import { objectRef } from "/runtime/lib/effect-helpers.js";
+import type { WidgetStateFor } from "../types/domain.js";
 import type { EntryInput, ReadingOptions } from "../runtime/base/contribution-model.js";
 
 const OutcomeSchema = Schema.Literals(["accept", "reject"]);
@@ -114,10 +115,9 @@ const changeSubject = (children: readonly SourceNode[], id: string, get: AtomRea
 
 // The outcome of the decision in force, or null while the suggestion is undecided or
 // has no reading.
-const outcomeOf = (state: WidgetState | undefined): Outcome | null => {
-  const outcome = state?.decide?.detail?.outcome;
-  return outcome === "accept" || outcome === "reject" ? outcome : null;
-};
+const outcomeOf = (
+  state: WidgetStateFor<"lf-suggestion"> | undefined,
+): Outcome | null => state?.decide?.detail.outcome ?? null;
 
 // The slot each outcome retires, and the one it keeps.
 const SLOTS = {
@@ -546,7 +546,10 @@ const SuggestionMount = Mount.makeStream(
     ),
 );
 
-const SuggestionProps = Schema.Struct(widgetProps);
+const SuggestionProps = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-suggestion">>()),
+});
 
 export const Suggestion = Html.component({
   name: "Suggestion",
@@ -582,7 +585,7 @@ export const Suggestion = Html.component({
     const decided = outcome !== null;
     const decide = state?.decide;
     const available = Boolean(decide?.available);
-    const undoable = Boolean(decide && "undoable" in decide && decide.undoable);
+    const undoable = Boolean(decide?.undoable);
     const children = h.props.children ?? [];
     const answers = offeredFor(outcome, undoable).map((answer) => ({
       id: commandOf(answer),
@@ -594,7 +597,7 @@ export const Suggestion = Html.component({
     // The Mount on `<lf-suggestion>` names the keys that run each answer, so the
     // element is drawn inside the keys' view.
     return withKeys(h, { title: "On a suggested change", rows: answers }, (keys) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root
           .onMount(
             SuggestionMount({
@@ -624,11 +627,11 @@ export const Suggestion = Html.component({
                   : node.tag === "lf-old"
                     ? "proposed deletion"
                     : "proposed insertion";
-                return drawSource(h, node, {
-                  children: [quietWord(h, quiet), ...drawSource(h, node.children)],
+                return renderSource(h, node, {
+                  children: [srOnly(h, quiet), ...renderSource(h, node.children)],
                 });
               }
-              return drawSource(h, node);
+              return renderSource(h, node);
             }),
           ),
       ),

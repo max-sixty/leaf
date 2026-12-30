@@ -21,7 +21,7 @@
  *
  * A card with `for` is the board's view of another widget's pick, such as a
  * proposal's answer in its own section, and the pick stays that widget's. The card's
- * Seat binds that widget's `choice` output and reports it up to its enclosing
+ * WidgetHost binds that widget's `choice` output and reports it up to its enclosing
  * `BoardCardShare` scope (`lf-card.js`), so the board draws the card in the column
  * whose `value` the pick names, or in the first column without a `value` where the
  * pick names none or no column holds it. Dropping the card in another column asks its
@@ -56,8 +56,8 @@ import {
   Announce,
   asReadingRegion,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Focus,
   RecordAction,
   type SourceElement,
@@ -65,7 +65,8 @@ import {
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
+import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
@@ -99,7 +100,10 @@ type ParsedCard = {
 
 type CardView = ParsedCard & { readonly choice: Choice | null };
 
-const BoardProps = Schema.Struct(widgetProps);
+const BoardProps = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-board">>()),
+});
 type Props = typeof BoardProps.Type;
 
 /** A card's place: its column, and its index among that column's cards. */
@@ -243,8 +247,7 @@ const available = (props: Props) => Boolean(props.state?.move?.available);
 // The board's own move state, which positions every card it places.
 const position = (props: Props) => {
   const move = props.state?.move;
-  if (!move || !("ranks" in move))
-    throw new Error("Board requires positional move state");
+  if (!move) throw new Error("Board requires positional move state");
   return { value: move.value, ranks: move.ranks };
 };
 
@@ -459,7 +462,7 @@ const BoardCardSlot = Html.component({
   view: (h) => {
     const { cardId, node, face, wears, hand } = h.props;
     return wrapBoardCardScope(h, cardId, face, () =>
-      drawSource(h, node, {
+      renderSource(h, node, {
         attrs: {
           role: "listitem",
           class: [node.attrs.class, wears].filter(Boolean).join(" ") || false,
@@ -773,7 +776,7 @@ export const Board = Html.component({
       const order = placement
         ? (placement[column.id] ?? []).filter((id) => cardIds.has(id))
         : cards.filter((card) => card.column === column.id).map((card) => card.id);
-      return drawSource(h, column.node, {
+      return renderSource(h, column.node, {
         attrs: {
           role: "list",
           "aria-label": column.label,
@@ -803,7 +806,7 @@ export const Board = Html.component({
     });
 
     // The board's columns scroll sideways in its own `<lf-board>`.
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .pipe(asReadingRegion({ name: "" }))
         .ref(BoardRoot)

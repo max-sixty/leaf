@@ -88,11 +88,11 @@ function boundary(app, event, thread, post, actionForWidget) {
 }
 void boundary;
 
-/** @param {typeof import("../runtime/state/activity-words.js").pageStatus} pageStatus
- * @param {typeof import("../runtime/state/activity-words.js").statusModel} statusModel
+/** @param {typeof import("../runtime/state/status-copy.js").pageStatus} pageStatus
+ * @param {typeof import("../runtime/state/status-copy.js").statusModel} statusModel
  * @param {import("../runtime/base/state-atom.js").AtomRead} get
- * @param {Parameters<typeof import("../runtime/state/activity-words.js").pageStatus>[1]} state
- * @param {Parameters<typeof import("../runtime/state/activity-words.js").statusModel>[1]} queues
+ * @param {Parameters<typeof import("../runtime/state/status-copy.js").pageStatus>[1]} state
+ * @param {Parameters<typeof import("../runtime/state/status-copy.js").statusModel>[1]} queues
  * @param {typeof import("../runtime/records/thread/workflow.js").workflowWord} workflowWord */
 function wordingBoundary(pageStatus, statusModel, get, state, queues, workflowWord) {
   // @ts-expect-error The server's status detail is text, not an unchecked value.
@@ -160,6 +160,63 @@ function widgetPropsBoundary(Schema, Html, props) {
   return [Probe, stateIsUnknown, stateIsAny];
 }
 void widgetPropsBoundary;
+
+/** Generated verb states from `registry.json` (`WidgetStateFor` with `objectRef<T>()`).
+ * @param {typeof import("/vendor/effect-ui.js").Schema} Schema
+ * @param {typeof import("../runtime/effect-widget.js").widgetProps} props
+ * @param {typeof import("../runtime/lib/effect-helpers.js").objectRef} StateRef */
+function widgetContractBoundary(Schema, props, StateRef) {
+  /** @type {typeof StateRef<import("./domain.js").WidgetStateFor<"lf-table">>} */
+  const tableStateSchema = StateRef;
+  const TableProps = Schema.Struct({
+    ...props,
+    state: Schema.optional(tableStateSchema()),
+  });
+  /** @typedef {typeof TableProps.Type} DecodedTable */
+  /** @type {DecodedTable["state"]} */
+  const tableState = {};
+  /** @type {string | null | undefined} */
+  const rowAnswer = tableState.mark?.units["r1"]?.detail.answer;
+  /** @type {NonNullable<import("./domain.js").WidgetStateFor<"lf-table">["done"]>["detail"]} */
+  const clearedDone = { value: null };
+  /** @type {null | undefined} */
+  const clearedDoneValue = tableState.done?.detail.value;
+  if (tableState.done) {
+    /** @type {Readonly<Record<string, string>>} */
+    // @ts-expect-error Unrecorded question verbs may be empty or cleared (`{ value: null }`), so `answered` may be absent.
+    const unsafeAnswered = tableState.done.detail.answered;
+    void unsafeAnswered;
+  }
+  /** @type {WidgetState} */
+  const widensToGeneric = tableState;
+
+  /** @type {import("./domain.js").WidgetStateFor<"lf-options">} */
+  const optionsState = {};
+  /** @type {readonly string[] | null | undefined} */
+  const picked = optionsState.choose?.value;
+  if (optionsState.choose) {
+    /** @type {readonly string[]} */
+    // @ts-expect-error Question verbs can stand cleared (`{ value: null }`).
+    const unsafePicked = optionsState.choose.value;
+    void unsafePicked;
+  }
+
+  /** @type {import("./domain.js").WidgetStateFor<"lf-board">} */
+  const boardState = {};
+  /** @type {Readonly<Record<string, string>> | undefined} */
+  const boardRanks = boardState.move?.ranks;
+
+  return [
+    TableProps,
+    rowAnswer,
+    clearedDone,
+    clearedDoneValue,
+    widensToGeneric,
+    picked,
+    boardRanks,
+  ];
+}
+void widgetContractBoundary;
 
 /** @param {typeof import("/vendor/effect-ui.js").Schema} Schema
  * @param {typeof import("/vendor/effect-ui.js").Html} Html

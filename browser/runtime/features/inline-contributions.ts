@@ -4,7 +4,7 @@
    there: the drawing of the message that holds the widget contributing it draws its
    controls in a group right after the widget, whichever annotation presentation the
    page selects. The widget's seat draws the group beside the widget
-   (host/widget-seat.js, `Seat`), so the group comes and goes with the widget and the
+   (host/widget-host.js, `WidgetHost`), so the group comes and goes with the widget and the
    message's view stays the one owner of its tree. The group draws the controls of the
    contributions whose source is that widget as that drawing drew it (`seated`), faces
    and attributes included (`entryFace`, `entryAttributes`), as the margin's rail draws

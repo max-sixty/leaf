@@ -1,7 +1,7 @@
 /** A header the page fixes at the window's top. Leaf doesn't look for it: the page states
  *  its room as its targets' `scroll-margin-top` (page-layout.md), and a pin on the
  *  header's own words stands in the header, which stands still in the window
- *  (pin-seating.js, `stillBox`). */
+ *  (pin-placement.js, `stillBox`). */
 import type { Page } from "playwright/test";
 import { expect, test } from "../harness/fixtures.ts";
 import { leafPage } from "../harness/serve.ts";

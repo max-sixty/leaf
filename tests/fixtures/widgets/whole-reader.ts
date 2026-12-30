@@ -2,7 +2,7 @@
  * `ThreadPart` of `kind: "thread"`, and keeps each reveal Leaf asks of it in
  * `window.revealed`, in the order asked, for a test to read. */
 import { Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { defineWidget, drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { defineWidget, renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { PrimaryThreadView, type PrimaryEvent, ThreadPart } from "/runtime/threads.js";
 
 type Threads = Extract<PrimaryEvent, { _tag: "Threads" }>["threads"];
@@ -37,7 +37,7 @@ const WholeReader = Html.component({
     Threads: ($, { token, threads }) => ({ ...$.model, token, threads }),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .onMount(

@@ -13,7 +13,7 @@ import {
   Scope,
   UiAtom,
 } from "/vendor/effect-ui.js";
-import { seatLayer } from "/runtime/host/widget-seat.js";
+import { widgetHostLayer } from "/runtime/host/widget-host.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { drawNodes } from "/runtime/readings/authored-tree.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
@@ -61,8 +61,8 @@ export function mountTree(container, nodes, { keys = false, layer } = {}) {
     mountRoot(
       Component.provide(
         keys
-          ? withKeyboard(Component.provide(AuthoredTree, seatLayer))
-          : Component.provide(AuthoredTree, seatLayer),
+          ? withKeyboard(Component.provide(AuthoredTree, widgetHostLayer))
+          : Component.provide(AuthoredTree, widgetHostLayer),
         [TooltipDismissal],
       ),
       {},

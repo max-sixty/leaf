@@ -1,5 +1,5 @@
 /* Widget primitives shared by `effect-widget.ts` (the public widget API) and
-   `host/widget-seat.ts` (Leaf's `Seat`). */
+   `host/widget-host.ts` (Leaf's `WidgetHost`). */
 import {
   Cause,
   Component,
@@ -11,7 +11,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { type DrawnOccurrence, MESSAGE_DRAWING } from "../base/ui-marks.js";
+import { type RenderedOccurrence, MESSAGE_DRAWING } from "../base/ui-marks.js";
 import { objectRef } from "../lib/effect-helpers.js";
 import type { View } from "effect/ui";
 import { failureView, reportFailure } from "../lib/failure.js";
@@ -20,10 +20,10 @@ import { withSource } from "./authored-tree.js";
 import { ReadingRegions, regionArgs } from "./reading-regions.js";
 
 /** The `fallback` of a child component Leaf draws around a widget's own drawing, such as
- *  `drawRoot`'s reading regions and `withKeys`'s key scope. Every child component is a
+ *  `renderHost`'s reading regions and `withKeys`'s key scope. Every child component is a
  *  failure boundary, so a fault in the drawing would fail only that child and leave the
  *  drawing's place empty; thrown on, it fails the widget, whose seat shows the failure,
- *  tells the page and tries the widget again (host/widget-seat.ts). */
+ *  tells the page and tries the widget again (host/widget-host.ts). */
 export const failWidget = ({
   cause,
 }: {
@@ -36,7 +36,7 @@ const OutputReported = UiSchema.TaggedEnum({
   Reported: { reports: Schema.Array(Schema.Any) },
 });
 
-/** Share provider mounted by each widget's `Seat`. A widget with declared `outputs` reports
+/** Share provider mounted by each widget's `WidgetHost`. A widget with declared `outputs` reports
  *  its current values through `reads: { output: { provider: WidgetOutput, optional: true,
  *  report: (model, props) => ({ ... }) } }`. */
 export const WidgetOutput = Html.component({
@@ -65,7 +65,7 @@ let nextDrawing = 0;
 /** Share provider mounted around each drawing of a message's authored HTML. It names that
  *  drawing among the copies of the message that stand at once: its Seats read the name
  *  for their presentation regions, their outputs and their services, and its `body` part
- *  wears it, so what a Seat drew is found in its own copy (references.js, `drawnWidget`). */
+ *  wears it, so what a WidgetHost drew is found in its own copy (references.js, `drawnWidget`). */
 export const DrawingScope = Html.component({
   name: "leaf/DrawingScope",
   model: Schema.String,
@@ -82,7 +82,7 @@ export const DrawingScope = Html.component({
   }),
 });
 
-/** A failure a failure view stands for: the try of the widget that failed (`SeatInner`'s
+/** A failure a failure view stands for: the try of the widget that failed (`WidgetHostInner`'s
  *  attempt) and what the widget's code or module threw. */
 export const FailureRef = Schema.Struct({
   attempt: Schema.Number,
@@ -90,10 +90,10 @@ export const FailureRef = Schema.Struct({
 });
 export type Failure = typeof FailureRef.Type;
 
-/** What a seated widget's subtree reports to its `Seat`: what the seat's reading held as
- *  its place last drew (`drew`, a `DerivedExternal` of host/widget-seat.ts), what it drew
+/** What a seated widget's subtree reports to its `WidgetHost`: what the seat's reading held as
+ *  its place last drew (`drew`, a `DerivedExternal` of host/widget-host.ts), what it drew
  *  in the last draw the seat knew to have committed (`committed`), `"root"` while
- *  `drawRoot`'s element stands mounted (`RootStands`), `"loading"` while the
+ *  `renderHost`'s element stands mounted (`RootStands`), `"loading"` while the
  *  loading view stands in the widget's place, the `failed` failure while the failure
  *  view stands there, and each `busy` report of a `Busy` the widget's view places while
  *  its work draws. A `busy` report carries the id of the `Busy` that
@@ -121,7 +121,7 @@ export const failureIn = (reports: readonly PresentationReport[]) =>
       typeof report === "object" && "failed" in report,
   )?.failed;
 
-/** Share provider mounted by `Seat` collecting what its widget's subtree reports
+/** Share provider mounted by `WidgetHost` collecting what its widget's subtree reports
  *  (`PresentationReport`). */
 export const WidgetPresentation = Html.component({
   name: "leaf/WidgetPresentation",
@@ -173,7 +173,7 @@ const mergeHostReports = (collected: readonly (HostReport | null)[]) => {
   return { keyScope: keyScopes.length ? keyScopes.join(" ") : null, failure };
 };
 
-/** Share provider mounted by `Seat` collecting what a widget's subtree says of the widget
+/** Share provider mounted by `WidgetHost` collecting what a widget's subtree says of the widget
  *  as a whole: a failure its view states beside its drawing, and the key scopes Leaf
  *  names on its element. */
 export const HostMarks = Html.component({
@@ -192,7 +192,7 @@ export const HostMarks = Html.component({
 });
 
 /** What Leaf computes once for a widget's own `<tag>`, which the widget, its loading
- *  view and its failure view each draw (`drawRoot`): the element's attributes (the
+ *  view and its failure view each draw (`renderHost`): the element's attributes (the
  *  author's and their inline style, recorded values and Leaf's marks), the Source it
  *  was drawn from with the data the widget draws from and its `standIn`, the
  *  provenance a listener hears before the drawing, and a failure that stands beside the
@@ -200,7 +200,7 @@ export const HostMarks = Html.component({
 export type WidgetRoot = Readonly<{
   attrs: Readonly<Record<string, string>>;
   source: SourceElement;
-  widget: NonNullable<DrawnOccurrence["widget"]>;
+  widget: NonNullable<RenderedOccurrence["widget"]>;
   quiet: string;
   failure: FailureBeside | null;
 }>;
@@ -235,7 +235,7 @@ const TellBeside = Mount.make(
  *  highlighted, drawn first in the part it speaks for. It is clipped to nothing on
  *  screen (`.lf-quiet`, surfaces.css), and the render check counts it among no words
  *  the page shows. No word draws nothing. */
-export const quietWord = <Msg>(h: Html.H<Msg>, word: string | null | undefined) =>
+export const srOnly = <Msg>(h: Html.H<Msg>, word: string | null | undefined) =>
   word
     ? h.span
         .key("lf-quiet")
@@ -244,7 +244,7 @@ export const quietWord = <Msg>(h: Html.H<Msg>, word: string | null | undefined) 
         .children(word)
     : null;
 
-/** Placed inside `drawRoot`'s element before the callback runs so `Seat` (`Rooted`)
+/** Placed inside `renderHost`'s element before the callback runs so `WidgetHost` (`Rooted`)
  *  knows the widget mounted the root element it was given. */
 const RootStands = Component.define({
   name: "leaf/RootStands",
@@ -270,7 +270,7 @@ const RootStands = Component.define({
  *  what `view` draws; and an element its attributes make a reading region's body or
  *  bound holds that region (readings/reading-regions.js, `ReadingRegions`). A component
  *  drawn with no `root`, as a story draws one, draws a `div`. */
-export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
+export const renderHost = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
   h: Html.H<Msg>,
   view: (root: Html.Element<Msg, never, Html.Events, HTMLElement>) => B,
 ) => {
@@ -278,7 +278,7 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
   // Both branches carry what the drawing requires to the widget's own requirements.
   if (!root) return view(h.div as never);
   const { style: authoredStyle, ...attrs } = root.attrs;
-  const quiet = quietWord(h, root.quiet);
+  const quiet = srOnly(h, root.quiet);
   const element = withSource(
     new Html.Element<Msg, never, Html.Events, HTMLElement>(root.source.tag).attrs(
       attrs,
@@ -294,7 +294,7 @@ export const drawRoot = <Msg, B extends Html.Element<Msg, any, any, any, any>>(
   );
   if (!(drawn instanceof Html.Element))
     throw new TypeError(
-      "leaf: drawRoot's callback returns the root it is given, such as" +
+      "leaf: renderHost's callback returns the root it is given, such as" +
         " root.children(withKeys(…)), not what stands in it",
     );
   const own = drawn.elementAttrs.style;

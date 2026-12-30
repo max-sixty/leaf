@@ -15,22 +15,22 @@ import {
  *  element it was drawn from, and for a widget's `<tag>`, the data the widget draws from
  *  and what its module says that data holds for a key it hasn't drawn
  *  (readings/authored-tree.js, `withSource`). */
-export type DrawnOccurrence = NonNullable<Element["lfDrawn"]>;
+export type RenderedOccurrence = NonNullable<Element["lfDrawn"]>;
 
 /** The authored `Source` element `node` was drawn from, or null for a node no Source
  *  drew: Leaf's chrome, words or boxes a widget drew, text. The authored rendering
  *  boundary associates each element it draws with its Source in the commit that draws
  *  it, an ordinary element as `drawPlainElement` draws it (readings/authored-tree.js)
  *  and a widget's `<tag>` from what its seat computes for it
- *  (readings/widget-primitives.js, `drawRoot`), in each of its views: loading, drawn and
+ *  (readings/widget-primitives.js, `renderHost`), in each of its views: loading, drawn and
  *  failed. A revision associates the element it keeps
  *  with the new Source, and a message drawn twice draws two elements for each of its
  *  Source elements, each associated with it. */
 export const drawnFrom = (node: Node) =>
   (node as Partial<Element>).lfDrawn?.source ?? null;
 
-/** Whether `element` is a widget's `<tag>`, as its views draw it (`drawRoot`). */
-export const isWidgetHost = (element: Element) => element.lfDrawn?.widget !== undefined;
+/** Whether `element` is a widget's `<tag>`, as its views draw it (`renderHost`). */
+export const isWidgetTag = (element: Element) => element.lfDrawn?.widget !== undefined;
 
 /** The data the widget whose `<tag>` is `element` draws from, as its props carry it. */
 export const widgetDataOf = (element: Element) => element.lfDrawn?.widget?.data ?? {};
@@ -201,7 +201,7 @@ export const generatedOver = (el: Element, frame: Element | null | undefined) =>
   const marked = markedOver(el, GENERATED, `[${AUTHORED}]`, frame);
   if (marked) return marked;
   for (let a: Element | null = el; a; a = upFrom(a)) {
-    if (a !== el && isWidgetHost(a)) return a;
+    if (a !== el && isWidgetTag(a)) return a;
     if (a.hasAttribute(AUTHORED) || drawnFrom(a)) return null;
     if (a === frame) return null;
   }
@@ -210,7 +210,7 @@ export const generatedOver = (el: Element, frame: Element | null | undefined) =>
 
 // The generated element `node` stands in, within `frame` (`generatedOver` for elements,
 // plus direct non-whitespace text children of a mounted widget host `<tag>`, since
-// authored bare text placed via `drawSource` carries `<span data-lf-authored="text">`).
+// authored bare text placed via `renderSource` carries `<span data-lf-authored="text">`).
 export const generatedNode = (
   node: Node,
   frame: Element | null | undefined,
@@ -220,7 +220,7 @@ export const generatedNode = (
   const over = generatedOver(el, frame);
   if (over) return over;
   return node.nodeType === Node.TEXT_NODE &&
-    isWidgetHost(el) &&
+    isWidgetTag(el) &&
     /\S/.test((node as Text).data)
     ? el
     : null;

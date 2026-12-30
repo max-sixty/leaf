@@ -14,7 +14,7 @@ import {
   Busy,
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -91,7 +91,7 @@ const PrBrief = Html.component({
     const value = h.props.value?.value ?? null;
     const origin = h.props.value?.origin ?? null;
     if (!value)
-      return drawRoot(h, (root) =>
+      return renderHost(h, (root) =>
         root
           .onMount(Dress({ value }))
           .children(
@@ -103,7 +103,7 @@ const PrBrief = Html.component({
 
     const identity = `${value.repository}#${value.number}`;
     const checks = Object.entries(value.checks).sort(([a], [b]) => a.localeCompare(b));
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.onMount(Dress({ value })).children(
         h.article
           .key(identity)

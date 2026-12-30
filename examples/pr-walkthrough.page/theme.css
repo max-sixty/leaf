@@ -30,5 +30,5 @@ section > lf-pr-brief:last-child {
 }
 .pr-observed {
   color: var(--lf-muted);
-  font: var(--lf-t-6) / 1.4 var(--lf-sans);
+  font: var(--lf-text-xs) / 1.4 var(--lf-sans);
 }

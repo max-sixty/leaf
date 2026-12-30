@@ -9,7 +9,7 @@
  * than a button so its words stay selectable in WebKit (`selectableAttributes`). */
 import type { Html } from "/vendor/effect-ui.js";
 import { selectableAttributes } from "/runtime/lib/controls.js";
-import { drawInline, joinInline, type Inline } from "/runtime/lib/inline.js";
+import { renderInline, joinInline, type Inline } from "/runtime/lib/inline.js";
 
 // `dir="auto"` passes over a `bdi`, so the names say which way the row reads.
 const SETTLED: Inline = [{ tag: "bdi", children: ["Settled: "] }];
@@ -44,7 +44,7 @@ export const SettledRow = <Msg>(
         .attr("dir", "auto")
         .children(
           names.length
-            ? drawInline(h, joinInline([SETTLED, joinInline(names, ", ")], ""))
+            ? renderInline(h, joinInline([SETTLED, joinInline(names, ", ")], ""))
             : "Settled",
         ),
       changes ? h.span.class("lf-settled-diff lf-tag").children(`Δ${changes}`) : null,

@@ -10,7 +10,7 @@
  * stand on their element as a fallback, or nowhere without one.
  */
 
-import { excerptWords, labelWords, lastWords } from "../lib/words.js";
+import { excerptWords, labelWords, lastWords } from "../lib/text-format.js";
 import { anchorKey, fragmentId, fragmentKey } from "../base/anchor-coordinate.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { PAGE_OUTPUT_SCOPE, pageScriptsRan } from "../state/page-source.js";
@@ -38,7 +38,7 @@ import {
   ADDRESS,
   inUi,
   inChrome,
-  isWidgetHost,
+  isWidgetTag,
   standInsFor,
   widgetDataOf,
 } from "../base/ui-marks.js";
@@ -253,7 +253,7 @@ export function withShown(get: AtomRead, anchor: Anchor): Anchor {
   const at = datum && !quote ? resolveAnchor(anchor) : null;
   const said =
     at?.kind === "element" && at.exact
-      ? textNodesUnder(at.element, "says", isWidgetHost, "prose", {
+      ? textNodesUnder(at.element, "says", isWidgetTag, "prose", {
           drawn: true,
           upTo: SHOWN_WORDS + 1,
         })
@@ -1119,7 +1119,7 @@ export function focusTargetAt(node: Element): AimTarget | null {
 // captured (`designTargetAt`), a passage a widget marks with its context
 // (`passageAimTarget`), a mark with its name (`markName`), and any other target as it
 // is. What a caller added to the target, such as the point a press landed on
-// (pointed-place.js), stays with it.
+// (anchor-line.js), stays with it.
 export const captured = <T extends AimTarget | null | undefined>(target: T): T => {
   if (!target?.capture) return target;
   const { capture, ...added } = target;

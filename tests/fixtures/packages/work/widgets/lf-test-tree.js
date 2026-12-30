@@ -4,7 +4,7 @@ import { Html, Schema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
-  drawRoot,
+  renderHost,
   InputReading,
   widgetProps,
 } from "/runtime/effect-widget.js";
@@ -47,7 +47,7 @@ const TestTree = Html.component({
     const view = h.props.value?.value ?? null;
     const record = view && id && Object.hasOwn(view, id) ? view[id] : undefined;
     const present = record !== undefined;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.details
           .class("atlas-tree")

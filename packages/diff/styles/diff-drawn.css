@@ -38,8 +38,8 @@
     padding: 7px var(--lf-diff-head-inset);
     font: var(--lf-font-ui);
     color: var(--lf-ink);
-    --lf-ground: var(--lf-paper);
-    background: var(--lf-ground);
+    --lf-surface: var(--lf-paper);
+    background: var(--lf-surface);
   }
   :scope > .lf-diff-body .lf-diff-fold > .lf-error {
     margin: 0;
@@ -348,7 +348,7 @@
     flex: none;
     width: var(--lf-diff-gutter);
     margin-inline-end: calc(-1 * var(--lf-diff-gutter));
-    --lf-aim-floor: 0px;
+    --lf-target-min: 0px;
     min-width: 0;
     min-height: 0;
     padding: 0 1ch;
@@ -452,8 +452,8 @@
     padding: 7px 10px;
     color: var(--lf-muted);
     font: var(--lf-font-small);
-    --lf-ground: var(--lf-paper);
-    background: var(--lf-ground);
+    --lf-surface: var(--lf-paper);
+    background: var(--lf-surface);
   }
   .lf-diff-stat {
     color: var(--lf-muted);
@@ -476,8 +476,8 @@
     border-radius: 0;
     overflow: visible;
     color: var(--lf-ink);
-    --lf-ground: var(--lf-card);
-    background: var(--lf-ground);
+    --lf-surface: var(--lf-card);
+    background: var(--lf-surface);
   }
   :scope > .lf-diff-body code[data-code] {
     isolation: isolate;
@@ -500,7 +500,7 @@
       code[data-code][data-lf-more-before]
       span.lf-diff-line-number {
       background:
-        linear-gradient(to left, var(--lf-rule) 1px, transparent 1px), var(--lf-ground);
+        linear-gradient(to left, var(--lf-rule) 1px, transparent 1px), var(--lf-surface);
     }
   }
   /* Where a row's code starts, past its numbers and its sign, for separators, thread
@@ -543,13 +543,13 @@
     background: var(--lf-code-del-fill);
   }
   .lf-diff-line[data-line-type="change-deletion"] > .lf-diff-line-number {
-    --lf-ground: var(--lf-code-del-fill);
+    --lf-surface: var(--lf-code-del-fill);
   }
   .lf-diff-line[data-line-type="change-addition"] {
     background: var(--lf-code-add-fill);
   }
   .lf-diff-line[data-line-type="change-addition"] > .lf-diff-line-number {
-    --lf-ground: var(--lf-code-add-fill);
+    --lf-surface: var(--lf-code-add-fill);
   }
   .lf-diff-line[data-line-type="change-deletion"] > button {
     color: var(--lf-danger-ink);
@@ -567,8 +567,8 @@
   [data-no-newline] {
     padding-inline: calc(var(--lf-diff-gutter) + 2ch) var(--lf-sp-2);
     color: var(--lf-muted);
-    --lf-ground: var(--lf-paper);
-    background: var(--lf-ground);
+    --lf-surface: var(--lf-paper);
+    background: var(--lf-surface);
     white-space: pre-wrap;
   }
   [data-separator] svg {

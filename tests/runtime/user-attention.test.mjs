@@ -1,8 +1,8 @@
-/* Who counts as reading the page (transport/person-reading.js): what the page sends as
+/* Who counts as reading the page (transport/user-attention.js): what the page sends as
    the user's attention waits on this one answer. */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { personIsReading, personSeesPage } from "/runtime/transport/person-reading.js";
+import { isUserFocused, isUserViewing } from "/runtime/transport/user-attention.js";
 
 test("a person reads a page they have in front of them, and a script reads none", (t) => {
   const reading = {
@@ -24,7 +24,7 @@ test("a person reads a page they have in front of them, and a script reads none"
   const answers = (change) => {
     const before = { ...reading };
     Object.assign(reading, change);
-    const said = [personSeesPage(server), personIsReading(server)];
+    const said = [isUserViewing(server), isUserFocused(server)];
     Object.assign(reading, before);
     return said;
   };

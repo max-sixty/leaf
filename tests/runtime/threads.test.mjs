@@ -16,7 +16,7 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { drawRoot, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget, seatWidgets } from "./test-widgets.mjs";
 import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -281,7 +281,7 @@ test("ThreadCards offers its outlet while the widget draws it", async () => {
       Hide: ($) => $.evolve({ show: false }),
     },
     view: (h, model) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.button.attr("data-swap", "").on("click", Msg.Swap({ item: "line:2" })),
@@ -341,7 +341,7 @@ test("ThreadCards, PrimaryThreadView, and ThreadPart require no services and wor
       init: () => ({ opened: null }),
       update: { Opened: ($, { thread }) => $.evolve({ opened: thread }) },
       view: (h, model) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div.children(
               h.span
@@ -398,7 +398,7 @@ test("ThreadMark draws a Comment button when commentable, routes mark presses th
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           ThreadMark(h, { key: "comment", props: { class: "host-comment" } }),
         ),
@@ -488,7 +488,7 @@ const readerView = (seen, { holds = false } = {}) =>
         $.evolve({ holding: false, ready: Math.max($.model.ready, $.model.owed) }),
     },
     view: (h, model) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.section
             .key("reader")

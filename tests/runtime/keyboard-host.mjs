@@ -12,12 +12,16 @@ import {
   Layer,
   Schema,
   UiAtom,
+  UiSchema,
 } from "/vendor/effect-ui.js";
+import { TestHost } from "effect/ui/testing";
+import { HtmlPlay, TestGlobalEvents } from "effect/ui/html/testing";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
+import { currentLocationLayer } from "/runtime/dom/focus.js";
 import { Keys } from "/runtime/dom/keyboard/keyboard.js";
 import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
-import { reportedKeys } from "/runtime/dom/keyboard/key-scopes.js";
+import { KeyScopeRows, reportedKeys } from "/runtime/dom/keyboard/key-scopes.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
@@ -124,4 +128,79 @@ export function scopeOn(element, name, rows, press) {
     withdraw();
     element.removeAttribute(KEY_SCOPE);
   };
+}
+
+/** Force `document.hasFocus()` to return `true` for the length of `t` so
+ *  `advertisesKeys` draws `aria-keyshortcuts` and menu key badges as in a focused tab.
+ * @param {{ after: (fn: () => unknown) => void }} t */
+export function withFocusedWindow(t) {
+  const originalHasFocus = document.hasFocus;
+  document.hasFocus = () => true;
+  window.dispatchEvent(new window.Event("focus"));
+  t.after(() => {
+    document.hasFocus = originalHasFocus;
+    window.dispatchEvent(new window.Event("focus"));
+  });
+}
+
+const GlobalScopePressed = UiSchema.TaggedEnum({
+  Hit: { command: Schema.String, binding: Schema.NullOr(Schema.String) },
+});
+
+/** Mount `Keys` alongside `scopes` (and optional `extraChildren` key views) on
+ *  `TestHost` + `TestGlobalEvents` with `currentLocationLayer`, returning a `fire`
+ *  helper and recorded `[command, binding]` invocations.
+ * @param {readonly any[]} scopes
+ * @param {(ctx: { fire: (payload: object) => Effect.Effect<boolean, never, TestGlobalEvents>, ran: () => readonly (readonly [string, string | null])[], clear: () => void }) => Effect.Effect<void, any, any>} body
+ * @param {readonly ((h: any, key: string) => any)[]} [extraChildren] */
+export function withTestGlobalKeys(scopes, body, extraChildren = []) {
+  const ran = [];
+  const Root = Html.component({
+    name: "TestGlobalKeysHarness",
+    model: Schema.Null,
+    message: GlobalScopePressed,
+  }).make({
+    init: () => null,
+    update: {
+      Hit: ($, { command, binding }) => {
+        ran.push([command, binding]);
+        return $.model;
+      },
+    },
+    view: (h) =>
+      contents(h, [
+        ...extraChildren.map((draw, i) => draw(h, `extra-${i}`)),
+        ...scopes.map((scope, i) =>
+          KeyScopeRows(h, {
+            key: `scope-${i}`,
+            props: { scope },
+            onEmit: {
+              Pressed: ({ command, binding }) =>
+                GlobalScopePressed.Hit({ command, binding }),
+            },
+          }),
+        ),
+        Keys(h, { key: "keys" }),
+      ]),
+  });
+  const env = currentLocationLayer.pipe(
+    Layer.provideMerge(TestHost.layer()),
+    Layer.provideMerge(TestGlobalEvents.layer),
+    Layer.provideMerge(documentRuntime.layer),
+  );
+  return Effect.gen(function* () {
+    yield* HtmlPlay.make(Root, {});
+    yield* TestHost.settle;
+    yield* Effect.promise(() => Promise.resolve());
+    yield* TestHost.settle;
+    const fire = (payload) =>
+      Effect.gen(function* () {
+        const prevented = yield* TestGlobalEvents.fire("document", "keydown", payload);
+        yield* TestHost.settle;
+        yield* Effect.promise(() => Promise.resolve());
+        yield* TestHost.settle;
+        return prevented;
+      });
+    yield* body({ fire, ran: () => [...ran], clear: () => (ran.length = 0) });
+  }).pipe(Effect.scoped, Effect.provide(env), Effect.runPromise);
 }

@@ -17,7 +17,7 @@
    words, as its message draws its pictures.
 
    Send takes presses only once the pointer has rested on it, where it stands over the
-   words' last line (`ArmSend`, lib/rest-arming.js); the frame says where the pointer
+   words' last line (`ArmSend`, lib/hover-dwell.js); the frame says where the pointer
    stands (`data-lf-send-pointed`, `data-lf-send-armed`), which response.css reads. */
 import {
   Effect,
@@ -31,7 +31,7 @@ import {
 import type { View } from "effect/ui";
 import { actionPress } from "../lib/controls.js";
 import { keepsFocus } from "../lib/effect-helpers.js";
-import { restArming } from "../lib/rest-arming.js";
+import { hoverDwell } from "../lib/hover-dwell.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
 import { KeyScope, runsIf } from "../dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";
@@ -164,7 +164,7 @@ export const ArmSend = Mount.makeStream(
       Effect.gen(function* () {
         const frame = send.parentElement;
         if (!frame) return;
-        const arming = restArming(() => send, {
+        const arming = hoverDwell(() => send, {
           point: () => Queue.offerUnsafe(queue, FrameMessage.PointedSend()),
           arm: () => Queue.offerUnsafe(queue, FrameMessage.ArmedSend()),
           unpoint: () => Queue.offerUnsafe(queue, FrameMessage.LeftSend()),
@@ -404,7 +404,7 @@ export const CompositionFrame = Html.component({
             : null,
           dictation && mic ? microphone(h, dictation, mic.scope) : null,
           h.kbd
-            .class("lf-key-badge lf-binding-seat lf-compose-key")
+            .class("lf-key-badge lf-binding-slot lf-compose-key")
             .attr("aria-hidden", "true")
             .children(h.reads.advertises ? corner : ""),
           h.div

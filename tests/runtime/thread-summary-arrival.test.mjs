@@ -1,12 +1,13 @@
 /* What a summary arriving in a drawn thread asks of the messages there
-   (records/thread/held-news.js, `keptOpenSummaries`): whether the user holds or reads
+   (records/thread/deferred-updates.js, `keptOpenSummaries`): whether the user holds or reads
    one it folds, which it asks of the messages it covers alone. */
 
 import assert from "node:assert/strict";
 import test from "node:test";
 import "./boot.mjs";
 
-const { keptOpenSummaries } = await import("/runtime/records/thread/held-news.js");
+const { keptOpenSummaries } =
+  await import("/runtime/records/thread/deferred-updates.js");
 
 test("a summary arriving asks only the messages it folds, however long the thread", (t) => {
   const { getBoundingClientRect } = Element.prototype;

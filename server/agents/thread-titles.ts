@@ -16,7 +16,7 @@ import {
   Schedule,
   type Scope,
 } from "effect";
-import { excerptWords } from "../../browser/runtime/lib/words";
+import { excerptWords } from "../../browser/runtime/lib/text-format";
 import { FileLock } from "../platform/file-lock";
 import { Leases } from "../platform/leases";
 import { providing } from "../platform/util";

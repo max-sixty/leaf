@@ -1,6 +1,6 @@
 /* A document owns one text and its source/preview readings. The text is its `value`,
  * which Leaf sets from a bound source or widget output, or from the `<pre>` the page
- * wrote when the markup binds neither (host/widget-seat.js). A value
+ * wrote when the markup binds neither (host/widget-host.js). A value
  * may name its file beside the text, which the caption shows and the readings' identity
  * carries (`marks`). Optional previews switch between Preview and Source tabs with
  * keyboard, reveal, and tab memory. A document takes its text's height,
@@ -53,7 +53,7 @@
  * defineWidget's box, before the `<pre>` the page wrote, which the view stops
  * drawing once the document has drawn: the figure and its caption, the lf-tabs set and
  * its two panels, the listing's `pre`, `code` and rows, the Markdown preview's Source
- * nodes (`drawSource`), an HTML preview's frame and the text it loads, and the press
+ * nodes (`renderSource`), an HTML preview's frame and the text it loads, and the press
  * under the readings with its count, from the Model. The Model holds the input's
  * reading the readings last drew (`drawn`), its value and where the value came from,
  * the listing of its rows (`listing`), the Markdown preview's Source nodes
@@ -78,7 +78,7 @@
  *   view draws: the runs it draws, their colour, the drawn heights a new size leaves
  *   out of date, and the line length it measures for `update`.
  *
- * `Seat` marks `data-lf-rendered` on the element the view draws once the first drawing
+ * `WidgetHost` marks `data-lf-rendered` on the element the view draws once the first drawing
  * stands.
  *
  * Rejected simpler alternatives (maintainer decision):
@@ -115,8 +115,8 @@ import {
   type DataOrigin,
   itemMarks,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   Focus,
   InputReading,
   markdownSource,
@@ -141,7 +141,7 @@ import { plainPress } from "/runtime/lib/keys.js";
 import { markdownSourceOffset } from "/runtime/lib/markdown.js";
 import { markdownFileFragment, yaml } from "./markdown-file.js";
 import { MAX_EDIT_LENGTH } from "/runtime/lib/text-alignment.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 import {
   ensureSyntaxLanguage,
   sourceCodeLanguage,
@@ -1652,7 +1652,7 @@ export const TextDocument = Html.component({
     const markdownPreview = h.div
       .class("lf-text-document-preview lf-markdown-body")
       .attrs(shown)
-      .children(previewNodes ? drawSource(h, previewNodes) : null);
+      .children(previewNodes ? renderSource(h, previewNodes) : null);
     const readings = preview
       ? [
           // Its `lf-` id keeps the generated holder out of commentable targets while
@@ -1721,7 +1721,7 @@ export const TextDocument = Html.component({
     const busy =
       (turn !== "later" && drawn !== value && failure === null) ||
       (preview === "html" && drawn !== undefined && loadedFrame !== source);
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .onMount(
           ReadingsMount({ value, drawn, ready: loaded(h.props, h.queries.grammar) }),
@@ -1739,7 +1739,7 @@ export const TextDocument = Html.component({
           // Until the first value draws, the written children stand in its place, which the
           // first drawing's measure keeps the box of (`firstBox`).
           drawn === undefined && h.props.children?.length
-            ? drawSource(h, h.props.children)
+            ? renderSource(h, h.props.children)
             : null,
         ),
     );

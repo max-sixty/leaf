@@ -57,7 +57,11 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { closeNativeLayer, handBack, letGo } from "../readings/let-go.js";
+import {
+  closeNativeLayer,
+  returnFocus,
+  blurToReading,
+} from "../readings/focus-return.js";
 import { blurFocused, readCaret, type FocusDestination } from "../dom/focus-targets.js";
 import { isLocationWithin } from "../dom/focus.js";
 import { KEY_SCOPE } from "../dom/keyboard/key-location.js";
@@ -67,7 +71,7 @@ import { readAtom, type AtomRead } from "../base/state-atom.js";
 import { actionPress } from "../lib/controls.js";
 import { contents } from "../lib/effect-helpers.js";
 import { onPressOutside } from "../lib/press-outside.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 
 /** The key of the history entry the user stands on. */
 export const EntryPlaceSchema = Schema.NullOr(Schema.String);
@@ -106,8 +110,8 @@ export const handOn = <L extends Element>(
 
 /** Where a close made beside the view that draws a layer hands on the user the layer
  *  held, once the draw that took it away has committed: back to the first of `places`
- *  that takes focus, else onto the page (readings/let-go.js, `handBack`), or, where it
- *  names no place, onto the page beside `from` (`letGo`), while the gesture that closed
+ *  that takes focus, else onto the page (readings/focus-return.js, `returnFocus`), or, where it
+ *  names no place, onto the page beside `from` (`blurToReading`), while the gesture that closed
  *  it is still their latest (`intent`). `after` then puts back what the layer took, such
  *  as the words the user had selected. Host code alone holds one, in the record of what
  *  the layer stands for, where the close writes it and every write that stands the layer
@@ -140,8 +144,8 @@ export const leaveCommand = <L extends Element>(
       const leaving = owed();
       if (leaving?.intent())
         yield* handOn(readAtom, layer, () => {
-          if (leaving.places.length) handBack(...leaving.places);
-          else letGo(leaving.from);
+          if (leaving.places.length) returnFocus(...leaving.places);
+          else blurToReading(leaving.from);
           leaving.after?.();
         });
       return Component.noop;

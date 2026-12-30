@@ -1,7 +1,7 @@
 /* What changed since the user last saw the page, and the row Versions names for it.
 
    A revision counts as seen when it is on the page while the user is there: reading it,
-   as a message's read also asks (transport/person-reading.js), with the reading continuous
+   as a message's read also asks (transport/user-attention.js), with the reading continuous
    (base/reading-continuity.js). Revisions landing while the user types in a terminal
    beside the browser are not seen. When the user leaves, the tab going hidden or
    closing or the window losing focus to another application, the tab posts a `seen`
@@ -66,7 +66,7 @@
    come back.
 
    As the page opens, the draft the user left on it is said after this count
-   (panel/left-drafts.ts).
+   (panel/saved-drafts.ts).
 
    Only the page itself takes part: a sample or other framed page is part of the page
    around it, and a reader of a hosted copy, who has no private page until they act
@@ -77,7 +77,7 @@ import { DocumentConfig } from "../state/context.js";
 import { runtimeAtoms } from "../state/context.js";
 import { continuousAtom, readingIsContinuous } from "../base/reading-continuity.js";
 import { unhandledRunner } from "../base/effect-runtime.js";
-import { personIsReading } from "../transport/person-reading.js";
+import { isUserFocused } from "../transport/user-attention.js";
 import { ServerClient } from "../transport/server-client.js";
 import { pagePresented } from "../base/page-paint.js";
 import { afterPresentation } from "../readings/presentation.js";
@@ -95,7 +95,7 @@ import {
   type ComparisonBase,
   revisionBase,
 } from "../features/version-comparison.js";
-import { counted } from "../lib/words.js";
+import { counted } from "../lib/text-format.js";
 import type { ServedReading, ServedRevision } from "../../types/contract.js";
 
 // The newest revision a tab showed as its page left, which the tab keeps for the page
@@ -118,14 +118,18 @@ export type SinceSeenOptions = Readonly<{
   markSeen: (revision: number) => unknown;
   // Whether the floating panel's Versions stands open (panel/panel-state.js).
   versionsShown: (get: AtomRead) => boolean;
-  // Says a draft left on the page (panel/left-drafts.js).
-  sayLeftDraft: Effect.Effect<void, never, AtomRegistry.AtomRegistry | Notifications>;
+  // Says a draft left on the page (panel/saved-drafts.js).
+  announceSavedDraft: Effect.Effect<
+    void,
+    never,
+    AtomRegistry.AtomRegistry | Notifications
+  >;
 }>;
 
 export const sinceSeenLayer = ({
   markSeen,
   versionsShown,
-  sayLeftDraft,
+  announceSavedDraft,
 }: SinceSeenOptions) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
@@ -164,7 +168,7 @@ export const sinceSeenLayer = ({
         config.liveRoot &&
         serverClient.sessionIsActive() &&
         hasState;
-      const attended = () => personIsReading(serverClient) && readingIsContinuous();
+      const attended = () => isUserFocused(serverClient) && readingIsContinuous();
       const newestSeen = (seen: Seen | null) =>
         !shown || (seen && seen.revision >= shown.revision) ? seen : shown;
       const versionAt = (
@@ -245,7 +249,7 @@ export const sinceSeenLayer = ({
           const told = since && missed ? tell(revisionBase(since), mine) : Effect.void;
           runTell(
             told.pipe(
-              Effect.andThen(opening ? sayLeftDraft : Effect.void),
+              Effect.andThen(opening ? announceSavedDraft : Effect.void),
               Effect.andThen(Effect.sync(() => void (opening = false))),
             ),
           );

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
-import { drawRoot } from "/runtime/effect-widget.js";
+import { renderHost } from "/runtime/effect-widget.js";
 import "./page-inputs.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
@@ -270,7 +270,7 @@ test("a published reply to a thread changes its own message and the reactions it
 });
 
 test("a resolved thread keeps reactions on agent messages and stays resolved when one changes", async () => {
-  const { threadChange } = await import("/runtime/records/thread/held-news.js");
+  const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
   const reacting = {
     ...NO_DOCUMENT,
     registry: { $reactions: { emoji: ["👍", "👎"] } },
@@ -1146,7 +1146,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
           ),
       },
       view: (h, model) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(
             h.div
               .attr("data-shown", model.shown)
@@ -1292,12 +1292,13 @@ test("HoldReading holds what replaces an empty reading it drew, and draws at onc
   }
 });
 
-// The places drawing one thread (held-news.js, `decide`): a reading of the thread with
+// The places drawing one thread (deferred-updates.js, `decide`): a reading of the thread with
 // an opening and the agent's answer saying `answer`, and what each place measured of it.
 const placesOf = async () => {
-  const { decide, shownIn } = await import("/runtime/records/thread/held-news.js");
+  const { decide, shownIn } =
+    await import("/runtime/records/thread/deferred-updates.js");
   const { threadReading } = await import("/runtime/records/thread/thread-card.js");
-  const { threadChange } = await import("/runtime/records/thread/held-news.js");
+  const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
   const reading = (answer, extra = [], changes = {}, tasks = []) =>
     threadReading(
       readThreadRecords(
@@ -1490,7 +1491,7 @@ test("a card leaving before its successor hands on the summaries it kept open", 
   assert.deepEqual(shownIn(state, "outlet")?.keptOpen, ["fold"]);
 });
 
-// What holds where (held-news.js, `holds`): nothing before the page has read the log,
+// What holds where (deferred-updates.js, `holds`): nothing before the page has read the log,
 // while the reading is broken or a gesture of the user's stands in the thread, nor in a
 // closed disclosure; the panel's view shows an answer the agent owes; the
 // margin's card shows a resolution; a seat shows a reader in it all but a resolution.
@@ -1543,10 +1544,10 @@ test("each surface's rule for what it holds", async () => {
   );
 });
 
-// A thread a card holds news of reads as it drew it (held-news.js, `withheld`), so a
+// A thread a card holds news of reads as it drew it (deferred-updates.js, `withheld`), so a
 // reaction taken back in another tab while a reply stands on it stays the mark drawn.
 test("held news keeps a reaction taken back elsewhere as it was drawn", async () => {
-  const { withheld } = await import("/runtime/records/thread/held-news.js");
+  const { withheld } = await import("/runtime/records/thread/deferred-updates.js");
   /** @param {boolean} taken */
   const record = (taken) => {
     const said = (id, seq, author, parent, text) => ({
@@ -1593,7 +1594,7 @@ test("held news keeps a reaction taken back elsewhere as it was drawn", async ()
 });
 
 test("news answers what the agent owes the thread or the user's last words", async () => {
-  const { threadChange } = await import("/runtime/records/thread/held-news.js");
+  const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
   const root = {
     id: "question",
     key: "question",
@@ -1643,7 +1644,7 @@ test("news answers what the agent owes the thread or the user's last words", asy
 });
 
 test("a step its turn ended above the user's message is news a seat can hold", async () => {
-  const { threadChange } = await import("/runtime/records/thread/held-news.js");
+  const { threadChange } = await import("/runtime/records/thread/deferred-updates.js");
   const root = {
     id: "question",
     key: "question",

@@ -36,7 +36,7 @@ import {
 import { readThreads } from "/runtime/threads.js";
 import {
   defineWidget,
-  drawRoot,
+  renderHost,
   Focus,
   Kept,
   ScrollIntoView,
@@ -47,12 +47,12 @@ import {
 import { hostIn } from "/runtime/lib/composed-tree.js";
 import { SECTION_TAGS } from "/runtime/lib/element-title.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
-import { drawInline, type Inline } from "/runtime/lib/inline.js";
-import { layoutPx } from "/runtime/lib/keeps.js";
+import { renderInline, type Inline } from "/runtime/lib/inline.js";
+import { layoutPx } from "/runtime/lib/dom-diff.js";
 import { clamp, overlapsAcross } from "/runtime/lib/rect.js";
 import { childElements, elementChildren } from "/runtime/lib/source-nodes.js";
 import { tooltip } from "/runtime/lib/tooltip.js";
-import { counted } from "/runtime/lib/words.js";
+import { counted } from "/runtime/lib/text-format.js";
 import { searchCounts } from "./search-counts.js";
 
 type Key = Readonly<{ id: string; maxLevel: number }>;
@@ -559,11 +559,19 @@ const marksWords = ({ matches, questions, threads, changes }: Marks) =>
     .filter(Boolean)
     .join(" · ");
 
+export const TocKept = Kept.atom({
+  key: "fold",
+  schema: Schema.NullOr(Schema.Boolean),
+  defaultValue: () => null,
+});
+
+const openOf = (kept: boolean | null, attrs: (typeof props.Type)["attrs"]) =>
+  kept ?? attrs?.open !== undefined;
+
 export const Toc = Html.component({
   name: "Toc",
   props,
   model: Schema.Struct({
-    open: Schema.Boolean,
     held: Schema.Boolean,
     current: Schema.Number,
     covered: Schema.Boolean,
@@ -571,10 +579,12 @@ export const Toc = Html.component({
     off: Schema.Array(Schema.Number),
   }),
   message: TocMessage,
-  reads: { rows: { provider: TocRows, select: (_model, props) => keyOf(props) } },
+  reads: {
+    fold: { provider: TocKept, select: (_model, props) => props },
+    rows: { provider: TocRows, select: (_model, props) => keyOf(props) },
+  },
 }).make({
-  init: ({ props: { attrs, kept } }) => ({
-    open: kept?.fold ? kept.fold === "open" : attrs?.open !== undefined,
+  init: () => ({
     held: false,
     current: 0,
     covered: false,
@@ -588,14 +598,9 @@ export const Toc = Html.component({
     Entered: ($) => $.evolve({ held: true }),
     Left: ($) => ($.model.mapped ? $.evolve({ held: false }) : $),
     Folded: ($, { open }) =>
-      open === ($.model.open || $.model.held)
+      open === (openOf($.reads.fold, $.props.attrs) || $.model.held)
         ? $
-        : $.evolve({ open, held: false }).run(
-            Kept.set(
-              { id: keyOf($.props).id, name: "fold", scope: $.props.scope },
-              open ? "open" : "closed",
-            ),
-          ),
+        : $.evolve({ held: false }).run(TocKept.set($.props, open)),
     Chose: ($, { row }) => $.run(GoToSection.make({ ...keyOf($.props), row })),
   },
   view: (h, model) => {
@@ -639,7 +644,7 @@ export const Toc = Html.component({
               : link.on("click", () => TocMessage.Chose({ row: index }), {
                   preventDefault: "always",
                 })
-            ).children(drawInline(h, label)),
+            ).children(renderInline(h, label)),
             { key: `row:${key}`, side: "inline-end", detail: [marksWords(held)] },
           ),
           h.span.class("lf-toc-marker").attr("aria-hidden", "true"),
@@ -649,7 +654,7 @@ export const Toc = Html.component({
       "data-lf-toc-empty": rows.length ? undefined : "",
       "data-lf-toc-covered": model.covered ? "" : undefined,
     };
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.attrs(marked).children(
         h.nav
           .class("lf-toc-nav lf-ui")
@@ -658,7 +663,7 @@ export const Toc = Html.component({
           .children(
             h.details
               .class("lf-toc-disclosure")
-              .open(model.open || model.held)
+              .open(openOf(h.reads.fold, h.props.attrs) || model.held)
               .on("toggle", ({ open }) => TocMessage.Folded({ open }))
               .children(
                 h.summary
@@ -683,4 +688,4 @@ export const Toc = Html.component({
   },
 });
 
-export default defineWidget("lf-toc", Toc, { kept: ["fold"] });
+export default defineWidget("lf-toc", Toc);

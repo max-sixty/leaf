@@ -70,8 +70,8 @@ declare global {
     /** The authored `SourceElement` this element was drawn from, and for a widget's
      *  `<tag>`, the data its seat hands the widget, its module's `standIn` option and the
      *  atom by which a reader of the page tells the seat of its drawing:
-     *  every element `drawSource` draws (`readings/authored-tree.js`, `withSource`). The
-     *  runtime reads it through `drawnFrom`, `isWidgetHost` and `standInsFor`, and a
+     *  every element `renderSource` draws (`readings/authored-tree.js`, `withSource`). The
+     *  runtime reads it through `drawnFrom`, `isWidgetTag` and `standInsFor`, and a
      *  package through `drawnFrom` (`base/ui-marks.js`). */
     lfDrawn?: Readonly<{
       source: import("../runtime/state/page-source.js").SourceElement;

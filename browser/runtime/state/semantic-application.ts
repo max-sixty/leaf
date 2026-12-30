@@ -884,7 +884,7 @@ export function createSemanticApplication({
         collection: { phase, threads },
         // The threads the gestures this tab's ledger still holds concern, and those
         // settled by an adopted reading or a refusal until a pass draws that reading
-        // (held-news.js, `decide`).
+        // (deferred-updates.js, `decide`).
         gestured: [...new Set(trackedEntries.flatMap(threadsOfEntry))],
       },
       // Questions (on the user), Tasks (on the agent), and done: the served rows and
@@ -1051,7 +1051,7 @@ export function createSemanticApplication({
       return registry.get(widgetsPart.atom);
     },
     // A widget's reading, compared by `Equal.equals` on the reading it returns so a
-    // publication that moves another widget notifies neither this widget nor its Seat.
+    // publication that moves another widget notifies neither this widget nor its WidgetHost.
     selectWidget(descriptor: WidgetDescriptor) {
       return publisher.select((from) => widgetReading(from, descriptor), parts);
     },

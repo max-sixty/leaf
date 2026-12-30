@@ -40,7 +40,7 @@
 
    The view that draws a bounded block holds it, from the Mount on the block
    (`ReadingRegion`'s `scrollable`, reading-regions.js): the authored tree for a page's or a
-   message's block, the Seat for a widget its declaration bounds, and a widget's own view
+   message's block, the WidgetHost for a widget its declaration bounds, and a widget's own view
    through `asReadingRegion`. The Mount holds the block (`holdBound`) while its view
    bounds it, holding it afresh when the bound changes, and the hold watches the block
    for what it holds, its size and its own hidden state. A `data-lf-scrollable` no view draws,
@@ -58,7 +58,7 @@
    opens on its newest entry. */
 import { skipped } from "../shared/shadow-tree.js";
 import { cancelRender, nextRender, sizeObserver } from "../lib/frame-pass.js";
-import { inlineStyle, keeps } from "../lib/keeps.js";
+import { inlineStyle, setAttrIfChanged } from "../lib/dom-diff.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { followEnd, scrollToEnd } from "../dom/scrolling.js";
 import { marks } from "../state/kernel-facts.js";
@@ -128,7 +128,7 @@ export function holdBound(
   const adopt = (box: Element) => {
     if (box === held.box) return;
     letGo();
-    keeps(bounded, BOUND_INNER, box !== bounded ? "" : null);
+    setAttrIfChanged(bounded, BOUND_INNER, box !== bounded ? "" : null);
     resize.observe(box);
     byBox.set(box, held);
     held.box = box;
@@ -185,6 +185,6 @@ export function holdBound(
     contents.disconnect();
     resize.disconnect();
     letGo();
-    keeps(bounded, BOUND_INNER, null);
+    setAttrIfChanged(bounded, BOUND_INNER, null);
   };
 }

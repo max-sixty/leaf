@@ -583,7 +583,7 @@ const repoName = (context) =>
     .replace(/\.ts$/, ".js");
 
 // The runtime opens and closes its native layers through `showNativeLayer` and
-// `closeNativeLayer` (dom/layer-stack.js, readings/let-go.js), which inside a live
+// `closeNativeLayer` (dom/layer-stack.js, readings/focus-return.js), which inside a live
 // sample keep the browser's focusing steps from taking focus from the page around it or
 // scrolling that page. The option names the owners.
 const nativeLayersRule = {
@@ -859,7 +859,7 @@ export const movesRule = {
 // A layer hands the user back as it closes in one act, so the platform's own hand-back
 // and the owner's reach readers once, as where the user ends up. A return made anywhere
 // else is a layer return beside it, which readers hear as a second move and holds read
-// as a newer word. The rule admits `handBack(...)` only in a landing's own body: the
+// as a newer word. The rule admits `returnFocus(...)` only in a landing's own body: the
 // function a view passes as `handOn`'s `land` (records/dialog-opening.js), which runs
 // once the draw that closed the layer has committed. Lint can't tell a Command issued
 // for the user's gesture from one issued for a reading or a mount, so the frame is
@@ -868,7 +868,7 @@ export const movesRule = {
 // `focusDestination(..., "return")` outside a landing is refused too where a statement
 // before it in its function hides something by the platform's means: a layer return
 // spelled out by hand. A hide through an owner's own function, as `showBox(null)`, is
-// out of the rule's sight. `letGo` lands the user on the page by a route, as `g p`
+// out of the rule's sight. `blurToReading` lands the user on the page by a route, as `g p`
 // does, so it is no layer return of itself. The option names the files that may still
 // return the user directly.
 const LAYER_RETURN_MESSAGE =
@@ -945,7 +945,7 @@ export const layerReturnsRule = {
     };
     // The local names each placement goes by in this file, an alias included.
     const names = {
-      handBack: new Set(["handBack"]),
+      returnFocus: new Set(["returnFocus"]),
       focusDestination: new Set(["focusDestination"]),
     };
     const calls = (node, which) =>
@@ -958,7 +958,7 @@ export const layerReturnsRule = {
         names[node.imported.name]?.add(node.local.name);
       },
       CallExpression(node) {
-        const handsBack = calls(node, "handBack");
+        const handsBack = calls(node, "returnFocus");
         const returnsAfterHide =
           calls(node, "focusDestination") &&
           node.arguments[1]?.value === "return" &&
@@ -968,12 +968,13 @@ export const layerReturnsRule = {
       },
       // Handed on as a value, it is called where no landing frames it.
       Identifier(node) {
-        if (!names.handBack.has(node.name)) return;
+        if (!names.returnFocus.has(node.name)) return;
         const { parent } = node;
         if (
           (parent.type === "CallExpression" && parent.callee === node) ||
           parent.type === "ImportSpecifier" ||
           parent.type === "ExportSpecifier" ||
+          (parent.type === "Property" && parent.key === node) ||
           (parent.type === "MemberExpression" && parent.property === node) ||
           (parent.type === "FunctionDeclaration" && parent.id === node)
         )
@@ -1755,7 +1756,7 @@ export default [
         [
           // The owner, and its close, which hands the user back.
           "browser/runtime/dom/layer-stack.js",
-          "browser/runtime/readings/let-go.js",
+          "browser/runtime/readings/focus-return.js",
         ],
       ],
       "architecture/open-layers": [
@@ -1775,10 +1776,10 @@ export default [
       "architecture/layer-returns": [
         "error",
         [
-          // The owner of the hand-back and the let-go, and of the native close, whose
-          // hand-back inside a live sample stands in for the platform's return the
+          // The owner of focus return and blur-to-reading, and of the native close, whose
+          // return inside a live sample stands in for the platform's return the
           // sample withholds, so it is the close's only one.
-          "browser/runtime/readings/let-go.js",
+          "browser/runtime/readings/focus-return.js",
         ],
       ],
       "architecture/current-location-reads": [
@@ -2054,7 +2055,7 @@ export default [
           allowSelectors: [
             // Sandboxed iframe cannot match :focus-visible on its host (sample.css).
             ".lf-sample-frame[data-lf-shows-focus]",
-            // Horizontal tab label carries focus while its button keeps the aim floor (tabs.css).
+            // Horizontal tab label carries focus while its button keeps the target minimum (tabs.css).
             ".lf-tabstrip .lf-tab-btn:focus-visible > .lf-tab-name",
             // Speculative fold preview uses a dashed accent outline (detail/defaults.css).
             'details:not([open])[data-lf-dial-ghost="comes"] > summary',

@@ -1,8 +1,8 @@
 /* An Effect UI component on the single-tree Seat and widget runtime (runtime/effect-widget.js,
-   runtime/host/widget-seat.js): seated mounts, WidgetState and data
+   runtime/host/widget-host.js): seated mounts, WidgetState and data
    updates, focus kept on keyed and bound rows across redraws, `RecordAction`, `WidgetOutput`,
-   `drawSource` / `data-lf-authored`, `withKeys`, `HtmlCommand`,
-   `Busy`, `ShowFailure`, `drawRoot`, `declare()`, `Kept` tab storage, and
+   `renderSource` / `data-lf-authored`, `withKeys`, `HtmlCommand`,
+   `Busy`, `ShowFailure`, `renderHost`, `declare()`, `Kept` tab storage, and
    `widgetProps.readonly`. */
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -11,6 +11,7 @@ import {
   Atom,
   AtomRegistry,
   BrowserHost,
+  Cause,
   Command,
   Component,
   Context,
@@ -43,8 +44,8 @@ import {
   WidgetOutput,
   WidgetReveal,
   declare,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   viewsOf,
   widgetProps,
   withKeys,
@@ -75,15 +76,13 @@ import {
   whenApplicationRegionsPresented,
 } from "/runtime/state/semantic-state.js";
 import { observePreparations } from "/runtime/base/rendering.js";
-import { tabValue } from "/runtime/state/storage.js";
-import { readKeptMembers } from "/runtime/state/tab-store.js";
 import { visualParts } from "/runtime/state/visual-parts.js";
 import { PAGE_OUTPUT_SCOPE, pageSourceAtom } from "/runtime/state/page-source.js";
 import { readWidgetOutput } from "/runtime/state/widget-output.js";
 import { errorsAtom } from "/runtime/transport/errors.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { contents, listenEvents } from "/runtime/lib/effect-helpers.js";
-import { isAuthoredNode, drawnFrom, isWidgetHost } from "/runtime/base/ui-marks.js";
+import { isAuthoredNode, drawnFrom, isWidgetTag } from "/runtime/base/ui-marks.js";
 import { drawingWidget } from "/runtime/base/widget-roots.js";
 import { onLocationChange } from "/runtime/dom/focus.js";
 import {
@@ -281,7 +280,7 @@ const Verdict = Html.component({
       ),
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.output.children(
@@ -291,7 +290,7 @@ const Verdict = Html.component({
           h.span
             .attr("data-lf-authored", "")
             .style({ display: "contents" })
-            .children(drawSource(h, h.props.children ?? [])),
+            .children(renderSource(h, h.props.children ?? [])),
         ),
       ),
     ),
@@ -488,7 +487,7 @@ const Held = Html.component({
   },
   view: (h, model) => {
     const state = /** @type {any} */ (h.props.state)?.decide?.value;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.children(
           (state?.swapped ? h.b : h.span).attr("hidden", ""),
@@ -634,7 +633,7 @@ const Bumped = Html.component({
   init: () => ({ n: 0 }),
   update: { Bumped: ($) => $.evolve({ n: $.model.n + 1 }) },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .onMount(Paint({}))
@@ -661,8 +660,8 @@ test("a producer a decision took off the page publishes nothing until the decisi
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
-        root.children(h.div.children(drawSource(h, h.props.children ?? []))),
+      renderHost(h, (root) =>
+        root.children(h.div.children(renderSource(h, h.props.children ?? []))),
       ),
   });
   const decides = { verbs: { decide: { ...DECIDE_SPEC, writer: "user" } } };
@@ -760,11 +759,11 @@ const FaultyUpdate = Html.component({
     },
   },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.button.on("click", FaultyMsg.Crash()).children("Crash"),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
     ),
@@ -909,9 +908,9 @@ const BrokenReading = Html.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
-        h.div.children(String(h.reads.facts), drawSource(h, h.props.children ?? [])),
+        h.div.children(String(h.reads.facts), renderSource(h, h.props.children ?? [])),
       ),
     ),
 });
@@ -961,7 +960,7 @@ test("a Mount that moves an atom a widget reads during first draw updates the on
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.onMount(Notify()).children(h.span.class("note").children(h.reads.note)),
         ),
@@ -1057,17 +1056,17 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const plain = at(host, `#plain-${tags}`);
       assert.equal(drawnFrom(plain), section);
-      assert.equal(isWidgetHost(plain), false);
+      assert.equal(isWidgetTag(plain), false);
       assert.equal(drawnFrom(at(plain, "em")), section.children[0].children[1]);
       // Words are drawn from no element of their own.
       assert.equal(drawnFrom(at(plain, "p").firstChild), null);
       const tag = at(host, loading);
       assert.equal(tag.hasAttribute("inert"), true);
       assert.equal(drawnFrom(tag), widget);
-      assert.equal(isWidgetHost(tag), true);
+      assert.equal(isWidgetTag(tag), true);
       const failed = at(host, `${failing}[data-lf-failed]`);
       assert.equal(drawnFrom(failed), broken);
-      assert.equal(isWidgetHost(failed), true);
+      assert.equal(isWidgetTag(failed), true);
     }
     assert.notEqual(
       at(drawings[0], `#plain-${tags}`),
@@ -1080,7 +1079,7 @@ test("each drawn element names the Source it was drawn from: a plain element, a 
     for (const host of drawings) {
       const tag = at(host, `${loading}[data-lf-rendered]`);
       assert.equal(drawnFrom(tag), widget);
-      assert.equal(isWidgetHost(tag), true);
+      assert.equal(isWidgetTag(tag), true);
       // What the widget's view draws comes from no Source of the page's.
       assert.equal(drawnFrom(at(tag, "output")), null);
     }
@@ -1126,7 +1125,7 @@ test("a revision associates what it draws with the new Source: a widget with no 
     const outerTag = /** @type {Element} */ (host.querySelector(outer));
     const innerTag = /** @type {Element} */ (host.querySelector(inner));
     assert.equal(drawnFrom(outerTag), first[0]);
-    assert.equal(isWidgetHost(innerTag), true);
+    assert.equal(isWidgetTag(innerTag), true);
     assert.equal(drawingWidget(innerTag), outerTag);
     assert.equal(
       drawingWidget(/** @type {Element} */ (innerTag.querySelector("span[data-k]"))),
@@ -1139,7 +1138,7 @@ test("a revision associates what it draws with the new Source: a widget with no 
     await settled();
     assert.equal(host.querySelector(outer), outerTag, "the revision keeps the widget");
     assert.equal(drawnFrom(outerTag), next[0]);
-    assert.equal(isWidgetHost(outerTag), true);
+    assert.equal(isWidgetTag(outerTag), true);
     assert.equal(host.querySelector(inner), innerTag);
     assert.equal(drawnFrom(innerTag), sourceAt(next, 0, 1));
     assert.equal(drawingWidget(innerTag), outerTag);
@@ -1175,7 +1174,7 @@ const NoteProducer = Html.component({
   init: () => ({ val: produced.value }),
   update: { Apply: () => ({ val: produced.value }) },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.button.class("set-prod").on("click", Produce.Apply()).children("producer"),
       ),
@@ -1215,7 +1214,7 @@ const Jotting = Html.component({
   init: () => "",
   update: { Jotted: (_$, { words }) => words },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.span.class("note").children(h.props.note?.value ?? ""),
@@ -1223,7 +1222,7 @@ const Jotting = Html.component({
             .class("jot")
             .prop("value", model)
             .on("input", ({ value }) => JotMessage.Jotted({ words: value })),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
     ),
@@ -1324,7 +1323,7 @@ test("a failed input withdraws its value from the consumer, which stays drawn wi
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.output
             .onMount(Drop())
@@ -1448,7 +1447,7 @@ const Shelf = Html.component({
   },
   view: (h, { broken }) => {
     if (broken) throw new Error("cannot draw the shelf");
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.button.class("answer").on("click", TripMsg.Answered()).children("Answer"),
@@ -1548,7 +1547,7 @@ test("a widget whose input fails while it first draws is rendered once its last 
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.span.class("note").children(h.props.note?.value ?? ""),
@@ -1648,7 +1647,7 @@ const Failing = Html.component({
   update: { Failed: ($, failed) => $.evolve({ failed: () => failed }) },
   view: (h, { failed }) => {
     const value = h.props.value?.value ?? "";
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.onMount(Drawing({ value })).children(
           h.output.children(value),
@@ -1769,7 +1768,7 @@ const Picky = Html.component({
   update: {},
   view: (h) => {
     if (h.props.value?.value === "bad") throw CANNOT_DRAW;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(h.output.children(h.props.value?.value ?? "")),
     );
   },
@@ -1892,7 +1891,7 @@ test("a widget whose first draw throws null reports one failure", async () => {
   }
 });
 
-test("a view that gives drawRoot what stands in the root, not the root, is told what to return", async () => {
+test("a view that gives renderHost what stands in the root, not the root, is told what to return", async () => {
   const Keyed = Html.component({
     name: "Keyed",
     props: Schema.Struct(widgetProps),
@@ -1902,7 +1901,7 @@ test("a view that gives drawRoot what stands in the root, not the root, is told 
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(
+      renderHost(
         h,
         /** @type {any} */ (
           () => withKeys(h, { title: "Keyed", rows: [] }, () => h.div.children("drawn"))
@@ -1921,13 +1920,13 @@ test("a view that gives drawRoot what stands in the root, not the root, is told 
   try {
     await whenApplicationPresented();
     assert.equal(errors.length, 1);
-    assert.match(errors[0], /drawRoot's callback returns the root it is given/);
+    assert.match(errors[0], /renderHost's callback returns the root it is given/);
   } finally {
     mountedTree.close();
   }
 });
 
-test("a widget that omits drawRoot or returns another Html.Element fails into SeatFailure and recovers when it draws its root", async () => {
+test("a widget that omits renderHost or returns another Html.Element fails into WidgetHostFailure and recovers when it draws its root", async () => {
   const OmitRoot = Html.component({
     name: "OmitRoot",
     props: Schema.Struct({ ...widgetProps, data: Schema.optional(InputReading()) }),
@@ -1939,10 +1938,10 @@ test("a widget that omits drawRoot or returns another Html.Element fails into Se
     view: (h) => {
       const mode = /** @type {any} */ (h.props.data?.value);
       if (mode === "ok")
-        return drawRoot(h, (root) => root.children(h.output.children("ok")));
-      if (mode === "impostor") return drawRoot(h, () => h.div.children("impostor"));
+        return renderHost(h, (root) => root.children(h.output.children("ok")));
+      if (mode === "impostor") return renderHost(h, () => h.div.children("impostor"));
       if (mode === "discard") {
-        drawRoot(h, (root) => root);
+        renderHost(h, (root) => root);
         return h.div.children("discarded");
       }
       return h.div.children("missing root");
@@ -1974,9 +1973,9 @@ test("a widget that omits drawRoot or returns another Html.Element fails into Se
     assert.equal(el.hasAttribute("data-lf-rendered"), false);
     assert.equal(el.querySelector("p")?.textContent, "authored");
     assert.equal(errors.length, 1);
-    assert.match(errors[0], new RegExp(`<${tag}>.*drawRoot`));
+    assert.match(errors[0], new RegExp(`<${tag}>.*renderHost`));
 
-    // Returning a different Html.Element from drawRoot's callback also fails into SeatFailure.
+    // Returning a different Html.Element from renderHost's callback also fails into WidgetHostFailure.
     await pushData({ [id]: "impostor" });
     await whenApplicationPresented();
     assert.equal(
@@ -1984,9 +1983,9 @@ test("a widget that omits drawRoot or returns another Html.Element fails into Se
       true,
     );
     assert.equal(errors.length, 2);
-    assert.match(errors[1], new RegExp(`<${tag}>.*drawRoot`));
+    assert.match(errors[1], new RegExp(`<${tag}>.*renderHost`));
 
-    // Calling drawRoot and discarding its return value also fails into SeatFailure.
+    // Calling renderHost and discarding its return value also fails into WidgetHostFailure.
     await pushData({ [id]: "discard" });
     await whenApplicationPresented();
     assert.equal(
@@ -2004,7 +2003,7 @@ test("a widget that omits drawRoot or returns another Html.Element fails into Se
     assert.equal(recovered.hasAttribute("data-lf-rendered"), true);
     assert.equal(shown(recovered), "ok");
 
-    // Dropping drawRoot on a later update transitions back into SeatFailure.
+    // Dropping renderHost on a later update transitions back into WidgetHostFailure.
     await pushData({ [id]: "omit" });
     await whenApplicationPresented();
     const failedAgain = mountedTree.host.querySelector(tag);
@@ -2012,6 +2011,84 @@ test("a widget that omits drawRoot or returns another Html.Element fails into Se
     assert.equal(failedAgain.hasAttribute("data-lf-failed"), true);
     assert.equal(failedAgain.hasAttribute("data-lf-rendered"), false);
     assert.equal(errors.length, 4);
+  } finally {
+    mountedTree.close();
+  }
+});
+
+test("a nested component whose fallback rethrows surfaces its real error instead of Rooted's renderHost message", async () => {
+  const Inner = Html.component({
+    name: "InnerFail",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: () => {
+      throw new Error("cannot draw inner");
+    },
+  });
+  const Wrapped = Html.component({
+    name: "WrappedFail",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      Inner(h, {
+        key: "inner",
+        props: h.props,
+        fallback: ({ cause }) => {
+          throw Cause.squash(cause);
+        },
+      }),
+  });
+  const KeyedFail = Html.component({
+    name: "KeyedFail",
+    props: Schema.Struct({ ...widgetProps }),
+    model: Schema.Null,
+    message: Schema.Never,
+  }).make({
+    init: () => null,
+    update: {},
+    view: (h) =>
+      withKeys(h, { title: "Keys", rows: [] }, () => {
+        throw new Error("cannot draw keys");
+      }),
+  });
+  const wrappedTag = registerWidget(`lf-effect-${++tags}`, Wrapped);
+  const keyedTag = registerWidget(`lf-effect-${++tags}`, KeyedFail);
+  /** @type {string[]} */
+  const errors = [];
+  const mountedTree = mountMarkup(
+    `<${wrappedTag} id="wrap-${tags}"></${wrappedTag}><${keyedTag} id="keys-${tags}"></${keyedTag}>`,
+    {
+      onError: (/** @type {Event} */ event) => {
+        errors.push(/** @type {ErrorEvent} */ (event).error.message);
+        event.stopPropagation();
+      },
+    },
+  );
+  try {
+    await whenApplicationPresented();
+    const wrapEl = mountedTree.host.querySelector(wrappedTag);
+    const keyEl = mountedTree.host.querySelector(keyedTag);
+    assert.ok(wrapEl?.hasAttribute("data-lf-failed"));
+    assert.ok(keyEl?.hasAttribute("data-lf-failed"));
+    assert.match(
+      wrapEl?.querySelector(".lf-error")?.textContent ?? "",
+      /cannot draw inner/,
+    );
+    assert.match(
+      keyEl?.querySelector(".lf-error")?.textContent ?? "",
+      /cannot draw keys/,
+    );
+    assert.ok(errors.some((m) => m.includes("cannot draw inner")));
+    assert.ok(errors.some((m) => m.includes("cannot draw keys")));
+    assert.ok(!errors.some((m) => m.includes("must draw renderHost")));
   } finally {
     mountedTree.close();
   }
@@ -2042,7 +2119,7 @@ const Unstartable = Html.component({
     throw new Error("cannot start");
   },
   update: {},
-  view: (h) => drawRoot(h, (root) => root.children(h.output.children("started"))),
+  view: (h) => renderHost(h, (root) => root.children(h.output.children("started"))),
 });
 
 test("a failed shadow sheet leaves a widget's words readable and its neighbour working", async (t) => {
@@ -2181,7 +2258,7 @@ const Marked = Html.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         Busy(h, { key: "hold" }),
         h.props.value?.value === "bad" &&
@@ -2272,7 +2349,7 @@ const Sayer = Html.component({
   update: {},
   view: (h) => {
     if (h.props.value?.value?.startsWith("bad")) throw new Error("cannot draw bad");
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(h.textarea.onMount(KeepWords({ id: h.props.id ?? "" }))),
     );
   },
@@ -2396,7 +2473,7 @@ const Pinger = Html.component({
   },
   view: (h) => {
     if (h.props.value?.value === "bad") throw new Error("cannot ping bad");
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root
         .ref(PingerRoot)
         .children(h.button.on("click", PingMessage.Pressed()).children("Ping")),
@@ -2527,10 +2604,10 @@ test("the author's children stand directly in the widget's element, so a child s
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span.attr("data-lf-gen", "1").children("Drawn."),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
   });
@@ -2589,7 +2666,7 @@ test("authored(el) treats widget-drawn nodes inside a mounted host as generated 
   }
 });
 
-test("bare text drawn directly into a mounted widget host reads as generated while drawSource text stays authored, even when words match or sit adjacent", async () => {
+test("bare text drawn directly into a mounted widget host reads as generated while renderSource text stays authored, even when words match or sit adjacent", async () => {
   const Repeated = Html.component({
     name: "RepeatedBareText",
     props: Schema.Struct({ ...widgetProps }),
@@ -2599,11 +2676,11 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           "Draft",
           h.span.children("mid"),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
   });
@@ -2616,8 +2693,8 @@ test("bare text drawn directly into a mounted widget host reads as generated whi
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
-        root.children("Note: ", drawSource(h, h.props.children ?? [])),
+      renderHost(h, (root) =>
+        root.children("Note: ", renderSource(h, h.props.children ?? [])),
       ),
   });
   const repeatedTag = registerWidget(`lf-bare-repeat-${++tags}`, Repeated);
@@ -2686,7 +2763,7 @@ test("withKeys names its scope on <tag> where its keys stand at the host, and on
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           withKeys(
             h,
@@ -2705,7 +2782,7 @@ test("withKeys names its scope on <tag> where its keys stand at the host, and on
             },
             (keys) => keys.scope(h.button).class("offered-control").children("ctrl"),
           ),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
   });
@@ -2741,7 +2818,7 @@ const Asking = Html.component({
   init: () => ["no"],
   update: { Picked: ($, { id }) => [...$.model, id] },
   view: (h, picked) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         withKeys(
           h,
@@ -2837,7 +2914,7 @@ const Listed = Html.component({
   init: () => null,
   update: { Picked: ($) => $.model },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         withKeys(
           h,
@@ -2968,7 +3045,7 @@ test("a key pressed away from a page's questions and with no tooltip standing re
 const ids = (nodes) => [...nodes].map((node) => /** @type {Element} */ (node).id);
 
 const PlacedMessage = UiSchema.TaggedEnum({ Hid: {} });
-// A view that draws words beside `drawSource` placements, which a message takes away,
+// A view that draws words beside `renderSource` placements, which a message takes away,
 // placing later authored elements before the first.
 const Placed = Html.component({
   name: "Placed",
@@ -2983,12 +3060,12 @@ const Placed = Html.component({
       (node) => typeof node !== "string",
     );
     const [first, ...rest] = elements;
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.children(
           isShown ? h.p.children("drawn") : null,
-          h.div.class("rest").children(drawSource(h, rest)),
-          h.div.class("first").children(first ? drawSource(h, [first]) : null),
+          h.div.class("rest").children(renderSource(h, rest)),
+          h.div.class("first").children(first ? renderSource(h, [first]) : null),
           h.button.on("click", PlacedMessage.Hid()).children("hide"),
         ),
       ),
@@ -2996,7 +3073,7 @@ const Placed = Html.component({
   },
 });
 
-test("drawSource keeps the author's nodes and their typed values as the view's own drawing changes, and draws them again on remount", async () => {
+test("renderSource keeps the author's nodes and their typed values as the view's own drawing changes, and draws them again on remount", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Placed);
   const markup = `<${tag} id="placed-${tags}"><aside id="a"><input id="typed"></aside><p id="b">B</p></${tag}>`;
   const mountedTree = mountMarkup(markup);
@@ -3042,7 +3119,7 @@ const Holding = Html.component({
   init: () => ({}),
   update: {},
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.p.class("before").children("before"),
@@ -3052,10 +3129,10 @@ const Holding = Html.component({
             .children(
               (h.props.children ?? []).map((child) =>
                 typeof child !== "string" && child.attrs.id === "a"
-                  ? drawSource(h, child, { attrs: { "data-marked": "" } })
+                  ? renderSource(h, child, { attrs: { "data-marked": "" } })
                   : typeof child !== "string" && child.attrs.id === "code"
-                    ? drawSource(h, child, { children: h.code.children("drawn = 2") })
-                    : drawSource(h, child),
+                    ? renderSource(h, child, { children: h.code.children("drawn = 2") })
+                    : renderSource(h, child),
               ),
             ),
           h.p.class("after").children("after"),
@@ -3064,7 +3141,7 @@ const Holding = Html.component({
     ),
 });
 
-test("data-lf-authored / drawSource shows the author's children in order between drawn siblings and marks named children", async () => {
+test("data-lf-authored / renderSource shows the author's children in order between drawn siblings and marks named children", async () => {
   const tag = registerWidget(`lf-effect-${++tags}`, Holding);
   const mountedTree = mountMarkup(
     `<${tag} id="hold-${tags}"><aside id="a"><input id="typed"></aside><p id="b">B</p>` +
@@ -3163,7 +3240,7 @@ const Shelves = Html.component({
       isKept
         ? list.map((name) => h.children.items(name))
         : list.map((name) => h.input.key(name).attr("data-lf-item", name));
-    return drawRoot(h, (root) =>
+    return renderHost(h, (root) =>
       root.children(
         h.div.children(
           lists.map((list, shelf) =>
@@ -3231,13 +3308,13 @@ test("a bound row a nested widget moves keeps the user while the widget around i
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.p.children(
               /** @type {{label?: string}} */ (h.props.data?.value)?.label ?? "",
             ),
-            drawSource(h, h.props.children ?? []),
+            renderSource(h, h.props.children ?? []),
           ),
         ),
       ),
@@ -3315,7 +3392,7 @@ const Tally = Html.component({
   init: () => ({ presses: 0 }),
   update: { Pressed: ($) => ({ presses: $.model.presses + 1 }) },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.button.on("click", Pressed.Pressed()).children(String(model.presses)),
@@ -3440,7 +3517,7 @@ const Rows = Html.component({
       $.run(HtmlCommand.scrollIntoView(Row.at(name), silent, { block: "nearest" })),
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.section.children(
@@ -3569,7 +3646,7 @@ test("unmounting a widget cancels a pending focus hold so focus placed elsewhere
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.button.attr("type", "button").children(h.props.note?.value ?? ""),
@@ -3632,7 +3709,7 @@ const Viewer = Html.component({
   init: () => ({ hid: false }),
   update: { Hid: ($) => $.evolve({ hid: true }) },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.output.children(String(h.props.activeView ?? "none")),
@@ -3641,7 +3718,7 @@ const Viewer = Html.component({
             .attr("inert", model.hid ? "" : undefined)
             .on("click", ViewerMessage.Hid())
             .children("Hide"),
-          drawSource(h, h.props.children ?? []),
+          renderSource(h, h.props.children ?? []),
         ),
       ),
     ),
@@ -3757,7 +3834,7 @@ const GeneratedViews = Html.component({
   init: () => ({ draws: 0 }),
   update: { Bumped: ($) => $.evolve({ draws: $.model.draws + 1 }) },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .attr("data-lf-gen", "1")
@@ -3845,12 +3922,12 @@ const FlowViews = Html.component({
   init: () => ({}),
   update: { Asked: ($, { steps }) => $.run(ShowSteps.make({ steps })) },
   view: (h) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.ref(FlowRoot).children(
         (h.props.children ?? []).map((child, index) =>
           typeof child === "string"
             ? child
-            : drawSource(h, child, {
+            : renderSource(h, child, {
                 attrs: {
                   hidden:
                     (h.props.activeView ?? (index === 0 ? child.attrs.id : null)) ===
@@ -3921,7 +3998,7 @@ test("Busy holds presentation per key and releases when its key disappears or th
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.output.children((h.props.keys?.value ?? []).join(",")),
@@ -4016,7 +4093,7 @@ test("declare() cleanup withdraws only keys it still owns and notifies layout", 
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(h.div.onMount(Install({ label: h.reads.label }))),
       ),
   });
@@ -4064,66 +4141,56 @@ const keptDraftInput = createStateAtom(
     null
   ),
 );
+const KeeperWrap = Kept.atom({
+  key: "wrap",
+  schema: Schema.Boolean,
+  defaultValue: () => false,
+});
+const KeeperAtRest = Kept.atom({
+  key: "atRest",
+  schema: Schema.UndefinedOr(Schema.Boolean),
+  defaultValue: () => undefined,
+});
+const KeeperDrafts = Kept.atom({
+  key: "drafts",
+  schema: Schema.Record(Schema.String, Schema.String),
+  defaultValue: () => ({}),
+});
 // A widget that keeps a boolean choice, a clearable value, and a per-file record in
-// `Kept`, starting from `props.kept` on mount.
+// `Kept.atom`s without duplicating them in Model.
 const Keeper = Html.component({
   name: "Keeper",
   props: Schema.Struct({ ...widgetProps }),
-  model: Schema.Struct({
-    wrap: Schema.Boolean,
-    drafts: Schema.Record(Schema.String, Schema.String),
-  }),
+  model: Schema.Null,
   message: KeptMessage,
+  reads: {
+    wrap: { provider: KeeperWrap, select: (_model, props) => props },
+    atRest: { provider: KeeperAtRest, select: (_model, props) => props },
+    drafts: { provider: KeeperDrafts, select: (_model, props) => props },
+  },
 }).make({
-  init: ({ props }) => ({
-    wrap: props.kept?.wrap === true,
-    drafts: /** @type {Record<string, string>} */ ({
-      ...(props.kept?.drafts ?? {}),
-    }),
-  }),
+  init: () => null,
   update: {
     Toggled: ($) => {
-      const wrap = !$.model.wrap;
-      const id = $.props.id ?? "";
-      return $.evolve({ wrap }).run(
-        Kept.set({ id, name: "wrap", scope: $.props.scope }, wrap),
-        Kept.set({ id, name: "atRest", scope: $.props.scope }, wrap),
-      );
+      const wrap = !$.reads.wrap;
+      return $.run(KeeperWrap.set($.props, wrap), KeeperAtRest.set($.props, wrap));
     },
-    ClearedAtRest: ($) =>
-      $.run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "atRest", scope: $.props.scope },
-          undefined,
-        ),
-      ),
-    Typed: ($, { file, text }) => {
-      const drafts = { ...$.model.drafts, [file]: text };
-      return $.evolve({ drafts }).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "drafts", scope: $.props.scope },
-          drafts,
-        ),
-      );
-    },
+    ClearedAtRest: ($) => $.run(KeeperAtRest.set($.props, undefined)),
+    Typed: ($, { file, text }) =>
+      $.run(KeeperDrafts.set($.props, { ...$.reads.drafts, [file]: text })),
     Closed: ($, { file }) => {
-      const { [file]: _closed, ...drafts } = $.model.drafts;
-      return $.evolve({ drafts }).run(
-        Kept.set(
-          { id: $.props.id ?? "", name: "drafts", scope: $.props.scope },
-          drafts,
-        ),
-      );
+      const { [file]: _closed, ...drafts } = $.reads.drafts;
+      return $.run(KeeperDrafts.set($.props, drafts));
     },
   },
-  view: (h, model) =>
-    drawRoot(h, (root) =>
+  view: (h) =>
+    renderHost(h, (root) =>
       root.children(
         h.div.children(
           h.button
             .class("toggle")
             .on("click", KeptMessage.Toggled())
-            .children(model.wrap ? "wrapped" : "plain"),
+            .children(h.reads.wrap ? "wrapped" : "plain"),
           h.button
             .class("clear-rest")
             .on("click", KeptMessage.ClearedAtRest())
@@ -4142,25 +4209,20 @@ const Keeper = Html.component({
       ),
     ),
 });
-const keptNames = ["wrap", "atRest", "drafts"];
-const keeperTag = registerWidget(`lf-effect-${++tags}`, Keeper, {
-  options: { kept: keptNames },
-});
+const keeperTag = registerWidget(`lf-effect-${++tags}`, Keeper);
 
 /** Mount a `Keeper` under `id`, recording the names under which the tab's entries for
  *  `id` change, as they change. */
 async function mountKeeper(/** @type {string} */ id) {
   /** @type {string[][]} */
   const written = [];
-  const watched = keptNames.flatMap((name) => [
-    [name],
-    ...(name === "drafts" ? ["a.md", "b.md", "c.md"].map((file) => [name, file]) : []),
-  ]);
-  const stops = watched.map((names) =>
-    documentRuntime.registry.subscribe(
-      tabValue(JSON.stringify([id, "kept", ...names])),
-      () => written.push(["kept", ...names]),
-    ),
+  const watched = [
+    ["wrap", KeeperWrap.family({ id })],
+    ["atRest", KeeperAtRest.family({ id })],
+    ["drafts", KeeperDrafts.family({ id })],
+  ];
+  const stops = watched.map(([name, atom]) =>
+    documentRuntime.registry.subscribe(atom, () => written.push(["kept", name])),
   );
   let mountedTree = mountMarkup(`<${keeperTag} id="${id}"></${keeperTag}>`);
   await whenApplicationPresented();
@@ -4181,23 +4243,18 @@ async function mountKeeper(/** @type {string} */ id) {
   return { el, written, remount, close: () => mountedTree.close(), restore };
 }
 
-test("Kept writes on update (never on start), restores props.kept on next mount without re-writing, and does not disturb focus", async () => {
+test("Kept.atom writes on update (never on start), restores on next mount without re-writing, and does not disturb focus", async () => {
   const { el, written, remount, restore } = await mountKeeper("keeps");
   try {
-    const readKept = (
-      /** @type {Element} */ element,
-      /** @type {readonly string[]} */ names,
-    ) => readKeptMembers(readAtom, element.id, names);
     assert.deepEqual(written, []);
-    assert.deepEqual(readKept(el(), keptNames), {});
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), false);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), undefined);
     const toggle = /** @type {HTMLButtonElement} */ (el().querySelector(".toggle"));
     toggle.focus();
     toggle.click();
     await settled();
-    assert.deepEqual(readKept(el(), keptNames), {
-      wrap: true,
-      atRest: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), true);
     assert.equal(document.activeElement, toggle);
 
     written.length = 0;
@@ -4210,20 +4267,17 @@ test("Kept writes on update (never on start), restores props.kept on next mount 
   }
 });
 
-test("Kept.set with undefined clears that key while leaving other kept keys intact", async () => {
+test("Kept.atom set with undefined clears that key while leaving other kept keys intact", async () => {
   const { el, restore } = await mountKeeper("rests");
   try {
     /** @type {HTMLButtonElement} */ (el().querySelector(".toggle")).click();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, el().id, ["wrap", "atRest"]), {
-      wrap: true,
-      atRest: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), true);
     /** @type {HTMLButtonElement} */ (el().querySelector(".clear-rest")).click();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, el().id, ["wrap", "atRest"]), {
-      wrap: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: el().id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: el().id })), undefined);
   } finally {
     restore();
   }
@@ -4238,7 +4292,7 @@ test("a kept record is written whole under one key and read back by the next mou
     await settled();
     return [...written];
   };
-  const kept = () => readKeptMembers(readAtom, el().id, ["drafts"]);
+  const kept = () => readAtom(KeeperDrafts.family({ id: el().id }));
   const typed = (/** @type {string} */ file, /** @type {string} */ text) =>
     applied({ op: "typed", file, text });
   const write = ["kept", "drafts"];
@@ -4246,26 +4300,31 @@ test("a kept record is written whole under one key and read back by the next mou
     assert.deepEqual(await typed("a.md", "one"), [write]);
     assert.deepEqual(await typed("b.md", "two more"), [write]);
     assert.deepEqual(await applied({ op: "closed", file: "a.md" }), [write]);
-    assert.deepEqual(kept(), { drafts: { "b.md": "two more" } });
+    assert.deepEqual(kept(), { "b.md": "two more" });
 
     await remount();
     assert.deepEqual(await typed("c.md", "three"), [write]);
-    assert.deepEqual(kept(), { drafts: { "b.md": "two more", "c.md": "three" } });
+    assert.deepEqual(kept(), { "b.md": "two more", "c.md": "three" });
   } finally {
     restore();
   }
 });
 
-test("an element with no id keeps nothing", async () => {
+test("an element with no id responds in memory without writing to storage or sharing with another", async () => {
   const before = sessionStorage.length;
-  const mountedTree = mountMarkup(`<${keeperTag}></${keeperTag}>`);
+  const mountedTree = mountMarkup(
+    `<${keeperTag}></${keeperTag}><${keeperTag}></${keeperTag}>`,
+  );
   try {
     await whenApplicationPresented();
     await settled();
-    /** @type {HTMLButtonElement} */ (
-      mountedTree.host.querySelector(".toggle")
-    ).click();
+    const toggles = /** @type {NodeListOf<HTMLButtonElement>} */ (
+      mountedTree.host.querySelectorAll(".toggle")
+    );
+    toggles[0].click();
     await settled();
+    assert.equal(toggles[0].textContent, "wrapped");
+    assert.equal(toggles[1].textContent, "plain");
     assert.equal(sessionStorage.length, before);
   } finally {
     mountedTree.close();
@@ -4279,10 +4338,8 @@ test("a kept change made in the task that unmounts the widget is persisted", asy
     /** @type {HTMLButtonElement} */ (element.querySelector(".toggle")).click();
     close();
     await settled();
-    assert.deepEqual(readKeptMembers(readAtom, element.id, keptNames), {
-      wrap: true,
-      atRest: true,
-    });
+    assert.equal(readAtom(KeeperWrap.family({ id: element.id })), true);
+    assert.equal(readAtom(KeeperAtRest.family({ id: element.id })), true);
   } finally {
     restore();
   }
@@ -4634,7 +4691,7 @@ test("Seat supplies widgetProps.readonly and updates it when a revision moves a 
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span.class("probe").children(h.props.readonly ? "quoted" : "live"),
         ),
@@ -4685,7 +4742,7 @@ const heldReader = (/** @type {string} */ name, holding) =>
     init: () => null,
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.children(
             h.output.children(h.props.value?.value ?? ""),
@@ -4814,7 +4871,7 @@ test("rebuilding a Seat layer presents cleanly and honors holds on the rebuilt l
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span
             .class("face")
@@ -4932,7 +4989,7 @@ test("the render check's replay draws every widget's state again and waits for w
     init: () => ({ drawn: null }),
     update: { Drew: ($, { state }) => $.evolve({ drawn: () => state }) },
     view: (h, { drawn }) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.output
             .onMount(DrawState({ state: h.props.state }))
@@ -5010,7 +5067,7 @@ for (const count of [1, 60])
         Drew: ($) => $.evolve({ drawing: false }),
       },
       view: (h, { drawing }) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root.children(h.output.children("drawn", drawing ? Busy(h, {}) : null)),
         ),
     });
@@ -5047,7 +5104,7 @@ test("removing a held Seat and remounting the same identity without a hold rende
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span
             .class("face")
@@ -5112,7 +5169,7 @@ test("Busy runs in view on Flush 1 behind an unresolved Component.provide Layer"
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.span
             .class("face")
@@ -5173,7 +5230,7 @@ test("PendingTaskEvent from a descendant holds whenApplicationPresented() withou
     init: () => ({}),
     update: {},
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div.class("child").onMount(
             Mount.make("DispatchTask", { args: {} }, (el) =>
@@ -5221,7 +5278,7 @@ test("a widget writes its own marks and style on its element, where the author's
       init: () => ({ active: true }),
       update: { Toggle: ($) => $.evolve({ active: !$.model.active }) },
       view: (h, model) =>
-        drawRoot(h, (root) =>
+        renderHost(h, (root) =>
           root
             .attr(
               `data-${tag}-kind`,
@@ -5239,7 +5296,7 @@ test("a widget writes its own marks and style on its element, where the author's
             )
             .children(
               h.button.class("toggle").on("click", MarkMsg.Toggle()).children("Toggle"),
-              drawSource(h, h.props.children ?? []),
+              renderSource(h, h.props.children ?? []),
             ),
         ),
     });
@@ -5312,7 +5369,7 @@ test("reveal waits for a seated widget's Busy mounted on beforematch and leaves 
       Done: ($) => $.evolve({ busy: false }),
     },
     view: (h, model) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root
           .onMount(OnMatch({}))
           .children(
@@ -5321,7 +5378,7 @@ test("reveal waits for a seated widget's Busy mounted on beforematch and leaves 
               .id("folded-box")
               .attr("hidden", "until-found")
               .children(h.p.id("folded-target").children("Hidden note")),
-            drawSource(h, h.props.children ?? []),
+            renderSource(h, h.props.children ?? []),
           ),
       ),
   });
@@ -5410,7 +5467,7 @@ test("Draft UiAtom family reads, sets, clears, discards, and registers scoped ed
       Discard: ($) => $.run(Draft.discard({ id: $.props.id ?? "", verb: "note" })),
     },
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.p.class("shown").children(h.reads.saved?.text ?? ""),
           h.p.class("tag").children(String(h.reads.saved?.payload?.tag ?? "")),
@@ -5499,7 +5556,7 @@ test("Focus and ScrollIntoView commands place focus by ref or selector and honor
         $.run(Focus.make({ ref: Box, selector: ".inner", cause: "return" })),
     },
     view: (h) =>
-      drawRoot(h, (root) =>
+      renderHost(h, (root) =>
         root.children(
           h.div
             .ref(Box)

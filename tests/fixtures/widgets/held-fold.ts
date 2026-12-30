@@ -6,8 +6,8 @@ import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui
 import {
   Busy,
   defineWidget,
-  drawRoot,
-  drawSource,
+  renderHost,
+  renderSource,
   widgetProps,
 } from "/runtime/effect-widget.js";
 
@@ -37,7 +37,7 @@ const HeldFold = Html.component({
     Drew: () => "drawn",
   },
   view: (h, model) =>
-    drawRoot(h, (root) =>
+    renderHost(h, (root) =>
       root.children(
         h.div
           .key("fold")
@@ -51,7 +51,7 @@ const HeldFold = Html.component({
                   .style({ blockSize: "2000px" })
                   .onMount(Draw({}).pipe(Mount.map(() => FoldMessage.Drew())))
               : null,
-            drawSource(h, h.props.children ?? []),
+            renderSource(h, h.props.children ?? []),
           ),
         model === "drawing" ? Busy(h, { key: "drawing" }) : null,
       ),

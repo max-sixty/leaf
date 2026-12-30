@@ -7,7 +7,7 @@
    checkbox delegates to its enclosing `<label>` (controls.css, page-controls.css). Core
    paints the ring in CSS (element-marks.css, surfaces.css), and geometry reads the same
    relationship straight from the DOM without a `getComputedStyle` pass: pins keep off a
-   tile's whole face (pin-seating.js), Go-to hints a transparent select by the icon it
+   tile's whole face (pin-placement.js), Go-to hints a transparent select by the icon it
    lies over (go-to-targets.ts), a card stands past a decision's ring (mark-room.js),
    and a landing shows the whole ring (landing-scroll.js). */
 import {

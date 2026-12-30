@@ -72,6 +72,6 @@ export const pagesFollowedAtom = Atom.make((get) => {
 });
 
 /** Hold the list a `pages` event of the freshness stream brings. */
-export function hearPages({ reading, pages }: ServedPagesEvent) {
+export function receiveLivePages({ reading, pages }: ServedPagesEvent) {
   held.set(Object.freeze({ reading, pages: Object.freeze(pages) }));
 }

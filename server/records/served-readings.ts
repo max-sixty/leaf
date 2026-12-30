@@ -245,7 +245,7 @@ export const ServedStep = named(
     kind: Schema.Literals(["working", "background", "awaiting_user"]),
     since: NullableString,
   }),
-  "What the harness shows the session holding the page doing now: `working`, in the `background` once its turn has closed, or stopped at a dialog in its own window (`awaiting_user`). It is the session's, not the page's: no harness says which page or message a step is for, so every page the session holds carries the same one. The browser words each kind (`runtime/state/activity-words.js`).",
+  "What the harness shows the session holding the page doing now: `working`, in the `background` once its turn has closed, or stopped at a dialog in its own window (`awaiting_user`). It is the session's, not the page's: no harness says which page or message a step is for, so every page the session holds carries the same one. The browser words each kind (`runtime/state/status-copy.js`).",
 );
 export type ServedStep = typeof ServedStep.Type;
 

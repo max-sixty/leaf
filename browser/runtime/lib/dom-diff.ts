@@ -38,7 +38,7 @@ import { builtIn } from "../shared/shadow-tree.js";
 // Set attribute `name` on `node` to `value` as a string, or remove it for null or
 // undefined, writing only where the attribute would read back differently. Pass a
 // boolean or a count as it is. A missing node writes nothing.
-export const keeps = (
+export const setAttrIfChanged = (
   node: Element | null | undefined,
   name: string,
   value: unknown,
@@ -52,18 +52,18 @@ export const keeps = (
 // Give `node` the attributes a record names, as it moves from `last` to `next`: each
 // that `next` names as `next` has it, and none that only `last` named, writing only what
 // changes. A missing node writes nothing.
-export function keepsAttributes(
+export function syncAttrsIfChanged(
   node: Element | null | undefined,
   last: Readonly<Record<string, string>>,
   next: Readonly<Record<string, string>>,
 ) {
   for (const name of new Set([...Object.keys(last), ...Object.keys(next)]))
-    keeps(node, name, next[name]);
+    setAttrIfChanged(node, name, next[name]);
 }
 
 // Set the words of `node` to `text` as a string, writing only where they differ. Null
 // clears the words, as the `textContent` setter reads it.
-export function keepsText(node: Node | null | undefined, text: unknown) {
+export function setTextIfChanged(node: Node | null | undefined, text: unknown) {
   const said = String(text ?? "");
   if (node && node.textContent !== said) node.textContent = said;
 }
@@ -72,7 +72,7 @@ export function keepsText(node: Node | null | undefined, text: unknown) {
 // the pointer: the returned call moves it to `element`, or takes it off with null,
 // writing only when that changes. An element can arrive wearing it already, as a copy
 // of the one that wore it does.
-export function keepsOnOne(name: string) {
+export function trackSingleAttr(name: string) {
   let on: Element | null = null;
   return (element: Element | null) => {
     if (element === on) return;
@@ -87,11 +87,12 @@ export function keepsOnOne(name: string) {
 // names, and takes it off every other element an earlier call gave it to, writing only
 // what changes. It must be the attribute's only writer: it finds what to take the
 // attribute off by what it gave it to, not by a query of the page.
-export function keepsOnEach(name: string) {
+export function syncAttrMap(name: string) {
   let on: ReadonlyMap<Element, unknown> = new Map();
   return (next: ReadonlyMap<Element, unknown>) => {
-    for (const element of on.keys()) if (!next.has(element)) keeps(element, name, null);
-    for (const [element, value] of next) keeps(element, name, value);
+    for (const element of on.keys())
+      if (!next.has(element)) setAttrIfChanged(element, name, null);
+    for (const [element, value] of next) setAttrIfChanged(element, name, value);
     on = next;
   };
 }

@@ -78,7 +78,7 @@ import {
   type CurrentWorkListItem,
 } from "../../state/work-list-api.js";
 import { agentAtom, selectPart } from "../../state/semantic-state.js";
-import { seatedThreadsAtom } from "../thread/outlets.js";
+import { outletThreadsAtom } from "../thread/outlets.js";
 import type { AtomRead } from "../../base/state-atom.js";
 import { Atom } from "/vendor/effect-ui.js";
 import { readPageSourceIndex, readSourceIndex } from "../../state/widget-output.js";
@@ -335,7 +335,7 @@ const onPagePlace = (item: Question | Task) =>
 // element it stands for or an id, or null for a node no Source drew, such as the
 // page's body or what a widget draws, which is read where the page stands now. A live
 // node's `drawnFrom` stays on the prior revision's Source until Effect UI's draw writes
-// `lfDrawn`, so resolve it through its own scope's reactive index by Seat key first and
+// `lfDrawn`, so resolve it through its own scope's reactive index by WidgetHost key first and
 // then id, without crossing from a message scope into the page scope.
 const regionKey = (
   get: AtomRead,
@@ -370,7 +370,7 @@ function heldUnder<T>(
 // inside `region`. A region of the message's own markup holds the widgets under it in
 // that markup (`readSourceIndex`). A region of the page holds those of the threads an
 // outlet of a widget under it seats, which draws their messages (records/thread/outlets.js,
-// `seatedThreadsAtom`): which threads stand there is state, and where the page draws
+// `outletThreadsAtom`): which threads stand there is state, and where the page draws
 // their widgets is read when asked (`messageElementIn`). A region read where it stands
 // holds the widgets the page draws under it now.
 function drawnInMessages(
@@ -390,7 +390,7 @@ function drawnInMessages(
         item.message === scope.message && sourceHolds(index, key, item.source.id),
     );
   }
-  const seated = get(seatedThreadsAtom);
+  const seated = get(outletThreadsAtom);
   const threads = get(threadStateAtom);
   const page = readPageSourceIndex(get);
   return items.filter((item) => {

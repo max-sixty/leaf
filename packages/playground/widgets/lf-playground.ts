@@ -54,9 +54,9 @@ import {
   sourceInline,
   sourceText,
   widgetProps,
-  type WidgetState,
   withKeys,
 } from "/runtime/effect-widget.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import {
   afterPresentation,
   authoredPage,
@@ -66,13 +66,18 @@ import {
   says as wordsOf,
 } from "/runtime/widget-api.js";
 import { actionPress, buttonFace, type PressButton } from "/runtime/lib/controls.js";
-import { contents, listenEvents, registered } from "/runtime/lib/effect-helpers.js";
+import {
+  contents,
+  listenEvents,
+  objectRef,
+  registered,
+} from "/runtime/lib/effect-helpers.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { sizeObserver } from "/runtime/lib/frame-pass.js";
 import { actionSymbol, symbolSvg } from "/runtime/lib/symbols.js";
 import { renderInline } from "/runtime/lib/inline.js";
 import { declaresCustomProperty } from "/runtime/lib/css-property.js";
-import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
 import { holdsSecret } from "/runtime/lib/secret-field.js";
 import {
   aims,
@@ -483,7 +488,7 @@ const reading = (
             !theirs &&
             control?.type === "range" &&
             !slot.parentElement!.closest("output");
-          keeps(
+          setAttrIfChanged(
             slot,
             "data-lf-room",
             slides ? longestIn(control as HTMLInputElement) : null,
@@ -494,8 +499,8 @@ const reading = (
             typeof value === "boolean" ? (value ? "on" : "off") : words(value, ", ");
           said.set(slot, { text, over });
           // The control that changed it already says its value to a listener.
-          keeps(slot, "aria-live", "off");
-          keepsText(slot, text);
+          setAttrIfChanged(slot, "aria-live", "off");
+          setTextIfChanged(slot, text);
         }
       };
 
@@ -507,8 +512,12 @@ const reading = (
             if (control.type !== "radio" && control.type !== "checkbox") continue;
             const on = held !== undefined && holdsOption(held, control.value);
             for (const label of (control as HTMLInputElement).labels ?? []) {
-              keeps(label, "data-lf-playground-sent", on ? "" : null);
-              keeps(label, "data-lf-playground-delivered", on && delivered ? "" : null);
+              setAttrIfChanged(label, "data-lf-playground-sent", on ? "" : null);
+              setAttrIfChanged(
+                label,
+                "data-lf-playground-delivered",
+                on && delivered ? "" : null,
+              );
             }
           }
         }
@@ -1371,26 +1380,23 @@ function headed(children: readonly SourceNode[], sent: SourceElement | undefined
 
 // ---------- Leaf's state ----------
 
-function verbOf(state: WidgetState | undefined, verb: "tune" | "choose") {
-  const reading = state?.[verb];
-  return reading && "action" in reading ? reading : null;
-}
-
-const tunedIn = (state: WidgetState | undefined): Settings => {
-  const tune = verbOf(state, "tune");
-  if (!tune?.action || !isRecord(tune.detail.values)) return {};
-  return settingsWith(tune.detail.values, tune.detail.scripted as string[] | undefined);
+const tunedIn = (state: WidgetStateFor<"lf-playground"> | undefined): Settings => {
+  const { values, scripted } = state?.tune?.detail ?? {};
+  return isRecord(values) ? settingsWith(values, scripted) : {};
 };
 
 /** What was last sent, or null where it was withdrawn. */
-const sentIn = (state: WidgetState | undefined): Values | null => {
-  const choice = verbOf(state, "choose");
-  return choice?.action && isRecord(choice.detail.values) ? choice.detail.values : null;
+const sentIn = (state: WidgetStateFor<"lf-playground"> | undefined): Values | null => {
+  const values = state?.choose?.detail.values;
+  return isRecord(values) ? values : null;
 };
 
 // ---------- messages & model ----------
 
-const Props = Schema.Struct(widgetProps);
+const Props = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-playground">>()),
+});
 type Props = typeof Props.Type;
 
 // The option the user aims at, and its setting, by the keys of the author's nodes, and its
@@ -1849,7 +1855,7 @@ export const Playground = Html.component({
     },
     Submitted: ($, { button: at, entered, spoken }) => {
       const { props, model } = $;
-      if (!verbOf(props.state, "choose")?.available) return $;
+      if (!props.state?.choose?.available) return $;
       const { submits } = partsOf(props);
       const { sender, matchesSubmitted } = submissionState(props, model);
       // Enter in a field sends the answer the user gave again.
@@ -1900,7 +1906,7 @@ export const Playground = Html.component({
       : new Map<SourceElement, string>();
     const laidOut = interactive && Object.hasOwn(props.attrs ?? {}, "controls");
     const values = valuesOf(model.fields);
-    const choose = verbOf(props.state, "choose");
+    const choose = props.state?.choose;
     const ready = Boolean(choose?.available);
     const { sent, sender, matchesSubmitted } = interactive
       ? submissionState(props, model)

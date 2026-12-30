@@ -60,7 +60,7 @@ import {
   ownSayRow,
   wholeThread,
 } from "./selectors.js";
-import type { ThreadReading } from "../../base/held-place.js";
+import type { ThreadReading } from "../../base/saved-position.js";
 import { drawingWidget } from "../../base/widget-roots.js";
 import type { ThreadRecord } from "./thread-card.js";
 import { firstUnreadIn } from "../../state/thread/model.js";

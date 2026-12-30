@@ -13,7 +13,7 @@
    observation pass batches newly completed versions into one `read` event, which Leaf
    sends outside the gesture queue (delivery.js). A refused receipt leaves the message
    unread and is retried only on a new visit. Exposure counts only while a person is
-   reading the page (transport/person-reading.js). A pass runs when the session turns
+   reading the page (transport/user-attention.js). A pass runs when the session turns
    active, which is when a leaf.page visitor starts to count, and on each change to what
    the page shows of its window (dom/geometry.js, `watchRoom`), which includes a
    nonmodal surface closing: it can reveal a body without moving it or closing its
@@ -73,7 +73,7 @@ import { DocumentConfig } from "../state/context.js";
 import { applicationState, reachAtom } from "../state/semantic-state.js";
 import { firstUnreadIn, hasUnread, moved, versionKey } from "../state/thread/model.js";
 import { InteractionLog } from "../transport/interaction-log.js";
-import { personIsReading } from "../transport/person-reading.js";
+import { isUserFocused } from "../transport/user-attention.js";
 import { ServerClient } from "../transport/server-client.js";
 import type { ContentVersion } from "../../types/domain.js";
 import { Delivery } from "./delivery.js";
@@ -258,7 +258,7 @@ const tracking = Effect.gen(function* () {
     if (document.visibilityState !== "visible" || sampleBand?.visible === false) return;
     const band = sampleBand ?? layoutWindow();
     const candidates = unreadIn(threadList(get));
-    const mayRead = get(reachAtom).reach === "reached" && personIsReading(server);
+    const mayRead = get(reachAtom).reach === "reached" && isUserFocused(server);
     const clips = new Map();
     const completed = new Map<string, ContentVersion>();
     for (const [body, { items, feedback }] of bodies) {

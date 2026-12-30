@@ -6,13 +6,17 @@ import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
+import "./boot.mjs";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { OpenThread } from "/runtime/threads.js";
+import { applicationState } from "/runtime/state/semantic-state.js";
 import {
   Activity,
   ActivityHistory,
   ActivityKept,
   LiveFragments,
 } from "../../packages/default/widgets/lf-activity.js";
+import { servedState } from "../served.mjs";
 import { settleHtmlCommands } from "./story-commands.mjs";
 
 /** @param {string} id */
@@ -118,4 +122,95 @@ test("paper shows the history as served, before it is ready and past held rows",
     paper(true);
     s.shared(ActivityHistory, { ready: true, current: served });
     s.expect(rows).toHaveCount(2);
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("a held pick keeps its historical wording and drops its link once evicted from served history or removed", () =>
+  Effect.gen(function* () {
+    const pick = {
+      id: "e-pick",
+      ts: "2026-10-21T00:00:00Z",
+      actor: "Me",
+      what: "chose “Fast path” in",
+      label: "Which route?",
+      widget: "route",
+      excerpt: null,
+      withdrawn: false,
+    };
+    const newer = Array.from({ length: 50 }, (_, index) => row(`later-${index + 1}`));
+    // Mount an already-open feed holding the pick from r1 while LiveFragments includes `#route`.
+    const feedProps = { id: "feed" };
+    const s = yield* HtmlScene.make(Activity, feedProps);
+    s.shared(ActivityKept, { open: true, shown: [pick] });
+    s.shared(ActivityHistory, { ready: true, current: [pick] });
+    s.shared(LiveFragments, ["#route"]);
+    s.expect(Locator.className("lf-activity-row")).toHaveCount(1);
+    s.expect(Locator.className("lf-activity-row")).toHaveText(/chose “Fast path” in/);
+    s.expect(Locator.className("lf-activity-target")).toHaveAttribute("href", "#route");
+
+    // 50 newer rows arrive (evicting the pick from the server's 50-row history window),
+    // and the live fragment set derived from `readHistory` no longer holds `#route`.
+    applicationState.identify(1);
+    applicationState.adopt(
+      servedState({
+        taken: 50,
+        browser: {
+          basis: { through_seq: 51 },
+          history: newer.map((item, i) => ({
+            id: item.id,
+            seq: i + 2,
+            ts: item.ts,
+            author: "user",
+            kind: "comment",
+            excerpt: item.id,
+            withdrawn: false,
+          })),
+        },
+      }),
+    );
+    const computedLive = documentRuntime.registry.get(LiveFragments.family("#route"));
+    assert.deepEqual(computedLive, []);
+
+    s.shared(ActivityHistory, { ready: true, current: newer });
+    s.shared(LiveFragments, computedLive);
+    if (s.view.mount) s.expectMount(s.view.mount);
+    s.expect(Locator.className("lf-activity-news")).toHaveText("Show 50 new");
+    s.expect(Locator.className("lf-activity-row")).toHaveCount(1);
+    s.expect(Locator.className("lf-activity-row")).toHaveText(/chose “Fast path” in/);
+    s.expect(Locator.className("lf-activity-target")).toHaveAttribute("href", false);
+    applicationState.adopt(servedState({ taken: 51 }));
+  }).pipe(Effect.scoped, Effect.runSync));
+
+test("arrivals while away stay held against kept rows, stay counted when closed, and reveal on reopen", () =>
+  Effect.gen(function* () {
+    const r1 = row("first");
+    const r2 = row("second");
+    const r3 = row("while-away");
+    const feedProps = { id: "feed" };
+    const s = yield* HtmlScene.make(Activity, feedProps);
+    s.shared(ActivityKept, { open: true, shown: [r2, r1] });
+    s.shared(ActivityHistory, { ready: true, current: [r3, r2, r1] });
+    s.shared(LiveFragments, []);
+    if (s.view.mount) s.expectMount(s.view.mount);
+    // Reopened document with kept `[r2, r1]` holds `[r3]` behind "Show 1 new".
+    s.expect(Locator.className("lf-activity-news")).toHaveText("Show 1 new");
+    s.expect(Locator.className("lf-activity-row")).toHaveCount(2);
+
+    // Closing the feed hides its rows while keeping "Show 1 new" counted.
+    const keepClosed = ActivityKept.set(feedProps, { open: false, shown: [r2, r1] });
+    s.click(Locator.className("lf-activity-toggle"))
+      .expectExact(keepClosed)
+      .resolve(keepClosed, Component.noop);
+    s.shared(ActivityKept, { open: false, shown: [r2, r1] });
+    s.expect(Locator.className("lf-activity-list")).toHaveAttribute("hidden", "");
+    s.expect(Locator.className("lf-activity-news")).toHaveText("Show 1 new");
+
+    // Reopening reveals all 3 rows and clears "Show 1 new".
+    const keepOpen = ActivityKept.set(feedProps, { open: true, shown: [r3, r2, r1] });
+    s.click(Locator.className("lf-activity-toggle"))
+      .expectExact(keepOpen)
+      .resolve(keepOpen, Component.noop);
+    s.shared(ActivityKept, { open: true, shown: [r3, r2, r1] });
+    s.expect(Locator.className("lf-activity-list")).toHaveAttribute("hidden", false);
+    s.expect(Locator.className("lf-activity-row")).toHaveCount(3);
+    s.expect(Locator.className("lf-activity-news")).toHaveCount(0);
   }).pipe(Effect.scoped, Effect.runSync));

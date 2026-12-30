@@ -1,8 +1,8 @@
-// Which of the words typed in a widget's field the agent has (records/carry.js,
+// Which of the words typed in a widget's field the agent has (records/form-preservation.js,
 // `agentHas`), read from the log a tab holds.
 import assert from "node:assert/strict";
 import test from "node:test";
-import { agentHas } from "/runtime/records/carry.js";
+import { agentHas } from "/runtime/records/form-preservation.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 
 const detail = {

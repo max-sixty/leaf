@@ -13,7 +13,7 @@
    nowhere; its owner stands the control apart from the words instead.
 
    ```js
-   const arming = restArming(() => send, {
+   const arming = hoverDwell(() => send, {
      point: () => box.setAttribute("data-pointed", ""),
      arm: () => box.setAttribute("data-armed", ""),
      unpoint: () => box.removeAttribute("data-pointed"),
@@ -29,7 +29,7 @@ const DWELL = 150;
 
 /** Calls `point` as the pointer comes onto the control, `arm` once it has rested
  * there, and `unpoint` as it leaves or the owner resets the control it came onto. */
-export function restArming(
+export function hoverDwell(
   control: () => Element | null | undefined,
   {
     point,

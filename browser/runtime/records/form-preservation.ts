@@ -81,7 +81,7 @@ import {
   skipped,
 } from "../shared/shadow-tree.js";
 import { showNativeLayer } from "../dom/layer-stack.js";
-import { closeNativeLayer } from "../readings/let-go.js";
+import { closeNativeLayer } from "../readings/focus-return.js";
 import { readingRegions } from "../readings/reading-regions.js";
 import { elementById, inPage, pageDocument, says } from "../readings/passages.js";
 import { ADDRESSABLE } from "../readings/anchor-resolution.js";
@@ -94,7 +94,7 @@ import { tellSet } from "../lib/widget-events.js";
 import { answers } from "../state/projection/model.js";
 import { registry } from "../state/registry.js";
 import { drawnThreadId, THREAD, threadPart, wholeThread } from "./thread/selectors.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 import type { WidgetDeclaration } from "../../types/contract.js";
 import type { Event } from "../../types/domain.js";
 import type { SemanticRoot } from "../state/semantic-application.js";

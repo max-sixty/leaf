@@ -72,7 +72,7 @@ import {
 } from "../shared/shadow-tree.js";
 import { isAuthoredNode } from "../base/ui-marks.js";
 import { registered } from "../lib/effect-helpers.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { inSample } from "../base/sample-port.js";
 import { watchOwner } from "./arrivals.js";
 import { onMenuPressAway } from "./press.js";
@@ -82,7 +82,7 @@ type Reported = {
   // Stops the watch that lets go of the layer as it leaves the page.
   readonly unwatch: () => void;
   // Where the user stood as it opened, which a sample's own close hands them back to
-  // (readings/let-go.js, `closeNativeLayer`), or null where they stood nowhere.
+  // (readings/focus-return.js, `closeNativeLayer`), or null where they stood nowhere.
   readonly opener: Element | null;
   // The control the opening names as its source, whose `aria-expanded` follows it.
   readonly source: Element | null;
@@ -131,7 +131,7 @@ const isLayer = (target: EventTarget | null): target is HTMLElement =>
 
 function keepExpanded(control: Element | null | undefined, open: boolean) {
   if (control?.hasAttribute("aria-expanded"))
-    keeps(control, "aria-expanded", String(open));
+    setAttrIfChanged(control, "aria-expanded", String(open));
 }
 
 // An opening joins at the top as it is announced, and a layer already standing keeps

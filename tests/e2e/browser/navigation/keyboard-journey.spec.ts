@@ -1,12 +1,9 @@
-/** One keyboard journey from end to end: a reply box in a thread open in the panel,
- *  the thread itself, the command reference opened from it, widget/chrome precedence,
- *  and Escape's layering across engines. */
-import fs from "node:fs";
-import path from "node:path";
+/** Real-browser keyboard journey and cross-engine (`@firefox`/`@webkit`) Escape, close-request,
+ *  same-task draw, and search-then-Tab checks. Pure key-routing, widget-in-thread, repeat,
+ *  file-tree, and panel Escape ordering live in `tests/runtime/` (`keyboard`, `navigation-keys`,
+ *  `command-reference`, `panel-keys`). */
 import type { Locator, Page } from "playwright/test";
 import type * as CommandsRan from "../../../in_page/commands_ran.ts";
-import type * as LeafCommands from "../../../in_page/leaf_commands.ts";
-import type * as NavigationKeyboardJourney from "../../../in_page/navigation_keyboard_journey.ts";
 import {
   openPanelThread,
   panelField,
@@ -15,25 +12,14 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { leafPage, runLeaf, type ServeFixture } from "../../harness/serve.ts";
-import {
-  backGesture,
-  goToVersions,
-  openPage,
-  panelSettled,
-  rendered,
-  sending,
-} from "../../harness/waits.ts";
+import { leafPage, type ServeFixture } from "../../harness/serve.ts";
+import { backGesture, openPage, panelSettled, sending } from "../../harness/waits.ts";
 import { consumeBrowserErrors } from "../../harness/watches.ts";
-import { INLINE_PAGE, withDeckKeys } from "./helpers.ts";
+import { INLINE_PAGE } from "./helpers.ts";
 
 test.use({ watchShifts: false });
 
 const commandsRan = inPage<typeof CommandsRan>("tests/in_page/commands_ran.js");
-const leafCommands = inPage<typeof LeafCommands>("tests/in_page/leaf_commands.js");
-const navigationKeyboardJourney = inPage<typeof NavigationKeyboardJourney>(
-  "tests/in_page/navigation_keyboard_journey.js",
-);
 
 const REFERENCE = ".lf-command-reference";
 
@@ -41,8 +27,6 @@ interface JourneyWindow extends Window {
   taskEnds?: unknown[];
   readAtTaskEnd?: (reading: () => unknown) => void;
   popup?: boolean;
-  deckHeard?: string[];
-  bodyHeard?: string[];
 }
 
 const MANY_TABS = leafPage(
@@ -160,18 +144,14 @@ async function openJourney(
   page: Page,
   serve: ServeFixture,
   options?: {
-    readonly answer?: string;
-    readonly source?: string;
     readonly direct?: boolean;
   },
 ): Promise<{
-  readonly served: Awaited<ReturnType<ServeFixture>>;
   readonly view: Locator;
-  readonly roots: readonly [string, string];
   readonly resolutions: () => Promise<Array<readonly [string, string]>>;
 }> {
   const [first, second] = ["c1000001", "c1000002"];
-  const served = await serve(options?.source ?? INLINE_PAGE, {
+  const served = await serve(INLINE_PAGE, {
     events: [
       userComment(
         "First note.",
@@ -189,7 +169,7 @@ async function openJourney(
         agent: "Claude",
         parent: first,
         revision: 1,
-        text: options?.answer ?? "The replica is the cost.",
+        text: "The replica is the cost.",
       },
     ],
   });
@@ -210,7 +190,7 @@ async function openJourney(
     (await served.readEvents())
       .filter((e) => e.kind === "resolve" || e.kind === "reopen")
       .map((e) => [e.kind, String(e["thread"])] as const);
-  return { served, view, roots: [first, second], resolutions };
+  return { view, resolutions };
 }
 
 test("a reply leaves for its thread, whose keys then run", async ({ page, serve }) => {
@@ -249,71 +229,6 @@ test("a reply leaves for its thread, whose keys then run", async ({ page, serve 
     "r",
   ]);
   expect((await resolutions()).map(([kind]) => kind)).toEqual(["resolve"]);
-});
-
-test("the reference lists the thread first and resolves it", async ({
-  page,
-  serve,
-}) => {
-  const { roots, resolutions } = await openJourney(page, serve);
-  await page.keyboard.press("?");
-  const reference = page.locator(REFERENCE);
-  await expect(reference).toBeVisible();
-  await expect(reference.locator("h3").first()).toHaveText("In a thread");
-  const headingId = (await reference
-    .locator("h3")
-    .filter({ hasText: /^In a thread$/ })
-    .getAttribute("id"))!;
-  const thread = page.locator(`[role=group][aria-labelledby="${headingId}"]`);
-  const listed = await thread
-    .locator("[data-lf-command]")
-    .evaluateAll((rows) =>
-      rows.map((row) => (row as HTMLElement).dataset["lfCommand"] ?? ""),
-    );
-  expect(listed.slice(0, 2)).toEqual(["thread.primary", "thread.resolution.resolve"]);
-  expect(listed).toEqual(
-    expect.arrayContaining(["thread.move", "message.copy", "message.link"]),
-  );
-  await sending(page, "the resolve", () =>
-    thread.locator('[data-lf-command="thread.resolution.resolve"]').click(),
-  );
-  await expect(reference).toHaveCount(0);
-  expect(await resolutions()).toEqual([["resolve", roots[0]]]);
-});
-
-test("a pick runs nothing on a thread that changed under it", async ({
-  page,
-  serve,
-}) => {
-  const { served, roots, resolutions } = await openJourney(page, serve);
-  const reference = page.locator(REFERENCE);
-  const resolve = reference.locator('[data-lf-command="thread.resolution.resolve"]');
-
-  const pickRunsNothing = async () => {
-    await commandsRan.call("record", page);
-    await resolve.click();
-    await expect(reference).toContainText("That command is no longer available");
-    await expect(resolve).toHaveCount(0);
-    expect(await commandsRan.call("said", page)).toEqual([]);
-  };
-
-  await page.keyboard.press("?");
-  await expect(reference).toBeVisible();
-  await leafCommands.call("resolveThread", page, roots[0], true);
-  await expect(page.locator(".lf-fp-head .lf-reopen")).toHaveCount(1);
-  await pickRunsNothing();
-  await page.keyboard.press("Escape");
-  await expect(reference).toHaveCount(0);
-
-  await page.keyboard.press("t");
-  const gone = page.locator(`.lf-fp-view[data-lf-thread="${roots[1]}"]`);
-  await expect(gone).toBeFocused();
-  await page.keyboard.press("?");
-  await expect(resolve).toBeVisible();
-  await served.appendEvent({ kind: "undo", author: "user", undoes: roots[1] });
-  await expect(gone).toHaveCount(0);
-  await pickRunsNothing();
-  expect(await resolutions()).toEqual([["resolve", roots[0]]]);
 });
 
 for (const by of ["Escape", "a close request"] as const) {
@@ -449,220 +364,42 @@ test(
   },
 );
 
-test("held repeated, unavailable, and page-handled keys", async ({ page, serve }) => {
-  const { view, resolutions } = await openJourney(page, serve);
-  await commandsRan.call("record", page);
-  const dispatchKey = (key: string, repeat: boolean, shiftKey = false) =>
-    page.evaluate(
-      ([k, r, s]: readonly [string, boolean, boolean]) =>
-        !document.activeElement!.dispatchEvent(
-          new KeyboardEvent("keydown", {
-            key: k,
-            repeat: r,
-            shiftKey: s,
-            bubbles: true,
-            composed: true,
-            cancelable: true,
-          }),
-        ),
-      [key, repeat, shiftKey] as const,
+test(
+  "a widget's keys run beside the page's where the user is in it (watchers)",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    const served = await serve(MANY_TABS);
+    await openPage(page, served.url);
+    await commandsRan.call("record", page);
+    const strip = page.locator("#tabs-0");
+    const tabs = strip.getByRole("tab");
+    await tabs.first().click();
+    await page.keyboard.press("ArrowRight");
+    await expect(tabs.nth(1)).toBeFocused();
+    await expect(strip.locator("#p0-1")).toBeVisible();
+    await page.keyboard.press("t");
+    expect(await commandsRan.call("said", page)).toEqual([
+      ["tab.next", "ArrowRight"],
+      ["thread.next", "t"],
+    ]);
+    await expect(strip.getByRole("tablist")).toHaveAttribute(
+      "aria-keyshortcuts",
+      "ArrowLeft ArrowRight Home End",
+    );
+    await expect(page.locator("#tabs-1").getByRole("tablist")).not.toHaveAttribute(
+      "aria-keyshortcuts",
+      /./,
     );
 
-  expect(await dispatchKey(".", true)).toBe(true);
-  expect(await commandsRan.call("said", page)).toEqual([]);
-  const first = (await view.getAttribute("data-lf-thread"))!;
-  expect(await dispatchKey("t", true)).toBe(true);
-  await expect(page.locator(".lf-fp-view")).not.toHaveAttribute(
-    "data-lf-thread",
-    first,
-  );
-  expect(await commandsRan.call("said", page)).toEqual([["thread.next", "t"]]);
-  await page.keyboard.press("Shift+t");
-  await expect(view).toBeFocused();
-  await commandsRan.call("said", page);
-
-  expect(await dispatchKey("r", false, true)).toBe(false);
-  expect(await commandsRan.call("said", page)).toEqual([]);
-
-  await page.evaluate(() => {
-    document.activeElement!.addEventListener(
-      "keydown",
-      (e) => {
-        if ((e as KeyboardEvent).key === "r") e.preventDefault();
-      },
-      { once: true },
-    );
-  });
-  await page.keyboard.press("r");
-  expect(await commandsRan.call("said", page)).toEqual([]);
-  expect(await resolutions()).toEqual([]);
-});
-
-for (const watchers of [true, false] as const) {
-  test(
-    `a widget's keys run beside the page's where the user is in it (${watchers ? "watchers" : "no watchers"})`,
-    { tag: watchers ? ["@firefox", "@webkit"] : [] },
-    async ({ page, serve }) => {
-      const served = await serve(MANY_TABS);
-      if (!watchers) await page.addInitScript("delete window.CloseWatcher;");
-      await openPage(page, served.url);
-      if (!watchers) await installPopup(page);
-      await commandsRan.call("record", page);
-      const strip = page.locator("#tabs-0");
-      const tabs = strip.getByRole("tab");
-      await tabs.first().click();
-      await page.keyboard.press("ArrowRight");
-      await expect(tabs.nth(1)).toBeFocused();
-      await expect(strip.locator("#p0-1")).toBeVisible();
-      await page.keyboard.press("t");
-      expect(await commandsRan.call("said", page)).toEqual([
-        ["tab.next", "ArrowRight"],
-        ["thread.next", "t"],
-      ]);
-      await expect(strip.getByRole("tablist")).toHaveAttribute(
-        "aria-keyshortcuts",
-        "ArrowLeft ArrowRight Home End",
-      );
-      await expect(page.locator("#tabs-1").getByRole("tablist")).not.toHaveAttribute(
-        "aria-keyshortcuts",
-        /./,
-      );
-
-      if (watchers) await installPopup(page);
-      await page.keyboard.press("Escape");
-      await expect(tabs.nth(1)).toBeFocused();
-      expect(await page.evaluate(() => (window as JourneyWindow).popup)).toBe(false);
-      await page.keyboard.press("Escape");
-      await expect(tabs.nth(1)).not.toBeFocused();
-      expect(await commandsRan.call("said", page)).toEqual([["navigation.page", null]]);
-    },
-  );
-}
-
-test("a widget in a thread message answers there before the thread and page", async ({
-  page,
-  serve,
-}) => {
-  const { view, resolutions } = await openJourney(page, serve, {
-    answer:
-      '<lf-tabs id="said">\n<lf-tab id="said-a" label="Cost">A replica.</lf-tab>\n<lf-tab id="said-b" label="Gain">Revocation.</lf-tab>\n</lf-tabs>',
-  });
-  await commandsRan.call("record", page);
-  const tabs = view.getByRole("tab");
-  await tabs.first().click();
-  await page.keyboard.press("ArrowRight");
-  await expect(tabs.nth(1)).toBeFocused();
-  expect(await commandsRan.call("said", page)).toEqual([["tab.next", "ArrowRight"]]);
-  await page.keyboard.press("?");
-  const sections = page.locator(`${REFERENCE} h3`);
-  await expect(sections.first()).toHaveText("On a tab");
-  expect((await sections.allTextContents()).slice(0, 3)).toEqual([
-    "On a tab",
-    "In a thread",
-    "On this page",
-  ]);
-  await page.keyboard.press("Escape");
-  await expect(tabs.nth(1)).toBeFocused();
-  await sending(page, "the resolve", () => page.keyboard.press("r"));
-  expect((await resolutions()).map(([kind]) => kind)).toEqual(["resolve"]);
-});
-
-test("p on the panel's thread shows it on the page", async ({ page, serve }) => {
-  await openJourney(page, serve);
-  await commandsRan.call("record", page);
-  await page.keyboard.press("p");
-  expect(await commandsRan.call("said", page)).toEqual([["thread.move", "p"]]);
-  await expect(page.locator(".lf-margin-preview")).toBeVisible();
-});
-
-test("a question's digits answer it from its thread", async ({ page, serve }) => {
-  const { view } = await openJourney(page, serve, {
-    answer:
-      '<lf-group id="ask" label="Use this answer?">\n<h3 id="ask-h">Use this answer?</h3>' +
-      '<lf-options id="choice"><lf-option id="now">Now</lf-option><lf-option id="later">Later</lf-option></lf-options></lf-group>',
-  });
-  await commandsRan.call("record", page);
-  await page.keyboard.press("2");
-  await expect(view.locator("#later")).toHaveAttribute("selected", "");
-  expect((await commandsRan.call("said", page)).map(([, binding]) => binding)).toEqual([
-    "2",
-  ]);
-});
-
-test("a file tree's keys stand while the user is on a row", async ({
-  isolatedSession,
-  page,
-  serve,
-}) => {
-  const yamlPath = path.join(isolatedSession.dir, "values.yaml");
-  fs.writeFileSync(yamlPath, "replicas: 3\n", "utf8");
-  const served = await serve(
-    leafPage(
-      "Files",
-      '<h1>Files</h1><lf-file-tree id="files" for="config"></lf-file-tree><lf-file-editor id="config" source="values"></lf-file-editor>',
-    ),
-    { packages: ["file-editor", "file-tree"] },
-  );
-  await runLeaf(
-    ["file", "bind", served.pageDir, "values", yamlPath],
-    isolatedSession.env,
-  );
-  await openPage(page, served.baseUrl);
-  const tree = page.locator("lf-file-tree");
-  await tree.getByRole("treeitem", { name: "values.yaml" }).focus();
-  await navigationKeyboardJourney.waitFor("lists", page, ["files.open"]);
-  await navigationKeyboardJourney.waitFor("lists", page, ["files.walk"]);
-  expect(await navigationKeyboardJourney.call("picksRun", page, "files.")).toEqual([
-    false,
-    false,
-  ]);
-  await page.keyboard.press("v");
-  await expect(tree.locator("input")).toBeFocused();
-  await navigationKeyboardJourney.waitFor("listsNone", page, ["files."]);
-});
-
-test("a key in Leaf's chrome is Leaf's before a page listener", async ({
-  page,
-  serve,
-}) => {
-  const { view } = await openJourney(page, serve, {
-    source: withDeckKeys(INLINE_PAGE),
-  });
-  await commandsRan.call("record", page);
-  await page.evaluate(() => {
-    const win = window as JourneyWindow;
-    win.deckHeard = [];
-    win.bodyHeard = [];
-    document.body.addEventListener("keydown", (e) => {
-      win.bodyHeard!.push(e.key);
-      e.preventDefault();
-    });
-  });
-  const first = (await view.getAttribute("data-lf-thread"))!;
-  await page.keyboard.press("t");
-  await expect(page.locator(".lf-fp-view")).not.toHaveAttribute(
-    "data-lf-thread",
-    first,
-  );
-  expect(await commandsRan.call("said", page)).toEqual([["thread.next", "t"]]);
-  expect(
-    await page.evaluate(() => [
-      (window as JourneyWindow).bodyHeard,
-      (window as JourneyWindow).deckHeard,
-    ]),
-  ).toEqual([[], []]);
-
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.keyboard.press("t");
-  await rendered(page);
-  expect(
-    await page.evaluate(() => [
-      (window as JourneyWindow).bodyHeard,
-      (window as JourneyWindow).deckHeard,
-    ]),
-  ).toEqual([["t"], ["t"]]);
-  expect(await commandsRan.call("said", page)).toEqual([]);
-});
+    await installPopup(page);
+    await page.keyboard.press("Escape");
+    await expect(tabs.nth(1)).toBeFocused();
+    expect(await page.evaluate(() => (window as JourneyWindow).popup)).toBe(false);
+    await page.keyboard.press("Escape");
+    await expect(tabs.nth(1)).not.toBeFocused();
+    expect(await commandsRan.call("said", page)).toEqual([["navigation.page", null]]);
+  },
+);
 
 test(
   "Escape closes the panel and any page popup before letting go of a page control",
@@ -744,23 +481,6 @@ test(
     expect([was.panel, was.selected]).toEqual([null, false]);
   },
 );
-
-test("Escape closes the panel before draw mode", async ({ page, serve }) => {
-  await openEscapePage(page, serve);
-  await page.keyboard.press("w");
-  await page.waitForFunction(() =>
-    document.documentElement.hasAttribute("data-lf-draw-mode"),
-  );
-  await goToVersions(page);
-  let was = await readStanding(page);
-  expect(was.draw && was.panel === "versions").toBe(true);
-  was = await pressEscapeUntilChanged(page, was);
-  expect(was.draw && was.panel === "menu").toBe(true);
-  was = await pressEscapeUntilChanged(page, was);
-  expect(was.draw && was.panel === null).toBe(true);
-  was = await pressEscapeUntilChanged(page, was);
-  expect(!was.draw && was.panel === null).toBe(true);
-});
 
 test(
   "Tab goes on from the words a search found",

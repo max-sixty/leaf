@@ -3,7 +3,7 @@
    provides its own (`application.ts` composes them). A tag holds no code, so any module
    from `records/` up may ask for it. */
 import { Context, type Effect } from "/vendor/effect-ui.js";
-import type { Caret } from "../base/held-place.js";
+import type { Caret } from "../base/saved-position.js";
 import type { Arrive } from "../dom/arrival-plan.js";
 import type { UserIntent } from "../dom/user-intent.js";
 import type { CapturedAnchor } from "../readings/anchor-resolution.js";

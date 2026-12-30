@@ -343,7 +343,7 @@ onLocationChange((node) => {
   if (node) actedAt(node);
 });
 // A landing in the document, which leaves the user at nothing (`landAtReading`,
-// readings/let-go.js, or `releaseFocus`, dom/focus-layers.js), puts them back in the
+// readings/focus-return.js, or `releaseFocus`, dom/focus-layers.js), puts them back in the
 // region of the block it lands on.
 onLanding(actedAt);
 export const recentReadingRegion = () => readingRegion(recentRegionId);

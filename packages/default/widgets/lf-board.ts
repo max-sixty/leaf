@@ -65,7 +65,8 @@ import {
   type SourceNode,
   widgetProps,
 } from "/runtime/effect-widget.js";
-import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import type { WidgetStateFor } from "../../../browser/types/domain.js";
+import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";
 import { byRank, rankAt } from "/runtime/lib/rank.js";
 import { hold, layoutChanged } from "/runtime/lib/widget-events.js";
@@ -99,7 +100,10 @@ type ParsedCard = {
 
 type CardView = ParsedCard & { readonly choice: Choice | null };
 
-const BoardProps = Schema.Struct(widgetProps);
+const BoardProps = Schema.Struct({
+  ...widgetProps,
+  state: Schema.optional(objectRef<WidgetStateFor<"lf-board">>()),
+});
 type Props = typeof BoardProps.Type;
 
 /** A card's place: its column, and its index among that column's cards. */
@@ -243,8 +247,7 @@ const available = (props: Props) => Boolean(props.state?.move?.available);
 // The board's own move state, which positions every card it places.
 const position = (props: Props) => {
   const move = props.state?.move;
-  if (!move || !("ranks" in move))
-    throw new Error("Board requires positional move state");
+  if (!move) throw new Error("Board requires positional move state");
   return { value: move.value, ranks: move.ranks };
 };
 

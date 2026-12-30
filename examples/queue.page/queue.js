@@ -1,5 +1,5 @@
 import { Queue, longRun } from "/page/model.js";
-import { keeps, keepsText } from "/runtime/lib/keeps.js";
+import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
 
 const $ = (id) => document.getElementById(id);
 const Y_TOP = 25,
@@ -108,8 +108,8 @@ function drawStage(ease) {
     }
     dot.x += (to.x - dot.x) * ease;
     dot.y += (to.y - dot.y) * ease;
-    keeps(dot.el, "cx", dot.x.toFixed(1));
-    keeps(dot.el, "cy", dot.y.toFixed(1));
+    setAttrIfChanged(dot.el, "cx", dot.x.toFixed(1));
+    setAttrIfChanged(dot.el, "cy", dot.y.toFixed(1));
   });
   for (const [id, dot] of dots)
     if (!live.has(id)) {
@@ -123,8 +123,8 @@ function drawStage(ease) {
     fills[i].style.opacity = busy[i].toFixed(2);
   });
   const n = queue.line.length;
-  keepsText($("line-now"), n);
-  keepsText($("line-more"), n > SHOWN ? `showing the first ${SHOWN}` : "");
+  setTextIfChanged($("line-now"), n);
+  setTextIfChanged($("line-more"), n > SHOWN ? `showing the first ${SHOWN}` : "");
 }
 function drawTrace(s) {
   const mean = longRun(s.load, s.workers, s.even).line;
@@ -136,12 +136,16 @@ function drawTrace(s) {
   const pts = trace
     .map((n, i) => `${((i / (POINTS - 1)) * 100).toFixed(2)},${y(n)}`)
     .join(" ");
-  keeps(document.querySelector("#trace .line"), "points", pts);
-  keeps(document.querySelector("#trace .area"), "points", `0,100 ${pts} 100,100`);
-  keeps(document.querySelector("#trace .mean"), "y1", y(mean));
-  keeps(document.querySelector("#trace .mean"), "y2", y(mean));
-  keepsText($("trace-top"), `${Math.round(traceTop)} waiting`);
-  keepsText($("trace-peak"), Math.max(...trace));
+  setAttrIfChanged(document.querySelector("#trace .line"), "points", pts);
+  setAttrIfChanged(
+    document.querySelector("#trace .area"),
+    "points",
+    `0,100 ${pts} 100,100`,
+  );
+  setAttrIfChanged(document.querySelector("#trace .mean"), "y1", y(mean));
+  setAttrIfChanged(document.querySelector("#trace .mean"), "y2", y(mean));
+  setTextIfChanged($("trace-top"), `${Math.round(traceTop)} waiting`);
+  setTextIfChanged($("trace-peak"), Math.max(...trace));
 }
 
 // --- the curve and numbers ---------------------------------------------------
@@ -163,42 +167,49 @@ function drawAnswer() {
   const total = 1 + wait,
     pct = Math.round(s.load * 100);
 
-  keepsText($("load-out"), `${pct}% busy`);
-  keeps(
+  setTextIfChanged($("load-out"), `${pct}% busy`);
+  setAttrIfChanged(
     $("load"),
     "aria-valuetext",
     `${pct}% busy, average response ${time(total * s.ms)}`,
   );
-  keepsText($("multiple"), times(total));
-  keepsText($("mean"), time(total * s.ms));
-  keepsText($("p95"), time(p95 * s.ms));
-  keepsText($("work-part"), time(s.ms));
-  keepsText($("wait-part"), time(wait * s.ms));
+  setTextIfChanged($("multiple"), times(total));
+  setTextIfChanged($("mean"), time(total * s.ms));
+  setTextIfChanged($("p95"), time(p95 * s.ms));
+  setTextIfChanged($("work-part"), time(s.ms));
+  setTextIfChanged($("wait-part"), time(wait * s.ms));
   $("bar-work").style.flexGrow = 1;
   $("bar-wait").style.flexGrow = wait;
   $("bar-wait").toggleAttribute("hidden", wait < 0.005);
-  keepsText($("burst-clear"), time((20 / (s.workers * (1 - s.load)) - 1) * s.ms));
-  keepsText($("line-mean"), count(line));
+  setTextIfChanged(
+    $("burst-clear"),
+    time((20 / (s.workers * (1 - s.load)) - 1) * s.ms),
+  );
+  setTextIfChanged($("line-mean"), count(line));
 
   const pts = curvePoints(s.workers, s.even),
     end = pts.at(-1)[0];
   const base = `${end},${100 - 100 / Y_TOP} 0,${100 - 100 / Y_TOP}`;
-  keeps($("curve-line"), "points", plot(pts));
-  keeps($("curve-wait"), "points", `${plot(pts)} ${base}`);
+  setAttrIfChanged($("curve-line"), "points", plot(pts));
+  setAttrIfChanged($("curve-wait"), "points", `${plot(pts)} ${base}`);
   const compare = s.workers !== 1 || s.even;
-  keeps($("curve-ghost"), "points", compare ? plot(curvePoints(1, false)) : "");
+  setAttrIfChanged(
+    $("curve-ghost"),
+    "points",
+    compare ? plot(curvePoints(1, false)) : "",
+  );
   $("ghost-label").toggleAttribute("hidden", !compare);
-  keeps($("marker-line"), "x1", pct);
-  keeps($("marker-line"), "x2", pct);
+  setAttrIfChanged($("marker-line"), "x1", pct);
+  setAttrIfChanged($("marker-line"), "x2", pct);
   $("marker").style.left = `${pct}%`;
   $("marker").style.top = `${100 - (total / Y_TOP) * 100}%`;
 
-  keepsText($("span-label"), time(SPAN * s.ms));
+  setTextIfChanged($("span-label"), time(SPAN * s.ms));
   for (const el of document.querySelectorAll(".row-load")) {
     const l = Number(el.dataset.load) / 100;
     el.querySelectorAll("td").forEach((td, i) => {
       const m = 1 + longRun(l, [1, 4, 16][i], false).wait;
-      keepsText(td, `${times(m)} · ${time(m * s.ms)}`);
+      setTextIfChanged(td, `${times(m)} · ${time(m * s.ms)}`);
     });
   }
 
@@ -209,14 +220,14 @@ function drawAnswer() {
     split: [2, 2 * longRun(s.load, 1, s.even).wait],
   };
   const longest = Math.max(...Object.values(setups).map(([w, q]) => w + q));
-  keepsText(
+  setTextIfChanged(
     $("two-load"),
     `at ${pct}% busy, ${s.even ? "perfectly even" : "random"} arrivals`,
   );
   for (const [key, [w, q]] of Object.entries(setups)) {
     const tr = $(`two-${key}`);
-    keepsText(tr.querySelector(".total"), time((w + q) * s.ms));
-    keepsText(tr.querySelector(".wait"), time(q * s.ms));
+    setTextIfChanged(tr.querySelector(".total"), time((w + q) * s.ms));
+    setTextIfChanged(tr.querySelector(".wait"), time(q * s.ms));
     tr.querySelector(".w").style.width = `${(w / longest) * 100}%`;
     tr.querySelector(".q").style.width = `${(q / longest) * 100}%`;
     tr.querySelector(".q").toggleAttribute("hidden", q < 0.005);
@@ -267,7 +278,7 @@ function play() {
   });
 }
 function showPaused() {
-  keepsText($("pause"), paused ? "Play" : "Pause");
+  setTextIfChanged($("pause"), paused ? "Play" : "Pause");
 }
 
 document.body.addEventListener("input", (e) => {

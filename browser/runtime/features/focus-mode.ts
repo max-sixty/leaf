@@ -14,7 +14,7 @@ import { parentFocusAtom, type FocusEmbedMessage } from "../base/embed-host.js";
 import type { AtomRead } from "../base/state-atom.js";
 import { inChrome } from "../base/ui-marks.js";
 import { reveal } from "../dom/widget-elements.js";
-import { keeps, keepsOnEach, keepsOnOne } from "../lib/keeps.js";
+import { setAttrIfChanged, syncAttrMap, trackSingleAttr } from "../lib/dom-diff.js";
 import { isTask } from "../shared/work-status.js";
 import { elementNamed } from "../readings/anchor-resolution.js";
 import { threadList } from "../records/thread/state.js";
@@ -98,12 +98,12 @@ export const focusModeLayer = ({
   Layer.effectDiscard(
     Effect.gen(function* () {
       const asked = new URLSearchParams(location.search).get("focus")?.trim() || null;
-      const markSlice = keepsOnOne("data-lf-focus-slice");
-      const markHidden = keepsOnEach("data-lf-focus-hidden");
+      const markSlice = trackSingleAttr("data-lf-focus-slice");
+      const markHidden = syncAttrMap("data-lf-focus-hidden");
       const mark = ({ target, expanded }: Focus, slice: Element | null) => {
         const root = document.documentElement;
-        keeps(root, "data-lf-focus", target);
-        keeps(root, "data-lf-focus-expanded", expanded ? "1" : null);
+        setAttrIfChanged(root, "data-lf-focus", target);
+        setAttrIfChanged(root, "data-lf-focus-expanded", expanded ? "1" : null);
         const shown = slice === document.body ? null : slice;
         const alone = expanded ? null : shown;
         markSlice(shown);

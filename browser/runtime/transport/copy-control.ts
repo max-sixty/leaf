@@ -7,7 +7,7 @@
  * A failed copy loses nothing and the press can be made again, so its words pass as a
  * notice rather than standing as an error. */
 import { actionSymbol, setSymbol } from "../lib/symbols.js";
-import { keeps } from "../lib/keeps.js";
+import { setAttrIfChanged } from "../lib/dom-diff.js";
 import { capitalized } from "../lib/text-format.js";
 import { Notifications, type NotificationsService } from "./notifications.js";
 import { focused, focusDestination } from "../dom/focus.js";
@@ -118,17 +118,17 @@ function wireCopy(
   };
   const showFeedback = (copied: boolean, action: string, words: string) => {
     clearReset();
-    keeps(button, "data-lf-copy-status", copied ? "success" : "error");
+    setAttrIfChanged(button, "data-lf-copy-status", copied ? "success" : "error");
     if (restLabel === undefined) restLabel = button.getAttribute("aria-label");
-    keeps(button, "aria-label", words);
+    setAttrIfChanged(button, "aria-label", words);
     const symbol = button.querySelector(":scope > svg[data-lf-symbol]");
     const nextSymbol = copied ? "check" : "cross";
     if (symbol && symbol.getAttribute("data-lf-symbol") !== nextSymbol)
       setSymbol(symbol, nextSymbol);
     resetTimer = setTimeout(() => {
       resetTimer = null;
-      keeps(button, "data-lf-copy-status", null);
-      keeps(button, "aria-label", restLabel ?? null);
+      setAttrIfChanged(button, "data-lf-copy-status", null);
+      setAttrIfChanged(button, "aria-label", restLabel ?? null);
       restLabel = undefined;
       const restSymbol = actionSymbol(action);
       if (symbol && symbol.getAttribute("data-lf-symbol") !== restSymbol)

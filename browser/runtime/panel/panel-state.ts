@@ -1,7 +1,7 @@
 /* Pure UI state machine and document-scoped Effect Atom store for the floating panel, and
    the facts every part of the panel reads of it. Each fact is a function of the `get` of
    the atom reading it, or read now without one. A part changes the panel through
-   the acts it names (`pushRoute` and the rest), `restPanel` and the acts of panel-nav.js.
+   the acts it names (`pushRoute` and the rest), `setRestingState` and the acts of panel-nav.js.
 
    Owns the reactive panel UI state fields that both component gestures and external
    callers (Go-to doors, Escape rung, history traversal, thread reveal, the thread's
@@ -560,18 +560,18 @@ const makePanelStoreService = Effect.gen(function* () {
 
   /** Folds the row to the icon or stands it: as the user keeps it, by their own fold or
    *  unfold while the panel floats, else on this page alone (`here`). */
-  const restPanel = (rest: ChromeRest, here = false) => {
+  const setRestingState = (rest: ChromeRest, here = false) => {
     foldedOver.set(rest === "mark");
     if (!here && !read(panelAnchoredAtom)) registry.set(chromeRest, rest);
     store.restRoutes(rest, rest === keptRest(read) ? null : rest);
   };
   /** Puts away the row standing over the fold the user keeps, with the words it holds. */
-  const putRowAway = () => {
+  const collapseRow = () => {
     foldedOver.set(true);
     store.doneWriting();
   };
-  /** Takes the page's unsent words up again, as the user goes back to write in them. */
-  const takeUpWords = () => foldedOver.set(false);
+  /** Clears the user's fold over the page's held words, so the row stands again as they go back to write. */
+  const expandRow = () => foldedOver.set(false);
 
   const trail = (get: AtomRead = read) => get(store.atom).trail;
   const top = (get: AtomRead = read) => trail(get).at(-1);
@@ -663,9 +663,9 @@ const makePanelStoreService = Effect.gen(function* () {
 
   return {
     ...store,
-    restPanel,
-    putRowAway,
-    takeUpWords,
+    setRestingState,
+    collapseRow,
+    expandRow,
     trail,
     top,
     shows,

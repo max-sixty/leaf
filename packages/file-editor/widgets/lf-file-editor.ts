@@ -47,8 +47,8 @@
  * `writeFromElsewhere`). The lines the version changed stay marked until the next such
  * version or the reader's edit of them (editor.js, `written`), so a reader whose file
  * an agent edited sees where; a file's first reading marks nothing.
- * The editor reads the open file when it connects, when the tab is shown
- * again, when the reader opens it and when the page's state stamps its binding anew
+ * The editor reads every file it binds when it connects, and the open one when the tab
+ * is shown again, when the reader opens it and when the page's state stamps its binding anew
  * (`boundFile().run`). A read asked for while another request on that file is in flight
  * stays owed until a later read or save covers it. A file whose last request failed
  * asks again, as Retry does, at each of these moments, at each pause in the typing and
@@ -752,10 +752,9 @@ export const FileEditor = Html.component({
       choice: 0,
     };
     const commands: FileCommand[] = [];
-    for (const file of [
-      model.open,
-      ...Object.values(model.closed).filter((file) => file.base),
-    ]) {
+    // Every file is read now, so one the reader opens later shows its text and its
+    // gutter's width at once, rather than an empty line the read widens a moment later.
+    for (const file of [model.open, ...Object.values(model.closed)]) {
       const next = begin(model, file, props, "read");
       model = next.model;
       commands.push(...next.commands);

@@ -7173,3 +7173,116 @@ test("a press on a playground's control leaves the user in its sample", async ({
   await page.locator("#ring-thin").click();
   await expect(page.getByRole("radio", { name: "Thin", exact: true })).toBeFocused();
 });
+
+test("annotated playground figures keep captions inline above examples and leave nested mockups alone", async ({
+  page,
+  serve,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await openDoc(
+    serve,
+    page,
+    "annotated playground",
+    `
+<style>
+  .demo-box {
+    --lf-ground: var(--lf-card);
+    --lf-block-frame: 1;
+    background: var(--lf-ground);
+    color: var(--lf-ink);
+    border-radius: var(--lf-r);
+    box-shadow: 0 0 0 1px var(--lf-border), var(--lf-raise-1);
+    padding: var(--lf-sp-2) var(--lf-sp-3);
+  }
+  .demo-sample-copy { font-size: 20px; }
+</style>
+<h1>Annotated playground</h1>
+<lf-playground id="ann-pg" settled controls="top" data-width="available">
+  <form>
+    <fieldset id="tone"><legend>Tone</legend>
+      <label><input type="radio" name="tone" value="calm" checked> Calm</label>
+      <label><input type="radio" name="tone" value="bold"> Bold</label>
+    </fieldset>
+  </form>
+  <figure id="fig-wide">
+    <figcaption id="cap-wide">
+      <strong id="cap-title">Answer spanner</strong>
+      <span class="lf-tag">Proposed</span>
+      <p id="cap-desc">Spans the full playground width inline beside the title and tag without stopping at the 720px reading measure.</p>
+    </figcaption>
+    <div class="demo-box" id="box-wide">
+      <figure id="nested-fig">
+        <figcaption id="nested-cap"><strong>Inner mockup</strong><p id="nested-desc">Stays block inside the mocked preview.</p></figcaption>
+        <div>Mocked content</div>
+      </figure>
+    </div>
+    <p id="trailing-note">Trailing note stays muted outside the card.</p>
+  </figure>
+  <figure id="fig-copy">
+    <figcaption><strong>Copy sample</strong></figcaption>
+    <p class="demo-sample-copy" id="example-para">A paragraph that is itself the example keeps its own size.</p>
+  </figure>
+  <div class="lf-compare" id="ann-compare">
+    <figure id="cmp-left">
+      <figcaption><strong>Existing</strong> <p>Short note.</p></figcaption>
+      <div class="demo-box" id="cmp-box-left">Left example</div>
+    </figure>
+    <figure id="cmp-right">
+      <figcaption><strong>Proposed</strong> <p>A much longer description that wraps onto a second line inside the half-width column so the two captions differ in height.</p></figcaption>
+      <div class="demo-box" id="cmp-box-right">Right example</div>
+    </figure>
+  </div>
+</lf-playground>`,
+  );
+
+  const readings = await page.evaluate(() => {
+    const cap = document.getElementById("cap-wide")!;
+    const title = document.getElementById("cap-title")!;
+    const desc = document.getElementById("cap-desc")!;
+    const box = document.getElementById("box-wide")!;
+    const nestedDesc = document.getElementById("nested-desc")!;
+    const trailing = document.getElementById("trailing-note")!;
+    const examplePara = document.getElementById("example-para")!;
+    const figWide = document.getElementById("fig-wide")!;
+    const figCopy = document.getElementById("fig-copy")!;
+    const cmpLeft = document.getElementById("cmp-box-left")!;
+    const cmpRight = document.getElementById("cmp-box-right")!;
+    const capStyle = getComputedStyle(cap);
+    const descStyle = getComputedStyle(desc);
+    return {
+      capWidth: Math.round(cap.getBoundingClientRect().width),
+      capMarginTop: parseFloat(capStyle.marginTop),
+      capMarginBottom: parseFloat(capStyle.marginBottom),
+      capAboveBox: Math.round(
+        box.getBoundingClientRect().top - cap.getBoundingClientRect().bottom,
+      ),
+      descDisplay: descStyle.display,
+      sameFirstLine:
+        Math.abs(
+          title.getBoundingClientRect().top - desc.getBoundingClientRect().top,
+        ) <= 6,
+      nestedDescDisplay: getComputedStyle(nestedDesc).display,
+      trailingFontSize: parseFloat(getComputedStyle(trailing).fontSize),
+      exampleParaFontSize: parseFloat(getComputedStyle(examplePara).fontSize),
+      stackGap: Math.round(
+        figCopy.getBoundingClientRect().top - figWide.getBoundingClientRect().bottom,
+      ),
+      compareTopDiff: Math.abs(
+        Math.round(
+          cmpLeft.getBoundingClientRect().top - cmpRight.getBoundingClientRect().top,
+        ),
+      ),
+    };
+  });
+
+  expect(readings.capWidth).toBeGreaterThan(800);
+  expect(readings.capMarginTop).toBe(0);
+  expect(readings.capMarginBottom).toBe(6);
+  expect(readings.capAboveBox).toBe(6);
+  expect(readings.descDisplay).toBe("inline");
+  expect(readings.sameFirstLine).toBe(true);
+  expect(readings.nestedDescDisplay).toBe("block");
+  expect(readings.exampleParaFontSize).toBeGreaterThan(readings.trailingFontSize);
+  expect(readings.stackGap).toBe(16);
+  expect(readings.compareTopDiff).toBe(0);
+});

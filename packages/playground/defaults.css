@@ -213,6 +213,9 @@ lf-playground[controls="top"] {
   & > :not(form) {
     margin: var(--lf-playground-pad);
   }
+  & > :not(form, [data-lf-gen], .lf-ui) ~ :not(form, [data-lf-gen], .lf-ui) {
+    margin-block-start: 0;
+  }
 }
 /* The choices are a card beside the preview, and the scene stands bare over both. */
 lf-playground[controls="rail"] {
@@ -389,6 +392,59 @@ lf-playground[controls="rail"] {
     flex: 1 0 100%;
     box-sizing: border-box;
     margin: 0;
+  }
+}
+
+/* Annotated examples inside a playground with `controls`: captions and trailing notes sit
+ * on the framing ground outside the example itself (`browser/AGENTS.md`, "A word about
+ * shown material stands outside it"). The scope stops inside a figure's non-caption
+ * children so any `<figure>` inside a mocked preview keeps its own styling. Keeping
+ * `<figcaption>` a block preserves author text alignment (such as centered labels in
+ * `examples/drawer.html`), while flowing a leading `<strong>` / `<b>`, `.lf-tag` chips,
+ * and a following `<p>` description left-aligned on one line. */
+@scope (lf-playground[controls]) to (
+  form,
+  [data-lf-gen],
+  [data-lf-rendered],
+  figure > :not(figcaption) *
+) {
+  :where(figure) {
+    min-inline-size: 0;
+    margin-inline: 0;
+  }
+  :where(figure > figcaption) {
+    max-inline-size: none;
+    margin: var(--lf-sp-2) 0 0;
+    color: var(--lf-muted);
+    font: var(--lf-font-ui);
+    font-variant-numeric: tabular-nums;
+  }
+  :where(figure > figcaption:first-child) {
+    margin: 0 0 6px;
+  }
+  :where(figure > figcaption > strong),
+  :where(figure > figcaption > b) {
+    color: var(--lf-ink);
+    font: var(--lf-font-title);
+    font-variant-numeric: tabular-nums;
+  }
+  :where(figure > figcaption > .lf-tag:not(:first-child)) {
+    margin-inline-start: var(--lf-sp-1);
+  }
+  :where(figure > figcaption > :not(p) + p) {
+    display: inline;
+    margin: 0 0 0 var(--lf-sp-1);
+    font: var(--lf-font-small);
+    font-variant-numeric: tabular-nums;
+  }
+  :where(figure > figcaption > :not(p) + p)::before {
+    content: "— ";
+    color: var(--lf-border);
+  }
+  :where(figure > :not(figcaption) + p) {
+    margin: var(--lf-sp-1) 0 0;
+    color: var(--lf-muted);
+    font: var(--lf-font-small);
   }
 }
 

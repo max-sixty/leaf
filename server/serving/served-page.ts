@@ -7,7 +7,7 @@
  * servers mount directly on `neededRevisions`, `buildServedReading`, and
  * `servedView` without duplicating any domain fold.
  */
-import { outletOf } from "../../browser/runtime/lib/thread-readings";
+import { outletOf } from "../../browser/runtime/shared/thread-readings";
 import type { EventMap } from "../../browser/types/kernel";
 import type { PagePresence } from "../agents/presence";
 import {

@@ -19,7 +19,7 @@ import type { ServedBrowser } from "../serving/served-state";
 import type { ComposedRegistry } from "../source/registry";
 import { foldReading, modelLayer, projected } from "./fold-test-helpers";
 import type { ServedQuestion } from "./served-readings";
-import { collection } from "../../browser/runtime/lib/work-status";
+import { collection } from "../../browser/runtime/shared/work-status";
 import { answered } from "./work-status";
 import { leafPage } from "./test-helpers";
 

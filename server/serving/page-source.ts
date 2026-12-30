@@ -26,7 +26,7 @@ import {
   SynchronizedRef,
   Tracer,
 } from "effect";
-import { threadCounts } from "../../browser/runtime/lib/thread-readings";
+import { threadCounts } from "../../browser/runtime/shared/thread-readings";
 import {
   FileLock,
   type FileLockError,

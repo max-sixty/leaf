@@ -57,7 +57,7 @@ import {
 import { placeLink } from "../lib/tooltip.js";
 import { strictRef } from "../lib/effect-helpers.js";
 import { builtIn, isShadowRoot, treesUnder } from "../lib/shadow-tree.js";
-import { isExecutableScript } from "../lib/script-kind.js";
+import { isExecutableScript } from "../shared/script-kind.js";
 import { DRAWING_TAGS } from "../lib/shown-box.js";
 import { elementDeclarations, upgrades } from "../state/registry.js";
 import { selectPart } from "../state/semantic-state.js";

@@ -13,9 +13,9 @@ import {
   type SourceDocument,
   parseSourceDocument,
 } from "../source/html";
-import { fieldValues } from "../../browser/runtime/lib/question";
-import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
-import { isReactionChip } from "../../browser/runtime/lib/thread-readings";
+import { fieldValues } from "../../browser/runtime/shared/question";
+import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
+import { isReactionChip } from "../../browser/runtime/shared/thread-readings";
 import { drawnMarkup, enclosingIds } from "../source/passages";
 import { type ComposedRegistry, kindsDeclaring, scriptRun } from "../source/registry";
 import {

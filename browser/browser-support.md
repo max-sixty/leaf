@@ -242,7 +242,7 @@ once the two agree.
 When `anchor-name` moves from one element to another, or goes, as on `:hover`, the box
 anchored to it stays where it was until something else on the page restyles. An exported
 page's one tip moves this way with no script to restyle anything, so each control it
-names also starts a transition that draws nothing (`lib/copied-controls.ts`). Before
+names also starts a transition that draws nothing (`shared/copied-controls.ts`). Before
 Safari 26 no box can be anchored in CSS, so there the tip never shows. Recheck by
 removing the transition and pointing at two options of an exported page in turn.
 

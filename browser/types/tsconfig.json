@@ -58,7 +58,7 @@
   "include": [
     "*.ts",
     "domain.test.js",
-    "../runtime/lib/syntax-languages.js",
+    "../runtime/shared/syntax-languages.js",
     "../**/*.ts",
     "../../packages/*/**/*.ts",
     "../../server/render/render-probes/*.ts",

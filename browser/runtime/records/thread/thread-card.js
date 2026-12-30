@@ -80,7 +80,7 @@
    and over a column kept clear of words for the chevrons, which took its width from
    every message. */
 import { Atom, Equal } from "/vendor/effect-ui.js";
-import { waitsOnStep } from "../../lib/work-status.js";
+import { waitsOnStep } from "../../shared/work-status.js";
 import { turns, threadKey } from "../../state/thread/model.js";
 import { agentAtom } from "../../state/semantic-state.js";
 import { authoredTitleAtom } from "../../state/page-source.js";
@@ -392,7 +392,7 @@ export function threadReading(thread              , agent        )              
   // and has not ended, in the word every other surface gives that task (`ownTaskWord`).
   // The task keeps the reply's id (server/records/tasks.ts, `ownTaskReading`), and its
   // word opens the task's row in Tasks (messages.js), unless it is a goal that only
-  // waits on one of its steps, which has none (lib/work-status.ts, `waitsOnStep`).
+  // waits on one of its steps, which has none (shared/work-status.ts, `waitsOnStep`).
   const asking = new Set(
     thread.questions
       .filter((item) => item.next_actor === "user" && answeredInWords(item))

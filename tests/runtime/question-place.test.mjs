@@ -17,7 +17,7 @@ import { QUESTION_WALK } from "/runtime/panel/question-walk.js";
 import { locationAt } from "/runtime/records/walks.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { threadStateAtom as threadsAtom } from "/runtime/records/thread/state.js";
-import { isTask } from "/runtime/lib/work-status.js";
+import { isTask } from "/runtime/shared/work-status.js";
 import { questionContexts, questionPlaceNames } from "/runtime/state/work/source.js";
 import { servedWorkListRow, servedState, servedThread } from "../served.mjs";
 

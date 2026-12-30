@@ -6,8 +6,8 @@
  * zero `Date.now()`, zero global caches or hidden I/O).
  */
 import { DateTime, Duration, Option, Predicate, type Types } from "effect";
-import { isReactionChip } from "../../browser/runtime/lib/thread-readings";
-import { isTask, rowList, waitsOnStep } from "../../browser/runtime/lib/work-status";
+import { isReactionChip } from "../../browser/runtime/shared/thread-readings";
+import { isTask, rowList, waitsOnStep } from "../../browser/runtime/shared/work-status";
 import { parseRfc3339DateTime } from "../platform/rfc3339";
 import { getOrInsert } from "../platform/util";
 import type { SourceReading } from "../source/reading";

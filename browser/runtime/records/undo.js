@@ -235,7 +235,7 @@ import {
   widgetDraft,
 } from "./drafts.js";
 import { readEditorsForContext, shownIn } from "./draft-editors.js";
-import { isQuiet } from "../lib/question.js";
+import { isQuiet } from "../shared/question.js";
 import { registry } from "../state/registry.js";
 import { declaredWords, unitOf } from "../state/registry-contract.js";
 import { stateCoordinate } from "../state/projection/model.js";

@@ -27,7 +27,7 @@ import { answerAction, offerOf } from "./choices";
 import { type EventRecord, toEventRecord } from "./events";
 import { pageReading, replaced } from "./projection";
 import type { ServedQuestion } from "./served-readings";
-import { collection } from "../../browser/runtime/lib/work-status";
+import { collection } from "../../browser/runtime/shared/work-status";
 import { answered } from "./work-status";
 import { UNCLAIMED, leafPage, loadComposedRegistry } from "./test-helpers";
 import { pageWork } from "./workflows";

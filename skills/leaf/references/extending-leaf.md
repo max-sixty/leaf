@@ -15,7 +15,7 @@ tells you. The rest is in the code under `leaf --root`:
 - **Typed words, focus, and readings of the page and its work**
   (`/runtime/widget-api.js`): `browser/runtime/widget-api.ts`.
 - **Threads** (`/runtime/threads.js`): `browser/runtime/threads.ts`.
-- **Shared web code** (`/runtime/lib/*.js`): the header of each module in
+- **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, such as `controls.ts` and `digest.ts`.
 - **Tokens**: `$public-styling` in `browser/runtime/kernel-registry.json`, with values
   in `browser/styles/tokens.css`, and rules in

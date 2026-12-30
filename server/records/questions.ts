@@ -6,7 +6,7 @@
  */
 import { Predicate, type Types } from "effect";
 import { excerptWords } from "../../browser/runtime/lib/words";
-import { ended, on } from "../../browser/runtime/lib/work-status";
+import { ended, on } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
 import type { SourceDocument } from "../source/html";
 import { collapse, pagePassages } from "../source/passages";

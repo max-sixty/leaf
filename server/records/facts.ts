@@ -6,7 +6,7 @@
  */
 import { diffArrays } from "diff";
 import { Predicate } from "effect";
-import { isQuiet } from "../../browser/runtime/lib/question";
+import { isQuiet } from "../../browser/runtime/shared/question";
 import { excerptWords } from "../../browser/runtime/lib/words";
 import type { AuthoringElement, AuthoringNode } from "../source/html";
 import { type Passages, elementName } from "../source/passages";

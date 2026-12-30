@@ -64,7 +64,7 @@ import { AdmissionReadings, admitEvent, createMemoryPageView } from "./admission
 import { type EventRecord, readEvents, toEventRecord, unacknowledged } from "./events";
 import { history as logHistory } from "./facts";
 import type { ServedWorkflow } from "./served-readings";
-import { collection, on } from "../../browser/runtime/lib/work-status";
+import { collection, on } from "../../browser/runtime/shared/work-status";
 import { leading } from "./work-status";
 import { type AnswerAddress, type UpdateTaskRecord, answerRef } from "./tasks";
 import { attentionReading, pageWork } from "./workflows";

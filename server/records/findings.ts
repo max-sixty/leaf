@@ -659,20 +659,6 @@ const CHECK_TEMPLATES = {
     ) => `${lineAt(at, v.line)}: ${v.reason}${widgetHint(v)}`,
     GUARANTEES.shows,
   ),
-  "instance-contract": defineTemplate(
-    (
-      at,
-      v: {
-        readonly line: number;
-        readonly attribute: string;
-        readonly contract: string;
-        readonly verb: string;
-        readonly field: string;
-      },
-    ) =>
-      `${lineAt(at, v.line)}: attribute \`${v.attribute}\` names unknown data contract ${formatQuoted(v.contract)} for \`${v.verb}\` detail field \`${v.field}\``,
-    GUARANTEES.decides,
-  ),
   "member-record-slot": defineTemplate(
     (
       at,

@@ -18,8 +18,8 @@ import {
   Predicate,
   Result,
 } from "effect";
-import { givesAnswer } from "../../browser/runtime/lib/question";
-import { SUGGESTION } from "../../browser/runtime/lib/suggestion";
+import { givesAnswer } from "../../browser/runtime/shared/question";
+import { SUGGESTION } from "../../browser/runtime/shared/suggestion";
 import { RefusedError, toStructuredFinding } from "../platform/refusals";
 import { parseRfc3339Utc } from "../platform/rfc3339";
 import {
@@ -512,7 +512,7 @@ const stateMeaning = (
     scope,
     unit: dependencies[1]!,
     depends: [...new Set(dependencies)].sort(),
-    state: stateDefinition(origin, entry, spec, { attrs: record.attrs, registry }),
+    state: stateDefinition(origin, entry, spec),
   };
 };
 
@@ -778,10 +778,7 @@ const declaredEventError = (
     return makeFinding("undeclared-verb", { ...named, declared });
   }
   if (clearsAnswer(entry, event)) return null;
-  const complaint = schemaComplaint(
-    detailSchema(entry!, spec, { attrs: rec.attrs, registry }),
-    event.detail,
-  );
+  const complaint = schemaComplaint(detailSchema(entry!, spec), event.detail);
   if (complaint !== null) {
     return makeFinding("invalid-detail", { ...named, ...complaint });
   }

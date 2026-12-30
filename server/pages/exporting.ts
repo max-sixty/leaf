@@ -15,7 +15,7 @@ import {
   Result,
 } from "effect";
 import { Base64 } from "effect/encoding";
-import { isExecutableScript } from "../../browser/runtime/lib/script-kind";
+import { isExecutableScript } from "../../browser/runtime/shared/script-kind";
 import type { FileLock, FileLockError, LockTimeoutError } from "../platform/file-lock";
 import { noteFindings } from "../platform/command-result";
 import { launchBrowser } from "../platform/playwright";

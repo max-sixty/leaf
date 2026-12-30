@@ -176,7 +176,7 @@ import {
   queryAllUnder,
 } from "../dom/shadow.js";
 import { emptied, registry, settlementIn, upgrades } from "../state/registry.js";
-import { SUGGESTION } from "../lib/suggestion.js";
+import { SUGGESTION } from "../shared/suggestion.js";
 import { PAGE_PAINT_ATTRIBUTE, pageUpgraded } from "../base/page-paint.js";
 import { ServerClient } from "../transport/server-client.js";
 import { getService } from "../base/document-context.js";
@@ -289,7 +289,7 @@ type Settlements = ReadonlyMap<string, { tag: string; retires: string }>;
 // elsewhere could match inside the invisible half of a replacement.
 //
 // Which slot an outcome retires is one rule this and the server's reading
-// (server/source/passages.ts) share (lib/suggestion.js). Which outcome stands is the
+// (server/source/passages.ts) share (shared/suggestion.js). Which outcome stands is the
 // application's reading of the log and this tab's own gestures, so the readings take it
 // from the publisher, as each widget's `Seat` does (host/widget-seat.js,
 // `applyRetiredChildren`), and never back from the mark that paint leaves: a mark a

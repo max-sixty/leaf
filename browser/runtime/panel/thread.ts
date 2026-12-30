@@ -343,7 +343,8 @@ export const createPanelThread = Effect.gen(function* () {
     const field = panelNodes()?.field;
     if (
       (wanted?.key ?? null) !== (shown ?? null) &&
-      ((field && isLocationWithin(readAtom, field)) || (!panelSearch() && hasFieldDraft()))
+      ((field && isLocationWithin(readAtom, field)) ||
+        (!panelSearch() && hasFieldDraft()))
     )
       return Promise.resolve(false);
     if (wanted) return showThread(wanted.key, { focus: false });

@@ -430,7 +430,9 @@ const makeGoToSequence = ({ heldByMode, commentBox }: GoToOptions) =>
     const restIf = (when: () => boolean) => () => {
       if (read(goToAtom) && when()) rest();
     };
-    yield* registered(() => onLocationChange(restIf(() => takesLetters(focused(read)))));
+    yield* registered(() =>
+      onLocationChange(restIf(() => takesLetters(focused(read)))),
+    );
     yield* registered(() =>
       registry.subscribe(
         documentHoldsKeysAtom,

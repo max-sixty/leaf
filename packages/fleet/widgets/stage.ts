@@ -23,7 +23,11 @@
  * Back on the second would change the first, out of the user's sight. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
 import { createEmbedStagePool, stripToken } from "/runtime/lib/embed-stage.js";
-import { focusDestination, onLocationChange, replaceEntry } from "/runtime/widget-api.js";
+import {
+  focusDestination,
+  onLocationChange,
+  replaceEntry,
+} from "/runtime/widget-api.js";
 import { buildPageTargetUrl, PAGE_PARAM, pageId, SUMMARY } from "./model.js";
 
 export type FocusSurface = "hub" | "page";

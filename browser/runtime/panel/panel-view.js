@@ -70,7 +70,12 @@ import { keepFoot, moveScrollerBy } from "../dom/scrolling.js";
 import { overlaps } from "../lib/rect.js";
 import { scrollIntoView } from "../readings/landing-scroll.js";
 import { contentTop } from "./box-motion.js";
-import { focusDestination, focused, lastPlace, onLocationChange } from "../dom/focus.js";
+import {
+  focusDestination,
+  focused,
+  lastPlace,
+  onLocationChange,
+} from "../dom/focus.js";
 import { readAtom } from "../base/state-atom.js";
 import { ariaKeys } from "../dom/keyboard/bindings.js";
 import {

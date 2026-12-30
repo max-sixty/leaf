@@ -26,7 +26,12 @@ import {
   entryEngaged,
   optionsOffered,
 } from "../../features/margin-model.js";
-import { focusDestination, focused, onLocationChange, pressLed } from "../../dom/focus.js";
+import {
+  focusDestination,
+  focused,
+  onLocationChange,
+  pressLed,
+} from "../../dom/focus.js";
 import { onLanding } from "../../dom/focus-layers.js";
 import { focusElement } from "../../dom/focus-targets.js";
 import { rove } from "../../lib/roving.js";

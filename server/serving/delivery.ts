@@ -605,6 +605,7 @@ const scanDocument = (
 };
 
 const staticImportPaths = new WeakMap<Uint8Array, ReadonlyArray<string>>();
+const jsScanner = new Bun.Transpiler({ loader: "js" });
 
 /** Static JS imports of a served module, resolved against its logical path and cached
  *  for as long as the resource bytes are held. */
@@ -615,22 +616,21 @@ const staticModuleImports = (
   if (mime !== "application/javascript") return [];
   let cached = staticImportPaths.get(data);
   if (cached === undefined) {
-    const decoded = decodeUtf8Strict(data);
-    if (Result.isFailure(decoded)) {
-      cached = [];
-    } else {
-      const source = decoded.success;
-      const out: Array<string> = [];
-      for (const [start, end] of extractJsImportSpans(source, false)) {
-        const raw = source.slice(start + 1, end - 1);
+    const out: Array<string> = [];
+    try {
+      for (const imp of jsScanner.scanImports(data)) {
+        if (imp.kind !== "import-statement") continue;
+        const raw = imp.path;
         if (!raw.startsWith("/") && !raw.startsWith("./") && !raw.startsWith("../")) {
           continue;
         }
         const located = pagePath(raw, base);
         if (located !== null) out.push(located[0]);
       }
-      cached = out;
+    } catch {
+      // Unparsable JS gets no preload hints; the browser reports its syntax error.
     }
+    cached = out;
     staticImportPaths.set(data, cached);
   }
   return cached;

@@ -103,7 +103,6 @@ export const astChildren = (node: AstNode): Array<readonly [string, AstNode]> =>
  */
 export const extractJsImportSpans = (
   source: string,
-  includeDynamic = true,
 ): ReadonlyArray<readonly [start: number, end: number]> => {
   const { program } = parseProgramResult(source);
   if (program === undefined) return [];
@@ -116,7 +115,7 @@ export const extractJsImportSpans = (
       node.type === "ImportDeclaration" ||
       node.type === "ExportNamedDeclaration" ||
       node.type === "ExportAllDeclaration" ||
-      (includeDynamic && node.type === "ImportExpression")
+      node.type === "ImportExpression"
     ) {
       if (isStringLiteral(node.source)) {
         found.push([node.source.start, node.source.end]);

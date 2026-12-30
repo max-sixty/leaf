@@ -377,6 +377,14 @@ describe("agents/antigravity contracts", () => {
             const comment = yield* appendComment(canon, "Is this right?");
             assert.isFalse(yield* wake.wakePendingPage(canon));
             assert.deepStrictEqual(yield* app.sent, []);
+            const { activity } = (yield* (yield* Presence).readWork(
+              canon,
+              yield* readEvents(canon),
+            )).work;
+            assert.deepStrictEqual(
+              [activity.presence, activity.state, activity.intervention],
+              ["here", "waiting", null],
+            );
 
             // It opens again as another process, at another address.
             yield* app.open(second, 58_902, "IDLE");

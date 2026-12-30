@@ -1252,7 +1252,7 @@ export class RevisionCache extends Context.Service<
         const key: VocabularyKey = {
           pageDir: packagesBase(artifact.packages, pageDir),
           pkgStamp: yield* packageStamp(artifact.packages, pageDir),
-          packages: [...artifact.packages],
+          packages: artifact.packages,
           declarations,
           widgets,
         };

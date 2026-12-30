@@ -375,7 +375,7 @@ export class ConnectionHttpClient extends Context.Service<
 >()("leaf/server/serving/ConnectionHttpClient") {
   static readonly layer: Layer.Layer<ConnectionHttpClient> = Layer.effect(
     ConnectionHttpClient,
-    Effect.map(HttpClient.HttpClient, (client) => client),
+    HttpClient.HttpClient,
   ).pipe(Layer.provide(BunHttpClient.layerOptions({ redirect: "manual" })));
 }
 

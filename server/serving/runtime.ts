@@ -10,6 +10,7 @@
 import {
   Cache,
   Context,
+  Data,
   Effect,
   Equal,
   FileSystem,
@@ -415,24 +416,12 @@ interface LayerKey {
   readonly packages: ReadonlyArray<string>;
 }
 
-class ExecCacheKey implements Equal.Equal {
+class ExecCacheKey extends Data.Class<{
   readonly canonicalDir: string;
   readonly digest: string;
   readonly pkgStamp: string;
   readonly artifact: RevisionArtifact;
-
-  constructor(
-    canonicalDir: string,
-    digest: string,
-    pkgStamp: string,
-    artifact: RevisionArtifact,
-  ) {
-    this.canonicalDir = canonicalDir;
-    this.digest = digest;
-    this.pkgStamp = pkgStamp;
-    this.artifact = artifact;
-  }
-
+}> {
   [Equal.symbol](that: Equal.Equal): boolean {
     return (
       that instanceof ExecCacheKey &&
@@ -716,7 +705,7 @@ export class ServingRuntime extends Context.Service<
         const key: LayerKey = {
           pageDir: packagesBase(packages, pageDir),
           pkgStamp,
-          packages: [...packages],
+          packages,
         };
         return yield* cacheGetOrLast(
           layers,
@@ -816,7 +805,12 @@ export class ServingRuntime extends Context.Service<
         const pkgStamp = yield* provideFs(
           packageStamp(artifact.packages, canonicalDir),
         );
-        const key = new ExecCacheKey(canonicalDir, artifact.digest, pkgStamp, artifact);
+        const key = new ExecCacheKey({
+          canonicalDir,
+          digest: artifact.digest,
+          pkgStamp,
+          artifact,
+        });
         return yield* cacheGetOrLast(
           execCache,
           key,

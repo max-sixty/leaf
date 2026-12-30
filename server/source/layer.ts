@@ -18,10 +18,10 @@ import {
   Predicate,
   Result,
   Schema,
-  Stream,
 } from "effect";
 import { Toml } from "effect/encoding";
-import { ChildProcess, ChildProcessSpawner } from "effect/process";
+import type { ChildProcessSpawner } from "effect/process";
+import { runCommandCapture } from "../platform/detached";
 import { fileCtimeMs, homeDir } from "../platform/fs-ops";
 import { RefusedError, formatLocalIsoFromMs, formatQuoted } from "../platform/refusals";
 import { servedNames } from "../platform/ts-names";
@@ -290,32 +290,25 @@ export interface PayloadProvenance {
 
 const COMMIT_NAME_RE = /^[0-9a-f]{7,40}$/;
 
-const runGitStdout = Effect.fnUntraced(function* (
+const runGitStdout = (
   root: string,
   args: ReadonlyArray<string>,
-): Effect.fn.Return<
+): Effect.Effect<
   { readonly ok: boolean; readonly stdout: string },
   never,
   ChildProcessSpawner.ChildProcessSpawner
-> {
-  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  return yield* Effect.scoped(
-    Effect.gen(function* () {
-      const handle = yield* spawner.spawn(
-        ChildProcess.make(
-          "git",
-          ["--no-optional-locks", "-c", "core.fsmonitor=false", "-C", root, ...args],
-          { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
-        ),
-      );
-      const [stdout, exitCode] = yield* Effect.all(
-        [Stream.mkString(Stream.decodeText(handle.stdout)), handle.exitCode],
-        { concurrency: "unbounded" },
-      );
-      return { ok: Number(exitCode) === 0, stdout };
-    }),
-  ).pipe(Effect.orElseSucceed(() => ({ ok: false, stdout: "" })));
-});
+> =>
+  runCommandCapture("git", [
+    "--no-optional-locks",
+    "-c",
+    "core.fsmonitor=false",
+    "-C",
+    root,
+    ...args,
+  ]).pipe(
+    Effect.map(({ exitCode, stdout }) => ({ ok: exitCode === 0, stdout })),
+    Effect.orElseSucceed(() => ({ ok: false, stdout: "" })),
+  );
 
 const resolvePayloadRoot = Effect.fnUntraced(function* (explicitRoot?: string) {
   const fs = yield* FileSystem.FileSystem;

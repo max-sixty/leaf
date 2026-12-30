@@ -128,7 +128,6 @@ export interface AgentTestLayerOptions {
     | undefined;
   readonly spawner?: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner> | undefined;
   readonly http?: Layer.Layer<HttpClient.HttpClient> | undefined;
-  readonly connectionHttp?: Layer.Layer<ConnectionHttpClient> | undefined;
   readonly proc?: Layer.Layer<ProcessInfo> | undefined;
   readonly wrapProc?:
     | ((real: ProcessInfo["Service"]) => ProcessInfo["Service"])
@@ -204,7 +203,7 @@ export const makeAgentTestLayer = (env: TestEnv, opts: AgentTestLayerOptions = {
     proc,
     RevisionCache.layer,
     opts.http ?? DeadHttpLayer,
-    opts.connectionHttp ?? DeadConnectionHttpLayer,
+    DeadConnectionHttpLayer,
     envLayer,
   ).pipe(Layer.provideMerge(plat));
 

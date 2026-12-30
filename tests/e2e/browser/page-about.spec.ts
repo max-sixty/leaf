@@ -64,7 +64,7 @@ const detailsOf = (about: Locator) => about.locator("details dl");
 const foldOf = (about: Locator) => about.locator("summary", { hasText: "Details" });
 
 async function unfoldDetails(about: Locator): Promise<Locator> {
-  await foldOf(about).click();
+  if (!(await detailsOf(about).isVisible())) await foldOf(about).click();
   await expect(detailsOf(about)).toBeVisible();
   return detailsOf(about);
 }
@@ -127,7 +127,9 @@ test(
     });
     expect(past).toBeGreaterThan(0);
 
+    // An error is what brings the user here, so it shows without a press.
     const about = await openAbout(page);
+    await expect(detailsOf(about)).toContainText("Image not added");
     const lines = await detailsIn(about);
     expect(lines).toHaveLength(6);
     for (const [at, line] of OPENING.entries()) expect(lines[at]).toMatch(line);

@@ -132,6 +132,7 @@ test("the longest details still fit the address GitHub opens", () =>
         key: 1,
         details: pageDetails(get, raised(8, "價".repeat(400))),
         rows: [],
+        failed: true,
         place: null,
       },
     });
@@ -169,7 +170,7 @@ test("a clean page folds four details lines, wires Copy and issue link, and dism
   assert.equal(details[3].value, "reading, diff");
 
   const copied = detailsText(details);
-  sceneTest(AboutPage, { opening: { key: 1, details, rows: [], place: null } }, (s) => {
+  sceneTest(AboutPage, { opening: { key: 1, details, failed: false, rows: [], place: null } }, (s) => {
     // Opens with Close focused and Details collapsed.
     s.expectExact(HtmlCommand.Focus);
     assert.match(JSON.stringify(s.pending[0].command), /About\.close/);
@@ -206,7 +207,7 @@ test("a clean page folds four details lines, wires Copy and issue link, and dism
   });
 
   // Escape (`cancel` on the dialog) also triggers Dismissed -> About.dismiss.
-  sceneTest(AboutPage, { opening: { key: 2, details, rows: [], place: null } }, (s) => {
+  sceneTest(AboutPage, { opening: { key: 2, details, failed: false, rows: [], place: null } }, (s) => {
     s.expectExact(HtmlCommand.Focus).resolve(HtmlCommand.Focus, { found: true });
     s.expectMount(KeepPlace({ key: 2 }));
     s.expectMount(PresentCopy({ value: copied, noun: "details" }));

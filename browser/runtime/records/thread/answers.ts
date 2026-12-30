@@ -6,7 +6,7 @@
      (`look`). Read tracking says what is unread (host/read-tracking.js), so New reply
      also goes once the user reads the reply on another surface or in another tab. A
      press brings the start of the first such reply into sight (`showAnswer`). New reply
-     never stands for work under way, since progress is no news (held-news.ts); for a
+     never stands for work under way, since progress is no news (deferred-updates.ts); for a
      reply whose first line is in sight, however far it runs on, since the jump to the
      thread's end stands there (thread-view.ts, `jump`); or for a reply that was there
      as the box opened, which Next unread leads to (thread-card.ts). It gives way to a
@@ -50,7 +50,7 @@ import { PRESS_FACE } from "../../dom/focus-box.js";
 import { wholeThread } from "./selectors.js";
 import { inRewrite } from "./message-edit.js";
 import { endThreadLanding } from "./reply-landing.js";
-import { transcriptMessage, type ChangeReading } from "./held-news.js";
+import { transcriptMessage, type ChangeReading } from "./deferred-updates.js";
 import { transcriptRowKey, transcriptRows, type TranscriptRow } from "./transcript.js";
 
 type Extent = { extent: number; limit: number };

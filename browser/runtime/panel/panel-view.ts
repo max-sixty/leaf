@@ -3,7 +3,7 @@
    whole shell — host state attributes, card,
    opened head/stage/controls, row, peek and corner marks — and renders every panel view
    (`errorsListView`, `versionsListView`, `menuView`, `threadsListView`,
-   `workListView`) and Threads' held-news notice inline as plain view functions.
+   `workListView`) and Threads' deferred-update notice inline as plain view functions.
 
    `panel.js` owns the panel's navigation trail, openings, holds, search query
    and expanded state, and derives one reactive reading the view draws (`panelProps`).
@@ -35,7 +35,7 @@ import {
   ThreadCard,
   type ThreadCardEvents,
 } from "../records/thread/card.js";
-import { PANEL } from "../records/thread/held-news.js";
+import { PANEL } from "../records/thread/deferred-updates.js";
 import { inUse } from "../records/thread/reply-landing.js";
 import { WatchCopy } from "../transport/copy-control.js";
 import { shareUrl } from "../state/context.js";
@@ -43,7 +43,7 @@ import { asReadingRegion, ReadingRegions } from "../readings/reading-regions.js"
 import {
   Resolution,
   nextUnreadView,
-  headNewsView,
+  headNoticeView,
   threadNavView,
 } from "../records/thread/thread-head.js";
 import {
@@ -849,7 +849,7 @@ const headView = (
               .class("lf-fp-facts")
               .children(
                 controls?.news
-                  ? headNewsView(h, controls.news, asked("thread.news"), {
+                  ? headNoticeView(h, controls.news, asked("thread.news"), {
                       key: `news:${thread.key}`,
                     })
                   : null,
@@ -2014,7 +2014,7 @@ export const FloatingPanelView = (
                                   .key("joined")
                                   .class("lf-fp-joined")
                                   .children(
-                                    headNewsView(
+                                    headNoticeView(
                                       h,
                                       props.joinedNotice,
                                       FloatingPanelMessage.PressedJoined(),

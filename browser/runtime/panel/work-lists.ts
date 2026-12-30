@@ -156,24 +156,43 @@ export type WorkLine = Readonly<{
   discussThread: string | null;
 }>;
 
-const withSteps = (step: PlanStep): PlanStep[] => [
-  step,
-  ...step.steps.flatMap(withSteps),
-];
+/** A step as Tasks reads it, with the step in it that speaks for it, where one does. */
+type TaskStep = PlanStep &
+  Readonly<{ steps: readonly TaskStep[]; speaks: PlanStep | undefined }>;
+const voiceOf = (step: TaskStep) => step.speaks ?? step;
+const rankOf = ({ record, lead, outcome }: PlanStep) =>
+  ORDER.indexOf(outcome ?? (record.state === "ended" ? lead : record).state);
+// The step that speaks for an open goal, in its mark, its words and its place in Tasks:
+// the question it waits on, else the one that most needs a look, of those that went wrong
+// or run.
+const speaker = (goal: PlanStep, steps: readonly TaskStep[]) => {
+  if (goal.outcome !== null) return undefined;
+  const asks = stepStanding(goal) === "user";
+  return steps
+    .map(voiceOf)
+    .filter((step) =>
+      asks
+        ? stepStanding(step) === "user"
+        : isTask(step.lead) && !step.steps.length && [0, 1, 2].includes(rankOf(step)),
+    )
+    .toSorted((one, other) => rankOf(one) - rankOf(other))[0];
+};
 // The plan as Tasks reads it, each record by its id with the goal it stands under. An
 // answer stands where the agent's work on it does (`owed`), and a goal isn't done before it.
-const owed = (get: AtomRead, step: PlanStep): PlanStep => {
+const owed = (get: AtomRead, step: PlanStep): TaskStep => {
   const work = deliveryFor(get, step.record.id)?.record;
-  if (work) return { ...planStep(work), record: step.record };
+  if (work)
+    return { ...planStep(work), record: step.record, steps: [], speaks: undefined };
   const steps = step.steps.map((one) => owed(get, one));
   const left = steps.find((one) => one.open);
   const ended = step.lead.state === "ended";
   const now = planStep(step.record, steps, ended ? left?.lead : step.lead);
-  return left && now.outcome === "done" ? { ...now, outcome: null } : now;
+  const goal = left && now.outcome === "done" ? { ...now, outcome: null } : now;
+  return { ...goal, steps, speaks: speaker(goal, steps) };
 };
 const planIndexAtom = Atom.make((get) => {
-  const index = new Map<string, { step: PlanStep; goal: PlanStep | null }>();
-  const file = (step: PlanStep, goal: PlanStep | null) => {
+  const index = new Map<string, { step: TaskStep; goal: TaskStep | null }>();
+  const file = (step: TaskStep, goal: TaskStep | null) => {
     index.set(step.record.id, { step, goal });
     for (const under of step.steps) file(under, step);
   };
@@ -183,21 +202,6 @@ const planIndexAtom = Atom.make((get) => {
 const stepAt = (get: AtomRead, record: Question | Task) =>
   get(planIndexAtom).get(record.id)?.step ?? owed(get, planStep(record));
 
-const rankOf = ({ record, lead, outcome }: PlanStep) =>
-  ORDER.indexOf(outcome ?? (record.state === "ended" ? lead : record).state);
-// The step that speaks for an open goal, in its mark, its words and its place in Tasks:
-// the one that most needs a look, of those that went wrong or run, else the goal itself.
-const speaker = (goal: PlanStep) =>
-  withSteps(goal)
-    .slice(1)
-    .filter(
-      (step) =>
-        goal.outcome === null &&
-        isTask(step.lead) &&
-        !step.steps.length &&
-        [0, 1, 2].includes(rankOf(step)),
-    )
-    .toSorted((one, other) => rankOf(one) - rankOf(other))[0] ?? goal;
 const wentWrong = (step: PlanStep) =>
   !step.steps.length && ["stalled", "failed"].includes(stepStanding(step));
 
@@ -368,13 +372,13 @@ export const createWorkLists = Effect.gen(function* () {
     const step = stepAt(get, item.record);
     const agent = get(agentAtom);
     if (step.steps.length && step.outcome === null) {
-      const speaks = speaker(step);
-      return speaks === step
-        ? []
-        : parted([
+      const { speaks } = step;
+      return speaks
+        ? parted([
             wentWrong(speaks) ? [wordOf(speaks, stepStanding(speaks), agent)] : [],
             [inlineWords(workListTitleWith(get, speaks.record))],
-          ]);
+          ])
+        : [];
     }
     if (asksQuestion(item)) {
       if (item.record.state === "ended") return runOf(questionEnding(item.record));
@@ -483,8 +487,7 @@ export const createWorkLists = Effect.gen(function* () {
       : step.steps.filter(({ outcome }) => !inDone && outcome !== "dropped");
     const goal = steps.length > 0;
     const tells = handoff ?? item;
-    // A goal that waits on the user says so, whatever else is in it.
-    const speaks = !goal || stepStanding(step) === "user" ? step : speaker(step);
+    const speaks = voiceOf(step);
     const standing = stepStanding(speaks);
     const since =
       goal && step.open
@@ -565,13 +568,12 @@ export const createWorkLists = Effect.gen(function* () {
       const row = question ? unlistedItem(question) : item;
       return index.has(row.id) ? [] : [row];
     });
-    return [...goals, ...loose]
-      .map((item) => ({ item, rank: rankOf(speaker(stepAt(get, item.record))) }))
-      .toSorted((one, other) => one.rank - other.rank)
-      .map(({ item }) => item);
+    const rank = ({ record }: CurrentWorkListItem) =>
+      rankOf(voiceOf(stepAt(get, record)));
+    return [...goals, ...loose].toSorted((one, other) => rank(one) - rank(other));
   });
   // What the open list holds, and one under a view opened over it. A list that has no rows
-  // takes what arrives.
+  // takes those that arrive.
   const heldAtom = Atom.make((get): Held | null => {
     const route = panelTrail(get)
       .slice(-2)
@@ -580,7 +582,7 @@ export const createWorkLists = Effect.gen(function* () {
     const self = Option.getOrNull(get.self<Held | null>());
     const list = tab(get);
     const asks = list === "user";
-    const stands = self?.route === route && self.tab === list && self.rows.length;
+    const stands = self?.route === route && self.tab === list && self.words.size;
     const before = stands ? self : null;
     const { openItems, unfolded: groups } = get(panelAtom);
     const unfolded = groups.has(DONE);
@@ -601,7 +603,7 @@ export const createWorkLists = Effect.gen(function* () {
     // What the user's own act brings joins at once: to Questions, the question the walk
     // went to, and to Tasks, what they sent the agent or went to.
     const walked = walkedStop(get);
-    const joins = !before
+    const joins = !before?.rows.length
       ? news
       : asks
         ? news.some(({ record }) => questionStop(record).key === walked)
@@ -640,7 +642,7 @@ export const createWorkLists = Effect.gen(function* () {
       const kept = fresh.includes(row.id) ? undefined : before?.words.get(row.id);
       const item = kept === undefined && itemAt(get, row)?.item;
       if (!item) return kept ?? null;
-      const whole = wentWrong(stepAt(get, item.record));
+      const whole = isTask(item.record) && wentWrong(stepAt(get, item.record));
       return whole || opened.has(row.id) ? { said: saidOf(get, item), whole } : null;
     };
     const words = new Map(

@@ -1,5 +1,7 @@
 /** Questions and Tasks in the floating panel: the lines and the places they keep, walk
  *  order, carried answers, and work-plan widgets. */
+import fs from "node:fs";
+import path from "node:path";
 import type { Locator, Page } from "playwright/test";
 import type * as WidgetsQuestionsPanel from "../../../in_page/widgets_questions_panel.ts";
 import type * as WorkLists from "../../../in_page/work_lists.ts";
@@ -34,7 +36,7 @@ import {
   told,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { claimPage } from "../margin/helpers.ts";
+import { claimPage, takeIn } from "../margin/helpers.ts";
 import { expectWalkPosition } from "../navigation/helpers.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
 import { QUESTION_WITH_CONTEXT_PAGE } from "./helpers.ts";
@@ -966,6 +968,50 @@ test("a line cuts neither its title nor its detail while both fit", async ({
       all.map((part) => part.scrollWidth - part.clientWidth),
     ),
   ).toEqual([0, 0, 0, 0]);
+});
+
+test("a late answer's line stays as tall as the agent collects the answer", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  // It leaves room for the answer beside it, but not for what became of that.
+  const ask = "Which boxes do we carry down first?";
+  const served = await serve(WALKED_PAGE.replaceAll("Bring item 1?", ask));
+  await claimPage(served, isolatedSession.env);
+  // The log as it stands three minutes after the user's answer.
+  const answer = await served.postEvent({
+    kind: "action",
+    revision: 1,
+    widget: "pick-1",
+    verb: "choose",
+    detail: { value: ["yes-1"] },
+  });
+  const log = path.join(served.pageDir, "events.jsonl");
+  const ago = new Date(Date.now() - 180_000).toISOString();
+  fs.writeFileSync(log, fs.readFileSync(log, "utf8").replace(answer.ts, ago));
+  await served.appendEvent({
+    kind: "task",
+    author: "agent",
+    agent: "Claude",
+    id: "below",
+    subject: { kind: "page" },
+    title: "Pack the van",
+  });
+  await openPage(page, served.url);
+  await openQuestions(page);
+  await showTasks(page);
+  const late = onCard(page, "widget:pick-1");
+  await expect(late).toHaveAttribute("data-lf-state", "stalled");
+  await expect(late.locator(".lf-fp-work-said")).toContainText("Still queued");
+  const below = onCard(page, "below").locator(".lf-fp-work-line");
+  await below.hover();
+  await rendered(page);
+  const before = [await boxOf(late), await boxOf(below)];
+  await takeIn(page, served);
+  await expect(late.locator(".lf-fp-work-said")).not.toContainText("Still queued");
+  await rendered(page);
+  expect([await boxOf(late), await boxOf(below)]).toEqual(before);
 });
 
 test("work arriving and ending leaves the lines read while a Done line stands open", async ({

@@ -169,7 +169,7 @@ where a package answers with the browser's own call instead.
 | Words as a label reads them, a count with its noun, and a label opening a sentence                         | `lib/words.js` `labelWords`, `counted`, `capitalized`                                  |
 | Safe echoed inline markup: extract, truncate, draw in `.lf-phrasing`, read plain text                      | `lib/inline.js` `inlineFromHtml`, `drawInline`, `inlineText`                           |
 | Stateless LaTeX formula typesetting via lazy Temml (`code.language-math`)                                  | `lib/formulas.js` `loadFormulas`, `formulaElement`, `typesetFormula`                   |
-| The word for an element's kind, a widget's own word for it included                                        | `lib/element-word.js` `addressableWord`, `widgetWord`                                  |
+| The word for an element's kind, a widget's own word for it included                                        | `lib/element-word.js` `addressableWord`                                                |
 | The order a position container lists its units in, and the rank that puts a unit at an index               | `lib/rank.js` `byRank`, `rankAt`, `authoredRank`                                       |
 | Whether a thread is news, how many threads are open or news, and the message a turn shows on               | `lib/thread-readings.js` `announces`, `isNews`, `threadCounts`, `turnMessage`          |
 | Which widget outlet holds a thread or comment, and whether a turn is a user reaction chip                  | `lib/thread-readings.js` `outletOf`, `isReactionChip`                                  |

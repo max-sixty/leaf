@@ -132,19 +132,20 @@ test("a goal in Tasks counts the steps it opens to, the question it waits on amo
     task("step", { state: "running", text: "Reading" }),
     task("broke", { outcome: "failed", detail: "No key" }),
     task("dropped", { outcome: "dropped" }),
+    task("run", { state: "running", text: "Running" }),
   ];
   serve({ tasks, questions: [question("ask")] });
   const { workLists, read } = await listsOver(t, "agent");
-  // One line, which what failed in it speaks for.
-  assert.deepEqual(keys(read().lines), ["goal"]);
-  const [shut] = read().lines;
+  // One line, which the question it waits on speaks for, in its place too.
+  assert.deepEqual(keys(read().lines), ["run", "goal"]);
+  const [, shut] = read().lines;
   assert.equal(shut.standing, "user");
   assert.equal(shut.waits?.key, "widget:ask");
-  assert.match(JSON.stringify(shut.said), /Failed.*Task broke/);
+  assert.deepEqual(shut.said, ["Question ask"]);
   assert.equal(shut.count, "0 of 3");
-  assert.equal(registry.get(workLists.counts).agent, 1);
+  assert.equal(registry.get(workLists.counts).agent, 2);
   workLists.toggleItem("goal");
-  const open = () => read().lines[0];
+  const open = () => read().lines[1];
   assert.deepEqual(keys(open().steps), ["widget:ask", "step", "broke"]);
   assert.equal(open().steps[0].goes, true);
   assert.equal(open().count, "0 of 3");
@@ -260,6 +261,33 @@ test("Done takes no step from a goal the list holds, which opens to the steps it
   workLists.toggleItem("goal");
   assert.equal(read().lines[0].count, "1 of 2");
   assert.deepEqual(keys(read().lines[0].steps), ["one", "new"]);
+});
+
+test("Done keeps its lines and an unfolded one its words while Tasks has no rows of its own", async (t) => {
+  const old = [
+    task("one", { outcome: "done", detail: "Short" }),
+    task("two", { outcome: "done" }),
+  ];
+  serve({ tasks: old });
+  const { workLists, read } = await listsOver(t, "agent");
+  const { toggleUnfolded } = await import("/runtime/panel/panel-state.js");
+  toggleUnfolded("done");
+  workLists.toggleItem("one");
+  const items = () => read().done?.items ?? [];
+  assert.deepEqual(keys(items()), ["one", "two"]);
+  serve({
+    tasks: [
+      task("new", { outcome: "done" }),
+      task("one", { outcome: "done", detail: "Longer words that came of it" }),
+      old[1],
+    ],
+  });
+  assert.deepEqual(keys(items()), ["one", "two"]);
+  assert.deepEqual(items()[0].held, ["Short"]);
+  // A task that opens takes the empty list's first line.
+  serve({ tasks: [task("next"), task("new", { outcome: "done" }), ...old] });
+  assert.deepEqual(keys(read().lines), ["next"]);
+  assert.deepEqual(keys(items()), ["one", "two"]);
 });
 
 test("an answer stands once in Tasks, open while the agent owes work on it, and through an undo to an earlier one", async (t) => {

@@ -197,7 +197,7 @@ protocol.
 | **Action** | A user's update through a widget | `action`, `verb` |
 | **Report** | Widget state the agent or a worker writes | `report`, `page report`; “Agent’s change” |
 | **Gesture** | Pointer or key input, in the platform's sense | |
-| **In force** | An event that no undo, restating revision or version note has taken back (`threads.InForce`) | `in_force` |
+| **In force** | An event that no undo, invalidating revision or version note has taken back (`threads.InForce`) | `in_force` |
 | **Withdrawn** | An event the user's undo took back | `withdrawn`; “Deleted”, “withdrawn”, and “undone” where Undo is refused |
 | **Undo** | Withdrawing one of the user's events (`records/undo.ts`) | `undo`, `undoes`; “Undo” |
 

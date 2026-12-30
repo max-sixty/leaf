@@ -445,7 +445,7 @@ test("a version keeps the answer cell under a resting pointer", async ({
   await stands(page, { csv: ["left", "Delete"], nav: ["answered", "Keep"] });
 });
 
-test("rows marked restated ask again with the rest kept, and re-answering as before still waits for Done", async ({
+test("rows marked invalidated ask again with the rest kept, and re-answering as before still waits for Done", async ({
   page,
   serve,
 }) => {
@@ -458,7 +458,7 @@ test("rows marked restated ask again with the rest kept, and re-answering as bef
   await sending(page, "Done with every row answered", () => done.click());
   await expectQuestions(page, 0);
 
-  // Restating one row and answering it with the same value still leaves Done unsent.
+  // Invalidating one row and answering it with the same value still leaves Done unsent.
   await served.publish(
     2,
     branches(...FOUR).replace('<tr id="csv"', '<tr id="csv" invalidated'),

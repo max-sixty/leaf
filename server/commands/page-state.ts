@@ -218,7 +218,7 @@ const WidgetReportSchema = Schema.Struct({
   seq: Schema.Int,
   agent: Schema.NullOr(Schema.String),
   session: Schema.NullOr(Schema.String),
-  disposition: Schema.Literals(["effective", "superseded", "settled"]),
+  disposition: Schema.Literals(["effective", "replaced", "settled"]),
 }).annotate({ identifier: "WidgetReport" });
 
 const GrantedFileEntrySchema = Schema.Struct({

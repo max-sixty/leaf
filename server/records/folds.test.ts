@@ -662,7 +662,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     expect(tr.get("mv1")).not.toBe("0i");
   });
 
-  test("canonicalReports classifies effective, superseded, and settled", () => {
+  test("canonicalReports classifies effective, replaced, and settled", () => {
     const doc = parseSourceDocument(`<main><lf-board id="b"></lf-board></main>`);
     const reading = createSourceReading(doc, BOARD_AND_DRAFT_REG);
     const syncSpec = (
@@ -718,7 +718,7 @@ describe("projection: translatedRanks, numeric card/column IDs, constructor ID, 
     );
     const reports = canonicalReports(proj);
     expect(reports.map((r) => [r.id, r.disposition])).toEqual([
-      ["rep1", "superseded"],
+      ["rep1", "replaced"],
       ["rep2", "effective"],
     ]);
   });

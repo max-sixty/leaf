@@ -143,9 +143,7 @@ lf-toc li[data-lf-toc-match="match"]::after {
 lf-toc li[data-lf-toc-match="active"]::after {
   background: var(--lf-ok);
 }
-body:has(> .lf-chrome[data-lf-annotations-hidden])
-  lf-toc
-  li[data-lf-toc-changed]::after {
+body:has(> [data-lf-annotations-hidden]) lf-toc li[data-lf-toc-changed]::after {
   background: transparent;
 }
 @media print {
@@ -180,7 +178,7 @@ html:not([data-lf-interactive]) [data-lf-view] {
         top: calc(var(--lf-top) + var(--lf-sp-4));
         inset-inline-start: 0;
         margin-block: 0;
-        margin-inline: calc(var(--lf-sp-4) + var(--lf-focus-region-room)) 0;
+        margin-inline: calc(var(--lf-sp-4) + var(--lf-focus-ring-room) + 3px) 0;
         inline-size: 40px;
         height: var(--lf-toc-height);
         z-index: 5;

@@ -270,14 +270,10 @@ lf-deck > :where([data-lf-view] ~ [data-lf-view]) {
       /* A sideways touch drag is the card's; a vertical one still scrolls the page, and
          two fingers zoom it. */
       touch-action: pan-y pinch-zoom;
-      /* A card scrolled into view keeps the bar above it (clearing any sticky headers
-         the scroller's own padding does not cover, element-marks.css) and the waiting
-         edges below. */
-      scroll-margin-block: calc(
-          max(0px, var(--lf-deck-top) - var(--lf-top-covered, var(--lf-deck-top))) +
-            var(--lf-deck-bar-h)
-        )
-        calc(2 * var(--lf-deck-edge));
+      /* A card scrolled into view clears the bar above it (keeping its own scroll-margin
+         so `:where([data-lf-in-question])` in element-marks.css doesn't override it) and
+         keeps the waiting edges visible below. */
+      scroll-margin-block: var(--lf-deck-bar-h) calc(2 * var(--lf-deck-edge));
     }
 
     /* The open card springs back via CSS when a touch drag releases without committing,

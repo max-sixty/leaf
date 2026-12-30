@@ -605,21 +605,21 @@ export const Timeline = Html.component({
         })
         .children(
           h.span
-            .class("lf-timeline-label", "lf-on-axis")
+            .class("lf-timeline-label", "lf-timeline-on-axis")
             .attr("data-lf-place", placed?.place ?? "start")
             .style({
               "--lf-timeline-row-index": String(placed?.row ?? 0),
-              "--lf-axis-at": at,
+              "--lf-timeline-at": at,
             })
             .children(
               h.span.class("lf-timeline-words").children(event.label),
               lengthAfter(event),
             ),
           h.span
-            .class("lf-timeline-mark", "lf-on-axis")
+            .class("lf-timeline-mark", "lf-timeline-on-axis")
             .attr("data-lf-kind", event.end === null ? "instant" : "span")
             .style({
-              "--lf-axis-at": at,
+              "--lf-timeline-at": at,
               "--lf-timeline-span": along((event.end ?? event.at) - event.at),
               "--lf-timeline-done": String(done),
             }),
@@ -657,7 +657,7 @@ export const Timeline = Html.component({
               .attr("data-lf-echo", "")
               .style({
                 "--lf-timeline-bands": String(reading.bands),
-                "--lf-axis-edge": `${EDGE}px`,
+                "--lf-timeline-edge": `${EDGE}px`,
               })
               .children(
                 reading.runs.map((run) =>
@@ -701,14 +701,15 @@ export const Timeline = Html.component({
                     .class("lf-timeline-playhead")
                     .children(
                       h.span
-                        .class("lf-timeline-playhead-line", "lf-on-axis")
-                        .style({ "--lf-axis-at": along(step.time) }),
+                        .class("lf-timeline-playhead-line", "lf-timeline-on-axis")
+                        .style({ "--lf-timeline-at": along(step.time) }),
                     ),
               ),
             h.ol
               .class("lf-timeline-steps", "lf-rows")
               .attr("data-lf-gen", "1")
               .attr("data-lf-scroll", "")
+              .attr("data-lf-scroll-fade", "end")
               .attr("data-lf-said", "")
               .style({
                 "--lf-timeline-columns": String(columns.length),

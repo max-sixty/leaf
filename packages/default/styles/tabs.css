@@ -38,13 +38,6 @@ lf-tabs[list="side"] > lf-tab[group]::before {
 lf-tabs[data-lf-views] > lf-tab {
   margin-top: 14px;
 }
-:where(main[data-lf-layout-shell="views"] > lf-tabs)
-  > lf-tab:not([data-lf-layout-shell]) {
-  padding-inline: var(--lf-col-pad);
-}
-main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::before {
-  margin-inline: var(--lf-col-pad);
-}
 .lf-tabstrip,
 .lf-tabbar {
   display: none;
@@ -52,8 +45,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
 
 @position-try --lf-tabstrip-above {
   position-area: block-start span-inline-end;
-  margin-block: var(--lf-landing-room) 4px;
-  max-block-size: min(40rem, max(12rem, calc(100% - var(--lf-landing-room) - 4px)));
+  margin-block: 12px 4px;
+  max-block-size: min(40rem, max(12rem, calc(100% - 12px - 4px)));
 }
 @position-try --lf-tabstrip-below-fit {
   position-area: block-end span-inline-end;
@@ -62,8 +55,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
 }
 @position-try --lf-tabstrip-above-fit {
   position-area: block-start span-inline-end;
-  margin-block: var(--lf-landing-room) 4px;
-  max-block-size: calc(100% - var(--lf-landing-room) - 4px);
+  margin-block: 12px 4px;
+  max-block-size: calc(100% - 12px - 4px);
 }
 
 @media screen {
@@ -80,7 +73,7 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       --lf-tabstrip-pad: 8px;
       --lf-tab-corner: calc(var(--lf-r) - 1px);
       --lf-tab-ring-out: 0px;
-      --lf-tab-list-gap: var(--lf-landing-room);
+      --lf-tab-list-gap: 12px;
     }
     lf-tabs[data-lf-views] {
       position: relative;
@@ -254,9 +247,11 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         scrollbar-width: none;
         scroll-padding-block: 4rem;
         --lf-top: 0px;
-        --lf-top-covered: 0px;
         --lf-head-inset: initial;
         --lf-holds-height: 1;
+        & [role="tab"] {
+          scroll-margin-top: var(--lf-focus-ring-room);
+        }
       }
       & > .lf-tabstrip:not(:popover-open) {
         position: static;
@@ -445,7 +440,10 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
       scrollbar-width: thin;
       --lf-ground: var(--lf-field);
       &::backdrop {
-        background: var(--lf-shade);
+        background: light-dark(
+          color-mix(in srgb, var(--lf-ink) 14%, transparent),
+          color-mix(in srgb, var(--lf-ground) 55%, transparent)
+        );
       }
     }
     /* A backdrop of a popover takes no press, so a tap on the shaded page would close the
@@ -467,7 +465,6 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
           overscroll-behavior: contain;
           scrollbar-gutter: stable;
           --lf-top: var(--lf-top-start);
-          --lf-top-covered: var(--lf-top-start);
           --lf-holds-height: 1;
         }
       }
@@ -488,15 +485,9 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
     body > main[data-lf-layout-shell="views"] > lf-tabs[data-lf-views] {
       /* The strip moves with the page's gutter, 24px but on a phone, so that its first tab
        * keeps its place by the page's title, which each theme sets with its own step. */
-      --lf-tabstrip-pad: calc(var(--lf-sp-4) + var(--lf-col-pad) - 24px);
+      --lf-tabstrip-pad: var(--lf-sp-4);
       --lf-tab-corner: 0px;
       --lf-tab-list-gap: 0px;
-      & > lf-tab {
-        padding: var(--lf-page-pad-start) var(--lf-col-pad) var(--lf-sp-5);
-      }
-      & > lf-tab[data-lf-layout-shell] {
-        padding: 0;
-      }
       & > .lf-tabstrip[popover]:not(:popover-open) {
         padding-block: var(--lf-sp-3);
       }
@@ -504,10 +495,15 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         margin-inline: 6px;
       }
     }
+    @container (width <= 40rem) {
+      body > main[data-lf-layout-shell="views"] > lf-tabs[data-lf-views] {
+        --lf-tabstrip-pad: calc(var(--lf-sp-4) - 8px);
+      }
+    }
     lf-tabs[flow="page"][data-lf-views] {
       --lf-tabstrip-pad: 0px;
       --lf-tab-corner: 0px;
-      --lf-tab-ring-out: var(--lf-focus-region-room);
+      --lf-tab-ring-out: calc(var(--lf-focus-ring-room) + 3px);
       & > lf-tab {
         padding: var(--lf-sp-4) 0 0;
       }
@@ -525,8 +521,8 @@ main[data-lf-layout-shell="views"] > lf-tabs > lf-tab[data-lf-layout-shell]::bef
         display: flex;
         flex-direction: column;
         min-block-size: 0;
-        margin: 0 calc(-1 * var(--lf-focus-region-room));
-        padding: 0 var(--lf-focus-region-room) var(--lf-focus-region-room);
+        margin: 0 calc(-1 * var(--lf-tab-ring-out));
+        padding: 0 var(--lf-tab-ring-out) var(--lf-tab-ring-out);
         --lf-top-start: 0px;
         --lf-full-height: inherit;
         & > .lf-tabstrip {

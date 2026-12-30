@@ -1063,7 +1063,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
      parts (`owners`) also wears its tag and id above the corner; parts are named under
      the pointer. Dashed, because a legend is structural and a solid contour is a
      gesture's. Under the pointer the aim marks one item (`[data-lf-aimed]`) with its
-     full name (.lf-inspect). No pointer events, so a click lands on the item. */
+     full name (.lf-inspect-tag). No pointer events, so a click lands on the item. */
   /* A key chip stands in a seat anchored to what it names (chip-seats.js), in a paint
      stand that stacks under the panel it keeps clear of, so a chip riding a
      scroll slides beneath them as the page does, or above every surface where what it
@@ -1276,7 +1276,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* Standing in the planes of the box it names (annotations/design.js, `AimLabel`), so
      a scroll carries the two together, in the user's ink the aim's brackets wear. */
-  .lf-inspect {
+  .lf-inspect-tag {
     position: absolute;
     pointer-events: none;
     max-width: 60vw;

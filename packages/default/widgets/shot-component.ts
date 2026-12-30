@@ -680,7 +680,7 @@ export const Shot = Html.component({
                 slider
                   .root(
                     h.div
-                      .class("lf-shotcomparison lf-media-frame")
+                      .class("lf-shotcomparison")
                       .attrs({
                         ...generated,
                         "data-lf-position": String(model.position),
@@ -919,7 +919,7 @@ function shotViewport(
     );
   return h.div
     .pipe(asReadingRegion({ name: side }))
-    .class("lf-shotviewport lf-media-frame")
+    .class("lf-shotviewport")
     .style({
       "--lf-shot-own-width":
         shown.capture &&
@@ -1059,7 +1059,7 @@ function toolbar(
 function pixels(h: Html.H<Msg>, shown: Evidence, alt: string) {
   const { mask } = shown;
   return h.div
-    .class("lf-shotpixels lf-shotimage lf-media-frame")
+    .class("lf-shotpixels lf-shotimage")
     .attrs({
       ...generated,
       role: "img",

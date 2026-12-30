@@ -2,7 +2,7 @@
  * band, its image taking what the controls leave. */
 lf-trace {
   --lf-trace-control-row: max(var(--lf-control-height), var(--lf-aim-floor));
-  --lf-trace-stage: max(320px, 100dvh - var(--lf-top) - 2 * var(--lf-landing-room));
+  --lf-trace-stage: max(320px, 100dvh - var(--lf-top) - 24px);
   --lf-trace-metadata: 14rem;
   --lf-block-frame: 1;
   display: flex;
@@ -119,9 +119,9 @@ lf-trace-bookmark {
   --lf-trace-mark: color-mix(in srgb, var(--lf-ink) 55%, var(--lf-ground));
   display: grid;
   grid-template-columns: 4.75rem minmax(0, 1fr);
-  margin-block: var(--lf-focus-region-room);
+  margin-block: calc(var(--lf-focus-ring-room) + 3px);
   scroll-margin-block-start: calc(
-    var(--lf-trace-control-row) + 2 * var(--lf-sp-1) + var(--lf-focus-region-room)
+    var(--lf-trace-control-row) + 2 * var(--lf-sp-1) + var(--lf-focus-ring-room) + 3px
   );
   border: 1px solid var(--lf-rule);
   border-radius: var(--lf-r);
@@ -164,13 +164,21 @@ lf-trace-bookmark {
   scrollbar-width: thin;
 }
 .lf-trace-track {
-  --lf-trace-span: calc(100% - 2 * var(--lf-axis-edge));
+  --lf-trace-span: calc(100% - 2 * var(--lf-trace-edge, 0px));
   position: relative;
   inline-size: calc(var(--lf-trace-zoom) * 100%);
   user-select: none;
   -webkit-user-select: none;
   cursor: crosshair;
   overflow: hidden;
+}
+.lf-trace-on-axis {
+  --lf-trace-x: calc(
+    var(--lf-trace-edge, 0px) + var(--lf-trace-at, 0) *
+      (100% - 2 * var(--lf-trace-edge, 0px))
+  );
+  position: absolute;
+  left: var(--lf-trace-x);
 }
 .lf-trace-ruler {
   position: relative;
@@ -260,7 +268,7 @@ lf-trace-bookmark {
   pointer-events: auto;
 }
 .lf-trace-label:last-child {
-  inline-size: calc(100% - var(--lf-axis-x));
+  inline-size: calc(100% - var(--lf-trace-x));
 }
 .lf-trace-lane-input .lf-trace-label {
   margin-inline-start: -4px;

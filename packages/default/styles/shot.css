@@ -83,7 +83,7 @@ lf-shot {
     var(--lf-shot-alone) + 2px + 2 * var(--lf-shot-frame-room),
     min(
       var(--lf-shot-row),
-      (var(--lf-room) - 2 * var(--lf-shot-in-stack) - var(--lf-shot-row-edges) + 1px) *
+      (100cqi - 48px - 2 * var(--lf-shot-in-stack) - var(--lf-shot-row-edges) + 1px) *
         9999
     )
   );
@@ -300,8 +300,16 @@ lf-shot {
   gap: var(--lf-shot-gap);
 }
 /* A frame holds its capture's window and, in a stacked Pair, the name above it. The
-   window wears the media frame's face, so a name stands on the page
+   window wears the capture frame's ring and shadow, so a name stands on the page
    rather than inside the capture's edge. */
+.lf-shotcomparison,
+.lf-shotviewport,
+.lf-shotpixels {
+  border-radius: var(--lf-r);
+  box-shadow:
+    0 0 0 1px var(--lf-rule),
+    var(--lf-raise-1);
+}
 .lf-shotframe {
   inline-size: calc(var(--lf-shot-frame-width) + 2px);
   border: 1px solid transparent;
@@ -458,6 +466,23 @@ lf-shot {
   .lf-shotcomparison,
   .lf-shotpixels {
     margin: 1px;
+  }
+  @media (forced-colors: active) {
+    .lf-shotcomparison,
+    .lf-shotviewport,
+    .lf-shotpixels {
+      border: 1px solid CanvasText;
+    }
+    .lf-shotcomparison,
+    .lf-shotpixels {
+      margin: 0;
+    }
+    .lf-shotviewport {
+      box-sizing: border-box;
+    }
+    .lf-shotcomparison .lf-shotviewport {
+      border: 0;
+    }
   }
   .lf-shotcomparison .lf-shotframe {
     grid-area: 1 / 1;

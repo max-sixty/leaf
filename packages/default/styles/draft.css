@@ -228,7 +228,7 @@ lf-draft > pre {
     align-self: start;
     justify-self: end;
     position: sticky;
-    --lf-head-inset: max(4px, var(--lf-landing-room));
+    --lf-head-inset: 12px;
     top: calc(var(--lf-top) + var(--lf-head-inset));
     z-index: 2;
     /* 5px inside the outer edges, past the 1px border (4px); negative

@@ -335,7 +335,7 @@ function drawRow(
 ) {
   const { from, notes: noteIndices } = row;
   const elided = row.kind === "elided";
-  const inset = elided ? undefined : `--lf-code-hang: ${row.hang}`;
+  const inset = elided ? undefined : `--lf-code-line-hang: ${row.hang}`;
   const span = h.span.attr("data-lf-address", addressOf(row));
   const drawn = (mark === "first" ? span.ref(PlayheadRow) : span)
     .key(`row-${index}`)
@@ -538,6 +538,7 @@ export const Code = Html.component({
                 "data-lf-gen": "1",
                 "data-lf-reader-wrap":
                   wrap === null ? undefined : wrap ? "wrap" : "scroll",
+                "data-lf-scroll-fade": wrap === false ? "end" : undefined,
                 "data-lf-code-folded": notesShown ? undefined : "",
                 tabindex: "0",
                 "data-lf-carry": "source",

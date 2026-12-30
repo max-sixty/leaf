@@ -324,7 +324,7 @@ test("Compared runs share one axis and one playhead, each headed by its name", (
     drawing
       .eventElement(id)
       .querySelector(".lf-timeline-mark")
-      .style.getPropertyValue("--lf-axis-at");
+      .style.getPropertyValue("--lf-timeline-at");
   assert.deepEqual(
     ["before-write", "after-write", "before-done", "after-done"].map(at),
     ["0.5", "0.5", "0.625", "1"],

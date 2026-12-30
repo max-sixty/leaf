@@ -1251,7 +1251,7 @@ export async function versionsLastSeen(
   ] as const) {
     const content = fs.readFileSync(source, "utf8");
     fs.writeFileSync(source, content.replace(oldText, newText), "utf8");
-    await asAgent(ctx, "page", "stamp", ["--text", note]);
+    await asAgent(ctx, "page", "publish", ["--text", note]);
   }
   await page.evaluate(() => {
     (window as unknown as { __lfVisibility?: DocumentVisibilityState }).__lfVisibility =

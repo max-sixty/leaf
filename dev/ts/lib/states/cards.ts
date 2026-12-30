@@ -173,7 +173,7 @@ export async function rewrittenQuoteCard(
       ),
     "utf8",
   );
-  await asAgent(ctx, "page", "stamp", ["--text", "Reworded how long backups last"]);
+  await asAgent(ctx, "page", "publish", ["--text", "Reworded how long backups last"]);
   await waitUntilReady(page, await served.client.state());
   await openCard(
     page,
@@ -452,7 +452,7 @@ export async function cardReplyHidden(
       .replace('<li id="plan-stop">', '<li id="plan-stop" hidden>'),
     "utf8",
   );
-  await asAgent(ctx, "page", "stamp", ["--text", "Hid the stop step"]);
+  await asAgent(ctx, "page", "publish", ["--text", "Hid the stop step"]);
   await waitUntilReady(page, await served.client.state());
   await settle(page);
 }

@@ -53,7 +53,7 @@ export interface SavedScreens {
   readonly files: ReadonlyArray<SavedScreen>;
 }
 
-/** Format saved screen entries into Leaf's grouped `browser.screens` JSON shape. */
+/** Format saved screenshot entries into Leaf's grouped `browser.screenshots` JSON shape. */
 export const formatScreensJson = (
   screens: SavedScreens,
   pathService: Path.Path,
@@ -157,7 +157,7 @@ export const pageFilesDir = Effect.fn("render.pageFilesDir")(function* (
   return home.pageFiles(kind, pathService.basename(pageDir), canonical);
 });
 
-const screensDir = (pageDir: string) => pageFilesDir("screens", pageDir);
+const screensDir = (pageDir: string) => pageFilesDir("screenshots", pageDir);
 
 /** Select at most `MOST_ARRANGEMENT_SCREENS` breakpoints spread widest to narrowest. */
 export const selectedArrangements = (
@@ -599,7 +599,7 @@ export const saveExampleScreens = (
     if (examples.length === 0) return undefined;
     const fs = yield* FileSystem.FileSystem;
     const pathService = yield* Path.Path;
-    const finalDir = yield* pageFilesDir("screens", packageRoot);
+    const finalDir = yield* pageFilesDir("screenshots", packageRoot);
 
     const saved = yield* withFreshScreens(finalDir, (into) =>
       Effect.forEach(

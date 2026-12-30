@@ -266,7 +266,7 @@ async function stampVersion(
   env: NodeJS.ProcessEnv,
   replace?: { readonly candidateDir: string; readonly digest: string },
 ): Promise<StampResult> {
-  const args = ["page", "stamp", pageDir, "--text", note];
+  const args = ["page", "publish", pageDir, "--text", note];
   if (replace) {
     args.push("--replace", replace.candidateDir, replace.digest);
   }

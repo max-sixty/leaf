@@ -180,7 +180,7 @@ describe("preview CLI validation", () => {
       },
     );
     expect(res.status).toBe(1);
-    expect(res.stdout).toContain("refusing to stamp index.html:");
+    expect(res.stdout).toContain("refusing to publish index.html:");
     expect(`${res.stdout}${res.stderr}`).not.toContain("exited");
     expect(`${res.stdout}${res.stderr}`).not.toContain("Traceback");
   });
@@ -417,7 +417,7 @@ describe("PreviewService and --user lifecycle", () => {
     const pageDir = path.join(tmp, "slot-a");
     await runLive(leafRunner(["page", "init", "--no-packages", pageDir]), env);
     write(path.join(pageDir, "index.html"), doc("<main><p>hi</p></main>"));
-    await runLive(leafRunner(["page", "stamp", pageDir, "--text", "init"]), env);
+    await runLive(leafRunner(["page", "publish", pageDir, "--text", "init"]), env);
 
     await runLive(
       Effect.gen(function* () {

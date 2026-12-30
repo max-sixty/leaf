@@ -858,7 +858,12 @@ const emptyComments = (css: string): string =>
     .map(([type, text]) => (type === TokenType.Comment ? "/**/" : text))
     .join("");
 
-/** Sheets that parsed cleanly, by source text; an error names its sheet, so it isn't kept. */
+/**
+ * Cleanly parsed package sheets by source text, bounded with LRU eviction so a
+ * persistent page server's memory stays flat across repeated stylesheet edits.
+ * Sheets with syntax errors name `sheet`, so they stay uncached.
+ */
+const PARSED_SHEETS_LIMIT = 256;
 const parsedSheets = new Map<string, ReturnType<typeof readPackageCss>>();
 
 /**
@@ -874,7 +879,11 @@ export const readPackageCss = (
   readonly parts: ReadonlyArray<string | CssAtRule>;
 } => {
   const held = parsedSheets.get(css);
-  if (held !== undefined) return held;
+  if (held !== undefined) {
+    parsedSheets.delete(css);
+    parsedSheets.set(css, held);
+    return held;
+  }
   const { cvs, tokenizerErrors, closing } = tokenizeCss(css);
   const rules = parseRuleList(cvs);
   const parts: Array<string | CssAtRule> = [];
@@ -895,8 +904,15 @@ export const readPackageCss = (
     parts.push(";");
   }
   const syntaxErrors = collectSyntaxErrors(css, sheet, rules, tokenizerErrors);
-  if (syntaxErrors.length === 0) parsedSheets.set(css, { syntaxErrors, parts });
-  return { syntaxErrors, parts };
+  const parsed = { syntaxErrors, parts };
+  if (syntaxErrors.length === 0) {
+    if (parsedSheets.size >= PARSED_SHEETS_LIMIT) {
+      const oldest = parsedSheets.keys().next().value;
+      if (oldest !== undefined) parsedSheets.delete(oldest);
+    }
+    parsedSheets.set(css, parsed);
+  }
+  return parsed;
 };
 
 /** Parse one package `@import` rule: relative target path and optional `layer(name)`. */

@@ -84,7 +84,7 @@ export const findingToJson = (
   options?: { readonly text?: boolean },
 ): {
   readonly code: string;
-  readonly severity: "error" | "advice";
+  readonly severity: "error" | "warning";
   readonly at?: string;
   readonly widths?: ReadonlyArray<number>;
   readonly samples?: ReadonlyArray<string | null>;

@@ -1039,7 +1039,8 @@ lf-fleet {
     opacity: 0;
   }
 
-  .lf-fleet-talk-shell:is(:hover, :has(:focus-visible)) > .lf-fleet-talk-resolve {
+  .lf-fleet-talk-shell:hover > .lf-fleet-talk-resolve,
+  .lf-fleet-talk-shell > .lf-fleet-talk:focus-visible + .lf-fleet-talk-resolve {
     opacity: 1;
   }
 
@@ -1141,7 +1142,7 @@ lf-fleet {
     visibility: hidden;
   }
 
-  .lf-fleet-log[data-lf-more-below] ~ .lf-fleet-latest {
+  .lf-fleet-chat > .lf-fleet-log[data-lf-more-below] ~ .lf-fleet-latest {
     opacity: 1;
     visibility: visible;
   }

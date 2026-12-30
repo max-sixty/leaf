@@ -422,8 +422,8 @@ export const closeIn = (owner: Element) => {
 };
 /** Closes the thread open in a package's reader, as Back to a step that showed none does. */
 export const closeReader = () => {
-  const reader = authored.peek();
-  if (reader) closeIn(reader.owner);
+  const now = drawnNow();
+  if (now?.at === "primary" && packageReads()) release(now.key);
 };
 /** The primary's view the user closes lets go of the thread `key` it draws: one the
  *  reading puts in the primary closes (`release`); one the reading has moved to the

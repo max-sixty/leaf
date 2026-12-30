@@ -105,7 +105,7 @@ const Message = UiSchema.TaggedEnum({
   Settled: {},
   PressedResolve: {},
   Resolved: { thread: Schema.String, resolved: Schema.Boolean },
-  EndedNotice: {},
+  EndedNotice: { of: Schema.Number },
   ToggledResolved: {},
   Sought: { query: Schema.String },
   LaidOut: { token: Schema.Number },
@@ -372,8 +372,10 @@ const KeepsPlace = Mount.make(
 );
 
 // The list says what the user resolved, with its Undo, for this long.
-const NoticeStands = Mount.make("FleetMessages.noticeStands", {}, () =>
-  Effect.sleep("8 seconds").pipe(Effect.as(Message.EndedNotice())),
+const EndNotice = Command.make(
+  "FleetMessages.endNotice",
+  { args: { of: Schema.Number } },
+  ({ of }) => Effect.sleep("8 seconds").pipe(Effect.as(Message.EndedNotice({ of }))),
 );
 
 const BoxMessage = UiSchema.TaggedEnum({
@@ -477,8 +479,11 @@ export const Messages = Html.component({
     standing: Schema.Array(Schema.String),
     // Counts each time they settle, which glides the ones that move.
     settled: Schema.Number,
-    // The thread the user just resolved, which the list offers to take back.
-    undo: Schema.NullOr(Schema.Struct({ thread: Schema.String, name: Schema.String })),
+    // The thread the user just resolved, which the list offers to take back, and the settle
+    // that resolved it.
+    undo: Schema.NullOr(
+      Schema.Struct({ thread: Schema.String, name: Schema.String, of: Schema.Number }),
+    ),
     // Whether the box that starts a thread stands open, and whether it holds words.
     starting: Schema.Boolean,
     drafts: Schema.Boolean,
@@ -644,17 +649,20 @@ export const Messages = Html.component({
           .run(ShowRow.make({ key: thread, land: $.model.undo !== null }));
       const from = $.model.shown === thread ? listed($) : null;
       const rows = from?.standing ?? $.model.standing;
+      const settled = $.model.settled + 1;
       const step = $.evolve({
         ...from,
-        undo: { thread, name: talk.name },
+        undo: { thread, name: talk.name, of: settled },
         standing: rows.filter((key) => key !== thread),
-        settled: $.model.settled + 1,
+        settled,
       })
         .run(act)
+        .run(EndNotice.make({ of: settled }))
         .run(ShowRow.make({ key: after(rows, thread), land: true }));
       return from ? step.emit(Events.Showed({ shown: LIST })) : step;
     },
-    EndedNotice: ($) => $.evolve({ undo: null }),
+    EndedNotice: ($, { of }) =>
+      $.model.undo?.of === of ? $.evolve({ undo: null }) : $.model,
     ToggledResolved: ($) => $.evolve({ resolved: !$.model.resolved, query: "" }),
     Sought: ($, { query }) => $.evolve({ query }),
     LaidOut: ($, { token }) =>
@@ -890,10 +898,9 @@ export const Messages = Html.component({
           .children(
             model.undo
               ? h.p
-                  .key(`undo ${model.undo.thread}`)
+                  .key("undo")
                   .class("lf-fleet-undo")
                   .attr("role", "status")
-                  .onMount(NoticeStands())
                   .children(
                     h.span.children(`Resolved “${model.undo.name}”`),
                     h.button

@@ -1263,7 +1263,7 @@ test("role tokens on a chrome part derive its palette", async ({ page, serve }) 
       expect(accB!).toBeGreaterThan(accR!);
       expect(accR!).toBeGreaterThan(accG!);
 
-      expect(colors.inlineCodeSize).toBe("86%");
+      expect(colors.inlineCodeSize).toBe("82%");
     });
   }
 

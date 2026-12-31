@@ -206,9 +206,16 @@ function standing(
   return { stood, cuts };
 }
 
+// The page's own boxes, which a box in the document lengthens the page by passing. It takes
+// the root and the body, since a Layout holds the root to the window's height and its body
+// runs on past it (layouts.css), and reads their boxes rather than the scroll extent,
+// which a box already in the document can lengthen.
+export const pageExtent = () =>
+  union([pageScroller.getBoundingClientRect(), document.body.getBoundingClientRect()])!;
+
 // Whether a box over `target`, at `box`, cut by `levels`, stands in the document: nothing
-// but the page's scroll moves the target, and the box lies inside `page`, the page's own
-// boxes, which a box in the document would lengthen the page by passing.
+// but the page's scroll moves the target, and the box lies inside `page`, the page's
+// extent.
 const onPage = (target: Element, box: StandRect, levels: Level[], page: Box) =>
   !levels.length &&
   contains(page, { right: Infinity, bottom: Infinity, ...box }) &&
@@ -333,13 +340,9 @@ function readItems(
     near.keep(targets);
     return [];
   }
-  // The page's extent. It takes the root and the body, since a Layout holds the root to
-  // the window's height and its body runs on past it (layouts.css), and reads their boxes
-  // rather than the scroll extent, which a box already in the document can lengthen.
-  const rootBox = pageScroller.getBoundingClientRect();
-  const pageBox = union([rootBox, document.body.getBoundingClientRect()]);
+  const pageBox = pageExtent();
   // The corner a box in the document stands from: that of the box holding `root`.
-  const { x, y } = root.offsetParent?.getBoundingClientRect() ?? rootBox;
+  const { x, y } = (root.offsetParent ?? pageScroller).getBoundingClientRect();
   const read = items.map((item): ReadPaint => {
     const { node, held = false, anchor, plane = "page" } = item;
     const { cut = true } = item;

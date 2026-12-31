@@ -13,7 +13,7 @@
    Opening a view cues nothing it already holds, and admission and later descriptor
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
-import { blockAnchor, codeAttributes } from "../../readings/block-anchors.js";
+import { blockAnchor, codeAttributes } from "../../readings/block-attributes.js";
 import {
   Atom,
   Component,

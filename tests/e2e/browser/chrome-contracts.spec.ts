@@ -743,19 +743,21 @@ test("a page mode restyles only what the pointer is over", async ({ page, serve 
   const capture = await panelControl(page, "command:capture.area.open");
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await capture.focus();
-  moves["capture area in"] = await maxRestyled(page, () =>
-    page.keyboard.press("Enter"),
+  // Capture area has no key, so its press in the Leaf menu also closes the menu, whose
+  // own elements restyle in the same pass as the mode's.
+  const menu = await capture.evaluate(
+    (el) => el.closest(".lf-floating-panel")!.querySelectorAll("*").length,
   );
+  const captureIn = await maxRestyled(page, () => page.keyboard.press("Enter"));
   await expect(root).toHaveAttribute("data-lf-capture-area", "");
   await expect(words).toHaveCSS("cursor", "crosshair");
   moves["capture area out"] = await maxRestyled(page, () =>
     page.keyboard.press("Escape"),
   );
   await expect(root).not.toHaveAttribute("data-lf-capture-area", "");
-  expect(
-    Math.max(...Object.values(moves)),
-    JSON.stringify({ ...moves, whole }),
-  ).toBeLessThan(whole / 4);
+  const counts = JSON.stringify({ ...moves, captureIn, menu, whole });
+  expect(Math.max(...Object.values(moves)), counts).toBeLessThan(whole / 4);
+  expect(captureIn, counts).toBeLessThan(whole / 4 + menu);
 });
 
 test.describe("restyle scaling without shift cameras", () => {

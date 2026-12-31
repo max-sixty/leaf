@@ -494,7 +494,8 @@ export async function assertFollowsInEveryFrame(
   scroller: string,
 ): Promise<void> {
   const readings = await compositorFrames(page, async (drew) => {
-    for (const delta of [40, 40, -40, -40]) {
+    // Twice, since the screencast can still leave out a position.
+    for (const delta of [40, 40, -40, -40, 40, 40, -40, -40]) {
       const frame = drew();
       await page.mouse.wheel(0, delta);
       await scrollSettled(page, scroller);

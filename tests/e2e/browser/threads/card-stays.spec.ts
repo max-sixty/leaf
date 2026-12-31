@@ -186,10 +186,7 @@ test.describe("a card whose thread an answer moved is still at the words it stan
     await answerElsewhere(
       page,
       asked,
-      garden(
-        `<p id="added">${ADDED}</p>${GATE.replace(/"(gate|oak|pine)/g, '"far-$1')}`,
-        GATE,
-      ),
+      garden(`<p id="added">${ADDED}</p>${GATE.replaceAll('id="', 'id="far-')}`, GATE),
     );
     await page.keyboard.press("q");
     await scrollSettled(page);

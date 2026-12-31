@@ -14,7 +14,8 @@ import {
   commentReference,
   commentSide,
 } from "/runtime/annotations/annotation-overlay/comment-placement.js";
-import { Effect, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Scope } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { floatingPlacement } from "/runtime/annotations/annotation-overlay/floating.js";
 
 // The card's widths, as tokens.css declares them, which the placement reads off the
@@ -344,6 +345,7 @@ test("zoom clearance reaches the solver through the floating driver", async () =
     const driver = Effect.runSync(
       floatingPlacement({ floating, update() {} }).pipe(
         Scope.provide(Scope.makeUnsafe()),
+        Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
       ),
     );
     const answer = await Effect.runPromise(

@@ -37,8 +37,8 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   keyboard opens.
 - **Safari on a Mac, and every browser on an iPhone or iPad.** While you scroll a pane,
   or a page under a header that sticks, the pins and bars beside the words trail them by
-  a frame or two. An open comment box or thread card trails on any page. Each catches up
-  as the scroll ends.
+  a frame or two, and so does an open comment box or thread card. A box or card open at
+  the page's end trails too. Each catches up as the scroll ends.
 - **Safari 26, on a Mac or an iPhone.** A picture pasted into the comment box at a
   page's foot stands over its words.
 - **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
@@ -201,16 +201,17 @@ move the two together.
 
 Where nothing but the page's own scroll moves a target, Leaf stands what goes beside it
 in the document, which every engine scrolls with the page: margin rows in the root lane
-(`margin-carriers.ts`), and margin bars and sent drawings (`onPage`,
-`browser/runtime/readings/target-paint-geometry.ts`). Leaf accepts the trail elsewhere: in
-a pane or another box that scrolls, under a sticky header, and for a comment box, thread
-card, key chip, Design mode's boxes and Copy, which can reach past the page's edge and
-would lengthen the page if they stood in the document.
+(`margin-carriers.ts`), margin bars and sent drawings (`onPage`,
+`browser/runtime/readings/target-paint-geometry.ts`), and the comment box and thread card
+(`standsInDocument`, `browser/runtime/annotations/annotation-overlay/floating.ts`). Leaf
+accepts the trail elsewhere: in a pane or another box that scrolls, under a sticky header,
+for a box or card reaching past the page's end, which would lengthen the page if it stood
+in the document, and for a key chip, Design mode's boxes and Copy.
 
 Recheck: tag `a pin in a pane paints in the frame its target scrolls`
 (`tests/e2e/browser/margin/scrollers.spec.ts`) `@webkit` and run it with
-`--project=webkit-main`, where it fails. Once it passes, `onPage` can go, and paint can be
-anchored everywhere.
+`--project=webkit-main`, where it fails. Once it passes, `onPage` and `standsInDocument`
+can go, and paint, boxes and cards can be anchored everywhere.
 
 ### An anchor inside an SVG foreignObject in Chromium
 
@@ -661,7 +662,7 @@ browser to make a scroller focusable, as Chrome 132 and Firefox do.
 - **Safari** doesn't, so Option+Tab skips an overflowing table, diagram or pane body
   that holds no control. Clicking into the box and using the arrow keys scrolls it.
   Document code blocks still take Tab (`codeAttributes`,
-  `readings/block-anchors.ts`).
+  `readings/block-attributes.ts`).
 - **No engine** gives such a scroller focus from a click, so a press lends it a stop
   (`browser/runtime/dom/focus.ts`, `pressedScroller`) and the scroll keys move the pane
   clicked in, whatever holds it.

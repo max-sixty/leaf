@@ -79,7 +79,7 @@ import { continuousAtom, readingIsContinuous } from "../base/reading-continuity.
 import { unhandledRunner } from "../base/effect-runtime.js";
 import { isUserFocused } from "../transport/user-attention.js";
 import { ServerClient } from "../transport/server-client.js";
-import { pagePresented } from "../base/page-paint.js";
+import { pagePresented } from "../base/page-readiness.js";
 import { afterPresentation } from "../readings/presentation.js";
 import { tabValue } from "../state/storage.js";
 import { Notifications } from "../transport/notifications.js";

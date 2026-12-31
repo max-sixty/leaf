@@ -2300,7 +2300,7 @@ test("floating placement tenures and plane switches credit solver placement whil
       "Tenures",
       `<p id="subject" style="position:fixed;left:100px;top:100px;width:40px;height:20px;margin:0">Anchor</p>
       <div id="host" style="position:fixed;left:0;top:0;width:600px;height:500px">
-        <div id="holder" style="position:fixed;left:140px;top:100px;width:100px;height:60px"><textarea id="field" style="width:80px;height:20px"></textarea></div>
+        <style>#holder { position: fixed }</style><div id="holder" style="left:140px;top:100px;width:100px;height:60px"><textarea id="field" style="width:80px;height:20px"></textarea></div>
       </div><div id="evidence" style="position:fixed;left:10px;top:400px;width:300px;height:60px;background:red"></div>`,
       { layout: null },
     ),
@@ -2339,7 +2339,7 @@ test("floating placement tenures and plane switches credit solver placement whil
     leafPage(
       "Plane",
       `<p id="subject" style="position:fixed;left:100px;top:280px;width:80px;height:30px;margin:0">Subject</p>
-      <div id="holder" style="visibility:hidden;position:fixed;width:220px;height:90px;padding:12px;border:1px solid;box-sizing:border-box;background:white">
+      <style>#holder { position: fixed }</style><div id="holder" style="visibility:hidden;width:220px;height:90px;padding:12px;border:1px solid;box-sizing:border-box;background:white">
         <textarea id="field" style="display:block;width:160px;height:36px;box-sizing:border-box;resize:none"></textarea></div>`,
       { layout: null },
     ),
@@ -2409,8 +2409,9 @@ test(
     const served = await serve(
       leafPage(
         "Camera",
-        `<div style="height:2400px"><p id="subject" style="position:absolute;left:100px;top:400px;width:80px;height:1.9rem;transform:translateY(-50%);margin:0">Subject</p></div>
-        <div id="holder" style="visibility:hidden;position:fixed;width:220px;height:90px;padding:12px;border:1px solid;box-sizing:border-box;background:white">
+        // In a pane that scrolls, a box beside the subject is anchored to it (floating.ts).
+        `<div style="height:2400px"><div style="position:absolute;left:100px;top:360px;width:200px;height:80px;overflow:auto"><p id="subject" style="position:absolute;left:0;top:40px;width:80px;height:1.9rem;transform:translateY(-50%);margin:0">Subject</p><div style="height:300px"></div></div></div>
+        <style>#holder { position: fixed }</style><div id="holder" style="visibility:hidden;width:220px;height:90px;padding:12px;border:1px solid;box-sizing:border-box;background:white">
           <textarea id="field" style="display:block;width:160px;height:36px;box-sizing:border-box;resize:none"></textarea></div>`,
         { layout: null },
       ),

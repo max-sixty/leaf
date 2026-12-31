@@ -71,7 +71,7 @@ repos:
         entry: dev/leaf-dev effect-census --check
         pass_filenames: false
         files: '^(browser/.*\.ts|packages/[^/]+/widgets/.*\.ts|dev/ts/commands/effect-census\.ts)$'
-      # Every TypeScript project in the repository, run concurrently via effect-tsgo.
+      # Every TypeScript project in the repository, run concurrently via effect-tsgo tsrs.
       - id: typecheck
         stages: [manual]
         name: TypeScript type checks
@@ -79,9 +79,16 @@ repos:
         entry: >-
           sh -c 'printf "%s\n" dev tests/e2e server browser/types worker/server worker
           worker/tsconfig.node.json build build/tsconfig.scripts.json hooks packages | xargs -P 6 -I{}
-          node_modules/.bin/effect-tsgo tsc --noEmit --project {}'
+          node_modules/.bin/effect-tsgo tsrs --noEmit --project {}'
         pass_filenames: false
         files: '(?:\.(?:ts|tsx|mts|js|mjs|cjs)|tsconfig(?:\.[^.]+)?\.json|package\.json|pnpm-lock\.yaml)$'
+      # Committed browser bundles, styles, protocol types, and `browser/types/public/`.
+      - id: browser-outputs
+        stages: [manual]
+        name: Committed browser outputs
+        language: system
+        entry: bun build/browser/build.ts --check
+        pass_filenames: false
       # Whole-graph check; files only wakes it. Install independently of pnpm setup.
       - id: dependency-cruiser
         stages: [manual]

@@ -566,10 +566,17 @@ export function stuckBox(node: Element, within: Element | null = null) {
 // ends a landing's walk short of the scroller that would show what it holds, and a
 // fixed `body` under a transformed root reads as fixed though the root's scroll moves
 // it. Neither is handled; main stopped at every fixed box, which these share.
+//
+// A comment box or thread card counts as fixed where Leaf stands it in the document
+// (annotation-overlay/floating.js, `data-lf-plane`). It stands there only so that the page's
+// scroll carries it in step, and its placement still decides where it goes.
 export const fixedInWindow = (
   el: Element,
   style: CSSStyleDeclaration = getComputedStyle(el),
-) => style.position === "fixed" && (!isHTML(el) || el.offsetParent === null);
+) =>
+  style.position === "fixed"
+    ? !isHTML(el) || el.offsetParent === null
+    : el.hasAttribute("data-lf-plane");
 // The box that places a box positioned out of flow, past every box between them, which
 // neither moves nor clips it: its containing block, its offset parent as above, or null
 // for a box fixed in the window, which rides no box. Undefined for a box in flow, which

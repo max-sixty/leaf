@@ -10,8 +10,9 @@
  * option. */
 
 /* Lengths of the option's own type, computed on it so parts set in another size read them:
- * its first line, on which the mark, the digit and a reference center; the mark; and how
- * far the mark and its gap set the words in. */
+ * its first line, on which the mark, the digit and a reference center; the mark; how far
+ * the mark and its gap set the words in; and the inset above and below its words, which
+ * the field for the user's own answer reads in the size a user types in. */
 @property --lf-option-line {
   syntax: "<length>";
   inherits: true;
@@ -23,6 +24,11 @@
   initial-value: 0px;
 }
 @property --lf-option-lead {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --lf-option-pad {
   syntax: "<length>";
   inherits: true;
   initial-value: 0px;

@@ -100,7 +100,8 @@
 
 import type { DataOrigin } from "../../../types/domain.js";
 import { closedOver } from "../../shared/shadow-tree.js";
-import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../../base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
+import { pagePresented } from "../../base/page-readiness.js";
 import { widgetAt } from "../../base/widget-roots.js";
 import { dataRefusal } from "../../readings/anchor-resolution.js";
 import { Effect, Layer, Stream } from "/vendor/effect-ui.js";

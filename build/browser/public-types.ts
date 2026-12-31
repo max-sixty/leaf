@@ -598,7 +598,8 @@ async function buildLeafPublicOutputs(
     const result = spawnSync(
       process.execPath,
       [
-        path.join(root, "node_modules/typescript/bin/tsc"),
+        path.join(root, "node_modules/@effect/tsgo/dist/effect-tsgo.cjs"),
+        "tsrs",
         "--project",
         tsconfigPath,
         "--pretty",

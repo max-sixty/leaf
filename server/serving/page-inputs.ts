@@ -31,6 +31,7 @@ import {
   type FileLockError,
   type LockTimeoutError,
 } from "../platform/file-lock";
+import { settledFileStamp } from "../platform/fs-ops";
 import { boundPaths, observedFile } from "../source/file-bindings";
 import {
   DATA_DIR,
@@ -247,7 +248,7 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   const prefixCache = new Map<
     string,
     {
-      readonly dirStamp: string | null;
+      readonly dirStamp: string;
       readonly stamps: ReadonlyArray<readonly [string, string | null]>;
     }
   >();
@@ -257,9 +258,11 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
   ): Effect.Effect<ReadonlyArray<readonly [string, string | null]>> =>
     Effect.gen(function* () {
       const dir = pathService.dirname(prefix);
-      const dirStamp = yield* fileStamp(dir);
+      // A folder's mtime can miss an entry created in the tick of the last scan, so
+      // trust the scan only once the folder has settled.
+      const dirStamp = yield* settledFileStamp(dir);
       const cached = prefixCache.get(prefix);
-      if (cached !== undefined && cached.dirStamp === dirStamp) {
+      if (dirStamp !== undefined && cached?.dirStamp === dirStamp) {
         return cached.stamps;
       }
       const base = pathService.basename(prefix);
@@ -273,7 +276,8 @@ export const openWatchFeed = Effect.fn("pageInputs.openWatchFeed")(function* (
       for (const name of matched) {
         stamps.push([name, yield* fileStamp(pathService.join(dir, name))]);
       }
-      prefixCache.set(prefix, { dirStamp, stamps });
+      if (dirStamp === undefined) prefixCache.delete(prefix);
+      else prefixCache.set(prefix, { dirStamp, stamps });
       return stamps;
     }).pipe(
       Effect.provideService(FileSystem.FileSystem, fs),

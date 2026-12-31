@@ -127,9 +127,11 @@ function visibleInterval(
 }
 
 // A body is read only in the version it draws. The thread's reading
-// already excludes versions this tab is marking read.
-const unreadIn = (threads: ThreadCollection["threads"]) =>
-  new Set(threads.flatMap(({ unread }) => unread.map(versionKey)));
+// already excludes versions this tab is marking read. Read again only as the threads
+// change, so a pass reads it whatever the number of threads.
+const unreadAtom = Atom.make(
+  (get) => new Set(threadList(get).flatMap(({ unread }) => unread.map(versionKey))),
+).pipe(Atom.keepAlive);
 
 // Across threads, the oldest unread version picks the conversation.
 // Within it, open the same message as an ordinary visit.
@@ -257,7 +259,7 @@ const tracking = Effect.gen(function* () {
   function scan(sampleBand?: SampleVisibility | null) {
     if (document.visibilityState !== "visible" || sampleBand?.visible === false) return;
     const band = sampleBand ?? layoutWindow();
-    const candidates = unreadIn(threadList(get));
+    const candidates = get(unreadAtom);
     const mayRead = get(reachAtom).reach === "reached" && isUserFocused(server);
     const clips = new Map();
     const completed = new Map<string, ContentVersion>();
@@ -389,7 +391,7 @@ const tracking = Effect.gen(function* () {
     let { reached } = get(readingAtom);
     yield* registered(() =>
       registry.subscribe(readingAtom, (now) => {
-        const current = unreadIn(now.threads);
+        const current = get(unreadAtom);
         for (const key of refusedThisVisit)
           if (!current.has(key)) refusedThisVisit.delete(key);
         if (now.reached && !reached) unreached.clear();

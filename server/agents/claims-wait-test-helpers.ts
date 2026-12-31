@@ -176,11 +176,11 @@ export const watchHook = (event: string, sid: string, maxPasses?: number) =>
     ),
   );
 
-export const serveClaimed = (pageDir: string, port = 1, alongside = false) =>
+export const serveClaimed = (pageDir: string, port = 1) =>
   Effect.gen(function* () {
     yield* fakeServing(pageDir, { serverId: "fixture-server", port });
     yield* withActivatedPage(pageDir, () => Effect.void);
-    yield* cmdClaim(pageDir, alongside ? { alongside: true } : undefined);
+    yield* cmdClaim(pageDir);
   });
 
 export const deliverEvent = (pageDir: string, session: string, ev: EventRecord) =>

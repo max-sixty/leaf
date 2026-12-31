@@ -3,6 +3,7 @@ import * as Arr from "../Array.js";
 import * as Cause from "../Cause.js";
 import * as Channel from "../Channel.js";
 import type * as Record from "../Record.js";
+import * as Result from "../Result.js";
 import * as Schema from "../Schema.js";
 import * as SchemaAST from "../SchemaAST.js";
 declare const CsvErrorTypeId = "~effect/encoding/Csv/CsvError";
@@ -25,12 +26,29 @@ export declare const isCsvError: (u: unknown) => u is CsvError;
 
 export type Row = ReadonlyArray<string>;
 
+export interface Position {
+    readonly offset: number;
+    readonly record: number;
+    readonly line: number;
+}
+
+export interface PositionedRow<Cell extends string | null = string> {
+    readonly cells: ReadonlyArray<Cell>;
+    readonly record: number;
+    readonly line: number;
+    readonly next: Position;
+}
+
 export interface DecodeOptions {
     readonly delimiter?: string | undefined;
     readonly escape?: string | undefined;
     readonly maxRecordSize?: number | undefined;
     readonly ignoreEmptyLines?: boolean | undefined;
     readonly headers?: boolean | undefined;
+}
+
+export interface DecodeRecordOptions extends DecodeOptions {
+    readonly nullMarker?: string | undefined;
 }
 
 export interface EncodeOptions {
@@ -41,6 +59,7 @@ export interface EncodeOptions {
 }
 
 export interface DecodeSchemaOptions extends DecodeOptions {
+    readonly nullMarker?: undefined;
     readonly disableCodecs?: boolean | undefined;
 }
 
@@ -48,36 +67,58 @@ export type EncodeSchemaOptions<S extends Schema.Constraint> = Omit<EncodeOption
     readonly columns?: (S["Encoded"] extends ReadonlyArray<unknown> ? ReadonlyArray<string> : ReadonlyArray<S["Encoded"] extends infer E ? E extends unknown ? Extract<keyof E, string> : never : never>) | undefined;
     readonly disableCodecs?: boolean | undefined;
 };
-
-export declare const decodeString: {
-
+interface Decoder<Input> {
     <IE = never, Done = unknown>(options: DecodeOptions & {
         readonly headers: true;
-    }): Channel.Channel<Arr.NonEmptyReadonlyArray<Record.ReadonlyRecord<string, string>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<string>, IE, Done>;
+        readonly nullMarker?: undefined;
+    }): Channel.Channel<Arr.NonEmptyReadonlyArray<Record.ReadonlyRecord<string, string>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Input>, IE, Done>;
+    <IE = never, Done = unknown>(options?: DecodeOptions & {
+        readonly headers?: false | undefined;
+        readonly nullMarker?: undefined;
+    }): Channel.Channel<Arr.NonEmptyReadonlyArray<Row>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Input>, IE, Done>;
+    <IE = never, Done = unknown>(options?: DecodeOptions & {
+        readonly nullMarker?: undefined;
+    }): Channel.Channel<Arr.NonEmptyReadonlyArray<Row | Record.ReadonlyRecord<string, string>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Input>, IE, Done>;
+    <IE = never, Done = unknown>(options: DecodeRecordOptions & {
+        readonly headers: true;
+    }): Channel.Channel<Arr.NonEmptyReadonlyArray<Record.ReadonlyRecord<string, string | null>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Input>, IE, Done>;
+    <IE = never, Done = unknown>(options: DecodeRecordOptions & {
+        readonly headers?: false | undefined;
+    }): Channel.Channel<Arr.NonEmptyReadonlyArray<ReadonlyArray<string | null>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Input>, IE, Done>;
+    <IE = never, Done = unknown>(options?: DecodeRecordOptions): Channel.Channel<Arr.NonEmptyReadonlyArray<ReadonlyArray<string | null> | Record.ReadonlyRecord<string, string | null>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Input>, IE, Done>;
+}
+
+export declare const decodeString: Decoder<string>;
+
+export declare const decode: Decoder<Uint8Array>;
+
+export declare const decodeWithPosition: {
 
     <IE = never, Done = unknown>(options?: DecodeOptions & {
         readonly headers?: false | undefined;
-    }): Channel.Channel<Arr.NonEmptyReadonlyArray<Row>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<string>, IE, Done>;
+        readonly nullMarker?: undefined;
+        readonly from?: Position | undefined;
+    }): Channel.Channel<Arr.NonEmptyReadonlyArray<PositionedRow>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Uint8Array>, IE, Done>;
 
-    <IE = never, Done = unknown>(options?: DecodeOptions): Channel.Channel<Arr.NonEmptyReadonlyArray<Row | Record.ReadonlyRecord<string, string>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<string>, IE, Done>;
-};
-
-export declare const decode: {
-
-    <IE = never, Done = unknown>(options: DecodeOptions & {
-        readonly headers: true;
-    }): Channel.Channel<Arr.NonEmptyReadonlyArray<Record.ReadonlyRecord<string, string>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Uint8Array>, IE, Done>;
-
-    <IE = never, Done = unknown>(options?: DecodeOptions & {
+    <IE = never, Done = unknown>(options?: DecodeRecordOptions & {
         readonly headers?: false | undefined;
-    }): Channel.Channel<Arr.NonEmptyReadonlyArray<Row>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Uint8Array>, IE, Done>;
-
-    <IE = never, Done = unknown>(options?: DecodeOptions): Channel.Channel<Arr.NonEmptyReadonlyArray<Row | Record.ReadonlyRecord<string, string>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Uint8Array>, IE, Done>;
+        readonly from?: Position | undefined;
+    }): Channel.Channel<Arr.NonEmptyReadonlyArray<PositionedRow<string | null>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Uint8Array>, IE, Done>;
 };
 
 export declare const decodeSchemaString: <S extends Schema.Constraint>(schema: S) => <IE = never, Done = unknown>(options?: DecodeSchemaOptions, parseOptions?: SchemaAST.ParseOptions) => Channel.Channel<Arr.NonEmptyReadonlyArray<S["Type"]>, IE | CsvError | Schema.SchemaError, Done, Arr.NonEmptyReadonlyArray<string>, IE, Done, S["DecodingServices"]>;
 
 export declare const decodeSchema: <S extends Schema.Constraint>(schema: S) => <IE = never, Done = unknown>(options?: DecodeSchemaOptions, parseOptions?: SchemaAST.ParseOptions) => Channel.Channel<Arr.NonEmptyReadonlyArray<S["Type"]>, IE | CsvError | Schema.SchemaError, Done, Arr.NonEmptyReadonlyArray<Uint8Array>, IE, Done, S["DecodingServices"]>;
+
+export interface RecordResult<A> {
+    readonly record: number;
+    readonly line: number;
+    readonly result: Result.Result<A, CsvError | Schema.SchemaError>;
+}
+
+export declare const decodeSchemaStringResult: <S extends Schema.Constraint>(schema: S) => <IE = never, Done = unknown>(options?: DecodeSchemaOptions, parseOptions?: SchemaAST.ParseOptions) => Channel.Channel<Arr.NonEmptyReadonlyArray<RecordResult<S["Type"]>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<string>, IE, Done, S["DecodingServices"]>;
+
+export declare const decodeSchemaResult: <S extends Schema.Constraint>(schema: S) => <IE = never, Done = unknown>(options?: DecodeSchemaOptions, parseOptions?: SchemaAST.ParseOptions) => Channel.Channel<Arr.NonEmptyReadonlyArray<RecordResult<S["Type"]>>, IE | CsvError, Done, Arr.NonEmptyReadonlyArray<Uint8Array>, IE, Done, S["DecodingServices"]>;
 
 export declare const encodeString: {
 

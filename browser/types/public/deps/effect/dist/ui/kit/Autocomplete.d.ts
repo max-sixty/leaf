@@ -314,7 +314,7 @@ export declare const Autocomplete: import("../Component.js").Headless<{
         readonly arrowUncentered: boolean;
     } | null;
     readonly completion: {
-        readonly label: string;
+        readonly value: string;
         readonly from: string;
     } | null;
     readonly rtl: boolean;

@@ -1305,11 +1305,13 @@ type TaggedUnionUtils<Tag extends PropertyKey, Members extends ReadonlyArray<Con
     }, Members[number]["Type"], Tag>;
 };
 
-export type toTaggedUnion<Tag extends PropertyKey, Members extends ReadonlyArray<Constraint & {
+export interface toTaggedUnion<Tag extends PropertyKey, Members extends ReadonlyArray<Constraint & {
     readonly Type: {
         readonly [K in Tag]: PropertyKey;
     };
-}>> = Union<Members> & TaggedUnionUtils<Tag, Members>;
+}>> extends Union<Members>, TaggedUnionUtils<Tag, Members> {
+    readonly "Rebuild": toTaggedUnion<Tag, Members>;
+}
 
 export declare function toTaggedUnion<const Tag extends PropertyKey>(tag: Tag): <const Members extends ReadonlyArray<Constraint & {
     readonly Type: { readonly [K in Tag]: PropertyKey; };

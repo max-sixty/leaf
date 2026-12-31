@@ -463,7 +463,7 @@ export declare const makeCombobox: <V extends string>(options: {
         readonly arrowUncentered: boolean;
     } | null;
     readonly completion: {
-        readonly label: string;
+        readonly value: string;
         readonly from: string;
     } | null;
     readonly rtl: boolean;
@@ -780,7 +780,7 @@ export declare const Combobox: import("../Component.js").Headless<{
         readonly arrowUncentered: boolean;
     } | null;
     readonly completion: {
-        readonly label: string;
+        readonly value: string;
         readonly from: string;
     } | null;
     readonly rtl: boolean;

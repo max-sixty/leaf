@@ -204,7 +204,7 @@ export declare const Model: Schema.Struct<{
         readonly arrowUncentered: Schema.Boolean;
     }>>;
     readonly completion: Schema.NullOr<Schema.Struct<{
-        readonly label: Schema.String;
+        readonly value: Schema.String;
         readonly from: Schema.String;
     }>>;
     readonly rtl: Schema.Boolean;

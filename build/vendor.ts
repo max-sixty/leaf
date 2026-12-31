@@ -374,16 +374,14 @@ const bundles = {
   //   itself, as `pause` does, still reopens. Removed by Effect UI waiting for that
   //   `close` before showing the dialog again (not filed).
   //
-  // Works around Effect: dirty and reader lookups scan the whole tree.
-  //   `sharedRun.js` & `kernel.js`: Effect UI finds dirty ancestors by scanning every
-  //   dirty instance (`renderAbove`), and `tree.drawn` scans every reader in the tree
-  //   whenever a bound child (`Component.child` / `Component.childMany`) is placed or
-  //   unplaced. Indexing dirty instances by `inst.path` keeps `renderAbove` `O(depth)`,
-  //   and indexing readers by their bound ancestors (`byBound` WeakMap) keeps
-  //   `tree.drawn` `O(readers inside kept)` instead of `O(total readers)`. Count guards
-  //   on `readers.add`/`delete`, `made.readers`, and `dirty.push` fail the build if an
-  //   upgrade adds one outside these edits. Removed by Effect UI indexing dirty
-  //   ancestors and bound-child readers (not filed).
+  // Works around Effect: reader lookups scan the whole tree.
+  //   `sharedRun.js`: `tree.drawn` scans every reader in the tree whenever a bound child
+  //   (`Component.child` / `Component.childMany`) is placed or unplaced. Indexing
+  //   readers by their bound ancestors (`byBound` WeakMap) keeps `tree.drawn`
+  //   `O(readers inside kept)` instead of `O(total readers)`. Count guards on
+  //   `readers.add`/`delete` and `made.readers` fail the build if an upgrade adds one
+  //   outside these edits. Removed by Effect UI indexing bound-child readers (not
+  //   filed).
   //
   // Works around Effect: a dropped row lands away from its marked place.
   //   `sortableDrag.js`: `Sortable` reads the slot under the pointer only as the pointer
@@ -470,34 +468,6 @@ const bundles = {
         ],
       },
       {
-        file: /effect\/dist\/ui\/internal\/kernel\.js$/,
-        edits: [
-          ["dirty.push(", "dirty.push(", 1],
-          [
-            "  inst.tree.dirty.push(inst);",
-            "  const dirty = inst.tree.dirty;\n" +
-              "  dirty.push(inst);\n" +
-              "  const byPath = (dirty.byPath ??= new Map());\n" +
-              "  const same = byPath.get(inst.path);\n" +
-              "  if (same === undefined) byPath.set(inst.path, [inst]);\n" +
-              "  else same.push(inst);",
-          ],
-          [
-            "    for (let index = 0; index < dirty.length; index++) {\n" +
-              "      const at = dirty[index];\n" +
-              '      if (at.dirty && path.startsWith(at.path + "/")) above.push(at);\n' +
-              "    }",
-            '    for (let end = path.indexOf("/"); end !== -1; end = path.indexOf("/", end + 1)) {\n' +
-              "      const same = dirty.byPath?.get(path.slice(0, end));\n" +
-              "      if (same === undefined) continue;\n" +
-              "      for (let index = 0; index < same.length; index++) {\n" +
-              "        if (same[index].dirty) above.push(same[index]);\n" +
-              "      }\n" +
-              "    }",
-          ],
-        ],
-      },
-      {
         file: /effect\/dist\/ui\/kit\/internal\/sortableDrag\.js$/,
         edits: [
           [
@@ -513,15 +483,15 @@ const bundles = {
           ],
           [
             "    if (!inside(rect, x, y)) continue;\n" +
-              "    const dx = toward(rect.left, rect.right, x);\n" +
-              "    const dy = toward(rect.top, rect.bottom, y);",
+              "    let dx = toward(rect.left, rect.right, x);\n" +
+              "    let dy = toward(rect.top, rect.bottom, y);",
             "    const within = (low, high, at) => Math.min(Math.max(at, low), high);\n" +
-              "    const dx = toward(rect.left, rect.right, within(rect.left, rect.right, x));\n" +
-              "    const dy = toward(rect.top, rect.bottom, within(rect.top, rect.bottom, y));",
+              "    let dx = toward(rect.left, rect.right, within(rect.left, rect.right, x));\n" +
+              "    let dy = toward(rect.top, rect.bottom, within(rect.top, rect.bottom, y));",
           ],
           [
-            "scrollNear(under ?? row, x, y)",
-            "scrollNear(listAt(node, under) === undefined ? node : under, x, y)",
+            "scrollNear(under ?? row, x, y,",
+            "scrollNear(listAt(node, under) === undefined ? node : under, x, y,",
           ],
         ],
       },

@@ -66,6 +66,16 @@ type Encoded<A> = A extends Option.Option<infer B> ? B | null : A extends object
 
 export type InlineEncoded = Encoded<Inline>;
 
+export interface Point {
+    readonly line: number;
+    readonly offset: number;
+}
+
+export interface Position {
+    readonly start: Point;
+    readonly end: Point;
+}
+
 export type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
 
 export type Alignment = "None" | "Left" | "Center" | "Right";
@@ -74,11 +84,13 @@ export interface Heading {
     readonly _tag: "Heading";
     readonly level: HeadingLevel;
     readonly content: ReadonlyArray<Inline>;
+    readonly position?: Position;
 }
 
 export interface Paragraph {
     readonly _tag: "Paragraph";
     readonly content: ReadonlyArray<Inline>;
+    readonly position?: Position;
 }
 
 export interface CodeBlock {
@@ -86,12 +98,14 @@ export interface CodeBlock {
     readonly language: Option.Option<string>;
     readonly meta: Option.Option<string>;
     readonly value: string;
+    readonly position?: Position;
 }
 
 export interface ListItem {
     readonly _tag: "ListItem";
     readonly checked: Option.Option<boolean>;
     readonly blocks: ReadonlyArray<Block>;
+    readonly position?: Position;
 }
 
 export interface List {
@@ -99,15 +113,18 @@ export interface List {
     readonly isOrdered: boolean;
     readonly startNumber: Option.Option<number>;
     readonly items: readonly [ListItem, ...Array<ListItem>];
+    readonly position?: Position;
 }
 
 export interface Blockquote {
     readonly _tag: "Blockquote";
     readonly blocks: ReadonlyArray<Block>;
+    readonly position?: Position;
 }
 
 export interface ThematicBreak {
     readonly _tag: "ThematicBreak";
+    readonly position?: Position;
 }
 
 export interface TableCell {
@@ -125,6 +142,7 @@ export interface Table {
     readonly alignments: ReadonlyArray<Alignment>;
     readonly headerRow: TableRow;
     readonly bodyRows: ReadonlyArray<TableRow>;
+    readonly position?: Position;
 }
 
 export interface Island {
@@ -132,6 +150,7 @@ export interface Island {
     readonly name: string;
     readonly attributes: Readonly<Record<string, string>>;
     readonly blocks: ReadonlyArray<Block>;
+    readonly position?: Position;
 }
 
 export type Block = Heading | Paragraph | CodeBlock | List | Blockquote | ThematicBreak | Table | Island;

@@ -975,11 +975,11 @@ export declare const runIntoPubSubArray: {
 
     <OutElem>(pubsub: PubSub.PubSub<OutElem>, options?: {
         readonly shutdownOnEnd?: boolean | undefined;
-    } | undefined): <OutErr, OutDone, Env>(self: Channel<Arr.NonEmptyReadonlyArray<OutElem>, OutErr, OutDone, unknown, unknown, unknown, Env>) => Effect.Effect<OutDone, OutErr, Env>;
+    } | undefined): <OutErr, OutDone, Env>(self: Channel<Arr.NonEmptyReadonlyArray<OutElem>, OutErr, OutDone, unknown, unknown, unknown, Env>) => Effect.Effect<void, OutErr, Env>;
 
     <OutElem, OutErr, OutDone, Env>(self: Channel<Arr.NonEmptyReadonlyArray<OutElem>, OutErr, OutDone, unknown, unknown, unknown, Env>, pubsub: PubSub.PubSub<OutElem>, options?: {
         readonly shutdownOnEnd?: boolean | undefined;
-    } | undefined): Effect.Effect<OutDone, OutErr, Env>;
+    } | undefined): Effect.Effect<void, OutErr, Env>;
 };
 
 export declare const toPubSubTake: {

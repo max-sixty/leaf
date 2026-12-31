@@ -10,9 +10,11 @@ import type * as HttpApiGroup from "../http-api/HttpApiGroup.js";
 import type * as HttpApiMiddleware from "../http-api/HttpApiMiddleware.js";
 import * as HttpApiSchema from "../http-api/HttpApiSchema.js";
 import type * as Layer from "../Layer.js";
+import type * as Option from "../Option.js";
 import type * as Reactivity from "../reactivity/Reactivity.js";
 import * as Schema from "../Schema.js";
 import * as Command from "./Command.js";
+import type { Given } from "./internal/given.js";
 import * as Query from "./Query.js";
 
 export type Endpoint<Groups extends HttpApiGroup.Constraint, G extends string, E extends string> = Extract<HttpApiEndpoint.WithIdentifier<HttpApiGroup.EndpointsWithIdentifier<Groups, G>, E>, HttpApiEndpoint.ConstraintRequest>;
@@ -92,6 +94,17 @@ export declare const QueryService: <Self>() => <const Name extends string, ApiId
     readonly persist?: boolean | undefined;
     readonly reactivityKeys?: ((args: QueryArgs<Endpoint<Groups, G, E>, Args>["Type"]) => Reactivity.KeysInput) | undefined;
 } & NoInfer<ArgsGiven<Endpoint<Groups, G, E>, Args> & ClientErrorGiven<Endpoint<Groups, G, E>, CE>>) => Query.Service<Self, Name, QueryArgs<Endpoint<Groups, G, E>, Args>, Schema.Codec<Success<Endpoint<Groups, G, E>>>, Schema.Codec<Error<Endpoint<Groups, G, E>> | CE["Type"]>> & {
+    readonly layer: Layer.Layer<Self, never, ClientId | Services<Endpoint<Groups, G, E>>>;
+};
+
+export declare const InfiniteService: <Self>() => <const Name extends string, ApiId extends string, Groups extends HttpApiGroup.Constraint, const G extends HttpApiGroup.Identifier<Groups>, const E extends Supported<Groups, G>, ClientId, const Args extends Query.Service.NoServices | {
+    readonly [x: string]: Query.Service.NoServices;
+} = {}, Item = unknown, Cursor extends Query.Service.NoServices = never, CE extends Query.Service.NoServices = Schema.Never>(name: Name, options: Target<ApiId, Groups, G, E, ClientId> & Query.InfiniteOptions<Query.Service.ArgsSchema<Args>["Type"], Success<Endpoint<Groups, G, E>>, Item, Cursor["Type"], Error<Endpoint<Groups, G, E>> | CE["Type"]> & {
+    readonly args?: Args | undefined;
+    readonly cursor: Cursor;
+    readonly request: (args: Query.Service.ArgsSchema<Args>["Type"], cursor: Option.Option<Cursor["Type"]>) => Request<Endpoint<Groups, G, E>>;
+    readonly clientError?: CE | undefined;
+} & NoInfer<Given<"args", Args, {}> & ClientErrorGiven<Endpoint<Groups, G, E>, CE>>) => Query.InfiniteService<Self, Name, Query.Service.ArgsSchema<Args>, Schema.Codec<Success<Endpoint<Groups, G, E>>>, Item, Cursor, Schema.Codec<Error<Endpoint<Groups, G, E>> | CE["Type"]>> & {
     readonly layer: Layer.Layer<Self, never, ClientId | Services<Endpoint<Groups, G, E>>>;
 };
 type QueryArgs<Ep extends HttpApiEndpoint.ConstraintRequest, Args extends Query.Service.NoServices | Schema.Struct.Fields> = [Args] extends [never] ? Schema.Struct<ArgsFields<Ep>> : Query.Service.ArgsSchema<Args>;

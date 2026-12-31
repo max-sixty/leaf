@@ -173,23 +173,29 @@ export interface InfiniteService<in out Self, in out Name extends string, in out
     patchAll(f: (page: Page["Type"], args: Args["Type"], index: number) => Page["Type"]): Patch<InfiniteQuery<Args["Type"], Page["Type"], Item, Error["Type"]>>;
 }
 
-export declare const InfiniteService: <Self>() => <const Name extends string, const Args extends Service.NoServices | {
-    readonly [x: string]: Service.NoServices;
-} = {}, PageSchema extends Service.NoServices = never, Item = unknown, CursorSchema extends Service.NoServices = never, Error extends Service.NoServices = Schema.Never>(name: Name, options: HostRefetchOptions & NoInfer<Given<"args", Args, {}> & Given<"error", Error, Schema.Never>> & {
-    readonly args?: Args | undefined;
-    readonly page: PageSchema;
-    readonly items: (page: PageSchema["Type"]) => ReadonlyArray<Item>;
+export interface InfiniteOptions<Args, Page, Item, Cursor, E> extends HostRefetchOptions {
+
+    readonly items: (page: Page) => ReadonlyArray<Item>;
+
     readonly key: (item: NoInfer<Item>) => string;
-    readonly error?: Error | undefined;
-    readonly cursor: CursorSchema;
-    readonly next: (lastPage: PageSchema["Type"], allPages: readonly [PageSchema["Type"], ...Array<PageSchema["Type"]>]) => Option.Option<CursorSchema["Type"]>;
-    readonly staleTime: StaleTime<Service.ArgsSchema<Args>["Type"], ReadonlyArray<PageSchema["Type"]>, Error["Type"]>;
+
+    readonly next: (lastPage: Page, allPages: readonly [Page, ...Array<Page>]) => Option.Option<Cursor>;
+    readonly staleTime: StaleTime<Args, ReadonlyArray<Page>, E>;
     readonly idleTimeToLive?: Duration.Input | undefined;
-    readonly refetchInterval?: RefetchInterval<Service.ArgsSchema<Args>["Type"], ReadonlyArray<PageSchema["Type"]>, Error["Type"]> | undefined;
+    readonly refetchInterval?: RefetchInterval<Args, ReadonlyArray<Page>, E> | undefined;
     readonly tags?: ReadonlyArray<Tag> | undefined;
     readonly persist?: boolean | undefined;
-    readonly reactivityKeys?: ((args: Service.ArgsSchema<Args>["Type"]) => Reactivity.KeysInput) | undefined;
+    readonly reactivityKeys?: ((args: Args) => Reactivity.KeysInput) | undefined;
     readonly server?: boolean | undefined;
+}
+
+export declare const InfiniteService: <Self>() => <const Name extends string, const Args extends Service.NoServices | {
+    readonly [x: string]: Service.NoServices;
+} = {}, PageSchema extends Service.NoServices = never, Item = unknown, CursorSchema extends Service.NoServices = never, Error extends Service.NoServices = Schema.Never>(name: Name, options: InfiniteOptions<Service.ArgsSchema<Args>["Type"], PageSchema["Type"], Item, CursorSchema["Type"], Error["Type"]> & NoInfer<Given<"args", Args, {}> & Given<"error", Error, Schema.Never>> & {
+    readonly args?: Args | undefined;
+    readonly page: PageSchema;
+    readonly error?: Error | undefined;
+    readonly cursor: CursorSchema;
 }) => InfiniteService<Self, Name, Service.ArgsSchema<Args>, PageSchema, Item, CursorSchema, Error>;
 
 export interface StreamService<in out Self, in out Name extends string, in out Args extends Schema.Top, in out Success extends Schema.Top, in out Error extends Schema.Top> extends Context.ServiceClass<Self, Name, (args: Args["Type"]) => Stream.Stream<Success["Type"], Error["Type"], Cache>>, Query<Args["Type"], Success["Type"], Error["Type"]> {
@@ -234,6 +240,8 @@ export declare const StreamService: <Self>() => <const Name extends string, cons
 }) => StreamService<Self, Name, Service.ArgsSchema<Args>, Success, Error>;
 
 export declare const reconnecting: Effect.Effect<void>;
+
+export declare const clearSuccess: Effect.Effect<void>;
 
 export interface Tag {
     readonly _tag: "Tag";

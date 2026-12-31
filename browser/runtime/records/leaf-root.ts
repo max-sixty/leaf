@@ -35,7 +35,7 @@ import { dataBody } from "../lib/data-body.js";
 import { markdownBodyFragment } from "../lib/markdown.js";
 import { scriptKind } from "../shared/script-kind.js";
 import { composedParentNode } from "../shared/shadow-tree.js";
-import { pageLinks } from "./page-markdown.js";
+import { applyPageLinks } from "./page-markdown.js";
 import { reviseSource, type Roots } from "./source-revision.js";
 
 // ---------- source construction ----------
@@ -51,14 +51,13 @@ export const markdownBody = (
   if (declarationFor(holder)?.content !== "markdown") return null;
   const words = dataBody(holder);
   let at = 0;
+  const fragment = markdownBodyFragment(words);
+  applyPageLinks(fragment);
   return {
     tag: "div",
     key,
     attrs: Object.freeze({ class: "lf-markdown-body", "data-lf-source-words": words }),
-    children: walkFragment(
-      markdownBodyFragment(words, pageLinks).childNodes,
-      () => `${key}/${at++}`,
-    ),
+    children: walkFragment(fragment.childNodes, () => `${key}/${at++}`),
   };
 };
 

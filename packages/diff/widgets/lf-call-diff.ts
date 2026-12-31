@@ -174,8 +174,8 @@ function labelOf(record: CallRecord) {
   return `${record.status} call ${record.label}${location}`;
 }
 
-// What makes a drawn row a datum on a Leaf page (`extending-leaf.md`, "Verbs, `state`,
-// questions, and bound data"). `source` is the page source the capture came from.
+// What makes a drawn row a datum on a Leaf page (`extending-verbs.md`). `source` is the
+// page source the capture came from.
 const marks = (record: CallRecord, source: string | null) => ({
   "data-lf-status": record.status,
   ...(record.root && { "data-lf-root": "" }),

@@ -10,6 +10,14 @@ Stop hook. Unanswered updates return once in a turn of their own and again on th
 prompt; when nothing was watching (e.g., after an interrupted turn), Leaf delivers a notice
 through session messaging naming the page.
 
+### Background sessions
+
+A Claude Code background session (`$CLAUDE_JOB_DIR` is set) ends each turn's final
+message (`SKILL.md`, "Hand over the page") with a line of its own, outside a code block
+and at most 200 characters, by which `claude agents` files it: `needs input: <what you
+want back>`, naming what Questions holds, or `result: <what you delivered>` once nothing
+waits on the user and no work is running.
+
 ### Subagents
 
 Subagents share this session's id, so a page a subagent claims belongs to this session,

@@ -160,13 +160,8 @@ For a code review, give finding faults to a fresh background subagent in the sam
 while putting the change on the page (`references/page-authoring.md`, "Code reviews on a
 page").
 
-For substantial new material after a long session, including a full rewrite of a document
-shown on the page, start an author subagent without this session's history, so that it
-works from the material rather than from earlier drafts. Hand it the reader's question,
-what the page is for and has to hold, the material behind each claim, the page's
-vocabulary, `references/page-authoring.md`, any `user_instructions` and a fresh output
-directory (`mktemp -d`), and leave the design to it. Keep the live page with you and
-integrate the returned files.
+For substantial new material after a long session, start a fresh author subagent
+(`references/conversation-loop.md`, "New material").
 
 ## Check and review
 
@@ -180,10 +175,9 @@ that answers a message, unless its `handling` asks for one: it would delay the u
 page state <page>` prints an error in it as `source.error`. Check again after a revision
 that adds what only a browser can fail to draw, such as a chart or a script.
 
-To press or measure the page, run `leaf page try <page> <script>`, a file holding
-`export default async (page) => { … }` that gets a Playwright page. It runs on a copy,
-since Leaf records what your own browser presses on the page as the user's. Once the user
-has the page, they are waiting, so save a revision before trying its controls.
+To press or measure the page, run `leaf page try` (`references/page-checkpoints.md`,
+"Trying the page"). Once the user has the page, they are waiting, so save a revision
+before trying its controls.
 
 A page the user will rely on for long, that holds much or whose layout is mostly your
 own gets one review more, before its first handoff (`references/page-checkpoints.md`,
@@ -223,10 +217,8 @@ offers its Browser pane (`preview_start` with `url`, or `browser_repl`) or Codex
 If someone else will read the page, or it's for a phone, give a one-file copy with the
 first link (`references/serving-pages.md`, "Copies"), and say it won't follow the page.
 
-A Claude Code background session (`$CLAUDE_JOB_DIR` is set) ends that message with a line
-of its own, outside a code block and at most 200 characters, by which `claude agents`
-files it: `needs input: <what you want back>`, naming what Questions holds, or
-`result: <what you delivered>` once nothing waits on the user and no work is running.
+A Claude Code background session (`$CLAUDE_JOB_DIR` is set) ends that message with a
+status line (`references/harnesses.md`, "Background sessions").
 
 Then end your turn. Your harness watches every page this session holds and delivers
 input mid-turn or by waking an idle session, so hold the turn with `leaf wait` or `leaf
@@ -330,5 +322,7 @@ carry its rules.
   Leaf update broke, or taking up another session's page.
 - `references/extending-leaf.md`: when writing a custom widget, page script helper, or
   package.
+- `references/extending-verbs.md`: when a widget records a verb, takes typed words, or
+  draws rows of bound data.
 - `references/extending-styling.md`: when writing a theme, styling a widget or Leaf's
   chrome, or handling widget scrolling, sizing, sticky headers, or motion.

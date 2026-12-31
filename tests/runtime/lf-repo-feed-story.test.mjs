@@ -153,7 +153,7 @@ test("discussing a story opens its existing discussion or starts a thread on its
   }));
 
 // The cards a feed draws are its data on a Leaf page, each naming the stories it shows
-// (`extending-leaf.md`, "Verbs, `state`, questions, and bound data"), so a draw that
+// (`extending-verbs.md`), so a draw that
 // takes every card away leaves none of them data.
 test("a feed whose source empties leaves no card its data", async () => {
   let dataSeq = 0;

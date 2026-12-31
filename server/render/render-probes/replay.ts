@@ -6,11 +6,10 @@ import {
 import { at } from "./locate.js";
 
 // The complete renderer must be idempotent. `replayStates` hands every widget its state
-// again as an equal copy (`replayWidgets`), which Leaf may do (extending-leaf.md, "Verbs,
-// `state`, questions, and bound data") and which a widget draws in full, since it
-// compares a set object by identity. Once the page stands presented with what they drew
-// (`replayDrawn`), `relativeReplays` compares both id-bearing structure and body records:
-// text is absent from shallowSigs.
+// again as an equal copy (`replayWidgets`), which Leaf may do (extending-verbs.md) and
+// which a widget draws in full, since it compares a set object by identity. Once the
+// page stands presented with what they drew (`replayDrawn`), `relativeReplays` compares
+// both id-bearing structure and body records: text is absent from shallowSigs.
 interface Replayed {
   widget: Element;
   read: (widget: Element) => unknown;

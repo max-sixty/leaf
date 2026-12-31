@@ -2309,8 +2309,7 @@ test("a failure a widget withdraws and shows again is told again", async () => {
 });
 
 // A box that keeps the words of its widget's `say` verb in Leaf's draft for it, as a
-// verb recording typed words does (extending-leaf.md, "Verbs, `state`, questions,
-// and bound data").
+// verb recording typed words does (extending-verbs.md).
 const KeepWords = Mount.make(
   "KeepWords",
   { args: { id: Schema.String } },

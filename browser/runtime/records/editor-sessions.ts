@@ -695,7 +695,7 @@ export class EditorSessions extends Context.Service<
               const send = later ? null : session.send;
               session.landedDraft = writeAttachedMedia(held.text, to);
               // A field lands the pictures through its owner, who saves the draft
-              // (extending-leaf.md, `WidgetField`). The upload goes on until the draft
+              // (extending-verbs.md, `WidgetField`). The upload goes on until the draft
               // holds them or the field goes, so its pictures stand among the uploading
               // ones until the shelf draws them as landed, and the next upload reads a
               // draft that holds them.

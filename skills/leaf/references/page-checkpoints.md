@@ -32,6 +32,12 @@ If a gate in `browser.asked` is missing from `browser.ran`, or you can't see the
 captures, review the HTML and `leaf page state <page>` and tell the user what went
 unchecked.
 
+## Trying the page
+
+To press or measure the page, run `leaf page try <page> <script>`, a file holding
+`export default async (page) => { … }` that gets a Playwright page. It runs on a copy,
+since Leaf records what your own browser presses on the page as the user's.
+
 ## Page inventory
 
 `leaf page inspect <page>` counts the page's CSS, scripts and words, or an earlier

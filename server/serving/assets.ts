@@ -246,6 +246,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
           )
         : "";
 
+    const isRuntimeFetch = request.headers["leaf-page"] !== undefined;
     let answerBlock:
       | {
           readonly status: number;
@@ -253,7 +254,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
           readonly body: unknown;
         }
       | undefined;
-    if (request.headers["leaf-page"] === undefined) {
+    if (!isRuntimeFetch) {
       let status: number;
       let body: Readonly<Record<string, unknown>>;
       if (precomputedAnswer !== undefined) {
@@ -293,6 +294,7 @@ export const serveDocument = Effect.fn("assets.serveDocument")(function* (
           ...(ctx.isSample ? { "data-lf-sample": "", inert: "" } : {}),
         },
         answer: answerBlock,
+        skipSsr: isRuntimeFetch,
       },
     });
 

@@ -1264,14 +1264,15 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
           expect(out).toContain("<p>Text.</p>");
         }
 
-        const rtOut = compose(
+        const rtSrc =
           '<!doctype html><html><head><script>window.early = 1</script><script type="module">import "/page/a.js"</script>' +
-            '<script nomodule src="/page/old.js"></script>' +
-            '<script type="application/json" id="cfg">{"a":1}</script><title>Demo</title></head>' +
-            '<body class="custom"><main class="layout-column"><p>Hello</p><lf-board id="b"></lf-board><template><script>inside()</script></template></main></body></html>',
-          rtDelivery,
-          { resources: RT_STUBS, registry: { "lf-board": { space: "wide" } } },
-        );
+          '<script nomodule src="/page/old.js"></script>' +
+          '<script type="application/json" id="cfg">{"a":1}</script><title>Demo</title></head>' +
+          '<body class="custom"><main class="layout-column"><p>Hello</p><lf-board id="b"></lf-board><template><script>inside()</script></template></main></body></html>';
+        const rtOut = compose(rtSrc, rtDelivery, {
+          resources: RT_STUBS,
+          registry: { "lf-board": { space: "wide" } },
+        });
         const rtDoc = parseSourceDocument(rtOut);
         const headEl = byTag(rtDoc, "head")[0]!;
         const bodyEl = byTag(rtDoc, "body")[0]!;
@@ -1307,6 +1308,25 @@ describe("providers, media roots, shadow roots, entry resolution, and runtime co
         expect(bodyOf(rtOut)).toContain(
           "<template><script>inside()</script></template>",
         );
+
+        // Runtime document fetches (`skipSsr: true`) omit the SSR body and
+        // `data-lf-eui-state` while keeping `<template id="lf-source">`.
+        const fetchOut = compose(
+          rtSrc,
+          { ...rtDelivery, skipSsr: true },
+          { resources: RT_STUBS, registry: { "lf-board": { space: "wide" } } },
+        );
+        const fetchBody = parseSourceDocument(fetchOut)
+          .tree.childNodes.flatMap((n) => (isHtmlElement(n) ? n.childNodes : []))
+          .find((n) => isHtmlElement(n) && n.tagName === "body");
+        expect(fetchBody && isHtmlElement(fetchBody)).toBe(true);
+        expect(
+          fetchBody && isHtmlElement(fetchBody)
+            ? fetchBody.childNodes.filter(isHtmlElement).map((e) => e.tagName)
+            : [],
+        ).toEqual(["template"]);
+        expect(fetchOut).not.toContain("data-lf-eui-state");
+        expect(sourceTemplateOf(fetchOut)).toBe(tmpl);
 
         const plainSrc =
           "<!doctype html><html><head><title>D</title></head><body><main>" +

@@ -736,6 +736,7 @@ export interface Delivery {
   readonly htmlAttributes?: Readonly<Record<string, string>> | undefined;
   readonly inlineStylesheet?: ((path: string) => string | undefined) | undefined;
   readonly preloadModules?: boolean | undefined;
+  readonly skipSsr?: boolean | undefined;
 }
 
 export const pageDelivery = (
@@ -909,16 +910,18 @@ export const composeDocument = (options: {
     sourceBody =
       movedStrings.join("") +
       sliceWithEdits(doc.html, finalEdits, bodyStart, doc.html.length);
-    ssr = renderDocumentBody({
-      sourceHtml: sourceBody,
-      authored: {
-        lang: htmlAttrs["lang"] ?? null,
-        dir: htmlAttrs["dir"] ?? null,
-        title: doc.title,
-      },
-      registry,
-      isSample,
-    });
+    if (!delivery.skipSsr) {
+      ssr = renderDocumentBody({
+        sourceHtml: sourceBody,
+        authored: {
+          lang: htmlAttrs["lang"] ?? null,
+          dir: htmlAttrs["dir"] ?? null,
+          title: doc.title,
+        },
+        registry,
+        isSample,
+      });
+    }
   }
 
   const head =
@@ -983,8 +986,8 @@ export const composeDocument = (options: {
     }
   }
   headEdits.push([scan.headTag[1], scan.headTag[1], head]);
-  if (ssr !== undefined && scan.bodyTag !== undefined) {
-    return `${spliceText(doc.html.slice(0, scan.bodyTag[1]), headEdits)}${ssr.html}${SOURCE_TEMPLATE_OPEN}${sourceBody}${SOURCE_TEMPLATE_CLOSE}</body></html>`;
+  if (hasRuntime && scan.bodyTag !== undefined) {
+    return `${spliceText(doc.html.slice(0, scan.bodyTag[1]), headEdits)}${ssr?.html ?? ""}${SOURCE_TEMPLATE_OPEN}${sourceBody}${SOURCE_TEMPLATE_CLOSE}</body></html>`;
   }
 
   return spliceText(doc.html, headEdits);

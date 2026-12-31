@@ -2132,6 +2132,7 @@ export function watchShifts({
         insetX: range ? null : `${node.style.left}|${node.style.right}`,
         insetY: range ? null : `${node.style.top}|${node.style.bottom}`,
         position,
+        rides,
         stickyTop: position === "sticky" ? pixels(style.top) : null,
         stickyBottom: position === "sticky" ? pixels(style.bottom) : null,
         scrollXx: axes?.x.x ?? 1,
@@ -3764,12 +3765,18 @@ export function watchShifts({
         // such as a card growing into place, can give it a reading in between. At that
         // reading the holder's camera still stands apart from its frame, so the step
         // stays open until the camera follows the scroll. A camera within a pixel of
-        // its frame has followed it: layout can round the two a fraction apart.
+        // its frame has followed it: layout can round the two a fraction apart. A
+        // surface in the document follows its frame at once, but its solver hears a
+        // scroll that a frame's callback made only in the next frame, so its step stays
+        // open until a reading finds its frame where the last frame did.
         const readings = (placed.get(owner) ?? []).filter(
           (reading) => reading.at > from && reading.at < to,
         );
         const follows = (reading, axis) => {
-          const camera = reading.nativeOrigin?.[axis];
+          const last = frames.findLast((entry) => entry.at < reading.at)?.at;
+          const camera = paintAt(owner, reading.at)?.rides
+            ? boxAt(was.frame, last ?? reading.at)?.[axis]
+            : reading.nativeOrigin?.[axis];
           const frame = boxAt(was.frame, reading.at)?.[axis];
           return (
             !Number.isFinite(camera) ||

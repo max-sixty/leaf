@@ -110,7 +110,7 @@ import {
   onlyPageScrolls,
 } from "../../dom/css-anchors.js";
 import { elementMatrix } from "../../dom/element-axes.js";
-import { nativeLayerHolding, renderedParent } from "../../shared/shadow-tree.js";
+import { renderedParent } from "../../shared/shadow-tree.js";
 import type {
   ComputePositionConfig,
   ComputePositionReturn,
@@ -403,19 +403,19 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
         )
       : floating.getBoundingClientRect();
   }
-  // Whether the box can be stood by where its anchor stands in the document: it is drawn,
-  // and no transform or zoom around it parts the document's pixels from the window's.
-  const measures = () =>
+  // Whether an absolute box here stands in the document's own pixels: it is drawn, and
+  // nothing around it holds it still, scrolls it, or turns or scales it.
+  const inPagePixels = () =>
     floating.getClientRects().length > 0 &&
+    onlyPageScrolls(floating.parentElement!) &&
     elementMatrix(floating.parentElement!).isIdentity;
   // Whether an answer that stands the box beside `context`'s words can stand it in the
   // document, which every engine scrolls with the words: only the page's scroll moves
   // them, and the box, with what hangs off it, lies inside the page, which it would
-  // lengthen otherwise. A native layer holding the box can scroll it.
+  // lengthen otherwise.
   function standsInDocument(context: Node, answer: Position) {
     const { scale }: AnchorAtData = answer.middlewareData.anchorAt;
-    if (scale.x !== 1 || scale.y !== 1 || !measures() || nativeLayerHolding(floating))
-      return false;
+    if (scale.x !== 1 || scale.y !== 1 || !inPagePixels()) return false;
     const { left, top, right, bottom } = clientBox(answer);
     return (
       contains(pageExtent(), {
@@ -431,7 +431,7 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
   const followLayout = () => {
     if (
       inDocument() &&
-      measures() &&
+      inPagePixels() &&
       anchorHolder(hung!.anchor).getClientRects().length
     )
       hang({ ...hung!, ...documentSpot(hung!.anchor) }, { x: 0, y: 0 });
@@ -530,7 +530,7 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
       const answer = yield* Effect.promise(() =>
         computePosition(measured, floating, {
           ...options,
-          strategy: inDocument() ? "absolute" : "fixed",
+          strategy: inDocument() && inPagePixels() ? "absolute" : "fixed",
           middleware: [...options.middleware, held, anchorAt(measured)],
         }),
       );

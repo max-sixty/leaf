@@ -26,6 +26,7 @@ import {
   compose,
   draftControl,
   expectPanelSays,
+  nextControl,
   openPage,
   panelSettled,
   panelTab,
@@ -47,7 +48,6 @@ import { scrollFollowers, takeWrites } from "../../harness/watches.ts";
 import { fieldPress } from "../drafts/helpers.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
 import { VERDICT_FILES } from "../threads/support.ts";
-import { nextControl } from "../widgets/helpers.ts";
 import {
   DISCLOSED_PAGE,
   holdSelection,

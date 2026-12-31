@@ -5,6 +5,7 @@ import type { Locator, Page } from "playwright/test";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  nextControl,
   openPage,
   rendered,
   resized,
@@ -13,7 +14,6 @@ import {
   waitForRevision,
   waitUntilReady,
 } from "../../harness/waits.ts";
-import { nextControl } from "./helpers.ts";
 
 test(
   "the arrows go on through a filter's menu longer than it shows",

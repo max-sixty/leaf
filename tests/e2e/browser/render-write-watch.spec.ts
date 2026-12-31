@@ -69,17 +69,17 @@ function applyGenuineChanges(): void {
   text.append(words);
 
   const attributes = document.getElementById("changed-attribute")!;
-  const labelled = attributes.firstChild as HTMLElement;
-  labelled.remove();
-  labelled.title = "after";
-  labelled.setAttributeNS("urn:test", "p:state", "after");
-  labelled.setAttributeNS("urn:another", "q:state", "before");
+  const labeled = attributes.firstChild as HTMLElement;
+  labeled.remove();
+  labeled.title = "after";
+  labeled.setAttributeNS("urn:test", "p:state", "after");
+  labeled.setAttributeNS("urn:another", "q:state", "before");
   (document.getElementById("retained-content")!.firstChild as Element).setAttributeNS(
     "urn:test",
     "p:state",
     "before",
   );
-  attributes.append(labelled);
+  attributes.append(labeled);
 
   const descendants = document.getElementById("changed-descendants")!;
   const changed = descendants.firstChild as HTMLElement;

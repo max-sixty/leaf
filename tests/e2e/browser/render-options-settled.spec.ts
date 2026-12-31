@@ -10,7 +10,7 @@ import {
   SETTLED_PAGE,
   SETTLED_QUESTION_PAGE,
 } from "../harness/pages.ts";
-import { tokenColour } from "../harness/rings.ts";
+import { tokenColor } from "../harness/rings.ts";
 import { leafPage } from "../harness/serve.ts";
 import {
   compareWith,
@@ -56,8 +56,8 @@ test("a reconnected settled question restores its comparison reading", async ({
     "changed",
   );
   // Version-diff counts wear neutral chip ink/ground, never the user's green.
-  const chipBg = await tokenColour(page, "--lf-chip");
-  const chipInk = await tokenColour(page, "--lf-ink");
+  const chipBg = await tokenColor(page, "--lf-chip");
+  const chipInk = await tokenColor(page, "--lf-ink");
   const chip = page.locator("#transport .lf-settled-diff");
   await expect(chip).toHaveCSS("background-color", chipBg);
   await expect(chip).toHaveCSS("color", chipInk);

@@ -86,8 +86,8 @@ function pixels(canvas: Locator, x: number, fromFoot: number, rows: number) {
   );
 }
 
-function expectColour(pixel: readonly number[], colour: readonly number[]): void {
-  colour.forEach((value, i) =>
+function expectColor(pixel: readonly number[], color: readonly number[]): void {
+  color.forEach((value, i) =>
     expect(Math.abs(pixel[i]! - value)).toBeLessThanOrEqual(1),
   );
 }
@@ -426,7 +426,7 @@ test("drawing preview crops fixed SVG after root scroll", async ({ page, serve }
   }, RED_SVG);
   await drawOver(page, subject.locator("svg"));
   await captured();
-  expectColour(await pixels(preview, 0, 0, 1), [239, 82, 76, 255]);
+  expectColor(await pixels(preview, 0, 0, 1), [239, 82, 76, 255]);
 });
 
 test("drawing preview captures one frame after its renderer arrives", async ({
@@ -506,14 +506,14 @@ for (const [backing, subjectStyle, mainStyle] of [
     if (backing === "solid") {
       expect(band.slice(0, 4)).toEqual([20, 40, 60, 255]);
     } else if (backing === "translucent") {
-      expectColour(band, [255, 127, 127, 255]);
+      expectColor(band, [255, 127, 127, 255]);
       const fringe = "the antialiased edge must contain page paint, not a white fringe";
       expect(Math.max(...band.slice(-3, -1)), fringe).toBeLessThan(240);
     } else if (backing === "gradient") {
       expect(Math.min(band[0]!, band[2]!)).toBeGreaterThan(20);
       expect(band[3]).toBe(255);
     } else {
-      expectColour(band, [239, 82, 76, 255]);
+      expectColor(band, [239, 82, 76, 255]);
     }
   });
 }

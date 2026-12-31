@@ -1063,7 +1063,7 @@ test("a section's marker says what waits in it", async ({ page, serve }) => {
   expect((await rows(page)).slice(1).map((r) => r.halo)).toEqual([false, true, false]);
 });
 
-test("a change colours the stretch it was made in", async ({ page, serve }) => {
+test("a change colors the stretch it was made in", async ({ page, serve }) => {
   const source = contents(
     "changes",
     "<h1>Plan</h1>" +
@@ -1097,7 +1097,7 @@ test("a change colours the stretch it was made in", async ({ page, serve }) => {
   ]);
 });
 
-test("the map keeps its parts apart in forced colours", async ({ page, serve }) => {
+test("the map keeps its parts apart in forced colors", async ({ page, serve }) => {
   const served = await serve(
     contents("forced", `<h1>Plan</h1>${sections(["One", "Two"])}<h3 id="sub">Sub</h3>`),
   );
@@ -1106,7 +1106,7 @@ test("the map keeps its parts apart in forced colours", async ({ page, serve }) 
   await page.emulateMedia({ forcedColors: "active", reducedMotion: "reduce" });
 
   const [title, one, , sub] = await rows(page);
-  const colours = await page
+  const colors = await page
     .locator("#contents")
     .evaluate((toc) =>
       [
@@ -1115,8 +1115,8 @@ test("the map keeps its parts apart in forced colours", async ({ page, serve }) 
         getComputedStyle(document.body),
       ].map((s) => s.backgroundColor),
     );
-  const [rule, lens, paper] = colours as [string, string, string];
-  expect(new Set(colours).size, JSON.stringify(colours)).toBe(3);
+  const [rule, lens, paper] = colors as [string, string, string];
+  expect(new Set(colors).size, JSON.stringify(colors)).toBe(3);
   expect([title!.fill, one!.fill, sub!.fill]).toEqual([lens, paper, rule]);
   expect(one!.ring === rule && sub!.ring === rule).toBe(true);
   await expect(page.locator("#contents a").first()).toHaveCSS(
@@ -1276,14 +1276,14 @@ test("each contents row marks where its section's threads, questions, and change
   ).toEqual(["1 question · 1 thread · 1 change"]);
   await focusInPage.call("releaseFocus", page);
 
-  const readColour = () =>
+  const readColor = () =>
     changed.first().evaluate((row) => getComputedStyle(row, "::after").backgroundColor);
-  const drawn = await readColour();
+  const drawn = await readColor();
   for (const colourNow of ["rgba(0, 0, 0, 0)", drawn] as const) {
     await page.keyboard.press("g");
     await page.keyboard.press("Shift+H");
     await rendered(page);
-    expect(await readColour()).toBe(colourNow);
+    expect(await readColor()).toBe(colourNow);
   }
 
   await resized(page, 700, 900);

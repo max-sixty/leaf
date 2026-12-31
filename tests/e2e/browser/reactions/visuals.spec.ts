@@ -13,7 +13,7 @@ import {
 } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { expectDrawnIn, tokenColour } from "../../harness/rings.ts";
+import { expectDrawnIn, tokenColor } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   expectNear,
@@ -587,7 +587,7 @@ test("a visual proxy resolves a rebuilt part and reveals it on focus", async ({
   await expect(page.locator("[data-lf-proxied]")).toHaveCount(1);
   const ring = part.locator("[data-lf-proxied]");
   await expect(ring).toHaveCount(1);
-  await expectDrawnIn(ring, await tokenColour(page, "--lf-ok"), 2);
+  await expectDrawnIn(ring, await tokenColor(page, "--lf-ok"), 2);
 });
 
 test("a focused proxy's ring follows its part as the drawing redraws", async ({

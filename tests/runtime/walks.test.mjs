@@ -9,8 +9,7 @@ import { Atom, Context, Effect, Exit, Layer, Scope } from "/vendor/effect-ui.js"
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { blurToReading } from "/runtime/readings/focus-return.js";
-import { currentLocationLayer, focusDestination } from "/runtime/dom/focus.js";
-import { pressLayer } from "/runtime/dom/press.js";
+import { focusDestination } from "/runtime/dom/focus.js";
 import { createChangeWalk } from "/runtime/panel/change-walk.js";
 import { onward, restingWalk, retireWalk } from "/runtime/records/walk-position.js";
 import {
@@ -20,8 +19,8 @@ import {
   Walks,
   walkOrigin,
 } from "/runtime/records/walks.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
 import { noticeReadingAtom, Notifications } from "/runtime/transport/notifications.js";
+import { getService } from "/runtime/base/document-context.js";
 import { byUser } from "./user-event.mjs";
 
 // jsdom lays nothing out, so no point of the window shows a block to read.
@@ -394,9 +393,6 @@ test("an act pressed in the user's stop goes on from there though the press take
   const walked = await walking(t, ["a", "b", "c"], {
     on: (get, at) => at?.place?.closest("p")?.id ?? null,
   });
-  t.after(
-    provideDocumentLayer(document, Layer.mergeAll(pressLayer, currentLocationLayer)),
-  );
   await walkedOnto(walked, "a");
   const resolve = document.createElement("button");
   document.getElementById("b")?.append(resolve);

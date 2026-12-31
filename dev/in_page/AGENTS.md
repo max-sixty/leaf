@@ -39,8 +39,8 @@ module's side of the call. A module follows them, though the checks don't all ho
   test's question answered, or what the test asserts on in the same terms, rather than
   a runtime value for the test to compare. The module builds the runtime's objects and
   reads its answers, so one module changes when the runtime renames a field.
-  `leaf_commands.reply` builds the `ThreadAction` a widget issues from a thread and
-  words; `anchors.selectedPassage` returns what the captured
+  `leaf_commands.editMessage` builds the `ThreadAction` a widget issues from a thread,
+  message, words, and base version; `anchors.selectedPassage` returns what the captured
   anchor names; and a test's contributions are declared in its module
   (`margin_entries.contributeFaces`) or built from the choices a catalogue makes
   (`contributions.contributeControls`). An export whose parameter or result has an

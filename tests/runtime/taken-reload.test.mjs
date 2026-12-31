@@ -33,9 +33,8 @@ document.body.append(field);
 field.focus();
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, coreServicesLayer);
+const { openLayer } = await import("./open-layer.mjs");
+const services = openLayer(coreServicesLayer);
 const { ServerClient, reloadOwedAtom } =
   await import("/runtime/transport/server-client.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
@@ -45,7 +44,7 @@ const { Atom, AtomRegistry, Effect, Stream } = await import("/vendor/effect-ui.j
 test("a reload the user takes while typing still waits for what they sent", async (t) => {
   const reloaded = Promise.withResolvers();
   const reload = t.mock.method(location, "reload", () => reloaded.resolve());
-  const serverClient = getService(ServerClient);
+  const serverClient = services.get(ServerClient);
   const owed = () => documentRuntime.registry.get(reloadOwedAtom);
   applicationState.enqueue(
     { kind: "comment", text: "words", attempt: "attempt-sent" },

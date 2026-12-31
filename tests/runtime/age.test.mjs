@@ -2,11 +2,17 @@
    wrote, as the clock ticks and its moment changes. The clock time its tooltip says is
    the browser test's (tests/e2e/browser/controls/previews.spec.ts). */
 import assert from "node:assert/strict";
+import { after } from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Effect } from "/vendor/effect-ui.js";
-import "./boot.mjs";
+import { openLayer } from "./open-layer.mjs";
+import { AgeElement } from "/runtime/age.js";
 import { agoAt, ServerClock } from "/runtime/state/clock.js";
 import { effectTest } from "./effect-test.mjs";
+
+// `<lf-age>` is a document custom element, defined once per document.
+const ageScope = openLayer(AgeElement);
+after(() => ageScope.close());
 
 const NOW = Date.parse("2026-11-24T18:05:00Z");
 const tick = (serverClock) =>

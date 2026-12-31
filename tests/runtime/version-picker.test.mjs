@@ -7,7 +7,6 @@ import { servedState } from "../served.mjs";
 
 // A page opened at one version's own address, which stays on that version.
 history.replaceState(null, "", "/versions/v1.html");
-await import("./boot.mjs");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { versionsAtom } = await import("/runtime/features/version-picker.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");

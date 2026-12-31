@@ -9,11 +9,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Effect, Layer } from "/vendor/effect-ui.js";
-import "./boot.mjs";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 
 import { pageStatus, statusModel } from "/runtime/state/status-copy.js";
-import { getService } from "/runtime/base/document-context.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { wordsText } from "/runtime/base/voice.js";
 import { ServerClock } from "/runtime/state/clock.js";
@@ -657,8 +655,7 @@ effectTest(
       const serverTime = Date.parse("2026-03-01T12:00:00Z");
       // Local browser clock is 60 minutes ahead of server time.
       yield* TestClock.setTime(serverTime + 60 * 60_000);
-      yield* provideDocumentTestLayer(ServerClock.layer);
-      const serverClock = getService(ServerClock);
+      const serverClock = yield* ServerClock;
       serverClock.observeServerNow("2026-03-01T12:00:00Z", (error) => {
         throw new Error(String(error));
       });
@@ -674,4 +671,5 @@ effectTest(
       assert.equal(model.summary, "Writing the page");
       assert.match(wordsText(model.explanationParts), /^Writing the page \(just now\)/);
     }),
+  { layer: ServerClock.layer },
 );

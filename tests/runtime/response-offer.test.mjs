@@ -11,9 +11,8 @@ document.head.append(canonical);
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, coreServicesLayer);
+const { openLayer } = await import("./open-layer.mjs");
+const services = openLayer(coreServicesLayer);
 const { CommentBox, responseOffer } =
   await import("/runtime/annotations/composing/box.js");
 const { Atom } = await import("/vendor/effect-ui.js");
@@ -28,7 +27,7 @@ test("a drawing that ends the offer of a suggestion closes it for good", () => {
     return { opens, open: open !== null };
   };
   const anchor = { element: "passage", quote: "Words to replace" };
-  const comment = getService(CommentBox);
+  const comment = services.get(CommentBox);
   comment.open(anchor, { focus: false });
   assert.deepEqual(read(), { opens: true, open: false });
   comment.toggleOptions();

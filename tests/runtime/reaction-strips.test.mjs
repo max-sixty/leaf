@@ -8,13 +8,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom, Layer } from "/vendor/effect-ui.js";
-import "./boot.mjs";
 import { servedMessage as said, servedThread } from "../served.mjs";
 import { settled as drawn } from "./timing.mjs";
 
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
+const { ReadTracking } = await import("/runtime/records/thread/read.js");
 const { ThreadActions } = await import("/runtime/records/thread/actions.js");
+const { readThreads } = await import("/runtime/records/thread/placement.js");
 const { readThreadRecords } = await import("/runtime/state/thread/model.js");
 const { messageReading } = await import("/runtime/records/thread/messages.js");
 const { mountChrome } = await import("./chrome-root.mjs");
@@ -44,18 +44,22 @@ function reply({ liked = false } = {}) {
   const [record] = readThreadRecords([thread], NO_DOCUMENT, new Map(), []);
   const message = record.msgs.find(({ id }) => id === "answer");
   const sent = [];
-  const restore = provideDocumentLayer(
-    document,
-    Layer.succeed(ThreadActions, {
-      ...getService(ThreadActions),
-      commands: {
-        reply: { actions: {} },
-        showTask: () => {},
-        reaction: {
-          actions: { setReaction: (...args) => sent.push(args) },
+  const layer = Layer.mergeAll(
+    coreServicesLayer,
+    Layer.succeed(ReadTracking, { observe: () => () => {}, afterPass: () => {} }),
+    Layer.succeed(
+      ThreadActions,
+      /** @type {any} */ ({
+        readThreads,
+        commands: {
+          reply: { actions: {} },
+          showTask: () => {},
+          reaction: {
+            actions: { setReaction: (...args) => sent.push(args) },
+          },
         },
-      },
-    }),
+      }),
+    ),
   );
   const box = document.createElement("div");
   document.body.replaceChildren(box);
@@ -71,11 +75,11 @@ function reply({ liked = false } = {}) {
       copying: null,
       keys: null,
     }),
+    { layer },
   );
   const alone = {
     close() {
       mounted.close();
-      restore();
     },
   };
   return { alone, box, sent };

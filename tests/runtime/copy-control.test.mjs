@@ -2,11 +2,13 @@
  * (transport/copy-control.ts). */
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
 import { Atom, Html, Schema } from "/vendor/effect-ui.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { PresentCopy, WatchCopy } from "/runtime/transport/copy-control.js";
+import { Notifications } from "/runtime/transport/notifications.js";
+
+const copyLayer = Notifications.layer(() => false);
 
 test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", async (t) => {
   let currentUrl = "https://leaf.page/#m1";
@@ -55,7 +57,7 @@ test("PresentCopy reads beforeCopy at click time and swaps its symbol on copy", 
 
   const host = document.createElement("div");
   document.body.append(host);
-  const root = mountChrome(CopyHarness, host, Atom.make({}));
+  const root = mountChrome(CopyHarness, host, Atom.make({}), { layer: copyLayer });
   t.after(() => {
     root.close();
     host.remove();
@@ -142,7 +144,7 @@ test("unmounting while clipboard write is in-flight skips feedback and outcome e
 
   const host = document.createElement("div");
   document.body.append(host);
-  const root = mountChrome(Harness, host, Atom.make({}));
+  const root = mountChrome(Harness, host, Atom.make({}), { layer: copyLayer });
   t.after(() => {
     root.close();
     host.remove();

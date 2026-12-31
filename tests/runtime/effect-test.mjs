@@ -6,13 +6,14 @@ import { Story, TestHost } from "effect/ui/testing";
 import { HtmlPlay, HtmlScene } from "effect/ui/html/testing";
 import { AtomRegistry, Context, Effect, Layer, Scheduler } from "/vendor/effect-ui.js";
 import { provideDocumentLayer } from "/runtime/base/document-context.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 
 /** Run a scoped Effect test under `TestClock.layer()`, as `@effect/vitest`'s `it.effect`
- *  does. Optional `layer` merges over `TestClock.layer()`. */
+ *  does. Optional `layer` merges over `TestClock.layer()` and `documentRuntime`'s
+ *  non-scheduler services (`AtomRegistry`, `Reactivity`, `Faults`, error logger). */
 export function effectTest(name, body, { layer, ...options } = {}) {
-  const env = layer
-    ? layer.pipe(Layer.provideMerge(TestClock.layer()))
-    : TestClock.layer();
+  const base = Layer.merge(documentRuntime.layer, TestClock.layer());
+  const env = layer ? layer.pipe(Layer.provideMerge(base)) : base;
   return test(name, options, (t) =>
     Effect.runPromise(
       Effect.suspend(() => body(t)).pipe(Effect.scoped, Effect.provide(env)),

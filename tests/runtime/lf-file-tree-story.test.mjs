@@ -8,7 +8,6 @@ import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect, Layer } from "/vendor/effect-ui.js";
 import { Navigate } from "/runtime/effect-widget.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { PageNavigation } from "/runtime/records/app-services.js";
 import { acceptData } from "/runtime/host/data.js";
@@ -130,13 +129,13 @@ const setFiles = async (value) => {
   );
   await notifyDataSubscribers();
 };
-/** @param {string} [id] @param {string} [attrs] */
-const mountTreeWidget = (id = "returning-files", attrs = "") => {
+/** @param {string} [id] @param {string} [attrs] @param {any} [layer] */
+const mountTreeWidget = (id = "returning-files", attrs = "", layer = undefined) => {
   const host = document.createElement("div");
   document.body.append(host);
   const tpl = document.createElement("template");
   tpl.innerHTML = `<lf-file-tree id="${id}" source="tree-files"${attrs}></lf-file-tree>`;
-  const tree = mountTree(host, walkSource(tpl.content));
+  const tree = mountTree(host, walkSource(tpl.content), { layer });
   return {
     host,
     tree,
@@ -226,19 +225,14 @@ test("the tab keeps only the folders the reader closed, through new file lists a
 test("search Enter skips a keyed directory and guarded presses, and closed-search Enter opens once", async (t) => {
   /** @type {string[]} */
   const opened = [];
-  t.after(
-    provideDocumentLayer(
-      document,
-      Layer.succeed(
-        PageNavigation,
-        /** @type {any} */ ({
-          navigateToDatum: (_who, _ref, datum) => {
-            opened.push(datum);
-            return Promise.resolve(true);
-          },
-        }),
-      ),
-    ),
+  const navLayer = Layer.succeed(
+    PageNavigation,
+    /** @type {any} */ ({
+      navigateToDatum: (_who, _ref, datum) => {
+        opened.push(datum);
+        return Promise.resolve(true);
+      },
+    }),
   );
   adoptFileTree();
   await setFiles({
@@ -249,7 +243,7 @@ test("search Enter skips a keyed directory and guarded presses, and closed-searc
       { path: "docs/beta.py", key: "docs/beta.py" },
     ],
   });
-  const mounted = mountTreeWidget("enter-files", ' for="viewer"');
+  const mounted = mountTreeWidget("enter-files", ' for="viewer"', navLayer);
   t.after(() => {
     mounted.tree.close();
     mounted.host.remove();

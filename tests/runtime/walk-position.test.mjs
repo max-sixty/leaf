@@ -10,9 +10,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 
-import "./boot.mjs";
-import { Effect, Fiber, Mount, Queue, Stream } from "/vendor/effect-ui.js";
+import { Effect, Fiber, Layer, Mount, Queue, Stream } from "/vendor/effect-ui.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
+import { currentLocationLayer } from "/runtime/dom/focus.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import { NOTICE_MS, Notifications } from "/runtime/transport/notifications.js";
 import { walkStops } from "/runtime/records/walk-pips.js";
@@ -25,7 +25,14 @@ import {
   WalkStop,
   widgetPlace,
 } from "/runtime/records/walk-position.js";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
+
+const walkLayer = walkPublication.pipe(
+  Layer.provideMerge(Notifications.layer(() => false)),
+  Layer.provideMerge(currentLocationLayer),
+);
+
+const walkTest = (name, body) => effectTest(name, body, { layer: walkLayer });
 
 const frame = () => Effect.promise(() => new Promise((resolve) => nextRender(resolve)));
 /** @param {number} position @param {number} [step] */
@@ -42,7 +49,6 @@ const said = () => walkPosition()?.text ?? null;
  *  @param {Element} stop @param {ReturnType<typeof hunk>} place */
 const stand = (stop, place) =>
   Effect.gen(function* () {
-    yield* provideDocumentTestLayer(walkPublication);
     const places = yield* Queue.unbounded();
     const fiber = yield* Effect.forkScoped(
       Mount.run(WalkStop, {
@@ -67,14 +73,13 @@ const stand = (stop, place) =>
 // A stop in the page, with `Notifications` on `TestClock`, so no step's moment outlives
 // its test.
 const row = (t) =>
-  Effect.gen(function* () {
-    yield* provideDocumentTestLayer(Notifications.layer(() => false));
+  Effect.sync(() => {
     const stop = document.body.appendChild(document.createElement("div"));
     t.after(() => stop.remove());
     return stop;
   });
 
-effectTest("a place a widget's walk stop says stands for the step's moment", (t) =>
+walkTest("a place a widget's walk stop says stands for the step's moment", (t) =>
   Effect.gen(function* () {
     const stop = yield* row(t);
     const walk = yield* stand(stop, hunk(3));
@@ -91,7 +96,7 @@ effectTest("a place a widget's walk stop says stands for the step's moment", (t)
   }),
 );
 
-effectTest("a step onto the place the last one said is a step of its own", (t) =>
+walkTest("a step onto the place the last one said is a step of its own", (t) =>
   Effect.gen(function* () {
     const stop = yield* row(t);
     const walk = yield* stand(stop, hunk(3, 1));
@@ -104,7 +109,7 @@ effectTest("a step onto the place the last one said is a step of its own", (t) =
   }),
 );
 
-effectTest("a place the widget keeps current follows its list within the moment", (t) =>
+walkTest("a place the widget keeps current follows its list within the moment", (t) =>
   Effect.gen(function* () {
     const stop = yield* row(t);
     const walk = yield* stand(stop, hunk(3, 1));
@@ -123,7 +128,7 @@ effectTest("a place the widget keeps current follows its list within the moment"
   }),
 );
 
-effectTest("a list that changes after the moment says no place again", (t) =>
+walkTest("a list that changes after the moment says no place again", (t) =>
   Effect.gen(function* () {
     const stop = yield* row(t);
     const walk = yield* stand(stop, hunk(3, 1));
@@ -134,7 +139,7 @@ effectTest("a list that changes after the moment says no place again", (t) =>
   }),
 );
 
-effectTest("a place goes as its part does, as when the stop leaves", (t) =>
+walkTest("a place goes as its part does, as when the stop leaves", (t) =>
   Effect.gen(function* () {
     const stop = yield* row(t);
     const walk = yield* stand(stop, hunk(3));
@@ -153,7 +158,7 @@ function stopIn(t, within = document.body) {
   return box;
 }
 
-effectTest("a place goes as focus leaves a stop that held it", (t) =>
+walkTest("a place goes as focus leaves a stop that held it", (t) =>
   Effect.gen(function* () {
     const stop = yield* row(t);
     const [inside, also, away] = [stopIn(t, stop), stopIn(t, stop), stopIn(t)];
@@ -178,7 +183,7 @@ effectTest("a place goes as focus leaves a stop that held it", (t) =>
   }),
 );
 
-effectTest(
+walkTest(
   "focus moving elsewhere leaves a place said on a stop that never held it",
   (t) =>
     Effect.gen(function* () {
@@ -191,7 +196,7 @@ effectTest(
     }),
 );
 
-effectTest("a walk whose stops have a standing says each stop's mark", (t) =>
+walkTest("a walk whose stops have a standing says each stop's mark", (t) =>
   Effect.gen(function* () {
     yield* row(t);
     t.after(retireWalk);
@@ -251,13 +256,12 @@ test("every walk's stops draw as pips, marked where they have a standing", () =>
   );
 });
 
-effectTest(
+walkTest(
   "a walk follows its reader, and retires once the frame the panel shows finds it null",
   (t) =>
     Effect.gen(function* () {
       yield* row(t);
       t.after(retireWalk);
-      yield* provideDocumentTestLayer(walkPublication);
       const stops = createStateAtom({
         stops: ["a", "b"],
         current: /** @type {string | null} */ ("a"),

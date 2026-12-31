@@ -6,7 +6,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Atom } from "/vendor/effect-ui.js";
-import "./boot.mjs";
 import { servedMessage as said, servedThread } from "../served.mjs";
 import { mountCard, serveThreads } from "./seated-threads.mjs";
 import { settled as drawn, turns } from "./timing.mjs";

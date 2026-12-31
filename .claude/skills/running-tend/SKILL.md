@@ -132,7 +132,7 @@ Skip `backlog` and `etc` issues (`../developing-leaf/references/issues.md`) in e
 autonomous workflow (`triage`, `notifications`, `weekly`, `nightly`, and
 `review-runs`): take no action, post nothing, and acknowledge unread notifications. Act on them only on an
 explicit `@leaf-agent` mention, and still check them during PR review (**Issues a
-change finishes**).
+change finishes**) and in the weekly backlog review (`references/weekly.md`).
 
 ## Environment and standing exceptions
 
@@ -159,5 +159,5 @@ Read the matching reference beside this skill when your workflow reaches these t
 - **Review-runs: benchmark costs that grow** (`references/benchmarks.md`): weighing the
   daily `ci` `bench` artifact during `tend-review-runs`.
 - **Weekly tasks** (`references/weekly.md`): `tend-weekly` maintenance — `/ui-sweep`,
-  test tier budgets and the `test-macos` cap, and browser-bundle, Dependabot, and
-  `pnpm` updates.
+  the backlog review, test tier budgets and the `test-macos` cap, and browser-bundle,
+  Dependabot, and `pnpm` updates.

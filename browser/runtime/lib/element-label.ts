@@ -1,7 +1,7 @@
 /* The word for an element's kind, as a reader would call it: a paragraph, a table, a
    figure, or a widget's word for its own kind. It reads the element alone; the runtime
-   adds the word a widget's module gives its kind (readings/addressable-names.js,
-   `kindWord`), which every surface of Leaf's that names a kind of element reads. */
+   adds a suggestion's change word (readings/addressable-names.js, `kindWord`), which
+   every surface of Leaf's that names a kind of element reads. */
 
 const HTML_WORDS: Record<string, string> = {
   a: "link",
@@ -74,8 +74,8 @@ export function addressableWord(addressable: Element | SourceLike | null | undef
 // A widget's word for its kind: the `aria-roledescription` its element carries, which
 // its author writes in markup or the widget that owns it writes as it builds, as a
 // playground does on each preset; else its tag without the `lf-` prefix and hyphens.
-// The word a widget's module gives its kind from its Source is the runtime's to add
-// (readings/addressable-names.js, `kindWord`).
+// A suggestion's change word (`rewrite`, `insertion`, or `deletion`) is the runtime's to
+// add (readings/addressable-names.js, `kindWord`).
 function widgetWord(tag: string, element: Element | null = null) {
   return (
     element?.getAttribute("aria-roledescription")?.trim() ||

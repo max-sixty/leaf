@@ -10,7 +10,6 @@ import { Effect, Html, Schema, Scope } from "/vendor/effect-ui.js";
 import { mountRoot } from "/runtime/readings/effect-root.js";
 import { documentContextFor } from "/runtime/base/document-context.js";
 import {
-  capitalizeInline,
   renderInline,
   excerptInline,
   inlineFromHtml,
@@ -84,7 +83,7 @@ test("normalizeInline collapses whitespace, keeps plain runs as strings, and dro
   assert.equal(inlineText(a), "See --render");
 });
 
-test("joinInline, quotedInline, and capitalizeInline preserve formatting and keep plain runs plain", () => {
+test("joinInline and quotedInline preserve formatting and keep plain runs plain", () => {
   assert.equal(
     joinInline([null, "", "Alpha", undefined, "Beta", false], " · "),
     "Alpha · Beta",
@@ -106,13 +105,6 @@ test("joinInline, quotedInline, and capitalizeInline preserve formatting and kee
     " shows”",
   ]);
   assert.equal(quotedInline("Plain title"), "“Plain title”");
-  assert.deepEqual(capitalizeInline(rich), [
-    "What ",
-    { tag: "code", children: ["--render"] },
-    " shows",
-  ]);
-  const codeFirst = inlineFromHtml("<code>build</code> now");
-  assert.deepEqual(capitalizeInline(codeFirst), codeFirst);
   const joined = joinInline(["Figure", rich, null], " · ");
   assert.equal(inlineText(joined), "Figure · what --render shows");
   assert.equal(Array.isArray(joined), true);

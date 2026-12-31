@@ -4,8 +4,8 @@
  * surface shows for it away from the page (`addressableLabel`), and the word and label
  * an anchor on it shows (`sectionLabelWith`). Each reads authored words through the passage
  * reader, so generated chrome never names anything. The word for an element's kind is
- * its widget module's where it gives one (`kindWord`), else the library's
- * (lib/element-label.js, `addressableWord`).
+ * a suggestion's change word where it is an `lf-suggestion` (`kindWord`), else the
+ * library's (lib/element-label.js, `addressableWord`).
  *
  * A name and a label are read by one rule from either form of an element (`Nameable`):
  * the element the page draws, or the authored Source a widget reads while it draws. A
@@ -16,9 +16,9 @@
  *
  * What a widget's authored Source settles about it, its module says from that Source
  * through options it registers with `defineWidget` (state/widget-output.js,
- * `WidgetMeta`): the word for its kind (`word`) and the words that name it where its
- * author gave it no name (`says`), as a suggestion is a rewrite that says "red → blue".
- * A drawn widget is asked by the Source it was drawn from (`drawnFrom`).
+ * `WidgetMeta`): the words that name it where its author gave it no name (`says`), as a
+ * suggestion says "red → blue". A drawn widget is asked by the Source it was drawn from
+ * (`drawnFrom`).
  *
  * Each reading has one implementation, which takes `get` and reads an element's words
  * through it (passages.js, `named`, `saysWith`). A reader that hands a Source
@@ -48,6 +48,7 @@ import { readSourceIndex, widgetMetaAtom } from "../state/widget-output.js";
 import { openingTitle } from "../lib/element-title.js";
 import { childOf } from "../shared/element-title.js";
 import { addressableWord } from "../lib/element-label.js";
+import { SUGGESTION } from "../shared/suggestion.js";
 import { upFrom } from "../lib/composed-tree.js";
 import { builtIn } from "../shared/shadow-tree.js";
 import { AUTHORED, drawnFrom, uiInside } from "../base/ui-marks.js";
@@ -55,16 +56,22 @@ import { authoredHolder } from "../base/widget-roots.js";
 import { readAtom, type AtomRead } from "../base/state-atom.js";
 import type { SourceElement } from "../state/page-source.js";
 
-// The options a widget's module registers for an element's tag, and the Source it
-// reads them over: the element's own, or the one a drawn element was drawn from.
-const optionsFor = (get: AtomRead, node: Nameable) => {
-  const source = drawn(node) ? drawnFrom(node) : node;
-  return source ? { source, meta: get(widgetMetaAtom(source.tag)) } : null;
-};
+// The authored Source behind `node`: itself, or the Source a drawn element came from.
+const sourceOf = (node: Nameable) => (drawn(node) ? drawnFrom(node) : node);
 // The words a widget's module says name an element of its tag (`says`), or "".
 const widgetSays = (get: AtomRead, node: Nameable) => {
-  const options = optionsFor(get, node);
-  return options?.meta?.says?.(options.source, get) ?? "";
+  const source = sourceOf(node);
+  return source ? (get(widgetMetaAtom(source.tag))?.says?.(source, get) ?? "") : "";
+};
+
+const suggestionWord = (children: SourceElement["children"]) => {
+  const holds = (tag: string) =>
+    children.some((child) => typeof child !== "string" && child.tag === tag);
+  return holds("lf-old") && holds("lf-new")
+    ? "rewrite"
+    : holds("lf-new")
+      ? "insertion"
+      : "deletion";
 };
 
 // The label is rooted at the addressable and reads its authored words. Generated annotation
@@ -75,19 +82,17 @@ const saysOf = (get: AtomRead, addressable: Element) =>
 export const addressableSays = (addressable: Element | null | undefined) =>
   addressable ? saysOf(readAtom, addressable) : "";
 
-/** The word for an element's kind as Leaf names it, read through `get`: the
- *  `aria-roledescription` its author gave it, else the word its widget's module gives
- *  its kind from its Source (`word`), as a suggestion is a rewrite, else the library's
- *  (lib/element-label.js, `addressableWord`). */
-export const kindWordWith = (get: AtomRead, node: Nameable | null | undefined) => {
+/** The word for an element's kind as Leaf names it: the `aria-roledescription` its author
+ *  gave it, else a suggestion's change word (`rewrite`, `insertion`, or `deletion`), else
+ *  the library's (lib/element-label.js, `addressableWord`). */
+export const kindWord = (node: Nameable | null | undefined) => {
   if (!node) return "";
   const role = attributeOf(node, "aria-roledescription");
   if (role) return role;
-  const options = optionsFor(get, node);
-  return options?.meta?.word?.(options.source) || addressableWord(node);
+  const source = sourceOf(node);
+  if (source?.tag === SUGGESTION) return suggestionWord(source.children);
+  return addressableWord(node);
 };
-export const kindWord = (node: Nameable | null | undefined) =>
-  kindWordWith(readAtom, node);
 
 // What names an element, where the authoring contract gives it a name
 // (`skills/leaf/references/extending-leaf.md`, "Reading the page and content helpers"): the name its author
@@ -377,7 +382,4 @@ export const sectionLabelWith = (
   get: AtomRead,
   addressable: Nameable | null | undefined,
 ): Inline =>
-  joinInline(
-    [kindWordWith(get, addressable), addressableLabelWith(get, addressable)],
-    " · ",
-  );
+  joinInline([kindWord(addressable), addressableLabelWith(get, addressable)], " · ");

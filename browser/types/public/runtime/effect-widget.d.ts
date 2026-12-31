@@ -15,13 +15,12 @@ import { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-k
 import { WidgetMeta } from "./_internal/browser/runtime/state/widget-output.js";
 import { DataOrigin, WidgetState } from "./_internal/browser/types/domain.js";
 import { InputReading as Reading } from "./_internal/browser/runtime/host/data.js";
-export { Announce, AnswerQuestion, FetchFromConnection, Generate, Navigate, ReadFile, RecordAction, SaveFile, UndoAction, type LeafServices, } from "./_internal/browser/runtime/host/leaf-services.js";
+export { Announce, AnswerQuestion, FetchFromConnection, Generate, Navigate, ReadFile, RecordAction, SaveFile, UndoAction, } from "./_internal/browser/runtime/host/leaf-services.js";
 export { renderHost, Leaf, srOnly } from "./_internal/browser/runtime/readings/widget-primitives.js";
 export { asReadingRegion, ReadingRegions } from "./_internal/browser/runtime/readings/reading-regions.js";
 export { WalkStop } from "./_internal/browser/runtime/records/walk-position.js";
 export type { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
 export { PageSearch } from "./_internal/browser/runtime/annotations/composing/page-search.js";
-export type { PageSearchState } from "./_internal/browser/runtime/state/page-search.js";
 export { Clock } from "./_internal/browser/runtime/state/clock.js";
 export { Kept } from "./_internal/browser/runtime/state/storage.js";
 export { Draft } from "./_internal/browser/runtime/records/draft-delivery.js";
@@ -164,7 +163,6 @@ export declare const widgetProps: {
  *  item it shows from the value (`itemMarks`). */
 export type InputReading<T = unknown> = Reading<T>;
 export declare const InputReading: <T = unknown>() => Schema.declare<Reading<T>, Reading<T>>;
-export type WidgetOptions = WidgetMeta;
 /** Place focus on the element `ref` names (or the first descendant matching `selector`),
  *  naming `cause`: `"move"` for a navigation or step, `"return"` when focus goes back
  *  (such as to an opener or after a pressed control disappears), or `"press"` for a
@@ -189,7 +187,7 @@ export declare const ScrollIntoView: UiCommand.Factory<{
     to: typeof scrollIntoView;
 };
 declare const DECLARED: readonly ["lfParts"];
-export type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
+type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
 /** State `declarations` on the widget whose view drew `node`, until cleanup or unmount. */
 export declare function declare(node: Node, declarations: Declarations): () => void;
 /** One command of a widget's keys, as the view knows it now (`withKeys`). */
@@ -326,7 +324,7 @@ export declare const Tell: Component.Logic<"leaf/Tell", {
         };
     };
 }, {}>;
-export type HolderViews = {
+type HolderViews = {
     readonly members: readonly Element[];
     /** The member the holder opens on, else null, and the widget opens its first. */
     opening(): Effect.Effect<Element | null>;
@@ -337,7 +335,7 @@ export type HolderViews = {
     readonly reveals: Stream.Stream<Element>;
 };
 export declare function viewsOf(holder: Element): HolderViews;
-export type HeldReadingOptions<Args, T> = {
+type HeldReadingOptions<Args, T> = {
     readonly current: (args: Args) => T;
     /** What the widget draws, where it keeps that itself, null for nothing yet; else Leaf
      *  keeps what it last let the widget draw. */
@@ -349,7 +347,7 @@ export type HeldReadingOptions<Args, T> = {
     readonly regions?: (mount: Element, args: Args) => readonly Element[];
     readonly moves?: (shown: T, current: T, args: Args) => boolean;
 };
-export type HeldReadingState<T> = {
+type HeldReadingState<T> = {
     readonly shown: T;
     readonly pending: boolean;
 };
@@ -371,10 +369,10 @@ export declare function HoldReading<const In extends UiCommand.ArgsInput, T>(arg
  *  implementation runs with the tree's services as well as those its Layer was built
  *  with (`effect/src/ui/internal/kernel.ts`, `Context.merge(ctx, found.context)`). */
 type WidgetRequirements = LeafServices | PressMark | AtomRegistry.AtomRegistry | Component.Shared.Any | Component.Requirements<typeof WidgetField> | Component.Requirements<typeof ThreadCards> | AuthoredRequirements;
-/** Define a Leaf widget component for `tag`: registers `options` (`select`, `word`,
- *  `says`, `itemLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
+/** Define a Leaf widget component for `tag`: registers `options` (`select`, `says`,
+ *  `itemLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
  *  descriptor table, checks that `tag` is declared in the composed registry, that no
  *  declared input's `property` collides with `widgetProps`, and that Leaf fills every
  *  prop `component` names, and returns `component` (export the return value as
  *  `default`). */
-export declare function defineWidget<C extends Component.Mountable.Members<any, any, WidgetRequirements>>(tag: string, component: C, options?: WidgetOptions): C;
+export declare function defineWidget<C extends Component.Mountable.Members<any, any, WidgetRequirements>>(tag: string, component: C, options?: WidgetMeta): C;

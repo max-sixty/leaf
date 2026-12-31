@@ -109,11 +109,6 @@ import {
 import type { ThreadRegion } from "./records/thread/placement.js";
 
 export { ComposeThread, OpenThread, ThreadAction };
-export type {
-  ActiveComposition,
-  PageThreadsReading,
-  RegionThreadsReading,
-} from "./records/thread/actions.js";
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.

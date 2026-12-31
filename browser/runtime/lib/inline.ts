@@ -19,7 +19,7 @@ import {
   typesetFormula,
 } from "./formulas.js";
 import { PendingTaskEvent } from "./pending-task.js";
-import { capitalized, excerptEnd, excerptWords } from "./text-format.js";
+import { excerptEnd, excerptWords } from "./text-format.js";
 
 /** Non-interactive HTML phrasing elements safe inside buttons, links, tooltips, and
  *  single-line chrome rows. Interactive tags (`<a>`, `<button>`, `<label>`, form fields)
@@ -269,16 +269,6 @@ export function joinInline(
       }
   }
   return Object.freeze(combined);
-}
-
-/** Capitalize the opening character when `value` begins with plain prose, leaving an
- *  opening inline element (such as `<code>`) untouched. */
-export function capitalizeInline(value: Inline): Inline {
-  if (typeof value === "string") return capitalized(value);
-  const first = value[0];
-  if (typeof first !== "string") return value;
-  const next = capitalized(first);
-  return next === first ? value : Object.freeze([next, ...value.slice(1)]);
 }
 
 /** Truncate `value` to at most `cap` code points at a word boundary in the second half,

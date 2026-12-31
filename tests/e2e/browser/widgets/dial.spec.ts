@@ -90,7 +90,7 @@ async function scrollToReadingLine(page: Page, selector: string): Promise<number
   return top(page, selector);
 }
 
-const centreX = async (locator: Locator) => (await center(locator))[0];
+const centerX = async (locator: Locator) => (await center(locator))[0];
 
 const words = (count: number) => Array.from({ length: count }, () => "word").join(" ");
 
@@ -478,14 +478,14 @@ test("pointing at a depth hangs each depth's page under its button and outlines 
   await page.waitForFunction(() => document.getAnimations().length === 0);
   for (let i = 0; i < 3; i += 1) {
     expect(
-      Math.abs((await centreX(sheets.nth(i))) - (await centreX(buttons.nth(i)))),
+      Math.abs((await centerX(sheets.nth(i))) - (await centerX(buttons.nth(i)))),
     ).toBeLessThanOrEqual(1);
   }
   const boxes = await Promise.all([0, 1, 2].map((i) => boxOf(sheets.nth(i))));
   expect(boxes[0]!.height).toBeLessThan(boxes[1]!.height);
   expect(boxes[1]!.height).toBeLessThanOrEqual(boxes[2]!.height);
   for (const box of boxes) expect(box.width).toBeCloseTo(boxes[0]!.width, 1);
-  expect(Math.abs((await centreX(frame)) - (await centreX(read)))).toBeLessThanOrEqual(
+  expect(Math.abs((await centerX(frame)) - (await centerX(read)))).toBeLessThanOrEqual(
     1,
   );
 
@@ -510,7 +510,7 @@ test("pointing at a depth hangs each depth's page under its button and outlines 
   await expect(panel).not.toHaveAttribute("data-closed", /.*/);
   await page.waitForFunction(() => document.getAnimations().length === 0);
   expect(
-    Math.abs((await centreX(frame)) - (await centreX(everything))),
+    Math.abs((await centerX(frame)) - (await centerX(everything))),
   ).toBeLessThanOrEqual(1);
 
   await page.keyboard.press("Escape");

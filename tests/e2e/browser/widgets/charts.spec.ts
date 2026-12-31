@@ -1086,7 +1086,7 @@ test("a chart that fails on a redraw recovers once drawn again", async ({
 
   await resized(page, 1000, 900);
   await expect(chart.locator(".lf-error")).toBeVisible();
-  await served.publish(2, source("merged, relabelled"), "relabel the chart");
+  await served.publish(2, source("merged, relabeled"), "relabel the chart");
   await waitForRevision(page, 2);
   await expect(chart.locator("svg[role=img]")).toBeVisible();
   await expect(chart.locator(".lf-error")).toHaveCount(0);

@@ -24,7 +24,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { HELD_WIDGET, HELD_WIDGET_MODULE } from "../../harness/pages.ts";
-import { markEdges, parseRgb, samplePng, tokenColour } from "../../harness/rings.ts";
+import { markEdges, parseRgb, samplePng, tokenColor } from "../../harness/rings.ts";
 import { leafPage, type ServedPage, type ServeFixture } from "../../harness/serve.ts";
 import {
   allowClipboard,
@@ -2412,7 +2412,7 @@ test("plain choice sent marks track their input, stay together on hidden-input t
 </lf-playground>`,
   );
 
-  // A themed page button switching to `display: grid` starts flush-left rather than centring.
+  // A themed page button switching to `display: grid` starts flush-left rather than centering.
   const insetLeft = await page.locator("#preset-a").evaluate((el) => {
     const s = getComputedStyle(el);
     const title = el.querySelector("strong")!;
@@ -2594,7 +2594,7 @@ test("fieldset.lf-radio-group draws capsules outside control bars", async ({
     ["pal-light", "--lf-mark-ink"],
     ["pal-dark", "--lf-ok"],
   ] as const) {
-    const sides = await markEdges(page, id, parseRgb(await tokenColour(page, token)));
+    const sides = await markEdges(page, id, parseRgb(await tokenColor(page, token)));
     expect(Math.max(...sides.left), id).toBeGreaterThan(0);
     expect(Math.max(...sides.right), id).toBeGreaterThan(0);
     const corners = await page.locator(`#${id}`).evaluate((box) => {
@@ -5446,7 +5446,7 @@ test("a playground name explains itself to the pointer and the keyboard and pins
         <label id="persist-thread"><input type="radio" name="persist" value="thread" /> Reset on thread switch</label>
       </fieldset>
       <label id="compact"><input type="checkbox" name="compact" /> <lf-gloss>Compact padding<span popover>Tightens vertical spacing.</span></lf-gloss></label>
-      <label id="theme-field" for="theme"><lf-gloss>Theme<span popover>Sets the preview colour scheme.</span></lf-gloss></label>
+      <label id="theme-field" for="theme"><lf-gloss>Theme<span popover>Sets the preview color scheme.</span></lf-gloss></label>
       <select id="theme" name="theme">
         <option value="light" selected>Light</option>
         <option value="dark">Dark</option>

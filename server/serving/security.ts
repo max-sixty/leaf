@@ -5,6 +5,7 @@
  */
 import { ByteSize, Bytes, Effect, Option, Result, Stream } from "effect";
 import type { Headers, HttpServerRequest } from "effect/http";
+import { symbolMarkup } from "../../browser/runtime/shared/svg-shapes";
 import { isLoopbackIp, timingSafeEqualString } from "../platform/util";
 import { escapeHtml } from "../source/html";
 import { sha256Hex } from "../storage/state-home";
@@ -211,11 +212,19 @@ const COPY_STYLE =
   "@media(hover:hover){pre:not(:hover,:has(:focus-visible)) button{opacity:0}}" +
   "@media(hover:none){pre{padding-right:2.25rem}}";
 
+// The notice is served without the key, so its script loads no module: the server draws
+// each symbol Copy shows, and the script only swaps them.
 const COPY_SCRIPT = `
+const symbols = ${JSON.stringify({
+  copy: symbolMarkup("copy"),
+  check: symbolMarkup("check"),
+  cross: symbolMarkup("cross"),
+})};
 const button = document.querySelector("pre button");
 const icon = button.firstElementChild;
 const say = (symbol, words) => {
-  setSymbol(icon, symbol);
+  icon.innerHTML = symbols[symbol];
+  icon.setAttribute("data-lf-symbol", symbol);
   button.title = words;
 };
 let reset;
@@ -245,15 +254,14 @@ const noticeHtml = (heading: string, body: string): string =>
 
 export const noKeyHtml = (options?: {
   readonly linkCommand?: string | undefined;
-  readonly symbolsScript?: string | undefined;
 }): string => {
   const ask =
-    options?.linkCommand !== undefined && options.symbolsScript !== undefined
+    options?.linkCommand !== undefined
       ? "Ask your agent, or run this on the machine Leaf runs on to print one:</p>" +
         `<pre><code>${escapeHtml(options.linkCommand, false)}</code>` +
         "<button type=button><svg viewBox='0 0 16 16' aria-hidden=true></svg>" +
         "</button></pre>" +
-        `<script type=module>${options.symbolsScript}${COPY_SCRIPT}</script>`
+        `<script>${COPY_SCRIPT}</script>`
       : "Ask your agent.</p>";
   return noticeHtml(
     "Key required",

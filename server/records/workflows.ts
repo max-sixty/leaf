@@ -4,6 +4,7 @@
  * Pure TypeScript folds with zero I/O, zero Effect services, zero mutable
  * global `page_memory` caches, and zero in-place mutation of shared readings.
  */
+import { Equal } from "effect";
 import { turnMessage } from "../../browser/runtime/shared/thread-readings";
 import { collection } from "../../browser/runtime/shared/work-status";
 import { getOrInsert } from "../platform/util";
@@ -571,6 +572,7 @@ export class WorkReading {
 interface KeptWork {
   readonly revision: number;
   readonly length: number;
+  readonly prior: EventRecord | undefined;
   readonly last: EventRecord | undefined;
   readonly reading: WorkReading;
 }
@@ -580,7 +582,10 @@ const keptWork = new WeakMap<SourceReading, KeptWork>();
  * Pure `WorkReading` factory for one log beside a revision,
  * taking a defensive copy of `events`. The latest reading of each source is kept, so
  * what a caller works out before it takes the page's log stands once it holds it,
- * unless the log moved (`Presence.readAhead`).
+ * unless the log moved (`Presence.readAhead`). The kept reading stands for a log that
+ * shares its earlier event objects and whose newest event is equal by value, so
+ * admission's reading of the candidate it admits stands for the record read back from
+ * the log, and an append costs one fold.
  */
 export const pageWork = (
   events: ReadonlyArray<EventRecord>,
@@ -588,15 +593,21 @@ export const pageWork = (
   revision: number,
 ): WorkReading => {
   const { length } = events;
+  const prior = events[length - 2];
   const last = events[length - 1];
   const kept = keptWork.get(source);
-  if (kept?.revision === revision && kept.length === length && kept.last === last) {
+  if (
+    kept?.revision === revision &&
+    kept.length === length &&
+    kept.prior === prior &&
+    Equal.equals(kept.last, last)
+  ) {
     return kept.reading;
   }
   const snapshot = [...events];
   const reading = new WorkReading(snapshot, source.registry, () =>
     pageReading(source, snapshot, revision),
   );
-  keptWork.set(source, { revision, length, last, reading });
+  keptWork.set(source, { revision, length, prior, last, reading });
   return reading;
 };

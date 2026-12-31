@@ -1901,13 +1901,13 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
   );
 
   it.live(
-    "admitted picks share keptWork folds across acceptEvent/stateFor/pageListing, match fresh folds, and refused writes leave nothing in kept fold",
+    "an admitted pick folds once across acceptEvent/stateFor/pageListing, match fresh folds, and refused writes leave nothing in kept fold",
     () =>
       Effect.gen(function* () {
         const presence = yield* Presence;
         const revCache = yield* RevisionCache;
 
-        // 1. Admitted picks (`asking`: 1 fold, `settled`: 2 folds) via `acceptEvent` + `makeLivePageSource`.
+        // 1. Admitted picks on an asking and a settled group, via `acceptEvent` + `makeLivePageSource`.
         for (const group of [
           '<lf-options id="choice">',
           '<lf-options id="choice" settled>',
@@ -1940,11 +1940,12 @@ describe("records/workflows — --no-reply, reaction chip quietness, and kept fo
               assert.strictEqual(spy.mock.calls.length, 2);
 
               const state = yield* source.stateFor(undefined);
-              // stateFor folds once on re-read (+1), then pageListing reuses keptWork (+0).
-              assert.strictEqual(spy.mock.calls.length, 3);
+              // The logged record equals the candidate, so stateFor and pageListing
+              // reuse the after-fold (+0).
+              assert.strictEqual(spy.mock.calls.length, 2);
 
               yield* source.pageListing;
-              assert.strictEqual(spy.mock.calls.length, 3);
+              assert.strictEqual(spy.mock.calls.length, 2);
               latestState = state as unknown as Record<string, unknown>;
             }
           } finally {

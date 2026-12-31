@@ -118,7 +118,8 @@ const REGION_SELECTORS = [
 export const DIRECT_PRESSES = DIRECT_PRESS_SELECTORS.join(",");
 export const PRESSES = PRESS_SELECTORS.join(",");
 // The controls that leave a scroll key to the browser, which scrolls for it pressed on
-// one (scrolling.js, `scrollsFor`): a link or zoomable image takes Enter alone, so Space too; a plain
+// one (scrolling.js, `scrollsFor`): a link or zoomable image takes Enter alone, so Space
+// too, and a label, which wraps its control only for a pointer, takes no key; a plain
 // press takes no key but Enter and Space, so an arrow, PageUp, PageDown, Home or End;
 // and a radio takes the arrows that move its group's choice, so PageUp, PageDown, Home
 // or End. Every other control takes those keys itself, as a select, a range or a
@@ -126,9 +127,8 @@ export const PRESSES = PRESS_SELECTORS.join(",");
 // `role` overrides its tag's, so a native tag counts by its tag only without one: a
 // `<button role="treeitem">` is a tree's row, whose arrows the tree takes.
 const unroled = (tags: string[]) => tags.map((tag) => `${tag}:not([role])`);
-export const LINKS = [...unroled(["a[href]"]), "[role='link']", MEDIA_ZOOM_IMAGE].join(
-  ",",
-);
+const LINKS = [...unroled(["a[href]"]), "[role='link']", MEDIA_ZOOM_IMAGE].join(",");
+export const SPACE_SCROLLS = [LINKS, ...unroled(["label"])].join(",");
 export const RADIOS = [...unroled(["input[type='radio']"]), "[role='radio']"].join(",");
 const SWITCHES = [
   ...unroled(["summary", "input[type='checkbox']", "input[type='color']"]),
@@ -140,7 +140,6 @@ export const PLAIN_PRESSES = [
   ...SWITCHES,
   ...unroled([
     "button",
-    "label",
     "input[type='button']",
     "input[type='file']",
     "input[type='image']",

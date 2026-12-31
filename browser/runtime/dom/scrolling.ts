@@ -39,7 +39,7 @@ import {
   watchScrollEnds,
   wheelAxis,
 } from "./arrivals.js";
-import { CONTROLS, LINKS, PLAIN_PRESSES, RADIOS } from "./control-selectors.js";
+import { CONTROLS, PLAIN_PRESSES, RADIOS, SPACE_SCROLLS } from "./control-selectors.js";
 import { onUserInput } from "./user-inputs.js";
 import { DISCLOSURE } from "./keyboard/text-entry.js";
 import { motionPlays } from "./motion.js";
@@ -90,17 +90,19 @@ export function trackScrollKey(event: Event) {
 // landing may be a tap (`fingerWheel` says when it scrolls), so none of those says a
 // scroll will follow; read as one, Space on a button or a tap on one made a keep holding
 // the reader's place across what it changed stand down.
-// A link takes Enter alone, a plain press Enter and Space, and a radio its arrows
-// (control-selectors.js, `LINKS`, `PLAIN_PRESSES`, `RADIOS`), so the browser scrolls
-// for the rest pressed on one: read as no scroll, PageUp on a link, a radio or a
-// button, or an arrow on a button, in a log entries stream into was left to the log's
-// keeper, whose writes cancelled it in Firefox.
+// A link takes Enter alone, a label no key, a plain press Enter and Space, and a radio
+// its arrows (control-selectors.js, `SPACE_SCROLLS`, `PLAIN_PRESSES`, `RADIOS`), so the
+// browser scrolls for the rest pressed on one: read as no scroll, PageUp on a link, a
+// radio or a button, or an arrow on a button, in a log entries stream into was left to
+// the log's keeper, whose writes cancelled it in Firefox, and Space on the row a scrolled
+// menu lands the user on (readings/reading-place.js, `shownInLayer`) moved the menu
+// without Leaf hearing that the reader had.
 export const scrollsFor = (event: Event) => {
   if (event.type === "wheel") return true;
   if (!(event instanceof KeyboardEvent) || !SCROLL_KEYS.has(event.key)) return false;
   const [at] = event.composedPath();
   const control = at instanceof Element ? at.closest(CONTROLS) : null;
-  if (!control || control.matches(LINKS)) return true;
+  if (!control || control.matches(SPACE_SCROLLS)) return true;
   if (event.key === " ") return false;
   return control.matches(
     event.key.startsWith("Arrow") ? PLAIN_PRESSES : `${PLAIN_PRESSES}, ${RADIOS}`,

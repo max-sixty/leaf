@@ -1,8 +1,8 @@
 /* Which inputs the browser scrolls for (`scrollsFor`): a wheel, and one of its scroll
    keys wherever focus rests on no control that takes that key. A touch may be a tap, so
    a finger scrolls only once it travels (`fingerWheel`), and a control takes keys of its
-   own, as Space presses a button; read as the reader's scroll, Space on a button or a tap
-   on one made a keep holding the reader's place across what the press changed stand down. A link or a button takes no arrow or paging key,
+   own, as Space presses a button, though a label takes none; read as the reader's scroll,
+   Space on a button or a tap on one made a keep holding the reader's place across what the press changed stand down. A link or a button takes no arrow or paging key,
    and a radio no paging key, so the browser scrolls for those. And which way such a
    scroll heads its box until it ends, and where it found the box (`readerScroll`),
    which a writer of the box's end asks first. */
@@ -27,10 +27,11 @@ test("the browser scrolls for a wheel, and for a scroll key a control leaves it"
   const field = document.createElement("input");
   const link = Object.assign(document.createElement("a"), { href: "#there" });
   const radio = Object.assign(document.createElement("input"), { type: "radio" });
+  const label = document.createElement("label");
   const prose = document.createElement("p");
   const words = document.createElement("span");
   prose.append(words);
-  document.body.append(button, field, link, radio, prose);
+  document.body.append(button, field, link, radio, label, prose);
   /** @param {Element} at @param {Event} event */
   const scrolls = (at, event) => {
     let asked = null;
@@ -53,6 +54,7 @@ test("the browser scrolls for a wheel, and for a scroll key a control leaves it"
   assert.equal(scrolls(radio, key("ArrowUp")), false);
   assert.equal(scrolls(radio, key("PageUp")), true);
   assert.equal(scrolls(radio, key(" ")), false);
+  assert.equal(scrolls(label, key(" ")), true);
   assert.equal(scrolls(field, key("ArrowDown")), false);
   assert.equal(scrolls(words, key(" ")), true);
   assert.equal(scrolls(prose, key("PageDown")), true);
@@ -65,7 +67,7 @@ test("the browser scrolls for a wheel, and for a scroll key a control leaves it"
     scrolls(button, new window.WheelEvent("wheel", { bubbles: true })),
     true,
   );
-  [button, field, link, radio, prose].forEach((node) => node.remove());
+  [button, field, link, radio, label, prose].forEach((node) => node.remove());
 });
 
 test("a role overrides its tag's, so a tree's button row takes its own arrows", () => {

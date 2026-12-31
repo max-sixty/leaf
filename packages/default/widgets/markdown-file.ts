@@ -1,7 +1,7 @@
 /* A Markdown file read with the HTML its author wrote, as a file's preview draws it:
-   `markdownFileFragment`, which a file widget walks into Source (`markdownSource`) or
-   dresses in place. The module stands among the widgets that read a file, which import
-   it at `/widgets/markdown-file.js`. */
+   `markdownFileFragment`, which a file widget walks into Source (`markdownSource`). The
+   module stands among the widgets that read a file, which import it at
+   `/widgets/markdown-file.js`. */
 import { makeMarkdown } from "/runtime/lib/markdown.js";
 import { DOMPurify, FAILSAFE_SCHEMA, load } from "/vendor/markdown-file.esm.js";
 import type { Token } from "markdown-it";

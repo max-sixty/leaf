@@ -1,5 +1,5 @@
 /* Registry loading and dynamic widget imports. */
-import { Component, Effect, HttpClientResponse } from "/vendor/effect-ui.js";
+import { Component, Effect, HttpClientResponse, Schema } from "/vendor/effect-ui.js";
 import { readAtom } from "../base/state-atom.js";
 import { loadShadowRules } from "../dom/shadow.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
@@ -75,6 +75,13 @@ export type InitialSource = {
   readonly scripts: readonly ExtractedScript[];
 };
 
+class RegistryUnread extends Schema.TaggedError<
+  RegistryUnread,
+  { readonly brand: unique symbol }
+>()("RegistryUnread", {
+  message: Schema.String,
+}) {}
+
 /** Load `/registry.json`, stage descriptors and initial authored states from the
  *  captured template source before mount.
  *  False where the registry names another layer identity, which ServerClient's
@@ -88,9 +95,15 @@ export const prepareDocument = (captured: InitialSource) =>
     )?.[1];
     adoptRegistry(
       (yield* prefetched
-        ? Effect.tryPromise(() => prefetched).pipe(
-            Effect.flatMap((text) => Effect.try(() => JSON.parse(text))),
-          )
+        ? Effect.tryPromise({
+            try: () => prefetched,
+            // A failed start reports the read's own failure, such as a fetch that
+            // never reached the server.
+            catch: (cause) =>
+              new RegistryUnread({
+                message: cause instanceof Error ? cause.message : String(cause),
+              }),
+          }).pipe(Effect.flatMap((text) => Effect.try(() => JSON.parse(text))))
         : Effect.scoped(
             serverClient.http.get(config.runtimeResource("/registry.json")).pipe(
               Effect.flatMap(HttpClientResponse.filterStatusOk),

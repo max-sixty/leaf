@@ -1,6 +1,7 @@
 // Seven comments from one essay's Leaf page, each played as it happened. The frame holds
 // only what was written then: the passage, the comment, Claude's reply and the change.
 // What this page says about a step stands outside the frame.
+import { setTextIfChanged } from "/runtime/lib/dom-diff.js";
 import { alignText } from "/runtime/lib/text-alignment.js";
 
 // The chart draws the β = 0 curve rising from zero where the address ends in #from-zero.
@@ -198,10 +199,10 @@ function mark() {
     dot.classList.toggle("past", +dot.id.slice(8) <= n);
     dot.classList.toggle("now", dot.dataset.step === String(at));
   }
-  $("playback-where").textContent = `Comment ${n} of 431`;
-  $("playback-play").textContent = playing ? "Pause" : "Play";
-  $("playback-prev").disabled = at === 0;
-  $("playback-next").disabled = at === STEPS.length - 1;
+  setTextIfChanged($("playback-where"), `Comment ${n} of 431`);
+  setTextIfChanged($("playback-play"), playing ? "Pause" : "Play");
+  $("playback-prev").toggleAttribute("disabled", at === 0);
+  $("playback-next").toggleAttribute("disabled", at === STEPS.length - 1);
 }
 
 const message = (cls, by, time, words) =>
@@ -257,7 +258,7 @@ function show(step, from) {
     el("span", "count", `${at + 1} of ${STEPS.length}`),
     ` ${s.tells}`,
   );
-  $("playback-when").textContent = s.day;
+  setTextIfChanged($("playback-when"), s.day);
   $("playback-stage").replaceChildren(el("div", "sheet", passage), thread);
   enter(from);
 }

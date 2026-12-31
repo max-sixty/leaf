@@ -735,18 +735,25 @@ export async function dwelt(page: Page): Promise<void> {
   await rendered(page);
 }
 
+/** The key that steps to the next control. Under Playwright, WebKit on a Mac leaves
+ *  buttons out of Tab's order, and Option+Tab reaches every control. */
+export const nextControl = (browserName: string): string =>
+  browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
+
 /** Step onto `target` with Tab/Shift+Tab so keyboard focus modality and tooltips fire
  *  in every engine. */
 export async function tabOnto(target: Locator): Promise<void> {
   const page = target.page();
+  const forward = nextControl(page.context().browser()?.browserType().name() ?? "");
+  const backward = `Shift+${forward}`;
   await target.focus();
   await landingInPage.call("landOn", target);
-  let back = "Tab";
-  await page.keyboard.press("Shift+Tab");
+  let back = forward;
+  await page.keyboard.press(backward);
   if (await page.evaluate(() => document.activeElement === document.body)) {
     await target.focus();
-    back = "Shift+Tab";
-    await page.keyboard.press("Tab");
+    back = backward;
+    await page.keyboard.press(forward);
   }
   for (let i = 0; i < 4; i += 1) {
     await page.keyboard.press(back);

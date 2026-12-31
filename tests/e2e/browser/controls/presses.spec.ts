@@ -6,13 +6,13 @@ import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  nextControl,
   openPage,
   rendered,
   scrollSettled,
   select,
   told,
 } from "../../harness/waits.ts";
-import { nextControl } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 

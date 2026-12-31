@@ -5,6 +5,7 @@ import { appendComment, boxOf, saveSource } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
+  nextControl,
   openPage,
   resized,
   sending,
@@ -15,7 +16,6 @@ import {
 } from "../../harness/waits.ts";
 import { drainBrowserErrors } from "../../harness/watches.ts";
 import { cardAtRest, marginCard } from "../threads/support.ts";
-import { nextControl } from "./helpers.ts";
 
 type RowSpec = readonly [name: string, recommended: string | null];
 

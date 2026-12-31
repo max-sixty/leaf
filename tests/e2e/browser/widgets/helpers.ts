@@ -68,9 +68,6 @@ export function cardPlaygroundPage(
   );
 }
 
-export const nextControl = (browserName: string): string =>
-  browserName === "webkit" && process.platform === "darwin" ? "Alt+Tab" : "Tab";
-
 /** Verify the Leaf menu's Accept all row count (0 means absent), then close the menu. */
 export async function expectAcceptAll(page: Page, count: number): Promise<void> {
   const menu = await panelMenu(page);

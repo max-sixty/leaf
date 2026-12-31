@@ -31,6 +31,7 @@ import {
   draftControl,
   expectDesignMode,
   holdRoutes,
+  nextControl,
   openPage,
   PANEL,
   panelSettled,
@@ -45,7 +46,6 @@ import {
 import { consumeBrowserErrors, takeBrowserErrors } from "../../harness/watches.ts";
 import { PANEL_REPLY, THREAD_DIFF_PAGE, waitNavIdle } from "../threads/support.ts";
 import { holdSelection, INLINE_PAGE, wheelTo, WHERE_I_STAND_PAGE } from "./helpers.ts";
-import { nextControl } from "../widgets/helpers.ts";
 
 test.use({ watchShifts: false });
 

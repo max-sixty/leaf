@@ -23,6 +23,7 @@ import {
   expectNear,
   heldFrames,
   holdRoutes,
+  nextControl,
   openPage,
   paneScrollBehavior,
   rendered,
@@ -36,7 +37,7 @@ import {
 import { withLaunchedWatchedBrowser } from "../../harness/watches.ts";
 import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 import { expectQuestionsAnswered } from "../projection/helpers.ts";
-import { cardPlaygroundPage, displayed, nextControl, rep } from "./helpers.ts";
+import { cardPlaygroundPage, displayed, rep } from "./helpers.ts";
 
 // Disable trace DOM snapshots so Playwright's own snapshot walk does not read
 // `scrollTop` on hidden-tab logs during `logs in a hidden tab open on their newest entries`.

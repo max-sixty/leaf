@@ -23,6 +23,24 @@ export const threadsForYou = <M>(h: Html.H<M>, { count, userTurn }: Unread) =>
         .attr("aria-label", `${counted(count, "thread")} for you`)
     : null;
 
+/** What waits in the chat's other threads: the count of those that wait on the user, or
+ *  the dot where some hold only something unread. */
+export const otherThreads = <M>(
+  h: Html.H<M>,
+  others: readonly { readonly waits: boolean }[],
+) => {
+  const waiting = others.filter(({ waits }) => waits).length;
+  return waiting > 0
+    ? h.span
+        .key("threads")
+        .class("lf-fleet-count lf-badge-count")
+        .attr("data-lf-turn", "user")
+        .attr("role", "img")
+        .attr("aria-label", `${counted(waiting, "other thread")} for you`)
+        .children(String(waiting))
+    : threadsForYou(h, { count: others.length, userTurn: false });
+};
+
 /** The dot of what the user hasn't read, green where some of it waits on them, and the
  *  counts of what waits on them, as the page's own icon marks both. */
 export const waitingMarks = <M>(

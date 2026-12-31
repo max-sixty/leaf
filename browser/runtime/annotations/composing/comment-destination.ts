@@ -10,6 +10,10 @@
    the user is in is one place with its box wherever it is drawn, in the panel, a card or
    a widget's outlet, so one reading answers for all of them.
 
+   Where a widget is the chat the page's threads are read in (`chatNow`), the page's own
+   box is the chat's: a comment on the page, or on that widget whole, is written there,
+   and one on an item the widget draws still opens beside the item.
+
    When `c` enters a box already standing on screen (the floating panel's field, an open
    anchored comment box, or a drawn thread's reply box), that box carries `c` in its
    placeholder (`publishInputHint`). When `c` would open a box beside a ringed target or
@@ -47,6 +51,7 @@ import { findDraftHost } from "../../records/draft-editors.js";
 import { PAGE_DRAFT } from "../../records/drafts.js";
 import { EditorSessions } from "../../records/editor-sessions.js";
 import { ThreadActions } from "../../records/thread/actions.js";
+import { chatNow } from "../../records/thread/destination.js";
 import { heldThread } from "../../records/thread/focus.js";
 import { landInThread, threadInput } from "../../records/thread/landing.js";
 import { placedThread } from "../../records/thread/placement.js";
@@ -108,6 +113,12 @@ function focusedPlace(get: AtomRead, here: Here, now: boolean) {
   if (at && at !== document.body && away)
     return { here: null, threadId: null, reply: null };
   const target = commentTarget(get);
+  if (
+    target?.element === chatNow(get)?.owner &&
+    !target?.anchor.item &&
+    !heldThread(get)
+  )
+    return { here: null, threadId: null, reply: null };
   // The threads beside a gap are its neighbour's, not the removed words'.
   if (target?.revision) return { here: target, threadId: null, reply: null };
   const active = heldThread(get) ?? shownFocus(get) ?? (target ? at : null);
@@ -202,6 +213,16 @@ function commentDestination(get: AtomRead, threads: Here, now = false): Destinat
       go: ({ comment }) => comment.commentOn(here),
     };
   }
+  const chat = chatNow(get)?.box;
+  if (chat)
+    return {
+      title: "write in the chat",
+      box: chat,
+      go: ({ comment }) => {
+        comment.dismiss();
+        landInThread(chat);
+      },
+    };
   return {
     ...commenting("page"),
     box: pageField(),

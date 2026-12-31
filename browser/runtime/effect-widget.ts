@@ -69,14 +69,12 @@ export {
   RecordAction,
   SaveFile,
   UndoAction,
-  type LeafServices,
 } from "./host/leaf-services.js";
 export { renderHost, Leaf, srOnly } from "./readings/widget-primitives.js";
 export { asReadingRegion, ReadingRegions } from "./readings/reading-regions.js";
 export { WalkStop } from "./records/walk-position.js";
 export type { ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 export { PageSearch } from "./annotations/composing/page-search.js";
-export type { PageSearchState } from "./state/page-search.js";
 export { Clock } from "./state/clock.js";
 export { Kept } from "./state/storage.js";
 export { Draft } from "./records/draft-delivery.js";
@@ -127,8 +125,6 @@ export const InputReading = <T = unknown>() =>
     (reading: unknown): reading is Reading<T> =>
       isRecord(reading) && "value" in reading && "origin" in reading,
   );
-
-export type WidgetOptions = WidgetMeta;
 
 // ---------- Focus and ScrollIntoView Commands ----------
 
@@ -198,7 +194,7 @@ export const ScrollIntoView = Object.assign(ScrollIntoViewCommand, {
 
 const DECLARED = ["lfParts"] as const;
 
-export type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
+type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
 
 const declaredOn = new WeakMap<HTMLElement, Map<PropertyKey, symbol>>();
 
@@ -451,7 +447,7 @@ export const Tell = Component.define({
   update: {},
 });
 
-export type HolderViews = {
+type HolderViews = {
   readonly members: readonly Element[];
   /** The member the holder opens on, else null, and the widget opens its first. */
   opening(): Effect.Effect<Element | null>;
@@ -476,7 +472,7 @@ export function viewsOf(holder: Element): HolderViews {
 
 let nextHoldReading = 0;
 
-export type HeldReadingOptions<Args, T> = {
+type HeldReadingOptions<Args, T> = {
   readonly current: (args: Args) => T;
   /** What the widget draws, where it keeps that itself, null for nothing yet; else Leaf
    *  keeps what it last let the widget draw. */
@@ -489,7 +485,7 @@ export type HeldReadingOptions<Args, T> = {
   readonly moves?: (shown: T, current: T, args: Args) => boolean;
 };
 
-export type HeldReadingState<T> = {
+type HeldReadingState<T> = {
   readonly shown: T;
   readonly pending: boolean;
 };
@@ -614,9 +610,9 @@ type WidgetRequirements =
 // The options in which a widget's module names things for Leaf. One that throws says
 // nothing, so the mistake costs the name and not the comment box, thread or list that
 // asked for it, and the agent is told once the drawing that asks is done.
-const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
+const saying = (tag: string, options: WidgetMeta): WidgetMeta => {
   const guarded: Record<string, unknown> = { ...options };
-  for (const name of ["word", "says", "itemLabel", "standIn"] as const) {
+  for (const name of ["says", "itemLabel", "standIn"] as const) {
     const says = options[name] as ((...given: unknown[]) => unknown) | undefined;
     if (!says) continue;
     guarded[name] = (...given: unknown[]) => {
@@ -632,15 +628,15 @@ const saying = (tag: string, options: WidgetOptions): WidgetOptions => {
   return guarded;
 };
 
-/** Define a Leaf widget component for `tag`: registers `options` (`select`, `word`,
- *  `says`, `itemLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
+/** Define a Leaf widget component for `tag`: registers `options` (`select`, `says`,
+ *  `itemLabel`, `standIn`; state/widget-output.js, `WidgetMeta`) in Leaf's
  *  descriptor table, checks that `tag` is declared in the composed registry, that no
  *  declared input's `property` collides with `widgetProps`, and that Leaf fills every
  *  prop `component` names, and returns `component` (export the return value as
  *  `default`). */
 export function defineWidget<
   C extends Component.Mountable.Members<any, any, WidgetRequirements>,
->(tag: string, component: C, options: WidgetOptions = {}): C {
+>(tag: string, component: C, options: WidgetMeta = {}): C {
   registerWidgetMeta(tag, saying(tag, options));
   const declared = registry[tag];
   const reserved = Object.keys(widgetProps);

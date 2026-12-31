@@ -91,13 +91,6 @@ const slotIn = (children: readonly SourceNode[], tag: "lf-old" | "lf-new") =>
   children.find(
     (child): child is SourceElement => typeof child !== "string" && child.tag === tag,
   ) ?? null;
-// The word for the change: a rewrite where it takes words out and puts words in, else
-// an insertion or a deletion.
-const changeWord = (children: readonly SourceNode[]) => {
-  const cut = slotIn(children, "lf-old");
-  const put = slotIn(children, "lf-new");
-  return cut && put ? "rewrite" : put ? "insertion" : "deletion";
-};
 // What the change says, old words to new, which names the suggestion wherever Leaf
 // names it, its failure receipt and its margin entry included; its id where its slots
 // hold no words. A slot's words are those its author wrote, which name the change
@@ -639,6 +632,5 @@ export const Suggestion = Html.component({
 });
 
 export default defineWidget("lf-suggestion", Suggestion, {
-  word: (source) => changeWord(source.children),
   says: (source, get) => changeSubject(source.children, source.attrs.id ?? "", get),
 });

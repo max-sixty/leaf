@@ -648,14 +648,19 @@ summary {
   .lf-page-thread:not([data-lf-thread-surface] .lf-page-thread) {
   /* The row ends the box, so it stands at one place at the end and further up. */
   padding-block-end: 0;
-}
-[data-lf-scrollable="end"]
-  .lf-page-thread:not([data-lf-thread-surface] .lf-page-thread)
   .lf-thread-reply {
-  position: sticky;
-  inset-block-end: 0;
-  padding-block-end: var(--lf-sp-2);
-  background: var(--lf-surface);
+    position: sticky;
+    inset-block-end: 0;
+    /* Its ground is as wide as the messages' (`--lf-transcript-start`) and fades in over
+       the last message's half-gap, so what passes under is gone before it meets the box.
+       The scroller's own fade would thin the box too, so none is drawn here (controls.css). */
+    margin: -12px calc(-1 * var(--lf-sp-1)) 0;
+    padding: 12px var(--lf-sp-1) var(--lf-sp-2);
+    background: linear-gradient(transparent, var(--lf-surface) 8px);
+    [data-lf-scrollable="end"]:has(&) {
+      --lf-more-down: initial;
+    }
+  }
 }
 .lf-page-thread::after {
   border-radius: inherit;

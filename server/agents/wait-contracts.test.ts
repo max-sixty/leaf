@@ -314,7 +314,7 @@ describe("agents/wait contracts", () => {
         yield* c.remove(midWork);
 
         yield* serveClaimed(held, 2);
-        yield* serveClaimed(closed, 3, true);
+        yield* serveClaimed(closed, 3);
         yield* c.remove(closed);
         const closedBefore = yield* readEvents(closed);
         yield* startTask(held, "Draft", "drafting reply");
@@ -581,7 +581,7 @@ describe("agents/wait contracts", () => {
 
         // Undeclared sibling `a-copy` sorts ahead of `b-main`; unnamed wait skips it and delivers `b-main`.
         yield* cmdClaim(pageA);
-        yield* cmdClaim(pageB, { alongside: true });
+        yield* cmdClaim(pageB);
         yield* Sessions.use((s) =>
           s.recordHookSeen("s-multi").pipe(Effect.andThen(s.promptTurn("s-multi"))),
         );
@@ -602,7 +602,7 @@ describe("agents/wait contracts", () => {
 
         const runningWait = yield* forkWatchUntilParked(silentWait());
         assert.isTrue((yield* readEvents(pageA)).some((e) => e.kind === "handoff"));
-        yield* cmdClaim(joined, { alongside: true });
+        yield* cmdClaim(joined);
         yield* appendComment(joined, "joined mid-wait");
         assert.strictEqual(firstBatch(yield* Fiber.join(runningWait)).page, joined);
 

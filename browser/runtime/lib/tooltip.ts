@@ -72,7 +72,7 @@ import { setAttrIfChanged } from "./dom-diff.js";
 
 // The presses that reach a control, each the chips of its steps, as `g` then `t`.
 const Keys = Schema.Array(Schema.Array(Schema.String));
-export type TooltipKeys = typeof Keys.Type;
+type TooltipKeys = typeof Keys.Type;
 
 /** What the page knows of `control` as its tooltip asks to open, which the document
  *  root provides: whether it may open, since focus a command placed opens none, and the
@@ -303,7 +303,7 @@ export const placeLink = <Msg, R = never>(
   });
 
 /** What a tooltip says: a name, and lines of detail under it. */
-export type TooltipWords<Msg, R = never> = {
+type TooltipWords<Msg, R = never> = {
   name?: View.Input<Msg, R> | undefined;
   detail?: readonly View.Input<Msg, R>[] | undefined;
 };

@@ -54,10 +54,10 @@ import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
 import { leafServices } from "/runtime/host/leaf-services.js";
 import { CommandDispatch, PageNavigation } from "/runtime/records/app-services.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
-import {
-  documentContextFor,
-  provideDocumentLayer,
-} from "/runtime/base/document-context.js";
+import { DocumentConfig } from "/runtime/state/context.js";
+import { Notifications } from "/runtime/transport/notifications.js";
+import { ServerClient } from "/runtime/transport/server-client.js";
+import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { keepRefusedWords, settleSent } from "/runtime/records/draft-delivery.js";
 import { askWidget } from "/runtime/readings/widget-reveals.js";
 import { reveal } from "/runtime/dom/widget-elements.js";
@@ -235,7 +235,7 @@ function pushData(sources, contract = "json/v1") {
 }
 
 /** Walk `html` into `SourceNode[]`, keying elements by `id` when present, and mount in a host div. */
-function mountMarkup(html, { onError, keys = false } = {}) {
+function mountMarkup(html, { onError, keys = false, layer } = {}) {
   const host = document.createElement("div");
   if (onError) host.addEventListener("error", onError);
   document.body.append(host);
@@ -244,7 +244,7 @@ function mountMarkup(html, { onError, keys = false } = {}) {
     t.innerHTML = markup;
     return walkSource(t.content, { keyOf: (el) => el.id || freshKey() });
   };
-  const tree = mountTree(host, walk(html), { keys });
+  const tree = mountTree(host, walk(html), { keys, layer });
   return {
     host,
     revise: (nextHtml) => tree.revise(walk(nextHtml)),
@@ -370,21 +370,18 @@ test("a widget whose reading comes back to what it shows before it draws owes th
 test("a RecordAction Command calls recordWidgetAction with scoped widget identity in the protocol's shape", async () => {
   /** @type {Array<{ identity: unknown, detail: unknown }>} */
   const actions = [];
-  const restore = provideDocumentLayer(
-    document,
-    Layer.succeed(
-      CommandDispatch,
-      /** @type {any} */ ({
-        recordWidgetAction: (identity, detail) => {
-          actions.push({ identity, detail });
-          return Promise.resolve({ id: "e1" });
-        },
-      }),
-    ),
+  const layer = Layer.succeed(
+    CommandDispatch,
+    /** @type {any} */ ({
+      recordWidgetAction: (identity, detail) => {
+        actions.push({ identity, detail });
+        return Promise.resolve({ id: "e1" });
+      },
+    }),
   );
   const tag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const id = `act-${tags}`;
-  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`);
+  const mountedTree = mountMarkup(`<${tag} id="${id}"></${tag}>`, { layer });
   try {
     await whenApplicationPresented();
     const el = mountedTree.host.querySelector(tag);
@@ -406,24 +403,20 @@ test("a RecordAction Command calls recordWidgetAction with scoped widget identit
     });
   } finally {
     mountedTree.close();
-    restore();
   }
 });
 
 test("a press inside a nested widget records one action from the widget that drew the button", async () => {
   /** @type {unknown[]} */
   const senders = [];
-  const restore = provideDocumentLayer(
-    document,
-    Layer.succeed(
-      CommandDispatch,
-      /** @type {any} */ ({
-        recordWidgetAction: (identity) => {
-          senders.push(identity);
-          return Promise.resolve({ id: "e1" });
-        },
-      }),
-    ),
+  const layer = Layer.succeed(
+    CommandDispatch,
+    /** @type {any} */ ({
+      recordWidgetAction: (identity) => {
+        senders.push(identity);
+        return Promise.resolve({ id: "e1" });
+      },
+    }),
   );
   const outerTag = registerWidget(`lf-effect-${++tags}`, Verdict);
   const innerTag = registerWidget(`lf-effect-${++tags}`, Verdict);
@@ -431,6 +424,7 @@ test("a press inside a nested widget records one action from the widget that dre
   const innerId = `inner-${tags}`;
   const mountedTree = mountMarkup(
     `<${outerTag} id="${outerId}"><${innerTag} id="${innerId}"></${innerTag}></${outerTag}>`,
+    { layer },
   );
   try {
     await whenApplicationPresented();
@@ -450,7 +444,6 @@ test("a press inside a nested widget records one action from the widget that dre
     ]);
   } finally {
     mountedTree.close();
-    restore();
   }
 });
 
@@ -4465,9 +4458,15 @@ test("RecordAction with an attempt sends that generation of the verb's draft and
   }
 });
 
-test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Navigate from the widget's identity", async () => {
-  const { leafServicesLayer, Navigate, UndoAction, ThreadAction } =
-    await import("/runtime/host/leaf-services.js");
+test("leafServicesLayer routes RecordAction, UndoAction, OpenThread, ComposeThread, ThreadAction and Navigate from the widget's identity", async () => {
+  const {
+    leafServicesLayer,
+    ComposeThread,
+    Navigate,
+    OpenThread,
+    UndoAction,
+    ThreadAction,
+  } = await import("/runtime/host/leaf-services.js");
   /** @type {Array<[string, ...unknown[]]>} */
   const calls = [];
   const queue = document.createElement("section");
@@ -4479,54 +4478,65 @@ test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Naviga
     scope: PAGE_OUTPUT_SCOPE,
   });
 
-  const restore = provideDocumentLayer(
-    document,
-    Layer.mergeAll(
-      Layer.succeed(
-        CommandDispatch,
-        /** @type {any} */ ({
-          recordWidgetAction: (who, detail) => {
-            calls.push(["record", who, detail]);
-            return Promise.resolve({ id: "e1" });
-          },
-          takeBackWidgetAction: (who, args) => {
-            calls.push(["takeBack", who, args]);
-            return Promise.resolve({ id: "u1" });
-          },
-        }),
-      ),
-      Layer.succeed(
-        ThreadActions,
-        /** @type {any} */ ({
-          threadActions: {
-            reply: (...args) => {
-              calls.push(["reply", args]);
-              return Promise.resolve({ id: "r1" });
+  const serviceLayer = leafServicesLayer(identity).pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.succeed(
+          Notifications,
+          /** @type {any} */ ({
+            announce: () => {},
+            notice: () => {},
+            answerStep: () => {},
+            gesture: () => {},
+          }),
+        ),
+        Layer.succeed(
+          CommandDispatch,
+          /** @type {any} */ ({
+            recordWidgetAction: (who, detail) => {
+              calls.push(["record", who, detail]);
+              return Promise.resolve({ id: "e1" });
             },
-          },
-        }),
-      ),
-      Layer.succeed(
-        PageNavigation,
-        /** @type {any} */ ({
-          goTo: (id, from) => {
-            calls.push(["goTo", id, from]);
-            return Promise.resolve(true);
-          },
-          nextWithin: (region) => {
-            calls.push(["nextWithin", region]);
-            return Promise.resolve(true);
-          },
-          navigateToDatum: (who, reference, datum, opts) => {
-            calls.push(["navigateToDatum", who, reference, datum, opts]);
-            return Promise.resolve(true);
-          },
-        }),
+            takeBackWidgetAction: (who, args) => {
+              calls.push(["takeBack", who, args]);
+              return Promise.resolve({ id: "u1" });
+            },
+          }),
+        ),
+        Layer.succeed(
+          ThreadActions,
+          /** @type {any} */ ({
+            composeThread: (caller, datum) => calls.push(["compose", caller, datum]),
+            threadActions: {
+              open: (thread, opts) => calls.push(["open", thread, opts]),
+              reply: (...args) => {
+                calls.push(["reply", args]);
+                return Promise.resolve({ id: "r1" });
+              },
+            },
+          }),
+        ),
+        Layer.succeed(
+          PageNavigation,
+          /** @type {any} */ ({
+            goTo: (id, from) => {
+              calls.push(["goTo", id, from]);
+              return Promise.resolve(true);
+            },
+            nextWithin: (region) => {
+              calls.push(["nextWithin", region]);
+              return Promise.resolve(true);
+            },
+            navigateToDatum: (who, reference, datum, opts) => {
+              calls.push(["navigateToDatum", who, reference, datum, opts]);
+              return Promise.resolve(true);
+            },
+          }),
+        ),
+        Layer.succeed(ServerClient, /** @type {any} */ ({})),
+        DocumentConfig.layer,
       ),
     ),
-  );
-  const serviceLayer = leafServicesLayer(identity).pipe(
-    Layer.provide(Layer.succeedContext(documentContextFor(document))),
   );
   try {
     assert.equal(
@@ -4592,6 +4602,13 @@ test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Naviga
       ),
     );
 
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* (yield* OpenThread)({ thread: "t-open", part: "reply" });
+        yield* (yield* ComposeThread)({ item: "row:2" });
+      }).pipe(Effect.provide(serviceLayer)),
+    );
+
     assert.deepEqual(calls, [
       ["record", identity, { verb: "choose", detail: { value: "a" } }],
       ["takeBack", identity, { verb: "choose" }],
@@ -4605,105 +4622,12 @@ test("leafServicesLayer routes RecordAction, UndoAction, ThreadAction and Naviga
         "row:1",
         { focus: false, success: "Found", missing: "Missing" },
       ],
+      ["open", "t-open", { part: "reply" }],
+      ["compose", identity, "row:2"],
     ]);
   } finally {
     queue.remove();
-    restore();
   }
-});
-
-test("leafServicesLayer resolves ThreadActions, CommandDispatch, and PageNavigation from Effect context without getService", async () => {
-  const {
-    leafServicesLayer,
-    ComposeThread,
-    Navigate,
-    OpenThread,
-    UndoAction,
-    ThreadAction,
-  } = await import("/runtime/host/leaf-services.js");
-  const { DocumentConfig } = await import("/runtime/state/context.js");
-  const { Notifications } = await import("/runtime/transport/notifications.js");
-  const { ServerClient } = await import("/runtime/transport/server-client.js");
-  /** @type {Array<[string, ...unknown[]]>} */
-  const calls = [];
-  const identity = Object.freeze({
-    id: "isolated-widget",
-    tag: "lf-plan",
-    scope: PAGE_OUTPUT_SCOPE,
-  });
-  const deps = Layer.mergeAll(
-    Layer.succeed(
-      Notifications,
-      /** @type {any} */ ({
-        announce: () => {},
-        notice: () => {},
-        answerStep: () => {},
-        gesture: () => {},
-      }),
-    ),
-    Layer.succeed(
-      ThreadActions,
-      /** @type {any} */ ({
-        composeThread: (caller, datum) => calls.push(["compose", caller, datum]),
-        threadActions: {
-          open: (thread, opts) => calls.push(["open", thread, opts]),
-          reply: (...args) => {
-            calls.push(["reply", args]);
-            return Promise.resolve({ id: "r1" });
-          },
-        },
-      }),
-    ),
-    Layer.succeed(
-      CommandDispatch,
-      /** @type {any} */ ({
-        recordWidgetAction: (who, detail) => {
-          calls.push(["record", who, detail]);
-          return Promise.resolve({ id: "e1" });
-        },
-        takeBackWidgetAction: (who, args) => {
-          calls.push(["takeBack", who, args]);
-          return Promise.resolve({ id: "u1" });
-        },
-      }),
-    ),
-    Layer.succeed(
-      PageNavigation,
-      /** @type {any} */ ({
-        goTo: (id, from) => {
-          calls.push(["goTo", id, from]);
-          return Promise.resolve(true);
-        },
-      }),
-    ),
-    Layer.succeed(ServerClient, /** @type {any} */ ({})),
-    DocumentConfig.layer,
-  );
-  const serviceLayer = leafServicesLayer(identity).pipe(Layer.provide(deps));
-  await Effect.runPromise(
-    Effect.gen(function* () {
-      yield* Effect.flatMap(OpenThread, (invoke) =>
-        invoke({ thread: "t-open", part: "reply" }),
-      );
-      yield* Effect.flatMap(ComposeThread, (invoke) => invoke({ item: "row:2" }));
-      yield* Effect.flatMap(ThreadAction, (invoke) =>
-        invoke({ action: { kind: "reply", thread: "t1", text: "ok" } }),
-      );
-      yield* Effect.flatMap(RecordAction, (invoke) =>
-        invoke({ verb: "choose", detail: { value: "a" } }),
-      );
-      yield* Effect.flatMap(UndoAction, (invoke) => invoke({ verb: "choose" }));
-      yield* Effect.flatMap(Navigate, (invoke) => invoke({ to: { work: "work-2" } }));
-    }).pipe(Effect.provide(serviceLayer)),
-  );
-  assert.deepEqual(calls, [
-    ["open", "t-open", { part: "reply" }],
-    ["compose", identity, "row:2"],
-    ["reply", ["t1", "ok", {}]],
-    ["record", identity, { verb: "choose", detail: { value: "a" } }],
-    ["takeBack", identity, { verb: "choose" }],
-    ["goTo", "work-2", identity],
-  ]);
 });
 
 test("Seat supplies widgetProps.readonly and updates it when a revision moves a widget across an exhibit boundary", async () => {
@@ -5667,7 +5591,6 @@ test("a press answers a single-choice question before the log admits it, while m
       ),
     ),
   );
-  const restore = provideDocumentLayer(document, dispatchLayer);
 
   const markup =
     `<lf-group id="release-decision" label="Ship this release?">` +
@@ -5724,7 +5647,7 @@ test("a press answers a single-choice question before the log admits it, while m
       doc,
     ),
   );
-  const mounted = mountMarkup(markup);
+  const mounted = mountMarkup(markup, { layer: dispatchLayer });
   try {
     await whenApplicationPresented();
     await settled();
@@ -5770,7 +5693,6 @@ test("a press answers a single-choice question before the log admits it, while m
     for (const entry of applicationState.peek().unresolved)
       applicationState.refuse(entry.event.attempt);
     mounted.close();
-    restore();
     applicationState.adopt(
       servedState({
         taken: nextTaken(),

@@ -5,7 +5,6 @@
    a frame runs only when the test runs the callbacks the page asked the browser for. */
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
-import "./boot.mjs";
 import { servedState, servedThread } from "../served.mjs";
 import { turns } from "./timing.mjs";
 
@@ -23,7 +22,8 @@ async function frame() {
 
 const { Context, Effect, Exit, Layer, Scope, Stream } =
   await import("/vendor/effect-ui.js");
-const { documentContextFor } = await import("/runtime/base/document-context.js");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { nextRender } = await import("/runtime/lib/frame-pass.js");
 const { StateApplication } = await import("/runtime/host/state-application.js");
@@ -39,14 +39,17 @@ const makeStateApplication = (prepareActivation = () => Effect.succeed(null)) =>
       Layer.buildWithScope(
         StateApplication.layer({ accountPending: () => {} }).pipe(
           Layer.provide(
-            Layer.succeed(
-              Versions,
-              /** @type {any} */ ({ prepareActivation, rereads: Stream.empty }),
+            Layer.mergeAll(
+              coreServicesLayer.pipe(Layer.provideMerge(documentRuntime.layer)),
+              Layer.succeed(
+                Versions,
+                /** @type {any} */ ({ prepareActivation, rereads: Stream.empty }),
+              ),
             ),
           ),
         ),
         scope,
-      ).pipe(Effect.provide(documentContextFor(document))),
+      ),
     ),
     StateApplication,
   );

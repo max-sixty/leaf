@@ -1,7 +1,6 @@
-/* Leaf's Markdown dialect: one reading of Markdown to HTML (`renderMarkdown`), the
-   words a rendering shows (`renderedWords`), and the source offset under a caret in a
-   rendering (`markdownSourceOffset`). The server reads the same dialect
-   (server/source/passages.ts), and the shared case files
+/* Leaf's Markdown dialect: one reading of Markdown to HTML (`renderMarkdown`) and the
+   source offset under a caret in a rendering (`markdownSourceOffset`). The server reads
+   the same dialect (server/source/passages.ts), and the shared case files
    (`tests/*markdown*_cases.json`, `tests/message_html_cases.json`) hold the two to the
    same words.
 
@@ -85,7 +84,7 @@ export const renderMarkdown = (
 ) => dialect().render(text, { links, block });
 /** What the view drawing rendered Markdown adds to the `pre` of each fenced block in
  *  turn, such as the attribute its Copy finds it by (records/block-controls.js). */
-export type FencedBlock = () => Readonly<Record<string, string>>;
+type FencedBlock = () => Readonly<Record<string, string>>;
 /** `text` as HTML that shows it as written, as the renderer escapes a text token. */
 export const escapeMarkup = (text: string) => dialect().utils.escapeHtml(text);
 // An agent's message holding HTML (`html` on its served message) reads as a message
@@ -110,7 +109,7 @@ export function markdownBodyFragment(
 // The words a user sees in rendered Markdown, for a surface that shows them as plain
 // text: an excerpt, a label, a passage. With `imageAlt`, an image counts as the words
 // its control is named by, its alt text, else Image.
-export function renderedWords(html: string, imageAlt: boolean = false) {
+function renderedWords(html: string, imageAlt: boolean = false) {
   const parsed = document.createElement("template");
   parsed.innerHTML = html;
   return fragmentWords(parsed.content, imageAlt);

@@ -4,11 +4,11 @@
    the real semantic publisher and continuity owner supply their readings.
    Holding preparation or painting makes request interleavings deterministic. */
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { applicationState, stateApplying } from "/runtime/state/semantic-state.js";
 import { servedState } from "../served.mjs";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 import { turns } from "./timing.mjs";
 
 const canonical = document.createElement("link");
@@ -27,15 +27,15 @@ const {
   Queue,
   Stream,
 } = await import("/vendor/effect-ui.js");
-const { documentContextFor, getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
-provideDocumentLayer(document, coreServicesLayer);
+const { openLayer } = await import("./open-layer.mjs");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const coreScope = openLayer(coreServicesLayer);
+after(() => coreScope.close());
 const { StateApplication } = await import("/runtime/host/state-application.js");
 const { StateFeed, documentRead, readState } =
   await import("/runtime/host/state-feed.js");
 const { readingIsContinuous, readingReturn, completeReadingReturn } =
   await import("/runtime/base/reading-continuity.js");
-const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { LivePages } = await import("/runtime/effect-widget.js");
 const { readLivePages } = await import("/runtime/host/live-pages.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
@@ -66,15 +66,18 @@ const startFeed = (
       : StateApplication.layer({ accountPending: () => {} })
   ).pipe(Layer.provideMerge(revisions), Layer.provideMerge(core));
   const feedLayer = StateFeed.layer.pipe(Layer.provideMerge(appLayer));
-  t.after(provideDocumentLayer(document, feedLayer));
-  Effect.runFork(getService(StateFeed).startFeed(firstRead));
+  const scope = openLayer(feedLayer);
+  t.after(() => scope.close());
+  Effect.runFork(scope.get(StateFeed).startFeed(firstRead));
+  return {
+    serverClient: scope.get(ServerClient),
+    stateApplication: scope.get(StateApplication),
+  };
 };
 // The feed's fibers hand work to one another over several turns of the event loop.
 const settle = () => turns(10);
 const read = () =>
-  Effect.runPromise(
-    readState.pipe(Effect.provideContext(documentContextFor(document))),
-  );
+  Effect.runPromise(readState.pipe(Effect.provideContext(coreScope.context)));
 // What a page takes for its first answer: the reading its document carries under
 // `headers`, or the one it asks its server for. `load` is how the browser says the
 // document came, and `release` the one the document names.
@@ -91,15 +94,14 @@ async function firstReading(t, { load = {}, headers = {}, release = undefined })
   document.head.append(carried);
   t.mock.method(performance, "getEntriesByType", () => [load]);
   serve(t, async () => Response.json(servedState({ reading: "asked" })));
-  const context = documentContextFor(document);
-  const config = Context.get(context, DocumentConfig);
+  const config = coreScope.get(DocumentConfig);
   const { state } = await Effect.runPromise(
     documentRead.pipe(
       Effect.provideService(DocumentConfig, {
         ...config,
         delivery: { ...config.delivery, release },
       }),
-      Effect.provideContext(context),
+      Effect.provideContext(coreScope.context),
     ),
   );
   assert.equal(carried.isConnected, false);
@@ -614,7 +616,7 @@ test("a read and a send wait while the news stream stands and end when the strea
       init.signal.addEventListener("abort", () => reject(init.signal.reason)),
     );
   });
-  startFeed(
+  const { serverClient } = startFeed(
     t,
     {
       stateInHand: () => readAtom(runtimeAtoms.state),
@@ -623,7 +625,6 @@ test("a read and a send wait while the news stream stands and end when the strea
     { state: state("initial"), fault: null },
   );
   await settle();
-  const serverClient = getService(ServerClient);
   let ended = false;
   const sent = Effect.runPromise(
     serverClient.postEvent({
@@ -1199,14 +1200,17 @@ test("a throw inside adopt marks reach broken and removes the state from inHand"
     );
   });
 
-  startFeed(t, null, { state: localState("initial"), fault: null });
+  const { stateApplication } = startFeed(t, null, {
+    state: localState("initial"),
+    fault: null,
+  });
   await settle();
   assert.equal(readAtom(runtimeAtoms.reading), "initial");
 
   server.say("exploding");
   await settle();
   assert.equal(applicationState.peek().reach.reach, "broken");
-  assert.equal(getService(StateApplication).stateInHand()?.reading, "initial");
+  assert.equal(stateApplication.stateInHand()?.reading, "initial");
   assert.equal(stateApplying.now, false);
 
   // The admission permit was released on the defect, so a later reading adopts cleanly.
@@ -1245,12 +1249,12 @@ effectTest(
         receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
         settle: (commit) => Effect.sync(commit),
       }).pipe(Layer.provideMerge(revisions), Layer.provideMerge(coreServicesLayer));
-      yield* provideDocumentTestLayer(
+      const ctx = yield* Layer.build(
         StateFeed.layer.pipe(Layer.provideMerge(appLayer)),
       );
 
       yield* Effect.forkScoped(
-        getService(StateFeed).startFeed({ state: state("initial"), fault: null }),
+        Context.get(ctx, StateFeed).startFeed({ state: state("initial"), fault: null }),
       );
       yield* Effect.promise(() => settle());
       assert.equal(reads, 0);
@@ -1330,12 +1334,14 @@ test("followNews streams SSE through an injected HttpClient with cache no-store 
     receiveState: (answer) => Effect.sync(() => applicationState.adopt(answer)),
     settle: (commit) => Effect.sync(commit),
   }).pipe(Layer.provideMerge(revisions), Layer.provideMerge(clientLayer));
-  t.after(
-    provideDocumentLayer(document, StateFeed.layer.pipe(Layer.provideMerge(appLayer))),
+  const scope = openLayer(
+    StateFeed.layer.pipe(Layer.provideMerge(appLayer)),
+    coreScope.context,
   );
+  t.after(() => scope.close());
 
   Effect.runFork(
-    getService(StateFeed).startFeed({ state: state("di-initial"), fault: null }),
+    scope.get(StateFeed).startFeed({ state: state("di-initial"), fault: null }),
   );
   await settle();
 

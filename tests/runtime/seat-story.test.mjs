@@ -4,7 +4,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
-import "./boot.mjs";
 import {
   WidgetHostInner,
   WidgetHostInnerMsg,

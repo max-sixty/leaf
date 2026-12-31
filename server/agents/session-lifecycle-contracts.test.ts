@@ -741,7 +741,7 @@ describe("agents/session-lifecycle contracts", () => {
           yield* dispatch("s2", "clear");
           // The cleared session's own end can come after the start that follows it.
           yield* endInst("s1");
-          yield* cmdClaim(own, { alongside: true });
+          yield* cmdClaim(own);
         },
         { extra: { LEAF_CLEARED: "s1" } },
       );
@@ -1110,7 +1110,7 @@ describe("agents/session-lifecycle contracts", () => {
         yield* hook("codex", "UserPromptSubmit", "s1", { turn_id: "provider-turn" });
         yield* cmdInit(sharedB, { selected: [] });
         const canonB = yield* canonicalPath(sharedB);
-        yield* cmdClaim(canonB, { alongside: true });
+        yield* cmdClaim(canonB);
 
         const [fileA, fileB] = [sharedA, canonB].map((pg) => home.claimPath(pg));
         const [bytesA, bytesB] = yield* Effect.all([

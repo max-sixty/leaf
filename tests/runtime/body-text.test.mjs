@@ -48,7 +48,7 @@ test("a data body's text drops its <pre>'s layout and the browser's whitespace a
 });
 
 test("an agent's message holding HTML places each tag where Python checked it", async () => {
-  const { renderAuthoredMarkdown, renderedWords } =
+  const { fragmentWords, renderAuthoredMarkdown } =
     await import("/runtime/lib/markdown.js");
   const cases = JSON.parse(
     readFileSync(new URL("../message_html_cases.json", import.meta.url)),
@@ -57,7 +57,11 @@ test("an agent's message holding HTML places each tag where Python checked it", 
     const markup = renderAuthoredMarkdown(source);
     const body = document.createElement("template");
     body.innerHTML = markup;
-    assert.equal(renderedWords(markup).replace(/\s+/g, " ").trim(), words, source);
+    assert.equal(
+      fragmentWords(body.content.cloneNode(true)).replace(/\s+/g, " ").trim(),
+      words,
+      source,
+    );
     assert.deepEqual(
       [...body.content.querySelectorAll("*")].map(
         (element) =>
@@ -364,7 +368,7 @@ test("HTML block scanning follows HTML5 comments, tags, unquoted attributes, and
 });
 
 test("Markdown readings share one dialect, safe destinations and native structure", async () => {
-  const { renderMarkdown, renderInlineMarkdown, renderedWords } =
+  const { fragmentWords, renderMarkdown, renderInlineMarkdown } =
     await import("/runtime/lib/markdown.js");
   const body = document.createElement("div");
   // A `---` under a line is a rule, and a line's leading spaces show as typed, where a
@@ -412,8 +416,9 @@ test("Markdown readings share one dialect, safe destinations and native structur
   // Formatting whitespace must not add a second line in space-preserving messages;
   // excerpts still read the semantic break as separation between the words.
   for (const source of ["first\nsecond", "first  \nsecond"]) {
-    assert.equal(renderInlineMarkdown(source), "first<br>second");
-    assert.equal(renderedWords(renderInlineMarkdown(source)), "first\nsecond");
+    body.innerHTML = renderInlineMarkdown(source);
+    assert.equal(body.innerHTML, "first<br>second");
+    assert.equal(fragmentWords(body), "first\nsecond");
   }
 });
 

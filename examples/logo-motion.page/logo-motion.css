@@ -83,7 +83,7 @@
 /* ---------- Live comparison stage ---------- */
 .lm-stage {
   border: 1px solid var(--lf-rule);
-  border-radius: var(--lf-r-l);
+  border-radius: calc(var(--lf-r) * 2);
   background: var(--lf-paper);
   overflow: clip;
   container-type: inline-size;
@@ -605,7 +605,6 @@
 }
 .lm-matrix {
   width: 100%;
-  display: table;
   margin-block: 0;
   border-collapse: collapse;
   font: var(--lf-font-small);

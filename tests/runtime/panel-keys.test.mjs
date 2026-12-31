@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Atom, Component, UiAtom } from "/vendor/effect-ui.js";
+import { openLayer } from "./open-layer.mjs";
 import { PanelActs, viewChannel } from "/runtime/panel/panel-events.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
@@ -268,7 +269,6 @@ test("a focused thread row or tab lists each of the floating panel's keys once",
 test("a view reached from another view closes both on pop, and real DrawKeys stands at page beneath open panel", async (t) => {
   const { Effect, Layer } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
-  const { getService } = await import("/runtime/base/document-context.js");
   const { PageModes } = await import("/runtime/dom/page-modes.js");
   const { DrawKeys } = await import("/runtime/annotations/composing/drawing.js");
   const { PanelStore } = await import("/runtime/panel/panel-state.js");
@@ -297,10 +297,10 @@ test("a view reached from another view closes both on pop, and real DrawKeys sta
 
   // 2. Real `DrawKeys` enters `"draw-mode"` at `stands: "page"` (beneath `panel`'s
   //    `stands: "open"`, whose precedence `key-reading.test.mjs` verifies).
-  const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
-  t.after(provideDocumentLayer(document, PageModes.layer));
-  const modes = getService(PageModes);
-  await hostKeyboard(t, DrawKeys);
+  const scope = openLayer(PageModes.layer);
+  t.after(() => scope.close());
+  const modes = scope.get(PageModes);
+  await hostKeyboard(t, DrawKeys, Layer.succeed(PageModes, modes));
   modes.enter({ id: "draw", leave: () => {} });
   t.after(() => modes.leaveAll());
   await settled();

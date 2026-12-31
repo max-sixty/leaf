@@ -99,7 +99,7 @@ import {
 } from "../../readings/passages.js";
 import { designName } from "../../base/design-readings.js";
 import {
-  kindWordWith,
+  kindWord,
   LABEL_WORDS,
   sectionLabelWith,
 } from "../../readings/addressable-names.js";
@@ -1078,7 +1078,7 @@ function coordinatePlace(
     const part =
       visualPartLabel(addressable, anchor.part) ?? anchor.shown?.label ?? anchor.part;
     const named = source ?? addressable;
-    if (named) return `§ ${kindWordWith(get, named)} · ${part}`;
+    if (named) return `§ ${kindWord(named)} · ${part}`;
   }
   if (source) return joinInline(["§ ", sectionLabelWith(get, source)], "");
   // A section no Source holds is named as the page draws it, which its label follows,

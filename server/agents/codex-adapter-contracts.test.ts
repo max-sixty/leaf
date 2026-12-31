@@ -1118,10 +1118,8 @@ describe("codex adapter contracts — recordTaken ownership & adapter lifecycle"
             cwd: t.dir,
           });
           assert.include(
-            (yield* cmdClaim(kept, { alongside: true }).pipe(
-              Effect.flip,
-              Effect.provide(claimFailLayer),
-            )).message,
+            (yield* cmdClaim(kept).pipe(Effect.flip, Effect.provide(claimFailLayer)))
+              .message,
             "queue unsupported",
           );
           assert.strictEqual((yield* claims.read(kept))?.claim.id, "previous");

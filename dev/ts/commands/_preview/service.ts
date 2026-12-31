@@ -443,7 +443,6 @@ export const makeUserPreview = Effect.fn("preview.makeUserPreview")(function* (
       yield* Ref.update(stateRef, (s) => ({ ...s, claim }));
       const { value: started, findings } = yield* collectFindings(
         startPage(page, {
-          alongside: true,
           claim,
           harness,
         }),

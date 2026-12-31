@@ -1426,7 +1426,7 @@ test("the part over a node follows the headings, ids and names a script or a wid
 // keeps a record of the page's words hears the swap.
 test("a lookup within a thread's view follows an element bearing its id swapped in", async () => {
   const { Effect, Layer, Stream } = await import("/vendor/effect-ui.js");
-  const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
+  const { documentContextFor } = await import("/runtime/base/document-context.js");
   freshVocabulary();
   document.body.innerHTML =
     '<main><p id="p">Words</p></main>' +
@@ -1436,8 +1436,8 @@ test("a lookup within a thread's view follows an element bearing its id swapped 
   const thread = /** @type {Element} */ (by("thread"));
   /** @type {unknown[]} */
   const told = [];
-  const close = provideDocumentLayer(
-    document,
+  const { openLayer } = await import("./open-layer.mjs");
+  const { close } = openLayer(
     Layer.effectDiscard(
       Effect.gen(function* () {
         const walk = yield* PageWalk;
@@ -1446,6 +1446,7 @@ test("a lookup within a thread's view follows an element bearing its id swapped 
         ).pipe(Effect.forkScoped({ startImmediately: true }));
       }),
     ),
+    documentContextFor(document),
   );
   const reading = pageText();
   const asked = await following((get) => elementByIdWith(get, "ask", thread));

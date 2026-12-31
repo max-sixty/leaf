@@ -3,7 +3,7 @@
 export {};
 
 declare global {
-  /** The closed set of control roles, each with one face (`shared/control-faces.js`, `ACTION_FACES`). */
+  /** The closed set of control roles, each with one face (read `browser/runtime/shared/control-faces.ts`). */
   type LeafActionRole =
     | "symbol"
     | "word"

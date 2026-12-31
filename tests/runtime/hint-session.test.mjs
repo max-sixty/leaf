@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 
 import {
   createHintSession,
@@ -40,7 +40,6 @@ import {
   Layer,
   Schema,
 } from "/vendor/effect-ui.js";
-import { getService } from "/runtime/base/document-context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import {
   Notifications,
@@ -163,7 +162,7 @@ function chipsLayer(t, state, measure) {
 
 const hintMap = (t, names) =>
   Effect.gen(function* () {
-    yield* provideDocumentTestLayer(Notifications.layer(() => false));
+    const say = yield* Notifications;
     const state = hintState({
       id: "fixture.hint",
       choose: { title: "go there", description: "Go to the heard target" },
@@ -243,7 +242,6 @@ const hintMap = (t, names) =>
     });
     // The notices a vocabulary's Command hands each step, and the session as a press
     // reaches it through one.
-    const say = getService(Notifications);
     const session = {
       ...hints,
       type: (key) => hints.type(key, say),
@@ -344,11 +342,14 @@ const hintMap = (t, names) =>
   });
 
 const hintTest = (name, names, body) =>
-  effectTest(name, (t) =>
-    Effect.gen(function* () {
-      const map = yield* hintMap(t, names);
-      yield* body(map, t);
-    }),
+  effectTest(
+    name,
+    (t) =>
+      Effect.gen(function* () {
+        const map = yield* hintMap(t, names);
+        yield* body(map, t);
+      }),
+    { layer: Notifications.layer(() => false) },
   );
 
 // Whether `chip` shows: it is seated in a home, and neither its seat, which its placement

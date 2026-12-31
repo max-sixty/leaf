@@ -48,20 +48,25 @@ const { retainUserIntent, restrictUserIntent } =
 const { entryInputCount, inputCount, userInputsLayer } =
   await import("/runtime/dom/user-inputs.js");
 const { Atom, Layer } = await import("/vendor/effect-ui.js");
+const { openLayer } = await import("./open-layer.mjs");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { provideDocumentLayer } = await import("/runtime/base/document-context.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
+const runScoped = (layer) => {
+  const scope = openLayer(layer);
+  return () => scope.close();
+};
 // The root's hearing of the user, as a page that has drawn has it.
-provideDocumentLayer(document, Layer.mergeAll(pressLayer, currentLocationLayer));
+runScoped(Layer.mergeAll(pressLayer, currentLocationLayer));
 // The page's words, which a landing reads.
 provideDocumentLayer(document, coreServicesLayer);
-let stopInputs = provideDocumentLayer(document, userInputsLayer);
+let stopInputs = runScoped(userInputsLayer);
 
 const heard = [];
 onLocationChange((node, cause) => heard.push([node, cause]));
 
 // A reading through `get`, kept mounted as a key's predicate is: it answers what a
 // one-shot read answers at every step, or it has missed a move.
-const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const following = Atom.make((get) => focused(get));
 documentRuntime.registry.subscribe(following, () => {});
 const follows = () =>
@@ -664,7 +669,7 @@ test("the root's input count hears a wheel, no foreign event and no blur into a 
   };
   const stop = (() => {
     try {
-      return provideDocumentLayer(document, userInputsLayer);
+      return runScoped(userInputsLayer);
     } finally {
       window.addEventListener = listen;
     }
@@ -698,7 +703,7 @@ test("the root's input count hears a wheel, no foreign event and no blur into a 
   }
   window.dispatchEvent(byUser(new window.WheelEvent("wheel")));
   assert.equal(inputCount(), before + 1, "a closed scope hears nothing");
-  stopInputs = provideDocumentLayer(document, userInputsLayer);
+  stopInputs = runScoped(userInputsLayer);
 });
 
 test("an edit Leaf's own box reports is the user's, and a page script's input isn't", () => {

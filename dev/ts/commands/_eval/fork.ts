@@ -481,8 +481,8 @@ const buildPages = Effect.fnUntraced(
       hook_event_name: "UserPromptSubmit",
       prompt_id: "p1",
     });
-    for (const [idx, pageDir] of [page, ...extraPages].entries()) {
-      yield* leaf.run(["page", "claim", pageDir, ...(idx > 0 ? ["--alongside"] : [])]);
+    for (const pageDir of [page, ...extraPages]) {
+      yield* leaf.run(["page", "claim", pageDir]);
     }
     return { page, allPages: [page, ...extraPages] };
   },

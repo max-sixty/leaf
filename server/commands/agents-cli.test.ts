@@ -1713,7 +1713,7 @@ withAgentsCli(SUITE, (it) => {
         const { hook, page, run } = yield* heldPage("cli-renew-left");
         const left = `${page}-left`;
         yield* run("page", "init", left, "--no-packages");
-        yield* run("page", "claim", left, "--alongside");
+        yield* run("page", "claim", left);
         yield* run("session", "end", "cli-renew-left");
         yield* run("page", "claim", page);
         const record = JSON.stringify({
@@ -2424,13 +2424,11 @@ withAgentsCli(SUITE, (it) => {
         assert.deepStrictEqual(codes(JSON.parse(first.stdout).findings), down);
 
         const other = yield* stampedPage(env, pathService.join(dir, "other"));
-        yield* Effect.acquireRelease(
-          leafJson(env, "server", "start", other, "--alongside"),
-          () =>
-            runMainCli(["server", "stop", other], { env }).pipe(
-              Effect.scoped,
-              Effect.orDie,
-            ),
+        yield* Effect.acquireRelease(leafJson(env, "server", "start", other), () =>
+          runMainCli(["server", "stop", other], { env }).pipe(
+            Effect.scoped,
+            Effect.orDie,
+          ),
         );
         const both = yield* Effect.forkChild(leafJson(env, "wait"));
         yield* handedOver(other, both);

@@ -3,12 +3,11 @@
    documents whose server discards interaction batches. */
 import assert from "node:assert/strict";
 import * as TestClock from "effect/testing/TestClock";
-import { getService } from "/runtime/base/document-context.js";
 import { InteractionLog } from "/runtime/transport/interaction-log.js";
 import { UserInputs } from "/runtime/dom/user-inputs.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
-import { Effect, FetchHttpClient, Layer } from "/vendor/effect-ui.js";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { Context, Effect, FetchHttpClient, Layer } from "/vendor/effect-ui.js";
+import { effectTest } from "./effect-test.mjs";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -27,7 +26,7 @@ const startLog = (t) =>
       state.accepted.push(...JSON.parse(body).entries);
       return new Response(null, { status: 204 });
     });
-    yield* provideDocumentTestLayer(
+    const ctx = yield* Layer.build(
       InteractionLog.layer.pipe(
         Layer.provideMerge(
           Layer.mergeAll(
@@ -38,7 +37,7 @@ const startLog = (t) =>
         ),
       ),
     );
-    return { log: getService(InteractionLog), state };
+    return { log: Context.get(ctx, InteractionLog), state };
   });
 
 /** Advance `TestClock` through the log's flush and retry delays until `reached`. */

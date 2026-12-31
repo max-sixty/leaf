@@ -3,10 +3,11 @@
    selection (dom/native-selection.js, annotations/composing/capture.js) and a box's caret
    (dom/focus-targets.js), each as a press or the next reading finds it. */
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 import { byUser } from "./user-event.mjs";
 import { settled } from "./timing.mjs";
 import { Atom, Layer } from "/vendor/effect-ui.js";
+import { openLayer } from "./open-layer.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { hearLayers, nativeLayers } from "/runtime/dom/layer-stack.js";
 import { selectionCollapsed } from "/runtime/dom/native-selection.js";
@@ -25,10 +26,10 @@ import {
   keyLocation,
 } from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
 
 // The root's hearing of focus, and its reading of the carets as each key goes down.
-provideDocumentLayer(document, Layer.merge(currentLocationLayer, fieldCaretsLayer));
+const readingsScope = openLayer(Layer.merge(currentLocationLayer, fieldCaretsLayer));
+after(() => readingsScope.close());
 
 const { registry } = documentRuntime;
 // The registry's nodes.

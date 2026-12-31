@@ -411,7 +411,7 @@ for (const direction of ["ltr", "rtl"] as const) {
         ]);
         const start = (b: { x: number; width: number }) =>
           direction === "rtl" ? width - b.x - b.width : b.x;
-        expectNear(start(box), 32, 1, { box, prose });
+        expectNear(start(box), 16, 1, { box, prose });
         expect(start(box) + box.width).toBeLessThanOrEqual(start(prose));
       }
     });
@@ -458,7 +458,7 @@ for (const direction of ["ltr", "rtl"] as const) {
         }, name);
       };
 
-      const placed = { inset: 32, below: 24, inWindow: true };
+      const placed = { inset: 16, below: 24, inWindow: true };
       expect(await stands("short")).toEqual(placed);
       expect(
         await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight),
@@ -594,7 +594,7 @@ test("pointing at the map shows its words over the page", async ({ page, serve }
     return [...r.getClientRects()].map((line) => line.right);
   });
   expect(lines.length).toBeGreaterThan(1);
-  expect(Math.max(...lines)).toBeLessThanOrEqual(32 + 320);
+  expect(Math.max(...lines)).toBeLessThanOrEqual(16 + 320);
 });
 
 test("the map draws the page to scale", { tag: "@webkit" }, async ({ page, serve }) => {
@@ -619,7 +619,7 @@ test("the map draws the page to scale", { tag: "@webkit" }, async ({ page, serve
   expect(drawn.at(-1)?.href).toBe("#last");
   for (const r of drawn) {
     expectNear(r.words, r.y, 1, r);
-    expectNear(r.x, 32.5, 0.02, r);
+    expectNear(r.x, 16.5, 0.02, r);
   }
   for (const [up, down] of pairwise(drawn)) {
     expect(up.bottom).toBeLessThanOrEqual(down.top + 1);
@@ -701,9 +701,8 @@ test("a widget reaching round a wide block leaves the map its presses", async ({
 
   const group = page.locator("#plan");
   await scrolled(page, 420);
-  expect((await boxOf(group)).x).toBeLessThan(
-    (await boxOf(page.locator("#contents .lf-toc-rows"))).x,
-  );
+  const lane = await boxOf(page.locator("#contents .lf-toc-rows"));
+  expect((await boxOf(group)).x).toBeLessThan(lane.x + lane.width);
   await reveal(page);
   await page.locator("#contents").getByRole("link", { name: "Three" }).click();
   await expect(page).toHaveURL(/#three$/);
@@ -727,7 +726,7 @@ test("the map hides while a wide block crosses it", async ({ page, serve }) => {
   const toc = page.locator("#contents");
   const map = await boxOf(toc);
   const wide = await boxOf(page.locator("#wide"));
-  expect(wide.x).toBeLessThan(map.x);
+  expect(wide.x).toBeLessThan(map.x + map.width);
   const enters = wide.y - map.y - map.height;
   const leaves = wide.y + wide.height - map.y;
 

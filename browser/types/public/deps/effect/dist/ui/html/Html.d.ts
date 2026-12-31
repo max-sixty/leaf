@@ -77,6 +77,7 @@ export interface KeyPayload extends SelectionPayload {
     readonly meta: boolean;
     readonly composing: boolean;
     readonly repeat: boolean;
+    readonly pressedElsewhere: boolean;
     readonly editable: boolean;
 }
 

@@ -29,6 +29,7 @@ export declare const DrawerProps: Schema.Struct<{
     readonly snapPoints: Schema.optional<Schema.$Array<Schema.Union<readonly [Schema.Number, Schema.String]>>>;
     readonly snapPoint: Schema.optional<Schema.NullOr<Schema.Union<readonly [Schema.Number, Schema.String]>>>;
     readonly snapToSequentialPoints: Schema.optional<Schema.Boolean>;
+    readonly disableSwipeDismissal: Schema.optional<Schema.Boolean>;
     readonly virtualKeyboard: Schema.optional<Schema.Boolean>;
 }>;
 
@@ -95,6 +96,7 @@ export declare const Drawer: import("../Component.js").Headless<{
     readonly snapPoints?: readonly (string | number)[] | undefined;
     readonly snapPoint?: string | number | null | undefined;
     readonly snapToSequentialPoints?: boolean | undefined;
+    readonly disableSwipeDismissal?: boolean | undefined;
     readonly virtualKeyboard?: boolean | undefined;
 }, {
     readonly _tag: "RequestedClose";

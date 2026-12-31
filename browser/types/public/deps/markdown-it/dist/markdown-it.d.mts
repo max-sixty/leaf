@@ -161,8 +161,8 @@ declare class StateInline {
   pending: string;
   pendingLevel: number;
   cache: Record<number, number>;
-  linkLabelEnds?: Record<number, number>;
-  imageLabelEnds?: Record<number, number>;
+  linkLabelEnds?: Map<number, number>;
+  imageLabelEnds?: Map<number, number>;
   backticks: Record<number, number>;
   backticksScanned: boolean;
   htmlCommentEnd: number;

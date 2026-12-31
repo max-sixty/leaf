@@ -5,6 +5,7 @@ import type * as Duration from "../Duration.js";
 import * as Effect from "../Effect.js";
 import type * as Headers from "../http/Headers.js";
 import type * as Layer from "../Layer.js";
+import * as Option from "../Option.js";
 import type * as Reactivity from "../reactivity/Reactivity.js";
 import type * as Rpc from "../rpc/Rpc.js";
 import type * as RpcClientError from "../rpc/RpcClientError.js";
@@ -14,6 +15,7 @@ import * as Schema from "../Schema.js";
 import type * as SchemaAST from "../SchemaAST.js";
 import * as Stream from "../Stream.js";
 import * as Command from "./Command.js";
+import type { Given } from "./internal/given.js";
 import * as Query from "./Query.js";
 type Kind = Exclude<RpcClientError.RpcClientError["reason"]["_tag"], "HttpError"> | Extract<RpcClientError.RpcClientError["reason"], {
     readonly _tag: "HttpError";
@@ -140,6 +142,15 @@ export declare const schemas: <Rpcs extends Rpc.Any, const Tag extends Rpcs["_ta
 export declare const QueryService: <Self>() => <const Name extends string, Rpcs extends Rpc.Any, const Tag extends NonStreamingTag<Rpcs>, ClientId, const Args extends Query.Service.NoServices | {
     readonly [x: string]: Query.Service.NoServices;
 } = never, CE extends Query.Service.NoServices = Schema.Never>(name: Name, options: Target<Rpcs, Tag, ClientId> & QueryOptions<Rpc.ExtractTag<Rpcs, Tag>, Args, CE> & NoInfer<ArgsGiven<Args> & ClientErrorGiven<Rpc.ExtractTag<Rpcs, Tag>, CE>>) => Query.Service<Self, Name, QueryArgs<Rpc.ExtractTag<Rpcs, Tag>, Args>, Schema.Codec<Success<Rpc.ExtractTag<Rpcs, Tag>>>, Schema.Codec<Error<Rpc.ExtractTag<Rpcs, Tag>> | CE["Type"]>> & WithLayer<Self, ClientId, Rpc.ExtractTag<Rpcs, Tag>>;
+
+export declare const InfiniteService: <Self>() => <const Name extends string, Rpcs extends Rpc.Any, const Tag extends NonStreamingTag<Rpcs>, ClientId, const Args extends Query.Service.NoServices | {
+    readonly [x: string]: Query.Service.NoServices;
+} = {}, Item = unknown, Cursor extends Query.Service.NoServices = never, CE extends Query.Service.NoServices = Schema.Never>(name: Name, options: Target<Rpcs, Tag, ClientId> & Query.InfiniteOptions<Query.Service.ArgsSchema<Args>["Type"], Success<Rpc.ExtractTag<Rpcs, Tag>>, Item, Cursor["Type"], Error<Rpc.ExtractTag<Rpcs, Tag>> | CE["Type"]> & {
+    readonly args?: Args | undefined;
+    readonly cursor: Cursor;
+    readonly request: (args: Query.Service.ArgsSchema<Args>["Type"], cursor: Option.Option<Cursor["Type"]>) => Request<Rpc.ExtractTag<Rpcs, Tag>>;
+    readonly clientError?: CE | undefined;
+} & NoInfer<Given<"args", Args, {}> & ClientErrorGiven<Rpc.ExtractTag<Rpcs, Tag>, CE>>) => Query.InfiniteService<Self, Name, Query.Service.ArgsSchema<Args>, Schema.Codec<Success<Rpc.ExtractTag<Rpcs, Tag>>>, Item, Cursor, Schema.Codec<Error<Rpc.ExtractTag<Rpcs, Tag>> | CE["Type"]>> & WithLayer<Self, ClientId, Rpc.ExtractTag<Rpcs, Tag>>;
 
 export declare const StreamService: <Self>() => <const Name extends string, Rpcs extends Rpc.Any, const Tag extends StreamingTag<Rpcs>, ClientId, const Args extends Query.Service.NoServices | {
     readonly [x: string]: Query.Service.NoServices;

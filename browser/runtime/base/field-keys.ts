@@ -81,6 +81,7 @@ export const pressOf = (event: KeyboardEvent): Press => ({
   meta: event.metaKey,
   composing: composingKey(event),
   repeat: event.repeat,
+  pressedElsewhere: false,
   editable: false,
   selectionStart: null,
   selectionEnd: null,

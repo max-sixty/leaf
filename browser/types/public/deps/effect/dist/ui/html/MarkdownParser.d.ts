@@ -21,6 +21,10 @@ export interface Options<F extends FrontmatterDefinition | undefined = Frontmatt
     readonly islands?: Markdown.IslandDefinitions | undefined;
     readonly inlineIslands?: Markdown.IslandDefinitions | undefined;
     readonly frontmatter?: F | undefined;
+    readonly positions?: boolean | undefined;
+    readonly parseFrontmatter?: ((block: string) => Result.Result<unknown, {
+        readonly message: string;
+    }>) | undefined;
 }
 
 export interface Parsed<A = unknown> {

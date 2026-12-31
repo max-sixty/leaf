@@ -364,6 +364,7 @@ export declare const Menu: Component.Headless<{
     readonly disabled: boolean;
     readonly topLayer: boolean;
     readonly disabledItems: readonly string[];
+    readonly hiddenSubmenus: readonly string[];
     readonly pointer: string | null;
 }, {
     readonly item: string;
@@ -484,6 +485,7 @@ export declare const Menu: Component.Headless<{
         readonly disabled: boolean;
         readonly topLayer: boolean;
         readonly disabledItems: readonly string[];
+        readonly hiddenSubmenus: readonly string[];
         readonly pointer: string | null;
     };
 } | {
@@ -634,6 +636,9 @@ export declare const Menu: Component.Headless<{
 } | {
     readonly _tag: "RequestedCloseByChild";
     readonly reason: "cancel-open" | "escape-key" | "focus-out" | "item-press" | "list-navigation" | "none" | "outside-press" | "sibling-open" | "trigger-focus" | "trigger-hover" | "trigger-press";
+} | {
+    readonly _tag: "ReturnedFocusToTrigger";
+    readonly focus: number;
 } | {
     readonly _tag: "ReturnedToHoverArea";
 } | {

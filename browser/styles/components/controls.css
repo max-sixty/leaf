@@ -2658,10 +2658,9 @@ img[data-lf-media-zoom] {
   }
 }
 /* An inset pill row (`data-lf-pill`), as in a navigation sidebar beside colored status
-   marks: borderless with rounded corners, neutral fill for the current item (softened
-   while another surface holds focus via `data-lf-soft`), neutral hover, and instant tonal
-   press, so status dots and badges carry all color without competing against an accent
-   stripe or wash. */
+   marks: borderless with rounded corners, neutral fill for the current item, neutral
+   hover, and instant tonal press, so status dots and badges carry all color without
+   competing against an accent stripe or wash. */
 .lf-row[data-lf-pill] {
   border-radius: var(--lf-r);
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 5%, transparent);
@@ -2675,12 +2674,6 @@ img[data-lf-media-zoom] {
      qualifiers such as subtitles and timestamps step up. */
   --lf-muted: var(--lf-ink);
   --lf-offer-hover: transparent;
-  &[data-lf-soft] {
-    background-color: light-dark(
-      color-mix(in srgb, var(--lf-ink) 6%, var(--lf-surface)),
-      color-mix(in srgb, var(--lf-ink) 8%, var(--lf-surface))
-    );
-  }
   @media (forced-colors: active) {
     &:not(:focus-visible) {
       outline: 1px solid Highlight;

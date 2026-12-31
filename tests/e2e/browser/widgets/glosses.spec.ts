@@ -85,9 +85,7 @@ test("a nested platform control does not pin its gloss", async ({ page, serve })
   const control = page.getByRole("button", { name: "work it", exact: true });
   const bubble = page.getByRole("note");
   await control.hover();
-  await expect(page.locator(".lf-preview .lf-preview-detail")).toHaveText(
-    "An explanation.",
-  );
+  await expect(bubble).toHaveText("An explanation.");
   await control.click();
   await page.mouse.move(0, 0);
   await focus.call("releaseFocus", page);
@@ -288,7 +286,6 @@ test("a gloss opens at its phrase for pointer, keyboard, and touch", async ({
   });
   expect(underline).toBe(accent);
 
-  const preview = page.locator(PREVIEW);
   expect(
     await mark.evaluate(
       (button) =>
@@ -298,42 +295,46 @@ test("a gloss opens at its phrase for pointer, keyboard, and touch", async ({
     ),
   ).toBe(true);
 
+  // Resting the pointer opens the page's own card, the one drawing of the explanation,
+  // and no tooltip beside it.
   await gloss.hover();
-  await expect(preview).toBeVisible();
-  await expect(preview.locator(".lf-preview-word")).toHaveText("walking skeleton");
-  await expect(preview.locator(".lf-preview-detail")).toHaveText(words);
-  await expect(bubble).toBeHidden();
-  await expect(preview).toBeInViewport({ ratio: 1 });
+  await dwelt(page);
+  await expect(bubble).toBeVisible();
+  await expect(bubble).toHaveText(words);
+  await expect(page.locator(PREVIEW)).toHaveCount(0);
+  await expect(bubble).toBeInViewport({ ratio: 1 });
+  const [phraseBox, cardBox] = [await boxOf(gloss), await boxOf(bubble)];
+  expect(cardBox.y).toBeGreaterThanOrEqual(phraseBox.y + phraseBox.height);
 
   // The pointer can move from the phrase onto its explanation, which stays (WCAG
   // 1.4.13), and leaving both puts it away.
-  const face = await boxOf(preview.locator(".lf-preview-face"));
-  await page.mouse.move(face.x + face.width / 2, face.y + face.height / 2, {
+  await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2, {
     steps: 40,
   });
   // Past the wait after which leaving the phrase alone would put it away.
   await dwelt(page);
-  await expect(preview).toBeVisible();
+  await expect(bubble).toBeVisible();
   await page.mouse.move(0, 0);
-  await expect(preview).toBeHidden();
+  await dwelt(page);
+  await expect(bubble).toBeHidden();
   await gloss.hover();
-  await expect(preview).toBeVisible();
+  await dwelt(page);
+  await expect(bubble).toBeVisible();
   // WCAG's hover-content route: Escape dismisses it without the pointer moving or
   // focus going to a control the user never used.
   await page.keyboard.press("Escape");
-  await expect(preview).toBeHidden();
+  await expect(bubble).toBeHidden();
 
-  // A press pins the page's card, which the phrase's preview no longer covers.
-  // Auto popovers light-dismiss on a press outside the card. The phrase is outside
-  // the card too, so the click that pins must reconcile the browser's just-closed
-  // popover with the widget state before the pointer leaves.
+  // A press pins the card, which then stays as the pointer leaves. Auto popovers
+  // light-dismiss on a press outside the card. The phrase is outside the card too, so
+  // the click that pins must reconcile the browser's just-closed popover with the
+  // widget state before the pointer leaves.
   await gloss.click({ position: { x: 20, y: 8 } });
   await page.mouse.move(0, 0);
+  await dwelt(page);
   await expect(bubble).toBeVisible();
   await expect(bubble).toHaveText(words);
   await expect(bubble).toBeInViewport({ ratio: 1 });
-  await gloss.hover();
-  await expect(preview).toBeHidden();
   await gloss.click({ position: { x: 20, y: 8 } });
   await expect(bubble).toBeHidden();
   await expect(mark).toHaveAttribute("aria-expanded", "false");
@@ -342,15 +343,27 @@ test("a gloss opens at its phrase for pointer, keyboard, and touch", async ({
   await page.locator("h1").click();
   await expect(bubble).toBeHidden();
 
+  // A press on a card the pointer opened pins it rather than putting it away.
+  await gloss.hover();
+  await dwelt(page);
+  await expect(bubble).toBeVisible();
+  await gloss.click({ position: { x: 20, y: 8 } });
+  await page.mouse.move(0, 0);
+  await dwelt(page);
+  await expect(bubble).toBeVisible();
+  await expect(mark).toHaveAttribute("aria-expanded", "true");
+  await page.locator("h1").click();
+  await expect(bubble).toBeHidden();
+
   await page.mouse.move(0, 0);
   await focus.call("releaseFocus", page);
   await page.keyboard.press("Tab");
   await expect(mark).toBeFocused();
-  await expect(preview.locator(".lf-preview-detail")).toHaveText(words);
-  await expect(bubble).toBeHidden();
+  await expect(bubble).toHaveText(words);
+  await expect(bubble).toBeVisible();
   await expect(gloss).toHaveCSS("outline-style", "solid");
   await page.keyboard.press("Escape");
-  await expect(preview).toBeHidden();
+  await expect(bubble).toBeHidden();
 
   // Enter pins the card while the phrase's words stand selected: a press from the
   // keyboard ends no selection, so the selected words don't refuse it.

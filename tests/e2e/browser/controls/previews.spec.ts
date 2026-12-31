@@ -1188,16 +1188,16 @@ test("a thread's words where something else takes the pointer preview that", asy
     gloss: await readsHoverWord(page, "#gloss", "gate"),
     prose: null as string | null,
   };
+  // The gloss's own card is what pointing at it reads.
   const explained = await page
-    .locator(PREVIEW)
-    .locator(".lf-preview-detail")
+    .locator("#gloss > .lf-gloss-popover:popover-open")
     .allInnerTexts();
   readings.prose = await readsHoverWord(page, "#prose", "marked");
   expect(readings).toEqual({
     inside: "Destination details",
     equal: "Destination details",
     titled: null,
-    gloss: "a gate",
+    gloss: null,
     prose: "On prose",
   });
   expect(explained).toEqual(["Check every gate before expanding."]);
@@ -1404,7 +1404,8 @@ test("a passage entered by bold words lets the link and gloss in it preview", as
   await onto("#linked", "cohort");
   await expect(word).toHaveText("Destination details");
   await onto("#gloss", "gate");
-  await expect(word).toHaveText("a gate");
+  await expect(word).toHaveCount(0);
+  await expect(page.locator("#gloss > .lf-gloss-popover")).toBeVisible();
   await onto("#lead", "rollout");
   await expect(word).toHaveText("Should we expand this rollout?");
 
@@ -1510,15 +1511,18 @@ for (const theme of ["reading", "ui"] as const) {
     await page.keyboard.press("Escape");
     await expect(viewer).toBeHidden();
 
-    // A link's preview, and a gloss's.
+    // A link's preview, and a gloss's card, which shows the author's own markup.
     await page.locator("#to-fig").hover();
     await dwelt(page);
     await echoes(page.locator(PREVIEW));
     await putPreviewAway(page);
     await page.locator("#gloss-render").hover();
     await dwelt(page);
-    await echoes(page.locator(`${PREVIEW} .lf-preview-detail`));
-    await putPreviewAway(page);
+    await expect
+      .poll(() => faceOf(page.locator("#gloss-render > .lf-gloss-popover code")))
+      .toEqual(authored);
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#gloss-render > .lf-gloss-popover")).toBeHidden();
 
     // A thread's row, its heading, and the passage it quotes.
     await echoes(await threadRow(page, threadId));

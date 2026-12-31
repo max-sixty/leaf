@@ -29,6 +29,7 @@ import {
 } from "../../harness/pages.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
+  evaluateProbe,
   expectNear,
   holdRoutes,
   openPage,
@@ -938,6 +939,24 @@ test(
     await waitUntilReady(page);
     await scrollSettled(page);
     await expect(page.locator("h1")).toBeInViewport();
+  },
+);
+
+// The press stops Firefox's restoration with a scroll write that moves nothing on a page
+// too short to scroll, and no `scrollend` follows. Left as a scroll under way, it held
+// the Go-to map's reading and every wait for the page to settle.
+test(
+  "a press after a reload leaves no scroll under way",
+  { tag: ["@firefox", "@webkit"] },
+  async ({ page, serve }) => {
+    await openPage(
+      page,
+      (await serve(leafPage("Short", "<h1>Short</h1><p>One line.</p>"))).baseUrl,
+    );
+    await page.reload();
+    await waitUntilReady(page);
+    await page.locator("h1").click();
+    await expect.poll(() => evaluateProbe<boolean>(page, "pageSettled")).toBe(true);
   },
 );
 

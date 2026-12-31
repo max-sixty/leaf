@@ -1316,11 +1316,25 @@ test.describe("the summary", () => {
     await askEarlier(served, ["did it merge?", "which bracket fits?"]);
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
-    const { view, title, open } = summaryOf(page);
+    const { view, box, title, names, open } = summaryOf(page);
     const press = (name: string) => view.getByRole("button", { name, exact: true });
     await open("did it merge?");
     await page.reload();
     await waitUntilReady(page);
+    await expect(title).toHaveText("did it merge?");
+
+    // From another thread's row in the menu, `r` does nothing to the one behind it, and
+    // `c` writes there.
+    await view.locator(".lf-fleet-title").click();
+    await expect(view.locator(".lf-fleet-thread[aria-current]")).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await expect(
+      view.getByRole("button", { name: "which bracket fits?" }),
+    ).toBeFocused();
+    await page.keyboard.press("r");
+    await page.keyboard.press("c");
+    await expect(names).toHaveCount(0);
+    await expect(box).toBeFocused();
     await expect(title).toHaveText("did it merge?");
 
     await sending(page, "the resolve", () => press("Resolve").dblclick());

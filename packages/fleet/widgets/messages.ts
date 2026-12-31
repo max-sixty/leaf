@@ -11,7 +11,7 @@
  * wait on the user, each with its question, then those with something unread, then the
  * rest, each by its latest message, and the resolved ones last. A thread the agent resolved
  * stands among the unread ones until the user has read the answer to what they wrote there.
- * The order is taken as the menu opens, and a thread that joins meanwhile stands last.
+ * The rows stay as they were when the menu opened until it opens again.
  *
  * The threads are the Fleet page's own, and Leaf draws each as it draws any thread
  * (`ThreadPart`), so its reply box, folded messages and edits are the ones the user knows.

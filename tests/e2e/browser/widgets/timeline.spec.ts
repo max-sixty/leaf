@@ -92,7 +92,7 @@ function readLabelBoxes(page: Page, timeline: string = "#race") {
         const markBox = mark.getBoundingClientRect();
         const style = getComputedStyle(label);
         return {
-          id: event.dataset["lfEvent"] ?? "",
+          id: event.dataset["lfTimelineEvent"] ?? "",
           left: box.left,
           right: box.right,
           top: box.top,
@@ -102,7 +102,7 @@ function readLabelBoxes(page: Page, timeline: string = "#race") {
               ? box.right
               : null,
           moment:
-            mark.dataset["lfKind"] === "instant"
+            mark.dataset["lfTimelineKind"] === "instant"
               ? (markBox.left + markBox.right) / 2
               : markBox.left,
           whole: box.width + words.scrollWidth - words.clientWidth,
@@ -191,7 +191,7 @@ test("timeline steps by every route and keeps the step", async ({ page, serve })
 
   await rows.nth(3).click();
   await expect(position).toHaveText("Step 4 of 6 · 1.2 s");
-  await page.locator('[data-lf-event="a-write"] .lf-timeline-mark').click();
+  await page.locator('[data-lf-timeline-event="a-write"] .lf-timeline-mark').click();
   await expect(position).toHaveText("Step 5 of 6 · 4.2 s");
   const timeline = page.locator("#race");
   await expect(timeline).toBeFocused();
@@ -267,7 +267,7 @@ test("leaving a comment on an event keeps the timeline at its step", async ({
   await expect(position).toHaveText("Step 6 of 6 · 5.2 s");
 
   await page.keyboard.down("Alt");
-  await page.locator('[data-lf-event="a-read"] .lf-timeline-label').click();
+  await page.locator('[data-lf-timeline-event="a-read"] .lf-timeline-label').click();
   await page.keyboard.up("Alt");
   const commentBox = page.locator(".lf-anchored-comment-box-draft");
   await expect(commentBox).toBeVisible();
@@ -278,7 +278,7 @@ test("leaving a comment on an event keeps the timeline at its step", async ({
 
   await page.keyboard.press("Escape");
   await expect(commentBox).toBeHidden();
-  await expect(page.locator('[data-lf-event="a-read"]')).toBeFocused();
+  await expect(page.locator('[data-lf-timeline-event="a-read"]')).toBeFocused();
   await expect(position).toHaveText("Step 6 of 6 · 5.2 s");
 });
 
@@ -412,7 +412,8 @@ test("compared runs line up on one axis under one playhead and show short-form l
   const reading = await page.evaluate(() => {
     const race = document.querySelector("#race")!;
     const box = (sel: string) => race.querySelector(sel)!.getBoundingClientRect();
-    const mark = (id: string) => box(`[data-lf-event="${id}"] .lf-timeline-mark`);
+    const mark = (id: string) =>
+      box(`[data-lf-timeline-event="${id}"] .lf-timeline-mark`);
     const rects = (sel: string) =>
       [...race.querySelectorAll(sel)].map((el) => el.getBoundingClientRect());
     return {
@@ -536,7 +537,7 @@ test("timeline revision keeps position and updates labels, steps, and routes", a
   rewrite((html) => html.replace('label="Adds 50"', 'label="Adds 75"'));
   await told(page);
   await expect(
-    page.locator('#race [data-lf-event="a-work"] .lf-timeline-label'),
+    page.locator('#race [data-lf-timeline-event="a-work"] .lf-timeline-label'),
   ).toHaveText("Adds 75 · 4 s");
   expect(await boxOf(page.locator("#race .lf-timeline-next"))).toEqual(before);
 
@@ -561,9 +562,9 @@ test("timeline revision keeps position and updates labels, steps, and routes", a
   const race = page.locator("#race");
   await expect(race.locator(".lf-timeline-step")).toHaveCount(8);
   await expect(race.locator(".lf-timeline-position")).toHaveText("Step 3 of 8 · 0.2 s");
-  await expect(race.locator('[data-lf-event="a-work"] .lf-timeline-label')).toHaveText(
-    "Adds 75 · 4 s",
-  );
+  await expect(
+    race.locator('[data-lf-timeline-event="a-work"] .lf-timeline-label'),
+  ).toHaveText("Adds 75 · 4 s");
 
   const added = race.locator(".lf-timeline-step", { hasText: "Checks the amount" });
   await added.focus();

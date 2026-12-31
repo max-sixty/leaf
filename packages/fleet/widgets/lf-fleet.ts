@@ -1218,7 +1218,7 @@ function drawRow(
     .attr("data-lf-soft", active && focusSurface === "page" ? "" : undefined)
     .attr("aria-current", active ? "page" : undefined)
     .attr(
-      "data-lf-detached",
+      "data-lf-fleet-detached",
       own && page.activity.presence === "gone" ? "1" : undefined,
     )
     .attr("data-lf-held", held ? "1" : undefined);
@@ -1233,7 +1233,7 @@ function drawRow(
     .key(key)
     .class("lf-fleet-row-shell")
     .attr("data-lf-glide", key)
-    .attr("data-lf-row", place)
+    .attr("data-lf-fleet-row", place)
     .attr("data-lf-has-unpark", unparks ? "1" : "0")
     .attr("data-lf-popover-open", popoverOpen ? "1" : "0")
     .children(

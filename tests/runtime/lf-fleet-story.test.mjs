@@ -351,7 +351,7 @@ test("a session shows summed unlanded git changes and lists worktrees in its men
     setupFleetScene(s, { pages, kept: { sessionsOpen: true } });
 
     // Session head sums only unlanded changes: 1677 + 5 = 1,682 added, 283 removed.
-    const head = Locator.attr("data-lf-row", "session");
+    const head = Locator.attr("data-lf-fleet-row", "session");
     s.expect(Locator.inside(head, Locator.className("lf-fleet-sub-end"))).toHaveText(
       "+1,682 −283",
     );
@@ -625,13 +625,15 @@ test("a row keeps its popover open as its session gains and loses a page, switch
 
     // Second page joins the session -> session head appears, popover stays open, action becomes Close page.
     s.shared(FleetLivePages, twoPages);
-    s.expect(Locator.attr("data-lf-row", "session")).toHaveText(/Campaign: prose/);
+    s.expect(Locator.attr("data-lf-fleet-row", "session")).toHaveText(
+      /Campaign: prose/,
+    );
     s.expect(Locator.attr("data-lf-popover-open", "1")).toHaveCount(1);
     s.expect(popAct("Mount the poles", "Close page")).toExist();
 
     // Second page leaves -> session head goes, popover stays open, action returns to End session.
     s.shared(FleetLivePages, onePage);
-    s.expect(Locator.attr("data-lf-row", "session")).toHaveCount(0);
+    s.expect(Locator.attr("data-lf-fleet-row", "session")).toHaveCount(0);
     s.expect(Locator.attr("data-lf-popover-open", "1")).toHaveCount(1);
     s.expect(popAct("Mount the poles", "End session")).toExist();
 
@@ -711,7 +713,7 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
     setupFleetScene(s, {
       pages: fleetPages(rawPage(poles, "Mount the poles", prose)),
     });
-    s.expect(Locator.attr("data-lf-row", "session")).toHaveCount(0);
+    s.expect(Locator.attr("data-lf-fleet-row", "session")).toHaveCount(0);
     s.expect(rowBtn("Mount the poles")).toHaveText(/Close requested/);
     const endBtn = popAct("Mount the poles", "End session");
     s.expect(endBtn).toHaveAttribute("aria-disabled", false);
@@ -1604,7 +1606,7 @@ test("Messages handles Resolve/Undo/Reopen/Search, external resolve, agent-resol
     });
     s.expect(resolvedFind).toHaveCount(1);
     s.type(resolvedFind, "bracket");
-    const resolvedRows = Locator.attr("data-lf-resolved", "");
+    const resolvedRows = Locator.attr("data-lf-fleet-resolved", "");
     s.expect(resolvedRows).toHaveCount(1);
     s.expect(resolvedRows).toHaveText(/which bracket fits\?/);
   });
@@ -1762,13 +1764,13 @@ test("HtmlPlay exercises real talksAtom, DraftWords, and Messages EndNotice 8s T
         ]);
         yield* play.expect(Locator.className("lf-fleet-talk")).toHaveCount(4);
         yield* play
-          .expect(Locator.attr("data-lf-key", "t-ask"))
+          .expect(Locator.attr("data-lf-fleet-key", "t-ask"))
           .toHaveText(/which bracket fits\?.*Your turn/);
         yield* play
-          .expect(Locator.attr("data-lf-key", "t-draft"))
+          .expect(Locator.attr("data-lf-fleet-key", "t-draft"))
           .toHaveText(/is the barn camera on\?.*Draft.*and the oak's\?/);
         yield* play
-          .expect(Locator.attr("data-lf-key", "t-agent-res"))
+          .expect(Locator.attr("data-lf-fleet-key", "t-agent-res"))
           .toHaveText(/did it merge\?/);
         yield* play.expect(Locator.attr("data-lf-band", "")).toHaveText("Resolved2");
 

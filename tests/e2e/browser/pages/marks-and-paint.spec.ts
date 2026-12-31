@@ -199,7 +199,7 @@ test("a screenshot's margin trace paints both quiet brackets", async ({
     expect(share, side).toBeGreaterThanOrEqual(0.5);
   }
   await shot.getByRole("radio", { name: "Pair", exact: true }).click();
-  await expect(shot.locator('.lf-shotframe[data-lf-state="after"]')).toBeVisible();
+  await expect(shot.locator('.lf-shotframe[data-lf-shot-state="after"]')).toBeVisible();
 });
 
 test("a focused card's comment never paints over the card's contents", async ({

@@ -51,7 +51,7 @@ lf-table > table > * > tr > :where(:first-child) {
   max-inline-size: none;
 }
 /* A group's heading stands nearer the rows it heads than the group above it. */
-lf-table > table > tbody > tr:where(:not([data-lf-row])) > th {
+lf-table > table > tbody > tr:where(:not([data-lf-table-row])) > th {
   padding-block-start: var(--lf-sp-3);
 }
 /* The room over the names holds each answer's key, whatever padding the page gives its
@@ -158,7 +158,7 @@ lf-table > table > tbody > tr,
 }
 @media (hover: hover) {
   /* A ground, since WebKit paints no inset hover shadow on a table row. */
-  lf-table > table > tbody > tr[data-lf-row]:hover {
+  lf-table > table > tbody > tr[data-lf-table-row]:hover {
     background: color-mix(in srgb, var(--lf-ink) 7%, transparent);
   }
   /* Ink, as on an option's mark. A recommended answer keeps its blue, which says what it
@@ -247,7 +247,7 @@ lf-table > table > tbody > tr,
     /* A line's leading adds to the room above and below, so the sides take a step more. */
     padding: var(--lf-sp-2) calc(var(--lf-sp-2) + var(--lf-sp-1));
     border-block-end: 1px solid var(--lf-rule);
-    &:not([data-lf-row]) {
+    &:not([data-lf-table-row]) {
       padding-block-start: var(--lf-sp-3);
     }
   }
@@ -308,13 +308,13 @@ lf-table > table > tbody > tr,
     display: none;
   }
   /* A group's heading stays with its rows. */
-  lf-table > table > tbody > tr:not([data-lf-row]) {
+  lf-table > table > tbody > tr:not([data-lf-table-row]) {
     break-after: avoid;
   }
   .lf-table-answer:has(> [aria-checked="true"])::after {
     content: "✓ " attr(data-lf-answer);
   }
-  tr[data-lf-row="left"] > .lf-table-answer:has(.lf-recommended)::after {
+  tr[data-lf-table-row="left"] > .lf-table-answer:has(.lf-recommended)::after {
     content: "Recommended: " attr(data-lf-answer);
     font: var(--lf-font-small);
   }

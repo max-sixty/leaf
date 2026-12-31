@@ -283,7 +283,7 @@ const ShowRow = Command.make(
     Effect.gen(function* () {
       yield* nextDraw;
       const rows = [...document.querySelectorAll<HTMLElement>(".lf-fleet-talk")];
-      const row = rows.find(({ dataset }) => dataset.lfKey === key) ?? rows[0];
+      const row = rows.find(({ dataset }) => dataset.lfFleetKey === key) ?? rows[0];
       if (row && land) Focus.to(row, "return");
       if (row) ScrollIntoView.to(row, { block: "nearest" });
       return Component.noop;
@@ -308,8 +308,8 @@ const StepRow = Command.make(
 const ResolveRow = Command.make("FleetMessages.resolveRow", {}, () =>
   Effect.sync(() => {
     const row = document.activeElement?.closest<HTMLElement>(".lf-fleet-talk");
-    const thread = row?.dataset.lfKey;
-    return thread && row.dataset.lfResolved === undefined
+    const thread = row?.dataset.lfFleetKey;
+    return thread && row.dataset.lfFleetResolved === undefined
       ? Message.Resolved({ thread, resolved: true })
       : Component.noop;
   }),
@@ -652,11 +652,11 @@ export const Messages = Html.component({
         .children(
           h.button
             .attrs(buttonAttributes("row", "lf-fleet-talk"))
-            .attr("data-lf-key", talk?.key ?? key)
+            .attr("data-lf-fleet-key", talk?.key ?? key)
             .attr("aria-current", wide && key === at ? "true" : undefined)
-            .attr("data-lf-unread", talk?.unread || yours ? "" : undefined)
+            .attr("data-lf-fleet-unread", talk?.unread || yours ? "" : undefined)
             .attr("data-lf-new", talk?.unread ? "" : undefined)
-            .attr("data-lf-resolved", talk && !talk.open ? "" : undefined)
+            .attr("data-lf-fleet-resolved", talk && !talk.open ? "" : undefined)
             .on("click", pick(key))
             .children(
               h.span.class("lf-row-lead").children(

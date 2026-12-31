@@ -64,10 +64,10 @@ function sourcePane(page: Page) {
   const pane = page.locator("#sort-source");
   return {
     pane,
-    marked: pane.locator("[data-lf-at]"),
+    marked: pane.locator("[data-lf-code-at]"),
     scrub: page.locator("#sort-film .sort-scrub"),
     scrolled: () => pane.evaluate((node) => node.scrollTop),
-    lineIn: (block: string) => page.locator(`#${block} [data-lf-at]`),
+    lineIn: (block: string) => page.locator(`#${block} [data-lf-code-at]`),
     async wheel(dy: number) {
       const box = (await pane.boundingBox())!;
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

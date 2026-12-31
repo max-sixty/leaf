@@ -88,7 +88,7 @@ const timeline = (markup, start, attributes = "") => {
     get next() {
       return host.querySelector(".lf-timeline-next");
     },
-    eventElement: (id) => host.querySelector(`[data-lf-event="${id}"]`),
+    eventElement: (id) => host.querySelector(`[data-lf-timeline-event="${id}"]`),
   };
 };
 
@@ -155,8 +155,8 @@ test("A step paints what came before as done and leaves later events open", asyn
   const states = () =>
     Object.fromEntries(
       [...drawing.chart.querySelectorAll(".lf-timeline-event")].map((event) => [
-        event.dataset.lfEvent,
-        event.dataset.lfState,
+        event.dataset.lfTimelineEvent,
+        event.dataset.lfTimelineState,
       ]),
     );
   const controls = drawing.controls;
@@ -183,7 +183,7 @@ test("A step paints what came before as done and leaves later events open", asyn
   });
   // Half the span is done when the playhead stands at 2000 of 1000..3000.
   const work = drawing.chart.querySelector(
-    '[data-lf-event="s-work"] .lf-timeline-mark',
+    '[data-lf-timeline-event="s-work"] .lf-timeline-mark',
   );
   assert.equal(work.style.getPropertyValue("--lf-timeline-done"), "0.5");
   assert.equal(drawing.rows[2].getAttribute("aria-current"), "step");
@@ -243,7 +243,7 @@ test("Spans that overlap in a lane take a line each, and other events share one"
   assert.deepEqual(
     [...drawing.chart.querySelectorAll(".lf-timeline-lane")].map((lane) =>
       [...lane.children].map((line) =>
-        [...line.children].map((event) => event.dataset.lfEvent),
+        [...line.children].map((event) => event.dataset.lfTimelineEvent),
       ),
     ),
     [
@@ -456,7 +456,8 @@ test("A span that ends before it starts is reported and drawn as an instant", ()
   assert.equal(drawing.reading.problems.length, 1);
   assert.equal(drawing.reading.events[0].end, null);
   assert.equal(
-    drawing.eventElement("bad-span").querySelector(".lf-timeline-mark").dataset.lfKind,
+    drawing.eventElement("bad-span").querySelector(".lf-timeline-mark").dataset
+      .lfTimelineKind,
     "instant",
   );
 });

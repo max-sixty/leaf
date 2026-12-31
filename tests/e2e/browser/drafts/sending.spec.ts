@@ -208,7 +208,7 @@ test("a draft save shows a brief corner save icon on exit", async ({ page, serve
   await expect(draft.locator("leaf-text")).toHaveCount(0);
   await expect(draft).toBeFocused();
   await expect(tools).toHaveCSS("opacity", "0");
-  await expect(chip).toHaveAttribute("data-lf-shown", "");
+  await expect(chip).toHaveAttribute("data-lf-draft-shown", "");
   await expect(chip).toBeVisible();
   await expect(chip.locator('svg[data-lf-symbol="save"]')).toHaveCount(1);
   await expect(inline).toBeHidden();
@@ -231,7 +231,7 @@ test("a draft save shows a brief corner save icon on exit", async ({ page, serve
 
   await heading.hover();
   await page.clock.runFor(1_250);
-  await expect(chip).not.toHaveAttribute("data-lf-shown", "");
+  await expect(chip).not.toHaveAttribute("data-lf-draft-shown", "");
   await expect(inline).toHaveCount(0);
   await page.clock.resume();
 });

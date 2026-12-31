@@ -289,26 +289,26 @@ lf-trace-bookmark {
   inset-block: 2px;
   background: var(--lf-trace-mark);
 }
-.lf-trace-track [data-lf-current]:is(.lf-trace-moment-pin, .lf-trace-capture) {
+.lf-trace-track [data-lf-trace-current]:is(.lf-trace-moment-pin, .lf-trace-capture) {
   background: var(--lf-accent);
 }
-.lf-trace-capture[data-lf-current] {
+.lf-trace-capture[data-lf-trace-current] {
   inline-size: 3px;
   translate: -1px 0;
 }
-.lf-trace-bar[data-lf-current] {
+.lf-trace-bar[data-lf-trace-current] {
   border-color: var(--lf-accent);
   background: var(--lf-accent-tint);
   color: var(--lf-accent);
 }
-.lf-trace-input-bar[data-lf-current] {
+.lf-trace-input-bar[data-lf-trace-current] {
   background: color-mix(in srgb, var(--lf-accent) 35%, transparent);
 }
-.lf-trace-label > span[data-lf-current] {
+.lf-trace-label > span[data-lf-trace-current] {
   background: var(--lf-accent);
   color: var(--lf-surface);
 }
-.lf-trace-lane-moments .lf-trace-label > span[data-lf-current] {
+.lf-trace-lane-moments .lf-trace-label > span[data-lf-trace-current] {
   border-color: var(--lf-accent);
   background: var(--lf-accent-tint);
   color: var(--lf-accent);
@@ -385,10 +385,10 @@ lf-trace-bookmark {
   box-shadow: none;
   outline: 0;
 }
-.lf-trace-picture[data-lf-interactive] {
+.lf-trace-picture[data-lf-trace-interactive] {
   cursor: grab;
 }
-.lf-trace-picture[data-lf-interactive]:active {
+.lf-trace-picture[data-lf-trace-interactive]:active {
   cursor: grabbing;
 }
 .lf-trace-picture[data-lf-inspected] {

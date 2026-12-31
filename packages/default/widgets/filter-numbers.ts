@@ -383,7 +383,7 @@ export const NumberRange = Html.component({
           name: `${label} ${which}`,
           autocomplete: "off",
           "aria-label": `${label} ${which}`,
-          "data-lf-open": value === null ? "" : undefined,
+          "data-lf-filter-open": value === null ? "" : undefined,
         })
         .value(typed?.end === which ? typed.text : figure(value ?? reach, decimals))
         .on("click", Message.Clicked({ end: which }))

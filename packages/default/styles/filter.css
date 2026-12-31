@@ -75,7 +75,7 @@ lf-filter {
   font: var(--lf-font-small);
   user-select: none;
 }
-.lf-filter-menu-row[data-lf-zero] {
+.lf-filter-menu-row[data-lf-filter-zero] {
   opacity: 0.45;
 }
 @media (hover: hover) {
@@ -142,7 +142,7 @@ lf-filter {
   font: inherit;
 }
 .lf-filter-number:not([data-lf-on]) .lf-filter-range,
-.lf-filter-end[data-lf-open] {
+.lf-filter-end[data-lf-filter-open] {
   color: var(--lf-muted);
 }
 .lf-filter-plot,

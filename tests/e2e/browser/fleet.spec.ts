@@ -228,7 +228,9 @@ test("a page's row holds its marks still as its menu button shows", async ({
   await openPage(page, served.url);
 
   for (const title of Object.keys(ends)) {
-    const row = page.locator('lf-fleet [data-lf-row="beneath"]', { hasText: title });
+    const row = page.locator('lf-fleet [data-lf-fleet-row="beneath"]', {
+      hasText: title,
+    });
     const parts = row.locator(".lf-fleet-row-main > *");
     const more = row.getByRole("button", { name: `Details and actions for ${title}` });
     await expect(row).toBeVisible();

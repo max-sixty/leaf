@@ -140,24 +140,24 @@ lf-inbox {
     gap: var(--lf-sp-3);
   }
 
-  .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-queue-pane {
+  .lf-inbox-shell[data-lf-inbox-layout="split"] .lf-inbox-queue-pane {
     flex: 0 0 clamp(17rem, 27%, 23rem);
     border-inline-end: 1px solid var(--lf-rule);
     padding: var(--lf-sp-2);
     background: var(--lf-field);
   }
 
-  .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-queue-inner {
+  .lf-inbox-shell[data-lf-inbox-layout="split"] .lf-inbox-queue-inner {
     max-inline-size: none;
     gap: var(--lf-sp-2);
   }
 
-  .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-back-btn {
+  .lf-inbox-shell[data-lf-inbox-layout="split"] .lf-inbox-back-btn {
     display: none;
   }
 
   /* Queue shows one pane at a time, as Split does where it is narrow. */
-  .lf-inbox-shell[data-lf-layout="queue"] {
+  .lf-inbox-shell[data-lf-inbox-layout="queue"] {
     --lf-inbox-one-pane: 1;
   }
 
@@ -191,7 +191,7 @@ lf-inbox {
     gap: var(--lf-sp-2);
   }
 
-  .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-rows {
+  .lf-inbox-shell[data-lf-inbox-layout="split"] .lf-inbox-rows {
     gap: var(--lf-sp-1);
   }
 
@@ -225,7 +225,7 @@ lf-inbox {
     background: transparent;
   }
 
-  .lf-inbox-dot[data-lf-state="parked"] {
+  .lf-inbox-dot[data-lf-inbox-state="parked"] {
     border-color: var(--lf-muted);
   }
 
@@ -381,11 +381,11 @@ lf-inbox {
       display: none;
     }
 
-    .lf-inbox-shell[data-lf-layout="split"] .lf-inbox-back-btn {
+    .lf-inbox-shell[data-lf-inbox-layout="split"] .lf-inbox-back-btn {
       display: inline-flex;
     }
 
-    .lf-inbox-shell[data-lf-layout="split"][data-lf-inbox-view="queue"]
+    .lf-inbox-shell[data-lf-inbox-layout="split"][data-lf-inbox-view="queue"]
       .lf-inbox-queue-pane {
       flex: 1 1 0;
       border-inline-end: 0;

@@ -743,7 +743,7 @@ test("HtmlPlay + TestClock: Draft toolbar visibility, typing pause, saved confir
         const cancelBtn = Locator.attr("data-lf-draft-action", "cancel");
         const tools = Locator.className("lf-draft-tools");
         const status = Locator.className("lf-draft-status");
-        const savedShown = Locator.attr("data-lf-shown", "");
+        const savedShown = Locator.attr("data-lf-draft-shown", "");
         const copyBtn = Locator.attr("aria-label", "Copy draft");
 
         assert.equal(p.root.get(editBtn).attrs["hidden"], undefined);

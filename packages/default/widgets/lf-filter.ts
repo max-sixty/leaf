@@ -337,7 +337,10 @@ function renderFacetMenu(h: Html.H<Msg>, facet: FacetInfo) {
               h.label
                 .key(`opt-${facet.field}-${opt.value}`)
                 .class("lf-filter-menu-row lf-choice")
-                .attr("data-lf-zero", opt.count === 0 && !opt.checked ? "" : undefined)
+                .attr(
+                  "data-lf-filter-zero",
+                  opt.count === 0 && !opt.checked ? "" : undefined,
+                )
                 .children([
                   h.input
                     .attrs(offerAttributes("input", "", { type: "checkbox" }))

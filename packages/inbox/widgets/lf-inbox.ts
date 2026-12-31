@@ -426,7 +426,7 @@ export const Inbox = Html.component({
           h.div.class("lf-inbox-row-top").children(
             h.span
               .class("lf-inbox-dot")
-              .attr("data-lf-state", muted ? "parked" : "ready")
+              .attr("data-lf-inbox-state", muted ? "parked" : "ready")
               .attr("aria-hidden", "true"),
             h.span.class("lf-inbox-row-title").children(decision.title),
           ),
@@ -462,7 +462,7 @@ export const Inbox = Html.component({
             .scope(h.div)
             .class("lf-inbox-shell")
             .attr("data-lf-gen", "1")
-            .attr("data-lf-layout", layout)
+            .attr("data-lf-inbox-layout", layout)
             .attr("data-lf-inbox-view", active ? currentView : "queue")
             .attr("data-lf-has-icon-slot", hasSeat ? "1" : undefined)
             .attr("tabindex", "-1")

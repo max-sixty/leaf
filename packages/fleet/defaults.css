@@ -386,7 +386,8 @@ lf-fleet {
     font-weight: 600;
   }
 
-  .lf-fleet-row:is([data-lf-detached="1"], [data-lf-held="1"]) .lf-fleet-row-title {
+  .lf-fleet-row:is([data-lf-fleet-detached="1"], [data-lf-held="1"])
+    .lf-fleet-row-title {
     color: var(--lf-muted);
   }
 
@@ -485,11 +486,11 @@ lf-fleet {
   /* The pages of a session holding several stand under its own row, indented on a line
    * that joins them to it, as a tree's branches do. The line spans the gap above each
    * row, so it runs unbroken. */
-  .lf-fleet-row-shell[data-lf-row="beneath"] {
+  .lf-fleet-row-shell[data-lf-fleet-row="beneath"] {
     margin-inline-start: calc(3 * var(--lf-sp-2) + var(--lf-fleet-lead));
   }
 
-  .lf-fleet-row-shell[data-lf-row="beneath"]::before {
+  .lf-fleet-row-shell[data-lf-fleet-row="beneath"]::before {
     content: "";
     position: absolute;
     inset-block: -1px 0;
@@ -498,7 +499,7 @@ lf-fleet {
   }
 
   /* A page's one line stands in the middle of a row a touch target makes taller. */
-  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row {
+  .lf-fleet-row-shell[data-lf-fleet-row="beneath"] .lf-fleet-row {
     padding-block: 4px;
     justify-content: center;
   }
@@ -521,18 +522,18 @@ lf-fleet {
     inset-inline-end: 4.5rem;
   }
 
-  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-more-slot {
+  .lf-fleet-row-shell[data-lf-fleet-row="beneath"] .lf-fleet-more-slot {
     inset-block: 0;
   }
 
   /* There it takes the place of the last count, or of a title's end that nothing
    * follows. */
-  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-count:last-child {
+  .lf-fleet-row-shell[data-lf-fleet-row="beneath"] .lf-fleet-count:last-child {
     opacity: var(--lf-fleet-end-opacity, 1);
     transition: opacity var(--lf-motion-disclosure);
   }
 
-  .lf-fleet-row-shell[data-lf-row="beneath"] .lf-fleet-row-title:last-child {
+  .lf-fleet-row-shell[data-lf-fleet-row="beneath"] .lf-fleet-row-title:last-child {
     mask-image: var(--lf-fleet-end-mask, none);
   }
 
@@ -1006,7 +1007,7 @@ lf-fleet {
     position: relative;
   }
 
-  .lf-fleet-talk:not([data-lf-unread]) > .lf-row-lead > .lf-fleet-unread {
+  .lf-fleet-talk:not([data-lf-fleet-unread]) > .lf-row-lead > .lf-fleet-unread {
     visibility: hidden;
   }
 
@@ -1020,7 +1021,7 @@ lf-fleet {
     font-weight: 600;
   }
 
-  .lf-fleet-talk[data-lf-resolved] > .lf-row-main {
+  .lf-fleet-talk[data-lf-fleet-resolved] > .lf-row-main {
     color: var(--lf-muted);
   }
 

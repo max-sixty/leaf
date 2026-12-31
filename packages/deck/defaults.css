@@ -93,16 +93,16 @@ lf-deck {
     background-color var(--lf-motion-disclosure) ease-out,
     transform var(--lf-motion-disclosure) ease-out;
 }
-.lf-deck-pip[data-lf-state="waiting"] > .lf-deck-pip-mark::before {
+.lf-deck-pip[data-lf-deck-state="waiting"] > .lf-deck-pip-mark::before {
   block-size: 7px;
   background: var(--lf-ok);
 }
-.lf-deck-pip[data-lf-state="agent"] > .lf-deck-pip-mark::before {
+.lf-deck-pip[data-lf-deck-state="agent"] > .lf-deck-pip-mark::before {
   block-size: 7px;
   border: 1.5px solid var(--lf-accent);
   background: var(--lf-accent-tint);
 }
-.lf-deck-pip[data-lf-state="done"] > .lf-deck-pip-mark::before {
+.lf-deck-pip[data-lf-deck-state="done"] > .lf-deck-pip-mark::before {
   block-size: 3px;
   background: var(--lf-rule);
 }
@@ -122,7 +122,7 @@ lf-deck {
   button.lf-deck-pip:hover > .lf-deck-pip-mark::before {
     transform: scaleY(1.25);
   }
-  button.lf-deck-pip[data-lf-state=""]:hover > .lf-deck-pip-mark::before {
+  button.lf-deck-pip[data-lf-deck-state=""]:hover > .lf-deck-pip-mark::before {
     background: var(--lf-muted);
   }
 }

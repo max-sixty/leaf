@@ -106,7 +106,7 @@ const barStyle = (duration: number, { start, end }: Bar) =>
 const picks = (lane: Lane, { id }: Mark, current: boolean) => ({
   "data-lf-pick": lane,
   "data-lf-id": id,
-  "data-lf-current": current ? "" : undefined,
+  "data-lf-trace-current": current ? "" : undefined,
 });
 const labels = <Msg>(
   h: Html.H<Msg>,
@@ -213,7 +213,7 @@ function CapturesLane<Msg>(
         .class("lf-trace-capture lf-trace-on-axis")
         .attrs({
           "data-lf-image": image ? "" : undefined,
-          "data-lf-current": id === current ? "" : undefined,
+          "data-lf-trace-current": id === current ? "" : undefined,
           style: on(duration, start),
         }),
     ),

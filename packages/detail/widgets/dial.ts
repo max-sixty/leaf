@@ -1075,7 +1075,7 @@ const Dial = Html.component({
             h.div
               .attrs(offerAttributes("div", "lf-dial-hang-panel"))
               .attr("aria-hidden", "true")
-              .attr("data-lf-open", preview ? "" : undefined)
+              .attr("data-lf-dial-open", preview ? "" : undefined)
               .on("mousedown", () => undefined, keepsFocus)
               .children(preview ? sizeHang(h, sizes, depth, preview) : null),
           ),

@@ -214,7 +214,7 @@ test("a pair's reading and mask run lazily on the frames its capture query holds
       scene.expectMount(ReadingRegion({ name: side }));
     scene.expectMount(
       Locator.className("lf-shot-frame-label").pipe(
-        Locator.and(Locator.attr("data-lf-state", "before")),
+        Locator.and(Locator.attr("data-lf-shot-state", "before")),
       ),
       WatchName(),
     );

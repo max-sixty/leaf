@@ -202,7 +202,7 @@ lf-draft > pre {
     opacity: 0;
     transition: opacity var(--lf-motion-disclosure);
   }
-  lf-draft > .lf-draft-saved[data-lf-shown] {
+  lf-draft > .lf-draft-saved[data-lf-draft-shown] {
     opacity: 1;
     transition: none;
   }

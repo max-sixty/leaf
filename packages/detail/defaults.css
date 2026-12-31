@@ -135,7 +135,7 @@ details:not([open])[data-lf-dial-ghost="comes"] > summary,
   overflow: visible;
   color: var(--lf-ink);
 }
-.lf-dial-hang-panel:not([data-lf-open]) {
+.lf-dial-hang-panel:not([data-lf-dial-open]) {
   display: none;
 }
 /* The sheets and the frame arrive as one, a short drop and a fade as quick as a

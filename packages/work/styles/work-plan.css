@@ -41,10 +41,10 @@ lf-work-plan {
   background: var(--lf-rule);
   border-radius: 999px;
 }
-.lf-plan-meter > [data-lf-state="done"] {
+.lf-plan-meter > [data-lf-plan-state="done"] {
   background: var(--lf-accent);
 }
-.lf-plan-meter > [data-lf-state="failed"] {
+.lf-plan-meter > [data-lf-plan-state="failed"] {
   background: var(--lf-danger-ink);
 }
 lf-work-plan .lf-plan-line {
@@ -94,24 +94,27 @@ lf-work-plan .lf-plan-line {
 .lf-plan-status {
   text-align: end;
 }
-.lf-plan-line[data-lf-state="done"] .lf-plan-title,
-.lf-plan-line[data-lf-state="dropped"] .lf-plan-title {
+.lf-plan-line[data-lf-plan-state="done"] .lf-plan-title,
+.lf-plan-line[data-lf-plan-state="dropped"] .lf-plan-title {
   color: var(--lf-muted);
 }
-.lf-plan-line:is([data-lf-state="running"], [data-lf-state="user"]) .lf-plan-title {
+.lf-plan-line:is([data-lf-plan-state="running"], [data-lf-plan-state="user"])
+  .lf-plan-title {
   font-weight: 500;
 }
 button.lf-plan-line .lf-plan-status {
   color: var(--lf-ok-ink);
 }
-.lf-plan-line:is([data-lf-state="running"], [data-lf-state="agent"]) .lf-plan-status,
+.lf-plan-line:is([data-lf-plan-state="running"], [data-lf-plan-state="agent"])
+  .lf-plan-status,
 .lf-plan-delivery {
   color: var(--lf-accent);
 }
-.lf-plan-line:is([data-lf-state="on_hold"], [data-lf-state="stalled"]) .lf-plan-status {
+.lf-plan-line:is([data-lf-plan-state="on_hold"], [data-lf-plan-state="stalled"])
+  .lf-plan-status {
   color: var(--lf-warn-ink);
 }
-.lf-plan-line[data-lf-state="failed"] .lf-plan-status {
+.lf-plan-line[data-lf-plan-state="failed"] .lf-plan-status {
   color: var(--lf-danger-ink);
 }
 @container (width < 32rem) {

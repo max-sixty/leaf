@@ -348,7 +348,7 @@ function drawRow(
     .class(elided ? "lf-code-elided" : "lf-code-line")
     .attrs({
       "data-lf-highlighted": highlighted ? "" : undefined,
-      "data-lf-at": mark ? "" : undefined,
+      "data-lf-code-at": mark ? "" : undefined,
       "data-lf-has-notes": !elided && noteIndices.length > 0 ? "" : undefined,
     });
   const quiet = srOnly(h, highlighted ? "highlighted" : null);

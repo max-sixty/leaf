@@ -84,9 +84,16 @@ function scene() {
   return { box, first, second, other };
 }
 
-const key = (target, key = "a") =>
+const key = (target, key = "a", modifiers = {}) =>
   target.dispatchEvent(
-    byUser(new window.KeyboardEvent("keydown", { key, bubbles: true, composed: true })),
+    byUser(
+      new window.KeyboardEvent("keydown", {
+        key,
+        bubbles: true,
+        composed: true,
+        ...modifiers,
+      }),
+    ),
   );
 const pointer = (type, target, pointerType) =>
   target.dispatchEvent(
@@ -763,6 +770,23 @@ test("a Tab straight after a press in a labeled field is a step from it", async 
   assert.equal(focused(readAtom), second);
   await settled();
   assert.deepEqual(heard, [[second, "step"]]);
+});
+
+// Safari on a Mac steps onto buttons with Option+Tab under its default settings.
+test("an Option+Tab arrival is a step, and a Ctrl+Tab one a move", async () => {
+  const { first, second } = scene();
+  first.focus();
+  await settled();
+  heard.length = 0;
+  key(first, "Tab", { altKey: true });
+  second.focus();
+  await settled();
+  assert.deepEqual(heard, [[second, "step"]]);
+  heard.length = 0;
+  key(second, "Tab", { ctrlKey: true });
+  first.focus();
+  await settled();
+  assert.deepEqual(heard, [[first, "move"]]);
 });
 
 test("a hold restored where the user still is leaves the caret they have moved since", async () => {

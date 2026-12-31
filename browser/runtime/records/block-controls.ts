@@ -70,7 +70,7 @@ import {
   headerLevels,
   nameAnchor,
 } from "../dom/css-anchors.js";
-import { focusDestination, focused } from "../dom/focus.js";
+import { focusDestination, focused, tabStep } from "../dom/focus.js";
 import { PRESSES } from "../dom/control-selectors.js";
 import { onPress } from "../dom/press.js";
 import { PresentCopy } from "../transport/copy-control.js";
@@ -349,16 +349,13 @@ const keyScope = (kind: BlockKind, of: string): KeyScope => ({
         },
   ],
 });
-// The one listener on a control, of either kind, that hears Tab or Shift+Tab, and no
+// The one listener on a control, of either kind, that hears a Tab step (`tabStep`), and no
 // other key, from the user in it, and sends `message`, which stands them back on its
 // block (`PlaceOnBlock`).
 const handsTabBack = <Msg>(press: PressButton<Msg>, message: Msg) =>
-  press.on(
-    "keydown",
-    ({ key, ctrl, alt, meta }) =>
-      key === "Tab" && !ctrl && !alt && !meta ? message : undefined,
-    { preventDefault: true },
-  );
+  press.on("keydown", (payload) => (tabStep(payload) ? message : undefined), {
+    preventDefault: true,
+  });
 
 // ---------- one control ----------
 

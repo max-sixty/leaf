@@ -37,7 +37,7 @@
 
    - `move`: a route took them somewhere, whether a key or a press began it (`pressLed`
      says which), or they left for nowhere, which reads as null;
-   - `step`: Tab or Shift+Tab, or a placement standing in for one;
+   - `step`: a Tab step (`tabStep`), or a placement standing in for one;
    - `press`: the browser's focus for a press, on what it landed on, or a placement
      pressing a control for them. It opens nothing on arrival;
    - `return`: Leaf or the browser put them back, as a closing layer does;
@@ -204,6 +204,19 @@ const focusOverrideAtom: Atom.Writable<FocusOverride, FocusOverrideWrite> =
 const focusOverride = stateOf(focusOverrideAtom);
 
 // ---------- reading them ----------
+
+// Whether a key steps focus as Tab does: Tab and Shift+Tab, and Option+Tab, which a Mac's
+// Safari needs under its default settings to step onto buttons and links. Ctrl+Tab and
+// Cmd+Tab belong to the browser and the system.
+export const tabStep = ({
+  key,
+  ctrl,
+  meta,
+}: {
+  key: string;
+  ctrl: boolean;
+  meta: boolean;
+}) => key === "Tab" && !ctrl && !meta;
 
 /** What a press focuses, the nearest around what it lands on. */
 export const PRESS_FOCUSES = `${TAB_STOP}, [tabindex], iframe`;
@@ -712,9 +725,8 @@ export const currentLocationLayer = Layer.effectDiscard(
             invalidate(focusMoved);
             watchAround(standsPressed(pressed.on));
           } else if (event instanceof KeyboardEvent) {
-            const { key, altKey, ctrlKey, metaKey } = event;
-            const tab = key === "Tab" && !altKey && !ctrlKey && !metaKey;
-            latestInput.set(tab ? "tab" : "key");
+            const { key, ctrlKey: ctrl, metaKey: meta } = event;
+            latestInput.set(tabStep({ key, ctrl, meta }) ? "tab" : "key");
           }
           // Acting with nothing focused is going on from where they are, so nothing puts
           // them back where a change dropped them.

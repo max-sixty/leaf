@@ -308,6 +308,8 @@ const DRIVEN_STATES: ReadonlyArray<State> = [
     region: ".lf-fp-opened",
   }),
   makeState("tasks-plan", "ship-review", panel.tasksPlan, { region: PANEL }),
+  makeState("questions-done", "alert-review", panel.questionsDone, { region: PANEL }),
+  makeState("tasks-done", "alert-review", panel.tasksDone, { region: PANEL }),
   makeState("playground-choice", "notification-playground", widgets.playgroundChoice, {
     region: "lf-playground label:has(> input:focus)",
   }),

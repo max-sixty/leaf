@@ -356,6 +356,9 @@ test("an answer stands once in Tasks, open while the agent owes work on it, and 
   assert.equal(read().lines[0].standing, "waiting");
   assert.match(JSON.stringify(read().lines[0].said), /second/);
   assert.equal(read().done, null);
+  panelStore().selectWorkListTab("user");
+  assert.equal(read().done, null);
+  panelStore().selectWorkListTab("agent");
 
   // The undo of the second pick restores the first, whose work the agent owes again.
   serve({ questions: [answered("first")], tasks: [owed("first"), task("other")] });
@@ -369,6 +372,8 @@ test("an answer stands once in Tasks, open while the agent owes work on it, and 
   panelStore().pushRoute({ view: "work-list" });
   panelStore().toggleUnfolded("done");
   assert.deepEqual(keys(read().lines), ["other"]);
+  assert.equal(read().done, null);
+  panelStore().selectWorkListTab("user");
   assert.deepEqual(keys(read().done?.items ?? []), ["widget:ask"]);
 });
 
@@ -726,7 +731,7 @@ test("answering or blocking questions updates counts and heldQuestions while kee
   assert.deepEqual(keys(read().lines), ["widget:third"]);
 });
 
-test("an answered boxless suggestion deletion in Tasks Done can be undone via workLists.undo", async (t) => {
+test("an answered boxless suggestion deletion in Questions' Done can be undone via workLists.undo", async (t) => {
   const { createWorkLists } = await import("/runtime/panel/work-lists.js");
   const actionEvent = {
     id: "ev-del",
@@ -759,7 +764,7 @@ test("an answered boxless suggestion deletion in Tasks Done can be undone via wo
   const panel = panelStore();
   await standingPanel();
   panel.pushRoute({ view: "work-list" });
-  panel.selectWorkListTab("agent");
+  panel.selectWorkListTab("user");
   panel.toggleUnfolded("done");
 
   const withdrawn = [];
@@ -976,7 +981,7 @@ test("Tasks status words name Stopped, On it, Waiting on reason, and Done, and m
   assert.deepEqual(keys(readQ().lines), ["message:m-reask"]);
   assert.equal(readQ().lines[0].message?.messageKey, "m-reask");
 
-  // Answering clears it on reopen into Done (shown on Tasks tab).
+  // Answering clears it on reopen into Questions' Done.
   const ans = servedMessage("u-ans", {
     seq: 3,
     parent: "t-msgq",
@@ -988,6 +993,5 @@ test("Tasks status words name Stopped, On it, Waiting on reason, and Done, and m
   panelStore().closeRoutes();
   panelStore().pushRoute({ view: "work-list" });
   assert.equal(readQ().lines.length, 0);
-  panelStore().selectWorkListTab("agent");
   assert.equal(readQ().done?.count, 1);
 });

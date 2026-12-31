@@ -219,7 +219,7 @@ test("Questions lists what waits on the user, and Tasks each answer once, open u
   await expect(picked).toHaveAttribute("data-lf-state", "done");
   await expect(page.locator(".lf-fp-settled")).toHaveCount(0);
   await openQuestions(page);
-  await expect((await showDone(page)).and(picked)).toHaveCount(1);
+  await expect((await showDone(page, "Questions")).and(picked)).toHaveCount(1);
   await expect(picked).toHaveCount(1);
 
   await page
@@ -306,7 +306,7 @@ test("a completed question persists, and its line says its current answer", asyn
   await finishAnswer(page, served);
 
   await page.keyboard.press("g");
-  await page.keyboard.press("Shift+a");
+  await page.keyboard.press("Shift+q");
   await panelSettled(page, true, "work-list");
   await page.keyboard.press("ArrowDown");
   const done = page.locator(`${QUESTIONS_VIEW} [data-lf-walk-key="group:done"]`);

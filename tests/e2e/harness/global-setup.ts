@@ -4,11 +4,13 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { browserInstall } from "./browser-install.ts";
 import { REPO_ROOT } from "./session.ts";
 
 const JOINED = path.join(REPO_ROOT, "dist", "kernel");
 
-export default function globalSetup(): () => void {
+export default async function globalSetup(): Promise<() => void> {
+  await browserInstall();
   fs.rmSync(JOINED, { recursive: true, force: true });
   execFileSync("bun", ["../server/platform/join-runtime.ts"], {
     cwd: path.join(REPO_ROOT, "browser"),

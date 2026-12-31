@@ -487,7 +487,7 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
       assert.strictEqual(lines.length, 5);
       for (const line of lines) {
         const record = JSON.parse(
-          line.replaceAll(", …}", "}").replaceAll("[… ", "["),
+          line.replaceAll(/,\s*…/g, "").replaceAll("[… ", "["),
         ) as Record<string, unknown>;
         const declared =
           kernel.$events.kinds[String(record["kind"])]!.record.properties;

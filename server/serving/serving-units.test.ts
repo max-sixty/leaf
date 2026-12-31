@@ -720,7 +720,6 @@ it.layer(servingWorkspaceLayer({ prefix: "leaf-serving-unit-" }), {
         // #11434 parity: noKeyHtml renders inline SVG + button.firstElementChild + say("copy", "Copy code")
         const keyPage = noKeyHtml({
           linkCommand: "leaf server link http://127.0.0.1:8000",
-          symbolsScript: "function setSymbol() {}\n",
         });
         expect(keyPage).toContain(
           "<button type=button><svg viewBox='0 0 16 16' aria-hidden=true></svg></button></pre>",

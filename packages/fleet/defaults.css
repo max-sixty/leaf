@@ -1008,14 +1008,15 @@ lf-fleet {
   }
 
   /* The menu of threads stands over the messages, under the title, and scrolls inside
-   * itself above the box. */
+   * itself above the box. Its height comes from the window, since as a finger lands Safari
+   * lays out one taken from `anchor-size()` at its full length, and it loses its scroll. */
   .lf-fleet-threads {
     position: fixed;
     inset: calc(anchor(--lf-fleet-title bottom) + var(--lf-sp-1)) auto auto
       anchor(--lf-fleet-title left);
     inline-size: calc(anchor-size(--lf-fleet-chat width) - 2 * var(--lf-sp-2));
     max-inline-size: 28rem;
-    max-block-size: calc(anchor-size(--lf-fleet-chat height) - 7rem);
+    max-block-size: calc(100dvh - var(--lf-keyboard, 0px) - 12.5rem);
     margin: 0;
     padding: var(--lf-sp-1);
     overflow-y: auto;

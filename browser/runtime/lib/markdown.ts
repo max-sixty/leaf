@@ -9,10 +9,10 @@
    shows a tag as the words that spell it, except `renderAuthoredMarkdown`, which keeps
    raw HTML; a Markdown file's reading, with its HTML, is the default package's
    `/widgets/markdown-file.js`. A destination the
-   reading doesn't admit leaves its words and no link. The caller passes `links`
-   (`MarkdownLinks`), which say how to write each link and picture the reading admits:
-   `{}` writes each as the source wrote it, and a Leaf page's are `pageLinks`, from
-   `/runtime/widget-api.js`.
+   reading doesn't admit leaves its words and no link. `renderMarkdown` takes `links`
+   (`MarkdownLinks`) to say how to write each link and picture (`{}` writes each as the
+   source wrote it); a Leaf page's `markdownSource` (`/runtime/effect-widget.js`) applies
+   the page's link and media rules automatically.
 
    The parser loads with this module, so every reading is a function of its source,
    ready the first time a view draws it. */
@@ -98,12 +98,9 @@ export const renderAuthoredMarkdown = (text: string, links: MarkdownLinks) =>
   (authored ??= makeMarkdown({ html: true })).render(text, { links });
 // A Markdown body's reading (`renderMarkdown`) as an inert fragment, which the page and a
 // draft walk into Source (records/page-markdown.js, `markdownSource`).
-export function markdownBodyFragment(
-  text: string,
-  links: MarkdownLinks = {},
-): DocumentFragment {
+export function markdownBodyFragment(text: string): DocumentFragment {
   const parsed = document.createElement("template");
-  parsed.innerHTML = renderMarkdown(text, links);
+  parsed.innerHTML = renderMarkdown(text);
   return parsed.content;
 }
 // The words a user sees in rendered Markdown, for a surface that shows them as plain
@@ -135,8 +132,8 @@ export function fragmentWords(
   if (imageAlt) replaceImagesWithAlt(fragment);
   return fragment.textContent;
 }
-export const renderInlineMarkdown = (text: string, links: MarkdownLinks = {}) =>
-  dialect().renderInline(text, { links });
+export const renderInlineMarkdown = (text: string) =>
+  dialect().renderInline(text, { links: {} });
 
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // Align within the parser's declared block span, rather than reimplement its block
@@ -362,7 +359,6 @@ export function placedMarkdownTokens(source: string, file?: YamlParser): PlacedT
                           parserItem(positions, a),
                           parserItem(positions, b),
                         ),
-                        {},
                       ),
                     )
                 : child.type === "html_inline"

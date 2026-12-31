@@ -17,14 +17,14 @@ import type { SourceNode } from "../state/page-source.js";
  * Markdown can't say where a link opens, so a link that leaves the page opens in a new
  * tab, and the page, and the thread the reader followed the link from, stay open where
  * they were. */
-export const pageLinks: MarkdownLinks = {
-  link: (href) =>
+export const pageLinks = {
+  link: (href: string) =>
     isCanonicalMediaUrl(href)
       ? { href: scopedMediaUrl(href) }
       : opensElsewhere(href)
         ? { target: "_blank" }
         : undefined,
-  picture: (image) => {
+  picture: (image: HTMLImageElement) => {
     const href = image.getAttribute("src");
     if (href === null || !isCanonicalMediaUrl(href)) return image;
     const source = scopedMediaUrl(href);
@@ -42,25 +42,22 @@ export const pageLinks: MarkdownLinks = {
     button.append(image);
     return button;
   },
-};
+} satisfies MarkdownLinks;
 
 const applyPageLinks = (fragment: DocumentFragment) => {
   for (const link of fragment.querySelectorAll("a[href]"))
     for (const [name, value] of Object.entries(
-      pageLinks.link?.(link.getAttribute("href") as string) ?? {},
+      pageLinks.link(link.getAttribute("href") as string) ?? {},
     ))
       link.setAttribute(name, value);
-  const picture = pageLinks.picture;
-  if (!picture) return;
+  // An image of an HTML `<picture>` stays its own, since its sources choose among
+  // themselves only while it stands in the `<picture>`.
   for (const image of fragment.querySelectorAll("img")) {
-    if (
-      image.parentElement?.localName === "picture" ||
-      image.parentElement?.classList.contains("lf-media-open")
-    )
-      continue;
+    if (image.parentElement?.localName === "picture") continue;
+    // `picture` may move the image into what it returns, so that takes its place.
     const place = image.ownerDocument.createTextNode("");
     image.before(place);
-    place.replaceWith(picture(image));
+    place.replaceWith(pageLinks.picture(image));
   }
 };
 
@@ -84,8 +81,8 @@ export function markdownSource(
   from: string | readonly SourceNode[],
 ): readonly SourceNode[] {
   const fragment =
-    typeof reading === "string" ? markdownBodyFragment(reading, pageLinks) : reading;
-  if (typeof reading !== "string") applyPageLinks(fragment);
+    typeof reading === "string" ? markdownBodyFragment(reading) : reading;
+  applyPageLinks(fragment);
   if (typeof from !== "string")
     return reviseSource(from, walkSource(fragment), WITHOUT_ROOTS);
   let at = 0;

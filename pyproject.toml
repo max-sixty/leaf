@@ -14,7 +14,7 @@ dev = [
 ]
 
 [tool.typos.files]
-# Generated output retains its original text, a planet its catalogue's name, a paper its
+# Generated output retains its original text, a planet its catalog's name, a paper its
 # title, and a wedding guest or a sung line its own language.
 ignore-hidden = false
 extend-exclude = [

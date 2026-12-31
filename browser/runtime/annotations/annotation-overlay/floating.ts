@@ -26,13 +26,17 @@
    it, such as a reading region it stands in, holds it in, and the `window`'s where the
    window's edge does. The surface names the plane from the constraint that bound its
    answer (`planeOf`), the holding box included, not from where the box landed. In the
-   page's plane the box is anchored (CSS anchor positioning) to the element it stands
-   beside, with its spot written as insets from that anchor, so the browser carries it
-   through every scroll that moves the anchor, in step with the words, as every box that
-   follows scrolled content is carried (dom/css-anchors.js). Words standing directly in a box that scrolls
-   them anchor to the nearest element beside them in that box, or to the start of what
-   it holds, which the same scroll carries (`anchorFor`), and words in a widget's shadow
-   tree to their own element, which the document names through a part. The surface is
+   page's plane the box hangs from the element it stands beside, its spot written as
+   insets from that anchor, so the browser carries it through every scroll that moves the
+   anchor, as every box that follows scrolled content is carried (dom/css-anchors.js). It
+   stands in the document where only the page's scroll moves the words and the box lies
+   inside the page (`standsInDocument`): every engine scrolls that in step. Elsewhere it
+   is a fixed box that CSS anchor positioning holds to its anchor, which WebKit moves late
+   (browser/browser-support.md, "A fixed box anchored to what scrolls, in WebKit"). Words
+   standing directly in a box that scrolls them anchor to the nearest element beside them
+   in that box, or to the start of what it holds, which the same scroll carries
+   (`anchorFor`), and words in a widget's shadow tree to their own element, which the
+   document names through a part. The surface is
    not cut at a scroller's edge, since it reaches past the words it is about, so it
    stands in no frame. In a region's plane the box is anchored to the box whose edge
    holds it, which the outer scrolls carry and that box's own scroll does not. Each
@@ -47,7 +51,6 @@
    that at every frame, but Firefox 159 solves it once and then carries the box by the
    scroll, as it does any anchored box, and WebKit 27.2 does the same under the wheel,
    so there a box beside a tall element rode off the window's top.
-   The box stays fixed, so native focus never scrolls the page under it.
    Unlike the margin's rows and Copy, the surface stays over the sticky headers a page
    declares rather than passing under them (dom/css-anchors.js, `headerLevels`): it is where
    the user is writing or reading a reply, and words scrolled under a stuck toolbar
@@ -55,7 +58,7 @@
 
    In either plane the box stands by the edges that hold it, one per axis (`held`). On
    the axis its placement stands it beside something, that is the edge facing it; on the
-   other, the edge its alignment names, the start for a centred box, or the edge the
+   other, the edge its alignment names, the start for a centered box, or the edge the
    surface names (a `hold` middleware's `edge`): the one it keeps still, or its foot
    where it keeps a line between its edges (comment-placement.js); and on an axis
    where the boundary shifted the box in, the edge against that boundary. Content that
@@ -69,10 +72,10 @@
    it.
 
    The root's scroll padding keeps a landing clear of the chrome (base.css). Chromium
-   and WebKit apply it to a caret reveal in an editor these surfaces hold too, carrying
-   the reveal through the box's anchor and moving the document beneath an editor already
-   in view. So while the user is in a `leaf-text` inside a box standing in a plane,
-   the root says so (`data-lf-floating-editor`, base.css), and is read again
+   and WebKit apply it to a caret reveal in an editor these surfaces hold too, moving the
+   document beneath an editor already in view. So while the user is in a `leaf-text`
+   inside a box standing in a plane, the root says so (`data-lf-floating-editor`,
+   base.css), and is read again
    as the user moves and as a box takes or leaves its plane (`readFloatingEditor`). The
    root is the scroller the padding belongs to; a `:has()` on it matches its argument
    against the whole document at each write. */
@@ -89,15 +92,26 @@ import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { readAtom } from "../../base/state-atom.js";
 import { registered } from "../../lib/effect-helpers.js";
 import { unhandledRunner } from "../../base/effect-runtime.js";
-import { Effect, FiberHandle, Layer } from "/vendor/effect-ui.js";
+import { afterScript } from "../../base/rendering.js";
+import { sameFields } from "../../base/snapshot.js";
+import { contains } from "../../lib/rect.js";
+import {
+  marginLaidOut,
+  pageExtent,
+  pageLaidOut,
+} from "../../readings/target-paint-geometry.js";
+import { AtomRegistry, Effect, FiberHandle, Layer } from "/vendor/effect-ui.js";
 import { watchCovers } from "../../dom/geometry.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {
   anchorBox,
   anchorElement,
   anchorFor,
+  anchorHolder,
   anchorName,
+  onlyPageScrolls,
 } from "../../dom/css-anchors.js";
+import { elementMatrix } from "../../dom/element-axes.js";
 import { renderedParent } from "../../shared/shadow-tree.js";
 import type {
   ComputePositionConfig,
@@ -138,7 +152,19 @@ type FloatingSelection = {
 };
 type Held = { x: "left" | "right"; y: "top" | "bottom" };
 type HeldData = { edges: Held; width: number; height: number };
-type AnchorAtData = { offset: Point | null; scale: Point };
+type AnchorAtData = { offset: Point | null; scale: Point; toWindow: Point };
+// The edges a box hangs by from an anchor, how far each stands from the anchor's start
+// edge on its axis, and, for a box standing in the document, where that start edge stands
+// in it.
+type Hung = {
+  anchor: Anchor;
+  edgeX: Held["x"];
+  edgeY: Held["y"];
+  x: number;
+  y: number;
+  atX: number | null;
+  atY: number | null;
+};
 
 export { floatingUi };
 
@@ -164,18 +190,31 @@ export async function positioningScale({
 // reference's rectangle in both, so any box measured with the reference can be named in
 // that space. Nothing where a transform, filter, or containment between the box and the
 // body makes some box other than the viewport its containing block, since an anchor
-// outside that block cannot position it.
+// outside that block cannot position it. A box standing in the document is placed from
+// Leaf's root, and `toWindow` carries a spot in that space to a fixed box's.
 const anchorAt = (reference: ReferenceElement): Middleware => ({
   name: "anchorAt",
   async fn(state) {
-    const { rects, elements, platform } = state;
-    if ((await platform.getOffsetParent?.(elements.floating)) !== window)
-      return { data: { offset: null } };
+    const { rects, elements, platform, strategy } = state;
+    let toWindow = { x: 0, y: 0 };
+    if (strategy === "absolute") {
+      const fixed = await platform.getElementRects({
+        reference,
+        floating: document.documentElement,
+        strategy: "fixed",
+      });
+      toWindow = {
+        x: fixed.reference.x - rects.reference.x,
+        y: fixed.reference.y - rects.reference.y,
+      };
+    } else if ((await platform.getOffsetParent?.(elements.floating)) !== window)
+      return { data: { offset: null, toWindow } };
     const client = reference.getBoundingClientRect();
     const scale = await positioningScale(state);
     return {
       data: {
         scale,
+        toWindow,
         offset: {
           x: rects.reference.x - client.left / scale.x,
           y: rects.reference.y - client.top / scale.y,
@@ -248,6 +287,7 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
   floating: HTMLElement;
   update: () => void;
 }) {
+  const registry = yield* AtomRegistry.AtomRegistry;
   const place = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
     Effect.map(unhandledRunner),
   );
@@ -255,69 +295,77 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
   let observer: object | null = null;
   let tenure = Object.freeze({});
   let stopWatching: (() => void) | null = null;
-  let lastAnchorStand: {
-    anchor: Anchor;
-    edgeX: "left" | "right";
-    edgeY: "top" | "bottom";
-    lengthX: number;
-    lengthY: number;
-  } | null = null;
+  let hung: Hung | null = null;
   // Writes the held edges' insets and clears the free ones.
   const inset = (insets: Partial<Record<Side, string>>) => {
     for (const edge of INSETS)
       if (insets[edge] === undefined) floating.style.removeProperty(edge);
       else floating.style.setProperty(edge, insets[edge]);
   };
-  // Each held edge's inset from the same edge of the box's containing block.
+  // Each held edge's inset from the same edge of the window.
   const placedAt = ({ x, y, middlewareData }: Position) => {
-    lastAnchorStand = null;
+    hung = null;
     const { edges, width, height }: HeldData = middlewareData.held;
+    const { toWindow }: AnchorAtData = middlewareData.anchorAt;
+    const left = x + toWindow.x;
+    const top = y + toWindow.y;
+    floating.style.removeProperty("position");
     floating.style.removeProperty("position-anchor");
     inset({
-      [edges.x]: edges.x === "left" ? px(x) : fromFar(x + width),
-      [edges.y]: edges.y === "top" ? px(y) : fromFar(y + height),
+      [edges.x]: edges.x === "left" ? px(left) : fromFar(left + width),
+      [edges.y]: edges.y === "top" ? px(top) : fromFar(top + height),
     });
   };
-  // Each held edge's inset from the anchor's start edge on its axis, which `anchor()`
-  // resolves as an inset on whichever side the property names. An anchor lost between
-  // placements retains the last solved spot until its owner repositions or withdraws
-  // the box. Replacing a target must not send an active editor off screen between
-  // the native anchor disappearing and the next asynchronous solve.
+  const inDocument = () => hung !== null && hung.atX !== null;
+  // Where `anchor` stands in the document, from the corner an absolute box is placed by.
+  const documentSpot = (anchor: Anchor) => {
+    floating.style.position = "absolute";
+    const { left, top } = anchorBox(anchor);
+    const corner = floating.offsetParent!.getBoundingClientRect();
+    return {
+      atX: atLayoutPrecision(left - corner.left),
+      atY: atLayoutPrecision(top - corner.top),
+    };
+  };
+  // Writes each held edge's inset from the anchor's start edge on its axis. `anchor()`
+  // resolves that edge for a fixed box, as an inset on whichever side the property names,
+  // and `lost` is where the edge stood, which holds the box if the anchor goes: replacing
+  // a target must not send an active editor off screen before the next asynchronous
+  // solve. An absolute box can't ask for it, since `anchor()` reaches only what the box's
+  // containing block holds and Leaf's root holds none of the page.
+  const hang = (next: Hung, lost: Point = { x: 0, y: 0 }) => {
+    // Scrolling carries the anchor itself. Re-solving an unchanged offset must
+    // not write a new fallback position and repaint the page's highlights.
+    if (hung && sameFields(hung, next)) return;
+    hung = next;
+    const { anchor, edgeX, edgeY, x, y, atX, atY } = next;
+    if (atX === null) floating.style.removeProperty("position");
+    floating.style.positionAnchor = anchorName(anchor);
+    const from = (side: "left" | "top", fallback: string, length: number) =>
+      `calc(${atX === null ? `anchor(${side}, ${fallback})` : fallback} + ${px(length)})`;
+    const across = atX ?? lost.x;
+    const down = atY ?? lost.y;
+    inset({
+      [edgeX]: from("left", edgeX === "left" ? px(across) : fromFar(across), x),
+      [edgeY]: from("top", edgeY === "top" ? px(down) : fromFar(down), y),
+    });
+  };
   const anchoredAt =
-    (anchor: Anchor, at: Point) =>
+    (anchor: Anchor, at: Point, spot: typeof documentSpot | null) =>
     ({ x, y, middlewareData }: Position) => {
       const { edges, width, height }: HeldData = middlewareData.held;
-      const lengthX = atLayoutPrecision(
-        edges.x === "left" ? x - at.x : at.x - x - width,
+      const { toWindow }: AnchorAtData = middlewareData.anchorAt;
+      hang(
+        {
+          anchor,
+          edgeX: edges.x,
+          edgeY: edges.y,
+          x: atLayoutPrecision(edges.x === "left" ? x - at.x : at.x - x - width),
+          y: atLayoutPrecision(edges.y === "top" ? y - at.y : at.y - y - height),
+          ...(spot?.(anchor) ?? { atX: null, atY: null }),
+        },
+        { x: at.x + toWindow.x, y: at.y + toWindow.y },
       );
-      const lengthY = atLayoutPrecision(
-        edges.y === "top" ? y - at.y : at.y - y - height,
-      );
-      // Scrolling carries the anchor itself. Re-solving an unchanged offset must
-      // not write a new fallback position and repaint the page's highlights.
-      if (
-        lastAnchorStand &&
-        lastAnchorStand.anchor === anchor &&
-        lastAnchorStand.edgeX === edges.x &&
-        lastAnchorStand.edgeY === edges.y &&
-        lastAnchorStand.lengthX === lengthX &&
-        lastAnchorStand.lengthY === lengthY
-      )
-        return;
-      const from = (side: "left" | "top", length: number, fallback: string) =>
-        `calc(anchor(${side}, ${fallback}) + ${px(length)})`;
-      floating.style.positionAnchor = anchorName(anchor);
-      inset({
-        [edges.x]: from("left", lengthX, edges.x === "left" ? px(at.x) : fromFar(at.x)),
-        [edges.y]: from("top", lengthY, edges.y === "top" ? px(at.y) : fromFar(at.y)),
-      });
-      lastAnchorStand = {
-        anchor,
-        edgeX: edges.x,
-        edgeY: edges.y,
-        lengthX,
-        lengthY,
-      };
     };
   let stand = placedAt;
   let placementProof: PlacementProof | null = null;
@@ -357,6 +405,44 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
         )
       : floating.getBoundingClientRect();
   }
+  // Whether an absolute box here stands in the document's own pixels: it is drawn, and
+  // nothing around it holds it still, scrolls it, or turns or scales it.
+  const inPagePixels = () =>
+    floating.getClientRects().length > 0 &&
+    onlyPageScrolls(floating.parentElement!) &&
+    elementMatrix(floating).isIdentity;
+  // Whether an answer that stands the box beside `context`'s words can stand it in the
+  // document, which every engine scrolls with the words: only the page's scroll moves
+  // them, and the box, with what hangs off it, lies inside the page, which it would
+  // lengthen otherwise.
+  function standsInDocument(context: Node, answer: Position) {
+    const { left, top, right, bottom } = clientBox(answer);
+    return (
+      inPagePixels() &&
+      contains(pageExtent(), {
+        left,
+        top,
+        right: Math.max(right, left + floating.scrollWidth),
+        bottom: Math.max(bottom, top + floating.scrollHeight),
+      }) &&
+      onlyPageScrolls(context)
+    );
+  }
+  // Layout moves the words without a box in the document, so it is stood by them again
+  // before that layout paints. An anchor a revision took leaves it where it stood.
+  const followLayout = () => {
+    if (
+      inDocument() &&
+      inPagePixels() &&
+      anchorHolder(hung!.anchor).getClientRects().length
+    )
+      hang({ ...hung!, ...documentSpot(hung!.anchor) });
+  };
+  // The margin hears moves that change no size.
+  for (const moved of [pageLaidOut, marginLaidOut])
+    yield* registered(() =>
+      registry.subscribe(moved, () => inDocument() && afterScript(followLayout)),
+    );
   return {
     // `reference` is what `computePosition` receives; `element` is the node it stands
     // for; `autoUpdate` declares which other mechanical changes invalidate its
@@ -446,7 +532,7 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
       const answer = yield* Effect.promise(() =>
         computePosition(measured, floating, {
           ...options,
-          strategy: "fixed",
+          strategy: inDocument() && inPagePixels() ? "absolute" : "fixed",
           middleware: [...options.middleware, held, anchorAt(measured)],
         }),
       );
@@ -470,7 +556,13 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
       setAttrIfChanged(floating, "data-lf-plane", plane);
       readFloatingEditor();
       hearScrolls(context);
-      stand = frameAnchor ? anchoredAt(frameAnchor, at!) : placedAt;
+      stand = frameAnchor
+        ? anchoredAt(
+            frameAnchor,
+            at!,
+            plane === "page" && standsInDocument(context, answer) ? documentSpot : null,
+          )
+        : placedAt;
       // anchorAt proves the solver's containing block is the window. Other
       // containing blocks have no declared prediction in this selection.
       placementProof = at
@@ -554,7 +646,7 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
       place(Effect.void);
       // The last placement's writer holds the element it anchored to.
       stand = placedAt;
-      lastAnchorStand = null;
+      hung = null;
       stopWatching?.();
       scrolls?.stop();
       scrolls = null;
@@ -567,7 +659,7 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
       stood.delete(floating);
       delete floating.dataset.lfPlane;
       readFloatingEditor();
-      for (const property of ["position-anchor", ...INSETS])
+      for (const property of ["position", "position-anchor", ...INSETS])
         floating.style.removeProperty(property);
     },
   };

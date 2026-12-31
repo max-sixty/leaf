@@ -125,14 +125,14 @@ export const maxLineLength = 20000;
 /** Offsets preserve original line endings even when Shiki normalizes its lines. Returns
  * the tokens and the grammar state their last line ends in, which a later call takes as
  * `state` to continue from it: a text tokenized a part at a time, each part from the
- * state the one before it ended in, is coloured as the whole text would be.
+ * state the one before it ended in, is colored as the whole text would be.
  *
- * A line shorter than `maxLineLength` is coloured to its end however long it takes, and
+ * A line shorter than `maxLineLength` is colored to its end however long it takes, and
  * a longer one, such as minified code, stays in plain ink. The main thread's time is
  * bounded by length rather than by Shiki's default of 500 ms a line, because a time
  * limit depends on the machine's load: a grammar's first line pays for compiling the
  * rules it reaches, which on a loaded machine runs past 500 ms and leaves the tail of a
- * short line uncoloured. The maintainer chose the length bound over tokenizing in a
+ * short line uncolored. The maintainer chose the length bound over tokenizing in a
  * worker. The cap is VS Code's; a line just under it takes nearly a second unloaded. */
 /** @param {string} source @param {string} lang @param {import("@shikijs/core").GrammarState} [state] */
 export async function tokenize(source, lang, state) {
@@ -140,7 +140,7 @@ export async function tokenize(source, lang, state) {
 }
 
 /** `tokenize` for `lang` as a synchronous call, once its grammar and the theme have
- * loaded, for a caller that colours text as it lays it out, a line at a time. */
+ * loaded, for a caller that colors text as it lays it out, a line at a time. */
 /** @param {string} lang */
 export async function tokenizer(lang) {
   const instance = await createHighlighter({ langs: [lang] });
@@ -148,10 +148,10 @@ export async function tokenizer(lang) {
   return (source, state) => tokenized(instance, source, lang, state);
 }
 
-/** Each declaration a token's style can hold, as `tokenize` writes it, once: each colour
- * Leaf's theme names, and each font style. A token's style holds one colour and the
+/** Each declaration a token's style can hold, as `tokenize` writes it, once: each color
+ * Leaf's theme names, and each font style. A token's style holds one color and the
  * font styles of every rule that matches it, as a Markdown heading's bold joins its
- * colour, so a caller that styles tokens by name, as an editor's highlighter does,
+ * color, so a caller that styles tokens by name, as an editor's highlighter does,
  * names these and gives a token the names its style holds. */
 /** @returns {[string, string][]} */
 export const tokenDeclarations = () => {

@@ -9,8 +9,8 @@ without hunting for it each time.
 Give that experience the best space on the page. Keep titles, introductions,
 callouts, and navigation compact so the first screen on desktop shows the
 main finding, visual, comparison, or decision controls. Let size, weight and
-space say what matters most, not a coloured edge on a box. Choose type,
-colour, spacing and tone that belong to the subject. A draft or screenshot can
+space say what matters most, not a colored edge on a box. Choose type,
+color, spacing and tone that belong to the subject. A draft or screenshot can
 tell you exactly what the page must hold while leaving its whole design open.
 
 ## Show the subject
@@ -84,17 +84,17 @@ tab shows it whole, the full headline or question in `<h1>`, a
 selected themes. Past a short draft, keep CSS and scripts in files under `page/`, linked
 as `/page/styles.css`, so that a later edit touches only the file it changes.
 
-Where the page has no theme, choose the type, colours and spacing that suit this subject,
+Where the page has no theme, choose the type, colors and spacing that suit this subject,
 in the page's own CSS. Leaf adds none of its own there, so what you leave unstyled shows
 in the browser's black Times, and a picture shows at its own size however narrow its box.
 Leave about 8px between a table's left and right edges and the words in its first and last
 columns: the user can point at a whole row, and its highlight follows those edges.
 Set `--lf-paper`, `--lf-ink` and `--lf-accent` on `:root` to carry your palette through to
 Leaf’s controls. Leaf derives `--lf-muted` for secondary text and `--lf-rule` for
-hairlines from `--lf-paper` and `--lf-ink`. A page with light colours only opens white for
+hairlines from `--lf-paper` and `--lf-ink`. A page with light colors only opens white for
 someone who keeps their browser dark: set `color-scheme: light dark` on `:root` and write
-each colour as `light-dark(<light>, <dark>)`, or, for a palette in one scheme, set
-`color-scheme` to that scheme, so controls, status text and syntax colours match. The font
+each color as `light-dark(<light>, <dark>)`, or, for a palette in one scheme, set
+`color-scheme` to that scheme, so controls, status text and syntax colors match. The font
 tokens are `--lf-serif`, `--lf-sans` and `--lf-mono`, and `$public-styling` in the page
 reference lists the rest.
 

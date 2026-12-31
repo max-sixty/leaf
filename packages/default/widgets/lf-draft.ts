@@ -354,7 +354,7 @@ const TextField = Html.customElement({
 });
 
 // Source's keys start from the draft's id, so a code block's Copy finds this draft's
-// block and no other draft's (readings/block-anchors.js, `blockAnchor`).
+// block and no other draft's (readings/block-attributes.js, `blockAnchor`).
 const drawnWords = (
   saved: string,
   from: string | readonly SourceNode[],

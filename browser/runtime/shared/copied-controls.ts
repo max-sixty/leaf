@@ -1,4 +1,4 @@
-/* The controls of an exported page that nothing answers: each stands greyed, and one tip,
+/* The controls of an exported page that nothing answers: each stands grayed, and one tip,
    placed by CSS alone, says why at whichever the reader points at. */
 import { actionClass } from "./control-faces.js";
 import { setAttrIfChanged } from "../lib/dom-diff.js";

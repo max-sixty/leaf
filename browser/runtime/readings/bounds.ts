@@ -38,7 +38,7 @@
    nested bounds is the region's body, and the bounded host is marked `data-lf-scroll-inner`
    so `base.css` moves the bound off the host onto that box.
 
-   The view that draws a bounded block holds it, from the Mount on the block
+   The view that draws a scrollable block holds it, from the Mount on the block
    (`ReadingRegion`'s `scrollable`, reading-regions.js): the authored tree for a page's or a
    message's block, the WidgetHost for a widget its declaration bounds, and a widget's own view
    through `asReadingRegion`. The Mount holds the block (`holdBound`) while its view
@@ -85,7 +85,7 @@ const heldBy = (box: Element) => {
   return held?.box === box ? held : null;
 };
 
-// Whether the box's bounded block follows its end and the user is there.
+// Whether the box's scrollable block follows its end and the user is there.
 export const followingItsEnd = (box: Element) =>
   Boolean(heldBy(box)?.follow?.standsAtEnd());
 
@@ -99,8 +99,11 @@ export function holdBound(
 ) {
   const held: Held = { bounded, box: null, follow: null };
   let stopRegion: (() => void) | null = null;
+  // A box out of the document takes no write: a release as Effect UI swaps a widget's
+  // loading host for its own would otherwise undo, on the discarded host, the write
+  // its hold made in the same task.
   const anchor = () => {
-    if (held.box)
+    if (held.box?.isConnected)
       inlineStyle(held.box).overflowAnchor = held.follow?.standsAtEnd() ? "none" : "";
   };
   let anchoring: number | null = null;

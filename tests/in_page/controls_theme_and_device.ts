@@ -50,16 +50,16 @@ export function flashDuration(subject: Element): number | null {
   return typeof duration === "number" ? duration : null;
 }
 
-/** Add a two-line block after `neighbour`, select from the first line into the
+/** Add a two-line block after `neighbor`, select from the first line into the
  *  second, and dress the block as Leaf dresses code (readings/code-highlighting.ts,
  *  `highlightCode`): what the selection says before and after, and how many lines the
  *  dressed block boxes. */
 export async function dressSelectedBlock(
-  neighbour: Element,
+  neighbor: Element,
 ): Promise<{ before: string; after: string; lines: number }> {
   const block = document.createElement("pre");
   block.textContent = "first line\nsecond line\n";
-  neighbour.after(block);
+  neighbor.after(block);
   const text = block.firstChild;
   const selection = getSelection();
   if (!text || !selection) throw new Error("nothing to select in the block");

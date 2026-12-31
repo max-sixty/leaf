@@ -279,11 +279,12 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         yield* documentLayout.open;
         yield* Layer.build(
           focusModeLayer({
-            openThread: (threadId) =>
-              void anchorTravel.openPageThread(threadId, { intent: arrivalIntent }),
+            openThread: (threadId) => void anchorTravel.openPageThread(threadId),
             landSlice: (slice) => {
               const target = !config.offlineInteractive ? arrivalFocusIn(slice) : null;
               if (!target) return false;
+              // The user asked for this in the page around, so it supersedes the arrival.
+              restoration?.abort();
               if (focused(read) !== target) focusDestination(target, "move");
               return true;
             },

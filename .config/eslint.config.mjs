@@ -47,6 +47,7 @@ const runtimePrimitives = [
   "dom/user-inputs.js",
   "dom/control-selectors.js",
   "base/page-paint.js",
+  "base/page-readiness.js",
   "base/pointer.js",
   "base/rendering.js",
   "base/frame-visibility.js",
@@ -1995,7 +1996,7 @@ export default [
     languageOptions: cssLanguageOptions,
     rules: {
       "leaf-css/property-prefix": "error",
-      "leaf-css/theme-colours": "error",
+      "leaf-css/theme-colors": "error",
       "leaf-css/theme-radii": "error",
       "leaf-css/theme-motion": "error",
       "leaf-css/theme-lifts": "error",
@@ -2008,13 +2009,13 @@ export default [
     },
   },
   {
-    // Sheets that own theme colour definitions and raw palette tokens.
+    // Sheets that own theme color definitions and raw palette tokens.
     files: [
       "browser/styles/tokens.css",
       "packages/reading/theme.css",
       "packages/ui/theme.css",
     ],
-    rules: { "leaf-css/theme-colours": "off" },
+    rules: { "leaf-css/theme-colors": "off" },
   },
   {
     // Sheets that own corner-radius token definitions.

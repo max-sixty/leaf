@@ -458,8 +458,8 @@ test("sections list innermost scope first, Escape last on the page, and quick sh
         stands: /** @type {const} */ ("around"),
         rows: [
           {
-            command: "test.labelled",
-            title: "Labelled act",
+            command: "test.labeled",
+            title: "Labeled act",
             keys: ["z", "F9"],
             label: "z / F9",
             does: "runs",
@@ -505,7 +505,7 @@ test("sections list innermost scope first, Escape last on the page, and quick sh
       "navigation.release",
     ]);
     assert.deepEqual(keycaps(s, "option.choose-two"), ["2"]);
-    assert.deepEqual(keycaps(s, "test.labelled"), ["z / F9"]);
+    assert.deepEqual(keycaps(s, "test.labeled"), ["z / F9"]);
     assert.deepEqual(keycaps(s, "aim.comment"), ["⌥ click"]);
 
     // Turning quick shortcuts off keeps headings and keyless labels, strips quick keys,
@@ -518,13 +518,13 @@ test("sections list innermost scope first, Escape last on the page, and quick sh
       "On this page",
     ]);
     assert.deepEqual(keycaps(s, "option.choose-two"), []);
-    assert.deepEqual(keycaps(s, "test.labelled"), ["F9"]);
+    assert.deepEqual(keycaps(s, "test.labeled"), ["F9"]);
     assert.deepEqual(keycaps(s, "aim.comment"), ["⌥ click"]);
 
     s.shared(QuickShortcuts, true);
     ackMounts(s);
     assert.deepEqual(keycaps(s, "option.choose-two"), ["2"]);
-    assert.deepEqual(keycaps(s, "test.labelled"), ["z / F9"]);
+    assert.deepEqual(keycaps(s, "test.labeled"), ["z / F9"]);
   });
 });
 

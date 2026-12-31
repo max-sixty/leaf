@@ -56,7 +56,7 @@ const missingThreadsApi = async (page: string): Promise<Array<string>> => {
   );
 };
 
-const labelled = (drawn: ReadonlyArray<ControlSnapshot>, label: RegExp): number =>
+const labeled = (drawn: ReadonlyArray<ControlSnapshot>, label: RegExp): number =>
   drawn.findIndex(({ text, ariaLabel }) => label.test(`${text} ${ariaLabel}`));
 
 const isPressable = (control: ControlSnapshot): boolean =>
@@ -85,7 +85,7 @@ const operate = async (live: LivePage): Promise<Verdict> => {
   const name = `<lf-check-item id=${id}>`;
 
   const initial = await snapshot(item);
-  const index = labelled(initial.controls, ACTION_LABEL);
+  const index = labeled(initial.controls, ACTION_LABEL);
   if (index < 0) {
     return failed(`no approve/block button found inside live ${name}`, {
       controls: initial.controls,
@@ -132,7 +132,7 @@ const operate = async (live: LivePage): Promise<Verdict> => {
   if ((await commentBox.count()) > 0) {
     problems.push("a comment box was already open before clicking the comment control");
   }
-  const comment = labelled((await snapshot(item)).controls, COMMENT_LABEL);
+  const comment = labeled((await snapshot(item)).controls, COMMENT_LABEL);
   if (comment < 0) {
     problems.push(`no comment/thread button found on live ${name}`);
   } else {

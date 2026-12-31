@@ -71,7 +71,7 @@ const tabLink = Object.assign(document.createElement("link"), {
 });
 tabLink.dataset.lfRuntime = "";
 document.head.append(tabLink);
-// The mark with one colour written over it. A style element appended last outranks the
+// The mark with one color written over it. A style element appended last outranks the
 // file's own rules, the dark-scheme block included, since a media query carries no
 // specificity of its own. So this knows nothing about the icon beyond that class.
 function iconUrl(mark: Element, color: string) {
@@ -87,7 +87,7 @@ function iconUrl(mark: Element, color: string) {
     encodeURIComponent(new XMLSerializer().serializeToString(svg))
   );
 }
-// Loads the icon once and paints the tab in the colour the mark it stands on wears for
+// Loads the icon once and paints the tab in the color the mark it stands on wears for
 // each tone the view draws on it. A tone drawn before the icon arrives is painted as it
 // does. The href is written only on change: an unchanged reading must not hand the
 // browser its icon again at each clock tick (host/state-feed.js, `TICK_MS`). It has the

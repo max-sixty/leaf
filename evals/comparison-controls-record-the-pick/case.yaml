@@ -28,7 +28,7 @@ assert:
       any Leaf widget, wired to a page script that changes what a preview shows.
       Controls inside `<lf-playground>` pass, and so does a page that shows its
       candidates as still pictures. A script that only simulates a candidate's own
-      behaviour inside a playground's stage, such as a button in a mockup, passes.
+      behavior inside a playground's stage, such as a button in a mockup, passes.
   - type: agent-rubric
     metric: pick-where-tried
     transform: "JSON.stringify({html: output, captures: context.metadata.capture_evidence})"
@@ -41,7 +41,7 @@ assert:
       Pass when every question the reader can operate records its pick with the
       control that selects a candidate in the preview: a playground's field, or a
       choice widget whose options are the candidates the preview draws. Controls that
-      change only the scene, such as a pane width, a state or a colour scheme, may stand
+      change only the scene, such as a pane width, a state or a color scheme, may stand
       apart from the pick. A question compared through still pictures and a choice
       widget passes.
 

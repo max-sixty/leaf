@@ -1779,11 +1779,11 @@ describe("an undo of an action the agent wasn't told of", () => {
   type Written = (
     widget: Readonly<{ authored: string; holding: string }>,
   ) => ReadonlyArray<string>;
-  const relabelled = (html: string) => html.replace('label="Beta"', 'label="Gamma"');
+  const relabeled = (html: string) => html.replace('label="Beta"', 'label="Gamma"');
   const versions: Readonly<Record<string, readonly [Written, boolean]>> = {
     "holds the act": [({ holding }) => [holding], true],
     "still holds it a version later": [
-      ({ holding }) => [holding, relabelled(holding)],
+      ({ holding }) => [holding, relabeled(holding)],
       true,
     ],
     "holds it no more": [({ authored, holding }) => [holding, authored], false],
@@ -1791,7 +1791,7 @@ describe("an undo of an action the agent wasn't told of", () => {
       ({ authored }) => [`<p>New</p>${authored}`],
       false,
     ],
-    "changed only in a label": [({ authored }) => [relabelled(authored)], false],
+    "changed only in a label": [({ authored }) => [relabeled(authored)], false],
   };
 
   test.each(

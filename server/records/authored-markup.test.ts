@@ -528,7 +528,7 @@ describe("Authored markup & sample contracts", () => {
             msg(
               "plan",
               "<style>p { color: red }</style>",
-              ' colour="red"',
+              ' color="red"',
               "nobody",
               '<template id="child" data-sample><lf-unknown></lf-unknown></template>',
             ),

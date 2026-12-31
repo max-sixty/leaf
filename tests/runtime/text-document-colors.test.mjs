@@ -1,9 +1,9 @@
-/* Code blocks and text documents paint each token colour through separate highlights
-   named by the colour's variable (lib/syntax-tokens.js, `tokenHighlight`):
+/* Code blocks and text documents paint each token color through separate highlights
+   named by the color's variable (lib/syntax-tokens.js, `tokenHighlight`):
    `browser/runtime/marks.css` declares `lf-syntax-*` on `[data-lf-syntax]` and its
    descendants, and `packages/default/styles/text-document.css` declares `lf-token-*` on
    windowed text-document rows so scrolling a document never touches plain code blocks.
-   Every colour the token theme gives must have both, or its tokens stand in plain ink. */
+   Every color the token theme gives must have both, or its tokens stand in plain ink. */
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,16 +20,16 @@ const textDocumentCss = readFileSync(
   "utf8",
 );
 
-test("every token colour has the highlight rule that paints it", () => {
-  const colours = new Set(
+test("every token color has the highlight rule that paints it", () => {
+  const colors = new Set(
     leafTheme.tokenColors
       .map(({ settings }) => settings.foreground)
-      .filter((colour) => colour && colour !== foreground),
+      .filter((color) => color && color !== foreground),
   );
-  assert.ok(colours.size > 0);
-  for (const colour of colours) {
-    const name = colour.match(/^var\(--lf-([\w-]+)\)$/)?.[1];
-    assert.ok(name, `${colour} is no colour variable`);
+  assert.ok(colors.size > 0);
+  for (const color of colors) {
+    const name = color.match(/^var\(--lf-([\w-]+)\)$/)?.[1];
+    assert.ok(name, `${color} is no color variable`);
     assert.match(
       marksCss,
       new RegExp(

@@ -130,7 +130,7 @@ lf-file-editor {
   }
   /* The conflict's choices hang from the control that names them, inward from its edge,
    * and flip above it where the window has no room below. The other two sides are taken
-   * back from the popover UA rule, which centres a popover with inset 0 and auto margins.
+   * back from the popover UA rule, which centers a popover with inset 0 and auto margins.
    * It wears the popover face (controls.css, `.lf-popover`). */
   :scope .lf-file-editor-choices {
     position-anchor: --lf-file-editor-conflict;

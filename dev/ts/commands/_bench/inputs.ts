@@ -122,7 +122,7 @@ interface Target {
   x: number;
   y: number;
   width: number;
-  centres: ReadonlyArray<readonly [x: number, y: number]>;
+  centers: ReadonlyArray<readonly [x: number, y: number]>;
   prefix: string;
   ref: string;
   id: string;
@@ -318,13 +318,13 @@ const boxOf = async (locator: Playwright.Locator) => {
   return box;
 };
 
-const centreOf = async (locator: Playwright.Locator) => {
+const centerOf = async (locator: Playwright.Locator) => {
   const { x, y, width, height } = await boxOf(locator);
   return [x + width / 2, y + height / 2] as const;
 };
 
 const pointAt = async (tab: Tab, locator: Playwright.Locator): Promise<void> => {
-  await tab.page.mouse.move(...(await centreOf(locator)));
+  await tab.page.mouse.move(...(await centerOf(locator)));
   await tab.settled();
 };
 
@@ -555,15 +555,15 @@ const designKey = key("l");
 const enterDesign = async (tab: Tab): Promise<void> => {
   await unfocus(tab);
   const controls = tab.page.locator("[role=tab]");
-  const centres = [await centreOf(controls.nth(0)), await centreOf(controls.nth(1))];
-  tab.target.centres = centres;
-  await tab.page.mouse.move(...centres[0]!);
+  const centers = [await centerOf(controls.nth(0)), await centerOf(controls.nth(1))];
+  tab.target.centers = centers;
+  await tab.page.mouse.move(...centers[0]!);
   await designKey(tab);
   await tab.settled();
 };
 
 const inspectStep = (tab: Tab): Promise<void> =>
-  tab.page.mouse.move(...tab.target.centres[(tab.sample + 1) % 2]!);
+  tab.page.mouse.move(...tab.target.centers[(tab.sample + 1) % 2]!);
 
 const openPicker = async (tab: Tab): Promise<void> => {
   await enterDesign(tab);
@@ -617,13 +617,13 @@ const aimAtCapture = async (tab: Tab): Promise<void> => {
   }
   await openMenu(tab.page);
   const row = '.lf-fp-item[data-lf-row="command:capture.area.open"]';
-  tab.target.centres = [await centreOf(tab.page.locator(row).first())];
+  tab.target.centers = [await centerOf(tab.page.locator(row).first())];
   await tab.settled();
 };
 
 const captureToggle = async (tab: Tab): Promise<void> => {
   if (tab.sample % 2 !== 0) await escape(tab);
-  else await tab.page.mouse.click(...tab.target.centres[0]!);
+  else await tab.page.mouse.click(...tab.target.centers[0]!);
 };
 
 const aimAtTitle = async (tab: Tab): Promise<void> => {
@@ -737,7 +737,7 @@ const aimAtResolve = async (tab: Tab): Promise<Goals> => {
   const resolve = tab.page.locator(".lf-margin-preview .lf-resolve");
   await resolve.waitFor({ state: "visible" });
   await ended(tab.page);
-  await tab.page.mouse.move(...(await centreOf(resolve)));
+  await tab.page.mouse.move(...(await centerOf(resolve)));
   // Stop short of the 600 ms tooltip rest (`pointAt`), so the click measures resolving
   // without also dismissing an open tooltip.
   await tab.quiet(400);
@@ -916,7 +916,7 @@ const openTabs = async (tab: Tab): Promise<void> => {
           )
         );
       },
-      "an opened tab's lines were never coloured",
+      "an opened tab's lines were never colored",
       firstLine(d),
     );
   }
@@ -1053,7 +1053,7 @@ const aimAtVersions = async (tab: Tab): Promise<Goals> => {
 // what it changes). Design mode, Draw mode and Capture area run before any input adds a
 // mark or opens a tab. Inputs that open tabs follow inputs on the first shown document,
 // and page search runs before `browse` since each tab `browse` opens keeps its syntax
-// colour for every later input.
+// color for every later input.
 export const INPUTS: Readonly<Record<string, Input>> = {
   click: makeInput(press, {
     count: 4,

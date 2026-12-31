@@ -32,6 +32,7 @@ import {
   Option,
   Renderer,
   Schema,
+  Stream,
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
@@ -842,6 +843,7 @@ export const Options = Html.component({
             ),
             ...own.map(({ words, name }, index) =>
               OwnAnswer(h, {
+                groupId,
                 words,
                 face: {
                   mark: offered ? "press" : "image",
@@ -951,9 +953,8 @@ const DOUBLE_TAP_MS = 1000;
 const ShowChoice = Mount.makeStream(
   "ShowChoice",
   { args: { onPage: Schema.Boolean, hasUnsent: Schema.Boolean } },
-  (host: HTMLElement, { onPage, hasUnsent }) =>
+  (host: HTMLElement, { onPage, hasUnsent }, changes) =>
     listenEvents<OptionsMessage>((say, signal) => {
-      if (hasUnsent) say(OptionsMessage.Revealed());
       // A click aimed at an option's body or mark picks it, where the mark is a live
       // checkbox, and is the group's: a press on an option card's marked words opens no
       // thread (annotations/composing/box.ts). Where the group takes no pick now, the
@@ -1012,7 +1013,20 @@ const ShowChoice = Mount.makeStream(
         capture: true,
         signal,
       });
-    }),
+    }).pipe(
+      // Words the user has yet to send open a settled group, whether they were there
+      // when it mounted or the group settled over them in a revision.
+      Stream.merge(
+        Stream.concat(
+          Stream.succeed(hasUnsent),
+          Stream.map(changes, (next) => next.hasUnsent),
+        ).pipe(
+          Stream.changes,
+          Stream.filter((unsent) => unsent),
+          Stream.map(() => OptionsMessage.Revealed()),
+        ),
+      ),
+    ),
 );
 
 export default defineWidget("lf-options", Options);

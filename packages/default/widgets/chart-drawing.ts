@@ -203,7 +203,7 @@ function drawPlot(
       event.type === "input" || Element.prototype.dispatchEvent.call(built, event);
   }
   // The drawing is the <svg> carrying the author's ariaLabel: a legend Plot puts beside
-  // it is an <svg> too, a colour ramp one of its own.
+  // it is an <svg> too, a color ramp one of its own.
   const drawing = [built, ...built.children].find(
     (node) => node instanceof SVGSVGElement && node.hasAttribute("aria-label"),
   );
@@ -223,7 +223,7 @@ function drawPlot(
   for (const swatch of built.querySelectorAll('[class$="-swatch"] > svg'))
     swatch.setAttribute("aria-hidden", "true");
   if (!(drawing instanceof SVGSVGElement))
-    throw new Error("Plot did not draw its labelled SVG");
+    throw new Error("Plot did not draw its labeled SVG");
   drawing.setAttribute("role", "img");
   // Dependency defaults join the same tier as widget defaults. Leaf's chart
   // face and paper remain stylesheet-owned; authored Plot style options keep
@@ -441,7 +441,7 @@ export class ChartDrawing {
     const entries: Part[] = [];
     const texts: Part[] = [];
     // Plot sets its legends, and the title and caption an author gives it, beside the
-    // drawing. A colour ramp is one entry, named by its title.
+    // drawing. A color ramp is one entry, named by its title.
     for (const beside of built === svg ? [] : built.children) {
       if (beside === svg || beside.matches("style")) continue;
       const ramp = beside instanceof SVGSVGElement;

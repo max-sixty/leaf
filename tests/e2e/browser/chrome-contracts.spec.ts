@@ -743,19 +743,21 @@ test("a page mode restyles only what the pointer is over", async ({ page, serve 
   const capture = await panelControl(page, "command:capture.area.open");
   await page.mouse.move(box.x + 20, box.y + box.height / 2);
   await capture.focus();
-  moves["capture area in"] = await maxRestyled(page, () =>
-    page.keyboard.press("Enter"),
+  // Capture area has no key, so its press in the Leaf menu also closes the menu, whose
+  // own elements restyle in the same pass as the mode's.
+  const menu = await capture.evaluate(
+    (el) => el.closest(".lf-floating-panel")!.querySelectorAll("*").length,
   );
+  const captureIn = await maxRestyled(page, () => page.keyboard.press("Enter"));
   await expect(root).toHaveAttribute("data-lf-capture-area", "");
   await expect(words).toHaveCSS("cursor", "crosshair");
   moves["capture area out"] = await maxRestyled(page, () =>
     page.keyboard.press("Escape"),
   );
   await expect(root).not.toHaveAttribute("data-lf-capture-area", "");
-  expect(
-    Math.max(...Object.values(moves)),
-    JSON.stringify({ ...moves, whole }),
-  ).toBeLessThan(whole / 4);
+  const counts = JSON.stringify({ ...moves, captureIn, menu, whole });
+  expect(Math.max(...Object.values(moves)), counts).toBeLessThan(whole / 4);
+  expect(captureIn, counts).toBeLessThan(whole / 4 + menu);
 });
 
 test.describe("restyle scaling without shift cameras", () => {
@@ -2717,6 +2719,37 @@ test(
     await page.evaluate(() => (window as ChromeTestWindow).__cover!(330));
     for (let frame = 0; frame < 3; frame += 1) await rendered(page);
     expect(await foot()).toBe(213);
+  },
+);
+
+test(
+  "a page scrolled with the keyboard up stays where the user leaves it",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const words = `<p>${"The roof was felted in 2009 and patched twice since. ".repeat(3)}</p>`;
+    const served = await serve(
+      leafPage(
+        "Roof",
+        `<h1>Roof</h1>${words.repeat(12)}<textarea id="own" rows="2"></textarea>${words.repeat(12)}`,
+      ),
+    );
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const field = page.locator("#own");
+    const cover = (height: number) =>
+      page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), height);
+    await field.tap();
+    await cover(330);
+    await rendered(page);
+    await page.keyboard.type("Felt");
+    // The user scrolls until the window's top cuts the field, and Safari's height for the
+    // page wavers meanwhile, as it does on iOS 27.3.
+    await field.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top + 10));
+    const left = await page.evaluate(() => scrollY);
+    for (const height of [330 + 1 / 64, 330]) {
+      await cover(height);
+      await rendered(page);
+    }
+    expect(await page.evaluate(() => scrollY)).toBe(left);
   },
 );
 

@@ -43,7 +43,7 @@ script draws what those controls drive.
 Give what a script draws an element of its own that your markup leaves empty, such as a
 `<tbody>` it fills. Leaf draws the rest of the page, and an element that both of them write
 can show a mix of the two after a revision. Leaf typesets formulas and, under a theme such
-as `ui`, colours code; for a `<pre><code class="language-…">` or formula your script
+as `ui`, colors code; for a `<pre><code class="language-…">` or formula your script
 writes, call `highlightCode(element)` from `/runtime/widget-api.js` once it's in the page.
 
 Two other forms suit a larger part:

@@ -13,7 +13,7 @@
    Opening a view cues nothing it already holds, and admission and later descriptor
    paints never replay the cue. The fragment is captured inertly before its first
    upgrade; presentation waits for preparation before capturing typed authored state. */
-import { blockAnchor, codeAttributes } from "../../readings/block-anchors.js";
+import { blockAnchor, codeAttributes } from "../../readings/block-attributes.js";
 import {
   Atom,
   Component,
@@ -1030,8 +1030,8 @@ export function messageReading(
 
 // The tint a turn arrives in, a message or a step's face (transcript.js):
 // one phase drives every paint of its ground (surfaces.css, `--lf-msg-arrival`).
-// CSS resolves the tint and resting colour at the node after insertion; Firefox's Web
-// Animations interpolates a var() colour keyframe discretely. The shared motion gate
+// CSS resolves the tint and resting color at the node after insertion; Firefox's Web
+// Animations interpolates a var() color keyframe discretely. The shared motion gate
 // answers for restoration and reduced motion. It fades on a flash's curve
 // (dom/motion.js, `backgroundFlash`).
 export const arrivalTint = (node: Element) =>

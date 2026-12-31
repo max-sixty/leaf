@@ -25,10 +25,10 @@ type Point = [number, number];
 type Rgb = readonly [number, number, number];
 type CoverPoint = { index: number; point: Point; side: string; width: number };
 
-// The share of a run's samples the ring's colour must cover. A run hit testing found
+// The share of a run's samples the ring's color must cover. A run hit testing found
 // clear but painted over, or never painted, reads near nought.
 const RUN_DRAWN = 0.9;
-// The fewest unpainted samples, 4px apart, that count: a neighbour's edge blending into
+// The fewest unpainted samples, 4px apart, that count: a neighbor's edge blending into
 // a short run's end sample is one.
 const RUN_MISSED = 3;
 // How far across its edge a whole run's band may stand from its rectangle. A sticky box of a
@@ -74,8 +74,8 @@ export async function samplePng(
   return { width, height, pixels };
 }
 
-// Whether a computed colour paints nothing.
-const clear = (colour: string) => /^(transparent$|rgba\(.*,\s*0\))/.test(colour);
+// Whether a computed color paints nothing.
+const clear = (color: string) => /^(transparent$|rgba\(.*,\s*0\))/.test(color);
 
 function deepFocus(): Element | null {
   let e = document.activeElement;
@@ -156,13 +156,13 @@ function shadowed(box: Element): Edges {
 // The ring's ink as the browser resolves it, in both of the spellings the layer writes
 // it in. Read back through an outline so a comparison is between values of one kind:
 // read straight off an element, a custom property serializes as it was written while
-// `outline-color` serializes as it resolved, and the two agree for a plain hex colour
+// `outline-color` serializes as it resolved, and the two agree for a plain hex color
 // and for nothing more exotic. Read straight, `color-mix()` or `light-dark()` in a package's
 // ink would leave every rule in the layer uncredited and the gate red on a page
 // drawing every ring correctly.
 //
 // `mixed` is the srgb triple a `color-mix()` resolves the ink into, which is a
-// different serialization of the same colour, so a shadow written that way is read on the
+// different serialization of the same color, so a shadow written that way is read on the
 // triple and not on the whole string.
 //
 // In <head>, because this must not put a node in the page's own content while the page is
@@ -235,7 +235,7 @@ export function ringCandidates(): { pseudo: Pseudo; carrier: Carrier }[] {
   // at. Its own comment carries what makes a shadow that band rather than a lift.
   const hereShadow = (cs: CSSStyleDeclaration) => shadowBand(cs, ringInk, mixed);
   // Whether this box paints the layer's ring: `--lf-focus-ring` is
-  // `var(--lf-focus-ring-w) solid var(--lf-ok)`, so style, width and colour are all what
+  // `var(--lf-focus-ring-w) solid var(--lf-ok)`, so style, width and color are all what
   // the element computes them to.
   //
   // Or the same band cast as a shadow, which is the same ring to the user and so the
@@ -376,14 +376,14 @@ export function ringsDrawn(rectangles: (Edges | null)[]): DrawnRing[] | null {
   // label is its checkbox's: it wears the focused control's ring.
   const wearer = focused && ringBox(focused);
   const { ringInk } = ringSwatch();
-  // A colour as the screenshot holds it, whatever space it was written in: a canvas
+  // A color as the screenshot holds it, whatever space it was written in: a canvas
   // paints it into sRGB.
   const canvas = document.createElement("canvas").getContext("2d", {
     willReadFrequently: true,
   });
-  const srgb = (colour: string) => {
+  const srgb = (color: string) => {
     canvas!.clearRect(0, 0, 1, 1);
-    canvas!.fillStyle = colour;
+    canvas!.fillStyle = color;
     canvas!.fillRect(0, 0, 1, 1);
     return [...canvas!.getImageData(0, 0, 1, 1).data.slice(0, 3)];
   };
@@ -541,7 +541,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): DrawnRing[] | null {
     }
     // Whether a box paints at a ring sample: its fill anywhere, or its border where the
     // sample lies on it. A face drawn by its border alone, such as a playground choice,
-    // can cover a pixel of its neighbour's ring, which a reading of fills alone misses.
+    // can cover a pixel of its neighbor's ring, which a reading of fills alone misses.
     const paints = (n: Element, x: number, y: number) => {
       const s = getComputedStyle(n);
       if (s.backgroundImage !== "none" || !clear(s.backgroundColor)) return true;
@@ -663,7 +663,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): DrawnRing[] | null {
           // A hit on a pseudo-element names its host, whose styles don't say what the
           // pseudo-element paints there, as with the transparent reach an option's
           // mark lays over its row's ring. So the screenshot confirms the cover, as
-          // it does a neighbour's (below).
+          // it does a neighbor's (below).
           coverPoints.push({
             index: covers.length,
             point: [x, y],
@@ -734,7 +734,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): DrawnRing[] | null {
         // order. A static holder does not, and the question is then whether the control
         // stands above that layer at all — which is what a z-index of its own says, and
         // what the grip's `z-index: 1` says: nothing painting there can reach its ring,
-        // whatever holds it. A control that names none shares the layer, and a neighbour
+        // whatever holds it. A control that names none shares the layer, and a neighbor
         // lifted into it can stand over the ring, so the reading reports it.
         const control = inside.findIndex((n) => renderedUnder(n, el));
         // Whether this box stands clear of the layer a box with no z-index of its own
@@ -855,11 +855,11 @@ export function ringsDrawn(rectangles: (Edges | null)[]): DrawnRing[] | null {
     // testing with the run under it gone. So each run is also read off the screenshot where
     // nothing in front of the ring takes hits, which leaves every box hit testing
     // can see to the reading above and its excuses. `confirmRings` checks the
-    // screenshot and reports a run the ring's colour doesn't cover.
+    // screenshot and reports a run the ring's color doesn't cover.
     //
-    // Only the layer's own ring is read, whose colour is known; a rounded ring's
+    // Only the layer's own ring is read, whose color is known; a rounded ring's
     // corners curve off the run's line, so the run is read short of them. A ring
-    // the screenshot can't show in its known colour is left to the reading above:
+    // the screenshot can't show in its known color is left to the reading above:
     // one faded with its box, as a disabled control is at reduced opacity; one scaled,
     // whose band lands on fractional pixels and blends with its ground; and an inline
     // box's split over lines, whose fragments each wear their own ring rather than
@@ -929,7 +929,7 @@ export function ringsDrawn(rectangles: (Edges | null)[]): DrawnRing[] | null {
       ringAt: at(ring),
       runs,
       // A hit names a candidate cover, not outline paint. Confirm it in pixels
-      // where the ring has an unscaled, opaque colour the screenshot can read.
+      // where the ring has an unscaled, opaque color the screenshot can read.
       coverPoints: readable ? coverPoints : [],
       here,
       mark: el.matches("[data-lf-mark]"),
@@ -1087,10 +1087,10 @@ export function newStop(): "empty" | "seen" | "new" {
 // answer to where the keyboard is and accepting one from any ancestor would pass every
 // stop on a page with one shadowed box above it.
 //
-// Every colour is resolved through a swatch rather than compared as written, and the
+// Every color is resolved through a swatch rather than compared as written, and the
 // ring's ink is resolved twice: `outline-color` serializes as the browser resolved it, and a
 // `color-mix` resolves into a different space than a plain token does, so the ring's
-// `rgb(...)` and the shadow's `color(srgb ...)` are the same colour written two ways and
+// `rgb(...)` and the shadow's `color(srgb ...)` are the same color written two ways and
 // each needs the browser to say so.
 export function seenStop(): string | null {
   const e = deepFocus();

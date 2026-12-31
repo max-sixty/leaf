@@ -195,7 +195,7 @@ function snapOut(reading: PageReading, at: number, back: boolean) {
   const { raw, fences } = reading;
   const behind = fences.filter((f) => f <= at).at(-1) ?? 0;
   const ahead = fences.find((f) => f >= at) ?? raw.length;
-  // An EDGE's neighbours are the nearest characters, not the nearest cells: an empty
+  // An EDGE's neighbors are the nearest characters, not the nearest cells: an empty
   // text node is an empty segment, which puts two EDGEs flush, and every reader of the
   // reading's points steps over its edges.
   const joined = (i: number) => {

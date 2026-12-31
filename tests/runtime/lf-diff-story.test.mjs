@@ -154,7 +154,7 @@ test("a file closed across a revision opens without the rows its earlier parse d
         digits: 1,
         columns: 2,
         rows: [],
-        coloured: true,
+        colored: true,
       };
       s.send(DiffMessage.RenderedFile({ path: "b.py", rendering: earlier }));
       s.send(DiffMessage.ToggledFile({ path: "b.py", open: true }));
@@ -165,8 +165,8 @@ test("a file closed across a revision opens without the rows its earlier parse d
   ));
 
 /** Draws `path` as the story's Subscription for its rows would. @param {any} s
- *  @param {string} path @param {{coloured?: boolean, expandedKey?: string}} [given] */
-const draw = (s, path, { coloured = false, expandedKey = "" } = {}) =>
+ *  @param {string} path @param {{colored?: boolean, expandedKey?: string}} [given] */
+const draw = (s, path, { colored = false, expandedKey = "" } = {}) =>
   s.send(
     DiffMessage.RenderedFile({
       path,
@@ -176,7 +176,7 @@ const draw = (s, path, { coloured = false, expandedKey = "" } = {}) =>
         digits: 1,
         columns: 2,
         rows: [],
-        coloured,
+        colored,
       },
     }),
   );
@@ -216,21 +216,21 @@ test("open files are highlighted once their plain rows stand, and land in batche
       s.send(DiffMessage.ToggledFile({ path: "f.py", open: false }));
       assert.deepEqual(under(s, "highlight"), paths.slice(0, 5));
       highlight(s, "a.py");
-      assert.deepEqual(under(s, "colour"), ["a.py"]);
+      assert.deepEqual(under(s, "color"), ["a.py"]);
       highlight(s, "b.py");
-      assert.deepEqual(under(s, "colour"), ["a.py", "b.py"]);
+      assert.deepEqual(under(s, "color"), ["a.py", "b.py"]);
       // A file the user holds back stays due as others become ready.
-      draw(s, "b.py", { coloured: true });
+      draw(s, "b.py", { colored: true });
       highlight(s, "c.py");
-      assert.deepEqual(under(s, "colour"), ["a.py"]);
+      assert.deepEqual(under(s, "color"), ["a.py"]);
       assert.deepEqual(under(s, "highlight"), ["d.py", "e.py"]);
       highlight(s, "e.py");
-      assert.deepEqual(under(s, "colour"), ["a.py", "c.py", "e.py"]);
+      assert.deepEqual(under(s, "color"), ["a.py", "c.py", "e.py"]);
     },
     patches("a.py", "b.py", "c.py", "d.py", "e.py", "f.py"),
   ));
 
-test("files opened after others are coloured land from the first again", () => {
+test("files opened after others are colored land from the first again", () => {
   const paths = ["a.py", "b.py", "c.py", "d.py"];
   story(
     (s) => {
@@ -238,7 +238,7 @@ test("files opened after others are coloured land from the first again", () => {
         s.send(DiffMessage.ToggledFile({ path, open: true }));
         draw(s, path);
         highlight(s, path);
-        draw(s, path, { coloured: true });
+        draw(s, path, { colored: true });
         s.send(DiffMessage.ToggledFile({ path, open: false }));
       }
       for (const path of ["e.py", "f.py"]) {
@@ -246,7 +246,7 @@ test("files opened after others are coloured land from the first again", () => {
         draw(s, path);
       }
       highlight(s, "e.py");
-      assert.deepEqual(under(s, "colour"), ["e.py"]);
+      assert.deepEqual(under(s, "color"), ["e.py"]);
     },
     { ...patches(...paths, "e.py", "f.py"), collapsed: true },
   );
@@ -260,9 +260,9 @@ test("the files that are ready land once the last one still waiting is closed or
       (s) => {
         for (const path of paths) draw(s, path);
         for (const path of paths.slice(0, 3)) highlight(s, path);
-        assert.deepEqual(under(s, "colour"), ["a.py", "b.py"]);
+        assert.deepEqual(under(s, "color"), ["a.py", "b.py"]);
         end(s);
-        assert.deepEqual(under(s, "colour"), ["a.py", "b.py", "c.py"]);
+        assert.deepEqual(under(s, "color"), ["a.py", "b.py", "c.py"]);
       },
       patches(...paths),
     );
@@ -325,7 +325,7 @@ test("file view keeps its active file in the tab across asks, reveals, and steps
               digits: 1,
               columns: 2,
               rows: [],
-              coloured: true,
+              colored: true,
             },
           }),
         );
@@ -627,7 +627,7 @@ const drawn = (lines, gap) => ({
   shown: { before: "v1", after: "v1" },
   expandedKey: "",
   digits: 2,
-  coloured: true,
+  colored: true,
   columns: 2,
   rows: [
     ...lines.map((line) => ({

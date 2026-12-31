@@ -30,7 +30,11 @@ import {
   waitUntilReady,
   wordBox,
 } from "../../harness/waits.ts";
-import { scrollWrites, withLaunchedWatchedBrowser } from "../../harness/watches.ts";
+import {
+  consumeBrowserErrors,
+  scrollWrites,
+  withLaunchedWatchedBrowser,
+} from "../../harness/watches.ts";
 import { readCaret } from "../drafts/helpers.ts";
 import {
   assertFollowsInEveryFrame,
@@ -51,7 +55,10 @@ import {
   FIELD,
   firstSlot,
   placement,
+  pointAt,
   reopenCard,
+  sendFromBox,
+  standAt,
   wheelBy,
 } from "./helpers.ts";
 
@@ -188,9 +195,9 @@ for (const [region, given] of Object.entries(RETURNS)) {
     browserName,
     serve,
   }) => {
-    // Chrome 159 leaves a box placed by CSS anchoring out of the first frame that shows
-    // its anchor again, on a plain page with no Leaf code too, and the regions it does so
-    // in differ by platform (#6539). These cases fail again once Chrome draws that frame.
+    // Chrome 159 leaves the box out of the first frame that shows its words again, as it
+    // does any box placed by CSS anchoring on a plain page with no Leaf code, and the
+    // regions it does so in differ by platform (#6539). These cases fail again once Chrome draws that frame.
     const dropped =
       browserName === "chromium" &&
       Number.parseInt(browser.version()) >= 159 &&
@@ -780,6 +787,73 @@ test("a comment box on words alone in a scroller paints in the frame they scroll
   await rendered(page);
   await page.mouse.move(words.x + 60, words.y + 60);
   await assertFollowsInEveryFrame(page, "#quote");
+});
+
+// Playwright's WebKit on Linux draws an anchored box in step too, so the run that can catch
+// this is `test-macos` (browser/browser-support.md, "A fixed box anchored to what scrolls,
+// in WebKit").
+for (const [surface, selector] of [
+  ["comment box", BOX],
+  ["thread card", CARD],
+] as const) {
+  test(
+    `an open ${surface} scrolls with the page in every frame`,
+    { tag: "@webkit" },
+    async ({ page, serve }) => {
+      const served = await serve(
+        leafPage(
+          "A passage down the page",
+          `<h1>Work</h1>${tall(1200)}${PASSAGE}${tall(1800)}`,
+          {
+            head:
+              `<style>#paint-target { background: ${SUBJECT_MARK}; }` +
+              ` ${selector} { outline: 8px solid ${FOLLOWER_MARK} !important; }</style>`,
+          },
+        ),
+      );
+      await openPage(page, served.url);
+      const target = page.locator("#paint-target");
+      await standAt(target, 0.4);
+      await pointAt(target);
+      await expect(page.locator(FIELD)).toBeFocused();
+      if (surface === "thread card") {
+        await page.keyboard.insertText("Which archive?");
+        await sendFromBox(page);
+      }
+      await expect(page.locator(selector)).toHaveAttribute("data-lf-plane", "page");
+      await rendered(page);
+      await page.mouse.move(20, 500);
+      await assertFollowsInEveryFrame(page, ":root");
+    },
+  );
+}
+
+test("an open comment box follows its words as a picture over them loads late", async ({
+  page,
+  serve,
+}) => {
+  // The page is shorter than its window, so its own size says nothing of the move.
+  const served = await serve(
+    leafPage("A late picture", `<h1>Work</h1><img id="late" alt="Plan">${PASSAGE}`),
+  );
+  await openPage(page, served.url);
+  const target = page.locator("#paint-target");
+  await pointAt(target);
+  await expect(page.locator(FIELD)).toBeFocused();
+  await rendered(page);
+  const offset = async () => (await boxEdges(page)).top - (await boundsOf(target)).y;
+  const before = { offset: await offset(), top: (await boundsOf(target)).y };
+  await page.locator("#late").evaluate((picture: HTMLImageElement) => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="90"/>';
+    picture.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    return picture.decode();
+  });
+  expect((await boundsOf(target)).y).toBeGreaterThan(before.top + 40);
+  await expect
+    .poll(async () => Math.abs((await offset()) - before.offset))
+    .toBeLessThan(1);
+  // The picture, which says no size of its own, moves the page.
+  await consumeBrowserErrors(page, { code: "moved-without-input" });
 });
 
 test("a wheel during a placement's solve is carried exactly once", async ({

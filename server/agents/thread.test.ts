@@ -502,9 +502,9 @@ describe("agents/thread", () => {
         yield* cmdStamp(pageDir, "v2");
 
         const relabel = options("ship", "now", "later").replace(">now<", ">tonight<");
-        const relabelled = yield* edit(asked.id, `Ship it?\n\n${relabel}`);
-        assert.strictEqual(relabelled.records![0]!.revision, 2);
-        assert.deepStrictEqual(relabelled.told, advice("ship", true));
+        const relabeled = yield* edit(asked.id, `Ship it?\n\n${relabel}`);
+        assert.strictEqual(relabeled.records![0]!.revision, 2);
+        assert.deepStrictEqual(relabeled.told, advice("ship", true));
         assert.isTrue((yield* structure).byId.has("ship-later"));
 
         // An answer in the user's own words rests on the widget alone.

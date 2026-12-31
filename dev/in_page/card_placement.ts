@@ -26,7 +26,7 @@ function aimAt(subject: string, quote: string | null) {
 
 /** Scroll the case's quoted words, or its block, to the window's middle, or the block's
  *  top to the window's top where the block is taller than the window. */
-export function centre(subject: string, quote: string | null): void {
+export function center(subject: string, quote: string | null): void {
   const { block, range } = aimAt(subject, quote);
   const r = (range ?? block).getBoundingClientRect();
   scrollBy(0, r.top - Math.max(0, (innerHeight - r.height) / 2));

@@ -7,7 +7,7 @@ import { named } from "../../dev/in_page/control_name.js";
 type Box = [number, number, number, number, string] | null;
 type Watch = { names: string[]; boxes: Box[] };
 
-// The controls the last `watchNeighbours` or `watchChrome` picked.
+// The controls the last `watchNeighbors` or `watchChrome` picked.
 let watched: Element[] = [];
 
 // Being rendered is the load-bearing half of what is watched. A control inside a fold the
@@ -32,8 +32,8 @@ const watch = (controls: Element[]): Watch => {
  *  gesture. A target margin entry's row is its cluster; contribution and options
  *  wrappers do not split the visible row. Other controls use their parent. Identity
  *  holds across the press and the measure is on the screen: moving the containing row
- *  carries every neighbour out from under the user's aim too. */
-export function watchNeighbours(el: Element, sel: string): Watch {
+ *  carries every neighbor out from under the user's aim too. */
+export function watchNeighbors(el: Element, sel: string): Watch {
   const band = el.getBoundingClientRect();
   const sameLine = (n: Element) => {
     const r = n.getBoundingClientRect();

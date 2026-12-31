@@ -305,12 +305,14 @@ export const OptionItem = <Msg>(
 export const OwnAnswer = <Msg>(
   h: Html.H<Msg>,
   {
+    groupId,
     words,
     face,
     press,
     walk,
     collapsed,
   }: {
+    groupId: string;
     words: string;
     face: Face;
     press: Msg;
@@ -340,7 +342,7 @@ export const OwnAnswer = <Msg>(
         .key("words")
         .class("lf-own-words lf-markdown-body lf-ui")
         .attr("data-lf-echo", "")
-        .children(renderSource(h, markdownSource(words, `own:${words}`))),
+        .children(renderSource(h, markdownSource(words, `own:${groupId}:${words}`))),
     );
 
 export const ownAnswers = (group: Element): Element[] => [

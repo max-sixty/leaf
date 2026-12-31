@@ -177,7 +177,7 @@ const landed = (x: number, y: number) => {
 // A control's aim is its box together with any absolutely positioned pseudo it hangs
 // that takes presses, its reach (surfaces.css), because a control enlarges its target
 // outside layout rather than make the visible line or row taller. A reach only counts
-// as far as a press there lands on the control: a box that clips it, or a neighbour
+// as far as a press there lands on the control: a box that clips it, or a neighbor
 // standing over it, cuts it short, which its computed size would not show. So where
 // the control is in view (`viewOf`), each end of its reach is pressed, and a reach
 // either end of which lands elsewhere counts for nothing; a control out of view keeps
@@ -195,9 +195,9 @@ function aim(el: Element, floor = Infinity): Aim {
     const width = parseFloat(at.width) || 0;
     const height = parseFloat(at.height) || 0;
     // A static control's reach can fill an ancestor, as a command's fills its
-    // row. Its centre is that containing block's, not the label's: on touch the
+    // row. Its center is that containing block's, not the label's: on touch the
     // description stands below the label. Computed insets locate the reach;
-    // keep the label's centre on axes where its face already meets the floor.
+    // keep the label's center on axes where its face already meets the floor.
     const owner =
       getComputedStyle(el).position === "static"
         ? el instanceof HTMLElement
@@ -282,9 +282,9 @@ function aim(el: Element, floor = Infinity): Aim {
 // stays put as its scroller moves (`stuckBox`), such as a sticky tab strip, stands
 // over the aim, and the aim's middle lies in the control's own layer rather than under
 // the panel, a dialog or a box that clips it. The walk reads what stands in view, has
-// the browser's own reveal centre the highest unread control in every scroller holding
+// the browser's own reveal center the highest unread control in every scroller holding
 // it, and reads again. A control the reveal can't move, such as a margin entry
-// anchored to the page, is centred by scrolling the page. One that no scroll brings
+// anchored to the page, is centered by scrolling the page. One that no scroll brings
 // wholly into view is read where it stands if its middle is in view, as a tab wider
 // than its strip's view is, and skipped otherwise, as a control under an open dialog
 // is. After each scroll the walk waits for the runtime to settle what the scroll set

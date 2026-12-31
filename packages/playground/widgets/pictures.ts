@@ -54,7 +54,7 @@ export function openPages(
   )
     return Promise.resolve([]);
   own.style.cssText += `;margin-inline: 0; inline-size: ${host.offsetWidth}px;`;
-  // What Leaf and the user have set on the root, such as the colour scheme.
+  // What Leaf and the user have set on the root, such as the color scheme.
   for (const { name, value } of document.documentElement.attributes)
     page.documentElement.setAttribute(name, value);
   const still = page.createElement("style");

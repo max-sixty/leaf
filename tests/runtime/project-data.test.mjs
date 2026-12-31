@@ -1483,14 +1483,14 @@ test("a datum drawn from data names what it shows across a keyed revision", asyn
     const widget = main.querySelector("#list");
     assert.deepEqual(shown(), ["From a", "feed-a", rowDigest("From a")]);
     // A revision that keeps the element and its binding keeps what its item names.
-    const relabelled = reviseSource(before, parse(markup("feed-a", "two")), ROOTS);
-    tree.revise(relabelled);
+    const relabeled = reviseSource(before, parse(markup("feed-a", "two")), ROOTS);
+    tree.revise(relabeled);
     await settle();
     assert.equal(main.querySelector("#list"), widget);
     assert.deepEqual(shown(), ["From a", "feed-a", rowDigest("From a")]);
     // One that binds it to another source, which draws the element anew, names that
     // source's.
-    tree.revise(reviseSource(relabelled, parse(markup("feed-b", "two")), ROOTS));
+    tree.revise(reviseSource(relabeled, parse(markup("feed-b", "two")), ROOTS));
     await settle();
     assert.deepEqual(shown(), ["From b", "feed-b", rowDigest("From b")]);
   } finally {

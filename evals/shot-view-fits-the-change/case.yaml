@@ -15,7 +15,7 @@ vars:
     notes:
 
     Toolbar icons. The user said every toolbar button looked slightly off. The icons
-    sat 3px below the middle of their labels; they are now centred on the label.
+    sat 3px below the middle of their labels; they are now centered on the label.
     Captures at one viewport: captures/toolbar/before.png and
     captures/toolbar/after.png (1200x420).
 

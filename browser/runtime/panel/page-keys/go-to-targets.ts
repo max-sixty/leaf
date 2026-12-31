@@ -307,7 +307,7 @@ export function targetReading({
     const rect = placement.badgeBox(member);
     if (!rect || !placement.exposes(member, rect, exposure)) return null;
     // Off what the target draws in its box, which can begin in padding nearer a
-    // neighbour's.
+    // neighbor's.
     const { left, top } =
       kind === "Field"
         ? fieldAnchor(member, rect)

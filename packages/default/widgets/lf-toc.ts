@@ -3,7 +3,7 @@
  *
  * A row's section is the page from its destination, the element its heading titles, to
  * the next row's. Its marks count what starts there. On the map each row stands at its
- * destination's place on the document's scale, moved only as far as its neighbours'
+ * destination's place on the document's scale, moved only as far as its neighbors'
  * labels need (the maintainer rejected even spacing). Where the labels don't fit, the
  * deepest levels leave the map, then all but a spread of the top one, and the row above
  * each counts its marks. */

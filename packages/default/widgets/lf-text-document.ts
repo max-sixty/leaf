@@ -26,8 +26,8 @@
  * document's text would be out of Find's reach. Line numbers are generated content
  * (text-document.css), so selecting or copying the source never includes them. The
  * rows stand in runs that the browser draws only in view (`RunView`), each sized ahead
- * of drawing by the lines its rows fill, and syntax colour is painted on the runs in
- * view alone, as highlights over their text (`RunColours`). Built whole, with a span
+ * of drawing by the lines its rows fill, and syntax color is painted on the runs in
+ * view alone, as highlights over their text (`RunColors`). Built whole, with a span
  * for each token and a gutter cell for each number, a page of large documents would
  * take seconds and gigabytes to show the one in view. The Markdown preview renders a
  * file, whose soft line breaks are spaces, so a paragraph wraps to the preview's width.
@@ -75,7 +75,7 @@
  * - On the Markdown preview when `for` names an editor (`PreviewEditMount`), double-click
  *   to jump to a source line.
  * - On the listing's `code` (`ListingDrawing`), the browser's work on the rows the
- *   view draws: the runs it draws, their colour, the drawn heights a new size leaves
+ *   view draws: the runs it draws, their color, the drawn heights a new size leaves
  *   out of date, and the line length it measures for `update`.
  *
  * `WidgetHost` marks `data-lf-rendered` on the element the view draws once the first drawing
@@ -83,7 +83,7 @@
  *
  * Rejected simpler alternatives (maintainer decision):
  * - Dropping the JS `pre-wrap` height simulator (`lineColumns`, `rowLines`, `forget()`,
- *   ~135 LOC) in favour of `1lh`/row estimates or `white-space: pre` horizontal scroll
+ *   ~135 LOC) in favor of `1lh`/row estimates or `white-space: pre` horizontal scroll
  *   was rejected: `1lh`/row underestimates wrapped `content-visibility: auto` chunks so
  *   single-shot `End` / scrollbar jumps stop short as skipped runs expand, and switching
  *   plain-text listings to horizontal scroll degrades wrapped document reading. Revisit if
@@ -365,7 +365,7 @@ function previewMarkdown(
 }
 
 // Rows per run: several times the lines a document's box shows, so the runs in view
-// are cheap to draw and colour, and a megabyte of text makes about 150 runs. A run
+// are cheap to draw and color, and a megabyte of text makes about 150 runs. A run
 // that grows past twice that splits (`relist`).
 const RUN = 128;
 
@@ -390,7 +390,7 @@ const NO_LISTING: Listing = Object.freeze({ runs: [], made: 0 });
 
 // The listing of `source` after `before`, the listing the view draws now. A line the new
 // text leaves keeps its row, the same object, so the view leaves its node, and the
-// selection and colour on it, as they were. A line the new text rewrites keeps its
+// selection and color on it, as they were. A line the new text rewrites keeps its
 // row's key with the new words, so its node stays and takes only the words that changed
 // (Leaf's text write, build/vendor.ts): a selection outside those words stays, and one
 // inside them collapses to where they start. Lines pair as a walk over whole rows pairs
@@ -405,7 +405,7 @@ const NO_LISTING: Listing = Object.freeze({ runs: [], made: 0 });
 // rows it held, and the rest stand in runs of `RUN` of their own. Lines added at a run's
 // edge, as a log's are, so move no row; only lines added inside a run past twice `RUN`
 // draw anew the shorter stretch of its rows. Rejected: runs that never split, where a
-// long paste inside a run makes one run of every line, drawn and coloured whole whenever
+// long paste inside a run makes one run of every line, drawn and colored whole whenever
 // any of it shows. A run a new text empties goes, and runs never join, so a session's
 // runs number no more than its text's rows.
 export function relist(before: Listing, source: string): Listing {
@@ -616,21 +616,21 @@ const RunView = (
     );
 };
 
-// Syntax colour for the runs the browser draws and their neighbours (`follow`), painted
+// Syntax color for the runs the browser draws and their neighbors (`follow`), painted
 // over their rows' text as highlights (`tokenHighlight` in lib/syntax-tokens.js, painted
 // by text-document.css) rather than spans, so the rows
-// stay one text each and colour costs nothing where the reader isn't looking. A run is
+// stay one text each and color costs nothing where the reader isn't looking. A run is
 // tokenized from the grammar state the run before it ended in (`syntax`), so a run
-// starting inside a block comment or a fenced code block is coloured as the whole text
+// starting inside a block comment or a fenced code block is colored as the whole text
 // would be. Those states are kept, and a run far down whose state isn't known yet is
 // painted at once from a fresh state, then again once `walk` has tokenized the runs
 // before it, a slice of the main thread at a time: waiting for its state, End on a large
-// text would stand uncoloured for seconds. Until then only a construct open across
+// text would stand uncolored for seconds. Until then only a construct open across
 // the run's first line, such as a docstring, reads wrong. A new listing keeps the
 // states and the paint of the runs before the first run it changed.
 type SyntaxState = Awaited<ReturnType<typeof syntax>>["state"];
 type Paint = { exact: boolean; ranges: [Highlight, StaticRange][] };
-class RunColours {
+class RunColors {
   /** The state each run starts in, as far down as it is known. */
   states: (SyntaxState | undefined)[] = [undefined];
   painted = new Map<Element, Paint>();
@@ -672,9 +672,9 @@ class RunColours {
   }
 
   // Paint the runs the browser draws (`shown`) and the run on either side of each, and
-  // no others, so a run scrolling into view is coloured before it shows: Firefox draws
+  // no others, so a run scrolling into view is colored before it shows: Firefox draws
   // a run only once it enters the view, and painted then, its first frame there stood
-  // uncoloured.
+  // uncolored.
   follow(code: Element, shown: ReadonlySet<Element>) {
     const runs = [...code.children];
     this.near.clear();
@@ -696,7 +696,7 @@ class RunColours {
   }
 
   // Paints `run` from its state where that is known, else from a fresh one, replacing
-  // its paint in the same task, so it never stands uncoloured between the two.
+  // its paint in the same task, so it never stands uncolored between the two.
   async #paint(code: Element, run: Element, version: number) {
     const current = () => version === this.version && this.near.has(run);
     if (!current() || this.painted.get(run)?.exact) return;
@@ -859,7 +859,7 @@ type Drawn = typeof Drawn.Type;
 // has presented (`drawLater`); null until the readings have looked.
 const Turn = Schema.NullOr(Schema.Literals(["now", "later"]));
 
-/** Whether the grammar that colours a document's source has loaded. */
+/** Whether the grammar that colors a document's source has loaded. */
 class Grammar extends Query.Service<Grammar>()("lf-text-document/Grammar", {
   args: { language: Schema.String },
   success: Schema.Boolean,
@@ -874,7 +874,7 @@ const loadGrammar = Grammar.toLayer(({ language }) =>
 );
 
 // What the listing's drawing follows: the listing the view draws, the line length that
-// sizes its runs, 0 columns until measured, and the language its rows are coloured in.
+// sizes its runs, 0 columns until measured, and the language its rows are colored in.
 const ListingArgs = Schema.Struct({
   listing: ListingValue,
   columns: Schema.Number,
@@ -899,8 +899,8 @@ export const TextDocumentMessage = UiSchema.TaggedEnum({
 type Msg = typeof TextDocumentMessage.Type;
 
 // The browser's work on the listing's rows, on the `code` the view draws them in
-// (`ListingMount`): which runs the browser draws, the syntax colour painted on them
-// (`RunColours`), the line length `update` sizes the runs by (`refit`), and the drawn
+// (`ListingMount`): which runs the browser draws, the syntax color painted on them
+// (`RunColors`), the line length `update` sizes the runs by (`refit`), and the drawn
 // heights a new size leaves out of date (`forget`). It stands for the Mount's lifetime,
 // and `close` releases what it holds.
 class ListingDrawing {
@@ -914,12 +914,12 @@ class ListingDrawing {
   // size each run was drawn with when last followed.
   drawn = new WeakSet<Element>();
   sized = new WeakMap<Element, string>();
-  // The runs the browser draws now, which syntax colour paints (`RunColours`), while
+  // The runs the browser draws now, which syntax color paints (`RunColors`), while
   // the listing has a box (`listed`), so a document in a tab closed since the page
-  // loaded takes no colour.
+  // loaded takes no color.
   shown = new Set<Element>();
   listed = false;
-  colours: RunColours | null = null;
+  colors: RunColors | null = null;
   // A new width gives the listing's lines another length, and its runs another height.
   // So can a new face, which shows where a drawn run changes height. The line length is
   // measured again in the next frame, outside the observer's delivery: measured in it
@@ -964,7 +964,7 @@ class ListingDrawing {
           if (runsInView(code).includes(target)) return;
           this.shown.delete(target);
         } else this.shown.add(target);
-        this.colourShown();
+        this.colorShown();
       },
       { capture: true, signal: this.signal },
     );
@@ -974,7 +974,7 @@ class ListingDrawing {
     this.#controller.abort();
     this.sizes.disconnect();
     this.sight.disconnect();
-    this.colours?.clear();
+    this.colors?.clear();
     this.shown.clear();
   }
 
@@ -986,10 +986,10 @@ class ListingDrawing {
   // Firefox can report a loop of undelivered notifications for a long document.
   follow({ listing, language }: ListingArgs) {
     const { code } = this;
-    if (this.colours?.lang !== language) {
-      this.colours?.clear();
-      this.colours = language
-        ? new RunColours(language, (error) => {
+    if (this.colors?.lang !== language) {
+      this.colors?.clear();
+      this.colors = language
+        ? new RunColors(language, (error) => {
             if (code.isConnected) reportFailure(code, error);
           })
         : null;
@@ -999,8 +999,8 @@ class ListingDrawing {
       for (const run of [...this.shown])
         if (run.parentElement !== code) this.shown.delete(run);
     this.listing = listing;
-    if (this.colours && this.colours.listing !== listing)
-      this.colours.changed(listing, code);
+    if (this.colors && this.colors.listing !== listing)
+      this.colors.changed(listing, code);
     if (first) {
       this.sight.observe(code);
       this.sizes.observe(code);
@@ -1009,7 +1009,7 @@ class ListingDrawing {
     this.forget();
     if (this.listed) this.refit();
     this.showLone();
-    this.colourShown();
+    this.colorShown();
   }
 
   // A skipped run keeps the height it was last drawn at, whatever its size says, until
@@ -1052,37 +1052,37 @@ class ListingDrawing {
   // As the listing takes a box, the runs it shows are read off their boxes
   // (`runsInView`), since the browser reports which runs it draws only after the frame;
   // without a box it shows none. Kept from before a fold instead, the runs a rewrite
-  // made while the fold was shut, which hold the lines now in view, stood uncoloured
+  // made while the fold was shut, which hold the lines now in view, stood uncolored
   // for a frame or two as it opened.
   list(listed: boolean) {
     if (listed === this.listed) return;
     this.listed = listed;
     this.shown.clear();
     if (listed) for (const run of runsInView(this.code)) this.shown.add(run);
-    this.colourShown();
+    this.colorShown();
   }
 
   // A fold closing over the listing, a closed tab's panel or a shut details, takes the
-  // colour of its runs out of the highlights every document shares. The fold makes the
+  // color of its runs out of the highlights every document shares. The fold makes the
   // runs `visible` (text-document.css), so they report nothing as it closes, but the
   // rows stop meeting their `pre`, which an intersection observer reports after the
-  // frame (`sight`). Kept, the colour of every tab a reader had opened would stand in
+  // frame (`sight`). Kept, the color of every tab a reader had opened would stand in
   // those highlights for the rest of the session, and the ranges they hold, growing with
-  // each tab opened, would slow uncolouring (`unpaint`) and hit tests at every scroll
+  // each tab opened, would slow uncoloring (`unpaint`) and hit tests at every scroll
   // step. A size
   // observer reports only a change from the size it last reported, and the fold opens
   // at that size, so the listing is observed afresh: the observer then reports its box
-  // before the frame that shows it paints, and the runs in view are coloured in that
-  // frame (`list`), as they would be if the fold kept their colour.
+  // before the frame that shows it paints, and the runs in view are colored in that
+  // frame (`list`), as they would be if the fold kept their color.
   fold() {
     this.list(false);
     this.sizes.unobserve(this.code);
     this.sizes.observe(this.code);
   }
 
-  colourShown() {
+  colorShown() {
     if (this.listing.runs.length)
-      this.colours?.follow(this.code, this.listed ? this.shown : new Set());
+      this.colors?.follow(this.code, this.listed ? this.shown : new Set());
   }
 
   // Tells `update` the line length the drawn rows hold, which sizes the runs.
@@ -1421,7 +1421,7 @@ const languageOf = ({ attrs, children }: typeof Props.Type) => {
   const named = sourceCodeLanguage(attrs, children);
   return named === undefined ? (attrs?.preview ?? null) : named;
 };
-// Whether a value can draw, its rows with their colour: its language's grammar has loaded.
+// Whether a value can draw, its rows with their color: its language's grammar has loaded.
 const loaded = (props: typeof Props.Type, grammar: Query.Result<typeof Grammar>) =>
   !languageOf(props) || (AsyncResult.isSuccess(grammar) && !grammar.waiting);
 
@@ -1722,7 +1722,7 @@ export const TextDocument = Html.component({
         )
         .children(
           busy && Tell(h, { key: "busy", props: { busy: true } }),
-          // A document whose words are drawn already stands without its new colours.
+          // A document whose words are drawn already stands without its new colors.
           failure !== null &&
             drawn !== value &&
             Tell(h, {

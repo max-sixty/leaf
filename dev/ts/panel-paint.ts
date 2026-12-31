@@ -7,7 +7,7 @@
  * Returns, for each route, the frames swapped between its input and the end of its
  * motion, how many distinct mark positions fell between the two resting places, the
  * frames missing the mark or the ring, and the greatest distance between the mark's
- * centre and the ring's, with the load average before and after. It makes the page's own
+ * center and the ring's, with the load average before and after. It makes the page's own
  * content transparent so authored ink can't pass for the mark or ring on any SOURCE.
  *
  * Frame delivery depends on scheduling: no intermediate positions means the sample
@@ -40,19 +40,19 @@ const settled = async (page: Playwright.Page): Promise<void> => {
   await waitForProbe(page, "restingIn", [PANEL]);
 };
 
-// The mark's and the ring's colours as a screenshot holds them. Computed style keeps a
-// colour in the space it was written in, such as the theme's oklab neutrals, so a canvas
+// The mark's and the ring's colors as a screenshot holds them. Computed style keeps a
+// color in the space it was written in, such as the theme's oklab neutrals, so a canvas
 // paints each and returns its sRGB channels.
-const markColours = (
+const markColors = (
   leaf: Playwright.Locator,
 ): Promise<{ readonly ring: Rgb; readonly mark: Rgb }> =>
   leaf.evaluate((node) => {
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d", { willReadFrequently: true });
     if (!context) throw new Error("missing 2d canvas context");
-    const rgb = (colour: string): readonly [number, number, number] => {
+    const rgb = (color: string): readonly [number, number, number] => {
       context.clearRect(0, 0, 1, 1);
-      context.fillStyle = colour;
+      context.fillStyle = color;
       context.fillRect(0, 0, 1, 1);
       const data = context.getImageData(0, 0, 1, 1).data;
       return [data[0]!, data[1]!, data[2]!];
@@ -68,7 +68,7 @@ const markColours = (
 interface RouteSample {
   readonly route: "keyboard" | "pointer";
   readonly action: string;
-  readonly colours: { readonly ring: Rgb; readonly mark: Rgb };
+  readonly colors: { readonly ring: Rgb; readonly mark: Rgb };
   readonly boxes: readonly [Box, Box];
   readonly frames: ReadonlyArray<string>;
 }
@@ -96,10 +96,10 @@ const analyzeFramesInPage = async (
         data: Uint8ClampedArray,
         width: number,
         height: number,
-        colour: Rgb,
+        color: Rgb,
         tolerance = 30,
       ): readonly [number, number, number, number] | null => {
-        const [r0, g0, b0] = colour;
+        const [r0, g0, b0] = color;
         let left = width;
         let top = height;
         let right = -1;
@@ -160,14 +160,14 @@ const analyzeFramesInPage = async (
           bitmap.close();
           const { data } = ctx.getImageData(0, 0, vp.width, stripHeight);
 
-          const mark = inkBox(data, vp.width, stripHeight, sample.colours.mark);
+          const mark = inkBox(data, vp.width, stripHeight, sample.colors.mark);
           if (mark === null) {
             missingMark += 1;
           } else {
             centers.push((mark[0] + mark[2]) / 2);
           }
           if (sample.route === "keyboard") {
-            const ring = inkBox(data, vp.width, stripHeight, sample.colours.ring);
+            const ring = inkBox(data, vp.width, stripHeight, sample.colors.ring);
             if (ring === null) {
               missingRing += 1;
             } else if (mark !== null) {
@@ -215,7 +215,7 @@ export async function run(
   expect: typeof import("playwright/test").expect,
 ) {
   const before = os.loadavg();
-  // Authored ink can share the mark's or the ring's colour. The chrome stands beside
+  // Authored ink can share the mark's or the ring's color. The chrome stands beside
   // the body, so a transparent body leaves only Leaf's chrome painted.
   await page.evaluate(() => {
     document.body.style.opacity = "0";
@@ -228,7 +228,7 @@ export async function run(
   const recorded: Array<{
     readonly route: "keyboard" | "pointer";
     readonly action: string;
-    readonly colours: { readonly ring: Rgb; readonly mark: Rgb };
+    readonly colors: { readonly ring: Rgb; readonly mark: Rgb };
     readonly boxes: readonly [Box, Box];
     readonly began: number;
     readonly ended: number;
@@ -261,7 +261,7 @@ export async function run(
       // What the setup drew, such as the field's focus outline, rests before
       // the route's clock starts.
       await settled(page);
-      const colours = await markColours(icon);
+      const colors = await markColors(icon);
       const start = await icon.boundingBox();
       if (start === null) throw new Error("missing .lf-fp-icon start box");
       const began = DateTime.toEpochMillis(DateTime.nowUnsafe());
@@ -277,7 +277,7 @@ export async function run(
       const ended = DateTime.toEpochMillis(DateTime.nowUnsafe());
       const end = await icon.boundingBox();
       if (end === null) throw new Error("missing .lf-fp-icon end box");
-      recorded.push({ route, action, colours, boxes: [start, end], began, ended });
+      recorded.push({ route, action, colors, boxes: [start, end], began, ended });
     }
     // Frames arrive after their swap, and stopping drops any still on the way,
     // so wait for the last ones before the screencast stops.
@@ -289,7 +289,7 @@ export async function run(
   const samples: Array<RouteSample> = recorded.map((item) => ({
     route: item.route,
     action: item.action,
-    colours: item.colours,
+    colors: item.colors,
     boxes: item.boxes,
     frames: frames
       .filter((f) => f.timestamp >= item.began && f.timestamp <= item.ended)

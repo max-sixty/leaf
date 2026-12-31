@@ -26,7 +26,7 @@
    block of the page or of a message, as a margin card's transcript does. A landing
    keeps that room too (`--lf-focus-ring-landing`, tokens.css), and a sticky row keeps
    it as its own padding; a box whose edge touches something that paints draws its ring
-   inset. A page's bounded block pads nothing at its sides, so it cuts a ring there
+   inset. A page's scrollable block pads nothing at its sides, so it cuts a ring there
    (tokens.css, "Where it stands").
 
    The comment box (`.lf-anchored-comment-box`): its field (`.lf-response-control`) and every
@@ -164,7 +164,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   /* The chrome's root, last in `body` (document-root.js). The page's styles end here:
      `all` drops every property the chrome would inherit from `body`, and every one a rule
      for the body's children (`body > :last-child`) sets here, which outweighs the guard
-     (chrome-guard.css). The root still takes the page's colour scheme, its text direction,
+     (chrome-guard.css). The root still takes the page's color scheme, its text direction,
      which `all` leaves, and its language, whose glyphs a message in that language draws
      with. Its tokens inherit, as custom properties do.
 
@@ -289,10 +289,10 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     height: 0;
   }
   /* Leaf's state is carried by the icon rather than an anonymous traffic light. The
-     mask is Leaf's mark, icon.svg, the one the tab wears. Shape is identity and colour
+     mask is Leaf's mark, icon.svg, the one the tab wears. Shape is identity and color
      is state, from the same registry-owned tones the tab icon wears, as its ink. A
      forced palette's later rule fills the tab icon's tone probe (`.lf-dot`,
-     panel/page-status.js) in the system's text colour, and forces the icon,
+     panel/page-status.js) in the system's text color, and forces the icon,
      whose symbol is drawn in its ink, to it by itself. */
   .lf-dot {
     background: currentColor;
@@ -447,7 +447,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   /* Unsent ink whose anchored comment box is put away, or whose element a revision took away, stays
      on the page dimmed, apart from the drawing the open anchored comment box carries. The user
      chose dimming over dashing for a draft; the user's ink stays, since
-     grey ink over the page read as the page's own strikethrough. */
+     gray ink over the page read as the page's own strikethrough. */
   .lf-drawing-mark.lf-drawing-parked path {
     stroke-opacity: 0.6;
   }
@@ -945,7 +945,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     cursor: default;
   }
   /* Each group is a list of its own, so a kind's symbol, an icon, a glyph or an emoji,
-     stands centred in a square a line tall, and every group's names start on one edge. */
+     stands centered in a square a line tall, and every group's names start on one edge. */
   .lf-page-map-action > .lf-row-lead {
     width: 1lh;
     justify-items: center;
@@ -1168,7 +1168,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
   }
   /* The margin's bars (features/margin-bars.js), in one lane outside the marks round
      their block. Where a question waits on the user, in the user's green. Where the
-     agent is at work, in the work's colour its margin entry wears while it works: it
+     agent is at work, in the work's color its margin entry wears while it works: it
      comes and goes with the work, whose start the margin entry's pulse acknowledges.
      What changed since the comparison's base, in the muted ink (tokens.css, "Leaf's
      own marks"). Beside one block, the work's covers the change's, and a question's
@@ -1334,7 +1334,7 @@ body:has(> .lf-chrome[data-lf-presses-mark])
     }
   }
 
-  /* A forced palette keeps the chrome's states in platform colours rather than freezing
+  /* A forced palette keeps the chrome's states in platform colors rather than freezing
      the product palette with forced-color-adjust. The pressed border is important, so
      it holds over the more specific face of every control that can be pressed. The
      focus ring needs nothing here: --lf-focus-ring is Highlight in a forced palette

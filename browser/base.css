@@ -94,7 +94,7 @@
    copies off the row it routes to. What the two word markers keep is the word and not the
    shape: a control that survives paper gives up its ground, corner, border, underline,
    marker and pointer hand, because nothing on a sheet can answer the press they promise.
-   Colour stays, being part of what the control says.
+   Color stays, being part of what the control says.
 
    Paper opens what a page puts behind a gesture, for the same reason: a settled group's
    cards, an inactive tab's panel, and a shut `<details>` all print open. A page that
@@ -108,7 +108,7 @@
  * a child's outer margin does at that edge decides whether the two are the same number.
  * Out on the page that margin collapses through its parent and is spent between blocks;
  * inside a box that draws something at the edge, or that establishes a formatting context
- * of its own, it cannot get out, and the room the child reserved for a neighbour it hasn't
+ * of its own, it cannot get out, and the room the child reserved for a neighbor it hasn't
  * got is painted as the box's own inset instead. So a card stating 16px can show more
  * under its last paragraph than over its title, and the difference moves with what the
  * author wrote: the same card ending in a run of words is even. An inset that is a fact
@@ -160,7 +160,7 @@
   inherits: false;
   initial-value: 0;
 }
-/* A box that holds its own height and scrolls inside it says so, as a bounded block
+/* A box that holds its own height and scrolls inside it says so, as a scrollable block
  * below does: a widget in ordinary flow grows with its content, so the suite reports a
  * scroller nobody declared (browser/AGENTS.md, "The page holds still under the user's
  * aim"). It does not inherit, so a box inside a declared one answers for its own
@@ -477,7 +477,7 @@ html[data-lf-layout] {
  * scroller, stacked. On the root it starts at the head room (above). Every other
  * box that scrolls starts it again from its own top. A box the theme makes scroll
  * states that beside its overflow, so it holds from the first paint, before the runtime
- * runs (a bounded block, a table, a board; a workspace pane's body from minus its top
+ * runs (a scrollable block, a table, a board; a workspace pane's body from minus its top
  * padding, layouts.css). The runtime marks each declared scroll surface it finds
  * scrolling, whoever made it scroll: a box with the page's `scroll` class or the
  * runtime's and modules' `data-lf-scroll`, which every reading region's body wears
@@ -616,7 +616,7 @@ html[data-lf-layout] {
   :where(lf-suggestion) {
     max-inline-size: var(--lf-measure);
   }
-  /* A bounded block scrolls within its stated height. A widget can assign that bound to
+  /* A scrollable block scrolls within its stated height. A widget can assign that bound to
    * an inner box by marking it `data-lf-scroll-box`, keeping its own caption or toggle
    * outside the scroller; `readings/bounds.js` marks the host `data-lf-scroll-inner` so
    * the host stops scrolling. Sets every sticky-slot property that `state.css` sets on

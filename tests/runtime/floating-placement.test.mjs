@@ -5,14 +5,18 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Effect, Fiber, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Fiber, Scope } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 
 const { floatingPlacement } =
   await import("/runtime/annotations/annotation-overlay/floating.js");
 
 const placementOf = (floating, update = () => {}) =>
   Effect.runSync(
-    floatingPlacement({ floating, update }).pipe(Scope.provide(Scope.makeUnsafe())),
+    floatingPlacement({ floating, update }).pipe(
+      Scope.provide(Scope.makeUnsafe()),
+      Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
+    ),
   );
 
 test("a replaced placement neither moves nor resizes the box, however late its answer", async () => {
@@ -34,7 +38,11 @@ test("a replaced placement neither moves nor resizes the box, however late its a
           async () => {
             await solver.promise;
             if (!signal.aborted) floating.style.width = `${x}px`;
-            return { x, y: 20, middlewareData: { held, anchorAt: { offset } } };
+            return {
+              x,
+              y: 20,
+              middlewareData: { held, anchorAt: { offset, toWindow: { x: 0, y: 0 } } },
+            };
           },
           { getBoundingClientRect: () => new DOMRect(10, 20, 50, 30) },
           { middleware: [] },

@@ -296,7 +296,7 @@ lf-draft > pre {
       transition: none;
     }
   }
-  /* A mark's reach stands half a finger's floor above the border it is centred on,
+  /* A mark's reach stands half a finger's floor above the border it is centered on,
      which the box's padding keeps clear of words, so a press on the last line puts
      the caret there rather than pressing Discard. */
   @media (hover: none) {

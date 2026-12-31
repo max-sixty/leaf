@@ -124,7 +124,7 @@ test("a gloss reports a label that names its button rather than the field", asyn
     parse(
       '<label id="before"><lf-gloss>Accent<span popover>Tints each card.</span></lf-gloss> <input name="accent"></label>' +
         '<label id="after"><input name="compact"> <lf-gloss>Compact<span popover>Less room.</span></lf-gloss></label>' +
-        '<label id="named" for="theme"><lf-gloss>Theme<span popover>Colours.</span></lf-gloss></label><input id="theme" name="theme">',
+        '<label id="named" for="theme"><lf-gloss>Theme<span popover>Colors.</span></lf-gloss></label><input id="theme" name="theme">',
     ),
   );
   try {

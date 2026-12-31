@@ -14,7 +14,8 @@ import {
   commentReference,
   commentSide,
 } from "/runtime/annotations/annotation-overlay/comment-placement.js";
-import { Effect, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Scope } from "/vendor/effect-ui.js";
+import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { floatingPlacement } from "/runtime/annotations/annotation-overlay/floating.js";
 
 // The card's widths, as tokens.css declares them, which the placement reads off the
@@ -344,6 +345,7 @@ test("zoom clearance reaches the solver through the floating driver", async () =
     const driver = Effect.runSync(
       floatingPlacement({ floating, update() {} }).pipe(
         Scope.provide(Scope.makeUnsafe()),
+        Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
       ),
     );
     const answer = await Effect.runPromise(
@@ -1094,7 +1096,7 @@ test("commentBoundary stays in the layout viewport across visual-viewport change
   );
 });
 
-test("commentAttachment resolves a bounded block's enclosing scroller and commentBoundary cuts only once at crosses it", async (t) => {
+test("commentAttachment resolves a scrollable block's enclosing scroller and commentBoundary cuts only once at crosses it", async (t) => {
   const { commentAttachment } =
     await import("/runtime/annotations/annotation-overlay/comment-placement.js");
   const { holdBound } = await import("/runtime/readings/bounds.js");
@@ -1164,7 +1166,7 @@ test("commentAttachment resolves a bounded block's enclosing scroller and commen
     document.body.getBoundingClientRect = origBodyRect;
   });
 
-  // Whole bounded block: scrolled by the page, never by itself.
+  // Whole scrollable block: scrolled by the page, never by itself.
   assert.deepEqual([...scrollersOf(blockEl)], [document.scrollingElement]);
   assert.deepEqual([...carriersOf(blockEl)], [document.scrollingElement]);
   assert.equal(enclosingScroller(blockEl), document.scrollingElement);
@@ -1173,7 +1175,7 @@ test("commentAttachment resolves a bounded block's enclosing scroller and commen
   const onBlock = commentAttachment({ target: blockEl });
   assert.equal(onBlock?.scroller, document.scrollingElement);
 
-  // Child, text node, and Range inside the bounded block: scrolled by the block.
+  // Child, text node, and Range inside the scrollable block: scrolled by the block.
   assert.deepEqual([...scrollersOf(childEl)], [blockEl, document.scrollingElement]);
   assert.deepEqual([...scrollersOf(textNode)], [blockEl, document.scrollingElement]);
   const directText = document.createTextNode("Direct text in block");
@@ -1192,7 +1194,7 @@ test("commentAttachment resolves a bounded block's enclosing scroller and commen
   });
   assert.equal(onQuote?.scroller, blockEl);
 
-  // Bounded block cut: null while at.y >= block.top (even at y === 500), cuts at 500
+  // Scrollable block cut: null while at.y >= block.top (even at y === 500), cuts at 500
   // once at.y < 500.
   const atTop = commentBoundary({ scroller: blockEl, at: { x: 40, y: 500 } });
   assert.equal(atTop.cut, null);

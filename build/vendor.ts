@@ -710,7 +710,7 @@ const bundles = {
   // The file editor's own CodeMirror: the core the runtime's bundle holds, with the
   // merge view and autocomplete, which only this package uses. A package brings the
   // libraries its widgets draw with, so the file editor doesn't import the runtime's
-  // copy, and its editor colours every language with the syntax module
+  // copy, and its editor colors every language with the syntax module
   // (file-editor's editor.js).
   "file-editor": () => ({
     out: `${packageVendor("file-editor")}/file-editor.esm.js`,

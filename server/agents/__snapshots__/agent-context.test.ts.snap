@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`agents/agent-context > agent-context catalogue matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts 1`] = `
+exports[`agents/agent-context > agent-context catalog matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts 1`] = `
 {
   "budget_summary": {
     "delivery_clauses_distinct_count": 36,

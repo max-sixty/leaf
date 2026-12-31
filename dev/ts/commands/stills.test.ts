@@ -1,4 +1,4 @@
-/** Stills report failed catalogue states and compare the captures that complete. */
+/** Stills report failed catalog states and compare the captures that complete. */
 import { execFile } from "node:child_process";
 import {
   existsSync,

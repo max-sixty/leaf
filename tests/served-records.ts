@@ -623,7 +623,7 @@ const build = Effect.gen(function* () {
       "quiet start": yield* servedReading(
         WORK_LISTS_PAGE,
         [
-          ...["Rebuild the chart", "Check the colours"].map((title) => ({
+          ...["Rebuild the chart", "Check the colors"].map((title) => ({
             kind: "task",
             author: "agent",
             agent: "Agent",
@@ -673,9 +673,9 @@ const build = Effect.gen(function* () {
           responds: "e2",
           task: { title: "Rebuild the chart" },
         }),
-        reply("e2", "And checking the colours.", {
+        reply("e2", "And checking the colors.", {
           session: "served-records",
-          task: { title: "Check the colours" },
+          task: { title: "Check the colors" },
         }),
         {
           kind: "task_status",

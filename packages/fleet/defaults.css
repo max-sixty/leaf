@@ -263,6 +263,11 @@ lf-fleet {
     margin-inline: var(--lf-sp-2);
     border-radius: var(--lf-r);
     anchor-scope: --lf-fleet-popover-anchor;
+    --lf-fleet-end-fade: linear-gradient(
+      to right,
+      var(--lf-ink) calc(100% - var(--lf-fleet-end, 1.25rem) - 0.75rem),
+      transparent calc(100% - var(--lf-fleet-end, 1.25rem))
+    );
   }
 
   .lf-fleet-row-shell > .lf-fleet-row,
@@ -426,20 +431,15 @@ lf-fleet {
     display: flex;
     align-items: baseline;
     gap: var(--lf-sp-1);
-    padding-inline-start: calc(var(--lf-fleet-lead) + var(--lf-sp-2));
     min-inline-size: 0;
     mask-image: var(--lf-fleet-end-mask, none);
   }
 
-  /* Under a title with no mark before it, the second line starts where the title does. */
-  .lf-fleet-row-sub[data-lf-unmarked] {
-    padding-inline-start: 0;
-  }
-
-  /* A session without a page has no standing to mark, and its lines start where other
-   * rows' titles do, after their mark. */
-  .lf-fleet-unpaged {
-    padding-inline-start: calc(2 * var(--lf-sp-2) + var(--lf-fleet-lead));
+  /* The second line starts where the title does, and so does the title of a session
+   * without a page, which has no standing to mark. */
+  .lf-fleet-row-sub,
+  .lf-fleet-row-main[data-lf-unmarked] {
+    padding-inline-start: calc(var(--lf-fleet-lead) + var(--lf-sp-2));
   }
 
   .lf-fleet-sub-text {
@@ -530,6 +530,19 @@ lf-fleet {
     mask-image: var(--lf-fleet-end-mask, none);
   }
 
+  /* Ask for a page takes the ···'s place on the row of a session without one, its frame
+   * ending where the line does. `--lf-fleet-end` is its width and the gap before it. The
+   * row takes the focus once a press takes the button away. */
+  .lf-fleet-unpaged {
+    --lf-fleet-end: 6.25rem;
+    --lf-ring-at: var(--lf-focus-ring-inset);
+  }
+
+  .lf-fleet-unpaged > .lf-fleet-more-slot {
+    inset-block: auto 2px;
+    inset-inline-end: var(--lf-sp-2);
+  }
+
   .lf-fleet-more-btn {
     inline-size: var(--lf-target-min);
     block-size: var(--lf-target-min);
@@ -548,21 +561,14 @@ lf-fleet {
     .lf-fleet-row-shell:has(> .lf-fleet-more-slot:focus-within),
     .lf-fleet-row-shell[data-lf-popover-open="1"] {
       --lf-fleet-end-opacity: 0;
-      --lf-fleet-end-mask: linear-gradient(
-        to right,
-        var(--lf-ink) calc(100% - 2rem),
-        transparent calc(100% - 1.25rem)
-      );
+      --lf-fleet-end-mask: var(--lf-fleet-end-fade);
     }
 
     @media (hover: hover) {
-      .lf-fleet-row-shell:hover {
+      /* The :where() leaves a readonly demo's rule, below, the stronger. */
+      .lf-fleet-row-shell:where(:has(> .lf-fleet-more-slot)):hover {
         --lf-fleet-end-opacity: 0;
-        --lf-fleet-end-mask: linear-gradient(
-          to right,
-          var(--lf-ink) calc(100% - 2rem),
-          transparent calc(100% - 1.25rem)
-        );
+        --lf-fleet-end-mask: var(--lf-fleet-end-fade);
       }
 
       .lf-fleet-row-shell:hover .lf-fleet-more-slot {
@@ -583,7 +589,7 @@ lf-fleet {
     }
 
     /* Requests and Summary have no ··· to keep clear of. */
-    :is(.lf-fleet-request, .lf-fleet-summary-row) > .lf-fleet-row {
+    :is(.lf-fleet-request, .lf-fleet-summary-row, .lf-fleet-unpaged) > .lf-fleet-row {
       padding-inline-end: var(--lf-sp-2);
     }
 
@@ -592,6 +598,17 @@ lf-fleet {
       inset-inline-end: 0;
       opacity: 1;
       pointer-events: auto;
+    }
+
+    /* Ask for a page covers the end of the second line, as under a pointer. */
+    .lf-fleet-unpaged:has(> .lf-fleet-more-slot) {
+      --lf-fleet-end-opacity: 0;
+      --lf-fleet-end-mask: var(--lf-fleet-end-fade);
+    }
+
+    /* Its reach stops short of the title where a press on the row opens an answer. */
+    .lf-fleet-unpaged > button.lf-fleet-row + .lf-fleet-more-slot::after {
+      inset-block-start: 0;
     }
   }
 
@@ -1077,7 +1094,7 @@ lf-fleet {
       align-content: center;
     }
 
-    /* Its arrow is centred in the column of the rows' dots, so the names line up. */
+    /* Its arrow is centered in the column of the rows' dots, so the names line up. */
     > button::before {
       --lf-fleet-over: calc((6px - 0.8em) / 2);
       margin-inline: var(--lf-fleet-over) calc(8px + var(--lf-fleet-over));

@@ -27,7 +27,7 @@ import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { resolveAnchor } from "/runtime/readings/anchor-resolution.js";
 import { pageScriptsRan } from "/runtime/state/page-source.js";
 import { drainReading, pageText, spanIn } from "/runtime/readings/passages.js";
-import { neighbourhood } from "/runtime/readings/segment-text.js";
+import { neighborhood } from "/runtime/readings/segment-text.js";
 import { layoutChanged } from "/runtime/lib/widget-events.js";
 import { registry } from "/runtime/state/registry.js";
 import { mountShadowRoot } from "/runtime/shadow-root.js";
@@ -135,8 +135,8 @@ test("placement stands where a fresh resolution does, after every change", async
       {
         element: "all",
         quote: "alpha beta",
-        prefix: neighbourhood(reading, second, 12, true),
-        suffix: neighbourhood(reading, second + "alpha beta".length, 12, false),
+        prefix: neighborhood(reading, second, 12, true),
+        suffix: neighborhood(reading, second + "alpha beta".length, 12, false),
       },
       { element: "s2", quote: "Delta epsilon zeta eta" },
       { element: "s3", quote: "shared phrase lambda" },
@@ -950,8 +950,8 @@ for (const [what, markup, anchoring, change] of [
       return {
         element: "a",
         quote: "alpha beta",
-        prefix: neighbourhood(reading, at, 12, true),
-        suffix: neighbourhood(reading, at + "alpha beta".length, 12, false),
+        prefix: neighborhood(reading, at, 12, true),
+        suffix: neighborhood(reading, at + "alpha beta".length, 12, false),
       };
     },
     () => document.getElementById("gap")?.append("more "),

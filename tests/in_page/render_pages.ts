@@ -8,7 +8,7 @@ import {
 } from "/runtime/check-api.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
 
-/** Stand one margin entry labelled `label` on `target`, as a package's contribution
+/** Stand one margin entry labeled `label` on `target`, as a package's contribution
  *  does, keyed `review-capture`. */
 export function offerReview(target: Element, label: string): void {
   stand("review-capture", target, {

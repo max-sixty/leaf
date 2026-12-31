@@ -104,6 +104,8 @@ jobs:
         if: *goes-on
         env:
           EFFECT_CENSUS_BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || 'HEAD' }}
+          # `pnpm run check` already ran `check:browser`, and this detached worktree symlinks `node_modules`.
+          SKIP: browser-outputs
         run: |
           git worktree add --detach "$RUNNER_TEMP/lint"
           cd "$RUNNER_TEMP/lint"

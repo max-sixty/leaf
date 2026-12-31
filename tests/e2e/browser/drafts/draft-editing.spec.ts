@@ -2590,6 +2590,9 @@ for (const [label, first, typed] of [
     await expect(page.locator("#email .lf-draft-body")).toHaveText("Open Monday.");
     await expectVal(editor, typed);
     await saveLetter(page);
+    // Until the other device hears this save, the letter there holds an unsent edit,
+    // which Resume writing opens in place of the undone words.
+    await expect(other.locator("#email .lf-draft-body")).toHaveText(typed);
     await pressKeys(other, "g", "i");
     await expectVal(other.locator("#email leaf-text"), first);
   });

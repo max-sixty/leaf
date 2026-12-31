@@ -1,7 +1,7 @@
 /* What a disclosure answers to, from where the user is rather than declared per row.
 
    A disclosure adds ← and →, which no browser answers, so its row runs the press itself —
-   through the element's own click, so keyboard and pointer stay one behaviour. They sit
+   through the element's own click, so keyboard and pointer stay one behavior. They sit
    on the row that already carries Enter and Space rather than a row of their own, because
    two rows changing one thing spend two hints saying one word twice.
 

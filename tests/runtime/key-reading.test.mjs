@@ -479,17 +479,17 @@ test("nested scopes assign each key where its press lands and drop masked browse
   );
 
   // A composite label also drops when quick shortcuts turn off one of the keys it names.
-  const labelled = around("labelled", [
-    row("test.labelled", ["z", "F9"], { label: "z / F9" }),
+  const labeled = around("labeled", [
+    row("test.labeled", ["z", "F9"], { label: "z / F9" }),
   ]);
   assert.deepEqual(
-    read(at(["labelled"]), [labelled], true).commands.map(
+    read(at(["labeled"]), [labeled], true).commands.map(
       (/** @type {any} */ { keys, label }) => [keys, label],
     ),
     [[["z", "F9"], "z / F9"]],
   );
   assert.deepEqual(
-    read(at(["labelled"]), [labelled], false).commands.map(
+    read(at(["labeled"]), [labeled], false).commands.map(
       (/** @type {any} */ { keys, label }) => [keys, label],
     ),
     [[["F9"], null]],

@@ -67,7 +67,7 @@
 // setting a field's `value` or editing a style sheet, is read only after the next of
 // those, so a swap in its row before then is judged against its size before the change.
 // Each box is the layout box, the border box a ResizeObserver reports, since a transform
-// moves no neighbour. The IntersectionObserver reports the box as painted, transform
+// moves no neighbor. The IntersectionObserver reports the box as painted, transform
 // included, so the reading divides out the element's transform as it stands when the
 // reading is taken; a box gone or hidden by then keeps its painted size. A hidden tab
 // runs no update, so what it changed is read in the first update after it returns,

@@ -861,7 +861,7 @@ const runJourney = Effect.fn(function* (
   const boxes: Array<BoxCapture> = [];
   const [before, opened] = yield* tryAsync(async () => {
     if (item.route !== "q") {
-      await cardPlacement.call("centre", page, item.subject, item.quote);
+      await cardPlacement.call("center", page, item.subject, item.quote);
       await scrollSettled(page);
       await settle(page);
     }

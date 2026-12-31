@@ -343,14 +343,14 @@ export function positionOf(walk: Walk, get: AtomRead): WalkPosition | null {
   const under = get(flight.atom);
   const on = walk.on(get, at) ?? (under?.walk === walk ? under.key : null);
   if (on === null && !walk.stands?.(get, at) && !holds(get)) return null;
-  const labelled = stops.length <= CLICKABLE_PIPS_AT_MOST;
+  const labeled = stops.length <= CLICKABLE_PIPS_AT_MOST;
   return {
     target: stops.find((stop) => stop.key === on)?.key ?? null,
     position: stops.findIndex((stop) => stop.key === on) + 1,
     total: stops.length,
     ...walk.names(get),
     marks: stops.map(({ mark, name }) => {
-      const label = labelled && name(get);
+      const label = labeled && name(get);
       return label ? { ...mark, label } : mark;
     }),
     destination: (index) => stops[index]!.key,
@@ -526,13 +526,13 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
         step(walk, dir, from) {
           const stops = read(walk.stops);
           const waiting = new Set(stops);
-          const neighbour = (key: string | null) =>
+          const neighbor = (key: string | null) =>
             roundFrom(walk, key, dir).find((seat) => waiting.has(seat)) ?? null;
           const pending = read(flight.atom);
-          const ahead = pending?.walk === walk ? neighbour(pending.key) : null;
+          const ahead = pending?.walk === walk ? neighbor(pending.key) : null;
           if (ahead) return go(walk, ahead);
           if (from && "stop" in from) {
-            const next = neighbour(from.stop);
+            const next = neighbor(from.stop);
             return next ? go(walk, next) : Promise.resolve(false);
           }
           const at = from ?? walkOrigin();
@@ -541,7 +541,7 @@ export class Walks extends Context.Service<Walks, WalksService>()("leaf/Walks") 
           const stop = stops.find(({ key }) => key === near) ?? null;
           const next =
             (at.kind === "at" ? stop : null) ??
-            neighbour(on) ??
+            neighbor(on) ??
             stepFrom(stops, at, dir, ({ place }) => place, stop);
           return next ? go(walk, next) : Promise.resolve(false);
         },

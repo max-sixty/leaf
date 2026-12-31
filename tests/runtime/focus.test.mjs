@@ -746,7 +746,7 @@ test("a press on a label keeps the user on the control they stood on until it la
 });
 
 // A busy page can take keys pressed soon after a click ahead of the task that ends its press.
-test("a Tab straight after a press in a labelled field is a step from it", async () => {
+test("a Tab straight after a press in a labeled field is a step from it", async () => {
   const { box, second } = scene();
   const label = document.createElement("label");
   const field = document.createElement("input");

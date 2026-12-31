@@ -4,7 +4,7 @@
  * one of `theme.css`; this sheet gives the generated ones the same, draws the marks, holds the header in view while a long table passes, and stacks
  * each row where the columns no longer fit.
  *
- * A mark's face says whose word it is, in Leaf's own colours (tokens.css, "Leaf's own
+ * A mark's face says whose word it is, in Leaf's own colors (tokens.css, "Leaf's own
  * marks"). The answer the agent recommends is a ring in the agent's blue, which the foot
  * names once beside Done as a quiet key and a stacked row names beside the answer with the
  * recommendation's own chip (idioms.css, `.lf-recommended`). Only the user's answer fills
@@ -183,7 +183,7 @@ lf-table > table > tbody > tr,
     vertical-align: -1px;
   }
 }
-/* A forced palette draws every ring in one colour, so a recommended answer's is
+/* A forced palette draws every ring in one color, so a recommended answer's is
  * dashed. */
 @media (forced-colors: active) {
   .lf-table-key::before,

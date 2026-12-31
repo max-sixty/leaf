@@ -69,7 +69,7 @@ test("an agent's quote of words its section shows twice names neither copy", () 
   assert.equal(selected.segments[0]?.node.parentElement?.localName, "span");
 });
 
-test("a passage among padded emoji confirms its neighbours", () => {
+test("a passage among padded emoji confirms its neighbors", () => {
   const markers = "🔴🟢🟡🔵🟣🟤🟠🟥🟩🟦🔴🟢🟡🔵🟣🟤";
   const pad = "   ";
   assert.ok(
@@ -133,7 +133,7 @@ test("a repeated passage at a section edge or document tail anchors where it was
   }
 });
 
-test("one neighbour is not enough to identify a revised comment", () => {
+test("one neighbor is not enough to identify a revised comment", () => {
   const phrase = "The version stamp never lands";
   // No whitespace between <section id="thin"> and <p> so the opening copy stores an empty prefix.
   page(
@@ -152,7 +152,7 @@ test("one neighbour is not enough to identify a revised comment", () => {
   const anchor = anchorForRange(range);
   assert.ok(anchor);
   assert.equal(resolveAnchor(anchor)?.kind, "passage");
-  // Rewrite only the commented copy's trailing neighbour; the untouched copy must not steal it.
+  // Rewrite only the commented copy's trailing neighbor; the untouched copy must not steal it.
   first.data = `${phrase}. Backoff is capped at three.`;
   const revised = resolveAnchor(anchor);
   assert.equal(revised?.kind, "element");

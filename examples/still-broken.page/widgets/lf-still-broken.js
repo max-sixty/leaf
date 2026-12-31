@@ -2,7 +2,7 @@
  *
  * The pile is a page of code seen from far off: each issue is a line, each word of its
  * title a stroke as wide as the word is long, oldest first, down the columns. A line
- * takes its colour from what happened when its code was run. Pointing opens a loupe on
+ * takes its color from what happened when its code was run. Pointing opens a loupe on
  * the lines around the pointer. A press opens an issue, and a drag selects a run of them,
  * as in a text. The list and the case under the pile follow the filters.
  *
@@ -77,7 +77,7 @@ const Msg = UiSchema.TaggedEnum({
   Pressed: { at: Spot, touch: Schema.Boolean },
   Dragged: { from: Spot, to: Spot },
   Showed: { show: Schema.String },
-  Labelled: { label: Schema.String },
+  Labeled: { label: Schema.String },
   Scoped: { scope: Schema.String },
   Sited: { site: Schema.String },
   Unranged: {},
@@ -737,7 +737,7 @@ const Widget = Html.component({
       return filtered($, { range, site: "" });
     },
     Showed: ($, { show }) => filtered($, { show, site: "" }),
-    Labelled: ($, { label }) => filtered($, { label, site: "" }),
+    Labeled: ($, { label }) => filtered($, { label, site: "" }),
     Scoped: ($, { scope }) => filtered($, { scope, site: "" }),
     Sited: ($, { site }) =>
       filtered($, { site: keptOf($.props, $.reads).site === site ? "" : site }),
@@ -1161,7 +1161,7 @@ function top(h, kept, pile, verdictOf, threads) {
             .attr("name", "pile-label")
             .attr("aria-label", "Label")
             .value(kept.label)
-            .on("change", ({ value }) => Msg.Labelled({ label: value }))
+            .on("change", ({ value }) => Msg.Labeled({ label: value }))
             .children(
               h.option.attr("value", "").children("any label"),
               pile.labels.map((label) =>
@@ -1762,7 +1762,7 @@ function code(h, run) {
     );
 }
 
-/* The releases the code was tried on, on their own dates: ink where it fails, colour
+/* The releases the code was tried on, on their own dates: ink where it fails, color
  * from where it works. */
 function track(h, pile, issue) {
   const { run } = issue;

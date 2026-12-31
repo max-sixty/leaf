@@ -131,7 +131,7 @@ test("a place holding the user's is the nearest step either way", () => {
   main.remove();
 });
 
-test("a step from inside a shadow tree goes to its neighbour there", () => {
+test("a step from inside a shadow tree goes to its neighbor there", () => {
   const { main, first, innerA, innerB, last } = page();
   const at = (item) => item;
   assert.equal(

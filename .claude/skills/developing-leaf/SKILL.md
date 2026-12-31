@@ -90,12 +90,12 @@ module header give its options.
   what holds focus after a key, on a page built from this working tree. A `--journey`
   file asserts the outcome of an important task with Playwright expectations, and
   `--state NAME` opens a state that `leaf-dev stills` already reaches.
-- **`dev/leaf-dev stills`** crops each changed catalogue state into a before/after
+- **`dev/leaf-dev stills`** crops each changed catalog state into a before/after
   pair. It also lists each computed style that differs, with the declarations behind it,
   and each geometry fault the change adds, such as a focus ring that a clip cuts. Fix
   those faults before handoff. A change that moves a rule to another sheet, layer or
   selector can affect any page, so read the style lists as well as the crops: the
-  catalogue has a state for every authored page. Where no state reaches a
+  catalog has a state for every authored page. Where no state reaches a
   surface the change touches, add one to `STATES` (`dev/ts/lib/states/index.ts`).
 - **A command for one surface**, such as `placement cards` for where thread cards
   stand, runs that surface through every case in a list it keeps. `leaf-dev --help`
@@ -154,7 +154,7 @@ Read the file under this skill's `references/` when its task arises.
   consolidation, and during regular maintenance.
 - **Explore an open design**: `explore-a-design.md`, when the user is to choose among
   designs, to build the side-by-side comparison that root `AGENTS.md` asks for.
-- **File or triage an issue**: `issues.md`, before filing, labelling, assigning or
+- **File or triage an issue**: `issues.md`, before filing, labeling, assigning or
   taking up a GitHub issue.
 - **Add a check or guidance for the authoring agent**: `checks-and-guidance.md`, before
   adding or changing a rule, check, refusal or message that the authoring agent sees.

@@ -1313,7 +1313,7 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
     const pane = spawn("sh", ["-c", `sh -c 'sleep 10; : ${marker}'; true`], {
       stdio: "ignore",
     });
-    const neighbour = spawn("sh", ["-c", "sh -c 'sleep 10; :'; true"], {
+    const neighbor = spawn("sh", ["-c", "sh -c 'sleep 10; :'; true"], {
       stdio: "ignore",
     });
     try {
@@ -1324,10 +1324,10 @@ describe("Claude Code, Pi, and reply-phase readers", () => {
         if (!found) await Bun.sleep(100);
       }
       expect(found).toBe(true);
-      expect(await runEffect(runs(neighbour.pid!, marker))).toBe(false);
+      expect(await runEffect(runs(neighbor.pid!, marker))).toBe(false);
     } finally {
       pane.kill("SIGKILL");
-      neighbour.kill("SIGKILL");
+      neighbor.kill("SIGKILL");
     }
   });
 

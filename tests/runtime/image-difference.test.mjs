@@ -235,7 +235,7 @@ test("a rounded frame that moved with its words is outlined whole, and no text b
 test("a card that only shrank is outlined between its two edges, not whole", () => {
   // A panel loses its empty room below unchanged contents. Its contents are the same
   // blocks in both frames, so the card gives way to them like any other container.
-  // A faint rule under it follows it up, so the card's old sides, a grey near the
+  // A faint rule under it follows it up, so the card's old sides, a gray near the
   // rule's, cross where the rule now stands: the ground beside the rule changed there,
   // which is the card's change, not the rule's.
   const card = (height) =>
@@ -265,8 +265,8 @@ test("a card that only shrank is outlined between its two edges, not whole", () 
   );
 });
 
-test("a rule drawn in the image's commonest colour still changes where it is drawn", () => {
-  // A black rule on a white band of a black page: the rule's own colour is the page's
+test("a rule drawn in the image's commonest color still changes where it is drawn", () => {
+  // A black rule on a white band of a black page: the rule's own color is the page's
   // ground, but not the band's it stands on.
   const band = painted(
     blank(300, 200),

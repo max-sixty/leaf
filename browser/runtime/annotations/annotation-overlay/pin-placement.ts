@@ -143,7 +143,7 @@ function partsOf(target: Element) {
 // It also answers whether another block stands at a seat (`beside`): a shown box that
 // is not the target's, does not hold it, and is not a run of words, since an inline
 // box spans the empty ends of its lines and its words are cover already. A pin in a
-// neighbour's box reads as the neighbour's even over its empty padding, as a card's pin
+// neighbor's box reads as the neighbor's even over its empty padding, as a card's pin
 // in the gap between board columns reads as the next column's card (`candidatesBy`). Only
 // the boxes a seat meets are read further, so the walk costs one rect per element.
 const CONTROL = `:is(${TAB_STOP}, ${DIRECT_PRESSES}, lf-icon):not([${RUNTIME_PAINT_ATTRIBUTE.lentReachStop}])`;
@@ -543,7 +543,7 @@ function coverIn(
         style.position === "sticky" &&
         (style.top !== "auto" || style.bottom !== "auto")
       ) {
-        // A vertically sticky neighbour moves independently of `target` as their scroller
+        // A vertically sticky neighbor moves independently of `target` as their scroller
         // scrolls, so never read its viewport-dependent box (stuck or unstuck). A
         // top-sticky bar or heading opening a shared holder above `target` (such as
         // `lf-deck`'s bar or a sticky section heading) contributes its scroll-invariant
@@ -587,9 +587,9 @@ function coverIn(
       const read = drawnWords + controls.length;
       visitInside(node, style);
       // A box that draws round no words or controls is what it draws, as a meter's
-      // track is. A painted box outside the target that does not hold it is a neighbour's
+      // track is. A painted box outside the target that does not hold it is a neighbor's
       // surface (a sibling card, toolbar or header bar) and is kept clear whole so the
-      // target's pin neither reads as the neighbour's nor stands under it.
+      // target's pin neither reads as the neighbor's nor stands under it.
       if (
         !boxless &&
         !holds &&
@@ -651,7 +651,7 @@ export type Folds = ReturnType<typeof passFolds>;
 // outside the target's top-right corner; for a run of text or a quoted passage, whose
 // corner is its own words' rather than the block's, just after its last word, where a
 // reader finishes it (each of these two only where no other block stands level with
-// it, since a pin in a neighbour's box reads as the neighbour's, `candidatesBy`); just
+// it, since a pin in a neighbor's box reads as the neighbor's, `candidatesBy`); just
 // inside the corner, on the
 // target itself, or further down its right edge; then just above that inside seat,
 // which keeps the inset from the window's edge, so a target as wide as the window
@@ -659,7 +659,7 @@ export type Folds = ReturnType<typeof passFolds>;
 // where the pin's pointed foot meets it); and last just below its bottom-right
 // corner. A passage uses the end of its last line; a block takes this seat only
 // where the band below is empty, so the pin still reads as the block’s.
-// Above and below come last because a pin there can read as the neighbouring block's,
+// Above and below come last because a pin there can read as the neighboring block's,
 // and above stands outside what a pane shows when the pane is scrolled to its target.
 // Below is the one seat clear beside a full-width figure or keypad that sits right
 // under a paragraph. A quoted passage's pin then tries the same seats by the block
@@ -891,7 +891,7 @@ export function placePins(
       level: Boolean(preformatted),
       floor,
       // A passage's own words count twice, so a pin with no clear seat covers its
-      // neighbours' words before the ones it is about.
+      // neighbors' words before the ones it is about.
       cover: words ? [...cover, ...words] : cover,
       words: words ? [...room.words, ...words] : room.words,
       controls,

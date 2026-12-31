@@ -1178,7 +1178,7 @@ function guestCard(h, Msg, { scene, model, whys, understood, enter, leave, top }
       })?.[1]
     : null;
   const right = beside.map(([, id]) => id).find((id) => id && id !== left);
-  const neighbour = (side, id) =>
+  const neighbor = (side, id) =>
     id &&
     h.li
       .key(side)
@@ -1367,9 +1367,9 @@ function guestCard(h, Msg, { scene, model, whys, understood, enter, leave, top }
               h.ul
                 .class("sides")
                 .children(
-                  neighbour("Left", left),
-                  neighbour("Right", right),
-                  neighbour("Across", across),
+                  neighbor("Left", left),
+                  neighbor("Right", right),
+                  neighbor("Across", across),
                 ),
             )
         : null,

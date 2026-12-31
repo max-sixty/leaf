@@ -54,7 +54,7 @@
  * the comment box. Where it is taller than its room, a nearest landing's own moves
  * bring no more of it in, so a box taller than the window that the user sees only part
  * of still comes in as far as it fits, and a fold the user goes to opens from its
- * start. Travel and the walks land a destination at its start or centre rather than
+ * start. Travel and the walks land a destination at its start or center rather than
  * nearest, and ask the question of that landing (`block`): a box taller than its room
  * is shown there only where that landing would move nothing, so travel to a section the
  * user is reading inside, or to a file of a diff they have read down, still lands its
@@ -461,7 +461,7 @@ function shownHere(
   if (!tall && (out === box || sees(landable(shown, out)))) return true;
   // A box longer than its room is shown where the landing would bring no more of it in,
   // by its own moves: a nearest landing filling its boxes, or as far as they can scroll,
-  // and one at its start or centre with its opening at the band's top. One whose ring's
+  // and one at its start or center with its opening at the band's top. One whose ring's
   // room the user doesn't see is shown where a nearest landing would move nothing (see
   // the header).
   return landsStill(target, tall ? block : "nearest");
@@ -545,7 +545,7 @@ function readingBandMoves(
   return { moves, moved: carry };
 }
 
-// Where travel's landing (`scrollIntoReadingBand`, centred, as anchor travel lands)
+// Where travel's landing (`scrollIntoReadingBand`, centered, as anchor travel lands)
 // would leave `where`: in the band where its regions can scroll that far, and short
 // of it at a region's end. A box anchored to words, as a thread's card is, no landing
 // moves, but a glide under way carries it with them.

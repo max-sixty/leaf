@@ -48,7 +48,7 @@ type PressReader = (start: PointerEvent, from: EventTarget[]) => PressEnd | null
 // has delivered what its release owes: the compatibility `mouseup` and `click` (or
 // `auxclick`) the page's controls act on. A mouse delivers them in the release's own
 // task or not at all: Firefox can omit the click if the release replaces its target.
-// A finger's tap delivers its click in a later task, once the browser recognises it.
+// A finger's tap delivers its click in a later task, once the browser recognizes it.
 // So the press is over at the task after a mouse release, a cancellation or a tap's
 // click, or after any newer input, which no compatibility event of this press follows.
 // A key or the next press ends it as it goes down, since the browser may deliver either

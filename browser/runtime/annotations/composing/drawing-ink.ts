@@ -60,7 +60,7 @@ type Mark = Readonly<{
   cut: boolean;
 }>;
 
-// The strokes' extent in their frame, at least `FRAME_MIN` along each axis, centred on
+// The strokes' extent in their frame, at least `FRAME_MIN` along each axis, centered on
 // them, so a dot still has a box.
 function extent(strokes: Ink["strokes"]) {
   const points = strokes.flat();

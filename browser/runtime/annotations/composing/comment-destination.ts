@@ -120,7 +120,7 @@ function focusedPlace(get: AtomRead, here: Here, now: boolean) {
     !heldThread(get)
   )
     return { here: null, threadId: null, reply: null };
-  // The threads beside a gap are its neighbour's, not the removed words'.
+  // The threads beside a gap are its neighbor's, not the removed words'.
   if (target?.revision) return { here: target, threadId: null, reply: null };
   const active = heldThread(get) ?? shownFocus(get) ?? (target ? at : null);
   return {

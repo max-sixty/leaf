@@ -15,7 +15,7 @@ those `$public-modules` in `kernel-registry.json` lists, the public library
 (`browser/runtime/lib/`) included. The interface is all that another author's package
 can rely on across Leaf updates, so bundled widgets use nothing else.
 
-Where a name's work is to keep a look, first paint or behaviour exactly as it was,
+Where a name's work is to keep a look, first paint or behavior exactly as it was,
 remove it and show what a user will see differently. A shift as a widget first draws on
 a loading page breaks no guarantee. Leaf keeps `SOUL.md` promises that hold on every
 widget, such as keeping focus on the control in use across redraws, in `defineWidget`

@@ -10,7 +10,7 @@
 // inserts it. If an arrival animation starts `block-size` or `height` from zero before
 // those readers run, they measure the collapsed height, and the place they hold or the
 // answer they scroll to shifts as the node grows. Arrival motion keeps final size
-// readable when those readers run. It can mark arrival with colour, opacity or a
+// readable when those readers run. It can mark arrival with color, opacity or a
 // transform (`arrivalTint` in records/thread/messages.js, `backgroundFlash` here). It
 // can unfold height only after those readers have measured the settled layout, and only
 // on a surface where the unfold can't move a place hold. Or a container tween can

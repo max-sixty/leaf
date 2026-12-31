@@ -124,7 +124,7 @@
 // Native effects it began retain their sampled displacement within their subtree.
 // A native size animation also credits a later box when its size change travels
 // through the layout path to that box and matches its movement, and a node inside its
-// own box, such as the label a growing button centres, by an amount between the moves
+// own box, such as the label a growing button centers, by an amount between the moves
 // of that box's two edges (`innerReflow`). A mark pinned to a frame that the box sizes
 // is credited with the move of the edge it keeps its distance from (`frameOf`). Its
 // continued lifetime never owns unrelated page movement. A script re-times motion by cancelling
@@ -4290,14 +4290,14 @@ export function watchShifts({
     }
     return reached;
   };
-  // A box places its content between its edges, as a flex box or a button centres its
+  // A box places its content between its edges, as a flex box or a button centers its
   // label. So while a native animation changes the box's size, a node inside it moves
   // by an amount between the moves of the box's two edges. Those moves are counted
   // beyond the box's own credits and must grow or shrink it, at one edge or at both
   // apart; a box carried whole credits nothing here. The node's move is counted beyond
   // its other credits, and the node must move with the box (`unplacedBy`). The box's
   // alignment, which would say where in that span the node belongs, is not readable (a
-  // button centres its label by no property), so another move within the span is
+  // button centers its label by no property), so another move within the span is
   // credited too. `boxes` keeps each
   // box's own credits for the comparison, which every node it holds, and every box
   // inside it, asks for.

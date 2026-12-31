@@ -23,7 +23,7 @@ export const upgraded = (): boolean => document.body.dataset.lfUpgraded === "1";
 // status indicator, does not. `finiteMotion` is the render check's shared reading of that
 // boundary. A component that animates forever must not appear in it; a state transition
 // that can still change boxes must. One on an element the page doesn't render changes
-// no box, and Firefox never starts it: a colour transition the scheme starts on a
+// no box, and Firefox never starts it: a color transition the scheme starts on a
 // control inside a closed `<details>` stays pending until the details open. A
 // scroll-driven animation, such as the contents map's lens or a margin card's message
 // heads, moves only while something scrolls, which `scrolling` reads, and a paused one

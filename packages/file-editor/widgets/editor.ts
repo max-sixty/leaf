@@ -119,20 +119,20 @@ const theme = EditorView.theme({
   ".cm-deletedLineGutter": { backgroundColor: "var(--lf-danger)" },
 });
 
-// Each language a file's path names (`langForPath`, the registry's `$languages`), coloured
+// Each language a file's path names (`langForPath`, the registry's `$languages`), colored
 // by Leaf's one tokenizer and token theme (`syntaxNow`), as code blocks, diffs and
 // lf-code are, so a value, a key or a heading reads in the editor as it does in a code
 // block of its file. CodeMirror's StreamLanguage keeps the grammar state each line ends
-// in and colours only the lines up to those it draws, each from the state the line
-// before ended in, so an edit colours again from near its line to the window's foot,
-// whatever the file holds past it. Each declaration a token's style can hold, a colour
+// in and colors only the lines up to those it draws, each from the state the line
+// before ended in, so an edit colors again from near its line to the window's foot,
+// whatever the file holds past it. Each declaration a token's style can hold, a color
 // or a font style, is a tag, and a token takes the tags its style holds, which the
 // editor's highlighter styles as the theme does. A language loads with its grammar the
 // first time a file of it opens; a file in any other language reads as plain text.
 type Tokenized = ReturnType<Awaited<ReturnType<typeof syntaxNow>>["tokenize"]>;
 type LineState = { grammar: Tokenized["state"] | undefined; line: Tokenized["tokens"] };
 
-const colouredAs = async (lang: string): Promise<Extension> => {
+const coloredAs = async (lang: string): Promise<Extension> => {
   const { tokenize, declarations } = await syntaxNow(lang);
   // The tokenizer runs inside CodeMirror's update, where a throw would take the
   // keystroke that reached the line with it, and every one after. A line it fails on
@@ -194,7 +194,7 @@ const loaded = new Map<string, Extension>();
 const loadLanguage = (name: string) => {
   let pending = loading.get(name);
   if (!pending) {
-    pending = colouredAs(name);
+    pending = coloredAs(name);
     loading.set(name, pending);
     void pending.then((extension) => loaded.set(name, extension));
   }
@@ -470,9 +470,9 @@ export function createEditor(
     // reveal of the caret meanwhile keeps it in the middle of the view: CodeMirror
     // scrolls once a frame, to the last request, and a link's landing asks to reveal
     // the caret just after the line is placed, which at the nearest edge left the line
-    // at the editor's foot. Once the view has scrolled, by the centring or the reader,
+    // at the editor's foot. Once the view has scrolled, by the centering or the reader,
     // a reveal, as on a resize, takes the nearest edge and keeps the reader's place.
-    centred = -1;
+    centered = -1;
   const readonlyExtension = () => [
     EditorState.readOnly.of(readonly),
     EditorView.editable.of(!readonly),
@@ -534,12 +534,12 @@ export function createEditor(
             }),
         EditorView.domEventHandlers({
           scroll() {
-            centred = -1;
+            centered = -1;
           },
         }),
         EditorView.updateListener.of((update) => {
-          if (update.selectionSet && update.state.selection.main.head !== centred)
-            centred = -1;
+          if (update.selectionSet && update.state.selection.main.head !== centered)
+            centered = -1;
           if (
             update.docChanged &&
             !update.transactions.some((each) => each.annotation(Transaction.remote))
@@ -588,7 +588,7 @@ export function createEditor(
     const head = view.state.selection.main.head;
     view.dispatch({
       effects: EditorView.scrollIntoView(head, {
-        y: head === centred ? "center" : "nearest",
+        y: head === centered ? "center" : "nearest",
       }),
     });
   };
@@ -676,7 +676,7 @@ export function createEditor(
     // Show another file, as `suspend` or `keep` gave it. It is no edit, so it reports no
     // change.
     resume({ state: next, scroll }: KeptFile, name: string) {
-      centred = -1;
+      centered = -1;
       // The state shown takes this file's language with its other settings, in the one
       // update, since it may hold another file's or none yet.
       const settings = next.update({
@@ -695,7 +695,7 @@ export function createEditor(
     goToLine(number: number) {
       const doc = view.state.doc;
       const { from } = doc.line(Math.min(Math.max(1, number), doc.lines));
-      centred = from;
+      centered = from;
       view.dispatch({
         selection: { anchor: from },
         effects: EditorView.scrollIntoView(from, { y: "center" }),

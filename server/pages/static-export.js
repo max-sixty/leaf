@@ -150,7 +150,7 @@
     `"${value.replaceAll("&", "&amp;").replaceAll('"', "&quot;")}"`;
 
   // A custom highlight paints ranges no markup holds, such as a suggestion's changed
-  // words (lf-suggestion.js) or a text document's syntax colour. Each range's text goes
+  // words (lf-suggestion.js) or a text document's syntax color. Each range's text goes
   // into a span the file's CSS selects in place of `::highlight()`; a span is phrasing
   // content, so a suggestion's slot keeps its inline form (base.css).
   function markHighlights() {

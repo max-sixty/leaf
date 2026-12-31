@@ -2525,9 +2525,9 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
         });
 
         // 5. Move into untitled column names non-empty column by its words and empty one by id.
-        const unlabelledColReg = structuredClone(fullReg);
+        const unlabeledColReg = structuredClone(fullReg);
         (
-          (unlabelledColReg["lf-column"] as Record<string, unknown>)[
+          (unlabeledColReg["lf-column"] as Record<string, unknown>)[
             "attributes"
           ] as Record<string, unknown>
         )["required"] = ["id"];
@@ -2539,7 +2539,7 @@ describe("delivery contracts — pure-fold quiet acts, untitled lists & invalida
             verb: "move",
             detail: { unit: "a", value: to, rank: "n" },
           })),
-          unlabelledColReg,
+          unlabeledColReg,
         );
         assert.deepStrictEqual(
           bf.events.map(

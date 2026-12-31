@@ -18,7 +18,7 @@
      the widget) it is a Comment press that opens Leaf's comment box; `aria-expanded`
      tracks whether its thread card stands open, or its comment box while the widget has
      no threads; once a draft exists (open
-     or put away) or a thread stands there it takes standing-ink or thread colour, adds the
+     or put away) or a thread stands there it takes standing-ink or thread color, adds the
      put-away draft dot once the box closes, and leaves no duplicate thread pin in the
      margin.
    - `PrimaryThreadView`: declarative streaming Mount registering this widget as the page's

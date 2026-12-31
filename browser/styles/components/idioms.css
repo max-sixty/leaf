@@ -144,7 +144,7 @@
     [data-lf-tone="warn"],
     [data-lf-tone="danger"]
   ) {
-    /* A full paragraph needs less colour than a tag. */
+    /* A full paragraph needs less color than a tag. */
     --lf-surface: color-mix(in oklab, var(--lf-tone-tint) 62%, var(--lf-paper));
   }
 
@@ -187,7 +187,7 @@
      too long for the tile breaks anywhere rather than overflow it.
 
      In a grid, a tile containing just its term and definition takes two of its parent's
-     tracks (subgrid), so peer figures align however many lines a neighbour's label wraps to.
+     tracks (subgrid), so peer figures align however many lines a neighbor's label wraps to.
      Other content keeps its natural rows: a shared two-row span would overlap a third
      block, such as an authored baseline note. */
   dl.lf-stat {
@@ -252,7 +252,7 @@
    * ahead of an untyped subject. Seven or more in any item set it to 0 and every item
    * keeps its normal flow, since a subgrid piles surplus children into its last row.
    * `--lf-holds-edge: 1` keeps an enclosing frame's trim out of the items, so the first
-   * item's first row keeps the margin its neighbours keep; `align-content: start` stops
+   * item's first row keeps the margin its neighbors keep; `align-content: start` stops
    * auto rows sharing out a fixed height; an item's `row-gap: 0` leaves the grid's gap
    * between rows of items and none inside an item. */
   .lf-compare {

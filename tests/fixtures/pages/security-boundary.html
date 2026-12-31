@@ -195,7 +195,7 @@ flowchart TD
             The trusted computing base is GitHub’s ephemeral runner VM, the runner
             process, Tend’s pinned launcher/policy/collector, and SRT. The separate
             sandbox UID remains: SRT constrains filesystem, network, and descendants;
-            the UID keeps the agent from inspecting or signalling runner-owned proxy
+            the UID keeps the agent from inspecting or signaling runner-owned proxy
             processes. A compromise of the runner or SRT itself is outside this
             boundary. Everything in the checkout, agent home, model response, and
             persisted memory is untrusted.

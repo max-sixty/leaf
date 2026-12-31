@@ -1,5 +1,5 @@
 /**
- * Unified regression catalogue of agent-facing context Leaf injects via code,
+ * Unified regression catalog of agent-facing context Leaf injects via code,
  * plus map verification against `server/agents/agent-context.md`.
  *
  * Reviews and diffs of agent-facing wording and context budgets read the
@@ -405,7 +405,7 @@ describe("agents/agent-context", () => {
   );
 
   it.effect(
-    "agent-context catalogue matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts",
+    "agent-context catalog matches snapshot across clauses, envelopes, framing, notices, remedies, wakes, and fork prompts",
     () =>
       Effect.gen(function* () {
         yield* TestClock.setTime(FIXED_NOW_MS);
@@ -437,7 +437,7 @@ describe("agents/agent-context", () => {
           LEAF_DELIVERS: String(process.pid),
         });
 
-        const catalogue = yield* Effect.gen(function* () {
+        const catalog = yield* Effect.gen(function* () {
           const harnesses = yield* Harnesses;
           const sessions = yield* Sessions;
           const delivery = yield* Delivery;
@@ -949,7 +949,7 @@ describe("agents/agent-context", () => {
           };
         }).pipe(Effect.provide(layer));
 
-        expect(catalogue).toMatchSnapshot();
+        expect(catalog).toMatchSnapshot();
       }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

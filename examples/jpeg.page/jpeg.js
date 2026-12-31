@@ -121,7 +121,7 @@ function pad(p) {
   return p;
 }
 
-/** The work that doesn't depend on quality: colour planes and their DCT. */
+/** The work that doesn't depend on quality: color planes and their DCT. */
 export function analyse(rgba, w, h) {
   const y = plane(w, h),
     cw = Math.ceil(w / 2),
@@ -204,7 +204,7 @@ function quantise(p, q) {
 }
 
 // libjpeg's "fancy" 2x upsampling: each pixel is 3/4 its own chroma sample and 1/4 the
-// nearest neighbour's, in each direction.
+// nearest neighbor's, in each direction.
 function upsample(p, out, w, h) {
   const full = new Uint8Array(w * h),
     at = (r, c) => out[r * p.stride + c];

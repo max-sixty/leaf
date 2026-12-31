@@ -14,7 +14,7 @@ Your notes on the three choices:
   border, and deletes about 60 lines of dwell code.
 - `lf-diff` wrap cutoff. A diff wraps long lines anywhere above 34 rem (544 px) and
   scrolls sideways at 34 rem and narrower. The Wave 7 three-pane review drew its
-  centre diff at 574 px, so `def test_upload_preserves_tenant_header_across_retries(client, payload):`
+  center diff at 574 px, so `def test_upload_preserves_tenant_header_across_retries(client, payload):`
   broke with `def` alone on its row and `"tenant-a"` split across rows, in 8 of 8 runs.
   Raising the cutoff to about 54 rem (864 px) fixes three-pane and column diffs but
   still wraps full-screen panes; scrolling sideways on screen at every width keeps
@@ -22,7 +22,7 @@ Your notes on the three choices:
 - Signal for an empty Questions list. When the user answers the last item waiting on
   them, the floating panel shows a "Nothing waiting on me" pill for 4 seconds, and in all 3 Wave 7
   scenarios it covered the content under it: option cards, a confirmation banner, the
-  REVIEW pane's header. Signalling on the icon itself, with a short check pulse
+  REVIEW pane's header. Signaling on the icon itself, with a short check pulse
   inside the icon, removes the pill and about 15 lines.
 
 The page's current source:

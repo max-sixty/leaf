@@ -84,7 +84,7 @@ const PLOT_NAMES = new Set([
 ]);
 // The channels Plot draws as they are given, reading them through no scale: pixels and
 // degrees. A function that works one out names no column, so its value is only how the
-// mark is painted. Plot leaves out a literal colour, opacity or symbol itself.
+// mark is painted. Plot leaves out a literal color, opacity or symbol itself.
 const PAINTS = new Set(["fontSize", "height", "rotate", "strokeWidth", "width"]);
 const readerName = (channel: string) =>
   PLOT_NAMES.has(channel) ? "" : channel.replace(/^([xy])[12]$/, "$1");
@@ -433,7 +433,7 @@ export function readPoints(
   };
 }
 
-// The series a mark's datum is drawn in: its z, or the category its colour names.
+// The series a mark's datum is drawn in: its z, or the category its color names.
 function seriesOf({ channels }: Values, scales: Scales) {
   if (channels.z) return channels.z.value;
   for (const key of ["fill", "stroke"]) {
@@ -479,7 +479,7 @@ export function nearest({ frames }: Reading, x: number, y: number) {
  * So it keeps its name as its number changes. Where that names two points, or a mark
  * measures both axes, it goes by the mark's place among the marks that say their values
  * and then every value, "0;x=3;y=26", so it is another datum once one changes, and no
- * comment passes to a neighbour. A time is its ISO date, with its time of day where it
+ * comment passes to a neighbor. A time is its ISO date, with its time of day where it
  * has one. A name or value keeps its own characters but whitespace, `%`, `;` and `=`,
  * which it writes as a URI does. */
 
@@ -660,7 +660,7 @@ export function cross(reading: Reading, from: Point, series: number) {
 }
 
 /** A point says Plot's tip rows, first its name and then its details. A series says its
- * name alone, as in the legend, unless its author labelled the scale: the column it came
+ * name alone, as in the legend, unless its author labeled the scale: the column it came
  * from, such as `grp`, is a word of the agent's that nothing else on the chart shows. */
 export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] } {
   const { sources, scales } = drawn;
@@ -689,10 +689,10 @@ export function sayPoint({ i, drawn }: Point): { name: string; detail: string[] 
     }),
   );
   // Plot's tip says each label once, as its drawing does.
-  const labelled = new Set<string>();
+  const labeled = new Set<string>();
   const lines = [...drawn.rows(i, drawn, sources, scales, drawn.values)]
     .filter(({ label }) => !label || !(unnamed.has(label) && PAINTS.has(label)))
-    .filter(({ label }) => !label || (!labelled.has(label) && labelled.add(label)))
+    .filter(({ label }) => !label || (!labeled.has(label) && labeled.add(label)))
     // A line as Plot's tip draws it: the label, then the value, a nullish one as none
     // (its `renderLine`).
     .map(({ label, value }) =>

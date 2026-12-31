@@ -255,14 +255,14 @@ export const stopLeftRunning = Effect.fn("sandbox.stopLeftRunning")(function* (
     }
     return matched;
   }).pipe(Effect.provide(ProcessInfo.layer));
-  const signalled = found.filter(({ pid }) => sendSignal(pid, "SIGTERM"));
+  const signaled = found.filter(({ pid }) => sendSignal(pid, "SIGTERM"));
   yield* holdsWithin(
-    Effect.sync(() => !signalled.some(({ pid }) => sendSignal(pid, 0))),
+    Effect.sync(() => !signaled.some(({ pid }) => sendSignal(pid, 0))),
     10,
     Effect.sleep("100 millis"),
   );
-  for (const { pid } of signalled) sendSignal(pid, "SIGKILL");
-  return signalled.map(({ pid, name }) => `${name} (pid ${pid})`);
+  for (const { pid } of signaled) sendSignal(pid, "SIGKILL");
+  return signaled.map(({ pid, name }) => `${name} (pid ${pid})`);
 });
 
 // ============================================================================

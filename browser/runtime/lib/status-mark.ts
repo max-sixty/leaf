@@ -20,7 +20,7 @@ export type StatusMark =
   | Exclude<ServedRecordState, "ended">
   | NonNullable<ServedOutcome>;
 
-// The tones' colours are in styles/components/controls.css, beside the symbols' stroke.
+// The tones' colors are in styles/components/controls.css, beside the symbols' stroke.
 const MARKS: Record<
   StatusMark,
   { symbol: string; tone: "ok" | "accent" | "warn" | "danger" | "muted" }

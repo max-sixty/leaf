@@ -1,4 +1,4 @@
-/* The page's own code blocks, coloured by syntax-tokens.js through the CSS Custom
+/* The page's own code blocks, colored by syntax-tokens.js through the CSS Custom
    Highlight API (`CSS.highlights`), with failures reported to the page. Authored text
    nodes and inline elements stay untouched in place. state/registry.js (`langForPath`)
    owns a filename's language reading. */
@@ -18,7 +18,7 @@ import { codeLanguage, syntax, tokenHighlight } from "../lib/syntax-tokens.js";
 //
 // Painting uses `StaticRange` entries in `CSS.highlights` (`tokenHighlight`), leaving
 // authored text nodes and inline elements untouched so selections, anchor ranges, and
-// listeners survive colouring and re-colouring in place. Only connected blocks are
+// listeners survive coloring and re-coloring in place. Only connected blocks are
 // painted: detached fragments (such as Markdown previews prepared ahead of DOM
 // reconciliation) may be discarded without connecting, and callers dress again once
 // connected.
@@ -26,13 +26,13 @@ const CODE = "pre > code";
 export const DATA_BODY = `:is(${DATA_CONTENT.map(
   (value) => `[${marks.content.attribute}="${value}"]`,
 ).join(", ")}) > pre`;
-// The language a block declares that Leaf can colour, or none: one the registry
-// colours, in a block of the page's that holds text and inline annotations.
+// The language a block declares that Leaf can color, or none: one the registry
+// colors, in a block of the page's that holds text and inline annotations.
 //
 // Tokens are cut at the text nodes' boundaries, so authored elements keep their
 // identity, attributes and listeners. A <br> supplies a line break absent from
 // textContent; leave those blocks alone rather than tokenize a different source.
-const colourableAs = (code: Element) => {
+const colorableAs = (code: Element) => {
   if (code.matches(`${DATA_BODY} > code`) || code.querySelector("br")) return undefined;
   return codeLanguage(code);
 };
@@ -46,13 +46,13 @@ export const wearsCodeFace = (pre: Element | null) =>
   !pre ||
   !pre.isConnected ||
   getComputedStyle(pre).getPropertyValue("--lf-code-block").trim() === "1";
-// The language Leaf colours a block in, or none, read again when its tokens land: the
-// one it can colour, where the enclosing `<pre>` wears a Leaf code-block face.
+// The language Leaf colors a block in, or none, read again when its tokens land: the
+// one it can color, where the enclosing `<pre>` wears a Leaf code-block face.
 //
 // The token palette is drawn for Leaf's code ground (`code-face.css`), so a block that
-// doesn't wear it, as on a page that takes no theme, keeps the colours its page gives it.
-const colouredAs = (code: Element) =>
-  wearsCodeFace(code.parentElement) ? colourableAs(code) : undefined;
+// doesn't wear it, as on a page that takes no theme, keeps the colors its page gives it.
+const coloredAs = (code: Element) =>
+  wearsCodeFace(code.parentElement) ? colorableAs(code) : undefined;
 
 type SyntaxTokens = Awaited<ReturnType<typeof syntax>>["tokens"];
 type PaintedRange = readonly [Highlight, StaticRange];
@@ -78,7 +78,7 @@ function textNodes(parent: Node, out: Text[] = []): Text[] {
 export const SYNTAX_HIGHLIGHT_PREFIX = "lf-syntax-";
 
 // Partition the whole-source token stream over `nodes`, registering one `StaticRange`
-// per text-node slice on its colour's `lf-syntax-*` `Highlight`. Authored nodes stay
+// per text-node slice on its color's `lf-syntax-*` `Highlight`. Authored nodes stay
 // untouched.
 function paintRanges(nodes: readonly Text[], tokens: SyntaxTokens): PaintedRange[] {
   const ranges: PaintedRange[] = [];
@@ -138,7 +138,7 @@ const sameNodes = (prev: PaintedBlock, nodes: readonly Text[]) =>
     (node, i) => node === nodes[i] && prev.lengths[i] === node.data.length,
   );
 
-const alreadyColoured = (
+const alreadyColored = (
   code: Element,
   lang: string,
   nodes: readonly Text[],
@@ -181,7 +181,7 @@ export async function highlightBlocks(
   // The root counts, like every other dressing pass: a revision that rewrote a block's
   // code replaces the one element, and what arrives is the `<code>` itself.
   for (const code of elementsIn(root, CODE)) {
-    const lang = code.hasAttribute("class") ? colouredAs(code) : undefined;
+    const lang = code.hasAttribute("class") ? coloredAs(code) : undefined;
     if (!lang) {
       if (painted.has(code)) clearBlock(code);
       paintedByRoot.get(root)?.delete(code);
@@ -190,7 +190,7 @@ export async function highlightBlocks(
     if (!code.isConnected) continue;
     const initialNodes = textNodes(code);
     const initialSource = code.textContent;
-    if (alreadyColoured(code, lang, initialNodes, initialSource)) continue;
+    if (alreadyColored(code, lang, initialNodes, initialSource)) continue;
     const run = async () => {
       let current: string | null | undefined = lang;
       try {
@@ -202,8 +202,8 @@ export async function highlightBlocks(
             paintedByRoot.get(root)?.delete(code);
             break;
           }
-          if (code.textContent !== source || colouredAs(code) !== current) {
-            current = colouredAs(code);
+          if (code.textContent !== source || coloredAs(code) !== current) {
+            current = coloredAs(code);
             if (!current) {
               clearBlock(code);
               paintedByRoot.get(root)?.delete(code);
@@ -211,7 +211,7 @@ export async function highlightBlocks(
             continue;
           }
           const nodes = textNodes(code);
-          if (alreadyColoured(code, current, nodes, source)) break;
+          if (alreadyColored(code, current, nodes, source)) break;
           unpaint(code);
           const ranges = paintRanges(nodes, tokens);
           setAttrIfChanged(code, RUNTIME_PAINT_ATTRIBUTE.syntax, current);

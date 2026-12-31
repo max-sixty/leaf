@@ -388,18 +388,18 @@ describe("Draft 2020-12 JSON Schema engine (server/source/schema.ts)", () => {
       assert.isNotNull(validateFilters("star=purple"));
       assert.isNotNull(validateFilters("all\n"));
 
-      const validateCatalogue = validateWith(
-        dataExplorerRegistry.$data.contracts["planet-catalogue"].schema,
+      const validateCatalog = validateWith(
+        dataExplorerRegistry.$data.contracts["planet-catalog"].schema,
       );
       assert.isNull(
-        validateCatalogue({
+        validateCatalog({
           read: "2026-08-21",
           known: 5500,
           planets: [["Earth", 1, 0, 1, 0, 365, 0, 2, 4]],
         }),
       );
       assert.isNotNull(
-        validateCatalogue({
+        validateCatalog({
           read: "2026-02-29",
           known: 5500,
           planets: [],

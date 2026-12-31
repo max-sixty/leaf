@@ -559,7 +559,7 @@ export function room(h, Msg, { mode, scene, near, mount, keys, refs }) {
                     .children(row),
                 ),
           );
-        // While somebody is in hand the words take the colour of the chairs they are about.
+        // While somebody is in hand the words take the color of the chairs they are about.
         return said.tone
           ? h.g.key(table.id).children(
               h.circle.class(`swatch ${said.tone}`).attrs({

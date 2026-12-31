@@ -22,7 +22,7 @@
 // and each rounded corner the box stands in, the clearance from the frame's inner edge
 // is measured, around the arc at a corner. A side the box reaches through a scroller
 // that scrolls on that axis moves with the scroll and is not read, and a box that fills
-// its frame on every side is one box with it. A mark centred on the edge, as a count
+// its frame on every side is one box with it. A mark centered on the edge, as a count
 // on a control's corner, stands on the frame rather than in it, and is not read either.
 //   near       0 < clearance < --lf-clear: the box nearly meets the edge
 //   round      a round mark (a circle) closer than --lf-clear, meeting it included
@@ -80,29 +80,29 @@ export function findings(idioms: readonly string[]): Finding[] {
     return null;
   };
 
-  // A computed colour as sRGB channels and alpha, whatever notation the engine
+  // A computed color as sRGB channels and alpha, whatever notation the engine
   // serializes it in (`rgb()`, `color(srgb …)`, `oklab()` from a mix), read back
   // from a canvas pixel.
   const pixel = document.createElement("canvas").getContext("2d", {
     willReadFrequently: true,
   });
-  if (!pixel) throw new Error("no 2d canvas to read colours from");
+  if (!pixel) throw new Error("no 2d canvas to read colors from");
   const channels = new Map<string, { r: number; g: number; b: number; a: number }>();
-  const rgba = (colour: string) => {
-    let c = channels.get(colour);
+  const rgba = (color: string) => {
+    let c = channels.get(color);
     if (!c) {
       pixel.clearRect(0, 0, 1, 1);
       pixel.fillStyle = "rgba(0, 0, 0, 0)";
-      pixel.fillStyle = colour;
+      pixel.fillStyle = color;
       pixel.fillRect(0, 0, 1, 1);
       const [r = 0, g = 0, b = 0, a = 0] = pixel.getImageData(0, 0, 1, 1).data;
-      channels.set(colour, (c = { r, g, b, a: a / 255 }));
+      channels.set(color, (c = { r, g, b, a: a / 255 }));
     }
     return c;
   };
-  const alpha = (colour: string) =>
-    !colour || colour === "transparent" ? 0 : rgba(colour).a;
-  // Whether a ground laid over another shows as a colour of its own.
+  const alpha = (color: string) =>
+    !color || color === "transparent" ? 0 : rgba(color).a;
+  // Whether a ground laid over another shows as a color of its own.
   const differs = (over: string, under: string) => {
     const o = rgba(over),
       u = rgba(under);
@@ -182,8 +182,8 @@ export function findings(idioms: readonly string[]): Finding[] {
       const lengths = (layer.match(/-?(?:\d*\.)?\d+px/g) || []).map((n) =>
         parseFloat(n),
       );
-      const colour = layer.replace(/-?(?:\d*\.)?\d+px/g, "").trim();
-      if (alpha(colour) === 0) return false;
+      const color = layer.replace(/-?(?:\d*\.)?\d+px/g, "").trim();
+      if (alpha(color) === 0) return false;
       const [, , blur = 0, spread = 0] = lengths;
       return blur > 0 || (spread > 0 && spread <= 1);
     });
@@ -398,7 +398,7 @@ export function findings(idioms: readonly string[]): Finding[] {
       }
     }
 
-    // A mark centred on the edge, its middle within a couple of pixels of it, stands
+    // A mark centered on the edge, its middle within a couple of pixels of it, stands
     // on the frame rather than in it.
     const seated = (gap: number, extent: number) => gap <= 2 - extent / 2;
     // Corners: the clearance around the frame's inner arc of what shows of the box
@@ -414,24 +414,24 @@ export function findings(idioms: readonly string[]): Finding[] {
       if (r < 1 || !fshown[v] || !fshown[h] || !own[v] || !own[h]) continue;
       const cx = h === "left" ? inner.left + r : inner.right - r;
       const cy = v === "top" ? inner.top + r : inner.bottom - r;
-      // A shape's rounding centre at this corner, for a rectangle rounded by `rb`.
-      const centre = (box: Box, rb: number) =>
+      // A shape's rounding center at this corner, for a rectangle rounded by `rb`.
+      const center = (box: Box, rb: number) =>
         [
           h === "left" ? box.left + rb : box.right - rb,
           v === "top" ? box.top + rb : box.bottom - rb,
         ] as const;
       const rb = isRound ? rect.width / 2 : radius(s, corner, rect);
-      const [bx, by] = centre(rect, rb);
+      const [bx, by] = center(rect, rb);
       const inArc =
         (h === "left" ? bx <= cx + slack : bx >= cx - slack) &&
         (v === "top" ? by <= cy + slack : by >= cy - slack);
       if (!inArc) continue;
       inCorner.add(corner);
       // A shape's clearance from the frame's inner edge at this corner. One whose
-      // rounding centre stands beside the arc's, as within the slack, is nearest the
+      // rounding center stands beside the arc's, as within the slack, is nearest the
       // straight edge beside the arc.
       const clearance = (box: Box, rb: number) => {
-        const [kx, ky] = centre(box, rb);
+        const [kx, ky] = center(box, rb);
         const besideX = h === "left" ? kx > cx : kx < cx;
         const besideY = v === "top" ? ky > cy : ky < cy;
         const edge = (side: Side) =>

@@ -349,7 +349,7 @@ test("a session shows summed unlanded git changes and lists worktrees in its men
     setupFleetScene(s, { pages, kept: { sessionsOpen: true } });
 
     // Session head sums only unlanded changes: 1677 + 5 = 1,682 added, 283 removed.
-    const head = Locator.attr("data-lf-row", "session");
+    const head = Locator.attr("data-lf-fleet-row", "session");
     s.expect(Locator.inside(head, Locator.className("lf-fleet-sub-end"))).toHaveText(
       "+1,682 −283",
     );
@@ -623,13 +623,15 @@ test("a row keeps its popover open as its session gains and loses a page, switch
 
     // Second page joins the session -> session head appears, popover stays open, action becomes Close page.
     s.shared(FleetLivePages, twoPages);
-    s.expect(Locator.attr("data-lf-row", "session")).toHaveText(/Campaign: prose/);
+    s.expect(Locator.attr("data-lf-fleet-row", "session")).toHaveText(
+      /Campaign: prose/,
+    );
     s.expect(Locator.attr("data-lf-popover-open", "1")).toHaveCount(1);
     s.expect(popAct("Mount the poles", "Close page")).toExist();
 
     // Second page leaves -> session head goes, popover stays open, action returns to End session.
     s.shared(FleetLivePages, onePage);
-    s.expect(Locator.attr("data-lf-row", "session")).toHaveCount(0);
+    s.expect(Locator.attr("data-lf-fleet-row", "session")).toHaveCount(0);
     s.expect(Locator.attr("data-lf-popover-open", "1")).toHaveCount(1);
     s.expect(popAct("Mount the poles", "End session")).toExist();
 
@@ -709,7 +711,7 @@ test("multi-page session ends whole session, beneath page closes alone, and solo
     setupFleetScene(s, {
       pages: fleetPages(rawPage(poles, "Mount the poles", prose)),
     });
-    s.expect(Locator.attr("data-lf-row", "session")).toHaveCount(0);
+    s.expect(Locator.attr("data-lf-fleet-row", "session")).toHaveCount(0);
     s.expect(rowBtn("Mount the poles")).toHaveText(/Close requested/);
     const endBtn = popAct("Mount the poles", "End session");
     s.expect(endBtn).toHaveAttribute("aria-disabled", false);

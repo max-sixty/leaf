@@ -151,11 +151,11 @@ lf-shot {
 .lf-shot-actions {
   grid-area: actions;
 }
-.lf-shot-toolbar > .lf-shotcap[data-lf-state="before"] {
+.lf-shot-toolbar > .lf-shotcap[data-lf-shot-state="before"] {
   grid-area: before;
   justify-self: start;
 }
-.lf-shot-toolbar > .lf-shotcap[data-lf-state="after"] {
+.lf-shot-toolbar > .lf-shotcap[data-lf-shot-state="after"] {
   grid-area: after;
   justify-self: end;
 }
@@ -373,11 +373,11 @@ lf-shot {
   text-overflow: ellipsis;
   user-select: text;
 }
-.lf-shotcap[data-lf-state="before"] {
+.lf-shotcap[data-lf-shot-state="before"] {
   background: var(--lf-danger-tint);
   color: var(--lf-danger-ink);
 }
-.lf-shotcap[data-lf-state="after"] {
+.lf-shotcap[data-lf-shot-state="after"] {
   background: var(--lf-ok-tint);
   color: var(--lf-ok-ink);
 }
@@ -500,7 +500,7 @@ lf-shot {
     isolation: isolate;
     --lf-ring-at: var(--lf-focus-ring-inset);
   }
-  .lf-shotcomparison .lf-shotframe[data-lf-state="after"] .lf-shotviewport {
+  .lf-shotcomparison .lf-shotframe[data-lf-shot-state="after"] .lf-shotviewport {
     justify-content: flex-end;
   }
   .lf-shotcomparison .lf-shotimage {

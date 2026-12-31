@@ -298,7 +298,7 @@ test("a shot keeps the reader's inspection as its captures are replaced and refu
 
   await restate([AFTER, BEFORE]);
   await expect(
-    shot.locator('.lf-shotframe[data-lf-state="before"] img'),
+    shot.locator('.lf-shotframe[data-lf-shot-state="before"] img'),
   ).toHaveAttribute("src", new RegExp(`${AFTER.src}$`));
   await expectKept();
   await expect(slider).toHaveAttribute("aria-checked", "true");
@@ -390,7 +390,7 @@ test("a shot keeps the reader's inspection as its captures are replaced and refu
   expect(corrected.mask).not.toBe(previous.mask);
   expect(corrected.ground).toBe(
     await shot
-      .locator('.lf-shotframe[data-lf-state="after"] img')
+      .locator('.lf-shotframe[data-lf-shot-state="after"] img')
       .evaluate((image) => (image as HTMLImageElement).src),
   );
 });

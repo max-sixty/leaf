@@ -933,7 +933,7 @@ function drawImage({ h, model, reading, stand, readonly, origin }: Drawing) {
               decoding: "sync",
               draggable: "false",
               "data-lf-inspected": image ? "" : undefined,
-              "data-lf-interactive": readonly ? undefined : "",
+              "data-lf-trace-interactive": readonly ? undefined : "",
               style:
                 `--lf-trace-aspect: ${displayed.width / displayed.height}` +
                 (image

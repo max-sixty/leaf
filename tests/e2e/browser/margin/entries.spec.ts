@@ -117,7 +117,7 @@ const MOVED_PARTS = [
   {
     picture: "steps",
     part: "event:steps-moved",
-    drawn: '#steps [data-lf-event="steps-moved"]',
+    drawn: '#steps [data-lf-timeline-event="steps-moved"]',
     before: lanes(MOVED_EVENT, ""),
     after: lanes("", MOVED_EVENT),
   },

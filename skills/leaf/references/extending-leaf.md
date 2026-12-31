@@ -16,9 +16,10 @@ check tells you. The rest is in the code under `leaf --root`:
 - **Threads** (`/runtime/threads.js`): `browser/runtime/threads.ts`.
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, such as `controls.ts` and `digest.ts`.
-- **Tokens**: `$public-styling` in `browser/runtime/kernel-registry.json`, with values
-  in `browser/styles/tokens.css`, and rules in
-  [`extending-styling.md`](extending-styling.md).
+- **Styling names**: `$public-styling` in `browser/runtime/kernel-registry.json`
+  (tokens, classes, and `data-lf-*` attributes, alongside `$marks` and
+  `browser/registry.json` idioms), with token values in `browser/styles/tokens.css` and
+  rules in [`extending-styling.md`](extending-styling.md).
 - **Widgets to start from**, in `packages/`: copy `lf-metric.ts` for a self-contained
   example, or read `lf-options.ts` (a choice and typed words) and `lf-diff.ts` (many rows
   that take comments) for larger patterns. A module in your package's `widgets/` or in

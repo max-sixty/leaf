@@ -890,7 +890,7 @@ function caption<M>(
   return h.span
     .attrs(offerAttributes("span", "lf-shotcap"))
     .attrs({
-      "data-lf-state": side,
+      "data-lf-shot-state": side,
       "data-lf-said": said ? "" : undefined,
       "data-lf-echo": said ? undefined : "",
       "aria-label": alt === undefined ? undefined : `${label} — ${alt}`,
@@ -909,12 +909,12 @@ function shotFrame(
 ) {
   const frame = h.div.class("lf-shotframe").attrs({
     ...generated,
-    "data-lf-state": side,
+    "data-lf-shot-state": side,
     "data-lf-scroll-host": side,
   });
   const name = h.div
     .class("lf-shot-frame-label")
-    .attrs({ ...generated, "data-lf-state": side });
+    .attrs({ ...generated, "data-lf-shot-state": side });
   return (
     model.view === "slider"
       ? frame.on("click", (press) =>

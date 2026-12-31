@@ -181,7 +181,7 @@ export const WorkPlan = Html.component({
                       .filter((child) => child.outcome !== "dropped")
                       .map((child) =>
                         h.span
-                          .attr("data-lf-state", child.outcome ?? child.lead.state)
+                          .attr("data-lf-plan-state", child.outcome ?? child.lead.state)
                           .children(),
                       ),
                   ),
@@ -224,7 +224,7 @@ export const WorkPlan = Html.component({
               .attr("disabled", h.props.readonly ? "" : undefined)
               .on("click", Message.Open({ id }))
           : h.div.class("lf-plan-line");
-        return element.attr("data-lf-state", standing).children(
+        return element.attr("data-lf-plan-state", standing).children(
           h.span
             .class("lf-plan-mark")
             .attr("aria-hidden", "true")

@@ -168,7 +168,7 @@ test("split layout cold-opens first decision, SetLayout persists via Kept, and S
       s.shared(LivePages, PAGES);
       ackMounts(s);
       s.expect(Locator.className("lf-inbox-shell")).toHaveAttribute(
-        "data-lf-layout",
+        "data-lf-inbox-layout",
         "split",
       );
       s.expect(Locator.className("lf-inbox-shell")).toHaveAttribute(

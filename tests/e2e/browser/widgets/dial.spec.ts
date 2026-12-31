@@ -473,7 +473,7 @@ test("pointing at a depth hangs each depth's page under its button and outlines 
   const read = buttons.filter({ hasText: "Read" });
 
   await read.hover();
-  await expect(panel).toHaveAttribute("data-lf-open", "");
+  await expect(panel).toHaveAttribute("data-lf-dial-open", "");
   await expect(page.locator(PREVIEW)).toHaveCount(0);
   await page.waitForFunction(() => document.getAnimations().length === 0);
   for (let i = 0; i < 3; i += 1) {
@@ -497,16 +497,16 @@ test("pointing at a depth hangs each depth's page under its button and outlines 
   await page.mouse.down();
   await oneFrame(page);
   await oneFrame(page);
-  await expect(panel).toHaveAttribute("data-lf-open", "");
+  await expect(panel).toHaveAttribute("data-lf-dial-open", "");
   await panel.evaluate((el) => {
     new MutationObserver(() => {
-      if (!el.hasAttribute("data-lf-open")) el.setAttribute("data-closed", "");
-    }).observe(el, { attributes: true, attributeFilter: ["data-lf-open"] });
+      if (!el.hasAttribute("data-lf-dial-open")) el.setAttribute("data-closed", "");
+    }).observe(el, { attributes: true, attributeFilter: ["data-lf-dial-open"] });
   });
   await page.mouse.up();
   await expect(page.locator("details[open]")).toHaveCount(SECTIONS.length);
   await dwelt(page);
-  await expect(panel).toHaveAttribute("data-lf-open", "");
+  await expect(panel).toHaveAttribute("data-lf-dial-open", "");
   await expect(panel).not.toHaveAttribute("data-closed", /.*/);
   await page.waitForFunction(() => document.getAnimations().length === 0);
   expect(
@@ -514,14 +514,14 @@ test("pointing at a depth hangs each depth's page under its button and outlines 
   ).toBeLessThanOrEqual(1);
 
   await page.keyboard.press("Escape");
-  await expect(panel).not.toHaveAttribute("data-lf-open", "");
+  await expect(panel).not.toHaveAttribute("data-lf-dial-open", "");
   await expect(page.getByRole("radio", { name: /^Everything/ })).toBeFocused();
 
   await depth(page, "Skim");
   const gaps = page.locator(".lf-dial-more");
   await expect(gaps).toHaveCount(SECTIONS.length);
   await page.locator('lf-dial .lf-dial-depth[value="read"]').hover();
-  await expect(panel).toHaveAttribute("data-lf-open", "");
+  await expect(panel).toHaveAttribute("data-lf-dial-open", "");
   await expect(gaps.and(page.locator('[data-lf-dial-ghost="comes"]'))).toHaveCount(
     SECTIONS.length,
   );
@@ -535,7 +535,7 @@ test("the sheets hang once the pointer rests and never while it crosses", async 
   await page.clock.install();
   await openPage(page, served.url);
 
-  const panel = page.locator(".lf-dial-hang-panel[data-lf-open]");
+  const panel = page.locator(".lf-dial-hang-panel[data-lf-dial-open]");
   const depths = page.locator("lf-dial .lf-dial-depth");
   const [first, read, last] = await Promise.all([
     boxOf(depths.nth(0)),

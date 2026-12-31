@@ -417,7 +417,7 @@ const DeclareTimeline = Mount.make(
         read: () =>
           current.events.flatMap((event) => {
             const element = node.querySelector(
-              `.lf-timeline-event[data-lf-event="${CSS.escape(event.id)}"]`,
+              `.lf-timeline-event[data-lf-timeline-event="${CSS.escape(event.id)}"]`,
             );
             if (!element) return [];
             const surface = element.querySelector(
@@ -623,15 +623,15 @@ export const Timeline = Html.component({
       return h.div
         .key(event.id)
         .class("lf-timeline-event")
-        .attr("data-lf-event", event.id)
-        .attr("data-lf-state", state)
+        .attr("data-lf-timeline-event", event.id)
+        .attr("data-lf-timeline-state", state)
         .on("click", TimelineMessage.PickedStep({ step: event.step }), {
           preventDefault: "always",
         })
         .children(
           h.span
             .class("lf-timeline-label", "lf-timeline-on-axis")
-            .attr("data-lf-place", placed?.place ?? "start")
+            .attr("data-lf-timeline-place", placed?.place ?? "start")
             .style({
               "--lf-timeline-row-index": String(placed?.row ?? 0),
               "--lf-timeline-x": x,
@@ -642,7 +642,7 @@ export const Timeline = Html.component({
             ),
           h.span
             .class("lf-timeline-mark", "lf-timeline-on-axis")
-            .attr("data-lf-kind", event.end === null ? "instant" : "span")
+            .attr("data-lf-timeline-kind", event.end === null ? "instant" : "span")
             .style({
               "--lf-timeline-x": x,
               "--lf-timeline-span": along((event.end ?? event.at) - event.at),

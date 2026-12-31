@@ -54,6 +54,7 @@ import {
   serializeComponentValues,
   tokenizeCss,
 } from "../server/source/css.ts";
+import { extractSpelledDataLfAttributes } from "../server/source/styles.ts";
 
 interface KernelRegistry {
   readonly $marks: {
@@ -102,19 +103,11 @@ const browser = tracked(
 // element's `dataset` reads it, with the files that spell it.
 async function spelledNames(files: readonly string[]): Promise<Map<string, string[]>> {
   const spelled = new Map<string, string[]>();
-  const add = (name: string, file: string): void => {
-    spelled.set(name, [...(spelled.get(name) ?? []), file]);
-  };
   for (const file of files) {
-    const text = await readFile(`${root}${file}`, "utf8");
-    for (const [name] of text.matchAll(/data-lf-[a-z0-9]+(?:-[a-z0-9]+)*/g))
-      add(name, file);
-    for (const [, key] of text.matchAll(/\bdataset\??\.(lf[A-Z][A-Za-z0-9]*)/g)) {
-      if (!key) continue;
-      add(
-        `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`,
-        file,
-      );
+    for (const name of extractSpelledDataLfAttributes(
+      await readFile(`${root}${file}`, "utf8"),
+    )) {
+      spelled.set(name, [...(spelled.get(name) ?? []), file]);
     }
   }
   return spelled;

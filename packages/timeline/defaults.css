@@ -133,10 +133,10 @@ lf-event::before {
   pointer-events: none;
   --lf-timeline-tone: var(--lf-ink);
 }
-.lf-timeline-event[data-lf-state="current"] {
+.lf-timeline-event[data-lf-timeline-state="current"] {
   --lf-timeline-tone: var(--lf-accent);
 }
-.lf-timeline-event[data-lf-state="future"] {
+.lf-timeline-event[data-lf-timeline-state="future"] {
   --lf-timeline-tone: var(--lf-muted);
 }
 /* Label row 0 sits nearest the bar row. Labels stand in front of the playhead on
@@ -169,13 +169,13 @@ lf-event::before {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.lf-timeline-label[data-lf-place="flip"] {
+.lf-timeline-label[data-lf-timeline-place="flip"] {
   translate: -100% 0;
   max-inline-size: var(--lf-timeline-x);
   border-inline-start: 0;
   border-inline-end: 2px solid var(--lf-timeline-tone);
 }
-.lf-timeline-event[data-lf-state="current"] .lf-timeline-label {
+.lf-timeline-event[data-lf-timeline-state="current"] .lf-timeline-label {
   font-weight: 600;
 }
 .lf-timeline-mark {
@@ -183,7 +183,7 @@ lf-event::before {
   pointer-events: auto;
   cursor: pointer;
 }
-.lf-timeline-mark[data-lf-kind="span"] {
+.lf-timeline-mark[data-lf-timeline-kind="span"] {
   inset-block-end: 6px;
   block-size: 10px;
   inline-size: max(4px, var(--lf-timeline-span) * (100% - 2 * var(--lf-timeline-edge)));
@@ -198,7 +198,7 @@ lf-event::before {
   );
   background-origin: border-box;
 }
-.lf-timeline-mark[data-lf-kind="instant"] {
+.lf-timeline-mark[data-lf-timeline-kind="instant"] {
   inset-block-end: 5px;
   inline-size: 12px;
   block-size: 12px;
@@ -208,7 +208,8 @@ lf-event::before {
   border: 2px solid var(--lf-timeline-ground);
   box-sizing: border-box;
 }
-.lf-timeline-event[data-lf-state="future"] .lf-timeline-mark[data-lf-kind="instant"] {
+.lf-timeline-event[data-lf-timeline-state="future"]
+  .lf-timeline-mark[data-lf-timeline-kind="instant"] {
   background: var(--lf-timeline-ground);
   border-color: var(--lf-muted);
 }

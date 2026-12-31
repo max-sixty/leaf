@@ -33,6 +33,24 @@ const HAS_CUSTOM_PROP_RE = /--[A-Za-z0-9_]/;
 const CUSTOM_PROP_RE = /^--[\w-]+$/;
 const INLINE_DECL_RE = /(--[\w-]+)\s*:/g;
 const PREFIX_RE = /(--[\w-]+)$/;
+const DATA_LF_ATTR_RE = /(?<![\w-])data-lf-[a-z0-9]+(?:-[a-z0-9]+)*(?![\w-])/g;
+const DATASET_LF_RE =
+  /\bdataset[?!]?(?:\.(lf[A-Z][A-Za-z0-9]*)\b|\.?\[\s*["'](lf[A-Z][A-Za-z0-9]*)["']\s*\])/g;
+
+/** Each `data-lf-*` attribute spelled in source text or read via `dataset.lf*`. */
+export const extractSpelledDataLfAttributes = (text: string): ReadonlySet<string> => {
+  const names = new Set<string>();
+  for (const [name] of text.matchAll(DATA_LF_ATTR_RE)) names.add(name);
+  for (const match of text.matchAll(DATASET_LF_RE)) {
+    const key = match[1] ?? match[2];
+    if (key !== undefined) {
+      names.add(
+        `data-${key.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)}`,
+      );
+    }
+  }
+  return names;
+};
 
 /**
  * Custom properties defined in one CSS stylesheet via `--name: ...` declarations

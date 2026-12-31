@@ -274,7 +274,7 @@ test("rows strip <details> from aria-label, describe recommendations and rulings
     withKeysShown(s);
     const nav = Locator.attr("id", "nav");
     const tax = Locator.attr("id", "tax");
-    s.expect(nav).toHaveAttribute("data-lf-row", "left");
+    s.expect(nav).toHaveAttribute("data-lf-table-row", "left");
     s.expect(nav).toHaveAttribute("aria-label", "nav, Unmerged: 1 commits");
     s.expect(nav).toHaveAttribute("aria-description", "recommended Delete");
     s.expect(tax).toHaveAttribute("aria-description", "");
@@ -293,7 +293,7 @@ test("rows strip <details> from aria-label, describe recommendations and rulings
 
     // Answering #nav updates its description, mark, and footer summary + links.
     s.props(makeProps({ detailsOnNav: true, grouped: true, marks: { nav: "Keep" } }));
-    s.expect(nav).toHaveAttribute("data-lf-row", "answered");
+    s.expect(nav).toHaveAttribute("data-lf-table-row", "answered");
     s.expect(nav).toHaveAttribute("aria-description", "answered Keep");
     s.expect(HtmlLocator.role("radio", { name: "Keep: nav" })).toHaveAttribute(
       "aria-checked",
@@ -421,10 +421,16 @@ test("rulings stay on their row ids through revisions that add, drop, reorder, o
       ["pdf", "Delete"],
     ];
     s.props(makeProps({ rows: revised, marks: { nav: "Keep", pdf: "Keep" } }));
-    s.expect(Locator.attr("id", "csv")).toHaveAttribute("data-lf-row", "left");
-    s.expect(Locator.attr("id", "nav")).toHaveAttribute("data-lf-row", "answered");
-    s.expect(Locator.attr("id", "new")).toHaveAttribute("data-lf-row", "left");
-    s.expect(Locator.attr("id", "pdf")).toHaveAttribute("data-lf-row", "answered");
+    s.expect(Locator.attr("id", "csv")).toHaveAttribute("data-lf-table-row", "left");
+    s.expect(Locator.attr("id", "nav")).toHaveAttribute(
+      "data-lf-table-row",
+      "answered",
+    );
+    s.expect(Locator.attr("id", "new")).toHaveAttribute("data-lf-table-row", "left");
+    s.expect(Locator.attr("id", "pdf")).toHaveAttribute(
+      "data-lf-table-row",
+      "answered",
+    );
     s.expect(HtmlLocator.role("radio", { name: "Keep: nav" })).toHaveAttribute(
       "aria-checked",
       "true",
@@ -447,8 +453,11 @@ test("rulings stay on their row ids through revisions that add, drop, reorder, o
         marks: { nav: "Keep", pdf: "Archive" },
       }),
     );
-    s.expect(Locator.attr("id", "nav")).toHaveAttribute("data-lf-row", "left");
-    s.expect(Locator.attr("id", "pdf")).toHaveAttribute("data-lf-row", "answered");
+    s.expect(Locator.attr("id", "nav")).toHaveAttribute("data-lf-table-row", "left");
+    s.expect(Locator.attr("id", "pdf")).toHaveAttribute(
+      "data-lf-table-row",
+      "answered",
+    );
   }));
 
 test("hidden rows stay counted and sent by Done, split hidden unanswered from visible left, and shift tabindex", () =>

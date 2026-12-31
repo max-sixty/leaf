@@ -46,7 +46,10 @@ async function stands(
   rows: Readonly<Record<string, readonly [standing: string, answer: string]>>,
 ): Promise<void> {
   for (const [row, [standing, answer]] of Object.entries(rows)) {
-    await expect(page.locator(`#${row}`)).toHaveAttribute("data-lf-row", standing);
+    await expect(page.locator(`#${row}`)).toHaveAttribute(
+      "data-lf-table-row",
+      standing,
+    );
     const mark = standing === "left" ? ".lf-recommended" : "[aria-checked=true]";
     const marked = page
       .locator(`#${row} > [data-lf-answer]`)

@@ -639,7 +639,7 @@ test("pips jump between cards, count shows position, and completed recap is soli
   await expect(count).toHaveText("1 of 3 · 3 left to answer");
   await expect(pips).toHaveCount(3);
   await expect(pips.nth(0)).toHaveAttribute("aria-current", "step");
-  await expect(pips.nth(0)).toHaveAttribute("data-lf-state", "waiting");
+  await expect(pips.nth(0)).toHaveAttribute("data-lf-deck-state", "waiting");
   expect(Math.round((await boxOf(pips.nth(0))).height)).toBeGreaterThanOrEqual(24);
 
   // Tab stops on the open card's pip alone, and the deck's arrows take it along.
@@ -697,7 +697,7 @@ test("pips jump between cards, count shows position, and completed recap is soli
       .locator("#beta-ask")
       .evaluate((el) => getComputedStyle(el).getPropertyValue("--lf-surface").trim()),
   ).toBe(grounds.cardToken);
-  await expect(pips.nth(1)).toHaveAttribute("data-lf-state", "done");
+  await expect(pips.nth(1)).toHaveAttribute("data-lf-deck-state", "done");
   await expect(pips.nth(1)).toHaveAttribute("aria-current", "step");
   await summaryBtn.focus();
   await page.keyboard.press("Enter");

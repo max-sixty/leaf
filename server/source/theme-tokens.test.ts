@@ -17,7 +17,11 @@ import {
 } from "./css";
 import { parseSourceDocument } from "./html";
 import { leafIdioms } from "./registry";
-import { extractCssSetProperties, extractJsSetProperties } from "./styles";
+import {
+  extractCssSetProperties,
+  extractJsSetProperties,
+  extractSpelledDataLfAttributes,
+} from "./styles";
 
 const NAME_RE = /(?<![\w-])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\w-])/g;
 const CLASS_SOURCE = "(?<![\\w/-])lf-[a-z0-9]+(?:-[a-z0-9]+)*(?![\\w-])";
@@ -125,6 +129,7 @@ const leafNames = Effect.fnUntraced(function* (rootDir: string) {
   );
   const properties = new Set<string>();
   const classes = new Set<string>();
+  const attributes = new Set<string>();
   const fs = yield* FileSystem.FileSystem;
   for (const source of kernel) {
     if (pathService.extname(source) === ".css") {
@@ -133,20 +138,32 @@ const leafNames = Effect.fnUntraced(function* (rootDir: string) {
       for (const name of cssSelectorClasses(css)) {
         if (LF_CLASS_NAME_RE.test(name)) classes.add(name);
       }
+      for (const name of extractSpelledDataLfAttributes(stripCssComments(css))) {
+        attributes.add(name);
+      }
       continue;
     }
     const stripped = yield* readCode(source);
     for (const name of matchAllStrings(stripped, NAME_RE)) {
       if (name.startsWith("--lf-")) properties.add(name);
     }
+    for (const name of extractSpelledDataLfAttributes(stripped)) {
+      attributes.add(name);
+    }
   }
-  return { properties, classes };
+  return { properties, classes, attributes };
 });
 
 const publicStyling = () => ({
   properties: new Set(kernelRegistry["$public-styling"].properties),
   classes: new Set(kernelRegistry["$public-styling"].classes),
+  attributes: new Set(kernelRegistry["$public-styling"].attributes),
 });
+
+const markAttributes = (): ReadonlySet<string> => {
+  const { description: _, ...marks } = kernelRegistry.$marks;
+  return new Set(Object.values(marks).map(({ attribute }) => attribute));
+};
 
 const idiomClasses = (): ReadonlySet<string> => {
   const classes = new Set<string>();
@@ -306,14 +323,14 @@ describe("server/source/theme-tokens", () => {
   );
 
   it.live(
-    "ensures bundled packages name only $public-styling tokens or kernel idiom classes",
+    "ensures bundled packages name only $public-styling tokens, classes, or attributes",
     () =>
       Effect.gen(function* () {
         const pathService = yield* Path.Path;
         const rootDir = yield* pluginRoot();
         const packagesDir = pathService.join(rootDir, "packages");
 
-        const { properties, classes } = yield* leafNames(rootDir);
+        const { properties, classes, attributes } = yield* leafNames(rootDir);
         expect(
           properties.has("--lf-ink") &&
             properties.has("--lf-top") &&
@@ -322,8 +339,13 @@ describe("server/source/theme-tokens", () => {
           "this reading has stopped finding Leaf's own names",
         ).toBe(true);
 
-        const { properties: publicProps, classes: publicCls } = publicStyling();
+        const {
+          properties: publicProps,
+          classes: publicCls,
+          attributes: publicAttrs,
+        } = publicStyling();
         const allowedClasses = new Set([...publicCls, ...idiomClasses()]);
+        const allowedAttributes = new Set([...publicAttrs, ...markAttributes()]);
 
         const leaned: Array<readonly [string, string]> = [];
         for (const source of yield* globFiles([packagesDir], "**/*.{css,js,ts,py}", {
@@ -338,6 +360,9 @@ describe("server/source/theme-tokens", () => {
           for (const cls of matchAllStrings(stripped, CLASS_RE)) {
             if (classes.has(cls)) names.add(cls);
           }
+          for (const attr of extractSpelledDataLfAttributes(stripped)) {
+            if (attributes.has(attr)) names.add(attr);
+          }
           for (const name of names) leaned.push([rel, name]);
         }
 
@@ -347,18 +372,25 @@ describe("server/source/theme-tokens", () => {
         ).toBeGreaterThan(50);
 
         const privateNames = leaned
-          .filter(([, name]) => !publicProps.has(name) && !allowedClasses.has(name))
+          .filter(
+            ([, name]) =>
+              !publicProps.has(name) &&
+              !allowedClasses.has(name) &&
+              !allowedAttributes.has(name),
+          )
           .map(([where, name]) => `${where}: ${name}`)
           .sort();
         expect(
           privateNames,
-          "these name a property or class of Leaf's not declared in $public-styling " +
-            "(browser/runtime/kernel-registry.json) or browser/registry.json idioms. The " +
-            "public interface stays small, so first take the name out of the package: move " +
-            "a token only this package reads into the package, or write the value from " +
-            "declared tokens or with a declared class or role. Add the name to " +
-            "$public-styling only where several packages read it, a theme chooses it, or " +
-            "it states a fact about the box that a sheet can't get another way:\n  " +
+          "these name a property, class, or data-lf-* attribute of Leaf's not declared " +
+            "in $public-styling, $marks (browser/runtime/kernel-registry.json), or " +
+            "browser/registry.json idioms. The public interface stays small, so first " +
+            "take the name out of the package: prefix widget-private attributes with " +
+            "the widget name (`data-lf-<widget>-*`), move a token only this package " +
+            "reads into the package, or write the value from declared tokens or with a " +
+            "declared class or role. Add the name to $public-styling only where " +
+            "several packages read it, a theme chooses it, or it states a fact about " +
+            "the box that a sheet can't get another way:\n  " +
             privateNames.join("\n  "),
         ).toEqual([]);
       }).pipe(Effect.provide(BunServices.layer)),
@@ -369,8 +401,12 @@ describe("server/source/theme-tokens", () => {
     () =>
       Effect.gen(function* () {
         const rootDir = yield* pluginRoot();
-        const { properties, classes } = yield* leafNames(rootDir);
-        const { properties: publicProps, classes: publicCls } = publicStyling();
+        const { properties, classes, attributes } = yield* leafNames(rootDir);
+        const {
+          properties: publicProps,
+          classes: publicCls,
+          attributes: publicAttrs,
+        } = publicStyling();
         const idioms = idiomClasses();
 
         const unusedProps = [...publicProps]
@@ -378,6 +414,9 @@ describe("server/source/theme-tokens", () => {
           .sort();
         const unusedClasses = [...publicCls]
           .filter((name) => !classes.has(name))
+          .sort();
+        const unusedAttrs = [...publicAttrs]
+          .filter((name) => !attributes.has(name))
           .sort();
         const duplicateIdioms = [...publicCls]
           .filter((name) => idioms.has(name))
@@ -392,6 +431,10 @@ describe("server/source/theme-tokens", () => {
           `$public-styling.classes lists classes no Leaf sheet styles: ${JSON.stringify(unusedClasses)}`,
         ).toEqual([]);
         expect(
+          unusedAttrs,
+          `$public-styling.attributes lists attributes Leaf never uses: ${JSON.stringify(unusedAttrs)}`,
+        ).toEqual([]);
+        expect(
           duplicateIdioms,
           `$public-styling.classes duplicates browser/registry.json idioms: ${JSON.stringify(duplicateIdioms)}`,
         ).toEqual([]);
@@ -399,14 +442,28 @@ describe("server/source/theme-tokens", () => {
   );
 
   it.live(
-    "verifies every --lf- token cited in skills/leaf docs is in $public-styling.properties",
+    "verifies every --lf- token and data-lf- attribute cited in skills/leaf docs is declared",
     () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const rootDir = yield* pluginRoot();
 
-        const { properties: publicProps } = publicStyling();
+        const { properties: publicProps, attributes: publicAttrs } = publicStyling();
+        const allowedAttributes = new Set([...publicAttrs, ...markAttributes()]);
+        const widgetAttrPrefixes: Array<string> = [];
+        for (const full of yield* globFiles(
+          [pathService.join(rootDir, "packages")],
+          "**/registry.json",
+        )) {
+          const entries = JSON.parse(yield* fs.readFileString(full)) as Record<
+            string,
+            unknown
+          >;
+          for (const key of Object.keys(entries)) {
+            if (key.startsWith("lf-")) widgetAttrPrefixes.push(`data-${key}-`);
+          }
+        }
         const skillDocs = [
           pathService.join(rootDir, "skills", "leaf", "SKILL.md"),
           ...(yield* globFiles(
@@ -416,12 +473,14 @@ describe("server/source/theme-tokens", () => {
         ];
 
         const documented = new Set<string>();
+        const documentedAttrs = new Set<string>();
         for (const docPath of skillDocs) {
-          for (const name of matchAllStrings(
-            yield* fs.readFileString(docPath),
-            NAME_RE,
-          )) {
+          const text = yield* fs.readFileString(docPath);
+          for (const name of matchAllStrings(text, NAME_RE)) {
             if (name.startsWith("--lf-")) documented.add(name);
+          }
+          for (const attr of extractSpelledDataLfAttributes(text)) {
+            documentedAttrs.add(attr);
           }
         }
         for (const core of ["--lf-paper", "--lf-ink", "--lf-accent", "--lf-muted"]) {
@@ -432,9 +491,20 @@ describe("server/source/theme-tokens", () => {
         }
 
         const stale = [...documented].filter((name) => !publicProps.has(name)).sort();
+        const staleAttrs = [...documentedAttrs]
+          .filter(
+            (name) =>
+              !allowedAttributes.has(name) &&
+              !widgetAttrPrefixes.some((prefix) => name.startsWith(prefix)),
+          )
+          .sort();
         expect(
           stale,
           `the references name properties not in $public-styling.properties: ${JSON.stringify(stale)}`,
+        ).toEqual([]);
+        expect(
+          staleAttrs,
+          `the references name attributes not in $public-styling.attributes or $marks: ${JSON.stringify(staleAttrs)}`,
         ).toEqual([]);
       }).pipe(Effect.provide(BunServices.layer)),
   );

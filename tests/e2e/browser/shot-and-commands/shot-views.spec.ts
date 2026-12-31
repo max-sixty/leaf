@@ -386,7 +386,7 @@ for (const touch of [false, true]) {
         .evaluateAll((frames) =>
           frames
             .filter((frame) => getComputedStyle(frame).visibility === "visible")
-            .map((frame) => (frame as HTMLElement).dataset["lfState"]),
+            .map((frame) => (frame as HTMLElement).dataset["lfShotState"]),
         ),
     ).toEqual(["before", "after"]);
     await page.emulateMedia({ media: null });
@@ -484,7 +484,7 @@ test("a shot's divider stands between its labels' captures and lands where it is
         (across) =>
           document
             .elementFromPoint(left + width * across, top + height / 2)!
-            .closest<HTMLElement>(".lf-shotframe")!.dataset["lfState"],
+            .closest<HTMLElement>(".lf-shotframe")!.dataset["lfShotState"],
       );
     }),
   ).toEqual(["before", "after"]);
@@ -711,7 +711,7 @@ test("a shot outlines and explains its pixel difference", async ({
   await expect(marks).toBeVisible();
   await expect(marks).toHaveCSS("background-color", TRANSPARENT);
   // The one mark stands on After, close round the change in the capture's own pixels.
-  const frame = patch.locator('.lf-shotframe[data-lf-state="after"]');
+  const frame = patch.locator('.lf-shotframe[data-lf-shot-state="after"]');
   await expect(frame.locator(".lf-shotdiff > span")).toHaveCount(1);
   const [mark, image] = [await boxOf(marks), await boxOf(frame.locator("img"))];
   const scale = image.width / 600;

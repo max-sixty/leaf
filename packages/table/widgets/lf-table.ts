@@ -156,7 +156,7 @@ function read(widget: Pick<TableProps, "attrs" | "children" | "state">) {
 // ---------- Acting on the rows the view drew ----------
 
 const TableRoot = Renderer.ref<HTMLElement>("Table.root");
-const ROW = "tr[data-lf-row]";
+const ROW = "tr[data-lf-table-row]";
 
 /** Goes from the row the user is on where `binding` leads, and past the last to Done. */
 const Walk = Command.make(
@@ -419,7 +419,7 @@ export const Table = Html.component({
       return renderSource(h, node, {
         attrs: row
           ? {
-              "data-lf-row": row.ruling ? "answered" : "left",
+              "data-lf-table-row": row.ruling ? "answered" : "left",
               ...(!readonly && {
                 ...keys.field,
                 tabindex: row === stop ? "0" : "-1",

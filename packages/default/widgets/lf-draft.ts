@@ -1334,7 +1334,7 @@ export const Draft = Html.component({
               h.span
                 .attrs(offerAttributes("span", "lf-draft-saved lf-mark-bar"))
                 .attr("data-lf-runtime", "")
-                .attr("data-lf-shown", confirming ? "" : undefined)
+                .attr("data-lf-draft-shown", confirming ? "" : undefined)
                 .children(symbolSvg(h, "save", "lf-action-symbol")),
             ),
         ),

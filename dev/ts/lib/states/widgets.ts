@@ -381,7 +381,7 @@ export async function screenshotViewHover(page: Playwright.Page): Promise<void> 
 export async function dialPress(page: Playwright.Page): Promise<void> {
   await dialDepth(page, "Skim").hover();
   await page
-    .locator(".lf-dial-hang-panel[data-lf-open]")
+    .locator(".lf-dial-hang-panel .lf-dial-hang")
     .waitFor({ state: "attached" });
   await page.mouse.down();
 }

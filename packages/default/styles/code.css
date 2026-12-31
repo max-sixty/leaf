@@ -164,7 +164,7 @@ lf-code[inert][aria-busy] > pre {
 /* The lines the widget a block follows is at (`playhead`): the number reversed out of an
    accent cell, so they read apart from a highlighted line by more than hue, and an accent wash
    that a highlighted line's own tint keeps. */
-:is(.lf-code-line, .lf-code-elided)[data-lf-at] {
+:is(.lf-code-line, .lf-code-elided)[data-lf-code-at] {
   background: var(--lf-accent-tint);
 }
 :is(.lf-code-line, .lf-code-elided)[data-lf-highlighted] {
@@ -177,7 +177,7 @@ lf-code[inert][aria-busy] > pre {
     font-weight: 600;
   }
 }
-:is(.lf-code-line, .lf-code-elided)[data-lf-at]::before {
+:is(.lf-code-line, .lf-code-elided)[data-lf-code-at]::before {
   background: var(--lf-accent);
   color: var(--lf-card);
   font-weight: 600;

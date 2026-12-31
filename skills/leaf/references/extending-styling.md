@@ -97,7 +97,9 @@ the schemes that `leaf page check --render` draws:
   `--lf-code-scheme: dark` keeps it dark on a light page when `--lf-paper` and
   `--lf-ink` are set as `light-dark()` pairs.
 
-Otherwise use only tokens that `$public-styling` lists, since no check names the others.
+Otherwise use only the names `$public-styling`, `$marks`, and the idioms in
+`browser/registry.json` list, since no check reports the others. Name a widget's own
+attributes `data-lf-signoff-*`, after its tag, so they don't collide with Leaf's.
 
 A package's rule reaches everything on the page that its selector matches. So put a
 theme's rules for bare elements, such as `h2`, `button` or `table`, in the scope that

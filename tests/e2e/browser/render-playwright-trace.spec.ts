@@ -733,7 +733,9 @@ test("the input an image shows is marked on it and on the timeline", async ({
   });
   await clickLane.first().click();
   await expect(
-    widget.locator(".lf-trace-lane-input .lf-trace-label > span[data-lf-current]"),
+    widget.locator(
+      ".lf-trace-lane-input .lf-trace-label > span[data-lf-trace-current]",
+    ),
   ).toHaveCount(1);
   await timelineOf(widget).focus();
   await page.keyboard.press("Tab");

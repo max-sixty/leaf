@@ -559,7 +559,7 @@ test("WorkPlan keeps goal steps in order, mirrors panel status marks, and unlock
           .all(sections()[0])
           .map((row) => [
             Locator.textOf(Locator.get(row, Locator.className("lf-plan-title"))),
-            row.attrs["data-lf-state"],
+            row.attrs["data-lf-plan-state"],
           ]);
         assert.equal(panelMarks.length, 8);
         assert.deepEqual(panelMarks, planMarks);

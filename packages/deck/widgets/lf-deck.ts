@@ -1157,7 +1157,7 @@ export const Deck = Html.component({
                 return h.span
                   .class("lf-deck-pip")
                   .attr("aria-current", current)
-                  .attr("data-lf-state", mark)
+                  .attr("data-lf-deck-state", mark)
                   .children(pipMark);
               return actionPress(
                 h,
@@ -1173,7 +1173,7 @@ export const Deck = Html.component({
                     .attr("aria-label", pipLabel(index, mark))
                     .attr("aria-current", current)
                     .attr("tabindex", index === (open ?? cards - 1) ? "0" : "-1")
-                    .attr("data-lf-state", mark)
+                    .attr("data-lf-deck-state", mark)
                     .on("click", Msg.Jump({ card: index }))
                     .children(pipMark),
               );

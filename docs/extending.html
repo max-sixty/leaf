@@ -44,11 +44,18 @@
       .package-card p {
         margin: 0 0 var(--lf-sp-2);
       }
-      .package-examples {
+      .package-uses {
         margin: 0;
+        font-size: var(--lf-text-sm);
+      }
+      .package-uses summary {
+        font: inherit;
+        color: var(--lf-muted);
+      }
+      .package-examples {
+        margin: var(--lf-sp-1) 0 0;
         padding: 0;
         list-style: none;
-        font-size: var(--lf-text-sm);
       }
       .package-examples li {
         margin: 0;
@@ -1377,13 +1384,16 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   Leaf’s product-UI theme: neutral canvas, 14 px sans, compact headings
                   and tables, working spacing, native controls, and code highlighting.
                 </p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/alert-review/"
-                      >Weekly alert review: payments on-call</a
-                    >
-                  </li>
-                </ul>
+                <details class="package-uses">
+                  <summary>1 example</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/alert-review/"
+                        >Weekly alert review: payments on-call</a
+                      >
+                    </li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="reading">
                 <h3>
@@ -1396,11 +1406,14 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   Leaf’s theme for prose: warm paper, 17 px serif, and styled tables,
                   figures and controls.
                 </p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/feature-gallery/">Leaf core product gallery</a>
-                  </li>
-                </ul>
+                <details class="package-uses">
+                  <summary>1 example</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/feature-gallery/">Leaf core product gallery</a>
+                    </li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="diagram">
                 <h3>
@@ -1410,13 +1423,16 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                 </h3>
                 <p>Render Mermaid diagrams with comments anchored to nodes.</p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/pr-walkthrough/"
-                      >Review a pull request: one diff per worktree</a
-                    >
-                  </li>
-                </ul>
+                <details class="package-uses">
+                  <summary>1 example</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/pr-walkthrough/"
+                        >Review a pull request: one diff per worktree</a
+                      >
+                    </li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="diff">
                 <h3>
@@ -1426,33 +1442,40 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                 </h3>
                 <p>Review unified diffs with file and line threads.</p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/live-progress/">Follow a release: checkout v2</a>
-                  </li>
-                  <li><a href="/examples/payment-retry/">Payment retry review</a></li>
-                  <li>
-                    <a href="/examples/pr-walkthrough/"
-                      >Review a pull request: one diff per worktree</a
-                    >
-                  </li>
-                  <li>
-                    <a href="/examples/diff-thread-gallery/"
-                      >File conversations in a diff</a
-                    >
-                  </li>
-                  <li>
-                    <a href="/examples/feature-gallery/">Leaf core product gallery</a>
-                  </li>
-                  <li><a href="/examples/file-editor/">Quiet file editing</a></li>
-                  <li>
-                    <a href="/examples/file-tree/">Review Worktrunk's diff pipeline</a>
-                  </li>
-                  <li><a href="/examples/prose-diff/">Rendered prose diff</a></li>
-                  <li>
-                    <a href="/examples/worktree-diffs/">Expandable worktree diffs</a>
-                  </li>
-                </ul>
+                <details class="package-uses">
+                  <summary>9 examples</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/live-progress/"
+                        >Follow a release: checkout v2</a
+                      >
+                    </li>
+                    <li><a href="/examples/payment-retry/">Payment retry review</a></li>
+                    <li>
+                      <a href="/examples/pr-walkthrough/"
+                        >Review a pull request: one diff per worktree</a
+                      >
+                    </li>
+                    <li>
+                      <a href="/examples/diff-thread-gallery/"
+                        >File conversations in a diff</a
+                      >
+                    </li>
+                    <li>
+                      <a href="/examples/feature-gallery/">Leaf core product gallery</a>
+                    </li>
+                    <li><a href="/examples/file-editor/">Quiet file editing</a></li>
+                    <li>
+                      <a href="/examples/file-tree/"
+                        >Review Worktrunk's diff pipeline</a
+                      >
+                    </li>
+                    <li><a href="/examples/prose-diff/">Rendered prose diff</a></li>
+                    <li>
+                      <a href="/examples/worktree-diffs/">Expandable worktree diffs</a>
+                    </li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="playground">
                 <h3>
@@ -1462,38 +1485,43 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                 </h3>
                 <p>Tune a configuration against a live preview, then submit it once.</p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/alert-thresholds/"
-                      >Tune payments-api alert thresholds</a
-                    >
-                  </li>
-                  <li><a href="/examples/cafe-takings/">Which café shift to cut</a></li>
-                  <li>
-                    <a href="/examples/code-comparison/"
-                      >Should long lines of code wrap?</a
-                    >
-                  </li>
-                  <li><a href="/examples/course-page/">Course page design</a></li>
-                  <li><a href="/examples/drawer/">Drawer feel</a></li>
-                  <li>
-                    <a href="/examples/logo-motion/">Animate the parts of a logo</a>
-                  </li>
-                  <li>
-                    <a href="/examples/motion-playground/"
-                      >Choose the floating panel’s motion</a
-                    >
-                  </li>
-                  <li>
-                    <a href="/examples/notification-playground/"
-                      >Stress-test a deployment notification</a
-                    >
-                  </li>
-                  <li><a href="/examples/p-values/">P-values, by coin toss</a></li>
-                  <li><a href="/examples/payment-retry/">Payment retry review</a></li>
-                  <li><a href="/examples/shadow-scale/">Tune a card’s shadows</a></li>
-                  <li><a href="/examples/playground/">Playground controls</a></li>
-                </ul>
+                <details class="package-uses">
+                  <summary>12 examples</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/alert-thresholds/"
+                        >Tune payments-api alert thresholds</a
+                      >
+                    </li>
+                    <li>
+                      <a href="/examples/cafe-takings/">Which café shift to cut</a>
+                    </li>
+                    <li>
+                      <a href="/examples/code-comparison/"
+                        >Should long lines of code wrap?</a
+                      >
+                    </li>
+                    <li><a href="/examples/course-page/">Course page design</a></li>
+                    <li><a href="/examples/drawer/">Drawer feel</a></li>
+                    <li>
+                      <a href="/examples/logo-motion/">Animate the parts of a logo</a>
+                    </li>
+                    <li>
+                      <a href="/examples/motion-playground/"
+                        >Choose the floating panel’s motion</a
+                      >
+                    </li>
+                    <li>
+                      <a href="/examples/notification-playground/"
+                        >Stress-test a deployment notification</a
+                      >
+                    </li>
+                    <li><a href="/examples/p-values/">P-values, by coin toss</a></li>
+                    <li><a href="/examples/payment-retry/">Payment retry review</a></li>
+                    <li><a href="/examples/shadow-scale/">Tune a card’s shadows</a></li>
+                    <li><a href="/examples/playground/">Playground controls</a></li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="monitoring">
                 <h3>
@@ -1506,9 +1534,14 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   Keep a release's state, checks and run log in view, and draw a running
                   system's live readings as figures, bars and sparklines.
                 </p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li><a href="/examples/orders-store/">Orders store dashboard</a></li>
-                </ul>
+                <details class="package-uses">
+                  <summary>1 example</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/orders-store/">Orders store dashboard</a>
+                    </li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="work">
                 <h3>
@@ -1521,12 +1554,15 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   See what needs your answer and what the agent is doing, by person or
                   by goal.
                 </p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/open-items/">Search rollout — Open items</a>
-                  </li>
-                  <li><a href="/examples/work-review/">Search rollout</a></li>
-                </ul>
+                <details class="package-uses">
+                  <summary>2 examples</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/open-items/">Search rollout — Open items</a>
+                    </li>
+                    <li><a href="/examples/work-review/">Search rollout</a></li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="fleet">
                 <h3>
@@ -1538,9 +1574,12 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                 <p>
                   List this machine's other served Leaf pages beside the one you select.
                 </p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li><a href="/examples/fleet/">Fleet workspace</a></li>
-                </ul>
+                <details class="package-uses">
+                  <summary>1 example</summary>
+                  <ul class="package-examples">
+                    <li><a href="/examples/fleet/">Fleet workspace</a></li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="inbox">
                 <h3>
@@ -1553,9 +1592,12 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   Triage open questions across live Leaf pages one decision at a time in
                   a focused frame.
                 </p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li><a href="/examples/inbox/">Decision Inbox workspace</a></li>
-                </ul>
+                <details class="package-uses">
+                  <summary>1 example</summary>
+                  <ul class="package-examples">
+                    <li><a href="/examples/inbox/">Decision Inbox workspace</a></li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="playwright">
                 <h3>
@@ -1568,18 +1610,21 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   Review recorded actions, images and saved elements with anchored
                   comments.
                 </p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/review-a-fix/"
-                      >Check a fix against its recordings</a
-                    >
-                  </li>
-                  <li>
-                    <a href="/examples/playwright-trace-gallery/"
-                      >Leaf Playwright trace review</a
-                    >
-                  </li>
-                </ul>
+                <details class="package-uses">
+                  <summary>2 examples</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/review-a-fix/"
+                        >Check a fix against its recordings</a
+                      >
+                    </li>
+                    <li>
+                      <a href="/examples/playwright-trace-gallery/"
+                        >Leaf Playwright trace review</a
+                      >
+                    </li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="file-editor">
                 <h3>
@@ -1589,14 +1634,17 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                 </h3>
                 <p>Edit a local text file on the page, with automatic saving.</p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/deploy-config/"
-                      >Finish a worker's production config</a
-                    >
-                  </li>
-                  <li><a href="/examples/file-editor/">Quiet file editing</a></li>
-                </ul>
+                <details class="package-uses">
+                  <summary>2 examples</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/deploy-config/"
+                        >Finish a worker's production config</a
+                      >
+                    </li>
+                    <li><a href="/examples/file-editor/">Quiet file editing</a></li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="file-tree">
                 <h3>
@@ -1606,21 +1654,26 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                 </h3>
                 <p>Navigate a file hierarchy from a file list or a diff's inventory.</p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/deploy-config/"
-                      >Finish a worker's production config</a
-                    >
-                  </li>
-                  <li>
-                    <a href="/examples/file-tree-input/"
-                      >Inspect a proposed project layout</a
-                    >
-                  </li>
-                  <li>
-                    <a href="/examples/file-tree/">Review Worktrunk's diff pipeline</a>
-                  </li>
-                </ul>
+                <details class="package-uses">
+                  <summary>3 examples</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/deploy-config/"
+                        >Finish a worker's production config</a
+                      >
+                    </li>
+                    <li>
+                      <a href="/examples/file-tree-input/"
+                        >Inspect a proposed project layout</a
+                      >
+                    </li>
+                    <li>
+                      <a href="/examples/file-tree/"
+                        >Review Worktrunk's diff pipeline</a
+                      >
+                    </li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="motion">
                 <h3>
@@ -1630,14 +1683,17 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                 </h3>
                 <p>Play and scrub authored animation studies on one shared clock.</p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/motion-playground/"
-                      >Choose the floating panel’s motion</a
-                    >
-                  </li>
-                  <li><a href="/examples/motion/">Compare motion on one clock</a></li>
-                </ul>
+                <details class="package-uses">
+                  <summary>2 examples</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/motion-playground/"
+                        >Choose the floating panel’s motion</a
+                      >
+                    </li>
+                    <li><a href="/examples/motion/">Compare motion on one clock</a></li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="deck">
                 <h3>
@@ -1647,14 +1703,17 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                 </h3>
                 <p>Work through a pile of decisions one card at a time.</p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/catch-up/"
-                      >Catch up on a week of notifications</a
-                    >
-                  </li>
-                  <li><a href="/examples/deck/">Deck: each shape a card takes</a></li>
-                </ul>
+                <details class="package-uses">
+                  <summary>2 examples</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/catch-up/"
+                        >Catch up on a week of notifications</a
+                      >
+                    </li>
+                    <li><a href="/examples/deck/">Deck: each shape a card takes</a></li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="table">
                 <h3>
@@ -1667,13 +1726,16 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   Answer each row of a table, starting from what the agent proposes, and
                   send the answers together.
                 </p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/table/"
-                      >Accessibility findings on the booking form</a
-                    >
-                  </li>
-                </ul>
+                <details class="package-uses">
+                  <summary>1 example</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/table/"
+                        >Accessibility findings on the booking form</a
+                      >
+                    </li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="detail">
                 <h3>
@@ -1683,13 +1745,16 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                 </h3>
                 <p>Show a long page’s main points alone, or its full detail.</p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/incident-report/"
-                      >Skim an incident report, then read the part you need</a
-                    >
-                  </li>
-                </ul>
+                <details class="package-uses">
+                  <summary>1 example</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/incident-report/"
+                        >Skim an incident report, then read the part you need</a
+                      >
+                    </li>
+                  </ul>
+                </details>
               </div>
               <div class="package-card" data-package="timeline">
                 <h3>
@@ -1699,15 +1764,20 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
                   >
                 </h3>
                 <p>Step through events in lanes, such as two jobs racing on one row.</p>
-                <ul class="package-examples" aria-label="Examples">
-                  <li>
-                    <a href="/examples/lost-update/">Two jobs race on one balance</a>
-                  </li>
-                  <li><a href="/examples/payment-retry/">Payment retry review</a></li>
-                  <li>
-                    <a href="/examples/timeline-clock/">Leaf timeline by clock time</a>
-                  </li>
-                </ul>
+                <details class="package-uses">
+                  <summary>3 examples</summary>
+                  <ul class="package-examples">
+                    <li>
+                      <a href="/examples/lost-update/">Two jobs race on one balance</a>
+                    </li>
+                    <li><a href="/examples/payment-retry/">Payment retry review</a></li>
+                    <li>
+                      <a href="/examples/timeline-clock/"
+                        >Leaf timeline by clock time</a
+                      >
+                    </li>
+                  </ul>
+                </details>
               </div>
             </div>
           </section>

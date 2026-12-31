@@ -586,9 +586,9 @@ test(
   { tag: ["@firefox", "@webkit"] },
   async ({ browser, serve }) => {
     const cases = [
-      ["short-neighbours", SHORT_NEIGHBOURS, "total = sum(weights)", 1280, "workspace"],
+      ["short-neighbors", SHORT_NEIGHBOURS, "total = sum(weights)", 1280, "workspace"],
       [
-        "long-neighbours",
+        "long-neighbors",
         LONG_NEIGHBOURS,
         "step_09(sample_values, weight=9)",
         1280,

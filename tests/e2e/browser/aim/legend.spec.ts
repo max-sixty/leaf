@@ -538,7 +538,7 @@ for (const [mode, scroller] of [
       }
     }
     // A state the scroll changes is written only where the scroll crosses it, as a tag
-    // steps clear of a neighbour crossing beside it, so paint may take a share of frames.
+    // steps clear of a neighbor crossing beside it, so paint may take a share of frames.
     expect(
       [...frames].flatMap(([key, on]) =>
         on.size > Math.max(2, GESTURE_FRAMES / 3)
@@ -549,7 +549,7 @@ for (const [mode, scroller] of [
   });
 }
 
-test("a chip seated below its neighbour rides the scroll with it", async ({
+test("a chip seated below its neighbor rides the scroll with it", async ({
   page,
   serve,
 }) => {
@@ -621,7 +621,7 @@ for (const paint of ["inspect", "legend"]) {
       serve,
       DESIGN_PANE_PAGE.replace(
         "</head>",
-        // The aim's fill would tint the colour the frames are read for.
+        // The aim's fill would tint the color the frames are read for.
         `<style>#pane-target { background:${SUBJECT_MARK};` +
           ` --lf-mark:transparent; } ${follower}` +
           ".lf-legend-tag { display: none; }</style></head>",

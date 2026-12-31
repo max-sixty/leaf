@@ -71,7 +71,7 @@ const CUT_BOXES_PAGE = leafPage(
   `
 <h1 id="t">Flow</h1>
 <lf-tabs id="views">
-  <lf-tab id="flow-tab" label="Behaviour">
+  <lf-tab id="flow-tab" label="Behavior">
     <lf-diagram id="flow"><pre>
 ${FAN_OUT}</pre></lf-diagram>
   </lf-tab>
@@ -460,18 +460,18 @@ test("a drawing wider than its column is laid out for it or fades where cut", as
 
     // A fade reaching all the way to the ground would make a cut node look like the
     // node's own end, so the fill at the very edge is lighter than inside the box and
-    // still darker than the ground. Each edge is read with a node centred across it,
+    // still darker than the ground. Each edge is read with a node centered across it,
     // so its fill reaches past the fade's 32px wherever the fonts put the nodes.
     const holder = page.locator("#calls .lf-diagram-drawing");
     const centreAcross = (side: "start" | "end") =>
       holder.evaluate((el, at) => {
         const { left, right } = el.getBoundingClientRect();
-        const centres = [...el.querySelectorAll("g.pele-node")]
+        const centers = [...el.querySelectorAll("g.pele-node")]
           .map((n) => n.getBoundingClientRect())
           .map((n) => (n.left + n.right) / 2)
           .sort((a, b) => a - b);
         const edge = at === "end" ? right : left;
-        const node = at === "end" ? centres.find((x) => x > right) : centres[0];
+        const node = at === "end" ? centers.find((x) => x > right) : centers[0];
         el.scrollLeft += node! - edge;
       }, side);
     const expectFaded = (cut: Awaited<ReturnType<typeof readCutEdge>>) => {

@@ -65,13 +65,13 @@ function contrastOf(
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 1;
       const context = canvas.getContext("2d", { willReadFrequently: true })!;
-      const painted = (colour: string) => {
-        context.fillStyle = colour;
+      const painted = (color: string) => {
+        context.fillStyle = color;
         context.fillRect(0, 0, 1, 1);
         return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3);
       };
-      const luminance = (colour: string) =>
-        painted(colour)
+      const luminance = (color: string) =>
+        painted(color)
           .map((ch) => ch / 255)
           .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
           .reduce((sum, c, i) => sum + c * [0.2126, 0.7152, 0.0722][i]!, 0);
@@ -540,7 +540,7 @@ test("code blocks wrap long lines cleanly across layouts without root overflow",
 <pre id="long"><code>${long} ${long}</code></pre>
 <div class="row"><pre id="start"><code>npm start</code></pre><pre id="serve"><code>uv run serve</code></pre></div>
 <div class="tracks"><pre id="tracked"><code>make release</code></pre><p>From the root.</p></div>
-<div class="row"><div><h2>Run</h2><pre id="labelled"><code>retry(times=5, backoff=2)</code></pre></div></div>
+<div class="row"><div><h2>Run</h2><pre id="labeled"><code>retry(times=5, backoff=2)</code></pre></div></div>
 <div class="fitted"><h2>Run</h2><pre id="fitted"><code>uv run leaf-dev probe --state reading</code></pre></div>
 <table><thead><tr><th>Run</th><th>What it does</th></tr></thead><tbody>
 <tr><td><pre id="celled"><code>uv run pytest -k squeeze</code></pre></td><td>Runs the squeeze tests.</td></tr>
@@ -582,7 +582,7 @@ test("code blocks wrap long lines cleanly across layouts without root overflow",
 
   for (const width of [1280, 390] as const) {
     await resized(page, width, 844);
-    const ids = ["long", "start", "serve", "tracked", "labelled", "fitted"] as const;
+    const ids = ["long", "start", "serve", "tracked", "labeled", "fitted"] as const;
     const blocks = Object.fromEntries(
       await Promise.all(ids.map(async (id) => [id, await readBlock(id)] as const)),
     );
@@ -593,7 +593,7 @@ test("code blocks wrap long lines cleanly across layouts without root overflow",
     }
     expect(blocks["long"]!.rows).toBeGreaterThan(1);
     expect(blocks["long"]!.hang).toBeGreaterThan(blocks["long"]!.size);
-    for (const id of ["start", "serve", "tracked", "labelled", "fitted"] as const) {
+    for (const id of ["start", "serve", "tracked", "labeled", "fitted"] as const) {
       expect(blocks[id]!.rows, `${width}:${id}`).toBe(1);
     }
     expect(celled.inside).toBeGreaterThan(6 * celled.size);
@@ -1046,8 +1046,8 @@ function readCodeContrast(page: Page) {
       .createElement("canvas")
       .getContext("2d", { willReadFrequently: true })!;
     const paint = (layers: readonly string[]) => {
-      for (const colour of ["white", ...layers]) {
-        cx.fillStyle = colour;
+      for (const color of ["white", ...layers]) {
+        cx.fillStyle = color;
         cx.fillRect(0, 0, 1, 1);
       }
       return [...cx.getImageData(0, 0, 1, 1).data.slice(0, 3)];
@@ -1088,9 +1088,9 @@ function readCodeContrast(page: Page) {
     const token = (element: Element, name: string) => {
       const probe = element.appendChild(document.createElement("span"));
       probe.style.color = `var(${name})`;
-      const colour = getComputedStyle(probe).color;
+      const color = getComputedStyle(probe).color;
       probe.remove();
-      return colour;
+      return color;
     };
     const code = document.querySelector("#code")!;
     const diff = document.querySelector("#patch")!;

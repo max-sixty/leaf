@@ -956,7 +956,7 @@ test("send follows a reply composition whose diff outlet disappears", async ({
   expect([reply.kind, reply["parent"], reply["text"]]).toEqual(["reply", root, words]);
 });
 
-test("a reply hidden by a closed disclosure dots the leaf grey", async ({
+test("a reply hidden by a closed disclosure dots the leaf gray", async ({
   page,
   serve,
 }) => {

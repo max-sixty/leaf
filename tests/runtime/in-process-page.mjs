@@ -925,6 +925,41 @@ const settleTab = (advanceMs = 0) =>
     }
   });
 
+/** Core runtime services (`ServerClient`, `History`, `Drafts`, `EditorSessions`,
+ *  `PageWalk`, `Errors`, `Notifications`) wired to `server` via Effect `HttpClient` DI. */
+export const documentServicesLayer = (
+  server,
+  client,
+  { release = server.release } = {},
+) => {
+  const baseConfig = readDocumentConfig(document);
+  const configLayer = Layer.succeed(DocumentConfig, {
+    ...baseConfig,
+    delivery: {
+      ...baseConfig.delivery,
+      layer: server.layerIdentity,
+      release,
+    },
+  });
+  const foundationLayer = Layer.mergeAll(
+    Layer.succeed(HttpClient.HttpClient, client),
+    configLayer,
+    ServerClock.layer,
+    Traffic.layer,
+    UserInputs.layer,
+  );
+  const telemetryLayer = Layer.mergeAll(
+    InteractionLog.layer,
+    Notifications.layer(() => false),
+  ).pipe(Layer.provideMerge(foundationLayer));
+  const errorsLayer = Errors.layer.pipe(Layer.provideMerge(telemetryLayer));
+  const clientLayer = ServerClient.layer.pipe(Layer.provideMerge(errorsLayer));
+  const historyLayer = History.layer.pipe(Layer.provideMerge(clientLayer));
+  return Layer.mergeAll(Drafts.layer, EditorSessions.layer, PageWalk.layer).pipe(
+    Layer.provideMerge(historyLayer),
+  );
+};
+
 /** Open a full real-runtime tab against `server` inside an `effectTest` scope. */
 export const openTab = (
   server,
@@ -980,16 +1015,6 @@ export const openTab = (
     applicationState.captureDocument(mountRevisionDom(rev));
     markPagePresented();
 
-    const baseConfig = readDocumentConfig(document);
-    const configLayer = Layer.succeed(DocumentConfig, {
-      ...baseConfig,
-      delivery: {
-        ...baseConfig.delivery,
-        layer: server.layerIdentity,
-        release,
-      },
-    });
-
     const travel = {
       openedThreads: [],
       shownElements: [],
@@ -1030,25 +1055,7 @@ export const openTab = (
       resumeWriting: async () => true,
     });
 
-    const foundationLayer = Layer.mergeAll(
-      Layer.succeed(HttpClient.HttpClient, http.client),
-      configLayer,
-      ServerClock.layer,
-      Traffic.layer,
-      UserInputs.layer,
-    );
-    const telemetryLayer = Layer.mergeAll(
-      InteractionLog.layer,
-      Notifications.layer(() => false),
-    ).pipe(Layer.provideMerge(foundationLayer));
-    const errorsLayer = Errors.layer.pipe(Layer.provideMerge(telemetryLayer));
-    const clientLayer = ServerClient.layer.pipe(Layer.provideMerge(errorsLayer));
-    const historyLayer = History.layer.pipe(Layer.provideMerge(clientLayer));
-    const draftsLayer = Layer.mergeAll(
-      Drafts.layer,
-      EditorSessions.layer,
-      PageWalk.layer,
-    ).pipe(Layer.provideMerge(historyLayer));
+    const draftsLayer = documentServicesLayer(server, http.client, { release });
     const placementLayer = AnchorPlacement.layer({
       pendingAnchor: () => null,
       placed: () => {},

@@ -176,6 +176,7 @@ import {
 } from "../dom/focus.js";
 import { eventInvalidation, readAtom, type AtomRead } from "../base/state-atom.js";
 import { landAtReading } from "../readings/focus-return.js";
+import { releaseFocus } from "../dom/focus-layers.js";
 import { passOn, restrictUserIntent, retainUserIntent } from "../dom/user-intent.js";
 import { isRestoredNavigation, readNavigationKind } from "./document-arrival.js";
 import type { NavigationKind } from "./document-arrival.js";
@@ -848,16 +849,55 @@ export class History extends Context.Service<History, HistoryService>()(
             ? ((currentEntry?.getState() as EntryRecord | null | undefined) ?? null)
             : null;
         // Firefox focuses a focusable element the address's fragment names just after the
-        // document's `load`, which boot doesn't wait for, and a render may have drawn that
-        // element anew by then. Focus on whichever element bears the id is the arrival's
-        // own, so it leaves the arrival's intent standing (browser/browser-support.md,
-        // "Firefox focuses a loaded document's fragment target").
+        // document's `load`, which boot doesn't wait for (browser/browser-support.md,
+        // "Firefox focuses a loaded document's fragment target"). Before the arrival lands,
+        // focus on whichever element bears the id, which a render may have drawn anew, is
+        // the arrival's own, so it leaves the arrival's intent standing. After it lands,
+        // that focus takes the user from where the arrival put them, so while they have done
+        // nothing since, they go back there. No browser detection: Chromium focuses no
+        // fragment target as the document loads, so the listener never hears that move.
         const { hash } = location;
-        return beginRestoration(
-          record,
-          0,
-          hash ? () => document.getElementById(fragmentId(hash)) : undefined,
-        );
+        const fragment = () =>
+          hash ? document.getElementById(fragmentId(hash)) : null;
+        const restoration = beginRestoration(record, 0, fragment);
+        if (hash && document.readyState !== "complete") {
+          const { intent } = restoration;
+          // Where the arrival left the user and the page, read once it has landed and the
+          // document has loaded, whichever comes later, since Firefox scrolls to the element
+          // as it focuses it. A user the arrival left on nothing goes back to nothing.
+          let landed = false;
+          let loaded = false;
+          let landing: { at: Element | null; holdPlace: () => void } | null = null;
+          const readLanding = () => {
+            if (!landed || !loaded) return;
+            const at = deepFocus();
+            landing = {
+              at: at === document.body ? null : at,
+              holdPlace: holdReadingBlock(intent),
+            };
+          };
+          void restoration.settled.then(() => {
+            landed = true;
+            readLanding();
+          });
+          const keepLanding = ({ relatedTarget: from }: FocusEvent) => {
+            if (!landing) return;
+            const { at, holdPlace } = landing;
+            if (at ? !at.isConnected || !under(at, from as Node | null) : from) return;
+            const back = () => (at ? focusDestination(at, "return") : releaseFocus());
+            if (intent.handoff(back)) nextRender(holdPlace);
+          };
+          addEventListener(
+            "load",
+            () => {
+              loaded = true;
+              readLanding();
+              fragment()?.addEventListener("focus", keepLanding, { once: true });
+            },
+            { once: true },
+          );
+        }
+        return restoration;
       }
 
       // The thread view `url` names opened or put away by its claim (thread/address.js), then
@@ -987,19 +1027,7 @@ export class History extends Context.Service<History, HistoryService>()(
                   // Firefox and WebKit apply the traversal after this placement and move the page
                   // as they do (above). Once they have, the first block on screen goes back to where
                   // the placement stood it.
-                  const mark = readingBlock() ?? document.documentElement;
-                  const stood = mark.getBoundingClientRect().top;
-                  const holdPlace = () => {
-                    const moved = mark.isConnected
-                      ? mark.getBoundingClientRect().top - stood
-                      : 0;
-                    if (moved)
-                      mayReturn.handoff(() =>
-                        setScroll(pageScroller, {
-                          top: pageScroller.scrollTop + moved,
-                        }),
-                      );
-                  };
+                  const holdPlace = holdReadingBlock(mayReturn);
                   await applied;
                   if (!mayReturn()) return;
                   holdPlace();
@@ -1095,6 +1123,21 @@ export class History extends Context.Service<History, HistoryService>()(
       });
     }),
   );
+}
+
+// Once the browser has moved the page, as it applies a traversal or focuses a loaded
+// document's fragment target, the first block on screen goes back to where it stood as
+// this was called.
+function holdReadingBlock(intent: UserIntent) {
+  const mark = readingBlock() ?? document.documentElement;
+  const stood = mark.getBoundingClientRect().top;
+  return () => {
+    const moved = mark.isConnected ? mark.getBoundingClientRect().top - stood : 0;
+    if (moved)
+      intent.handoff(() =>
+        setScroll(pageScroller, { top: pageScroller.scrollTop + moved }),
+      );
+  };
 }
 
 // Resolves in the first rendering update after the traversal's `popstate`, which every

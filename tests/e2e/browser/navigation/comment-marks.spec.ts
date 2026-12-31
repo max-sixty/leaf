@@ -26,7 +26,7 @@ import {
   readMark,
   type Rgb,
   SEEN_APART,
-  tokenColour,
+  tokenColor,
 } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
@@ -168,7 +168,7 @@ async function expectRingRound(page: Page, selector: string): Promise<void> {
     style: "solid",
     width: 2,
     brackets: false,
-    color: await tokenColour(page, "--lf-ok"),
+    color: await tokenColor(page, "--lf-ok"),
   });
   expect(mark!.offset).toBeGreaterThan(0);
 }
@@ -207,7 +207,7 @@ test(
     await page.keyboard.press("q");
     await expect(page.locator("#ask-second")).toBeFocused();
     const cueTarget = page.locator('#views [aria-controls="second"] .lf-tab-name');
-    const colours = await cueTarget.evaluate(async (node) => {
+    const colors = await cueTarget.evaluate(async (node) => {
       const cue = node.getAnimations()[0]!;
       cue.pause();
       const duration = Number(cue.effect!.getComputedTiming().endTime);
@@ -219,7 +219,7 @@ test(
       }
       return seen;
     });
-    expect(new Set(colours).size).toBeGreaterThanOrEqual(4);
+    expect(new Set(colors).size).toBeGreaterThanOrEqual(4);
 
     await page.emulateMedia({ colorScheme: "dark" });
     const fills = await cueTarget.evaluate(async (node) => {
@@ -684,7 +684,7 @@ for (const colorScheme of ["light", "dark"] as const) {
         await pointAway();
       }
 
-      // The control: words nobody marked come back in their own colour, so a reading of
+      // The control: words nobody marked come back in their own color, so a reading of
       // marked words that does is reading words the mark left alone.
       const unmarked = await drawn(["quiet", "nobody has said anything about"]);
       expect(cielabApart(unmarked.ink, unmarked.own)).toBeLessThan(SEEN_APART);
@@ -769,8 +769,8 @@ const STEPS = [
   "another = 'resend now'",
 ].join("\n");
 const OWN_COLOURS_PAGE = leafPage(
-  "own colours",
-  `<h1 id="t">Own colours</h1>
+  "own colors",
+  `<h1 id="t">Own colors</h1>
 <p id="said">A line of prose with <a href="#t">a link someone commented on</a> in it.</p>
 <pre id="snippet"><code class="language-python">def send():
     return True
@@ -781,7 +781,7 @@ const OWN_COLOURS_PAGE = leafPage(
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(
-    `hiding annotations gives marked words their own colours back in ${colorScheme}`,
+    `hiding annotations gives marked words their own colors back in ${colorScheme}`,
     { tag: colorScheme === "dark" ? ["@firefox", "@webkit"] : [] },
     async ({ page, serve }) => {
       const served = await serve(OWN_COLOURS_PAGE, {
@@ -798,7 +798,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       });
       await openPage(page, served.url);
       await marksPainted(page, 3);
-      // The document colours its strings once they are near, after the marks registered.
+      // The document colors its strings once they are near, after the marks registered.
       const strings = () =>
         page.evaluate(() => CSS.highlights.get("lf-token-syn-string")?.size ?? 0);
       expect(await strings()).toBe(0);
@@ -815,12 +815,12 @@ for (const colorScheme of ["light", "dark"] as const) {
 
       await page.emulateMedia({ colorScheme });
       // WebKit can screenshot the words before it paints a newly registered highlight
-      // or the scheme's colours, so each reading follows a rendering update.
+      // or the scheme's colors, so each reading follows a rendering update.
       await rendered(page);
       const plainKeyword = await drawnPassage(page, ["snippet", "yield"]);
       expect(
         cielabApart(plainKeyword.ink, plainKeyword.own),
-        "the boxed code block colours its keywords",
+        "the boxed code block colors its keywords",
       ).toBeGreaterThanOrEqual(10);
       const shown = await read();
       const own = {
@@ -847,7 +847,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       }
 
       // A thread stood in while they are hidden washes its words, which keep their own
-      // colour. A translucent wash shifts the drawn cores of thin strokes, so the ink
+      // color. A translucent wash shifts the drawn cores of thin strokes, so the ink
       // is read against both. `t` walks from the reader's place, so they go back up.
       await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
       await rendered(page);

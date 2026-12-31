@@ -3,7 +3,7 @@
 import type { Page } from "playwright/test";
 import { boxOf, cursorAt, openCaptureArea, writeField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
-import { parseRgb, readMark, tokenColour } from "../../harness/rings.ts";
+import { parseRgb, readMark, tokenColor } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE } from "../../harness/serve.ts";
 import {
   expectDesignMode,
@@ -602,7 +602,7 @@ test("the aim on a list item stands clear of its marker", async ({ page, serve }
     ),
   );
   const width = 48;
-  const ink = parseRgb(await tokenColour(page, "--lf-mark-ink"));
+  const ink = parseRgb(await tokenColor(page, "--lf-mark-ink"));
   const inked = (pixel: readonly number[]) =>
     pixel.reduce((sum, channel, c) => sum + Math.abs(channel - ink[c]!), 0) < 60;
   for (const [target, over] of [
@@ -622,7 +622,7 @@ test("the aim on a list item stands clear of its marker", async ({ page, serve }
       const after = await regionPixels(page, clip);
       await page.keyboard.up("Alt");
       // The marker is the text's near-black before the aim; the band is the comment ink
-      // the aim adds, so the coloured edges of subpixel-smoothed text aren't band.
+      // the aim adds, so the colored edges of subpixel-smoothed text aren't band.
       const marker = before.flatMap((pixel, at) =>
         Math.max(...pixel) < 110 ? [at] : [],
       );
@@ -657,7 +657,7 @@ test("a mark a clip would cut stands inside its box", async ({ page, serve }) =>
   <tr><th>A wide table the scroller leaves room round</th></tr></table></div>
 <div style="overflow-x: auto"><p><a id="link" href="#flush">A link that opens a
   line</a> in a scroll area.</p></div>
-<div data-scrollable="start"><p id="bounded">A paragraph opening a bounded block.</p></div>
+<div data-scrollable="start"><p id="bounded">A paragraph opening a scrollable block.</p></div>
 <figure data-scrollable="start"><p id="bounded-figure">A paragraph opening a bounded
   figure.</p></figure>
 `,
@@ -686,8 +686,8 @@ test("a mark a clip would cut stands inside its box", async ({ page, serve }) =>
       return { offset, whole };
     });
 
-  // A box the clip leaves room round keeps its kind's place, as a bounded block's
-  // paragraph does, since every bounded block keeps a region mark's room inside its edges.
+  // A box the clip leaves room round keeps its kind's place, as a scrollable block's
+  // paragraph does, since every scrollable block keeps a region mark's room inside its edges.
   for (const [target, inside] of [
     ["flush", true],
     ["roomy", false],

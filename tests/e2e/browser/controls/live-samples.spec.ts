@@ -4,7 +4,7 @@ import type * as ControlsLiveSamples from "../../../in_page/controls_live_sample
 import { openCaptureArea, openPanelThread, undo } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
-import { currentLocationRing, tokenColour } from "../../harness/rings.ts";
+import { currentLocationRing, tokenColor } from "../../harness/rings.ts";
 import { leafPage } from "../../harness/serve.ts";
 import {
   contentFrameOf,
@@ -219,7 +219,7 @@ test("the frame shows while keys go to the sample", async ({ page, serve }) => {
   await expect(sample).toHaveAttribute("data-lf-load-state", "ready");
   const edge = sample.locator(".lf-sample-frame");
   const resting = await edge.evaluate((el) => getComputedStyle(el).borderLeftColor);
-  const ringInk = await tokenColour(page, "--lf-ok");
+  const ringInk = await tokenColor(page, "--lf-ok");
   expect(resting).not.toBe(ringInk);
   const child = await contentFrameOf(sample.locator("iframe"));
 
@@ -266,7 +266,7 @@ test("tab walks into and out of a full view sample", async ({
   const frame = sample.locator("iframe");
   const child = await contentFrameOf(frame);
   const edge = sample.locator(".lf-sample-frame");
-  const ringInk = await tokenColour(page, "--lf-ok");
+  const ringInk = await tokenColor(page, "--lf-ok");
 
   await expect(sample.locator(".lf-sample-view")).toHaveRole("group");
   await sample.getByRole("button", { name: "Expand", exact: true }).click();

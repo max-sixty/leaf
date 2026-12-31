@@ -19,7 +19,7 @@ import {
   samplePng,
   sampleRect,
   SEEN_APART,
-  tokenColour,
+  tokenColor,
 } from "../../harness/rings.ts";
 import {
   leafPage,
@@ -134,7 +134,7 @@ test(
     await expect(code).toBeFocused();
     await rendered(page);
 
-    const ringInk = parseRgb(await tokenColour(page, "--lf-ok"));
+    const ringInk = parseRgb(await tokenColor(page, "--lf-ok"));
     for (const scrolled of [false, true]) {
       if (scrolled) {
         await page.keyboard.press("ArrowRight");
@@ -215,7 +215,7 @@ for (const reading of ["markdown", "boxed-tab", "page-tab"] as const) {
       .toBeGreaterThan(100);
     await scrollSettled(page, `#${ident}`);
 
-    const ringInk = parseRgb(await tokenColour(page, "--lf-ok"));
+    const ringInk = parseRgb(await tokenColor(page, "--lf-ok"));
     const room = await page.evaluate(() =>
       ["--lf-focus-region-gap", "--lf-focus-ring-w"].reduce(
         (sum, name) =>
@@ -292,7 +292,7 @@ test("side-list open panels ring their full cell and layout-less page views ring
   });
   expect(reach.hit).toBe("words-0");
   expect(Math.abs(reach.panel - reach.list)).toBeLessThanOrEqual(1);
-  const ringInk = parseRgb(await tokenColour(page, "--lf-ok"));
+  const ringInk = parseRgb(await tokenColor(page, "--lf-ok"));
   const edges = await markEdges(page, "item-0", ringInk);
   expect(allEdgesPainted(edges), JSON.stringify(edges)).toBe(true);
 
@@ -381,7 +381,7 @@ test(
   },
 );
 
-test("a tapped button on a phone keeps its untapped neighbour's face", async ({
+test("a tapped button on a phone keeps its untapped neighbor's face", async ({
   browser,
   browserName,
   serve,
@@ -473,7 +473,7 @@ test(
       ),
     );
     await openPage(page, served.url);
-    const ink = parseRgb(await tokenColour(page, "--lf-ok"));
+    const ink = parseRgb(await tokenColor(page, "--lf-ok"));
     const radio = page.locator("#second input");
 
     // Click focuses the radio quietly without painting a ring.
@@ -582,7 +582,7 @@ test(
     await field.evaluate((node) => {
       node.id = "reply-field";
     });
-    const ink = parseRgb(await tokenColour(page, "--lf-ok"));
+    const ink = parseRgb(await tokenColor(page, "--lf-ok"));
     const edges = await markEdges(page, "reply-field", ink);
     expect(allEdgesPainted(edges), JSON.stringify(edges)).toBe(true);
   },
@@ -685,7 +685,7 @@ test("hovering inside a commented element draws no contour under the pointer", a
     deviceScaleFactor: 2,
   });
   const page = await openPage(await context.newPage(), served.url);
-  const ink = parseRgb(await tokenColour(page, "--lf-mark-ink"));
+  const ink = parseRgb(await tokenColor(page, "--lf-mark-ink"));
 
   for (const ident of ["approach", "col-doing"] as const) {
     const target = page.locator(`#${ident}`);
@@ -789,7 +789,7 @@ for (const [where, box] of [
       await expect(row).toHaveAttribute("data-lf-aimed", "");
       await rendered(page);
 
-      const ink = parseRgb(await tokenColour(page, "--lf-mark-ink"));
+      const ink = parseRgb(await tokenColor(page, "--lf-mark-ink"));
       const { left, right } = await markEdges(page, "row", ink);
       expect(Math.min(...left)).toBeGreaterThan(0);
       expect(Math.min(...right)).toBeGreaterThan(0);
@@ -805,7 +805,7 @@ for (const [where, box] of [
         Array.from({ length: Math.floor(height) - 2 }, (_, i) => [end, i + 2] as const),
       );
       const tint = pixels[Math.floor(pixels.length / 2)]!;
-      const ground = parseRgb(await tokenColour(page, "--lf-surface"));
+      const ground = parseRgb(await tokenColor(page, "--lf-surface"));
       expect(cielabApart(tint, ground)).toBeGreaterThan(SEEN_APART);
       for (const pixel of pixels)
         expect(cielabApart(pixel, tint)).toBeLessThan(SEEN_APART);
@@ -827,7 +827,7 @@ test(
 </style>`;
     const served = await serve(leafPage("Fills", body, { head }), { reading: false });
     await openPage(page, served.url);
-    const ground = parseRgb(await tokenColour(page, "--lf-surface"));
+    const ground = parseRgb(await tokenColor(page, "--lf-surface"));
     for (const [ident, named] of [
       ["setting", "legend"],
       ["costs", "caption"],
@@ -1032,7 +1032,7 @@ test("a scroller's continuation fade lifts for box marks without stripping neste
   expect(await maskOf(deck)).not.toBe("none");
   expect(await maskOf(nested)).not.toBe("none");
 
-  const commentInk = parseRgb(await tokenColour(page, "--lf-mark-ink"));
+  const commentInk = parseRgb(await tokenColor(page, "--lf-mark-ink"));
   const room = await deck.evaluate((el) =>
     Number.parseFloat(getComputedStyle(el).getPropertyValue("--lf-band-room")),
   );
@@ -1096,7 +1096,7 @@ test("projected focus marks suppress browser outline on SVG proxies while keepin
     ),
   );
   await openPage(page, served.url);
-  const okInk = await tokenColour(page, "--lf-ok");
+  const okInk = await tokenColor(page, "--lf-ok");
   const draftField = page.locator(".lf-anchored-comment-box-draft leaf-text");
 
   // 1. SVG `<g>` projected onto its frame `<rect>`.
@@ -1245,7 +1245,7 @@ test("controls show keyboard focus without ringing pointer activation", async ({
     expect(ringFaults(drawn, "after keyboard arrival")).toEqual([]);
   }
 
-  // A neighbour under the shadow button's ring is clean above. A real cover at
+  // A neighbor under the shadow button's ring is clean above. A real cover at
   // the same point must still be reported when the screenshot confirms its paint.
   await shadowButton.evaluate((el) => {
     const b = el.getBoundingClientRect();

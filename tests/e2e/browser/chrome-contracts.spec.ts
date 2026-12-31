@@ -2721,6 +2721,37 @@ test(
 );
 
 test(
+  "a page scrolled with the keyboard up stays where the user leaves it",
+  { tag: "@webkit" },
+  async ({ browser, serve }) => {
+    const words = `<p>${"The roof was felted in 2009 and patched twice since. ".repeat(3)}</p>`;
+    const served = await serve(
+      leafPage(
+        "Roof",
+        `<h1>Roof</h1>${words.repeat(12)}<textarea id="own" rows="2"></textarea>${words.repeat(12)}`,
+      ),
+    );
+    const page = await openIphoneWithKeyboard(browser, served.url);
+    const field = page.locator("#own");
+    const cover = (height: number) =>
+      page.evaluate((by) => (window as ChromeTestWindow).__cover!(by), height);
+    await field.tap();
+    await cover(330);
+    await rendered(page);
+    await page.keyboard.type("Felt");
+    // The user scrolls until the window's top cuts the field, and Safari's height for the
+    // page wavers meanwhile, as it does on iOS 27.3.
+    await field.evaluate((node) => scrollBy(0, node.getBoundingClientRect().top + 10));
+    const left = await page.evaluate(() => scrollY);
+    for (const height of [330 + 1 / 64, 330]) {
+      await cover(height);
+      await rendered(page);
+    }
+    expect(await page.evaluate(() => scrollY)).toBe(left);
+  },
+);
+
+test(
   "a phone on its side shows the words being typed in a thread",
   { tag: "@webkit" },
   async ({ browser, serve }) => {

@@ -583,10 +583,11 @@ export function drawLater() {
 export const scrollDrawn = () => undrawn?.promise ?? null;
 // Stop the scroll the browser drives in a box, leaving the box where it stands, as a
 // landing does before it places its destination (scrolling.js, `stopBrowserScroll`)
-// and a step (`stepTo`). It is the one scroll
-// write meant to move nothing, which the write watch knows by its two writes
-// (tests/write_watch.js). An instant write alone stops too little:
-// no instant write, even one that moves the box, stops the smooth scroll a key such as
+// and a step (`stepTo`), and as a restored document's arrival does at the user's first
+// input (records/history.ts). It is the one scroll write meant to move nothing, which the
+// write watch knows by its two writes (tests/write_watch.js). So it starts no sequence:
+// a write that moves nothing sends no `scrollend`, and one it started would never end.
+// An instant write alone stops too little: no instant write, even one that moves the box, stops the smooth scroll a key such as
 // PageDown sets off, in Chromium or Firefox, and Firefox doesn't stop any smooth scroll
 // for a write of the position the page last saw (Chromium 158 and Firefox 159). So a
 // `q` pressed as PageDown moved the page lost its landing to PageDown. A smooth write
@@ -596,7 +597,7 @@ export function stopWhereItStands(box: Element) {
   const at = { top: box.scrollTop, left: box.scrollLeft };
   box.scrollTo({ ...at, behavior: "smooth" });
   box.scrollTo({ ...at, behavior: "instant" });
-  delete sequenceIn(box).glide;
+  delete sequences.get(box)?.glide;
   placed.set(box, at);
   heardAt.set(box, standing(box));
   drawLater();

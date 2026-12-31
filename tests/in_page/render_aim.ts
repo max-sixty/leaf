@@ -78,7 +78,9 @@ export function cursorAt(
  *  css-anchors.ts), which comes off too, and the rest of the style is compared by its
  *  declarations, since a CSSOM write reserializes the whole attribute. An emptied class
  *  attribute is the outline coming off an element with no class of its own, which
- *  DOMTokenList leaves behind as `class=""`. */
+ *  DOMTokenList leaves behind as `class=""`. Attributes are compared in name order,
+ *  since one removed and set again moves to the end, as a key badge's `hidden` does
+ *  when focus comes back to its control and leaves again. */
 export function pageMarkup(): string {
   const paints = Object.values(RUNTIME_PAINT_ATTRIBUTE);
   return [...document.body.children]
@@ -91,6 +93,11 @@ export function pageMarkup(): string {
       for (const el of [c, ...c.querySelectorAll("*")]) {
         el.classList.remove("lf-binding-slot");
         for (const paint of paints) el.removeAttribute(paint);
+        const attributes = [...el.attributes]
+          .map(({ name, value }) => [name, value] as const)
+          .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+        for (const [name] of attributes) el.removeAttribute(name);
+        for (const [name, value] of attributes) el.setAttribute(name, value);
         if (
           !(
             el instanceof HTMLElement ||

@@ -46,7 +46,7 @@ const PARTS = {
   "Fleet's list button": ".lf-fleet-ribbon-trigger",
   "Fleet's folded group": ".lf-fleet-band-toggle",
   "Fleet's row": 'lf-fleet .lf-fleet-row:not([aria-current="page"])',
-  "the framed page": 'lf-fleet iframe[data-lf-active="1"]',
+  "the framed page": "lf-fleet iframe:not([inert])",
 } as const;
 export type Part = keyof typeof PARTS;
 

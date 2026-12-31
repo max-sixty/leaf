@@ -593,6 +593,8 @@ const ConnectTrace = Mount.makeStream(
         if (details && host.contains(details)) send(Message.Paused());
       });
       signal.addEventListener("abort", unheard);
+      const labelOf = (id: string) =>
+        (args.reading as Reading | null)?.targets.get(id)?.label ?? null;
       return declare(host, {
         lfParts: {
           read: () =>
@@ -601,15 +603,10 @@ const ConnectTrace = Mount.makeStream(
                 ...host.querySelectorAll<HTMLElement>(`[data-lf-trace-part="${part}"]`),
               ].map((element) => {
                 const id = element.dataset.lfItem ?? "";
-                return {
-                  id,
-                  element,
-                  label: (args.reading as Reading | null)?.targets.get(id)?.label ?? id,
-                };
+                return { id, element, label: labelOf(id) ?? id };
               }),
             ),
-          label: (id: string) =>
-            (args.reading as Reading | null)?.targets.get(id)?.label ?? null,
+          label: labelOf,
         },
       });
     });

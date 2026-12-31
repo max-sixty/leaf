@@ -73,7 +73,7 @@ test("typing in a framed page leaves that page's icon uncovered", async ({
       );
       await openPage(page, served.url);
       await open(page);
-      const framed = await contentFrameOf(page.locator("iframe[data-lf-active]"));
+      const framed = await contentFrameOf(page.locator("iframe:not([inert])"));
       await waitUntilReady(framed);
       await framed.locator(".lf-fp-field leaf-text").tap();
       await page.keyboard.type("Who fills it?");

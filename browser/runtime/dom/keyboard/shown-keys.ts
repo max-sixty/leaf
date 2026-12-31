@@ -180,7 +180,7 @@ export const UnderFinger = UiAtom.share(
  *  scope's where it names none, and which command it is where it names one; `keys` gives
  *  a command's keys for a tooltip or a control's `aria-keyshortcuts`; `badge` draws the
  *  key that runs a command now in Leaf's key face, naming the command
- *  (`data-lf-key-for`), and draws nothing where none does or the page advertises no
+ *  (`data-lf-key-for`), and sets `hidden` where none does or the page advertises no
  *  keys, as on a touch screen. CSS draws the key from `data-lf-key-face`, so an element
  *  holding a badge has only its own words as its text.
  *  `answers` is the address of the question its owner asks, whose commands' keys these

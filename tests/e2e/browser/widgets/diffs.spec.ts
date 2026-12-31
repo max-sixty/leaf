@@ -1067,7 +1067,7 @@ test("hidden lines open above a patch whose other hunks were left out", async ({
   });
   await openPage(page, served.url);
   await waitDiffsRendered(page);
-  await page.locator('[data-lf-gap="before:10"] [data-lf-expand="both"]').click();
+  await page.locator('[data-lf-diff-gap="before:10"] [data-lf-expand="both"]').click();
   await expect(page.locator("lf-diff [data-line]", { hasText: line(5) })).toBeVisible();
 });
 

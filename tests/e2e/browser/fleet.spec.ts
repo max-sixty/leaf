@@ -308,7 +308,7 @@ test("fleet draws and opens a page whose listing has foreign fields and shapes",
   const fleet = await serve(FLEET, ON_FLEET);
   await openPage(page, fleet.url);
   await page.locator("lf-fleet .lf-fleet-row", { hasText: "Served elsewhere" }).click();
-  const frame = page.frameLocator('lf-fleet iframe[data-lf-active="1"]');
+  const frame = page.frameLocator("lf-fleet iframe:not([inert])");
   await expect(frame.getByRole("heading", { name: "Served elsewhere" })).toBeVisible();
 });
 
@@ -531,7 +531,7 @@ test(
     await openPage(page, fleet.url);
 
     const next = page.getByRole("button", { name: "Next page" });
-    const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+    const shown = page.locator(".lf-fleet-frame:not([inert])");
     const left = shown.contentFrame().locator("html");
     const title = await shown.getAttribute("title");
     await expect(shown.contentFrame().locator("h1")).toBeVisible();
@@ -588,7 +588,7 @@ for (const named of [true, false])
       await listPages(page, [{ ...first, url: film.baseUrl }]);
       await openPage(page, fleet.url);
 
-      const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+      const shown = page.locator(".lf-fleet-frame:not([inert])");
       const cover = (height: number) =>
         page.evaluate(
           (by) => (window as Window & { __cover?: (by: number) => void }).__cover?.(by),
@@ -640,7 +640,7 @@ test(
     ]);
     await openPage(page, fleet.url);
 
-    const shown = page.locator('.lf-fleet-frame[data-lf-active="1"]');
+    const shown = page.locator(".lf-fleet-frame:not([inert])");
     const left = page.locator('.lf-fleet-frame[title="Cut the film"]').contentFrame();
     const at = () => left.locator("html").evaluate(() => location.hash);
     await expect(shown).toHaveAttribute("title", "Cut the film");
@@ -749,7 +749,7 @@ test("a Sweep puts the user on each question it names, and keeps the loaded page
     third,
   ]);
   await openPage(page, served.url);
-  const active = page.locator('lf-fleet iframe[data-lf-active="1"]');
+  const active = page.locator("lf-fleet iframe:not([inert])");
   const framed = active.contentFrame();
   await expect(framed.locator("#cut-1")).toBeVisible();
   const loaded = await active.elementHandle();
@@ -810,7 +810,7 @@ test("a Sweep started from a row puts the user on a loaded page's thread", async
     quiet,
   ]);
   await openPage(page, served.url);
-  const framed = page.locator('lf-fleet iframe[data-lf-active="1"]').contentFrame();
+  const framed = page.locator("lf-fleet iframe:not([inert])").contentFrame();
   await expect(framed.locator("#floor")).toBeVisible();
   await page.keyboard.press("j");
   await expect(shownRow(page).last()).toContainText("Cut the film");
@@ -863,9 +863,7 @@ test("the shown page stays while its server restarts", async ({ page, serve }) =
 
   const row = page.locator("lf-fleet .lf-fleet-row", { hasText: "Survey notes" });
   await row.click();
-  const box = page
-    .frameLocator('lf-fleet iframe[data-lf-active="1"]')
-    .locator("textarea");
+  const box = page.frameLocator("lf-fleet iframe:not([inert])").locator("textarea");
   await box.click();
   await page.keyboard.type("Half a ");
 
@@ -905,9 +903,7 @@ test(
     const asked = page.waitForRequest(frameUrl);
     await page.locator("lf-fleet .lf-fleet-row", { hasText: "Survey notes" }).click();
     await asked;
-    const drawn = await page
-      .locator('lf-fleet iframe[data-lf-active="1"]')
-      .screenshot();
+    const drawn = await page.locator("lf-fleet iframe:not([inert])").screenshot();
     const { pixels } = await samplePng(page, drawn, [[200, 200]]);
     expect(Math.max(...pixels[0]!)).toBeLessThan(60);
   },

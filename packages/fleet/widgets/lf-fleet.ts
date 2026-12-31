@@ -1257,7 +1257,6 @@ function drawRow(
     .class("lf-fleet-row-shell")
     .attr("data-lf-glide", key)
     .attr("data-lf-row", place)
-    .attr("data-lf-fleet-active", active ? "1" : "0")
     .attr("data-lf-has-unpark", unparks ? "1" : "0")
     .attr("data-lf-popover-open", popoverOpen ? "1" : "0")
     .children(
@@ -2347,7 +2346,6 @@ export const Fleet = Html.component({
       return h.div
         .key(SUMMARY)
         .class("lf-fleet-row-shell lf-fleet-summary-row")
-        .attr("data-lf-fleet-active", onSummary ? "1" : "0")
         .children(onSummary ? shownRow.scope(row) : row);
     };
 

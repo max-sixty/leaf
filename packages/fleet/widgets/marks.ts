@@ -18,7 +18,7 @@ export const threadsForYou = <M>(h: Html.H<M>, { count, userTurn }: Unread) =>
     ? h.span
         .key("threads")
         .class("lf-fleet-unread")
-        .attr("data-lf-turn", userTurn ? "user" : undefined)
+        .attr("data-lf-fleet-turn", userTurn ? "user" : undefined)
         .attr("role", "img")
         .attr("aria-label", `${counted(count, "thread")} for you`)
     : null;

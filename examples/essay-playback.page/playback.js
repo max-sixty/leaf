@@ -198,10 +198,16 @@ function mark() {
     dot.classList.toggle("past", +dot.id.slice(8) <= n);
     dot.classList.toggle("now", dot.dataset.step === String(at));
   }
-  $("playback-where").textContent = `Comment ${n} of 431`;
-  $("playback-play").textContent = playing ? "Pause" : "Play";
-  $("playback-prev").disabled = at === 0;
-  $("playback-next").disabled = at === STEPS.length - 1;
+  write("playback-where", "textContent", `Comment ${n} of 431`);
+  write("playback-play", "textContent", playing ? "Pause" : "Play");
+  write("playback-prev", "disabled", at === 0);
+  write("playback-next", "disabled", at === STEPS.length - 1);
+}
+
+/** Sets a control's property only where it changes, since each phase redraws them all. */
+function write(id, key, value) {
+  const node = $(id);
+  if (node[key] !== value) node[key] = value;
 }
 
 const message = (cls, by, time, words) =>
@@ -257,7 +263,7 @@ function show(step, from) {
     el("span", "count", `${at + 1} of ${STEPS.length}`),
     ` ${s.tells}`,
   );
-  $("playback-when").textContent = s.day;
+  write("playback-when", "textContent", s.day);
   $("playback-stage").replaceChildren(el("div", "sheet", passage), thread);
   enter(from);
 }

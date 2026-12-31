@@ -182,6 +182,8 @@ jobs:
 
       - uses: ./.github/actions/setup
         if: steps.current.outputs.current == 'true'
+        with:
+          browsers: background
       - run: echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN" >> "$GITHUB_ENV"
         name: Export the Cloudflare log token for agents that read the logs
         if: steps.current.outputs.current == 'true'

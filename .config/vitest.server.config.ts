@@ -12,7 +12,10 @@ export default {
   },
   test: {
     include: ["server/**/*.test.ts", "worker/server/**/*.test.ts"],
-    globalSetup: ["server/platform/vitest-setup.ts"],
+    globalSetup: [
+      "server/platform/vitest-setup.ts",
+      "tests/e2e/harness/browser-install.ts",
+    ],
     // A page server asks a harness's program to title threads, so ones that fail at once
     // come ahead of the developer's own.
     env: { PATH: `${failing}:${process.env.PATH ?? ""}` },

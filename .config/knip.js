@@ -49,6 +49,8 @@ export default {
     "tests/e2e/leaf-host/main.ts",
     "server/main.ts",
     "server/platform/{build,flock-worker,vitest-setup}.ts",
+    // The vitest suites' global setup that waits for a background browser install.
+    "tests/e2e/harness/browser-install.ts",
     "server/platform/start.js",
     "server/**/*.test.ts",
     ".config/vitest.server.config.ts",

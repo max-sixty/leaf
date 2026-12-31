@@ -184,8 +184,10 @@ label[data-lf-playground-sent]:where(
 }
 /* While a preset is under the pointer or the keys, the options and settings it leaves out
  * fade, so all it sets stands out, on already or not. The user chose this over any mark
- * on what it sets. */
-:where(lf-playground form :has(:is(input, select, textarea)[name])) {
+ * on what it sets. The transition's selector takes no `:has()`, which made every style
+ * recalc on a page of playgrounds slower: the corpus took three times as long to enter
+ * print media. */
+:where(lf-playground form *) {
   transition: opacity var(--lf-motion-disclosure) ease;
 }
 [data-lf-playground-left-out] {

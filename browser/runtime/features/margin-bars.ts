@@ -150,7 +150,7 @@ import type {
   StandRect,
 } from "../readings/target-paint-geometry.js";
 import type { Box } from "../base/box.js";
-import { builtIn } from "../shared/shadow-tree.js";
+import { builtIn, renderedParent } from "../shared/shadow-tree.js";
 
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
 // target, in CSS pixels: one lane for every kind, so no ring or bracket touches a bar.
@@ -202,15 +202,18 @@ function wordedLine(target: Element) {
 // (readings/mark-room.js, `markRoom`), on its start edge, which is its right in
 // right-to-left text, and outside its table's marks for a cell or its line's for a
 // target among words, so the bar stands in the margin rather than on the cell or word
-// before it. The bar stays inside the box that scrolls the target, the window or a pane
-// (`scrollerFor`), so it never stands on the pane beside, over the target's own edge
-// where there is no room before it, as at a site header beside `main`.
+// before it. The bar stays inside the box the target moves with, the window or a pane
+// (`scrollerFor` of its parent), so a block's bar never stands on the pane beside, over
+// the block's own edge where there is no room before it, as at a site header beside
+// `main`. A target that scrolls itself, such as a workspace's pane, moves with the box
+// around it, so its bar stands in that box's room before it rather than on its own
+// words, and over the edge of a neighbor that leaves no gap, as in a grid of panes.
 export function barLane(target: Element, rect: Box) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
   const around = target.closest("table") ?? wordedLine(target);
   const edge = (around && markedBox(around)) ?? { left: Infinity, right: -Infinity };
-  const pane = shownBand(scrollerFor(target)) ?? box;
+  const pane = shownBand(scrollerFor(renderedParent(target))) ?? box;
   const left = target.matches(":dir(rtl)")
     ? Math.min(Math.max(box.right + room.right, edge.right) + CLEAR, pane.right - BAR)
     : Math.max(Math.min(box.left - room.left, edge.left) - CLEAR - BAR, pane.left);

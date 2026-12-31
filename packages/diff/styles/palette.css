@@ -1,10 +1,10 @@
-/* The diff's change colours: a row's fill, a changed word's mark and the fill of the line
+/* The diff's change colors: a row's fill, a changed word's mark and the fill of the line
  * the user is at. They stand on each diff element rather than on :root, so they follow a
  * token set around or on the diff, and the diff's shadow renderer inherits them.
  *
  * Each mixes its status token into the code canvas, so its hue is the token's and its
  * lightness follows --lf-card, whatever a theme or page sets for either. The status
- * colours are muted, so a mix light enough for a row is near grey, and an added row
+ * colors are muted, so a mix light enough for a row is near gray, and an added row
  * reads like a removed one. Tripling the mix's chroma tells them apart. The row's cap is
  * near the most chroma sRGB holds for a red that light.
  *

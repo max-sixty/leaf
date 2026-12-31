@@ -37,8 +37,8 @@ covers the gaps found so far, so a feature that isn't here may still differ.
   keyboard opens.
 - **Safari on a Mac, and every browser on an iPhone or iPad.** While you scroll a pane,
   or a page under a header that sticks, the pins and bars beside the words trail them by
-  a frame or two. An open comment box or thread card trails on any page. Each catches up
-  as the scroll ends.
+  a frame or two, and so does an open comment box or thread card. A box or card open at
+  the page's end trails too. Each catches up as the scroll ends.
 - **Safari 26, on a Mac or an iPhone.** A picture pasted into the comment box at a
   page's foot stands over its words.
 - **An iPhone or iPad before iOS 26.2.** Back, Forward and a reload don't return you to
@@ -49,7 +49,7 @@ covers the gaps found so far, so a feature that isn't here may still differ.
 - **An iPhone or iPad on iOS 18.** The same as before 26.2. On 18.6, the floating panel
   starts a few pixels off the window's left edge, a question's comment button stands on
   the heading below it, and a comment box opened from that button doesn't follow its
-  question as the page scrolls. The grey behind options joined in one strip runs on past
+  question as the page scrolls. The gray behind options joined in one strip runs on past
   them where the heading over them is longer. On 18.2, which is older than Leaf
   supports, the panel stands at the foot of the page, so selected words can't be
   commented on, and a question's comment box opens at the top of it. The versions
@@ -94,7 +94,7 @@ WebKit 27.2 (build 2405).
 
 ## Highlights
 
-Leaf paints comment marks, search matches and syntax colours as CSS custom highlights.
+Leaf paints comment marks, search matches and syntax colors as CSS custom highlights.
 
 ### Highlight style inheritance
 
@@ -107,12 +107,12 @@ words are styled from their light parent, the one place all three engines read.
 
 Recheck: a page whose only rule is `:root::highlight(m) { background-color: red }` over
 a `<p>`'s words. The gap closes once they paint red. A suggestion's rules could then
-name only its slot; the comment marks would still name each element, for its own colour
+name only its slot; the comment marks would still name each element, for its own color
 tokens and `color-scheme`.
 
-### A highlight's `light-dark()` colour in a dark region
+### A highlight's `light-dark()` color in a dark region
 
-An element that inherits a highlight style takes the colour computed where the rule
+An element that inherits a highlight style takes the color computed where the rule
 matched, so a rule on `:root` paints the light half in a dark region. That is the
 specification ([CSSWG #13836](https://github.com/w3c/csswg-drafts/issues/13836)
 discusses changing it), and the second reason the comment marks name each element.
@@ -124,14 +124,14 @@ Recheck in Chromium: `::highlight(m) { background-color: light-dark(red, blue) }
 the words of a `<p>` with `color-scheme: dark`. The gap closes once they paint blue, as
 `p::highlight(m)` does.
 
-### A highlight that sets no colour in WebKit
+### A highlight that sets no color in WebKit
 
 Where two highlights cover the same words and the upper one sets only a background,
-WebKit paints the words in their element's own colour rather than the lower highlight's.
-The hover and current-location marks set no colour, so Leaf paints them under the
+WebKit paints the words in their element's own color rather than the lower highlight's.
+The hover and current-location marks set no color, so Leaf paints them under the
 comment's mark (`browser/runtime/marks.css`; `browser/widgets/lf-suggestion.ts`).
 Writing `color: currentcolor` on the upper rule doesn't help: the words keep their
-element's colour in WebKit, and take it in Firefox too.
+element's color in WebKit, and take it in Firefox too.
 
 Recheck: in a page with `body { color: red }`, give `[data-m]::highlight(a)` a blue
 `color` and `[data-m]::highlight(b)`, of higher priority, a lime background, over the
@@ -141,7 +141,7 @@ same words. The gap closes once WebKit paints the words blue.
 ### Font style in syntax highlights
 
 `::highlight()` carries only properties that don't change layout (css-highlight-api-1),
-in every engine, so a plain code block and a text document colour a token and drop its
+in every engine, so a plain code block and a text document color a token and drop its
 bold or italic (`browser/runtime/lib/syntax-tokens.ts`). Recheck when the specification
 allows `font-style` (it didn't on November 3, 2026).
 
@@ -201,16 +201,17 @@ move the two together.
 
 Where nothing but the page's own scroll moves a target, Leaf stands what goes beside it
 in the document, which every engine scrolls with the page: margin rows in the root lane
-(`margin-carriers.ts`), and margin bars and sent drawings (`onPage`,
-`browser/runtime/readings/target-paint-geometry.ts`). Leaf accepts the trail elsewhere: in
-a pane or another box that scrolls, under a sticky header, and for a comment box, thread
-card, key chip, Design mode's boxes and Copy, which can reach past the page's edge and
-would lengthen the page if they stood in the document.
+(`margin-carriers.ts`), margin bars and sent drawings (`onPage`,
+`browser/runtime/readings/target-paint-geometry.ts`), and the comment box and thread card
+(`standsInDocument`, `browser/runtime/annotations/annotation-overlay/floating.ts`). Leaf
+accepts the trail elsewhere: in a pane or another box that scrolls, under a sticky header,
+for a box or card reaching past the page's end, which would lengthen the page if it stood
+in the document, and for a key chip, Design mode's boxes and Copy.
 
 Recheck: tag `a pin in a pane paints in the frame its target scrolls`
 (`tests/e2e/browser/margin/scrollers.spec.ts`) `@webkit` and run it with
-`--project=webkit-main`, where it fails. Once it passes, `onPage` can go, and paint can be
-anchored everywhere.
+`--project=webkit-main`, where it fails. Once it passes, `onPage` and `standsInDocument`
+can go, and paint, boxes and cards can be anchored everywhere.
 
 ### An anchor inside an SVG foreignObject in Chromium
 
@@ -372,7 +373,7 @@ covers the place the box left, once a restyle such as a focus ring reaches the b
 around it. The page can then scroll sideways. `browser/layouts.css` places an
 `available` block by a negative margin instead. Recheck: in a 1728px window, put a
 paragraph and a block with `position: relative; left: -480px; width: calc(100% + 960px)`
-in a 720px centred column, outline the paragraph, and read the root's `scrollWidth`; the
+in a 720px centered column, outline the paragraph, and read the root's `scrollWidth`; the
 gap closes once it stays 1728.
 
 ### A grid scroller's end padding beside a sticky item in Firefox
@@ -661,7 +662,7 @@ browser to make a scroller focusable, as Chrome 132 and Firefox do.
 - **Safari** doesn't, so Option+Tab skips an overflowing table, diagram or pane body
   that holds no control. Clicking into the box and using the arrow keys scrolls it.
   Document code blocks still take Tab (`codeAttributes`,
-  `readings/block-anchors.ts`).
+  `readings/block-attributes.ts`).
 - **No engine** gives such a scroller focus from a click, so a press lends it a stop
   (`browser/runtime/dom/focus.ts`, `pressedScroller`) and the scroll keys move the pane
   clicked in, whatever holds it.

@@ -638,15 +638,16 @@
   ];
   // A landing or a step stops a scroll the browser drives, which this watch can't see, by
   // a smooth write and an instant one to where the box stands (dom/arrivals.js,
-  // `stopWhereItStands`), so the box of a smooth write may take one that moves nothing in
-  // the same task. The runtime's frames carry no names to know it by, since it's served
-  // minified.
+  // `stopWhereItStands`), so the scroll write that directly follows a smooth one, to the
+  // same box in the same task, may move nothing. Any write between ends the pair. The
+  // runtime's frames carry no names to know it by, since it's served minified.
   let stopping = null;
   // Run one scroll write to `box`, `options` saying how it moves.
   const scrollWrite = (box, how, options, write) => {
     const by = box ? pageFrames() : [];
-    if (by.length && options.behavior === "smooth") {
-      stopping = box;
+    const stops = box !== null && box === stopping;
+    stopping = by.length && options.behavior === "smooth" ? box : null;
+    if (stopping) {
       queueMicrotask(() => (stopping = null));
       return write();
     }
@@ -661,7 +662,7 @@
     if (
       box.scrollLeft === scrollLeft &&
       box.scrollTop === scrollTop &&
-      box !== stopping &&
+      !stops &&
       !EXPECTED_SCROLLS.some((expected) => expected(by))
     ) {
       const finding = { code: "unmoved-scroll", node: place(box), how, by };

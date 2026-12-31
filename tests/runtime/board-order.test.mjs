@@ -23,7 +23,7 @@ const RANK = new RegExp(`^(?:${cases.pattern})$`);
 test("authored ranks and computed keys follow the rules the append door reads", () => {
   for (const [index, rank] of cases.authored) assert.equal(authoredRank(index), rank);
   for (const rank of cases.invalid) assert.doesNotMatch(rank, RANK);
-  // A key between every two valid neighbours, and past either end, is itself valid.
+  // A key between every two valid neighbors, and past either end, is itself valid.
   const valid = [...cases.valid].sort();
   for (const rank of valid) assert.match(rank, RANK);
   for (let i = 0; i <= valid.length; i += 1) {
@@ -113,7 +113,7 @@ test("two cards moved to the top keep their order when the first is undone", () 
   assert.deepEqual(b.order().todo, ["b", "a", "c", "d"]);
 });
 
-test("a card moved across columns keeps its place when its neighbour returns", () => {
+test("a card moved across columns keeps its place when its neighbor returns", () => {
   const b = board();
   const a = b.move("a", "done", 0);
   b.move("c", "done", 1);
@@ -122,7 +122,7 @@ test("a card moved across columns keeps its place when its neighbour returns", (
   assert.deepEqual(b.order(), { todo: ["a", "b", "d"], done: ["c"] });
 });
 
-test("repeated drops at one place keep finding a rank between their neighbours", () => {
+test("repeated drops at one place keep finding a rank between their neighbors", () => {
   const b = board();
   // Forty alternating drops between a and whatever sits second, each landing there.
   for (let i = 0; i < 40; i += 1) {

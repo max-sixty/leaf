@@ -18,7 +18,7 @@ const holdsHtml = (token: Token): boolean =>
   Boolean(token.children?.some(holdsHtml));
 
 // A Markdown file with the HTML its author wrote, so a README's folds, pictures, styles
-// and centred headers draw. DOMPurify's defaults take out what would run script, which
+// and centered headers draw. DOMPurify's defaults take out what would run script, which
 // would act as the user on the page, and elements HTML doesn't define, such as Leaf's
 // widgets, whose controls would act for the page. A `data-` attribute goes
 // too, since Leaf's own marks are spelled so, and a file's would speak for Leaf. Only a

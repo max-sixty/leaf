@@ -756,7 +756,7 @@ lf-playground[controls="rail"] {
         mask-image: none;
         border: 0;
         border-radius: var(--lf-r) var(--lf-r) 0 0;
-        /* The line shows its edge over a preview of the same colour. */
+        /* The line shows its edge over a preview of the same color. */
         box-shadow:
           0 0 0 1px var(--lf-rule),
           var(--lf-raise-2);

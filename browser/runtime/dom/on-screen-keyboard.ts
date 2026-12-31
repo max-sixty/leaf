@@ -171,8 +171,8 @@ export function holdPage(field: HTMLElement, editable = field) {
   const { top, height } = field.getBoundingClientRect();
   const box = editable.getBoundingClientRect();
   const flat = Math.min(1, middle / box.height);
-  const centre = top + height / 2;
-  const away = box.top + box.height / 2 - centre;
-  field.style.transform = `translateY(${middle - centre - flat * away}px) scaleY(${flat})`;
+  const center = top + height / 2;
+  const away = box.top + box.height / 2 - center;
+  field.style.transform = `translateY(${middle - center - flat * away}px) scaleY(${flat})`;
   nextRender(() => (field.style.transform = ""));
 }

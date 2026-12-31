@@ -994,7 +994,7 @@ export const hasChangeWords = (
     return words && words.was !== words.is;
   });
 
-// A block's kind on the card, which keeps a heading and code recognisable.
+// A block's kind on the card, which keeps a heading and code recognizable.
 const kindOf = (tag: string) =>
   /^h[1-6]$/.test(tag) ? "heading" : tag === "pre" ? "code" : "text";
 

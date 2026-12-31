@@ -343,7 +343,7 @@ const AUTHORED_PANE = '[data-lf-reading-role="pane"]:not([data-lf-generated])';
 // rather than a page to scroll (page-layout.md, A workspace), so each region of it the
 // page wrote is meant to show what it holds: a pane the page wrote, and the body itself,
 // which declared marks paint (`data-lf-scroll="layout"`, readings/declared-marks.ts). A
-// bounded block declares that it scrolls, and a widget's own regions are its to hold, so
+// scrollable block declares that it scrolls, and a widget's own regions are its to hold, so
 // neither is here. A workspace the window is too small to hold flows and scrolls as a
 // page, and is no screen. Each comes back with its id, the name every finding uses, and
 // how far its body runs past its scrollport.
@@ -854,7 +854,7 @@ function misplacements(): { found: MisplacementFinding[]; named: Element[] } {
   // The theme scrolls a <pre> or table sideways only, so one given just a max-height
   // clips every line past it, and the reader sees a log end where it doesn't. Read down
   // as well as across, rather than taking a box cut off below as cut on purpose: what
-  // cuts on purpose says so. A bounded block scrolls (data-scrollable); a closed disclosure
+  // cuts on purpose says so. A scrollable block scrolls (data-scrollable); a closed disclosure
   // skips its content, which checkVisibility() reads; a line clamp and text-overflow
   // mark the cut on the axis each marks; and a box under two pixels either way shows
   // nothing to cut from: a hidden tab, size-contained to no height, and the words a

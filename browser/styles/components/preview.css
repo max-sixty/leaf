@@ -62,7 +62,7 @@
   margin-block-start: 2px;
   color: color-mix(in srgb, var(--lf-ink) 76%, transparent);
 }
-/* A thread's line in the user's turn takes the turn's colour
+/* A thread's line in the user's turn takes the turn's color
    (records/thread/messages.js, `ThreadsSay`). */
 .lf-preview-detail [data-lf-turn="user"] {
   color: var(--lf-ok-ink);

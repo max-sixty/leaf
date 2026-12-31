@@ -68,7 +68,7 @@ export function deliveredSheets(files: Record<string, string>): {
 // Infinity in the top layer.
 export { stackLevel } from "/runtime/check-api.js";
 
-/** Stand an action labelled with its words on each element `labels` names by id. */
+/** Stand an action labeled with its words on each element `labels` names by id. */
 export function offerActions(labels: Record<string, string>): void {
   for (const [id, label] of Object.entries(labels))
     stand(id, id, { entries: [{ key: "action", symbol: "dot", label }] });
@@ -76,7 +76,7 @@ export function offerActions(labels: Record<string, string>): void {
 
 let moveOffer: (() => void) | null = null;
 
-/** Offer an action labelled `label` on the element `from`, which `move` moves to the
+/** Offer an action labeled `label` on the element `from`, which `move` moves to the
  *  element `to` by the contribution's update, its target being where it stands now. */
 export function offerMoving(label: string, from: string, to: string): void {
   let at = from;

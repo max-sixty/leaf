@@ -842,7 +842,7 @@ test("initial moment skips empty streams and unavailable targets, picks earliest
   );
 });
 
-test("a labelled recording is a region unless its author gave it a role", () =>
+test("a labeled recording is a region unless its author gave it a role", () =>
   mounted(
     '<lf-trace label="Checkout recording"></lf-trace>' +
       '<lf-trace label="Login recording" role="figure"></lf-trace>',

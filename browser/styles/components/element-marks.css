@@ -59,7 +59,7 @@
 :where([role="treeitem"]) {
   --lf-band-gap: var(--lf-flush-at, var(--lf-ring-at, var(--lf-focus-ring-gap)));
 }
-/* Rows, row groups and cells share their edges with their neighbours, so their marks stand
+/* Rows, row groups and cells share their edges with their neighbors, so their marks stand
    on them. */
 :where(thead),
 :where(tbody),
@@ -128,7 +128,7 @@
    unmistakable shape contrast against Tier 1's closed 2px focus ring in light, dark, and
    Forced Colors alike.
    - The margin's trace of any entry but a comment's (`[data-lf-traced]`), and action
-     targets (`[data-lf-mark="action"]`): quiet warm-grey (`--lf-target-trace-ink`,
+     targets (`[data-lf-mark="action"]`): quiet warm-gray (`--lf-target-trace-ink`,
      1.5px brackets).
    - A comment's element, from the Alt aim that previews it (`[data-lf-aimed]`) through
      its draft (`[data-lf-mark~="pending"]`) to its thread pointed at or the user is in
@@ -355,7 +355,7 @@
 }
 /* The aim's veil fills the box and the gap round it in the wash a comment's words wear
    at rest (tokens.css, `--lf-mark`), so it and its brackets read as one aimed box, in the
-   colour the comment will have. It is the one mark about a box that fills it, and only
+   color the comment will have. It is the one mark about a box that fills it, and only
    while the user aims, so it covers the ground a chosen or hovered box wears, and takes
    the place of any shadow of the box's own. WebKit draws no shadow on a table's rows and
    row groups, so theirs is a background. */
@@ -448,7 +448,7 @@
 /* A part that draws no shape of its own, such as a chart's axis label or key entry,
    or a marker it draws by `<use>` from shapes kept in `<defs>`, has no contour to take
    the mark, so it wears the outline round its box that words wear elsewhere, its words
-   and marker keeping their own paint. Its neighbours in a drawing stand closer than a
+   and marker keeping their own paint. Its neighbors in a drawing stand closer than a
    control's gap, as the next label or dot does in a chart, so the outline stands on
    its edge (tokens.css, "Where it stands"). */
 :where(svg)
@@ -490,7 +490,7 @@
    `--lf-landing-room` below where headers stick. The browser would then scroll
    toward the control on every focus, and a stuck header never comes out from under
    the band, so each Tab would creep the page, and a page tab strip, which stands
-   wholly inside the band, would be centred at each key.
+   wholly inside the band, would be centered at each key.
    So the margin is read from the slot. `--lf-top` less what the band covers whole
    (`--lf-top-covered`, tokens.css) is the headers stacked over the focused box that the
    band does not count, so a landing clears them. A box in a header that sticks at its

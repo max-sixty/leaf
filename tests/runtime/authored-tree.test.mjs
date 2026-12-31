@@ -929,7 +929,7 @@ test("CodeBlock unmount clears highlights synchronously, keeps lf-syntax-* separ
   }
 });
 
-test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-colours on rewrites, and cleans up removed ranges", async () => {
+test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-colors on rewrites, and cleans up removed ranges", async () => {
   const { clearHighlights, highlightBlocks } =
     await import("/runtime/readings/syntax.js");
   const { boxLines } = await import("/runtime/readings/code-lines.js");
@@ -958,7 +958,7 @@ test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-co
     assert.equal(tokenRangesIn(code).length, countBefore);
     assert.equal(code.firstChild, originalText);
 
-    // Splitting text nodes via boxLines invalidates previous StaticRanges and re-colours.
+    // Splitting text nodes via boxLines invalidates previous StaticRanges and re-colors.
     code.textContent = '{"a": 1}\n{"b": 2}\n';
     await highlightBlocks(host);
     boxLines(host);
@@ -975,7 +975,7 @@ test("highlightBlocks keeps text nodes untouched, awaits in-flight passes, re-co
     await highlightBlocks(host);
     assert.ok(
       tokenRangesIn(code).some(([, text]) => text.includes("c")),
-      "rewritten text re-colours even when data-lf-syntax stayed set",
+      "rewritten text re-colors even when data-lf-syntax stayed set",
     );
     assert.deepEqual(
       previous.flatMap((node) => tokenRangesIn(node)),
@@ -1008,4 +1008,108 @@ test("a link into the page that scrolls holds its reading region beside its card
   assert.equal(readingRegionOfBody(link)?.body, link);
   tree.close();
   body.remove();
+});
+
+test("non-template holdsMarkup nodes draw real child elements without advancing keys, indexing, or mounting seats inside", async () => {
+  const seenKeys = [];
+  let seq = 0;
+  const nodes = parseNodes(
+    '<pre id="code"><code><a id="inner-link" href="https://example.com/">Docs</a>' +
+      '<lf-unknown id="inner-custom">x</lf-unknown>' +
+      '<template id="inner-tmpl"><span>keep</span></template>' +
+      "<script>window.__ran = true;</script></code></pre>" +
+      '<p id="after"><code class="language-math">x^2</code></p>' +
+      '<template id="outer-tmpl"><em>raw</em></template>',
+    {
+      keyOf: () => {
+        const key = `~${++seq}`;
+        seenKeys.push(key);
+        return key;
+      },
+    },
+  );
+  // Only <pre>, <p>, <code class="language-math">, and outer <template> advance keys.
+  assert.deepEqual(seenKeys, ["~1", "~2", "~3", "~4"]);
+  const index = indexSource(nodes);
+  assert.equal(index.byId.has("code"), true);
+  assert.equal(index.byId.has("inner-link"), false);
+  assert.equal(index.byId.has("inner-custom"), false);
+  assert.equal(index.byId.has("inner-tmpl"), false);
+  const [pre, , outerTmpl] = nodes;
+  assert.deepEqual(pre.children, []);
+  assert.equal(outerTmpl.markup, "<em>raw</em>");
+
+  const host = document.createElement("div");
+  document.body.append(host);
+  const tree = mountTree(host, nodes);
+  try {
+    await settled();
+    await whenApplicationPresented();
+    const link = host.querySelector("#inner-link");
+    assert.ok(link);
+    assert.equal(link.getAttribute("target"), null);
+    assert.equal(link.getAttribute("data-lf-external"), null);
+    assert.equal(host.querySelector("#inner-custom")?.textContent, "x");
+    assert.equal(host.querySelector("#inner-tmpl")?.innerHTML, "<span>keep</span>");
+    assert.equal(host.querySelector("#code script"), null);
+    assert.equal(host.querySelector("#outer-tmpl")?.innerHTML, "<em>raw</em>");
+    assert.equal(host.querySelector("code.language-math")?.textContent, "x^2");
+  } finally {
+    tree.close();
+    host.remove();
+  }
+});
+
+test("revising non-template markup across structural changes redraws cleanly without stale DOM errors", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const rev1 = parseNodes(
+    '<pre id="swap" style="--lf-code-block: 1"><code>one\n  two\n</code></pre>',
+  );
+  const tree = mountTree(host, rev1);
+  try {
+    await settled();
+    await whenApplicationPresented();
+    const swap = host.querySelector("#swap");
+    assert.ok(swap);
+    assert.equal(host.querySelectorAll("#swap [data-lf-pre-line]").length, 2);
+
+    const rev2 = reviseSource(
+      rev1,
+      parseNodes('<pre id="swap" style="--lf-code-block: 1">plain\n  text\n</pre>'),
+      { held: null, arriving: null },
+    );
+    tree.revise(rev2);
+    await settled();
+    await whenApplicationPresented();
+    assert.equal(host.querySelector("#swap"), swap, "rewriting markup keeps the <pre>");
+    assert.equal(host.querySelector("#swap code"), null);
+    assert.equal(host.querySelector("#swap")?.textContent, "plain\n  text\n");
+    assert.equal(host.querySelectorAll("#swap [data-lf-pre-line]").length, 2);
+
+    const rev3 = reviseSource(
+      rev2,
+      parseNodes(
+        '<pre id="swap" style="--lf-code-block: 1"><code class="language-json">{"ok": true}\n</code></pre>',
+      ),
+      { held: null, arriving: null },
+    );
+    tree.revise(rev3);
+    await settled();
+    await whenApplicationPresented();
+    assert.equal(
+      host.querySelector("#swap"),
+      swap,
+      "subsequent rewrite keeps the <pre>",
+    );
+    assert.equal(
+      host.querySelector("#swap code")?.getAttribute("data-lf-syntax"),
+      "json",
+    );
+    assert.equal(host.querySelector("#swap")?.textContent, '{"ok": true}\n');
+    assert.ok(tokenRangesIn(host.querySelector("#swap")).length > 0);
+  } finally {
+    tree.close();
+    host.remove();
+  }
 });

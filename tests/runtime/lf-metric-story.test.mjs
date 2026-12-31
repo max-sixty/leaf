@@ -85,7 +85,7 @@ test(
   },
 );
 
-test("thresholds colour a reading from where they stand, downward where danger stands below warn", () => {
+test("thresholds color a reading from where they stand, downward where danger stands below warn", () => {
   /** @param {number | null} value @param {Record<string, string>} limits */
   const tone = (value, limits) => {
     let said;

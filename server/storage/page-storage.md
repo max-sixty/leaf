@@ -122,7 +122,7 @@ In the state home:
   directory `leaf file bind` gave the page on this machine (`source/file-bindings.ts`).
   Copying or publishing a page confers none of them.
 
-- `<state-home>/page-listings/<page-key>.json` — what a served page tells its neighbours
+- `<state-home>/page-listings/<page-key>.json` — what a served page tells its neighbors
   and `leaf page list` about itself (`serving/listing-publisher.ts`), whichever Leaf
   each runs.
 

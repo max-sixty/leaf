@@ -257,7 +257,7 @@
         outline: 2px solid var(--ws-focus);
         outline-offset: 2px;
       }
-      .ws-colour {
+      .ws-color {
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -268,7 +268,7 @@
         font-size: 12px;
         color: var(--ws-ink-2);
       }
-      .ws-colour > span:last-child {
+      .ws-color > span:last-child {
         display: flex;
         align-items: center;
         gap: 8px;
@@ -276,7 +276,7 @@
         font-size: 11px;
         color: var(--ws-quiet);
       }
-      .ws-colour input {
+      .ws-color input {
         width: 18px;
         height: 18px;
         min-height: 0;
@@ -286,14 +286,14 @@
         background: none;
         cursor: pointer;
       }
-      .ws-colour input::-webkit-color-swatch-wrapper {
+      .ws-color input::-webkit-color-swatch-wrapper {
         padding: 0;
       }
-      .ws-colour input::-webkit-color-swatch {
+      .ws-color input::-webkit-color-swatch {
         border: 0;
         border-radius: 4px;
       }
-      .ws-colour:has(input:focus-visible) {
+      .ws-color:has(input:focus-visible) {
         outline: 2px solid var(--ws-focus);
         outline-offset: 2px;
       }
@@ -399,7 +399,7 @@
           border: 0;
           background: var(--handle);
         }
-        .ws-colour {
+        .ws-color {
           height: 44px;
         }
       }
@@ -441,7 +441,7 @@
                 id="scale-flat"
                 commandfor="shadow-playground"
                 command="--set"
-                value="colour=#0e0d0a&amp;resting=[[0,0,0,1,6]]&amp;raised=[[0,0,0,1,6],[0,1,2,0,5]]&amp;overlay=[[0,0,0,1,8],[0,2,4,0,6]]"
+                value="color=#0e0d0a&amp;resting=[[0,0,0,1,6]]&amp;raised=[[0,0,0,1,6],[0,1,2,0,5]]&amp;overlay=[[0,0,0,1,8],[0,2,4,0,6]]"
               >
                 Flat
               </button>
@@ -449,7 +449,7 @@
                 id="scale-soft"
                 commandfor="shadow-playground"
                 command="--set"
-                value="colour=#0e0d0a&amp;resting=[[0,0,1,0,3],[0,1,1,0,3],[0,3,2,0,3]]&amp;raised=[[0,1,2,0,5],[0,4,6,0,5],[0,10,12,0,4]]&amp;overlay=[[0,1,3,0,5],[0,6,14,0,5],[0,14,28,0,6],[0,26,48,0,8]]"
+                value="color=#0e0d0a&amp;resting=[[0,0,1,0,3],[0,1,1,0,3],[0,3,2,0,3]]&amp;raised=[[0,1,2,0,5],[0,4,6,0,5],[0,10,12,0,4]]&amp;overlay=[[0,1,3,0,5],[0,6,14,0,5],[0,14,28,0,6],[0,26,48,0,8]]"
               >
                 Soft
               </button>
@@ -457,7 +457,7 @@
                 id="scale-deep"
                 commandfor="shadow-playground"
                 command="--set"
-                value="colour=#0e0d0a&amp;resting=[[0,1,2,0,6],[0,4,8,0,6]]&amp;raised=[[0,2,4,0,8],[0,8,16,0,8],[0,18,28,0,7]]&amp;overlay=[[0,4,6,0,10],[0,12,18,0,10],[0,24,32,0,10],[0,40,48,-4,12]]"
+                value="color=#0e0d0a&amp;resting=[[0,1,2,0,6],[0,4,8,0,6]]&amp;raised=[[0,2,4,0,8],[0,8,16,0,8],[0,18,28,0,7]]&amp;overlay=[[0,4,6,0,10],[0,12,18,0,10],[0,24,32,0,10],[0,40,48,-4,12]]"
               >
                 Deep
               </button>
@@ -468,7 +468,7 @@
                  and this inspector from them and writes each edit back. Each height has a
                  field of its own, so a change to one here shows beside the ones the user
                  has set. -->
-            <input type="hidden" name="colour" value="#0e0d0a" />
+            <input type="hidden" name="color" value="#0e0d0a" />
             <input
               type="hidden"
               name="resting"
@@ -520,11 +520,11 @@
                   <span class="ws-slider-value"></span>
                   <input type="range" min="0" max="30" step="1" form=""
                 /></label>
-                <label class="ws-colour">
-                  <span>Colour</span>
+                <label class="ws-color">
+                  <span>Color</span>
                   <span
-                    ><span id="colour-value"></span>
-                    <input type="color" id="colour" form=""
+                    ><span id="color-value"></span>
+                    <input type="color" id="color" form=""
                   /></span>
                 </label>
               </div>
@@ -612,8 +612,8 @@
         input.dispatchEvent(new Event("input", { bubbles: true }));
       }
 
-      const css = (layers, colour) => {
-        const rgb = [1, 3, 5].map((at) => parseInt(colour.slice(at, at + 2), 16));
+      const css = (layers, color) => {
+        const rgb = [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16));
         return layers
           .map(
             ([x, y, blur, spread, opacity]) =>
@@ -634,7 +634,7 @@
 
       function draw() {
         if (!playground()) return;
-        const colour = held("colour");
+        const color = held("color");
         const layers = layersOf(level);
         layer = Math.min(layer, layers.length - 1);
         for (const button of byId("levels").children) {
@@ -642,7 +642,7 @@
           mark(button, "aria-pressed", String(key === level));
           button.querySelector(".decision-card").style.boxShadow = css(
             layersOf(key),
-            colour,
+            color,
           );
           if (key !== level) continue;
           say(byId("level-name"), button.querySelector(".ws-level-name").textContent);
@@ -661,7 +661,7 @@
           mark(row, "aria-pressed", String(index === layer));
           say(tile, index + 1);
           tile.style.marginLeft = `${index * 6}px`;
-          tile.style.boxShadow = css([each], colour);
+          tile.style.boxShadow = css([each], color);
           say(name, `Layer ${index + 1}`);
           say(summary, `${each[0]}px x · ${each[1]}px y · ${each[2]}px blur`);
         });
@@ -674,8 +674,8 @@
             .style.setProperty("--part", (value - min) / (max - min));
           say(input.closest("label").querySelector(".ws-slider-value"), value);
         });
-        byId("colour").value = colour;
-        say(byId("colour-value"), colour);
+        byId("color").value = color;
+        say(byId("color-value"), color);
         const preset = playground().querySelector(
           "[command='--set'][aria-pressed='true']",
         );
@@ -687,7 +687,7 @@
 
       document.body.addEventListener("input", ({ target }) => {
         if (!target.closest("#sliders")) return;
-        if (target.id === "colour") return save("colour", target.value);
+        if (target.id === "color") return save("color", target.value);
         const layers = layersOf(level);
         layers[layer][sliders().indexOf(target)] = Number(target.value);
         save(level, JSON.stringify(layers));

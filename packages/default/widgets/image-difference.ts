@@ -104,7 +104,7 @@ export function differingRegions(a: PixelImage, b: PixelImage): Difference {
     return { width, height, changed, throughout: false, regions: [] };
   // A frame is a line, so it changed only where it is drawn. A struck square at its edge
   // can hold only the ground beside it, as where the other image's border crosses a rule:
-  // that is the border's change, not the rule's. The ground is the colour around the
+  // that is the border's change, not the rule's. The ground is the color around the
   // frame, just outside the edge pixels that bound it.
   const readBlock = (block: Block, image: Raster, otherImage: Raster): ReadBlock => {
     const hit = block.squares.filter((square) => struck[square.at]);
@@ -339,7 +339,7 @@ function blocksOf({ width, height, words }: Raster, columns: number): Block[] {
   };
   // Only components without structural lines join across whitespace. A rounded
   // frame's corners are marks too; letting those make it a text candidate joins the
-  // entire frame to neighbouring paragraphs and controls.
+  // entire frame to neighboring paragraphs and controls.
   // Marks join the marks beside them, in a row or a column, across a gap no wider
   // than SPACING times the shorter one's height: the space between words, or between the
   // lines of a paragraph, scales with the text, whatever the capture's pixel density.
@@ -426,7 +426,7 @@ function merged(
   return [...list];
 }
 
-// The commonest colour on the ring of pixels just outside `block`'s box: the ground the
+// The commonest color on the ring of pixels just outside `block`'s box: the ground the
 // block stands on.
 function around({ x, y, width, height }: Rectangle, image: Raster) {
   const ring: number[] = [];
@@ -488,7 +488,7 @@ const FAR = 2 * SLIGHT;
  * differs, alpha included, unless both are fully transparent; its alpha rises with
  * that distance from none to opaque at FAR levels. Pixels inside only one image's
  * extent are opaque changes, even if the image's edge is transparent. The reader
- * supplies the highlight colour. */
+ * supplies the highlight color. */
 export function changedPixels(a: PixelImage, b: PixelImage) {
   const width = Math.max(a.width, b.width);
   const height = Math.max(a.height, b.height);
@@ -570,7 +570,7 @@ const readingContext = (width: number, height: number) =>
 const PAPER_SAMPLE = 48;
 const OPAQUE = 0xff000000;
 
-/** The colour most of an image lies on, with the scheme whose inks read on it: a
+/** The color most of an image lies on, with the scheme whose inks read on it: a
  * screenshot's page background, for the Pixels view to fade the image toward. Null where
  * most of the image is transparent, since it then lies on whatever stands behind it.
  * A thumbnail costs little enough to read in the task that chooses the view. */

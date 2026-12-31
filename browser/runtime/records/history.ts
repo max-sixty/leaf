@@ -211,7 +211,7 @@ import { draftFocus } from "./draft-editors.js";
 import { nextFrame, nextRender } from "../lib/frame-pass.js";
 import { registered } from "../lib/effect-helpers.js";
 import { afterPresentation } from "../readings/presentation.js";
-import { pagePresented } from "../base/page-paint.js";
+import { pagePresented } from "../base/page-readiness.js";
 import { aborted } from "../base/abort.js";
 import { ServerClient } from "../transport/server-client.js";
 import type { SavedPosition, ThreadReading } from "../base/saved-position.js";
@@ -733,7 +733,7 @@ export class History extends Context.Service<History, HistoryService>()(
       // `there` is the caller's reading of already being there where it asks more than the
       // destination's own (a question's arrival region), built on the reading it is handed.
       function prepareNavigationStep(url?: URL): NavigationStep {
-        // Travel lands a destination at its start or centre, alike for one taller than its
+        // Travel lands a destination at its start or center, alike for one taller than its
         // room, so it is already there where that landing would move nothing.
         const travelShown = (where: LandingTarget) =>
           targetShown(where, { block: "start" });

@@ -45,13 +45,13 @@ import {
 const EXIT_DEADLINE = 60;
 
 /** Signal the process `pid`, or only look for it, and say whether it was there. */
-function signalled(pid: number, signal: "SIGTERM" | 0): boolean {
+function signaled(pid: number, signal: "SIGTERM" | 0): boolean {
   try {
     process.kill(pid, signal);
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ESRCH") return false;
-    throw new FleetError(`process ${pid} can't be signalled: ${error}`);
+    throw new FleetError(`process ${pid} can't be signaled: ${error}`);
   }
 }
 
@@ -75,9 +75,9 @@ async function stopClaudeCode(session: string, env: Environment): Promise<string
   // A pid of 0 or below would signal a whole process group.
   if (!pid || pid < 1)
     throw new FleetError(`\`claude agents\` names no process for session ${session}`);
-  if (!signalled(pid, "SIGTERM")) return `Its process had already exited; ${resume}.`;
+  if (!signaled(pid, "SIGTERM")) return `Its process had already exited; ${resume}.`;
   const deadline = performance.now() + EXIT_DEADLINE * 1000;
-  while (signalled(pid, 0)) {
+  while (signaled(pid, 0)) {
     if (performance.now() > deadline)
       return (
         `Asked its process to exit, and ${EXIT_DEADLINE} s later it still runs its ` +

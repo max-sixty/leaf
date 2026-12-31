@@ -9,7 +9,7 @@
  *
  * A place names what stands at the scroller's landing edge:
  *
- * - The start or, for a bounded block following its newest entry (`bounds.js`,
+ * - The start or, for a scrollable block following its newest entry (`bounds.js`,
  *   `followingItsEnd`), the end, whatever has arrived since. A page read from its top keeps
  *   its title in view, which the user chose over keeping the first line at the edge.
  * - The control the user is on and can see (user-place.js, `focusInSight`), ahead of the

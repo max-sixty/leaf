@@ -3,7 +3,7 @@
  * that fills the width its place gives it. Both stand their full height before the
  * first value arrives, so its arrival moves nothing below them. A drawing's mark is in
  * the `--lf-metric-mark` a page sets on the element or around it, or else muted ink. A
- * tone colours the figure's ink, the age's and the drawings' marks over that; `no data`
+ * tone colors the figure's ink, the age's and the drawings' marks over that; `no data`
  * is muted, and a bar without a value is a dashed track, the face of a distinct state. */
 lf-metric {
   font-variant-numeric: tabular-nums;
@@ -16,7 +16,7 @@ lf-metric[view="bar"] {
 }
 /* The themes align a cell to the top, where a bar, shorter than a line of text, would stand
  * above its row's figures. These margins make up a line's height, so a bar with a cell to
- * itself centres on the row's first line, however tall another cell grows. */
+ * itself centers on the row's first line, however tall another cell grows. */
 td > lf-metric[view="bar"]:only-child,
 th > lf-metric[view="bar"]:only-child {
   margin-block: calc((1lh - 0.375rem) / 2);

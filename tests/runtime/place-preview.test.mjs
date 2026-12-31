@@ -435,7 +435,7 @@ test("a place with no name of its own is named by the part it stands in", () => 
       part,
     );
   };
-  // A region its author labelled.
+  // A region its author labeled.
   named(
     `<section aria-label="Deployment"><p id="it">It may fail.</p></section>`,
     "Deployment",
@@ -495,7 +495,7 @@ test("a place with no name of its own is named by the part it stands in", () => 
     "Titled",
     "lf-block",
   );
-  // What Leaf generates in the page names nothing, whatever it is labelled.
+  // What Leaf generates in the page names nothing, whatever it is labeled.
   named(
     `<h2>Real part</h2><div data-lf-gen="1" aria-label="Leaf's own"><p id="it">Words
     in it.</p></div>`,

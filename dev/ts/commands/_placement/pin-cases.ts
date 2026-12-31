@@ -1,9 +1,9 @@
 /**
- * The pin catalogue: small pieces of page, ordinary or pathological, with comments
+ * The pin catalog: small pieces of page, ordinary or pathological, with comments
  * anchored in them (`CASES`), and what a pin standing for one may not cover (`faults`).
  *
  * Pure TypeScript with zero external imports so both `pins.ts` and
- * `tests/e2e/browser/margin/pins.spec.ts` share one canonical catalogue.
+ * `tests/e2e/browser/margin/pins.spec.ts` share one canonical catalog.
  */
 
 export interface Box {
@@ -204,7 +204,7 @@ export const CASES: ReadonlyArray<PinCase> = [
   ),
   pinCase(
     "list-items",
-    "Three neighbouring list items, each with a comment.",
+    "Three neighboring list items, each with a comment.",
     `<ul>${[0, 1, 2].map((i) => `<li id="list-items-${i}">Item ${i}: check the release notes</li>`).join("")}</ul>`,
     [0, 1, 2].map((i) => ({ element: `list-items-${i}` })),
   ),
@@ -314,7 +314,7 @@ export const CASES: ReadonlyArray<PinCase> = [
   ),
   pinCase(
     "form-field",
-    "A full-width labelled input.",
+    "A full-width labeled input.",
     '<label id="form-field-l" style="display:block">Release name <input style="width:100%;box-sizing:border-box" value="2026.10"></label>',
     [{ element: "form-field-l" }],
   ),
@@ -326,13 +326,13 @@ export const CASES: ReadonlyArray<PinCase> = [
   ),
   pinCase(
     "scroll-pane",
-    "A narrow paragraph at the top of a short bounded block, which scrolls.",
+    "A narrow paragraph at the top of a short scrollable block, which scrolls.",
     `<div data-scrollable="start" style="height:120px;border:1px solid var(--lf-rule)"><p id="scroll-pane-p" style="max-width:260px">${WORDS}</p><p>${WORDS}</p></div>`,
     [{ element: "scroll-pane-p" }],
   ),
   pinCase(
     "scroll-pane-cut",
-    "A narrow paragraph a short bounded block shows only the top of, below another.",
+    "A narrow paragraph a short scrollable block shows only the top of, below another.",
     `<div data-scrollable="start" style="height:120px;border:1px solid var(--lf-rule)"><p>Placement reads the room.</p><p id="scroll-pane-cut-p" style="max-width:260px">${WORDS} ${MORE}</p><p>${WORDS}</p></div>`,
     [{ element: "scroll-pane-cut-p" }],
   ),
@@ -342,7 +342,7 @@ export const CASES: ReadonlyArray<PinCase> = [
     `<p>${WORDS} ${MORE}</p><p id="paragraph-in-flow-p">${MORE} ${WORDS}</p><p>${WORDS} ${MORE}</p>`,
     [{ element: "paragraph-in-flow-p" }],
     { words: ["phone"] },
-    "On a phone every seat touching it is on words, its own or its neighbours'.",
+    "On a phone every seat touching it is on words, its own or its neighbors'.",
   ),
   pinCase(
     "dense-text",

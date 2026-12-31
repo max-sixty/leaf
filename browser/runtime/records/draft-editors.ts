@@ -206,7 +206,7 @@ export const fieldShows = (field: DraftField, get: AtomRead) => {
 
 // The drafts the user has put away: listed drafts (`draftsAtom`) that no open box
 // shows. A box is open while it is in the document and rendered, even when scrolled
-// out of the window. Leaf's grey draft marks show only these, so typing in a box marks
+// out of the window. Leaf's gray draft marks show only these, so typing in a box marks
 // nothing, and closing the box with words in it marks the draft: the icon's dot
 // (panel/icon-press.js, `marks`), a thread's margin entry and a new comment's own entry
 // (features/annotation-inventory.js). The draft the user is typing in counts as open

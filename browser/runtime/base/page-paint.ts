@@ -1,6 +1,5 @@
-/* Import-free vocabulary of runtime-painted attributes, and the readers of the
-   readiness stamps. Readers of a paint name do not start presentation, import widgets
-   or reach transport through its writers. */
+/* Import-free vocabulary of runtime-painted attributes and sideways-scroll tags, safe to
+   import without a DOM lib. Readiness-stamp DOM readers live in `base/page-readiness.ts`. */
 
 // Attributes the runtime may paint onto elements the page owns: the source each runtime
 // writer uses, and with the declared marks (`$marks`) the vocabulary `isPagePaint` reads,
@@ -30,7 +29,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   scrollSurface: "data-lf-scroll",
   scrollHost: "data-lf-scroll-host",
   scrolls: "data-lf-scrolls",
-  // On a bounded block whose scrolling is delegated to an inner `[data-lf-scroll-box]`
+  // On a scrollable block whose scrolling is delegated to an inner `[data-lf-scroll-box]`
   // element (readings/bounds.js; base.css stops bounding the host while set).
   scrollInner: "data-lf-scroll-inner",
   moreBefore: "data-lf-more-before",
@@ -71,7 +70,7 @@ export const RUNTIME_PAINT_ATTRIBUTE = Object.freeze({
   // A typeset formula's `<code>`, `inline` or `display`, whose rules stop drawing
   // code's face round it and round a display formula's `<pre>` (lib/formulas.js).
   formula: "data-lf-formula",
-  // The language a code block's `<code>` is coloured as (readings/syntax.js).
+  // The language a code block's `<code>` is colored as (readings/syntax.js).
   syntax: "data-lf-syntax",
   // An element holding words a passage highlight paints, which the highlights' rules
   // name (annotations/comment-marks.js, `paintHolders`; marks.css).
@@ -141,12 +140,3 @@ export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   layoutShell: "data-lf-layout-shell",
   ...RUNTIME_PAINT_ATTRIBUTE,
 });
-
-// Whether the page has presented: the stamp readings/presentation.js writes once on `body` and
-// never takes back.
-export const pagePresented = () =>
-  document.body.hasAttribute(PAGE_PAINT_ATTRIBUTE.presented);
-
-// Whether widgets and anchor preparation have finished, independently of state.
-export const pageUpgraded = () =>
-  document.body.hasAttribute(PAGE_PAINT_ATTRIBUTE.upgraded);

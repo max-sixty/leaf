@@ -70,7 +70,7 @@ test("a line a datum holds twice is found at the copy the user selected", () => 
   }
 });
 
-// The same line in the prose beside the datum, with the same neighbours, is no
+// The same line in the prose beside the datum, with the same neighbors, is no
 // candidate: a datum's quote stands in its datum.
 test("a datum's quote is never found outside its datum", () => {
   Object.assign(registry, { $layer: { identity: "datum-quote-within" } });
@@ -87,7 +87,7 @@ test("a datum's quote is never found outside its datum", () => {
 // An agent's quote names words, not the datum that draws them: the one copy the
 // section's data shows is its passage, an open copy over one a closed box hides, as a
 // document's preview over its Source tab, and two open copies leave it on its section.
-// A selection's quote, which keeps its neighbours, stands in the words around the data.
+// A selection's quote, which keeps its neighbors, stands in the words around the data.
 test("a quote naming no datum stands in the one datum its section shows", () => {
   Object.assign(registry, { $layer: { identity: "datum-quote-unnamed" } });
   document.body.innerHTML =
@@ -400,7 +400,7 @@ test("a selection across a datum's edge is captured detached", () => {
 
 // A word a datum holds on every line is captured by the words beside the copy the user
 // selected, and the other copies are told apart by the letter beside each, read from the
-// datum's reading: no copy's neighbouring words are read unless its letters match, and
+// datum's reading: no copy's neighboring words are read unless its letters match, and
 // the selected copy's read the lines in the 4,096 characters around it. Read word by
 // word, the 2,000 copies read every line of the datum. Reading the datum itself walks
 // each of its lines once, as any reading of it does.

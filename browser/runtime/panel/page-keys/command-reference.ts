@@ -53,7 +53,7 @@
 
    Every row wears one face. A row's description is its button's tooltip, and the meta
    line under the search shows it in place of the title for the row ↑↓ chooses, so the
-   keyboard reaches it too. As a grey line under the title it made the catalog harder to
+   keyboard reaches it too. As a gray line under the title it made the catalog harder to
    scan for the few rows that have one, so that line shows only where there is no hover
    to raise the tooltip. The meta line keeps one line, cutting a long description short,
    as the chosen row does, so the results never move under the walk; a screen reader

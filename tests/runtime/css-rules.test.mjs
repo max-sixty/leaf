@@ -46,7 +46,7 @@ test("property-prefix refuses unprefixed custom properties and @property", () =>
   );
 });
 
-test("theme-colours refuses raw colours and prefers-color-scheme while allowing tokens, masks and system colours", () => {
+test("theme-colors refuses raw colors and prefers-color-scheme while allowing tokens, masks and system colors", () => {
   const good = `
     .ok {
       color: var(--lf-ink);
@@ -62,7 +62,7 @@ test("theme-colours refuses raw colours and prefers-color-scheme while allowing 
     }
     iframe { color-scheme: light; background: Canvas; }
   `;
-  assert.deepEqual(reports("theme-colours", good), []);
+  assert.deepEqual(reports("theme-colors", good), []);
 
   const bad = `
     .hex { color: #ff0000; }
@@ -72,7 +72,7 @@ test("theme-colours refuses raw colours and prefers-color-scheme while allowing 
     .mixed-current { background: color-mix(in srgb, currentColor 50%, red); }
     @media (prefers-color-scheme: dark) { .dark { color: var(--lf-ink); } }
   `;
-  assert.equal(reports("theme-colours", bad).length, 6);
+  assert.equal(reports("theme-colors", bad).length, 6);
 });
 
 test("theme-radii refuses raw lengths while allowing tokens, pills, circles and traced local vars", () => {

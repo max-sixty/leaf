@@ -64,7 +64,8 @@ import { activityTransitionAt } from "../state/clock.js";
 import { renderingState } from "../base/rendering.js";
 import { nearObserver } from "../dom/geometry.js";
 import { setRuntimeRootAttribute } from "../state/root-state.js";
-import { PAGE_PAINT_ATTRIBUTE, pagePresented } from "../base/page-paint.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
+import { pagePresented } from "../base/page-readiness.js";
 import { createStateAtom } from "../base/state-atom.js";
 import type { ServedState } from "../../types/contract.js";
 
@@ -256,7 +257,7 @@ const READINESS_STAGES = new Set(READINESS.map(([stage]) => stage));
     `arrived`, nothing deferred past presentation still outstanding; `rendering`, no
     finite preparation or queued rendering update remains. A reading is a digest with no
     order, and the server may move past the answer held — a source rewritten, a claim
-    aged, a neighbour started — so a page that applied an answer the server took later
+    aged, a neighbor started — so a page that applied an answer the server took later
     has caught up with it too. A reading names files and presence, not the activity the
     server folds from them against its clock, so an applied answer with the held
     reading has caught up only if the held one was taken before that activity could

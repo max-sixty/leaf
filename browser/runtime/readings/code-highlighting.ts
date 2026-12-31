@@ -1,5 +1,5 @@
 /* The page's own code, drawn by the language each `<code>` names
-   (syntax-tokens.js, `codeLanguage`): a block coloured by its grammar (syntax.js), a
+   (syntax-tokens.js, `codeLanguage`): a block colored by its grammar (syntax.js), a
    formula typeset (formulas.js), and every block's lines boxed so their wrapped rows
    hang from each line's indent (code-lines.js). One pass, which whatever places markup
    runs over what it placed: the page's draw (readings/authored-tree.js, `CodeBlock`), a
@@ -21,8 +21,8 @@ import { clearHighlights, highlightBlocks } from "./syntax.js";
 import { typesetFormulas } from "./formulas.js";
 
 /** Dresses the code and formulas under `root`, and resolves to its release, which takes
- *  off the colouring the dressing painted there: a Mount that dresses its own nodes
- *  releases it as its scope closes, since the colouring outlives the nodes it paints
+ *  off the coloring the dressing painted there: a Mount that dresses its own nodes
+ *  releases it as its scope closes, since the coloring outlives the nodes it paints
  *  until released. A page script may leave it unreleased. */
 export const highlightCode = (
   root: Document | DocumentFragment | Element,

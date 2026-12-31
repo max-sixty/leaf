@@ -37,7 +37,7 @@
 
    Where a control stands is measured as it is drawn and in the frame after a window
    resize or a widget's move (`LAYOUT`), by its subscription (`measureBlock`): the anchor
-   it stands by, the block's colour scheme, the frames the page's sticky headers cut it in
+   it stands by, the block's color scheme, the frames the page's sticky headers cut it in
    (dom/css-anchors.js, `headerLevels`), its anchor's insets, and a heading's line. Each
    control keeps its own measurement, and draws itself and its frames from it once it
    arrives. The control passes under the sticky headers the page declares over its block,
@@ -89,13 +89,8 @@ import { DATA_BODY } from "../readings/syntax.js";
 import { HEADING } from "../readings/passages.js";
 import { isAddressable } from "../readings/anchor-resolution.js";
 import { titledElement, titlingHeading } from "../readings/addressable-names.js";
-import {
-  BLOCK,
-  blockAnchor,
-  blockKind,
-  codeOf,
-  type BlockKind,
-} from "../readings/block-anchors.js";
+import { blockKind, codeOf } from "../readings/block-anchors.js";
+import { BLOCK, blockAnchor, type BlockKind } from "../readings/block-attributes.js";
 import type { SourceNode } from "../state/page-source.js";
 import { DOCUMENT } from "../dom/keyboard/key-location.js";
 import { KeyScopeRows } from "../dom/keyboard/key-scopes.js";

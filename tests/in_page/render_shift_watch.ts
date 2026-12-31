@@ -1,13 +1,14 @@
 /* What tests/e2e/browser/render-shift-watch.spec.ts runs inside the page: the runtime's own work
    the shift watch judges, as a press or nothing at all sets it off. The watch itself
    (tests/shift_watch.js) is the harness's. */
-import { Effect, Fiber, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Fiber, Scope } from "/vendor/effect-ui.js";
 import {
   floatingPlacement,
   floatingSelections,
   floatingUi,
 } from "/runtime/annotations/annotation-overlay/check-api.js";
 import {
+  documentRuntime,
   completeReadingReturn,
   observePreparations,
   readingReturn,
@@ -238,6 +239,7 @@ function standBeside(
   const owner: Owner = Effect.runSync(
     floatingPlacement({ floating: holder, update: () => void place() }).pipe(
       Scope.provide(Scope.makeUnsafe()),
+      Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
     ),
   );
   const watch = () => owner.watch(subject, subject, ui.autoUpdate);

@@ -260,13 +260,13 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
   );
 
   it.effect(
-    "package catalog routes every optional package to inspectable content",
+    "package catalog links each optional package to its instructions and the examples that use it",
     () =>
       Effect.gen(function* () {
         const { fs, path: pathService } = yield* Workspace;
         const root = yield* repoRoot;
         const doc = parseDoc(yield* readRepoText("docs/extending.html"));
-        const cards = [...doc.querySelectorAll("a.package-card")];
+        const cards = [...doc.querySelectorAll(".package-card")];
         const bundled: Array<string> = [];
         for (const name of yield* fs.readDirectory(
           pathService.join(root, "packages"),
@@ -279,27 +279,83 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
             bundled.push(name);
           }
         }
-
         assert.deepStrictEqual(
           new Set(cards.map((c) => c.getAttribute("data-package"))),
           new Set(bundled),
         );
         assert.strictEqual(cards.length, bundled.length);
 
-        const sourcePrefix = "https://github.com/max-sixty/leaf/blob/main/";
-        for (const card of cards) {
-          const href = card.getAttribute("href") ?? "";
-          if (href.startsWith("/examples/")) {
-            assert.isTrue(href.endsWith("/"), href);
-          } else {
-            assert.isTrue(href.startsWith(sourcePrefix), href);
-            const rel = href.slice(sourcePrefix.length);
-            assert.strictEqual(
-              (yield* fs.stat(pathService.join(root, rel))).type,
-              "File",
-              rel,
-            );
+        // Every published example: a top-level page or a developer gallery,
+        // with its own package selection or its directory's.
+        const examplesDir = pathService.join(root, "examples");
+        const readJson = (file: string) =>
+          fs.readFileString(file).pipe(Effect.map((t) => JSON.parse(t) as unknown));
+        const directoryPackages = (yield* readJson(
+          pathService.join(examplesDir, "layer.json"),
+        )) as Array<string>;
+        const examples: Array<{
+          stem: string;
+          markup: string;
+          packages: ReadonlyArray<string>;
+        }> = [];
+        for (const dir of [examplesDir, pathService.join(examplesDir, "developer")]) {
+          for (const name of yield* fs.readDirectory(dir)) {
+            // `leaf-dev generate corpus` writes an unpublished snapshot here.
+            if (
+              !name.endsWith(".html") ||
+              (dir === examplesDir && name === "corpus.html")
+            )
+              continue;
+            const stem = name.slice(0, -".html".length);
+            const layer = pathService.join(dir, `${stem}.layer.json`);
+            const packages = (yield* fs.exists(layer))
+              ? ((yield* readJson(layer)) as Array<string>)
+              : directoryPackages;
+            const markup = yield* fs.readFileString(pathService.join(dir, name));
+            examples.push({ stem, markup, packages });
           }
+        }
+
+        const instructionsPrefix = "https://github.com/max-sixty/leaf/blob/main/";
+        for (const card of cards) {
+          const pkg = card.getAttribute("data-package")!;
+          const instructions = `packages/${pkg}/instructions/author.md`;
+          assert.strictEqual(
+            card.querySelector("h3 a")?.getAttribute("href"),
+            `${instructionsPrefix}${instructions}`,
+            pkg,
+          );
+          assert.strictEqual(
+            (yield* fs.stat(pathService.join(root, instructions))).type,
+            "File",
+            instructions,
+          );
+          const linked = [...card.querySelectorAll(".package-examples a")].map(
+            (a) => a.getAttribute("href") ?? "",
+          );
+          const selecting = examples.filter((x) => x.packages.includes(pkg));
+          const registry = pathService.join(root, "packages", pkg, "registry.json");
+          if (!(yield* fs.exists(registry))) {
+            // A theme styles every page that selects it, so one such page shows it.
+            assert.isNotEmpty(linked, pkg);
+            for (const href of linked) {
+              assert.isTrue(
+                selecting.some((x) => href === `/examples/${x.stem}/`),
+                `${pkg}: ${href}`,
+              );
+            }
+            continue;
+          }
+          const tags = Object.keys(
+            (yield* readJson(registry)) as Record<string, unknown>,
+          ).filter((key) => key.startsWith("lf-"));
+          const using = selecting
+            .filter((x) =>
+              tags.some((tag) => new RegExp(`<${tag}[\\s>/]`).test(x.markup)),
+            )
+            .map((x) => `/examples/${x.stem}/`);
+          assert.deepStrictEqual(new Set(linked), new Set(using), pkg);
+          assert.strictEqual(linked.length, using.length, pkg);
         }
       }),
   );

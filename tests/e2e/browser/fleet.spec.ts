@@ -885,7 +885,11 @@ test(
     const ask = (name: string) =>
       row(name).getByRole("button", { name: "Ask for a page" });
 
-    // Pointing at the row shows the button, and what the row has no room for.
+    // Pointing at the row shows the button over what its session changed in all, and each
+    // branch, by its repository where there are several, in the tooltip.
+    await expect(row("Count the nests").locator(".lf-fleet-sub-end")).toHaveText(
+      "+1 −2",
+    );
     await expect(ask("Count the nests")).toHaveCSS("opacity", "0");
     await row("Count the nests").hover();
     await expect(ask("Count the nests")).toHaveCSS("opacity", "1");

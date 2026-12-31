@@ -1183,27 +1183,25 @@ function drawRow(
     readonly lines: RowLines;
     readonly place?: "session" | "beneath" | undefined;
     readonly unparks?: RailEntry | null | undefined;
-    readonly press: {
-      readonly page: FleetPage;
-      readonly attention: boolean;
-      readonly held: boolean | undefined;
-      /** Whether the row stands for a page rather than a session of several. */
-      readonly own: boolean;
-      /** What the tooltip says under the row's title, before its age. */
-      readonly says: string;
-    };
+    /** The page a press opens. */
+    readonly page: FleetPage;
+    readonly attention: boolean;
+    readonly held: boolean | undefined;
+    /** What the tooltip says under the row's title, before its age. */
+    readonly says: string;
     /** What the menu holds: its head, what waits on the user, what changed and its acts. */
     readonly meta: readonly string[];
-    readonly standing?: WorkStatus | null;
+    readonly standing: WorkStatus | null;
     readonly items?: (popId: string) => View.Input<FleetMessage>;
     readonly acts: (popId: string) => View.Children<FleetMessage, never>;
   },
   { selectedKey, focusSurface, popoverKey, readonly, shownRow }: RowOptions,
 ) {
-  const { lines, place, unparks, press, meta, standing = null } = row;
-  const { items, acts } = row;
+  const { lines, place, unparks, page, attention, held, says } = row;
+  const { meta, standing, items, acts } = row;
   const { title, changes = [] } = lines;
-  const { page, attention, held, own, says } = press;
+  // Whether the row stands for a page rather than a session of several.
+  const own = place !== "session";
   const active = own && selectedKey === key;
   const popoverOpen = popoverKey === key;
   const popId = h.id("pop", key);
@@ -1332,17 +1330,13 @@ function renderPageRow(
       },
       place: entry ? undefined : "beneath",
       unparks: entry?.options.showInlineUnpark ? entry.entry : null,
-      press: {
-        page,
-        attention:
-          needsAttention(page) || entry?.entry.standing.mark === "awaiting_user",
-        held: entry?.options.held,
-        own: true,
-        // One line has little room for the agent's words.
-        says: [entry ? null : asked?.text, rowTooltipDetail(page, entry?.entry ?? null)]
-          .filter(Boolean)
-          .join(" · "),
-      },
+      page,
+      attention: needsAttention(page) || entry?.entry.standing.mark === "awaiting_user",
+      held: entry?.options.held,
+      // One line has little room for the agent's words.
+      says: [entry ? null : asked?.text, rowTooltipDetail(page, entry?.entry ?? null)]
+        .filter(Boolean)
+        .join(" · "),
       meta: entry ? pageMetaParts(page) : [],
       standing,
       items: (popId) => pageMenuItems(h, page, entry?.entry ?? null, popId, readonly),
@@ -1392,13 +1386,10 @@ function renderSession(
         },
         place: "session",
         unparks: options.showInlineUnpark ? entry : null,
-        press: {
-          page: pages.find((page) => page.page_key === options.selectedKey) ?? pages[0],
-          attention: pages.some(needsAttention) || standing.mark === "awaiting_user",
-          held: options.held,
-          own: false,
-          says: entryPlaceParts(entry).join(" · "),
-        },
+        page: pages.find((page) => page.page_key === options.selectedKey) ?? pages[0],
+        attention: pages.some(needsAttention) || standing.mark === "awaiting_user",
+        held: options.held,
+        says: entryPlaceParts(entry).join(" · "),
         meta: pageMetaParts(pages[0]),
         standing,
         acts: (popId) => entryActs(h, popId, entry, options, ending),

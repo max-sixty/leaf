@@ -339,12 +339,6 @@ test("a session shows summed unlanded git changes and lists worktrees in its men
       running("solo", "Survey", {
         changes: [change("survey", { added: 3, removed: 1, landed: true })],
       }),
-      running("bare", "Count", {
-        changes: [
-          change("one", { added: 1 }),
-          change("two", { removed: 2, repository: "site" }),
-        ],
-      }),
     ],
   };
   const held = { session: "launch", name: "Campaign: launch" };
@@ -361,19 +355,9 @@ test("a session shows summed unlanded git changes and lists worktrees in its men
     s.expect(Locator.inside(head, Locator.className("lf-fleet-sub-end"))).toHaveText(
       "+1,682 −283",
     );
-    // Landed-only solo session falls back to <lf-age> (no line counts), while unpaged Count sums "+1 −2".
+    // Landed-only solo session falls back to <lf-age> (no line counts).
     s.expect(Locator.inside(rowBtn("Survey notes"), Locator.tag("lf-age"))).toHaveCount(
       1,
-    );
-    const bareRow = Locator.make("unpaged row(Count)", (root) =>
-      Locator.elements(root).filter(
-        (node) =>
-          (node.attrs.class ?? "").includes("lf-fleet-row-shell") &&
-          Locator.textOf(node).includes("Count"),
-      ),
-    );
-    s.expect(Locator.inside(bareRow, Locator.className("lf-fleet-sub-end"))).toHaveText(
-      "+1 −2",
     );
     const surveyMenu = popoverFor("Survey notes");
     const headMenu = popoverFor("Campaign: launch");

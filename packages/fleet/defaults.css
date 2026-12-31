@@ -565,7 +565,8 @@ lf-fleet {
     }
 
     @media (hover: hover) {
-      .lf-fleet-row-shell:has(> .lf-fleet-more-slot):hover {
+      /* The :where() leaves a readonly demo's rule, below, the stronger. */
+      .lf-fleet-row-shell:where(:has(> .lf-fleet-more-slot)):hover {
         --lf-fleet-end-opacity: 0;
         --lf-fleet-end-mask: var(--lf-fleet-end-fade);
       }
@@ -599,17 +600,15 @@ lf-fleet {
       pointer-events: auto;
     }
 
-    /* Ask for a page covers the end of the second line, as under a pointer, and a
-     * finger's reach goes up from it, clear of the row below. */
+    /* Ask for a page covers the end of the second line, as under a pointer. */
     .lf-fleet-unpaged:has(> .lf-fleet-more-slot) {
       --lf-fleet-end-opacity: 0;
       --lf-fleet-end-mask: var(--lf-fleet-end-fade);
     }
 
-    .lf-fleet-unpaged > .lf-fleet-more-slot::after {
-      content: "";
-      position: absolute;
-      inset: calc(100% - var(--lf-target-min)) 0 0;
+    /* Its reach stops short of the title where a press on the row opens an answer. */
+    .lf-fleet-unpaged > button.lf-fleet-row + .lf-fleet-more-slot::after {
+      inset-block-start: 0;
     }
   }
 

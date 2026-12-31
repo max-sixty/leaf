@@ -27,7 +27,7 @@ const NAME_RE = /(?<![\w-])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\w-])/g;
 const CLASS_SOURCE = "(?<![\\w/-])lf-[a-z0-9]+(?:-[a-z0-9]+)*(?![\\w-])";
 const CLASS_RE = new RegExp(CLASS_SOURCE, "g");
 const LF_CLASS_NAME_RE = /^lf-[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const SELECTOR_CLASS_RE = new RegExp(`(?<![\\w/-])\\.(${CLASS_SOURCE})`, "g");
+const SELECTOR_CLASS_RE = new RegExp(`(?<![/-])\\.(${CLASS_SOURCE})`, "g");
 const CLASS_VALUE_RE =
   /(?<![\w-])(?:class|className|"class")\s*(?:[:=]|\(|\+=)\s*["'`]([^"'`]*)["'`]/g;
 const CLASS_LIST_RE = /\.classList\.(?:add|remove|toggle|contains|replace)\(([^)]*)\)/g;

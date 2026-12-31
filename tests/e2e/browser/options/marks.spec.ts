@@ -109,7 +109,7 @@ async function expectSelectedMark(mark: Locator): Promise<void> {
       if (!inked[(y + dy) * width + x + dx]) bare += 1;
     }
   }
-  expect(bare, "the selected mark has no filled centre").toBeLessThan(44);
+  expect(bare, "the selected mark has no filled center").toBeLessThan(44);
   expect(bare, "the selected mark has no cut-out check").toBeGreaterThan(5);
 }
 

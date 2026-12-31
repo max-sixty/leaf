@@ -6,7 +6,7 @@ import type * as WalkWords from "../../../in_page/walk_words.ts";
 import type * as WidgetsCharts from "../../../in_page/widgets_charts.ts";
 import {
   boxOf,
-  centre,
+  center,
   dispatchTouch,
   openDevtools,
   openPanelThread,
@@ -173,7 +173,7 @@ const WORDY: Readonly<Record<string, string>> = {
   ends: `{ariaLabel: "Hours", x: {label: "week"}, marks: [Plot.lineY([{w: 1, h: 31}, {w: 2, h: 26}, {w: 3, h: 12}], {x: "w", y: "h"}), Plot.text([{w: 3, h: 12}], {x: "w", y: "h", text: () => "backend, on call", textAnchor: "start", dx: 6})]}`,
   values: `{ariaLabel: "Watts lost", x: {axis: null}, y: {label: null}, marks: [Plot.barX([{e: "bay window", w: 410}], {x: "w", y: "e"}), Plot.text([{e: "bay window", w: 410}], {x: "w", y: "e", text: () => "410 watts", textAnchor: "start", dx: 4})]}`,
   pushed: `{ariaLabel: "Watts lost", x: {domain: [0, 500]}, y: {label: null}, marks: [Plot.barX([{e: "single-glazed bay window", w: 410}, {e: "chimney", w: 120}], {x: "w", y: "e"}), Plot.text([{e: "single-glazed bay window", w: 410}, {e: "chimney", w: 120}], {x: "w", y: "e", text: (d) => \`\${d.w} watts lost\`, textAnchor: "start", dx: 5})]}`,
-  centred: `{ariaLabel: "Requests", x: {label: "Monthly total of completed customer requests"}, marks: [Plot.barY([{r: "us", n: 111111111111}, {r: "eu", n: 211111111111}], {x: "r", y: "n"})]}`,
+  centered: `{ariaLabel: "Requests", x: {label: "Monthly total of completed customer requests"}, marks: [Plot.barY([{r: "us", n: 111111111111}, {r: "eu", n: 211111111111}], {x: "r", y: "n"})]}`,
 };
 
 const HOURS = chartMarkup(
@@ -1086,7 +1086,7 @@ test("a chart that fails on a redraw recovers once drawn again", async ({
 
   await resized(page, 1000, 900);
   await expect(chart.locator(".lf-error")).toBeVisible();
-  await served.publish(2, source("merged, relabelled"), "relabel the chart");
+  await served.publish(2, source("merged, relabeled"), "relabel the chart");
   await waitForRevision(page, 2);
   await expect(chart.locator("svg[role=img]")).toBeVisible();
   await expect(chart.locator(".lf-error")).toHaveCount(0);
@@ -2679,11 +2679,11 @@ test("a pointer on a mark its offsets moved reads it where Plot draws it", async
   const ring = chart.locator(".lf-chart-at circle");
   await expect(chart.locator("[data-lf-plot=dot] circle")).toHaveCount(3);
   for (const [n, name] of ["p", "q", "r"].entries()) {
-    const [x, y] = await centre(chart.locator("[data-lf-plot=dot] circle").nth(n));
+    const [x, y] = await center(chart.locator("[data-lf-plot=dot] circle").nth(n));
     await page.mouse.move(x + 3, y + 3);
     await page.mouse.move(x, y);
     await expect(page.locator(`${PREVIEW} .lf-preview-word`)).toHaveText(name);
-    const [ringX, ringY] = await centre(ring);
+    const [ringX, ringY] = await center(ring);
     expectNear(ringX, x, 1.5, name);
     expectNear(ringY, y, 1.5, name);
   }

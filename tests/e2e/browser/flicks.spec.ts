@@ -3,7 +3,7 @@
  *  touch from a test. */
 import type { Browser, Locator, Page } from "playwright/test";
 import {
-  centre,
+  center,
   dispatchTouch,
   openDevtools,
   PANEL_THREAD,
@@ -153,7 +153,7 @@ for (const surface of ["card", "panel"] as const) {
     );
     await waited.dispose();
 
-    const [x, y] = await centre(box);
+    const [x, y] = await center(box);
     const cdp = await openDevtools(page);
     try {
       // Explicit 100ms-spaced event timestamps keep Chromium's ScrollPredictor from
@@ -206,7 +206,7 @@ test("a tap that slides a little presses what it landed on", async ({
   const cdp = await openDevtools(page);
 
   const slidingTap = async (control: Locator) => {
-    const [x, y] = await centre(control);
+    const [x, y] = await center(control);
     await dispatchTouch(cdp, "touchStart", [[x, y]]);
     await dispatchTouch(cdp, "touchMove", [[x, y + 4]]);
     await dispatchTouch(cdp, "touchEnd", []);

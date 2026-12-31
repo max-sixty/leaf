@@ -75,7 +75,14 @@ const identityOf = (resources: ReadonlyMap<string, ServingResource>) => {
 const realmFor = (resources: ReadonlyMap<string, ServingResource>): Realm => {
   const identity = identityOf(resources);
   if (realm?.identity === identity) return realm;
-  realm?.worker.terminate();
+  if (realm !== undefined) {
+    // A render the old thread had yet to answer leaves the page as delivery wrote it.
+    const old = realm;
+    for (const [id, answer] of old.waiting)
+      answer({ id, error: "the runtime changed while the page rendered" });
+    old.waiting.clear();
+    old.worker.terminate();
+  }
   const worker = new Worker(REALM);
   // The thread keeps no command alive that has finished its own work.
   (worker as Worker & { unref(): void }).unref();

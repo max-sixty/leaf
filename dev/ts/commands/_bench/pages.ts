@@ -863,7 +863,7 @@ export const COLLECTIONS: Readonly<Record<string, Collection>> = {
     versions: (n) => n,
   }),
   batch: makeCollection(() => proseSections(64), {
-    log: (n) => range(n).map(sectionComment),
+    log: (n) => range(n).map((t) => sectionComment(t)),
   }),
   neighbors: makeCollection(() => askSections(4)),
 };

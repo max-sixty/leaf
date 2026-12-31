@@ -118,9 +118,9 @@ function createExternalPackageFixture() {
       ...runtimeImports,
       'import { Command, Component, Context, Effect, Html, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";',
       'import { computePosition, flip, offset } from "/vendor/floating-ui.esm.js";',
-      'import { defineWidget, renderHost, RecordAction, widgetProps, type WidgetState } from "/runtime/effect-widget.js";',
-      'import { leafEditorView, readAtom, readWork } from "/runtime/widget-api.js";',
-      'import { readThreads, ThreadCards } from "/runtime/threads.js";',
+      'import { defineWidget, renderHost, RecordAction, scrollIntoView, widgetProps, type WidgetState } from "/runtime/effect-widget.js";',
+      'import { leafEditorView, readAtom, readWork, Work } from "/runtime/widget-api.js";',
+      'import { readThreads, ThreadCards, Threads } from "/runtime/threads.js";',
       'import { buttonAttributes } from "/runtime/lib/controls.js";',
       'import { syntax } from "/runtime/lib/syntax-tokens.js";',
       'import { formatCount } from "./helper.js";',
@@ -132,7 +132,7 @@ function createExternalPackageFixture() {
       "// @ts-expect-error public library imports must carry the browser's .js extension",
       'import { actionPress as missingExt } from "/runtime/lib/controls";',
       "",
-      `export const allPublic = [${vendorRefs}, ${runtimeRefs}, computePosition, flip, offset, ThreadCards, missingExt];`,
+      `export const allPublic = [${vendorRefs}, ${runtimeRefs}, computePosition, flip, offset, scrollIntoView, ThreadCards, missingExt];`,
       "",
       "// Positive: modern Set methods (`ESNext`) work alongside strict lib checks.",
       "export const mergedSet: Set<number> = new Set([1]).union(new Set([2]));",
@@ -146,12 +146,16 @@ function createExternalPackageFixture() {
       "  }),",
       ");",
       "",
-      "// Positive: recursive `readWork(get).work.plan` keeps typed `PlanStep` (not `any`).",
+      "// Positive: recursive `readWork(get).work.plan` and `Work` UiAtom keep typed `PlanStep` (not `any`).",
       "const plan = readWork(readAtom).work.plan;",
       "const nestedStep = plan[0]?.steps[0];",
       "export const nestedStepId: string | undefined = nestedStep?.record.id;",
       "// @ts-expect-error nested PlanStep record must not collapse to `any`",
       "export const badNestedStep: number | undefined = nestedStep?.record;",
+      "export const workFromAtom = readAtom(Work.atom);",
+      "export const workPlanStepId: string | undefined = workFromAtom.work.plan[0]?.steps[0]?.record.id;",
+      "export const threadsFromAtom = readAtom(Threads.atom);",
+      "export const threadPhase: string = threadsFromAtom.phase;",
       "",
       "// Positive: `leafEditorView` preserves CodeMirror statics and prototype typing.",
       "export function readEditorStatics(cm: Parameters<typeof leafEditorView>[0]) {",
@@ -222,6 +226,7 @@ function createExternalPackageFixture() {
       "  props: Schema.Struct(widgetProps),",
       "  model: Schema.Struct({}),",
       "  message: Msg,",
+      "  reads: { threads: Threads, work: Work },",
       "}).make({",
       "  init: () => ({}),",
       "  update: {",
@@ -231,7 +236,7 @@ function createExternalPackageFixture() {
       "  view: (h) => {",
       "    const state: WidgetState | undefined = h.props.state;",
       "    const threads = readThreads(readAtom);",
-      "    const count = localFormat(formatCount(threads.threads.length + (state ? 1 : 0)));",
+      "    const count = localFormat(formatCount(h.reads.threads.threads.length + h.reads.work.all.length + threads.threads.length + (state ? 1 : 0)));",
       "    return renderHost(h, (root) =>",
       '      root.children(h.button.attrs(buttonAttributes("answer")).on("click", Msg.Pick({ value: count })).children(count)),',
       "    );",
@@ -315,8 +320,9 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
         'import { offset } from "/vendor/floating-ui.esm.js";',
         'import { defineWidget } from "/runtime/effect-widget.js";',
         'import { ThreadCards } from "/runtime/threads.js";',
+        'import { readWork } from "/runtime/widget-api.js";',
         'import { buttonAttributes } from "/runtime/lib/controls.js";',
-        "export const used = [offset, defineWidget, ThreadCards, buttonAttributes];",
+        "export const used = [offset, defineWidget, ThreadCards, readWork, buttonAttributes];",
         "",
       ].join("\n"),
     );
@@ -339,7 +345,9 @@ test("editor auto-imports suggest Leaf browser URLs with .js extensions rather t
       const ls = project.languageService;
 
       const checkAutoImport = async (symbol: string, expectedModule: string) => {
-        const offset = probeSource.indexOf(symbol) + symbol.length;
+        const index = probeSource.indexOf(symbol);
+        assert.ok(index >= 0, `Probe source must contain ${symbol}`);
+        const offset = index + symbol.length;
         const info = await ls.getCompletionsAtPosition(probePath, offset, {
           includeSymbol: true,
         });

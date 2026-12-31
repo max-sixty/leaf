@@ -46,7 +46,7 @@ import {
   Focus,
   ReadingRegions,
   type ScopeKeysParts,
-  ScrollIntoView,
+  scrollIntoView,
   type SourceElement,
   type SourceNode,
   SourceNodes,
@@ -263,7 +263,7 @@ function showTab(tab: HTMLElement, within: Element | null) {
   const including = heading ? document.createRange() : null;
   including?.setStartBefore(heading!);
   including?.setEndAfter(tab);
-  ScrollIntoView.to(tab, { including, block: "nearest", within });
+  scrollIntoView(tab, { including, block: "nearest", within });
 }
 
 const flashes = new WeakMap<Element, Animation>();
@@ -312,7 +312,7 @@ export const OpenPanel = Command.make(
         if (flash) flashes.set(host, flash);
       }
       if (how !== "step" && strip.matches(":popover-open")) strip.hidePopover();
-      if (pinned) ScrollIntoView.to(host, { block: "start" });
+      if (pinned) scrollIntoView(host, { block: "start" });
       if (switched) layoutChanged(host);
       return Component.noop;
     }),

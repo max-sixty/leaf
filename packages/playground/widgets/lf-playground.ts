@@ -49,7 +49,7 @@ import {
   Kept,
   Leaf,
   RecordAction,
-  ScrollIntoView,
+  scrollIntoView,
   type SourceElement,
   type SourceNode,
   sourceInline,
@@ -1125,7 +1125,7 @@ const sticking = (host: HTMLElement, changes: Stream.Stream<FormArgs>) =>
         const measure = () => {
           // Safari leaves the field typed in where it was as the form shrinks for the
           // keyboard, which can put it behind the buttons.
-          ScrollIntoView.to(deck?.querySelector(":read-write:focus"), {
+          scrollIntoView(deck?.querySelector(":read-write:focus"), {
             within: deck,
             kept: true,
           });

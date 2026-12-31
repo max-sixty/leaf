@@ -58,10 +58,28 @@ describe("source/js-lint", () => {
     );
     assert.deepStrictEqual(
       js(
-        'import { ScrollIntoView } from "/runtime/effect-widget.js"; ScrollIntoView.make({ ref });',
+        'import { scrollIntoView } from "/runtime/effect-widget.js"; scrollIntoView(el);',
+      ),
+      [],
+    );
+    assert.deepStrictEqual(
+      js(
+        'import { scrollIntoView } from "/runtime/effect-widget.js"; scrollIntoView(el);',
         { isBoundEndWidget: true },
       ).map((f) => f.code),
       ["js-scroll-write"],
+    );
+    assert.deepStrictEqual(
+      js(
+        'import { HtmlCommand } from "/vendor/effect-ui.js"; HtmlCommand.scrollIntoView(r);',
+        { isBoundEndWidget: true },
+      ).map((f) => f.code),
+      ["js-scroll-write"],
+    );
+    assert.isTrue(
+      js("el.scrollIntoView();")[0]!.text.includes(
+        "`scrollIntoView` from `/runtime/effect-widget.js` or `HtmlCommand.scrollIntoView`",
+      ),
     );
     assert.isTrue(
       js("el.focus();", { isPackage: false })[0]!.text.includes("dom/focus.js"),

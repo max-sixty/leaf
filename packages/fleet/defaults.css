@@ -974,10 +974,10 @@ lf-fleet {
     margin-inline-start: -11px;
     padding-inline: 10px var(--lf-sp-1);
     font: inherit;
-    color: inherit;
     anchor-name: --lf-fleet-title;
 
     > span:first-child {
+      color: var(--lf-ink);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;

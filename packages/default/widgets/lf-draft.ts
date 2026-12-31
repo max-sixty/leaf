@@ -94,7 +94,7 @@ import {
   Leaf,
   markdownSource,
   RecordAction,
-  ScrollIntoView,
+  scrollIntoView,
   type SourceElement,
   type SourceNode,
   widgetProps,
@@ -834,7 +834,7 @@ const ArriveInEditor = Command.make(
         host.scrollHeight > host.clientHeight + 1 || box.height > window.innerHeight;
       const pastTop = host.scrollTop > 0 || box.top < 0;
       if (box.bottom <= 0 || box.top >= window.innerHeight || (!tall && !pastTop))
-        ScrollIntoView.to(editor, { block: "nearest" });
+        scrollIntoView(editor, { block: "nearest" });
       return Component.noop;
     }),
 );

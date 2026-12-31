@@ -30,6 +30,7 @@ import {
   Effect,
   Equal,
   Html,
+  HtmlCommand,
   Mount,
   Option,
   Renderer,
@@ -40,7 +41,6 @@ import {
 import {
   asReadingRegion,
   Focus,
-  ScrollIntoView,
   type WidgetKeys,
   withKeys,
 } from "/runtime/effect-widget.js";
@@ -52,7 +52,7 @@ import {
   ThreadPart,
 } from "/runtime/threads.js";
 import { actionPress, buttonAttributes } from "/runtime/lib/controls.js";
-import { keepsFocus, nextDraw } from "/runtime/lib/effect-helpers.js";
+import { keepsFocus, nextDraw, noop } from "/runtime/lib/effect-helpers.js";
 import { inlineText } from "/runtime/lib/inline.js";
 import { rowWalkKeys } from "/runtime/lib/keys.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
@@ -211,6 +211,7 @@ const AddEntry = Command.make("FleetChat.addEntry", {}, () =>
 const ChatRef = Html.ref("FleetChat.chat", "div");
 const LogRef = Html.ref("FleetChat.log", "div");
 const MenuRef = Html.ref("FleetChat.menu", "nav");
+const RowRef = Html.ref("FleetChat.row", "button");
 
 // Puts the user in the box, which is the chat's last field, after any message being
 // rewritten. A send draws the thread it starts in place of the box, and taking that
@@ -382,13 +383,18 @@ export const Messages = Html.component({
       $.run(ThreadAction.make({ action: { kind: "resolve", thread, resolved } })),
     Toggled: ($, { open }) => {
       if (!open) return $.evolve({ menu: null });
-      const on = {
-        ref: MenuRef,
-        selector: $.model.shown === NEW ? "button" : "[aria-current]",
-      };
+      const { shown } = $.model;
       return $.evolve({ menu: inOrder($.reads.threads) })
-        .run(Focus.make({ ...on, cause: "move" }))
-        .run(ScrollIntoView.make({ ...on, block: "nearest" }));
+        .run(
+          Focus.make({
+            ref: MenuRef,
+            selector: shown === NEW ? "button" : "[aria-current]",
+            cause: "move",
+          }),
+        )
+        .run(
+          HtmlCommand.scrollIntoView(RowRef.at(shown ?? NEW), noop, { block: "nearest" }),
+        );
     },
     Walked: ($, { binding }) => $.run(WalkRows.make({ binding })),
     Picked: ($, { thread, part }) => $.run(LeaveMenu.make({ thread, part })),
@@ -429,6 +435,7 @@ export const Messages = Html.component({
     const row = ({ key, name, settled, waits, unread, drafted, line, at }: Thread) =>
       h.li.key(key).children(
         h.button
+          .ref(RowRef.at(key))
           .attrs(buttonAttributes("row", "lf-fleet-thread"))
           .attr("aria-current", key === shown ? "true" : undefined)
           .attr("data-lf-settled", settled ? "" : undefined)

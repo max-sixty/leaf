@@ -1,6 +1,6 @@
 /* Public widget runtime API (`defineWidget`, `renderHost`, `widgetProps`, `Leaf`, `Tell`,
    `InputReading`, `itemMarks`, `withKeys`, `declare`, `HoldReading`, `viewsOf`,
-   `renderSource`, `Kept`, `Draft`, `Focus`, `ScrollIntoView`, `Clock`, `PageSearch`,
+   `renderSource`, `Kept`, `Draft`, `Focus`, `scrollIntoView`, `Clock`, `PageSearch`,
    `AgentName`, `LivePages`, `PageHistory`, `ShownFocus`, `WalkStop`, and Leaf Command
    services). Leaf's `WidgetHost` (`host/widget-host.ts`) places each widget component on
    a Leaf page, and the widget draws its own `<tag>`. */
@@ -30,7 +30,6 @@ import {
 import { contents, strictRef } from "./lib/effect-helpers.js";
 import type { WidgetField } from "./records/comment-field.js";
 import { focusDestination } from "./dom/focus.js";
-import { scrollIntoView } from "./readings/landing-scroll.js";
 import type { ThreadCards } from "./threads.js";
 import { describeFailure } from "./lib/exception.js";
 import { inlineText, type Inline } from "./lib/inline.js";
@@ -81,6 +80,7 @@ export { Draft } from "./records/draft-delivery.js";
 export { AgentName, PageHistory } from "./state/semantic-state.js";
 export { LivePages } from "./host/live-pages.js";
 export { ShownFocus } from "./dom/focus.js";
+export { scrollIntoView } from "./readings/landing-scroll.js";
 export { renderSource, SourceNodes } from "./readings/authored-tree.js";
 export { markdownSource } from "./records/page-markdown.js";
 export { SourceElementRef } from "./readings/widget-host-feature.js";
@@ -126,7 +126,7 @@ export const InputReading = <T = unknown>() =>
       isRecord(reading) && "value" in reading && "origin" in reading,
   );
 
-// ---------- Focus and ScrollIntoView Commands ----------
+// ---------- Focus Command ----------
 
 const FocusCommand = UiCommand.make(
   "leaf/Focus",
@@ -160,43 +160,9 @@ export const Focus = Object.assign(FocusCommand, {
   ) => focusDestination(destination, cause, options),
 });
 
-const ScrollIntoViewCommand = UiCommand.make(
-  "leaf/ScrollIntoView",
-  {
-    args: {
-      ref: Renderer.Ref,
-      selector: Schema.optional(Schema.String),
-      block: Schema.optional(
-        Schema.NullOr(Schema.Literals(["start", "center", "end", "nearest"])),
-      ),
-    },
-  },
-  ({ ref, selector, block }) =>
-    Effect.gen(function* () {
-      const refs = yield* Renderer.Refs;
-      const root = Option.getOrNull(yield* refs.lookup(ref));
-      const target = selector ? root?.querySelector(selector) : root;
-      if (!target?.checkVisibility()) return Component.noop;
-      scrollIntoView(target, block !== undefined ? { block } : {});
-      return Component.noop;
-    }),
-);
-
-/** Reveal the element `ref` names (or the first descendant matching `selector`) inside
- *  this document with Leaf's inset-aware landing scroll, skipping hidden elements.
- *  Inside a `Mount` or DOM callback holding a live node directly, call
- *  `ScrollIntoView.to(node, options?)`. */
-export const ScrollIntoView = Object.assign(ScrollIntoViewCommand, {
-  to: scrollIntoView,
-});
-
 // ---------- Declarations, HoldReading, viewsOf ----------
 
-const DECLARED = ["lfParts"] as const;
-
-type Declarations = Partial<Pick<HTMLElement, (typeof DECLARED)[number]>>;
-
-const declaredOn = new WeakMap<HTMLElement, Map<PropertyKey, symbol>>();
+type Declarations = Partial<Pick<HTMLElement, "lfParts">>;
 
 // The widget whose view drew `at`: `at` itself where it is the widget's own `<tag>`.
 const drawerOf = (at: Node | null): HTMLElement | undefined => {
@@ -208,31 +174,17 @@ const drawerOf = (at: Node | null): HTMLElement | undefined => {
 export function declare(node: Node, declarations: Declarations): () => void {
   const element = drawerOf(node);
   if (!element) throw new Error("declare: the node stands in no widget's drawing");
-  const keys = Reflect.ownKeys(declarations);
-  const unread = keys.find(
-    (key) => !(DECLARED as readonly PropertyKey[]).includes(key),
-  );
-  if (unread !== undefined)
-    throw new TypeError(`declare: Leaf reads no ${String(unread)} off an element`);
-  Object.assign(element, declarations);
-  const declared = declaredOn.get(element) ?? new Map<PropertyKey, symbol>();
-  const owner = Symbol("declare");
-  for (const key of keys) declared.set(key, owner);
-  declaredOn.set(element, declared);
-  if (keys.length) layoutChanged(element);
+  for (const key of Reflect.ownKeys(declarations)) {
+    if (key !== "lfParts")
+      throw new TypeError(`declare: Leaf reads no ${String(key)} off an element`);
+  }
+  const { lfParts } = declarations;
+  element.lfParts = lfParts;
+  layoutChanged(element);
   return () => {
-    const current = declaredOn.get(element);
-    if (!current) return;
-    const own = element as unknown as Record<PropertyKey, unknown>;
-    let layout = false;
-    for (const key of keys) {
-      if (current.get(key) !== owner) continue;
-      current.delete(key);
-      own[key] = undefined;
-      layout = true;
-    }
-    if (current.size === 0) declaredOn.delete(element);
-    if (layout) layoutChanged(element);
+    if (element.lfParts !== lfParts) return;
+    element.lfParts = undefined;
+    layoutChanged(element);
   };
 }
 

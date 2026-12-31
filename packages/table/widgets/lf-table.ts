@@ -50,7 +50,7 @@ import {
   type SourceNode,
   sourceText,
   Focus,
-  ScrollIntoView,
+  scrollIntoView,
   type WidgetKeys,
   widgetProps,
   withKeys,
@@ -175,7 +175,7 @@ const Walk = Command.make(
       const done = root.querySelector<HTMLElement>(".lf-table-done");
       if (binding === "Enter" && done && rows().at(-1) === from) {
         Focus.to(done, "move");
-        ScrollIntoView.to(done, { block: "nearest" });
+        scrollIntoView(done, { block: "nearest" });
         return;
       }
       rowWalk({ id: "table", noun: "Row", rows, from: () => from })(

@@ -1135,7 +1135,6 @@ const openTab = (h: Html.H<FleetMessage>, page: FleetPage) =>
 type RowOptions = {
   // The key of the page the stage shows, listed or not.
   readonly selectedKey: string | null;
-  readonly focusSurface: FocusSurface;
   readonly group: RailGroup;
   readonly popoverKey: string | null;
   readonly readonly: boolean;
@@ -1198,7 +1197,7 @@ function drawRow(
     readonly items?: (popId: string) => View.Input<FleetMessage>;
     readonly acts: (popId: string) => View.Children<FleetMessage, never>;
   },
-  { selectedKey, focusSurface, popoverKey, readonly, shownRow }: RowOptions,
+  { selectedKey, popoverKey, readonly, shownRow }: RowOptions,
 ) {
   const { lines, place, unparks, page, attention, held, says } = row;
   const { meta, standing, items, acts } = row;
@@ -1218,7 +1217,6 @@ function drawRow(
     rowLines(h, lines, place === "beneath"),
     readonly,
   )
-    .attr("data-lf-soft", active && focusSurface === "page" ? "" : undefined)
     .attr("aria-current", active ? "page" : undefined)
     .attr(
       "data-lf-fleet-detached",
@@ -2336,10 +2334,6 @@ export const Fleet = Html.component({
         .attrs(buttonAttributes("row", "lf-fleet-row"))
         .attr("data-lf-pill", "")
         .attr("disabled", readonly ? "" : undefined)
-        .attr(
-          "data-lf-soft",
-          onSummary && model.focusSurface === "page" ? "" : undefined,
-        )
         .attr("aria-current", onSummary ? "page" : undefined)
         .on("click", FleetMessage.ShowSummary())
         .children(
@@ -2367,7 +2361,6 @@ export const Fleet = Html.component({
     const drawBand = (section: RailSection, shownRow: WidgetKeys) => {
       const rowOptions = {
         selectedKey,
-        focusSurface: model.focusSurface,
         group,
         popoverKey,
         readonly,

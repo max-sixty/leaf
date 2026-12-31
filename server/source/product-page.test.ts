@@ -300,7 +300,12 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
         }> = [];
         for (const dir of [examplesDir, pathService.join(examplesDir, "developer")]) {
           for (const name of yield* fs.readDirectory(dir)) {
-            if (!name.endsWith(".html")) continue;
+            // `leaf-dev generate corpus` writes an unpublished snapshot here.
+            if (
+              !name.endsWith(".html") ||
+              (dir === examplesDir && name === "corpus.html")
+            )
+              continue;
             const stem = name.slice(0, -".html".length);
             const layer = pathService.join(dir, `${stem}.layer.json`);
             const packages = (yield* fs.exists(layer))
@@ -314,10 +319,16 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
         const instructionsPrefix = "https://github.com/max-sixty/leaf/blob/main/";
         for (const card of cards) {
           const pkg = card.getAttribute("data-package")!;
+          const instructions = `packages/${pkg}/instructions/author.md`;
           assert.strictEqual(
             card.querySelector("h3 a")?.getAttribute("href"),
-            `${instructionsPrefix}packages/${pkg}/instructions/author.md`,
+            `${instructionsPrefix}${instructions}`,
             pkg,
+          );
+          assert.strictEqual(
+            (yield* fs.stat(pathService.join(root, instructions))).type,
+            "File",
+            instructions,
           );
           const linked = [...card.querySelectorAll(".package-examples a")].map(
             (a) => a.getAttribute("href") ?? "",

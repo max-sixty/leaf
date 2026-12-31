@@ -1393,7 +1393,10 @@ test.describe("the summary", () => {
       // The ground of the user's own message differs from the box's.
       const below = async () =>
         (await said("and then?").boundingBox())!.y - (await box.boundingBox())!.y;
-      await log.evaluate((node, by) => void (node.scrollTop += by), (await below()) - 8);
+      await log.evaluate(
+        (node, by) => void (node.scrollTop += by),
+        (await below()) - 8,
+      );
       await expect.poll(below).toBeCloseTo(8, 0);
       await expect(log).toHaveAttribute("data-lf-more-below", "");
       expect((await foot()).equals(atEnd)).toBe(true);

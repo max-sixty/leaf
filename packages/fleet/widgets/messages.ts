@@ -479,7 +479,10 @@ export const Messages = Html.component({
             model.menu?.settled.length
               ? [
                   h.h3.key("resolved").class("lf-rows-head").children("Resolved"),
-                  h.ul.key("settled").class("lf-rows").children(model.menu.settled.map(row)),
+                  h.ul
+                    .key("settled")
+                    .class("lf-rows")
+                    .children(model.menu.settled.map(row)),
                 ]
               : null,
           ),

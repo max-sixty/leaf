@@ -1450,7 +1450,11 @@ test("c in the menu writes in the thread shown, or in the new one", () => {
   const writing = (shown) => (s) => {
     openChat(s, [poles]);
     s.send({ _tag: "Picked", thread: shown, part: "reply" });
-    resolveCmd(s, "FleetChat.leaveMenu", { _tag: "Left", thread: shown, part: "reply" });
+    resolveCmd(s, "FleetChat.leaveMenu", {
+      _tag: "Left",
+      thread: shown,
+      part: "reply",
+    });
   };
   storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
     writing("poles")(s);

@@ -3,7 +3,6 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import "./boot.mjs";
 
 import { sameControl } from "/runtime/readings/control-name.js";
 

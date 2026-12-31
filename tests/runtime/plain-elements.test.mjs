@@ -8,7 +8,6 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Layer } from "/vendor/effect-ui.js";
 import "./boot.mjs";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { CommandDispatch } from "/runtime/records/app-services.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { mountTree } from "./mount-tree.mjs";
@@ -40,17 +39,12 @@ const WORKER_REG = {
   },
 };
 
-/** Wire `CommandDispatch` to a local handler for `recordWidgetAction` and return a restore fn. */
-function withRecordDispatch(t, onRecord) {
-  const restore = provideDocumentLayer(
-    document,
-    Layer.succeed(CommandDispatch, {
-      recordWidgetAction: onRecord,
-      takeBackWidgetAction: () => {},
-    }),
-  );
-  t.after(restore);
-}
+/** Build a `CommandDispatch` Layer wired to a local `recordWidgetAction` handler. */
+const recordDispatchLayer = (onRecord) =>
+  Layer.succeed(CommandDispatch, {
+    recordWidgetAction: onRecord,
+    takeBackWidgetAction: () => {},
+  });
 
 test("the docs lf-verdict example records an authored answer once and records a changed answer", async (t) => {
   const html =
@@ -62,7 +56,7 @@ test("the docs lf-verdict example records an authored answer once and records a 
   defineTestWidget("lf-verdict", DocsVerdict);
 
   const recorded = [];
-  withRecordDispatch(t, (target, payload) => {
+  const layer = recordDispatchLayer((target, payload) => {
     recorded.push([target.id, payload.verb, payload.detail.value]);
     page.action(target.id, payload.verb, payload.detail);
     page.adopt();
@@ -70,7 +64,7 @@ test("the docs lf-verdict example records an authored answer once and records a 
 
   const host = document.createElement("div");
   document.body.append(host);
-  const tree = mountTree(host, page.nodes);
+  const tree = mountTree(host, page.nodes, { layer });
   t.after(() => {
     tree.close();
     host.remove();
@@ -123,7 +117,7 @@ test("a plain lf-verdict in an agent reply draws logged state and records user d
   page.action("reply-verdict", "decide", { value: "hold" });
 
   const recorded = [];
-  withRecordDispatch(t, (target, payload) => {
+  const layer = recordDispatchLayer((target, payload) => {
     recorded.push([target.id, payload.verb, payload.detail.value]);
     page.action(target.id, payload.verb, payload.detail);
     page.adopt();
@@ -135,7 +129,7 @@ test("a plain lf-verdict in an agent reply draws logged state and records user d
 
   const host = document.createElement("div");
   document.body.append(host);
-  const tree = mountTree(host, prepared.sourceNodes);
+  const tree = mountTree(host, prepared.sourceNodes, { layer });
   t.after(() => {
     tree.close();
     host.remove();
@@ -178,7 +172,7 @@ test("lf-select and lf-chosen reflect served state, ignore quoted samples, unwin
   let mode = "accept";
   let pendingAttempt = null;
   const recorded = [];
-  withRecordDispatch(t, (target, payload) => {
+  const layer = recordDispatchLayer((target, payload) => {
     const attempt = `attempt-select-000${recorded.length + 1}`;
     const event = {
       kind: "action",
@@ -208,7 +202,7 @@ test("lf-select and lf-chosen reflect served state, ignore quoted samples, unwin
 
   const host = document.createElement("div");
   document.body.append(host);
-  const tree = mountTree(host, page.nodes);
+  const tree = mountTree(host, page.nodes, { layer });
   t.after(() => {
     tree.close();
     host.remove();
@@ -278,7 +272,7 @@ test("lf-level clamps out-of-range logged state without emitting a spurious user
   defineTestWidget("lf-level", Level);
 
   const recorded = [];
-  withRecordDispatch(t, (target, payload) => {
+  const layer = recordDispatchLayer((target, payload) => {
     recorded.push(payload.detail.value);
     page.action(target.id, payload.verb, payload.detail);
     page.adopt();
@@ -289,7 +283,7 @@ test("lf-level clamps out-of-range logged state without emitting a spurious user
 
   const host = document.createElement("div");
   document.body.append(host);
-  const tree = mountTree(host, page.nodes);
+  const tree = mountTree(host, page.nodes, { layer });
   t.after(() => {
     tree.close();
     host.remove();

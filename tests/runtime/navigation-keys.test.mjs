@@ -11,7 +11,6 @@ import "./boot.mjs";
 window.fetch = async () =>
   new Response("", { status: 200, headers: { "content-type": "text/css" } });
 
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { checkedScope } from "/runtime/dom/keyboard/key-reading.js";
 import { keyReading } from "/runtime/dom/keyboard/shown-keys.js";
@@ -746,22 +745,18 @@ test("options pick keeps focus after Space and board grip declares Space/Escape 
   ]);
   defineTestWidget("lf-options", Options);
   defineTestWidget("lf-board", Board);
-  const restoreDispatch = provideDocumentLayer(
-    document,
-    Layer.succeed(CommandDispatch, {
-      recordWidgetAction: (target, payload) => {
-        page.action(target.id, payload.verb, payload.detail);
-        page.adopt();
-      },
-      takeBackWidgetAction: () => {},
-    }),
-  );
-  t.after(restoreDispatch);
+  const dispatchLayer = Layer.succeed(CommandDispatch, {
+    recordWidgetAction: (target, payload) => {
+      page.action(target.id, payload.verb, payload.detail);
+      page.adopt();
+    },
+    takeBackWidgetAction: () => {},
+  });
   page.adopt();
 
   const host = document.createElement("div");
   document.body.append(host);
-  const tree = mountTree(host, page.nodes, { keys: true });
+  const tree = mountTree(host, page.nodes, { keys: true, layer: dispatchLayer });
   t.after(() => {
     tree.close();
     host.remove();

@@ -9,7 +9,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Html, Schema } from "/vendor/effect-ui.js";
-import "./boot.mjs";
 import { placeThreads } from "./boot.mjs";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { readWidget } from "/runtime/check-api.js";

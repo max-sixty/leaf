@@ -26,7 +26,7 @@ import {
 import { applicationState } from "/runtime/state/semantic-state.js";
 import { Notifications, noticeReadingAtom } from "/runtime/transport/notifications.js";
 import { UndoKeys, makeUndo, undoLayer } from "/runtime/records/undo.js";
-import { acts, answering } from "./acts.mjs";
+import { acts } from "./acts.mjs";
 import { servedState } from "../served.mjs";
 import "/runtime/records/thread/landing.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
@@ -34,7 +34,7 @@ import { KEY_SCOPE } from "/runtime/dom/keyboard/key-location.js";
 import { readKeys } from "/runtime/dom/keyboard/key-reading.js";
 import { scopesNamed } from "/runtime/dom/keyboard/key-scopes.js";
 import { handKey } from "/runtime/base/field-keys.js";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 import "./first-answer.mjs";
 
 // What a box the user types in keeps for itself (dom/keyboard/key-reading.js).
@@ -91,7 +91,6 @@ const answers = {
     visits.push(ctx);
   },
 };
-const undo = answering(makeUndo, answers);
 const takes = () => readAtom(noticeReadingAtom);
 
 // How a rewrite of the message `id`, which says `said`, opened on it, ends: its view's
@@ -166,14 +165,22 @@ const rewriteBox = (id) =>
   });
 
 const editTest = (name, body) =>
-  effectTest(name, (t) =>
-    Effect.gen(function* () {
-      yield* provideDocumentTestLayer(Notifications.layer(() => false));
-      yield* body(t);
-    }),
+  effectTest(
+    name,
+    (t) =>
+      Effect.gen(function* () {
+        const notifications = yield* Notifications;
+        const undoEnv = Layer.merge(
+          acts(answers),
+          Layer.succeed(Notifications, notifications),
+        );
+        const undo = yield* makeUndo.pipe(Effect.provide(undoEnv));
+        yield* body(t, { undo, undoEnv });
+      }),
+    { layer: Notifications.layer(() => false) },
   );
 
-editTest("⌘Z takes a discard back while it is the newest gesture", () =>
+editTest("⌘Z takes a discard back while it is the newest gesture", (_t, { undo }) =>
   Effect.gen(function* () {
     applicationState.adopt(reading(["older"]));
     discard("unchanged", "Original words");
@@ -224,7 +231,7 @@ editTest("⌘Z takes a discard back while it is the newest gesture", () =>
 
 editTest(
   "a discard made while no undo list is held is ordered once the list arrives",
-  () =>
+  (_t, { undo }) =>
     Effect.gen(function* () {
       applicationState.identify(1);
       applicationState.adopt(reading(["older"]));
@@ -251,10 +258,10 @@ const pressUndo = Effect.gen(function* () {
 
 editTest(
   "discarded edits stack in LIFO order, and ⌘Z in a reopened untouched box is undo's",
-  (t) =>
+  (t, { undoEnv }) =>
     Effect.gen(function* () {
       yield* Effect.promise(() =>
-        hostKeyboard(t, UndoAndBoxes, undoLayer.pipe(Layer.provide(acts(answers)))),
+        hostKeyboard(t, UndoAndBoxes, undoLayer.pipe(Layer.provide(undoEnv))),
       );
       t.after(() => standingBoxes.set([]));
       applicationState.identify(1);

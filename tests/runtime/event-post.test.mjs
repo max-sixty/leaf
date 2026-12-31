@@ -21,12 +21,11 @@ globalThis.fetch = async (url, init) => {
 const { Context, Effect, FetchHttpClient, HttpClient, HttpClientResponse, Layer } =
   await import("/vendor/effect-ui.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
+const { openLayer } = await import("./open-layer.mjs");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { PAGE_SCOPE } = await import("/runtime/state/storage.js");
-provideDocumentLayer(document, coreServicesLayer);
-const serverClient = getService(ServerClient);
+const services = openLayer(coreServicesLayer);
+const serverClient = services.get(ServerClient);
 
 test("a gesture's post asks to outlive its page unless it is too long to", async () => {
   /** @param {string} text */
@@ -55,15 +54,15 @@ test("ServerClient uses an injected HttpClient, sets Leaf-Page, and omits trace 
       HttpClientResponse.fromWeb(request, Response.json({ ok: true })),
     );
   });
-  const restore = provideDocumentLayer(
-    document,
+  const mocked = openLayer(
     ServerClient.layer.pipe(
       Layer.provide(Layer.succeed(HttpClient.HttpClient, mockHttp)),
     ),
+    services.context,
   );
-  t.after(restore);
+  t.after(mocked.close);
 
-  const client = getService(ServerClient);
+  const client = mocked.get(ServerClient);
   await Effect.runPromise(
     client
       .postEvent({ kind: "comment", attempt: "di-1", text: "via mock HttpClient" })

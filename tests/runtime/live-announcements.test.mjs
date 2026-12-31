@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as TestClock from "effect/testing/TestClock";
 import { Effect, Layer } from "/vendor/effect-ui.js";
-import "./boot.mjs";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 
 import {
   announcementMoment,
@@ -11,9 +10,9 @@ import {
   announcementReading,
   announcementText as said,
 } from "/runtime/host/live-announcements.js";
-import { getService } from "/runtime/base/document-context.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { Errors } from "/runtime/transport/errors.js";
+import { InteractionLog } from "/runtime/transport/interaction-log.js";
 import { Notifications, gestureAtom } from "/runtime/transport/notifications.js";
 import { servedThread, servedWorkflow } from "../served.mjs";
 
@@ -461,11 +460,8 @@ effectTest(
   "a notice of the user's own command, and an error about no field, each give the icon a moment",
   () =>
     Effect.gen(function* () {
-      yield* provideDocumentTestLayer(
-        Errors.layer.pipe(Layer.provideMerge(Notifications.layer(() => false))),
-      );
-      const { notice } = getService(Notifications);
-      const { dismissErrors, raiseError } = getService(Errors);
+      const { notice } = yield* Notifications;
+      const { dismissErrors, raiseError } = yield* Errors;
       const moments = [];
       const step = (run) =>
         Effect.gen(function* () {
@@ -496,6 +492,14 @@ effectTest(
       dismissErrors();
       assert.deepEqual(moments, ["notice", "notice", "error"]);
     }),
+  {
+    layer: Errors.layer.pipe(
+      Layer.provideMerge(Notifications.layer(() => false)),
+      Layer.provide(
+        Layer.succeed(InteractionLog, /** @type {any} */ ({ record() {} })),
+      ),
+    ),
+  },
 );
 
 test("a message is heard by its agent's name and its first line of words", () => {

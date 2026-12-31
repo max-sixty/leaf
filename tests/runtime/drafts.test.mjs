@@ -3,7 +3,7 @@
    below answers each draft write as `server/serving/drafts.ts` does: it takes the write
    only over a generation the write names or over none, and answers with what it holds. */
 import assert from "node:assert/strict";
-import test from "node:test";
+import test, { after } from "node:test";
 
 const canonical = document.createElement("link");
 canonical.rel = "canonical";
@@ -60,13 +60,10 @@ const answerFetch = async (url, init) => {
 };
 import { servedState } from "../served.mjs";
 
+const { Effect, Layer } = await import("/vendor/effect-ui.js");
+const { openLayer } = await import("./open-layer.mjs");
+const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { coreServicesLayer } = await import("/runtime/document-root.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
-let closeServices = provideDocumentLayer(document, coreServicesLayer);
-await import("./page-inputs.mjs");
-const { applicationState } = await import("/runtime/state/semantic-state.js");
-const { errorsAtom } = await import("/runtime/transport/errors.js");
 const {
   Drafts,
   PAGE_DRAFT,
@@ -88,6 +85,11 @@ const {
   saveDraft,
   savedWritingSelection,
 } = await import("/runtime/records/drafts.js");
+let services = openLayer(coreServicesLayer);
+after(() => services.close());
+await import("./page-inputs.mjs");
+const { applicationState } = await import("/runtime/state/semantic-state.js");
+const { errorsAtom } = await import("/runtime/transport/errors.js");
 const { PAGE_SCOPE } = await import("/runtime/state/storage.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const {
@@ -98,7 +100,6 @@ const {
   rememberWriting,
   standsAtDraft,
 } = await import("/runtime/records/draft-editors.js");
-const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const subscribeDraft = (
   /** @type {string} */ ctx,
   /** @type {(value: string | null, payload: unknown, ahead: string | undefined) => void} */ onChange,
@@ -112,9 +113,17 @@ const subscribeDraft = (
   );
 const { giveBackWords, keepRefusedWords, sendDraft, sendMessage, settleSent } =
   await import("/runtime/records/draft-delivery.js");
-const { answering } = await import("./acts.mjs");
+const { acts } = await import("./acts.mjs");
 const { makeWritingResume, parkPageDraft } =
   await import("/runtime/records/draft-resume.js");
+const makeResume = (answers) =>
+  Effect.runSync(
+    makeWritingResume.pipe(
+      Effect.provide(
+        Layer.merge(acts(answers), Layer.succeedContext(services.context)),
+      ),
+    ),
+  );
 
 /** Sends the draft at `ctx`, for the test to answer as Delivery does: its words settled or
  * given back, then its sender told (host/delivery.js, `answer`).
@@ -448,7 +457,7 @@ test("a refused save comes back beside words that never held it, not over ones t
     const release = held ?? [];
     held = null;
     for (const answer of release) answer();
-    getService(Drafts).syncDrafts({ store: "store", version });
+    services.get(Drafts).syncDrafts({ store: "store", version });
     await writesSettled();
     await refuse();
     assert.equal(loadDraft(ctx)?.text, left);
@@ -665,7 +674,7 @@ test("words given back with none of their own bring only the reply under them", 
  * finds their version moved does, until the draft at `ctx` reads `text`.
  * @param {string} ctx @param {string} text */
 const lookedFor = async (ctx, text) => {
-  getService(Drafts).syncDrafts({ store: "store", version });
+  services.get(Drafts).syncDrafts({ store: "store", version });
   for (let turn = 0; readAtom(draftAtom(ctx))?.text !== text && turn < 100; turn += 1)
     await new Promise((resolve) => setTimeout(resolve));
 };
@@ -723,7 +732,7 @@ test("a refused send's words already joined to the draft by another window stand
   const text = "Run the cable.\n\nFit the bracket.";
   writtenElsewhere(ctx, text);
   Object.assign(server.get(ctx) ?? {}, { parts: [{ attempt, start: 16, end: 32 }] });
-  getService(Drafts).syncDrafts({ store: "store", version });
+  services.get(Drafts).syncDrafts({ store: "store", version });
   await writesSettled();
   await refuse();
   assert.equal(loadDraft(ctx)?.text, text);
@@ -801,7 +810,7 @@ test("DraftHost unifies prefix hosts and registerDraftEditor resume hosts", asyn
     assert.equal(closed, true);
 
     let arrivedVia = null;
-    const resume = answering(makeWritingResume, {
+    const resume = makeResume({
       arriveEditor: async (resolve, { onFrame }) => {
         arrivedVia = resolve();
         return onFrame ? (arrivedVia?.frame?.() ?? null) : null;
@@ -1011,7 +1020,7 @@ test("saving and resuming a panel draft parks and swaps through PAGE_DRAFT clean
     stopSub();
     stopReg();
   };
-  const resume = answering(makeWritingResume, {
+  const resume = makeResume({
     arriveEditor: async (resolve) => resolve()?.input() ?? null,
   });
   try {
@@ -1077,7 +1086,7 @@ test("a drafts reading during a queued edit does not bring back a parked general
 
   // A reading arriving while the server still holds the earlier generation leaves
   // PAGE_DRAFT settled locally and lets the settle write finish cleanly.
-  getService(Drafts).syncDrafts({ store: "store", version: version + 5 });
+  services.get(Drafts).syncDrafts({ store: "store", version: version + 5 });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(draftHasContent(PAGE_DRAFT), false);
   assert.equal(loadDraft(parkedCtx)?.text, "Second keystroke");
@@ -1159,15 +1168,15 @@ test("stalled draft read and write response bodies abort on supersession or clos
     return new Response(null, { status: 204 });
   };
 
-  closeServices();
-  const close = provideDocumentLayer(document, coreServicesLayer);
+  services.close();
+  const isolated = openLayer(coreServicesLayer);
   t.after(() => {
     globalThis.fetch = realFetch;
-    close();
-    closeServices = provideDocumentLayer(document, coreServicesLayer);
+    isolated.close();
+    services = openLayer(coreServicesLayer);
   });
 
-  getService(Drafts).syncDrafts({ store: "store", version });
+  isolated.get(Drafts).syncDrafts({ store: "store", version });
   await readStarted.promise;
   assert.equal(readSignals.length, 1);
   assert.equal(readSignals[0].aborted, false);
@@ -1183,7 +1192,7 @@ test("stalled draft read and write response bodies abort on supersession or clos
   window.dispatchEvent(new Event("pagehide"));
   assert.equal(keepalives.at(-1), true);
 
-  close();
+  isolated.close();
   await Promise.all([readAborted.promise, writeAborted.promise]);
   assert.equal(readSignals[0].aborted, true);
   assert.equal(writeSignals[0].aborted, true);
@@ -1247,7 +1256,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
 
   await writesSettled();
   writtenElsewhere(ctxA, "written elsewhere");
-  getService(Drafts).syncDrafts({ store: "store", version });
+  services.get(Drafts).syncDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(savedWritingSelection(ctxA), null);
   // Re-saving over another tab's attempt (as openedRewrite does) does not re-bind the old caret.
@@ -1295,12 +1304,12 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   // Another tab writing into that reply after send lands at its end rather than [0, 0].
   await writesSettled();
   writtenElsewhere(ctxB, "from elsewhere");
-  getService(Drafts).syncDrafts({ store: "store", version });
+  services.get(Drafts).syncDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.equal(savedWritingSelection(ctxB), null);
   /** @type {unknown} */
   let arrivedCaret = null;
-  const resume = answering(makeWritingResume, {
+  const resume = makeResume({
     arriveEditor: async (_resolve, { caret }) => {
       arrivedCaret = caret;
       return null;
@@ -1324,7 +1333,7 @@ test("writing-place selections bind to draft attempt, track earlier drafts in pl
   await writesSettled();
   version += 1;
   server.delete(ctxDraw);
-  getService(Drafts).syncDrafts({ store: "store", version });
+  services.get(Drafts).syncDrafts({ store: "store", version });
   await new Promise((resolve) => setTimeout(resolve));
   assert.notEqual(currentWritingPlace()?.context, ctxDraw);
   assert.equal(savedWritingSelection(ctxDraw), null);

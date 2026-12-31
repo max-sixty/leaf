@@ -6,7 +6,6 @@ import test from "node:test";
 import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
-import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { OpenThread } from "/runtime/threads.js";
 import { applicationState } from "/runtime/state/semantic-state.js";

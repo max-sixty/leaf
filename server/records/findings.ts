@@ -214,7 +214,7 @@ const ADMISSION_TEMPLATES = {
   "quoted-widget": {
     keeps: GUARANTEES.live,
     say: (_at, v) =>
-      `<${String(v["tag"])}> ${formatQuoted(String(v["widget"]))} stands inside a read-only demo (\`demo\`)`,
+      `<${String(v["tag"])}> ${formatQuoted(String(v["widget"]))} stands inside a read-only \`<lf-sample>\``,
   },
   "foreign-destination": {
     keeps: GUARANTEES.admits,

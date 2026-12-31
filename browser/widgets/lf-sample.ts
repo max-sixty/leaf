@@ -1,6 +1,6 @@
 /* lf-sample exhibits authored inline content, quoted unless interactive, or a live
- * Leaf page in a template. The registry owns quotation. The label names the sample
- * and the iframe. Any visible caption is the author's HTML.
+ * Leaf page in a template. Core owns quotation (`shared/declared-fact.ts`). The label
+ * names the sample and the iframe. Any visible caption is the author's HTML.
  *
  * A visible block starts in the task that shows it. Other frames wait until near.
  * The host owns document lifetime, the log, and frame sizing. Reset draws a new
@@ -21,11 +21,9 @@
  */
 import {
   AtomRegistry,
-  Cause,
   Command,
   Component,
   Effect,
-  Exit,
   Html,
   HtmlCommand,
   Mount,
@@ -42,14 +40,16 @@ import {
   renderSource,
   Focus,
   Leaf,
-  ShownFocus,
+  mountSample,
   type SourceElement,
   widgetProps,
-  growthIsSeen,
-  mountSampleEffect,
-  onLocationChange,
-  whenNear,
 } from "/runtime/leaf.js";
+import { onLocationChange, ShownFocus } from "../runtime/dom/focus.js";
+import { growthIsSeen } from "../runtime/dom/geometry.js";
+import { showNativeLayer } from "../runtime/dom/layer-stack.js";
+import { closeNativeLayer } from "../runtime/readings/focus-return.js";
+import { whenNear } from "../runtime/readings/presentation.js";
+import { nativeLayerKind } from "../runtime/shared/shadow-tree.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";
@@ -118,7 +118,7 @@ const Message = UiSchema.TaggedEnum({
   RequestedThread: { target: Schema.NullOr(Schema.String) },
 });
 type SampleMessage = typeof Message.Type;
-type Child = Effect.Success<ReturnType<typeof mountSampleEffect>>;
+type Child = Awaited<ReturnType<typeof mountSample>>;
 
 const cancelled = (error: unknown) =>
   error instanceof Error &&
@@ -156,10 +156,10 @@ const ShowFullView = Mount.make(
     Stream.runForEach(changes, ({ expanded }) =>
       Effect.sync(() => {
         if (expanded) {
-          dialog.close();
-          dialog.showModal();
+          closeNativeLayer(dialog);
+          showNativeLayer(dialog);
         } else {
-          if (dialog.matches(":modal")) dialog.close();
+          if (nativeLayerKind(dialog) === "modal") closeNativeLayer(dialog);
           if (!dialog.open) dialog.setAttribute("open", "");
         }
       }),
@@ -286,18 +286,24 @@ const LivePage = Mount.makeStream(
         ).pipe(Effect.forkScoped);
         // The sample starts in the stack that shows its frame: at once where the reader
         // sees it, else as it comes near (`whenNear`), so the gesture that brought it near
-        // owns its first fit, which `mountSampleEffect` announces in that stack.
+        // owns its first fit, which `mountSample` announces in that stack.
         yield* Effect.callback<void>((resume) => {
           if (!args.asWindow && growthIsSeen(frame)) return resume(Effect.void);
           return Effect.sync(whenNear(frame, () => resume(Effect.void)));
         });
         send(Message.StartedLoad());
-        const mounted = yield* mountSampleEffect(frame, {
-          template: initial.template,
-          window: args.asWindow,
-        }).pipe(Effect.exit);
-        if (Exit.isFailure(mounted)) {
-          failed(Cause.squash(mounted.cause));
+        const mounted = yield* Effect.promise(() =>
+          mountSample(frame, {
+            template: initial.template,
+            window: args.asWindow,
+            signal,
+          }).then(
+            (value) => ({ ok: true as const, value }),
+            (error: unknown) => ({ ok: false as const, error }),
+          ),
+        );
+        if (!mounted.ok) {
+          failed(mounted.error);
           return;
         }
         child = mounted.value;

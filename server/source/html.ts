@@ -2,7 +2,7 @@
  * HTML source reader built on `parse5`, plus strict UTF-8 `index.html` reading.
  *
  * Extracts the document digest, title, `lf-*` element index, holder chains,
- * demo checks (`inDemo`, `inReadonlyDemo`),
+ * sample checks (`inSample`, `inReadonlySample`),
  * lazy `authoring` content tree, inline/external scripts, stylesheets, inline
  * styles, resource references, `<template data-sample>` child documents, and
  * delivered stylesheet views.
@@ -11,18 +11,13 @@ import { Effect, FileSystem, Path, type PlatformError, Result } from "effect";
 import * as parse5 from "parse5";
 import type { DefaultTreeAdapterTypes } from "parse5";
 import kernelRegistry from "../../browser/runtime/kernel-registry.json";
-import { holdsFor } from "../../browser/runtime/shared/declared-fact";
+import { isReadonlySample } from "../../browser/runtime/shared/declared-fact";
 import { scriptKind } from "../../browser/runtime/shared/script-kind";
 import { sortJsonValue } from "../platform/util";
 import { isAbsentError } from "../storage/files";
 import { sha256Hex } from "../storage/state-home";
 import { buildLineIndex } from "./css";
-import {
-  type ComposedRegistry,
-  type RegistryObject,
-  elementDeclaration,
-  leafIdioms,
-} from "./registry";
+import { leafIdioms } from "./registry";
 import { MEDIA_DIR, decodeUtf8Strict, resourceReference } from "./urls";
 
 export type HtmlElement = DefaultTreeAdapterTypes.Element;
@@ -654,28 +649,17 @@ export const enclosingWidgets = (
 ): ReadonlyArray<LfElementRecord> => holderChain(rec.holder);
 
 /**
- * Inside an element whose tag declares `demo`, a widget is shown rather than
- * asked, whether or not the condition holds.
+ * Inside `<lf-sample>`, a widget is shown rather than asked, whether or not
+ * `interactive` is set.
  */
-export const inDemo = (
-  rec: LfElementRecord,
-  registry: ComposedRegistry | RegistryObject,
-): boolean =>
-  enclosingWidgets(rec).some(
-    (node) => elementDeclaration(registry, node.tag)?.demo !== undefined,
-  );
+export const inSample = (rec: LfElementRecord): boolean =>
+  enclosingWidgets(rec).some((node) => node.tag === "lf-sample");
 
 /**
- * Inside an element whose `demo` declaration holds for its attributes, a
- * widget is read-only.
+ * Inside a non-interactive `<lf-sample>`, a widget is read-only.
  */
-export const inReadonlyDemo = (
-  rec: LfElementRecord,
-  registry: ComposedRegistry | RegistryObject,
-): boolean =>
-  enclosingWidgets(rec).some((node) =>
-    holdsFor(node.attrs, elementDeclaration(registry, node.tag)?.demo),
-  );
+export const inReadonlySample = (rec: LfElementRecord): boolean =>
+  enclosingWidgets(rec).some((node) => isReadonlySample(node.tag, node.attrs));
 
 const extractDocumentTitle = (root: HtmlDocument | HtmlDocumentFragment): string => {
   const findTitle = (nodes: ReadonlyArray<HtmlNode>): HtmlElement | undefined => {

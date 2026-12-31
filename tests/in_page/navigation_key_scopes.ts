@@ -3,8 +3,13 @@
    native layers it opens, where it hears the user go and their focus show, the keys the
    page's own listeners answer, and the browser's own back. A run of most commands here
    counts in its element's `data-runs`, which the test reads with `expect`. */
-import { documentRuntime, nativeLayers, onLocationChange } from "/runtime/check-api.js";
-import { ShownFocus, mountShadowRoot } from "/runtime/leaf.js";
+import {
+  documentRuntime,
+  nativeLayers,
+  onLocationChange,
+  ShownFocus,
+} from "/runtime/check-api.js";
+import { mountShadowRoot } from "/runtime/leaf.js";
 import { ids } from "./commands_ran.js";
 import { giveKeys } from "./keyboard.js";
 

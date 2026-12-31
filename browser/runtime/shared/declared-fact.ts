@@ -1,12 +1,18 @@
 /* Registry-declared facts and cross-runtime rules shared by the server and the browser:
    whether a conditional fact holds for an element's attributes (`holdsFor`), whether an
-   element's body is a `<pre>` holding data or Markdown (`DATA_CONTENT`, `bodyIsData`),
-   and why an authored allocation override is inert (`authoredInert`). The declaration
-   schema (server/source/registry.ts) says which facts may take a condition. A reader
-   asking whether the tag declares the fact at all reads the declaration instead. */
+   element is a read-only `<lf-sample>` (`isReadonlySample`), whether an element's body is
+   a `<pre>` holding data or Markdown (`DATA_CONTENT`, `bodyIsData`), and why an authored
+   allocation override is inert (`authoredInert`). The declaration schema
+   (server/source/registry.ts) says which facts may take a condition. A reader asking
+   whether the tag declares the fact at all reads the declaration instead. */
 
 type Attributes = Readonly<Record<string, string>>;
 type Condition = Readonly<Record<string, readonly (string | boolean)[]>>;
+
+/** Whether an element is a read-only (non-interactive) `<lf-sample>`, whose descendants
+ *  take no input and whose host wears `data-lf-readonly`. */
+export const isReadonlySample = (tag: string, attrs: Attributes): boolean =>
+  tag === "lf-sample" && !Object.hasOwn(attrs, "interactive");
 
 /** Whether every attribute `when` names holds one of its admitted values. A boolean asks
  * whether a flag is present; other values compare with the attribute's text. */

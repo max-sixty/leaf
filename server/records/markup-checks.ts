@@ -26,7 +26,7 @@ import {
   isHtmlText,
   isPlainTextScriptAttrs,
   linksWithRel,
-  inDemo,
+  inSample,
 } from "../source/html";
 import { JOINS_WORDS_TAGS, elementName, parseInlineMarkdown } from "../source/passages";
 import { asks, groupTags, widgetGroups } from "../source/reading";
@@ -659,7 +659,7 @@ export const questionErrors = (
   const errors: Array<CheckFinding> = [];
   for (const [rec, group] of widgetGroups(document, registry)) {
     const entry = elementDeclaration(registry, rec.tag);
-    if (entry?.inline === true || !asks(rec, registry) || inDemo(rec, registry)) {
+    if (entry?.inline === true || !asks(rec, registry) || inSample(rec)) {
       continue;
     }
     const owner = group ?? rec;

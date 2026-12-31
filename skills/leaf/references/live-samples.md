@@ -152,5 +152,5 @@ frame.remove();
   custom properties on the sample's root, through a Reset too, and ignores any other
   name. Each call replaces the last, and `host.setAppearance(undefined)` clears them.
   Call it before awaiting `ready` so that the sample first draws with them.
-- In a widget, use `mountSampleEffect(frame, { source, window })` in a Mount. It takes
-  no signal, since the sample ends with the Mount.
+- In a widget Mount, pass the Mount's `yield* Effect.abortSignal` as `signal` to
+  `mountSample(frame, { source, window, signal })`, so the sample ends with the Mount.

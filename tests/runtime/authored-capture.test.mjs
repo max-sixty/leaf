@@ -120,13 +120,11 @@ test("native idioms never become widget descriptors", () => {
 test("a widget nested inside an exhibit stages its exhibit fence", () => {
   adoptRegistry({
     $layer: { identity: "initial-arrival" },
-    "lf-quoted-parent": {
-      demo: true,
-    },
+    "lf-sample": {},
     "lf-arrival": {},
   });
   document.body.innerHTML =
-    '<main><lf-quoted-parent id="quote"><lf-arrival id="arrival"><p>Source</p></lf-arrival></lf-quoted-parent></main>';
+    '<main><lf-sample id="quote"><lf-arrival id="arrival"><p>Source</p></lf-arrival></lf-sample></main>';
   const main = document.querySelector("main");
   const before = stageWidgetDescriptors(main, {
     kind: "page",

@@ -425,14 +425,14 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       assert.include(pageLayer.text, "leave it out of this registry");
     });
 
-    it("resolves valid attribute $refs in demo.when predicates and refuses invalid values or non-schema $refs cleanly", () => {
+    it("resolves valid attribute $refs in flow.when predicates and refuses invalid values or non-schema $refs cleanly", () => {
       const makeRefWidget = (whenMode: string): RegistryObject => ({
         description: "Widget using $defs in attributes.",
         attributes: {
           $defs: { mode: { enum: ["ok", "warn"] } },
           properties: { mode: { $ref: "#/$defs/mode" } },
         },
-        demo: { when: { mode: [whenMode] } },
+        flow: { when: { mode: [whenMode] } },
       });
 
       // Accepted value ("ok") succeeds in both a package and page/registry.json
@@ -490,7 +490,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
           description: "text",
           properties: { mode: { $ref: "#/description" } },
         },
-        demo: { when: { mode: ["ok"] } },
+        flow: { when: { mode: ["ok"] } },
       };
       const nonSchemaFinding = expectFindingCode(
         composeRegistry({
@@ -554,12 +554,12 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
       const impossibleToneWidget: RegistryObject = {
         description: "Tests impossible tone.",
         attributes: { properties: { tone: true } },
-        demo: { when: { tone: ["not-a-tone"] } },
+        flow: { when: { tone: ["not-a-tone"] } },
       };
       const invalidSourceWidget: RegistryObject = {
         description: "Tests invalid source grammar.",
         inputs: { feed: { contract: "text-document", source: "source" } },
-        demo: { when: { source: ["bad source!"] } },
+        flow: { when: { source: ["bad source!"] } },
       };
 
       for (const [tag, decl, expectedAttr, expectedKeyword] of [
@@ -817,7 +817,7 @@ describe("source/registry (pure layer composition, stamping, and validation)", (
 
       // Predicates check `id` against ELEMENT_ID grammar even when raw attributes omit `id`
       const badPred = makeBaseLayer();
-      (badPred["lf-options"] as RegistryObject)["demo"] = {
+      (badPred["lf-options"] as RegistryObject)["flow"] = {
         when: { id: ["not:valid"] },
       };
       const predFinding = expectSingleFinding(validateRegistry(badPred, "r.json"));

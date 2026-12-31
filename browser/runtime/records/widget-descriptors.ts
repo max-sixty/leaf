@@ -10,7 +10,6 @@
    no descriptor behind. A message's markup is bound when each wording is prepared,
    before the thread mounts it, so a module connecting there finds its widget at once. */
 import { runtimeAtoms } from "../state/context.js";
-import { holdsFor } from "../shared/declared-fact.js";
 import { declaredElements, registry } from "../state/registry.js";
 import { inPage } from "../readings/passages.js";
 import { readAtom } from "../base/state-atom.js";
@@ -18,21 +17,13 @@ import { descriptorsAtom } from "../state/widget-reading.js";
 import type { WidgetIdentity } from "../state/widget-output.js";
 import type { WidgetDescriptor } from "../state/semantic-application.js";
 
-const attributesOf = (element: Element) =>
-  Object.fromEntries([...element.attributes].map(({ name, value }) => [name, value]));
-
-// Whether an element stands strictly inside a `demo` widget in the authored
+// Whether an element stands strictly inside a read-only `<lf-sample>` in the authored
 // document, so what it holds is quoted material rather than controls (`quoted` below).
-// The demo itself is no mention. The server climbs its parse the same way
-// (server/source/html.ts, `inReadonlyDemo`), and `tests/exhibit_cases.json` holds both climbs
-// to one set of cases.
-const quotedBy = (element: Element) => {
-  for (let node = element.parentElement; node; node = node.parentElement) {
-    const rule = registry[node.localName]?.demo;
-    if (rule && holdsFor(attributesOf(node), rule)) return true;
-  }
-  return false;
-};
+// The sample itself is no mention. The server climbs its parse the same way
+// (server/source/html.ts, `inReadonlySample`), and `tests/exhibit_cases.json` holds both
+// climbs to one set of cases.
+const quotedBy = (element: Element) =>
+  element.parentElement?.closest("lf-sample:not([interactive])") != null;
 
 export function stageWidgetDescriptors(
   root: Document | Element | DocumentFragment = document,
@@ -75,12 +66,12 @@ export function drawnDescriptor(owner: Element) {
     : widgetDescriptorFor({ id: owner.id, tag: owner.localName });
 }
 
-// Mention, not use: a widget inside one the registry marks `demo` is quoted
-// material, whose change a version comparison doesn't mark (features/version.js).
-// `WidgetHost` asks the same of the demo's `data-lf-readonly` mark and passes it as
+// Mention, not use: a widget inside a read-only `<lf-sample>` is quoted material,
+// whose change a version comparison doesn't mark (features/version.js).
+// `WidgetHost` asks the same of `<lf-sample>`'s `data-lf-readonly` mark and passes it as
 // `widgetProps.readonly`, so a module checks `h.props.readonly` before wiring anything
-// that would carry input back (a choose path, a drag grip), and a readonly demo never takes
-// the user's edits. The answer here is the one its controller's actions read, the
+// that would carry input back (a choose path, a drag grip), and a read-only sample never
+// takes the user's edits. The answer here is the one its controller's actions read, the
 // descriptor's, or the same rule for an element with no descriptor.
 export const quoted = (element: Element) =>
   widgetDescriptorFor({ id: element.id, tag: element.localName })?.quoted ??

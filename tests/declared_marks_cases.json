@@ -13,7 +13,7 @@
           "flow": { "when": { "flow": ["page"] } }
         },
         "lf-tab": { "flow": true },
-        "lf-sample": { "demo": { "when": { "interactive": [false] } } },
+        "lf-sample": {},
         "lf-source": { "content": "data", "question": "choose" },
         "lf-literal": { "content": "data", "verbatim": true }
       },

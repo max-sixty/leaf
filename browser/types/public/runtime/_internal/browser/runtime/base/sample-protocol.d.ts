@@ -53,7 +53,7 @@ export type SampleNotices = {
     loading: void;
     departed: void;
 };
-export type SampleFrameOptions = ({
+export type SampleMountOptions = ({
     template: string;
     source?: never;
 } | {
@@ -61,8 +61,6 @@ export type SampleFrameOptions = ({
     template?: never;
 }) & {
     window?: boolean;
-};
-export type SampleMountOptions = SampleFrameOptions & {
     signal: AbortSignal;
 };
 export type SampleHost = {

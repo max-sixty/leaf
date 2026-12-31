@@ -112,7 +112,7 @@ const registrySnapshot = {
   $layer: { identity: "effect-widget" },
   $modules: /** @type {Record<string, string>} */ ({}),
   $states: /** @type {Record<string, unknown>} */ ({}),
-  "lf-sample": { demo: true },
+  "lf-sample": {},
 };
 const authoredWidgets = new Map();
 const DECIDE_SPEC = { unit: "widget", record: { kind: "value" } };
@@ -4667,7 +4667,7 @@ test("Seat supplies widgetProps.readonly and updates it when a revision moves a 
     assert.equal(live()?.querySelector(".probe")?.textContent, "live");
     assert.equal(quoted()?.querySelector(".probe")?.textContent, "quoted");
 
-    // Moving `#live` into `<lf-sample>` (`demo: true`) updates `widgetProps.readonly`.
+    // Moving `#live` into `<lf-sample>` updates `widgetProps.readonly`.
     mountedTree.revise(
       `<lf-sample id="ex"><${tag} id="quoted"></${tag}><${tag} id="live"></${tag}></lf-sample>`,
     );

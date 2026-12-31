@@ -329,7 +329,7 @@ test("walkSource lets SVG href win over xlink:href regardless of attribute order
 
 test("reviseSource tracks inReadonly, shadow changes, literal percent values, multi-revision URLs, and interval-anchored unnamed inputs, uncrossed duplicate pairing, and what a changed element keeps", () => {
   const declarations = {
-    "lf-sample": { demo: true },
+    "lf-sample": {},
     "lf-options": {},
   };
   // 1. Inherited `inReadonly` change must not reuse the old child.

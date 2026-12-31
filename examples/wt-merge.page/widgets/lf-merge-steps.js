@@ -4,12 +4,7 @@
 // via `renderSource`, stamping step state, active marker, and caption slot directly.
 
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import {
-  renderHost,
-  renderSource,
-  InputReading,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, renderSource, InputReading, widgetProps } from "/runtime/leaf.js";
 
 // The reading of a frame of the walk: its chapter, its caption and the caption's tone
 // (`ink`, `ok` or `bad`), and each step's state (`run`, `skip`, `fail` or `unreached`).
@@ -37,7 +32,7 @@ const ClickStepRow = Mount.make("ClickMergeStepRow", {}, (steps) =>
 );
 
 /** Return the step key carried on a row's `<h3><button value="...">` or null.
- * @param {import("/runtime/effect-widget.js").SourceElement} row */
+ * @param {import("/runtime/leaf.js").SourceElement} row */
 function stepKeyOf(row) {
   for (const child of row.children) {
     if (typeof child === "string" || child.tag !== "h3") continue;

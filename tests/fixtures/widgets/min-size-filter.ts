@@ -8,7 +8,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { contents } from "/runtime/lib/effect-helpers.js";
 import { FilterShare } from "/widgets/lf-filter.js";
 

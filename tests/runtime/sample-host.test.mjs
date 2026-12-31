@@ -18,7 +18,7 @@ const { coreServicesLayer } = await import("/runtime/document-root.js");
 const { captureDocumentEntry, provideDocumentLayer } =
   await import("/runtime/base/document-context.js");
 const { ensureSampleRuntime } = await import("/runtime/host/sample.js");
-const { mountSample: publicMountSample } = await import("/runtime/widget-api.js");
+const { mountSample: publicMountSample } = await import("/runtime/leaf.js");
 const { arrivalsOutstanding, markPagePresented, startNearWork, whenArrived } =
   await import("/runtime/readings/presentation.js");
 provideDocumentLayer(document, coreServicesLayer);

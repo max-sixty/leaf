@@ -31,9 +31,7 @@ import {
   readPageSource,
   readWork,
   scrollerFor,
-} from "/runtime/widget-api.js";
-import { readThreads } from "/runtime/threads.js";
-import {
+  readThreads,
   type WidgetComponent,
   renderHost,
   Focus,
@@ -42,7 +40,7 @@ import {
   type SourceElement,
   type SourceNode,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { hostIn } from "/runtime/lib/composed-tree.js";
 import { SECTION_TAGS } from "/runtime/lib/element-title.js";
 import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";

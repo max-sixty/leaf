@@ -9,7 +9,7 @@ import {
   RecordAction,
   UndoAction,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
   Incremented: {},

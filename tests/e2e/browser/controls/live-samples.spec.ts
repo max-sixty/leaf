@@ -435,7 +435,7 @@ test(
         `<h1>Generated sample appearance</h1>
 <div id="mount"></div>
 <script type="module">
-  import { mountSample } from "/runtime/widget-api.js";
+  import { mountSample } from "/runtime/leaf.js";
   const source = \`<!doctype html>
 <html lang="en" data-authored="kept">
   <head><meta charset="utf-8"><title>Child</title></head>

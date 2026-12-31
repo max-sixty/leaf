@@ -12,10 +12,10 @@ import {
   type SourceElement,
   type SourceNode,
   widgetProps,
-} from "/runtime/effect-widget.js";
+  ThreadMark,
+} from "/runtime/leaf.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 import { type MarkupReader, openingTitle } from "/runtime/lib/element-title.js";
-import { ThreadMark } from "/runtime/threads.js";
 
 // Hidden elements keep their slot as `""` so a hidden child ahead of a heading still
 // suppresses the Thread button where `group.css` does not pad the heading clear of it.

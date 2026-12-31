@@ -1,4 +1,4 @@
-/** Threads a widget seats inline (`ThreadCards` in `/runtime/threads.js`): fallback when
+/** Threads a widget seats inline (`ThreadCards` in `/runtime/leaf.js`): fallback when
  *  a seat retires, an outlet a script moves or takes away, late seat mounting, unaddressed
  *  widgets, moving a datum seat while composing, and widget comment buttons / ThreadMark. */
 import type { Locator, Page } from "playwright/test";

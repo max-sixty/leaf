@@ -4,8 +4,7 @@
    page's own listeners answer, and the browser's own back. A run of most commands here
    counts in its element's `data-runs`, which the test reads with `expect`. */
 import { documentRuntime, nativeLayers, onLocationChange } from "/runtime/check-api.js";
-import { ShownFocus } from "/runtime/effect-widget.js";
-import { mountShadowRoot } from "/runtime/widget-api.js";
+import { ShownFocus, mountShadowRoot } from "/runtime/leaf.js";
 import { ids } from "./commands_ran.js";
 import { giveKeys } from "./keyboard.js";
 

@@ -46,8 +46,6 @@ import {
   readWork,
   sourceById,
   WidgetField,
-} from "/runtime/widget-api.js";
-import {
   type WidgetComponent,
   Draft,
   type RenderedKeys,
@@ -66,7 +64,7 @@ import {
   type WidgetKeys,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop, objectRef } from "/runtime/lib/effect-helpers.js";

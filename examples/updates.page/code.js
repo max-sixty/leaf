@@ -300,7 +300,7 @@ export const PARTS = [
       ["skills/leaf/assets/runtime/visible-target-parts.js", 13],
       ["skills/leaf/assets/runtime/visual-parts.js", 137],
       ["skills/leaf/assets/runtime/walk-position.js", 176],
-      ["skills/leaf/assets/runtime/widget-api.js", 273],
+      ["skills/leaf/assets/runtime/leaf.js", 273],
       ["skills/leaf/assets/runtime/widget-controller.js", 218],
       ["skills/leaf/assets/runtime/widget-descriptors.js", 151],
       ["skills/leaf/assets/runtime/widget-elements.js", 511],

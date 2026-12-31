@@ -119,8 +119,9 @@ import {
   Tell,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { boundFile, onLocationChange } from "/runtime/widget-api.js";
+  boundFile,
+  onLocationChange,
+} from "/runtime/leaf.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { describeFailure } from "/runtime/lib/exception.js";

@@ -11,7 +11,7 @@
  * inventory it has not seen.
  *
  * With `next`, a Next question control steps to the next question waiting on the user
- * inside the region `for` names (`Navigate`, effect-widget.js), from where the user is,
+ * inside the region `for` names (`Navigate`, `/runtime/leaf.js`), from where the user is,
  * so a press keeps them there rather than taking focus onto the control, as the floating
  * panel's Next question does. It is a native button: Tab and Enter reach it, and a finger
  * taps it. Pressed by keyboard, focus is on the control outside the region, so the walk
@@ -19,21 +19,22 @@
  * region's start (panel/question-walk.js says how). Once nothing in the region waits on
  * the user, the button hides so a finished tally leaves only the count chip.
  *
- * An Effect UI component (runtime/effect-widget.js) draws the server's reading from props, in
+ * An Effect UI component (`/runtime/leaf.js`) draws the server's reading from props, in
  * the same nodes of its own `<lf-tally>` each time. Next question stands before the count,
  * so a count whose words widen or narrow leaves it under the pointer while the tally's
  * own start holds still; a row that rewraps as the count widens moves the whole tally.
  * The chip sizes to its words. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { readWork, sourceById } from "/runtime/widget-api.js";
 import {
+  readWork,
+  sourceById,
   AgentName,
   type WidgetComponent,
   renderHost,
   Navigate,
   type SourceElement,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { tally, tallyWords } from "/runtime/lib/tally.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { keepsFocus } from "/runtime/lib/effect-helpers.js";

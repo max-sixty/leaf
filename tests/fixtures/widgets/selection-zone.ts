@@ -7,7 +7,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 
 const syncZone = (host: HTMLElement, state: WidgetState | undefined) => {

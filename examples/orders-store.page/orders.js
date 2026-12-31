@@ -1,6 +1,6 @@
 /* What the orders-store widgets share: the readings' formats, the thresholds, and the
  * lane that offers Ask. */
-import { InputReading } from "/runtime/effect-widget.js";
+import { InputReading } from "/runtime/leaf.js";
 
 export const SHARDS = Array.from({ length: 8 }, (_, i) => `s${i}`);
 export const LAG_WARN = 10;

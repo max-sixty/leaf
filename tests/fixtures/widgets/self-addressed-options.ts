@@ -9,7 +9,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const loads: unknown = Reflect.get(window, "widgetLoads");
 Object.assign(window, { widgetLoads: (typeof loads === "number" ? loads : 0) + 1 });

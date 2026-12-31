@@ -104,7 +104,7 @@ test("prepared install authors custom packages, checks, serves, and exports with
   fs.mkdirSync(helpersDir, { recursive: true });
   fs.writeFileSync(
     path.join(helpersDir, "État+v1.mjs"),
-    'export * from "/runtime/widget-api.js";\n',
+    'export * from "/runtime/leaf.js";\n',
     "utf8",
   );
   const widgetPath = path.join(custom, "widgets", "lf-risk-note.js");

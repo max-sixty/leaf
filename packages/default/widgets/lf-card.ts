@@ -37,7 +37,7 @@ import {
   type SourceNode,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { PRESS } from "/runtime/lib/keys.js";

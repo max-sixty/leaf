@@ -9,7 +9,7 @@ import {
   registerContribution,
 } from "/runtime/check-api.js";
 import { inlineText } from "/runtime/lib/inline.js";
-import { nameOf, readAtom, mountShadowRoot, shownWindow } from "/runtime/widget-api.js";
+import { nameOf, readAtom, mountShadowRoot, shownWindow } from "/runtime/leaf.js";
 
 /** The page's title as its readers name it (panel/names.ts, `nameOf`), in plain
  *  text. */

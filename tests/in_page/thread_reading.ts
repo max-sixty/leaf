@@ -1,6 +1,6 @@
 /* The page's own reading of its threads (threads.ts, `readThreads`). */
 import { readAtom, threadCounts } from "/runtime/check-api.js";
-import { readThreads } from "/runtime/threads.js";
+import { readThreads } from "/runtime/leaf.js";
 import { reading, type AnchorReading } from "./anchors.js";
 
 /** How many open threads the page's reading holds, the number the Threads tab says

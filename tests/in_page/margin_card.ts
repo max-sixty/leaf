@@ -5,7 +5,7 @@ import {
   raiseError,
   watchReadingRegionTransitions,
 } from "/runtime/check-api.js";
-import { shownWindow } from "/runtime/widget-api.js";
+import { shownWindow } from "/runtime/leaf.js";
 
 /** Which box scrolls the open margin card's words: its transcript, the page, or the
  *  class of whatever else does. */

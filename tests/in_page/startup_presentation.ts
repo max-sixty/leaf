@@ -13,7 +13,7 @@ import {
   stackLevel,
   watchReadingRegionTransitions,
 } from "/runtime/check-api.js";
-import { mountShadowRoot } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/leaf.js";
 import { Effect, Mount } from "/vendor/effect-ui.js";
 import { unwatched } from "./write_watch.js";
 

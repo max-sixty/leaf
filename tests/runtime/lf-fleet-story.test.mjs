@@ -19,9 +19,11 @@ import {
   AnswerQuestion,
   Focus,
   RecordAction,
-} from "/runtime/effect-widget.js";
+  OpenThread,
+  PrimaryThreadView,
+  ThreadAction,
+} from "/runtime/leaf.js";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
-import { OpenThread, PrimaryThreadView, ThreadAction } from "/runtime/threads.js";
 import { normalizePages, SUMMARY } from "../../packages/fleet/widgets/model.js";
 import {
   Fleet,

@@ -7,7 +7,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const syncColumns = (order: unknown) => {
   if (typeof order !== "object" || order === null) return;

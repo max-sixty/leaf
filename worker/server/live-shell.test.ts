@@ -486,7 +486,7 @@ withWebsite("worker/server/live-shell revision binding", (it) => {
           const moduleText = await page.locator("#module").textContent();
           // Written as text, so that the import map answers the rooted path.
           const sameWidgetApi = await page.evaluate(
-            `Promise.all([import("/runtime/widget-api.js"), import("${revisionRoot}/runtime/widget-api.js")]).then(([a, b]) => a === b)`,
+            `Promise.all([import("/runtime/leaf.js"), import("${revisionRoot}/runtime/leaf.js")]).then(([a, b]) => a === b)`,
           );
           return {
             resultText,

@@ -3,7 +3,7 @@
    thread's marker. */
 import { details, type Entry, stand } from "../../dev/in_page/contributions.js";
 import { getService, readAtom, ThreadActions } from "/runtime/check-api.js";
-import { readThreads } from "/runtime/threads.js";
+import { readThreads } from "/runtime/leaf.js";
 
 /** How a thread is opened: "travel" takes the page to its passage, as a walk to the
  *  thread does; "stay" opens it where the user stands, with no trip and no focus, as

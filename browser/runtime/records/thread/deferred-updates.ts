@@ -137,7 +137,7 @@
    held, the reply the user waits for stands unseen behind a small notice in their own
    message's head row.
 
-   `HoldReading` (effect-widget.ts) is the same rule for a widget's region whose rows
+   `HoldReading` (`leaf.ts`) is the same rule for a widget's region whose rows
    only the log or the clock decides, such as the page's activity feed. The first ready
    reading draws whole. After that, a reading that would change the region's size
    waits, the region staying as it was, while its growth would be seen. The widget says

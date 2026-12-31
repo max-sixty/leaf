@@ -13,8 +13,8 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { ThreadCards } from "/runtime/threads.js";
+  ThreadCards,
+} from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
   SetSeated: { seated: Schema.Boolean },

@@ -198,7 +198,7 @@ describe("published runtime bundle", () => {
           `${file} loads a second Effect UI`,
         ).not.toMatch(effectImport);
       // A widget's runtime imports are compiled chunks, never the public module URL.
-      // The compiled widget-api.js entry can be one of them, holding modules the
+      // The compiled leaf.js entry can be one of them, holding modules the
       // compiler merged into it.
       expect(
         await readFile(join(output, "widgets", "lf-suggestion.js"), "utf8"),

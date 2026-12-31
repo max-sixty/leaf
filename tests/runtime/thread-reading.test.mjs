@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setImmediate as afterTask } from "node:timers/promises";
 import { servedReading, servedThread, servedWorkflow, undoing } from "../served.mjs";
-import { renderHost } from "/runtime/effect-widget.js";
+import { renderHost } from "/runtime/leaf.js";
 import "./page-inputs.mjs";
 
 const { foldThreads, moved, readThreadRecords } =
@@ -1043,13 +1043,13 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
   const { Html, Mount, Schema, UiAtom, UiSchema } =
     await import("/vendor/effect-ui.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
-  const { HoldReading, widgetProps } = await import("/runtime/effect-widget.js");
+  const { HoldReading, widgetProps } = await import("/runtime/leaf.js");
   const { defineTestWidget } = await import("./test-widgets.mjs");
   await import("./boot.mjs");
   const { walkSource } = await import("/runtime/readings/authored-tree.js");
   const { mountTree } = await import("./mount-tree.mjs");
   const { adoptRegistry } = await import("/runtime/state/registry.js");
-  const { ThreadAction } = await import("/runtime/threads.js");
+  const { ThreadAction } = await import("/runtime/leaf.js");
   const { ThreadActions } = await import("/runtime/records/thread/actions.js");
   const { Context, Layer, Option } = await import("/vendor/effect-ui.js");
 
@@ -1240,7 +1240,7 @@ test("HoldReading release admits a held update and same-turn ThreadAction from p
 test("HoldReading holds what replaces an empty reading it drew, and draws at once over one the widget calls none", async () => {
   const { Html, Mount, Schema, UiSchema } = await import("/vendor/effect-ui.js");
   const { createStateAtom } = await import("/runtime/base/state-atom.js");
-  const { HoldReading } = await import("/runtime/effect-widget.js");
+  const { HoldReading } = await import("/runtime/leaf.js");
   const { mountChrome } = await import("./chrome-root.mjs");
   const Branch = Schema.NullOr(Schema.String);
   // Leaf keeps what the first box drew, whose empty reading is a reading; the second

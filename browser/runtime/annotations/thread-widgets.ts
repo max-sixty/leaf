@@ -1,41 +1,14 @@
-/* The Thread widget API: reading conversations, acting on them, and seating Leaf's own
-   thread UI inside a widget, all in one module (`/runtime/threads.js`).
-
-   - `Threads`: shared `UiAtom` of the page's threads (`{ phase, threads }`).
-   - `readThreads(get, scope?)`: reader of the page's (or `scope`'s) threads through
-     `get`, with lazy `composing` (active open comment editor + whether it is seated
-     inline) and `commentable` readings so thread-only widgets are not invalidated as the
-     comment box moves.
-   - `OpenThread`: Command service opening a thread, optionally at `"reply"` or at a
-     specific `message` turn.
-   - `ComposeThread`: element-bound Command service opening Leaf's comment box on this
-     widget, or on the row or the part of its picture that `item` names.
-   - `ThreadAction`: Command service for all five log mutations (`start`, `reply`, `edit`,
-     `resolve`, `react`), returning `"admitted" | "refused" | "unrecorded"`.
-   - `ThreadCards`: an outlet in a widget's view, which offers it for the threads about the
-     widget or its `item` and the comment box written on them, and draws them.
-   - `ThreadMark`: a widget's Thread button, in a margin entry's face, so a thread's mark
-     looks the same on a widget as in the margin. At rest (no standing threads or draft on
-     the widget) it is a Comment press that opens Leaf's comment box; `aria-expanded`
-     tracks whether its thread card stands open, or its comment box while the widget has
-     no threads; once a draft exists (open
-     or put away) or a thread stands there it takes standing-ink or thread color, adds the
-     put-away draft dot once the box closes, and leaves no duplicate thread pin in the
-     margin.
-   - `PrimaryThreadView`: declarative streaming Mount registering this widget as the page's
-     primary conversation reader, emitting `Open` requests and held `Threads` readings.
-   - `ThreadPart`: a `"thread"`, `"message"`, or `"reply"` part of a thread, which Leaf
-     draws where the reader's view draws it, as an ordinary child of the view.
+/* The Thread widget components and readers (`Threads`, `readThreads`, `ThreadCards`,
+   `ThreadMark`, `PrimaryThreadView`, `ThreadPart`), re-exported by `/runtime/leaf.js`.
 
    Leaf's margin stays in core. These names are public because packages draw their own
    markers beside threads and questions as the margin does, as `lf-toc`'s marks do
-   (`packages/default/widgets/lf-toc.ts`): here, `readThreads(get, document.body)`
+   (`packages/default/widgets/lf-toc.ts`): `readThreads(get, document.body)`
    (each thread's `id`, `title`, `resolved`, `unread` and `leading.next_actor`, and
-   `places`) and `OpenThread`; in widget-api.js, `readWork(get, document.body)` (`user`
-   and `places`) and `frameFor`; in effect-widget.js, `Navigate` to a question. Leaf
-   adds no name that only a fuller margin would need, such as a thread's words as live
-   Ranges or a key that puts a package widget on every page, until someone builds a
-   package that draws a fuller margin. */
+   `places`), `OpenThread`, `readWork(get, document.body)` (`user` and `places`),
+   `frameFor`, and `Navigate` to a question. Leaf adds no name that only a fuller margin
+   would need, such as a thread's words as live Ranges or a key that puts a package
+   widget on every page, until someone builds a package that draws a fuller margin. */
 import {
   Atom,
   AtomRegistry,
@@ -53,36 +26,31 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { type AtomRead } from "./base/state-atom.js";
-import { countedKind, KINDS } from "./base/contribution-model.js";
-import { widgetAt } from "./base/widget-roots.js";
-import { whileConnected } from "./dom/arrivals.js";
-import {
-  ComposeThread,
-  OpenThread,
-  PressMark,
-  ThreadAction,
-} from "./host/leaf-services.js";
+import { type AtomRead } from "../base/state-atom.js";
+import { countedKind, KINDS } from "../base/contribution-model.js";
+import { widgetAt } from "../base/widget-roots.js";
+import { whileConnected } from "../dom/arrivals.js";
+import { PressMark } from "../host/leaf-services.js";
 import {
   ThreadActions,
   type PageThreadsReading,
   type RegionThreadsReading,
-} from "./records/thread/actions.js";
-import { getService } from "./base/document-context.js";
+} from "../records/thread/actions.js";
+import { getService } from "../base/document-context.js";
 import {
   markedDraftsAtom,
   OutletReport,
   registerMarkControl,
   THREAD_CARD,
   ThreadOutlets,
-} from "./records/thread/outlets.js";
-import { ThreadOutlet, OutletThreads } from "./records/thread/inline.js";
-import { putAwayDraftsAtom } from "./records/draft-editors.js";
-import { standsFor } from "./dom/press.js";
-import { openMarkOutlet } from "./records/thread/destination.js";
-import { AnchoredCommentBox } from "./annotations/composing/box-view.js";
-import { boxElement, boxOnWidget, CommentOutlet } from "./annotations/composing/box.js";
-import { annotationInventory } from "./features/annotation-inventory.js";
+} from "../records/thread/outlets.js";
+import { ThreadOutlet, OutletThreads } from "../records/thread/inline.js";
+import { putAwayDraftsAtom } from "../records/draft-editors.js";
+import { standsFor } from "../dom/press.js";
+import { openMarkOutlet } from "../records/thread/destination.js";
+import { AnchoredCommentBox } from "./composing/box-view.js";
+import { boxElement, boxOnWidget, CommentOutlet } from "./composing/box.js";
+import { annotationInventory } from "../features/annotation-inventory.js";
 import {
   awaitingUser,
   hasDrafts,
@@ -91,14 +59,14 @@ import {
   unreadIn,
   unreadUserTurn,
   type ThreadChoice,
-} from "./features/margin-model.js";
-import { actionPress } from "./lib/controls.js";
-import { contributionEntry } from "./base/contribution-model.js";
-import { entryFace } from "./features/contribution-controls.js";
-import { contents, registered } from "./lib/effect-helpers.js";
-import { documentRuntime } from "./base/effect-runtime.js";
-import { presentationClaims } from "./host/presentation-claims.js";
-import { measuringParts } from "./records/thread/message-part.js";
+} from "../features/margin-model.js";
+import { actionPress } from "../lib/controls.js";
+import { contributionEntry } from "../base/contribution-model.js";
+import { entryFace } from "../features/contribution-controls.js";
+import { contents, registered } from "../lib/effect-helpers.js";
+import { documentRuntime } from "../base/effect-runtime.js";
+import { presentationClaims } from "../host/presentation-claims.js";
+import { measuringParts } from "../records/thread/message-part.js";
 import {
   heldThreadsAtom,
   ReaderPart,
@@ -106,11 +74,12 @@ import {
   showReaderHeld,
   standLaidOut,
   type PrimaryCollection,
-} from "./records/thread/primary-reader.js";
-import type { ThreadRegion } from "./records/thread/placement.js";
-import { threadCollectionAtom, type ThreadCollection } from "./records/thread/state.js";
-
-export { ComposeThread, OpenThread, ThreadAction };
+} from "../records/thread/primary-reader.js";
+import type { ThreadRegion } from "../records/thread/placement.js";
+import {
+  threadCollectionAtom,
+  type ThreadCollection,
+} from "../records/thread/state.js";
 
 /** The page's threads, or those whose resolved anchor stands in `region`, read through
  *  `get`. A region's follow the threads, their placement and the page's Source.

@@ -301,12 +301,12 @@ describe("built site and edge shells", () => {
       "utf8",
     );
     expect(explorerWidget).toContain(
-      `from "${explorer.assets}/${explorerRev}/runtime/effect-widget.js"`,
+      `from "${explorer.assets}/${explorerRev}/runtime/leaf.js"`,
     );
 
     // Repeated immutable payload bytes share one inode across pages.
-    const firstCopy = path.join(assets, indexRev, "runtime", "widget-api.js");
-    const secondCopy = path.join(exampleLayer, "runtime", "widget-api.js");
+    const firstCopy = path.join(assets, indexRev, "runtime", "leaf.js");
+    const secondCopy = path.join(exampleLayer, "runtime", "leaf.js");
     expect(fs.readFileSync(firstCopy)).toEqual(fs.readFileSync(secondCopy));
     expect(fs.statSync(firstCopy, { bigint: true }).ino).toBe(
       fs.statSync(secondCopy, { bigint: true }).ino,

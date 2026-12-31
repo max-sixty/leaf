@@ -2,11 +2,7 @@
  * as Leaf marks the controls it builds, whose id is the widget's own with `-control`
  * after it. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 
 const DrawingControl = Html.component({

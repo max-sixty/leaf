@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Locator, Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Mount, Stream } from "/vendor/effect-ui.js";
-import { Navigate, Tell } from "/runtime/effect-widget.js";
+import { Navigate, Tell } from "/runtime/leaf.js";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { ReadingRegion } from "/runtime/readings/reading-regions.js";
 import { TabViews } from "../../packages/default/widgets/lf-tabs.js";

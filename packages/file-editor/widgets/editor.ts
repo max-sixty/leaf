@@ -4,7 +4,7 @@
 import type { StringStream } from "@codemirror/language";
 import type { Extension, Text, TransactionSpec } from "@codemirror/state";
 import type { DecorationSet, ViewUpdate } from "@codemirror/view";
-import { langForPath, leafEditorView } from "/runtime/widget-api.js";
+import { langForPath, leafEditorView } from "/runtime/leaf.js";
 import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { hangColumns, syntaxNow } from "/runtime/lib/syntax-tokens.js";
 import * as codemirror from "/vendor/file-editor.esm.js";
@@ -443,7 +443,7 @@ export function createEditor(
     description?: string;
     // The attributes of the widget's keys, which the text carries so they work while the
     // user types in it, ahead of the keys the text claims, and it says them
-    // (effect-widget.js, `withKeys`' `field`).
+    // (`/runtime/leaf.js`, `withKeys`' `field`).
     keys?: Readonly<Record<string, string>>;
     onChange?: (text: string) => void;
   } = {},

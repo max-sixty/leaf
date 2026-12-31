@@ -6,7 +6,7 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 
 const VALUES = ["1", "2", "3", "4", "5"];

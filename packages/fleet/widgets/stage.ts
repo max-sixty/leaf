@@ -22,9 +22,8 @@
  * one history for Fleet and all its frames, so without an entry between two pages,
  * Back on the second would change the first, out of the user's sight. */
 import { Effect, Mount, Queue, Schema, Stream } from "/vendor/effect-ui.js";
-import { Focus } from "/runtime/effect-widget.js";
+import { Focus, onLocationChange, replaceEntry } from "/runtime/leaf.js";
 import { createEmbedStagePool, stripToken } from "/runtime/lib/embed-stage.js";
-import { onLocationChange, replaceEntry } from "/runtime/widget-api.js";
 import { buildPageTargetUrl, PAGE_PARAM, pageId, SUMMARY } from "./model.js";
 
 export type FocusSurface = "hub" | "page";

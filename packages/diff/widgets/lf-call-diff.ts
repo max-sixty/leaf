@@ -38,7 +38,7 @@ import {
   Kept,
   Navigate,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { actionPress } from "/runtime/lib/controls.js";
 import { valueDigest } from "/runtime/lib/digest.js";
 import { objectRef } from "/runtime/lib/effect-helpers.js";

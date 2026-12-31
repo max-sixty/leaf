@@ -7,7 +7,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 const Prepare = Mount.make("test/Preparation", { args: {} }, (node: HTMLElement) =>

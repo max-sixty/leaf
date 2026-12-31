@@ -1,7 +1,7 @@
 /* What public-API browser and journey tests do inside the page,
    through the public API a package reads (widget-api.ts) and the diagnostic entry. */
 import { reveal as revealElement } from "/runtime/check-api.js";
-import { readAtom, retainUserIntent, says } from "/runtime/widget-api.js";
+import { readAtom, retainUserIntent, says } from "/runtime/leaf.js";
 import { unwatched } from "./write_watch.js";
 
 /** For each case, the markup by its name: the lines `says` reads from it in the lines

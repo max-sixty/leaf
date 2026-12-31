@@ -251,11 +251,7 @@ export const starterElementDeclaration = (tag: string): RegistryObject => {
 
 /** Starter Effect UI widget module written by `package init --widget`. */
 export const starterWidgetModule = `import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  renderHost,
-  RecordAction,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, RecordAction, widgetProps } from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 

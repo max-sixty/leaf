@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/navigation/go-to.spec.ts does inside the page. */
 import { keyReading, readAtom } from "/runtime/check-api.js";
-import { mountShadowRoot } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/leaf.js";
 import { record, said } from "./commands_ran.js";
 
 /** Fill a widget's shadow stage with a link to `href` while its host is still

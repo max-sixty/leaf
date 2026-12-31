@@ -2,7 +2,7 @@
 //
 // `Seat` passes `value` from the output of the widget its `for` names.
 import { Html, Schema } from "/vendor/effect-ui.js";
-import { renderHost, InputReading, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, InputReading, widgetProps } from "/runtime/leaf.js";
 
 const Chosen = Html.component({
   name: "Chosen",

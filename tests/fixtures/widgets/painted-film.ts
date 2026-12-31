@@ -3,11 +3,7 @@
  * `paint` or a failed load of what `film.js` imports is the page's own code failing. */
 import { paint } from "../film.js";
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 
 const Paint = Mount.make("test/PaintFilm", { args: {} }, (node: HTMLElement) =>
   Effect.sync(() => {

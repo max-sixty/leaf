@@ -20,22 +20,21 @@ import {
   UiAtom,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { nameOf, readWork } from "/runtime/widget-api.js";
 import {
+  nameOf,
+  readWork,
   OpenThread,
   PrimaryThreadView,
   ThreadAction,
   ThreadPart,
   readThreads,
-} from "/runtime/threads.js";
-import {
   asReadingRegion,
   renderHost,
   HoldReading,
   Navigate,
   ReadingRegions,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { offerAttributes, buttonAttributes } from "/runtime/lib/controls.js";
 import { counted } from "/runtime/lib/text-format.js";
 
@@ -400,7 +399,7 @@ export const ConversationWorkspace = Html.component({
 
 const LIST_LABELS = { questions: "Questions", tasks: "Tasks", done: "Done" };
 
-/** @param {typeof import("/runtime/widget-api.js").readAtom} get */
+/** @param {typeof import("/runtime/leaf.js").readAtom} get */
 function indexReading(get) {
   const { threads } = readThreads(get);
   const { all, user } = readWork(get);

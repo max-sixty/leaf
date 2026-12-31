@@ -282,7 +282,7 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
   const { Atom } = await import("/vendor/effect-ui.js");
   const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
   const { applicationState } = await import("/runtime/state/semantic-state.js");
-  const { anchorLabel, nameOf } = await import("/runtime/widget-api.js");
+  const { anchorLabel, nameOf } = await import("/runtime/leaf.js");
   declare({
     "lf-suggestion": { inline: true },
     $modules: { "lf-suggestion": "s.js" },
@@ -342,7 +342,7 @@ test("a reader of a name and an anchor's label follows a suggestion's decision",
 // of the drawn page.
 test("a revision that rewords a suggestion renames its thread and its Questions row from the Source", async () => {
   const { Atom } = await import("/vendor/effect-ui.js");
-  const { anchorLabel } = await import("/runtime/widget-api.js");
+  const { anchorLabel } = await import("/runtime/leaf.js");
   const { workListTitleWith } = await import("/runtime/panel/work-list-title.js");
   const { EMPTY_SOURCE } = await import("/runtime/state/page-source.js");
   declare({
@@ -418,7 +418,7 @@ const followsThePage = async (read, before, markup) => {
 };
 
 test("a design comment's place follows its subject as the page redraws it", async () => {
-  const { anchorLabel } = await import("/runtime/widget-api.js");
+  const { anchorLabel } = await import("/runtime/leaf.js");
   assert.deepEqual(
     await followsThePage(
       (get) => anchorLabel(get, { element: "x" }, "design"),
@@ -430,7 +430,7 @@ test("a design comment's place follows its subject as the page redraws it", asyn
 });
 
 test("a thread's place on a section no Source holds follows the page as it draws it", async () => {
-  const { anchorLabel } = await import("/runtime/widget-api.js");
+  const { anchorLabel } = await import("/runtime/leaf.js");
   assert.deepEqual(
     await followsThePage(
       (get) => anchorLabel(get, { element: "y" }),

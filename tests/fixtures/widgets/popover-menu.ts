@@ -1,10 +1,6 @@
 /* A widget whose menu, a native popover, a plain button opens. */
 import { Html, Schema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 
 const More = Html.component({
   name: "More",

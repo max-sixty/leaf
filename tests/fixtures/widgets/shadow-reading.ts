@@ -6,8 +6,8 @@ import {
   renderHost,
   sourceText,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { mountShadowRoot } from "/runtime/widget-api.js";
+  mountShadowRoot,
+} from "/runtime/leaf.js";
 
 const StageReading = Mount.make(
   "test/ShadowReadingStage",

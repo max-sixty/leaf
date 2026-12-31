@@ -1,15 +1,15 @@
 /* The work reading puts active tasks first. Keep its order, including
  * replies and tasks outside the plan. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { Work } from "/runtime/widget-api.js";
 import {
+  Work,
   AgentName,
   type WidgetComponent,
   renderHost,
   Navigate,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { OpenThread } from "/runtime/threads.js";
+  OpenThread,
+} from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { renderInline } from "/runtime/lib/inline.js";
 import { describeTaskRow, type TaskRow } from "./plan.js";

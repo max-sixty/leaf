@@ -7,7 +7,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const syncOwner = (state: WidgetState | undefined) => {
   const value: unknown = state?.move?.value ?? {};

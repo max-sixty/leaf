@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Component, Effect, HtmlCommand } from "/vendor/effect-ui.js";
-import { Announce } from "/runtime/effect-widget.js";
+import { Announce } from "/runtime/leaf.js";
 import { noop } from "/runtime/lib/effect-helpers.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import {

@@ -32,7 +32,7 @@ globalThis.matchMedia = window.matchMedia = (query) => {
 };
 
 await import("./boot.mjs");
-const { RecordAction, UndoAction } = await import("/runtime/effect-widget.js");
+const { RecordAction, UndoAction } = await import("/runtime/leaf.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { pageControls } = await import("/runtime/base/page-controls.js");

@@ -5,12 +5,7 @@
 // `RecordAction`, and each choice carries `data-lf-part`, making it a comment target.
 // Off a Leaf page `state` is undefined and the choices stay unavailable.
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  renderHost,
-  InputReading,
-  RecordAction,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, InputReading, RecordAction, widgetProps } from "/runtime/leaf.js";
 
 const CHOICES = /** @type {const} */ ([
   ["ship", "Ship"],

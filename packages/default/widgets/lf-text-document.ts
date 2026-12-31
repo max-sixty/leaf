@@ -49,7 +49,7 @@
  * marks name the value's origin with its text, before awaiting the frame's
  * presentation.
  *
- * How it is drawn. An Effect UI component (runtime/effect-widget.js) draws the frame in
+ * How it is drawn. An Effect UI component (`/runtime/leaf.js`) draws the frame in
  * `WidgetHost`'s box, before the `<pre>` the page wrote, which the view stops
  * drawing once the document has drawn: the figure and its caption, the lf-tabs set and
  * its two panels, the listing's `pre`, `code` and rows, the Markdown preview's Source
@@ -125,8 +125,10 @@ import {
   Tell,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { afterPresentation, aimedAt, boundFile } from "/runtime/widget-api.js";
+  afterPresentation,
+  aimedAt,
+  boundFile,
+} from "/runtime/leaf.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { reportFailure } from "/runtime/lib/failure.js";

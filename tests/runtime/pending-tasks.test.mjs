@@ -17,7 +17,7 @@ import { mountTree } from "./mount-tree.mjs";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { observePreparations, renderingState } from "/runtime/base/rendering.js";
 import { createStateAtom } from "/runtime/base/state-atom.js";
-import { renderHost, renderSource, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, renderSource, widgetProps } from "/runtime/leaf.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { widgetHostLayer } from "/runtime/host/widget-host.js";

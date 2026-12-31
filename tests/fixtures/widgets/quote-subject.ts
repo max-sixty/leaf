@@ -16,7 +16,7 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
   Show: { label: Schema.String, words: Schema.String },

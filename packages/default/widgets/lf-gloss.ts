@@ -40,8 +40,8 @@ import {
   type SourceNode,
   sourceInline,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { aimedAt } from "/runtime/widget-api.js";
+  aimedAt,
+} from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
 import { renderInline, inlineText, type Inline } from "/runtime/lib/inline.js";

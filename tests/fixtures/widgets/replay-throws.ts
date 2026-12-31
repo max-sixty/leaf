@@ -6,7 +6,7 @@ import {
   renderHost,
   widgetProps,
   type WidgetState,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 let first: WidgetState | undefined;
 function replayProjection(state: WidgetState | undefined): string {

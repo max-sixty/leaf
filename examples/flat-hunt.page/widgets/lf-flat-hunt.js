@@ -24,8 +24,11 @@ import {
   UndoAction,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { ComposeThread, OpenThread, ThreadCards, Threads } from "/runtime/threads.js";
+  ComposeThread,
+  OpenThread,
+  ThreadCards,
+  Threads,
+} from "/runtime/leaf.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { hold } from "/runtime/lib/widget-events.js";

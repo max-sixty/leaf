@@ -96,8 +96,8 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { ThreadMark } from "/runtime/threads.js";
 import {
+  ThreadMark,
   asReadingRegion,
   renderHost,
   Kept,
@@ -106,8 +106,8 @@ import {
   Tell,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { scopedMediaUrl } from "/runtime/widget-api.js";
+  scopedMediaUrl,
+} from "/runtime/leaf.js";
 import { canvas2D } from "/runtime/lib/canvas.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { listenEvents, noop, observeSize, Press } from "/runtime/lib/effect-helpers.js";

@@ -39,7 +39,7 @@ const agentPart = selectPart((root) => root.authoritative?.agent || "the agent")
 export const agentAtom = agentPart.atom;
 /** The agent's name, read through `get` (internal runtime callers). */
 export const agentName = (get: AtomRead) => get(agentAtom);
-/** Shared `UiAtom` of the page's agent name (`effect-widget.js`, `AgentName`). */
+/** Shared `UiAtom` of the page's agent name (`/runtime/leaf.js`, `AgentName`). */
 export const AgentName = UiAtom.share(agentAtom, { name: "leaf/AgentName" });
 // Whether a session holds the page's claim, by the server's reading: false before one
 // has arrived, and once the session that claimed it has ended.
@@ -54,7 +54,7 @@ export const reachAtom = reachPart.atom;
 // The attempts of the gestures still waiting for their POST's answer, in ledger order.
 export const sendingPart = selectPart((root) => root.effective.sending);
 export const sendingAtom = sendingPart.atom;
-// The page's history as widgets read it (`PageHistory`, effect-widget.js).
+// The page's history as widgets read it (`PageHistory`, /runtime/leaf.js).
 const history = selectPart((root) => ({
   phase: root.effective.phase,
   events: root.authoritative?.browser.history ?? [],

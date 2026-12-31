@@ -13,7 +13,7 @@ import { View } from "effect/ui";
 import { AdvertisesKeys, ScopeBindings } from "/runtime/dom/keyboard/shown-keys.js";
 import { Scene, Story } from "effect/ui/testing";
 import { Component, Effect, Equal } from "/vendor/effect-ui.js";
-import { Announce, Focus, Tell } from "/runtime/effect-widget.js";
+import { Announce, Focus, Tell, ComposeThread } from "/runtime/leaf.js";
 import "./boot.mjs";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
@@ -22,7 +22,6 @@ import { adoptRegistry } from "/runtime/state/registry.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { reviseSource } from "/runtime/records/source-revision.js";
-import { ComposeThread } from "/runtime/threads.js";
 import {
   Diff,
   DiffActive,

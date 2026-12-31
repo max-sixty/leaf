@@ -6,12 +6,7 @@
  * elements in the body (in `[data-lf-authored]`). The browser owns the fold; `HoldReading` lets
  * the note stay still while it is read. */
 import { Effect, Html, Mount, Schema, Stream, UiSchema } from "/vendor/effect-ui.js";
-import {
-  renderHost,
-  renderSource,
-  HoldReading,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, renderSource, HoldReading, widgetProps } from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
   ShowLatest: {},
@@ -66,10 +61,10 @@ const reading = (state, fallback) => {
 };
 
 /** Split authored children into elements marked `slot="name"` and the remaining remit.
- * @param {readonly import("/runtime/effect-widget.js").SourceNode[] | undefined} children */
+ * @param {readonly import("/runtime/leaf.js").SourceNode[] | undefined} children */
 const splitChildren = (children) => {
-  /** @type {import("/runtime/effect-widget.js").SourceNode[]} */ const name = [];
-  /** @type {import("/runtime/effect-widget.js").SourceNode[]} */ const remit = [];
+  /** @type {import("/runtime/leaf.js").SourceNode[]} */ const name = [];
+  /** @type {import("/runtime/leaf.js").SourceNode[]} */ const remit = [];
   for (const node of children ?? []) {
     if (typeof node !== "string" && node.attrs.slot === "name") name.push(node);
     else if (typeof node !== "string") remit.push(node);

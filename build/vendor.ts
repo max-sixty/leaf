@@ -322,7 +322,7 @@ const bundles = {
   }),
 
   // Effect and Effect UI, the component model widgets and chrome draw with
-  // (runtime/effect-widget.js; browser/AGENTS.md, "Renderers"). One module, so a page
+  // (runtime/leaf.js; browser/AGENTS.md, "Renderers"). One module, so a page
   // runs one Effect runtime.
   // The `production` condition picks Effect UI's builds without its development
   // checks and hot reload, which read session storage and scan every root at each

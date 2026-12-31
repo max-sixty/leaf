@@ -14,7 +14,7 @@ export declare const drawnFrom: (node: Node) => Readonly<{
     key: string;
     attrs: Readonly<Record<string, string>>;
     marks?: Readonly<Record<string, string>> | undefined;
-    children: readonly import("../../../../effect-widget.js").SourceNode[];
+    children: readonly import("../../../../leaf.js").SourceNode[];
     markup?: string | undefined;
     shadow?: import("../state/page-source.js").DeclaredShadowSpec | undefined;
     opaque?: boolean | undefined;

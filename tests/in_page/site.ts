@@ -13,7 +13,7 @@ import {
 } from "/runtime/check-api.js";
 import { Effect } from "/vendor/effect-ui.js";
 import { ServerClient } from "/runtime/transport/server-client.js";
-import { scopedMediaUrl } from "/runtime/widget-api.js";
+import { scopedMediaUrl } from "/runtime/leaf.js";
 import type { ServedViewResponse } from "../../browser/types/contract.js";
 import { servedState } from "./served_state.js";
 

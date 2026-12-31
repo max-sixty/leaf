@@ -31,8 +31,7 @@ import {
   addressableLabelWith,
   sectionLabelWith,
 } from "/runtime/readings/addressable-names.js";
-import { nameOf } from "/runtime/widget-api.js";
-import { sourceInline as publicSourceInline } from "/runtime/effect-widget.js";
+import { nameOf, sourceInline as publicSourceInline } from "/runtime/leaf.js";
 import { readAtom } from "/runtime/base/state-atom.js";
 import { titleWhereCut } from "/runtime/lib/tooltip.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";

@@ -358,7 +358,7 @@ export const shownFocusAtom = Atom.make((get) => {
     : null;
 });
 export const shownFocus = (get: AtomRead) => get(shownFocusAtom);
-/** Shared `UiAtom` of the element currently showing keyboard focus (`effect-widget.js`). */
+/** Shared `UiAtom` of the element currently showing keyboard focus (`/runtime/leaf.js`). */
 export const ShownFocus = UiAtom.share(shownFocusAtom, { name: "leaf/ShownFocus" });
 export const visibleFocus = () => shownFocus(readAtom);
 

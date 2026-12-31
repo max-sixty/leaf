@@ -2,7 +2,7 @@
    words as the walk keeps them (readings/passages.ts), and a search over them
    (readings/passage-search.ts, `pageMatches`). */
 import { pageMatches, pageText, registry } from "/runtime/check-api.js";
-import { mountShadowRoot } from "/runtime/widget-api.js";
+import { mountShadowRoot } from "/runtime/leaf.js";
 
 const datum = (id: string, inner: string) =>
   `<div id="${id}" data-lf-projection="w" data-lf-item="${id}">${inner}</div>`;

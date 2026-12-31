@@ -2,11 +2,7 @@
  * builds the box that scrolls; the widget marks that box `data-lf-scroll`, since no view
  * of its draws it. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 
 const Build = Mount.make("BuildScroller", { args: {} }, (node: HTMLElement) =>
   Effect.sync(() => {

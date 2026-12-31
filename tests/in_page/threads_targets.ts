@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/threads/targets.spec.ts reads inside the page. */
 import { readAtom, resolveAnchor, shownParts } from "/runtime/check-api.js";
-import { readThreads } from "/runtime/threads.js";
+import { readThreads } from "/runtime/leaf.js";
 
 /** How `element` draws, read at once: its height, its `display`, and each part it shows
  *  through (dom/geometry.ts, `shownParts`), by its id or else its tag. */

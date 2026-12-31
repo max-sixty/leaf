@@ -10,8 +10,9 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { ComposeThread, ThreadCards } from "/runtime/threads.js";
+  ComposeThread,
+  ThreadCards,
+} from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({

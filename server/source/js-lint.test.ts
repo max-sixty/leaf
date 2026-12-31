@@ -41,32 +41,29 @@ describe("source/js-lint", () => {
       [],
     );
     assert.deepStrictEqual(
-      js('import { Focus } from "/runtime/effect-widget.js"; Focus.to(el, "move");'),
+      js('import { Focus } from "/runtime/leaf.js"; Focus.to(el, "move");'),
       [],
     );
     assert.deepStrictEqual(
-      js('import { Focus } from "/runtime/effect-widget.js"; Focus.to(el);').map(
+      js('import { Focus } from "/runtime/leaf.js"; Focus.to(el);').map(
         (f) => f.values?.["kind"],
       ),
       ["focus-destination-cause"],
     );
     assert.deepStrictEqual(
-      js('import { Focus } from "/runtime/effect-widget.js"; const f = Focus.to;').map(
+      js('import { Focus } from "/runtime/leaf.js"; const f = Focus.to;').map(
         (f) => f.values?.["kind"],
       ),
       ["focus-destination-ref"],
     );
     assert.deepStrictEqual(
-      js(
-        'import { scrollIntoView } from "/runtime/effect-widget.js"; scrollIntoView(el);',
-      ),
+      js('import { scrollIntoView } from "/runtime/leaf.js"; scrollIntoView(el);'),
       [],
     );
     assert.deepStrictEqual(
-      js(
-        'import { scrollIntoView } from "/runtime/effect-widget.js"; scrollIntoView(el);',
-        { isBoundEndWidget: true },
-      ).map((f) => f.code),
+      js('import { scrollIntoView } from "/runtime/leaf.js"; scrollIntoView(el);', {
+        isBoundEndWidget: true,
+      }).map((f) => f.code),
       ["js-scroll-write"],
     );
     assert.deepStrictEqual(
@@ -78,7 +75,7 @@ describe("source/js-lint", () => {
     );
     assert.isTrue(
       js("el.scrollIntoView();")[0]!.text.includes(
-        "`scrollIntoView` from `/runtime/effect-widget.js` or `HtmlCommand.scrollIntoView`",
+        "`scrollIntoView` from `/runtime/leaf.js` or `HtmlCommand.scrollIntoView`",
       ),
     );
     assert.isTrue(

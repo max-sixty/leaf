@@ -12,7 +12,7 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const reactions: Readonly<Record<string, () => void>> = {
   style: () => {

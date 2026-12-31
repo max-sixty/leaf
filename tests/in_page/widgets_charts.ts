@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/widgets/charts.spec.ts reads inside the page. */
 import { keyReading, readAtom } from "/runtime/check-api.js";
-import { shownWindow } from "/runtime/widget-api.js";
+import { shownWindow } from "/runtime/leaf.js";
 
 /** Whether the title `?` lists for `c` names a thread, as `onThread` says. */
 export function commentTitleNamesThread(onThread: boolean): boolean {

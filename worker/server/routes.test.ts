@@ -380,7 +380,7 @@ withWebsite("worker/server/routes + live-shell + manifest", (it) => {
         );
 
         // Release-addressed assets serve immutable + CORS + SHA-256 + Leaf-Session/Release.
-        for (const logical of ["/leaf.js", "/runtime/widget-api.js"]) {
+        for (const logical of ["/leaf.js", "/runtime/leaf.js"]) {
           const assetRes = yield* ask(`${releasePrefix}${logical}`);
           expect(assetRes.status).toBe(200);
           expect(assetRes.headers.get("Leaf-Session")).toBe("active");

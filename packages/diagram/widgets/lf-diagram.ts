@@ -31,7 +31,7 @@ import {
   renderHost,
   Tell,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { bodyText } from "/runtime/lib/data-body.js";
 import { nextPass, observeSize } from "/runtime/lib/effect-helpers.js";
 import { labelWords } from "/runtime/lib/text-format.js";

@@ -5,12 +5,7 @@
 // it. Each Drop is an invoker command to that widget, which owns the picks:
 // `command="--toggle"` with the candidate's key as the button's value.
 import { Html, Schema } from "/vendor/effect-ui.js";
-import {
-  itemMarks,
-  renderHost,
-  InputReading,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { itemMarks, renderHost, InputReading, widgetProps } from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 
 // The shortlist's `shortlist` output (shortlist/widgets/lf-shortlist.js).

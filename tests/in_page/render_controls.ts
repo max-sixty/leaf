@@ -3,7 +3,7 @@
 import { stand } from "../../dev/in_page/contributions.js";
 import { newStop, seenStop } from "../../dev/in_page/focus_rings.js";
 import { closeNativeLayer, showNativeLayer } from "/runtime/check-api.js";
-import { Focus, scrollIntoView } from "/runtime/effect-widget.js";
+import { Focus, scrollIntoView } from "/runtime/leaf.js";
 
 /** Both readings of a Tab's landing in one round trip: whether the stop is new, and for
  *  a new one, what it shows of where the keyboard is. */

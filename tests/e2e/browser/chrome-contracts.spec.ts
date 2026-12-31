@@ -109,7 +109,7 @@ const AWAITING_PAGE = leafPage(
 const LISTING_PAGE = leafPage(
   "listing",
   '<h1 id="t">Listing</h1><x-listing id="listing"></x-listing><details id="folded"><summary>More</summary></details>' +
-    '<script type="module">\nimport { highlightCode } from "/runtime/widget-api.js";\n' +
+    '<script type="module">\nimport { highlightCode } from "/runtime/leaf.js";\n' +
     'const block = (id) => { const code = document.createElement("code"); code.className = "language-python"; ' +
     'code.textContent = "def load(path):\\n    return path\\n"; const pre = Object.assign(document.createElement("pre"), { id }); ' +
     "pre.append(code); return pre; };\n" +

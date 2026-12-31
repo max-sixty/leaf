@@ -51,8 +51,8 @@ import {
   Subscription,
   UiSchema,
 } from "/vendor/effect-ui.js";
-import { onLocationChange } from "/runtime/widget-api.js";
 import {
+  onLocationChange,
   Announce,
   asReadingRegion,
   type WidgetComponent,
@@ -64,7 +64,7 @@ import {
   SourceElementRef,
   type SourceNode,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
 import { listenEvents, objectRef } from "/runtime/lib/effect-helpers.js";
 import { cancelRender, nextFrame } from "/runtime/lib/frame-pass.js";

@@ -25,7 +25,7 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
 

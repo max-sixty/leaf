@@ -50,8 +50,6 @@ import {
   type SourceNode,
   sourceText,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import {
   drawnFrom,
   holdPlace,
   motion,
@@ -61,7 +59,7 @@ import {
   readWork,
   shownWindow,
   sourceById,
-} from "/runtime/widget-api.js";
+} from "/runtime/leaf.js";
 import { actionPress, offerAttributes, radioGroup } from "/runtime/lib/controls.js";
 import { keepsFocus } from "/runtime/lib/effect-helpers.js";
 import { renderInline, type Inline } from "/runtime/lib/inline.js";

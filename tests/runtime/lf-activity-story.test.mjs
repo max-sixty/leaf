@@ -7,7 +7,7 @@ import { Locator, Story } from "effect/ui/testing";
 import { HtmlScene } from "effect/ui/html/testing";
 import { Component, Effect } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { OpenThread } from "/runtime/threads.js";
+import { OpenThread } from "/runtime/leaf.js";
 import { applicationState } from "/runtime/state/semantic-state.js";
 import {
   Activity,

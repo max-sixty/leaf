@@ -55,7 +55,7 @@ export declare const renderHost: <Msg, B extends Html.Element<Msg, any, any, any
 export declare const widgetProps: {
     id: Schema.optional<Schema.String>;
     attrs: Schema.optional<Schema.declare<Readonly<Record<string, string>>, Readonly<Record<string, string>>>>;
-    children: Schema.optional<Schema.declare<readonly import("../../../../effect-widget.js").SourceNode[], readonly import("../../../../effect-widget.js").SourceNode[]>>;
+    children: Schema.optional<Schema.declare<readonly import("../../../../leaf.js").SourceNode[], readonly import("../../../../leaf.js").SourceNode[]>>;
     state: Schema.optional<Schema.declare<{
         readonly [x: string]: {
             readonly detail?: never;

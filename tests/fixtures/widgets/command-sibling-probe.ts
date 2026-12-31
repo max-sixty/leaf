@@ -6,7 +6,7 @@ import {
   renderHost,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { offerAttributes } from "/runtime/lib/controls.js";
 
 const Message = UiSchema.TaggedEnum({ Applied: { which: Schema.String } });

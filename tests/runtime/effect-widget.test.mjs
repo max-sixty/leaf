@@ -46,7 +46,7 @@ import {
   viewsOf,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import { acceptData } from "/runtime/host/data.js";
 import { notifyDataSubscribers } from "./data-delivery.mjs";
 import { defineTestWidget, registerTestWidgetSource } from "./test-widgets.mjs";
@@ -6387,7 +6387,7 @@ test("visual widget reporting shown on Leaf satisfies drawsAbsentParts and recei
 });
 
 test("Work UiAtom provides eager page work readings and updates reactively under reads", async () => {
-  const { Work } = await import("/runtime/widget-api.js");
+  const { Work } = await import("/runtime/leaf.js");
   const { applicationState } = await import("/runtime/state/semantic-state.js");
   const { servedState, servedWorkListRow } = await import("../served.mjs");
   const seen = [];

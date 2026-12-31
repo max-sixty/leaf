@@ -8,13 +8,11 @@ check tells you. The rest is in the code under `leaf --root`:
 
 - **What a declaration may hold**: `$keys`, `$attributes` and `$verbs` in
   `browser/registry.json`.
-- **Widgets, Commands, and reactive atoms** (`/runtime/effect-widget.js`):
-  `browser/runtime/effect-widget.ts`, `browser/runtime/host/leaf-services.ts`, and
-  `WidgetMeta` in `browser/runtime/state/widget-output.ts` for optional named metadata
-  exports (`says`, `itemLabel`, `standIn`, `select`).
-- **Page readings and DOM helpers** (`/runtime/widget-api.js`):
-  `browser/runtime/widget-api.ts`.
-- **Threads** (`/runtime/threads.js`): `browser/runtime/threads.ts`.
+- **Runtime API** (`/runtime/leaf.js`): widgets, Commands, reactive atoms, page readings,
+  DOM helpers, and threads (`browser/runtime/leaf.ts`,
+  `browser/runtime/host/leaf-services.ts`, `browser/runtime/annotations/thread-widgets.ts`,
+  and `WidgetMeta` in `browser/runtime/state/widget-output.ts` for optional named metadata
+  exports `says`, `itemLabel`, `standIn`, `select`).
 - **Public library** (`/runtime/lib/*.js`): the header of each module in
   `browser/runtime/lib/`, such as `controls.ts` and `digest.ts`.
 - **Styling names**: `$public-styling` in `browser/runtime/kernel-registry.json`
@@ -151,7 +149,7 @@ rest in the tab.
 | State                                    | Keep it in                                                                          |
 | ---------------------------------------- | ----------------------------------------------------------------------------------- |
 | An answer, a move, an edit               | a verb: `RecordAction` writes it, `UndoAction` undoes it, `h.props.state` holds it  |
-| Words being typed                        | the verb's draft: `WidgetField`, or `Draft` (`effect-widget.js`)                    |
+| Words being typed                        | the verb's draft: `WidgetField`, or `Draft` (`/runtime/leaf.js`)                    |
 | Fields the page's author writes in it    | a map by `name` in a verb's `detail` (`propertyNames`), so Leaf knows what was sent |
 | An open row, a filter                    | `Kept`, for as long as the browser tab is open                                      |
 | Which of the author's views is showing   | `views` with `viewsOf` for links, and `data-lf-top-level-views` for Back            |
@@ -215,8 +213,7 @@ Leaf's. `framed: false` leaves the last two to a box round it. The widget needs 
 
 ```js
 import { Schema, UiSchema } from "/vendor/effect-ui.js";
-import { RecordAction } from "/runtime/effect-widget.js";
-import { WidgetField } from "/runtime/widget-api.js";
+import { RecordAction, WidgetField } from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
   Sent: { text: Schema.String, attempt: Schema.optional(Schema.String) },
@@ -244,7 +241,7 @@ const view = (h) =>
   });
 ```
 
-To read a verb's draft reactively in a component, add `Draft` from `effect-widget.js`
+To read a verb's draft reactively in a component, add `Draft` from `/runtime/leaf.js`
 under `reads` with `select: (_model, props) => ({ id: props.id ?? "", verb: "answer" })`.
 `Draft.set({ id, verb, unit }, value)` saves words (or `{ text, payload }`, or `null` to
 clear), and `Draft.discard({ id, verb, unit })` discards them so Undo reverses it. A
@@ -352,17 +349,16 @@ its own verbs.
 
 Call a function here that takes `get` in a `UiAtom` that the component names under
 `reads`, as `lf-tally.ts` does, so that the widget redraws as what it read changes.
-Outside a component, pass `readAtom` from `widget-api.js` instead, which reads once.
+Outside a component, pass `readAtom` from `/runtime/leaf.js` instead, which reads once.
 
 The first draw already holds the user's recorded answers, and `onChange` tells only of
 later changes. A widget that compares a change with what stood before takes its first
 reading through a message from a `Mount` on its root, since `init`'s Commands can run
 before the widget's `reads` are bound.
 
-- **Structure and words**: `readPageSource` and `sourceById` from `widget-api.js`;
-  `sourceText(node)` and `sourceInline(node)` from `effect-widget.js`, which take no
-  `get`.
-- **Work on the page**: subscribe to `Work` (`widget-api.js`) under `reads` (or read
+- **Structure and words**: `readPageSource` and `sourceById`, plus `sourceText(node)` and
+  `sourceInline(node)` (which take no `get`), all from `/runtime/leaf.js`.
+- **Work on the page**: subscribe to `Work` under `reads` (or read
   `get(Work.atom)` in a derived atom) for `{ phase, all, unanswered, user, byId, work }`.
   Until `phase` is `"ready"` its lists are empty, so a count would say 0. In `work`,
   `questions` holds open questions (one row per answer), `answered` ended or dropped ones,
@@ -370,25 +366,25 @@ before the widget's `reads` are bound.
   `listsAtom` in `browser/runtime/records/work/place.ts` and `PlanStep` in
   `browser/runtime/state/work-list-api.ts`). `Navigate.make({ to: { work: id } })` goes
   to one.
-- **Threads**: subscribe to `Threads` (`threads.js`) under `reads` (or `get(Threads.atom)`)
+- **Threads**: subscribe to `Threads` under `reads` (or `get(Threads.atom)`)
   for `{ phase, threads }`. Use `readThreads(get)` for its lazy fields (`drafted`, `open`,
   `composing`, `commentable`).
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.
   `readWork` then returns other fields, which `place.ts` lists too.
-- **Other live pages**: `LivePages` (`effect-widget.js`) is a `UiAtom` whose value is
+- **Other live pages**: `LivePages` is a `UiAtom` whose value is
   `null` until read, and subscribing to it under `reads` (or via `get(LivePages.atom)`)
   asks the page's stream for the list. `ServedLivePage` in `browser/types/contract.ts` lists
   what each page holds. To link to an item, set the URL's fragment to its `target`, or
   to `thread=<id>`. Keep its query, which holds the key that opens the
   page. A question whose `offer` isn't `null` can be answered from here:
-  `AnswerQuestion.make({ page, question, choice, reading })` from `effect-widget.js`
+  `AnswerQuestion.make({ page, question, choice, reading })`
   takes the page's `page_key`, the question's `id`, the `id` of one of the offer's
   `choices` (or `null` to take the answer back) and the offer's `reading`. That page
   records it as a press there. If it refuses, the Command fails with words to show.
 
 When incoming updates to a live reading or bound input would shift what the user is
 reading, mount `HoldReading(args, { current, shown?, release?, regions?, moves? })` from
-`effect-widget.js` (`lf-activity.ts` shows the pattern). It emits `{ shown, pending }` and
+`/runtime/leaf.js` (`lf-activity.ts` shows the pattern). It emits `{ shown, pending }` and
 holds updates until drawing them would move nothing in view or `release` advances.
 
 `sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
@@ -433,7 +429,7 @@ a plain `"move"` to a ref, `Focus.make` when you need `"return"` / `"press"` or 
 descendant `selector`, and `HtmlCommand.scrollIntoView(ref, () => Component.noop, options)`
 to reveal a ref through Leaf's inset-aware landing scroll; inside a `Mount` or DOM
 callback holding a live node, call `Focus.to(element, cause)` or
-`scrollIntoView(element, options)` from `effect-widget.js`. When a press removes the
+`scrollIntoView(element, options)` from `/runtime/leaf.js`. When a press removes the
 control that had focus, or
 a script closes a popover, send focus somewhere the user expects, such as the opener
 with `"return"`. Popovers are native `<dialog>` or `[popover]` with the `lf-popover`
@@ -442,7 +438,7 @@ the current one, with `step` raised at each landing.
 
 ## Threads and visual parts
 
-From `/runtime/threads.js`: `ThreadCards(h, { key, props: { item } })` draws a row's
+From `/runtime/leaf.js`: `ThreadCards(h, { key, props: { item } })` draws a row's
 threads beside it rather than in the margin, once per row, where `item` is the key you
 gave `itemMarks`. `ThreadMark` draws the button that starts and opens a thread.
 `ComposeThread.make({ item })` opens the comment box on that row, or on the part with that

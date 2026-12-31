@@ -17,8 +17,9 @@ import {
   RecordAction,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
-import { OpenThread, readThreads } from "/runtime/threads.js";
+  OpenThread,
+  readThreads,
+} from "/runtime/leaf.js";
 import { symbolSvg } from "/runtime/lib/symbols.js";
 import {
   clockOf,

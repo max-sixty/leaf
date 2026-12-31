@@ -5,11 +5,13 @@ import {
   renderSource,
   sourceText,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { ComposeThread, ThreadCards, readThreads } from "/runtime/threads.js";
+  ComposeThread,
+  ThreadCards,
+  readThreads,
+} from "/runtime/leaf.js";
 import { actionPress } from "/runtime/lib/controls.js";
 
-/** @typedef {import("/runtime/effect-widget.js").SourceNode} SourceNode */
+/** @typedef {import("/runtime/leaf.js").SourceNode} SourceNode */
 
 const EMPTY_THREADS = Object.freeze({ commentable: false, writing: false });
 const EMPTY_THREADS_ATOM = Atom.make(EMPTY_THREADS);

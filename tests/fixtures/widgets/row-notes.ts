@@ -2,14 +2,14 @@
  * writes in that row's draft (`WidgetField`): `ask` records a detail of its own, and
  * `place` a member's place with the words beside it. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { WidgetField } from "/runtime/widget-api.js";
 import {
+  WidgetField,
   type WidgetComponent,
   renderHost,
   renderSource,
   RecordAction,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
   Sent: {

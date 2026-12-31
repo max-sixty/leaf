@@ -1,6 +1,6 @@
 /* Leaf's widget Command services (`Command.Service`) and their internal host layer
    (`leafServicesLayer`). Package authors import the service classes from the public
-   entry point `/runtime/effect-widget.js` and issue Commands (`$.run(X.make(args))`),
+   entry point `/runtime/leaf.js` and issue Commands (`$.run(X.make(args))`),
    while `WidgetHost` (`host/widget-host.ts`) provides `leafServicesLayer` to each mounted
    widget, from the widget's identity: a service that acts on what the widget drew finds
    it in the widget's own drawing (readings/references.js, `drawnWidget`), so a widget in
@@ -78,7 +78,7 @@ const silentByDefault = <Self, S, Args extends ReadonlyArray<any>, A, R>(
 };
 
 /** Record an action of the widget's `verb`. `attempt` names the generation of the verb's
- *  draft (`Draft` in `effect-widget.js`, or `WidgetField`'s `RequestedSend`) whose words
+ *  draft (`Draft` in `/runtime/leaf.js`, or `WidgetField`'s `RequestedSend`) whose words
  *  the action records: Leaf sends it as that generation while the draft still holds it,
  *  and otherwise sends nothing, so words written since stay unsent. The box reads empty
  *  while it is on its way, a refusal gives the words back, the log taking it settles the

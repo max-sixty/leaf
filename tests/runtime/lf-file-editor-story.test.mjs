@@ -4,7 +4,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Locator, Story, TestHost } from "effect/ui/testing";
 import { HtmlLocator, HtmlPlay } from "effect/ui/html/testing";
 import { Component, Effect, Layer } from "/vendor/effect-ui.js";
-import { Announce, ReadFile, SaveFile } from "/runtime/effect-widget.js";
+import { Announce, ReadFile, SaveFile } from "/runtime/leaf.js";
 import {
   CloseChoices,
   FileEditor,

@@ -127,7 +127,7 @@ frame.addEventListener("load", () => {
 A page module can show Leaf source made while the page runs:
 
 ```js
-import { mountSample } from "/runtime/widget-api.js";
+import { mountSample } from "/runtime/leaf.js";
 
 const source = `<!doctype html><html lang="en">…</html>`; // the page to show
 const frame = document.createElement("iframe");

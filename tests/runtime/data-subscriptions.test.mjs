@@ -15,7 +15,7 @@ import {
   UiSchema,
 } from "/vendor/effect-ui.js";
 import { FinishDrawing } from "/runtime/readings/code-highlighting.js";
-import { renderHost, Leaf, Tell, widgetProps } from "/runtime/effect-widget.js";
+import { renderHost, Leaf, Tell, widgetProps } from "/runtime/leaf.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { acceptData } from "/runtime/host/data.js";

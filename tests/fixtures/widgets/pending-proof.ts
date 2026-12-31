@@ -1,11 +1,7 @@
 /* A widget that draws without Leaf's helpers and says it has drawing under way with a
  * `pending-task` event; the drawing is in once the page calls `releaseDrawing()`. */
 import { Component, Effect, Html, Mount, Schema } from "/vendor/effect-ui.js";
-import {
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 import { PendingTaskEvent } from "/runtime/lib/pending-task.js";
 
 const DrawLater = Mount.make("test/PendingProof", { args: {} }, (node: HTMLElement) =>

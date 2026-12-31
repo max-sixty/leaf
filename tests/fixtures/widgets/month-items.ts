@@ -10,7 +10,7 @@ import {
   renderHost,
   InputReading,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const ITEMS = [
   { key: "pear/march", month: 1, label: "Pear in March" },

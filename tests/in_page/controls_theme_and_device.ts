@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/controls/theme-and-device.spec.ts does inside the page. */
 import { offerActionElement, offerAttributes } from "/runtime/lib/controls.js";
-import { backgroundFlash, highlightCode } from "/runtime/widget-api.js";
+import { backgroundFlash, highlightCode } from "/runtime/leaf.js";
 
 function leafButton(role: "word" | "commit", words: string): HTMLButtonElement {
   const button = offerActionElement(document.createElement("button"), role);

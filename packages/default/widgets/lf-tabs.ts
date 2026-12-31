@@ -36,8 +36,6 @@ import {
   readWork,
   readPageSource,
   sourceById,
-} from "/runtime/widget-api.js";
-import {
   AgentName,
   type WidgetComponent,
   type RenderedKeys,
@@ -54,7 +52,7 @@ import {
   WalkStop,
   widgetProps,
   withKeys,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 import {
   actionPress,
   offerAttributes,

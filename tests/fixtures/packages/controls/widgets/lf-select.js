@@ -16,10 +16,10 @@ import {
   RecordAction,
   sourceText,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
-/** @typedef {import("/runtime/effect-widget.js").SourceElement} SourceElement */
-/** @typedef {import("/runtime/effect-widget.js").SourceNode} SourceNode */
+/** @typedef {import("/runtime/leaf.js").SourceElement} SourceElement */
+/** @typedef {import("/runtime/leaf.js").SourceNode} SourceNode */
 
 const Message = UiSchema.TaggedEnum({
   ToggledOpen: {},

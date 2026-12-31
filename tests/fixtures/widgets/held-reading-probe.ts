@@ -14,7 +14,7 @@ import {
   renderHost,
   HoldReading,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const Msg = UiSchema.TaggedEnum({
   SetValue: { value: Schema.String },

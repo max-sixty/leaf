@@ -27,7 +27,7 @@ import {
   skipped,
 } from "/runtime/check-api.js";
 import { carriedBy } from "/runtime/lib/rect.js";
-import { says } from "/runtime/widget-api.js";
+import { says } from "/runtime/leaf.js";
 import { at, place } from "./locate.js";
 
 const SHIFT_THRESHOLD_PX = 1;

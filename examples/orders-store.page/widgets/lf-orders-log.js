@@ -14,9 +14,9 @@ import {
   Kept,
   Leaf,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { ComposeThread } from "/runtime/threads.js";
-import { PresentCopy } from "/runtime/widget-api.js";
+  ComposeThread,
+  PresentCopy,
+} from "/runtime/leaf.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { counted } from "/runtime/lib/text-format.js";
 import { Delivered, SHARDS, clock, icon, lane, median, secs } from "../orders.js";

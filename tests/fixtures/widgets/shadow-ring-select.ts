@@ -7,9 +7,9 @@ import {
   type WidgetComponent,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
+  mountShadowRoot,
+} from "/runtime/leaf.js";
 import { offerActionElement } from "/runtime/lib/controls.js";
-import { mountShadowRoot } from "/runtime/widget-api.js";
 
 class RingSelect extends HTMLElement {
   value: string | null = "first";

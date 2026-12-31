@@ -7,7 +7,7 @@ import {
   regionScrollBehavior,
   unconcealedReadingRegions,
 } from "/runtime/check-api.js";
-import { scrollerFor } from "/runtime/widget-api.js";
+import { scrollerFor } from "/runtime/leaf.js";
 
 /** Where `target` is read: the id of the reading region it stands in (null outside
  *  any), whether that region scrolls its own body (`bounded`) or flows with the box

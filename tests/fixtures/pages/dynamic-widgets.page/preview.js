@@ -1,6 +1,6 @@
 // Reveal each preview once it starts. This checks startup, not whether its
 // behavior meets the request. Generated HTML runs in an opaque sandbox.
-import { mountSample } from "/runtime/widget-api.js";
+import { mountSample } from "/runtime/leaf.js";
 
 export function stageLeafPreview(container, source, onFailure) {
   const frame = document.createElement("iframe");

@@ -3,13 +3,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Effect, Exit, Html, Schema, Scope, UiSchema } from "/vendor/effect-ui.js";
-import {
-  renderHost,
-  renderSource,
-  Kept,
-  Tell,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { renderHost, renderSource, Kept, Tell, widgetProps } from "/runtime/leaf.js";
 import { defineTestWidget } from "./test-widgets.mjs";
 import { settled } from "./timing.mjs";
 import { stageWidgetDescriptors } from "/runtime/records/widget-descriptors.js";

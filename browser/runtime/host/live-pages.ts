@@ -58,7 +58,7 @@ export const readLivePages = (get: AtomRead) => {
   return get(held.atom).pages;
 };
 
-/** Shared `UiAtom` of this machine's other live pages (`effect-widget.js`, `LivePages`),
+/** Shared `UiAtom` of this machine's other live pages (`/runtime/leaf.js`, `LivePages`),
  *  or null until the list has been heard. Subscribing asks the freshness stream for it. */
 export const LivePages = UiAtom.share(
   Atom.make((get) => readLivePages(get)),

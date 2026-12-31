@@ -1,13 +1,13 @@
 /* A widget whose field stands only once its button is pressed. With `opens="kept"` it
  * starts open where its draft holds words. Discard shuts it. */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import { WidgetField } from "/runtime/widget-api.js";
 import {
+  WidgetField,
   type WidgetComponent,
   Draft,
   renderHost,
   widgetProps,
-} from "/runtime/effect-widget.js";
+} from "/runtime/leaf.js";
 
 const Message = UiSchema.TaggedEnum({
   Toggled: {},

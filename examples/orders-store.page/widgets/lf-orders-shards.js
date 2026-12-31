@@ -23,8 +23,8 @@ import {
   renderSource,
   Kept,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { ComposeThread } from "/runtime/threads.js";
+  ComposeThread,
+} from "/runtime/leaf.js";
 import {
   DISK_CRIT,
   DISK_WARN,

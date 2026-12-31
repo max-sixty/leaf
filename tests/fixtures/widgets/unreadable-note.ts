@@ -1,12 +1,7 @@
 /* `<lf-note-source>`: its `note` output starts as a value the page can't copy (it holds
  * a function), until its Mend button makes the note the word "mended". */
 import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";
-import {
-  Leaf,
-  type WidgetComponent,
-  renderHost,
-  widgetProps,
-} from "/runtime/effect-widget.js";
+import { Leaf, type WidgetComponent, renderHost, widgetProps } from "/runtime/leaf.js";
 
 const Msg = UiSchema.TaggedEnum({ Mended: {} });
 

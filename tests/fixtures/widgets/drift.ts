@@ -7,8 +7,9 @@ import {
   renderHost,
   renderSource,
   widgetProps,
-} from "/runtime/effect-widget.js";
-import { motion, mountShadowRoot } from "/runtime/widget-api.js";
+  motion,
+  mountShadowRoot,
+} from "/runtime/leaf.js";
 
 const DriftMount = Mount.make(
   "test/Drift",

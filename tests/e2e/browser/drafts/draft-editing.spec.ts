@@ -1608,6 +1608,38 @@ test(
   },
 );
 
+test("an open editor the page hides keeps its words for Resume writing", async ({
+  page,
+  serve,
+}) => {
+  const served = await serve(
+    leafPage(
+      "Draft notes",
+      '<h1>Draft notes</h1><details id="fold" open><summary>Notes</summary>' +
+        '<lf-draft id="note"><pre>We meet at nine.</pre></lf-draft></details>',
+    ),
+  );
+  await openPage(page, served.url);
+  const editor = await openEdit(page, "note");
+  await writeField(editor, "We meet at ten.");
+  // Focus leaves the hidden editor for nowhere, as on Back to a tab that hides it
+  // before Back's return focuses anything in its place.
+  await page.evaluate(() => {
+    document.querySelector<HTMLDetailsElement>("#fold")!.open = false;
+  });
+  await expect(page.locator("body")).toBeFocused();
+  await roundTrip(page);
+  expect(await actionValues(served)).toEqual([]);
+  // A script hid the words, which the drafts store keeps for Resume writing.
+  await consumeBrowserErrors(page, {
+    code: "words-left-screen",
+    words: "We meet at ten.",
+  });
+  await pressKeys(page, "g", "i");
+  await expect(editor).toBeFocused();
+  await expectVal(editor, "We meet at ten.");
+});
+
 test("a rendered continuation click edits the exact source position", async ({
   page,
   serve,

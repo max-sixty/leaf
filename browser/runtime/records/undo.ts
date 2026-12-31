@@ -186,7 +186,7 @@ import { contents, nextDraw, registered } from "../lib/effect-helpers.js";
 import { registerPageControl } from "../base/page-controls.js";
 import { PENDING } from "../state/thread/identity.js";
 import { threadIdNamed, threadNamed, threadStateAtom } from "./thread/state.js";
-import { addressableLabelWith, kindWordWith } from "../readings/addressable-names.js";
+import { addressableLabelWith, kindWord } from "../readings/addressable-names.js";
 import { MESSAGE_BODY } from "../base/ui-marks.js";
 import { elementById, elementByIdWith } from "../readings/passages.js";
 import { seenAtRest, placeHolder } from "../dom/geometry.js";
@@ -329,7 +329,7 @@ function widgetNamed(get: AtomRead, id: string | null | undefined): Inline {
   const node = widgetNode(get, id);
   if (!node) return "a widget";
   const label = addressableLabelWith(get, node);
-  return label ? quoted(label) : `the ${kindWordWith(get, node)}`;
+  return label ? quoted(label) : `the ${kindWord(node)}`;
 }
 
 // Where a reaction stands, as Threads names its anchor.

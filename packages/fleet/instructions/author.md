@@ -70,7 +70,7 @@ Answer as for an ask request: with how the script sent the message (`sent`) and 
 
 Fleet shows a session only through a page that is being served, so the foot of its sidebar lists, under Sessions without a page, every session that its harness's own list says is running and that holds none of the pages Fleet lists, each as a session's row with nothing beneath it. Some never opened a page, and some hold a page whose server stopped. A row that leaves Fleet while its session still runs moves there too, and needs nothing from you until the user asks.
 
-Ask for a page, in the `···` of each of those sessions and of a session New session started, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness`, its id there (`session`) and its `name`. `leaf package run fleet sessions.ts list` gives its directory.
+Ask for a page, a button on the row of each of those sessions and of a session New session started, sends an `ask` action on `lf-fleet` whose `detail` names the session's `harness`, its id there (`session`) and its `name`. `leaf package run fleet sessions.ts list` gives its directory.
 
 Then write the session a short message, which says it comes from Fleet at the user's request and asks it to make its work show in Fleet. Only the session knows which way it lacks a page Fleet shows, so the message covers both: to show its work on a Leaf page, as the leaf skill says, where it has none, and to serve its page again where its server stopped.
 

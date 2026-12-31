@@ -854,6 +854,79 @@ test("a row's tooltip stands beside the sidebar", async ({ page, serve }) => {
   await expect(shown).toHaveText(["Details and actions for Draft the minutes"]);
 });
 
+test(
+  "a session without a page shows Ask for a page under the pointer or the focus",
+  { tag: "@firefox" },
+  async ({ page, serve }) => {
+    const served = await serve(FLEET, ON_FLEET);
+    const session = (id: string, name: string, changes: unknown[] = []) => ({
+      harness: "claude-code",
+      session: id,
+      name,
+      cwd: "/Users/max/workspace/aviary",
+      changes,
+    });
+    const change = { path: null, added: 0, removed: 0, landed: false };
+    await served.setData("fleet-sessions", {
+      agent: null,
+      sessions: [
+        session("nests", "Count the nests", [
+          { ...change, repository: "aviary", branch: "one", added: 1 },
+          { ...change, repository: "site", branch: "two", removed: 2 },
+        ]),
+        session("owls", "Ring the owls"),
+      ],
+    });
+    await listPages(page, [listed("a".repeat(32), "Cut the film")]);
+    await openPage(page, served.url);
+    await page.getByRole("button", { name: /^Sessions without a page/ }).click();
+    const row = (name: string) =>
+      page.locator("lf-fleet .lf-fleet-row-shell", { hasText: name });
+    const ask = (name: string) =>
+      row(name).getByRole("button", { name: "Ask for a page" });
+
+    // Pointing at the row shows the button over what its session changed in all, and each
+    // branch, by its repository where there are several, in the tooltip.
+    await expect(row("Count the nests").locator(".lf-fleet-sub-end")).toHaveText(
+      "+1 −2",
+    );
+    await expect(ask("Count the nests")).toHaveCSS("opacity", "0");
+    await row("Count the nests").hover();
+    await expect(ask("Count the nests")).toHaveCSS("opacity", "1");
+    await expect(row("Count the nests").getByRole("listitem")).toHaveText([
+      "aviary · one+1",
+      "site · two −2",
+    ]);
+
+    // The press moves nothing: the row says so and its line counts come back.
+    const parts = page.locator(
+      "lf-fleet .lf-fleet-row-shell, lf-fleet .lf-fleet-sub-end",
+    );
+    const stood = await boxes(parts);
+    await sending(page, "the ask", () => ask("Count the nests").click());
+    await expect(row("Count the nests")).toContainText("Page requested");
+    await expect(ask("Count the nests")).toHaveCount(0);
+    await expect(row("Count the nests").locator(".lf-fleet-sub-end")).toHaveCSS(
+      "opacity",
+      "1",
+    );
+    expect(await boxes(parts)).toEqual(stood);
+
+    // The button the press took away leaves focus on its row, so Tab goes on to the next.
+    await expect(row("Count the nests")).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(ask("Ring the owls")).toBeFocused();
+    await expect(ask("Ring the owls")).toHaveCSS("opacity", "1");
+    await sending(page, "the ask by keyboard", () => page.keyboard.press("Enter"));
+    await expect(row("Ring the owls")).toBeFocused();
+    await expect(row("Ring the owls")).toContainText("Page requested");
+    expect(await requested(served, "ask")).toMatchObject([
+      { harness: "claude-code", session: "nests" },
+      { harness: "claude-code", session: "owls" },
+    ]);
+  },
+);
+
 test("the shown page stays while its server restarts", async ({ page, serve }) => {
   const served = await serve(FLEET, ON_FLEET);
   const survey = listed("c".repeat(32), "Survey notes");
@@ -1282,10 +1355,9 @@ test.describe("the summary", () => {
     await listPages(page, PAGES);
     await openPage(page, withPage(served.url, "summary"));
     const { view, said, open, goal, box } = summaryOf(page);
-    const under = async (words: string) => {
-      const log = await view.locator(".lf-fleet-log").boundingBox();
-      return (await said(words).boundingBox())!.y - log!.y;
-    };
+    const log = view.locator(".lf-fleet-log");
+    const under = async (words: string) =>
+      (await said(words).boundingBox())!.y - (await log.boundingBox())!.y;
     await open("how did it go?");
     await expect.poll(() => under("Day 2.")).toBeLessThan(24);
     expect(await under("Day 2.")).toBeGreaterThanOrEqual(0);
@@ -1304,6 +1376,28 @@ test.describe("the summary", () => {
     await expect(said("Day 5.")).toHaveCount(1);
     await expect.poll(() => under("Day 4.")).toBeLessThan(24);
     expect(await under("Day 4.")).toBeGreaterThanOrEqual(0);
+
+    await test.step("the reply box stands whole over messages passing under it", async () => {
+      await page.setViewportSize({ width: 1200, height: 600 });
+      // Focus in the thread would show its edges whole.
+      await expect(view).toBeFocused();
+      /** The box and the ground beside it, as wide as the messages. */
+      const foot = async () => {
+        const { x, width } = (await said("Day 1.").boundingBox())!;
+        const { y, height } = (await box.boundingBox())!;
+        return page.screenshot({ clip: { x, y, width, height } });
+      };
+      await log.evaluate((node) => void (node.scrollTop = node.scrollHeight));
+      await expect(log).not.toHaveAttribute("data-lf-more-below", /.*/);
+      const atEnd = await foot();
+      // The ground of the user's own message differs from the box's.
+      const below = async () =>
+        (await said("and then?").boundingBox())!.y - (await box.boundingBox())!.y;
+      await log.evaluate((node, by) => void (node.scrollTop += by), (await below()) - 8);
+      await expect.poll(below).toBeCloseTo(8, 0);
+      await expect(log).toHaveAttribute("data-lf-more-below", "");
+      expect((await foot()).equals(atEnd)).toBe(true);
+    });
   });
 
   test("on Fleet's own page, every box stands on the one colour that tells it from the page", async ({

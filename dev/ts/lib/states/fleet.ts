@@ -432,9 +432,15 @@ const openCount = async (page: Playwright.Page, ctx: DriveContext) => {
     .locator(".lf-fleet-thread", { hasText: "why is the count" })
     .last()
     .click();
-  await ctx
-    .expect(page.locator(".lf-fleet-log").getByText("Opening each photo"))
-    .toBeVisible();
+  const log = page.locator(".lf-fleet-log");
+  await ctx.expect(log.getByText("Opening each photo")).toBeVisible();
+  await page.locator(".lf-fleet-summary-head").click({ position: { x: 4, y: 4 } });
+  // Partway, where one of the user's messages passes under the reply box.
+  await log.locator(".lf-msg", { hasText: "still slow" }).evaluate((mine) => {
+    const reply = mine.closest(".lf-page-thread")!.querySelector(".lf-compose-field")!;
+    mine.closest(".lf-fleet-log")!.scrollTop +=
+      mine.getBoundingClientRect().top - reply.getBoundingClientRect().top + 22;
+  });
   await settle(page);
 };
 
@@ -453,7 +459,7 @@ export async function fleetChat(
   ctx: DriveContext,
 ): Promise<void> {
   await fleetSummary(page, ctx);
-  await page.getByRole("radio", { name: "Chat", exact: true }).click();
+  await page.getByRole("radio", { name: /^Chat/ }).click();
   await openCount(page, ctx);
 }
 
@@ -515,7 +521,6 @@ export async function fleetSessions(
     .locator(".lf-fleet-row-shell")
     .first();
   await first.hover();
-  await first.getByRole("button", { name: /^Details and actions for/ }).click();
-  await page.getByRole("button", { name: "Ask for a page" }).click();
+  await first.getByRole("button", { name: "Ask for a page" }).click();
   await settle(page);
 }

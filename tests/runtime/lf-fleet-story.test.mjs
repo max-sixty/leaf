@@ -298,7 +298,7 @@ test("a row's menu says how its session or page stands, each only of itself", ()
   });
 });
 
-test("a session shows summed unlanded git changes, lists worktrees in its menu, and prefixes multi-repo changes", () => {
+test("a session shows summed unlanded git changes and lists worktrees in its menu", () => {
   const home = "/Users/max/workspace";
   const change = (branch, extra = {}) => ({
     path: null,
@@ -328,12 +328,6 @@ test("a session shows summed unlanded git changes, lists worktrees in its menu, 
       running("solo", "Survey", {
         changes: [change("survey", { added: 3, removed: 1, landed: true })],
       }),
-      running("bare", "Count", {
-        changes: [
-          change("one", { added: 1 }),
-          change("two", { removed: 2, repository: "site" }),
-        ],
-      }),
     ],
   };
   const held = { session: "launch", name: "Campaign: launch" };
@@ -350,24 +344,13 @@ test("a session shows summed unlanded git changes, lists worktrees in its menu, 
     s.expect(Locator.inside(head, Locator.className("lf-fleet-sub-end"))).toHaveText(
       "+1,682 −283",
     );
-    // Landed-only solo session falls back to <lf-age> (no line counts), while unpaged Count sums "+1 −2".
+    // Landed-only solo session falls back to <lf-age> (no line counts).
     s.expect(Locator.inside(rowBtn("Survey notes"), Locator.tag("lf-age"))).toHaveCount(
       1,
-    );
-    const bareRow = Locator.make("unpaged row(Count)", (root) =>
-      Locator.elements(root).filter(
-        (node) =>
-          (node.attrs.class ?? "").includes("lf-fleet-row-shell") &&
-          Locator.textOf(node).includes("Count"),
-      ),
-    );
-    s.expect(Locator.inside(bareRow, Locator.className("lf-fleet-sub-end"))).toHaveText(
-      "+1 −2",
     );
     const surveyMenu = popoverFor("Survey notes");
     const headMenu = popoverFor("Campaign: launch");
     const beneathMenu = popoverFor("Cut the film");
-    const bareMenu = popoverFor("Count");
 
     const itemsIn = (menu) =>
       s
@@ -383,8 +366,6 @@ test("a session shows summed unlanded git changes, lists worktrees in its menu, 
     assert.deepEqual(itemsIn(beneathMenu), []);
     s.expect(popAct("Cut the film", "Close page")).toExist();
     assert.deepEqual(itemsIn(surveyMenu), ["surveylanded"]);
-    // Multi-repo unpaged session prefixes each item with its repository.
-    assert.deepEqual(itemsIn(bareMenu), ["leaf · one+1", "site · two −2"]);
   });
 });
 
@@ -520,7 +501,7 @@ test("launch requests stand until answered/resolved, and stand for their session
   });
 
   // 3. Answered launch naming a running session stands as that session's row (hiding
-  //    "Sessions without a page"), exposes "Ask for a page" in its menu, opens its thread,
+  //    "Sessions without a page"), shows "Ask for a page" on it, opens its thread,
   //    and yields once the session's live page arrives.
   const startedState = {
     launch: unitMap({
@@ -549,7 +530,7 @@ test("launch requests stand until answered/resolved, and stand for their session
     s.expect(Locator.text("Sessions without a page", { exact: false })).toHaveCount(0);
     const launchBtn = rowBtn(PROMPT);
     s.expect(launchBtn).toHaveText(/Started · Claude Code/);
-    s.expect(popAct(PROMPT, "Ask for a page")).toExist();
+    s.expect(HtmlLocator.role("button", { name: "Ask for a page" })).toExist();
     s.click(launchBtn)
       .expectExact(OpenThread.make({ thread: "t-ok" }))
       .resolve(OpenThread, Component.noop);
@@ -946,7 +927,7 @@ test("per-unit Park/Unpark handles concurrent parked entries, moves to pageAfter
   });
 });
 
-test("addressed arrival, Sweep stepping + Escape, and sessions without a page + pending Ask guard", () => {
+test("addressed arrival, Sweep stepping + Escape, and sessions without a page ask for one", () => {
   const importer = "a".repeat(32);
   const baffles = "b".repeat(32);
   const survey = "c".repeat(32);
@@ -981,7 +962,8 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page + 
     assert.equal(s.model.sweep, null);
   });
 
-  // 2. Sessions without a page: folded band, search filter, AskForPage keeps search & guards double ask.
+  // 2. Sessions without a page: folded band, search filter, and AskForPage, which keeps
+  //    the search and takes its button away until the request is settled.
   const sessions = {
     agent: null,
     sessions: [
@@ -1014,10 +996,10 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page + 
     s.expect(Locator.text("restart-nudge-sessions", { exact: false })).toExist();
     s.expect(Locator.text("Count the visitors", { exact: false })).toHaveCount(0);
 
-    // Filter "e" stays intact when AskForPage runs; pending ask disables repeat click.
-    s.type(search, "e");
-    const askBtn = popAct("Count the visitors", "Ask for a page");
-    s.click(askBtn);
+    // Filter "count" stays intact when AskForPage runs, and focus stays on the row.
+    s.type(search, "count");
+    const askBtn = HtmlLocator.role("button", { name: "Ask for a page" });
+    s.click(askBtn).resolve(Focus, Component.noop);
     resolveDateRequest(s, {
       subject: "codex:chat-1",
       verb: "ask",
@@ -1037,28 +1019,40 @@ test("addressed arrival, Sweep stepping + Escape, and sessions without a page + 
         summary: "Asked Count the visitors for a page",
       }),
     ).resolve(RecordAction, Component.noop);
-    s.expect(search).toHaveValue("e");
+    s.expect(search).toHaveValue("count");
 
-    // With pending ask in state, row shows "Page requested" and second click is ignored.
-    s.props(
-      fleetProps({
-        sessions,
-        state: {
-          ask: unitMap({
-            [`codex:chat-1@${NOW}`]: {
-              request: `codex:chat-1@${NOW}`,
-              asked: NOW,
-              harness: "codex",
-              session: "chat-1",
-              name: "Count the visitors",
-            },
-          }),
-        },
-      }),
-    );
+    // With the ask in state, the row says "Page requested" and loses its button.
+    const request = `codex:chat-1@${NOW}`;
+    const asked = {
+      sessions,
+      state: {
+        ask: unitMap({
+          [request]: {
+            request,
+            asked: NOW,
+            harness: "codex",
+            session: "chat-1",
+            name: "Count the visitors",
+          },
+        }),
+      },
+    };
+    s.props(fleetProps(asked));
     s.expect(Locator.text("Page requested", { exact: false })).toExist();
-    s.expect(askBtn).toHaveAttribute("aria-disabled", "true");
-    s.click(askBtn).expectIgnored();
+    s.expect(askBtn).toHaveCount(0);
+
+    // Once the agent answers, the row says its words and a press opens the answer.
+    const line = "Asked it for a page";
+    const answers = {
+      answers: { [request]: { thread: "t-ask", line, failed: false } },
+    };
+    s.props(fleetProps({ ...asked, answers }));
+    s.shared(FleetThreads, {
+      "t-ask": { resolved: false, userTurn: false, unread: false },
+    });
+    s.click(rowBtn(line))
+      .expectExact(OpenThread.make({ thread: "t-ask" }))
+      .resolve(OpenThread, Component.noop);
   });
 });
 

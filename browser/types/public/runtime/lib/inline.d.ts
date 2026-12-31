@@ -30,9 +30,6 @@ export declare function normalizeInline(raw: readonly InlineNode[]): Inline;
 /** Join non-empty `Inline` runs with `separator`, staying a plain string when all parts
  *  are plain strings. */
 export declare function joinInline(parts: readonly (Inline | null | undefined | false)[], separator: string): Inline;
-/** Capitalize the opening character when `value` begins with plain prose, leaving an
- *  opening inline element (such as `<code>`) untouched. */
-export declare function capitalizeInline(value: Inline): Inline;
 /** Truncate `value` to at most `cap` code points at a word boundary in the second half,
  *  appending `"…"` and closing every open inline element cleanly. */
 export declare function excerptInline(value: Inline, cap: number): Inline;

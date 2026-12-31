@@ -4,7 +4,7 @@ import { Component, Context, Html, Mount, Positioning, Schema, Stream } from "..
 import { View } from "../../deps/effect/dist/ui/index.js";
 import { PreviewCardTriggerElement } from "../../deps/effect/dist/ui/kit/index.js";
 declare const Keys: Schema.$Array<Schema.$Array<Schema.String>>;
-export type TooltipKeys = typeof Keys.Type;
+type TooltipKeys = typeof Keys.Type;
 declare const TooltipReading_base: Context.ServiceClass<TooltipReading, "leaf/TooltipReading", {
     readonly opens: (control: Element) => Promise<boolean>;
     readonly keys: (control: Element) => TooltipKeys;
@@ -60,7 +60,7 @@ export declare const LINK_PREVIEW = "lf-link-preview";
  *  under Leaf's prefix, which no reader of the author's ids takes for one. */
 export declare const placeLink: <Msg, R = never>(h: Html.H<Msg>, link: PreviewCardTriggerElement<Msg, R>, key: string) => PreviewCardTriggerElement<Msg, R>;
 /** What a tooltip says: a name, and lines of detail under it. */
-export type TooltipWords<Msg, R = never> = {
+type TooltipWords<Msg, R = never> = {
     name?: View.Input<Msg, R> | undefined;
     detail?: readonly View.Input<Msg, R>[] | undefined;
 };

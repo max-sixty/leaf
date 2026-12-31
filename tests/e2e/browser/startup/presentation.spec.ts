@@ -434,10 +434,10 @@ lf-motion-light button.chosen, :host(lf-motion-shadow) button.chosen { backgroun
         expect(
           await button.evaluate((n) => ({
             transition: getComputedStyle(n).transitionProperty,
-            colour: getComputedStyle(n).backgroundColor,
+            color: getComputedStyle(n).backgroundColor,
             animations: n.getAnimations().length,
           })),
-        ).toEqual({ transition: "none", colour: "rgb(40, 50, 60)", animations: 0 });
+        ).toEqual({ transition: "none", color: "rgb(40, 50, 60)", animations: 0 });
         await expect(pulse).toHaveCSS("animation-iteration-count", "1");
         await page.waitForFunction((id) => {
           const host = document.getElementById(id)!;

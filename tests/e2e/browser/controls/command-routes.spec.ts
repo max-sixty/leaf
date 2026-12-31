@@ -41,10 +41,10 @@ const KEYBOARD_HINT_REGISTRY = {
   },
 };
 
-/** Files that serve `lf-keyboard-probe` as the fixture widget `module`. */
-const probe = (module: string) => ({
+/** Files that serve `lf-keyboard-probe` as the widget fixture named `fixture`. */
+const probe = (fixture: string) => ({
   files: pageWidgets(KEYBOARD_HINT_REGISTRY, {
-    "lf-keyboard-probe.js": widgetFixture(`command-${module}-probe`),
+    "lf-keyboard-probe.js": widgetFixture(fixture),
   }),
 });
 const ACTION_QUESTION =
@@ -180,7 +180,7 @@ for (const annotationMode of ["overlay", "page"] as const) {
     if (annotationMode === "page") {
       source = source.replace("<body>", '<body data-annotations="page">');
     }
-    const served = await serve(source, probe("apply"));
+    const served = await serve(source, probe("command-apply-probe"));
     await openPage(page, served.url);
 
     await expect(page.locator(".lf-margin-projection")).toHaveCount(
@@ -241,7 +241,7 @@ test("a question's answer works by its digit while its command runs", async ({
         '<lf-group id="question" label="Apply the operation?"><h2 id="question-h">Apply the operation?</h2>' +
         '<lf-keyboard-probe id="probe"></lf-keyboard-probe></lf-group>',
     ),
-    probe("apply"),
+    probe("command-apply-probe"),
   );
   await openPage(page, served.url);
 
@@ -341,7 +341,7 @@ test("an unavailable command keeps its key beside an enabled sibling", async ({
       "<h1>Command routes</h1><section><h2>Apply an action</h2>" +
         '<lf-keyboard-probe id="probe" settled></lf-keyboard-probe></section>',
     ),
-    probe("sibling"),
+    probe("command-sibling-probe"),
   );
   await openPage(page, served.url);
 
@@ -386,7 +386,7 @@ test("a question's answers take digits in order, beside the keys their widget gi
 }) => {
   const served = await serve(
     leafPage("explicit context commands", ACTION_QUESTION),
-    probe("answers"),
+    probe("command-answers-probe"),
   );
   await openPage(page, served.url);
 
@@ -434,7 +434,7 @@ test("an answer by Escape runs by its key in its widget and from the reference",
 }) => {
   const served = await serve(
     leafPage("contextual escape", ACTION_QUESTION),
-    probe("escape"),
+    probe("command-escape-probe"),
   );
   await openPage(page, served.url);
 

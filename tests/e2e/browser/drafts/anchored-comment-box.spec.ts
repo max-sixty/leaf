@@ -25,7 +25,7 @@ import {
 import { expect, test } from "../../harness/fixtures.ts";
 import { inPage } from "../../harness/in-page.ts";
 import { QUESTION_PAGE } from "../../harness/pages.ts";
-import { tokenColour } from "../../harness/rings.ts";
+import { tokenColor } from "../../harness/rings.ts";
 import { leafPage, LONG_PAGE, type ServeFixture } from "../../harness/serve.ts";
 import {
   allowClipboard,
@@ -182,7 +182,7 @@ test.describe("single-space message content with shift watch", () => {
       const send = surface.locator(".lf-compose-submit");
       await writeField(field, " ");
       await expect(send).toHaveAttribute("aria-disabled", "false");
-      await expect(send).toHaveCSS("color", await tokenColour(page, "--lf-ok-ink"));
+      await expect(send).toHaveCSS("color", await tokenColor(page, "--lf-ok-ink"));
       if (boxKind !== "anchored-comment-box") {
         await sending(page, `the ${boxKind} message`, () =>
           field.press("ControlOrMeta+Enter"),
@@ -194,7 +194,7 @@ test.describe("single-space message content with shift watch", () => {
         await send.hover();
         const hovered = await glyphActionFace(send);
         expect(hovered.press).toBe("rgba(0, 0, 0, 0)");
-        expect(hovered.disc).toBe(await tokenColour(page, "--lf-ok-tint"));
+        expect(hovered.disc).toBe(await tokenColor(page, "--lf-ok-tint"));
         await sending(page, `the ${boxKind} message`, () => send.click());
       }
       const messages = (await served.readEvents()).filter(

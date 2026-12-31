@@ -381,7 +381,9 @@ test(
 
     const firstHeld = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
-    await context.route("**/leaf.js", async (route) => {
+    // A WebKit reload reuses every module the old document preloaded without asking for
+    // it, so there the hold lands on the registry read Leaf waits for instead.
+    await context.route("**/{leaf.js,registry.json}", async (route) => {
       firstHeld.resolve();
       await release.promise;
       await route.continue().catch(() => {});
@@ -401,7 +403,7 @@ test(
       );
     } finally {
       release.resolve();
-      await context.unroute("**/leaf.js");
+      await context.unroute("**/{leaf.js,registry.json}");
     }
 
     await waitUntilReady(visit);

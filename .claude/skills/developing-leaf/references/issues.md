@@ -12,10 +12,13 @@ at most one queue label:
 - **No queue label** — active work. Tend triages it on open, attempts a fix, and
   retries stalled work on its weekly sweep.
 - **`backlog`** — queued for the maintainer, local sessions, or
-  `/fan-out-backlog`. Tend leaves it alone unless explicitly mentioned
+  `/fan-out-backlog`. Tend works it only when explicitly mentioned
   (`@leaf-agent`).
-- **`etc`** — someday or waiting on a stated trigger. Both Tend and
-  `/fan-out-backlog` leave it alone.
+- **`etc`** — someday or waiting on a stated trigger. `/fan-out-backlog` leaves it
+  alone, and Tend works it only when mentioned.
+
+Tend's weekly run closes `backlog` and `etc` issues that are settled and comments on
+those whose trigger fired or whose facts moved, but builds none of them.
 
 Closed issues waiting on a trigger carry **`postponed`** (reopen only when the
 trigger in the closing comment fires). Theme labels, such as `ux` and

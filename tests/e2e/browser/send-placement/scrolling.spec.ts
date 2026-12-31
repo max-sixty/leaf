@@ -30,7 +30,11 @@ import {
   waitUntilReady,
   wordBox,
 } from "../../harness/waits.ts";
-import { scrollWrites, withLaunchedWatchedBrowser } from "../../harness/watches.ts";
+import {
+  consumeBrowserErrors,
+  scrollWrites,
+  withLaunchedWatchedBrowser,
+} from "../../harness/watches.ts";
 import { readCaret } from "../drafts/helpers.ts";
 import {
   assertFollowsInEveryFrame,
@@ -823,6 +827,34 @@ for (const [surface, selector] of [
     },
   );
 }
+
+test("an open comment box follows its words as a picture over them loads late", async ({
+  page,
+  serve,
+}) => {
+  // The page is shorter than its window, so its own size says nothing of the move.
+  const served = await serve(
+    leafPage("A late picture", `<h1>Work</h1><img id="late" alt="Plan">${PASSAGE}`),
+  );
+  await openPage(page, served.url);
+  const target = page.locator("#paint-target");
+  await pointAt(target);
+  await expect(page.locator(FIELD)).toBeFocused();
+  await rendered(page);
+  const offset = async () => (await boxEdges(page)).top - (await boundsOf(target)).y;
+  const before = { offset: await offset(), top: (await boundsOf(target)).y };
+  await page.locator("#late").evaluate((picture: HTMLImageElement) => {
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="90"/>';
+    picture.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+    return picture.decode();
+  });
+  expect((await boundsOf(target)).y).toBeGreaterThan(before.top + 40);
+  await expect
+    .poll(async () => Math.abs((await offset()) - before.offset))
+    .toBeLessThan(1);
+  // The picture, which says no size of its own, moves the page.
+  await consumeBrowserErrors(page, { code: "moved-without-input" });
+});
 
 test("a wheel during a placement's solve is carried exactly once", async ({
   page,

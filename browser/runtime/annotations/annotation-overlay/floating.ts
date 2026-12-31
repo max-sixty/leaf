@@ -408,22 +408,22 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
   const inPagePixels = () =>
     floating.getClientRects().length > 0 &&
     onlyPageScrolls(floating.parentElement!) &&
-    elementMatrix(floating.parentElement!).isIdentity;
+    elementMatrix(floating).isIdentity;
   // Whether an answer that stands the box beside `context`'s words can stand it in the
   // document, which every engine scrolls with the words: only the page's scroll moves
   // them, and the box, with what hangs off it, lies inside the page, which it would
   // lengthen otherwise.
   function standsInDocument(context: Node, answer: Position) {
-    const { scale }: AnchorAtData = answer.middlewareData.anchorAt;
-    if (scale.x !== 1 || scale.y !== 1 || !inPagePixels()) return false;
     const { left, top, right, bottom } = clientBox(answer);
     return (
+      inPagePixels() &&
       contains(pageExtent(), {
         left,
         top,
         right: Math.max(right, left + floating.scrollWidth),
         bottom: Math.max(bottom, top + floating.scrollHeight),
-      }) && onlyPageScrolls(context)
+      }) &&
+      onlyPageScrolls(context)
     );
   }
   // Layout moves the words without a box in the document, so it is stood by them again

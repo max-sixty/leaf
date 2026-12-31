@@ -2710,16 +2710,24 @@ test("a strip marks its open tab by the way it runs", async ({ browser, serve })
     strip.evaluate((el) => {
       const tab = el.querySelector('[aria-selected="true"]')!;
       const name = getComputedStyle(tab.querySelector(".lf-tab-name")!);
-      const edge = (row: Element) => getComputedStyle(row).borderInlineStartColor;
+      // A row's stripe is its out-of-flow `::after`, standing at the row's own start edge.
+      const lined = (row: Element) => {
+        const stripe = getComputedStyle(row, "::after");
+        return (
+          stripe.content !== "none" &&
+          stripe.position === "absolute" &&
+          getComputedStyle(row).position !== "static" &&
+          Number.parseFloat(stripe.inlineSize) > 0 &&
+          stripe.backgroundColor !== getComputedStyle(row).backgroundColor
+        );
+      };
       const other = el.querySelector('[aria-selected="false"]')!;
       return {
         flow: getComputedStyle(el).flexDirection,
         filledRow:
           getComputedStyle(tab).backgroundColor !==
           getComputedStyle(other).backgroundColor,
-        linedRow:
-          Number.parseFloat(getComputedStyle(tab).borderInlineStartWidth) > 0 &&
-          edge(tab) !== edge(other),
+        linedRow: lined(tab) && !lined(other),
         rule: Number.parseFloat(name.borderBottomWidth),
         ruleInk: name.borderBottomColor === name.color,
       };

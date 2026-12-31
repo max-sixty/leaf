@@ -27,7 +27,7 @@ input. In the Codex 0.177.1 schema (`codex app-server generate-json-schema
   `already has an active writer` (`$CODEX_HOME/thread-writer-locks/<id>.lock`), and
   `turn/start` with `thread not found`. `codex app-server proxy` relays bytes to a
   socket that speaks WebSocket, so JSON written to it gets no reply; connect as
-  `app_server_connect` does.
+  `connectAppServer` (`server/agents/app-server.ts`) does.
 - **`CODEX_APP_SERVER_USE_LOCAL_DAEMON=1`** doesn't move the app onto the daemon. Its
   gate refuses any config override, and the app always passes one.
 - **`CODEX_APP_SERVER_WS_URL`** does move it, for an app launched with the variable set
@@ -72,9 +72,9 @@ open -n -g -j --env CODEX_HOME="$home" --env CODEX_ELECTRON_USER_DATA_PATH="$dat
 ### The transcript record of a tool output
 
 A turn the website's host starts opens on a tool output, and Leaf reads in the task's
-transcript that it entered the model's context (`harnesses.codex.codex_entered`). Codex
-0.166.0-alpha.6, the app's bundled binary then, wrote this for a tool output a probe
-sent, so its text is the probe's own:
+transcript that it entered the model's context (`enteredContext` in
+`server/agents/harnesses/codex.ts`). Codex 0.166.0-alpha.6, the app's bundled binary
+then, wrote this for a tool output a probe sent, so its text is the probe's own:
 
 ```text
 {"timestamp":"2026-11-05T06:37:47.820Z","ordinal":24,"type":"event_msg","payload":{"type":"item_completed","thread_id":"01a1aa6d-7a33-7b10-bfa5-4abf3d94c58c","turn_id":"01a1aa6d-8980-78a3-a770-578d863dcacd","item":{"type":"FunctionCallOutput","id":"fco_01a1aa6d-8980-78a3-a770-579bc2e71e00","name":"leaf_delivery","output":"{\"id\": \"probe0001\", \"note\": \"Leaf probe baseline. Reply with exactly the word: baseline\"}"},"started_at_ms":1793860667820,"completed_at_ms":1793860667820}}
@@ -89,8 +89,8 @@ hands the turn the input it started with.
 To capture the record again, run the app's binary
 (`Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex app-server`) on stdio
 with `CODEX_HOME` set to an empty directory. Send `initialize`, `initialized`,
-`thread/start` and a `turn/start` built by `codex.app_server_turn_start_params`, then
-read the record back:
+`thread/start` and a `turn/start` built by `appServerTurnStartParams`
+(`worker/server/agent.ts`), then read the record back:
 
 ```bash
 jq -c 'select(.type == "event_msg" and .payload.type == "item_completed"

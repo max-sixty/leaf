@@ -358,7 +358,6 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
             yield* stopOnScopeExit(pg);
             const orig = yield* claims.prepare(h, pg, pg);
             const started = yield* startPage(pg, {
-              alongside: true,
               claim: orig,
               harness: h,
             });
@@ -426,7 +425,6 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           yield* writeLayer(s2.pg, KERNEL_PROTOCOL + 1);
           const nextClaim = yield* claims.prepare(h, s2.pg, s2.pg);
           const prepErr = yield* startPage(s2.pg, {
-            alongside: true,
             claim: nextClaim,
             harness: h,
           }).pipe(Effect.flip);
@@ -436,7 +434,6 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
 
           const expectedNext = { ...nextClaim, ts: s2.claimBefore!.claim.ts };
           const cancelled = yield* startPage(s2.pg, {
-            alongside: true,
             claim: nextClaim,
             harness: h,
             serve: () =>
@@ -471,7 +468,6 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
               const err = yield* startPage(pg, {
                 claim: c,
                 harness: cand,
-                alongside: true,
               }).pipe(Effect.flip);
               assert.instanceOf(err, RefusedError);
               assert.include(err.reason, "this session has ended");
@@ -514,7 +510,6 @@ await Effect.runPromise(cmdInit(${JSON.stringify(page)}).pipe(Effect.provide(lay
           );
           const pubErr = yield* Effect.scoped(
             startPage(s4.pg, {
-              alongside: true,
               claim: intent,
               harness: h,
               serve: (d, o) =>

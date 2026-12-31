@@ -101,7 +101,7 @@ async function claimPage(
   env: NodeJS.ProcessEnv,
   backdateHours?: number,
 ) {
-  await served.run(["page", "claim", "--alongside", served.pageDir], { env });
+  await served.run(["page", "claim", served.pageDir], { env });
   if (backdateHours !== undefined) {
     const claimsDir = path.join(env["XDG_STATE_HOME"]!, "leaf", "claims");
     const ts = new Date(Date.now() - backdateHours * 3600 * 1000).toISOString();

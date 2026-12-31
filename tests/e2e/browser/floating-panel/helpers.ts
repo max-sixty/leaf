@@ -318,7 +318,7 @@ export const claimPage = (
   env?: NodeJS.ProcessEnv,
 ) =>
   served.run(
-    ["page", "claim", "--alongside", served.pageDir],
+    ["page", "claim", served.pageDir],
     env !== undefined ? { env } : undefined,
   );
 

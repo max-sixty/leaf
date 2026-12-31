@@ -341,38 +341,19 @@ export const handoffPage = Effect.fn("hosting.handoffPage")(function* (
   };
 });
 
-/** Refuse claiming `pageDir` while `harness`'s session holds another active page. */
-const refuseOtherOwned = Effect.fn("hosting.refuseOtherOwned")(function* (
-  pageDir: string,
+/** Tell `harness`'s session which other pages it holds as it takes `pageDir`. */
+const noteOtherHeld = Effect.fn("hosting.noteOtherHeld")(function* (
+  canonicalDir: string,
   harness: HarnessInstance,
-  options?: { readonly offerPersistent?: boolean },
 ): Effect.fn.Return<
   void,
   RefusedError | LockedRecordError,
   FileSystem.FileSystem | Path.Path | Claims
 > {
   const claims = yield* Claims;
-  const canonicalDir = yield* canonicalPath(pageDir);
-  const held = yield* claims.held(harness.session);
-  if (held.length === 0 || held.some((item) => item.claim.page === canonicalDir)) {
-    return;
-  }
-  const optionsText = [
-    ...(options?.offerPersistent
-      ? [
-          "to try a copy out, `--lifetime persistent` serves it and no session " +
-            "hears its input, until `leaf server stop`",
-        ]
-      : []),
-    "for a second page the user will use, `--alongside`",
-    "close each finished page with `leaf page close <page>`",
-  ];
-  const pagesText = held.map((item) => item.claim.page).join(", ");
-  return yield* new RefusedError({
-    reason:
-      `this session already holds ${pagesText}; ` +
-      `${optionsText.slice(0, -1).join("; ")}; or ${optionsText[optionsText.length - 1]!}`,
-  });
+  const held = (yield* claims.held(harness.session)).map(({ claim }) => claim.page);
+  if (held.length === 0 || held.includes(canonicalDir)) return;
+  yield* noteFindings(agentFindings.otherPagesHeld(held));
 });
 
 /** Publish `claim` under `pageDir`'s log lock and ensure `harness`'s delivery adapter is live. */
@@ -421,7 +402,6 @@ const publishClaimWithAdapter = Effect.fn("hosting.publishClaimWithAdapter")(fun
 /** Claim `pageDir` for the active agent session without starting/stopping its server. */
 export const cmdClaim = Effect.fn("hosting.cmdClaim")(function* (
   pageDir: string,
-  options?: { readonly alongside?: boolean },
 ): Effect.fn.Return<
   {
     readonly session: string;
@@ -460,9 +440,7 @@ export const cmdClaim = Effect.fn("hosting.cmdClaim")(function* (
       findings: [refusal],
     });
   }
-  if (!options?.alongside) {
-    yield* refuseOtherOwned(canonicalDir, harness);
-  }
+  yield* noteOtherHeld(canonicalDir, harness);
   const prepared = yield* claims.prepare(harness, canonicalDir, process.cwd());
   yield* publishClaimWithAdapter(canonicalDir, prepared, harness);
   yield* renewForCommand(canonicalDir);
@@ -1084,7 +1062,6 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
     readonly host?: string | undefined;
     readonly port?: number | undefined;
     readonly lifetime?: ServiceLifetime | undefined;
-    readonly alongside?: boolean | undefined;
     readonly claim?: PageClaim | null | undefined;
     readonly harness?: HarnessInstance | null | undefined;
     readonly deadline?: Duration.Input | undefined;
@@ -1147,9 +1124,7 @@ export const startPage = Effect.fn("hosting.startPage")(function* <R = never>(
   if (claim !== null) {
     if (harness !== null) {
       yield* claims.refuseHeld(canonicalDir, harness);
-      if (!options?.alongside) {
-        yield* refuseOtherOwned(canonicalDir, harness, { offerPersistent: true });
-      }
+      yield* noteOtherHeld(canonicalDir, harness);
     }
     // A server started for the page would refuse it too, but could pass back only words.
     yield* requireLayerRecord(canonicalDir);

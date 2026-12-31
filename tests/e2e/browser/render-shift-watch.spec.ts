@@ -60,6 +60,11 @@ interface EvidenceTerm {
   readonly axis: "left" | "top";
   readonly amount: number;
 }
+interface AnchorEnd {
+  readonly node: readonly string[];
+  readonly anchored: { readonly left: boolean; readonly top: boolean };
+  readonly rect: { readonly top: number } | null;
+}
 interface ShiftEvidence {
   readonly kind: string;
   readonly comparisons: readonly {
@@ -67,6 +72,14 @@ interface ShiftEvidence {
     readonly scroll_credit: { readonly left: number; readonly top: number };
     readonly animation_credit: { readonly left: number; readonly top: number };
     readonly residual: { readonly left: number; readonly top: number };
+    readonly page_scroll: {
+      readonly before: { readonly left: number; readonly top: number } | null;
+      readonly after: { readonly left: number; readonly top: number } | null;
+    };
+    readonly anchor: {
+      readonly before: AnchorEnd | null;
+      readonly after: AnchorEnd | null;
+    };
     readonly scroll_terms: readonly EvidenceTerm[];
     readonly animation_terms: readonly EvidenceTerm[];
     readonly size_propagation: readonly {
@@ -313,6 +326,35 @@ function assertShiftEvidence(problem: WatchProblem): ShiftEvidence {
 // ============================================================================
 // 1. Core passive detection, multi-frame runs, visibility & 5-source cap
 // ============================================================================
+
+test("an uncredited move names the page's scroll and the anchor it stands by", async ({
+  page,
+}) => {
+  await openDoc(
+    page,
+    `<!doctype html><body style="margin:0"><div style="height:2000px">
+    <div id="target" style="anchor-name:--target;margin-top:300px;width:70px;height:30px">T</div></div>
+    <button id="portal" style="position:fixed;position-anchor:--target;left:100px;--y:10px;top:calc(anchor(top) + var(--y))">Portal</button></body>`,
+  );
+  await page.evaluate("scrollTo(0, 120)");
+  await paint(page);
+  await page.evaluate(`portal.style.setProperty("--y", "50px")`);
+  await paint(page);
+  await judgeWatches(page);
+  const errors = takeBrowserErrors(page);
+  const moved = errors.find(movedWithin("button#portal", [0, 40]));
+  expect(moved).toBeDefined();
+  const [c] = assertShiftEvidence(moved!).comparisons;
+  expect(c!.page_scroll).toEqual({
+    before: { left: 0, top: 120 },
+    after: { left: 0, top: 120 },
+  });
+  for (const end of [c!.anchor.before, c!.anchor.after]) {
+    expect(within(end!.node, "div#target")).toBe(true);
+    expect(end!.anchored.top).toBe(true);
+    expect(end!.rect!.top).toBe(180);
+  }
+});
 
 test(
   "core findings work across engines without layout-shift entries and verify evidence",

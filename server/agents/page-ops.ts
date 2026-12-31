@@ -402,6 +402,13 @@ export const agentFindings = {
       `${formatUnansweredStrings(answers)}; serving or claiming the page does not answer them`,
       { answers },
     ),
+  otherPagesHeld: (pages: ReadonlyArray<string>): StructuredFinding =>
+    makeStructuredFinding(
+      "other-pages-held",
+      "warning",
+      `this session also holds ${pages.join(", ")}`,
+      { pages },
+    ),
   pageReleasedWithWork: (v: {
     readonly page: string;
     readonly unacknowledged: number;

@@ -1021,10 +1021,12 @@ test(
     );
     await navSettled(page);
     await page.goto(`${served.url}elsewhere`);
-    await Promise.all([
-      page.waitForURL((url) => !url.href.endsWith("elsewhere")),
-      page.evaluate(() => history.go(-2)),
-    ]);
+    // The page left for is this page too, and its runtime drops `elsewhere` from its own
+    // address, so the address can't tell its document from the one Back returns to.
+    await waitUntilReady(page);
+    const left = await page.evaluate(() => performance.timeOrigin);
+    await page.evaluate(() => history.go(-2));
+    await page.waitForFunction((was: number) => performance.timeOrigin !== was, left);
     await waitUntilReady(page);
     await scrollSettled(page);
     expectNear(await page.evaluate(() => scrollY), at, 2);

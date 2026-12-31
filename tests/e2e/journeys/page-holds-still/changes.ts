@@ -530,7 +530,7 @@ async function longerPatch({ page, built }: Scene): Promise<void> {
  *  marked `gliding` (`startReading`) and the place's check passes over them; the frame it
  *  ends in and every one after are held to the place. */
 async function turn(page: Page, label: "Skim" | "Read"): Promise<void> {
-  const depth = page.getByRole("radio", { name: new RegExp(`^${label} \\d+ min$`) });
+  const depth = page.getByRole("radio", { name: new RegExp(`^${label} \\d+m$`) });
   const at = await center(depth);
   await page.evaluate(() => {
     (window as unknown as PlaceWindow).lfPlace.turning = true;

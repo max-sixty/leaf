@@ -92,6 +92,11 @@ const PutAway = Command.make("Tooltips.putAway", {}, () =>
 const RootMessage = UiSchema.TaggedEnum({ Reported: {} });
 
 let roots = 0;
+/** Roots count again from the first, for the server's render, which draws each page's
+ *  root as the page's boot first does (server-render.js), in one realm. */
+export const restartRoots = () => {
+  roots = 0;
+};
 /** The tooltips standing under a root, and the turn below which they are put away. Its
  *  Model is the root's number. */
 export const TooltipDismissal = Component.define({

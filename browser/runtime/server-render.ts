@@ -25,6 +25,7 @@ import { AgeElement } from "./age.js";
 import { buildDocumentBaseLayer } from "./base/document-context.js";
 import { ChromeFeature, coreServicesLayer, LeafRoot } from "./document-root.js";
 import { PageModes } from "./dom/page-modes.js";
+import { restartRoots } from "./dom/tooltip-keys.js";
 import { Versions } from "./features/version.js";
 import { refuseData, widgetHostLayer } from "./host/widget-host.js";
 import { labelWords } from "./lib/text-format.js";
@@ -113,6 +114,7 @@ export const pageRenderer = (renderToHtml: RenderToHtml) =>
       Effect.gen(function* () {
         replaceRegistry(input.registry);
         restartKeys();
+        restartRoots();
         const template = document.createElement("template");
         template.innerHTML = input.sourceHtml;
         Context.get(context, AtomRegistry.AtomRegistry).set(

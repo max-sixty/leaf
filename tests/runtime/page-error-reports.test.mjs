@@ -14,16 +14,17 @@ canonical.href = "https://leaf.test/";
 document.head.append(canonical);
 // The log's door answers every report; only what reaches the console is read here.
 globalThis.fetch = async () => new Response(null, { status: 204 });
-import { Cause, Effect, Layer } from "/vendor/effect-ui.js";
+import { Cause, Context, Effect, FetchHttpClient, Layer } from "/vendor/effect-ui.js";
 import { DocumentConfig, readDocumentConfig } from "/runtime/state/context.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { getService } from "/runtime/base/document-context.js";
+import { Errors } from "/runtime/transport/errors.js";
 import { InteractionLog } from "/runtime/transport/interaction-log.js";
+import { Traffic } from "/runtime/transport/traffic.js";
 import { UserInputs } from "/runtime/dom/user-inputs.js";
 import { ServerClient } from "/runtime/transport/server-client.js";
 import { Notifications } from "/runtime/transport/notifications.js";
 import { coreServicesLayer } from "/runtime/document-root.js";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 import { settled } from "./timing.mjs";
 const { reportFailure } = await import("/runtime/lib/failure.js");
 
@@ -38,11 +39,13 @@ const flushUntil = (met) =>
   );
 
 const reportTest = (name, body) =>
-  effectTest(name, (t) =>
-    Effect.gen(function* () {
-      yield* provideDocumentTestLayer(coreServicesLayer);
-      yield* body(getService(ServerClient), t);
-    }),
+  effectTest(
+    name,
+    (t) =>
+      Effect.gen(function* () {
+        yield* body(yield* ServerClient, t);
+      }),
+    { layer: coreServicesLayer },
   );
 
 const reported = (run) =>
@@ -234,9 +237,9 @@ reportTest(
     }),
 );
 
-reportTest(
+effectTest(
   "a fault that ends the page's startup reaches the log after the page's services close",
-  (_outerClient, t) =>
+  (t) =>
     Effect.gen(function* () {
       const sent = [];
       const fetched = globalThis.fetch;
@@ -247,8 +250,8 @@ reportTest(
       t.after(() => (globalThis.fetch = fetched));
       const client = yield* Effect.scoped(
         Effect.gen(function* () {
-          yield* provideDocumentTestLayer(coreServicesLayer);
-          return getService(ServerClient);
+          const ctx = yield* Layer.build(coreServicesLayer);
+          return Context.get(ctx, ServerClient);
         }),
       );
       yield* reported(() => client.reportPageError(new Error("startup broke")));
@@ -398,9 +401,9 @@ reportTest(
     }),
 );
 
-reportTest(
+effectTest(
   "a throwing session-activation listener is reported without discarding admitResponse",
-  (_client, t) =>
+  (t) =>
     Effect.gen(function* () {
       const served = document.createElement("script");
       served.dataset.lfRuntime = "";
@@ -408,15 +411,23 @@ reportTest(
       served.dataset.lfRelease = "r1";
       document.head.append(served);
       t.after(() => served.remove());
-      yield* provideDocumentTestLayer(
+      const base = Layer.mergeAll(
+        FetchHttpClient.layer,
+        Layer.succeed(DocumentConfig, readDocumentConfig(document)),
+        Traffic.layer,
+        UserInputs.layer,
+      );
+      const telemetry = Layer.mergeAll(
+        InteractionLog.layer,
+        Notifications.layer(() => false),
+      ).pipe(Layer.provideMerge(base));
+      const ctx = yield* Layer.build(
         ServerClient.layer.pipe(
-          Layer.provideMerge(
-            Layer.succeed(DocumentConfig, readDocumentConfig(document)),
-          ),
+          Layer.provideMerge(Errors.layer.pipe(Layer.provideMerge(telemetry))),
         ),
       );
 
-      const releaseClient = getService(ServerClient);
+      const releaseClient = Context.get(ctx, ServerClient);
       t.after(
         releaseClient.onSessionActive(() => {
           throw new Error("activation boom");
@@ -452,7 +463,7 @@ reportTest(
         console.error = originalError;
       });
 
-      getService(Notifications).announce(() => {
+      (yield* Notifications).announce(() => {
         throw fault;
       });
       yield* TestClock.adjust(30);
@@ -461,20 +472,22 @@ reportTest(
     }),
 );
 
-reportTest(
+effectTest(
   "InteractionLog pagehide keepalive uses onlyIfMissing so a repeat pagehide does not abort the first closeout request",
-  (_client, t) =>
+  (t) =>
     Effect.gen(function* () {
-      yield* provideDocumentTestLayer(
+      const ctx = yield* Layer.build(
         InteractionLog.layer.pipe(
           Layer.provideMerge(
             Layer.mergeAll(
+              FetchHttpClient.layer,
               Layer.succeed(DocumentConfig, readDocumentConfig(document)),
               UserInputs.layer,
             ),
           ),
         ),
       );
+      const interactionLog = Context.get(ctx, InteractionLog);
       const priorFetch = globalThis.fetch;
       const keepalives = [];
       globalThis.fetch = (url, init = {}) => {
@@ -488,9 +501,10 @@ reportTest(
       t.after(() => {
         globalThis.fetch = priorFetch;
         for (const req of keepalives) req.resolve(new Response(null, { status: 204 }));
+        window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
       });
 
-      getService(InteractionLog).record("click", {});
+      interactionLog.record("click", {});
       window.dispatchEvent(new Event("pagehide"));
       yield* Effect.yieldNow;
       assert.equal(keepalives.length, 1);

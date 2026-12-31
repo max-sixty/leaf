@@ -17,8 +17,6 @@ import "./page-inputs.mjs";
 import { registerReadingRegion } from "/runtime/readings/reading-regions.js";
 import { pointerAt } from "/runtime/base/pointer.js";
 import { startScroll } from "/runtime/dom/scrolling.js";
-import { provideDocumentLayer } from "/runtime/base/document-context.js";
-import { scrollAimLayer } from "/runtime/readings/scroll-containers.js";
 import {
   focusPlace,
   holdPlace,
@@ -316,7 +314,6 @@ test("the keep yields to a scroll or the user's own act, and typing leaves it ke
 });
 
 test("the keep yields to a finger once it travels as a scroll does, not to a tap's slide or a handle's drag", () => {
-  const stop = provideDocumentLayer(document, scrollAimLayer);
   for (const [
     across,
     down,
@@ -365,7 +362,6 @@ test("the keep yields to a finger once it travels as a scroll does, not to a tap
     );
     scroller.remove();
   }
-  stop();
 });
 
 test("the keep yields to a choice in a box scrolling its place, not in another", () => {

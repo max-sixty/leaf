@@ -8,7 +8,7 @@ import { ThreadCards } from "/runtime/threads.js";
 import { ThreadCard } from "/runtime/records/thread/card.js";
 import { mountChrome } from "./chrome-root.mjs";
 import { ThreadActions } from "/runtime/records/thread/actions.js";
-import { getService, provideDocumentLayer } from "/runtime/base/document-context.js";
+import { getService } from "/runtime/base/document-context.js";
 import { adoptRegistry } from "/runtime/state/registry.js";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import {
@@ -26,21 +26,17 @@ import { servedState, servedThread } from "../served.mjs";
 let count = 0;
 const modules = {};
 
-// Provide `commands` as the acts threads' cards take (`ThreadActions`), until the
-// returned function takes them back.
-const provideCommands = (commands) =>
-  provideDocumentLayer(
-    document,
-    Layer.succeed(ThreadActions, {
-      ...getService(ThreadActions),
-      commands,
-    }),
-  );
+// Layer supplying `commands` as the acts threads' cards take (`ThreadActions`).
+const commandsLayer = (commands) =>
+  Layer.succeed(ThreadActions, {
+    ...getService(ThreadActions),
+    commands,
+  });
 
 /** Mount the page widget `id`, whose view draws an outlet for the threads about it,
  *  with `commands` as the acts its threads' cards take (`ThreadActions`). Gives,
  *  once the widget has drawn, its element and what takes it down. */
-export async function mountSeat(id, commands) {
+export async function mountSeat(id, commands, { layer = Layer.empty } = {}) {
   const tag = `lf-seat-test-${++count}`;
   modules[tag] = `widgets/${tag}.js`;
   adoptRegistry({
@@ -64,12 +60,13 @@ export async function mountSeat(id, commands) {
         ),
     }),
   );
-  const restore = provideCommands(commands);
   const holder = document.createElement("div");
   document.body.append(holder);
   const template = document.createElement("template");
   template.innerHTML = `<${tag} id="${id}"></${tag}>`;
-  const tree = mountTree(holder, walkSource(template.content));
+  const tree = mountTree(holder, walkSource(template.content), {
+    layer: Layer.merge(commandsLayer(commands), layer),
+  });
   // The widget draws its element anew once its code arrives, which the page's
   // presentation waits for.
   await whenApplicationPresented();
@@ -80,7 +77,6 @@ export async function mountSeat(id, commands) {
     end() {
       tree.close();
       holder.remove();
-      restore();
     },
   };
 }
@@ -107,16 +103,16 @@ const CardHost = Html.component({
  *  surface `surface` draws it, with `commands` as the acts it takes (`ThreadActions`).
  *  Gives the box and what takes the card down. */
 export function mountCard(key, commands, { surface = "margin" } = {}) {
-  const restore = provideCommands(commands);
   const host = document.createElement("div");
   document.body.append(host);
-  const view = mountChrome(CardHost, host, Atom.make({ thread: key, surface }));
+  const view = mountChrome(CardHost, host, Atom.make({ thread: key, surface }), {
+    layer: commandsLayer(commands),
+  });
   return {
     host,
     end() {
       view.close();
       host.remove();
-      restore();
     },
   };
 }

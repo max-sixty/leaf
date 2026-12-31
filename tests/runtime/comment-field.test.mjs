@@ -36,10 +36,8 @@ const { clearDraft, saveDraft } = await import("/runtime/records/drafts.js");
 const { writeAttachedMedia } = await import("/runtime/records/media.js");
 const { Errors } = await import("/runtime/transport/errors.js");
 const { EditorSessions } = await import("/runtime/records/editor-sessions.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
+const { getService } = await import("/runtime/base/document-context.js");
 const { focusDestination } = await import("/runtime/dom/focus.js");
-const { userInputsLayer } = await import("/runtime/dom/user-inputs.js");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { handKey } = await import("/runtime/base/field-keys.js");
@@ -801,7 +799,6 @@ test("a press of Send made while a picture uploads sends the draft once, the pic
     },
   );
   await t.test("the user left the box, which stands", async (t) => {
-    t.after(provideDocumentLayer(document, userInputsLayer));
     const { field, press, land, sends } = await pressed(t, "left");
     await press(field.send());
     const elsewhere = document.createElement("button");

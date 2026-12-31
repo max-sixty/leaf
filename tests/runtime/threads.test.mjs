@@ -17,7 +17,6 @@ import {
 } from "/vendor/effect-ui.js";
 import { renderHost, widgetProps } from "/runtime/effect-widget.js";
 import { defineTestWidget, seatWidgets } from "./test-widgets.mjs";
-import "./boot.mjs";
 import { walkSource } from "/runtime/readings/authored-tree.js";
 import { mountTree } from "./mount-tree.mjs";
 import { adoptRegistry } from "/runtime/state/registry.js";

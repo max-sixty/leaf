@@ -17,7 +17,6 @@ import {
   Scope,
 } from "/vendor/effect-ui.js";
 import { documentRuntime } from "/runtime/base/effect-runtime.js";
-import { getService } from "/runtime/base/document-context.js";
 import { createStateAtom, readAtom } from "/runtime/base/state-atom.js";
 import { ANNOUNCE } from "/runtime/lib/widget-events.js";
 import {
@@ -29,20 +28,19 @@ import {
   gestureAtom,
   noticeReadingAtom,
 } from "/runtime/transport/notifications.js";
-import { effectTest, provideDocumentTestLayer } from "./effect-test.mjs";
+import { effectTest } from "./effect-test.mjs";
 
 // Words of the user's own the seat gives way to while they stand, as Go-to's.
 const usersWords = createStateAtom(false);
 const noticeTest = (name, body) =>
-  effectTest(name, (t) =>
-    Effect.gen(function* () {
-      usersWords.set(false);
-      yield* provideDocumentTestLayer(
-        Notifications.layer((get) => get(usersWords.atom)),
-      );
-      const notifications = getService(Notifications);
-      yield* body(notifications, t);
-    }),
+  effectTest(
+    name,
+    (t) =>
+      Effect.gen(function* () {
+        usersWords.set(false);
+        yield* body(yield* Notifications, t);
+      }),
+    { layer: Notifications.layer((get) => get(usersWords.atom)) },
   );
 
 const press = {

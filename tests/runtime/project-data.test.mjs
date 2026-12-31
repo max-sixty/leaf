@@ -12,6 +12,7 @@ import {
   Stream,
   UiSchema,
 } from "/vendor/effect-ui.js";
+import { openLayer } from "./open-layer.mjs";
 import {
   itemMarks,
   renderHost,
@@ -28,10 +29,7 @@ import {
   says,
   textNodesUnder,
 } from "/runtime/readings/passages.js";
-import {
-  documentContextFor,
-  provideDocumentLayer,
-} from "/runtime/base/document-context.js";
+import { documentContextFor } from "/runtime/base/document-context.js";
 import {
   drawNodes,
   renderSource,
@@ -55,7 +53,7 @@ const { datumAimTarget, projectedDatum, resolveAnchor } =
 // A data projection hears the page's walk while its Layer stands, as the application's
 // does (application.js).
 const hearTheWalk = (/** @type {Layer.Layer<never, never, PageWalk>} */ layer) =>
-  void provideDocumentLayer(document, layer);
+  void openLayer(layer, documentContextFor(document));
 const { mountShadowRoot } = await import("/runtime/shadow-root.js");
 const { deferredArrival, markPagePresented, whenArrived } =
   await import("/runtime/readings/presentation.js");
@@ -984,8 +982,7 @@ test("rows moved out of their widgets, stripped and rewritten in one task presen
 test("a row moved into wrappers nested in one task tells the places it came from and the outermost", () => {
   /** @type {Set<Element>} */
   const places = new Set();
-  const unheard = provideDocumentLayer(
-    document,
+  const walkScope = openLayer(
     Layer.effectDiscard(
       Effect.gen(function* () {
         const walk = yield* PageWalk;
@@ -994,7 +991,9 @@ test("a row moved into wrappers nested in one task tells the places it came from
         ).pipe(Effect.forkScoped({ startImmediately: true }));
       }),
     ),
+    documentContextFor(document),
   );
+  const unheard = () => walkScope.close();
   adoptRegistry({
     "lf-marked": { inputs: { rows: { contract: "rows", source: "source" } } },
   });

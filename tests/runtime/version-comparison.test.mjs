@@ -17,18 +17,15 @@ document.head.append(canonical);
 // A canonical page also posts diagnostic interactions outside the tested requests.
 globalThis.fetch = async () => new Response(null, { status: 204 });
 
-// The services Leaf's boot provides, among them the surfaces the comparison, a page
-// mode, asks to give way.
-await import("./boot.mjs");
-
-const { Effect } = await import("/vendor/effect-ui.js");
+const { Effect, Layer } = await import("/vendor/effect-ui.js");
+const { openLayer } = await import("./open-layer.mjs");
 const { documentRuntime } = await import("/runtime/base/effect-runtime.js");
+const { coreServicesLayer } = await import("/runtime/document-root.js");
+const { PageModes } = await import("/runtime/dom/page-modes.js");
 const { renderingState } = await import("/runtime/base/rendering.js");
 const { readAtom } = await import("/runtime/base/state-atom.js");
 const { applicationState } = await import("/runtime/state/semantic-state.js");
 const { pageSourceDrawn } = await import("/runtime/state/page-source.js");
-const { getService, provideDocumentLayer } =
-  await import("/runtime/base/document-context.js");
 const { ServerClient } = await import("/runtime/transport/server-client.js");
 const { Errors, errorsAtom } = await import("/runtime/transport/errors.js");
 const { Versions, captureInitialDocument, changesSince, selectedBaseAtom } =
@@ -37,17 +34,17 @@ const { Versions, captureInitialDocument, changesSince, selectedBaseAtom } =
 // A page delivered and drawn with no content, under a chrome that holds no revision out.
 document.body.innerHTML = '<template id="lf-source"></template>';
 pageSourceDrawn.set([]);
-const closeVersions = provideDocumentLayer(
-  document,
+const versionsScope = openLayer(
   Versions.layer(captureInitialDocument(), {
     midComposition: () => false,
     refreshLayout: () => {},
-  }),
+  }).pipe(Layer.provideMerge(PageModes.layer), Layer.provideMerge(coreServicesLayer)),
 );
-const { showComparison, endComparison } = getService(Versions);
+const { showComparison, endComparison } = versionsScope.get(Versions);
+const serverClient = versionsScope.get(ServerClient);
 
 const clearErrors = () => {
-  const { dismissError } = getService(Errors);
+  const { dismissError } = versionsScope.get(Errors);
   for (const error of readAtom(errorsAtom)) dismissError(error.id);
 };
 
@@ -223,7 +220,7 @@ test("interrupting changesSince aborts both in-flight fetches", async () => {
         url: "https://leaf.test/page/v1.html",
         name: "v1",
       }).pipe(
-        Effect.provideService(ServerClient, getService(ServerClient)),
+        Effect.provideService(ServerClient, serverClient),
         Effect.provide(documentRuntime.layer),
         Effect.ignore,
       ),
@@ -260,7 +257,9 @@ test("changesSince unwraps the body source template past commented and scripted 
   const priorSource = readAtom(pageSourceAtom);
   const priorBody = document.body.innerHTML;
   document.body.innerHTML = "";
-  const tree = mountTree(document.body, walked);
+  const tree = mountTree(document.body, walked, {
+    layer: Layer.succeedContext(versionsScope.context),
+  });
   await drawSettled();
   documentRuntime.registry.set(pageSourceAtom, walked);
   let bodyWord = "base body";
@@ -293,7 +292,7 @@ test("changesSince unwraps the body source template past commented and scripted 
         url: "https://leaf.test/page/v1.html",
         name: "v1",
       }).pipe(
-        Effect.provideService(ServerClient, getService(ServerClient)),
+        Effect.provideService(ServerClient, serverClient),
         Effect.provide(documentRuntime.layer),
       ),
     );
@@ -309,7 +308,7 @@ test("changesSince unwraps the body source template past commented and scripted 
   }
 });
 
-after(() => {
-  closeVersions();
+after(async () => {
+  await versionsScope.close();
   documentRuntime.registry.reset();
 });

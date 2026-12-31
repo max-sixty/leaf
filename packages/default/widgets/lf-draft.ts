@@ -81,7 +81,6 @@ import {
   scrollerFor,
   onPress,
   onPressAway,
-  pageLinks,
   sourceById,
 } from "/runtime/widget-api.js";
 import {
@@ -361,7 +360,7 @@ const drawnWords = (
   from: string | readonly SourceNode[],
 ): typeof DrawnWords.Type => ({
   saved,
-  nodes: markdownSource(markdownBodyFragment(saved, pageLinks), from),
+  nodes: markdownSource(saved, from),
 });
 // The saved Markdown, drawn as the page draws a Markdown body, and built again only
 // when the words change (`h.lazy`), so the draft's other redraws leave it alone.
@@ -553,8 +552,8 @@ const HostDraft = Mount.makeStream(
         // hasn't seen, so the blocks of `now` that their own words don't hold take the
         // tint a version's changes do.
         const tintBeside = (own: string, now: string) => {
-          const typed = [...markdownBodyFragment(own, pageLinks).children];
-          [...markdownBodyFragment(now, pageLinks).children].forEach((block, at) => {
+          const typed = [...markdownBodyFragment(own).children];
+          [...markdownBodyFragment(now).children].forEach((block, at) => {
             const drawn = bodyOf()?.children[at];
             if (drawn && !typed.some((one) => one.isEqualNode(block)))
               backgroundFlash(drawn);

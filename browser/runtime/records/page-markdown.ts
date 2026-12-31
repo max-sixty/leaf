@@ -8,11 +8,11 @@ import { offerContentElement } from "../base/element-markers.js";
 import { walkSource } from "../readings/authored-tree.js";
 import { ATTACHED_IMAGE_ALT, isCanonicalMediaUrl, scopedMediaUrl } from "./media.js";
 import { reviseSource } from "./source-revision.js";
-import type { MarkdownLinks } from "../lib/markdown.js";
+import { markdownBodyFragment, type MarkdownLinks } from "../lib/markdown.js";
 import type { SourceNode } from "../state/page-source.js";
 
 /** The page's links and pictures (`MarkdownLinks` in lib/markdown.js), which every
- * rendering on a Leaf page passes. The page's own media answers at the page's address
+ * rendering on a Leaf page applies. The page's own media answers at the page's address
  * (media.js, `scopedMediaUrl`), and its picture is a press that opens the media viewer.
  * Markdown can't say where a link opens, so a link that leaves the page opens in a new
  * tab, and the page, and the thread the reader followed the link from, stay open where
@@ -44,27 +44,50 @@ export const pageLinks: MarkdownLinks = {
   },
 };
 
+const applyPageLinks = (fragment: DocumentFragment) => {
+  for (const link of fragment.querySelectorAll("a[href]"))
+    for (const [name, value] of Object.entries(
+      pageLinks.link?.(link.getAttribute("href") as string) ?? {},
+    ))
+      link.setAttribute(name, value);
+  const picture = pageLinks.picture;
+  if (!picture) return;
+  for (const image of fragment.querySelectorAll("img")) {
+    if (
+      image.parentElement?.localName === "picture" ||
+      image.parentElement?.classList.contains("lf-media-open")
+    )
+      continue;
+    const place = image.ownerDocument.createTextNode("");
+    image.before(place);
+    place.replaceWith(picture(image));
+  }
+};
+
 // A reading's URLs are its own, with no delivery roots to read past.
 const WITHOUT_ROOTS = { held: null, arriving: null } as const;
 
 /** A Markdown reading's elements as Source, walked as the author's markup is
  * (`walkSource`), so a view draws them as the page draws what the author wrote,
- * dressing their code as it dresses the author's. The reading is an inert fragment: a
- * Markdown body's (lib/markdown.js, `markdownBodyFragment`), whose markup the server
- * reads for passages (`renderMarkdownBody` in server/source/passages.ts), or a file's
- * with its HTML (the default package's `/widgets/markdown-file.js`,
- * `markdownFileFragment`).
+ * dressing their code as it dresses the author's and applying the page's link and media
+ * rules (`pageLinks`). `reading` is either Markdown text — parsed as a Markdown body
+ * (`markdownBodyFragment`), matching server passage reading (`renderMarkdownBody` in
+ * `server/source/passages.ts`) — or an inert fragment such as a Markdown file's with its
+ * HTML (`/widgets/markdown-file.js`, `markdownFileFragment`).
  *
  * `from` is a first reading's key, after which each element is keyed by its place, or
  * the reading this one replaces. Then each element the new reading keeps takes the key
  * of the one it stands for, as the page's own revisions match (`reviseSource`), and each
  * other a key no element has held. */
 export function markdownSource(
-  reading: DocumentFragment,
+  reading: string | DocumentFragment,
   from: string | readonly SourceNode[],
 ): readonly SourceNode[] {
+  const fragment =
+    typeof reading === "string" ? markdownBodyFragment(reading, pageLinks) : reading;
+  if (typeof reading !== "string") applyPageLinks(fragment);
   if (typeof from !== "string")
-    return reviseSource(from, walkSource(reading), WITHOUT_ROOTS);
+    return reviseSource(from, walkSource(fragment), WITHOUT_ROOTS);
   let at = 0;
-  return walkSource(reading, { keyOf: () => `${from}/${at++}` });
+  return walkSource(fragment, { keyOf: () => `${from}/${at++}` });
 }

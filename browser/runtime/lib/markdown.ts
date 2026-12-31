@@ -79,7 +79,7 @@ export type TokenSource = {
 // heading, and the YAML front matter it opens with is a table (`frontMatter`).
 export const renderMarkdown = (
   text: string,
-  links: MarkdownLinks,
+  links: MarkdownLinks = {},
   block?: FencedBlock,
 ) => dialect().render(text, { links, block });
 /** What the view drawing rendered Markdown adds to the `pre` of each fenced block in
@@ -100,7 +100,7 @@ export const renderAuthoredMarkdown = (text: string, links: MarkdownLinks) =>
 // draft walk into Source (records/page-markdown.js, `markdownSource`).
 export function markdownBodyFragment(
   text: string,
-  links: MarkdownLinks,
+  links: MarkdownLinks = {},
 ): DocumentFragment {
   const parsed = document.createElement("template");
   parsed.innerHTML = renderMarkdown(text, links);
@@ -135,7 +135,7 @@ export function fragmentWords(
   if (imageAlt) replaceImagesWithAlt(fragment);
   return fragment.textContent;
 }
-export const renderInlineMarkdown = (text: string, links: MarkdownLinks) =>
+export const renderInlineMarkdown = (text: string, links: MarkdownLinks = {}) =>
   dialect().renderInline(text, { links });
 
 const characters = new Intl.Segmenter(undefined, { granularity: "grapheme" });

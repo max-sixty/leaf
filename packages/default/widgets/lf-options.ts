@@ -40,7 +40,6 @@ import {
   comparisonChanges,
   named,
   nameOf,
-  pageLinks,
   phrasing,
   readWork,
   sourceById,
@@ -124,8 +123,7 @@ const picksOf = ({ attrs, state }: OptionsProps): Picks | null =>
   picksAt(state, "choose") ??
   picksAt(state, "mark");
 const ownWords = (props: OptionsProps) => picksOf(props)?.words ?? [];
-const ownName = (words: string): Inline =>
-  inlineFromHtml(renderInlineMarkdown(words, pageLinks));
+const ownName = (words: string): Inline => inlineFromHtml(renderInlineMarkdown(words));
 
 const available = (state: OptionsState | undefined): boolean =>
   Boolean(state?.choose?.available);

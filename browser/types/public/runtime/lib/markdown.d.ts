@@ -38,19 +38,19 @@ export type TokenSource = {
     beforeLinks?: BeforeLink[];
     aligns?: string[];
 };
-export declare const renderMarkdown: (text: string, links: MarkdownLinks, block?: FencedBlock) => string;
+export declare const renderMarkdown: (text: string, links?: MarkdownLinks, block?: FencedBlock) => string;
 /** What the view drawing rendered Markdown adds to the `pre` of each fenced block in
  *  turn, such as the attribute its Copy finds it by (records/block-controls.js). */
 type FencedBlock = () => Readonly<Record<string, string>>;
 /** `text` as HTML that shows it as written, as the renderer escapes a text token. */
 export declare const escapeMarkup: (text: string) => string;
 export declare const renderAuthoredMarkdown: (text: string, links: MarkdownLinks) => string;
-export declare function markdownBodyFragment(text: string, links: MarkdownLinks): DocumentFragment;
+export declare function markdownBodyFragment(text: string, links?: MarkdownLinks): DocumentFragment;
 /** Replace each `<img>` in a disposable fragment with its trimmed `alt` text (or
  *  `"Image"`), creating text nodes in the fragment's own inert document. */
 export declare function replaceImagesWithAlt(fragment: DocumentFragment | HTMLElement): void;
 export declare function fragmentWords(fragment: DocumentFragment | HTMLElement, imageAlt?: boolean): string;
-export declare const renderInlineMarkdown: (text: string, links: MarkdownLinks) => string;
+export declare const renderInlineMarkdown: (text: string, links?: MarkdownLinks) => string;
 export type PlacedToken = {
     token: Token;
     from: number;

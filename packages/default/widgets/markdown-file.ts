@@ -34,7 +34,7 @@ const holdsHtml = (token: Token): boolean =>
 // GitHub's did.
 export function markdownFileFragment(
   text: string,
-  links: MarkdownLinks,
+  links: MarkdownLinks = {},
 ): DocumentFragment {
   const env = { links: {} };
   const tokens = parser.parse(text, env);

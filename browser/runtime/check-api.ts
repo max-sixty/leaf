@@ -182,6 +182,7 @@ export {
   MARK as COMMENT_MARK,
   PENDING as PENDING_MARK,
 } from "./annotations/comment-marks.js";
+export { landingInsets } from "./dom/geometry.js";
 export { SYNTAX_HIGHLIGHT_PREFIX } from "./readings/syntax.js";
 // Where the page serves a file of its `/media/` directory, as the published site's
 // verifier asks of a release (dev/in_page/website.ts).

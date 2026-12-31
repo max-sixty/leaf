@@ -126,12 +126,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
-import {
-  afterPresentation,
-  pageLinks,
-  aimedAt,
-  boundFile,
-} from "/runtime/widget-api.js";
+import { afterPresentation, aimedAt, boundFile } from "/runtime/widget-api.js";
 import { actionPress, offerAttributes } from "/runtime/lib/controls.js";
 import { textDocumentName, textDocumentText } from "/runtime/lib/data-body.js";
 import { reportFailure } from "/runtime/lib/failure.js";
@@ -322,7 +317,7 @@ function previewMarkdown(
   besideBase: string | null,
   from: string | readonly SourceNode[],
 ): readonly SourceNode[] {
-  const content = markdownFileFragment(source, pageLinks);
+  const content = markdownFileFragment(source);
   for (const block of content.querySelectorAll(BLOCKS))
     block.setAttribute("data-lf-passage", "");
   markPictures(content, file, origin);

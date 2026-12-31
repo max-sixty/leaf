@@ -57,6 +57,7 @@ const SERVER_PATHS = [
   "thread",
   "activate",
   "neighbors",
+  "document",
 ] as const;
 // A click's paths: admitting its event and computing the reading the server answers with.
 const CLICK = ["append", "state"] as const;
@@ -149,7 +150,11 @@ export const formatServerPage = (
     ...formatTable(
       name,
       rows.map((row) => row.n),
-      ["events", ...paths.flatMap((p) => [p, `${p} blocks`])],
+      [
+        "events",
+        ...paths.flatMap((p) => [p, `${p} blocks`]),
+        ...(Object.hasOwn(rows[0]!, "document KB") ? ["document KB"] : []),
+      ],
       [{ name: "", readings: rows, functions }],
     ),
     ...(why === null ? [] : [`  click: ${why}`]),

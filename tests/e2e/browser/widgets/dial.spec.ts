@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Locator, Page } from "playwright/test";
-import { boxOf, centre } from "../../harness/actions.ts";
+import { boxOf, center } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { leafPage } from "../../harness/serve.ts";
 import { REPO_ROOT } from "../../harness/session.ts";
@@ -90,7 +90,7 @@ async function scrollToReadingLine(page: Page, selector: string): Promise<number
   return top(page, selector);
 }
 
-const centreX = async (locator: Locator) => (await centre(locator))[0];
+const centreX = async (locator: Locator) => (await center(locator))[0];
 
 const words = (count: number) => Array.from({ length: count }, () => "word").join(" ");
 

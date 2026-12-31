@@ -4,7 +4,7 @@ import type * as MarginEntries from "../../../in_page/margin_entries.ts";
 import type * as MarginRefresh from "../../../in_page/margin_refresh.ts";
 import {
   blurActive,
-  centre,
+  center,
   commentOn,
   marginControl,
   openPanelThread,
@@ -346,7 +346,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
           el.dataset["testClicks"] = String(Number(el.dataset["testClicks"] || 0) + 1);
         }),
       );
-      const [bx, by] = await centre(badge);
+      const [bx, by] = await center(badge);
       await page.mouse.move(bx, by);
       await page.mouse.down();
       await dispatchResizes(page);
@@ -454,7 +454,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       await actionA.evaluate((n) => {
         (window as EntriesWindow).lfRetainedA = n;
       });
-      const [ax, ay] = await centre(actionA);
+      const [ax, ay] = await center(actionA);
       await page.mouse.move(ax, ay);
       await page.mouse.down();
       await expect(actionA).toBeFocused();
@@ -532,7 +532,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
         order: ["b", "a"],
       });
 
-      const [x, y] = await centre(actionA);
+      const [x, y] = await center(actionA);
       await page.mouse.move(x, y);
       await page.mouse.down();
       await marginEntries.call("changeInline", page);
@@ -760,7 +760,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
         }
         return getComputedStyle(at!).cursor;
       },
-      await centre(edit),
+      await center(edit),
     );
     expect(cursor).not.toBe("crosshair");
     await edit.click();
@@ -849,8 +849,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       await expect(traced).toHaveCount(1);
       await expect(traced.and(part), picture).toHaveCount(1);
       if (picture === "weeks") {
-        const [rx, ry] = await centre(traced);
-        const [dx, dy] = await centre(thirdDot);
+        const [rx, ry] = await center(traced);
+        const [dx, dy] = await center(thirdDot);
         expectNear(rx, dx, 1);
         expectNear(ry, dy, 1);
       }
@@ -908,7 +908,7 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
     await expect(chart.locator("svg[role=img]")).toBeVisible();
     const dot = chart.locator("svg[role=img] [data-lf-plot=dot] circle").nth(2);
 
-    const [x, y] = await centre(dot);
+    const [x, y] = await center(dot);
     await page.mouse.move(x - 2, y - 2);
     await page.mouse.move(x, y);
     await page.keyboard.down("Alt");
@@ -929,8 +929,8 @@ test.describe("margin entry faces, labelling, retention, and tracing", () => {
       expect(await traced.evaluate((n) => Boolean(n.closest(".lf-chart-marks")))).toBe(
         true,
       );
-      const [tx, ty] = await centre(traced);
-      const [dx, dy] = await centre(dot);
+      const [tx, ty] = await center(traced);
+      const [dx, dy] = await center(dot);
       expectNear(tx, dx, 1);
       expectNear(ty, dy, 1);
       await page.mouse.move(2, 2);

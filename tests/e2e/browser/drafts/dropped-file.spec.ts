@@ -3,7 +3,7 @@
  *  file puts its words in. Only Chromium lets a test drop a real file. */
 import type { Page, TestInfo } from "playwright/test";
 import fs from "node:fs";
-import { centre, openDevtools, panelField } from "../../harness/actions.ts";
+import { center, openDevtools, panelField } from "../../harness/actions.ts";
 import { expect, test } from "../../harness/fixtures.ts";
 import { QUESTION_PAGE } from "../../harness/pages.ts";
 import { LONG_PAGE } from "../../harness/serve.ts";
@@ -38,7 +38,7 @@ test("a picture dropped on a box stands in it, and a text file puts its words in
 
   // On the panel's empty box, which the user isn't in.
   const reply = panelField(page);
-  await dropFile(page, info, "door.png", SAMPLE_PNG, await centre(reply));
+  await dropFile(page, info, "door.png", SAMPLE_PNG, await center(reply));
   await expect(pictures).toHaveCount(1);
   await expect(reply).toBeFocused();
 
@@ -51,7 +51,7 @@ test("a picture dropped on a box stands in it, and a text file puts its words in
     [1, comment],
     [2, send],
   ] as const) {
-    await dropFile(page, info, "door.png", SAMPLE_PNG, await centre(at));
+    await dropFile(page, info, "door.png", SAMPLE_PNG, await center(at));
     await expect(
       page.locator(".lf-compose-seat", { has: comment }).getByRole("button", {
         name: "Remove image",
@@ -60,7 +60,7 @@ test("a picture dropped on a box stands in it, and a text file puts its words in
   }
   await expect(comment).toHaveJSProperty("value", "See this ");
 
-  await dropFile(page, info, "note.txt", "door", await centre(comment));
+  await dropFile(page, info, "note.txt", "door", await center(comment));
   await expect
     .poll(() => box!.evaluate((field) => (field as HTMLInputElement).value))
     .toContain("door");
@@ -77,7 +77,7 @@ test("a box that takes no picture says so of a dropped one", async ({
     info,
     "door.png",
     SAMPLE_PNG,
-    await centre(box.locator("leaf-text")),
+    await center(box.locator("leaf-text")),
   );
   await expect(box.locator(".lf-compose-error")).toHaveText(
     "Images can’t go in an answer",

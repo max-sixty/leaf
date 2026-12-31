@@ -757,7 +757,14 @@ it.layer(testWorkspaceLayer({ prefix: "leaf-watch-clock-" }), {
         );
         expect(yield* heard).toBe(false);
 
+        // A session file created in the same filesystem tick as the last look leaves
+        // the folder's mtime as it was; pin the mtime to make that tick deterministic.
+        const sessionsMtime = DateTime.toDate(DateTime.makeUnsafe(1_600_000_000_000));
+        yield* realFs.utimes(sessionsDir, sessionsMtime, sessionsMtime);
+        yield* feed.reset;
+        expect(yield* heard).toBe(false);
         yield* realFs.writeFileString(`${sessionPrefix}.lifecycle`, '{"rev":1}');
+        yield* realFs.utimes(sessionsDir, sessionsMtime, sessionsMtime);
         expect(yield* heard).toBe(true);
       }),
   );

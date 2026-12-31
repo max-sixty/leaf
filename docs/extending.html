@@ -30,33 +30,28 @@
         margin-block: var(--lf-sp-4);
       }
       .package-card {
-        display: block;
         padding: var(--lf-sp-4);
         border: 1px solid var(--lf-rule);
         border-radius: var(--lf-r);
-        color: inherit;
-        text-decoration: none;
       }
-      .package-card strong,
-      .package-card span {
-        display: block;
-        margin-bottom: var(--lf-sp-2);
-      }
-      .package-card strong {
+      .package-card h3 {
+        margin: 0 0 var(--lf-sp-2);
         font: 600 var(--lf-text-lg) / 1.25 var(--lf-serif);
       }
-      .package-card span {
-        color: var(--lf-ink);
+      .package-card h3 a {
+        color: inherit;
       }
-      .package-card em {
-        color: var(--lf-accent);
-        font: 600 var(--lf-text-xs) / 1.4 var(--lf-sans);
-        font-style: normal;
-        letter-spacing: 0.035em;
-        text-transform: uppercase;
+      .package-card p {
+        margin: 0 0 var(--lf-sp-2);
       }
-      .package-card:is(:hover, :focus) {
-        border-color: var(--lf-accent);
+      .package-examples {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        font-size: var(--lf-text-sm);
+      }
+      .package-examples li {
+        margin: 0;
       }
       @media (width <= 40rem) {
         .package-catalog {
@@ -1371,188 +1366,350 @@ const times = typeof read === "string" ? JSON.parse(read) : read;</code></pre>
               holds the common widgets, to every page.
             </p>
             <div class="package-catalog">
-              <a class="package-card" data-package="ui" href="/examples/alert-review/">
-                <strong>UI</strong>
-                <span
-                  >Leaf’s product-UI theme: neutral canvas, 14 px sans, compact headings
-                  and tables, working spacing, native controls, and code
-                  highlighting.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="reading"
-                href="/examples/feature-gallery/"
-              >
-                <strong>Reading</strong>
-                <span
-                  >Leaf’s theme for prose: warm paper, 17 px serif, and styled tables,
-                  figures and controls.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="diagram"
-                href="/examples/pr-walkthrough/"
-              >
-                <strong>Diagram</strong>
-                <span>Render Mermaid diagrams with comments anchored to nodes.</span>
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="diff"
-                href="/examples/pr-walkthrough/"
-              >
-                <strong>Diff</strong>
-                <span>Review unified diffs with file and line threads.</span>
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="playground"
-                href="/examples/notification-playground/"
-              >
-                <strong>Playground</strong>
-                <span
-                  >Tune a configuration against a live preview, then submit it
-                  once.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="monitoring"
-                href="/examples/live-progress/"
-              >
-                <strong>Monitoring</strong>
-                <span
-                  >Keep a release's state, checks and run log in view, and draw a
-                  running system's live readings as figures, bars and sparklines.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a class="package-card" data-package="work" href="/examples/work-review/">
-                <strong>Work (experimental)</strong>
-                <span
-                  >See what needs your answer and what the agent is doing, by person or
-                  by goal.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="fleet"
-                href="https://github.com/max-sixty/leaf/blob/main/packages/fleet/instructions/author.md"
-              >
-                <strong>Fleet (experimental)</strong>
-                <span
-                  >List this machine's other served Leaf pages beside the one you
-                  select.</span
-                >
-                <em>Read instructions</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="inbox"
-                href="https://github.com/max-sixty/leaf/blob/main/packages/inbox/instructions/author.md"
-              >
-                <strong>Decision Inbox (experimental)</strong>
-                <span
-                  >Triage open questions across live Leaf pages one decision at a time
-                  in a focused frame.</span
-                >
-                <em>Read instructions</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="playwright"
-                href="/examples/playwright-trace-gallery/"
-              >
-                <strong>Playwright</strong>
-                <span
-                  >Review recorded actions, images and saved elements with anchored
-                  comments.</span
-                >
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="file-editor"
-                href="https://github.com/max-sixty/leaf/blob/main/packages/file-editor/instructions/author.md"
-              >
-                <strong>File editor</strong>
-                <span>Edit a local text file on the page, with automatic saving.</span>
-                <em>Read instructions</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="file-tree"
-                href="https://github.com/max-sixty/leaf/blob/main/packages/file-tree/instructions/author.md"
-              >
-                <strong>File tree</strong>
-                <span
-                  >Navigate a file hierarchy from a file list or a diff's
-                  inventory.</span
-                >
-                <em>Read instructions</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="motion"
-                href="https://github.com/max-sixty/leaf/blob/main/packages/motion/instructions/author.md"
-              >
-                <strong>Motion</strong>
-                <span
-                  >Play and scrub authored animation studies on one shared clock.</span
-                >
-                <em>Read instructions</em>
-              </a>
-              <a class="package-card" data-package="deck" href="/examples/catch-up/">
-                <strong>Deck</strong>
-                <span>Work through a pile of decisions one card at a time.</span>
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="table"
-                href="https://github.com/max-sixty/leaf/blob/main/packages/table/instructions/author.md"
-              >
-                <strong>Table</strong>
-                <span
-                  >Answer each row of a table, starting from what the agent proposes,
-                  and send the answers together.</span
-                >
-                <em>Read instructions</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="detail"
-                href="/examples/incident-report/"
-              >
-                <strong>Detail</strong>
-                <span>Show a long page’s main points alone, or its full detail.</span>
-                <em>Open page ↗</em>
-              </a>
-              <a
-                class="package-card"
-                data-package="timeline"
-                href="/examples/lost-update/"
-              >
-                <strong>Timeline</strong>
-                <span
-                  >Step through events in lanes, such as two jobs racing on one
-                  row.</span
-                >
-                <em>Open page ↗</em>
-              </a>
+              <div class="package-card" data-package="ui">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/ui/instructions/author.md"
+                    >UI</a
+                  >
+                </h3>
+                <p>
+                  Leaf’s product-UI theme: neutral canvas, 14 px sans, compact headings
+                  and tables, working spacing, native controls, and code highlighting.
+                </p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/alert-review/"
+                      >Weekly alert review: payments on-call</a
+                    >
+                  </li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="reading">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/reading/instructions/author.md"
+                    >Reading</a
+                  >
+                </h3>
+                <p>
+                  Leaf’s theme for prose: warm paper, 17 px serif, and styled tables,
+                  figures and controls.
+                </p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/feature-gallery/">Leaf core product gallery</a>
+                  </li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="diagram">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/diagram/instructions/author.md"
+                    >Diagram</a
+                  >
+                </h3>
+                <p>Render Mermaid diagrams with comments anchored to nodes.</p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/pr-walkthrough/"
+                      >Review a pull request: one diff per worktree</a
+                    >
+                  </li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="diff">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/diff/instructions/author.md"
+                    >Diff</a
+                  >
+                </h3>
+                <p>Review unified diffs with file and line threads.</p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/live-progress/">Follow a release: checkout v2</a>
+                  </li>
+                  <li><a href="/examples/payment-retry/">Payment retry review</a></li>
+                  <li>
+                    <a href="/examples/pr-walkthrough/"
+                      >Review a pull request: one diff per worktree</a
+                    >
+                  </li>
+                  <li>
+                    <a href="/examples/diff-thread-gallery/"
+                      >File conversations in a diff</a
+                    >
+                  </li>
+                  <li>
+                    <a href="/examples/feature-gallery/">Leaf core product gallery</a>
+                  </li>
+                  <li><a href="/examples/file-editor/">Quiet file editing</a></li>
+                  <li>
+                    <a href="/examples/file-tree/">Review Worktrunk's diff pipeline</a>
+                  </li>
+                  <li><a href="/examples/prose-diff/">Rendered prose diff</a></li>
+                  <li>
+                    <a href="/examples/worktree-diffs/">Expandable worktree diffs</a>
+                  </li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="playground">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/playground/instructions/author.md"
+                    >Playground</a
+                  >
+                </h3>
+                <p>Tune a configuration against a live preview, then submit it once.</p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/alert-thresholds/"
+                      >Tune payments-api alert thresholds</a
+                    >
+                  </li>
+                  <li><a href="/examples/cafe-takings/">Which café shift to cut</a></li>
+                  <li>
+                    <a href="/examples/code-comparison/"
+                      >Should long lines of code wrap?</a
+                    >
+                  </li>
+                  <li><a href="/examples/course-page/">Course page design</a></li>
+                  <li><a href="/examples/drawer/">Drawer feel</a></li>
+                  <li>
+                    <a href="/examples/logo-motion/">Animate the parts of a logo</a>
+                  </li>
+                  <li>
+                    <a href="/examples/motion-playground/"
+                      >Choose the floating panel’s motion</a
+                    >
+                  </li>
+                  <li>
+                    <a href="/examples/notification-playground/"
+                      >Stress-test a deployment notification</a
+                    >
+                  </li>
+                  <li><a href="/examples/p-values/">P-values, by coin toss</a></li>
+                  <li><a href="/examples/payment-retry/">Payment retry review</a></li>
+                  <li><a href="/examples/shadow-scale/">Tune a card’s shadows</a></li>
+                  <li><a href="/examples/playground/">Playground controls</a></li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="monitoring">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/monitoring/instructions/author.md"
+                    >Monitoring</a
+                  >
+                </h3>
+                <p>
+                  Keep a release's state, checks and run log in view, and draw a running
+                  system's live readings as figures, bars and sparklines.
+                </p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li><a href="/examples/orders-store/">Orders store dashboard</a></li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="work">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/work/instructions/author.md"
+                    >Work (experimental)</a
+                  >
+                </h3>
+                <p>
+                  See what needs your answer and what the agent is doing, by person or
+                  by goal.
+                </p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/open-items/">Search rollout — Open items</a>
+                  </li>
+                  <li><a href="/examples/work-review/">Search rollout</a></li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="fleet">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/fleet/instructions/author.md"
+                    >Fleet (experimental)</a
+                  >
+                </h3>
+                <p>
+                  List this machine's other served Leaf pages beside the one you select.
+                </p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li><a href="/examples/fleet/">Fleet workspace</a></li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="inbox">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/inbox/instructions/author.md"
+                    >Decision Inbox (experimental)</a
+                  >
+                </h3>
+                <p>
+                  Triage open questions across live Leaf pages one decision at a time in
+                  a focused frame.
+                </p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li><a href="/examples/inbox/">Decision Inbox workspace</a></li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="playwright">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/playwright/instructions/author.md"
+                    >Playwright</a
+                  >
+                </h3>
+                <p>
+                  Review recorded actions, images and saved elements with anchored
+                  comments.
+                </p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/review-a-fix/"
+                      >Check a fix against its recordings</a
+                    >
+                  </li>
+                  <li>
+                    <a href="/examples/playwright-trace-gallery/"
+                      >Leaf Playwright trace review</a
+                    >
+                  </li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="file-editor">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/file-editor/instructions/author.md"
+                    >File editor</a
+                  >
+                </h3>
+                <p>Edit a local text file on the page, with automatic saving.</p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/deploy-config/"
+                      >Finish a worker's production config</a
+                    >
+                  </li>
+                  <li><a href="/examples/file-editor/">Quiet file editing</a></li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="file-tree">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/file-tree/instructions/author.md"
+                    >File tree</a
+                  >
+                </h3>
+                <p>Navigate a file hierarchy from a file list or a diff's inventory.</p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/deploy-config/"
+                      >Finish a worker's production config</a
+                    >
+                  </li>
+                  <li>
+                    <a href="/examples/file-tree-input/"
+                      >Inspect a proposed project layout</a
+                    >
+                  </li>
+                  <li>
+                    <a href="/examples/file-tree/">Review Worktrunk's diff pipeline</a>
+                  </li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="motion">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/motion/instructions/author.md"
+                    >Motion</a
+                  >
+                </h3>
+                <p>Play and scrub authored animation studies on one shared clock.</p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/motion-playground/"
+                      >Choose the floating panel’s motion</a
+                    >
+                  </li>
+                  <li><a href="/examples/motion/">Compare motion on one clock</a></li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="deck">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/deck/instructions/author.md"
+                    >Deck</a
+                  >
+                </h3>
+                <p>Work through a pile of decisions one card at a time.</p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/catch-up/"
+                      >Catch up on a week of notifications</a
+                    >
+                  </li>
+                  <li><a href="/examples/deck/">Deck: each shape a card takes</a></li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="table">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/table/instructions/author.md"
+                    >Table</a
+                  >
+                </h3>
+                <p>
+                  Answer each row of a table, starting from what the agent proposes, and
+                  send the answers together.
+                </p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/table/"
+                      >Accessibility findings on the booking form</a
+                    >
+                  </li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="detail">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/detail/instructions/author.md"
+                    >Detail</a
+                  >
+                </h3>
+                <p>Show a long page’s main points alone, or its full detail.</p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/incident-report/"
+                      >Skim an incident report, then read the part you need</a
+                    >
+                  </li>
+                </ul>
+              </div>
+              <div class="package-card" data-package="timeline">
+                <h3>
+                  <a
+                    href="https://github.com/max-sixty/leaf/blob/main/packages/timeline/instructions/author.md"
+                    >Timeline</a
+                  >
+                </h3>
+                <p>Step through events in lanes, such as two jobs racing on one row.</p>
+                <ul class="package-examples" aria-label="Examples">
+                  <li>
+                    <a href="/examples/lost-update/">Two jobs race on one balance</a>
+                  </li>
+                  <li><a href="/examples/payment-retry/">Payment retry review</a></li>
+                  <li>
+                    <a href="/examples/timeline-clock/">Leaf timeline by clock time</a>
+                  </li>
+                </ul>
+              </div>
             </div>
-            <p>
-              Playground also powers the
-              <a href="/examples/code-comparison/">built-output A/B comparison</a>.
-            </p>
           </section>
           <section
             class="developer-galleries"

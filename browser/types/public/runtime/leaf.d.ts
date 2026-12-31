@@ -7,10 +7,12 @@ import { SampleHost, SampleMountOptions } from "./_internal/browser/runtime/base
 import { focusDestination } from "./_internal/browser/runtime/dom/focus.js";
 import { ScopeKeysParts } from "./_internal/browser/runtime/dom/keyboard/shown-keys.js";
 import { InputReading as Reading } from "./_internal/browser/runtime/host/data.js";
-import { LeafServices, PressMark } from "./_internal/browser/runtime/host/leaf-services.js";
+import { RecordAction, LeafServices, PressMark } from "./_internal/browser/runtime/host/leaf-services.js";
 import { Inline } from "./lib/inline.js";
 import { AuthoredRequirements } from "./_internal/browser/runtime/readings/authored-tree.js";
+import { FailureBeside } from "./_internal/browser/runtime/readings/widget-primitives.js";
 import { WidgetField } from "./_internal/browser/runtime/records/comment-field.js";
+import { ActionOf, StateOf } from "./_internal/browser/types/domain.js";
 export { Announce, AnswerQuestion, ComposeThread, FetchFromConnection, Generate, Navigate, OpenThread, ReadFile, RecordAction, SaveFile, ThreadAction, UndoAction, } from "./_internal/browser/runtime/host/leaf-services.js";
 export { renderHost, Leaf, srOnly, widgetProps } from "./_internal/browser/runtime/readings/widget-primitives.js";
 export type { WidgetMeta } from "./_internal/browser/runtime/state/widget-output.js";
@@ -69,6 +71,37 @@ export { placeOf } from "./_internal/browser/runtime/records/current-target.js";
  *  item it shows from the value (`itemMarks`). */
 export type InputReading<T = unknown> = Reading<T>;
 export declare const InputReading: <T = unknown>() => Schema.declare<Reading<T>, Reading<T>>;
+/** `widgetProps` and `RecordAction`, typed by a widget's verbs as `leaf package types`
+ *  writes them from its declaration. */
+export declare const widgetContract: <Verbs>() => {
+    props: {
+        id: Schema.optional<Schema.String>;
+        attrs: Schema.optional<Schema.declare<Readonly<Record<string, string>>, Readonly<Record<string, string>>>>;
+        children: Schema.optional<Schema.declare<readonly import("./leaf.js").SourceNode[], readonly import("./leaf.js").SourceNode[]>>;
+        readonly: Schema.optional<Schema.Boolean>;
+        surface: Schema.optional<Schema.Literals<readonly ["page", "message"]>>;
+        scope: Schema.optional<Schema.String>;
+        activeView: Schema.optional<Schema.NullOr<Schema.String>>;
+        root: Schema.optional<Schema.declare<Readonly<{
+            attrs: Readonly<Record<string, string>>;
+            source: import("./leaf.js").SourceElement;
+            widget: NonNullable<import("./_internal/browser/runtime/base/ui-marks.js").RenderedOccurrence["widget"]>;
+            quiet: string;
+            failure: FailureBeside | null;
+        }>, Readonly<{
+            attrs: Readonly<Record<string, string>>;
+            source: import("./leaf.js").SourceElement;
+            widget: NonNullable<import("./_internal/browser/runtime/base/ui-marks.js").RenderedOccurrence["widget"]>;
+            quiet: string;
+            failure: FailureBeside | null;
+        }>>>;
+        state: Schema.optional<Schema.declare<StateOf<Verbs>, StateOf<Verbs>>>;
+    };
+    RecordAction: {
+        readonly make: (args: ActionOf<Verbs>) => ReturnType<typeof RecordAction.make>;
+        readonly withAdmission: (args: ActionOf<Verbs>) => ReturnType<typeof RecordAction.withAdmission>;
+    };
+};
 /** Place focus on the element `ref` names (or the first descendant matching `selector`),
  *  naming `cause`: `"move"` for a navigation or step, `"return"` when focus goes back
  *  (such as to an opener or after a pressed control disappears), or `"press"` for a

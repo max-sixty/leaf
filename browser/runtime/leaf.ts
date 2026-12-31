@@ -52,8 +52,12 @@ import type { KeyRow, KeyScope } from "./dom/keyboard/key-reading.js";
 import { KeyScopeRows } from "./dom/keyboard/key-scopes.js";
 import { ScopeKeys, type ScopeKeysParts } from "./dom/keyboard/shown-keys.js";
 import type { InputReading as Reading } from "./host/data.js";
-import type { LeafServices, PressMark } from "./host/leaf-services.js";
-import { contents, strictRef } from "./lib/effect-helpers.js";
+import {
+  RecordAction,
+  type LeafServices,
+  type PressMark,
+} from "./host/leaf-services.js";
+import { contents, objectRef, strictRef } from "./lib/effect-helpers.js";
 import { inlineText, type Inline } from "./lib/inline.js";
 import { PendingTaskEvent } from "./lib/pending-task.js";
 import { layoutChanged } from "./lib/widget-events.js";
@@ -61,7 +65,12 @@ import type { AuthoredRequirements } from "./readings/authored-tree.js";
 import { highlightCode as highlightCodeWith } from "./readings/code-highlighting.js";
 import { deferredArrival } from "./readings/presentation.js";
 import { holdPlace as holdReadingPlace } from "./readings/user-place.js";
-import { FailureBeside, failWidget, Leaf } from "./readings/widget-primitives.js";
+import {
+  FailureBeside,
+  failWidget,
+  Leaf,
+  widgetProps,
+} from "./readings/widget-primitives.js";
 import type { WidgetField } from "./records/comment-field.js";
 import { History } from "./records/history.js";
 import { AnswerDigits } from "./records/questions/digits.js";
@@ -71,6 +80,7 @@ import { runtimeAtoms } from "./state/context.js";
 import { questionScope } from "./state/work/source.js";
 import { PresentCopy as presentCopy } from "./transport/copy-control.js";
 import { ServerClient } from "./transport/server-client.js";
+import type { ActionOf, StateOf } from "../types/domain.js";
 
 // ---------- Commands, Host Primitives, and Reactive Atoms ----------
 
@@ -282,6 +292,21 @@ export const InputReading = <T = unknown>() =>
     (reading: unknown): reading is Reading<T> =>
       isRecord(reading) && "value" in reading && "origin" in reading,
   );
+
+/** `widgetProps` and `RecordAction`, typed by a widget's verbs as `leaf package types`
+ *  writes them from its declaration. */
+export const widgetContract = <Verbs>() => ({
+  props: {
+    ...widgetProps,
+    state: Schema.optional(objectRef<StateOf<Verbs>>()),
+  },
+  RecordAction: RecordAction as {
+    readonly make: (args: ActionOf<Verbs>) => ReturnType<typeof RecordAction.make>;
+    readonly withAdmission: (
+      args: ActionOf<Verbs>,
+    ) => ReturnType<typeof RecordAction.withAdmission>;
+  },
+});
 
 // ---------- Focus Command ----------
 

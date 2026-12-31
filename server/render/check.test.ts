@@ -1022,7 +1022,7 @@ describe("render/check end-to-end (real browsers)", () => {
           );
           assert.strictEqual(init.exitCode, 0, init.stdout + init.stderr);
           yield* fs.writeFileString(
-            pathService.join(pkgDir, "widgets", "lf-output-proof.js"),
+            pathService.join(pkgDir, "widgets", "lf-output-proof.ts"),
             outputProofSource,
           );
 

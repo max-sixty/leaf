@@ -203,7 +203,7 @@ it.layer(PageExportLayer, {
         const { at, fs, leaf } = yield* workspace;
         const far = "https://cdn.example/far.js";
         const kit = at("kit");
-        const widget = `${kit}/widgets/lf-far.js`;
+        const widget = `${kit}/widgets/lf-far.ts`;
         yield* leaf("package", "init", kit, "--widget", "lf-far");
         yield* fs.writeFileString(
           widget,

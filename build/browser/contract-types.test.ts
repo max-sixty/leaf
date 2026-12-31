@@ -3,7 +3,7 @@
  * questions, and recorded verbs with `text: true` whose authored state has no `text` yet. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { widgetVerbEntries } from "./contract-types.ts";
+import { widgetVerbEntries } from "../../server/source/registry-types.ts";
 
 test("widgetVerbEntries handles scalar shorthands, cleared questions, and text-bearing agent verbs", () => {
   const entries = widgetVerbEntries({
@@ -44,9 +44,21 @@ test("widgetVerbEntries handles scalar shorthands, cleared questions, and text-b
     },
   });
   assert.deepEqual(entries, [
-    '"lf-select": { "pick": { kind: "widget"; detail: CompleteUnion<{ "value": string; } | { "value": null; }>; }; };',
-    '"lf-verdict": { "judge": { kind: "widget"; detail: CompleteUnion<{ "value": "pass" | "fail"; } | { "value": null; }>; }; };',
-    '"lf-confirm": { "done": { kind: "widget"; detail: CompleteUnion<Partial<{ "ok": boolean; }> | { "value": null; }>; }; };',
-    '"lf-worker": { "report": { kind: "widget"; detail: CompleteUnion<{ "value": "idle" | "done"; "text": string; } | { "value": "idle" | "done"; } | { "value": null; }>; }; };',
+    [
+      "lf-select",
+      '{ "pick": { kind: "widget"; detail: { "value": string; } | { "value": null; }; action: { "value": string; }; }; }',
+    ],
+    [
+      "lf-verdict",
+      '{ "judge": { kind: "widget"; detail: { "value": "pass" | "fail"; } | { "value": null; }; action: { "value": "pass" | "fail"; } | { "value": null; }; }; }',
+    ],
+    [
+      "lf-confirm",
+      '{ "done": { kind: "widget"; detail: Partial<{ "ok": boolean; }> | { "value": null; }; action: { "ok": boolean; } | { "value": null; }; }; }',
+    ],
+    [
+      "lf-worker",
+      '{ "report": { kind: "widget"; detail: { "value": "idle" | "done"; "text": string; } | { "value": "idle" | "done"; } | { "value": null; }; }; }',
+    ],
   ]);
 });

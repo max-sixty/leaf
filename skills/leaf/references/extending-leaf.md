@@ -27,6 +27,8 @@ check tells you. The rest is in the code under `leaf --root`:
   To type-check a package with `tsc --noEmit`, point an uncommitted `.leaf` symlink at
   the installed copy (`ln -sfn "$(leaf --root)" .leaf`), add a `tsconfig.json` that
   extends `./.leaf/browser/types/tsconfig.package.json` and includes `widgets/**/*.ts`,
+  run `leaf package types <package>` after editing `registry.json` to update
+  `registry.d.ts` (which `widgetContract<Tag>()` binds to `props` and `RecordAction`),
   and import any library in your package's `vendor/` as `../vendor/lib.js` beside a
   `lib.d.ts` so `tsc` resolves it without replacing Leaf's `paths`.
 
@@ -62,6 +64,7 @@ build step. Every part is optional:
 | File                         | Holds                                                         |
 | ---------------------------- | ------------------------------------------------------------- |
 | `registry.json`              | the declaration of each tag, and data contracts under `$data` |
+| `registry.d.ts`              | generated verb and data-contract types (`leaf package types`) |
 | `widgets/<tag>.js` or `.ts`  | the module of a widget that draws                             |
 | `theme.css`                  | how the author's own headings, text and tables look           |
 | `defaults.css`               | how the package's widgets look                                |

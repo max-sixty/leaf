@@ -19,7 +19,8 @@
  * layer (`server/serving/runtime.ts`), so no older reader or sender meets them.
  */
 import { isDeepStrictEqual } from "node:util";
-import { ANNOTATIONS, type ProtocolSchemas } from "./contract-types.ts";
+import { ANNOTATIONS } from "../../server/source/registry-types.ts";
+import type { ProtocolSchemas } from "./contract-types.ts";
 
 export type BaselineSchemas = Pick<
   ProtocolSchemas,

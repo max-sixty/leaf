@@ -6,9 +6,7 @@ import {
   cpSync,
   mkdtempSync,
   mkdirSync,
-  readFileSync,
   realpathSync,
-  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -51,7 +49,7 @@ function createExternalPackageFixture() {
   // Follow the documented `.leaf` symlink workflow so `extends` stays portable across updates.
   symlinkSync(leafDir, path.join(pkgDir, ".leaf"));
 
-  // Exercise the documented `leaf package init --widget` -> rename `.ts` -> annotate path.
+  // Exercise `leaf package init --widget`, which writes erasable `.ts` + `registry.d.ts` directly.
   const initRun = spawnSync(
     leafBin,
     ["package", "init", pkgDir, "--widget", "lf-signoff"],
@@ -66,20 +64,6 @@ function createExternalPackageFixture() {
     0,
     `leaf package init failed:\n${initRun.stdout}${initRun.stderr}`,
   );
-  const starterJs = path.join(pkgDir, "widgets/lf-signoff.js");
-  const starterTsPath = path.join(pkgDir, "widgets/lf-signoff.ts");
-  renameSync(starterJs, starterTsPath);
-  const originalStarter = readFileSync(starterTsPath, "utf8");
-  const starterTs = originalStarter.replace(
-    "const button = (value, label) => {",
-    "const button = (value: string, label: string) => {",
-  );
-  assert.notEqual(
-    starterTs,
-    originalStarter,
-    "starterWidgetModule button signature changed; update test fixture",
-  );
-  writeFileSync(starterTsPath, starterTs);
 
   // Package's own local helper and vendored library beside `vendor/local.d.ts`.
   writeFileSync(
@@ -283,6 +267,200 @@ test("external TypeScript packages type-check cleanly against shipped declaratio
         0,
         `External package tsc failed (${label}):\n${run.stdout}${run.stderr}`,
       );
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+test("generated package types type-check lf-table verbatim and enforce state, RecordAction, and data contracts", () => {
+  const scratch = realpathSync(mkdtempSync(path.join(tmpdir(), "leaf-pkg-contract-")));
+  try {
+    const leafDir = createIsolatedLeafCheckout(scratch);
+    const env = { ...process.env, XDG_STATE_HOME: path.join(scratch, "state") };
+
+    // 1. Copy bundled `packages/table` (`registry.json` + `lf-table.ts` verbatim), generate
+    //    `registry.d.ts` via `leaf package types`, and verify it compiles as an external package.
+    const tableDir = path.join(scratch, "table-pkg");
+    mkdirSync(path.join(tableDir, "widgets"), { recursive: true });
+    symlinkSync(leafDir, path.join(tableDir, ".leaf"));
+    cpSync(
+      path.join(root, "packages/table/registry.json"),
+      path.join(tableDir, "registry.json"),
+    );
+    cpSync(
+      path.join(root, "packages/table/widgets/lf-table.ts"),
+      path.join(tableDir, "widgets/lf-table.ts"),
+    );
+    const tableTypes = spawnSync(leafBin, ["package", "types", tableDir], {
+      cwd: scratch,
+      encoding: "utf8",
+      env,
+    });
+    assert.equal(
+      tableTypes.status,
+      0,
+      `leaf package types table-pkg failed:\n${tableTypes.stdout}${tableTypes.stderr}`,
+    );
+
+    // 2. Package with `$data.contracts` (`$defs`), `inputs`, unit verb, and question verb.
+    const feedDir = path.join(scratch, "feed-pkg");
+    mkdirSync(path.join(feedDir, "widgets"), { recursive: true });
+    symlinkSync(leafDir, path.join(feedDir, ".leaf"));
+    writeFileSync(
+      path.join(feedDir, "registry.json"),
+      JSON.stringify(
+        {
+          $data: {
+            contracts: {
+              "feed-items": {
+                description: "Feed items.",
+                schema: {
+                  type: "object",
+                  $defs: {
+                    entry: {
+                      type: "object",
+                      properties: {
+                        id: { type: "string" },
+                        title: { type: "string" },
+                      },
+                      required: ["id", "title"],
+                      additionalProperties: false,
+                    },
+                  },
+                  properties: {
+                    items: { type: "array", items: { $ref: "#/$defs/entry" } },
+                  },
+                  required: ["items"],
+                  additionalProperties: false,
+                },
+              },
+            },
+          },
+          "lf-feed": {
+            description: "Review feed items.",
+            attributes: {
+              properties: { mode: { enum: ["compact", "full"] } },
+              required: ["id"],
+            },
+            inputs: {
+              items: {
+                contract: "feed-items",
+                source: "source",
+                property: "feed",
+              },
+            },
+            question: "finish",
+            verbs: {
+              mark: {
+                unit: "item",
+                detail: {
+                  properties: {
+                    item: { type: "string" },
+                    verdict: { enum: ["keep", "drop"] },
+                  },
+                  required: ["item", "verdict"],
+                },
+              },
+              finish: {
+                record: { attr: "mode" },
+              },
+            },
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    const feedTypes = spawnSync(leafBin, ["package", "types", feedDir], {
+      cwd: scratch,
+      encoding: "utf8",
+      env,
+    });
+    assert.equal(
+      feedTypes.status,
+      0,
+      `leaf package types feed-pkg failed:\n${feedTypes.stdout}${feedTypes.stderr}`,
+    );
+    writeFileSync(
+      path.join(feedDir, "widgets/lf-feed.ts"),
+      [
+        'import { Html, Schema, UiSchema } from "/vendor/effect-ui.js";',
+        'import { InputReading, renderHost, type WidgetComponent, widgetContract } from "/runtime/leaf.js";',
+        'import type { DataFeedItems, LfFeed } from "../registry.js";',
+        "",
+        "const { props, RecordAction } = widgetContract<LfFeed>();",
+        "const FeedProps = Schema.Struct({",
+        "  ...props,",
+        "  feed: Schema.optional(InputReading<DataFeedItems>()),",
+        "});",
+        "",
+        "const Msg = UiSchema.TaggedEnum({ Mark: { item: Schema.String }, Clear: {} });",
+        "const Feed = Html.component({",
+        '  name: "Feed",',
+        "  props: FeedProps,",
+        "  model: Schema.Null,",
+        "  message: Msg,",
+        "}).make({",
+        "  init: () => null,",
+        "  update: {",
+        "    Mark: ($, { item }) =>",
+        '      $.run(RecordAction.make({ verb: "mark", detail: { item, verdict: "keep" } })),',
+        "    Clear: ($) =>",
+        '      $.run(RecordAction.make({ verb: "finish", detail: { value: null } })),',
+        "  },",
+        "  view: (h) => {",
+        "    const firstTitle: string | undefined = h.props.feed?.value?.items[0]?.title;",
+        "    const delivered: boolean | undefined = h.props.state?.finish?.delivered;",
+        "    const finishVal: 'compact' | 'full' | null | undefined = h.props.state?.finish?.value;",
+        "    const unitVerdict: 'keep' | 'drop' | undefined = h.props.state?.mark?.units['a']?.detail.verdict;",
+        "    // @ts-expect-error nonexistent property on generated data contract",
+        "    const badField = h.props.feed?.value?.items[0]?.missing;",
+        "    // @ts-expect-error nonexistent verb on generated state",
+        "    const badState = h.props.state?.unknownVerb;",
+        "    // @ts-expect-error nonexistent verb on RecordAction",
+        '    const badVerb = RecordAction.make({ verb: "typo", detail: {} });',
+        "    // @ts-expect-error wrong enum value in RecordAction detail",
+        '    const badDetail = RecordAction.make({ verb: "mark", detail: { item: "a", verdict: "maybe" } });',
+        "    // @ts-expect-error clearing with { value: null } is rejected on non-question verbs",
+        '    const badClear = RecordAction.make({ verb: "mark", detail: { value: null } });',
+        "    void [firstTitle, delivered, finishVal, unitVerdict, badField, badState, badVerb, badDetail, badClear];",
+        "    return renderHost(h, (root) => root.children(h.span.children(firstTitle ?? '')));",
+        "  },",
+        "});",
+        "export default Feed satisfies WidgetComponent;",
+        "",
+      ].join("\n"),
+    );
+
+    for (const dir of [tableDir, feedDir]) {
+      for (const [label, extra] of [
+        ["default strict", {}],
+        ["exactOptionalPropertyTypes", { exactOptionalPropertyTypes: true }],
+      ] as const) {
+        writeFileSync(
+          path.join(dir, "tsconfig.json"),
+          JSON.stringify(
+            {
+              extends: "./.leaf/browser/types/tsconfig.package.json",
+              compilerOptions: { skipLibCheck: false, ...extra },
+              include: ["widgets/**/*.ts"],
+            },
+            null,
+            2,
+          ),
+        );
+        const run = spawnSync(
+          process.execPath,
+          [tscBin, "--project", path.join(dir, "tsconfig.json"), "--pretty", "false"],
+          { cwd: dir, encoding: "utf8" },
+        );
+        assert.equal(
+          run.status,
+          0,
+          `tsc failed for ${path.basename(dir)} (${label}):\n${run.stdout}${run.stderr}`,
+        );
+      }
     }
   } finally {
     rmSync(scratch, { recursive: true, force: true });

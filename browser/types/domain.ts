@@ -242,13 +242,29 @@ type VerbStateOf<Spec> = Spec extends { kind: "position" }
   : Spec extends { kind: "unit"; detail: infer D extends Record<string, unknown> }
     ? UnitVerbState<D>
     : Spec extends { detail: infer D extends Record<string, unknown> }
-      ? ActionVerbState<D extends { value: infer V } ? V : string | null, D>
+      ? ActionVerbState<
+          D extends { value: infer V } ? V : string | null,
+          CompleteUnion<D>
+        >
       : never;
 
-/** The `state` of a shipped widget, from the verbs its `registry.json` declares. */
-export type WidgetStateFor<Tag extends keyof WidgetVerbs> = {
-  readonly [Verb in keyof WidgetVerbs[Tag]]?: VerbStateOf<WidgetVerbs[Tag][Verb]>;
+/** The `state` of a widget whose verbs a generated type describes. */
+export type StateOf<Verbs> = {
+  readonly [Verb in keyof Verbs]?: VerbStateOf<Verbs[Verb]>;
 };
+/** The `state` of a shipped widget, from the verbs its `registry.json` declares. */
+export type WidgetStateFor<Tag extends keyof WidgetVerbs> = StateOf<WidgetVerbs[Tag]>;
+/** What the user may record with those verbs. */
+export type ActionOf<Verbs> = {
+  [Verb in keyof Verbs]: Verbs[Verb] extends { action: infer D }
+    ? Readonly<{
+        verb: Verb;
+        detail: D;
+        summary?: string | undefined;
+        attempt?: string | undefined;
+      }>
+    : never;
+}[keyof Verbs];
 
 export interface Projection {
   desired: ReadonlyMap<string, ProjectionEntry>;

@@ -242,6 +242,50 @@ test("cross-port embed hash routing and escape ladder", async ({ browser, serve 
   });
 });
 
+test("a page's host puts the user on a question as the page loads, then opens a thread", async ({
+  page,
+  serve,
+}) => {
+  const thread = "e0000004";
+  const served = await serve(
+    leafPage(
+      "Hosted requests",
+      '<h1>Hosted requests</h1><p id="notes">A paragraph with a thread.</p>' +
+        '<lf-group id="which-ask"><h2>Which pole?</h2><lf-options id="which">' +
+        '<lf-option id="which-1"><h3 id="which-1-t">One</h3></lf-option>' +
+        '<lf-option id="which-2"><h3 id="which-2-t">Two</h3></lf-option>' +
+        "</lf-options></lf-group>",
+    ),
+    {
+      events: [
+        userComment("Why poles?", { element: "notes", quote: "" }, { id: thread }),
+      ],
+    },
+  );
+  await withParentHostServer(`${served.url}#which-ask`, async (port) => {
+    await page.goto(`http://127.0.0.1:${port}/`);
+    await page.waitForFunction(() => (window as ParentWindow).__loads === 1);
+    const framed = page.frameLocator("#leaf");
+    await page.evaluate(() => (window as ParentWindow).sayHello!());
+    const ask = (target: string) =>
+      page.locator("#leaf").evaluate((frame: HTMLIFrameElement, target) => {
+        frame.focus();
+        const asked = { type: "leaf-embed", kind: "focus", target };
+        frame.contentWindow!.postMessage({ ...asked, expanded: true, land: true }, "*");
+      }, target);
+
+    await ask("which-ask");
+    await expect(framed.locator("#which-ask")).toBeFocused();
+    await page.keyboard.press("1");
+    await expect(framed.locator('#which-1 [aria-checked="true"]')).toBeVisible();
+
+    await ask(`thread:${thread}`);
+    await expect(
+      framed.locator(`.lf-margin-preview [data-lf-thread="${thread}"]`),
+    ).toBeVisible();
+  });
+});
+
 test(
   "fleet focus surface tracks clicks and keys across engines",
   { tag: ["@firefox", "@webkit"] },

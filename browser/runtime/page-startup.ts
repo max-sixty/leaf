@@ -279,8 +279,7 @@ export const pageStartup = ({ scripts, bootIntent }: PageStartupOptions) =>
         yield* documentLayout.open;
         yield* Layer.build(
           focusModeLayer({
-            openThread: (threadId) =>
-              void anchorTravel.openPageThread(threadId, { intent: arrivalIntent }),
+            openThread: (threadId) => void anchorTravel.openPageThread(threadId),
             landSlice: (slice) => {
               const target = !config.offlineInteractive ? arrivalFocusIn(slice) : null;
               if (!target) return false;

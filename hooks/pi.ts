@@ -115,7 +115,7 @@ function run(
   return { child, done };
 }
 
-/** The context a hook's output puts in the turn (`Harness.hook_context`). */
+/** The context a hook's output puts in the turn (`Harnesses.formatHookContext`). */
 async function hook(payload: Payload): Promise<string | undefined> {
   const out = (
     await run(["hook", "--harness", "pi"], payload, HOOK_TIMEOUT_MS).done
@@ -154,7 +154,7 @@ export default function leaf(pi: ExtensionAPI) {
     display: true,
   });
 
-  /** Report a completion's outcome back to Leaf (`hooks.cmd_fork`). */
+  /** Report a completion's outcome back to Leaf (`Hooks.cmdFork`). */
   async function tellLeaf(payload: Record<string, unknown>) {
     await run(
       ["hook", "--harness", "pi", "--if-claimed", "--fork"],
@@ -254,7 +254,7 @@ export default function leaf(pi: ExtensionAPI) {
     }
   }
 
-  /** Start the session's completion follower (`hooks.cmd_pages`), or once the
+  /** Start the session's completion follower (`Hooks.cmdPages`), or once the
    * running one exits. Exits immediately when the session holds no page. */
   function follow() {
     if (shuttingDown || !session) return;
@@ -299,7 +299,7 @@ export default function leaf(pi: ExtensionAPI) {
     void done.then((code) => {
       if (follower !== current) return;
       follower = undefined;
-      // EX_TEMPFAIL (75): restart from the tree as it now stands (`hooks.cmd_pages`).
+      // EX_TEMPFAIL (75): restart from the tree as it now stands (`Hooks.cmdPages`).
       const renewed = code === 75;
       if (!shuttingDown && (followAgain || renewed)) follow();
     });
@@ -351,7 +351,7 @@ export default function leaf(pi: ExtensionAPI) {
     sessionAbort = new AbortController();
     process.env.LEAF_PI_PID = String(process.pid);
     // Whether a watch follows each run, which Leaf's Stop hook reads
-    // (`PiHarness.watches_between_turns`).
+    // (`watchesBetweenTurns`).
     if (hasUI) process.env.LEAF_PI_WATCH = "1";
     else delete process.env.LEAF_PI_WATCH;
     const bin = path.dirname(LEAF);

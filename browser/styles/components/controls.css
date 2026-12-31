@@ -2603,6 +2603,7 @@ img[data-lf-media-zoom] {
 .lf-row[role="tab"] {
   --lf-offer-hover: color-mix(in srgb, var(--lf-ink) 3%, transparent);
   &[aria-selected="true"] {
+    isolation: isolate;
     background-color: color-mix(in srgb, var(--lf-accent) 16%, var(--lf-accent-tint));
     /* The muted ink holds 4.5:1 on the tints and washes (tokens.css), not on this
        stronger fill, so what qualifies the open tab, such as its summary, steps up. */
@@ -2616,13 +2617,18 @@ img[data-lf-media-zoom] {
         inline-size: 2px;
         background-color: CanvasText;
         pointer-events: none;
+        z-index: -1;
       }
     }
   }
 }
 /* Draw the current-row stripe out of flow so `.lf-row` and open `.lf-rows-head` share
-   one padding box without 2px border math. */
+   one padding box without 2px border math. The stripe stands at `z-index: -1` in the
+   row's own stacking context, above the row's ground and under its outline, so the
+   ring and marks drawn one band inside the edge cover it rather than lose their start
+   edge to it. */
 .lf-row[aria-current]:not([aria-current="false"]) {
+  isolation: isolate;
   background-color: var(--lf-accent-tint);
   color: var(--lf-ink);
   /* A row that is where the user is (`aria-current="location"`), as the revision the
@@ -2639,6 +2645,7 @@ img[data-lf-media-zoom] {
   inline-size: 2px;
   background-color: var(--lf-accent);
   pointer-events: none;
+  z-index: -1;
 }
 .lf-row:not([data-lf-pill])[aria-current="location"]:not(
     [aria-current="false"]

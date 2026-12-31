@@ -529,7 +529,7 @@ test("half-typed words survive everything that happens around them", async ({
   await told(page);
   await expect(page.locator("#br-cedar")).toContainText("sealing twice");
   await expect(field).toBeFocused();
-  await page.keyboard.type("bours");
+  await page.keyboard.type("bors");
   await expect(field).toHaveJSProperty("value", "Ask the neighbors");
   expect(await storedDraftText(page, "widget:choose:bracket")).toBe(
     "Ask the neighbors",

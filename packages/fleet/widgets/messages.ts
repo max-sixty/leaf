@@ -380,10 +380,11 @@ export const Messages = Html.component({
     },
     Walked: ($, { binding }) => $.run(WalkRows.make({ binding })),
     Picked: ($, { thread, part }) => $.run(LeaveMenu.make({ thread, part })),
-    Left: ($, { thread, part }) =>
-      thread === NEW
-        ? $.run(FocusBox.make({ lost: false }))
-        : $.run(OpenThread.make({ thread, part })),
+    // Opening the thread shown would put one the user resolved back in the address.
+    Left: ($, { thread, part }) => {
+      if (thread !== $.model.shown) return $.run(OpenThread.make({ thread, part }));
+      return part === "reply" ? $.run(FocusBox.make({ lost: false })) : $;
+    },
     WantedLatest: ($, { writes }) => {
       const step = $.run(ToLatest.make({}));
       return writes ? step.run(FocusBox.make({ lost: false })) : step;

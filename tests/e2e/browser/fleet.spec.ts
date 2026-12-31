@@ -1345,6 +1345,9 @@ test.describe("the summary", () => {
     await expect(press("Reopen")).toBeVisible();
     await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
     await sending(page, "the last resolve", () => press("Resolve").click());
+    await view.locator(".lf-fleet-title").click();
+    await page.keyboard.press("c");
+    await expect(box).toBeFocused();
     await page.reload();
     await waitUntilReady(page);
     await expect(title).toHaveText("New thread");

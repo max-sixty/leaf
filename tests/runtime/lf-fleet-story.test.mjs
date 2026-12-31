@@ -1445,28 +1445,19 @@ test("the menu lists what waits, then what is unread, then the rest, and the res
   });
 });
 
-test("c in the menu writes in the thread shown, or in the new one", () => {
+test("the menu returns the user to the box of what the chat shows already", () => {
   const poles = thread("poles", "which poles are left?");
-  const writing = (shown) => (s) => {
-    openChat(s, [poles]);
-    s.send({ _tag: "Picked", thread: shown, part: "reply" });
-    resolveCmd(s, "FleetChat.leaveMenu", {
-      _tag: "Left",
-      thread: shown,
-      part: "reply",
+  for (const shown of ["poles", NEW])
+    storyTest(Messages, messagesProps({ shown }), (s) => {
+      openChat(s, [poles]);
+      s.send({ _tag: "Picked", thread: shown, part: "reply" });
+      resolveCmd(s, "FleetChat.leaveMenu", {
+        _tag: "Left",
+        thread: shown,
+        part: "reply",
+      });
+      resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: false });
     });
-  };
-  storyTest(Messages, messagesProps({ shown: "poles" }), (s) => {
-    writing("poles")(s);
-    s.expectExact(OpenThread.make({ thread: "poles", part: "reply" })).resolve(
-      OpenThread,
-      Component.noop,
-    );
-  });
-  storyTest(Messages, messagesProps(), (s) => {
-    writing(NEW)(s);
-    resolveCmd(s, "FleetChat.focusBox", Component.noop, { lost: false });
-  });
 });
 
 test("a new thread starts from the box, and one taken back or refused leaves the user there", () => {

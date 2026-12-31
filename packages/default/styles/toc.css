@@ -178,13 +178,23 @@ html:not([data-lf-interactive]) [data-lf-view] {
         top: calc(var(--lf-top) + var(--lf-sp-4));
         inset-inline-start: 0;
         margin-block: 0;
-        margin-inline: calc(var(--lf-sp-4) + var(--lf-focus-region-room)) 0;
+        --lf-toc-gap: calc(var(--lf-sp-4) + var(--lf-focus-region-room));
+        margin-inline: var(--lf-toc-gap) 0;
         inline-size: 40px;
         height: var(--lf-toc-height);
         z-index: 5;
       }
       lf-tabs:not([flow="page"]) lf-toc {
         inset-inline-start: anchor(--lf-tab-panel self-start, 0px);
+      }
+      /* The map also takes the pointer across its margin, so a pointer pushed to the
+         window's edge is on it. */
+      lf-toc::before {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: calc(-1 * var(--lf-toc-gap));
+        inline-size: var(--lf-toc-gap);
       }
       /* The block takes the pointer where it stands, and beside other text the map still
          answers it. An exported file has no script to hide the map or bring it back, so

@@ -563,6 +563,7 @@ test("pointing at the map shows its words over the page", async ({ page, serve }
     ],
     [() => page.keyboard.press("g"), () => page.keyboard.press("Escape")],
     [() => page.mouse.move(34, 60), () => page.mouse.move(900, 60)],
+    [() => page.mouse.move(0, 400), () => page.mouse.move(900, 60)],
   ] as const) {
     await expect(wordOn).toHaveCSS("opacity", "0");
     await show();

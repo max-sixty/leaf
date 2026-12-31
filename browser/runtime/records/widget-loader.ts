@@ -2,6 +2,7 @@
 import { Component, Effect, HttpClientResponse, Schema } from "/vendor/effect-ui.js";
 import { readAtom } from "../base/state-atom.js";
 import { loadShadowRules } from "../dom/shadow.js";
+import { describeFailure } from "../lib/exception.js";
 import type { ExtractedScript } from "../readings/authored-tree.js";
 import { DocumentConfig, runtimeAtoms, runtimeResource } from "../state/context.js";
 import { adoptRegistry, registry } from "../state/registry.js";
@@ -96,14 +97,11 @@ export const prepareDocument = (captured: InitialSource) =>
     adoptRegistry(
       (yield* prefetched
         ? Effect.tryPromise({
-            try: () => prefetched,
+            try: () => prefetched.then((text) => JSON.parse(text)),
             // A failed start reports the read's own failure, such as a fetch that
-            // never reached the server.
-            catch: (cause) =>
-              new RegistryUnread({
-                message: cause instanceof Error ? cause.message : String(cause),
-              }),
-          }).pipe(Effect.flatMap((text) => Effect.try(() => JSON.parse(text))))
+            // never reached the server or a body that isn't JSON.
+            catch: (cause) => new RegistryUnread({ message: describeFailure(cause) }),
+          })
         : Effect.scoped(
             serverClient.http.get(config.runtimeResource("/registry.json")).pipe(
               Effect.flatMap(HttpClientResponse.filterStatusOk),

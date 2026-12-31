@@ -15,9 +15,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
-import { Effect, FileSystem, Layer, Option } from "effect";
-import { HttpEffect, HttpServerRequest } from "effect/http";
+import { BunServices } from "@effect/platform-bun";
+import { Effect, FileSystem, Layer } from "effect";
 import { type Program, parseSync, Visitor } from "oxc-parser";
 import { Delivery } from "../../../server/agents/delivery.ts";
 import { LiveAgentsLayer } from "../../../server/agents/live-layer.ts";
@@ -40,7 +39,10 @@ import { cmdDataSet } from "../../../server/records/page-data.ts";
 import { pageReading } from "../../../server/records/projection.ts";
 import { withPageTransaction } from "../../../server/records/transaction.ts";
 import { writeDraft } from "../../../server/serving/drafts.ts";
-import { makePageHttpApp } from "../../../server/serving/page-server.ts";
+import {
+  makePageHttpApp,
+  makePageWebHandler,
+} from "../../../server/serving/page-server.ts";
 import { makeLivePageSource } from "../../../server/serving/page-source.ts";
 import { ServingRuntime } from "../../../server/serving/runtime.ts";
 import { OptInTracerLayer } from "../../../server/serving/tracer.ts";
@@ -466,32 +468,23 @@ const makePageSteps = <T>(
         steps.listing = { run: () => measure(source.pageListing) };
         // A browser's load of the page: the whole HTML response it is served.
         const served = yield* provideBase(makePageHttpApp({ pageDir: page }));
-        const platform = yield* Layer.build(BunHttpPlatform.layer);
-        const handle = HttpEffect.toWebHandler(
-          Effect.provideContext(
-            Effect.updateService(
-              served.app,
-              HttpServerRequest.HttpServerRequest,
-              (req) => req.modify({ remoteAddress: Option.some("127.0.0.1") }),
-            ),
-            platform,
-          ),
-        );
+        const fetchPage = yield* makePageWebHandler(served.app);
         const address = `http://127.0.0.1${served.pageRoot}/?t=${served.token}`;
         steps.document = {
           run: () =>
             measure(
-              Effect.promise(async () => {
-                const response = await handle(
-                  new Request(address, {
-                    headers: { Accept: "text/html", Host: "127.0.0.1" },
+              fetchPage(address, { headers: { Accept: "text/html" } }).pipe(
+                Effect.flatMap((response) =>
+                  Effect.promise(async () => {
+                    const body = await response.arrayBuffer();
+                    if (!response.ok)
+                      throw new Error(
+                        `document of ${page} answered ${response.status}`,
+                      );
+                    documentKB.set(spec.size, body.byteLength / 1000);
                   }),
-                );
-                const body = await response.arrayBuffer();
-                if (!response.ok)
-                  throw new Error(`document of ${page} answered ${response.status}`);
-                documentKB.set(spec.size, body.byteLength / 1000);
-              }),
+                ),
+              ),
             ),
         };
       }
@@ -511,10 +504,7 @@ const makePageSteps = <T>(
         // Re-seed before each run so versions that delete stale listings and
         // versions that skip them both scan the same `spec.listings` files.
         const seedListings = () => {
-          fs.rmSync(stateHome.pageListingsDir, {
-            recursive: true,
-            force: true,
-          });
+          fs.rmSync(stateHome.pageListingsDir, { recursive: true, force: true });
           fs.mkdirSync(stateHome.pageListingsDir, { recursive: true });
           const nowIso = "2026-12-30T12:00:00.000Z";
           for (let i = 0; i < liveDirs.length; i++) {
@@ -536,12 +526,7 @@ const makePageSteps = <T>(
                   reason: null,
                   intervention: null,
                   detail: "",
-                  counts: {
-                    running: 0,
-                    waiting: 0,
-                    stalled: 0,
-                    undelivered: 0,
-                  },
+                  counts: { running: 0, waiting: 0, stalled: 0, undelivered: 0 },
                   ts: nowIso,
                   next_transition_at: null,
                   step: null,
@@ -612,9 +597,7 @@ const buildPages = Effect.fn("benchServer.buildPages")(function* (plan: BenchPla
       if (built.length === 0) {
         yield* cmdInit(versionsDir, { selected: plan.packages });
         if (spec.pageDir !== null) {
-          fs.cpSync(spec.pageDir, path.join(versionsDir, "page"), {
-            recursive: true,
-          });
+          fs.cpSync(spec.pageDir, path.join(versionsDir, "page"), { recursive: true });
         }
       }
       const activation = yield* activateSource(versionsDir);

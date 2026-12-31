@@ -3,7 +3,7 @@
  * `HttpEffect.toWebHandler` page app handles, and SSE stream helpers for
  * `PageServer` tests (excluded from plugin archive).
  */
-import { BunHttpPlatform, BunServices } from "@effect/platform-bun";
+import { BunServices } from "@effect/platform-bun";
 import { assert } from "@effect/vitest";
 import {
   Cause,
@@ -20,7 +20,6 @@ import {
   Stream,
 } from "effect";
 import { Sse } from "effect/encoding";
-import { Headers, HttpEffect, HttpMiddleware, HttpServerRequest } from "effect/http";
 import { expect } from "vitest";
 import { LiveAgentsLayer } from "../agents/live-layer";
 import {
@@ -37,7 +36,8 @@ import { loadRevision } from "../source/revisions";
 import { canonicalPath } from "../storage/files";
 import {
   makePageHttpApp,
-  type PageHttpApp,
+  makePageWebHandler,
+  type PageWebFetcher,
   type StartPageServerOptions,
 } from "./page-server";
 import { type RuntimeSnapshot, ServingRuntime } from "./runtime";
@@ -101,11 +101,6 @@ export const servingWorkspaceLayer = (
 ): Layer.Layer<Workspace | Layer.Success<ReturnType<typeof servingLayer>>> =>
   workspaceLayer((ws) => servingLayer(ws.env), options);
 
-export type PageWebFetcher = (
-  input: string,
-  init?: RequestInit,
-) => Effect.Effect<Response>;
-
 const defaultWebFetch: PageWebFetcher = (input, init) =>
   Effect.promise(() => fetch(input, init));
 
@@ -114,30 +109,6 @@ export const fetchOf = (server: {
   readonly origin: string;
   readonly fetch?: PageWebFetcher | undefined;
 }): PageWebFetcher => server.fetch ?? defaultWebFetch;
-
-/** Bind a `PageHttpApp` as an in-process Web Fetch handler with loopback peer address (no TCP socket). */
-export const makePageWebHandler = Effect.fn("test.makePageWebHandler")(function* (
-  app: PageHttpApp,
-  remoteAddress = "127.0.0.1",
-): Effect.fn.Return<PageWebFetcher, never, Scope.Scope> {
-  const platformCtx = yield* Layer.build(BunHttpPlatform.layer);
-  const withPeer = HttpMiddleware.make((inner) =>
-    Effect.updateService(inner, HttpServerRequest.HttpServerRequest, (req) =>
-      req.modify({
-        remoteAddress: Option.some(remoteAddress),
-        ...(req.headers["host"] === undefined && URL.canParse(req.originalUrl)
-          ? {
-              headers: Headers.set(req.headers, "host", new URL(req.originalUrl).host),
-            }
-          : {}),
-      }),
-    ),
-  );
-  const handle = HttpEffect.toWebHandler(
-    Effect.provideContext(withPeer(app), platformCtx),
-  );
-  return (input, init) => Effect.promise(() => handle(new Request(input, init)));
-});
 
 /**
  * Mount Leaf's `PageServer` in-process via `makePageHttpApp` + `HttpEffect.toWebHandler`

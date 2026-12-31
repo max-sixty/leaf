@@ -1503,7 +1503,16 @@ test("back while a thread's file loads leaves the user where back took them", as
         requestAnimationFrame(() => requestAnimationFrame(() => r())),
       ),
   );
-  await expect(line).not.toBeInViewport();
+  // Where focus and history stand once the file draws tell which owner moved the user
+  // to the line, should one (#13048): the thread's own route, the margin's landing or
+  // another scroll.
+  const after = await page.evaluate(() => {
+    let at = document.activeElement;
+    while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+    const tag = (at?.cloneNode(false) as Element | undefined)?.outerHTML;
+    return `focus ${tag}, history ${history.length}, scrollY ${scrollY}`;
+  });
+  await expect(line, `line in view after Back: ${after}`).not.toBeInViewport();
   expect(await page.evaluate(() => [history.length, location.hash])).toEqual([
     entries,
     "",

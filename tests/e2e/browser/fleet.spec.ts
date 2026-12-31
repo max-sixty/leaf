@@ -1325,8 +1325,11 @@ test.describe("the summary", () => {
 
     // From another thread's row in the menu, `r` does nothing to the one behind it, and
     // `c` writes there.
-    await view.locator(".lf-fleet-title").click();
-    await expect(view.locator(".lf-fleet-thread[aria-current]")).toBeFocused();
+    const menu = async () => {
+      await view.locator(".lf-fleet-title").click();
+      await expect(view.locator(".lf-fleet-thread[aria-current]")).toBeFocused();
+    };
+    await menu();
     await page.keyboard.press("ArrowUp");
     await expect(
       view.getByRole("button", { name: "which bracket fits?" }),
@@ -1345,7 +1348,7 @@ test.describe("the summary", () => {
     await expect(press("Reopen")).toBeVisible();
     await sending(page, "the undo", () => page.keyboard.press("ControlOrMeta+z"));
     await sending(page, "the last resolve", () => press("Resolve").click());
-    await view.locator(".lf-fleet-title").click();
+    await menu();
     await page.keyboard.press("c");
     await expect(box).toBeFocused();
     await page.reload();

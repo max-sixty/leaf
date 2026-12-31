@@ -1583,7 +1583,7 @@ test("a module that awaits what comes later neither waits forever nor holds the 
   });
 });
 
-test("code a page script writes and dresses is boxed and coloured", async ({
+test("code a page script writes and dresses is boxed and colored", async ({
   page,
   serve,
 }) => {
@@ -1591,14 +1591,14 @@ test("code a page script writes and dresses is boxed and coloured", async ({
   await page.waitForFunction(() =>
     ["in-element", "in-body", "in-fold"].every((id) => {
       const code = document.querySelector(`#${id} code`);
-      let coloured = 0;
+      let colored = 0;
       for (const [name, highlight] of CSS.highlights) {
         if (!name.startsWith("lf-syntax-")) continue;
         for (const range of highlight) {
-          if (code?.contains(range.startContainer)) coloured += 1;
+          if (code?.contains(range.startContainer)) colored += 1;
         }
       }
-      return code?.querySelectorAll("[data-lf-pre-line]").length === 2 && coloured > 0;
+      return code?.querySelectorAll("[data-lf-pre-line]").length === 2 && colored > 0;
     }),
   );
 });
@@ -3712,7 +3712,7 @@ test("a draft draws what its message shows for the source", async ({ page, serve
   expect(await readShownWords(box, true)).toBe(sentWords);
   expectPlacementsMatch(await readWordsAndRules(box, words, true), sent, words);
 
-  const readCentre = () =>
+  const readCenter = () =>
     box.evaluate((el) => {
       const content = (window as ChromeTestWindow)
         .__lfRoots!.get(el)!
@@ -3726,7 +3726,7 @@ test("a draft draws what its message shows for the source", async ({ page, serve
       ] as const;
     });
   let previous: readonly [number, number, boolean] | null = null;
-  let task = await readCentre();
+  let task = await readCenter();
   while (
     !previous ||
     previous[0] !== task[0] ||
@@ -3735,7 +3735,7 @@ test("a draft draws what its message shows for the source", async ({ page, serve
   ) {
     previous = task;
     await rendered(page);
-    task = await readCentre();
+    task = await readCenter();
   }
   expect(task[2]).toBe(true);
   await page.mouse.click(task[0], task[1]);

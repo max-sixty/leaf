@@ -68,7 +68,7 @@ export const INLINE_PAGE = leafPage(
 </lf-options></lf-group>
 <p id="p">A paragraph carrying <strong>bold text</strong> and <em>emphasis</em> inside it,
 so that a selection across the middle of it lands in more than one text node.</p>
-<p id="p2">A neighbouring block, so a selection reaching across the boundary between
+<p id="p2">A neighboring block, so a selection reaching across the boundary between
 them has a break in what the user sees and none in what the document holds.</p>
 <figure id="fig"><svg viewBox="0 0 120 40" width="120" height="40" role="img"
 aria-label="sample"><rect x="2" y="2" width="116" height="36" fill="none"

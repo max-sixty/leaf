@@ -450,7 +450,7 @@ for (const [label, replyParagraphs] of [
       ),
       userComment(
         "Second thread.",
-        { element: "p2", quote: "neighbouring block" },
+        { element: "p2", quote: "neighboring block" },
         { id: secondId },
       ),
       ...(replyParagraphs > 0
@@ -518,7 +518,7 @@ for (const [label, replyParagraphs] of [
     await page.mouse.move(0, 0);
     await page.keyboard.press("t");
     await expect(second).toBeFocused();
-    await waitCurrentLocation(page, "neighbouring block");
+    await waitCurrentLocation(page, "neighboring block");
     await page.keyboard.press("Enter");
     await expect(second.locator("leaf-text")).toBeFocused();
     await closeCard(second);
@@ -540,7 +540,7 @@ test("the page marks the comment the user is located in", async ({ page, serve }
   const roots: string[] = [];
   for (const [anchor, text] of [
     [{ element: "p", quote: "bold text" }, "on the first"],
-    [{ element: "p2", quote: "neighbouring block" }, "on the second"],
+    [{ element: "p2", quote: "neighboring block" }, "on the second"],
     [{ element: "fig" }, "on the figure"],
   ] as const) {
     roots.push(
@@ -573,7 +573,7 @@ test("the page marks the comment the user is located in", async ({ page, serve }
 
   await page.mouse.move(0, 0);
   await page.keyboard.press("t");
-  await waitCurrentLocation(page, "neighbouring block");
+  await waitCurrentLocation(page, "neighboring block");
   await page.keyboard.press("t");
   await waitCurrentLocation(page, "", ["fig"]);
 
@@ -589,7 +589,7 @@ test("the page marks the comment the user is located in", async ({ page, serve }
   ).toBeFocused();
   await waitCurrentLocation(page, "", ["fig"]);
   await page.keyboard.press("Shift+t");
-  await waitCurrentLocation(page, "neighbouring block");
+  await waitCurrentLocation(page, "neighboring block");
   await page.keyboard.press("Shift+t");
   await expect(first).toBeFocused();
   await waitCurrentLocation(page, "bold text");

@@ -1,6 +1,6 @@
 /** Code-block copy controls, block-control placement across resize and scroll,
  *  syntax highlighting across plain blocks, widgets, and diffs, and shift-free
- *  code colouring. */
+ *  code coloring. */
 import type { Page } from "playwright/test";
 import type * as RenderedWords from "../../../in_page/rendered_words.ts";
 import { expectOpenThreads, reviseSource } from "../../harness/actions.ts";
@@ -539,7 +539,7 @@ test("block controls place in the resize frame and follow smooth scroll each fra
   });
 });
 
-test("code colouring keeps each block's words and annotations", async ({
+test("code coloring keeps each block's words and annotations", async ({
   page,
   serve,
 }) => {
@@ -557,7 +557,7 @@ test("code colouring keeps each block's words and annotations", async ({
     .join("");
   const served = await serve(
     leafPage(
-      "Code colouring",
+      "Code coloring",
       blocks +
         '<pre id="marked"><code class="language-python">' +
         '<span id="target"></span>de<mark id="annotation">f load(path):\n' +
@@ -636,7 +636,7 @@ test("code colouring keeps each block's words and annotations", async ({
   });
 });
 
-test.describe("shift-free code colouring", () => {
+test.describe("shift-free code coloring", () => {
   test.use({ watchShifts: true });
 
   test("code is colored without a word moving", async ({ page, serve }) => {

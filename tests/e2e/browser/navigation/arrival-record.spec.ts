@@ -1201,7 +1201,7 @@ test(
   { tag: "@webkit" },
   async ({ page, serve }) => {
     const source = leafPage(
-      "A bounded block in each tab",
+      "A scrollable block in each tab",
       '<h1>Logs</h1><lf-tabs id="views">' +
         (["build", "deploy"] as const)
           .map(

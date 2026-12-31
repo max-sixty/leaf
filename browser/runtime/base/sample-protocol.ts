@@ -98,11 +98,11 @@ export type ParentNotice =
     };
 export type ParentMessage = CompleteUnion<SampleRequest | ParentNotice>;
 // What a sample shows: a declared template or a whole document, as a block or a window.
-export type SampleFrameOptions = (
+export type SampleMountOptions = (
   | { template: string; source?: never }
   | { source: string; template?: never }
-) & { window?: boolean };
-export type SampleMountOptions = SampleFrameOptions & {
+) & {
+  window?: boolean;
   // The sample's lifetime: aborting it destroys the host, whoever made the frame.
   signal: AbortSignal;
 };

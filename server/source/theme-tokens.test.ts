@@ -673,7 +673,6 @@ describe("server/source/theme-tokens", () => {
         }
 
         for (const expected of [
-          "packages/default/styles/sample.css",
           "packages/file-editor/defaults.css",
           "packages/file-editor/widgets/editor.ts",
         ]) {

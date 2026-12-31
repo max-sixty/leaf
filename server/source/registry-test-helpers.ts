@@ -134,6 +134,7 @@ export const stateful = (tag = "lf-local"): Obj => ({
 
 const DEFAULT_WIDGETS: ReadonlyArray<string> = [
   "widgets/lf-suggestion.js",
+  "widgets/lf-sample.js",
   ...Object.keys(defaultJson)
     .filter(isElementName)
     .map((t) => `widgets/${t}.js`),

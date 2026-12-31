@@ -7,7 +7,7 @@
    `SourceElement` / string trees marked with `Equal.byReferenceUnsafe`, so unchanged
    subtrees short-circuit Effect UI's prop equality in `O(1)`. Each element carries its
    authored `attrs`, its computed declared registry `marks` (`readings/declared-marks.ts`),
-   its `scope` (`page` vs `message`), whether it sits inside a readonly `demo`, and whether the
+   its `scope` (`page` vs `message`), whether it sits inside a read-only `<lf-sample>`, and whether the
    browser matches its parent's declared `views.members` selector on it (`view`), which
    draws it as a view member (`data-lf-view`).
 
@@ -360,7 +360,7 @@ export function walkSource(
     if (paneBody) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] = "body";
     else if (scrolls(node, marks)) marks[PAGE_PAINT_ATTRIBUTE.scrollSurface] ??= "";
     const childReadonly =
-      inReadonly || Object.hasOwn(marks, kernelMarks.demo.attribute);
+      inReadonly || Object.hasOwn(marks, PAGE_PAINT_ATTRIBUTE.readonly);
     let foundPaneBody = false;
     const frozenChildren: SourceNode[] = node.children.map((child) => {
       if (typeof child === "string") return child;

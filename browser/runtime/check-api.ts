@@ -119,7 +119,7 @@ export { draftHasContent, draftsWaiting, loadDraft } from "./records/drafts.js";
 // A comment's draft as the comment box keeps it, which a test writes as a visit left it.
 export { commentDraft, saveDraft } from "./records/drafts.js";
 export { captureDraftEditing } from "./records/draft-editors.js";
-export { focused, onLocationChange } from "./dom/focus.js";
+export { focused, onLocationChange, ShownFocus } from "./dom/focus.js";
 export { holdFocus } from "./dom/focus-holds.js";
 export { releaseFocus } from "./dom/focus-layers.js";
 export { closeNativeLayer, returnFocus } from "./readings/focus-return.js";

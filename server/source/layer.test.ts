@@ -440,7 +440,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           }
         }
 
-        // Attribute $ref in demo.when: accepted on "ok", refused with predicate-schema on "bad"
+        // Attribute $ref in flow.when: accepted on "ok", refused with predicate-schema on "bad"
         // for both a selected package and page/registry.json
         const refWidget = (whenVal: string): RegistryObject => ({
           description: "Ref predicate widget.",
@@ -448,7 +448,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
             $defs: { mode: { enum: ["ok", "warn"] } },
             properties: { mode: { $ref: "#/$defs/mode" } },
           },
-          demo: { when: { mode: [whenVal] } },
+          flow: { when: { mode: [whenVal] } },
         });
 
         const refPkg = pathService.join(tmp, "pkg-ref");
@@ -526,7 +526,7 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
           "lf-tone": {
             description: "Impossible tone predicate.",
             attributes: { properties: { tone: true } },
-            demo: { when: { tone: ["no-such-tone"] } },
+            flow: { when: { tone: ["no-such-tone"] } },
           },
         });
         const badToneErr = yield* cmdReference(tonePage).pipe(Effect.flip);
@@ -1171,11 +1171,12 @@ describe("source/layer (package snapshots, layer.json, instructions, and page re
         );
 
         // Each feature's eyebrow lists code names, one for each element it shows but not
-        // for what the gallery draws its features in.
+        // for the gallery's own apparatus widgets.
         const own = JSON.parse(
           yield* read("examples/developer/feature-gallery.page/registry.json"),
-        ) as Record<string, { readonly demo?: unknown }>;
-        const apparatus = Object.keys(own).filter((tag) => own[tag]!.demo);
+        ) as Record<string, unknown>;
+        const featuredOwn = new Set(["lf-conversation-workspace", "lf-thread-inbox"]);
+        const apparatus = Object.keys(own).filter((tag) => !featuredOwn.has(tag));
         const eyebrows = [
           ...gallery.matchAll(/<p class="bg-feature-elements">([\s\S]*?)<\/p>/g),
         ].map(([, names]) => names!.split("·").map((name) => name.trim()));

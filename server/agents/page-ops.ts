@@ -47,7 +47,7 @@ import {
 } from "../records/threads";
 import { captureAnchor } from "../source/anchor-capture";
 import { drawnReadings, readData, suppliedSources } from "../source/data";
-import { type SourceDocument, parseSourceDocument, inDemo } from "../source/html";
+import { type SourceDocument, parseSourceDocument, inSample } from "../source/html";
 import { readPageCandidate } from "../source/layer";
 import { type Passages, collapse, drawnMarkup, valueCopies } from "../source/passages";
 import { type SourceReading, asks } from "../source/reading";
@@ -783,16 +783,14 @@ export const readPageWork = Effect.fn("pageOps.readPageWork")(function* (
 
 /**
  * Whether `fragment` contains any widget that asks the user under `registry`
- * (not enclosed in an element declaring `demo`).
+ * (not enclosed in `<lf-sample>`).
  */
 export const widgetAsks = (
   fragment: SourceDocument | null | undefined,
   registry: ComposedRegistry,
 ): boolean => {
   if (fragment === null || fragment === undefined) return false;
-  return fragment.lfElements.some(
-    (rec) => asks(rec, registry) && !inDemo(rec, registry),
-  );
+  return fragment.lfElements.some((rec) => asks(rec, registry) && !inSample(rec));
 };
 
 /**
@@ -1198,7 +1196,7 @@ const toldOf = (work: WorkState): ReadonlySet<string> => {
     for (const [identity, entry] of projection.classified) {
       if (entry.event.kind !== "action") continue;
       const element = elements.get(entry.event.widget);
-      if (element !== undefined && inDemo(element, durable.registry)) continue;
+      if (element !== undefined && inSample(element)) continue;
       tells.add(identity);
     }
   }

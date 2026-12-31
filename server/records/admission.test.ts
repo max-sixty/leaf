@@ -210,7 +210,6 @@ const TEST_REGISTRY: ComposedRegistry = {
     inputs: { file: { source: "source", contract: "text-document" } },
   },
   "lf-sample": {
-    demo: true,
     content: "prose",
     attributes: { type: "object", properties: { id: { type: "string" } } },
   },

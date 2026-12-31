@@ -1,17 +1,8 @@
 {
   "registry": {
-    "lf-sample": {
-      "demo": {
-        "when": {
-          "interactive": [false]
-        }
-      }
-    },
+    "lf-sample": {},
     "lf-group": {},
-    "lf-pick": {},
-    "lf-quote": {
-      "demo": true
-    }
+    "lf-pick": {}
   },
   "cases": [
     {
@@ -65,7 +56,7 @@
     },
     {
       "id": "interactive sample cannot escape an outer quotation",
-      "markup": "<lf-quote id=\"outer\"><lf-sample id=\"sample\" interactive><lf-pick id=\"pick\"></lf-pick></lf-sample></lf-quote>",
+      "markup": "<lf-sample id=\"outer\"><lf-sample id=\"sample\" interactive><lf-pick id=\"pick\"></lf-pick></lf-sample></lf-sample>",
       "quoted": {
         "outer": false,
         "sample": true,

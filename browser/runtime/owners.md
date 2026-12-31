@@ -176,7 +176,7 @@ where a package answers with the browser's own call instead.
 | Whether a thread is news, how many threads are open or news, and the message a turn shows on               | `shared/thread-readings.js` `announces`, `isNews`, `threadCounts`, `turnMessage`          |
 | Which widget outlet holds a thread or comment, and whether a turn is a user reaction chip                  | `shared/thread-readings.js` `outletOf`, `isReactionChip`                                  |
 | Work standing: task vs question, open/ended state, collections, goals, and work lists                      | `shared/work-status.js` `isTask`, `on`, `ended`, `collection`, `waitsOnStep`, `rowList`   |
-| Whether a declared fact holds for an element, and why an authored allocation override is inert             | `shared/declared-fact.js` `holdsFor`, `authoredInert`                                     |
+| Whether a declared fact holds, whether an element is a read-only `<lf-sample>`, and inert overrides        | `shared/declared-fact.js` `holdsFor`, `isReadonlySample`, `authoredInert`                 |
 | What kind a `<script>` element's attributes declare, and whether it is executable                          | `shared/script-kind.js` `scriptKind`, `isExecutableScript`                                |
 | The caption that titles an element, over any form of markup                                                | `lib/element-title.js` `openingTitle`, `SECTION_TAGS`                                     |
 | Internal heading-tag set, matching child lookup, and title words less popovers and tag chips               | `shared/element-title.js` `HEADING_TAGS`, `childOf`, `titleWords`                         |

@@ -380,7 +380,6 @@ export const ElementDeclarationSchema = Schema.Struct({
   ),
   verbs: Schema.optionalKey(nonEmptyRecord(HtmlName, VerbSpecSchema)),
   question: Schema.optionalKey(HtmlName),
-  demo: Schema.optionalKey(ConditionalTrue),
   owners: Schema.optionalKey(nonEmptyArray(WidgetName)),
   refers: Schema.optionalKey(nonEmptyRecord(HtmlName, EmptyObject)),
   "reading-role": Schema.optionalKey(Schema.Literals(["pane", "group"])),
@@ -1583,10 +1582,7 @@ const validateWidgetRelationsEntry = (
 
   // Predicates (dereferenced against the full `attributes` resource graph so attribute $refs resolve)
   const conditions: Array<readonly [string, AwaitingCondition]> = [];
-  for (const markKey of ["demo", "flow"] as const) {
-    const value = decl[markKey];
-    if (Predicate.isObject(value)) conditions.push([markKey, value.when]);
-  }
+  if (Predicate.isObject(decl.flow)) conditions.push(["flow", decl.flow.when]);
   if (conditions.length > 0) {
     let attrLookup;
     try {

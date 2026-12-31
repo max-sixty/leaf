@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Story } from "effect/ui/testing";
 import { Effect } from "/vendor/effect-ui.js";
-import { SampleComponent } from "../../packages/default/widgets/lf-sample.js";
+import { SampleComponent } from "../../browser/widgets/lf-sample.js";
 
 test("sample Reset replaces the frame once and can retry after failure", () =>
   Effect.gen(function* () {

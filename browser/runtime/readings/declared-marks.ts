@@ -6,7 +6,7 @@
    without a DOM lib. */
 import { PAGE_PAINT_ATTRIBUTE, sidewaysBlock } from "../base/page-paint.js";
 import { marks as KERNEL_MARKS } from "../state/kernel-facts.js";
-import { authoredInert, holdsFor } from "../shared/declared-fact.js";
+import { authoredInert, holdsFor, isReadonlySample } from "../shared/declared-fact.js";
 import { openingTitle } from "../lib/element-title.js";
 import { titleWords } from "../shared/element-title.js";
 import { layoutNames } from "../shared/layout-names.js";
@@ -125,6 +125,9 @@ const ownMarks = (
         if (ariaLabel) painted["aria-label"] = ariaLabel;
       }
     }
+  }
+  if (isReadonlySample(tag, attrs)) {
+    painted[PAGE_PAINT_ATTRIBUTE.readonly] = "";
   }
   if (
     surface === "page" &&

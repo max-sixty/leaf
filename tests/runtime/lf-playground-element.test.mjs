@@ -455,7 +455,7 @@ test("a playground its author got wrong says what to change", async () => {
 test("a quoted playground takes no input and sends nothing", async () => {
   adoptRegistry({
     "lf-playground": {},
-    "lf-sample": { demo: { when: { interactive: [false] } } },
+    "lf-sample": {},
     $modules: { "lf-playground": true },
   });
   const container = document.createElement("div");

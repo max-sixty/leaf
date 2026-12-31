@@ -3,7 +3,7 @@
  * - `tests/name_cases.json` (`parseSourceDocument` + `elementName`)
  * - `tests/body_text_cases.json` (`preBody` + `bodyText` whitespace contract)
  * - `tests/quote_cases.json` (`pagePassages` + `collapse` + fences/breaks/popovers)
- * - `tests/exhibit_cases.json` (`parseSourceDocument` + `inReadonlyDemo`)
+ * - `tests/exhibit_cases.json` (`parseSourceDocument` + `inReadonlySample`)
  * - `tests/state_definition_cases.json` (`stateDefinition` + `Equal.equals`)
  * - `tests/markdown_body_cases.json` (`markdownMarkup`)
  * - `tests/message_html_cases.json` (`drawnMarkup` + `parseSourceDocument` fragment)
@@ -25,7 +25,7 @@ import {
   isHtmlText,
   parseSourceDocument,
   preBody,
-  inReadonlyDemo,
+  inReadonlySample,
 } from "./html";
 import {
   collapse,
@@ -65,14 +65,13 @@ describe("tests/name_cases.json", () => {
 });
 
 describe("tests/exhibit_cases.json", () => {
-  const reg: RegistryObject = { ...exhibitFixture.registry };
   for (const c of exhibitFixture.cases) {
     test(c.id, () => {
       const doc = parseSourceDocument(`<main>${c.markup}</main>`);
       for (const [id, expected] of Object.entries(c.quoted)) {
         const rec = doc.byId.get(id);
         expect(rec).toBeDefined();
-        expect(inReadonlyDemo(rec!, reg)).toBe(expected);
+        expect(inReadonlySample(rec!)).toBe(expected);
       }
     });
   }

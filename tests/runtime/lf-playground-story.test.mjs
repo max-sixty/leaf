@@ -1182,7 +1182,7 @@ const PLAYGROUND_REGISTRY = {
       choose: { ...PLAYGROUND_SPEC, writer: "user" },
     },
   },
-  "lf-sample": { demo: { when: { interactive: [false] } } },
+  "lf-sample": {},
   "lf-group": {},
 };
 

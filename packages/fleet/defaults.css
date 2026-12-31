@@ -572,7 +572,7 @@ lf-fleet {
     }
 
     @media (hover: hover) {
-      /* The :where() leaves a readonly demo's rule, below, the stronger. */
+      /* The :where() leaves a read-only sample's rule, below, the stronger. */
       .lf-fleet-row-shell:where(:has(> .lf-fleet-more-slot)):hover {
         --lf-fleet-end-opacity: 0;
         --lf-fleet-end-mask: var(--lf-fleet-end-fade);
@@ -1427,7 +1427,7 @@ lf-fleet[data-lf-rail-hidden="1"] .lf-fleet-shell {
   }
 }
 
-/* Inside a readonly demo (the element around the fleet carries the mark): no hover reveals,
+/* Inside a read-only sample (the `<lf-sample>` around the fleet carries the mark): no hover reveals,
    and the row keeps what stands where the ··· would show. */
 [data-lf-readonly] lf-fleet .lf-fleet-more-slot {
   display: none;

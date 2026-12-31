@@ -36,21 +36,12 @@ import {
   Queue,
   Renderer,
   Schema,
-  type Scope,
   Stream,
 } from "/vendor/effect-ui.js";
 import { Margin } from "./annotations/overlay.js";
 import type { ThreadCards } from "./annotations/thread-widgets.js";
-import {
-  captureDocumentEntry,
-  getService,
-  type DocumentEntry,
-} from "./base/document-context.js";
-import type {
-  SampleFrameOptions,
-  SampleHost,
-  SampleMountOptions,
-} from "./base/sample-protocol.js";
+import { captureDocumentEntry, getService } from "./base/document-context.js";
+import type { SampleHost, SampleMountOptions } from "./base/sample-protocol.js";
 import { Views } from "./base/views.js";
 import { widgetAt } from "./base/widget-roots.js";
 import { focusDestination } from "./dom/focus.js";
@@ -157,9 +148,7 @@ export { nameOf } from "./panel/names.js";
 // `anchorLabel(get, anchor, about)`: the name Threads, the margin, and reactions give a
 // comment's anchor, preserving safe inline markup (`lib/inline.js`).
 export { anchorLabelWith as anchorLabel } from "./records/thread/messages.js";
-// `growthIsSeen(element)`: whether the element changing size now would move what the
-// user sees, as scroll anchoring and the chrome leave it.
-export { growthIsSeen, shownWindow } from "./dom/geometry.js";
+export { shownWindow } from "./dom/geometry.js";
 // `alreadyShown`: whether `element` is already in view within the visible band,
 // accounting for sticky headers, enclosing scroll panes, and floating chrome.
 export { alreadyShown, scrollIntoView } from "./readings/landing-scroll.js";
@@ -174,7 +163,7 @@ export function holdPlace(
 // Hearing each move of the user's current location with its cause
 // (`onLocationChange`), following the primary pointer's press (`onPress`), and hearing
 // a press that lands away from a surface (`onPressAway`).
-export { onLocationChange, ShownFocus } from "./dom/focus.js";
+export { onLocationChange } from "./dom/focus.js";
 export { onPress, onPressAway } from "./dom/press.js";
 // `Work` and `readWork(get, region?)`: the page's questions and tasks, or those a region
 // of it holds by the rule every count and walk of them reads, with whether the region's
@@ -203,12 +192,10 @@ export {
 export { drawnFrom } from "./base/ui-marks.js";
 export { boundFile } from "./host/file-api.js";
 export { backgroundFlash, motion } from "./dom/motion.js";
-// A package's routes past presentation all declare the arrival, so a widget cannot
-// defer without the page knowing: `afterPresentation` waits for presentation and
-// `whenNear` for the reader to near a node, then each runs its callback.
-// `afterPresentation`'s callback may return work the widget has already started, which
-// it counts from its call.
-export { afterPresentation, whenNear } from "./readings/presentation.js";
+// A package's route past presentation declares the arrival so a widget cannot defer
+// without the page knowing: `afterPresentation` waits for presentation and runs its
+// callback, which may return work the widget has already started (counted from its call).
+export { afterPresentation } from "./readings/presentation.js";
 // Attach clipboard feedback to the button a widget drew for its current value, named by
 // `noun` in what Leaf says once pressed ("Code copied"). A function reads the value from
 // the pressed button, for words a page's script writes.
@@ -234,37 +221,13 @@ export { aimedAt } from "./dom/widget-elements.js";
 // the page has presented.
 export { leafEditorView } from "./annotations/editor-view.js";
 
-// The one way a sample mounts, which both forms below share. A block's frame the reader
-// sees as it mounts is drawing under way (lib/pending-task.js), announced in the
-// caller's stack before the first wait: the page's presentation waits for it, or the
-// gesture whose rendering showed the frame owns its fit. The host says when that drawing
-// is in (host/sample.js, `landed`); a mount that fails or is interrupted ends it first.
-const acquireSample = (
-  frame: HTMLIFrameElement,
-  options: SampleMountOptions,
-  entry: DocumentEntry,
-): Effect.Effect<SampleHost> =>
-  Effect.suspend(() => {
-    const landing =
-      !options.window && growthIsSeen(frame) ? Promise.withResolvers<void>() : null;
-    if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
-    return Effect.gen(function* () {
-      // The page counts the sample's arrival from here; the host counts it once it starts.
-      const { ensureSampleRuntime } = yield* Effect.promise(() =>
-        deferredArrival(import("./host/sample.js")),
-      );
-      options.signal.throwIfAborted();
-      const runtime = yield* ensureSampleRuntime(entry);
-      options.signal.throwIfAborted();
-      return runtime.mountSample(frame, options, landing && landing.resolve);
-    }).pipe(Effect.onError(() => Effect.sync(() => landing?.resolve())));
-  });
-
 const CLOSED = "Cannot mount sample on a closed document";
 
 // Render a declared template or a generated document as an isolated live Leaf page.
 // The returned host owns readiness, the frame's height, Reset and disposal
-// (live-samples.md), until `options.signal` aborts.
+// (live-samples.md), until `options.signal` aborts. A block's frame the reader sees as
+// it mounts announces drawing under way (lib/pending-task.js) in the caller's stack
+// before the first wait so presentation or the gesture that revealed it owns its fit.
 export async function mountSample(
   frame: HTMLIFrameElement,
   options: SampleMountOptions,
@@ -273,9 +236,25 @@ export async function mountSample(
   const entry = captureDocumentEntry(frame.ownerDocument ?? document);
   if (!entry) throw new Error(CLOSED);
   const exit = await Effect.runPromise(
-    Effect.forkIn(acquireSample(frame, options, entry), entry.scope, {
-      startImmediately: true,
-    }).pipe(Effect.flatMap(Fiber.await)),
+    Effect.forkIn(
+      Effect.suspend(() => {
+        const landing =
+          !options.window && growthIsSeen(frame) ? Promise.withResolvers<void>() : null;
+        if (landing) frame.dispatchEvent(new PendingTaskEvent(landing.promise));
+        return Effect.gen(function* () {
+          // The page counts the sample's arrival from here; the host counts it once it starts.
+          const { ensureSampleRuntime } = yield* Effect.promise(() =>
+            deferredArrival(import("./host/sample.js")),
+          );
+          options.signal.throwIfAborted();
+          const runtime = yield* ensureSampleRuntime(entry);
+          options.signal.throwIfAborted();
+          return runtime.mountSample(frame, options, landing && landing.resolve);
+        }).pipe(Effect.onError(() => Effect.sync(() => landing?.resolve())));
+      }),
+      entry.scope,
+      { startImmediately: true },
+    ).pipe(Effect.flatMap(Fiber.await)),
   );
   options.signal.throwIfAborted();
   if (Exit.isFailure(exit))
@@ -284,18 +263,6 @@ export async function mountSample(
       : Cause.squash(exit.cause);
   return exit.value;
 }
-
-/** `mountSample` for a widget's Mount: the host lives until the Mount's scope closes. */
-export const mountSampleEffect = (
-  frame: HTMLIFrameElement,
-  options: SampleFrameOptions,
-): Effect.Effect<SampleHost, never, Scope.Scope> =>
-  Effect.gen(function* () {
-    const entry = captureDocumentEntry(frame.ownerDocument ?? document);
-    if (!entry) return yield* Effect.die(new Error(CLOSED));
-    const signal = yield* Effect.abortSignal;
-    return yield* acquireSample(frame, { ...options, signal }, entry);
-  });
 
 // The page node the user's current location stands for, through a margin entry or a
 // thread card, as `lf-deck` asks whether the user is on its open card.

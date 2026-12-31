@@ -19,12 +19,12 @@
    neither does one an element that is no custom element announced, whose children are
    its drawer's. The agent hears of each failure of an element still in the page. */
 import { Effect, Layer } from "/vendor/effect-ui.js";
+import { PAGE_PAINT_ATTRIBUTE } from "../base/page-paint.js";
 import { holdRendering } from "../base/rendering.js";
 import { watchOwner } from "../dom/arrivals.js";
 import { failureBox, reportFailure } from "../lib/failure.js";
 import { PENDING_TASK, type PendingTaskEvent } from "../lib/pending-task.js";
 import { isElement } from "../shared/shadow-tree.js";
-import { marks as kernelMarks } from "../state/kernel-facts.js";
 import { declarationFor } from "../state/registry.js";
 import {
   attachApplicationPresentation,
@@ -53,7 +53,7 @@ const hearTasks = () => {
 
     const widget = path.find((around) => declarationFor(around));
     const place =
-      widget?.id && !widget.matches(`[${kernelMarks.demo.attribute}] *`)
+      widget?.id && !widget.matches(`[${PAGE_PAINT_ATTRIBUTE.readonly}] *`)
         ? widgetRegion(widget.id)
         : `element:${element.localName}`;
     const release = attachApplicationPresentation(`${place}:task`);

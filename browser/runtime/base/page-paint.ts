@@ -138,5 +138,8 @@ export const PAGE_PAINT_ATTRIBUTE = Object.freeze({
   // The page's Layout boxes and shell (`readings/declared-marks.ts`).
   layoutBox: "data-lf-layout-box",
   layoutShell: "data-lf-layout-shell",
+  // On a non-interactive `<lf-sample>` (`readings/declared-marks.ts`), whose descendants
+  // are quoted material and take no input.
+  readonly: "data-lf-readonly",
   ...RUNTIME_PAINT_ATTRIBUTE,
 });

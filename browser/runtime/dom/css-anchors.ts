@@ -259,6 +259,24 @@ export const stuckOrFixed = (node: Node) => {
   return false;
 };
 
+// Every box but the page whose scroll moves `node`, innermost first, including an inner
+// table and a shadow root's scroller.
+export function scrollSources(node: Node) {
+  const sources: Element[] = [];
+  for (
+    let at = renderedParent(node);
+    at && at !== document.scrollingElement;
+    at = renderedParent(at)
+  )
+    if (scrollsContent(at)) sources.push(at);
+  return sources;
+}
+
+// Whether no scroll but the page's moves `node`, so a box beside it can stand in the
+// document.
+export const onlyPageScrolls = (node: Node) =>
+  !scrollSources(node).length && !stuckOrFixed(node);
+
 // What `scroller`'s own scroll carries as it carries what the scroller holds, for a box
 // anchored to it to move with that scroll in the frame that scrolls: a child with a box
 // of its own, in flow, where that scroll moves it, the one nearest `near`, one of the

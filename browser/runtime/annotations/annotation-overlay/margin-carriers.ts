@@ -35,6 +35,7 @@ import {
   cutFrameStyle,
   headerLevels,
   nameAnchor,
+  scrollSources,
   scrollsWith,
   stuckOrFixed,
 } from "../../dom/css-anchors.js";
@@ -129,20 +130,6 @@ export type CarriedHiddenRead = {
 type CarriedRead = CompleteUnion<CarriedTargetRead | CarriedHiddenRead>;
 
 export const targetBox = (target: Element) => shownParts(target)[0] ?? target;
-
-// Every actual scrollport, including an inner table and a shadow root's scroller.
-// Reading-region identity decides the clip lane, not which ancestors can move words.
-function scrollSources(node: Node) {
-  const sources: Element[] = [];
-  for (
-    let at = renderedParent(node);
-    at && at !== pageScroller;
-    at = renderedParent(at)
-  ) {
-    if (scrollsContent(at)) sources.push(at);
-  }
-  return sources;
-}
 
 // What a row for `subject` stands in a carrier anchored to, or null for a row the root
 // lane's document coordinates carry: the subject's own box where something between it

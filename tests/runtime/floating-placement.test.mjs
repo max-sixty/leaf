@@ -34,7 +34,7 @@ test("a replaced placement neither moves nor resizes the box, however late its a
           async () => {
             await solver.promise;
             if (!signal.aborted) floating.style.width = `${x}px`;
-            return { x, y: 20, middlewareData: { held, anchorAt: { offset } } };
+            return { x, y: 20, middlewareData: { held, anchorAt: { offset, toWindow: { x: 0, y: 0 } } } };
           },
           { getBoundingClientRect: () => new DOMRect(10, 20, 50, 30) },
           { middleware: [] },

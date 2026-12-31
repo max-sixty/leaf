@@ -129,11 +129,16 @@ type Owner = Effect.Success<ReturnType<typeof floatingPlacement>>;
 type Reference = Parameters<Owner["position"]>[1];
 const PLACEMENT = { placement: "right-start" as const, middleware: [] };
 
-// A box fixed in the chrome, as Leaf's own surfaces stand, 100 by 60 pixels unless
-// `size` says otherwise.
+// A box a sheet fixes in the chrome, as Leaf's own surfaces stand before their placement
+// writes where they do.
+const fixed = new CSSStyleSheet();
+fixed.replaceSync(".placed-box { position: fixed }");
 const chromeBox = (size: string) => {
+  if (!document.adoptedStyleSheets.includes(fixed))
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, fixed];
   const box = document.createElement("div");
-  box.style.cssText = `position:fixed;${size}`;
+  box.className = "placed-box";
+  box.style.cssText = size;
   const chrome = document.querySelector(".lf-chrome");
   if (!chrome) throw new Error("the page has no chrome");
   chrome.append(box);

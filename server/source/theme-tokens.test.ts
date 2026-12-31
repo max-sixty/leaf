@@ -451,6 +451,19 @@ describe("server/source/theme-tokens", () => {
 
         const { properties: publicProps, attributes: publicAttrs } = publicStyling();
         const allowedAttributes = new Set([...publicAttrs, ...markAttributes()]);
+        const widgetAttrPrefixes: Array<string> = [];
+        for (const full of yield* globFiles(
+          [pathService.join(rootDir, "packages")],
+          "**/registry.json",
+        )) {
+          const entries = JSON.parse(yield* fs.readFileString(full)) as Record<
+            string,
+            unknown
+          >;
+          for (const key of Object.keys(entries)) {
+            if (key.startsWith("lf-")) widgetAttrPrefixes.push(`data-${key}-`);
+          }
+        }
         const skillDocs = [
           pathService.join(rootDir, "skills", "leaf", "SKILL.md"),
           ...(yield* globFiles(
@@ -482,7 +495,7 @@ describe("server/source/theme-tokens", () => {
           .filter(
             (name) =>
               !allowedAttributes.has(name) &&
-              !name.startsWith("data-lf-playground-field-"),
+              !widgetAttrPrefixes.some((prefix) => name.startsWith(prefix)),
           )
           .sort();
         expect(

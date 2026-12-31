@@ -99,7 +99,9 @@ import { outletThreadsAtom, type CardsOffer } from "./outlets.js";
 import { replyIsEditing } from "./replies.js";
 import { awaitsDrawing } from "../../readings/anchor-resolution.js";
 import { visibleTargetParts } from "../../readings/visible-target-parts.js";
-import { renderedUnder } from "../../shared/shadow-tree.js";
+import { TEXT_FIELD } from "../../dom/control-selectors.js";
+import { followDrawn } from "../../readings/passages.js";
+import { renderedUnder, treesUnder } from "../../shared/shadow-tree.js";
 import { drawnThreadId } from "./selectors.js";
 import { placedThread } from "./placement.js";
 import { placeUnread } from "./anchor-placement.js";
@@ -307,6 +309,22 @@ export const primaryNow = () => readAtom(primary);
 export const keepsWriter = (get: AtomRead, at: Element | null) => {
   const reader = get(primary);
   return Boolean(at && reader?.keeps && renderedUnder(at, reader.owner));
+};
+/** The chat the page's threads are read in, a reader that keeps the user where they
+ *  write: its widget, and the box it writes in, the last field the widget shows, after
+ *  its messages and any of them being rewritten, or null while it is out of sight. Read
+ *  through `get`; null where no chat stands. */
+export const chatNow = (
+  get: AtomRead,
+): { readonly owner: Element; readonly box: Element | null } | null => {
+  const reader = get(primary);
+  if (!reader?.keeps) return null;
+  const { owner } = reader;
+  followDrawn(get, owner);
+  const fields = treesUnder(owner).flatMap((tree): Element[] => [
+    ...tree.querySelectorAll(TEXT_FIELD),
+  ]);
+  return { owner, box: fields.findLast((field) => presented(field)) ?? null };
 };
 /** The margin's card, where the margin stands. */
 export const marginCardNow = () => marginCard.peek();

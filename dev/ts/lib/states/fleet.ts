@@ -428,7 +428,10 @@ export async function fleetThreads(
 
 const openCount = async (page: Playwright.Page, ctx: DriveContext) => {
   await openMenu(page, ctx);
-  await page.locator(".lf-fleet-thread", { hasText: "why is the count" }).last().click();
+  await page
+    .locator(".lf-fleet-thread", { hasText: "why is the count" })
+    .last()
+    .click();
   await ctx
     .expect(page.locator(".lf-fleet-log").getByText("Opening each photo"))
     .toBeVisible();

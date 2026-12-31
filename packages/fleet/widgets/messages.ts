@@ -104,12 +104,13 @@ const chatThreadsAtom = Atom.make((get): Reading => {
         const mine = thread.turns.findLast(({ author }) => author === "user");
         const unread = thread.unread.length > 0;
         const waits = !resolved && leading?.next_actor === "user";
-        const question =
-          waits && questions.find((asked) => asked.thread === thread.id);
+        const question = waits && questions.find((asked) => asked.thread === thread.id);
         const running = resolved
           ? []
           : [
-              ...thread.tasks.map(({ state, start }) => state === "running" && start?.text),
+              ...thread.tasks.map(
+                ({ state, start }) => state === "running" && start?.text,
+              ),
               ...thread.workflows.map(
                 ({ state, detail }) => state === "running" && detail,
               ),
@@ -224,7 +225,9 @@ const FocusBox = Command.make(
       const refs = yield* Renderer.Refs;
       const chat = Option.getOrNull(yield* refs.lookup(ChatRef));
       const box = [...(chat?.querySelectorAll("leaf-text") ?? [])].at(-1);
-      const gone = document.activeElement?.closest(".lf-fleet-rail, .lf-fleet-stage-wrap");
+      const gone = document.activeElement?.closest(
+        ".lf-fleet-rail, .lf-fleet-stage-wrap",
+      );
       if (box && !(lost && gone)) Focus.to(box, "press");
       return Component.noop;
     }),
@@ -438,21 +441,21 @@ export const Messages = Html.component({
             }),
           )
           .children(
-            h.span
-              .class("lf-row-lead")
-              .children(
-                !settled && (waits || unread)
-                  ? h.span
-                      .class("lf-fleet-unread")
-                      .attr("data-lf-turn", waits ? "user" : undefined)
-                      .attr("role", "img")
-                      .attr("aria-label", waits ? "Your turn" : "Unread")
-                  : null,
-              ),
+            h.span.class("lf-row-lead").children(
+              !settled && (waits || unread)
+                ? h.span
+                    .class("lf-fleet-unread")
+                    .attr("data-lf-turn", waits ? "user" : undefined)
+                    .attr("role", "img")
+                    .attr("aria-label", waits ? "Your turn" : "Unread")
+                : null,
+            ),
             h.span.class("lf-row-main").children(name),
             line || !at
               ? null
-              : h.span.class("lf-row-end").children(h.el("lf-age").attr("datetime", at)),
+              : h.span
+                  .class("lf-row-end")
+                  .children(h.el("lf-age").attr("datetime", at)),
             line ? h.span.class("lf-fleet-thread-line").children(line) : null,
           ),
       );
@@ -492,10 +495,7 @@ export const Messages = Html.component({
             listed?.settled.length
               ? [
                   h.h3.key("resolved").class("lf-rows-head").children("Resolved"),
-                  h.ul
-                    .key("settled")
-                    .class("lf-rows")
-                    .children(drawn(listed.settled)),
+                  h.ul.key("settled").class("lf-rows").children(drawn(listed.settled)),
                 ]
               : null,
           ),
@@ -521,36 +521,36 @@ export const Messages = Html.component({
       open && Message.Resolved({ thread: open.key, resolved: !open.resolved });
     const bar = (keys: WidgetKeys) =>
       h.header
-      .key("bar")
-      .class("lf-fleet-chat-bar")
-      .children(
-        h.h2.children(title),
-        open && resolve
-          ? actionPress(
-              h,
-              "symbol",
-              undefined,
-              undefined,
-              { action: open.resolved ? "reopen" : "resolve", key: "resolve" },
-              (press) =>
-                keys
-                  .control(press, "fleet.chat.resolve")
-                  .attr("data-lf-disc", "")
-                  .attr("data-lf-tone", open.resolved ? "positive" : "ink")
-                  .on("click", once(resolve)),
-            )
-          : null,
-        open
-          ? actionPress(
-              h,
-              "symbol",
-              undefined,
-              "New thread",
-              { action: "add", key: "new" },
-              (press) => press.on("click", Message.PressedNew()),
-            )
-          : null,
-      );
+        .key("bar")
+        .class("lf-fleet-chat-bar")
+        .children(
+          h.h2.children(title),
+          open && resolve
+            ? actionPress(
+                h,
+                "symbol",
+                undefined,
+                undefined,
+                { action: open.resolved ? "reopen" : "resolve", key: "resolve" },
+                (press) =>
+                  keys
+                    .control(press, "fleet.chat.resolve")
+                    .attr("data-lf-disc", "")
+                    .attr("data-lf-tone", open.resolved ? "positive" : "ink")
+                    .on("click", once(resolve)),
+              )
+            : null,
+          open
+            ? actionPress(
+                h,
+                "symbol",
+                undefined,
+                "New thread",
+                { action: "add", key: "new" },
+                (press) => press.on("click", Message.PressedNew()),
+              )
+            : null,
+        );
 
     return withKeys(
       h,

@@ -1081,12 +1081,11 @@ lf-fleet {
     font: var(--lf-font-small);
   }
 
-  /* A new thread's box stands where a thread's own does, line for line. */
+  /* A new thread's box, and the words in it, stand where a thread's own do. */
   .lf-fleet-foot {
     grid-row: 3;
     box-sizing: border-box;
     padding: 0 calc(var(--lf-sp-2) + var(--lf-sp-1)) var(--lf-sp-2);
-    line-height: 1.5;
 
     leaf-text {
       padding-inline-start: 7px;

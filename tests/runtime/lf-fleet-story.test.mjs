@@ -1567,7 +1567,11 @@ test("the chat reads whose turn a thread is, the agent's line in it and what is 
         resolved: byAgent,
       }),
       // The agent opened and resolved it alone, or the user resolved it.
-      makeThread("alone", { turns: [answered], unread: ["alone-0"], resolved: byAgent }),
+      makeThread("alone", {
+        turns: [answered],
+        unread: ["alone-0"],
+        resolved: byAgent,
+      }),
       makeThread("closed", {
         turns: [asked, answered],
         unread: ["closed-1"],

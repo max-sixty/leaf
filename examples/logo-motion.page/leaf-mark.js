@@ -1,9 +1,9 @@
-// Exact anatomical decomposition of Leaf's browser/icon.svg mark and motion engine.
-// Every coordinate matches browser/icon.svg (viewBox 0 0 32 32) at rest.
+// Exact anatomical decomposition of Leaf's mark and motion engine. Every coordinate
+// matches the mark's 32×32 geometry (browser/runtime/shared/svg-shapes.ts) at rest.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-// Exact original compound path matching Leaf's static mark.
+// The whole mark as one evenodd path, which the "whole" mode moves as a single shape.
 const ORIGINAL_ICON_PATH =
   "M27.4 3.4 C13.0 1.6, 3.6 11.5, 6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 C18.4 30.2, 30.2 15.6, 27.4 3.4 Z M7.22 26.60 C10.62 21.0, 17.62 9.0, 28.02 3.40 L26.78 3.40 C16.38 9.0, 9.38 21.0, 5.98 26.60 Z M21.56 8.58 H24.54 A1.02 1.02 0 0 1 24.54 10.62 H21.56 A1.02 1.02 0 0 1 21.56 8.58 Z M17.76 12.73 H23.55 A1.02 1.02 0 0 1 23.55 14.77 H17.76 A1.02 1.02 0 0 1 17.76 12.73 Z M14.57 16.88 H21.63 A1.02 1.02 0 0 1 21.63 18.92 H14.57 A1.02 1.02 0 0 1 14.57 16.88 Z M11.77 21.03 H15.18 A1.02 1.02 0 0 1 15.18 23.07 H11.77 A1.02 1.02 0 0 1 11.77 21.03 Z";
 

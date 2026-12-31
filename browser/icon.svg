@@ -1,13 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img"
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" role="img"
      aria-label="leaf">
-<!-- A leaf whose midrib is a page's left margin, with the text hanging off it:
-     the name drawn as one shape. A single filled path — the paragraph is cut
-     out of the blade as negative space, so the mark scales without stroke
-     weights drifting. The two palettes are base.css's accent pair, spelled
-     out because a favicon cannot link a stylesheet.
+<!-- Generated from browser/runtime/shared/svg-shapes.ts by pnpm run build:browser;
+     edit the shapes there. The two palettes are base.css's accent pair, spelled out
+     because a favicon cannot link a stylesheet.
 
-     The whole mark is `lf-tone`, and that is a contract with the runtime:
-     a served page paints this element in whatever color the floating panel's dot
+     Every part of the mark is `lf-tone`, and that is a contract with the runtime:
+     a served page paints those elements in whatever color the floating panel's dot
      is wearing, so the tab says what the panel's icon is doing (paintTab). A layer
      overriding this file keeps the class or the tab stops saying anything. -->
 <style>
@@ -16,5 +14,38 @@
     .lf-tone { fill: #8fb0d8; }
   }
 </style>
-<path class="lf-tone" fill-rule="evenodd" d="M27.4 3.4 C13.0 1.6, 3.6 11.5, 6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 C18.4 30.2, 30.2 15.6, 27.4 3.4 Z M7.22 26.60 C10.62 21.0, 17.62 9.0, 28.02 3.40 L26.78 3.40 C16.38 9.0, 9.38 21.0, 5.98 26.60 Z M21.56 8.58 H24.54 A1.02 1.02 0 0 1 24.54 10.62 H21.56 A1.02 1.02 0 0 1 21.56 8.58 Z M17.76 12.73 H23.55 A1.02 1.02 0 0 1 23.55 14.77 H17.76 A1.02 1.02 0 0 1 17.76 12.73 Z M14.57 16.88 H21.63 A1.02 1.02 0 0 1 21.63 18.92 H14.57 A1.02 1.02 0 0 1 14.57 16.88 Z M11.77 21.03 H15.18 A1.02 1.02 0 0 1 15.18 23.07 H11.77 A1.02 1.02 0 0 1 11.77 21.03 Z"/>
+<defs>
+  <mask id="lf-icon-lines" maskUnits="userSpaceOnUse" x="-10" y="-10" width="52" height="52">
+    <rect x="-10" y="-10" width="52" height="52" fill="#fff"/>
+    <rect data-lf-part="line-1" x="20.54" y="8.58" width="5.02" height="2.04" rx="1.02" fill="#000"/>
+    <rect data-lf-part="line-2" x="16.74" y="12.73" width="7.83" height="2.04" rx="1.02" fill="#000"/>
+    <rect data-lf-part="line-3" x="13.55" y="16.88" width="9.10" height="2.04" rx="1.02" fill="#000"/>
+    <rect data-lf-part="line-4" x="10.75" y="21.03" width="5.45" height="2.04" rx="1.02" fill="#000"/>
+  </mask>
+</defs>
+<g transform="scale(0.5)">
+  <g transform="translate(4.55 29.05)">
+    <g data-lf-part="leaf">
+      <g transform="translate(-4.55 -29.05)">
+        <path class="lf-tone" data-lf-part="stem" d="M6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 L7.4 26.15 L6.2 25.75 Z"/>
+        <g transform="translate(6.6 26.6)">
+          <g data-lf-part="blade">
+            <g transform="rotate(41.7)">
+              <g data-lf-part="lobe-left">
+                <g transform="rotate(-41.7) translate(-6.6 -26.6)">
+                  <path class="lf-tone" d="M5.98 26.60 C9.38 21.00, 16.38 9.00, 26.78 3.40 C12.73 1.88, 3.64 11.71, 6.40 25.90 Z"/>
+                </g>
+              </g>
+              <g data-lf-part="lobe-right">
+                <g transform="rotate(-41.7) translate(-6.6 -26.6)">
+                  <path class="lf-tone" mask="url(#lf-icon-lines)" d="M7.22 26.60 C10.56 21.10, 17.37 9.42, 27.47 3.70 C30.01 15.84, 18.31 30.17, 7.70 26.80 Z"/>
+                </g>
+              </g>
+            </g>
+          </g>
+        </g>
+      </g>
+    </g>
+  </g>
+</g>
 </svg>

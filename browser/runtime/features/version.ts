@@ -192,8 +192,8 @@ export type InitialDocument = ReturnType<typeof captureInitialDocument>;
 
 /** The page as delivery wrote it, read from the template it comes in, which boot reads
  *  once (leaf.js). The template stands until the root draws the page (document-root.js,
- *  `mountDocument`), and a startup fault's copy stands beside it rather than in its
- *  place (prepaint.js, `revealSource`). */
+ *  `mountDocument`), and the copy shown while the runtime loads stands beside it
+ *  rather than in its place (prepaint.js, `showSource`). */
 export function captureInitialDocument() {
   const body = pageDocument();
   const tpl = body.querySelector<HTMLTemplateElement>(":scope > template#lf-source")!;

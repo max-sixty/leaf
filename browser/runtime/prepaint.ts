@@ -76,8 +76,8 @@
   // otherwise put them back to, so the entry drops it, and what the page passes on
   // (`passOn`) is only the words and values the checkpoint carries (`keepWords`).
   // Delivery sends the body inside the source template (`#lf-source`), which shows
-  // nothing, and a startup fault, which names itself on the root, shows a copy of the
-  // source (`revealSource`). A page that starts writes its own checkpoint as it leaves.
+  // nothing, and a page that couldn't start shows a copy of the source (`showSource`).
+  // A page that starts writes its own checkpoint as it leaves.
   // Firefox can send an arriving sandboxed window an inaccessible foreign wheel object,
   // which is not this realm's Event.
   const heard = (event: Event) => {
@@ -123,11 +123,18 @@
     for (const box of scope.querySelectorAll(editable))
       box.setAttribute("contenteditable", "false");
   };
-  // The first fault shows a copy of the page's source after the template that holds the
-  // source, where the root has yet to draw the page. The copy takes no typing either. A
-  // page that starts after all draws from the template and then removes the copy, which
-  // would take any words typed into it along (document-root.js, `mountDocument`).
-  const revealSource = () => {
+  // Once the document has parsed, before its modules run, it shows a copy of the page's
+  // source after the template that holds it, so the reader has the page's words while
+  // the runtime loads, and a page that can't start keeps them. The copy takes no
+  // typing, so no words can be typed where the page that starts would drop them: the
+  // root draws from the template and then removes the copy, carrying the reader's
+  // selection over (document-root.js, `mountDocument`). An arrival with a place of its
+  // own to land on (records/history.js) shows no copy, which would stand at the top of
+  // the page until the runtime took the reader there, unless the page can't start.
+  // The entry keeps that place until the first fault, so a fault after the document
+  // has parsed shows the copy where the place held it back (`fault`).
+  const holdsPlace = () => window.navigation?.currentEntry?.getState() != null;
+  const showSource = () => {
     const source = document.getElementById("lf-source");
     if (!(source instanceof HTMLTemplateElement)) return;
     const fragment = source.content.cloneNode(true) as DocumentFragment;
@@ -135,6 +142,13 @@
     lock(fragment);
     source.after(fragment);
   };
+  document.addEventListener(
+    "readystatechange",
+    () => {
+      if (!holdsPlace() || root.hasAttribute("data-lf-startup-error")) showSource();
+    },
+    { once: true },
+  );
   const lockPage = () => {
     if (document.body.hasAttribute("data-lf-upgraded")) return;
     lock(document);
@@ -155,7 +169,7 @@
   ) =>
     window.lfDocumentLifetime.whenActive(`fault ${reason}`, () => {
       const first = !root.hasAttribute("data-lf-startup-error");
-      if (first) onceParsed(revealSource);
+      if (first && document.readyState !== "loading" && holdsPlace()) showSource();
       if (incomplete) {
         // The first such fault still finds the mark it takes off.
         if (root.hasAttribute("data-lf-interactive")) onceParsed(lockPage);

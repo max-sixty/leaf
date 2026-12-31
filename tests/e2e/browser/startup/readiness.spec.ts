@@ -2050,6 +2050,8 @@ test("key typed while a value-only recovery reload starts ends thread arrival", 
         Promise.resolve().then(releaseProbe),
       ]);
       await moduleHeld;
+      // The root has drawn the page; the copy shown while it loads stood before that.
+      await expect(page.locator("template#lf-source")).toHaveCount(0);
       await expect(page.locator("#first")).toBeVisible();
       await page.keyboard.press("Shift");
       releaseModule();

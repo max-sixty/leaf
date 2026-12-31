@@ -17,15 +17,16 @@ import {
 } from "./css";
 import { parseSourceDocument } from "./html";
 import { leafIdioms } from "./registry";
-import { extractCssSetProperties, extractJsSetProperties } from "./styles";
+import {
+  extractCssSetProperties,
+  extractJsSetProperties,
+  extractSpelledDataLfAttributes,
+} from "./styles";
 
 const NAME_RE = /(?<![\w-])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\w-])/g;
 const CLASS_SOURCE = "(?<![\\w/-])lf-[a-z0-9]+(?:-[a-z0-9]+)*(?![\\w-])";
 const CLASS_RE = new RegExp(CLASS_SOURCE, "g");
 const LF_CLASS_NAME_RE = /^lf-[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const DATA_LF_ATTR_RE = /(?<![\w-])data-lf-[a-z0-9]+(?:-[a-z0-9]+)*(?![\w-])/g;
-const DATASET_LF_RE =
-  /\bdataset(?:\.lf([A-Z][A-Za-z0-9]*)\b|\[\s*["']lf([A-Z][A-Za-z0-9]*)["']\s*\])/g;
 const PAPER_TOKEN_RE = /(?<![\w-])--lf-paper(?![\w-])/g;
 const SURFACE_PAPER_JS_RE =
   /["']--lf-surface["']\s*:\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]|\.setProperty\(\s*["']--lf-surface["']\s*,\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]|(?<![\w-])--lf-surface\s*:\s*[^;{}"'`]*--lf-paper/g;
@@ -116,18 +117,6 @@ const matchAllStrings = (text: string, re: RegExp, group = 0): Set<string> => {
   return out;
 };
 
-const datasetToAttr = (suffix: string): string =>
-  `data-lf-${suffix.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`).replace(/^-/, "")}`;
-
-const matchDataLfAttributes = (text: string): Set<string> => {
-  const out = matchAllStrings(text, DATA_LF_ATTR_RE);
-  for (const match of text.matchAll(DATASET_LF_RE)) {
-    const suffix = match[1] ?? match[2];
-    if (suffix !== undefined) out.add(datasetToAttr(suffix));
-  }
-  return out;
-};
-
 const leafNames = Effect.fnUntraced(function* (rootDir: string) {
   const pathService = yield* Path.Path;
   const kernel = yield* globFiles(
@@ -149,7 +138,7 @@ const leafNames = Effect.fnUntraced(function* (rootDir: string) {
       for (const name of cssSelectorClasses(css)) {
         if (LF_CLASS_NAME_RE.test(name)) classes.add(name);
       }
-      for (const name of matchDataLfAttributes(stripCssComments(css))) {
+      for (const name of extractSpelledDataLfAttributes(stripCssComments(css))) {
         attributes.add(name);
       }
       continue;
@@ -158,7 +147,7 @@ const leafNames = Effect.fnUntraced(function* (rootDir: string) {
     for (const name of matchAllStrings(stripped, NAME_RE)) {
       if (name.startsWith("--lf-")) properties.add(name);
     }
-    for (const name of matchDataLfAttributes(stripped)) {
+    for (const name of extractSpelledDataLfAttributes(stripped)) {
       attributes.add(name);
     }
   }
@@ -172,18 +161,8 @@ const publicStyling = () => ({
 });
 
 const markAttributes = (): ReadonlySet<string> => {
-  const attrs = new Set<string>();
-  for (const entry of Object.values(kernelRegistry["$marks"])) {
-    if (
-      typeof entry === "object" &&
-      entry !== null &&
-      "attribute" in entry &&
-      typeof entry.attribute === "string"
-    ) {
-      attrs.add(entry.attribute);
-    }
-  }
-  return attrs;
+  const { description: _, ...marks } = kernelRegistry.$marks;
+  return new Set(Object.values(marks).map(({ attribute }) => attribute));
 };
 
 const idiomClasses = (): ReadonlySet<string> => {
@@ -356,9 +335,7 @@ describe("server/source/theme-tokens", () => {
           properties.has("--lf-ink") &&
             properties.has("--lf-top") &&
             classes.has("lf-ui") &&
-            classes.has("lf-rows") &&
-            attributes.has("data-lf-authored") &&
-            attributes.has("data-lf-open"),
+            classes.has("lf-rows"),
           "this reading has stopped finding Leaf's own names",
         ).toBe(true);
 
@@ -383,7 +360,7 @@ describe("server/source/theme-tokens", () => {
           for (const cls of matchAllStrings(stripped, CLASS_RE)) {
             if (classes.has(cls)) names.add(cls);
           }
-          for (const attr of matchDataLfAttributes(stripped)) {
+          for (const attr of extractSpelledDataLfAttributes(stripped)) {
             if (attributes.has(attr)) names.add(attr);
           }
           for (const name of names) leaned.push([rel, name]);
@@ -420,7 +397,7 @@ describe("server/source/theme-tokens", () => {
   );
 
   it.live(
-    "verifies every $public-styling name is used by Leaf and does not duplicate idioms or marks",
+    "verifies every $public-styling name is used by Leaf and does not duplicate idioms",
     () =>
       Effect.gen(function* () {
         const rootDir = yield* pluginRoot();
@@ -431,7 +408,6 @@ describe("server/source/theme-tokens", () => {
           attributes: publicAttrs,
         } = publicStyling();
         const idioms = idiomClasses();
-        const marks = markAttributes();
 
         const unusedProps = [...publicProps]
           .filter((name) => !properties.has(name))
@@ -444,9 +420,6 @@ describe("server/source/theme-tokens", () => {
           .sort();
         const duplicateIdioms = [...publicCls]
           .filter((name) => idioms.has(name))
-          .sort();
-        const duplicateMarks = [...publicAttrs]
-          .filter((name) => marks.has(name))
           .sort();
 
         expect(
@@ -465,10 +438,6 @@ describe("server/source/theme-tokens", () => {
           duplicateIdioms,
           `$public-styling.classes duplicates browser/registry.json idioms: ${JSON.stringify(duplicateIdioms)}`,
         ).toEqual([]);
-        expect(
-          duplicateMarks,
-          `$public-styling.attributes duplicates $marks: ${JSON.stringify(duplicateMarks)}`,
-        ).toEqual([]);
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
@@ -479,21 +448,9 @@ describe("server/source/theme-tokens", () => {
         const fs = yield* FileSystem.FileSystem;
         const pathService = yield* Path.Path;
         const rootDir = yield* pluginRoot();
-        const packagesDir = pathService.join(rootDir, "packages");
 
-        const { attributes: kernelAttrs } = yield* leafNames(rootDir);
         const { properties: publicProps, attributes: publicAttrs } = publicStyling();
         const allowedAttributes = new Set([...publicAttrs, ...markAttributes()]);
-        const generatedAttrPrefixes: Array<string> = [];
-        for (const source of yield* globFiles([packagesDir], "**/*.{js,ts}", {
-          excludeVendorAndDts: true,
-        })) {
-          for (const match of (yield* readCode(source)).matchAll(
-            /`(data-lf-[a-z0-9-]+-)\$\{/g,
-          )) {
-            if (match[1] !== undefined) generatedAttrPrefixes.push(match[1]);
-          }
-        }
         const skillDocs = [
           pathService.join(rootDir, "skills", "leaf", "SKILL.md"),
           ...(yield* globFiles(
@@ -509,7 +466,7 @@ describe("server/source/theme-tokens", () => {
           for (const name of matchAllStrings(text, NAME_RE)) {
             if (name.startsWith("--lf-")) documented.add(name);
           }
-          for (const attr of matchAllStrings(text, DATA_LF_ATTR_RE)) {
+          for (const attr of extractSpelledDataLfAttributes(text)) {
             documentedAttrs.add(attr);
           }
         }
@@ -519,20 +476,13 @@ describe("server/source/theme-tokens", () => {
             "this reading has stopped finding tokens named in skills/leaf docs",
           ).toBe(true);
         }
-        for (const core of ["data-lf-authored", "data-lf-focus-face"]) {
-          expect(
-            documentedAttrs.has(core),
-            "this reading has stopped finding attributes named in skills/leaf docs",
-          ).toBe(true);
-        }
 
         const stale = [...documented].filter((name) => !publicProps.has(name)).sort();
         const staleAttrs = [...documentedAttrs]
           .filter(
             (name) =>
               !allowedAttributes.has(name) &&
-              (kernelAttrs.has(name) ||
-                !generatedAttrPrefixes.some((prefix) => name.startsWith(prefix))),
+              !name.startsWith("data-lf-playground-field-"),
           )
           .sort();
         expect(

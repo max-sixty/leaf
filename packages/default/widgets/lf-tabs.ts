@@ -778,8 +778,6 @@ export function inlineTabs<Msg, const C extends View.Input<Msg, unknown>>(
       id,
       "data-lf-gen": "1",
       "data-lf-views": "",
-      "data-lf-rendered": "",
-      "data-lf-view-members": "lf-tab",
       "data-lf-focus-face": "over",
     })
     .children(

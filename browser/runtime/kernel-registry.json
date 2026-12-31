@@ -11,7 +11,7 @@
     "prefixes": ["/runtime/lib/"]
   },
   "$public-styling": {
-    "description": "The `--lf-*` custom properties, non-idiom `lf-*` classes, and non-mark `data-lf-*` attributes that bundled packages and pages may rely on. A page's markup may wear only the idiom classes `browser/registry.json` declares, and declared marks live in `$marks`. `server/source/theme-tokens.test.ts` holds bundled packages, taught examples, and shipped references to this list.",
+    "description": "The `--lf-*` custom properties that packages and pages may rely on, and the non-idiom `lf-*` classes and non-mark `data-lf-*` attributes that packages may. A page's markup may wear only the idiom classes `browser/registry.json` declares, and declared marks live in `$marks`. `server/source/theme-tokens.test.ts` holds bundled packages, shipped references, and taught example tokens to this list.",
     "properties": [
       "--lf-accent",
       "--lf-accent-tint",
@@ -167,7 +167,6 @@
       "data-lf-tone",
       "data-lf-top-level-views",
       "data-lf-view",
-      "data-lf-view-members",
       "data-lf-voice"
     ]
   },

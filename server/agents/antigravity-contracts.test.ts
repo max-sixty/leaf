@@ -288,9 +288,10 @@ fs.appendFileSync(${JSON.stringify(sentFile)}, JSON.stringify({
     reusePid: (pid: number) => Effect.sync(() => void reused.add(pid)),
     sent: fs.readFileString(sentFile).pipe(
       Effect.map((text) =>
+        // The stand-in may be mid-write: read only the lines it has finished.
         text
-          .trim()
           .split("\n")
+          .slice(0, -1)
           .map((line) => JSON.parse(line) as Obj),
       ),
       Effect.orElseSucceed((): ReadonlyArray<Obj> => []),

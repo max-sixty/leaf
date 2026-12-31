@@ -27,6 +27,7 @@ import {
 import { Summary } from "../../packages/fleet/widgets/summary.js";
 import {
   ChatNews,
+  ChatOpened,
   ChatThreads,
   Messages,
   NEW,
@@ -197,6 +198,7 @@ const setupFleet = (
   s.shared(FleetKept, { ...defaultFleetKept, ...kept });
   s.shared(FleetThreads, threads);
   s.shared(ChatNews, chatNews);
+  s.shared(ChatOpened, null);
   s.shared(FleetLivePages, null);
   s.shared(FleetLivePages, pages);
   return s;
@@ -211,6 +213,7 @@ const setupFleetScene = (
   s.shared(FleetKept, { ...defaultFleetKept, ...kept });
   s.shared(FleetThreads, threads);
   s.shared(ChatNews, chatNews);
+  s.shared(ChatOpened, null);
   s.shared(FleetLivePages, null);
   ackMounts(s);
   s.shared(FleetLivePages, pages);
@@ -1205,6 +1208,7 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
     s.shared(ScopeBindings, {});
     s.shared(AdvertisesKeys, true);
     s.shared(ChatNews, { count: 1, userTurn: true });
+    s.shared(ChatOpened, null);
     ackMounts(s);
 
     s.expect(Locator.text("2 things to decide", { exact: false })).toExist();
@@ -1288,12 +1292,20 @@ test("Summary answers choices inline, ignores double-click, toggles back, rolls 
     s.expect(twoBtn).toHaveAttribute("disabled", "");
   });
 
-  // 2. Story: Narrowed hides "Both" (mapping both -> goals), Reached switches goals -> chat.
+  // 2. Story: Narrowed hides "Both" (mapping both -> goals, or chat with a thread open),
+  // Reached switches goals -> chat.
   storyTest(Summary, summaryProps({ shows: "both" }), (s) => {
     s.shared(ChatNews, emptyChatNews);
+    s.shared(ChatOpened, null);
     s.send({ _tag: "Narrowed", narrow: true }).expectNone();
     assert.equal(s.model.narrow, true);
     s.send({ _tag: "Reached" }).emitted({ _tag: "Shows", shows: "chat" });
+    s.send({ _tag: "Narrowed", narrow: false }).expectNone();
+    s.shared(ChatOpened, "poles");
+    s.send({ _tag: "Narrowed", narrow: true }).emitted({
+      _tag: "Shows",
+      shows: "chat",
+    });
   });
 });
 
@@ -1633,6 +1645,7 @@ test("Story.explore: Fleet Sweep bounds, focusSeq monotonicity, and transition i
       [FleetLivePages, pages],
       [FleetThreads, {}],
       [ChatNews, emptyChatNews],
+      [ChatOpened, null],
     ],
     messages: [
       { _tag: "SelectPage", pageKey: p1, target: null, thread: null },
@@ -1728,7 +1741,10 @@ test("Story.explore: Summary choice toggle, error rollback, and narrow-switch in
     glide: 0,
   };
   const explored = Story.explore(Summary, props, {
-    shared: [[ChatNews, emptyChatNews]],
+    shared: [
+      [ChatNews, emptyChatNews],
+      [ChatOpened, null],
+    ],
     messages: [
       { _tag: "Answered", key: qKey, choice: "two" },
       { _tag: "Answered", key: qKey, choice: "late" },

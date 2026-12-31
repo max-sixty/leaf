@@ -40,7 +40,7 @@ import { symbolSvg } from "/runtime/lib/symbols.js";
 import { counted } from "/runtime/lib/text-format.js";
 import { GlideRows } from "./glide.js";
 import { threadsForYou } from "./marks.js";
-import { ChatNews, Messages } from "./messages.js";
+import { ChatNews, ChatOpened, Messages } from "./messages.js";
 import { stillGiven, type SummaryGoal, type SummaryQuestion } from "./model.js";
 
 export const SummaryShows = Schema.Literals(["goals", "both", "chat"]);
@@ -168,7 +168,7 @@ export const Summary = Html.component({
   }),
   message: Message,
   events: Events,
-  reads: { news: ChatNews },
+  reads: { news: ChatNews, opened: ChatOpened },
 }).make({
   onPropsChange: (props, previous) =>
     props.goals === previous.goals ? undefined : Message.Listed(),
@@ -209,7 +209,15 @@ export const Summary = Html.component({
       return goals ? $.evolve({ given: (given) => stillGiven(given, goals) }) : $.model;
     },
     PickedShows: ($, { shows }) => $.emit(Events.Shows({ shows })),
-    Narrowed: ($, { narrow }) => $.evolve({ narrow }),
+    // Where both no longer fit, a thread the user is in keeps its place. A link to one can
+    // open it before the summary knows its width.
+    Narrowed: ($, { narrow }) => {
+      const step = $.evolve({ narrow });
+      const inThread = $.props.shows === "both" && $.reads.opened !== null;
+      return narrow && !$.model.narrow && inThread
+        ? step.emit(Events.Shows({ shows: "chat" }))
+        : step;
+    },
     Reached: ($) =>
       drawnOf($.props.shows, $.model.narrow) === "goals"
         ? $.emit(Events.Shows({ shows: "chat" }))

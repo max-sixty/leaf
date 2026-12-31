@@ -132,6 +132,12 @@ const chatThreadsAtom = Atom.make((get): Reading => {
 });
 export const ChatThreads = UiAtom.share(chatThreadsAtom, { name: "FleetChat.threads" });
 
+/** The key of the thread Leaf has open. */
+export const ChatOpened = UiAtom.share(
+  Atom.map(chatThreadsAtom, ({ opened }) => opened),
+  { name: "FleetChat.opened" },
+);
+
 /** The threads that wait on the user or hold something they haven't read. */
 const forUser = ({ threads }: Reading) =>
   threads.filter(({ settled, waits, unread }) => !settled && (waits || unread));

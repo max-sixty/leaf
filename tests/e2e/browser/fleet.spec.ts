@@ -1539,6 +1539,14 @@ test.describe("the summary", () => {
       await waitUntilReady(page);
       await expect(inThread).toContainText("is the sweep on?");
 
+      // A link to it shows it on a phone too, which has room for Goals or the chat.
+      const phone = await page.context().newPage();
+      await phone.setViewportSize({ width: 402, height: 714 });
+      await listPages(phone, PAGES);
+      await openPage(phone, `${withPage(served.url, "summary")}#thread=asked-0`);
+      await expect(summaryOf(phone).said("is the sweep on?")).toBeVisible();
+      await phone.close();
+
       // Goals puts the chat away, and Back returns the user to Goals.
       await show("Goals").click();
       await expect(page).toHaveURL(/page=summary$/);

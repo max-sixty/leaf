@@ -6,8 +6,8 @@
  * `LEAF_BROWSERS_PENDING`, holds an exclusive `flock(2)` on its `lock` until the
  * install ends, and then writes the install's exit status to `status`. Its output
  * goes to `log`. Every browser launch in the tree waits here first: Playwright's
- * global setup and `dev/ts/lib/browser.ts`. Where the variable is unset, the wait
- * returns at once.
+ * and the vitest suites' global setups, and `dev/ts/lib/browser.ts`. Where the
+ * variable is unset, the wait returns at once.
  */
 import { execFile } from "node:child_process";
 import fs from "node:fs";
@@ -45,3 +45,6 @@ export const browserInstall = (): Promise<void> => {
   pending ??= wait(directory);
   return pending;
 };
+
+/** Vitest global setup for a suite that launches browsers itself. */
+export const setup = browserInstall;

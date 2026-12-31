@@ -284,7 +284,7 @@
         </p>
       </section>
       <section id="keys">
-        <h2>Keys worth learning</h2>
+        <h2>Main keys</h2>
         <table id="keys-table" class="site-compact">
           <thead>
             <tr>
@@ -364,11 +364,6 @@
           one.” to your <code>CLAUDE.md</code> or <code>AGENTS.md</code>. The offer may
           still come.
         </p>
-        <p id="opening-raw">
-          In the Claude desktop app’s Claude Code settings, turn off
-          <em>Auto-open files Claude writes</em>, or each edit puts the page’s raw file
-          in front of the live page.
-        </p>
       </section>
       <section id="leaving">
         <h2>Leaving a page, and sending it to someone</h2>
@@ -398,20 +393,29 @@
         </p>
         <details id="update">
           <summary>Update Leaf</summary>
-          <p>
+          <p id="update-what">
             Leaf has no releases yet, so an install follows the main branch. It stays at
             the version you installed until you update it, and an update can break an
-            old page. In Claude Code, run <code>claude plugin update leaf@leaf</code>,
-            then <code>/reload-plugins</code> in an open session. To update in Codex,
-            quit it and run the command below, which replaces
-            <code>~/.codex/leaf</code> once the new copy has unpacked. Then start Codex
-            again within a minute and choose “Trust all and continue”, or the page of
-            the session you quit goes on looking as if Codex were there. In Antigravity,
-            run <code>agy plugin install https://github.com/max-sixty/leaf</code> again.
+            old page.
           </p>
-          <pre
-            id="update-codex"
-          ><code class="language-bash">curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz -C ~/.codex leaf-main &amp;&amp; rm -rf ~/.codex/leaf &amp;&amp; mv ~/.codex/leaf-main ~/.codex/leaf &amp;&amp; codex plugin add leaf@leaf</code></pre>
+          <lf-tabs id="update-tabs">
+            <lf-tab id="update-claude" label="Claude Code">
+              <pre><code class="language-bash">claude plugin update leaf@leaf</code></pre>
+              <p>Then run <code>/reload-plugins</code> in an open session.</p>
+            </lf-tab>
+            <lf-tab id="update-codex" label="Codex">
+              <p>Quit Codex, then run:</p>
+              <pre><code class="language-bash">curl -fL https://github.com/max-sixty/leaf/archive/refs/heads/main.tar.gz | tar xz -C ~/.codex leaf-main &amp;&amp; rm -rf ~/.codex/leaf &amp;&amp; mv ~/.codex/leaf-main ~/.codex/leaf &amp;&amp; codex plugin add leaf@leaf</code></pre>
+              <p>
+                Start Codex again within a minute and choose “Trust all and continue”,
+                or the page of the session you quit goes on looking as if Codex were
+                there.
+              </p>
+            </lf-tab>
+            <lf-tab id="update-antigravity" label="Antigravity">
+              <pre><code class="language-bash">agy plugin install https://github.com/max-sixty/leaf</code></pre>
+            </lf-tab>
+          </lf-tabs>
         </details>
         <details id="turn-off">
           <summary>Turn parts off</summary>
@@ -462,12 +466,8 @@
           </div>
         </details>
         <details id="processes">
-          <summary>See and stop what Leaf runs</summary>
-          <pre><code class="language-bash">ps axww | grep '[-]-no-install --no-env-file'
-lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
+          <summary>See and stop page servers</summary>
           <p id="processes-how">
-            The first command lists Leaf’s Bun processes, apart from the side panel and
-            the browser. The second shows the address that a page server listens on.
             <code>leaf page list</code> prints each page with its address and session,
             and <code>leaf server stop PAGE</code> stops a page’s server. The
             <code>leaf</code> command is on the agent’s path rather than yours, so ask
@@ -484,34 +484,37 @@ lsof -nP -a -iTCP -sTCP:LISTEN -p PID</code></pre>
           </p>
         </details>
         <details id="remove">
-          <summary>Remove Leaf and its files</summary>
-          <ol>
-            <li id="removal-stop">
-              Ask the agent to stop the server of any page that outlives its session.
-              Removing the plugin leaves that server running. If you have already
-              removed it, quit your open sessions and run
-              <code>pkill -f 'server _serve'</code>, which stops every page’s server. In
-              the Codex or Claude desktop app, archive the chats that have Leaf pages
-              too. If you use Codex in a terminal, wait a minute after you quit it.
-            </li>
-            <li id="removal-plugin">
-              Run <code>/plugin marketplace remove leaf</code> in Claude Code,
-              <code
-                >codex plugin remove leaf@leaf && codex plugin marketplace remove leaf
-                && rm -rf ~/.codex/leaf</code
-              >, <code>agy plugin uninstall leaf</code> or
-              <code>pi remove git:github.com/max-sixty/leaf</code>.
-            </li>
-            <li id="removal-files">
-              Your pages and their comments are in
-              <code>~/.local/state/leaf/pages</code> and in a project’s
-              <code>.leaf</code>, so copy out any you want to keep. Then delete
-              <code>~/.local/state/leaf</code>, <code>~/.config/leaf</code>,
-              <code>~/.cache/leaf</code> and any project’s <code>.leaf</code>. Claude
-              Code also leaves its copy of the plugin in
-              <code>~/.claude/plugins/cache/leaf</code>.
-            </li>
-          </ol>
+          <summary>Remove Leaf</summary>
+          <p id="removal-stop">
+            First ask the agent to stop the server of any page that outlives its
+            session, since removing the plugin leaves that server running. Then remove
+            the plugin:
+          </p>
+          <lf-tabs id="remove-tabs">
+            <lf-tab id="remove-claude" label="Claude Code">
+              <p>
+                Run <code>/plugin marketplace remove leaf</code> in Claude Code, then
+                delete its copy of the plugin:
+              </p>
+              <pre><code class="language-bash">rm -rf ~/.claude/plugins/cache/leaf</code></pre>
+            </lf-tab>
+            <lf-tab id="remove-codex" label="Codex">
+              <pre><code class="language-bash">codex plugin remove leaf@leaf &amp;&amp; codex plugin marketplace remove leaf &amp;&amp; rm -rf ~/.codex/leaf</code></pre>
+            </lf-tab>
+            <lf-tab id="remove-antigravity" label="Antigravity">
+              <pre><code class="language-bash">agy plugin uninstall leaf</code></pre>
+            </lf-tab>
+            <lf-tab id="remove-pi" label="Pi">
+              <pre><code class="language-bash">pi remove git:github.com/max-sixty/leaf</code></pre>
+            </lf-tab>
+          </lf-tabs>
+          <p id="removal-files">
+            Your pages and their comments are in
+            <code>~/.local/state/leaf/pages</code> and in a project’s
+            <code>.leaf</code>, so copy out any you want to keep. Then delete Leaf’s
+            files, and any project’s <code>.leaf</code>:
+          </p>
+          <pre><code class="language-bash">rm -rf ~/.local/state/leaf ~/.config/leaf ~/.cache/leaf</code></pre>
         </details>
       </section>
       <footer class="site-footer" id="colophon">

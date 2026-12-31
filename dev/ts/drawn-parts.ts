@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { BunRuntime, BunServices } from "@effect/platform-bun";
-import { Cause, Effect, Exit, Layer } from "effect";
+import { Cause, Effect, Exit, Layer, Scope } from "effect";
 import type * as Playwright from "playwright-core";
 import {
   launchEngine,
@@ -26,7 +26,13 @@ import { tryAsync } from "./lib/cli.ts";
 import { namedSource } from "./lib/page-fixtures.ts";
 import { REPO_ROOT } from "./lib/repo.ts";
 import { stateByName } from "./lib/states/index.ts";
-import { loadPlaywrightExpect, serveArmSource, VisitsLayer } from "./lib/visits.ts";
+import {
+  loadPlaywrightExpect,
+  makeDriveContext,
+  serveArmSource,
+  type VisitsServices,
+  VisitsLayer,
+} from "./lib/visits.ts";
 
 /** Each part that shows, by its path through the page and its open shadow trees, with
  *  the box it takes and the narrower side of what its clipping ancestors leave of it. An
@@ -95,6 +101,12 @@ const visit = Effect.fn("drawnParts.visit")(function* (
     path.join(out, "served", name),
   );
   const expect = yield* loadPlaywrightExpect();
+  const ctx = makeDriveContext(
+    yield* Effect.context<VisitsServices>(),
+    yield* Scope.Scope,
+    served,
+    expect,
+  );
   const page = yield* openTab(browser, state.window);
   return yield* tryAsync(async () => {
     // Playwright's older WebKit calls itself a Mac on Linux too, and Leaf names and binds
@@ -106,12 +118,7 @@ const visit = Effect.fn("drawnParts.visit")(function* (
     );
     try {
       await loadPage(page, served.address);
-      await state.drive?.(page, {
-        expect,
-        requireServed: () => served,
-        holdWaitLease: () => Promise.reject(new Error("no state here waits")),
-        leaf: () => Promise.reject(new Error("no state here runs leaf")),
-      });
+      await state.drive?.(page, ctx);
       await settle(page);
       return await page.evaluate(readParts);
     } finally {

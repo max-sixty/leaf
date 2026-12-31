@@ -702,8 +702,11 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
     },
   );
 
+  // The stop is read again once a scroll ends, so a Tab pressed before then has to
+  // enter at the row the scroll shows too. Firefox sends no `scrollend` for
+  // Playwright's wheel, so there the scroll ends a spell after its last step.
   test(
-    "the rail's tab stop moves in the frame that draws a scroll",
+    "Tab straight after a scroll enters the rail at the row it shows",
     { tag: "@firefox" },
     async ({ page, serve }) => {
       const rows = Array.from({ length: 30 }, (_, n) => `row-${n}`);
@@ -714,7 +717,8 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
             (at) =>
               `<p id="${at}" style="min-height: 6rem">A finding about the release.</p>`,
           )
-          .join("");
+          .join("") +
+        '<button id="last" style="position: fixed; top: 1rem; left: 1rem">Last</button>';
       const served = await serve(leafPage("A scroll's frame", body), {
         events: rows.map((at) => commentOn(at)),
       });
@@ -731,32 +735,31 @@ test.describe("rail layout, fallbacks, and keyboard navigation", () => {
       );
       await scrollSettled(page);
       await rendered(page);
+      await page.locator("#last").focus();
 
-      const read = await page.evaluate(
-        async (by) => {
-          scrollBy({ top: -by, behavior: "instant" });
-          await new Promise<void>((done) =>
-            requestAnimationFrame(() => setTimeout(done)),
-          );
-          const name = (m: HTMLElement) =>
-            m.closest<HTMLElement>("[data-lf-margin-for]")!.dataset["lfMarginFor"]!;
-          const all = [
-            ...document.querySelectorAll<HTMLElement>(
-              ".lf-margin-cluster .lf-margin-marker",
-            ),
-          ];
-          const shown = all
-            .map((marker) => ({ marker, box: marker.getBoundingClientRect() }))
-            .filter(({ box }) => box.bottom > 0 && box.top < innerHeight)
-            .sort((a, b) => a.box.top - b.box.top);
-          return {
-            stops: all.filter((m) => m.tabIndex === 0).map(name),
-            highest: name(shown[0]!.marker),
-          };
-        },
-        between("row-14", "row-15") - between("row-11", "row-12"),
-      );
-      expect(read).toEqual({ stops: ["row-12"], highest: "row-12" });
+      const to = between("row-11", "row-12");
+      await page.mouse.move(300, 300);
+      await page.mouse.wheel(0, to - between("row-14", "row-15"));
+      await page.waitForFunction((y) => Math.abs(scrollY - y) < 1, to, {
+        polling: "raf",
+      });
+      for (let i = 0; i < 20; i += 1) {
+        await page.keyboard.press("Tab");
+        const at = await page.evaluate(() => {
+          let node: Element | null = document.activeElement;
+          while (node?.shadowRoot?.activeElement) node = node.shadowRoot.activeElement;
+          return node?.matches(".lf-margin-marker")
+            ? (node.closest<HTMLElement>("[data-lf-margin-for]")?.dataset[
+                "lfMarginFor"
+              ] ?? null)
+            : null;
+        });
+        if (at) {
+          expect(at).toBe("row-12");
+          return;
+        }
+      }
+      throw new Error("Tab never reached the rail");
     },
   );
 });

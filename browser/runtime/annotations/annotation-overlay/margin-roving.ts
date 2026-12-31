@@ -6,8 +6,8 @@
    offers a press), while Left/Right walk a cluster's
    visible entries and Up/Down walk the visible markers. The rows near the window, and
    the frame in which the stop is read again, are the margin's layout's, for as long as
-   the rail stands it (margin-layout.js, `near`, `rowsChanged`), so scrolls measure only
-   rows near the window. Keyboard
+   the rail stands it (margin-layout.js, `near`, `rowsChanged`), apart from a scroll, which
+   reads the stop once it ends, and a Tab, which reads it as the key goes down. Keyboard
    arrival unfolds a compact or folded cluster and leaving folds it again unless focus
    entered a retained context; explicit navigation reveals a hidden pin until focus
    moves off its host and target. */
@@ -63,6 +63,7 @@ import {
   watchRoom,
 } from "../../dom/geometry.js";
 import { alreadyShown, scrollIntoView } from "../../readings/landing-scroll.js";
+import { scrolling, watchScrollEnds } from "../../dom/arrivals.js";
 import type { InventoryRow as Entry } from "../../features/annotation-inventory.js";
 import type { CurrentLocationCause } from "../../dom/focus.js";
 
@@ -196,7 +197,10 @@ export function createMarginRoving({
     return at instanceof HTMLElement && at.matches(".lf-margin-marker") ? at : null;
   };
   let rovedRow: HTMLElement | null = null;
+  // Whether a reading of the stop waits for a scroll to end (`syncSettled`).
+  let waiting = false;
   function syncRoving(layout: MarginLayout) {
+    waiting = false;
     rovedRow = focusedRow();
     if (rovedRow && available(rovedRow, new Map(), layout)) {
       holdTabStop(rovedRow, layout);
@@ -206,15 +210,16 @@ export function createMarginRoving({
     // the window, whatever held it before, so the way in follows from the page as it
     // stands rather than from the widths and scrolls it passed through. A stop kept
     // where it stood while in view moved for good once a narrower width had shown
-    // another row first. Only a row near the window can be in view, so while one is, a
-    // scroll measures the rows near it (the layout's `near`); while none is, every row.
+    // another row first. Only a row near the window can be in view, so a reading
+    // measures the rows near it (the layout's `near`), and with none of them in view
+    // finds the nearest row by halves (`nearestRows`).
+    const room = shownWindow();
     const visible = seenRows(layout.near, layout);
-    const candidates = visible.length ? visible : availableRows(layout);
+    const candidates = visible.length ? visible : nearestRows(layout, room);
     if (!candidates.length) {
       holdTabStop(null, layout);
       return;
     }
-    const room = shownWindow();
     const place = (row: HTMLElement): [number, number, number] => {
       const box = row.getBoundingClientRect();
       const away =
@@ -233,6 +238,45 @@ export function createMarginRoving({
         .reduce((best, next) => (before(next.at, best.at) < 0 ? next : best)).row,
       layout,
     );
+  }
+  // The rows that can stand nearest the window `room`: the first available row not
+  // wholly above it, and the last one above it. The margin's rows stand down the page in
+  // its order, so a binary search on their boxes finds the two, measuring a row only as
+  // the search reaches it and stepping past a row the keyboard can't land on.
+  function nearestRows(layout: MarginLayout, room: { top: number }) {
+    const rows = markerRows();
+    const clips: ClipCache = new Map();
+    const usable = new Map<number, boolean>();
+    const usableAt = (index: number) => {
+      let known = usable.get(index);
+      if (known === undefined)
+        usable.set(index, (known = available(rows[index]!, clips, layout)));
+      return known;
+    };
+    const firstFrom = (index: number, end: number) => {
+      while (index < end && !usableAt(index)) index += 1;
+      return index;
+    };
+    let low = 0;
+    let high = rows.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      const at = firstFrom(middle, high);
+      if (at === high) high = middle;
+      else if (rows[at]!.getBoundingClientRect().bottom < room.top) low = at + 1;
+      else high = middle;
+    }
+    const below = firstFrom(low, rows.length);
+    let above = low - 1;
+    while (above >= 0 && !usableAt(above)) above -= 1;
+    return [rows[above], rows[below]].filter((row) => row !== undefined);
+  }
+  // Only Tab reads the stop, so a reading asked for while a scroll runs waits for the
+  // scroll to end (`watchScrollEnds`), rather than running on each of its steps, and a
+  // Tab before then reads it as the key goes down, before the browser moves focus by it.
+  function syncSettled(layout: MarginLayout) {
+    if (scrolling()) waiting = true;
+    else syncRoving(layout);
   }
 
   // `g H`: the annotation layer (annotations/annotation-layer.js). Hiding it takes off what it hides
@@ -464,14 +508,27 @@ export function createMarginRoving({
         yield* registered(follow);
     }),
   );
-  // The room moving reads the rows again, for as long as a live page's root stands.
+  // The room moving, a scroll's end and a Tab read the rows again, for as long as a
+  // live page's root stands.
   const watching = Layer.effectDiscard(
-    registered(() => watchRoom(() => marginLayoutNow()?.rowsChanged())),
+    Effect.gen(function* () {
+      const changed = () => marginLayoutNow()?.rowsChanged();
+      yield* registered(() => watchRoom(changed));
+      yield* registered(() => watchScrollEnds(() => waiting && changed()));
+      yield* registered(() => {
+        const tab = (event: KeyboardEvent) => {
+          const layout = marginLayoutNow();
+          if (event.key === "Tab" && waiting && layout) syncRoving(layout);
+        };
+        window.addEventListener("keydown", tab, true);
+        return () => window.removeEventListener("keydown", tab, true);
+      });
+    }),
   );
 
   return {
     focusedRow,
-    sync: syncRoving,
+    sync: syncSettled,
     clearReveal: () => revealHost(null),
     focusForNavigation,
     MarginKeys,

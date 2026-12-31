@@ -340,8 +340,8 @@ effect as a value, so a Story or Scene sees it.
 - A view's handler, or a key row the view reports (`withKeys`, `KeyScopeRows`), only
   sends a message, and `update` decides the rest.
 
-`extending-leaf.md` says how a widget draws its own tag (`renderHost`), keeps folds for
-the tab, publishes a value to other widgets and reports its keys.
+`extending-leaf.md` says how a widget keeps folds for the tab, publishes a value to
+other widgets and reports its keys.
 
 **Moving a surface.** Move a whole surface in one change, and delete the owner, the
 adapter and the interface names it replaces. Before you do the same to another surface,

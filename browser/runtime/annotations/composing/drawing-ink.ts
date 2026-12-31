@@ -160,26 +160,32 @@ export const inkStands = (
   !drawn_on &&
   (!resolved || (!get(runtimeAtoms.live) && !get(runtimeAtoms.showsActive)));
 
+// The threads whose drawings the page shows, read apart from where they stand, so a
+// scroll or a draft reads only the threads that draw.
+const drawnThreadsAtom = Atom.make((get) =>
+  annotationMode === "overlay" && !get(annotationsHiddenAtom)
+    ? threadList(get).flatMap((thread) => {
+        const { anchor, drawing } = thread.root;
+        return drawing && anchor && inkStands(get, thread)
+          ? [{ id: thread.id, anchor, drawing }]
+          : [];
+      })
+    : [],
+);
+
 /** The marks the page shows, in paint order: the sent drawings, the drafts, and the
  *  stroke being drawn over them. */
 const inkAtom = Atom.make((get): readonly Mark[] => {
   get(pageMoved);
   const live = get(liveStroke.atom);
   const adding = live && anchoredCommentBoxCtx(live.anchor);
-  const posted =
-    annotationMode === "overlay" && !get(annotationsHiddenAtom)
-      ? threadList(get).flatMap((thread) => {
-          const { anchor, drawing } = thread.root;
-          if (!drawing || !anchor || !inkStands(get, thread)) return [];
-          const target = exactTarget(resolveAnchor(anchor));
-          const sent =
-            target &&
-            mark(`posted ${thread.id}`, "lf-drawing-posted", drawing, target, {
-              thread: thread.id,
-            });
-          return sent ? [sent] : [];
-        })
-      : [];
+  const posted = get(drawnThreadsAtom).flatMap(({ id, anchor, drawing }) => {
+    const target = exactTarget(resolveAnchor(anchor));
+    const sent =
+      target &&
+      mark(`posted ${id}`, "lf-drawing-posted", drawing, target, { thread: id });
+    return sent ? [sent] : [];
+  });
   const held = heldDrawings(get);
   const drafts = held.flatMap(({ anchor, drawing, open }) => {
     if (adding !== null && anchoredCommentBoxCtx(anchor) === adding) return [];

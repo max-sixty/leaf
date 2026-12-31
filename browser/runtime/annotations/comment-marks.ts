@@ -4,13 +4,14 @@
  * element wears for a moment, and the hand over marked words a press opens a thread
  * from, which a plain press there opens (`commentMarksLayer`).
  *
- * What is marked is a reading (`markReadingAtom`) of where placement stands each thread
- * and the comment box's anchor (records/thread/anchor-placement.js, `placedThread`,
- * `pendingPlacement`), the comment box's target, and whether the annotations are hidden,
- * all through `get`, so a thread placed again repaints as it is placed, with no pass of
- * the document behind it. Where the pointer rests and where the user is are a second
- * reading (`Pointing`), read in the frame an input asks for. The marks are the page's
- * words, which no node the chrome draws holds, so one host service, which the
+ * What is marked is two readings: where placement stands each thread and whether the
+ * annotations are hidden (`threadMarksAtom`), and where it stands the comment box's
+ * anchor, with the comment box's target (`draftMarksAtom`), all through `get`
+ * (records/thread/anchor-placement.js, `placedThread`, `pendingPlacement`), so a thread
+ * placed again repaints as it is placed, with no pass of the document behind it, and a
+ * draft that moves reads no thread. Where the pointer rests and where the user is are a
+ * second reading (`Pointing`), read in the frame an input asks for. The marks are the
+ * page's words, which no node the chrome draws holds, so one host service, which the
  * application provides on every page, paints both on the highlight registry and the
  * page's elements, writing only what changes, and hears the pointer.
  *
@@ -81,7 +82,11 @@ import {
 } from "../records/thread/state.js";
 import { pointedWords } from "./previews.js";
 import { shadowHost } from "../shared/shadow-host.js";
-import { closestAcross, holdingElement } from "../shared/shadow-tree.js";
+import {
+  closestAcross,
+  holdingElement,
+  renderedOrdering,
+} from "../shared/shadow-tree.js";
 import { annotationsHiddenAtom } from "./annotation-layer.js";
 import { pageSourceDrawn } from "../state/page-source.js";
 import { afterScript } from "../base/rendering.js";
@@ -121,21 +126,28 @@ type Passage = Readonly<{
   ranges: readonly Range[];
   segments: readonly Segment[];
 }>;
-/** What the page marks: each unresolved thread's passage, by thread in reading order
- *  (readings/resolved-target.js, `readingOrder`), which names the thread a press on
- *  overlapping passages opens and the order a mark's preview lists them in; the element
- *  parts each thread on an element stands on, which wear a contour only for a moment
- *  (the pointer on its row in Threads, the user in it); the surface each such element
- *  draws its contour on; the comment box's draft, as words or as an element,
- *  unless it draws; the comment box's target; and whether the annotations are hidden. */
-type MarkReading = Readonly<{
+/** What the page marks of its threads: each unresolved thread's passage, by thread in
+ *  reading order (readings/resolved-target.js, `readingOrder`), which names the thread a
+ *  press on overlapping passages opens and the order a mark's preview lists them in; the
+ *  element parts each thread on an element stands on, which wear a contour only for a
+ *  moment (the pointer on its row in Threads, the user in it); the surface each such
+ *  element draws its contour on; and whether the annotations are hidden. */
+type ThreadMarks = Readonly<{
   passages: ReadonlyMap<string, Passage>;
   parts: ReadonlyMap<string, readonly Element[]>;
   surfaces: ReadonlyMap<Element, Element>;
-  pending: Readonly<{ ranges: readonly Range[]; parts: readonly Element[] }> | null;
-  action: readonly Element[];
   hidden: boolean;
 }>;
+/** What the page marks besides: the comment box's draft, as words or as an element,
+ *  unless it draws; the comment box's target; and the surfaces they draw contours on.
+ *  It is a reading of its own, so a draft that moves, as a selection does at each step,
+ *  reads no thread. */
+type DraftMarks = Readonly<{
+  pending: Readonly<{ ranges: readonly Range[]; parts: readonly Element[] }> | null;
+  action: readonly Element[];
+  surfaces: ReadonlyMap<Element, Element>;
+}>;
+type MarkReading = Readonly<{ threads: ThreadMarks; draft: DraftMarks }>;
 
 // The parts an element target shows. One that shows none now, as one on a tab not
 // chosen, shows them once what hides it changes. A widget says its layout changed before
@@ -156,26 +168,32 @@ const shownTargetParts = (
   return parts;
 };
 
-const markReadingAtom = Atom.make((get): MarkReading => {
+// Where `resolved` contours its element: on its surface, filed in `surfaces`.
+const remember = (
+  surfaces: Map<Element, Element>,
+  resolved: Parameters<typeof targetElement>[0],
+) => {
+  const element = targetElement(resolved);
+  const surface = targetSurface(resolved);
+  if (element && surface) surfaces.set(element, surface);
+};
+
+const threadMarksAtom = Atom.make((get): ThreadMarks => {
   const surfaces = new Map<Element, Element>();
-  const remember = (resolved: Parameters<typeof targetElement>[0]) => {
-    const element = targetElement(resolved);
-    const surface = targetSurface(resolved);
-    if (element && surface) surfaces.set(element, surface);
-  };
-  const placed = get(threadCollectionAtom).threads.flatMap((thread) => {
-    const placement = placedThread(get, thread.id);
-    return placement ? [{ thread, placement }] : [];
-  });
-  const inOrder = placed.sort((left, right) =>
-    readingOrder(readingPlace(left.placement), readingPlace(right.placement)),
-  );
+  // Each place read once for the sort, and each node's climb once in it.
+  const order = renderedOrdering();
+  const inOrder = get(threadCollectionAtom)
+    .threads.flatMap((thread) => {
+      const placement = placedThread(get, thread.id);
+      return placement ? [{ thread, placement, place: readingPlace(placement) }] : [];
+    })
+    .sort((left, right) => readingOrder(left.place, right.place, order));
   const passages = new Map<string, Passage>();
   const parts = new Map<string, readonly Element[]>();
   for (const { thread, placement } of inOrder) {
     if (placement.status === "outdated" || thread.resolved) continue;
     if (targetElement(placement)) {
-      remember(placement);
+      remember(surfaces, placement);
       if (!inkStands(get, thread))
         parts.set(thread.id, shownTargetParts(get, placement));
     } else if (!inkStands(get, thread) && placement.kind === "passage")
@@ -185,13 +203,23 @@ const markReadingAtom = Atom.make((get): MarkReading => {
         segments: targetSegments(placement),
       });
   }
+  return Object.freeze({
+    passages,
+    parts,
+    surfaces,
+    hidden: get(annotationsHiddenAtom),
+  });
+});
+
+const draftMarksAtom = Atom.make((get): DraftMarks => {
+  const surfaces = new Map<Element, Element>();
   // The draft's marks: its passage's words, or the element it stands on, while it has
   // an anchor, unless the draft draws or its anchor stands on an outdated datum. The
   // draft says whether it stands, and placement where: placement reads it in a pass of
   // its own, so a draft the box let go of still has its last placement for a moment.
   const draft = boxDraftOnPage(get);
   const resolved = draft?.anchor ? pendingPlacement(get) : null;
-  if (resolved) remember(resolved);
+  if (resolved) remember(surfaces, resolved);
   const drafted =
     Boolean(resolved && resolved.status !== "outdated") && !draft?.drawing;
   const pending =
@@ -205,23 +233,26 @@ const markReadingAtom = Atom.make((get): MarkReading => {
   const active = get(standingReactions)?.anchor;
   if (active?.element) followId(get, active.element);
   const action = active && !active.quote ? resolveAnchor(active) : null;
-  if (action) remember(action);
+  if (action) remember(surfaces, action);
   return Object.freeze({
-    passages,
-    parts,
-    surfaces,
     pending,
     action: targetElement(action) ? shownTargetParts(get, action) : [],
-    hidden: get(annotationsHiddenAtom),
+    surfaces,
   });
 });
 
+// Both readings, which the surface paints together once a task's writes are done.
+const markReadingAtom = Atom.make((get): MarkReading => ({
+  threads: get(threadMarksAtom),
+  draft: get(draftMarksAtom),
+}));
+
 /** A thread's marks: its passage's ranges, or the element parts it stands on. */
-const marksOf = (reading: MarkReading, id: string): readonly (Element | Range)[] =>
+const marksOf = (reading: ThreadMarks, id: string): readonly (Element | Range)[] =>
   reading.passages.get(id)?.ranges ?? reading.parts.get(id) ?? [];
 /** The same, read through `get`, which follows the marks only for a thread. */
 export const marksFor = (get: AtomRead, id: string | null) =>
-  id === null ? [] : marksOf(get(markReadingAtom), id);
+  id === null ? [] : marksOf(get(threadMarksAtom), id);
 
 // ---------- Where the pointer finds a mark ----------
 
@@ -238,7 +269,7 @@ type MarkIndex = {
   roots: ShadowRoot[];
 };
 const markIndexAtom = Atom.make((get): MarkIndex => {
-  const reading = get(markReadingAtom);
+  const reading = get(threadMarksAtom);
   const inText: MarkIndex["inText"] = new Map();
   const roots = new Set<ShadowRoot>();
   for (const { id, segments, ranges } of reading.passages.values())
@@ -319,16 +350,17 @@ const NOWHERE: Pointing = {
 
 // The elements holding a comment's or the draft's words: the words' parent in their
 // own tree at each end of each range (`holdingElement`).
-const holding = (reading: MarkReading) => [
+const holding = (ranges: readonly Range[]) => [
   ...new Set(
-    [
-      ...[...reading.passages.values()].flatMap(({ ranges }) => ranges),
-      ...(reading.pending?.ranges ?? []),
-    ]
+    ranges
       .flatMap((range) => [range.startContainer, range.endContainer])
       .flatMap((node) => holdingElement(node) ?? []),
   ),
 ];
+const passageRanges = (threads: ThreadMarks) =>
+  [...threads.passages.values()].flatMap(({ ranges }) => ranges);
+const sameElements = (left: readonly Element[], right: readonly Element[]) =>
+  left.length === right.length && left.every((element, at) => element === right[at]);
 
 // The thread pointed at, and whether from a handle, its row in Threads or its margin
 // entry, rather than its words: by the input that last turned to another thread, the
@@ -342,7 +374,7 @@ const pointedAt = ({ aim: { hover }, located: { pointed }, latest }: Pointing) =
 // Each element's moments, the states its contour is drawn in: the draft, an action,
 // its thread pointed at from a handle (on the page an element's thread takes no
 // pointer, header), the thread the user is in, and the focus the marks draw.
-const moments = (reading: MarkReading, model: Pointing) => {
+const moments = ({ threads, draft }: MarkReading, model: Pointing) => {
   const { here, ring } = model.located;
   const pointed = pointedAt(model);
   const states = new Map<Element, Set<string>>();
@@ -350,10 +382,10 @@ const moments = (reading: MarkReading, model: Pointing) => {
     for (const element of elements)
       states.set(element, new Set([...(states.get(element) ?? []), state]));
   };
-  on(reading.pending?.parts ?? [], "pending");
-  on(reading.action, "action");
-  on(pointed?.handle ? (reading.parts.get(pointed.id) ?? []) : [], "hover");
-  on(here === null ? [] : (reading.parts.get(here) ?? []), "here");
+  on(draft.pending?.parts ?? [], "pending");
+  on(draft.action, "action");
+  on(pointed?.handle ? (threads.parts.get(pointed.id) ?? []) : [], "hover");
+  on(here === null ? [] : (threads.parts.get(here) ?? []), "here");
   on(ring ? [ring] : [], "focus");
   return states;
 };
@@ -416,27 +448,49 @@ export const commentMarksLayer = Layer.effectDiscard(
     // stands on.
     const paintHolders = syncAttrMap(MARKED_WORDS);
     let grounds: ReadonlyMap<Element, string> = new Map();
-    // The page's marks: its commented words, the draft's, and what holds them.
-    const paintMarks = () => {
+    // The page's marks: its commented words, the draft's, and what holds them. Each
+    // half is painted again only as its own reading changes, so a draft that moves, as
+    // a selection does, touches no thread's words, and what holds the marks is written
+    // again only where the draft's holders changed.
+    let painted: MarkReading | null = null;
+    let threadHolders: readonly Element[] = [];
+    let draftHolders: readonly Element[] = [];
+    const paintMarks = (again = false) => {
       const marks = reading();
-      if (marks.hidden) CSS.highlights.delete(MARK);
-      else if (!CSS.highlights.has(MARK)) CSS.highlights.set(MARK, highlights[MARK]);
-      stand(
-        MARK,
-        [...marks.passages.values()].flatMap(({ ranges }) => ranges),
-      );
-      stand(PENDING, marks.pending?.ranges ?? []);
+      const threadsMoved = again || marks.threads !== painted?.threads;
+      const draftMoved = again || marks.draft !== painted?.draft;
+      painted = marks;
+      let held = threadsMoved;
+      if (threadsMoved) {
+        const { hidden } = marks.threads;
+        if (hidden) CSS.highlights.delete(MARK);
+        else if (!CSS.highlights.has(MARK)) CSS.highlights.set(MARK, highlights[MARK]);
+        const ranges = passageRanges(marks.threads);
+        stand(MARK, ranges);
+        threadHolders = holding(ranges);
+      }
+      if (draftMoved) {
+        const ranges = marks.draft.pending?.ranges ?? [];
+        stand(PENDING, ranges);
+        const holders = holding(ranges);
+        held ||= !sameElements(holders, draftHolders);
+        draftHolders = holders;
+      }
+      if (!held) return;
       grounds = new Map(
-        holding(marks).map((element) => [
+        [...new Set([...threadHolders, ...draftHolders])].map((element) => [
           element,
           grounds.get(element) ?? otherGround(element) ?? "",
         ]),
       );
       paintHolders(grounds);
     };
+    // The grounds are read once the script drawing the revision ends, by when placement
+    // has placed the threads on it again: before then the marks stand on the old words.
+    const repaintMarks = () => paintMarks(true);
     const readGrounds = () => {
       grounds = new Map();
-      paintMarks();
+      afterScript(repaintMarks);
     };
     yield* registered(() => registry.subscribe(pageSourceDrawn.atom, readGrounds));
     const signal = yield* Effect.abortSignal;
@@ -470,18 +524,21 @@ export const commentMarksLayer = Layer.effectDiscard(
     // and of the one the user is in, each element's contour, the hand and the row.
     const paintMoments = () => {
       const marks = reading();
+      const { threads } = marks;
       const pointed = pointedAt(now)?.id ?? null;
       const { here } = now.located;
       stand(
         LIT,
         [pointed, here].flatMap((id) =>
-          id === null ? [] : (marks.passages.get(id)?.ranges ?? []),
+          id === null ? [] : (threads.passages.get(id)?.ranges ?? []),
         ),
       );
       const drawn = moments(marks, now);
       const boxes = new Map<Element, Set<string>>();
       for (const [element, states] of drawn)
-        for (const box of markedParts(marks.surfaces.get(element) ?? element))
+        for (const box of markedParts(
+          marks.draft.surfaces.get(element) ?? threads.surfaces.get(element) ?? element,
+        ))
           boxes.set(box, new Set([...(boxes.get(box) ?? []), ...states]));
       const room = readMarkRoom([...boxes.keys()]);
       paintContours(
@@ -491,7 +548,9 @@ export const commentMarksLayer = Layer.effectDiscard(
       paintProjected(new Map([...drawn.keys()].map((element) => [element, ""])));
       paintHand(now.aim.hand);
       paintRow(
-        pointed !== null && marksOf(marks, pointed).length ? threadRow(pointed) : null,
+        pointed !== null && marksOf(threads, pointed).length
+          ? threadRow(pointed)
+          : null,
       );
     };
     yield* Effect.addFinalizer(() =>
@@ -527,11 +586,11 @@ export const commentMarksLayer = Layer.effectDiscard(
     const ring = () => {
       const active = visibleFocus();
       if (!active) return null;
-      const marks = reading();
+      const { threads, draft } = reading();
       const marked =
-        marks.action.includes(active) ||
-        Boolean(marks.pending?.parts.includes(active)) ||
-        [...marks.parts.values()].some((parts) => parts.includes(active));
+        draft.action.includes(active) ||
+        Boolean(draft.pending?.parts.includes(active)) ||
+        [...threads.parts.values()].some((parts) => parts.includes(active));
       const words = active.getRootNode() === document && pageWords(active);
       return (marked || words) && ringBox(active) === active ? active : null;
     };
@@ -590,7 +649,7 @@ export const commentMarksLayer = Layer.effectDiscard(
         const userScrolled = scrolled;
         aimed = false;
         scrolled = false;
-        const marks = reading();
+        const marks = reading().threads;
         if (!marks.passages.size && !marks.parts.size && last === NO_AIM && !told)
           return last;
         const at = pointerAt();

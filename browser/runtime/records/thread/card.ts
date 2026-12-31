@@ -89,6 +89,7 @@ import { readingIsContinuous } from "../../base/reading-continuity.js";
 import { TooltipDismissal } from "../../dom/tooltip-keys.js";
 import { threadNamed, threadStateAtom } from "./state.js";
 import { hasUnread } from "../../state/thread/model.js";
+import { marks } from "../../state/kernel-facts.js";
 import { ThreadActions } from "./actions.js";
 import { OpenFirstUnread, ReadTracking } from "./read.js";
 import { LISTED_NAME } from "./messages.js";
@@ -110,6 +111,7 @@ import {
   PANEL,
   plain,
   placesAtom,
+  READER,
   SEAT,
   ShowHeld,
   showHeld,
@@ -136,6 +138,7 @@ import {
   pinnedReply,
   scrollThreadIntoView,
   SendFootSchema,
+  showReturnTurn,
 } from "./reply-landing.js";
 import {
   SAY_BOX,
@@ -359,6 +362,8 @@ function keptOpen(
   return base.summaries.map(({ id }) => id).filter((id) => kept.has(id));
 }
 
+// A box read from its end (readings/bounds.ts).
+const END_READ = `[${marks.scrollable.attribute}="end"]`;
 // Whether a box scrolls the card's transcript: its own, a reading region of its own
 // (`region`), or the panel's view.
 const boxed = (args: { readonly region: string | null; readonly surface: string }) =>
@@ -592,6 +597,11 @@ const CardWork = Mount.makeStream(
               const from = next.shown ?? next.reading;
               if (from !== drawnFrom && transcript()) {
                 const model = next.shown ?? plain(next.reading);
+                // In a box read from its end, as a chat is, a thread opens on the turn the
+                // user comes back for, whether or not a route brought them to it, once the
+                // box has gone to its end for the draw (dom/scrolling.ts, `followEnd`).
+                if (!drawnFrom && args.surface === READER && node.closest(END_READ))
+                  queueMicrotask(() => showReturnTurn(transcript()!, model.source));
                 answers.drawing(
                   model,
                   !(drawnHeld && !model.held) && readingIsContinuous(),

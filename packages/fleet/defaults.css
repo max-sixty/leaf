@@ -947,7 +947,7 @@ lf-fleet {
     gap: var(--lf-sp-1);
     min-inline-size: 0;
     /* Its words start where the messages' do. */
-    padding-inline-start: 10px;
+    padding-inline: 10px var(--lf-sp-1);
     font: inherit;
     color: inherit;
     anchor-name: --lf-fleet-title;
@@ -961,6 +961,13 @@ lf-fleet {
     > :not(:first-child) {
       flex: none;
     }
+  }
+
+  /* It keeps its room, so a long title isn't cut shorter as the mark arrives. */
+  .lf-fleet-title-mark {
+    display: grid;
+    align-items: center;
+    min-inline-size: var(--lf-fleet-count-size);
   }
 
   /* The menu of threads stands over the messages, under the title, and scrolls inside
@@ -992,6 +999,10 @@ lf-fleet {
     .lf-row-lead {
       inline-size: 6px;
     }
+  }
+
+  .lf-fleet-thread {
+    align-content: center;
   }
 
   .lf-fleet-thread > .lf-row-main {

@@ -41,6 +41,7 @@ import {
   asReadingRegion,
   Focus,
   ScrollIntoView,
+  type WidgetKeys,
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
@@ -271,6 +272,11 @@ export const Messages = Html.component({
     // threads last changed.
     opened: Schema.NullOr(Schema.String),
     mine: Schema.NullOr(Schema.String),
+    // Whether that thread is resolved, and whether it was as the user was in it, which
+    // closes it in Leaf though the chat still shows it: the address names it no more, so
+    // the page opens on a new thread.
+    resolved: Schema.Boolean,
+    done: Schema.Boolean,
     // Whether the box has sent the thread Leaf is about to open.
     sent: Schema.Boolean,
     // The menu's rows, in the order they had as it opened, or null while it is shut.
@@ -289,6 +295,8 @@ export const Messages = Html.component({
     rest: NEW,
     opened: null,
     mine: null,
+    resolved: false,
+    done: false,
     sent: false,
     menu: null,
     ready: 0,
@@ -301,13 +309,14 @@ export const Messages = Html.component({
       if ($.model.shown !== null || !reading.ready) return $.evolve({ ready });
       const last = threadAt(reading, $.props.shown);
       const shown = last && !last.resolved ? last.key : NEW;
-      return $.evolve({ ready, shown, rest: shown, mine: last?.mine ?? null });
+      return $.evolve({ ready, shown, rest: shown, ...stateOf(last) });
     },
     Reached: ($, { token, thread }) => {
       const step = $.evolve({
         ready: Math.max($.model.ready, token),
         shown: thread,
-        mine: threadAt($.reads.threads, thread)?.mine ?? null,
+        ...stateOf(threadAt($.reads.threads, thread)),
+        done: false,
         sent: false,
       })
         .emit(Events.Showed({ shown: thread }))
@@ -322,28 +331,33 @@ export const Messages = Html.component({
       // chat shows each as it comes.
       const release = model.release + 1;
       if (model.shown === null) return $.evolve({ opened, release });
-      const back = model.shown === model.opened && opened === null && !$.props.hidden;
+      const back =
+        model.shown === model.opened &&
+        opened === null &&
+        !$.props.hidden &&
+        !model.done;
       const to = back ? model.rest : model.shown;
       const thread = threadAt(reading, to);
       // One the user took back, or the server refused, leaves its words in the box.
       const shown = thread ? to : NEW;
-      const mine = thread?.mine ?? null;
+      const now = stateOf(thread);
       const step = $.evolve({
         shown,
         rest: opened === null ? shown : model.rest,
         opened,
-        mine,
+        ...now,
+        done: now.resolved && (model.done || !model.resolved),
         release,
       });
       if (shown !== model.shown) {
         const moved = step.emit(Events.Showed({ shown }));
         return back ? moved : moved.run(FocusBox.make({ lost: true }));
       }
-      return mine !== model.mine ? step.run(ToLatest.make({})) : step;
+      return now.mine !== model.mine ? step.run(ToLatest.make({})) : step;
     },
     PressedNew: ($) => $.run(AddEntry.make({})),
     Started: ($) =>
-      $.evolve({ shown: NEW, rest: NEW, mine: null })
+      $.evolve({ shown: NEW, rest: NEW, ...stateOf(undefined), done: false })
         .emit(Events.Showed({ shown: NEW }))
         .run(FocusBox.make({ lost: false })),
     Sent: ($, { text, attempt }) =>
@@ -388,7 +402,7 @@ export const Messages = Html.component({
           .children(
             h.span.children(name),
             symbolSvg(h, "down", "lf-action-symbol"),
-            otherThreads(h, others),
+            h.span.class("lf-fleet-title-mark").children(otherThreads(h, others)),
           )
       : name;
 
@@ -462,12 +476,26 @@ export const Messages = Html.component({
           ),
     );
 
+    const reader = PrimaryThreadView({
+      ready: model.ready,
+      release: model.release,
+      keeps: true,
+      hidden: hidden || shown === NEW || model.done,
+    }).pipe(
+      Mount.map((event) =>
+        event._tag === "Open"
+          ? Message.Reached({ token: event.token, thread: event.thread })
+          : Message.LaidOut({ token: event.token }),
+      ),
+    );
+
     // The second press of a double one would work what has taken the button's place.
     const once = (message: Message) => (press: { readonly clickCount: number }) =>
       press.clickCount > 1 ? undefined : message;
     const resolve =
       open && Message.Resolved({ thread: open.key, resolved: !open.resolved });
-    const bar = h.header
+    const bar = (keys: WidgetKeys) =>
+      h.header
       .key("bar")
       .class("lf-fleet-chat-bar")
       .children(
@@ -479,7 +507,12 @@ export const Messages = Html.component({
               undefined,
               undefined,
               { action: open.resolved ? "reopen" : "resolve", key: "resolve" },
-              (press) => press.on("click", once(resolve)),
+              (press) =>
+                keys
+                  .control(press, "fleet.chat.resolve")
+                  .attr("data-lf-disc", "")
+                  .attr("data-lf-tone", open.resolved ? "positive" : "ink")
+                  .on("click", once(resolve)),
             )
           : null,
         open
@@ -493,19 +526,6 @@ export const Messages = Html.component({
             )
           : null,
       );
-
-    const reader = PrimaryThreadView({
-      ready: model.ready,
-      release: model.release,
-      keeps: true,
-      hidden: hidden || shown === NEW,
-    }).pipe(
-      Mount.map((event) =>
-        event._tag === "Open"
-          ? Message.Reached({ token: event.token, thread: event.thread })
-          : Message.LaidOut({ token: event.token }),
-      ),
-    );
 
     return withKeys(
       h,
@@ -529,7 +549,7 @@ export const Messages = Html.component({
           .class("lf-fleet-chat")
           .onMount(reader)
           .children(
-            bar,
+            bar(keys),
             threads,
             open
               ? h.div
@@ -600,6 +620,10 @@ export const Messages = Html.component({
   },
 });
 
+const stateOf = (thread: Thread | undefined) => ({
+  mine: thread?.mine ?? null,
+  resolved: thread?.resolved ?? false,
+});
 const threadAt = ({ threads }: Reading, shown: string | null) =>
   threads.find(({ key }) => key === shown);
 /** The menu's rows while it stands open, in the order it took as it opened. */

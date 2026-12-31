@@ -62,8 +62,8 @@ export const statusEntryAtom: Atom.Atom<StatusEntry> = Atom.make(computeStatus).
 // to token again: one answer to what a tone looks like, so a project overriding --lf-ok
 // overrides the tab with it. It is a read of the theme, not of the rendering.
 //
-// The mark is Leaf's icon.svg, and all the runtime does to it is paint its one
-// `lf-tone` element.
+// The mark is Leaf's icon.svg, and all the runtime does to it is paint its
+// `lf-tone` parts.
 const tabLink = Object.assign(document.createElement("link"), {
   rel: "icon",
   type: "image/svg+xml",

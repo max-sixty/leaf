@@ -47,6 +47,8 @@ jobs:
 
       - uses: ./.github/actions/setup
         if: steps.check.outputs.count != '0' || steps.check.outputs.conflict_count != '0' || github.event_name == 'workflow_dispatch'
+        with:
+          browsers: background
       - run: echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_TOKEN" >> "$GITHUB_ENV"
         name: Export the Cloudflare log token for agents that read the logs
         if: steps.check.outputs.count != '0' || steps.check.outputs.conflict_count != '0' || github.event_name == 'workflow_dispatch'

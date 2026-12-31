@@ -1,5 +1,13 @@
 name: Set up Leaf development
 description: Install the host tools and exercise the same setup as local checkouts.
+inputs:
+  browsers:
+    description: >-
+      `foreground` installs the browsers before the step ends. `background` returns
+      once Node dependencies are installed and leaves the browsers installing, for a
+      job whose later work may need no browser; `tests/e2e/harness/browser-install.ts`
+      says how a launch waits for them.
+    default: foreground
 runs:
   using: composite
   steps:
@@ -19,64 +27,33 @@ runs:
     - uses: taiki-e/install-action@v2
       with:
         tool: worktrunk@0.80.0
-    # Setup installs the browsers' system packages only where some are missing,
-    # so installing them here first puts apt under a deadline. Given no browser
-    # names, `install-deps` installs those of Playwright's default browsers, the
-    # set setup's `BROWSERS` names.
-    #
-    # apt fetches from the mirrors the image lists in /etc/apt/apt-mirrors.txt:
-    # its cloud's regional mirror where it has one, then archive.ubuntu.com and
-    # security.ubuntu.com (configure-apt-sources.sh in actions/runner-images). It
-    # moves to the next mirror only when a request fails, which can hold a job
-    # for an hour or more. A mirror apt can't reach costs 15 seconds or more on
-    # every file before apt moves on. A mirror that keeps a transfer alive,
-    # however slowly, never fails a request, and apt waits on it without output
-    # until the job is cancelled. So each attempt ranks a different mirror first
-    # and ends after 10 minutes, about ten times what the download usually takes.
-    # apt picks among mirrors of equal rank at random, so every line carries its
-    # rank. archive.ubuntu.com leads the first attempt, since it has served CI
-    # faster than the regional mirrors. Playwright runs as root here, so it calls
-    # apt-get without sudo and timeout's signal reaches apt-get.
-    #
-    # Playwright runs `apt-get update` and `apt-get install` as one command. A
-    # deadline that fires while dpkg unpacks leaves dpkg interrupted, and every
-    # later attempt then fails at once. So the attempts only download packages
-    # (`APT::Get::Download-Only`). apt keeps each file it finishes, and the next
-    # attempt fetches only the rest. After the first attempt that completes, the
-    # step runs `install-deps` once more to install from that cache. That run
-    # refreshes the package lists too, so it gets its own deadline.
-    #
-    # The packages come from Ubuntu's archive alone, so the step first drops
-    # every other apt source the image adds (packages.microsoft.com among them):
-    # an update that can't fetch one of them fails on every mirror alike.
-    - name: Install the browsers' system packages
-      if: runner.os == 'Linux'
+    - name: Install Node dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile
+    - name: Install and launch the browsers
+      if: inputs.browsers == 'foreground'
+      shell: bash
+      run: bash "$GITHUB_ACTION_PATH/browsers.sh"
+    # The lock, status and browsers sit on the root filesystem, outside the home
+    # directory, since Tend's sandbox sees the home through a copy-on-write view and
+    # the root filesystem as the runner writes it. The step takes the lock before it
+    # ends, so a launch can't look before the install starts, and the install
+    # releases it explicitly, since a process the install leaves running would
+    # otherwise hold it until the job ends. GitHub ends the background install with
+    # the job.
+    - name: Start installing the browsers in the background
+      if: inputs.browsers == 'background'
       shell: bash
       run: |
-        pnpm install --frozen-lockfile
-        sudo find /etc/apt/sources.list.d -type f ! -name ubuntu.sources -delete
-        mapfile -t others < <(cut -f1 /etc/apt/apt-mirrors.txt | grep -vx https://archive.ubuntu.com/ubuntu/)
-        mirrors=(https://archive.ubuntu.com/ubuntu/ "${others[@]}")
-        echo 'APT::Get::Download-Only "true";' >"$RUNNER_TEMP/download-only.conf"
-        for _ in "${mirrors[@]}"; do
-          for rank in "${!mirrors[@]}"; do
-            printf '%s\tpriority:%d\n' "${mirrors[rank]}" $((rank + 1))
-          done | sudo tee /etc/apt/apt-mirrors.txt >/dev/null
-          sudo env "PATH=$PATH" APT_CONFIG="$RUNNER_TEMP/download-only.conf" timeout 10m pnpm exec playwright install-deps &&
-            exec sudo env "PATH=$PATH" timeout 10m pnpm exec playwright install-deps
-          echo "::warning::Downloading through ${mirrors[0]} first exited with status $?"
-          mirrors=("${mirrors[@]:1}" "${mirrors[0]}")
-        done
-        exit 1
-    - name: Prepare development dependencies
-      shell: bash
-      run: wt -y setup
-    - name: Launch all browsers
-      shell: bash
-      run: |
-        node --input-type=module - <<'JS'
-        import { chromium, firefox, webkit } from "playwright-core";
-        for (const browser of [chromium, webkit, firefox]) {
-          await (await browser.launch()).close();
-        }
-        JS
+        pending=/var/tmp/leaf-browsers
+        mkdir -p "$pending"
+        echo "PLAYWRIGHT_BROWSERS_PATH=$pending/ms-playwright" >>"$GITHUB_ENV"
+        echo "LEAF_BROWSERS_PENDING=$pending" >>"$GITHUB_ENV"
+        exec 9>"$pending/lock"
+        flock -x 9
+        PLAYWRIGHT_BROWSERS_PATH="$pending/ms-playwright" setsid bash -c '
+          code=0
+          bash "$1/browsers.sh" || code=$?
+          echo "$code" >"$2/status"
+          flock -u 9
+        ' _ "$GITHUB_ACTION_PATH" "$pending" >"$pending/log" 2>&1 </dev/null &

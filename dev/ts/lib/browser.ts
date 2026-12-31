@@ -27,6 +27,7 @@ import { blurActive, hoverCaughtUp } from "../../in_page/browser_probes.ts";
 import type * as BrowserProbesMod from "../../in_page/browser_probes.ts";
 import type * as ClockMod from "../../in_page/clock.ts";
 import { asUserError, tryAsync, userError } from "./cli.ts";
+import { browserInstall } from "../../../tests/e2e/harness/browser-install.ts";
 import { inPage } from "../../../tests/e2e/harness/in-page.ts";
 import {
   openLine,
@@ -171,7 +172,10 @@ const importPlaywright = tryAsync(() => import("playwright-core"));
 
 const scopedBrowser = (launch: () => Promise<Playwright.Browser>) =>
   Effect.acquireRelease(
-    tryAsync(launch).pipe(
+    tryAsync(async () => {
+      await browserInstall();
+      return launch();
+    }).pipe(
       Effect.mapError((err) => userError(`launching browser: ${err.message}`, err)),
     ),
     (browser) => Effect.promise(() => browser.close().catch(() => undefined)),

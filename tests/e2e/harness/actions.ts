@@ -812,10 +812,13 @@ export async function showTasks(page: Page): Promise<void> {
   await panelSettled(page, true, "work-list");
 }
 
-/** Turn the open work lists to Tasks, unfold its Done, and return the lines there. */
-export async function showDone(page: Page): Promise<Locator> {
+/** Turn the open work lists to `tab`, unfold its Done, and return the lines there. */
+export async function showDone(
+  page: Page,
+  tab: "Questions" | "Tasks" = "Tasks",
+): Promise<Locator> {
   const view = page.locator(panelView("work-list"));
-  await panelTabButton(page, "Tasks").click();
+  await panelTabButton(page, tab).click();
   const done = '[data-lf-walk-key="group:done"]';
   const heading = view.locator(done);
   if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();

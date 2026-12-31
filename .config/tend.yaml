@@ -5,7 +5,11 @@ merge: yolo
 # This runs on the trusted checkout before the sandbox starts: system package
 # installation needs privileges the agent does not have.
 setup:
+  # Most sessions launch no browser, so the agent starts while the browsers
+  # install, and a launch waits for them (`tests/e2e/harness/browser-install.ts`).
   - uses: ./.github/actions/setup
+    with:
+      browsers: background
   # The `tend` environment's Cloudflare token reads every Worker's logs and
   # Analytics Engine events on the account and cannot change a Worker or a
   # zone (`worker/README.md`). Tend's proxy injects GitHub and harness

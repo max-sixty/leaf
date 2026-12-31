@@ -114,7 +114,7 @@ export const createThreads = Effect.gen(function* () {
   // and the threads joining or changing section that it holds: `was` the section a
   // moving row still stands in, null for one the list didn't draw. The rows read newest
   // first, by each thread's last change (`lastChange`), so a resolved row's place agrees
-  // with the age it says, as Done's do in Questions. The user chose that over the page's
+  // with the age it says, as Done's do in the work lists. The user chose that over the page's
   // order, the one the `t` walk steps through (records/thread/placement.js), down which
   // Resolved's ages read out of order.
   const threadSection = (thread: ThreadRecord, searched: boolean) =>

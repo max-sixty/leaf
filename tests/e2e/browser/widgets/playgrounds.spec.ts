@@ -37,7 +37,6 @@ import {
   marginsLaidOut,
   openPage,
   PREVIEW,
-  putPreviewAway,
   readTraffic,
   refuse,
   rendered,
@@ -5462,7 +5461,6 @@ test("a playground name explains itself to the pointer and the keyboard and pins
   await openPage(page, served.url);
   await resized(page, 1280, 800);
   const playground = page.locator("#detail-playground");
-  const preview = page.locator(PREVIEW);
   const card = playground.locator(".lf-gloss-popover:popover-open");
   const gloss = (words: string) =>
     playground.locator("lf-gloss").filter({ hasText: words });
@@ -5476,14 +5474,16 @@ test("a playground name explains itself to the pointer and the keyboard and pins
     ),
   ).toEqual(["persist", "persist", "persist", "compact", "theme"]);
 
-  // Hovering shows the tooltip and moving onto it keeps it open.
+  // Hovering opens the card and moving onto it keeps it open.
   await gloss("Reset on panel close").hover();
   await dwelt(page);
-  await expect(preview).toContainText("Returns to 540px on reopen.");
-  await expect(card).toHaveCount(0);
-  await preview.hover();
+  await expect(card).toHaveText("Returns to 540px on reopen.");
+  await card.hover();
   await dwelt(page);
-  await expect(preview).toContainText("Returns to 540px on reopen.");
+  await expect(card).toHaveText("Returns to 540px on reopen.");
+  await page.mouse.move(2, 2);
+  await dwelt(page);
+  await expect(card).toHaveCount(0);
 
   // Clicking pins the card below the name without toggling the radio; clicking inside does not toggle either.
   const sticky = gloss("Sticky for session");
@@ -5517,17 +5517,19 @@ test("a playground name explains itself to the pointer and the keyboard and pins
   await page.keyboard.press("Escape");
   await expect(card).toHaveCount(0);
 
-  // Escape dismisses a hovered tooltip.
+  // Escape dismisses a card the pointer opened.
   await gloss("Reset on panel close").hover();
   await dwelt(page);
-  await expect(preview).toContainText("Returns to 540px on reopen.");
-  await putPreviewAway(page);
+  await expect(card).toHaveText("Returns to 540px on reopen.");
+  await page.keyboard.press("Escape");
+  await expect(card).toHaveCount(0);
 
-  // Keyboard Tab shows tooltip; Enter pins and unpins keeping focus on the name.
+  // Keyboard Tab opens the card; Enter pins it, and again puts it away, keeping focus on
+  // the name.
   const legend = btn(playground, "Explain “When leaving a thread”");
   await page.mouse.move(2, 2);
   await tabOnto(legend);
-  await expect(preview).toContainText(
+  await expect(card).toHaveText(
     "Controls whether wide mode persists across navigation.",
   );
   await page.keyboard.press("Enter");

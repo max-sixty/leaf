@@ -7,11 +7,13 @@
  * of the sentence runs from the phrase straight on to the words after the gloss, and a
  * comment on words in the open card carries no passage.
  *
- * Pointing reads; pressing acts. A pointer resting on the phrase and a Tab onto it read
- * the explanation in the tooltip of the proxy button that stands for the phrase
- * (`.lf-gloss-mark`, `forParent`), which gives Tab, Enter and Space their native route. A
- * press pins the explanation's own card open, and a second press puts it away. The
- * phrase is the visible affordance, and the proxy's description is the card. A press on
+ * Pointing reads; pressing acts. The explanation has one drawing, the author's own
+ * card, as a hover card's has (Base UI's `Popover` with `openOnHover`). A pointer resting
+ * on the phrase, and a Tab onto the proxy button that stands for it (`.lf-gloss-mark`),
+ * open the card for as long as the aim stays (`aims`, tooltip.js), and the pointer may
+ * cross onto the card. A press pins the card open, and a second press puts it away; a
+ * press on the card's own words pins it too, so selecting them keeps it. The proxy gives
+ * Tab, Enter and Space their native route, and its description is the card. A press on
  * the phrase or the card is the gloss's alone, inside a `<label>` too, so it ticks no
  * field. In a label with no `for`, a gloss stands after its field, since the label names
  * the first control inside it; one written before reports so as the page's error.
@@ -44,16 +46,21 @@ import {
 } from "/runtime/leaf.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { reportFailure } from "/runtime/lib/failure.js";
-import { renderInline, inlineText, type Inline } from "/runtime/lib/inline.js";
-import { tooltip } from "/runtime/lib/tooltip.js";
+import { inlineText, type Inline } from "/runtime/lib/inline.js";
+import { aims } from "/runtime/lib/tooltip.js";
 
 const Message = UiSchema.TaggedEnum({
-  Pressed: { startedOpen: Schema.Boolean },
+  Pressed: { startedPinned: Schema.Boolean },
   CardChanged: { open: Schema.Boolean },
   AwayChanged: { away: Schema.Boolean },
 });
 
 const openCard = (card: HTMLElement) => card.matches(":popover-open");
+// Whether an auto popover other than `card` stands open.
+const standsOpen = (card: HTMLElement) =>
+  [...document.querySelectorAll<HTMLElement>(":popover-open")].some(
+    (other) => other !== card && other.popover === "auto",
+  );
 
 // Firefox before 163 leaves `position-visibility` off a box in the top layer (bug
 // 2060883), so an open card whose phrase leaves the view stays drawn, pinned to the
@@ -68,17 +75,7 @@ const isCardNode = (node: SourceNode): node is SourceElement =>
 function parseGloss(children: readonly SourceNode[] | undefined) {
   const list = children ?? [];
   const card = list.find(isCardNode) ?? null;
-  if (!card)
-    return {
-      card: null,
-      phrase: "" as Inline,
-      words: null as Inline | null,
-    };
-  return {
-    card,
-    phrase: sourceInline(list),
-    words: sourceInline(card),
-  };
+  return { card, phrase: card ? sourceInline(list) : ("" as Inline) };
 }
 
 // The author's popover card, drawn in the gloss's own `<lf-gloss>`.
@@ -92,25 +89,36 @@ const MARK = "lf-gloss-mark";
 
 export const ToggleCard = Command.make(
   "ToggleGlossCard",
-  { args: { startedOpen: Schema.Boolean } },
-  ({ startedOpen }) =>
+  { args: { startedPinned: Schema.Boolean } },
+  ({ startedPinned }) =>
     Effect.gen(function* () {
       const refs = yield* Renderer.Refs;
       const gloss = Option.getOrNull(yield* refs.lookup(GlossRoot));
       const card = gloss && cardOf(gloss);
       // Light dismissal can close the card between pointerdown and click.
-      if (card?.isConnected) card.togglePopover(!startedOpen && !openCard(card));
+      if (card?.isConnected) card.togglePopover(!startedPinned);
       return Component.noop;
     }),
 );
 
-// On the gloss's own `<lf-gloss>`: a press on the phrase or its proxy, the card's
-// toggle, and whether the phrase is out of view while the card stands open.
+// On the gloss's own `<lf-gloss>`: the aim at the phrase, a press on the phrase or its
+// proxy, the card's toggle, and whether the phrase is out of view while the card stands
+// open. The card stands pinned from the press that pins it until it closes.
 const Card = Mount.makeStream(
   "GlossCard",
   { args: { cardKey: Schema.String } },
-  (host: HTMLElement, _initial, changes) =>
-    Stream.callback<typeof Message.Type>((queue) =>
+  (host: HTMLElement, _initial, changes) => {
+    let pinned = false;
+    // The aim opens the card unpinned, and its leaving puts away a card no press pinned.
+    // Aiming alone puts away no other auto popover, such as another gloss's pinned card
+    // or a menu the user opened, as opening this one would.
+    const aimed = (at: Element | null) => {
+      const card = cardOf(host);
+      if (!card?.isConnected || pinned) return;
+      if (at && !openCard(card) && !standsOpen(card)) card.showPopover();
+      else if (!at && openCard(card)) card.hidePopover();
+    };
+    const pressed = Stream.callback<typeof Message.Type>((queue) =>
       Effect.gen(function* () {
         let controller: AbortController | null = null;
         // The phrase's proxy, which a press may aim at as it aims at the gloss.
@@ -139,19 +147,23 @@ const Card = Mount.makeStream(
           controller?.abort();
           controller = new AbortController();
           const { signal } = controller;
-          let pressedOpen = false;
+          let pressedPinned = false;
+          // Ahead of the aim's own hearing of the press, which ends the aim: a press
+          // keeps the card it lands on open.
           host.addEventListener(
             "pointerdown",
             (event) => {
               if (!event.isPrimary || event.button !== 0) return;
-              pressedOpen = openCard(card);
+              pressedPinned = pinned && openCard(card);
+              if (openCard(card)) pinned = true;
             },
-            { signal },
+            { signal, capture: true },
           );
           host.addEventListener(
             "click",
             (event) => {
-              const startedOpen = event.detail > 0 && pressedOpen;
+              const startedPinned =
+                event.detail > 0 ? pressedPinned : pinned && openCard(card);
               if (event.defaultPrevented) return;
               const at = aimedAt(event, host);
               if (at !== host && !isMark(at)) return;
@@ -159,7 +171,8 @@ const Card = Mount.makeStream(
               // a label around the gloss names.
               event.preventDefault();
               if (event.composedPath().includes(card)) return;
-              Queue.offerUnsafe(queue, Message.Pressed({ startedOpen }));
+              pinned = !startedPinned;
+              Queue.offerUnsafe(queue, Message.Pressed({ startedPinned }));
             },
             { signal },
           );
@@ -177,6 +190,7 @@ const Card = Mount.makeStream(
           });
           const reportCard = () => {
             const open = openCard(card);
+            if (!open) pinned = false;
             Queue.offerUnsafe(queue, Message.CardChanged({ open }));
             if (!sight) return;
             if (open) sight.observe(host);
@@ -190,7 +204,12 @@ const Card = Mount.makeStream(
         };
         yield* Stream.runForEach(changes, () => Effect.sync(bind));
       }),
-    ),
+    );
+    return Stream.merge(
+      pressed,
+      Stream.drain(Stream.mapEffect(aims(host), (at) => Effect.sync(() => aimed(at)))),
+    );
+  },
 );
 
 const cardClass = (existing: string | undefined) => {
@@ -209,13 +228,13 @@ export const Gloss = Html.component({
 }).make({
   init: () => ({ open: false, away: false }),
   update: {
-    Pressed: ($, { startedOpen }) => $.run(ToggleCard.make({ startedOpen })),
+    Pressed: ($, { startedPinned }) => $.run(ToggleCard.make({ startedPinned })),
     CardChanged: ($, { open }) => (open === $.model.open ? $ : $.evolve({ open })),
     AwayChanged: ($, { away }) => (away === $.model.away ? $ : $.evolve({ away })),
   },
   view: (h, { open, away }) => {
     const children = h.props.children ?? [];
-    const { card, phrase, words } = parseGloss(children);
+    const { card, phrase } = parseGloss(children);
     const cardId = card?.attrs.id ?? `lf-gloss${h.id("card")}`;
     const rendered = children.map((node) => {
       if (node === card) {
@@ -230,33 +249,21 @@ export const Gloss = Html.component({
       }
       return renderSource(h, node);
     });
-    if (!card || words === null)
-      return renderHost(h, (root) => root.ref(GlossRoot).children(rendered));
+    if (!card) return renderHost(h, (root) => root.ref(GlossRoot).children(rendered));
     return renderHost(h, (root) =>
       root
         .ref(GlossRoot)
         .attr("data-lf-focus-face", "")
         .onMount(Card({ cardKey: card.key }))
         .children(
-          tooltip(
-            h,
-            h.button
-              .attrs(buttonAttributes("proxy", MARK))
-              .attr("data-lf-focus-face", "control")
-              .attr("aria-label", `Explain “${inlineText(phrase)}”`)
-              .attr("aria-expanded", open ? "true" : "false")
-              .attr("aria-controls", cardId)
-              .attr("aria-describedby", cardId),
-            // Nothing more to say while its card stands open.
-            open
-              ? { key: "mark" }
-              : {
-                  key: "mark",
-                  forParent: true,
-                  name: renderInline(h, phrase),
-                  detail: [renderInline(h, words)],
-                },
-          ),
+          h.button
+            .key("mark")
+            .attrs(buttonAttributes("proxy", MARK))
+            .attr("data-lf-focus-face", "control")
+            .attr("aria-label", `Explain “${inlineText(phrase)}”`)
+            .attr("aria-expanded", open ? "true" : "false")
+            .attr("aria-controls", cardId)
+            .attr("aria-describedby", cardId),
           rendered,
         ),
     );

@@ -36,14 +36,14 @@ const story = (steps) =>
 test("a press carries whether the card was open when the pointer went down", () =>
   story((s) => {
     s.send({ _tag: "CardChanged", open: true });
-    s.send({ _tag: "Pressed", startedOpen: false });
+    s.send({ _tag: "Pressed", startedPinned: false });
     s.expectExact(ToggleCard);
-    assert.equal(s.pending[0].command.args.startedOpen, false);
+    assert.equal(s.pending[0].command.args.startedPinned, false);
     s.resolve(ToggleCard, Component.noop);
     s.send({ _tag: "CardChanged", open: false });
-    s.send({ _tag: "Pressed", startedOpen: true });
+    s.send({ _tag: "Pressed", startedPinned: true });
     s.expectExact(ToggleCard);
-    assert.equal(s.pending[0].command.args.startedOpen, true);
+    assert.equal(s.pending[0].command.args.startedPinned, true);
     s.resolve(ToggleCard, Component.noop);
     assert.equal(s.model.open, false);
     s.expectNone();

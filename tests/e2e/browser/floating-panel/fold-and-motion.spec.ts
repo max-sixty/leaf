@@ -84,7 +84,7 @@ type Box4 = readonly [number, number, number, number];
 function inkBoxInRegion(
   img: { width: number; height: number; data: number[] },
   box: { x: number; y: number; width: number; height: number },
-  colour: Rgb,
+  color: Rgb,
   inset: number,
   scale = 1,
   tol = 30,
@@ -102,9 +102,9 @@ function inkBoxInRegion(
     for (let x = left; x < right; x += 1) {
       const i = (y * img.width + x) * 4;
       if (
-        Math.abs(img.data[i]! - colour[0]) < tol &&
-        Math.abs(img.data[i + 1]! - colour[1]) < tol &&
-        Math.abs(img.data[i + 2]! - colour[2]) < tol
+        Math.abs(img.data[i]! - color[0]) < tol &&
+        Math.abs(img.data[i + 1]! - color[1]) < tol &&
+        Math.abs(img.data[i + 2]! - color[2]) < tol
       ) {
         minX = Math.min(minX, x);
         minY = Math.min(minY, y);
@@ -116,7 +116,7 @@ function inkBoxInRegion(
   return maxX >= 0 ? [minX / scale, minY / scale, maxX / scale, maxY / scale] : null;
 }
 
-const readMarkColours = (leaf: Locator): Promise<{ ring: Rgb; mark: Rgb }> =>
+const readMarkColors = (leaf: Locator): Promise<{ ring: Rgb; mark: Rgb }> =>
   leaf.evaluate((node) => {
     const ctx = document
       .createElement("canvas")
@@ -1014,12 +1014,12 @@ test("folded Leaf keeps its badge and resting contour through motion", async ({
   }
 });
 
-test("pointer and keyboard folds paint the Leaf mark centred inside its focus ring", async ({
+test("pointer and keyboard folds paint the Leaf mark centered inside its focus ring", async ({
   page,
   serve,
 }) => {
   await floating(page, (await serve(leafPage("fold", '<h1 id="title">Fold</h1>'))).url);
-  const colours = await readMarkColours(leafBtn(page));
+  const colors = await readMarkColors(leafBtn(page));
 
   for (const [route, action] of [
     ["keyboard", "."],
@@ -1035,7 +1035,7 @@ test("pointer and keyboard folds paint the Leaf mark centred inside its focus ri
       await field(page).click();
       await pressKeys(page, "Tab", "Tab");
       await expect(leafBtn(page)).toBeFocused();
-      colours.ring = (await readMarkColours(leafBtn(page))).ring;
+      colors.ring = (await readMarkColors(leafBtn(page))).ring;
     }
     if (route === "keyboard") await pressKeys(page, action);
     else await page.locator(action).click();
@@ -1049,13 +1049,13 @@ test("pointer and keyboard folds paint the Leaf mark centred inside its focus ri
     const box = await boxOf(leafBtn(page));
     const shot = await decodePngRgba(page, await page.screenshot());
     const scale = shot.width / page.viewportSize()!.width;
-    const mark = inkBoxInRegion(shot, box, colours.mark, 4, scale);
+    const mark = inkBoxInRegion(shot, box, colors.mark, 4, scale);
     expect(mark).not.toBeNull();
     const mc = [(mark![0] + mark![2]) / 2, (mark![1] + mark![3]) / 2] as const;
     expectNear(mc[0], box.x + box.width / 2, 2);
     expectNear(mc[1], box.y + box.height / 2, 2);
     if (route === "keyboard") {
-      const ring = inkBoxInRegion(shot, box, colours.ring, -8, scale);
+      const ring = inkBoxInRegion(shot, box, colors.ring, -8, scale);
       expect(ring).not.toBeNull();
       expect(ring![0]).toBeLessThanOrEqual(mark![0]);
       expect(mark![2]).toBeLessThanOrEqual(ring![2]);
@@ -1452,13 +1452,13 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     await pressKeys(page, "Shift+Enter");
     await page.keyboard.type("Line 4");
     await settled(page);
-    const ringColour = () =>
+    const ringColor = () =>
       fieldBox.evaluate((n) => getComputedStyle(n, "::after").outlineColor);
     const ringContent = () =>
       fieldBox.evaluate((n) => getComputedStyle(n, "::after").content);
     await pressKeys(page, "Tab", "Shift+Tab");
     await expect(field(page)).toBeFocused();
-    const worn = await ringColour();
+    const worn = await ringColor();
     expect(await ringContent()).not.toBe("none");
     expect(worn).not.toBe("rgba(0, 0, 0, 0)");
 
@@ -1485,9 +1485,9 @@ test("More room and Less room carry shelf, focus ring, unclipped short lines, an
     expect(await ringContent()).toBe("none");
     await pressKeys(page, "c");
     await expect(field(page)).toBeFocused();
-    expect(await ringColour()).toBe(worn);
+    expect(await ringColor()).toBe(worn);
     await finishPanelTransitions(page);
-    expect(await ringColour()).toBe(worn);
+    expect(await ringColor()).toBe(worn);
 
     await expand.hover();
     await expect(expand).toHaveCSS("opacity", "1");

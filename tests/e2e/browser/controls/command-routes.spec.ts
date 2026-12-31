@@ -250,7 +250,7 @@ test("a question's answer works by its digit while its command runs", async ({
   const result = widget.locator("output");
   const action = widget.getByRole("button", { name: "Apply", exact: true });
 
-  // A badge reveal must leave both the labeled control and its neighbours fixed.
+  // A badge reveal must leave both the labeled control and its neighbors fixed.
   const controlBoxes = () =>
     widget.locator("button, input").evaluateAll((nodes) =>
       nodes.slice(0, 2).map((node) => {

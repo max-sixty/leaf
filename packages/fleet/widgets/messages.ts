@@ -393,7 +393,9 @@ export const Messages = Html.component({
           }),
         )
         .run(
-          HtmlCommand.scrollIntoView(RowRef.at(shown ?? NEW), noop, { block: "nearest" }),
+          HtmlCommand.scrollIntoView(RowRef.at(shown ?? NEW), noop, {
+            block: "nearest",
+          }),
         );
     },
     Walked: ($, { binding }) => $.run(WalkRows.make({ binding })),

@@ -158,6 +158,7 @@ export { shadowHost } from "./shared/shadow-host.js";
 export { threadCounts } from "./shared/thread-readings.js";
 export { RUNTIME_PAINT_ATTRIBUTE } from "./base/page-paint.js";
 export { pageScroller } from "./dom/scrolling.js";
+import { Context } from "/vendor/effect-ui.js";
 import { History } from "./records/history.js";
 export {
   readingBlock,
@@ -188,8 +189,13 @@ export { SYNTAX_HIGHLIGHT_PREFIX } from "./readings/syntax.js";
 // verifier asks of a release (dev/in_page/website.ts).
 export { scopedMediaUrl } from "./records/media.js";
 // A revision's reload, and the return to a history entry under way, which the suite
-// starts and reads beside a navigation.
-export const pendingRestoration = () => getService(History).pendingRestoration();
+// starts and reads beside a navigation. A reading before the document's root opens,
+// as a probe of a reload's new document can make while its widgets load, finds none.
+export const pendingRestoration = () =>
+  Context.getOrUndefined(
+    documentContextFor<History>(document),
+    History,
+  )?.pendingRestoration() ?? null;
 export const reloadAt = (url: URL) => getService(History).reloadAt(url);
 // What the tab keeps of a page as it leaves: its entry's checkpoint and its saved view.
 export type { EntryRecord } from "./records/history.js";
@@ -259,7 +265,7 @@ export { Errors } from "./transport/errors.js";
 export { getService } from "./base/document-context.js";
 import { readAtom, type AtomRead } from "./base/state-atom.js";
 import { CommandDispatch } from "./records/app-services.js";
-import { getService } from "./base/document-context.js";
+import { documentContextFor, getService } from "./base/document-context.js";
 import type { WidgetCommand } from "./records/pending/dispatch.js";
 import { widgetDescriptorFor } from "./records/widget-descriptors.js";
 import { applicationState } from "./state/semantic-state.js";

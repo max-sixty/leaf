@@ -1826,8 +1826,8 @@ test("a capture draws a turned sample as the user sees it", async ({
 }) => {
   // Turned a quarter, the sample shows down what its window holds across, so the top
   // half of its frame is the window's start half: its foot corner, then its top one.
-  const corner = (inset: string, colour: string) =>
-    `<div style="position:fixed;inset:${inset};background:${colour}"></div>`;
+  const corner = (inset: string, color: string) =>
+    `<div style="position:fixed;inset:${inset};background:${color}"></div>`;
   const served = await serve(
     leafPage(
       "Capture a turned sample",

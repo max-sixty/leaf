@@ -30,7 +30,7 @@ function tops(page: Page, selector: string): Promise<number[]> {
     );
 }
 
-test("a code block keeps its note and place while its colours load", async ({
+test("a code block keeps its note and place while its colors load", async ({
   page,
   serve,
 }) => {

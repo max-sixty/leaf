@@ -1,7 +1,9 @@
 /* What is drawn by hand on the page: the cloth of code on its canvas, the threads between
  * the packages and the lines, and the stroke that puts several packages in one place. */
 import { Mount } from "/vendor/effect-ui.js";
+import { Focus, scrollIntoView } from "/runtime/leaf.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import { cancelRender, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 
 /* The cloth: a stroke for every four lines, as long as those lines are. A file that a
  * change touches is drawn in ink, on a ground of its own. */
@@ -72,7 +74,7 @@ export const drawCloth = (Msg) =>
             }
           }
       };
-      const watch = new ResizeObserver(draw);
+      const watch = sizeObserver(draw);
       watch.observe(canvas);
       const again = new MutationObserver(draw);
       again.observe(canvas, { attributes: true, attributeFilter: ["data-laid"] });
@@ -136,9 +138,9 @@ export const Threads = Mount.makeStream("lf-updates/Threads", {}, (svg) =>
       if (next !== drawn) svg.innerHTML = drawn = next;
     };
     const ask = () => {
-      asked ||= requestAnimationFrame(draw);
+      asked ||= nextRender(draw);
     };
-    const size = new ResizeObserver(ask);
+    const size = sizeObserver(ask);
     size.observe(host);
     size.observe(svg);
     const change = new MutationObserver((all) => {
@@ -158,7 +160,7 @@ export const Threads = Mount.makeStream("lf-updates/Threads", {}, (svg) =>
     signal.addEventListener("abort", () => {
       size.disconnect();
       change.disconnect();
-      cancelAnimationFrame(asked);
+      cancelRender(asked);
     });
   }),
 );
@@ -179,8 +181,8 @@ export const outside = (message) =>
 export const followRow = (message) =>
   Mount.makeStream("lf-updates/FollowRow", {}, (el) =>
     listenEvents((send) => {
-      el.focus();
-      el.scrollIntoView({ block: "nearest" });
+      Focus.to(el, "move");
+      scrollIntoView(el, { block: "nearest" });
       send(message);
     }),
   );
@@ -215,9 +217,7 @@ export const strokes = (Msg) =>
           host.setPointerCapture(event.pointerId);
           // The keys follow the hand: what it pressed last is what they move next. It
           // is the hand’s focus, so it draws no ring.
-          row
-            .querySelector(".name")
-            .focus({ preventScroll: true, focusVisible: false });
+          Focus.to(row.querySelector(".name"), "press");
         }
         say();
         event.preventDefault();

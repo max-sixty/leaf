@@ -5,9 +5,9 @@
   overscroll-behavior: none;
 }
 
-/* The inbox's page fills the window and frames pages, so it holds still over a phone's
- * keyboard as Fleet's does (`../fleet/defaults.css`). */
-:root.inbox-page lf-inbox {
+/* An inbox that is all its page holds fills the window and frames pages, so it holds still
+ * over a phone's keyboard as Fleet does (`../fleet/defaults.css`). */
+:root.inbox-page lf-inbox:only-child {
   position: fixed;
   inset: var(--lf-top) 0 var(--lf-keyboard, 0px);
   block-size: auto;

@@ -1087,7 +1087,6 @@ lf-fleet {
   }
 
   .lf-fleet-log {
-    position: relative;
     display: flex;
     flex-direction: column;
     max-block-size: none;
@@ -1097,12 +1096,18 @@ lf-fleet {
 
   /* A pixel to scroll, without which a short thread would pass a finger on to the window,
    * whatever its `overscroll-behavior`. */
-  .lf-fleet-log::after {
-    content: "";
-    position: absolute;
-    inset-block-start: 0;
-    inline-size: 1px;
-    block-size: calc(100% + 1px);
+  @media (pointer: coarse) {
+    .lf-fleet-log {
+      position: relative;
+
+      &::after {
+        content: "";
+        position: absolute;
+        inset-block-start: 0;
+        inline-size: 1px;
+        block-size: calc(100% + 1px);
+      }
+    }
   }
 
   .lf-fleet-log > div,

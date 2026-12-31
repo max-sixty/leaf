@@ -508,7 +508,7 @@ export interface Visit {
   readonly reading: Record<string, unknown>;
 }
 
-const makeDriveContext = (
+export const makeDriveContext = (
   services: Context.Context<VisitsServices>,
   visitScope: Scope.Scope,
   served: ServedPage | null,

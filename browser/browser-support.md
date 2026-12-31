@@ -770,6 +770,18 @@ update. `test_back_to_a_fragment_the_page_has_hidden_since_lands_on_it` covers i
 Chromium and Firefox. Recheck: intercept a traversal, scroll in the handler, and read
 the offset after `popstate`.
 
+### Firefox restores a reload's offset after a press
+
+Firefox 162 keeps trying to put a reloaded document at the offset its entry saved,
+reflow after reflow as the page grows, until a scroll moves the page. A press or a key
+moves nothing, so a title the user clicked while the page was still too short to scroll
+went out of view once the authored script drew the rest. `records/history.ts`
+(`beginArrival`) stops the browser's scroll where the page stands at the user's first
+input within the entry. `a press while a reload starts keeps the reader at what they
+pressed` in `tests/e2e/browser/navigation/arrival-record.spec.ts` covers it. Recheck:
+reload a page scrolled down whose content a script draws late, click near the top
+before it draws, and read `scrollY` after.
+
 ### Firefox drops focus as it applies a same-document traversal
 
 Firefox 160 blurred the focused element in the task that fires `popstate`, so after

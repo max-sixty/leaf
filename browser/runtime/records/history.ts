@@ -164,9 +164,9 @@ import {
   selectEnds,
   selectionBackward,
 } from "../dom/native-selection.js";
-import { setScroll } from "../dom/arrivals.js";
+import { setScroll, stopWhereItStands } from "../dom/arrivals.js";
 import { deepFocus, drawn, readCaret } from "../dom/focus-targets.js";
-import { entryInputCount, inputCount } from "../dom/user-inputs.js";
+import { entryInputCount, inputCount, onUserInput } from "../dom/user-inputs.js";
 import {
   focusDestination,
   focused,
@@ -860,6 +860,21 @@ export class History extends Context.Service<History, HistoryService>()(
         const fragment = () =>
           hash ? document.getElementById(fragmentId(hash)) : null;
         const restoration = beginRestoration(record, 0, fragment);
+        // Firefox goes on putting the page at the offset the entry saved as it grows,
+        // until a scroll moves it. A press or a key ends the arrival but moves nothing,
+        // so the first of them stops that scroll where the page stands
+        // (browser/browser-support.md, "Firefox restores a reload's offset after a press").
+        if (isRestoredNavigation(navigation)) {
+          const stop = () => stopWhereItStands(pageScroller);
+          if (entryInputCount()) stop();
+          else {
+            const unwatch = onUserInput((event) => {
+              if (event.type === "blur") return;
+              unwatch();
+              stop();
+            });
+          }
+        }
         if (hash && document.readyState !== "complete") {
           const { intent } = restoration;
           // Where the arrival left the user and the page, read once it has landed and the

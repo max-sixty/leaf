@@ -150,7 +150,7 @@ import type {
   StandRect,
 } from "../readings/target-paint-geometry.js";
 import type { Box } from "../base/box.js";
-import { builtIn } from "../shared/shadow-tree.js";
+import { builtIn, renderedParent } from "../shared/shadow-tree.js";
 
 // The bar's width, and how far every bar stands clear of the marks Leaf draws round its
 // target, in CSS pixels: one lane for every kind, so no ring or bracket touches a bar.
@@ -204,13 +204,16 @@ function wordedLine(target: Element) {
 // target among words, so the bar stands in the margin rather than on the cell or word
 // before it. The bar stays inside the box that scrolls the target, the window or a pane
 // (`scrollerFor`), so it never stands on the pane beside, over the target's own edge
-// where there is no room before it, as at a site header beside `main`.
+// where there is no room before it, as at a site header beside `main`. That box is the
+// one its parent scrolls in: a target that scrolls itself, a workspace's pane, moves
+// with the box around it, and its bar stands in that box's room before it rather
+// than on its own words.
 export function barLane(target: Element, rect: Box) {
   const box = inked(target, rect);
   const room = markRoom(target, box, CLEAR + BAR);
   const around = target.closest("table") ?? wordedLine(target);
   const edge = (around && markedBox(around)) ?? { left: Infinity, right: -Infinity };
-  const pane = shownBand(scrollerFor(target)) ?? box;
+  const pane = shownBand(scrollerFor(renderedParent(target))) ?? box;
   const left = target.matches(":dir(rtl)")
     ? Math.min(Math.max(box.right + room.right, edge.right) + CLEAR, pane.right - BAR)
     : Math.max(Math.min(box.left - room.left, edge.left) - CLEAR - BAR, pane.left);

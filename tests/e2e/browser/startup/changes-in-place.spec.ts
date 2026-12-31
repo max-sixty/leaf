@@ -2074,6 +2074,30 @@ test("at-work bars track scroll, resize, print, and stand clear of list markers"
     expect(placed).toEqual({ beside: true, crosses: true, above: false, below: true });
   });
 
+  await test.step("stands before a pane that scrolls itself, not on its words", async () => {
+    const served = await serve(
+      leafPage(
+        "Pane",
+        `<lf-group id="solo" label="Alert"><h2>Canary health check</h2>${"<p>One failed probe against the canary pod.</p>".repeat(40)}</lf-group>`,
+        { layout: "workspace" },
+      ),
+    );
+    await claimPage(served, isolatedSession.env);
+    await openPage(page, served.baseUrl);
+    await startWork(served, await addTask(served, "solo", "Reword it"), "Rewording it");
+    const bar = page.locator(".lf-at-work-bar");
+    await expect(bar).toHaveCount(1);
+    await rendered(page);
+    const placed = await bar.evaluate((el) => {
+      const pane = document.getElementById("solo")!;
+      return {
+        scrolls: /auto|scroll/.test(getComputedStyle(pane).overflowY),
+        before: el.getBoundingClientRect().right <= pane.getBoundingClientRect().left,
+      };
+    });
+    expect(placed).toEqual({ scrolls: true, before: true });
+  });
+
   await test.step("shows beside a cell of a table that scrolls sideways", async () => {
     const cells = Array.from(
       { length: 14 },

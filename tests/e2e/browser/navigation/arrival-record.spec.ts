@@ -47,7 +47,7 @@ import {
 } from "../../harness/watches.ts";
 import { executableRevision } from "../projection/helpers.ts";
 import { holdRuntimeReloadAtLeaf } from "../startup/helpers.ts";
-import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
+import { widgetFiles } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -104,22 +104,21 @@ const heldBack = (source: string) => source.replace("</main>", `${HELD_WIDGET}</
 
 // A WebKit reload reuses a widget module the old document preloaded and requests none, so
 // a test that holds a widget across a reload holds `page/held.js`, which this widget's
-// module imports and the server doesn't preload.
+// module fetches and the server doesn't preload.
 const RELOAD_HELD_MODULE = "**/page/held.js";
 const serveHeldOnReload = (serve: ServeFixture, source: string) =>
   serve(source.replace("</main>", '<lf-held id="held"></lf-held></main>'), {
     files: {
       "page/held.js": "",
-      ...pageWidgets(
+      ...widgetFiles(
+        "lf-held",
         {
-          "lf-held": {
-            description: "A widget whose module waits on page/held.js.",
-            attributes: { properties: {}, required: ["id"] },
-            content: "empty",
-            example: '<lf-held id="example"></lf-held>',
-          },
+          description: "A widget whose module waits on page/held.js.",
+          attributes: { properties: {}, required: ["id"] },
+          content: "empty",
+          example: '<lf-held id="example"></lf-held>',
         },
-        { "lf-held.js": widgetFixture("held-import") },
+        "held-import",
       ),
     },
   });

@@ -47,6 +47,7 @@ import {
 } from "../../harness/watches.ts";
 import { executableRevision } from "../projection/helpers.ts";
 import { holdRuntimeReloadAtLeaf } from "../startup/helpers.ts";
+import { pageWidgets, widgetFixture } from "../../harness/widget-fixture.ts";
 
 test.use({ watchShifts: false });
 
@@ -100,6 +101,28 @@ const MARGIN_PAGE = leafPage(
 );
 
 const heldBack = (source: string) => source.replace("</main>", `${HELD_WIDGET}</main>`);
+
+// A WebKit reload reuses a widget module the old document preloaded and requests none, so
+// a test that holds a widget across a reload holds `page/held.js`, which this widget's
+// module imports and the server doesn't preload.
+const RELOAD_HELD_MODULE = "**/page/held.js";
+const serveHeldOnReload = (serve: ServeFixture, source: string) =>
+  serve(source.replace("</main>", '<lf-held id="held"></lf-held></main>'), {
+    files: {
+      "page/held.js": "",
+      ...pageWidgets(
+        {
+          "lf-held": {
+            description: "A widget whose module waits on page/held.js.",
+            attributes: { properties: {}, required: ["id"] },
+            content: "empty",
+            example: '<lf-held id="example"></lf-held>',
+          },
+        },
+        { "lf-held.js": widgetFixture("held-import") },
+      ),
+    },
+  });
 
 const navSettled = (page: Page) =>
   page.waitForFunction(
@@ -860,13 +883,13 @@ for (const [where, source, scrolls] of [
     `a scroll while a reload starts leaves the reader where they were (${where})`,
     { tag: where === "down the page" ? [] : ["@firefox", "@webkit"] },
     async ({ page, serve }) => {
-      await openPage(page, (await serve(heldBack(source))).url);
+      await openPage(page, (await serveHeldOnReload(serve, source)).url);
       const line = page.locator("p", { hasText: "Line 30." });
       await scrollToEl(line);
       await scrollSettled(page);
       const there = await topOf(line);
       const born = await page.evaluate(() => performance.timeOrigin);
-      await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+      await holdRoutes(page, RELOAD_HELD_MODULE, async (held) => {
         await page.evaluate(() => setTimeout(() => location.reload()));
         await held;
         await page.waitForFunction(
@@ -898,11 +921,11 @@ test(
   "a press while a reload starts keeps the reader at what they pressed",
   { tag: ["@firefox", "@webkit"] },
   async ({ page, serve }) => {
-    await openPage(page, (await serve(heldBack(SCRIPT_DRAWN_PAGE))).url);
+    await openPage(page, (await serveHeldOnReload(serve, SCRIPT_DRAWN_PAGE)).url);
     await scrollToEl(page.locator("p", { hasText: "Line 30." }));
     await scrollSettled(page);
     const born = await page.evaluate(() => performance.timeOrigin);
-    await holdRoutes(page, HELD_WIDGET_MODULE, async (held) => {
+    await holdRoutes(page, RELOAD_HELD_MODULE, async (held) => {
       await page.evaluate(() => setTimeout(() => location.reload()));
       await held;
       await page.waitForFunction(

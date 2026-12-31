@@ -35,14 +35,7 @@ diff --git a/request.js b/request.js
 };
 
 // Packages whose worked examples show no pressable control, so losing controls elsewhere fails.
-const UNPRESSABLE = new Set([
-  "diagram",
-  "file-tree",
-  "inbox",
-  "monitoring",
-  "motion",
-  "work",
-]);
+const UNPRESSABLE = new Set(["diagram", "file-tree", "inbox", "monitoring", "motion"]);
 
 // Widgets whose presses could flicker, which the sweep must reach sending.
 const REACHED = new Set(["lf-playground", "lf-options", "lf-suggestion"]);

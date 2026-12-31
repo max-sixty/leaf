@@ -34,7 +34,7 @@ export const waitingMarks = <M>(
     ? h.span
         .key("unread")
         .class("lf-fleet-unread")
-        .attr("data-lf-turn", unread.userTurn ? "user" : undefined)
+        .attr("data-lf-fleet-turn", unread.userTurn ? "user" : undefined)
         .attr("role", "img")
         .attr("aria-label", `${unread.count} unread`)
     : null,
@@ -42,7 +42,6 @@ export const waitingMarks = <M>(
     h.span
       .key(counter.kind)
       .class("lf-fleet-count lf-badge-count")
-      .attr("data-lf-turn", "user")
       .attr("data-lf-count-kind", counter.kind)
       .attr("aria-label", counter.title)
       .children(counter.text),

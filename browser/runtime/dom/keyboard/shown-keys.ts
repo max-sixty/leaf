@@ -215,6 +215,7 @@ export const ScopeKeys = Html.component({
         return element
           .class("lf-key-badge", "lf-binding-slot")
           .attr("aria-hidden", "true")
+          .attr("hidden", binding === undefined ? "" : undefined)
           .attr("data-lf-key-for", command)
           .attr("data-lf-key-face", binding === undefined ? undefined : spell(binding));
       }),

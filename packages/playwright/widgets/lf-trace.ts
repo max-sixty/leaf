@@ -599,11 +599,14 @@ const ConnectTrace = Mount.makeStream(
             ["point", "image", "node"].flatMap((part) =>
               [
                 ...host.querySelectorAll<HTMLElement>(`[data-lf-trace-part="${part}"]`),
-              ].map((element) => ({
-                id: element.dataset.lfItem ?? "",
-                element,
-                label: element.dataset.lfItemLabel ?? "",
-              })),
+              ].map((element) => {
+                const id = element.dataset.lfItem ?? "";
+                return {
+                  id,
+                  element,
+                  label: (args.reading as Reading | null)?.targets.get(id)?.label ?? id,
+                };
+              }),
             ),
           label: (id: string) =>
             (args.reading as Reading | null)?.targets.get(id)?.label ?? null,

@@ -1459,8 +1459,10 @@ input[data-lf-voice="leaf"]::placeholder {
 .lf-picture:hover {
   box-shadow: none;
 }
-/* An image `isZoomableImage` accepts (records/media.js). */
-:where(img[data-lf-media-zoom]) {
+/* An image `isZoomableImage` accepts (records/media.js). Non-zero specificity lets it
+   win over package default-cursor resets (such as `options.css`) without requiring
+   packages to name `data-lf-media-zoom`. */
+img[data-lf-media-zoom] {
   cursor: zoom-in;
 }
 /* The fold face: the line a folded group stands as, which opens and closes it, a

@@ -1257,7 +1257,7 @@ function drawRow(
     .class("lf-fleet-row-shell")
     .attr("data-lf-glide", key)
     .attr("data-lf-row", place)
-    .attr("data-lf-active", active ? "1" : "0")
+    .attr("data-lf-fleet-active", active ? "1" : "0")
     .attr("data-lf-has-unpark", unparks ? "1" : "0")
     .attr("data-lf-popover-open", popoverOpen ? "1" : "0")
     .children(
@@ -2347,7 +2347,7 @@ export const Fleet = Html.component({
       return h.div
         .key(SUMMARY)
         .class("lf-fleet-row-shell lf-fleet-summary-row")
-        .attr("data-lf-active", onSummary ? "1" : "0")
+        .attr("data-lf-fleet-active", onSummary ? "1" : "0")
         .children(onSummary ? shownRow.scope(row) : row);
     };
 
@@ -2536,21 +2536,18 @@ export const Fleet = Html.component({
                     (section) =>
                       section.entries.length === 0 && section.requests.length === 0,
                   )
-                    ? h.div
-                        .class("lf-fleet-list-empty")
-                        .attr("data-lf-voice", "leaf")
-                        .children(
-                          h.p.class("lf-rows-empty").children(listEmpty),
-                          searching
-                            ? h.button
-                                .attrs(
-                                  buttonAttributes("inline", "lf-fleet-clear-filter"),
-                                )
-                                .attr("disabled", readonly ? "" : undefined)
-                                .on("click", FleetMessage.ClearFilter())
-                                .children("Clear search")
-                            : null,
-                        )
+                    ? h.div.class("lf-fleet-list-empty").children(
+                        h.p.class("lf-rows-empty").children(listEmpty),
+                        searching
+                          ? h.button
+                              .attrs(
+                                buttonAttributes("inline", "lf-fleet-clear-filter"),
+                              )
+                              .attr("disabled", readonly ? "" : undefined)
+                              .on("click", FleetMessage.ClearFilter())
+                              .children("Clear search")
+                          : null,
+                      )
                     : null,
                   sections.map((section) => drawBand(section, shownRow)),
                 ),
@@ -2636,7 +2633,6 @@ export const Fleet = Html.component({
                     questions > 0
                       ? h.span
                           .class("lf-badge-count")
-                          .attr("data-lf-turn", "user")
                           .attr("title", counted(questions, "question"))
                           .children(String(questions))
                       : null,

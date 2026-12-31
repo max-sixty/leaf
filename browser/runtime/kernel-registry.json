@@ -23,6 +23,8 @@
       "--lf-box-paper",
       "--lf-card",
       "--lf-chip",
+      "--lf-code-inline-bg",
+      "--lf-code-inline-pad",
       "--lf-code-line",
       "--lf-code-scheme",
       "--lf-code-size",

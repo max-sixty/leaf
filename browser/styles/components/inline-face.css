@@ -22,9 +22,9 @@ kbd:where(:not(.lf-key-badge, :is(th, td) *)) {
 code:where(:not([data-lf-formula])),
 samp,
 kbd {
-  background: var(--lf-chip);
+  background: var(--lf-code-inline-bg, var(--lf-chip));
   border-radius: var(--lf-r-s);
-  padding: 1px 5px;
+  padding: var(--lf-code-inline-pad);
   font-size: var(--lf-code-inline-size);
   font-family: var(--lf-mono);
   direction: ltr;

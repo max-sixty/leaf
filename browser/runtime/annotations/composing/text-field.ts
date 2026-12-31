@@ -280,8 +280,8 @@ sheet.replaceSync(`
   .lf-md-mark { color: var(--lf-muted); }
   .lf-md-unseen { -webkit-text-fill-color: transparent; }
   code { font-family: var(--lf-mono); font-size: var(--lf-code-inline-size);
-    background: var(--lf-chip); border-radius: var(--lf-r-s);
-    padding: 1px 5px; box-decoration-break: slice; }
+    background: var(--lf-code-inline-bg, var(--lf-chip)); border-radius: var(--lf-r-s);
+    padding: var(--lf-code-inline-pad); box-decoration-break: slice; }
   .lf-md-heading { font-weight: bold; }
   /* In a field editing a body, a heading stands at its level's size and a table at the
      table's, as the body draws them (prose-face.css, \`h1\`, \`table\`). A message's

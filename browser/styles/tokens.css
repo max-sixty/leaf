@@ -454,6 +454,7 @@
      rules cannot reach, so each construct reads in the draft the way it will in the
      sent message. */
   --lf-code-inline-size: 82%;
+  --lf-code-inline-pad: 1px 5px;
   --lf-quote-style: italic;
   --lf-quote-inset: 18px;
   --lf-pre-inset: 14px;

@@ -26,10 +26,13 @@
    it, such as a reading region it stands in, holds it in, and the `window`'s where the
    window's edge does. The surface names the plane from the constraint that bound its
    answer (`planeOf`), the holding box included, not from where the box landed. In the
-   page's plane the box is anchored (CSS anchor positioning) to the element it stands
-   beside, with its spot written as insets from that anchor, so the browser carries it
-   through every scroll that moves the anchor, in step with the words, as every box that
-   follows scrolled content is carried (dom/css-anchors.js). Words standing directly in a box that scrolls
+   page's plane the box hangs from the element it stands beside, its spot written as
+   insets from that anchor, so the browser carries it through every scroll that moves the
+   anchor, as every box that follows scrolled content is carried (dom/css-anchors.js). It
+   stands in the document where only the page's scroll moves the words and the box lies
+   inside the page (`standsInDocument`): every engine scrolls that in step. Elsewhere it
+   is a fixed box that CSS anchor positioning holds to its anchor, which WebKit moves late
+   (browser/browser-support.md, "A fixed box anchored to what scrolls, in WebKit"). Words standing directly in a box that scrolls
    them anchor to the nearest element beside them in that box, or to the start of what
    it holds, which the same scroll carries (`anchorFor`), and words in a widget's shadow
    tree to their own element, which the document names through a part. The surface is
@@ -47,7 +50,6 @@
    that at every frame, but Firefox 159 solves it once and then carries the box by the
    scroll, as it does any anchored box, and WebKit 27.2 does the same under the wheel,
    so there a box beside a tall element rode off the window's top.
-   The box stays fixed, so native focus never scrolls the page under it.
    Unlike the margin's rows and Copy, the surface stays over the sticky headers a page
    declares rather than passing under them (dom/css-anchors.js, `headerLevels`): it is where
    the user is writing or reading a reply, and words scrolled under a stuck toolbar
@@ -69,9 +71,8 @@
    it.
 
    The root's scroll padding keeps a landing clear of the chrome (base.css). Chromium
-   and WebKit apply it to a caret reveal in an editor these surfaces hold too, carrying
-   the reveal through the box's anchor and moving the document beneath an editor already
-   in view. So while the user is in a `leaf-text` inside a box standing in a plane,
+   and WebKit apply it to a caret reveal in an editor these surfaces hold too, moving the
+   document beneath an editor already in view. So while the user is in a `leaf-text` inside a box standing in a plane,
    the root says so (`data-lf-floating-editor`, base.css), and is read again
    as the user moves and as a box takes or leaves its plane (`readFloatingEditor`). The
    root is the scroller the padding belongs to; a `:has()` on it matches its argument
@@ -88,7 +89,7 @@ import { focused, onLocationChange } from "../../dom/focus.js";
 import { TEXT_FIELD } from "../../dom/control-selectors.js";
 import { readAtom } from "../../base/state-atom.js";
 import { registered } from "../../lib/effect-helpers.js";
-import { documentRuntime, unhandledRunner } from "../../base/effect-runtime.js";
+import { unhandledRunner } from "../../base/effect-runtime.js";
 import { afterScript } from "../../base/rendering.js";
 import { sameFields } from "../../base/snapshot.js";
 import { contains } from "../../lib/rect.js";
@@ -97,7 +98,7 @@ import {
   pageExtent,
   pageLaidOut,
 } from "../../readings/target-paint-geometry.js";
-import { Effect, FiberHandle, Layer } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, FiberHandle, Layer } from "/vendor/effect-ui.js";
 import { watchCovers } from "../../dom/geometry.js";
 import { RUNTIME_PAINT_ATTRIBUTE } from "../../base/page-paint.js";
 import {
@@ -108,6 +109,7 @@ import {
   anchorName,
   onlyPageScrolls,
 } from "../../dom/css-anchors.js";
+import { elementMatrix } from "../../dom/element-axes.js";
 import { nativeLayerHolding, renderedParent } from "../../shared/shadow-tree.js";
 import type {
   ComputePositionConfig,
@@ -283,6 +285,7 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
   floating: HTMLElement;
   update: () => void;
 }) {
+  const registry = yield* AtomRegistry.AtomRegistry;
   const place = yield* FiberHandle.makeRuntime<never, never, void>().pipe(
     Effect.map(unhandledRunner),
   );
@@ -400,13 +403,19 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
         )
       : floating.getBoundingClientRect();
   }
+  // Whether the box can be stood by where its anchor stands in the document: it is drawn,
+  // and no transform or zoom around it parts the document's pixels from the window's.
+  const measures = () =>
+    floating.getClientRects().length > 0 &&
+    elementMatrix(floating.parentElement!).isIdentity;
   // Whether an answer that stands the box beside `context`'s words can stand it in the
   // document, which every engine scrolls with the words: only the page's scroll moves
   // them, and the box, with what hangs off it, lies inside the page, which it would
-  // lengthen otherwise. A native layer holding the box can scroll it, and a zoom scales it.
+  // lengthen otherwise. A native layer holding the box can scroll it.
   function standsInDocument(context: Node, answer: Position) {
     const { scale }: AnchorAtData = answer.middlewareData.anchorAt;
-    if (scale.x !== 1 || scale.y !== 1 || nativeLayerHolding(floating)) return false;
+    if (scale.x !== 1 || scale.y !== 1 || !measures() || nativeLayerHolding(floating))
+      return false;
     const { left, top, right, bottom } = clientBox(answer);
     return (
       contains(pageExtent(), {
@@ -420,16 +429,17 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
   // Layout moves the words without a box in the document, so it is stood by them again
   // before that layout paints. An anchor a revision took leaves it where it stood.
   const followLayout = () => {
-    if (inDocument() && anchorHolder(hung!.anchor).getClientRects().length)
+    if (
+      inDocument() &&
+      measures() &&
+      anchorHolder(hung!.anchor).getClientRects().length
+    )
       hang({ ...hung!, ...documentSpot(hung!.anchor) }, { x: 0, y: 0 });
   };
   // The margin hears moves that change no size.
   for (const moved of [pageLaidOut, marginLaidOut])
     yield* registered(() =>
-      documentRuntime.registry.subscribe(
-        moved,
-        () => inDocument() && afterScript(followLayout),
-      ),
+      registry.subscribe(moved, () => inDocument() && afterScript(followLayout)),
     );
   return {
     // `reference` is what `computePosition` receives; `element` is the node it stands

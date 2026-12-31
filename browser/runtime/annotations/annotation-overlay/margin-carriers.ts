@@ -39,17 +39,12 @@ import {
   scrollsWith,
   stuckOrFixed,
 } from "../../dom/css-anchors.js";
-import {
-  clippedRect,
-  scrollsContent,
-  shownBand,
-  shownParts,
-} from "../../dom/geometry.js";
+import { clippedRect, shownBand, shownParts } from "../../dom/geometry.js";
 import { clippingAxes } from "../../lib/rect.js";
 import { pageScroller } from "../../dom/scrolling.js";
 import { layoutPx } from "../../lib/dom-diff.js";
 import { standStore } from "../../readings/target-paint-geometry.js";
-import { isText, renderedParent } from "../../shared/shadow-tree.js";
+import { isText } from "../../shared/shadow-tree.js";
 
 import type { Box } from "../../base/box.js";
 import type { Anchor, CutLevel } from "../../dom/css-anchors.js";

@@ -1202,6 +1202,11 @@ export function watchShifts({
     announce();
     return root;
   };
+  // Whether `node` is a floating surface that Leaf stands in the document (floating.js).
+  // Its anchor's scroll carries it as it carries a fixed one, in the same frame, so it
+  // reads as fixed to that anchor.
+  const inDocument = (node, style) =>
+    style.position === "absolute" && node.hasAttribute("data-lf-plane");
   // A zero-sized native anchor independently exposes the compositor source pose
   // consumed by an anchored floating surface. Its own point stays at the source's
   // origin, so displacement of the measured holder cannot pick another camera.
@@ -1227,6 +1232,11 @@ export function watchShifts({
           .includes(style.positionAnchor)
       )
         continue;
+      if (inDocument(owner, style)) {
+        const { left, top } = selection.frame.getBoundingClientRect();
+        readings.set(owner, { left, top });
+        continue;
+      }
       let camera = cameras.get(owner);
       if (!camera) {
         camera = document.createElement("lf-shift-camera");
@@ -2069,7 +2079,8 @@ export function watchShifts({
       // Boxless elements retain computed CSS but cannot own clipping,
       // scrollports, or positioned geometry for their descendants.
       const hasBox = !range && node.getClientRects().length > 0;
-      const position = hasBox ? style.position : "static";
+      const rides = hasBox && inDocument(node, style);
+      const position = rides ? "fixed" : hasBox ? style.position : "static";
       const clipping = clippingAxes(style);
       const shape = hasBox ? shapeClip(style, rect, scaleX, scaleY) : null;
       const axes =
@@ -2107,12 +2118,14 @@ export function watchShifts({
         anchorX:
           !range &&
           ["fixed", "absolute"].includes(position) &&
-          (placedByArea(style) ||
+          (rides ||
+            placedByArea(style) ||
             ["left", "right"].some((side) => anchoredInset(node, style, side, "left"))),
         anchorY:
           !range &&
           ["fixed", "absolute"].includes(position) &&
-          (placedByArea(style) ||
+          (rides ||
+            placedByArea(style) ||
             ["top", "bottom"].some((side) => anchoredInset(node, style, side, "top"))),
         nativeLeft: nativeOrigin.left,
         nativeTop: nativeOrigin.top,
@@ -2125,7 +2138,8 @@ export function watchShifts({
         scrollXy: axes?.x.y ?? 0,
         scrollYx: axes?.y.x ?? 0,
         scrollYy: axes?.y.y ?? 1,
-        block: ["fixed", "absolute"].includes(position) ? node.offsetParent : null,
+        block:
+          !rides && ["fixed", "absolute"].includes(position) ? node.offsetParent : null,
         clipLeft: range
           ? null
           : node === document.scrollingElement
@@ -2621,7 +2635,8 @@ export function watchShifts({
     if (!rect.width && !rect.height) return null;
     const scrolls = new Map();
     for (let child = node; ;) {
-      if (getComputedStyle(child).position === "fixed") break;
+      const style = getComputedStyle(child);
+      if (style.position === "fixed" || inDocument(child, style)) break;
       const parent = up(child);
       if (!(parent instanceof Element)) break;
       const scrolling =

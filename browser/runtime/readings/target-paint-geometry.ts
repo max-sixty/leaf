@@ -211,10 +211,7 @@ function standing(
 // runs on past it (layouts.css), and reads their boxes rather than the scroll extent,
 // which a box already in the document can lengthen.
 export const pageExtent = () =>
-  union([
-    pageScroller.getBoundingClientRect(),
-    document.body.getBoundingClientRect(),
-  ])!;
+  union([pageScroller.getBoundingClientRect(), document.body.getBoundingClientRect()])!;
 
 // Whether a box over `target`, at `box`, cut by `levels`, stands in the document: nothing
 // but the page's scroll moves the target, and the box lies inside `page`, the page's

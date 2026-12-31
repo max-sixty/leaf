@@ -1,6 +1,6 @@
 /* What tests/e2e/browser/send-placement/ reads and runs inside the page: where comment surfaces stand (comment-placement.ts), and
    the placement of a floating box beside words (floating.ts, `floatingPlacement`). */
-import { Effect, Scope } from "/vendor/effect-ui.js";
+import { AtomRegistry, Effect, Scope } from "/vendor/effect-ui.js";
 import {
   COMMENT_GAP,
   cardMinimum,
@@ -10,7 +10,7 @@ import {
   makeRoom,
   subjectGap,
 } from "/runtime/annotations/annotation-overlay/check-api.js";
-import { seenRect } from "/runtime/check-api.js";
+import { documentRuntime, seenRect } from "/runtime/check-api.js";
 
 /** The room the page's comment boundary leaves a comment box in the window
  *  (comment-placement.ts, `commentBoundary`), and the gap the box keeps from its
@@ -149,6 +149,7 @@ const ownerOf = (floating: HTMLElement) =>
   Effect.runSync(
     floatingPlacement({ floating, update: () => {} }).pipe(
       Scope.provide(Scope.makeUnsafe()),
+      Effect.provideService(AtomRegistry.AtomRegistry, documentRuntime.registry),
     ),
   );
 

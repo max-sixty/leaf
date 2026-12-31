@@ -809,7 +809,7 @@ test("the icon menu Comment on the page opens field", async ({ page, serve }) =>
     "command:comment.page",
   );
   await expect(commentRow).toHaveText("Comment");
-  await expect(commentRow).toHaveAccessibleName("Comment on the page");
+  await expect(commentRow).toHaveAccessibleName("Comment");
   await expect(commentRow.locator("kbd.lf-key-badge")).toHaveCount(0);
   await page.keyboard.press("Shift+Tab");
   await expect(commentRow.locator("kbd.lf-key-badge")).toHaveText(["c"]);

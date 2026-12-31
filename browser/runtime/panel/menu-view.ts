@@ -13,7 +13,7 @@ import {
 import { keepsFocus } from "../lib/effect-helpers.js";
 import { actionName, actionSvg, symbolSvg } from "../lib/symbols.js";
 import { buttonAttributes } from "../lib/controls.js";
-import { renderInline, inlineText, type Inline } from "../lib/inline.js";
+import { renderInline, type Inline } from "../lib/inline.js";
 import { tooltip } from "../lib/tooltip.js";
 import type { createMenu } from "./menu.js";
 import { menuRow } from "./menu-row.js";
@@ -175,7 +175,6 @@ const itemView = <Msg>(
         )
       : h.button
           .attrs(buttonAttributes("row", "lf-fp-item lf-fp-tool"))
-          .attr("aria-label", inlineText(label))
           .children(
             actionSvg(h, tool, "lf-fp-tool-symbol"),
             actionName(tool),

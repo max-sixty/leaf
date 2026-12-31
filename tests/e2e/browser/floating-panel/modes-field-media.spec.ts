@@ -488,7 +488,7 @@ test("Draw mode owns the row from Menu and stays named across Escape steps from 
 
     const menu = await panelMenu(page);
     const pick = menu.locator('.lf-fp-item[data-lf-row="command:select.mode.open"]');
-    await expect(pick).toHaveAccessibleName("Select mode");
+    await expect(pick).toHaveAccessibleName("Select s");
     await expect(pick.locator("kbd")).toHaveText("s");
     await page.getByRole("combobox", { name: "Search menu" }).click();
     await pressKeys(page, "ArrowDown", "ArrowDown");

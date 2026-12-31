@@ -333,6 +333,11 @@ it.layer(agentWorkspaceLayer({ prefix: "leaf-prod-" }), {
           const linked = [...card.querySelectorAll(".package-examples a")].map(
             (a) => a.getAttribute("href") ?? "",
           );
+          assert.strictEqual(
+            card.querySelector(".package-uses > summary")?.textContent,
+            `${linked.length} example${linked.length === 1 ? "" : "s"}`,
+            pkg,
+          );
           const selecting = examples.filter((x) => x.packages.includes(pkg));
           const registry = pathService.join(root, "packages", pkg, "registry.json");
           if (!(yield* fs.exists(registry))) {

@@ -493,6 +493,25 @@ test("a reload puts the reader back in the file's text, where they type on", asy
   await onDisk(...LONG.with(69, "Line 70. Four persons."));
 });
 
+test("a selection dragged to the foot of a file longer than its box scrolls on", async ({
+  isolatedSession,
+  page,
+  serve,
+}) => {
+  const { line } = await openLines(page, serve, isolatedSession, LONG);
+  const port = page.locator("#notes .cm-scroller");
+  const at = (await line("Line 2.").boundingBox())!;
+  const box = (await port.boundingBox())!;
+  const foot = Math.min(box.y + box.height, await page.evaluate(() => innerHeight));
+  await page.mouse.move(at.x + 4, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 4, foot - 2);
+  await expect
+    .poll(() => port.evaluate((node) => node.scrollTop + scrollY))
+    .toBeGreaterThan(0);
+  await page.mouse.up();
+});
+
 test("a reload puts the reader back in a file that is slow to load", async ({
   isolatedSession,
   page,

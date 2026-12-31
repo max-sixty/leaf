@@ -21,7 +21,9 @@ Then, in the page:
   <canvas width="960" height="640"></canvas>
   <div id="marks"></div>
 </lf-cells>
-<script>
+<script type="module">
+  import { scrollIntoView } from "/runtime/leaf.js";
+
   let here = { id: "cell:0-0" }; // the cell the arrow keys are on
   let pointer;
   for (const type of ["pointermove", "pointerdown"])
@@ -63,7 +65,7 @@ Then, in the page:
       if ((!right && !down) || event.altKey || event.ctrlKey || event.metaKey) return;
       event.preventDefault();
       moveTo(`cell:${x + right}-${y + down}`);
-      here.element.scrollIntoView({ block: "nearest", inline: "nearest" });
+      scrollIntoView(here.element, { block: "nearest" });
     };
     const at = (node) => (node === board ? here : pointer && cell(pointed(), "aim"));
     board.lfParts = { at, find: cell, focus: moveTo };

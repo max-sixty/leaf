@@ -242,12 +242,11 @@ const Stand = Command.make("lf-correspondence/Stand", {}, () =>
   Effect.as(Effect.sleep("400 millis"), Msg.Stood()),
 );
 
-// The page opens with the letters' keys at work, which needs no ring.
+// The page opens with the letters' keys at work.
 const TakeKeys = Command.make("lf-correspondence/TakeKeys", {}, () =>
   Effect.sync(() => {
-    document
-      .querySelector("lf-correspondence .desk")
-      ?.focus({ preventScroll: true, focusVisible: false });
+    const desk = document.querySelector("lf-correspondence .desk");
+    if (desk) Focus.to(desk, "move");
     return Component.noop;
   }),
 );

@@ -92,6 +92,12 @@ Leaf asks this of page code:
   inside an embedded frame. Take the user to a section with a link to its `id`: Leaf puts
   the page back when a script scrolls it just after the user sets a control, such as a
   radio.
+- **Place focus, reveal and ask for frames through Leaf**: in the page's own scripts, put
+  focus with `Focus.to(node, "move")` and reveal with `scrollIntoView(node)`, both from
+  `/runtime/leaf.js`, since a plain `focus()` reads as the user's own move. Ask for a frame
+  with `nextRender` or `nextFrame`, and for motion that plays until the user stops it with
+  `nextAnimation`, from `/runtime/lib/frame-pass.js`, so Leaf can tell when the page has
+  come to rest.
 - **Respect reduced motion**: animate in JS with `motion()` and curb page CSS animations
   under `@media (prefers-reduced-motion: reduce)`.
 

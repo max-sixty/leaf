@@ -421,7 +421,7 @@ const formatJsLintText = (
       return `${file}:${line}: widgets declaring \`"scrollable": "end"\` follow new entries automatically; omit manual \`${name}()\` scrolling`;
     }
     case "js-rendering-global":
-      return `${file}:${line}: use \`nextRender\`, \`nextFrame\`, \`cancelRender\`, or \`sizeObserver\` (\`/runtime/lib/frame-pass.js\`) instead of \`${String(v["name"])}\` so Leaf's settled reading tracks rendering work`;
+      return `${file}:${line}: use \`nextRender\`, \`nextFrame\`, \`cancelRender\`, or \`sizeObserver\` (\`/runtime/lib/frame-pass.js\`) instead of \`${String(v["name"])}\` so Leaf's settled reading tracks rendering work, or \`nextAnimation\` and \`cancelAnimation\` for motion that plays until the user stops it`;
     case "js-random-uuid":
       return `${file}:${line}: mint ids with a counter or \`crypto.getRandomValues\` (Leaf's own runtime has \`randomId()\` in \`base/ids.js\`) rather than \`crypto.randomUUID\`, which a page served over plain HTTP lacks`;
     case "js-top-level-await":
@@ -448,6 +448,7 @@ export interface JsLintOptions {
   readonly allowReveal?: boolean;
   readonly allowScrollAssign?: boolean;
   readonly allowRenderingGlobals?: boolean;
+  readonly allowPageKeys?: boolean;
   readonly onlyRules?: ReadonlySet<string>;
 }
 
@@ -495,6 +496,7 @@ export const lintJs = (
 
   const {
     allowFocus = false,
+    allowPageKeys = false,
     allowRenderingGlobals = false,
     allowReveal = false,
     allowScrollAssign = false,
@@ -735,7 +737,7 @@ export const lintJs = (
           add("js-focus-listener", line, { event: focusEvent, target });
         }
         const keyEvent = events.find((ev) => KEY_EVENTS.has(ev));
-        if (isPackage && keyEvent !== undefined) {
+        if (isPackage && !allowPageKeys && keyEvent !== undefined) {
           add("js-widget-keyboard", line, { event: keyEvent });
         }
       }

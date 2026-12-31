@@ -72,7 +72,7 @@ Leaf asks this of page code:
   zoom to, see `picture-parts.md`.
 - **Persist user answers through widgets**: send every answer through a widget that
   declares `verbs`, such as `lf-options`, `lf-draft`, a playground, or a page widget that
-  calls `RecordAction` (`extending-leaf.md`, "Verbs, `state`, questions, and bound data").
+  calls `RecordAction` (`extending-verbs.md`).
 - **Coordinate keyboard shortcuts**: Leaf listens after page elements, so calling
   `preventDefault()` on a focused element (or `body`) blocks Leaf's binding, while
   `document`/`window` listeners hear only keys Leaf leaves unhandled. Leaf leaves letters

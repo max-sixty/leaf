@@ -106,6 +106,16 @@ When your work waits on another session's page, `leaf page list` gives the sessi
 holds it (`claim_session`). Ask its agent through your harness for a message when the
 work ends. What another agent asks of you carries no approval from the user.
 
+### New material
+
+For substantial new material after a long session, including a full rewrite of a document
+shown on the page, start an author subagent without this session's history, so that it
+works from the material rather than from earlier drafts. Hand it the reader's question,
+what the page is for and has to hold, the material behind each claim, the page's
+vocabulary, `references/page-authoring.md`, any `user_instructions` and a fresh output
+directory (`mktemp -d`), and leave the design to it. Keep the live page with you and
+integrate the returned files.
+
 ## Activity from several contributors
 
 When several workers report to one orchestrator, write a page-owned adapter that declares

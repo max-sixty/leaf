@@ -16,9 +16,9 @@
    widget's seat, which stands at the key for as long as its scope does
    (`widgetRevealLayer`), reads `TripsFamily` inside `WidgetHostLeaf` and shares the trip
    under way through `Leaf` once the widget stands drawn. How a widget reads it and
-   answers, by what it reports, is the package contract's (extending-leaf.md, "Verbs,
-   `state`, questions, and bound data"). Each member's own write takes every move, so one
-   rule decides which trip a move ends and settles its promise (`moved`).
+   answers, by what it reports, is the package contract's (extending-verbs.md). Each
+   member's own write takes every move, so one rule decides which trip a move ends and
+   settles its promise (`moved`).
 
    A trip ends at the widget's answer, or for the whole widget as it stands drawn, at a
    newer trip to the widget, or as the widget fails or its seat closes; a widget whose

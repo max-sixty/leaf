@@ -373,7 +373,7 @@ const FieldModel = Schema.Struct({
   // Whether the browser hears speech, read as the box stood.
   dictates: Schema.Boolean,
   // The draft a kept press sends (`PutMedia`), until its owner has saved it: a package's
-  // owner reads the draft as it hears the send (extending-leaf.md, `WidgetField`).
+  // owner reads the draft as it hears the send (extending-verbs.md, `WidgetField`).
   sends: Schema.NullOr(
     Schema.Struct({
       text: Schema.String,

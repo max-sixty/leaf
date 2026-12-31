@@ -9,7 +9,9 @@
  * build type-checks before emitting). This module builds the framework's third-party packages, and writes and checks every other committed built output
  * beside them: Leaf's generated page-control and face sheets (`build/styles.ts`), the
  * page protocol's types, the event records and the served state (`contract-types.ts`),
- * and the baseline its schemas are held to (`protocol.ts`), the shipped package
+ * and the baseline its schemas are held to (`protocol.ts`), Leaf's mark
+ * (`browser/icon.svg`, from the panel icon's shapes in
+ * `browser/runtime/shared/svg-shapes.ts`), the shipped package
  * interface declarations under `browser/types/public/` (`public-types.ts`), and the
  * third-party bundles and the runtime's table of their grammars (`build/vendor.ts`).
  * The layer's `vendor/`, each package's, `server/vendor/`, and `browser/types/public/`
@@ -38,6 +40,7 @@ import {
 import { styleOutputs } from "../styles.ts";
 import { serverVendorOutputs, vendorOutputs, vendorTypePaths } from "../vendor.ts";
 import { publicTypeOutputs } from "./public-types.ts";
+import { leafIconSvg } from "../../browser/runtime/shared/svg-shapes.ts";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 /** The type check's configurations and the declarations of the bundles it reads. */
@@ -237,7 +240,10 @@ async function main(args: readonly string[]): Promise<void> {
     typecheck();
   }
 
-  const outputs = new Map<string, Buffer>([[baselineName, Buffer.from(baseline)]]);
+  const outputs = new Map<string, Buffer>([
+    [baselineName, Buffer.from(baseline)],
+    ["browser/icon.svg", Buffer.from(leafIconSvg())],
+  ]);
   for (const producer of [
     styleOutputs,
     vendorOutputs,

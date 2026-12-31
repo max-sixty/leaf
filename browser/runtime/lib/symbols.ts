@@ -1,136 +1,27 @@
 /* Leaf's symbols: one table of 16px strokes (`SYMBOLS`, keyed by symbol name), the actions
    that show them (`ACTIONS`, keyed by action name, each with its symbol and the words
    its press says), and both Effect UI (`symbolSvg`, `actionSvg`) and plain DOM
-   (`setSymbol`) drawings of them. It has no
-   runtime imports, so a pure model such as the margin's names a symbol without pulling
-   in a renderer. A press that shows a symbol names its action rather than a symbol
-   (`actionPress`, controls.js), so each action looks the
-   same wherever it is offered; a symbol an action doesn't name marks what something is
-   or holds, such as a kind or a state, and draws no symbol readers know only as a
-   press, such as Send's arrow, which would read as a press still owed. */
+   (`setSymbol`) drawings of them. Its one runtime import is shape data
+   (`shared/svg-shapes.ts`), so a pure model such as the margin's names a symbol without
+   pulling in a renderer. A press that shows a symbol names its action rather than a
+   symbol (`actionPress`, controls.js), so each action looks the same wherever it is
+   offered; a symbol an action doesn't name marks what something is or holds, such as a
+   kind or a state, and draws no symbol readers know only as a press, such as Send's
+   arrow, which would read as a press still owed. */
 import type { View } from "effect/ui";
 import type { Html } from "/vendor/effect-ui.js";
 
-type SvgAttrs = Readonly<Record<string, string>>;
-type SvgShape =
-  | readonly ["path", SvgAttrs]
-  | readonly ["circle", SvgAttrs]
-  | readonly ["rect", SvgAttrs]
-  | readonly ["g", SvgAttrs, readonly SvgShape[]]
-  | readonly ["defs", SvgAttrs, readonly SvgShape[]]
-  | readonly ["mask", SvgAttrs, readonly SvgShape[]];
+import {
+  LEAF_SHAPES,
+  circle,
+  group,
+  path,
+  rect,
+  type SvgAttrs,
+  type SvgShape,
+} from "../shared/svg-shapes.js";
 
-const path = (d: string, attrs?: SvgAttrs): SvgShape =>
-  attrs ? ["path", { ...attrs, d }] : ["path", { d }];
-const circle = (attrs: SvgAttrs): SvgShape => ["circle", attrs];
-const rect = (attrs: SvgAttrs): SvgShape => ["rect", attrs];
-const group = (attrs: SvgAttrs, children: readonly SvgShape[]): SvgShape => [
-  "g",
-  attrs,
-  children,
-];
-const defs = (children: readonly SvgShape[]): SvgShape => ["defs", {}, children];
-const mask = (attrs: SvgAttrs, children: readonly SvgShape[]): SvgShape => [
-  "mask",
-  attrs,
-  children,
-];
 const SOLID: SvgAttrs = { fill: "currentColor", stroke: "none" };
-
-// Anatomical Leaf mark (32×32 geometry scaled into the shared 16×16 symbol viewBox,
-// matching `browser/icon.svg` at rest): stem, blade, left/right lobes, midrib glint,
-// and four masked paragraph lines. Each pivoting part sits inside a wrapper translated
-// to its pivot so CSS uses `(0, 0)` with no hardcoded coordinates.
-const LEAF_LINES = [
-  { id: "line-1", x: "20.54", y: "8.58", width: "5.02" },
-  { id: "line-2", x: "16.74", y: "12.73", width: "7.83" },
-  { id: "line-3", x: "13.55", y: "16.88", width: "9.10" },
-  { id: "line-4", x: "10.75", y: "21.03", width: "5.45" },
-] as const;
-const LEAF_SHAPES: readonly SvgShape[] = [
-  defs([
-    mask(
-      {
-        id: "lf-icon-lines",
-        maskUnits: "userSpaceOnUse",
-        x: "-10",
-        y: "-10",
-        width: "52",
-        height: "52",
-      },
-      [
-        rect({ x: "-10", y: "-10", width: "52", height: "52", fill: "#fff" }),
-        ...LEAF_LINES.map(({ id, x, y, width }) =>
-          rect({
-            "data-lf-part": id,
-            x,
-            y,
-            width,
-            height: "2.04",
-            rx: "1.02",
-            fill: "#000",
-          }),
-        ),
-      ],
-    ),
-  ]),
-  group({ transform: "scale(0.5)" }, [
-    group({ transform: "translate(4.55 29.05)" }, [
-      group({ "data-lf-part": "leaf" }, [
-        group({ transform: "translate(-4.55 -29.05)" }, [
-          path(
-            "M6.4 25.9 C5.6 27.0, 4.7 28.15, 4.15 28.75 A0.5 0.5 0 0 0 4.95 29.35 C5.7 28.5, 6.7 27.6, 7.7 26.8 L7.4 26.15 L6.2 25.75 Z",
-            { class: "lf-tone", "data-lf-part": "stem" },
-          ),
-          group({ transform: "translate(6.6 26.6)" }, [
-            group({ "data-lf-part": "blade" }, [
-              group({ transform: "rotate(41.7)" }, [
-                group({ "data-lf-part": "lobe-left" }, [
-                  group({ transform: "rotate(-41.7) translate(-6.6 -26.6)" }, [
-                    path(
-                      "M5.98 26.60 C9.38 21.00, 16.38 9.00, 26.78 3.40 C12.73 1.88, 3.64 11.71, 6.40 25.90 Z",
-                      { class: "lf-tone" },
-                    ),
-                  ]),
-                ]),
-                group({ "data-lf-part": "lobe-right" }, [
-                  group({ transform: "rotate(-41.7) translate(-6.6 -26.6)" }, [
-                    path(
-                      "M7.22 26.60 C10.56 21.10, 17.37 9.42, 27.47 3.70 C30.01 15.84, 18.31 30.17, 7.70 26.80 Z",
-                      { class: "lf-tone", mask: "url(#lf-icon-lines)" },
-                    ),
-                    ...LEAF_LINES.map(({ id, x, y, width }) =>
-                      rect({
-                        class: "lf-line-glint",
-                        "data-lf-part": `glint-${id}`,
-                        x,
-                        y,
-                        width,
-                        height: "2.04",
-                        rx: "1.02",
-                      }),
-                    ),
-                  ]),
-                ]),
-              ]),
-              group({ transform: "translate(-6.6 -26.6)" }, [
-                path("M7.15 25.70 C10.40 20.30, 17.05 9.15, 26.45 4.00", {
-                  class: "lf-midrib-glint",
-                  "data-lf-part": "midrib-glint",
-                  pathLength: "100",
-                  "stroke-width": "1.32",
-                  "stroke-linecap": "round",
-                  "stroke-dasharray": "38 120",
-                  "stroke-dashoffset": "42",
-                }),
-              ]),
-            ]),
-          ]),
-        ]),
-      ]),
-    ]),
-  ]),
-];
 
 // Built-in margin entry faces use one stroked, currentColor symbol vocabulary. Reactions
 // are authored content, each its emoji; structural Leaf faces keep their line

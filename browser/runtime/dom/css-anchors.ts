@@ -12,9 +12,9 @@
  * the page's scroll alone carries stands in the document instead: the margin's root lane
  * (margin-carriers.js), and, inside the page, paint (target-paint-geometry.js, `onPage`)
  * and the comment box and thread card (floating.js, `standsInDocument`). Where the box
- * must be cut at a scroller's edge it stands in one frame per such scroller (`cutFrameStyle`), outermost first, each
- * `position: fixed`, anchored to its scroller, which the scrolls around that scroller
- * carry and its own does not, and cut to the scroller's band with `clip-path`. A clip
+ * must be cut at a scroller's edge it stands in one frame per such scroller
+ * (`cutFrameStyle`), outermost first, each `position: fixed`, anchored to its scroller,
+ * which the scrolls around that scroller carry and its own does not, and cut to the scroller's band with `clip-path`. A clip
  * path does not make a frame the containing block of the fixed boxes inside it, as a
  * transform would, so their anchors still position them. Every length is written as an
  * inset from where its anchor stood when it was measured (`anchorStyle`), which no scroll

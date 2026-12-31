@@ -32,10 +32,11 @@
    stands in the document where only the page's scroll moves the words and the box lies
    inside the page (`standsInDocument`): every engine scrolls that in step. Elsewhere it
    is a fixed box that CSS anchor positioning holds to its anchor, which WebKit moves late
-   (browser/browser-support.md, "A fixed box anchored to what scrolls, in WebKit"). Words standing directly in a box that scrolls
-   them anchor to the nearest element beside them in that box, or to the start of what
-   it holds, which the same scroll carries (`anchorFor`), and words in a widget's shadow
-   tree to their own element, which the document names through a part. The surface is
+   (browser/browser-support.md, "A fixed box anchored to what scrolls, in WebKit"). Words
+   standing directly in a box that scrolls them anchor to the nearest element beside them
+   in that box, or to the start of what it holds, which the same scroll carries
+   (`anchorFor`), and words in a widget's shadow tree to their own element, which the
+   document names through a part. The surface is
    not cut at a scroller's edge, since it reaches past the words it is about, so it
    stands in no frame. In a region's plane the box is anchored to the box whose edge
    holds it, which the outer scrolls carry and that box's own scroll does not. Each
@@ -72,8 +73,9 @@
 
    The root's scroll padding keeps a landing clear of the chrome (base.css). Chromium
    and WebKit apply it to a caret reveal in an editor these surfaces hold too, moving the
-   document beneath an editor already in view. So while the user is in a `leaf-text` inside a box standing in a plane,
-   the root says so (`data-lf-floating-editor`, base.css), and is read again
+   document beneath an editor already in view. So while the user is in a `leaf-text`
+   inside a box standing in a plane, the root says so (`data-lf-floating-editor`,
+   base.css), and is read again
    as the user moves and as a box takes or leaves its plane (`readFloatingEditor`). The
    root is the scroller the padding belongs to; a `:has()` on it matches its argument
    against the whole document at each write. */
@@ -188,8 +190,8 @@ export async function positioningScale({
 // reference's rectangle in both, so any box measured with the reference can be named in
 // that space. Nothing where a transform, filter, or containment between the box and the
 // body makes some box other than the viewport its containing block, since an anchor
-// outside that block cannot position it. `toWindow` is how far a fixed box's space stands
-// from that space, which is Leaf's root's for a box standing in the document.
+// outside that block cannot position it. A box standing in the document is placed from
+// Leaf's root, and `toWindow` carries a spot in that space to a fixed box's.
 const anchorAt = (reference: ReferenceElement): Middleware => ({
   name: "anchorAt",
   async fn(state) {
@@ -331,7 +333,7 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
   // a target must not send an active editor off screen before the next asynchronous
   // solve. An absolute box can't ask for it, since `anchor()` reaches only what the box's
   // containing block holds and Leaf's root holds none of the page.
-  const hang = (next: Hung, lost: Point) => {
+  const hang = (next: Hung, lost: Point = { x: 0, y: 0 }) => {
     // Scrolling carries the anchor itself. Re-solving an unchanged offset must
     // not write a new fallback position and repaint the page's highlights.
     if (hung && sameFields(hung, next)) return;
@@ -434,7 +436,7 @@ export const floatingPlacement = Effect.fnUntraced(function* ({
       inPagePixels() &&
       anchorHolder(hung!.anchor).getClientRects().length
     )
-      hang({ ...hung!, ...documentSpot(hung!.anchor) }, { x: 0, y: 0 });
+      hang({ ...hung!, ...documentSpot(hung!.anchor) });
   };
   // The margin hears moves that change no size.
   for (const moved of [pageLaidOut, marginLaidOut])

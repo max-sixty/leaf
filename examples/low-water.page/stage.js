@@ -5,6 +5,12 @@
  * as `data-ms`, which the stage places. */
 import { Mount } from "/vendor/effect-ui.js";
 import { listenEvents } from "/runtime/lib/effect-helpers.js";
+import {
+  cancelRender,
+  nextFrame,
+  nextRender,
+  sizeObserver,
+} from "/runtime/lib/frame-pass.js";
 import { hold } from "/runtime/lib/widget-events.js";
 import { DAY, HOUR } from "./clock.js";
 import { derive } from "./look.js";
@@ -127,7 +133,7 @@ export const makeStage = (Msg) =>
         paintPrint(box, scale, dpr);
       };
       const draw = () => {
-        if (!frame) frame = requestAnimationFrame(paint);
+        if (!frame) frame = nextRender(paint);
       };
 
       /* Every label over the strip stands at its time, or past the edge out of sight. */
@@ -246,7 +252,7 @@ export const makeStage = (Msg) =>
       // ---- Moving --------------------------------------------------------------------
 
       const travel = (ms, instant) => {
-        cancelAnimationFrame(glide);
+        cancelRender(glide);
         const box = size();
         const target = { ms, wide: 1 };
         const old = opens.filter((open) => open.ms !== ms);
@@ -275,9 +281,9 @@ export const makeStage = (Msg) =>
           ];
           cam = scaleNow(box).xAt(ms) - (fromX + (toX - fromX) * e);
           paint();
-          if (u < 1) glide = requestAnimationFrame(step);
+          if (u < 1) glide = nextFrame(step);
         };
-        glide = requestAnimationFrame(step);
+        glide = nextFrame(step);
       };
 
       const slide = (to) => {
@@ -287,7 +293,7 @@ export const makeStage = (Msg) =>
         draw();
       };
       const coast = (speed) => {
-        cancelAnimationFrame(glide);
+        cancelRender(glide);
         if (calm()) return arrive();
         let last = performance.now();
         const step = (now) => {
@@ -295,17 +301,17 @@ export const makeStage = (Msg) =>
           last = now;
           speed *= Math.exp(-dt / 325);
           slide(cam + speed * dt);
-          if (Math.abs(speed) > 0.02) glide = requestAnimationFrame(step);
+          if (Math.abs(speed) > 0.02) glide = nextFrame(step);
           else arrive();
         };
-        glide = requestAnimationFrame(step);
+        glide = nextFrame(step);
       };
 
       // ---- Hands ---------------------------------------------------------------------
 
       let drag = null;
       const begin = (event, act) => {
-        cancelAnimationFrame(glide);
+        cancelRender(glide);
         drag = {
           act,
           id: event.pointerId,
@@ -539,7 +545,7 @@ export const makeStage = (Msg) =>
           const across = event.shiftKey ? event.deltaY : event.deltaX;
           if (Math.abs(across) <= Math.abs(event.shiftKey ? 0 : event.deltaY)) return;
           event.preventDefault();
-          cancelAnimationFrame(glide);
+          cancelRender(glide);
           slide(cam + across);
           clearTimeout(rest);
           rest = setTimeout(arrive, 350);
@@ -572,7 +578,7 @@ export const makeStage = (Msg) =>
       looks.observe(root, { attributes: true, attributeFilter: ["data-look"] });
       const labels = new MutationObserver(draw);
       labels.observe(root, { childList: true, subtree: true });
-      const sizes = new ResizeObserver(() => {
+      const sizes = sizeObserver(() => {
         cam = null;
         draw();
       });
@@ -593,8 +599,8 @@ export const makeStage = (Msg) =>
         labels.disconnect();
         sizes.disconnect();
         scheme.disconnect();
-        cancelAnimationFrame(frame);
-        cancelAnimationFrame(glide);
+        cancelRender(frame);
+        cancelRender(glide);
         clearTimeout(rest);
         drag?.release();
       };

@@ -1,5 +1,6 @@
 import { Queue, longRun } from "/page/model.js";
 import { setAttrIfChanged, setTextIfChanged } from "/runtime/lib/dom-diff.js";
+import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
 
 const $ = (id) => document.getElementById(id);
 const Y_TOP = 25,
@@ -248,7 +249,7 @@ function drawAnswer() {
 
 // --- running -----------------------------------------------------------------
 function frame(stamp) {
-  next = requestAnimationFrame(frame);
+  next = nextAnimation(frame);
   const seconds = Math.min((stamp - lastFrame) / 1000, 0.1);
   lastFrame = stamp;
   let left = seconds * RATE[picked("speed")],
@@ -270,9 +271,9 @@ function frame(stamp) {
 }
 // Asks for frames only while playing, so a paused page rests.
 function play() {
-  cancelAnimationFrame(next);
+  cancelAnimation(next);
   if (paused) return;
-  next = requestAnimationFrame((t) => {
+  next = nextAnimation((t) => {
     lastFrame = t;
     frame(t);
   });

@@ -9,6 +9,12 @@
  * A press moves the map, except on the edge of someone's reach, where it takes hold of
  * that limit: the limit becomes the minutes from wherever the pointer is. */
 import { setAttrIfChanged } from "/runtime/lib/dom-diff.js";
+import {
+  cancelRender,
+  nextFrame,
+  nextRender,
+  sizeObserver,
+} from "/runtime/lib/frame-pass.js";
 import city from "./city.js";
 import { fieldTo, GRID, journey, minutesFrom, placeAt } from "./reach.js";
 import { contours } from "./vendor/d3-contour.js";
@@ -697,7 +703,7 @@ export function drawCity(host, send) {
     host.style.setProperty("--ty", String(-view.y * k));
   };
   const redraw = () => {
-    if (!frame) frame = requestAnimationFrame(draw);
+    if (!frame) frame = nextRender(draw);
   };
 
   /* Each apartment in reach says its rent on the side of its mark that is free. Returns
@@ -775,7 +781,7 @@ export function drawCity(host, send) {
   // ---- Moving it ---------------------------------------------------------------------
 
   const glide = (to) => {
-    cancelAnimationFrame(moving);
+    cancelRender(moving);
     to = keepIn(to);
     if (still.matches) {
       view = to;
@@ -793,9 +799,9 @@ export function drawCity(host, send) {
         y: from.y + (to.y - from.y) * e,
       };
       draw();
-      if (t < 1) moving = requestAnimationFrame(step);
+      if (t < 1) moving = nextFrame(step);
     };
-    moving = requestAnimationFrame(step);
+    moving = nextFrame(step);
   };
   const zoomAt = (px, py, by, smooth) => {
     const k = clamp(view.k * by, smallest(), NEAREST);
@@ -807,7 +813,7 @@ export function drawCity(host, send) {
     touched = true;
     if (smooth) glide(next);
     else {
-      cancelAnimationFrame(moving);
+      cancelRender(moving);
       view = keepIn(next);
       clearTimeout(stretching);
       stretching = setTimeout(() => {
@@ -889,9 +895,7 @@ export function drawCity(host, send) {
     if (!live) return;
     const start = (told = performance.now());
     send({ ...live, done: false });
-    requestAnimationFrame(() =>
-      setTimeout(() => (cost = performance.now() - start), 0),
-    );
+    nextFrame(() => setTimeout(() => (cost = performance.now() - start), 0));
   };
   const pull = (person, limit, done) => {
     // What they'd pay moves no edge of the shape.
@@ -929,7 +933,7 @@ export function drawCity(host, send) {
     if (event.button || !scene || event.target.closest(".zoom")) return;
     const p = at(event);
     fingers.set(event.pointerId, p);
-    cancelAnimationFrame(moving);
+    cancelRender(moving);
     if (fingers.size === 2) {
       const [a, b] = [...fingers.values()];
       pinch = { far: Math.hypot(a[0] - b[0], a[1] - b[1]) };
@@ -1073,7 +1077,7 @@ export function drawCity(host, send) {
     shown = scene.bring ?? null;
     draw();
   };
-  const sizes = new ResizeObserver(([{ contentRect }]) => {
+  const sizes = sizeObserver(([{ contentRect }]) => {
     const { width, height } = contentRect;
     if (width === box.width && height === box.height) return;
     const old = box;
@@ -1106,8 +1110,8 @@ export function drawCity(host, send) {
     gone.abort();
     sizes.disconnect();
     changes.disconnect();
-    cancelAnimationFrame(frame);
-    cancelAnimationFrame(moving);
+    cancelRender(frame);
+    cancelRender(moving);
     clearTimeout(stretching);
     clearTimeout(telling);
     maps.delete(host);

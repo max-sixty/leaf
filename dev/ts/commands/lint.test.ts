@@ -40,6 +40,34 @@ describe("lint", () => {
     expect(findings[0]!.text).toContain("examples/demo.html:5:");
   });
 
+  it("lints example widgets with a package's rules and example page scripts with the placement and frame rules", async () => {
+    const root = makeTempDir();
+    mkdirSync(path.join(root, "examples/x.page/widgets"), { recursive: true });
+    writeFileSync(path.join(root, "examples/x.page/registry.json"), "{}\n");
+    const widget = path.join(root, "examples/x.page/widgets/lf-x.js");
+    writeFileSync(
+      widget,
+      'node.focus();\ndocument.addEventListener("keydown", fn);\nlocalStorage.setItem("k", "v");\n',
+    );
+    const script = path.join(root, "examples/x.page/play.js");
+    writeFileSync(
+      script,
+      'node.focus();\nrequestAnimationFrame(f);\nlocalStorage.setItem("k", "v");\n',
+    );
+
+    const findings = await Effect.runPromise(
+      lintRepoFiles(root, [widget, script]).pipe(Effect.provide(BunServices.layer)),
+    );
+    expect(findings.map((f) => `${String(f.values["file"])}:${f.code}`)).toEqual([
+      "examples/x.page/widgets/lf-x.js:js-placement",
+      "examples/x.page/widgets/lf-x.js:js-widget-keyboard",
+      "examples/x.page/widgets/lf-x.js:js-widget-state",
+      "examples/x.page/play.js:js-placement",
+      "examples/x.page/play.js:js-rendering-global",
+    ]);
+    expect(findings[3]!.text).toContain("`Focus` from `/runtime/leaf.js`");
+  });
+
   it("strips browser/in-page TypeScript in memory with exact 1:1 line numbers", async () => {
     const root = makeTempDir("leaf-lint-stripped-ts-");
     mkdirSync(path.join(root, "tests/in_page"), { recursive: true });

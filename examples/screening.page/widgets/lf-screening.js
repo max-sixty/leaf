@@ -314,9 +314,8 @@ const Fresh = Mount.makeStream(
         host.scrollTo({ top: back ?? 0, behavior: "instant" });
       const now = host.ownerDocument.activeElement;
       if (lead && (now === host.ownerDocument.body || widget.contains(now)))
-        // A paper arrives with the keys already on it, which needs no ring.
-        if (lead.matches("input")) Focus.to(lead, "move");
-        else lead.focus({ preventScroll: true, focusVisible: false });
+        // A paper arrives with the keys already on it.
+        Focus.to(lead, "move");
     };
     return Stream.merge(
       listenEvents((_send, signal) => {

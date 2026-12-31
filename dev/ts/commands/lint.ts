@@ -63,6 +63,16 @@ const ALLOW_SCROLL_ASSIGN = new Set([
   // replacement takes them.
   "browser/runtime/records/form-preservation.ts",
 ]);
+// Example widgets whose page-wide key listener is no shortcut, so `withKeys`, whose keys
+// report only where the user stands, can't carry it.
+const ALLOW_PAGE_KEYS = new Set([
+  // Escape lets go of a pointer drag wherever focus is, and ends the press the drawing's
+  // mount holds, so moving on doesn't pick the drag back up.
+  "examples/seating.page/widgets/lf-seating.js",
+  // While the letters' modal is open, letter keys and Undo stop before the page beneath
+  // hears them, even where a press left focus nowhere.
+  "examples/rehearsal.page/widgets/lf-rehearsal.js",
+]);
 const ALLOW_RENDERING_GLOBALS = new Set([
   // Owns the frame-pass scheduler and size observer wrappers.
   "browser/runtime/lib/frame-pass.ts",
@@ -120,15 +130,15 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
   const browserPageSide = readBrowserPageSide(root);
   const defaults = yield* readShippedBrowserFacts().pipe(Effect.mapError(asUserError));
   const pkgContexts = new Map<string, PackageLintContext>();
-  const pkgCtx = (name: string) =>
+  const pkgCtx = (dir: string) =>
     Effect.gen(function* () {
-      let ctx = pkgContexts.get(name);
+      let ctx = pkgContexts.get(dir);
       if (ctx === undefined) {
-        const pkg = yield* readPackageBytes(path.join(root, "packages", name)).pipe(
+        const pkg = yield* readPackageBytes(path.join(root, dir)).pipe(
           Effect.mapError(asUserError),
         );
         ctx = packageLintContext(pkg, defaults);
-        pkgContexts.set(name, ctx);
+        pkgContexts.set(dir, ctx);
       }
       return ctx;
     });
@@ -192,7 +202,11 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
         const pkgName = parts[1]!;
         const pkgRel = parts.slice(2).join("/");
         findings.push(
-          ...lintCss(css, rel, packageCssOptions(pkgRel, yield* pkgCtx(pkgName))),
+          ...lintCss(
+            css,
+            rel,
+            packageCssOptions(pkgRel, yield* pkgCtx(`packages/${pkgName}`)),
+          ),
         );
       } else if (rel.startsWith("docs/") || rel.startsWith("examples/")) {
         findings.push(
@@ -249,13 +263,30 @@ export const lintRepoFiles = Effect.fn("lint.lintRepoFiles")(function* (
         const pkgName = parts[1]!;
         const pkgRel = parts.slice(2).join("/").replace(/\.ts$/, ".js");
         findings.push(
-          ...lintJs(js, rel, packageJsOptions(pkgRel, yield* pkgCtx(pkgName))),
+          ...lintJs(
+            js,
+            rel,
+            packageJsOptions(pkgRel, yield* pkgCtx(`packages/${pkgName}`)),
+          ),
         );
       } else if (rel.includes(".page/widgets/") && rel.startsWith("examples/")) {
+        const pageDir = rel.slice(0, rel.indexOf("/widgets/"));
+        const pageRel = rel.slice(pageDir.length + 1).replace(/\.ts$/, ".js");
         findings.push(
           ...lintJs(js, rel, {
-            isPackage: false,
-            onlyRules: new Set(["js-top-level-await", "js-children-spread"]),
+            ...packageJsOptions(pageRel, yield* pkgCtx(pageDir)),
+            allowPageKeys: ALLOW_PAGE_KEYS.has(rel),
+          }),
+        );
+      } else if (rel.startsWith("examples/")) {
+        // A page script places focus, reveals and schedules frames as a widget does.
+        findings.push(
+          ...lintJs(js, rel, {
+            onlyRules: new Set([
+              "js-children-spread",
+              "js-placement",
+              "js-rendering-global",
+            ]),
           }),
         );
       } else {

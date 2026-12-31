@@ -1,3 +1,4 @@
+import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
 /* The choir's sound, made in the page from the engraved notes: each voice is a small
  * section of detuned sources through the resonances of a sung "ah", into a room. One
  * player for the page, so a new stretch stops the last. */
@@ -150,7 +151,7 @@ function begin(plan, length, frame, ended, taps = []) {
   const over = (whole = false) => {
     if (stopNow !== over) return;
     stopNow = null;
-    cancelAnimationFrame(request);
+    cancelAnimation(request);
     clearTimeout(timer);
     const now = context.currentTime;
     master.gain.setValueAtTime(1, now);
@@ -161,7 +162,7 @@ function begin(plan, length, frame, ended, taps = []) {
   };
   const tick = () => {
     frame(Math.max(0, context.currentTime - start));
-    request = requestAnimationFrame(tick);
+    request = nextAnimation(tick);
   };
   const timer = setTimeout(() => over(true), (length + 0.25) * 1000);
   stopNow = over;

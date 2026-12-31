@@ -248,6 +248,10 @@ describe("source/js-lint", () => {
       ["js-widget-keyboard"],
     );
     assert.deepStrictEqual(js('input.addEventListener("keydown", fn);'), []);
+    assert.deepStrictEqual(
+      js('window.addEventListener("keydown", fn);', { allowPageKeys: true }),
+      [],
+    );
   });
 
   it("reports a js-syntax error instead of returning [] on unparsable JS", () => {

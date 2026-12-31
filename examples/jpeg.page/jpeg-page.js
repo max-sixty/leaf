@@ -1,4 +1,5 @@
 import { analyse, roundTrip, block } from "/page/jpeg.js";
+import { nextRender } from "/runtime/lib/frame-pass.js";
 
 const W = 451,
   H = 300,
@@ -129,7 +130,7 @@ function draw() {
   inspect();
 }
 const schedule = () => {
-  frame ||= requestAnimationFrame(draw);
+  frame ||= nextRender(draw);
 };
 
 function tile(label, rgba, b) {

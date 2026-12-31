@@ -44,9 +44,10 @@ import {
   ComposeThread,
   OpenThread,
   readThreads,
+  scrollIntoView,
 } from "/runtime/leaf.js";
 import { listenEvents, noop, strictRef } from "/runtime/lib/effect-helpers.js";
-import { nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
+import { nextFrame, nextRender, sizeObserver } from "/runtime/lib/frame-pass.js";
 import { PRESS } from "/runtime/lib/keys.js";
 import { scrollMoves } from "/runtime/lib/scroll-range.js";
 import { counted } from "/runtime/lib/text-format.js";
@@ -908,10 +909,10 @@ const ShowLetter = Command.make(
   { args: { to: Schema.String } },
   ({ to }) =>
     Effect.sync(() => {
-      requestAnimationFrame(() =>
-        document
-          .getElementsByName(letterKey(to))[0]
-          ?.parentElement.scrollIntoView({ block: "nearest" }),
+      nextFrame(() =>
+        scrollIntoView(document.getElementsByName(letterKey(to))[0]?.parentElement, {
+          block: "nearest",
+        }),
       );
       return Component.noop;
     }),
@@ -933,13 +934,13 @@ const Show = Command.make(
   },
   ({ id, whole, opening }) =>
     Effect.sync(() => {
-      requestAnimationFrame(() => {
+      nextFrame(() => {
         const place = document.getElementById(id);
         if (!place || (opening && scrollY)) return;
         const strip = document.querySelector("lf-rehearsal .pieces");
         const tab = strip.querySelector(".on");
         const left = tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2;
-        if (scrollMoves(strip, { left })) strip.scrollLeft = left;
+        if (scrollMoves(strip, { left })) strip.scrollTo({ left, behavior: "instant" });
         const box = place.getBoundingClientRect();
         const { head: top, foot } = clearing();
         const inSight = !whole && box.top > top + 30 && box.bottom < foot - 20;
@@ -957,10 +958,9 @@ const Show = Command.make(
 );
 const ShowCard = Command.make("lf-rehearsal/ShowCard", {}, () =>
   Effect.sync(() => {
-    requestAnimationFrame(() =>
-      document.querySelector("lf-rehearsal .side .card")?.scrollIntoView({
+    nextFrame(() =>
+      scrollIntoView(document.querySelector("lf-rehearsal .side .card"), {
         block: "nearest",
-        behavior: quiet.matches ? "instant" : "smooth",
       }),
     );
     return Component.noop;

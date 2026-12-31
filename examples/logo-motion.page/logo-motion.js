@@ -1,3 +1,4 @@
+import { cancelAnimation, nextAnimation } from "/runtime/lib/frame-pass.js";
 import {
   applyPose,
   buildLeafSvg,
@@ -164,7 +165,7 @@ function updateChromeForMoment(moment) {
 
 function stopProgress() {
   if (state.rafId) {
-    cancelAnimationFrame(state.rafId);
+    cancelAnimation(state.rafId);
     state.rafId = null;
   }
 }
@@ -233,12 +234,12 @@ function startProgress(durationMs, loop = false) {
         : `${Math.min(Math.round(elapsed), Math.round(durationMs))} / ${Math.round(durationMs)} ms`,
     );
     if (loop || elapsed < durationMs) {
-      state.rafId = requestAnimationFrame(tick);
+      state.rafId = nextAnimation(tick);
     } else {
       state.rafId = null;
     }
   };
-  state.rafId = requestAnimationFrame(tick);
+  state.rafId = nextAnimation(tick);
 }
 
 function primeStageAtRest(moment) {

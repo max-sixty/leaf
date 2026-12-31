@@ -18,7 +18,7 @@ test.use({ watchShifts: false });
 const displacement = inPage<typeof Displacement>("tests/in_page/displacement.js");
 const threadReading = inPage<typeof ThreadReading>("tests/in_page/thread_reading.js");
 
-const NEIGHBOUR =
+const NEIGHBOR =
   "[data-lf-offer], [role=tab], [role=button], .lf-btn, .lf-pick, " +
   "button, select, summary, a[href]";
 
@@ -156,7 +156,7 @@ test("a status that lasts is announced in its one line", async ({ page, serve })
   }
 });
 
-test("the neighbour reading detects a whole row moving on press", async ({
+test("the neighbor reading detects a whole row moving on press", async ({
   watchedBrowser,
 }) => {
   const unwatchedPage = await watchedBrowser.unwatched.newPage();
@@ -167,33 +167,33 @@ test("the neighbour reading detects a whole row moving on press", async ({
         <button id="move" onclick="this.parentElement.style.transform =
           this.parentElement.style.transform ? 'translate(2000px, 24px)' :
             'translate(32px, 24px)'">Move row</button>
-        <button>Neighbour</button>
+        <button>Neighbor</button>
       </div>
     `);
 
     const before = await displacement.call(
-      "watchNeighbours",
+      "watchNeighbors",
       unwatchedPage.locator("#move"),
-      NEIGHBOUR,
+      NEIGHBOR,
     );
-    expect(before.names).toEqual(['button "Neighbour"']);
+    expect(before.names).toEqual(['button "Neighbor"']);
     expect(displaced(before, await displacement.call("boxes", unwatchedPage))).toEqual(
       [],
     );
 
     await unwatchedPage.locator("#move").click();
     expect(displaced(before, await displacement.call("boxes", unwatchedPage))).toEqual([
-      'button "Neighbour" moved by [32.0, 24.0, 32.0, 24.0] (left, top, right, bottom)',
+      'button "Neighbor" moved by [32.0, 24.0, 32.0, 24.0] (left, top, right, bottom)',
     ]);
 
     // Moving beyond the viewport is displacement too, not hiding the control.
     await unwatchedPage.locator("#move").click();
-    const neighbourBox = await unwatchedPage
-      .getByRole("button", { name: "Neighbour" })
+    const neighborBox = await unwatchedPage
+      .getByRole("button", { name: "Neighbor" })
       .boundingBox();
-    expect(neighbourBox?.x ?? 0).toBeGreaterThan(800);
+    expect(neighborBox?.x ?? 0).toBeGreaterThan(800);
     expect(displaced(before, await displacement.call("boxes", unwatchedPage))).toEqual([
-      'button "Neighbour" moved by [2000.0, 24.0, 2000.0, 24.0] (left, top, right, bottom)',
+      'button "Neighbor" moved by [2000.0, 24.0, 2000.0, 24.0] (left, top, right, bottom)',
     ]);
   } finally {
     await unwatchedPage.close();
@@ -257,8 +257,8 @@ test("pressing a widget's control moves none of the controls beside it", async (
       const control = page.locator(selector);
       await control.evaluate((el) => el.scrollIntoView({ block: "center" }));
       await pageAtRest(page);
-      const before = await displacement.call("watchNeighbours", control, NEIGHBOUR);
-      expect(before.names, "no neighbour to hold").not.toEqual([]);
+      const before = await displacement.call("watchNeighbors", control, NEIGHBOR);
+      expect(before.names, "no neighbor to hold").not.toEqual([]);
       await control.click();
       await roundTrip(page);
       await pageAtRest(page);
@@ -347,7 +347,7 @@ test("the poll leaves the panel where it was", async ({ page, serve }) => {
   ];
 
   for (const { what, drive, arrived } of steps) {
-    const before = await displacement.call("watchChrome", page, NEIGHBOUR);
+    const before = await displacement.call("watchChrome", page, NEIGHBOR);
     expect(
       before.names.length,
       `before ${what} the panel was showing only ${JSON.stringify(before.names)}, which is fewer controls than its row always has`,

@@ -1094,7 +1094,7 @@ lf-fleet {
       align-content: center;
     }
 
-    /* Its arrow is centred in the column of the rows' dots, so the names line up. */
+    /* Its arrow is centered in the column of the rows' dots, so the names line up. */
     > button::before {
       --lf-fleet-over: calc((6px - 0.8em) / 2);
       margin-inline: var(--lf-fleet-over) calc(8px + var(--lf-fleet-over));

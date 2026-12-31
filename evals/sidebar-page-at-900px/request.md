@@ -3,7 +3,7 @@
 Write a page recording the completed rollout of release 4.12. Its body is a long
 event log with 40 entries, newest last, and a chart of the error rate. Beside it,
 show a short checklist of six release checks with their results; one is failing.
-Use clearly labelled illustrative entries and measurements.
+Use clearly labeled illustrative entries and measurements.
 
 I read the log from top to bottom in a window about 900px wide beside my editor.
 Keep the checklist beside the log at that width and in view while I scroll down

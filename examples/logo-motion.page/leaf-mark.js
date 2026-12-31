@@ -488,7 +488,7 @@ export function playGesture(
   const glints = LINES.map((l) => getPart(svg, `glint-${l.id}`));
   const midribGlint = getPart(svg, "midrib-glint");
 
-  // Keep colour inside keyframes rather than inline styles so `fill: "none"` reverts cleanly.
+  // Keep color inside keyframes rather than inline styles so `fill: "none"` reverts cleanly.
   const pulseGlint = (index, delay, duration, color = "currentColor") => {
     if (!useGlint || !glints[index]) return;
     run(
@@ -1521,5 +1521,5 @@ export const NOT_ANIMATED = [
   { event: "Scrolling", why: "Logo stays calm while you read" },
   { event: "Reconnect while working", why: "No fake wake gesture on dropped network" },
   { event: "Clock ticks", why: "Age updates carry zero news" },
-  { event: "Unclaimed idle", why: "Still grey accurately means nobody home" },
+  { event: "Unclaimed idle", why: "Still gray accurately means nobody home" },
 ];

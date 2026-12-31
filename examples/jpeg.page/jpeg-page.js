@@ -181,7 +181,7 @@ function inspect() {
   say($("block-name"), `Block row ${r}, column ${c}`);
   say(
     $("block-facts"),
-    `Keeps ${b.y.kept} of 64 brightness patterns in ${b.y.bits} bits, and ${b.cb.kept + b.cr.kept} of 128 for colour. RMS error ${b.rmse.toFixed(1)}.`,
+    `Keeps ${b.y.kept} of 64 brightness patterns in ${b.y.bits} bits, and ${b.cb.kept + b.cr.kept} of 128 for color. RMS error ${b.rmse.toFixed(1)}.`,
   );
   $("tiles").replaceChildren(
     tile("Original", a.rgba, b),

@@ -153,7 +153,7 @@ output,
   color: var(--lf-ink);
   pointer-events: none;
 }
-/* The slider spans 10–96 on the chart's 0–100 axis; its thumb centre meets the marker. */
+/* The slider spans 10–96 on the chart's 0–100 axis; its thumb center meets the marker. */
 #load {
   display: block;
   box-sizing: border-box;

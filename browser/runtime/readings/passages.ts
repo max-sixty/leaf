@@ -186,7 +186,7 @@ import {
   cut,
   firstPassing,
   linesFrom,
-  neighbourhood,
+  neighborhood,
   readSegments,
   shownApart,
   spacedFrom,
@@ -742,7 +742,7 @@ const textContext = (text: Text, ctx: ReadingContext): ReadingContext =>
 // The order is what earns the recursion. `pageText` builds one string in reading order
 // and indexes every position into it, so shadow text has to arrive at the host's own
 // place in that string — not appended from a second walk, which would put a diff's lines
-// after the page's last paragraph and every neighbour of theirs a lie.
+// after the page's last paragraph and every neighbor of theirs a lie.
 //
 // A slotted node reads in its light context, which is its host's: the hosts and slots the
 // walk passed keep the context they carried, what the root starts over included, and a
@@ -1169,7 +1169,7 @@ export const readingFrom = (segments: readonly Segment[]) =>
 // wanting the words in one of its own slots asks for them here rather than through
 // `textContent`, because the two differ: the paint pass writes a hidden line into any text
 // block that carries a comment, including blocks inside a widget, and `textContent` returns
-// it. A suggestion labelled that way offered to accept “Retry three times. 1 comment”.
+// it. A suggestion labeled that way offered to accept “Retry three times. 1 comment”.
 // The lines format takes block boundaries and preserved whitespace from computed
 // styles while the same composed walk determines which words belong to the page.
 // `drawn` keeps only the words the page draws now, for a reader that shows them
@@ -2316,7 +2316,7 @@ export function watchPassageRoot(root: ShadowRoot) {
 // there though data repeats its words.
 //
 // `within` asks for the words under one element, read alone with its edges as the
-// reading's ends, so a neighbourhood read inside it stops there. A quote anchored in a
+// reading's ends, so a neighborhood read inside it stops there. A quote anchored in a
 // datum is captured and found again in its datum's words alone, so finding one costs
 // what the datum holds, read as it is asked. `within` is an element the page reading
 // reaches, as a datum is: under a shadow root the page doesn't read, its reading would
@@ -2348,7 +2348,7 @@ export function runReading(first: Element, last: Element): PageReading {
 // the context a short unique quote keeps, widened until `find`, given it, finds this
 // very passage, or until the reading's edges are reached, where the passage is
 // `detached`. Both sides are written, an empty one where the passage meets a fence,
-// since an absent side says nothing of the neighbours (`findQuote`). The quote
+// since an absent side says nothing of the neighbors (`findQuote`). The quote
 // discards boundary whitespace, so the passage found is this one
 // where its first character is the passage's first (`units`, `readingFrom`) and its
 // last the passage's last, whatever cosmetic spaces the selection held. Anchor capture
@@ -2363,8 +2363,8 @@ export function passageContext(
   const from = units[0]?.start;
   const to = units.at(-1)?.end;
   for (let width = CONTEXT; ; width *= 2) {
-    const prefix = cut(neighbourhood(reading, start, width, true), -width, Infinity);
-    const suffix = cut(neighbourhood(reading, stop, width, false), 0, width);
+    const prefix = cut(neighborhood(reading, start, width, true), -width, Infinity);
+    const suffix = cut(neighborhood(reading, stop, width, false), 0, width);
     const context = { prefix, suffix };
     const found = find(context);
     const first = found[0];
@@ -2600,7 +2600,7 @@ function runsOf(segments: readonly Segment[]) {
 // Where a passage's segments start and stop in that reading, as [start, stop). A passage
 // is `{node, start, end}` segments and every question about the region it covers is asked
 // in the reading's own coordinates, so the join between the two is one function — the
-// capture writing an anchor's neighbours and the snap widening a drag both ask it. No
+// capture writing an anchor's neighbors and the snap widening a drag both ask it. No
 // segments is the document's own start: a selection that covers no quotable character has
 // a position and no extent.
 export function spanIn(

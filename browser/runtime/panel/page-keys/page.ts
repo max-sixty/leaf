@@ -124,7 +124,7 @@ const escapeAt = (get: AtomRead): KeyRow | null => {
 // whose press is the browser's whole answer, so its row binds nothing Leaf runs and adds
 // only the promise being on screen; and a disclosure, in either spelling the page has for
 // one (disclosure.ts), whose arrow Leaf answers through the element's own click, so
-// keyboard and pointer are one behaviour, while Enter and Space stay its own.
+// keyboard and pointer are one behavior, while Enter and Space stay its own.
 const onPart = (get: AtomRead): readonly KeyScope[] => {
   const { control } = get(keyLocation);
   if (followsLink(control))

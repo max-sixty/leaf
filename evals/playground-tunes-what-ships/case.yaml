@@ -92,7 +92,7 @@ assert:
     value: |
       Read the HTML and open the rendered desktop screenshots in captures.screens.
       The user is deciding three shadow tokens, each a stack of layers with an
-      offset, blur and opacity, plus a colour. Pass if, while tuning, the user can
+      offset, blur and opacity, plus a color. Pass if, while tuning, the user can
       read on the page the shadow values the build would receive: the layers' own
       offsets, blur and opacity as controls or readouts, or the resulting CSS beside
       the controls. Fail if the controls are only relative or abstract settings, such

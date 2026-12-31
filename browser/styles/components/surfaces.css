@@ -274,7 +274,7 @@ lf-suggestion:not([data-lf-state]) :is(lf-old, lf-new) > .lf-quiet {
    It is the padding of an empty inline box at the link's end. Line breaks fall between
    characters, and an empty inline box adds none, so the mark stays on the line of the
    link's last character; an inline-block would allow a break on each side of it (CSS
-   Text 3, "Line Breaking Details"). The symbol is centred in the box, which is as tall as
+   Text 3, "Line Breaking Details"). The symbol is centered in the box, which is as tall as
    the link's font. Its height applies only in a link that lays out its contents as a flex
    or grid container, which makes the mark a block. The second, transparent mask layer
    stops WebKit painting the box's background where the symbol doesn't reach. */
@@ -330,7 +330,7 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
  * A spent press keeps its shape and gives up its opacity. That is the layer's one cue
  * for "there is nothing left to do here", and it is stated with the hand it withdraws so
  * the two cannot come apart. Rejected: a spent press keeping the full-strength border
- * of a live one and differing only in ink, which greyscale drops and a user scanning a
+ * of a live one and differing only in ink, which grayscale drops and a user scanning a
  * column of eight of them never sees. The pair is Web Awesome's design, half the
  * opacity and the not-allowed hand, which Leaf's presses, fields and choices wear
  * (controls.css), so an offered control says it as theirs do.
@@ -421,7 +421,7 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
 
    A floor and not a size: every one of these is free to be bigger, and most are. It
    is written on both axes because a target is a box and a control that is tall and two
-   pixels wide is as hard to hit as a short one. Margin entries centre their own label,
+   pixels wide is as hard to hit as a short one. Margin entries center their own label,
    so nothing here has to say where the words go. A plain list rather than one :is(), so
    each member keeps its own weight; a rule that states a minimum of its own for one of
    these folds the floor into it with max(), so which of the two stands later decides
@@ -440,7 +440,7 @@ a[data-lf-external]:is([data-lf-gen], [data-lf-gen] *, .lf-chrome *):not(
 
    Declared pressables join by their offer, rather than by adding their class here.
    A proxy takes no pointer and shows nothing, so it takes no aim size (controls.css).
-   Native and selectable choice marks keep their enclosing labelled target; a button's
+   Native and selectable choice marks keep their enclosing labeled target; a button's
    face takes its reach (below) and version rows the padding floor described above. Inline offered words
    remain inline: like links in prose, their words determine their target.
 
@@ -828,7 +828,7 @@ summary {
    meets the reply box or panel field flush. What else a transcript holds, a summary and
    the messages it folds, keeps its own ground. The user chose full-band grounds over
    gaps of paper between messages, and the reply box's ground for their messages over a
-   faint grey, a green wash and the agent's messages on grey. */
+   faint gray, a green wash and the agent's messages on gray. */
 .lf-page-thread {
   --lf-msg-user-ground: var(--lf-card);
   --lf-msg-agent-ground: var(--lf-paper);
@@ -997,13 +997,13 @@ summary {
   white-space: nowrap;
 }
 /* A long name is cut at 40% of its head, which leaves its time and receipt room, and a
-   short one stands whole in a narrow head up to 5em. The head centres each of its
+   short one stands whole in a narrow head up to 5em. The head centers each of its
    boxes on its line, so the name, set larger than the time beside it, stands its
    baseline a little lower than the time's, a gap Leaf leaves (browser/AGENTS.md,
    "Words share a baseline by layout alone"). Rejected: aligning the head's boxes by
    baseline. Alone, it stands the words at the top of the head, which is taller than
    their line; with `flex-wrap: wrap` and `align-content: center` it keeps them
-   centred, but a narrow head then wraps its time below the name. */
+   centered, but a narrow head then wraps its time below the name. */
 :is(.lf-msg-head, .lf-thread-working-head) b {
   max-inline-size: max(40%, 5em);
   min-width: 0;
@@ -1013,7 +1013,7 @@ summary {
   font: var(--lf-font-name);
   color: var(--lf-accent);
 }
-/* Each name wears its party's colour, as its message wears its ground (above): the user's
+/* Each name wears its party's color, as its message wears its ground (above): the user's
    the green of their marks and the agent's the blue of its own, so the name says whose
    words follow before it is read. The user chose this for a thread's views, knowing the
    agent's blue is also the links'; a question's card follows them. */
@@ -1163,17 +1163,17 @@ summary {
    "Motion is brief and keeps the user oriented"): a highlight passing across words, which are painted in ink and dimmed by
    a mask to their rest face, ink at `--lf-sheen-rest`, but where the highlight
    passes. A box runs it by naming it and setting `--lf-sheen-ink` to its ink, and sets
-   `--lf-sheen-rest` where its own colour is not the default's; everything it paints
+   `--lf-sheen-rest` where its own color is not the default's; everything it paints
    lives in the keyframes, so where it stops
    — the state ending, or the shared reduced-motion guard's single near-instant pass —
    the words are left in their own face with nothing to undo. The words keep their
    fill, so a line cut short keeps its ellipsis: Firefox drew no ellipsis under the
-   glyph-clipped background. Forced colours
+   glyph-clipped background. Forced colors
    drop the mask but keep the animation, so there the words stay whole. */
-/* The ink is a registered colour so the keyframes follow a change of colour scheme.
+/* The ink is a registered color so the keyframes follow a change of color scheme.
    Chromium resolves a keyframe's `light-dark()` when the animation starts and again only
    when a custom property the keyframe reads computes to a new value. A registered
-   `<color>` computes `light-dark()` to the scheme's colour, so its value changes with
+   `<color>` computes `light-dark()` to the scheme's color, so its value changes with
    the scheme, while `--lf-ink`'s stays the same `light-dark()` text. */
 @property --lf-sheen-ink {
   syntax: "<color>";
@@ -1296,7 +1296,7 @@ summary {
    `look`): a press at that foot, standing on the ground of the
    surface around it (`--lf-surface`), which fades in above it so what passes under
    reads as under a layer. New reply announces news waiting, an inline press in the
-   accent ink (controls.css, `data-lf-news`), centred on it, as tall as a thread's
+   accent ink (controls.css, `data-lf-news`), centered on it, as tall as a thread's
    other actions. */
 .lf-awaited {
   position: sticky;
@@ -1404,7 +1404,7 @@ summary {
 }
 /* What a seat holds while it would move the page under the reader (records/thread/deferred-updates.js).
    The row it appears in already stands at the height of the control beside it, the
-   head controls row's Resolve or Reopen. Centred rather than on the row's baseline,
+   head controls row's Resolve or Reopen. Centered rather than on the row's baseline,
    it asks for none of the depth below the words. A seat that draws no thread shows it
    in its controls row's place, at the height the runtime measured that row at. It
    wears the inline face (controls.css) on the line of a message's head, and states
@@ -1453,7 +1453,7 @@ button.lf-thread-news {
   opacity: 0.5;
 }
 /* A thread projected inline uses the same receipt emphasis as the panel. Its words take
-   their speaker's face (controls.css), so the colour alone sets them apart. */
+   their speaker's face (controls.css), so the color alone sets them apart. */
 .lf-msg-head .lf-msg-failure {
   color: var(--lf-warn-ink);
 }

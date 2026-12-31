@@ -57,7 +57,7 @@ const PIPS_AT_MOST = 45;
 // to the read-only track + count so narrow strips stay hit-testable.
 export const CLICKABLE_PIPS_AT_MOST = 15;
 
-// The track's fill: a band of colour per run of stops that share a mark, in the ink the
+// The track's fill: a band of color per run of stops that share a mark, in the ink the
 // mark's pips take (floating-panel.css, `--lf-stop-ink-*`), each as wide as its stops'
 // share of the track, in the walk's order from the line's start (floating-panel.css
 // turns it for a right-to-left page).
@@ -96,14 +96,14 @@ const leftBar = <Msg>(h: Html.H<Msg>, { key, stop, current }: LeftStop) =>
     .children(stopBar(h, { ...stop, unread: false, working: false }, current));
 
 /** A walk's stops as pips (`WalkStops`), drawn in `slot="start"` ahead of the field's
- *  placeholder words, each marked for the theme to colour (floating-panel.css), the one
+ *  placeholder words, each marked for the theme to color (floating-panel.css), the one
  *  the user is at among them, with news's one dot on a stop holding unread news. The pips
  *  stand in for the walk's position in words, so a reader who can't see them hears those
  *  words as the strip's name. When `destinations` and `onPress` are supplied and the walk
  *  has at most `CLICKABLE_PIPS_AT_MOST` stops, each pip sits inside a transparent button
  *  wrapper with Leaf's tooltip so clicking jumps straight to that stop without focusing
  *  the editor. A walk of more stops than the strip can draw a pip each for (`PIPS_AT_MOST`,
- *  or `CLICKABLE_PIPS_AT_MOST` when interactive) draws a track instead, coloured by its
+ *  or `CLICKABLE_PIPS_AT_MOST` when interactive) draws a track instead, colored by its
  *  stops' marks, with the stop the user is at on it and the place in figures after it,
  *  "37 of 240", since a step moves that stop by less than a pixel. It keeps in view where
  *  the stops of each standing lie across the whole walk, which a window of the pips around

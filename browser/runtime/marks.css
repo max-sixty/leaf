@@ -29,9 +29,9 @@
 [data-lf-over-mark] {
   cursor: pointer;
 }
-/* Syntax colour painted through the highlight registry (lib/syntax-tokens.js,
+/* Syntax color painted through the highlight registry (lib/syntax-tokens.js,
    `tokenHighlight(..., "lf-syntax-")`) over untouched text nodes in code blocks
-   (readings/syntax.js): one highlight per colour of the token theme
+   (readings/syntax.js): one highlight per color of the token theme
    (build/entries/syntax/entry.mjs, `leafTheme`), named by its variable and kept
    separate from `lf-text-document`'s windowed `lf-token-*` highlights so scrolling a
    document never touches plain code blocks. A test holds both lists to the theme's. The
@@ -80,10 +80,10 @@
    lights them, deepening the wash under it. Both light them alike: the user tells the
    comment they point at from the one they are in by the pointer and the open thread.
    `lf-mark-lit` sets no ink: under the comment's mark its ink stays on top, and with
-   the annotations hidden the words keep their own colours.
-   Above the mark, WebKit would paint them in their element's colour instead
-   (browser/browser-support.md, "A highlight that sets no colour in WebKit"). The washes
-   are one colour at two strengths (tokens.css), and two layers of one colour
+   the annotations hidden the words keep their own colors.
+   Above the mark, WebKit would paint them in their element's color instead
+   (browser/browser-support.md, "A highlight that sets no color in WebKit"). The washes
+   are one color at two strengths (tokens.css), and two layers of one color
    composite the same in either order. A draft's words wear the comment's ink over the
    deeper wash, as the words of the thread the user is in do, since writing it is
    standing in it. The words take the mark's ink rather
@@ -94,21 +94,21 @@
 
    These and the search's matches below paint on the screen alone, since paper shows the
    author's words as the page has them. A print rule restyling them would lose the
-   words' syntax colours (annotations/comment-marks.js).
+   words' syntax colors (annotations/comment-marks.js).
 
    The rules name the elements holding the words the highlights paint, which the runtime
    marks `data-lf-marked-words` (annotations/comment-marks.js, `paintHolders`), so a mark reads its
-   colours on the element its words stand in: words marked in a dark panel on a light
+   colors on the element its words stand in: words marked in a dark panel on a light
    page wear the dark scheme's ink and wash, and a `--lf-mark` set on a section, or on a
-   widget's host, recolours the marks inside it. The attribute reads `dark` or `light`
+   widget's host, recolors the marks inside it. The attribute reads `dark` or `light`
    where the author painted the words' ground for the other scheme without saying so
-   (base/color-scheme.js, `otherGround`), and the mark there wears the ground's colours,
+   (base/color-scheme.js, `otherGround`), and the mark there wears the ground's colors,
    which stay right if a control on the page then changes its scheme. A rule matching every element cost a seventh of a large page's load in
    Chromium, which resolves a highlight's style for each element a rule matches. A rule
    on the root alone reaches the other elements only where highlight styles inherit, not
    in Firefox or Safari 26, and there it pins every mark to the root's tokens and scheme
    (browser/browser-support.md, "Highlight style inheritance" and "A highlight's
-   `light-dark()` colour in a dark region"). */
+   `light-dark()` color in a dark region"). */
 @media screen {
   [data-lf-marked-words]::highlight(lf-mark) {
     background-color: var(--lf-mark);
@@ -148,9 +148,9 @@
    takes a warm highlight wash (`lf-search-match`, priority 4), and the match the search
    currently stands on paints above it in the user's green (`lf-search-active`,
    priority 5), so the active match stands out among many matches on plain prose, code,
-   diff pills and comment marks alike. Both set an explicit ink colour so words stay
-   legible over syntax colours and WebKit keeps the highlight's ink
-   (browser/browser-support.md, "A highlight that sets no colour in WebKit"). */
+   diff pills and comment marks alike. Both set an explicit ink color so words stay
+   legible over syntax colors and WebKit keeps the highlight's ink
+   (browser/browser-support.md, "A highlight that sets no color in WebKit"). */
 @media screen {
   [data-lf-search-words]::highlight(lf-search-match) {
     background-color: var(--lf-warn-tint);

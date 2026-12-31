@@ -2581,7 +2581,7 @@ withTaskWorkspace("message questions, reactions, reopening, and word answers", (
             kind: "comment",
             author: "agent",
             revision: 1,
-            text: "Which colour?",
+            text: "Which color?",
             question: true,
           });
           yield* p.append({
@@ -2628,7 +2628,7 @@ withTaskWorkspace("message questions, reactions, reopening, and word answers", (
         const p = yield* makeTaskPage();
         yield* p.asking();
         const [widgetItem] = (yield* p.state()).work_lists.questions;
-        const c1 = yield* p.comment("Which colour?");
+        const c1 = yield* p.comment("Which color?");
         const q1 = yield* p.threadReply(
           yield* p.ref(c1.id),
           "--text",

@@ -239,7 +239,7 @@ it.layer(FileBindingsWorkspaceLayer, {
   );
 
   it.effect(
-    "shows UTF-8 files whatever their size, colour codes or line endings, and refuses missing, symlink, directory, and binary files",
+    "shows UTF-8 files whatever their size, color codes or line endings, and refuses missing, symlink, directory, and binary files",
     () =>
       Effect.gen(function* () {
         const { fs, pathService, root, pageDir } = yield* makeWorkspacePage({
@@ -1251,12 +1251,12 @@ it.layer(FileBindingsWorkspaceLayer, {
             yield* fs.writeFileString(other, "Other.\n");
             yield* bindFile(pageDir, "other", other);
 
-            const relabelled = (yield* readData(pageDir, registry)).sources["readme"]!;
+            const relabeled = (yield* readData(pageDir, registry)).sources["readme"]!;
             assert.strictEqual(
-              (relabelled.value as { name: string }).name,
+              (relabeled.value as { name: string }).name,
               "sub/README.md",
             );
-            assert.notStrictEqual(relabelled.revision, read.revision);
+            assert.notStrictEqual(relabeled.revision, read.revision);
 
             const tail = yield* askJson<{
               patch: ReadonlyArray<{

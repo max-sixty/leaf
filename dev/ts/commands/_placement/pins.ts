@@ -1,5 +1,5 @@
 /**
- * Seat comment pins on a catalogue of targets and show where each one stands.
+ * Seat comment pins on a catalog of targets and show where each one stands.
  *
  *   dev/leaf-dev placement pins [--base[=REF]]
  */
@@ -144,7 +144,7 @@ export const writePinsReport = Effect.fn(function* (
     pagePath,
     galleryPage(
       "Pin cases",
-      "Where Leaf seats a comment's pin on each of a catalogue of targets.",
+      "Where Leaf seats a comment's pin on each of a catalog of targets.",
       `<header id="intro">\n<h1>Pin cases</h1>\n<p>${CASES.length} cases on this working tree` +
         `${base ? ` against the base, ${base.commit.slice(0, 10)}` : ""}, at ` +
         `${VIEWPORTS.map((v) => `${v} (${PIN_VIEWPORTS[v].size[0]}px)`).join(" and ")}. Targets are outlined in blue.${base ? PAIRS : ""}</p>\n` +
@@ -252,6 +252,6 @@ export const pinsCommand = Command.make(
     "Seat every pin case on this working tree, and write a Leaf page of crops.",
   ),
   Command.withDescription(
-    "Seat comment pins on a catalogue of targets and write a Leaf page of crops at .tmp/pins/report/pins.html, optionally compared against --base[=REF].",
+    "Seat comment pins on a catalog of targets and write a Leaf page of crops at .tmp/pins/report/pins.html, optionally compared against --base[=REF].",
   ),
 );

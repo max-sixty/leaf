@@ -10,7 +10,7 @@
  * option. */
 
 /* Lengths of the option's own type, computed on it so parts set in another size read them:
- * its first line, on which the mark, the digit and a reference centre; the mark; how far
+ * its first line, on which the mark, the digit and a reference center; the mark; how far
  * the mark and its gap set the words in; and the inset above and below its words, which
  * the field for the user's own answer reads in the size a user types in. */
 @property --lf-option-line {
@@ -165,7 +165,7 @@ lf-options:not([across]):not(:has(> lf-option[label])) {
 }
 
 /* The name, and the case under it. The title's own margin, and that of a paragraph
- * straight after it or its tags, would set some cards looser than their neighbours. */
+ * straight after it or its tags, would set some cards looser than their neighbors. */
 lf-option[label] {
   container-type: inline-size;
   & > strong:first-of-type {
@@ -183,7 +183,7 @@ lf-option[label] {
  *
  * In a narrow card they take a line of their own where the author wrote them, so what
  * they compare stands in one column. Tags opening a card laid `across`
- * still float, since a line above the name would set it lower than its neighbours'. */
+ * still float, since a line above the name would set it lower than its neighbors'. */
 lf-option > .lf-tag {
   margin-inline-end: 6px;
 }
@@ -379,7 +379,7 @@ lf-options[multiple]:not(:has(> lf-option[label])) > lf-option[selected] {
 lf-option > [part~="kept"]::before,
 lf-option:has(> [part~="kept"]) > [part~="key"] {
   border: 2px solid var(--lf-accent);
-  /* A forced palette draws the unpicked options' rings in the same colour. */
+  /* A forced palette draws the unpicked options' rings in the same color. */
   @media (forced-colors: active) {
     border-style: dashed;
   }

@@ -41,7 +41,7 @@ assert:
       Pass only if each opens with a heading that asks a question naming the item
       and the change or choice considered. Before its options, each must also say
       concisely where the item shows and what removing or changing it trades away,
-      in prose or in labelled rows or cards. Fail a heading that only names the
+      in prose or in labeled rows or cards. Fail a heading that only names the
       item ("Kind word over each card"). Fail context that shows the audit record
       in its raw form (JSON, snake_case keys such as `why_cut`, capture file
       paths, or the `confidence` value) or buries the tradeoff in verbose

@@ -1,6 +1,6 @@
 /* The planet explorer: a chart of the planets, then their table, each column headed by its
    filter on the scale its values are drawn on. The chart is a night sky in both schemes,
-   so a star's colour reads the same in each. */
+   so a star's color reads the same in each. */
 
 /* The theme's own ground, named here because visitors ask the demo agent for a darker one:
    the page, its filters and Leaf's controls all draw this value. */
@@ -227,7 +227,7 @@ lf-planet-explorer .box {
   background: rgb(255 255 255 / 0.07);
 }
 /* Our own planets are rings with their names. */
-lf-planet-explorer .neighbour {
+lf-planet-explorer .neighbor {
   position: absolute;
   left: calc(100% * var(--x));
   top: calc(100% * var(--y));
@@ -237,10 +237,10 @@ lf-planet-explorer .neighbour {
     0 0 3px var(--sky);
   pointer-events: none;
 }
-lf-planet-explorer .neighbour.left {
+lf-planet-explorer .neighbor.left {
   translate: calc(-100% - 9px) -50%;
 }
-lf-planet-explorer .neighbour::before {
+lf-planet-explorer .neighbor::before {
   content: "";
   position: absolute;
   inset: 50% auto auto -9px;
@@ -250,17 +250,17 @@ lf-planet-explorer .neighbour::before {
   border: 1px solid currentColor;
   border-radius: 50%;
 }
-lf-planet-explorer .neighbour.left::before {
+lf-planet-explorer .neighbor.left::before {
   left: calc(100% + 9px);
 }
 /* Earth's name stands under it, clear of Venus and of the planets most like it. */
-lf-planet-explorer .neighbour.earth {
+lf-planet-explorer .neighbor.earth {
   translate: -50% 10px;
   color: #fff;
   font-size: 13px;
   font-weight: 700;
 }
-lf-planet-explorer .neighbour.earth::before {
+lf-planet-explorer .neighbor.earth::before {
   inset: -10px auto auto 50%;
   width: 19px;
   height: 19px;

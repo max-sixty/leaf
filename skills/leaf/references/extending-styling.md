@@ -76,14 +76,14 @@ components, state, data, and keyboard commands.
 A theme sets role tokens on `:root`, and Leaf derives others from them, such as
 `--lf-card` and `--lf-muted`. The roles are `color-scheme`, `--lf-paper` and `--lf-ink`,
 with `--lf-accent` for links and what is current, and `--lf-ok` for what is the user's:
-what they picked, what waits on them, and the focus ring. Write each colour as
+what they picked, what waits on them, and the focus ring. Write each color as
 `light-dark(…)` where the theme has a dark version. `body` needs
 `background: var(--lf-surface)`, `color: var(--lf-ink)` and a font. `--lf-sans`,
 `--lf-serif`, `--lf-mono` and `--lf-r` set faces and corners. Style code, tables and
 quotations unless the page lists `reading` or `ui` first (copy from
 `packages/reading/theme.css`).
 
-Four things keep Leaf's own colours until a theme sets them, so look at each in both of
+Four things keep Leaf's own colors until a theme sets them, so look at each in both of
 the schemes that `leaf page check --render` draws:
 
 - **Words the user commented on** are violet, from the mark tokens in
@@ -106,7 +106,7 @@ theme's rules for bare elements, such as `h2`, `button` or `table`, in the scope
 controls and messages, and on what the author wrote inside a widget. In a widget's rule,
 name the widget's tag and its own parts, or it restyles what the author wrote there.
 
-- A box with a background of its own sets `--lf-surface` to that colour, so that
+- A box with a background of its own sets `--lf-surface` to that color, so that
   Leaf's controls in it match.
 - `--lf-block-frame: 1` on a box with a border or a ground drops the outer margins of
   the first and last blocks in it. The author's first block keeps its top margin where a
@@ -123,7 +123,7 @@ name the widget's tag and its own parts, or it restyles what the author wrote th
 
 ### Leaf's chrome
 
-Leaf's own surfaces take the role tokens, the colour scheme and the text direction from
+Leaf's own surfaces take the role tokens, the color scheme and the text direction from
 `:root` or `body`. To make one differ, set tokens on its `part`, from any sheet:
 
 | Part          | Surface                                             |
@@ -135,7 +135,7 @@ Leaf's own surfaces take the role tokens, the colour scheme and the text directi
 Leaf derives other tokens, such as `--lf-card` or `--lf-ok-tint`, again on each part, so
 set one there as well as on `:root`.
 
-To give every box one colour apart from the page's, set `--lf-box-paper` on `:root`. The
+To give every box one color apart from the page's, set `--lf-box-paper` on `:root`. The
 three parts take it as their `--lf-paper`, and the fields that widgets draw stand on it
 too.
 

@@ -153,7 +153,7 @@ lf-column > .lf-column-count {
   font: var(--lf-font-ui);
   color: var(--lf-muted);
   font-variant-numeric: tabular-nums;
-  /* Centre the count above the grip, inset from the card's 1px edge. */
+  /* Center the count above the grip, inset from the card's 1px edge. */
   min-inline-size: var(--lf-grip-room);
   margin-inline-end: calc(1px + var(--lf-grip-inset));
   text-align: center;
@@ -255,7 +255,7 @@ lf-card > details > summary {
 lf-card.lf-lift {
   box-shadow: var(--lf-raise-1);
   border: 1px solid var(--lf-accent);
-  /* A forced palette draws every card's frame in the same colour. */
+  /* A forced palette draws every card's frame in the same color. */
   @media (forced-colors: active) {
     border-style: dashed;
   }

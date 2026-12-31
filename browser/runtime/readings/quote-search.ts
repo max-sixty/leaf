@@ -16,7 +16,7 @@ import { under } from "../lib/composed-tree.js";
 import { COLLAPSE, COLLAPSE_CHARS } from "../state/kernel-facts.js";
 import {
   EDGE,
-  neighbourhood,
+  neighborhood,
   pointAt,
   segmentAt,
   spanOf,
@@ -95,7 +95,7 @@ function holds(
   before: boolean,
 ) {
   if (want === undefined) return true;
-  const there = neighbourhood(reading, at, want.length || 1, before);
+  const there = neighborhood(reading, at, want.length || 1, before);
   if (!want) return there === "";
   return before ? there.endsWith(want) : there.startsWith(want);
 }

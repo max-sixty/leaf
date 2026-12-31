@@ -1,5 +1,5 @@
 /**
- * Put each of Leaf's marks on a catalogue of boxes in the holders pages put them in,
+ * Put each of Leaf's marks on a catalog of boxes in the holders pages put them in,
  * and write a gallery of where each mark stands.
  *
  *   dev/leaf-dev placement marks [--case NAME]... [--browser ENGINE] [--base[=REF]]
@@ -86,9 +86,9 @@ export interface Holder {
 }
 export const HOLDERS: Readonly<Record<string, Holder>> = {
   column: { title: "the reading column", markup: "<div>{}</div>", layout: "column" },
-  bounded: { title: "a bounded block", markup: BOUNDED, layout: "column" },
+  bounded: { title: "a scrollable block", markup: BOUNDED, layout: "column" },
   short: {
-    title: "a bounded block shorter than its bound",
+    title: "a scrollable block shorter than its bound",
     markup: '<div data-scrollable="end">{}</div>',
     layout: "column",
   },
@@ -105,13 +105,13 @@ export const HOLDERS: Readonly<Record<string, Holder>> = {
   board: { title: "a board", markup: "{}", layout: "column" },
   workspace: { title: "a workspace's body", markup: "{}", layout: "workspace" },
   "workspace-bounded": {
-    title: "a bounded block in a workspace's body",
+    title: "a scrollable block in a workspace's body",
     markup: BOUNDED,
     layout: "workspace",
   },
   pane: { title: "a pane's body", markup: "{}", layout: "pane" },
   "pane-bounded": {
-    title: "a bounded block in a pane's body",
+    title: "a scrollable block in a pane's body",
     markup: BOUNDED,
     layout: "pane",
   },
@@ -166,19 +166,19 @@ export const CASES: ReadonlyArray<MarkCase> = [
     "bounded-paragraph",
     "bounded",
     "A paragraph",
-    "<p{id}>A paragraph in a bounded block, which fills the block's width as any paragraph does.</p>",
+    "<p{id}>A paragraph in a scrollable block, which fills the block's width as any paragraph does.</p>",
   ),
   mc(
     "bounded-heading",
     "bounded",
     "A heading",
-    "<h3{id}>A heading in a bounded block</h3>",
+    "<h3{id}>A heading in a scrollable block</h3>",
   ),
   mc(
     "bounded-item",
     "bounded",
     "A list item beside its marker",
-    "<ul><li{id}>A list item in a bounded block, long enough to reach the block's far side and wrap.</li><li>Another item.</li></ul>",
+    "<ul><li{id}>A list item in a scrollable block, long enough to reach the block's far side and wrap.</li><li>Another item.</li></ul>",
   ),
   mc(
     "bounded-link",
@@ -258,7 +258,7 @@ export const CASES: ReadonlyArray<MarkCase> = [
     "workspace-bounded-paragraph",
     "workspace-bounded",
     "A paragraph",
-    "<p{id}>A paragraph opening a bounded block in a workspace's body.</p>",
+    "<p{id}>A paragraph opening a scrollable block in a workspace's body.</p>",
   ),
   mc(
     "pane-paragraph",
@@ -270,7 +270,7 @@ export const CASES: ReadonlyArray<MarkCase> = [
     "pane-bounded-paragraph",
     "pane-bounded",
     "A paragraph",
-    "<p{id}>A paragraph opening a bounded block in a pane's body.</p>",
+    "<p{id}>A paragraph opening a scrollable block in a pane's body.</p>",
   ),
 ];
 
@@ -567,7 +567,7 @@ export const writeMarksReport = Effect.fn(function* (
     pagePath,
     galleryPage(
       "Mark placements",
-      "Where Leaf stands each of its marks on a catalogue of boxes, in the holders pages put them in.",
+      "Where Leaf stands each of its marks on a catalog of boxes, in the holders pages put them in.",
       `<h1 id="title">Mark placements</h1>\n<p id="lede">Each capture is one of Leaf's marks on a box as ${capitalize(engine)} draws it (${commits}), with how far a clip cuts the mark and how far it runs over the box's words.${pairs} Regenerate with <code>dev/leaf-dev placement marks</code>; add a case to <code>CASES</code> in <code>dev/ts/commands/_placement/marks.ts</code>.</p>\n${sections.join("\n")}`,
       { head: STYLE },
     ),
@@ -650,6 +650,6 @@ export const marksCommand = Command.make(
     "Put each mark on each case of CASES and write a gallery of where it stands.",
   ),
   Command.withDescription(
-    "Put Leaf's aim, comment, focus, and keyboard-focus marks on a catalogue of boxes and write a gallery to .tmp/marks/report/marks.html.",
+    "Put Leaf's aim, comment, focus, and keyboard-focus marks on a catalog of boxes and write a gallery to .tmp/marks/report/marks.html.",
   ),
 );

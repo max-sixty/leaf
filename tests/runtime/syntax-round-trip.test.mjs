@@ -1,7 +1,7 @@
-/* Colouring keeps the source: every declared language's tokens spell back the words
-   they colour, whatever the source holds, and the diff renderer has a grammar for each
+/* Coloring keeps the source: every declared language's tokens spell back the words
+   they color, whatever the source holds, and the diff renderer has a grammar for each
    language, so no file of a declared language renders without its words. A heredoc's
-   body is a string, not a command a name colours. */
+   body is a string, not a command a name colors. */
 
 import assert from "node:assert/strict";
 import test from "node:test";

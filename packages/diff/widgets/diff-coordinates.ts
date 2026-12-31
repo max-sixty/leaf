@@ -29,7 +29,7 @@ export const diffFileKey = (path: string) => JSON.stringify([path, "file"]);
 // How much of a long line its name holds, as of a minified file's one line.
 const NAMED_LENGTH = 200;
 // How many lines on either side a name holds: the fewest here that tell its line apart.
-// Always holding a neighbour would keep a comment off the same words in an unrelated place
+// Always holding a neighbor would keep a comment off the same words in an unrelated place
 // once its line goes, but many more comments would lose a line that still stands.
 const BESIDE = [0, 1, 3];
 

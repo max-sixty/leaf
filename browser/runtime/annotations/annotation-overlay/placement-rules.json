@@ -18,7 +18,7 @@
         },
         {
           "id": "room-block",
-          "stands_in": "A scrolling box inside the page's flow: a bounded block (`data-scrollable`, a log) or a widget's own scrolling part (a playground toolbar or rail, a trace's details, a screenshot viewport)",
+          "stands_in": "A scrolling box inside the page's flow: a scrollable block (`data-scrollable`, a log) or a widget's own scrolling part (a playground toolbar or rail, a trace's details, a screenshot viewport)",
           "room": "The window, as for the page's flow",
           "cut": "The box's top or foot once the row's first line passes it; its sides once the words do. Each scrolling box around the row counts, nested ones too."
         },
@@ -31,12 +31,12 @@
         },
         {
           "id": "room-block-in-pane",
-          "stands_in": "A bounded block or widget scrolling box inside a workspace pane",
+          "stands_in": "A scrollable block or widget scrolling box inside a workspace pane",
           "room": "The pane, as above",
           "cut": "The pane's edges, and the box's as in the page"
         }
       ],
-      "why": "A bounded block or a widget's own scrolling part scrolls inside the flow around it as a paragraph does, so its rows take that flow's room and their margin entries stand in the rail. A pane is a place of its own, so it holds its cards and its rows' entries pin inside it."
+      "why": "A scrollable block or a widget's own scrolling part scrolls inside the flow around it as a paragraph does, so its rows take that flow's room and their margin entries stand in the rail. A pane is a place of its own, so it holds its cards and its rows' entries pin inside it."
     },
     {
       "id": "side",

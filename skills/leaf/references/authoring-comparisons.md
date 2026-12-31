@@ -34,7 +34,7 @@ size.
 When the user tries the options by operating them, such as stepping each through the same
 states or dragging a width across a threshold, let the control that tries an option also
 record the pick: ask with a playground (`leaf package list`), whose fields are the pick and
-whose local controls change only the scene, such as a width or a colour scheme. A separate
+whose local controls change only the scene, such as a width or a color scheme. A separate
 choice widget beside those controls makes the user select each option twice, and the
 preview can then show one option while the record holds another. So when you make an
 existing question's comparison interactive, move the question into the playground under

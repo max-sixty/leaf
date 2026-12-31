@@ -10,8 +10,8 @@
  * the map makes way for the page and changes only itself.
  *
  * The maintainer chose these: a question's marker has a halo and a thread's has none, so
- * they differ by more than colour; only the section being read fills its marker in the
- * lens's colour; and every marker is an odd number of pixels wide, so it centres on the
+ * they differ by more than color; only the section being read fills its marker in the
+ * lens's color; and every marker is an odd number of pixels wide, so it centers on the
  * rule. */
 lf-toc {
   display: block;
@@ -127,7 +127,7 @@ lf-toc [data-lf-toc-mark="question"] > .lf-toc-marker {
   box-shadow: 0 0 0 3.5px color-mix(in oklab, var(--lf-ok) 38%, var(--lf-surface));
 }
 /* A changed or matching section's stretch, run half its width past each end
-   so neighbours join. */
+   so neighbors join. */
 lf-toc li:is([data-lf-toc-changed], [data-lf-toc-match])::after {
   content: "";
   position: absolute;

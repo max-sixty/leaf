@@ -8,7 +8,7 @@
  *     gh pr diff 123 | leaf package run diff patch_manifest.ts | leaf data set PAGE SOURCE --contract unified-diff
  *
  * It runs Git itself because a user's settings change what `git diff` prints, a pipe
- * included: `diff.external` (difftastic) prints no patch, `color.ui=always` colours its
+ * included: `diff.external` (difftastic) prints no patch, `color.ui=always` colors its
  * headers, and `diff.mnemonicPrefix` and `diff.noprefix` write paths `lf-diff` can't read.
  * `GIT_DIFF` pins each of those.
  *

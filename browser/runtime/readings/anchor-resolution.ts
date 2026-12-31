@@ -683,7 +683,7 @@ export function anchorForPassage(
       ? node
       : upFrom(node);
   while (holder && lastText && !under(lastText, holder)) holder = upFrom(holder);
-  // The neighbours come from the same indexed reading the search uses and stop at its
+  // The neighbors come from the same indexed reading the search uses and stop at its
   // fences, so a selection's context holds none of the words a module draws beside it,
   // which the module may rewrite or rearrange.
   const { text: quote, units } = readingFrom(segments);
@@ -793,7 +793,7 @@ type BlockWords = { segments: Segment[]; at: Map<Element, number> };
 // A control's spoken words: its block's words on each side of it, at most `AROUND`
 // characters a side as every description of what stands around something reads them
 // (`contextAround`), with its own between. Every part's words are left out of its
-// block's, so a neighbour's label never names this one, and a picture says none of its
+// block's, so a neighbor's label never names this one, and a picture says none of its
 // own, since its name describes it. Other controls say their own words as a label does
 // (`LABEL_WORDS`), less the `part` name the spoken name says before them, as a tab
 // whose words start with its name and go on to a count. A block is read
@@ -985,7 +985,7 @@ function designTargetAt(
             visiblePassage(resolved.segments)
           ) {
             // A repeated control’s announcement and its durable anchor share the same
-            // distinguishing context, including neighbouring table cells.
+            // distinguishing context, including neighboring table cells.
             const context = contextAround(wholePage(), resolved.segments, {
               before: [...(captured.prefix ?? "")].length,
               after: [...(captured.suffix ?? "")].length,
@@ -1189,7 +1189,7 @@ function inSecondaryGeneratedView(part: Element, section: Element): boolean {
 // page's files don't hold its words (server/source/anchor-capture.ts), such as words a
 // document's preview draws from its data: where `section`'s own words hold no copy, the
 // one copy its data shows, found in that datum's words as a quote anchored there is. A
-// selection, which stores its neighbours, names a copy outside the data. A widget's
+// selection, which stores its neighbors, names a copy outside the data. A widget's
 // generated view switcher (`data-lf-gen`, such as a Markdown document's Preview and Source
 // tabs) draws one text twice. A quote that names no datum is looked for only in the
 // holder's first view (`inSecondaryGeneratedView`), so travel to it never opens Source; an

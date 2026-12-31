@@ -15,7 +15,7 @@ import {
 } from "/runtime/dom/keyboard/key-sequence.js";
 
 // Draws `steps`, and where `id` is set, adds what a surface chains onto the group: the
-// id, and the class labelled keys wear.
+// id, and the class labeled keys wear.
 const Keys = Html.component({
   name: "Keys",
   props: Schema.Struct({
@@ -102,9 +102,9 @@ test("a mounted sequence carries its group label, key states, and chained id and
     { text: "z", state: "neutral", or: false, hidden: "true" },
     { text: "⌘z", state: "neutral", or: true, hidden: "true" },
   ]);
-  const labelled = renderMounted({ id: "keys" });
-  assert.equal(labelled.id, "keys");
-  assert.equal(labelled.className, "lf-binding-sequence lf-key-label");
+  const labeled = renderMounted({ id: "keys" });
+  assert.equal(labeled.id, "keys");
+  assert.equal(labeled.className, "lf-binding-sequence lf-key-label");
 });
 
 test("a step's alternatives each take a cap, apart from the first, and are said with or", () => {

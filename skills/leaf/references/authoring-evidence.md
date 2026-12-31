@@ -30,7 +30,7 @@ file, bind it with `leaf file bind <page> <id> <path>` and pass `<id>` as the wi
 file on disk that updates the open page on every write and stays directly readable with
 your file tools; for a standalone draft outside a repository, keep the file under
 `<page>/files/` so its grant moves with the page. A log shows without its terminal
-colours. Each write sends the whole file to the page again, so for a log that grows past
+colors. Each write sends the whole file to the page again, so for a log that grows past
 a few megabytes, bind a short file that a loop keeps with `tail -n`. When the user should
 edit a bound file directly, select a file-editor package (`leaf package list`) and pair
 its editor with a text document bound to it by `for`. Page-owned drafts keep their own copy in the event log
@@ -53,7 +53,7 @@ remove the frame on transparent diagrams or logos placed directly inside `<figur
 
 Keep each capture in its own image file rather than stitching captures together. For a
 uniform matrix of captures that isn't a version-to-version diff (such as moments of a
-journey, or one state across widths and colour schemes), default to a `<table>` with one
+journey, or one state across widths and color schemes), default to a `<table>` with one
 capture per cell, `<th scope="col">` and `<th scope="row">` headers, an `id` on each
 `<img>` (`page-authoring.md`, "Stable anchors"), and compared captures in adjacent cells
 so shifts show directly. For where option captures and current-vs-proposed pairs sit in a

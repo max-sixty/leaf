@@ -1,7 +1,7 @@
 /* The work reading puts active tasks first. Keep its order, including
  * replies and tasks outside the plan. */
 import { Atom, Html, Schema, UiAtom, UiSchema } from "/vendor/effect-ui.js";
-import { readWork } from "/runtime/widget-api.js";
+import { Work } from "/runtime/widget-api.js";
 import {
   AgentName,
   defineWidget,
@@ -14,10 +14,10 @@ import { buttonAttributes } from "/runtime/lib/controls.js";
 import { renderInline } from "/runtime/lib/inline.js";
 import { describeTaskRow, type TaskRow } from "./plan.js";
 
-const Work = UiAtom.share(
+const AgentWorkReading = UiAtom.share(
   Atom.make((get) => {
     const agent = get(AgentName.atom);
-    const { phase, work } = readWork(get);
+    const { phase, work } = get(Work.atom);
     const describe = (row: TaskRow) => describeTaskRow(get, row);
     const open = work.tasks.map(describe);
     const results = work.finished.map(describe);
@@ -39,7 +39,7 @@ export const AgentWork = Html.component({
   props: Schema.Struct(widgetProps),
   model: Schema.Null,
   message: Message,
-  reads: { work: Work },
+  reads: { work: AgentWorkReading },
 }).make({
   init: () => null,
   update: {

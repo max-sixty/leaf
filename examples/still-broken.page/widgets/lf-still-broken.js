@@ -34,7 +34,7 @@ import {
   Leaf,
   RecordAction,
   Focus,
-  ScrollIntoView,
+  scrollIntoView,
   UndoAction,
   widgetProps,
   withKeys,
@@ -531,7 +531,7 @@ const ShowRow = Command.make(
         // The case is read down the page. A new one starts where the last one started.
         const bench = document.querySelector("lf-still-broken .bench");
         if (bench?.getBoundingClientRect().top < 0)
-          ScrollIntoView.to(bench, { block: "start" });
+          scrollIntoView(bench, { block: "start" });
         if (list) {
           const box = row.getBoundingClientRect();
           const frame = inWindow(list);
@@ -553,7 +553,7 @@ const ShowCase = Command.make(
   () =>
     Effect.sync(() => {
       nextFrame(() =>
-        ScrollIntoView.to(document.querySelector("lf-still-broken .bench"), {
+        scrollIntoView(document.querySelector("lf-still-broken .bench"), {
           block: "start",
         }),
       );

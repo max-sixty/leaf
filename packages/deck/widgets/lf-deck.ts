@@ -61,7 +61,7 @@ import {
   renderSource,
   Focus,
   Navigate,
-  ScrollIntoView,
+  scrollIntoView,
   type SourceElement,
   type SourceNode,
   viewsOf,
@@ -761,7 +761,7 @@ const WatchDeck = Mount.makeStream(
                     send(Msg.FocusReady({ id: move.id }));
                   layoutChanged(host);
                   if (above && canMove())
-                    ScrollIntoView.to(host, {
+                    scrollIntoView(host, {
                       block: "start",
                     });
                   yield* FiberHandle.run(

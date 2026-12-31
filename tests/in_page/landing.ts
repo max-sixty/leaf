@@ -2,12 +2,12 @@
    (readings/landing-scroll.ts), the band it lands targets in, and the moment a trip's
    landing starts. */
 import { landingBand } from "/runtime/check-api.js";
-import { ScrollIntoView } from "/runtime/effect-widget.js";
+import { scrollIntoView } from "/runtime/effect-widget.js";
 
 /** Bring `target` clear of the panel as a Tab's arrival does, moving nothing where the
  *  user already sees it. */
 export function landOn(target: Element): void {
-  ScrollIntoView.to(target, { block: "nearest" });
+  scrollIntoView(target, { block: "nearest" });
 }
 
 /** The band the page lands a target in (dom/geometry.ts, `landingBand`), by its top

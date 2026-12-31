@@ -20,9 +20,9 @@
    - Leaf's `Html.Host` (`Component.provide(component, leafHost)`), so `HtmlCommand.focus`
      on an `Html.ref` puts the user on the node as `focusDestination(node, "move")` does,
      which never scrolls the page, lends a stop to a node that takes none and tells every
-     reader of where the user is, and `HtmlCommand.scrollIntoView` brings the node into
-     view as Leaf's `scrollIntoView` does, within this document. Effect UI's own host does
-     the rest.
+     reader of where the user is, and `HtmlCommand.scrollIntoView` skips hidden elements
+     and brings the node into view as Leaf's `scrollIntoView` does, within this document.
+     Effect UI's own host does the rest.
    - The scheduler its Subscriptions run on, and any Command Effect UI defers rather
      than starting in the task that issued it, as it defers starts past the first
      hundred in one task: microtasks of the task that asked, so they too run before the
@@ -74,7 +74,9 @@ const leafHost = Layer.succeed(Html.Host, {
   focus: (element) => {
     focusDestination(element, "move");
   },
-  scrollIntoView: (element, { block = "start" }) => scrollIntoView(element, { block }),
+  scrollIntoView: (element, { block = "start" }) => {
+    if (element.checkVisibility()) scrollIntoView(element, { block });
+  },
 });
 
 /** Keep the Effect UI DevTools overlay iframe outside `<body>`, the document root's

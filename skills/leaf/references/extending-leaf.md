@@ -95,8 +95,8 @@ it refuses what the presses record. So try whatever appears only after an answer
 ## Widget components and lifecycle
 
 A widget is an Effect UI component that its module exports as `default` through
-`defineWidget`. Keep `init({ props })`, `update` and `view(h, model)` pure. Read an
-attribute as `h.props.attrs.NAME`.
+`defineWidget`. Keep `update` and `view(h, model)` pure. Read an attribute as
+`h.props.attrs.NAME`.
 
 ### Connection and Effect lifetimes
 
@@ -360,14 +360,17 @@ before the widget's `reads` are bound.
 - **Structure and words**: `readPageSource` and `sourceById` from `widget-api.js`;
   `sourceText(node)` and `sourceInline(node)` from `effect-widget.js`, which take no
   `get`.
-- **Work on the page**: `readWork(get)` gives `{ phase, work }`. Until `phase` is
-  `"ready"` its lists are empty, so a count would say 0. In `work`, `questions` holds
-  open questions (one row per answer), `answered` ended or dropped ones, `tasks` open
-  tasks, `finished` ended ones, and `plan` top-level goals (row shapes: `listsAtom` in
-  `browser/runtime/records/work/place.ts` and `PlanStep` in
+- **Work on the page**: subscribe to `Work` (`widget-api.js`) under `reads` (or read
+  `get(Work.atom)` in a derived atom) for `{ phase, all, unanswered, user, byId, work }`.
+  Until `phase` is `"ready"` its lists are empty, so a count would say 0. In `work`,
+  `questions` holds open questions (one row per answer), `answered` ended or dropped ones,
+  `tasks` open tasks, `finished` ended ones, and `plan` top-level goals (row shapes:
+  `listsAtom` in `browser/runtime/records/work/place.ts` and `PlanStep` in
   `browser/runtime/state/work-list-api.ts`). `Navigate.make({ to: { work: id } })` goes
   to one.
-- **Threads**: `readThreads(get)` from `threads.js`.
+- **Threads**: subscribe to `Threads` (`threads.js`) under `reads` (or `get(Threads.atom)`)
+  for `{ phase, threads }`. Use `readThreads(get)` for its lazy fields (`drafted`, `open`,
+  `composing`, `commentable`).
 - **One part of the page**: pass its id second to `readWork` or `readThreads`.
   `readWork` then returns other fields, which `place.ts` lists too.
 - **Other live pages**: `LivePages` (`effect-widget.js`) is a `UiAtom` whose value is
@@ -380,6 +383,11 @@ before the widget's `reads` are bound.
   takes the page's `page_key`, the question's `id`, the `id` of one of the offer's
   `choices` (or `null` to take the answer back) and the offer's `reading`. That page
   records it as a press there. If it refuses, the Command fails with words to show.
+
+When incoming updates to a live reading or bound input would shift what the user is
+reading, mount `HoldReading(args, { current, shown?, release?, regions?, moves? })` from
+`effect-widget.js` (`lf-activity.ts` shows the pattern). It emits `{ shown, pending }` and
+holds updates until drawing them would move nothing in view or `release` advances.
 
 `sourceInline` and a task row's `detail` give words that can hold markup, such as `<code>`.
 Draw them with `renderInline` from `/runtime/lib/inline.js`.
@@ -420,9 +428,11 @@ Focus stays on a node that a redraw keeps, so key every row. A row that moves fr
 parent to another, such as a card between columns, keeps it only as a bound child
 (`Component.childMany`, as `lf-board.ts` does). In `update`, use `HtmlCommand.focus` for
 a plain `"move"` to a ref, `Focus.make` when you need `"return"` / `"press"` or a
-descendant `selector`, and `ScrollIntoView.make` to reveal an element; inside a `Mount`
-or DOM callback holding a live node, call `Focus.to(element, cause)` or
-`ScrollIntoView.to(element, options)`. When a press removes the control that had focus, or
+descendant `selector`, and `HtmlCommand.scrollIntoView(ref, () => Component.noop, options)`
+to reveal a ref through Leaf's inset-aware landing scroll; inside a `Mount` or DOM
+callback holding a live node, call `Focus.to(element, cause)` or
+`scrollIntoView(element, options)` from `effect-widget.js`. When a press removes the
+control that had focus, or
 a script closes a popover, send focus somewhere the user expects, such as the opener
 with `"return"`. Popovers are native `<dialog>` or `[popover]` with the `lf-popover`
 class. A widget that steps through stops, such as a diff's hunks, keeps `WalkStop` on
@@ -442,7 +452,7 @@ To draw whole conversations in a layout of your own, mount
 `PrimaryThreadView({ ready, release })` on an element of the widget's view, and draw a
 `ThreadPart` for each part shown now: `"thread"`, `"message"` for one turn by its key,
 or `"reply"`. Leaf draws each part there, where the page's CSS styles it. It emits
-`Threads` with the threads to lay out, and `Open` with one to show. Once you have drawn
+a `Threads` event with the threads to lay out, and `Open` with one to show. Once you have drawn
 what one asks for, pass its `token` in `ready`. Until then the page, or the link that led
 there, waits. Raise `release` to show news it held back. When the widget stops drawing
 this view, the thread open in it closes, and Back to the view asks for it again. A widget

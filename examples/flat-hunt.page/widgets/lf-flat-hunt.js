@@ -11,15 +11,7 @@
  * shows, the places held side by side and the letters being edited are this tab's
  * (`kept`). Each place is a datum under its id, so a comment names it, and a link or a
  * thread opens it (`Leaf`). */
-import {
-  Atom,
-  Html,
-  HtmlCommand,
-  Mount,
-  Schema,
-  UiAtom,
-  UiSchema,
-} from "/vendor/effect-ui.js";
+import { Html, HtmlCommand, Mount, Schema, UiSchema } from "/vendor/effect-ui.js";
 import {
   itemMarks,
   defineWidget,
@@ -34,12 +26,7 @@ import {
   widgetProps,
   withKeys,
 } from "/runtime/effect-widget.js";
-import {
-  ComposeThread,
-  OpenThread,
-  readThreads,
-  ThreadCards,
-} from "/runtime/threads.js";
+import { ComposeThread, OpenThread, ThreadCards, Threads } from "/runtime/threads.js";
 import { listenEvents, noop } from "/runtime/lib/effect-helpers.js";
 import { nextFrame } from "/runtime/lib/frame-pass.js";
 import { hold } from "/runtime/lib/widget-events.js";
@@ -580,11 +567,6 @@ const goTo = ($, face, open, more = {}) => {
 const planNow = ($) =>
   planOf(surveyOf($.props, $.model), decisions($.props.state), $.reads.letters);
 
-const Threads = UiAtom.share(
-  Atom.make((get) => readThreads(get).threads),
-  { name: "lf-flat-hunt/Threads" },
-);
-
 const Hunt = Html.component({
   name: "lf-flat-hunt",
   props: Schema.Struct({
@@ -868,7 +850,7 @@ const Hunt = Html.component({
       model,
       sort: h.reads.sort,
       sheet,
-      threads: h.reads.threads ?? [],
+      threads: h.reads.threads?.threads ?? [],
       held: compared(decisions(h.props.state)),
       told: decisions(h.props.state).handover?.standing ?? NOBODY,
     };

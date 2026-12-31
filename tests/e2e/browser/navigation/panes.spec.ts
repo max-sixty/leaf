@@ -1,4 +1,4 @@
-/** Reading keys and the reader's place in workspace panes and bounded blocks, across
+/** Reading keys and the reader's place in workspace panes and scrollable blocks, across
  *  scroll behaviors, drags and revisions. */
 import fs from "node:fs";
 import path from "node:path";

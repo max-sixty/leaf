@@ -116,7 +116,7 @@ async function bracketInk(shot: Locator, mark: () => Promise<void>) {
   const quiet = await page.screenshot({ clip });
   await mark();
   const ink = await shot.evaluate((element) => {
-    // A mixed ink computes as `color(srgb ...)`, and a canvas reads any colour as bytes.
+    // A mixed ink computes as `color(srgb ...)`, and a canvas reads any color as bytes.
     const pen = document.createElement("canvas").getContext("2d")!;
     pen.fillStyle = getComputedStyle(element).outlineColor;
     pen.fillRect(0, 0, 1, 1);

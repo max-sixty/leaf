@@ -2,7 +2,7 @@
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Page, Route } from "playwright/test";
-import { boxOf, centre } from "../harness/actions.ts";
+import { boxOf, center } from "../harness/actions.ts";
 import { expect, test } from "../harness/fixtures.ts";
 import { currentLocationRing, ringFaults, ringsDrawn } from "../harness/rings.ts";
 import { runLeaf, type ServeFixture } from "../harness/serve.ts";
@@ -120,7 +120,7 @@ test("trace bookmarks leave the image allocation", async ({ browser, serve }) =>
 
   const before = await geo();
   for (const label of ["After", "Before", "After"] as const) {
-    const [x, y] = await centre(radio(user, label));
+    const [x, y] = await center(radio(user, label));
     await user.mouse.click(x, y);
     await expect(user.locator(`#${label.toLowerCase()}`)).toBeVisible();
     await rendered(user);
@@ -206,7 +206,7 @@ test(
       let shown = await picture.getAttribute("data-lf-item");
       expect(shown).not.toBeNull();
       for (const row of [2, 4, 0, 2]) {
-        const [tx, ty] = await centre(rows.nth(row));
+        const [tx, ty] = await center(rows.nth(row));
         await page.touchscreen.tap(tx, ty);
         await expect(rows.nth(row)).toHaveAttribute("aria-current", "true");
         await expect(picture).not.toHaveAttribute("data-lf-item", shown!);
@@ -227,7 +227,7 @@ test(
     const stands = await boxOf(chooser);
     for (const name of ["Page 2", "All pages"] as const) {
       const option = radio(chooser, name);
-      const [tx, ty] = await centre(option);
+      const [tx, ty] = await center(option);
       await page.touchscreen.tap(tx, ty);
       await expect(option).toHaveAttribute("aria-checked", "true");
       await rendered(page);

@@ -48,7 +48,7 @@ import {
   Draft,
   Focus,
   itemMarks,
-  ScrollIntoView,
+  scrollIntoView,
   withKeys,
 } from "/runtime/effect-widget.js";
 import {
@@ -285,7 +285,7 @@ const ShowRow = Command.make(
       const rows = [...document.querySelectorAll<HTMLElement>(".lf-fleet-talk")];
       const row = rows.find(({ dataset }) => dataset.lfFleetKey === key) ?? rows[0];
       if (row && land) Focus.to(row, "return");
-      if (row) ScrollIntoView.to(row, { block: "nearest" });
+      if (row) scrollIntoView(row, { block: "nearest" });
       return Component.noop;
     }),
 );
@@ -299,7 +299,7 @@ const StepRow = Command.make(
       const next = rows[Math.min(Math.max(at + delta, 0), rows.length - 1)];
       if (next) {
         Focus.to(next, "move");
-        ScrollIntoView.to(next, { block: "nearest" });
+        scrollIntoView(next, { block: "nearest" });
       }
       return Component.noop;
     }),

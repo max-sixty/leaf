@@ -1,13 +1,13 @@
 /* lf-open-items: interactive ledger across Decisions, Recommended, In progress,
  * reversible Calls, optional Proposals, and Done.
  *
- * Questions, Tasks, and Done read from `readWork(get)`. Authored `<lf-open-item>`
+ * Questions, Tasks, and Done read from `Work`. Authored `<lf-open-item>`
  * children supply only what core does not model (`call`, `proposal`, and external
  * `done`). A single-choice `<lf-options>` with one `.lf-recommended` option surfaces
  * under Recommended with a `command="--choose"` button.
  *
  * Dismissals are two sets, because `invalidated` reaches only elements. `dismiss`
- * holds the ids of dismissed `<lf-open-item>`s. `clear` holds ended `readWork` rows as
+ * holds the ids of dismissed `<lf-open-item>`s. `clear` holds ended `Work` rows as
  * `<id>@<eventId>`, so a re-answer or re-run shows again. Dismissing both kinds at
  * once records two events and takes two undos. Take up and Reverse record a
  * `task: true` `act` action that opens a task and moves the item into In progress. */
@@ -41,8 +41,8 @@ import {
 } from "/runtime/effect-widget.js";
 import { objectRef } from "/runtime/lib/effect-helpers.js";
 import type { WidgetStateFor } from "../../../browser/types/domain.js";
-import { OpenThread, readThreads } from "/runtime/threads.js";
-import { nameOf, readWork, sourceById } from "/runtime/widget-api.js";
+import { OpenThread, Threads } from "/runtime/threads.js";
+import { nameOf, sourceById, Work } from "/runtime/widget-api.js";
 import { buttonAttributes } from "/runtime/lib/controls.js";
 import { nextRender } from "/runtime/lib/frame-pass.js";
 import {
@@ -227,10 +227,10 @@ type AuthoredEntry = Readonly<{
 const WorkReading = UiAtom.share(
   Atom.make((get) => {
     const agent = get(AgentName.atom);
-    const { phase, work, unanswered } = readWork(get);
+    const { phase, work, unanswered } = get(Work.atom);
     const goals = get(goalNames);
     const gates = get(gatingTasks);
-    const topics = new Map(readThreads(get).threads.map((t) => [t.id, t.title]));
+    const topics = new Map(get(Threads.atom).threads.map((t) => [t.id, t.title]));
 
     const decisions: QuestionEntry[] = [];
     const recommended: QuestionEntry[] = [];

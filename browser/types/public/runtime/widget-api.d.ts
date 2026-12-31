@@ -19,7 +19,7 @@ export { alreadyShown } from "./_internal/browser/runtime/readings/landing-scrol
 export declare function holdPlace(column: Element, standIn?: (node: Element) => Element | null | undefined): () => boolean;
 export { onLocationChange } from "./_internal/browser/runtime/dom/focus.js";
 export { onPress, onPressAway } from "./_internal/browser/runtime/dom/press.js";
-export { readWork } from "./_internal/browser/runtime/records/work/place.js";
+export { readWork, Work } from "./_internal/browser/runtime/records/work/place.js";
 export { authoredPage, comparisonChanges } from "./_internal/browser/runtime/features/version.js";
 export { WidgetField } from "./_internal/browser/runtime/records/comment-field.js";
 export { rowWalk } from "./_internal/browser/runtime/records/walk-position.js";

@@ -37,7 +37,7 @@ import {
   InputReading,
   Kept,
   Leaf,
-  ScrollIntoView,
+  scrollIntoView,
   type SourceNode,
   Tell,
   widgetProps,
@@ -434,11 +434,11 @@ const ShowEvidence = Command.make(
       const node = row && Option.getOrNull(yield* refs.lookup(RowRef.at(row)));
       const viewport = Option.getOrNull(yield* refs.lookup(ViewportRef));
       if (open && tree && !tree.open) tree.open = true;
-      if (travel && node) ScrollIntoView.to(node, { block: "nearest" });
+      if (travel && node) scrollIntoView(node, { block: "nearest" });
       else if (travel && viewport && !alreadyShown(viewport)) {
         // A narrow player's stage has no box of its own.
         const stage = viewport.closest(".lf-trace-stage")!;
-        ScrollIntoView.to(stage.checkVisibility() ? stage : viewport, {
+        scrollIntoView(stage.checkVisibility() ? stage : viewport, {
           block: "center",
         });
       }

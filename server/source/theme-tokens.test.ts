@@ -27,6 +27,10 @@ const NAME_RE = /(?<![\w-])--[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?![\w-])/g;
 const CLASS_SOURCE = "(?<![\\w/-])lf-[a-z0-9]+(?:-[a-z0-9]+)*(?![\\w-])";
 const CLASS_RE = new RegExp(CLASS_SOURCE, "g");
 const LF_CLASS_NAME_RE = /^lf-[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SELECTOR_CLASS_RE = new RegExp(`(?<![/-])\\.(${CLASS_SOURCE})`, "g");
+const CLASS_VALUE_RE =
+  /(?<![\w-])(?:class|className|"class")\s*(?:[:=]|\(|\+=)\s*["'`]([^"'`]*)["'`]/g;
+const CLASS_LIST_RE = /\.classList\.(?:add|remove|toggle|contains|replace)\(([^)]*)\)/g;
 const PAPER_TOKEN_RE = /(?<![\w-])--lf-paper(?![\w-])/g;
 const SURFACE_PAPER_JS_RE =
   /["']--lf-surface["']\s*:\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]|\.setProperty\(\s*["']--lf-surface["']\s*,\s*["'`][^"'`;]*--lf-paper[^"'`;]*["'`]|(?<![\w-])--lf-surface\s*:\s*[^;{}"'`]*--lf-paper/g;
@@ -117,6 +121,17 @@ const matchAllStrings = (text: string, re: RegExp, group = 0): Set<string> => {
   return out;
 };
 
+/** The `lf-*` classes script spells: in selectors, `class` values, and `classList` calls. */
+const scriptClasses = (text: string): Set<string> => {
+  const out = matchAllStrings(text, SELECTOR_CLASS_RE, 1);
+  for (const re of [CLASS_VALUE_RE, CLASS_LIST_RE]) {
+    for (const value of matchAllStrings(text, re, 1)) {
+      for (const name of matchAllStrings(value, CLASS_RE)) out.add(name);
+    }
+  }
+  return out;
+};
+
 const leafNames = Effect.fnUntraced(function* (rootDir: string) {
   const pathService = yield* Path.Path;
   const kernel = yield* globFiles(
@@ -147,6 +162,7 @@ const leafNames = Effect.fnUntraced(function* (rootDir: string) {
     for (const name of matchAllStrings(stripped, NAME_RE)) {
       if (name.startsWith("--lf-")) properties.add(name);
     }
+    for (const name of scriptClasses(stripped)) classes.add(name);
     for (const name of extractSpelledDataLfAttributes(stripped)) {
       attributes.add(name);
     }
@@ -428,7 +444,7 @@ describe("server/source/theme-tokens", () => {
         ).toEqual([]);
         expect(
           unusedClasses,
-          `$public-styling.classes lists classes no Leaf sheet styles: ${JSON.stringify(unusedClasses)}`,
+          `$public-styling.classes lists classes Leaf never uses: ${JSON.stringify(unusedClasses)}`,
         ).toEqual([]);
         expect(
           unusedAttrs,
